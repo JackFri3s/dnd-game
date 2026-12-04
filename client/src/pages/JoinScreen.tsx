@@ -62,7 +62,7 @@ export function JoinScreen({ initialRole }: { initialRole: Role }) {
             <PlayerLobby store={store} me={game.me!} state={game.state!} onSwitchRole={() => switchRole('dm')} />
           )
         ) : playing ? (
-          <DmGame store={store} state={game.state!} />
+          <DmGame store={store} state={game.state!} undo={game.undo} />
         ) : (
           <DmLobby store={store} me={game.me!} state={game.state!} onSwitchRole={() => switchRole('player')} />
         )

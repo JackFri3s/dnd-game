@@ -366,6 +366,11 @@ export interface Requests {
     result: null;
   };
   'place:delete': { args: { placeId: string }; result: null }; // with everything inside it
+  // ---- the DM's undo log and the nightly backups ----
+  'dm:undo': { args: Record<string, never>; result: { label: string } };
+  'campaign:backups': { args: Record<string, never>; result: { backups: { id: string; at: number; size: number }[] } };
+  /** A nightly backup comes back as a new campaign (a copy), so nothing is overwritten. */
+  'campaign:restore-backup': { args: { backupId: string }; result: { campaign: CampaignSummary } };
   /** DM: the map drawn by hand (what's on it, its walls and its ways in and out). */
   'place:map': { args: { placeId: string; features: Place['features']; walls: Place['walls']; entrances: Place['entrances'] }; result: null };
 }
@@ -382,7 +387,8 @@ export type ServerMessage =
   | { type: 'room:state'; state: RoomState }
   | { type: 'notice'; text: string }
   | { type: 'dice'; roll: DiceRoll }
-  | { type: 'room:kicked' };
+  | { type: 'room:kicked' }
+  | { type: 'undo'; items: { label: string; at: number }[] }; // DM only: what can be undone, newest first
 
 /** WebSocket close codes with a special meaning (the client should not reconnect). */
 export const CLOSE_REPLACED = 4000; // the same device opened the game somewhere else

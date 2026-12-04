@@ -116,6 +116,7 @@ export function CampaignPanel({ store, state }: { store: GameStore; state: RoomS
               Rename
             </button>
             <button className="text-button" onClick={download}>Download backup file</button>
+            <NightlyBackups store={store} onError={setError} onMessage={setMessage} />
             {current && (
               <p className="hint">
                 Campaign key: <code data-testid="campaign-key">{current.key}</code>. Enter it on another device to run this campaign
@@ -240,6 +241,49 @@ function SavePoints({
                 <div className="hint">{when(s.at)}{s.auto ? ' · automatic' : ''}</div>
               </div>
               <button className="button small" onClick={() => restore(s)}>Go back</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** The copies the server makes every night (kept 30 days); one can come back as a new campaign. */
+function NightlyBackups({ store, onError, onMessage }: { store: GameStore; onError: (e: string | null) => void; onMessage: (m: string | null) => void }) {
+  const [list, setList] = useState<{ id: string; at: number; size: number }[] | null>(null);
+  useEffect(() => {
+    store.request('campaign:backups', {}).then((r) => setList(r.backups), () => setList([]));
+  }, [store]);
+
+  async function restore(id: string, at: number) {
+    if (!confirm(`Bring back the backup from ${when(at)}? It opens as a new copy of the campaign; nothing is overwritten.`)) return;
+    try {
+      const { campaign } = await store.request('campaign:restore-backup', { backupId: id });
+      onError(null);
+      onMessage(`Opened "${campaign.name}".`);
+    } catch (err) {
+      onError((err as Error).message);
+    }
+  }
+
+  return (
+    <div className="stack-sm" data-testid="nightly-backups">
+      <h4 className="section-label">Nightly backups</h4>
+      {!list ? (
+        <p className="hint">Loading…</p>
+      ) : list.length === 0 ? (
+        <p className="hint">The server makes a backup every night when the campaign has changed. None yet.</p>
+      ) : (
+        <ul className="list compact">
+          {list.map((b) => (
+            <li key={b.id}>
+              <span className="grow">
+                {when(b.at)} <span className="hint">· {Math.max(1, Math.round(b.size / 1024))} KB</span>
+              </span>
+              <button className="button small" onClick={() => restore(b.id, b.at)}>
+                Open as a copy
+              </button>
             </li>
           ))}
         </ul>

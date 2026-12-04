@@ -13,12 +13,18 @@
     "bindings": [
       { "name": "GAME_ROOM", "class_name": "GameRoom" },
       { "name": "CAMPAIGN", "class_name": "Campaign" },
-      { "name": "DM_INDEX", "class_name": "DmIndex" }
+      { "name": "DM_INDEX", "class_name": "DmIndex" },
+      { "name": "GUARD", "class_name": "Guard" },
+      { "name": "OPS", "class_name": "Ops" },
+      { "name": "BACKUPS", "class_name": "Backups" }
     ]
   },
+  // Nightly backups of every campaign that changed (03:17 UTC).
+  "triggers": { "crons": ["17 3 * * *"] },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["GameRoom"] },
-    { "tag": "v2", "new_sqlite_classes": ["Campaign", "DmIndex"] }
+    { "tag": "v2", "new_sqlite_classes": ["Campaign", "DmIndex"] },
+    { "tag": "v3", "new_sqlite_classes": ["Guard", "Ops", "Backups"] }
   ],
   "observability": { "enabled": true }
 }

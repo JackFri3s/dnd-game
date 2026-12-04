@@ -1,3 +1,4 @@
+import { APP_VERSION } from '../errors.ts';
 import { useSettings, updateSettings, type DistanceUnit, type PanelSide, type Style, type Theme } from '../settings.ts';
 
 const UNITS: { id: DistanceUnit; label: string; hint: string }[] = [
@@ -89,7 +90,7 @@ export function SettingsPage() {
           ))}
         </div>
       </section>
-      <p className="hint">Settings are saved on this device only.</p>
+      <p className="hint">Settings are saved on this device only. · Version {APP_VERSION}</p>
     </main>
   );
 }

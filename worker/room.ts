@@ -226,6 +226,11 @@ export class GameRoom extends DurableObject<Env> {
     return true;
   }
 
+  /** Whether this game exists (used to stop people guessing codes). */
+  async exists(): Promise<boolean> {
+    return !!(await this.load());
+  }
+
   async getState(): Promise<RoomState | null> {
     const room = await this.load();
     return room ? this.state(room) : null;
@@ -262,7 +267,11 @@ export class GameRoom extends DurableObject<Env> {
     if (typeof msg?.id !== 'number') return;
     const { clientId } = ws.deserializeAttachment() as Attachment;
     try {
+      // The DM's changes can be undone: remember what they changed.
+      const room = await this.load();
+      const before = room && room.members[clientId]?.role === 'dm' && UNDOABLE.has(msg.type) ? this.snapshotForUndo(room, msg) : null;
       const data = await this.handle(ws, clientId, msg);
+      if (before && this.room) this.recordUndo(this.room, before, msg);
       send(ws, { type: 'reply', id: msg.id, ok: true, data });
     } catch (err) {
       if (!(err instanceof GameError)) console.error(err);
@@ -995,6 +1004,34 @@ export class GameRoom extends DurableObject<Env> {
         return { data, name: data.name } satisfies Requests['campaign:export']['result'];
       }
 
+      case 'dm:undo': {
+        requireRole(me, 'dm');
+        const label = await this.applyUndo(room);
+        return { label } satisfies Requests['dm:undo']['result'];
+      }
+
+      case 'campaign:backups': {
+        requireRole(me, 'dm');
+        const backups = await this.env.BACKUPS.get(this.env.BACKUPS.idFromName(requireCampaign(room).key)).list();
+        return { backups } satisfies Requests['campaign:backups']['result'];
+      }
+
+      case 'campaign:restore-backup': {
+        requireRole(me, 'dm');
+        const current = requireCampaign(room);
+        const json = await this.env.BACKUPS.get(this.env.BACKUPS.idFromName(current.key)).get(String(msg.backupId));
+        if (!json) throw new GameError('Backup not found.');
+        // A backup comes back as a copy, so nothing is overwritten.
+        const data = parseExport(JSON.parse(json));
+        const date = new Date(Number(JSON.parse(json).exportedAt) || Date.now()).toISOString().slice(0, 10);
+        const campaign = await this.createCampaign(`${data.name} (backup ${date})`, data.world);
+        const stub = this.campaignStub(campaign.key);
+        for (const snap of data.snapshots.slice().reverse()) await stub.snapshot(snap.info.name, snap.world as World, snap.info.auto, snap.info.at);
+        await this.dmIndex(clientId).add(campaign.key);
+        await this.loadCampaign(room, campaign.key);
+        return { campaign } satisfies Requests['campaign:restore-backup']['result'];
+      }
+
       case 'campaign:import': {
         requireRole(me, 'dm');
         const data = parseExport(msg.data);
@@ -1211,6 +1248,85 @@ export class GameRoom extends DurableObject<Env> {
     return member;
   }
 
+  // ---------- the DM's undo log ----------
+
+  /** The DM's recent changes, newest last (kept while the game is running). */
+  private undoLog: UndoEntry[] = [];
+
+  private snapshotForUndo(room: StoredRoom, msg: ClientMessage): UndoSnapshot {
+    const place = msg.type === 'place:map' ? room.places[msg.placeId] : undefined;
+    return {
+      tokens: structuredClone(room.tokens),
+      characters: structuredClone(room.characters),
+      combat: structuredClone(room.combat),
+      areas: structuredClone(room.areas),
+      placeId: room.placeId,
+      place: place && { id: place.id, features: structuredClone(place.features), walls: structuredClone(place.walls), entrances: structuredClone(place.entrances) },
+      label: undoLabel(room, msg),
+    };
+  }
+
+  private recordUndo(room: StoredRoom, before: UndoSnapshot, _msg: ClientMessage) {
+    if (room.placeId !== before.placeId) {
+      // The party moved to another place: older changes can't be undone safely any more.
+      this.undoLog = [];
+      this.sendUndo(room);
+      return;
+    }
+    const changed = <T,>(a: Record<string, T>, b: Record<string, T>) => {
+      const out: Record<string, T | null> = {};
+      for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
+        if (JSON.stringify(a[id]) !== JSON.stringify(b[id])) out[id] = a[id] ?? null;
+      }
+      return out;
+    };
+    const entry: UndoEntry = {
+      label: before.label,
+      at: Date.now(),
+      tokens: changed(before.tokens, room.tokens),
+      characters: changed(before.characters, room.characters),
+      ...(JSON.stringify(before.combat) !== JSON.stringify(room.combat) ? { combat: before.combat } : {}),
+      ...(JSON.stringify(before.areas) !== JSON.stringify(room.areas) ? { areas: before.areas } : {}),
+      ...(before.place ? { place: before.place } : {}),
+    };
+    const nothing = !Object.keys(entry.tokens).length && !Object.keys(entry.characters).length && !('combat' in entry) && !('areas' in entry) && !entry.place;
+    if (nothing) return;
+    this.undoLog = [...this.undoLog.slice(-19), entry];
+    this.sendUndo(room);
+  }
+
+  private async applyUndo(room: StoredRoom) {
+    const entry = this.undoLog.pop();
+    if (!entry) throw new GameError('Nothing to undo.');
+    for (const [id, prior] of Object.entries(entry.tokens)) {
+      if (prior) room.tokens[id] = prior;
+      else delete room.tokens[id];
+    }
+    for (const [id, prior] of Object.entries(entry.characters)) {
+      if (prior) room.characters[id] = prior;
+      else delete room.characters[id];
+    }
+    if ('combat' in entry) room.combat = entry.combat ?? null;
+    if (entry.areas) room.areas = entry.areas;
+    if (entry.place && room.places[entry.place.id]) {
+      Object.assign(room.places[entry.place.id], { features: entry.place.features, walls: entry.place.walls, entrances: entry.place.entrances });
+      this.touchPlace(room, entry.place.id);
+    }
+    if (room.highlight && !room.tokens[room.highlight.tokenId]) room.highlight = null;
+    await this.commit(room);
+    this.sendUndo(room);
+    return entry.label;
+  }
+
+  /** Tells the DM's devices what they can undo. */
+  private sendUndo(room: StoredRoom) {
+    const items = this.undoLog.map((e) => ({ label: e.label, at: e.at })).reverse();
+    for (const s of this.ctx.getWebSockets()) {
+      const { clientId } = s.deserializeAttachment() as Attachment;
+      if (room.members[clientId]?.role === 'dm') send(s, { type: 'undo', items });
+    }
+  }
+
   // ---------- places ----------
 
   /** Places saved since the last save (each place is stored under its own key). */
@@ -1225,6 +1341,7 @@ export class GameRoom extends DurableObject<Env> {
   /** The party moves to another place; monsters and NPCs stay behind in theirs. */
   private goTo(room: StoredRoom, destId: string) {
     if (destId === room.placeId) return;
+    this.undoLog = [];
     if (room.combat) throw new GameError('End the fight before moving on.');
     const here = room.places[room.placeId];
     const dest = room.places[destId];
@@ -1293,6 +1410,8 @@ export class GameRoom extends DurableObject<Env> {
 
   /** A whole new world was loaded (campaign opened, save point restored...): every place is saved again. */
   private replacedWorld(room: StoredRoom, oldIds: string[]) {
+    this.undoLog = [];
+    this.sendUndo(room);
     for (const id of oldIds) if (!room.places[id]) this.removedPlaces.add(id);
     for (const id of Object.keys(room.places)) this.changedPlaces.add(id);
   }
@@ -1395,15 +1514,28 @@ export class GameRoom extends DurableObject<Env> {
       const bytes = crypto.getRandomValues(new Uint8Array(KEY_LENGTH));
       const key = Array.from(bytes, (b) => KEY_LETTERS[b % KEY_LETTERS.length]).join('');
       const stub = this.campaignStub(key);
-      if (await stub.create(key, name, world)) return (await stub.summary())!;
+      if (await stub.create(key, name, world)) {
+        await this.registerForBackups(key);
+        return (await stub.summary())!;
+      }
     }
     throw new GameError('Could not create a campaign. Please try again.');
   }
 
   /** Opens a campaign in this game: its world replaces what's on the board. */
+  /** Campaigns are backed up every night (see worker/index.ts). */
+  private async registerForBackups(key: string) {
+    try {
+      await this.env.OPS.get(this.env.OPS.idFromName('ops')).register(key);
+    } catch (err) {
+      console.error('could not register campaign for backups', err);
+    }
+  }
+
   private async loadCampaign(room: StoredRoom, key: string) {
     const opened = await this.campaignStub(key).open(room.code);
     if (!opened) throw new GameError('No campaign found with that key.');
+    await this.registerForBackups(key);
     room.campaign = { key, name: opened.summary.name };
     const oldIds = Object.keys(room.places);
     applyWorld(room, opened.world);
@@ -1508,6 +1640,63 @@ function firstFreeSeat(room: StoredRoom, clientId: string): SeatId | null {
 function assertSeatFree(room: StoredRoom, seat: SeatId, clientId: string) {
   if (!SEATS.some((s) => s.id === seat)) throw new GameError('Unknown seat.');
   if (takenSeats(room, clientId).has(seat)) throw new GameError('That seat is taken.');
+}
+
+// ---------- undo ----------
+
+/** DM requests that can be undone. */
+const UNDOABLE = new Set<string>([
+  'token:move', 'token:add', 'token:remove', 'token:hp', 'token:conditions', 'token:exhaustion', 'token:assign',
+  'combat:start', 'combat:begin', 'combat:next', 'combat:end', 'combat:use', 'combat:rage', 'combat:concentrate',
+  'combat:attack', 'combat:save', 'combat:heal', 'combat:initiative', 'area:add', 'area:remove', 'place:map', 'character:save',
+]);
+
+interface UndoSnapshot {
+  tokens: Record<string, Token>;
+  characters: Record<string, Character>;
+  combat: Combat | null;
+  areas: Area[];
+  placeId: string;
+  place?: { id: string; features: StoredPlace['features']; walls: StoredPlace['walls']; entrances: StoredPlace['entrances'] };
+  label: string;
+}
+
+interface UndoEntry {
+  label: string;
+  at: number;
+  tokens: Record<string, Token | null>; // what each changed token was before (null: it didn't exist)
+  characters: Record<string, Character | null>;
+  combat?: Combat | null;
+  areas?: Area[];
+  place?: UndoSnapshot['place'];
+}
+
+/** A short description of a DM action, e.g. "Moved Goblin 2". */
+function undoLabel(room: StoredRoom, msg: ClientMessage): string {
+  const m = msg as unknown as Record<string, unknown>;
+  const name = (id: unknown) => (typeof id === 'string' ? (room.tokens[id]?.name ?? 'a token') : 'a token');
+  switch (msg.type) {
+    case 'token:move': return `Moved ${name(m.tokenId)}`;
+    case 'token:add': return `Added ${cleanName(m.name) || 'a token'}`;
+    case 'token:remove': return `Removed ${name(m.tokenId)}`;
+    case 'token:hp': return Number(m.change) < 0 ? `Damage to ${name(m.tokenId)}` : `Hit points of ${name(m.tokenId)}`;
+    case 'token:conditions': return `Conditions of ${name(m.tokenId)}`;
+    case 'token:exhaustion': return `Exhaustion of ${name(m.tokenId)}`;
+    case 'token:assign': return `Player of ${name(m.tokenId)}`;
+    case 'combat:attack': return `${name(m.attackerId)} attacked ${name(m.targetId)}`;
+    case 'combat:save': return `${cleanTitle(m.label) || 'Saving throw'}`;
+    case 'combat:heal': return `Healed ${name(m.targetId)}`;
+    case 'combat:start': return 'Started a fight';
+    case 'combat:begin': return 'Began round 1';
+    case 'combat:next': return 'Next turn';
+    case 'combat:end': return 'Ended the fight';
+    case 'combat:initiative': return `Initiative of ${name(m.tokenId)}`;
+    case 'area:add': return `Placed ${cleanTitle((m.area as { label?: unknown })?.label) || 'an area'}`;
+    case 'area:remove': return 'Removed an area';
+    case 'place:map': return 'Edited the map';
+    case 'character:save': return 'Changed a character';
+    default: return 'Change';
+  }
 }
 
 // ---------- places ----------

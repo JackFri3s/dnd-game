@@ -17,9 +17,11 @@ export interface GameSnapshot {
   status: ConnectionStatus;
   ended: EndReason | null;
   notice: string | null;
+  /** DM: recent changes that can be undone, newest first. */
+  undo: { label: string; at: number }[];
 }
 
-const EMPTY: GameSnapshot = { code: null, me: null, state: null, status: 'closed', ended: null, notice: null };
+const EMPTY: GameSnapshot = { code: null, me: null, state: null, status: 'closed', ended: null, notice: null, undo: [] };
 
 /**
  * Everything one screen knows about its game, plus the actions it can take.
@@ -119,6 +121,7 @@ export class GameStore {
         this.noticeTimer = setTimeout(() => this.snap.notice === text && this.set({ notice: null }), 7000);
       },
       onStatus: (status) => conn === this.conn && this.set({ status }),
+      onUndo: (undo) => conn === this.conn && this.set({ undo }),
       onEnd: (reason) => {
         if (conn !== this.conn) return;
         this.conn = null;

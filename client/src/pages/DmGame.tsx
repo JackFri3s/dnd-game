@@ -28,7 +28,7 @@ const PANELS: { id: Panel; label: string }[] = [
 ];
 
 /** The DM's device during play: the whole map, every token, and the controls. */
-export function DmGame({ store, state }: { store: GameStore; state: RoomState }) {
+export function DmGame({ store, state, undo }: { store: GameStore; state: RoomState; undo: { label: string; at: number }[] }) {
   const [camera, setCamera] = useState<Camera>({ ...state.view, scale: 40 });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>('add');
@@ -92,6 +92,15 @@ export function DmGame({ store, state }: { store: GameStore; state: RoomState })
             game {state.code} · <span className={`dot ${table?.connected ? 'on' : 'off'}`} /> Main Screen {table?.connected ? 'on' : 'off'}
           </span>
         </div>
+        <button
+          className="button small"
+          disabled={!undo.length}
+          onClick={() => run(store.request('dm:undo', {}))}
+          title={undo[0] ? `Undo: ${undo[0].label}` : 'Nothing to undo'}
+          data-testid="dm-undo"
+        >
+          ↶ {undo[0] ? `Undo ${undo[0].label.length > 22 ? undo[0].label.slice(0, 21) + '…' : undo[0].label}` : 'Undo'}
+        </button>
         <button className="button small" onClick={() => setCamera({ ...camera, ...state.view })} title="Centre your map on what the Main Screen shows">
           ◎ Main Screen
         </button>
