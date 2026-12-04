@@ -243,6 +243,8 @@ export interface Character {
     skills?: Record<string, number>;
     mods?: Record<Ability, number>;
     prof?: number;
+    /** Spell slots per level (1..9), for reactions cast on the server (Shield). */
+    slots?: number[];
   };
   createdWith: 'builder' | 'manual';
   updatedAt: number;
@@ -555,6 +557,7 @@ export function withSummary(c: Character, rules: RulesData): Character {
       skills: Object.fromEntries(d.skills.map((s) => [s.index, s.bonus])),
       mods: d.mods,
       prof: d.prof,
+      slots: d.spellcasting?.slots ?? [],
     },
   };
 }

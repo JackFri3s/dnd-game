@@ -96,9 +96,9 @@ export class GameStore {
   }
 
   /** The numbers rolled on real dice for a roll the game asked for (null: let the screen roll). */
-  answerDice(askId: string, values: number[][] | null) {
+  answerDice(askId: string, values: number[][] | null, choice?: string) {
     this.set({ asks: this.snap.asks.filter((a) => a.askId !== askId) });
-    return this.request('dice:answer', { askId, values });
+    return this.request('dice:answer', { askId, values, ...(choice ? { choice } : {}) });
   }
 
   dismissNotice() {

@@ -87,6 +87,8 @@ export interface DiceAsk {
   askId: string;
   label: string;
   groups: { sides: number; count: number }[];
+  /** A reaction to choose instead of dice to roll. */
+  choices?: { id: string; label: string }[];
 }
 
 /**
@@ -183,7 +185,7 @@ export class GameConnection {
       } else if (msg.type === 'room:state') this.handlers.onState(msg.state);
       else if (msg.type === 'notice') this.handlers.onNotice(msg.text);
       else if (msg.type === 'undo') this.handlers.onUndo?.(msg.items);
-      else if (msg.type === 'dice:ask') this.handlers.onDiceAsk?.({ askId: msg.askId, label: msg.label, groups: msg.groups });
+      else if (msg.type === 'dice:ask') this.handlers.onDiceAsk?.({ askId: msg.askId, label: msg.label, groups: msg.groups, ...(msg.choices ? { choices: msg.choices } : {}) });
       else if (msg.type === 'dice:done') this.handlers.onDiceDone?.(msg.askId);
     };
     ws.onclose = (e) => {

@@ -1016,6 +1016,7 @@ export class GameRoom extends DurableObject<Env> {
           // Legendary actions come back at the start of the monster's turn.
           const nt = room.tokens[next];
           if (nt?.legendary) nt.legendary.actions = 0;
+          if (nt) delete nt.shielded;
           // Help and Ready last until your next turn.
           if (combat.readied) delete combat.readied[next];
           if (combat.helped) for (const [k, v] of Object.entries(combat.helped)) if (v === next) delete combat.helped[k];
@@ -1026,6 +1027,7 @@ export class GameRoom extends DurableObject<Env> {
       case 'combat:end': {
         requireRole(me, 'dm');
         room.combat = null;
+        for (const t of Object.values(room.tokens)) delete t.shielded;
         return this.commit(room);
       }
 
@@ -1287,14 +1289,22 @@ export class GameRoom extends DurableObject<Env> {
         const d1 = d20s[0];
         const d2 = adv.mode ? d20s[1] : d1;
         const d20 = adv.mode === 'adv' ? Math.max(d1, d2) : adv.mode === 'dis' ? Math.min(d1, d2) : d1;
-        const ac = acOf(room, target) + coverBonus(cover);
-        const hit = d20 === 20 || (d20 !== 1 && d20 + toHit >= ac);
+        let ac = acOf(room, target) + coverBonus(cover);
+        let hit = d20 === 20 || (d20 !== 1 && d20 + toHit >= ac);
+        // Reactions: Shield can turn a hit into a miss.
+        let shieldNote = '';
+        if (hit && d20 !== 20 && (await this.offerShield(room, target, d20 + toHit, ac))) {
+          ac += 5;
+          hit = false;
+          shieldNote = `${target.name} casts Shield`;
+        }
         // Hits on a paralyzed or unconscious creature from within 5 ft are critical.
         const crit = hit && (d20 === 20 || (melee && hasCondition(target, 'paralyzed', 'unconscious')));
         const outcome: RollOutcome = { target: target.name, result: crit ? 'crit' : hit ? 'hit' : 'miss', damage: 0 };
         const groups = [{ sides: 20, rolls: adv.mode ? [d1, d2] : [d1], kept: [d20], total: d20 }];
         const notes: string[] = adv.reasons.length ? [`${adv.mode === 'adv' ? 'advantage' : adv.mode === 'dis' ? 'disadvantage' : 'cancelled out'}: ${adv.reasons.join(', ')}`] : [];
         if (cover.level) notes.push(`${coverText(cover.level)} from ${cover.by.join(', ')}`);
+        if (shieldNote) notes.push(shieldNote);
         if (hit) {
           const combat = room.combat;
           const sneak = msg.sneakAttack && !(combat?.used[attacker.id]?.sneak) ? diceList([msg.sneakAttack]) : [];
@@ -1476,7 +1486,7 @@ export class GameRoom extends DurableObject<Env> {
       case 'dice:answer': {
         const ask = this.asks.get(String(msg.askId));
         if (!ask || ask.memberId !== clientId) return null;
-        ask.resolve(Array.isArray(msg.values) ? msg.values : null);
+        ask.resolve(typeof msg.choice === 'string' ? [msg.choice] : Array.isArray(msg.values) ? msg.values : null);
         return null;
       }
 
@@ -1884,6 +1894,45 @@ export class GameRoom extends DurableObject<Env> {
         return Number.isInteger(v) && v >= 1 && v <= g.sides ? v : randomInt(g.sides);
       });
     });
+  }
+
+  /** Asks a player whether to react (e.g. cast Shield); null if they say no, aren't there or don't answer in time. */
+  private async askChoice(room: StoredRoom, memberId: string, label: string, choices: { id: string; label: string }[]): Promise<string | null> {
+    if (!this.isConnected(memberId)) return null;
+    const askId = crypto.randomUUID();
+    const answer = await new Promise<unknown[] | null>((resolve) => {
+      const timer = setTimeout(() => resolve(null), 20_000);
+      this.asks.set(askId, {
+        memberId,
+        resolve: (v) => {
+          clearTimeout(timer);
+          resolve(v);
+        },
+      });
+      for (const s of this.ctx.getWebSockets(memberId)) send(s, { type: 'dice:ask', askId, label, groups: [], choices });
+    });
+    this.asks.delete(askId);
+    for (const s of this.ctx.getWebSockets(memberId)) send(s, { type: 'dice:done', askId });
+    const picked = typeof answer?.[0] === 'string' ? answer[0] : null;
+    return picked && choices.some((c) => c.id === picked) ? picked : null;
+  }
+
+  /** Shield (a reaction): when a hit would miss against AC + 5, its caster may cast it. */
+  private async offerShield(room: StoredRoom, target: Token, attackTotal: number, ac: number): Promise<boolean> {
+    const c = target.characterId ? room.characters[target.characterId] : undefined;
+    if (!c || !target.ownerId || target.shielded || attackTotal >= ac + 5) return false;
+    if (!c.spells.includes('shield')) return false;
+    if (room.combat?.used[target.id]?.reaction) return false;
+    const slots = c.summary.slots ?? [];
+    const level = slots.findIndex((n, i) => n > (c.spellSlotsUsed[i] ?? 0));
+    if (level < 0) return false;
+    const choice = await this.askChoice(room, target.ownerId, `${target.name} is hit (${attackTotal} against AC ${ac}). Cast Shield? +5 AC until your next turn, so this attack misses. Uses your reaction and a level ${level + 1} spell slot.`, [{ id: 'shield', label: 'Cast Shield' }]);
+    if (choice !== 'shield') return false;
+    c.spellSlotsUsed[level] = (c.spellSlotsUsed[level] ?? 0) + 1;
+    // It lasts until the start of its next turn (outside a fight: just this attack).
+    if (room.combat) target.shielded = true;
+    if (room.combat) room.combat.used[target.id] = { ...(room.combat.used[target.id] ?? {}), reaction: true };
+    return true;
   }
 
   // ---------- the DM's undo log ----------
@@ -2854,6 +2903,7 @@ function sanitizeCharacter(raw: unknown): Character {
       darkvision: n(c.summary?.darkvision, 0, 300, 0),
       ...(c.summary?.skills ? { skills: cleanSkills(c.summary.skills) } : {}),
       ...(c.summary?.prof ? { prof: n(c.summary.prof, 2, 6, 2) } : {}),
+      ...(Array.isArray(c.summary?.slots) ? { slots: Array.from({ length: 9 }, (_, i) => n(c.summary?.slots?.[i], 0, 9, 0)) } : {}),
       ...(c.summary?.mods ? { mods: Object.fromEntries(ABILITY_KEYS.map((a) => [a, n(c.summary?.mods?.[a], -10, 15, 0)])) as Record<(typeof ABILITY_KEYS)[number], number> } : {}),
     },
     createdWith: c.createdWith === 'manual' ? 'manual' : 'builder',
@@ -3072,7 +3122,7 @@ function speedOf(room: StoredRoom, t: Token) {
 
 function acOf(room: StoredRoom, t: Token) {
   const c = t.characterId ? room.characters[t.characterId] : undefined;
-  return c?.summary.ac ?? t.stats?.ac ?? 10;
+  return (c?.summary.ac ?? t.stats?.ac ?? 10) + (t.shielded ? 5 : 0);
 }
 
 function saveOf(room: StoredRoom, t: Token, ability: (typeof ABILITY_KEYS)[number]) {

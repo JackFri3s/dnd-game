@@ -93,6 +93,8 @@ export interface Token {
   light?: number;
   /** Conditions that end by themselves: after some rounds, or on a successful save at the end of its turns. */
   timed?: TimedEffect[];
+  /** Shield: +5 AC until the start of its next turn. */
+  shielded?: boolean;
   /** Legendary monsters: legendary actions used this round, Legendary Resistances used today. */
   legendary?: { actions: number; resist: number };
   /** Held by a grapple: who holds it and the DC to escape. */
@@ -428,7 +430,7 @@ export interface Requests {
   'area:remove': { args: { areaId: string }; result: null };
   // ---- real dice: the server asks ("dice:ask") and the person answers with what they rolled ----
   'member:dice': { args: { physical: boolean }; result: null };
-  'dice:answer': { args: { askId: string; values: number[][] | null }; result: null }; // null: let the server roll
+  'dice:answer': { args: { askId: string; values: number[][] | null; choice?: string }; result: null }; // null: let the server roll; choice: a reaction picked (or 'no')
   // ---- dice (rolled by the server, so everyone can trust them) ----
   'dice:roll': { args: DiceRequest; result: { roll: DiceRoll } };
 
@@ -493,7 +495,7 @@ export type ServerMessage =
   | { type: 'dice'; roll: DiceRoll }
   | { type: 'room:kicked' }
   | { type: 'undo'; items: { label: string; at: number }[] } // DM only: what can be undone, newest first
-  | { type: 'dice:ask'; askId: string; label: string; groups: { sides: number; count: number }[] } // roll your real dice
+  | { type: 'dice:ask'; askId: string; label: string; groups: { sides: number; count: number }[]; choices?: { id: string; label: string }[] } // roll your real dice, or choose a reaction
   | { type: 'dice:done'; askId: string }; // that roll was answered (or timed out)
 
 /** WebSocket close codes with a special meaning (the client should not reconnect). */
