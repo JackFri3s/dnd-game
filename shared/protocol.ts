@@ -335,6 +335,7 @@ export interface Requests {
       advantage?: Advantage; // chosen by the player/DM; conditions are added by the server
       sneakAttack?: { count: number; sides: number }; // rogues, once per turn
       concentration?: string; // the spell needs concentration
+      ignoreCover?: boolean; // the DM says cover doesn't count this time
     };
     result: { roll: DiceRoll };
   };

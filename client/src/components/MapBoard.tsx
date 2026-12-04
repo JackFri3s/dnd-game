@@ -1,6 +1,7 @@
 import { FogLayer, useSight, type FogMode } from './FogLayer.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SEATS, type Area, type Highlight, type RoomState, type Token } from '../../../shared/protocol.ts';
+import { coverText, type CoverLevel } from '../../../shared/cover.ts';
 import {
   MIN_TOKEN_GAP,
   TOKEN_RADIUS,
@@ -78,6 +79,8 @@ interface Props {
   /** Fog of war: whose eyes count ('mine': a player's own character; 'party': the Main Screen; 'dm': all, faintly). */
   fog?: FogMode;
   meId?: string;
+  /** While aiming: the cover each possible target has from the attacker. */
+  coverMarks?: Record<string, CoverLevel> | null;
 }
 
 const MIN_SCALE = 8;
@@ -117,6 +120,7 @@ export function MapBoard({
   roofs = 'party',
   fog,
   meId,
+  coverMarks,
 }: Props) {
   const sight = useSight(state, fog ?? 'dm', meId);
   // Players' screens show only the creatures their characters can see.
@@ -498,6 +502,15 @@ export function MapBoard({
                   {conditions.filter((c) => c !== 'unconscious').slice(0, 2).join(', ')}
                 </text>
               )}
+              {coverMarks?.[token.id] ? (
+                <g transform={`translate(0.42 -0.42) rotate(${rotation})`} className={`cover-mark cover-${coverMarks[token.id]}`} data-testid={`cover-${token.name}`}>
+                  <title>{coverText(coverMarks[token.id])}</title>
+                  <circle r={0.2} />
+                  <text dy="0.35em" fontSize={0.2}>
+                    {coverMarks[token.id] === 'total' ? '✕' : coverMarks[token.id] === 5 ? '¾' : '½'}
+                  </text>
+                </g>
+              ) : null}
               {showHp && hp && (
                 <g transform="translate(-0.4 -0.62)">
                   <rect className="hp-bar-bg" width={0.8} height={0.09} rx={0.04} />

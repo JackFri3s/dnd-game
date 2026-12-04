@@ -31,6 +31,8 @@ import {
   DEFAULT_SETTINGS,
 } from '../shared/protocol.ts';
 import { growLand } from '../shared/land.ts';
+import { coverBetween, coverBonus, coverText, type Cover } from '../shared/cover.ts';
+import { fromCaster } from '../shared/geometry.ts';
 import { CELL, REGION, markExplored, sightOf, type Sight, type Viewer } from '../shared/vision.ts';
 import { blockedBy, crossesWall, doorState, ensureDoorIds, insideDoor, publicPlace, summarize, type Door, type Npc, type PlaceContext, type PlaceKind } from '../shared/places.ts';
 import { generateFor, generatePlace } from '../shared/generate.ts';
@@ -887,6 +889,9 @@ export class GameRoom extends DurableObject<Env> {
         if (!attacker || !target) throw new GameError('Token not found.');
         if (me?.role !== 'dm' && !(me?.role === 'player' && attacker.ownerId === me.id)) throw new GameError('You can only attack with your own character.');
         const melee = !!msg.melee;
+        // Cover from walls, furniture and creatures in the way (the DM can wave it).
+        const cover: Cover = msg.ignoreCover && me?.role === 'dm' ? { level: 0, by: [] } : coverOf(room, attacker, target, [attacker.id]);
+        if (cover.level === 'total') throw new GameError(`${target.name} is behind ${cover.by[0] ?? 'something solid'} (total cover): you can't aim at it from there.`);
         const adv = attackAdvantage(room, attacker, target, melee, msg.advantage ?? null);
         const toHit = Math.round(num(msg.toHit, -10, 40)) - exhaustionPenalty(attacker);
         const attackLabel = `${attacker.name}: ${cleanTitle(msg.label) || 'Attack'}${adv.mode === 'adv' ? ' (advantage: roll two d20, the higher counts)' : adv.mode === 'dis' ? ' (disadvantage: roll two d20, the lower counts)' : ''}`;
@@ -894,13 +899,14 @@ export class GameRoom extends DurableObject<Env> {
         const d1 = d20s[0];
         const d2 = adv.mode ? d20s[1] : d1;
         const d20 = adv.mode === 'adv' ? Math.max(d1, d2) : adv.mode === 'dis' ? Math.min(d1, d2) : d1;
-        const ac = acOf(room, target);
+        const ac = acOf(room, target) + coverBonus(cover);
         const hit = d20 === 20 || (d20 !== 1 && d20 + toHit >= ac);
         // Hits on a paralyzed or unconscious creature from within 5 ft are critical.
         const crit = hit && (d20 === 20 || (melee && hasCondition(target, 'paralyzed', 'unconscious')));
         const outcome: RollOutcome = { target: target.name, result: crit ? 'crit' : hit ? 'hit' : 'miss', damage: 0 };
         const groups = [{ sides: 20, rolls: adv.mode ? [d1, d2] : [d1], kept: [d20], total: d20 }];
         const notes: string[] = adv.reasons.length ? [`${adv.mode === 'adv' ? 'advantage' : adv.mode === 'dis' ? 'disadvantage' : 'cancelled out'}: ${adv.reasons.join(', ')}`] : [];
+        if (cover.level) notes.push(`${coverText(cover.level)} from ${cover.by.join(', ')}`);
         if (hit) {
           const combat = room.combat;
           const sneak = msg.sneakAttack && !(combat?.used[attacker.id]?.sneak) ? diceList([msg.sneakAttack]) : [];
@@ -960,9 +966,14 @@ export class GameRoom extends DurableObject<Env> {
             return this.askDice(room, roller, `${target.name}: ${ability.toUpperCase()} saving throw against ${cleanTitle(msg.label) || 'an effect'}${mode ? ` (${mode === 'adv' ? 'advantage' : 'disadvantage'}: roll two d20)` : ''}`, [{ sides: 20, count: mode ? 2 : 1 }]);
           }),
         );
+        // DEX saves get the cover bonus against the effect's point of origin.
+        const area = msg.areaId ? room.areas.find((a) => a.id === msg.areaId) : undefined;
+        const origin: Point | null = area ? (fromCaster({ shape: area.shape, sizeFt: area.sizeFt }, area.rangeFt) ? area.origin : area.target) : attacker;
         for (const [i, target] of targets.entries()) {
           const r = rollSave(room, target, ability, saveDice[i][0]);
-          const saved = r.total >= dc && !r.autoFail;
+          const cover = ability === 'dex' && origin && !r.autoFail ? coverOf(room, origin, target, attacker ? [attacker.id] : []) : null;
+          if (cover?.level && cover.level !== 'total') r.total += cover.level;
+          const saved = (r.total >= dc && !r.autoFail) || cover?.level === 'total';
           const amount = saved ? (msg.half ? Math.floor(total / 2) : 0) : total;
           const dealt = amount > 0 ? this.damage(room, target, amount, String(msg.damageType ?? ''), false) : { dealt: 0, note: '' };
           if (!saved && condition) {
@@ -973,7 +984,7 @@ export class GameRoom extends DurableObject<Env> {
             target: target.name,
             result: saved ? 'saved' : 'failed',
             damage: dealt.dealt,
-            note: [r.autoFail ? 'fails automatically' : `rolled ${r.total}${r.mode ? ` (${r.mode === 'adv' ? 'advantage' : 'disadvantage'})` : ''}`, !saved && condition ? condition : '', dealt.note].filter(Boolean).join(', '),
+            note: [cover?.level === 'total' ? `out of reach behind ${cover.by[0]}` : '', cover?.level && cover.level !== 'total' ? `${coverText(cover.level)} from ${cover.by.join(', ')}` : '', r.autoFail ? 'fails automatically' : `rolled ${r.total}${r.mode ? ` (${r.mode === 'adv' ? 'advantage' : 'disadvantage'})` : ''}`, !saved && condition ? condition : '', dealt.note].filter(Boolean).join(', '),
           });
         }
         if (attacker && msg.concentration) this.concentrate(room, attacker, cleanTitle(msg.concentration), msg.areaId ? String(msg.areaId) : undefined, applied);
@@ -2516,6 +2527,15 @@ function sanitizeHomebrew(kind: HomebrewKind, raw: unknown): Record<string, unkn
 
 /** Darkvision by species, for characters saved before it was worked out with them. */
 const SPECIES_DARKVISION: Record<string, number> = { dragonborn: 60, dwarf: 120, elf: 60, gnome: 60, orc: 120, tiefling: 60 };
+
+/** The cover `target` has against something coming from `from`. */
+function coverOf(room: StoredRoom, from: Point, target: Token, except: string[]): Cover {
+  const place = room.places[room.placeId];
+  const others = Object.values(room.tokens)
+    .filter((t) => t.id !== target.id && !except.includes(t.id))
+    .map((t) => ({ id: t.id, x: t.x, y: t.y, name: t.name }));
+  return coverBetween(place, place?.doors, from, target, others);
+}
 
 function darkvisionOf(room: StoredRoom, t: Token) {
   const c = t.characterId ? room.characters[t.characterId] : undefined;

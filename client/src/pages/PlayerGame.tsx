@@ -156,6 +156,7 @@ export function PlayerGame({
             selectedTokenId={myToken?.id}
             onTapMap={aimState.aim ? aimState.tapMap : targeting.pending ? targeting.tap : undefined}
             areaPreview={aimState.preview}
+            coverMarks={targeting.coverMarks}
             movedFt={movedFt}
             currentTokenId={current?.id ?? null}
             localHighlight={highlight.local}

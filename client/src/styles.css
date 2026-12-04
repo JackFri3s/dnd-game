@@ -957,3 +957,10 @@ details.more[open] summary::before { content: '▾'; }
 @keyframes rain-fall { to { background-position: -30px 120px; } }
 @keyframes snow-fall { to { background-position: 30px 90px, -20px 140px; } }
 @media (prefers-reduced-motion: reduce) { .map-board[class*='weather-']::after { animation: none; } }
+
+/* Cover badges while aiming */
+.cover-mark circle { fill: #f4ead2; stroke: #5b4628; stroke-width: 0.04; }
+.cover-mark text { text-anchor: middle; fill: #3a2c18; font-weight: 700; }
+.cover-mark.cover-5 circle { fill: #e9d58f; }
+.cover-mark.cover-total circle { fill: #c9533f; }
+.cover-mark.cover-total text { fill: #fff; }

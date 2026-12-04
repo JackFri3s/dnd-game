@@ -204,6 +204,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           currentTokenId={current?.id ?? null}
           showHp
           areaPreview={aimState.preview}
+          coverMarks={targeting.coverMarks}
           localHighlight={preview ? null : highlight.local}
         />
       </div>

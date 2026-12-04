@@ -5,6 +5,7 @@ import type { LocalHighlight } from './Actions.tsx';
 import { ABILITIES, ABILITY_NAMES, mod, type Ability, type RulesData, type RulesMonster } from '../../../shared/rules.ts';
 import { TOKEN_RADIUS, dist, inRange, type Point } from '../../../shared/geometry.ts';
 import type { GameStore } from '../game.ts';
+import { coverBetween, type CoverLevel } from '../../../shared/cover.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 
 // ---------------------------------------------------------------------------
@@ -183,7 +184,25 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     }
   }
 
-  return { pending, result, error, start, cancel, tap, advantage, setAdvantage, sneak, setSneak, clearResult: () => setResult(null) };
+  // The cover each creature in range has from the attacker (attacks and DEX saves).
+  const attacker = pending ? state.tokens.find((t) => t.id === pending.attackerId) : undefined;
+  const coverKey = pending && attacker && (pending.kind === 'attack' || (pending.kind === 'save' && pending.ability === 'dex'))
+    ? JSON.stringify([pending.attackerId, pending.kind === 'attack' ? (pending.longFt ?? pending.rangeFt) : pending.rangeFt, state.tokens.map((t) => [t.id, t.x, t.y]), state.doors])
+    : null;
+  const coverMarks = useMemo(() => {
+    if (!coverKey || !pending || !attacker || !state.place) return null;
+    const reach = pending.kind === 'attack' ? (pending.longFt ?? pending.rangeFt) : pending.rangeFt;
+    const out: Record<string, CoverLevel> = {};
+    for (const t of state.tokens) {
+      if (t.id === attacker.id || !inRange(attacker, t, reach)) continue;
+      const others = state.tokens.filter((o) => o.id !== t.id && o.id !== attacker.id).map((o) => ({ id: o.id, x: o.x, y: o.y, name: o.name }));
+      const c = coverBetween({ ...state.place, doors: state.doors }, state.doors, attacker, t, others);
+      if (c.level) out[t.id] = c.level;
+    }
+    return out;
+  }, [coverKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return { pending, result, error, start, cancel, tap, advantage, setAdvantage, sneak, setSneak, coverMarks, clearResult: () => setResult(null) };
 }
 
 /** While choosing a target: what's being done, advantage, and Cancel. */
@@ -217,7 +236,7 @@ export function TargetBar({ targeting }: { targeting: ReturnType<typeof useTarge
           <input type="checkbox" checked={targeting.sneak} onChange={(e) => targeting.setSneak(e.target.checked)} /> Add Sneak Attack ({pending.sneak}, once per turn)
         </label>
       )}
-      <p className="hint small">Conditions (prone, blinded, poisoned…) add advantage or disadvantage by themselves.</p>
+      <p className="hint small">Conditions (prone, blinded, poisoned…) add advantage or disadvantage by themselves. Cover shows on the targets: ½ half (+2 AC), ¾ three-quarters (+5 AC), ✕ total (can't be targeted).</p>
       {error && <p className="error">{error}</p>}
       <div className="button-row">
         <button className="button" onClick={targeting.cancel}>Cancel</button>

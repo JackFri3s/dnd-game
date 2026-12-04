@@ -11,6 +11,7 @@
     "deploy": "vite build && wrangler deploy",
     "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "types": "wrangler types worker/worker-configuration.d.ts",
+    "test:unit": "node --experimental-strip-types --no-warnings --test 'tests/unit/*.test.ts'",
     "test:e2e": "node tests/e2e/run.mjs",
     "serve:test": "vite preview --port 4173 --strictPort"
   },
