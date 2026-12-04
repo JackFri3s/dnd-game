@@ -2,6 +2,7 @@ import { FogLayer, useSight, type FogMode } from './FogLayer.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SEATS, type Area, type Highlight, type RoomState, type Token } from '../../../shared/protocol.ts';
 import { coverText, type CoverLevel } from '../../../shared/cover.ts';
+import { moveCostFt } from '../../../shared/terrain.ts';
 import {
   MIN_TOKEN_GAP,
   TOKEN_RADIUS,
@@ -264,10 +265,12 @@ export function MapBoard({
   const dragToken = drag ? state.tokens.find((t) => t.id === drag.id) : null;
   const dragInfo = (() => {
     if (!drag || !dragToken) return null;
-    const ft = toFeet(dist(drag.from, drag.at));
+    // Difficult terrain costs double.
+    const cost = moveCostFt(state.place, state.areas, drag.from, drag.at);
+    const ft = cost.feet;
     const limit = dragToken.speedFt - (movedFt?.(dragToken) ?? 0);
     const blocked = state.tokens.some((t) => t.id !== dragToken.id && dist(posOf(t), drag.at) < MIN_TOKEN_GAP);
-    return { ft, over: ft > limit + 0.5, blocked };
+    return { ft, over: ft > limit + 0.5, blocked, difficult: cost.difficult };
   })();
 
   // ---- panning & zooming (phones and DM) ----
@@ -534,9 +537,9 @@ export function MapBoard({
         {state.place && fog && <FogLayer state={state} mode={fog} meId={meId} sight={sight} />}
         {drag && dragInfo && (
           <g transform={`translate(${drag.at.x} ${drag.at.y - 0.8})`}>
-            <rect className={`distance-tag ${dragInfo.over || dragInfo.blocked ? 'over' : ''}`} x={-1.3} y={-0.24} width={2.6} height={0.44} rx={0.22} />
+            <rect className={`distance-tag ${dragInfo.over || dragInfo.blocked ? 'over' : ''}`} x={dragInfo.difficult ? -2 : -1.3} y={-0.24} width={dragInfo.difficult ? 4 : 2.6} height={0.44} rx={0.22} />
             <text className="distance-text" dy="0.02" fontSize={0.26}>
-              {dragInfo.blocked ? 'Someone is there' : `${formatDistance(Math.round(dragInfo.ft), unit)}${dragInfo.over ? ' · over speed' : ''}`}
+              {dragInfo.blocked ? 'Someone is there' : `${formatDistance(Math.round(dragInfo.ft), unit)}${dragInfo.difficult ? ' · rough ground' : ''}${dragInfo.over ? ' · over speed' : ''}`}
             </text>
           </g>
         )}

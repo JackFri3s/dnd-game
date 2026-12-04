@@ -34,6 +34,7 @@ import { growLand } from '../shared/land.ts';
 import { coverBetween, coverBonus, coverText, type Cover } from '../shared/cover.ts';
 import { fromCaster } from '../shared/geometry.ts';
 import { SKILLS, doorStrength, skillName } from '../shared/checks.ts';
+import { moveCostFt } from '../shared/terrain.ts';
 import { CELL, REGION, markExplored, sightOf, type Sight, type Viewer } from '../shared/vision.ts';
 import { blockedBy, crossesWall, doorState, ensureDoorIds, insideDoor, publicPlace, summarize, type Door, type Npc, type PlaceContext, type PlaceKind } from '../shared/places.ts';
 import { generateFor, generatePlace } from '../shared/generate.ts';
@@ -607,10 +608,12 @@ export class GameRoom extends DurableObject<Env> {
               combat.moved[token.id] = (combat.moved[token.id] ?? 0) + Math.floor(speedOf(room, token) / 2);
               token.conditions = (token.conditions ?? []).filter((c) => c !== 'prone');
             }
-            const moved = (combat.moved[token.id] ?? 0) + dist(token, spot) * 5;
+            // Difficult terrain (rubble, mud, a river, Web…) costs double.
+            const cost = moveCostFt(room.places[room.placeId], room.areas, token, spot);
+            const moved = (combat.moved[token.id] ?? 0) + cost.feet;
             const limit = Math.max(0, speedOf(room, token) - 5 * (token.exhaustion ?? 0)) * (combat.used[token.id]?.dash ? 2 : 1);
             if (me.role === 'player' && moved > limit + 0.5) {
-              throw new GameError(`Only ${Math.max(0, Math.floor(limit - (combat.moved[token.id] ?? 0)))} ft of movement left this turn.`);
+              throw new GameError(`Only ${Math.max(0, Math.floor(limit - (combat.moved[token.id] ?? 0)))} ft of movement left this turn${cost.difficult ? ' (difficult terrain costs double)' : ''}.`);
             }
             combat.moved[token.id] = moved;
           }
