@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { MonsterHelper } from './MonsterHelper.tsx';
 import { HelpButton, openRulesHelp } from './RulesHelp.tsx';
 import type { Advantage, DiceRoll, RoomState, Token, TokenStats } from '../../../shared/protocol.ts';
 import type { LocalHighlight } from './Actions.tsx';
@@ -309,7 +310,7 @@ export function RollResult({ roll, onClose }: { roll: DiceRoll | null; onClose: 
 const NUMBERS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
 
 /** The attacks a monster's Multiattack makes, in order. */
-function multiattackSequence(desc: string, attacks: RulesMonster['actions']) {
+export function multiattackSequence(desc: string, attacks: RulesMonster['actions']) {
   const out: { label: string; toHit: number; damage: string; extra?: { count: number; sides: number; type: string }[]; rangeFt: number; melee: boolean }[] = [];
   const toStep = (a: RulesMonster['actions'][number]) => ({
     label: a.name,
@@ -451,8 +452,9 @@ export function InitiativeBar({ state }: { state: RoomState }) {
 // DM: running the fight
 // ---------------------------------------------------------------------------
 
-export function CombatPanel({ store, state, onSelect }: { store: GameStore; state: RoomState; onSelect: (id: string) => void }) {
+export function CombatPanel({ store, state, onSelect, onRoll }: { store: GameStore; state: RoomState; onSelect: (id: string) => void; onRoll?: (r: DiceRoll) => void }) {
   const { combat, current } = combatInfo(state);
+  const monsters = useMonsters();
   const [error, setError] = useState<string | null>(null);
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
   const [chosen, setChosen] = useState<string[]>(() => state.tokens.map((t) => t.id));
@@ -535,6 +537,10 @@ export function CombatPanel({ store, state, onSelect }: { store: GameStore; stat
           );
         })}
       </ul>
+      {current && current.kind !== 'player' && current.stats?.monster && monsters && combat.round > 0 && (() => {
+        const m = monsters.find((x) => x.index === current.stats!.monster);
+        return m ? <MonsterHelper key={current.id} store={store} state={state} token={current} monster={m} onRoll={(r) => onRoll?.(r)} /> : null;
+      })()}
       {error && <p className="error">{error}</p>}
     </div>
   );
@@ -633,9 +639,14 @@ export function TokenStatus({ store, state, token, rules, dm }: { store: GameSto
   );
 }
 
+const LEGENDARY = 3;
+
 /** A monster's stat block, with buttons to attack a target. */
-export function MonsterBlock({ monster, token, targeting }: { monster: RulesMonster; token: Token; targeting: ReturnType<typeof useTargeting> }) {
+export function MonsterBlock({ store, monster, token, targeting }: { store: GameStore; monster: RulesMonster; token: Token; targeting: ReturnType<typeof useTargeting> }) {
   const { unit } = useSettings();
+  const used = token.legendary ?? { actions: 0, resist: 0 };
+  const resistMax = monster.traits.some((t) => t.name.startsWith('Legendary Resistance')) ? Number(monster.traits.find((t) => t.name.startsWith('Legendary Resistance'))!.desc.match(/(\d+)\/Day/)?.[1] ?? 3) : 0;
+  const setUsed = (v: { actions?: number; resist?: number }) => store.request('monster:legendary', { tokenId: token.id, ...v }).catch(() => {});
   const actions = [...monster.actions, ...monster.bonusActions];
   // "Multiattack: The goblin makes two Scimitar attacks" -> the attacks it lists.
   const multi = monster.actions.find((a) => a.name === 'Multiattack');
@@ -663,6 +674,67 @@ export function MonsterBlock({ monster, token, targeting }: { monster: RulesMons
           <strong>{t.name}.</strong> {t.desc}
         </p>
       ))}
+      {resistMax > 0 && (
+        <div className="row concentration-row" data-testid="legendary-resistance">
+          <span className="grow">
+            Legendary Resistance: {resistMax - used.resist} of {resistMax} left today <span className="hint">(turn a failed save into a success)</span>
+          </span>
+          <button className="button small" disabled={used.resist >= resistMax} onClick={() => setUsed({ resist: used.resist + 1 })}>
+            Use one
+          </button>
+          {used.resist > 0 && (
+            <button className="button small" onClick={() => setUsed({ resist: 0 })} title="A new day">
+              Reset
+            </button>
+          )}
+        </div>
+      )}
+      {monster.legendary.length > 0 && (
+        <div className="stack-sm legendary" data-testid="legendary-actions">
+          <div className="row">
+            <strong className="grow">Legendary actions</strong>
+            <span className="pips" aria-label={`${LEGENDARY - used.actions} of ${LEGENDARY} left this round`}>
+              {Array.from({ length: LEGENDARY }, (_, i) => (
+                <span key={i} className={`pip ${i < LEGENDARY - used.actions ? 'on' : ''}`} />
+              ))}
+            </span>
+          </div>
+          <p className="hint small">Used right after another creature's turn; {LEGENDARY} per round, back at the start of its turn.</p>
+          {monster.legendary.map((l) => {
+            // "...makes one Rend attack": the attack it names.
+            const named = monster.actions.find((a) => a.attack !== undefined && a.damage?.length && new RegExp(`\\b${a.name}\\b`, 'i').test(l.desc));
+            return (
+              <div key={l.name} className="monster-action">
+                <p className="prose">
+                  <strong>{l.name}.</strong> {l.desc}
+                </p>
+                <button
+                  className="button small"
+                  disabled={used.actions >= LEGENDARY}
+                  onClick={() => {
+                    setUsed({ actions: used.actions + 1 });
+                    if (named) {
+                      targeting.start({
+                        kind: 'attack',
+                        attackerId: token.id,
+                        label: `${l.name} (${named.name})`,
+                        toHit: named.attack!,
+                        damage: `${named.damage![0].dice} ${named.damage![0].type}`,
+                        rangeFt: named.range?.normal ?? named.reach ?? 5,
+                        longFt: named.range?.long,
+                        melee: !!named.reach && !named.range,
+                      });
+                    }
+                  }}
+                  data-testid={`legendary-${l.name}`}
+                >
+                  Use{named ? `: ${named.name}` : ''}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
       {sequence.length > 1 && (
         <button
           className="button important-red block"

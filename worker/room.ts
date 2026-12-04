@@ -920,6 +920,18 @@ export class GameRoom extends DurableObject<Env> {
         return this.commit(room);
       }
 
+      case 'monster:legendary': {
+        requireRole(me, 'dm');
+        const token = room.tokens[msg.tokenId];
+        if (!token) throw new GameError('Token not found.');
+        const prev = token.legendary ?? { actions: 0, resist: 0 };
+        token.legendary = {
+          actions: msg.actions === undefined ? prev.actions : Math.round(num(msg.actions, 0, 5)),
+          resist: msg.resist === undefined ? prev.resist : Math.round(num(msg.resist, 0, 5)),
+        };
+        return this.commit(room);
+      }
+
       case 'token:timed': {
         requireRole(me, 'dm');
         const token = room.tokens[msg.tokenId];
@@ -1001,6 +1013,9 @@ export class GameRoom extends DurableObject<Env> {
         if (next) {
           delete combat.moved[next];
           delete combat.used[next];
+          // Legendary actions come back at the start of the monster's turn.
+          const nt = room.tokens[next];
+          if (nt?.legendary) nt.legendary.actions = 0;
           // Help and Ready last until your next turn.
           if (combat.readied) delete combat.readied[next];
           if (combat.helped) for (const [k, v] of Object.entries(combat.helped)) if (v === next) delete combat.helped[k];

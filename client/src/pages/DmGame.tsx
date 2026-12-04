@@ -285,7 +285,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
                   <button className="section-toggle" onClick={() => setShowStats(!showStats)} aria-expanded={showStats}>
                     Stat block {showStats ? '▾' : '▸'}
                   </button>
-                  {showStats && <MonsterBlock monster={selectedMonster} token={selected} targeting={targeting} />}
+                  {showStats && <MonsterBlock store={store} monster={selectedMonster} token={selected} targeting={targeting} />}
                 </>
               )}
               <h4 className="section-label">Token</h4>
@@ -347,6 +347,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           <CombatPanel
             store={store}
             state={state}
+            onRoll={targeting.show}
             onSelect={(id) => {
               setSelectedId(id);
               setPanel('token');

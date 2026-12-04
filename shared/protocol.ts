@@ -93,6 +93,8 @@ export interface Token {
   light?: number;
   /** Conditions that end by themselves: after some rounds, or on a successful save at the end of its turns. */
   timed?: TimedEffect[];
+  /** Legendary monsters: legendary actions used this round, Legendary Resistances used today. */
+  legendary?: { actions: number; resist: number };
   /** Held by a grapple: who holds it and the DC to escape. */
   grappledBy?: { id: string; dc: number };
   /** Hidden (the Hide action): what a search has to beat to find it. */
@@ -352,6 +354,7 @@ export interface Requests {
   // ---- combat ----
   'combat:start': { args: { tokenIds: string[]; surprised?: string[] }; result: null }; // DM
   /** Other actions: Help, Hide, Grapple, Shove, escape a grapple, Ready (and use a readied action). */
+  'monster:legendary': { args: { tokenId: string; actions?: number; resist?: number }; result: null }; // DM: legendary uses
   'token:timed': { args: { tokenId: string; condition: string; rounds: number | null }; result: null }; // DM: how long a condition lasts
   'combat:act': {
     args: { what: ActKind; tokenId: string; targetId?: string; shove?: 'push' | 'prone'; text?: string };

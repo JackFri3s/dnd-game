@@ -57,7 +57,18 @@ export default async function (t) {
   await ana.getByTestId('ready-confirm').click();
   await ana.getByTestId('action-readied').click();
   await dm.locator('p.status', { hasText: 'When it moves, I hit it' }).first().waitFor();
-  check((await ana.getByTestId('action-readied').count()) === 0, 'the readied action is used up');
+  // The readied action is used up.
+  await ana.getByTestId('action-readied').waitFor({ state: 'detached' });
+
+  // On the goblin's turn the monster helper suggests attacking Ana, and does it in one tap.
+  await dm.getByTestId('tab-combat').click();
+  for (let i = 0; i < 3 && !(await dm.getByTestId('monster-helper').count()); i++) {
+    await dm.getByTestId('next-turn').click();
+    await dm.waitForTimeout(400);
+  }
+  await dm.getByTestId('monster-helper').filter({ hasText: 'Ana' }).waitFor();
+  await dm.getByTestId('helper-do').click();
+  await dm.getByTestId('attack-result').filter({ hasText: 'Ana' }).waitFor();
 
   // A condition for 1 round wears off at the end of the goblin's turn.
   await dm.getByTestId('token-Goblin Warrior').click();
@@ -72,4 +83,17 @@ export default async function (t) {
   await dm.getByTestId('token-Goblin Warrior').click();
   await dm.locator('.conditions .pill', { hasText: 'Blinded' }).waitFor();
   check((await dm.locator('.conditions .pill.condition-on', { hasText: 'Blinded' }).count()) === 0, 'blinded wore off after a round');
+
+  // A legendary monster: three legendary actions a round, and Legendary Resistance.
+  await dm.getByTestId('tab-add').click();
+  await dm.getByLabel('Search monsters').fill('adult red');
+  await dm.locator('.list li').filter({ has: dm.locator('strong', { hasText: /^Adult Red Dragon$/ }) }).getByRole('button', { name: /^Add/ }).click();
+  await dm.getByTestId('token-Adult Red Dragon').click();
+  await dm.getByTestId('legendary-actions').waitFor();
+  await dm.getByTestId('legendary-Pounce').click();
+  await dm.getByTestId('target-bar').waitFor();
+  await dm.getByTestId('target-bar').getByRole('button', { name: 'Cancel' }).click();
+  await dm.locator('[data-testid="legendary-actions"] .pips[aria-label="2 of 3 left this round"]').waitFor();
+  await dm.getByTestId('legendary-resistance').getByRole('button', { name: 'Use one' }).click();
+  await dm.getByTestId('legendary-resistance').filter({ hasText: '2 of 3 left' }).waitFor();
 }
