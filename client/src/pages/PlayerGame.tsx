@@ -15,6 +15,8 @@ import { RealDiceToggle } from '../components/RealDiceToggle.tsx';
 import { openRulesHelp } from '../components/RulesHelp.tsx';
 import { useFullscreen } from '../wakeLock.ts';
 import { BagScreen, NearbyBar, ShopScreen } from '../components/Treasure.tsx';
+import { QuestLog, RecapOverlay, TalkBar, useBubbles } from '../components/Story.tsx';
+import { shopAt } from '../../../shared/shops.ts';
 
 /** A player's phone during play: their own view of the map, and their token's controls. */
 export function PlayerGame({
@@ -43,6 +45,12 @@ export function PlayerGame({
   const [showCharacter, setShowCharacter] = useState(false);
   const [showShop, setShowShop] = useState(false);
   const [showBag, setShowBag] = useState(false);
+  const [showQuests, setShowQuests] = useState(false);
+  const [talkTo, setTalkTo] = useState<string | null>(null);
+  const person = talkTo ? state.tokens.find((t) => t.id === talkTo) ?? null : null;
+  const [recapSeen, setRecapSeen] = useState<string | null>(null);
+  const bubbles = useBubbles(state);
+  const newQuests = state.quests.filter((q) => q.status === 'offered').length;
   const rules = useRules(state.homebrew);
   const highlight = useLocalHighlight();
   const aimState = useAim(store, state, highlight);
@@ -96,6 +104,9 @@ export function PlayerGame({
             🎒
           </button>
         )}
+        <button className={`icon-btn ${newQuests ? 'on' : ''}`} onClick={() => setShowQuests(true)} aria-label="Quests" title="Quests" data-testid="open-quests">
+          📜
+        </button>
         {myToken && (
           <button
             className={`icon-btn ${myToken.light ? 'on' : ''}`}
@@ -154,6 +165,8 @@ export function PlayerGame({
       {showCharacter && <CharacterScreen store={store} character={myCharacter} editable onClose={() => setShowCharacter(false)} />}
       {showShop && myToken && myCharacter && <ShopScreen store={store} state={state} token={myToken} character={myCharacter} rules={rules} onClose={() => setShowShop(false)} onRoll={targeting.show} />}
       {showBag && myCharacter && <BagScreen store={store} state={state} character={myCharacter} onClose={() => setShowBag(false)} />}
+      {showQuests && <QuestLog store={store} state={state} onClose={() => setShowQuests(false)} />}
+      {state.recap && recapSeen !== state.recap.title + state.recap.lines.length && <RecapOverlay state={state} onClose={() => setRecapSeen(state.recap!.title + state.recap!.lines.length)} />}
       <div className="game-body">
         <div className="game-board">
           <MapBoard
@@ -174,7 +187,13 @@ export function PlayerGame({
               )
             }
             selectedTokenId={summon?.id ?? myToken?.id}
-            onSelectToken={(t) => setActiveId(t && t.ownerId === me.id && t.summon ? t.id : null)}
+            onSelectToken={(t) => {
+              setActiveId(t && t.ownerId === me.id && t.summon ? t.id : null);
+              // Tap a person to talk to them.
+              if (t && t.kind === 'npc' && !t.summon && !targeting.pending && !aimState.aim) setTalkTo(t.id);
+              else setTalkTo(null);
+            }}
+            bubbles={bubbles}
             onTapMap={aimState.aim ? aimState.tapMap : targeting.pending ? targeting.tap : undefined}
             areaPreview={aimState.preview}
             coverMarks={targeting.coverMarks}
@@ -233,6 +252,16 @@ export function PlayerGame({
                 {entrance.kind === 'exit' ? 'Ask to leave' : 'Ask to go in'}
               </button>
             </div>
+          ) : person && myCharacter && !targeting.pending ? (
+            <TalkBar
+              store={store}
+              state={state}
+              token={myToken}
+              person={person}
+              onClose={() => setTalkTo(null)}
+              onRoll={targeting.show}
+              onShop={state.place && shopAt(state.place, person) ? () => setShowShop(true) : undefined}
+            />
           ) : targeting.pending ? (
             <TargetBar targeting={targeting} />
           ) : aimState.aim ? (

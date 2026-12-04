@@ -281,7 +281,7 @@ function HereTab({
     const door = place.entrances.find((e) => e.id === npc.entranceId);
     // People of a walk-in building are found inside it.
     const at = door?.embedded ? insideDoor(place, door) : door;
-    await run(store.request('token:add', { name: npc.name.split(' ')[0], kind: 'npc', color: '#808080', ...(at ? { x: at.x, y: at.y } : {}) }));
+    await run(store.request('token:add', { name: npc.name.split(' ')[0], kind: 'npc', color: '#808080', npcId: npc.id, ...(at ? { x: at.x, y: at.y } : {}) }));
   }
 
   async function placeMonsters(i: number) {

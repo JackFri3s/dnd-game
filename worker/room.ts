@@ -38,6 +38,9 @@ import { addItems, canReach, coinsText, containersOf, lootText, rollCarried, rol
 import { haggleResult, isOpen, sellPrice, shopAt, stockFor, withDeal } from '../shared/shops.ts';
 import { levelForXp, xpForCr } from '../shared/encounters.ts';
 import { makeRng } from '../shared/random.ts';
+import { ATTITUDES, SOCIAL_DC, TALK_OPTIONS, afterCheck, factsFor, npcReply, playerLine, type Attitude, type Conversation, type TalkFacts, type TalkKind } from '../shared/talk.ts';
+import { makeQuest, type Quest, type QuestStatus } from '../shared/quests.ts';
+import type { LogEntry, Recap } from '../shared/protocol.ts';
 import { growLand } from '../shared/land.ts';
 import { coverBetween, coverBonus, coverText, type Cover } from '../shared/cover.ts';
 import { fromCaster, inRange } from '../shared/geometry.ts';
@@ -89,6 +92,11 @@ interface StoredRoom {
   settings: CampaignSettings;
   party?: PartyStash;
   xpPending?: PendingXp | null;
+  quests?: Quest[];
+  talks?: Record<string, Conversation>;
+  log?: LogEntry[];
+  /** The recap while the DM shows it (not saved). */
+  recap?: Recap | null;
 }
 
 /** The rules' items with their prices and weights (for shops, selling and carrying). */
@@ -173,6 +181,9 @@ function worldOf(room: StoredRoom): World {
     settings: room.settings,
     party: room.party,
     xpPending: room.xpPending ?? null,
+    quests: room.quests ?? [],
+    talks: room.talks ?? {},
+    log: room.log ?? [],
   };
 }
 
@@ -193,6 +204,10 @@ function applyWorld(room: StoredRoom, world: World) {
   room.settings = { ...DEFAULT_SETTINGS, ...(world.settings ?? {}) };
   room.party = world.party ?? { gold: 0, items: [] };
   room.xpPending = world.xpPending ?? null;
+  room.quests = world.quests ?? [];
+  room.talks = world.talks ?? {};
+  room.log = world.log ?? [];
+  room.recap = null;
 }
 
 const DEFAULT_BOARD = { w: 40, h: 25 };
@@ -396,6 +411,7 @@ export class GameRoom extends DurableObject<Env> {
         if (msg.phase === 'playing' && !room.campaign) throw new GameError('Choose or create a campaign first.');
         const starting = msg.phase === 'playing' && room.phase !== 'playing';
         room.phase = msg.phase;
+        if (starting) addLog(room, `Session ${(room.log ?? []).filter((l) => l.session).length + 1}`, true);
         if (msg.phase === 'playing') {
           for (const m of Object.values(room.members)) if (m.role === 'player') ensurePlayerToken(room, m);
         }
@@ -618,6 +634,7 @@ export class GameRoom extends DurableObject<Env> {
           groups: [{ sides: 20, rolls: [d20], kept: [d20], total: d20 }], modifier: bonus, total, at: Date.now(),
           outcomes: [{ target: what, result: 'info', damage: 0, note: `found ${lootText(found)}${tucked && total >= 15 ? ' (some of it well hidden)' : ''}` }],
         });
+        if (found.gold || found.items.length) addLog(room, `${c.name} found ${lootText(found)} (${what}).`);
         if (tucked && total < 15) this.notifyRole(room, 'dm', `${c.name} missed something hidden in ${what}: ${lootText(tucked)}.`);
         await this.commit(room);
         return { roll, found } satisfies Requests['loot:search']['result'];
@@ -644,7 +661,7 @@ export class GameRoom extends DurableObject<Env> {
         if (!shop) throw new GameError('Go into a shop first.');
         if (!isOpen(shop.kind, room.settings.time)) throw new GameError(`${shop.name} is closed for the night.`);
         const here = { deals: { ...(place.shops?.[shop.key]?.deals ?? {}) }, sold: { ...(place.shops?.[shop.key]?.sold ?? {}) } };
-        const deal = here.deals[c.id] ?? 0;
+        const deal = (here.deals[c.id] ?? 0) + (shopMoods(room)[shop.key]?.[c.id] ?? 0);
         const save = () => {
           place.shops = { ...(place.shops ?? {}), [shop.key]: here };
           this.touchPlace(room, place.id, false);
@@ -779,6 +796,7 @@ export class GameRoom extends DurableObject<Env> {
           if (levelForXp(c.xp) > c.level) ready.push(c.name);
         }
         room.xpPending = null;
+        if (ready.length) addLog(room, `${ready.join(' and ')} reached a new level.`);
         this.notify(room, `${amount} XP each for ${ids.map((id) => room.characters[id].name).join(', ')}.${ready.length ? ` ${ready.join(' and ')} can level up!` : ''}`);
         return this.commit(room);
       }
@@ -786,6 +804,181 @@ export class GameRoom extends DurableObject<Env> {
       case 'xp:dismiss': {
         requireRole(me, 'dm');
         room.xpPending = null;
+        return this.commit(room);
+      }
+
+      case 'quest:save': {
+        requireRole(me, 'dm');
+        const q = msg.quest ?? ({} as Quest);
+        const quests = (room.quests ??= []);
+        const old = q.id ? quests.find((x) => x.id === q.id) : undefined;
+        if (!old && quests.length >= 200) throw new GameError('Too many quests.');
+        const clean = cleanQuest({ ...(old ?? {}), ...q, id: old?.id ?? crypto.randomUUID().slice(0, 8), createdAt: old?.createdAt ?? Date.now() } as Quest, room);
+        if (old) Object.assign(old, clean);
+        else {
+          quests.push(clean);
+          if (clean.status !== 'secret') addLog(room, `New quest: ${clean.title} (from ${clean.giver}).`);
+        }
+        await this.commit(room);
+        return { questId: clean.id } satisfies Requests['quest:save']['result'];
+      }
+
+      case 'quest:make': {
+        requireRole(me, 'dm');
+        const place = room.places[room.placeId];
+        const giver = msg.giverId ? place.npcs.find((n) => n.id === msg.giverId) : undefined;
+        const made = makeQuest(makeRng((Math.random() * 2 ** 32) >>> 0), place, giver);
+        const quest = cleanQuest({ ...made, status: 'secret', id: crypto.randomUUID().slice(0, 8), createdAt: Date.now(), placeId: place.id }, room);
+        (room.quests ??= []).push(quest);
+        await this.commit(room);
+        return { questId: quest.id } satisfies Requests['quest:make']['result'];
+      }
+
+      case 'quest:delete': {
+        requireRole(me, 'dm');
+        room.quests = (room.quests ?? []).filter((q) => q.id !== msg.questId);
+        return this.commit(room);
+      }
+
+      case 'quest:update': {
+        if (!me || me.role === 'table') throw new GameError('Not allowed.');
+        const q = (room.quests ?? []).find((x) => x.id === msg.questId);
+        if (!q || (me.role === 'player' && q.status === 'secret')) throw new GameError('Quest not found.');
+        if (msg.step !== undefined) {
+          const step = q.steps[Math.floor(Number(msg.step))];
+          if (!step) throw new GameError('Step not found.');
+          if (me.role === 'player' && q.status !== 'active') throw new GameError('Take on the quest first.');
+          step.done = !step.done;
+        }
+        if (msg.status) {
+          const to = (['secret', 'offered', 'active', 'done', 'failed'] as const).find((x) => x === msg.status);
+          if (!to) throw new GameError('Unknown.');
+          // Players can only take on a quest they've been offered.
+          if (me.role === 'player' && !(q.status === 'offered' && to === 'active')) throw new GameError('Only the Dungeon Master can do that.');
+          if (to !== q.status) {
+            const was = q.status;
+            q.status = to;
+            if (to === 'active') addLog(room, `The party took on a quest: ${q.title}.`);
+            if (to === 'offered' && was === 'secret') addLog(room, `${q.giver} asked for help: ${q.title}.`);
+            if (to === 'failed') addLog(room, `Quest failed: ${q.title}.`);
+            if (to === 'done') {
+              addLog(room, `Quest done: ${q.title}.`);
+              for (const s of q.steps) s.done = true;
+              // The reward: gold into the party's pot, XP for whoever is playing.
+              if (!q.paid) {
+                q.paid = true;
+                if (q.gold) {
+                  room.party ??= { gold: 0, items: [] };
+                  room.party.gold = roundGp(room.party.gold + q.gold);
+                }
+                const players = [...new Set(Object.values(room.tokens).filter((t) => t.kind === 'player' && t.characterId && room.characters[t.characterId]).map((t) => t.characterId!))];
+                if (q.xp && players.length) for (const id of players) room.characters[id].xp += q.xp;
+                this.notify(room, `Quest done: ${q.title}!${q.gold ? ` ${coinsText(q.gold)} for the party's pot.` : ''}${q.xp && players.length ? ` ${q.xp} XP each.` : ''}`);
+              }
+            }
+          }
+        }
+        return this.commit(room);
+      }
+
+      case 'talk:say': {
+        const { token, c } = ownCharacter(room, me, msg.tokenId);
+        const npcToken = room.tokens[msg.npcTokenId];
+        if (!npcToken || npcToken.kind === 'player' || npcToken.summon || (npcToken.hidden && me!.role !== 'dm')) throw new GameError('There is nobody there to talk to.');
+        if (dist(token, npcToken) > 8) throw new GameError(`Get closer to ${npcToken.name} to talk (within 40 ft).`);
+        const option = TALK_OPTIONS.find((o) => o.kind === msg.kind) ?? (msg.kind === 'say' ? { kind: 'say' as TalkKind, label: 'Say' } : null);
+        if (!option) throw new GameError('Unknown.');
+        const text = typeof msg.text === 'string' ? msg.text.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+        if (option.kind === 'say' && !text) throw new GameError('Say something first.');
+        const place = room.places[room.placeId];
+        const npc = npcFor(place, npcToken);
+        const conv = conversation(room, npcToken, npc);
+        const attitude = conv.attitude[c.id] ?? startingAttitude(npc.personality);
+        conv.lines.push({ from: 'player', who: c.name, text: playerLine(option.kind, text), at: Date.now(), characterId: c.id });
+        // A social check: rolled by the server against the person's attitude.
+        let roll: DiceRoll | null = null;
+        let success: boolean | undefined;
+        if ('check' in option && option.check) {
+          const { skill, ability } = option.check;
+          const dc = option.kind === 'insight' ? (/terrible liar/.test(npc.personality) ? 8 : 13) : SOCIAL_DC[attitude];
+          const bonus = checkBonus(room, token, skill, ability);
+          const label = `${c.name}: ${option.label.replace(/ \(.*\)$/, '')} ${npc.name.split(' ')[0]} (${skill[0].toUpperCase() + skill.slice(1)})`;
+          const [[d20]] = await this.askDice(room, token.ownerId ?? me!.id, label, [{ sides: 20, count: 1 }]);
+          const total = d20 + bonus;
+          success = total >= dc;
+          const after = afterCheck(option.kind, attitude, success);
+          conv.attitude[c.id] = after;
+          conv.lines[conv.lines.length - 1].check = { label: option.label, total, success };
+          roll = this.recordRoll(room, {
+            id: crypto.randomUUID(), byId: me!.id, byName: c.name, label,
+            groups: [{ sides: 20, rolls: [d20], kept: [d20], total: d20 }], modifier: bonus, total, at: Date.now(),
+            outcomes: [{ target: npc.name.split(' ')[0], result: 'info', damage: 0, note: success ? 'it works' : 'it doesn’t work' }],
+          });
+          if (after !== attitude) addLog(room, `${c.name} ${option.kind === 'persuade' ? 'won over' : option.kind === 'intimidate' ? 'frightened' : 'upset'} ${npc.name} (${place.name}).`);
+        } else conv.attitude[c.id] = attitude;
+        const auto = room.settings.voices === 'auto' && !conv.dmTook;
+        if (auto) {
+          const facts = talkFacts(room, npcToken, npc);
+          const reply = npcReply(npc, option.kind, conv.attitude[c.id], facts, makeRng((Math.random() * 2 ** 32) >>> 0), success === undefined ? undefined : { success }, c.name);
+          conv.lines.push({ from: 'npc', who: npc.name, text: reply, at: Date.now() });
+          // Asking about work: the quest they have is now offered.
+          if (option.kind === 'work' && conv.attitude[c.id] !== 'hostile') {
+            const q = (room.quests ?? []).find((x) => x.giverId === npc.id && (x.status === 'secret' || x.status === 'offered'));
+            if (q && q.status === 'secret') {
+              q.status = 'offered';
+              addLog(room, `${npc.name} asked for help: ${q.title}.`);
+            }
+          }
+          conv.waiting = false;
+        } else {
+          conv.waiting = true;
+          this.notifyRole(room, 'dm', `${c.name} is talking to ${npc.name}.`);
+        }
+        conv.lines = conv.lines.slice(-80);
+        conv.updatedAt = Date.now();
+        await this.commit(room);
+        return { roll } satisfies Requests['talk:say']['result'];
+      }
+
+      case 'talk:reply': {
+        requireRole(me, 'dm');
+        const conv = room.talks?.[msg.key];
+        if (!conv) throw new GameError('Conversation not found.');
+        const text = typeof msg.text === 'string' ? msg.text.replace(/\s+/g, ' ').trim().slice(0, 500) : '';
+        if (!text) throw new GameError('Write something first.');
+        conv.lines = [...conv.lines, { from: 'npc' as const, who: conv.name, text, at: Date.now() }].slice(-80);
+        conv.waiting = false;
+        conv.updatedAt = Date.now();
+        return this.commit(room);
+      }
+
+      case 'talk:take': {
+        requireRole(me, 'dm');
+        const conv = room.talks?.[msg.key];
+        if (!conv) throw new GameError('Conversation not found.');
+        conv.dmTook = !!msg.on || undefined;
+        return this.commit(room);
+      }
+
+      case 'talk:attitude': {
+        requireRole(me, 'dm');
+        const conv = room.talks?.[msg.key];
+        if (!conv || !room.characters[msg.characterId]) throw new GameError('Conversation not found.');
+        conv.attitude[msg.characterId] = ATTITUDES.find((a) => a === msg.attitude) ?? 'indifferent';
+        return this.commit(room);
+      }
+
+      case 'recap:show': {
+        requireRole(me, 'dm');
+        room.recap = msg.on ? makeRecap(room) : null;
+        return this.commit(room);
+      }
+
+      case 'log:add': {
+        requireRole(me, 'dm');
+        const text = typeof msg.text === 'string' ? msg.text.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+        if (!text) throw new GameError('Write something first.');
+        addLog(room, text);
         return this.commit(room);
       }
 
@@ -915,7 +1108,9 @@ export class GameRoom extends DurableObject<Env> {
           ...(s.time === 'day' || s.time === 'night' ? { time: s.time } : {}),
           ...((['clear', 'rain', 'fog', 'snow'] as const).find((w) => w === s.weather) ? { weather: s.weather } : {}),
           ...(s.house && typeof s.house === 'object' ? { house: cleanHouse({ ...room.settings.house, ...s.house }) } : {}),
+          ...(s.voices === 'dm' || s.voices === 'auto' ? { voices: s.voices } : {}),
         };
+        if (s.time === 'day' || s.time === 'night') dailyLife(room);
         return this.commit(room);
       }
 
@@ -1032,6 +1227,7 @@ export class GameRoom extends DurableObject<Env> {
         });
         if (msg.stats) token.stats = sanitizeStats(msg.stats);
         if (msg.speedFt !== undefined) token.speedFt = num(msg.speedFt, 0, 300);
+        if (typeof msg.npcId === 'string' && room.places[room.placeId].npcs.some((n) => n.id === msg.npcId)) token.npcId = msg.npcId;
         // While preparing, what the DM puts down stays hidden until revealed.
         if (room.table.prep) token.hidden = true;
         this.commit(room);
@@ -1320,6 +1516,7 @@ export class GameRoom extends DurableObject<Env> {
         }
         const total = beaten.reduce((a, b) => a + b.xp, 0);
         if (total > 0) room.xpPending = { total: total + (room.xpPending?.total ?? 0), from: [...(room.xpPending?.from ?? []), ...beaten.map((b) => b.name)].slice(0, 60) };
+        if (room.combat) addLog(room, beaten.length ? `A fight in ${room.places[room.placeId].name}: ${beaten.map((b) => b.name).join(', ')} beaten.` : `A fight in ${room.places[room.placeId].name}.`);
         room.combat = null;
         for (const t of Object.values(room.tokens)) delete t.shielded;
         return this.commit(room);
@@ -1542,6 +1739,7 @@ export class GameRoom extends DurableObject<Env> {
           note += ' · stable';
         }
         if (c.deathSaves.failures >= 3) {
+          addLog(room, `${c.name} died.`);
           addCondition(token, 'dead');
           note += ' · dead';
         }
@@ -2541,6 +2739,7 @@ export class GameRoom extends DurableObject<Env> {
     this.touchPlace(room, here.id);
     this.touchPlace(room, dest.id);
     room.placeRev++;
+    addLog(room, `The party went to ${dest.name}.`);
     this.growLand(room, party);
   }
 
@@ -2858,6 +3057,11 @@ export class GameRoom extends DurableObject<Env> {
       xpPending: room.xpPending ?? null,
       deals: Object.fromEntries(Object.entries(room.places[room.placeId]?.shops ?? {}).map(([k, v]) => [k, v.deals ?? {}])),
       sold: Object.fromEntries(Object.entries(room.places[room.placeId]?.shops ?? {}).map(([k, v]) => [k, v.sold ?? {}])),
+      moods: shopMoods(room),
+      quests: room.quests ?? [],
+      talks: Object.values(room.talks ?? {}).filter((t) => t.placeId === room.placeId),
+      recap: room.recap ?? null,
+      log: (room.log ?? []).slice(-40),
     };
   }
 
@@ -2933,8 +3137,14 @@ function assertSeatFree(room: StoredRoom, seat: SeatId, clientId: string) {
 
 /** The game as players and the Main Screen get it: hidden tokens (and what gives them away) left out. */
 function forPlayers(full: RoomState, room: StoredRoom, sight: Sight | null): RoomState {
-  // What the DM put in containers stays secret until they're searched.
-  const { loot: _, ...state } = full;
+  // What the DM put in containers stays secret until they're searched; so do quests not
+  // given yet, how people feel about the characters, and the DM's log.
+  const { loot: _, log: __, ...rest } = full;
+  const state: RoomState = {
+    ...rest,
+    quests: full.quests.filter((q) => q.status !== 'secret'),
+    talks: full.talks.map((t) => ({ ...t, attitude: {} })),
+  };
   // Hidden by the DM, or out of the party's sight.
   const hidden = new Set(Object.values(room.tokens).filter((t) => t.hidden || (sight && t.kind !== 'player' && !sight.sees(t))).map((t) => t.id));
   // Players learn a door is locked by trying it.
@@ -3817,6 +4027,109 @@ function ownCharacter(room: StoredRoom, me: StoredMember | undefined, tokenId: s
   const c = token.characterId ? room.characters[token.characterId] : undefined;
   if (!c) throw new GameError('Only characters can do that.');
   return { token, c };
+}
+
+/** Remembers something that happened, for the recap. */
+function addLog(room: StoredRoom, text: string, session = false) {
+  room.log = [...(room.log ?? []), { at: Date.now(), text: text.slice(0, 300), ...(session ? { session: true } : {}) }].slice(-500);
+}
+
+/** "Last time on…": what happened in the previous session. */
+function makeRecap(room: StoredRoom): Recap {
+  const log = room.log ?? [];
+  const marks = log.map((l, i) => (l.session ? i : -1)).filter((i) => i >= 0);
+  // The session now playing started at the last mark; the one before it is "last time".
+  const end = marks.length ? marks[marks.length - 1] : log.length;
+  const start = marks.length > 1 ? marks[marks.length - 2] + 1 : 0;
+  let lines = log.slice(start, end).filter((l) => !l.session).map((l) => l.text);
+  if (!lines.length) lines = log.slice(marks.length ? marks[marks.length - 1] + 1 : 0).filter((l) => !l.session).map((l) => l.text);
+  const title = `Last time${room.campaign ? ` in ${room.campaign.name}` : ''}…`;
+  return { title, lines: lines.length ? lines.slice(-14) : ['The story is only beginning.'] };
+}
+
+/** A quest from a device, cleaned up. */
+function cleanQuest(q: Quest, room: StoredRoom): Quest {
+  const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
+  const giverId = typeof q.giverId === 'string' && Object.values(room.places).some((p) => p.npcs.some((n) => n.id === q.giverId)) ? q.giverId : undefined;
+  return {
+    id: str(q.id, 12),
+    title: str(q.title, 100).trim() || 'A quest',
+    giver: str(q.giver, 60),
+    ...(giverId ? { giverId } : {}),
+    text: str(q.text, 2000),
+    reward: str(q.reward, 200),
+    ...(Number(q.gold) > 0 ? { gold: Math.min(1_000_000, roundGp(Number(q.gold))) } : {}),
+    ...(Number(q.xp) > 0 ? { xp: Math.min(1_000_000, Math.floor(Number(q.xp))) } : {}),
+    status: (['secret', 'offered', 'active', 'done', 'failed'] as QuestStatus[]).find((s) => s === q.status) ?? 'secret',
+    steps: (Array.isArray(q.steps) ? q.steps : []).slice(0, 20).map((s) => ({ text: str(s?.text, 200), done: !!s?.done })).filter((s) => s.text),
+    ...(typeof q.placeId === 'string' && room.places[q.placeId] ? { placeId: q.placeId } : {}),
+    ...(q.paid ? { paid: true } : {}),
+    createdAt: Number(q.createdAt) || Date.now(),
+  };
+}
+
+/** The NPC card a token stands for (or a plain one made from the token). */
+function npcFor(place: StoredPlace, t: Token): Npc {
+  return place.npcs.find((n) => n.id === t.npcId) ?? { id: `t:${t.id}`, name: t.name, role: t.kind === 'monster' ? 'creature' : 'local', personality: '', look: '', secret: 'has nothing to hide' };
+}
+
+/** How someone feels about strangers at first. */
+function startingAttitude(personality: string): Attitude {
+  return /suspicious|short-tempered/.test(personality) ? 'hostile' : /cheerful|kind|bored/.test(personality) ? 'friendly' : 'indifferent';
+}
+
+/** The conversation with a person (started if new). */
+function conversation(room: StoredRoom, t: Token, npc: Npc): Conversation {
+  const talks = (room.talks ??= {});
+  const key = npc.id;
+  const conv = (talks[key] ??= { key, name: npc.name, placeId: room.placeId, tokenId: t.id, lines: [], attitude: {}, updatedAt: Date.now() });
+  conv.placeId = room.placeId;
+  conv.tokenId = t.id;
+  return conv;
+}
+
+/** What a person knows (see shared/talk.ts). */
+function talkFacts(room: StoredRoom, t: Token, npc: Npc): TalkFacts {
+  return factsFor(room.places[room.placeId], room.settings.time, room.quests ?? [], npc, t);
+}
+
+/** Prices by how each shopkeeper here feels about each character: shop key → character → change. */
+function shopMoods(room: StoredRoom): Record<string, Record<string, number>> {
+  const place = room.places[room.placeId];
+  const out: Record<string, Record<string, number>> = {};
+  for (const n of place?.npcs ?? []) {
+    const home = place.entrances.find((e) => e.id === n.entranceId);
+    const conv = room.talks?.[n.id];
+    if (!home?.bid || !conv) continue;
+    for (const [cid, a] of Object.entries(conv.attitude)) {
+      const mod = a === 'friendly' ? -0.1 : a === 'hostile' ? 0.2 : 0;
+      if (mod) (out[home.bid] ??= {})[cid] = mod;
+    }
+  }
+  return out;
+}
+
+/** Day and night: shopkeepers go home (or to the inn) at night and come back in the morning. */
+function dailyLife(room: StoredRoom) {
+  const place = room.places[room.placeId];
+  const night = room.settings.time === 'night';
+  const inn = place.entrances.find((e) => e.building === 'inn' && e.embedded);
+  const taken = () => Object.values(room.tokens).map((t) => ({ x: t.x, y: t.y }));
+  for (const t of Object.values(room.tokens)) {
+    if (!t.npcId) continue;
+    const npc = place.npcs.find((n) => n.id === t.npcId);
+    const home = npc && place.entrances.find((e) => e.id === npc.entranceId);
+    if (!home || !(home.building === 'shop' || home.building === 'smithy')) continue;
+    if (night && !t.away) {
+      t.away = true;
+      if (inn) Object.assign(t, freeSpotNear(insideDoor(place, inn), taken(), room.board));
+      else t.hidden = true;
+    } else if (!night && t.away) {
+      delete t.away;
+      if (!inn) delete t.hidden;
+      Object.assign(t, freeSpotNear(insideDoor(place, home), taken(), room.board));
+    }
+  }
 }
 
 /** An item from a device, cleaned up. */

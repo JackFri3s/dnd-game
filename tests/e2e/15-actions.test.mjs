@@ -35,6 +35,7 @@ export default async function (t) {
 
   // Shove it prone.
   await ana.getByTestId('action-trip').click();
+  await ana.getByTestId('target-bar').waitFor();
   gob = await centre(ana.getByTestId('token-Goblin Warrior'));
   await ana.mouse.click(gob.x, gob.y);
   await ana.getByTestId('attack-result').filter({ hasText: 'shove' }).waitFor();

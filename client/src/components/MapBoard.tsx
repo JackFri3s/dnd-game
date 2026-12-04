@@ -85,6 +85,8 @@ interface Props {
   coverMarks?: Record<string, CoverLevel> | null;
   /** Tapping a trap (players: one they found; the DM: any). */
   onTapTrap?: (trap: Trap) => void;
+  /** What people just said, by token: shown as speech bubbles. */
+  bubbles?: Record<string, string>;
   selectedTrapId?: string | null;
 }
 
@@ -127,6 +129,7 @@ export function MapBoard({
   meId,
   coverMarks,
   onTapTrap,
+  bubbles,
   selectedTrapId,
 }: Props) {
   const sight = useSight(state, fog ?? 'dm', meId);
@@ -530,6 +533,7 @@ export function MapBoard({
             </g>
           );
         })}
+        {bubbles && <SpeechBubbles tokens={state.tokens} bubbles={bubbles} />}
 
         {areaShapes.map(({ area }) => {
           const at = area.shape === 'emanation' || area.shape === 'cone' || area.shape === 'line' ? area.origin : area.target;
@@ -588,4 +592,36 @@ export function MapBoard({
 
 function clamp(v: number, min: number, max: number) {
   return Math.min(max, Math.max(min, v));
+}
+
+/** Speech bubbles over the people who just spoke (map units; wrapped by hand). */
+function SpeechBubbles({ tokens, bubbles }: { tokens: Token[]; bubbles: Record<string, string> }) {
+  return (
+    <g className="speech-bubbles" pointerEvents="none">
+      {Object.entries(bubbles).map(([id, text]) => {
+        const t = tokens.find((x) => x.id === id);
+        if (!t) return null;
+        const words = (text.length > 140 ? text.slice(0, 137) + '…' : text).split(' ');
+        const lines: string[] = [];
+        for (const w of words) {
+          if (lines.length && (lines[lines.length - 1] + ' ' + w).length <= 28) lines[lines.length - 1] += ' ' + w;
+          else lines.push(w);
+        }
+        const fs = 0.3;
+        const w = Math.max(...lines.map((l) => l.length)) * fs * 0.52 + 0.4;
+        const h = lines.length * fs * 1.25 + 0.3;
+        return (
+          <g key={id} transform={`translate(${t.x} ${t.y - 0.6})`} data-testid={`bubble-${t.name}`}>
+            <rect x={-w / 2} y={-h} width={w} height={h} rx={0.18} className="bubble-box" />
+            <path d={`M-0.15,-0.01 L0,0.2 L0.15,-0.01Z`} className="bubble-box" />
+            {lines.map((l, i) => (
+              <text key={i} x={0} y={-h + 0.15 + fs * 1.25 * (i + 0.8)} fontSize={fs} textAnchor="middle" className="bubble-text">
+                {l}
+              </text>
+            ))}
+          </g>
+        );
+      })}
+    </g>
+  );
 }

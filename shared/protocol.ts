@@ -8,6 +8,8 @@ import type { Trap } from './traps.ts';
 import type { Buff } from './effects.ts';
 import type { CharacterItem } from './rules.ts';
 import type { Loot } from './treasure.ts';
+import type { Attitude, Conversation, TalkKind } from './talk.ts';
+import type { Quest, QuestStatus } from './quests.ts';
 export type { Character, Place };
 
 export type Role = 'table' | 'player' | 'dm';
@@ -71,6 +73,8 @@ export interface CampaignSettings {
   weather: Weather;
   /** Optional rules the table plays with. */
   house?: HouseRules;
+  /** Who answers when a player talks to someone: the DM, or the people themselves (the DM can always step in). */
+  voices?: 'dm' | 'auto';
 }
 
 /** Optional and house rules, switched on by the DM. */
@@ -123,6 +127,10 @@ export interface Token {
   stealth?: number;
   /** A fallen creature that has been searched (its things taken). */
   looted?: boolean;
+  /** The person (NPC card) this token stands for. */
+  npcId?: string;
+  /** Gone home for the night (daily life): back in the morning. */
+  away?: boolean;
   /** The spell this creature is concentrating on, and what ends with it. */
   concentration?: { spell: string; areaId?: string; conditions?: { tokenId: string; condition: string }[] };
 }
@@ -256,6 +264,25 @@ export interface World {
   combat: Combat | null;
   party?: PartyStash;
   xpPending?: PendingXp | null;
+  quests?: Quest[];
+  /** Conversations with the people of the world, by person. */
+  talks?: Record<string, Conversation>;
+  /** What happened, for the "last time on…" recap. */
+  log?: LogEntry[];
+}
+
+/** Something that happened, for the session recap. */
+export interface LogEntry {
+  at: number;
+  text: string;
+  /** A session started here. */
+  session?: boolean;
+}
+
+/** The "last time on…" recap shown on the screens. */
+export interface Recap {
+  title: string;
+  lines: string[];
 }
 
 /** A dice roll made through the app; shown on the Main Screen at the roller's seat. */
@@ -333,6 +360,16 @@ export interface RoomState {
   deals?: Record<string, Record<string, number>>;
   /** Limited goods sold at the shops here: shop key → item index → how many. */
   sold?: Record<string, Record<string, number>>;
+  /** How shopkeepers here feel about each character, as a price change: shop key → character id → +0.2… */
+  moods?: Record<string, Record<string, number>>;
+  /** Quests (players: the ones they've been given). */
+  quests: Quest[];
+  /** Conversations with people in this place (players: without the DM's notes). */
+  talks: Conversation[];
+  /** The recap, while the DM shows it. */
+  recap: Recap | null;
+  /** DM only: the latest of what happened. */
+  log?: LogEntry[];
 }
 
 /** Standard CSS pixels per mm (96 per inch): used until the Main Screen is calibrated. */
@@ -401,6 +438,20 @@ export interface Requests {
   'party:split': { args: Record<string, never>; result: null }; // DM: share the party's gold out evenly
   'party:add': { args: { gold?: number; items?: CharacterItem[] }; result: null }; // DM: a reward for the party
   'item:give': { args: { fromId: string; toId: string; item?: number; qty?: number; gold?: number }; result: null };
+  // ---- quests ----
+  'quest:save': { args: { quest: Partial<Quest> & { title: string } }; result: { questId: string } }; // DM (new without id)
+  'quest:make': { args: { giverId?: string }; result: { questId: string } }; // DM: one made up from this place
+  'quest:delete': { args: { questId: string }; result: null }; // DM
+  /** DM: any change; players: take on an offered quest, or tick a step. Done pays the reward. */
+  'quest:update': { args: { questId: string; status?: QuestStatus; step?: number }; result: null };
+  // ---- talking to people ----
+  'talk:say': { args: { tokenId: string; npcTokenId: string; kind: TalkKind; text?: string }; result: { roll: DiceRoll | null } };
+  'talk:reply': { args: { key: string; text: string }; result: null }; // DM: speak as the person (or a note: as 'dm')
+  'talk:take': { args: { key: string; on: boolean }; result: null }; // DM: answer this one yourself
+  'talk:attitude': { args: { key: string; characterId: string; attitude: Attitude }; result: null }; // DM
+  // ---- the recap ----
+  'recap:show': { args: { on: boolean }; result: null }; // DM
+  'log:add': { args: { text: string }; result: null }; // DM: a note for the recap
   // ---- experience ----
   /** DM: give XP (each) to these characters; clears the XP waiting from a fight. */
   'xp:award': { args: { amount: number; characterIds: string[] }; result: null };
@@ -420,7 +471,7 @@ export interface Requests {
   'token:light': { args: { tokenId: string; light: number }; result: null }; // light a torch (feet of bright light; 0 = none)
   'fog:reset': { args: { reveal: boolean }; result: null }; // DM: forget what was explored here, or show all of it
   // DM: add or remove NPC/monster tokens
-  'token:add': { args: { name: string; color: string; kind: TokenKind; x?: number; y?: number; stats?: TokenStats; speedFt?: number }; result: { tokenId: string } };
+  'token:add': { args: { name: string; color: string; kind: TokenKind; x?: number; y?: number; stats?: TokenStats; speedFt?: number; npcId?: string }; result: { tokenId: string } };
   // DM (any token) or the token's player: hit points and conditions
   'token:hp': { args: { tokenId: string; change: number; temp?: number }; result: null }; // negative = damage
   'token:conditions': { args: { tokenId: string; conditions: string[] }; result: null };

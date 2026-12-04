@@ -11,6 +11,7 @@ import { RollToasts } from '../components/RollToasts.tsx';
 import { InitiativeBar, combatInfo } from '../components/Combat.tsx';
 import { tableCamera } from '../camera.ts';
 import { useFullscreen, useWakeLock } from '../wakeLock.ts';
+import { RecapOverlay, useBubbles } from '../components/Story.tsx';
 
 const store = new GameStore('table');
 let starting = false; // guards against starting two games at once
@@ -195,6 +196,7 @@ function PlayerBadge({ player }: { player: Member }) {
 function TableBoard({ state, code, connected }: { state: RoomState; code: string; connected: boolean }) {
   useWakeLock(true);
   const fullscreen = useFullscreen();
+  const bubbles = useBubbles(state);
   const [screen, setScreen] = useState({ w: window.innerWidth, h: window.innerHeight });
   useEffect(() => {
     const onResize = () => setScreen({ w: window.innerWidth, h: window.innerHeight });
@@ -223,8 +225,10 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
         faceSeats
         currentTokenId={combatInfo(state).current?.id ?? null}
         movedFt={combatInfo(state).movedFt}
+        bubbles={bubbles}
       />
       <InitiativeBar state={state} />
+      <RecapOverlay state={state} />
       <RollToasts state={state} />
       {(state.table.curtain || state.table.prep) && <WaitingScene state={state} />}
       <div className="table-corner">

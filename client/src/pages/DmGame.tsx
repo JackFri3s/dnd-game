@@ -21,14 +21,16 @@ import { WorldPanel, type PlacePreview } from '../components/WorldPanel.tsx';
 import { MapEditorPanel, useMapEditor } from '../components/MapEditor.tsx';
 import { EncounterBuilder, LootBar, NearbyBar, PartyLootPanel, ShopScreen } from '../components/Treasure.tsx';
 import { containerNear, type Container } from '../../../shared/treasure.ts';
+import { StoryPanel, useBubbles } from '../components/Story.tsx';
 
 const TOKEN_SHADES = ['#1a1a1a', '#4d4d4d', '#808080', '#b3b3b3'];
-type Panel = 'token' | 'combat' | 'add' | 'world' | 'party' | 'campaign' | 'table';
+type Panel = 'token' | 'combat' | 'add' | 'world' | 'story' | 'party' | 'campaign' | 'table';
 const PANELS: { id: Panel; label: string }[] = [
   { id: 'token', label: 'Selected' },
   { id: 'combat', label: 'Combat' },
   { id: 'add', label: 'Add' },
   { id: 'world', label: 'World' },
+  { id: 'story', label: 'Story' },
   { id: 'party', label: 'Party' },
   { id: 'campaign', label: 'Campaign' },
   { id: 'table', label: 'Main Screen' },
@@ -69,6 +71,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const [placingTrap, setPlacingTrap] = useState<TrapKind | null>(null);
   const [editing, setEditing] = useState(false);
   const editor = useMapEditor(store, state.place, camera.scale);
+  const bubbles = useBubbles(state);
 
   // A new place: look at where the party arrives.
   useEffect(() => {
@@ -240,6 +243,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           areaPreview={aimState.preview}
           coverMarks={targeting.coverMarks}
           localHighlight={preview ? null : highlight.local}
+          bubbles={preview ? undefined : bubbles}
         />
       </div>
       <footer className="game-controls">
@@ -253,6 +257,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
               {p.label}
               {p.id === 'combat' && state.combat ? <span className="tab-dot" /> : null}
               {p.id === 'party' && state.xpPending ? <span className="tab-dot" /> : null}
+              {p.id === 'story' && state.talks.some((t) => t.waiting) ? <span className="tab-dot" /> : null}
             </button>
           ))}
         </nav>
@@ -456,6 +461,8 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             {campaignTab === 'custom' && (rules ? <HomebrewPanel store={store} homebrew={state.homebrew} rules={rules} myId="" isDm /> : <p className="hint">Loading the rules…</p>)}
           </>
         )}
+
+        {panel === 'story' && <StoryPanel store={store} state={state} />}
 
         {panel === 'table' && <MainScreenControls store={store} state={state} dmCamera={camera} />}
 
