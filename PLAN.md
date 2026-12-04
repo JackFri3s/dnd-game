@@ -1,5 +1,7 @@
 # Overnight plan
 
+**Status: waiting for the go-ahead. Nothing is started until then.**
+
 Work in this order. Each part is tested (Playwright, several devices), committed and
 deployed to dnd.chasingthemoon.org before the next one starts, so the live site gets
 better step by step. Numbers in brackets are the items picked from the idea list.
@@ -19,12 +21,19 @@ better step by step. Numbers in brackets are the items picked from the idea list
 ## 2. One open world [10, 11, 12]
 1. **Endless land made as the party explores**: meadows, woods, hills, rivers and roads, in chunks. Villages, farms, ruins and dungeon entrances along the roads. Walking to the next village is just walking.
 2. **Buildings you can walk into**: every building already has its inside (rooms, walls, doors, windows, furniture) at its real place and size. From outside you see the roof; the roof disappears where the inside can be seen.
-3. **Doors and windows that work**: doors open and close (closed ones block walking and seeing) and can be locked; windows block walking, not seeing.
-4. **Upstairs floors and towers** [11]: stairs up and down inside buildings; each floor is shown on its own.
-5. **Towns and cities** [12]: bigger places with districts, town walls and gates, a keep or castle, docks, a mill, stables, a watchtower.
-6. **Travel map** [10]: a zoomed-out view of the land in miles. The DM (or the party, if allowed) picks a destination; travel time, rests and random encounters on the road are worked out; the party arrives on the normal map.
-7. **Going down** (cellars, crypts, caves, mines) is a separate level below, entered by stairs or a cave mouth.
-8. Old campaigns keep working.
+3. **Buildings with real shapes**:
+   - footprints: L, T, U and cross shapes, main houses with wings and lean-tos, inns around a courtyard, chapels with a rounded end, long halls, round and eight-sided towers, crooked cottages with angled walls, rows of town houses sharing walls, barns, sheds and outbuildings;
+   - roofs that follow the shape: a section per wing with valleys where they meet; gable, hip, half-hip and cone roofs; different heights; chimneys and dormers; clay tiles as well as wood, slate and thatch;
+   - around the house: porches and steps, garden fences and vegetable patches, woodpiles, carts, wells, sheds;
+   - insides that follow the outside: rooms cut from the real shape (each wing its own rooms), round tower rooms with spiral stairs, hallways in bigger buildings, doors and windows along the real outline;
+   - fitting the place: poor hamlets get small crooked cottages, rich towns big houses with wings;
+   - in the editor: draw a building by tapping its corners, add a wing, drag corners to reshape.
+4. **Doors and windows that work**: doors open and close (closed ones block walking and seeing) and can be locked; windows block walking, not seeing.
+5. **Upstairs floors and towers** [11]: stairs up and down inside buildings; each floor is shown on its own.
+6. **Towns and cities** [12]: bigger places with districts, town walls and gates, a keep or castle, docks, a mill, stables, a watchtower.
+7. **Travel map** [10]: a zoomed-out view of the land in miles. The DM (or the party, if allowed) picks a destination; travel time, rests and random encounters on the road are worked out; the party arrives on the normal map.
+8. **Going down** (cellars, crypts, caves, mines) is a separate level below, entered by stairs or a cave mouth.
+9. Old campaigns keep working.
 
 ## 3. Fog of war, light and time [5, 6]
 1. **Line of sight** from each player's token: walls, closed doors and building sides block sight; windows and open doors let you see through.
@@ -53,7 +62,14 @@ better step by step. Numbers in brackets are the items picked from the idea list
 
 ## 6. Story and people [14, 17, 18]
 1. **Quests** [14]: quests made from the story and the village (who asks, what, reward); a quest log on each player's phone; the DM marks progress.
-2. **Talking to people** [17]: a chat on the phone with the NPC in front of you; the DM answers (or the AI, with the NPC's personality and secrets); everyone at the table can see the conversation on the Main Screen if the DM wants.
+2. **Talking to people** [17]:
+   - tap a person near your character and choose Talk: a chat opens on your phone, and the DM gets it next to that person's card (personality, look, secret, what they know);
+   - the DM answers in the person's voice, helped by ready-made lines from templates (a greeting that fits the personality, rumours, a quest they might offer, shop prices);
+   - Persuasion, Deception, Intimidation and Insight from the chat, rolled by the server; the person's attitude (hostile, indifferent, friendly) changes what they say and their prices;
+   - people remember: a log of what was said and their attitude to each character, saved with the campaign;
+   - daily life: shopkeepers in their shops by day, at home or in the inn at night; guards change shifts;
+   - the Main Screen can show the conversation as speech bubbles.
+   (Open questions: may players chat without the DM answering, using the ready-made lines? Talk mostly out loud, with the phone only for checks and the log?)
 3. **Session recap** [18]: "last time on…", made from the game's log of what happened, shown when the next session starts.
 
 ## 7. At the table [19, 20, 21]
@@ -65,7 +81,7 @@ better step by step. Numbers in brackets are the items picked from the idea list
 1. Sign in (email link) so campaigns belong to a person instead of a key; existing keys still work.
 2. A co-DM: share a campaign with another DM.
 
-## 9. Two kinds of Dungeon Master (after we agree how to set it up)
+## 9. Two kinds of Dungeon Master: ON HOLD (not part of this run)
 1. **Choose when starting a campaign**: a person is the DM, or the **AI Dungeon Master** runs the game.
 2. **Story creation**: a wizard (setting, tone, themes, length) makes the campaign's story: main plot, villains, factions, quests, secrets, key places. Saved with the campaign; steers what the generators make.
 3. **AI Dungeon Master**: narrates, plays the NPCs, asks for checks and saves, runs monsters in combat with the real rules, places encounters and treasure, moves the story along. It acts only through the game's own actions, so it can't cheat and everything is saved.

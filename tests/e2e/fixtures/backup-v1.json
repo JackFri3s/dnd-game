@@ -1,0 +1,168 @@
+{
+ "format": "dnd-campaign",
+ "version": 1,
+ "name": "Lost Mine",
+ "exportedAt": 1794196276261,
+ "world": {
+  "board": {
+   "w": 40,
+   "h": 25
+  },
+  "tokens": {
+   "t1": {
+    "id": "t1",
+    "label": "MI",
+    "speedFt": 30,
+    "name": "Mira",
+    "kind": "player",
+    "color": "#a8574f",
+    "ownerId": "c3c5c312-b32b-4cbb-89f7-6276fa1510be",
+    "x": 22.142857142857142,
+    "y": 12.5
+   }
+  },
+  "view": {
+   "x": 20,
+   "y": 12.5
+  },
+  "highlight": null,
+  "nextTokenId": 2,
+  "characters": {},
+  "areas": [],
+  "homebrew": {
+   "species": [],
+   "classes": [],
+   "spells": [],
+   "items": []
+  },
+  "combat": null
+ },
+ "snapshots": [
+  {
+   "info": {
+    "id": "2a027e0f-5a38-4adb-a36d-1a90dde19633",
+    "name": "Before restoring a save point",
+    "at": 1794196276146,
+    "auto": true
+   },
+   "world": {
+    "board": {
+     "w": 40,
+     "h": 25
+    },
+    "tokens": {
+     "t1": {
+      "id": "t1",
+      "label": "MI",
+      "speedFt": 30,
+      "name": "Mira",
+      "kind": "player",
+      "color": "#a8574f",
+      "ownerId": "c3c5c312-b32b-4cbb-89f7-6276fa1510be",
+      "x": 22.14285659790039,
+      "y": 15.178571428571429
+     }
+    },
+    "view": {
+     "x": 20,
+     "y": 12.5
+    },
+    "highlight": null,
+    "nextTokenId": 2,
+    "characters": {},
+    "areas": [],
+    "homebrew": {
+     "species": [],
+     "classes": [],
+     "spells": [],
+     "items": []
+    },
+    "combat": null
+   }
+  },
+  {
+   "info": {
+    "id": "f5c04b80-6813-4ed1-8dc3-8fe7f3912e48",
+    "name": "Before the cave",
+    "at": 1794196275946,
+    "auto": false
+   },
+   "world": {
+    "board": {
+     "w": 40,
+     "h": 25
+    },
+    "tokens": {
+     "t1": {
+      "id": "t1",
+      "label": "MI",
+      "speedFt": 30,
+      "name": "Mira",
+      "kind": "player",
+      "color": "#a8574f",
+      "ownerId": "c3c5c312-b32b-4cbb-89f7-6276fa1510be",
+      "x": 22.142857142857142,
+      "y": 12.5
+     }
+    },
+    "view": {
+     "x": 20,
+     "y": 12.5
+    },
+    "highlight": null,
+    "nextTokenId": 2,
+    "characters": {},
+    "areas": [],
+    "homebrew": {
+     "species": [],
+     "classes": [],
+     "spells": [],
+     "items": []
+    },
+    "combat": null
+   }
+  },
+  {
+   "info": {
+    "id": "e21d9234-8159-4716-917b-390b4966b01d",
+    "name": "Session started 2026-11-09",
+    "at": 1794196274880,
+    "auto": true
+   },
+   "world": {
+    "board": {
+     "w": 40,
+     "h": 25
+    },
+    "tokens": {
+     "t1": {
+      "id": "t1",
+      "label": "MI",
+      "speedFt": 30,
+      "name": "Mira",
+      "kind": "player",
+      "color": "#a8574f",
+      "ownerId": "c3c5c312-b32b-4cbb-89f7-6276fa1510be",
+      "x": 20,
+      "y": 12.5
+     }
+    },
+    "view": {
+     "x": 20,
+     "y": 12.5
+    },
+    "highlight": null,
+    "nextTokenId": 2,
+    "characters": {},
+    "areas": [],
+    "homebrew": {
+     "species": [],
+     "classes": [],
+     "spells": [],
+     "items": []
+    },
+    "combat": null
+   }
+  }
+ ]
+}
