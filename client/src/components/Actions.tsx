@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { OtherActions } from './OtherActions.tsx';
 import { HelpButton } from './RulesHelp.tsx';
 import type { Area, Highlight, RoomState, Token } from '../../../shared/protocol.ts';
 import { areaGeometry, describeArea, dist, fromCaster, inRange, touchesArea, type AreaSpec, type Point } from '../../../shared/geometry.ts';
@@ -456,6 +457,8 @@ export function ActionPanel({
           </div>
         </>
       )}
+
+      <OtherActions store={store} state={state} token={token} onRoll={targeting?.show} />
 
       {(!character || dmTools) && (
         <>

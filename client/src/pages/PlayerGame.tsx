@@ -7,7 +7,7 @@ import { SIDE_ICON } from '../seats.ts';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { ActionPanel, AimBar, useAim, useLocalHighlight } from '../components/Actions.tsx';
 import { CombatBar, RollResult, TargetBar, combatInfo, useTargeting } from '../components/Combat.tsx';
-import { StuckDoorBar } from '../components/DoorActions.tsx';
+import { StuckDoorBar, TrapBar } from '../components/DoorActions.tsx';
 import { useRules } from '../rules/index.ts';
 import { CharacterScreen } from '../characters/CharacterScreen.tsx';
 import { RealDiceToggle } from '../components/RealDiceToggle.tsx';
@@ -48,6 +48,8 @@ export function PlayerGame({
   const [asked, setAsked] = useState(false);
   // A door that wouldn't open: force it, or pick the lock.
   const [stuckDoor, setStuckDoor] = useState<string | null>(null);
+  const [trapId, setTrapId] = useState<string | null>(null);
+  const trap = trapId ? state.traps?.find((t) => t.id === trapId) : undefined;
 
   // The phone follows your own character. Looking around stops that for a moment;
   // "Find me" (or a few quiet seconds) brings it back.
@@ -168,6 +170,7 @@ export function PlayerGame({
               setAsked(false);
             }}
             selectedEntranceId={entrance?.id}
+            onTapTrap={(t) => setTrapId(t.id)}
             onTapDoor={(door) => {
               if (targeting.pending?.kind === 'attack') return void targeting.tapDoor(door);
               if (!myToken) return;
@@ -190,6 +193,8 @@ export function PlayerGame({
           <CombatBar store={store} state={state} token={myToken} />
           {!myToken ? (
             <p className="hint">Your token will appear when the Dungeon Master starts the game.</p>
+          ) : trap && !targeting.pending ? (
+            <TrapBar store={store} token={myToken} trap={trap} onClose={() => setTrapId(null)} onResult={(r) => targeting.show(r)} />
           ) : stuckDoor && !targeting.pending ? (
             <StuckDoorBar store={store} token={myToken} doorId={stuckDoor} onClose={() => setStuckDoor(null)} onResult={(r) => (setError(null), targeting.show(r))} />
           ) : entrance ? (

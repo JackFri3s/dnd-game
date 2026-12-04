@@ -125,6 +125,11 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
   async function tap(at: Point) {
     if (!pending) return;
     const target = state.tokens.find((t) => dist(t, at) <= TOKEN_RADIUS + 0.1 && (t.id !== pending.attackerId || pending.kind === 'heal'));
+    if (!target && pending.kind === 'attack') {
+      // A door can be attacked too.
+      const door = state.place?.features.find((f): f is Door => f.t === 'door' && dist(f, at) <= f.w / 2 + 0.3);
+      if (door) return tapDoor(door);
+    }
     if (!target) return setError('Tap the creature you want to target.');
     const attacker = state.tokens.find((t) => t.id === pending.attackerId);
     if (attacker && target.id !== attacker.id && !inRange(attacker, target, pending.kind === 'attack' ? (pending.longFt ?? pending.rangeFt) : pending.rangeFt)) {

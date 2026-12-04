@@ -1,4 +1,5 @@
 import { memo, useMemo, type ReactNode } from 'react';
+import { TRAPS, type Trap } from '../../../shared/traps.ts';
 import { doorState, type Door, type DoorState, type Entrance, type Feature, type Place } from '../../../shared/places.ts';
 import { drawPlace, type Item } from '../map/art.ts';
 
@@ -414,13 +415,13 @@ export function DoorLayer({
   return (
     <g className={`doors ${inside ? 'inside' : 'outside'}`}>
       {list.map((d) => {
-        const { open, locked, broken } = doorState(doors, d);
+        const { open, locked, broken, secret, found } = doorState(doors, d);
         const thick = inside ? 0.3 : 0.34;
         const angle = deg(d.a);
         return (
           <g
             key={d.id ?? `${d.x},${d.y}`}
-            className={`door ${broken ? 'broken' : open ? 'open' : 'closed'} ${showLocks && locked ? 'locked' : ''} ${selectedId === d.id ? 'selected' : ''} ${onTap ? 'tappable' : ''}`}
+            className={`door ${broken ? 'broken' : open ? 'open' : 'closed'} ${showLocks && locked ? 'locked' : ''} ${showLocks && secret && !found ? 'secret' : ''} ${selectedId === d.id ? 'selected' : ''} ${onTap ? 'tappable' : ''}`}
             transform={`translate(${d.x} ${d.y}) rotate(${angle})`}
             onPointerDown={(e) => {
               if (!onTap) return;
@@ -447,6 +448,44 @@ export function DoorLayer({
               <rect className="door-leaf" x={-d.w / 2} y={-thick / 2} width={d.w} height={thick} />
             )}
             {showLocks && locked && <circle className="door-lock" r={0.16} />}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+/** Traps: the DM sees all of them (faint until found); players see the ones they found. */
+export function TrapLayer({ traps, dm, selectedId, onTap }: { traps: Trap[]; dm: boolean; selectedId?: string | null; onTap?: (t: Trap) => void }) {
+  return (
+    <g className="traps">
+      {traps.map((t) => {
+        const rules = TRAPS[t.kind];
+        const pit = t.sprung && (t.kind === 'pit' || t.kind === 'spiked-pit');
+        return (
+          <g
+            key={t.id}
+            className={`trap ${t.found ? 'found' : 'unfound'} ${t.sprung ? 'sprung' : ''} ${t.disarmed ? 'disarmed' : ''} ${selectedId === t.id ? 'selected' : ''} ${onTap ? 'tappable' : ''}`}
+            transform={`translate(${t.x} ${t.y})`}
+            onPointerDown={(e) => {
+              if (!onTap) return;
+              e.stopPropagation();
+              onTap(t);
+            }}
+            data-testid={`trap-${t.kind}`}
+          >
+            <circle r={Math.max(t.r, 0.45)} className={pit ? 'trap-pit' : 'trap-area'} />
+            {!pit && (
+              <text dy="0.33em" fontSize={0.45} className="trap-icon">
+                ⚠
+              </text>
+            )}
+            {(dm || t.found) && (
+              <text y={Math.max(t.r, 0.45) + 0.32} fontSize={0.24} className="trap-label">
+                {rules.name}
+                {t.disarmed ? ' (disarmed)' : t.sprung && !pit ? ' (sprung)' : ''}
+              </text>
+            )}
           </g>
         );
       })}

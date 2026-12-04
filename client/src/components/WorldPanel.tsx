@@ -3,6 +3,7 @@ import type { CampaignSettings, Requests, RoomState } from '../../../shared/prot
 import type { Weather } from '../../../shared/vision.ts';
 import type { Point } from '../../../shared/geometry.ts';
 import { doorStrength } from '../../../shared/checks.ts';
+import { TRAPS, TRAP_KINDS, type TrapKind } from '../../../shared/traps.ts';
 import { doorState, insideDoor, BUILDING_TYPES, MOODS, PLACE_KINDS, type BuildingType, type Entrance, type Npc, type Place, type PlaceContext, type PlaceKind, type PlaceSummary } from '../../../shared/places.ts';
 import { NPC_ROLES, generateFor, generatePlace, randomNpc } from '../../../shared/generate.ts';
 import { newSeed } from '../../../shared/random.ts';
@@ -37,12 +38,21 @@ export function WorldPanel({
   onEdit,
   selectedDoorId,
   onSelectDoor,
+  selectedTrapId,
+  onSelectTrap,
+  placingTrap,
+  onPlaceTrap,
 }: {
   store: GameStore;
   state: RoomState;
   onEdit: () => void;
   selectedDoorId?: string | null;
   onSelectDoor?: (id: string | null) => void;
+  selectedTrapId?: string | null;
+  onSelectTrap?: (id: string | null) => void;
+  /** A trap waiting to be put down: the next tap on the map places it. */
+  placingTrap?: TrapKind | null;
+  onPlaceTrap?: (kind: TrapKind | null) => void;
   preview: PlacePreview | null;
   onPreview: (p: PlacePreview | null) => void;
   selectedEntranceId: string | null;
@@ -136,6 +146,10 @@ export function WorldPanel({
       {tab === 'here' && place && selectedDoorId && (
         <DoorCard store={store} state={state} doorId={selectedDoorId} onClose={() => onSelectDoor?.(null)} />
       )}
+      {tab === 'here' && place && selectedTrapId && (
+        <TrapCard store={store} state={state} trapId={selectedTrapId} onClose={() => onSelectTrap?.(null)} />
+      )}
+      {tab === 'here' && place && <TrapsSection state={state} placing={placingTrap ?? null} onPlace={(k) => onPlaceTrap?.(k)} onSelect={(id) => onSelectTrap?.(id)} />}
       {tab === 'here' && place && (
         <HereTab
           store={store}
@@ -660,7 +674,7 @@ function DoorCard({ store, state, doorId, onClose }: { store: GameStore; state: 
   const [error, setError] = useState<string | null>(null);
   const door = state.place?.features.find((f) => f.t === 'door' && f.id === doorId);
   if (!door || door.t !== 'door') return null;
-  const { open, locked, broken, damage } = doorState(state.doors, door);
+  const { open, locked, broken, damage, secret, found } = doorState(state.doors, door);
   const strength = doorStrength(state.place?.kind);
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
   return (
@@ -669,6 +683,7 @@ function DoorCard({ store, state, doorId, onClose }: { store: GameStore; state: 
         <strong className="grow">
           Door · {broken ? 'broken' : open ? 'open' : 'closed'}
           {locked ? ' · locked' : ''}
+          {secret && !found ? ' · secret' : ''}
         </strong>
         <button className="icon-btn" onClick={onClose} aria-label="Close">
           ✕
@@ -689,8 +704,90 @@ function DoorCard({ store, state, doorId, onClose }: { store: GameStore; state: 
         <button className="button" onClick={() => run(store.request('door:lock', { doorId, locked: !locked }))} data-testid="door-lock">
           {locked ? 'Unlock' : 'Lock'}
         </button>
+        <button className="button" onClick={() => run(store.request('door:secret', { doorId, secret: !(secret && !found) }))} data-testid="door-secret">
+          {secret && !found ? 'Show it to the players' : 'Make it secret'}
+        </button>
       </div>}
       <p className="hint">Players open and close doors by tapping them when their character is next to one. A locked door stays shut for them.</p>
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+
+/** DM: the traps here, and putting down a new one. */
+function TrapsSection({ state, placing, onPlace, onSelect }: { state: RoomState; placing: TrapKind | null; onPlace: (k: TrapKind | null) => void; onSelect: (id: string) => void }) {
+  const [kind, setKind] = useState<TrapKind>('pit');
+  const traps = state.traps ?? [];
+  return (
+    <details className="card stack-sm" data-testid="traps-section">
+      <summary>
+        <strong>Traps</strong> <span className="hint">({traps.length})</span>
+      </summary>
+      {traps.map((t) => (
+        <button key={t.id} className="button small block" onClick={() => onSelect(t.id)} data-testid={`trap-row-${t.kind}`}>
+          {TRAPS[t.kind].name} · {t.disarmed ? 'disarmed' : t.sprung ? 'sprung' : t.found ? 'found' : 'hidden'}
+        </button>
+      ))}
+      <div className="row">
+        <select value={kind} onChange={(e) => setKind(e.target.value as TrapKind)} data-testid="trap-kind" aria-label="Kind of trap">
+          {TRAP_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {TRAPS[k].name}
+            </option>
+          ))}
+        </select>
+        <button className={`button ${placing ? 'on' : ''}`} onClick={() => onPlace(placing ? null : kind)} data-testid="trap-place">
+          {placing ? 'Cancel' : 'Put it on the map'}
+        </button>
+      </div>
+      {placing && <p className="hint">Tap the map where the {TRAPS[placing].name.toLowerCase()} goes.</p>}
+      <p className="hint small">Players don't see a trap until someone notices it (passive Perception walking by, or Search). Walking into it sets it off.</p>
+    </details>
+  );
+}
+
+/** DM: one trap: what it does, found or not, re-arm, remove. */
+function TrapCard({ store, state, trapId, onClose }: { store: GameStore; state: RoomState; trapId: string; onClose: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const trap = state.traps?.find((t) => t.id === trapId);
+  if (!trap) return null;
+  const r = TRAPS[trap.kind];
+  const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
+  return (
+    <div className="card stack-sm" data-testid="trap-card">
+      <div className="selected-head">
+        <strong className="grow">
+          {r.name} · {trap.disarmed ? 'disarmed' : trap.sprung ? 'sprung' : trap.found ? 'found' : 'hidden'}
+        </strong>
+        <button className="icon-btn" onClick={onClose} aria-label="Close">
+          ✕
+        </button>
+      </div>
+      <p className="hint">
+        {r.text} Notice: DC {r.findDc} Perception. Disarm: DC {r.disarmDc} with thieves' tools. DC {r.saveDc} {r.save.toUpperCase()} save
+        {r.damage ? ` or ${r.damage}${r.half ? ' (half on a success)' : ''}` : ''}
+        {r.condition ? `, ${r.condition}` : ''}.
+      </p>
+      <div className="button-row">
+        <button className="button" onClick={() => run(store.request('trap:update', { trapId, found: !trap.found }))} data-testid="trap-found">
+          {trap.found ? 'Hide it again' : 'Show it to the players'}
+        </button>
+        {(trap.sprung || trap.disarmed) && (
+          <button className="button" onClick={() => run(store.request('trap:update', { trapId, rearm: true }))} data-testid="trap-rearm">
+            Set it again
+          </button>
+        )}
+        <button
+          className="button danger"
+          onClick={() => {
+            run(store.request('trap:update', { trapId, remove: true }));
+            onClose();
+          }}
+          data-testid="trap-remove"
+        >
+          Remove
+        </button>
+      </div>
       {error && <p className="error">{error}</p>}
     </div>
   );

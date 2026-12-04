@@ -1,6 +1,7 @@
 // Places: the world is a set of maps (a village, a building's interior, a cave...)
 // linked by entrances. Each is generated from a seed and can be edited by the DM.
 
+import type { Trap } from './traps.ts';
 import type { LandState } from './land.ts';
 import type { Point } from './geometry.ts';
 
@@ -53,7 +54,7 @@ export type Feature = (
   | { t: 'floor'; poly: Point[]; room?: string; material?: FloorMaterial } // building interiors
   | { t: 'cells'; d: string; material?: FloorMaterial } // cave and dungeon floor, as SVG path data
   | { t: 'furniture'; kind: string; x: number; y: number; w: number; h: number; a: number }
-  | { t: 'door'; x: number; y: number; a: number; w: number; id?: string; open?: boolean; locked?: boolean } // across a doorway, a = direction of the wall; open/locked as made (see Place.doors)
+  | { t: 'door'; x: number; y: number; a: number; w: number; id?: string; open?: boolean; locked?: boolean; secret?: boolean } // across a doorway, a = direction of the wall; open/locked/secret as made (see Place.doors)
   | { t: 'window'; x: number; y: number; a: number; w: number }
   | { t: 'column'; x: number; y: number; r: number; round?: boolean }
   | { t: 'puddle'; poly: Point[]; kind?: 'water' | 'mud' | 'blood' }
@@ -121,6 +122,8 @@ export interface Place {
   encounters?: { monster: string; count: number; x: number; y: number }[];
   /** Doors opened, closed, locked or unlocked during play (by door id); the rest are as made. */
   doors?: Record<string, DoorState>;
+  /** Traps (the DM's secret until the party finds them). */
+  traps?: Trap[];
 }
 
 export interface DoorState {
@@ -130,6 +133,9 @@ export interface DoorState {
   broken?: boolean;
   /** Damage taken so far (it breaks at its hit points). */
   damage?: number;
+  /** A secret door looks like wall until someone finds it. */
+  secret?: boolean;
+  found?: boolean;
 }
 
 export type Door = Extract<Feature, { t: 'door' }>;
@@ -137,8 +143,10 @@ export type Door = Extract<Feature, { t: 'door' }>;
 /** A door's state now: as changed in play, else as it was made. */
 export function doorState(doors: Record<string, DoorState> | undefined, d: Door): Required<DoorState> {
   const s = d.id ? doors?.[d.id] : undefined;
-  if (s?.broken) return { open: true, locked: false, broken: true, damage: s.damage ?? 0 };
-  return { open: s?.open ?? !!d.open, locked: s?.locked ?? !!d.locked, broken: false, damage: s?.damage ?? 0 };
+  const secret = s?.secret ?? !!d.secret;
+  const found = !!s?.found;
+  if (s?.broken) return { open: true, locked: false, broken: true, damage: s.damage ?? 0, secret, found };
+  return { open: s?.open ?? !!d.open, locked: s?.locked ?? !!d.locked, broken: false, damage: s?.damage ?? 0, secret, found };
 }
 
 /** The line a closed door blocks: [x1, y1, x2, y2]. */
@@ -177,10 +185,18 @@ export const summarize = (p: Place): PlaceSummary => ({ id: p.id, name: p.name, 
 
 /** What players and the Main Screen may see of a place: no secrets, no hidden doors, no planned monsters. */
 export function publicPlace(p: Place): Place {
-  const { encounters: _, doors: __, explored: ___, ...rest } = p;
+  const { encounters: _, doors: __, explored: ___, traps: ____, ...rest } = p;
+  // Secret doors nobody has found yet are just wall to the players.
+  const hiddenDoors = p.features.filter((f): f is Door => f.t === 'door' && isHiddenDoor(p.doors, f));
   // Room names are the DM's notes; only a village's name is written on the map itself.
-  const features = p.features.filter((f) => f.t !== 'label' || ((p.kind === 'village' || p.kind === 'land') && !f.bid));
-  return { ...rest, features, npcs: [], entrances: p.entrances.filter((e) => !e.hidden) };
+  const features = p.features.filter((f) => (f.t !== 'label' || ((p.kind === 'village' || p.kind === 'land') && !f.bid)) && !(f.t === 'door' && hiddenDoors.includes(f)));
+  return { ...rest, features, walls: hiddenDoors.length ? [...p.walls, ...hiddenDoors.map(doorLine)] : p.walls, npcs: [], entrances: p.entrances.filter((e) => !e.hidden) };
+}
+
+/** A secret door the party hasn't found. */
+export function isHiddenDoor(doors: Record<string, DoorState> | undefined, d: Door) {
+  const s = doorState(doors, d);
+  return s.secret && !s.found && !s.broken;
 }
 
 /** Just inside the front door of a walk-in building (its entrance is just outside). */

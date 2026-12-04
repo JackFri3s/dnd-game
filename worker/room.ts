@@ -35,8 +35,9 @@ import { coverBetween, coverBonus, coverText, type Cover } from '../shared/cover
 import { fromCaster } from '../shared/geometry.ts';
 import { SKILLS, doorStrength, skillName } from '../shared/checks.ts';
 import { moveCostFt } from '../shared/terrain.ts';
+import { TRAPS, TRAP_KINDS, armed, crossesTrap, type Trap, type TrapKind } from '../shared/traps.ts';
 import { CELL, REGION, markExplored, sightOf, type Sight, type Viewer } from '../shared/vision.ts';
-import { blockedBy, crossesWall, doorState, ensureDoorIds, insideDoor, publicPlace, summarize, type Door, type Npc, type PlaceContext, type PlaceKind } from '../shared/places.ts';
+import { blockedBy, crossesWall, doorState, isHiddenDoor, ensureDoorIds, insideDoor, publicPlace, summarize, type Door, type Npc, type PlaceContext, type PlaceKind } from '../shared/places.ts';
 import { generateFor, generatePlace } from '../shared/generate.ts';
 import type { CampaignExport, SnapshotWorld } from './campaign.ts';
 import { checkHomebrew, emptyHomebrew, DAMAGE_TYPES, WEAPON_PROPERTIES, SCHOOLS, type Homebrew, type HomebrewKind } from '../shared/homebrew.ts';
@@ -430,6 +431,7 @@ export class GameRoom extends DurableObject<Env> {
         if (!door) throw new GameError('Door not found.');
         const state = doorState(place.doors, door);
         if (state.broken) throw new GameError('The door is broken: it won\'t close any more.');
+        if (me.role === 'player' && isHiddenDoor(place.doors, door)) throw new GameError('Door not found.');
         if (me.role === 'player') {
           // A player's character has to be next to the door, and it mustn't be locked.
           const mine = Object.values(room.tokens).filter((t) => t.ownerId === me.id && (!msg.tokenId || t.id === msg.tokenId));
@@ -520,6 +522,100 @@ export class GameRoom extends DurableObject<Env> {
         });
         await this.commit(room);
         return { roll } satisfies Requests['door:smash']['result'];
+      }
+
+      case 'explore:search': {
+        // The Search action: a Wisdom (Perception) check to find hidden traps and secret doors within 15 ft.
+        if (!me || me.role === 'table') throw new GameError('Not allowed.');
+        const token = room.tokens[msg.tokenId];
+        if (!token) throw new GameError('Token not found.');
+        if (me.role === 'player' && token.ownerId !== me.id) throw new GameError('You can only search with your own character.');
+        const combat = room.combat;
+        if (combat && combat.round > 0 && combat.order[combat.turn]?.tokenId === token.id) {
+          if (combat.used[token.id]?.action) throw new GameError('You have already used your action this turn.');
+          combat.used[token.id] = { ...(combat.used[token.id] ?? {}), action: true };
+        }
+        const bonus = checkBonus(room, token, 'perception', 'wis');
+        const [[d20]] = await this.askDice(room, token.ownerId ?? me.id, `${token.name}: search (Perception)`, [{ sides: 20, count: 1 }]);
+        const found = this.discover(room, token, d20 + bonus, 3);
+        const roll = this.recordRoll(room, {
+          id: crypto.randomUUID(), byId: me.id, byName: token.name,
+          label: `${token.name}: search (Perception)`,
+          groups: [{ sides: 20, rolls: [d20], kept: [d20], total: d20 }], modifier: bonus, total: d20 + bonus, at: Date.now(),
+          outcomes: [{ target: 'Search', result: found.length ? 'hit' : 'miss', damage: 0, note: found.length ? `found ${found.join(', ')}` : 'nothing found nearby' }],
+        });
+        await this.commit(room);
+        return { roll, found } satisfies Requests['explore:search']['result'];
+      }
+
+      case 'trap:disarm': {
+        if (!me || me.role === 'table') throw new GameError('Not allowed.');
+        const place = room.places[room.placeId];
+        const trap = place.traps?.find((t) => t.id === msg.trapId);
+        const token = room.tokens[msg.tokenId];
+        if (!trap || !token || (me.role === 'player' && !trap.found)) throw new GameError('Trap not found.');
+        if (me.role === 'player' && token.ownerId !== me.id) throw new GameError('You can only do this with your own character.');
+        if (!armed(trap)) throw new GameError('It can\'t go off any more.');
+        if (dist(token, trap) > trap.r + 1.5) throw new GameError('Get next to it first.');
+        const rules = TRAPS[trap.kind];
+        const bonus = checkBonus(room, token, 'sleight-of-hand', 'dex');
+        const [[d20]] = await this.askDice(room, token.ownerId ?? me.id, `${token.name}: disarm the ${rules.name.toLowerCase()} (thieves' tools)`, [{ sides: 20, count: 1 }]);
+        const total = d20 + bonus;
+        const success = total >= rules.disarmDc;
+        // Failing badly sets it off.
+        const oops = total <= rules.disarmDc - 5;
+        if (success) trap.disarmed = true;
+        const roll = this.recordRoll(room, {
+          id: crypto.randomUUID(), byId: me.id, byName: token.name,
+          label: `${token.name}: disarm the ${rules.name.toLowerCase()} (DC ${rules.disarmDc})`,
+          groups: [{ sides: 20, rolls: [d20], kept: [d20], total: d20 }], modifier: bonus, total, at: Date.now(),
+          outcomes: [{ target: rules.name, result: success ? 'hit' : 'miss', damage: 0, note: success ? 'disarmed' : oops ? 'it goes off!' : 'not this time' }],
+        });
+        if (oops) this.springTrap(room, place, trap, token);
+        this.touchPlace(room, place.id, false);
+        await this.commit(room);
+        return { roll, success } satisfies Requests['trap:disarm']['result'];
+      }
+
+      case 'trap:add': {
+        requireRole(me, 'dm');
+        const place = room.places[room.placeId];
+        const kind: TrapKind = TRAP_KINDS.find((k) => k === msg.kind) ?? 'pit';
+        if ((place.traps?.length ?? 0) >= 200) throw new GameError('Too many traps here.');
+        const trap: Trap = { id: crypto.randomUUID().slice(0, 8), kind, x: num(msg.x, 0, place.size.w), y: num(msg.y, 0, place.size.h), r: TRAPS[kind].r };
+        place.traps = [...(place.traps ?? []), roundNumbers(trap)];
+        this.touchPlace(room, place.id, false);
+        await this.commit(room);
+        return { trapId: trap.id } satisfies Requests['trap:add']['result'];
+      }
+
+      case 'trap:update': {
+        requireRole(me, 'dm');
+        const place = room.places[room.placeId];
+        const trap = place.traps?.find((t) => t.id === msg.trapId);
+        if (!trap) throw new GameError('Trap not found.');
+        if (msg.remove) place.traps = place.traps!.filter((t) => t !== trap);
+        else {
+          if (msg.found !== undefined) trap.found = !!msg.found || undefined;
+          // Re-arm: set again, not disarmed.
+          if (msg.rearm) {
+            delete trap.sprung;
+            delete trap.disarmed;
+          }
+        }
+        this.touchPlace(room, place.id, false);
+        return this.commit(room);
+      }
+
+      case 'door:secret': {
+        requireRole(me, 'dm');
+        const place = room.places[room.placeId];
+        const door = place.features.find((f): f is Door => f.t === 'door' && f.id === msg.doorId);
+        if (!door) throw new GameError('Door not found.');
+        const prev = place.doors?.[door.id!] ?? {};
+        place.doors = { ...(place.doors ?? {}), [door.id!]: msg.secret ? { ...prev, secret: true, found: false, open: false } : { ...prev, secret: false } };
+        this.touchPlace(room, place.id);
+        return this.commit(room);
       }
 
       case 'door:repair': {
@@ -619,9 +715,17 @@ export class GameRoom extends DurableObject<Env> {
           }
         }
         if (combat && combat.round > 0 && !combat.used[token.id]?.disengage) this.opportunityAlerts(room, token, spot);
-        token.x = spot.x;
-        token.y = spot.y;
-        if (token.kind === 'player') this.growLand(room, [spot]);
+        // Walking into a trap sets it off (a pit stops you where it is).
+        const place = room.places[room.placeId];
+        const trap = token.kind === 'player' ? (place.traps ?? []).filter((t) => armed(t) && crossesTrap(t, token, spot)).sort((a, b) => dist(token, a) - dist(token, b))[0] : undefined;
+        const end = trap && (trap.kind === 'pit' || trap.kind === 'spiked-pit') ? { x: trap.x, y: trap.y } : spot;
+        token.x = end.x;
+        token.y = end.y;
+        if (trap) this.springTrap(room, place, trap, token);
+        if (token.kind === 'player') {
+          this.notice(room, token);
+          this.growLand(room, [end]);
+        }
         return this.commit(room);
       }
 
@@ -1352,6 +1456,7 @@ export class GameRoom extends DurableObject<Env> {
           place = { ...generatePlace(kind, seed, context, name || undefined, building), id, parentId: null, parentEntranceId: null };
         }
         ensureDoorIds(place.features);
+        addSurprises(place, seed);
         room.places[id] = roundNumbers(place);
         this.touchPlace(room, id);
         if (msg.go) this.goTo(room, id);
@@ -1734,6 +1839,57 @@ export class GameRoom extends DurableObject<Env> {
     this.touchPlace(room, place.id);
   }
 
+  /** A trap goes off on someone: a saving throw, damage and maybe a condition. */
+  private springTrap(room: StoredRoom, place: StoredPlace, trap: Trap, token: Token) {
+    const rules = TRAPS[trap.kind];
+    trap.sprung = true;
+    trap.found = true;
+    const r = rollSave(room, token, rules.save);
+    const saved = r.total >= rules.saveDc && !r.autoFail;
+    const m = rules.damage.match(/(\d+)d(\d+)\s*(\w+)?/);
+    const rolls = m ? Array.from({ length: Number(m[1]) }, () => randomInt(Number(m[2]))) : [];
+    const full = rolls.reduce((a, b) => a + b, 0);
+    const amount = saved ? (rules.half ? Math.floor(full / 2) : 0) : full;
+    const dealt = amount > 0 ? this.damage(room, token, amount, m?.[3] ?? '', false) : { dealt: 0, note: '' };
+    if (!saved && rules.condition) addCondition(token, rules.condition);
+    this.recordRoll(room, {
+      id: crypto.randomUUID(), byId: 'trap', byName: rules.name,
+      label: `${rules.name}! ${rules.text} (DC ${rules.saveDc} ${rules.save.toUpperCase()} save)`,
+      groups: rolls.length ? [{ sides: Number(m![2]), rolls, kept: rolls, total: full }] : [],
+      modifier: 0, total: full, at: Date.now(),
+      outcomes: [{ target: token.name, result: saved ? 'saved' : 'failed', damage: dealt.dealt, note: [`rolled ${r.total}`, !saved && rules.condition ? rules.condition : '', dealt.note].filter(Boolean).join(', ') }],
+    });
+    this.notify(room, `${token.name} set off a trap: ${rules.text}`);
+    this.touchPlace(room, place.id, false);
+  }
+
+  /** Passive Perception: walking by, a character may notice a trap or a secret door close by. */
+  private notice(room: StoredRoom, token: Token) {
+    const c = token.characterId ? room.characters[token.characterId] : undefined;
+    const passive = c?.summary.passivePerception ?? 10 + checkBonus(room, token, 'perception', 'wis');
+    this.discover(room, token, passive, 2);
+  }
+
+  /** Finds hidden traps and secret doors within `reach` units whose DC the check meets. */
+  private discover(room: StoredRoom, token: Token, total: number, reach: number): string[] {
+    const place = room.places[room.placeId];
+    const found: string[] = [];
+    for (const trap of place.traps ?? []) {
+      if (trap.found || dist(token, trap) > reach + trap.r || total < TRAPS[trap.kind].findDc) continue;
+      trap.found = true;
+      found.push(`a ${TRAPS[trap.kind].name.toLowerCase()}`);
+      this.touchPlace(room, place.id, false);
+    }
+    for (const door of place.features) {
+      if (door.t !== 'door' || !isHiddenDoor(place.doors, door) || dist(token, door) > reach + door.w / 2 || total < SECRET_DOOR_DC) continue;
+      place.doors = { ...(place.doors ?? {}), [door.id!]: { ...(place.doors?.[door.id!] ?? {}), secret: true, found: true } };
+      found.push('a secret door');
+      this.touchPlace(room, place.id); // the players' map changes: the wall has a door in it
+    }
+    if (found.length) this.notify(room, `${token.name} notices ${found.join(' and ')}.`);
+    return found;
+  }
+
   private notifyRole(room: StoredRoom, role: Member['role'], text: string) {
     for (const s of this.ctx.getWebSockets()) {
       const { clientId } = s.deserializeAttachment() as Attachment;
@@ -1945,6 +2101,7 @@ export class GameRoom extends DurableObject<Env> {
       places: [],
       settings: room.settings,
       doors: room.places[room.placeId]?.doors ?? {},
+      traps: room.places[room.placeId]?.traps ?? [],
       darkvision: Object.fromEntries(Object.values(room.tokens).flatMap((t) => (t.kind === 'player' && darkvisionOf(room, t) ? [[t.id, darkvisionOf(room, t)]] : []))),
     };
   }
@@ -2025,7 +2182,8 @@ function forPlayers(state: RoomState, room: StoredRoom, sight: Sight | null): Ro
   const hidden = new Set(Object.values(room.tokens).filter((t) => t.hidden || (sight && t.kind !== 'player' && !sight.sees(t))).map((t) => t.id));
   // Players learn a door is locked by trying it.
   const doors = Object.fromEntries(Object.entries(state.doors).map(([id, d]) => [id, { open: d.open, ...(d.broken ? { broken: true } : {}) }]));
-  if (!hidden.size) return { ...state, places: [], doors };
+  const traps = (state.traps ?? []).filter((t) => t.found || t.sprung);
+  if (!hidden.size) return { ...state, places: [], doors, traps };
   let combat = state.combat;
   if (combat) {
     const current = combat.order[combat.turn]?.tokenId;
@@ -2040,7 +2198,39 @@ function forPlayers(state: RoomState, room: StoredRoom, sight: Sight | null): Ro
     highlight: state.highlight && hidden.has(state.highlight.tokenId) ? null : state.highlight,
     combat,
     doors,
+    traps,
   };
+}
+
+const SECRET_DOOR_DC = 15;
+
+/** Dungeons get a few traps (just in front of doors, where people walk) and sometimes a secret door. */
+function addSurprises(place: StoredPlace, seed: number) {
+  if (place.kind !== 'dungeon' && place.kind !== 'cave') return;
+  let state = (seed ^ 0x5bd1e995) >>> 0;
+  const rand = () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
+  const doors = place.features.filter((f): f is Door => f.t === 'door');
+  const kinds: TrapKind[] = place.kind === 'cave' ? ['pit', 'net', 'roof'] : ['pit', 'spiked-pit', 'darts', 'needle', 'net', 'fire', 'roof'];
+  const traps: Trap[] = [];
+  const spots = place.kind === 'cave' ? (place.encounters ?? []).map((e) => ({ x: e.x + 2, y: e.y })) : doors.map((d) => {
+    const side = rand() < 0.5 ? 1 : -1;
+    return { x: d.x - Math.sin(d.a) * 1.2 * side, y: d.y + Math.cos(d.a) * 1.2 * side };
+  });
+  const count = Math.min(spots.length, place.kind === 'cave' ? 1 : 1 + Math.floor(rand() * 3));
+  for (let i = 0; i < count; i++) {
+    const at = spots.splice(Math.floor(rand() * spots.length), 1)[0];
+    const kind = kinds[Math.floor(rand() * kinds.length)];
+    traps.push({ id: `t${i}${Math.floor(rand() * 1e6)}`, kind, x: at.x, y: at.y, r: TRAPS[kind].r });
+  }
+  if (traps.length) place.traps = traps;
+  // A secret door: not the first one (usually the way in).
+  if (place.kind === 'dungeon' && doors.length > 2 && rand() < 0.5) {
+    const d = doors[1 + Math.floor(rand() * (doors.length - 1))];
+    d.secret = true;
+  }
 }
 
 // ---------- undo ----------
@@ -2216,7 +2406,7 @@ function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }): Stored
         out.push({ t: 'stairs', x: n(f.x, bound.w), y: n(f.y, bound.h), w: size(f.w), h: size(f.h), a: angle(f.a) });
         break;
       case 'door':
-        out.push({ t: 'door', x: n(f.x, bound.w), y: n(f.y, bound.h), a: angle(f.a), w: size(f.w), ...(typeof f.id === 'string' ? { id: f.id.slice(0, 20) } : {}), ...(f.open ? { open: true } : {}), ...(f.locked ? { locked: true } : {}) });
+        out.push({ t: 'door', x: n(f.x, bound.w), y: n(f.y, bound.h), a: angle(f.a), w: size(f.w), ...(typeof f.id === 'string' ? { id: f.id.slice(0, 20) } : {}), ...(f.open ? { open: true } : {}), ...(f.locked ? { locked: true } : {}), ...(f.secret ? { secret: true } : {}) });
         break;
       case 'window':
         out.push({ t: 'window', x: n(f.x, bound.w), y: n(f.y, bound.h), a: angle(f.a), w: size(f.w) });
@@ -2494,6 +2684,12 @@ function checkPlace(p: StoredPlace) {
   if (p.land) {
     const strs = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === 'string');
     if (!strs(p.land.chunks) || !strs(p.land.roads) || !strs(p.land.villages)) delete p.land;
+  }
+  if (p.traps !== undefined) {
+    p.traps = (Array.isArray(p.traps) ? p.traps : [])
+      .filter((t) => t && typeof t.id === 'string' && TRAP_KINDS.includes(t.kind) && Number.isFinite(t.x) && Number.isFinite(t.y))
+      .slice(0, 200)
+      .map((t) => ({ id: t.id.slice(0, 20), kind: t.kind, x: t.x, y: t.y, r: TRAPS[t.kind].r, ...(t.found ? { found: true } : {}), ...(t.disarmed ? { disarmed: true } : {}), ...(t.sprung ? { sprung: true } : {}) }));
   }
 }
 

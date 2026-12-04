@@ -59,6 +59,16 @@ export default async function (t) {
   await ana.locator('.error', { hasText: "It's locked." }).waitFor();
   await dm.locator('p.status', { hasText: 'tried a locked door' }).waitFor();
   await forceIt(ana, dm, table, doorId);
+
+  // A secret door: players see only wall until it's found (or the DM shows it).
+  const other = await nearestDoor(dm, 'token-Ana');
+  await dm.getByTestId(other).dispatchEvent('pointerdown');
+  await dm.getByTestId('door-secret').click();
+  await dm.getByTestId('door-card').filter({ hasText: 'secret' }).waitFor();
+  await ana.getByTestId(other).waitFor({ state: 'detached' });
+  check((await table.getByTestId(other).count()) === 0, 'the Main Screen does not show a secret door');
+  await dm.getByTestId('door-secret').click();
+  await ana.getByTestId(other).waitFor();
 }
 
 // Ana can force the locked door (Athletics; a few tries at most) — it breaks open for good.

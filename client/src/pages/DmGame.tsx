@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { TrapKind } from '../../../shared/traps.ts';
 import { LAND_CHUNKS, chunkOf } from '../../../shared/land.ts';
 import type { Member, RoomState, TokenKind } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
@@ -58,6 +59,8 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const [preview, setPreview] = useState<PlacePreview | null>(null);
   const [entranceId, setEntranceId] = useState<string | null>(null);
   const [doorId, setDoorId] = useState<string | null>(null);
+  const [trapId, setTrapId] = useState<string | null>(null);
+  const [placingTrap, setPlacingTrap] = useState<TrapKind | null>(null);
   const [editing, setEditing] = useState(false);
   const editor = useMapEditor(store, state.place, camera.scale);
 
@@ -200,7 +203,24 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           selectedDoorId={doorId}
           showLocks
           roofs="see-through"
-          onTapMap={aimState.aim ? aimState.tapMap : targeting.pending ? targeting.tap : undefined}
+          onTapMap={
+            placingTrap
+              ? (at) => {
+                  store.request('trap:add', { kind: placingTrap, x: at.x, y: at.y }).then(({ trapId: id }) => setTrapId(id), () => {});
+                  setPlacingTrap(null);
+                }
+              : aimState.aim
+                ? aimState.tapMap
+                : targeting.pending
+                  ? targeting.tap
+                  : undefined
+          }
+          onTapTrap={(t) => {
+            setTrapId(t.id);
+            setDoorId(null);
+            setPanel('world');
+          }}
+          selectedTrapId={trapId}
           movedFt={movedFt}
           currentTokenId={current?.id ?? null}
           showHp
@@ -355,6 +375,10 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             onEdit={() => setEditing(true)}
             selectedDoorId={doorId}
             onSelectDoor={setDoorId}
+            selectedTrapId={trapId}
+            onSelectTrap={setTrapId}
+            placingTrap={placingTrap}
+            onPlaceTrap={setPlacingTrap}
           />
         )}
 

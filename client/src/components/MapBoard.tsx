@@ -18,7 +18,8 @@ import {
 import { SIDE_ROTATION } from '../seats.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 import type { Entrance } from '../../../shared/places.ts';
-import { DoorLayer, EntranceMarkers, PlaceLayer } from './PlaceLayer.tsx';
+import { DoorLayer, EntranceMarkers, PlaceLayer, TrapLayer } from './PlaceLayer.tsx';
+import type { Trap } from '../../../shared/traps.ts';
 import { inBuilding, type Door } from '../../../shared/places.ts';
 
 export interface Camera {
@@ -82,6 +83,9 @@ interface Props {
   meId?: string;
   /** While aiming: the cover each possible target has from the attacker. */
   coverMarks?: Record<string, CoverLevel> | null;
+  /** Tapping a trap (players: one they found; the DM: any). */
+  onTapTrap?: (trap: Trap) => void;
+  selectedTrapId?: string | null;
 }
 
 const MIN_SCALE = 8;
@@ -122,6 +126,8 @@ export function MapBoard({
   fog,
   meId,
   coverMarks,
+  onTapTrap,
+  selectedTrapId,
 }: Props) {
   const sight = useSight(state, fog ?? 'dm', meId);
   // Players' screens show only the creatures their characters can see.
@@ -466,6 +472,7 @@ export function MapBoard({
         ))}
         {previewPath && <path className="area preview" d={previewPath} strokeWidth={2 * px} data-testid="area-preview" />}
         {state.place && <DoorLayer place={state.place} doors={state.doors ?? {}} selectedId={selectedDoorId} showLocks={showLocks} onTap={onTapMap || tool ? undefined : onTapDoor} />}
+        {state.place && state.traps?.length ? <TrapLayer traps={state.traps} dm={!!showLocks} selectedId={selectedTrapId} onTap={onTapMap || tool ? undefined : onTapTrap} /> : null}
         {state.place && <EntranceMarkers place={state.place} scale={camera.scale} selectedId={selectedEntranceId} onTap={onTapMap ? undefined : onTapEntrance} />}
         {drag && dragInfo && (
           <line className={`move-line ${dragInfo.over || dragInfo.blocked ? 'over' : ''}`} x1={drag.from.x} y1={drag.from.y} x2={drag.at.x} y2={drag.at.y} strokeWidth={4 * px} />

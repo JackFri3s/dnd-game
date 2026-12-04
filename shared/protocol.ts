@@ -4,6 +4,7 @@ import type { Ability, AreaShape, Character } from './rules.ts';
 import type { Homebrew, HomebrewKind } from './homebrew.ts';
 import type { BuildingType, DoorState, Npc, Place, PlaceContext, PlaceKind, PlaceSummary } from './places.ts';
 import type { TimeOfDay, Weather } from './vision.ts';
+import type { Trap } from './traps.ts';
 export type { Character, Place };
 
 export type Role = 'table' | 'player' | 'dm';
@@ -243,6 +244,8 @@ export interface RoomState {
   settings: CampaignSettings;
   /** Doors of the current place opened, closed (and, for the DM, locked) during play. */
   doors: Record<string, DoorState>;
+  /** Traps here: all of them for the DM, the ones found (or sprung) for everyone else. */
+  traps?: Trap[];
   /** What the party has explored here (see shared/vision.ts). Left out when this device already has it. */
   explored?: Record<string, string>;
   /** Darkvision of each player token, in feet. */
@@ -300,6 +303,11 @@ export interface Requests {
   /** Open or close a door (players: within reach, and not locked). */
   'door:toggle': { args: { doorId: string; tokenId?: string }; result: { open: boolean } };
   'door:lock': { args: { doorId: string; locked: boolean }; result: null }; // DM
+  'explore:search': { args: { tokenId: string }; result: { roll: DiceRoll; found: string[] } }; // the Search action
+  'trap:disarm': { args: { tokenId: string; trapId: string }; result: { roll: DiceRoll; success: boolean } };
+  'trap:add': { args: { kind: string; x: number; y: number }; result: { trapId: string } }; // DM
+  'trap:update': { args: { trapId: string; found?: boolean; rearm?: boolean; remove?: boolean }; result: null }; // DM
+  'door:secret': { args: { doorId: string; secret: boolean }; result: null }; // DM
   'door:repair': { args: { doorId: string }; result: null }; // DM: mend a broken door
   'door:force': { args: { doorId: string; tokenId: string; how: 'force' | 'pick' }; result: { roll: DiceRoll; success: boolean } };
   'door:smash': {
