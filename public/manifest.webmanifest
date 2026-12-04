@@ -1,0 +1,15 @@
+{
+  "name": "dnd",
+  "short_name": "dnd",
+  "description": "A tabletop role-playing game for a group around a table: a Main Screen, the players' phones and the Dungeon Master's device.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "background_color": "#1f1b17",
+  "theme_color": "#1f1b17",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

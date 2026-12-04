@@ -912,3 +912,7 @@ details.more[open] summary::before { content: '▾'; }
 .token.hidden-token { opacity: 0.45; }
 .token.hidden-token .token-ring { stroke-dasharray: 0.12 0.08; }
 .button.on { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.help-btn { border: 0; background: none; color: var(--path); font-size: 0.95em; padding: 0 2px; cursor: pointer; vertical-align: baseline; }
+.rules-help .rules-entry h2 { margin: 0 0 8px; }
+.rules-help .rules-entry p { line-height: 1.5; }
+.table-corner button { pointer-events: auto; }

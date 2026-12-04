@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { HelpButton, openRulesHelp } from './RulesHelp.tsx';
 import type { Advantage, DiceRoll, RoomState, Token, TokenStats } from '../../../shared/protocol.ts';
 import type { LocalHighlight } from './Actions.tsx';
 import { ABILITIES, ABILITY_NAMES, mod, type Ability, type RulesData, type RulesMonster } from '../../../shared/rules.ts';
@@ -308,12 +309,16 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
       ) : myTurn ? (
         <>
           <div className="row">
-            <strong className="grow">Your turn · round {combat.round}</strong>
+            <strong className="grow">
+              Your turn · round {combat.round} <HelpButton term="turn" label="your turn" />
+            </strong>
             <span className="hint">{formatDistance(left, unit)} left</span>
           </div>
           {atZero && (
             <div className="death-prompt">
-              <span className="grow">You're at 0 HP: roll a death saving throw.</span>
+              <span className="grow">
+                You're at 0 HP: roll a death saving throw. <HelpButton term="death-saves" label="a death saving throw" />
+              </span>
               <button className="button small primary important-red" onClick={() => token && run(store.request('combat:deathsave', { tokenId: token.id }))} data-testid="death-save">
                 Death save
               </button>
@@ -488,6 +493,12 @@ export function TokenStatus({ store, state, token, rules }: { store: GameStore; 
         <span className="grow">Exhaustion {token.exhaustion ? <strong>level {token.exhaustion}</strong> : <span className="hint">none</span>}</span>
         <button className="button small" disabled={!token.exhaustion} onClick={() => run(store.request('token:exhaustion', { tokenId: token.id, level: (token.exhaustion ?? 0) - 1 }))} aria-label="Less exhaustion">−</button>
         <button className="button small" disabled={(token.exhaustion ?? 0) >= 6} onClick={() => run(store.request('token:exhaustion', { tokenId: token.id, level: (token.exhaustion ?? 0) + 1 }))} aria-label="More exhaustion">+</button>
+      </div>
+      <div className="row">
+        <span className="hint grow">Conditions</span>
+        <button type="button" className="text-button" onClick={() => openRulesHelp('group:Conditions')}>
+          ⓘ What do they do?
+        </button>
       </div>
       <div className="pill-grid conditions">
         {(rules?.conditions ?? []).filter((c) => c.index !== 'exhaustion').map((c) => {

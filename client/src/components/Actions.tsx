@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { HelpButton } from './RulesHelp.tsx';
 import type { Area, Highlight, RoomState, Token } from '../../../shared/protocol.ts';
 import { areaGeometry, describeArea, dist, fromCaster, inRange, touchesArea, type AreaSpec, type Point } from '../../../shared/geometry.ts';
 import { derive, spellDiceAt, withSummary, type Ability, type AreaShape, type Character, type RulesData, type RulesSpell } from '../../../shared/rules.ts';
@@ -490,7 +491,7 @@ export function ActionPanel({
           {token.concentration && (
             <div className="row concentration-row">
               <span className="grow">
-                Concentrating on <strong>{token.concentration.spell}</strong>
+                Concentrating on <strong>{token.concentration.spell}</strong> <HelpButton term="concentration" />
               </span>
               <button className="button small" onClick={() => run(store.request('combat:concentrate', { tokenId: token.id, spell: null }))}>
                 Stop

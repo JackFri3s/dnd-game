@@ -10,6 +10,7 @@ import { CalibrationCard } from '../components/CalibrationCard.tsx';
 import { RollToasts } from '../components/RollToasts.tsx';
 import { InitiativeBar, combatInfo } from '../components/Combat.tsx';
 import { tableCamera } from '../camera.ts';
+import { useFullscreen, useWakeLock } from '../wakeLock.ts';
 
 const store = new GameStore('table');
 let starting = false; // guards against starting two games at once
@@ -192,6 +193,8 @@ function PlayerBadge({ player }: { player: Member }) {
 
 /** The Main Screen during play: following the party, or showing what the DM points at. */
 function TableBoard({ state, code, connected }: { state: RoomState; code: string; connected: boolean }) {
+  useWakeLock(true);
+  const fullscreen = useFullscreen();
   const [screen, setScreen] = useState({ w: window.innerWidth, h: window.innerHeight });
   useEffect(() => {
     const onResize = () => setScreen({ w: window.innerWidth, h: window.innerHeight });
@@ -229,6 +232,11 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
           Join: <strong>{window.location.host}/join</strong> · code <strong>{code}</strong>
         </span>
         {state.campaign && <span>{state.campaign.name}</span>}
+        {fullscreen.supported && (
+          <button className="text-button" onClick={fullscreen.toggle}>
+            {fullscreen.on ? 'Leave full screen' : 'Full screen'}
+          </button>
+        )}
         <ScaleBar pxPer5ft={scale} />
         {state.settings?.miniatures && !state.table.calibrated && <span className="hint">Not calibrated: the DM can calibrate for miniatures.</span>}
       </div>

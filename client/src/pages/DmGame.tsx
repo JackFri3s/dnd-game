@@ -6,6 +6,7 @@ import { SIDE_ICON } from '../seats.ts';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { MainScreenControls } from '../components/MainScreenControls.tsx';
 import { RealDiceToggle } from '../components/RealDiceToggle.tsx';
+import { openRulesHelp } from '../components/RulesHelp.tsx';
 import { CampaignPanel } from '../components/CampaignPanel.tsx';
 import { ActionPanel, AimBar, useAim, useLocalHighlight } from '../components/Actions.tsx';
 import { CombatPanel, MonsterBlock, MonsterPicker, RollResult, TargetBar, TokenStatus, combatInfo, useMonsters, useTargeting } from '../components/Combat.tsx';
@@ -132,6 +133,9 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             </button>
             <a className="button" href="/settings">Settings</a>
             <RealDiceToggle store={store} />
+            <button className="button" onClick={() => openRulesHelp()} data-testid="open-rules-help">
+              ⓘ Rules help
+            </button>
             <button className="button danger" onClick={() => store.leave()}>Leave game</button>
           </div>
         </div>

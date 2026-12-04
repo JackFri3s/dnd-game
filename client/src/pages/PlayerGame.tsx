@@ -10,6 +10,8 @@ import { CombatBar, RollResult, TargetBar, combatInfo, useTargeting } from '../c
 import { useRules } from '../rules/index.ts';
 import { CharacterScreen } from '../characters/CharacterScreen.tsx';
 import { RealDiceToggle } from '../components/RealDiceToggle.tsx';
+import { openRulesHelp } from '../components/RulesHelp.tsx';
+import { useFullscreen } from '../wakeLock.ts';
 
 /** A player's phone during play: their own view of the map, and their token's controls. */
 export function PlayerGame({
@@ -40,6 +42,7 @@ export function PlayerGame({
   const [error, setError] = useState<string | null>(null);
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
   const dm = state.members.find((m) => m.role === 'dm');
+  const fullscreen = useFullscreen();
   const [entrance, setEntrance] = useState<Entrance | null>(null);
   const [asked, setAsked] = useState(false);
 
@@ -93,6 +96,14 @@ export function PlayerGame({
           <div className="button-row">
             <a className="button" href="/settings">Settings</a>
             <RealDiceToggle store={store} />
+            <button className="button" onClick={() => openRulesHelp()} data-testid="open-rules-help">
+              ⓘ Rules help
+            </button>
+            {fullscreen.supported && (
+              <button className="button" onClick={fullscreen.toggle}>
+                {fullscreen.on ? 'Leave full screen' : 'Full screen'}
+              </button>
+            )}
             {!dm && <button className="button" onClick={onSwitchRole}>Be the Dungeon Master</button>}
             <button className="button danger" onClick={() => store.leave()}>Leave game</button>
           </div>

@@ -36,7 +36,7 @@ better step by step. Numbers in brackets are the items picked from the idea list
 3. **Session prep mode**: the DM gets the next session ready in advance (encounters and hidden monsters placed, notes, handouts ready) without anyone else seeing it.
 4. **Stays awake, installs like an app**: phones and the Main Screen don't dim or lock during a game; the game can be added to the home screen and opens full-screen like a normal app.
 5. **Rules help**: tap any condition, spell, action or term ("prone", "advantage", "concentration", "opportunity attack") for a short plain explanation.
-6. **Languages**: the whole interface in English or Spanish (more can be added), chosen per device in Settings. Rules text from the free rules stays in English.
+6. **Languages**: the whole interface in English or Spanish (more can be added), chosen per device in Settings. Rules text from the free rules stays in English. *(Done last in the run, so everything added overnight is translated too.)*
 
 ## 2. One open world [10, 11, 12]
 1. **Endless land made as the party explores**: meadows, woods, hills, rivers and roads, in chunks. Villages, farms, ruins and dungeon entrances along the roads. Walking to the next village is just walking.
