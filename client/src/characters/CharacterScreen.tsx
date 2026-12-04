@@ -9,6 +9,7 @@ import { CharacterBuilder } from './CharacterBuilder.tsx';
 import { CharacterEditor } from './CharacterEditor.tsx';
 import { QuickRoll } from './QuickRoll.tsx';
 import { LevelUp } from './LevelUp.tsx';
+import { readPdfFields, sheetFromFields } from './importPdf.ts';
 
 type Mode = 'sheet' | 'choose' | 'builder' | 'editor' | 'quick' | 'levelup' | 'homebrew';
 
@@ -31,6 +32,25 @@ export function CharacterScreen({
   const rules = useRules(game.state?.homebrew);
   const [mode, setMode] = useState<Mode>(character ? 'sheet' : 'choose');
   const [lastRoll, setLastRoll] = useState<DiceRoll | null>(null);
+  // A character read from a PDF sheet, opened in the editor to check.
+  const [imported, setImported] = useState<{ character: Character; notes: string[] } | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  async function importPdf(file: File | undefined) {
+    if (!file || !rules) return;
+    setImportError(null);
+    try {
+      const fields = await readPdfFields(file);
+      if (!Object.keys(fields).length) {
+        setImportError('This PDF has no filled-in form fields (it may be a scan or a printed sheet). Enter the character by hand instead.');
+        return;
+      }
+      setImported(sheetFromFields(fields, rules));
+      setMode('editor');
+    } catch {
+      setImportError('That file couldn’t be read as a PDF character sheet.');
+    }
+  }
   // The roll result disappears after a few seconds.
   useEffect(() => {
     if (!lastRoll) return;
@@ -98,6 +118,12 @@ export function CharacterScreen({
               <strong>Enter an existing character</strong>
               <span className="hint">Already have a character on paper or in another app? Fill it in here.</span>
             </button>
+            <label className="choice file-choice">
+              <strong>Import a PDF character sheet</strong>
+              <span className="hint">A filled-in, fillable sheet (the official one, or a D&amp;D Beyond export). You check everything before saving.</span>
+              <input type="file" accept="application/pdf,.pdf" onChange={(e) => importPdf(e.target.files?.[0])} data-testid="import-pdf" />
+            </label>
+            {importError && <p className="error">{importError}</p>}
             <button className="text-button" onClick={() => setMode('homebrew')} data-testid="choose-homebrew">
               Make custom content first (your own species, class, spell or item)
             </button>
@@ -117,13 +143,27 @@ export function CharacterScreen({
         ) : mode === 'builder' ? (
           <CharacterBuilder rules={rules} rollDice={(label, groups) => rollDice(label, groups)} onSave={saveAndShow} onCancel={() => (character ? setMode('sheet') : setMode('choose'))} />
         ) : mode === 'editor' ? (
+          <>
+          {imported && !character && (
+            <div className="box import-notes" data-testid="import-notes">
+              <strong>Read from the PDF.</strong> Check everything below before saving.
+              {imported.notes.length > 0 && (
+                <ul>
+                  {imported.notes.map((n) => (
+                    <li key={n}>{n}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
           <CharacterEditor
             rules={rules}
-            initial={character ?? undefined}
+            initial={character ?? imported?.character ?? undefined}
             onSave={saveAndShow}
             onCancel={() => (character ? setMode('sheet') : setMode('choose'))}
             onDelete={character ? remove : undefined}
           />
+          </>
         ) : character ? (
           <>
             <CharacterSheet

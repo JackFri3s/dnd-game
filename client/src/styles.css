@@ -989,3 +989,5 @@ details.more[open] summary::before { content: '▾'; }
 strong.warn { color: var(--danger, #a33); }
 .box.retire { margin-top: 12px; text-align: center; }
 .box.retire.dead { border-color: var(--danger); }
+.file-choice input[type='file'] { margin-top: 6px; font-size: 0.85rem; }
+.import-notes ul { margin: 6px 0 0 18px; }
