@@ -7,7 +7,7 @@ import type { Point } from './geometry.ts';
 import { LOOK, PERSONALITY, SECRET, innName, makeNoise, makeRng, personName, placeName, type Rng } from './random.ts';
 import type { BuildingType, Entrance, Feature, FloorMaterial, Npc, Place, PlaceContext, PlaceKind, Roof } from './places.ts';
 import { blob, cutCorners, pointInPoly, r2, rect, simplify, traceOutlines } from './shapes.ts';
-import { makeBuilding, pickShape, shiftFeature } from './buildings.ts';
+import { hasUpstairs, makeBuilding, pickShape, shiftFeature, type MadeBuilding, type Shape } from './buildings.ts';
 import { generateLand } from './land.ts';
 export { pointInPoly };
 
@@ -379,7 +379,8 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     const ruined = type === 'ruin' || (f.ruined && rng.chance(0.2));
     const label = type === 'inn' ? innName(rng) : type === 'temple' ? `Shrine of ${rng.pick(['the Dawn', 'the Harvest', 'Saint ' + personName(rng).split(' ')[0], 'the Quiet Moon', 'the Old Oak'])}` : undefined;
     const cellar = (type === 'inn' || type === 'hall' || type === 'temple' || type === 'ruin') && rng.chance(0.55);
-    const made = makeBuilding(rng, { id: `b${count + 1}`, type, c: cc, u, n, W, D, shape: pickShape(rng, type), roof: roofFor(type), label, ruined, cellar });
+    const upstairs = !ruined && hasUpstairs(type, W, D);
+    const made = makeBuilding(rng, { id: `b${count + 1}`, type, c: cc, u, n, W, D, shape: pickShape(rng, type), roof: roofFor(type), label, ruined, cellar, upstairs, seed: rng.int(1, 1e9) });
     if (!fits(made.footprint)) return false;
     count++;
     for (const poly of made.footprint) {
@@ -407,6 +408,7 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
                 : `${personName(rng).split(' ')[1]} house`);
     // The building is part of the village: no separate map behind its door.
     entrances.push({ id, name: entranceName, kind: 'building', building: type, x: made.door.outside.x, y: made.door.outside.y, targetId: null, embedded: true, bid: made.building.id });
+    if (made.upstairs) entrances.push({ id: `u${count}`, name: `${entranceName}: upstairs`, kind: 'up', x: made.upstairs.x, y: made.upstairs.y, targetId: null, bid: made.building.id });
     if (made.cellar) entrances.push({ id: `c${count}`, name: `${entranceName}: ${type === 'temple' ? 'crypt' : 'cellar'}`, kind: 'deeper', x: made.cellar.x, y: made.cellar.y, targetId: null, hidden: true, bid: made.building.id });
     if (owner) npcs.push(owner);
     // A tree in the garden.
@@ -610,16 +612,12 @@ export function generateBuilding(seed: number, type: BuildingType, name: string,
   const [W, D] = (BIG[type] ?? (type === 'farm' ? [9, 6] : [7.5, 5.8])).map((v) => v * rng.range(0.95, 1.1));
   const cellar = (type === 'inn' || type === 'hall' || type === 'ruin' || type === 'temple' || type === 'house') && rng.chance(type === 'house' ? 0.25 : 0.6);
   // Made around (0, 0) with its front at the bottom, then moved into the map.
-  const made = makeBuilding(rng, { id: 'b1', type, c: { x: 0, y: 0 }, u: { x: 1, y: 0 }, n: { x: 0, y: -1 }, W, D, shape: pickShape(rng, type), roof: 'wood', ruined: type === 'ruin', cellar });
-  const all = made.footprint.flat();
-  const margin = 3;
-  const dx = margin - Math.min(...all.map((p) => p.x));
-  const dy = margin - Math.min(...all.map((p) => p.y));
-  const size = { w: Math.ceil(Math.max(...all.map((p) => p.x)) + dx + margin), h: Math.ceil(Math.max(...all.map((p) => p.y)) + dy + margin + 1) };
-  const move = (p: Point) => ({ x: r2(p.x + dx), y: r2(p.y + dy) });
-  const features = [made.building, ...made.inside].map((f) => shiftFeature(f, dx, dy));
+  const upstairs = type !== 'ruin' && hasUpstairs(type, W, D);
+  const made = makeBuilding(rng, { id: 'b1', type, c: { x: 0, y: 0 }, u: { x: 1, y: 0 }, n: { x: 0, y: -1 }, W, D, shape: pickShape(rng, type), roof: 'wood', ruined: type === 'ruin', cellar, upstairs, seed: rng.int(1, 1e9) });
+  const { size, move, features } = placeAlone(made);
   const out = move(made.door.outside);
   const entrances: Entrance[] = [{ id: 'exit', name: 'Outside', kind: 'exit', x: out.x, y: out.y + 0.3, targetId: null }];
+  if (made.upstairs) entrances.push({ id: 'up', name: 'Stairs up', kind: 'up', ...move(made.upstairs), targetId: null, bid: 'b1' });
   if (made.cellar) entrances.push({ id: 'cellar', name: type === 'temple' ? 'Crypt stairs' : 'Cellar trapdoor', kind: 'deeper', ...move(made.cellar), targetId: null, hidden: true });
   return {
     name,
@@ -632,6 +630,52 @@ export function generateBuilding(seed: number, type: BuildingType, name: string,
     entrances,
     npcs: [],
     start: move(made.door.inside),
+    context: ctx,
+  };
+}
+
+/** A building made around (0, 0), moved into a map of its own with a margin around it. */
+function placeAlone(made: MadeBuilding) {
+  const all = made.footprint.flat();
+  const margin = 3;
+  const dx = margin - Math.min(...all.map((p) => p.x));
+  const dy = margin - Math.min(...all.map((p) => p.y));
+  const size = { w: Math.ceil(Math.max(...all.map((p) => p.x)) + dx + margin), h: Math.ceil(Math.max(...all.map((p) => p.y)) + dy + margin + 1) };
+  const move = (p: Point) => ({ x: r2(p.x + dx), y: r2(p.y + dy) });
+  const features = [made.building, ...made.inside].map((f) => shiftFeature(f, dx, dy));
+  return { size, move, features };
+}
+
+/** The floor above a building: the same outline, made again from the building's seed. */
+export function generateUpperFloor(seed: number, building: Extract<Feature, { t: 'building' }>, name: string, ctx: PlaceContext): GeneratedPlace {
+  const spec = building.spec!;
+  // Made in the building's own frame (front at the bottom), so the map reads the same way round.
+  const made = makeBuilding(makeRng(seed), {
+    id: 'b1',
+    type: building.type,
+    c: { x: 0, y: 0 },
+    u: { x: 1, y: 0 },
+    n: { x: 0, y: -1 },
+    W: spec.W,
+    D: spec.D,
+    shape: spec.shape as Shape,
+    roof: building.roof ?? 'wood',
+    seed: spec.seed,
+    floor: 'upper',
+  });
+  const { size, move, features } = placeAlone(made);
+  const down = move(made.upstairs!);
+  return {
+    name,
+    kind: 'building',
+    seed,
+    size,
+    ground: 'paper',
+    features,
+    walls: [],
+    entrances: [{ id: 'exit', name: 'Stairs down', kind: 'exit', x: down.x, y: down.y, targetId: null }],
+    npcs: [],
+    start: { x: r2(down.x - 1.2), y: r2(down.y) },
     context: ctx,
   };
 }
@@ -998,6 +1042,14 @@ export function generatePlace(kind: PlaceKind, seed: number, ctx: PlaceContext, 
 export function generateFor(entrance: Entrance, parent: Pick<Place, 'kind' | 'context' | 'name' | 'features'>, seed: number, ctx?: Partial<PlaceContext>) {
   const context: PlaceContext = { ...parent.context, ...ctx };
   if (entrance.kind === 'building') return generateBuilding(seed, entrance.building ?? 'house', entrance.name, context);
+  if (entrance.kind === 'up') {
+    const buildings = parent.features.filter((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building');
+    const b = buildings.find((f) => entrance.bid && f.id === entrance.bid) ?? (buildings.length === 1 ? buildings[0] : undefined);
+    const name = entrance.name.replace(/: upstairs$/, '') === entrance.name ? `${parent.name}: upstairs` : entrance.name;
+    if (b?.spec) return generateUpperFloor(seed, b, name, context);
+    // Stairs the DM drew on a map: a plain upper floor.
+    return generateBuilding(seed, b?.type ?? 'house', name, context);
+  }
   const underHouse = (parent.kind === 'village' || parent.kind === 'land') && /cellar|crypt/i.test(entrance.name);
   if (entrance.kind === 'deeper' && (parent.kind === 'building' || parent.kind === 'dungeon' || underHouse)) {
     const crypt = /crypt/i.test(entrance.name) || (!underHouse && parent.features.some((f) => f.t === 'floor' && f.room === 'nave'));

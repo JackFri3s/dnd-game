@@ -3,7 +3,7 @@ import { TRAPS, type Trap } from '../../../shared/traps.ts';
 import { doorState, type Door, type DoorState, type Entrance, type Feature, type Place } from '../../../shared/places.ts';
 import { drawPlace, type Item } from '../map/art.ts';
 
-const ICON: Record<Entrance['kind'], string> = { building: '⌂', cave: '▲', deeper: '▼', exit: '↩' };
+const ICON: Record<Entrance['kind'], string> = { building: '⌂', cave: '▲', deeper: '▼', up: '▲', exit: '↩' };
 const deg = (a: number) => (a * 180) / Math.PI;
 
 /**

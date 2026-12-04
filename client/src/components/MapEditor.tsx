@@ -79,6 +79,7 @@ const ENTRANCES: { kind: Entrance['kind']; label: string; name: string }[] = [
   { kind: 'building', label: 'Door into a building', name: 'New door' },
   { kind: 'cave', label: 'Cave mouth', name: 'Cave' },
   { kind: 'deeper', label: 'Stairs or trapdoor down', name: 'Stairs down' },
+  { kind: 'up', label: 'Stairs up (inside a building)', name: 'Stairs up' },
   { kind: 'exit', label: 'Way out', name: 'Way out' },
 ];
 

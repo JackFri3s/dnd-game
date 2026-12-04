@@ -5,7 +5,7 @@
 
 import type { Point } from './geometry.ts';
 import type { BuildingPart, BuildingType, Feature, FloorMaterial, Roof } from './places.ts';
-import type { Rng } from './random.ts';
+import { makeRng, type Rng } from './random.ts';
 import { cutCorners, r2, simplify, traceOutlines } from './shapes.ts';
 
 export type Shape = 'rect' | 'L' | 'T' | 'U' | 'cross' | 'apse' | 'tower';
@@ -36,6 +36,17 @@ export interface BuildingSpec {
   label?: string;
   ruined?: boolean;
   cellar?: boolean;
+  /** Its own random numbers: the same seed makes the same shape (for the floor above). */
+  seed?: number;
+  /** Stairs up to a floor above. */
+  upstairs?: boolean;
+  /** Make the floor above instead of the ground floor. */
+  floor?: 'upper';
+}
+
+/** Which buildings have a floor above (no randomness: decided by kind and size). */
+export function hasUpstairs(type: BuildingType, W: number, D: number) {
+  return type === 'inn' || type === 'hall' || type === 'shop' || (type === 'house' && W * D >= 45);
 }
 
 export interface MadeBuilding {
@@ -45,6 +56,8 @@ export interface MadeBuilding {
   door: { at: Point; outside: Point; inside: Point };
   /** Where stairs down to a cellar or crypt are, if it has them. */
   cellar?: Point;
+  /** Where the stairs up are (on the floor above: the stairs down). */
+  upstairs?: Point;
   /** Outlines of the pieces, for keeping other things away. */
   footprint: Point[][];
 }
@@ -72,6 +85,23 @@ const WING_ROOMS: Record<BuildingType, string[]> = {
   ruin: ['collapsed room'],
 };
 
+/** Rooms on the floor above. */
+const UPPER_ROOMS: Partial<Record<BuildingType, string[]>> = {
+  inn: ['landing', 'guest room', 'guest room', 'guest room', 'guest room', 'innkeeper\'s room'],
+  house: ['landing', 'bedroom', 'bedroom'],
+  shop: ['landing', 'bedroom', 'storeroom'],
+  hall: ['gallery', 'study', 'bedroom', 'bedroom'],
+  smithy: ['bedroom', 'storeroom'],
+  farm: ['hayloft'],
+  temple: ['loft'],
+};
+const UPPER_WING_ROOMS: Partial<Record<BuildingType, string[]>> = {
+  inn: ['guest room', 'guest room'],
+  house: ['bedroom', 'storeroom'],
+  shop: ['storeroom'],
+  hall: ['library', 'bedroom'],
+};
+
 const MATERIAL: Record<string, FloorMaterial> = {
   'common room': 'wood',
   kitchen: 'tile',
@@ -90,6 +120,13 @@ const MATERIAL: Record<string, FloorMaterial> = {
   'great hall': 'flag',
   office: 'wood',
   'tower room': 'stone',
+  landing: 'wood',
+  'guest room': 'wood',
+  "innkeeper's room": 'wood',
+  gallery: 'wood',
+  study: 'wood',
+  hayloft: 'wood',
+  loft: 'wood',
   'ruined room': 'stone',
   'collapsed room': 'earth',
 };
@@ -113,6 +150,13 @@ const FURNITURE: Record<string, [string, number, number, boolean?][]> = {
   'great hall': [['long table', 5, 1.4], ['throne', 1.3, 1.2, true], ['hearth', 2, 1, true]],
   office: [['desk', 1.8, 1], ['shelf', 2, 0.5, true], ['chest', 1, 0.6, true]],
   'tower room': [['chest', 1, 0.6, true]],
+  landing: [['chest', 1, 0.6, true]],
+  'guest room': [['bed', 1.2, 2, true], ['chest', 1, 0.6, true], ['table', 1, 0.8, true]],
+  "innkeeper's room": [['bed', 1.4, 2, true], ['desk', 1.4, 0.8, true], ['chest', 1, 0.6, true]],
+  gallery: [['shelf', 2.4, 0.5, true], ['table', 2, 1.2]],
+  study: [['desk', 1.8, 1], ['shelf', 2.4, 0.5, true], ['chest', 1, 0.6, true]],
+  hayloft: [['hay', 2, 1.4], ['hay', 2, 1.4], ['sack', 0.8, 0.7, true]],
+  loft: [['chest', 1, 0.6, true], ['shelf', 2, 0.5, true]],
   'ruined room': [['rubble', 2, 1.6], ['rubble', 1.5, 1.2], ['table', 1.6, 1.1]],
   'collapsed room': [['rubble', 2.4, 2], ['rubble', 1.5, 1.2]],
 };
@@ -144,8 +188,9 @@ export function pickShape(rng: Rng, type: BuildingType): Shape {
 /** The pieces of a shape, in the building's own frame. */
 function partsFor(rng: Rng, spec: BuildingSpec): LocalPart[] {
   const { W, D, type } = spec;
-  const names = ROOMS[type];
-  const extra = [...WING_ROOMS[type]];
+  const upper = spec.floor === 'upper';
+  const names = (upper && UPPER_ROOMS[type]) || ROOMS[type];
+  const extra = [...((upper && UPPER_WING_ROOMS[type]) || WING_ROOMS[type])];
   const wingRooms = () => [extra.shift() ?? names[names.length - 1]];
   const main: LocalPart = { x: 0, y: 0, w: W, h: D, rooms: names };
   const side = rng.chance(0.5) ? 1 : -1;
@@ -205,7 +250,9 @@ function splitRooms(rng: Rng, box: Box, count: number): Box[] {
   return rooms;
 }
 
-export function makeBuilding(rng: Rng, spec: BuildingSpec): MadeBuilding {
+export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
+  const rng = spec.seed !== undefined ? makeRng(spec.seed) : shared;
+  const upper = spec.floor === 'upper';
   const { u, n, c, W, D, id } = spec;
   const toWorld = (p: Point): Point => ({ x: c.x + p.x * u.x + p.y * n.x, y: c.y + p.x * u.y + p.y * n.y });
   const dirWorld = (a: number) => {
@@ -231,14 +278,19 @@ export function makeBuilding(rng: Rng, spec: BuildingSpec): MadeBuilding {
   const GH = Math.ceil((maxY - minY) / RES);
   const open = (gx: number, gy: number) => gx >= 0 && gy >= 0 && gx < GW && gy < GH && parts.some((p) => inPart(p, minX + (gx + 0.5) * RES, minY + (gy + 0.5) * RES));
   const loops = traceOutlines(GW, GH, open).map((l) => simplify(cutCorners(l.map((p) => ({ x: minX + p.x * RES, y: minY + p.y * RES })), 0, RES), 0.02));
-  // The front doorway, in the middle of the main part's front.
+  // The front doorway, in the middle of the main part's front (upstairs: none).
   const front = { x: 0, y: -D / 2 };
-  doors.push(front);
+  if (!upper) doors.push(front);
+  // Stairs up, in the main part's back corner (the cellar stairs use the other one);
+  // the floor above has its stairs down in the same spot.
+  const main0 = parts[0];
+  const stairs: Point | undefined = spec.upstairs || upper ? { x: main0.x + main0.w / 2 - 1.2, y: main0.y + main0.h / 2 - 1.5 } : undefined;
+  if (stairs) doors.push(stairs); // keeps furniture away
   for (const l of loops) {
     for (let i = 0; i < l.length; i++) {
       const a = l[i];
       const b = l[(i + 1) % l.length];
-      const onFront = Math.abs(a.y - front.y) < 0.01 && Math.abs(b.y - front.y) < 0.01 && Math.min(a.x, b.x) < front.x - doorWidth / 2 && Math.max(a.x, b.x) > front.x + doorWidth / 2;
+      const onFront = !upper && Math.abs(a.y - front.y) < 0.01 && Math.abs(b.y - front.y) < 0.01 && Math.min(a.x, b.x) < front.x - doorWidth / 2 && Math.max(a.x, b.x) > front.x + doorWidth / 2;
       if (onFront) {
         const lo = Math.min(a.x, b.x);
         const hi = Math.max(a.x, b.x);
@@ -246,7 +298,8 @@ export function makeBuilding(rng: Rng, spec: BuildingSpec): MadeBuilding {
       } else localWalls.push([a.x, a.y, b.x, b.y]);
     }
   }
-  inside.push(tag({ t: 'door', x: front.x, y: front.y, a: 0, w: doorWidth }));
+  if (!upper) inside.push(tag({ t: 'door', x: front.x, y: front.y, a: 0, w: doorWidth }));
+  if (stairs) inside.push(tag({ t: 'stairs', x: stairs.x, y: stairs.y, w: 1.4, h: 2.2, a: upper ? Math.PI / 2 : -Math.PI / 2 }));
 
   // ---- rooms in each piece ----
   const main = parts[0];
@@ -322,7 +375,7 @@ export function makeBuilding(rng: Rng, spec: BuildingSpec): MadeBuilding {
 
   // ---- stairs down to a cellar ----
   let cellar: Point | undefined;
-  if (spec.cellar) {
+  if (spec.cellar && !upper) {
     const back = parts.length > 1 && !parts[parts.length - 1].round ? parts[parts.length - 1] : main;
     cellar = { x: back.x - back.w / 2 + 1.3, y: back.y + back.h / 2 - 1.4 };
     inside.push(tag({ t: 'stairs', x: cellar.x, y: cellar.y, w: 1.6, h: 2, a: Math.PI / 2 }));
@@ -383,12 +436,14 @@ export function makeBuilding(rng: Rng, spec: BuildingSpec): MadeBuilding {
     walls,
     ...(spec.label ? { label: spec.label } : {}),
     ...(spec.ruined ? { ruined: true } : {}),
+    ...(spec.seed !== undefined ? { spec: { seed: spec.seed, c, u, n, W, D, shape: spec.shape } } : {}),
   };
   return {
     building,
     inside: inside.map(world),
     door: { at: toWorld(front), outside: toWorld({ x: 0, y: -D / 2 - 0.7 }), inside: toWorld({ x: 0, y: -D / 2 + 1.2 }) },
     ...(cellar ? { cellar: toWorld(cellar) } : {}),
+    ...(stairs ? { upstairs: toWorld(stairs) } : {}),
     footprint: parts.map(corners),
   };
 }

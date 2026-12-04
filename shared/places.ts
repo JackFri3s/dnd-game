@@ -46,6 +46,8 @@ export type Feature = (
       parts?: BuildingPart[];
       /** Its walls: the outline (with doorways) and the walls between rooms. */
       walls?: number[][];
+      /** How it was made, so its upper floor can be made later with the same shape. */
+      spec?: { seed: number; c: Point; u: Point; n: Point; W: number; D: number; shape: string };
     }
   | { t: 'tree'; x: number; y: number; r: number }
   | { t: 'rock'; poly: Point[] }
@@ -68,7 +70,8 @@ export type Feature = (
 export interface Entrance {
   id: string;
   name: string;
-  kind: 'building' | 'cave' | 'deeper' | 'exit';
+  /** 'up': stairs to the floor above (made from the building's own shape). */
+  kind: 'building' | 'cave' | 'deeper' | 'up' | 'exit';
   building?: BuildingType;
   x: number;
   y: number;

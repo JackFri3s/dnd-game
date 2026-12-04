@@ -20,11 +20,12 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run typecheck
       - run: npm run test:unit
+      # Sign-in links come back from the test server instead of being emailed (localhost
+      # only). Written before the build, which bakes it into the local worker's settings.
+      - run: echo "EMAIL_TEST_MODE=on" > .dev.vars
       - run: npm run build
       - name: Start the game
         run: |
-          # Sign-in links come back from the test server instead of being emailed (localhost only).
-          echo "EMAIL_TEST_MODE=on" > .dev.vars
           npm run serve:test > preview.log 2>&1 &
           for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:4173/ && exit 0; sleep 1; done
           cat preview.log; exit 1

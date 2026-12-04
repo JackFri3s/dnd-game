@@ -17,7 +17,7 @@ export interface PlacePreview {
 }
 
 const KIND_LABEL: Record<PlaceKind, string> = { land: 'Open land', village: 'Village', building: 'Building', cave: 'Cave', dungeon: 'Dungeon', blank: 'Empty map' };
-const ENTRANCE_LABEL: Record<Entrance['kind'], string> = { building: 'Door', cave: 'Cave', deeper: 'Stairs down', exit: 'Way out' };
+const ENTRANCE_LABEL: Record<Entrance['kind'], string> = { building: 'Door', cave: 'Cave', deeper: 'Stairs down', up: 'Stairs up', exit: 'Way out' };
 
 /** Makes a preview: exactly what the server will make from the same arguments. */
 export function makePreview(args: Requests['place:generate']['args'], here: Place | undefined): PlacePreview {

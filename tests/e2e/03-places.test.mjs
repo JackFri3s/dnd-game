@@ -30,7 +30,7 @@ export default async function (t) {
   // Walls stop players: walking far in some direction from inside the inn hits one.
   await p.waitForTimeout(500);
   let stopped = false;
-  for (const [dx, dy] of [[-260, 0], [260, 0], [0, -260], [0, 260]]) {
+  for (const [dx, dy] of [[-260, 0], [260, 0], [0, -260], [0, 260], [-420, -420], [420, 420], [-420, 420], [420, -420]]) {
     const tok = await centre(p.getByTestId('token-Ana'));
     await p.mouse.move(tok.x, tok.y);
     await p.mouse.down();

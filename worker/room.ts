@@ -2527,7 +2527,7 @@ export class GameRoom extends DurableObject<Env> {
         const before = new Map(place.entrances.map((e) => [e.id, e]));
         const seen = new Set<string>();
         place.entrances = (Array.isArray(msg.entrances) ? msg.entrances : []).slice(0, 2000).flatMap((e) => {
-          if (!e || typeof e.id !== 'string' || seen.has(e.id) || !['building', 'cave', 'deeper', 'exit'].includes(e.kind)) return [];
+          if (!e || typeof e.id !== 'string' || seen.has(e.id) || !['building', 'cave', 'deeper', 'up', 'exit'].includes(e.kind)) return [];
           seen.add(e.id);
           const old = before.get(e.id);
           return [
