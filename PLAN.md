@@ -70,14 +70,14 @@ better step by step. Numbers in brackets are the items picked from the idea list
 
 ## 6. Story and people [14, 17, 18]
 1. **Quests** [14]: quests made from the story and the village (who asks, what, reward); a quest log on each player's phone; the DM marks progress.
-2. **Talking to people** [17]:
-   - tap a person near your character and choose Talk: a chat opens on your phone, and the DM gets it next to that person's card (personality, look, secret, what they know);
-   - the DM answers in the person's voice, helped by ready-made lines from templates (a greeting that fits the personality, rumours, a quest they might offer, shop prices);
-   - Persuasion, Deception, Intimidation and Insight from the chat, rolled by the server; the person's attitude (hostile, indifferent, friendly) changes what they say and their prices;
-   - people remember: a log of what was said and their attitude to each character, saved with the campaign;
+2. **Talking to people** [17]: a player chooses to interact with a person near their character (Talk, Ask about…, Buy, Persuade…), and the person answers. Who answers depends on how the campaign is set to play:
+   - **The DM speaks for them**: the conversation appears on the DM's screen next to the person's card (personality, look, secret, what they know); the DM replies in their voice, helped by ready-made lines to tap or edit;
+   - **The people speak for themselves**: they answer on their own from what they know and who they are: greetings that fit their personality, rumours, quests they offer, directions, shop prices, reactions to threats or flattery (built from templates and the game's facts; AI voices can replace this later when the AI is switched on);
+   - in either setting the DM sees every conversation and can step in and take over at any moment;
+   - Persuasion, Deception, Intimidation and Insight are part of the conversation, rolled by the server; the person's attitude (hostile, indifferent, friendly) changes what they say and their prices;
+   - people remember: what was said and their attitude to each character, saved with the campaign;
    - daily life: shopkeepers in their shops by day, at home or in the inn at night; guards change shifts;
    - the Main Screen can show the conversation as speech bubbles.
-   (Open questions: may players chat without the DM answering, using the ready-made lines? Talk mostly out loud, with the phone only for checks and the log?)
 3. **Session recap** [18]: "last time on…", made from the game's log of what happened, shown when the next session starts.
 
 ## 7. At the table [19, 20, 21]
