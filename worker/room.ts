@@ -27,6 +27,8 @@ import {
   type RollOutcome,
   type TokenStats,
   type StoredPlace,
+  type CampaignSettings,
+  DEFAULT_SETTINGS,
 } from '../shared/protocol.ts';
 import { crossesWall, publicPlace, summarize, type Npc, type PlaceContext, type PlaceKind } from '../shared/places.ts';
 import { generateFor, generatePlace } from '../shared/generate.ts';
@@ -63,6 +65,7 @@ interface StoredRoom {
   placeId: string;
   /** Goes up whenever the current place changes, so devices know to fetch it again. */
   placeRev: number;
+  settings: CampaignSettings;
 }
 
 const KEY_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -140,6 +143,7 @@ function worldOf(room: StoredRoom): World {
     combat: room.combat,
     places: room.places,
     placeId: room.placeId,
+    settings: room.settings,
   };
 }
 
@@ -157,6 +161,7 @@ function applyWorld(room: StoredRoom, world: World) {
   room.places = world.places;
   room.placeId = world.placeId;
   room.placeRev = (room.placeRev ?? 0) + 1;
+  room.settings = { ...DEFAULT_SETTINGS, ...(world.settings ?? {}) };
 }
 
 const DEFAULT_BOARD = { w: 40, h: 25 };
@@ -180,6 +185,7 @@ function withDefaults(room: Partial<StoredRoom> & Pick<StoredRoom, 'code' | 'tab
     placeId: 'p1',
     placeRev: 1,
     ...room,
+    settings: { ...DEFAULT_SETTINGS, ...(room.settings ?? {}) },
     homebrew: { ...emptyHomebrew(), ...(room.homebrew ?? {}) },
     board,
     table: {
@@ -385,12 +391,32 @@ export class GameRoom extends DurableObject<Env> {
       case 'table:viewport': {
         requireRole(me, 'table');
         room.table.viewport = { w: num(msg.w, 100, 20000), h: num(msg.h, 100, 20000) };
-        return this.commit(room);
+        if (msg.shown) room.table.shown = { x: num(msg.shown.x, -1e5, 1e5), y: num(msg.shown.y, -1e5, 1e5), scale: num(msg.shown.scale, 1, 1000) };
+        // Only the game's own record changes (not the campaign): no campaign save needed.
+        await this.save();
+        this.broadcast(room);
+        return null;
       }
 
       case 'view:set': {
         requireRole(me, 'dm', 'table');
         room.view = { x: num(msg.x, 0, room.board.w), y: num(msg.y, 0, room.board.h) };
+        if (me!.role === 'dm') {
+          room.table.camera = { mode: 'directed', scale: msg.scale !== undefined ? num(msg.scale, 4, 300) : (room.table.camera?.scale ?? 40) };
+        }
+        return this.commit(room);
+      }
+
+      case 'view:mode': {
+        requireRole(me, 'dm');
+        room.table.camera = { mode: msg.mode === 'directed' ? 'directed' : 'auto', scale: room.table.camera?.scale ?? 40 };
+        return this.commit(room);
+      }
+
+      case 'campaign:settings': {
+        requireRole(me, 'dm');
+        const s = msg.settings ?? {};
+        room.settings = { ...room.settings, ...(typeof s.miniatures === 'boolean' ? { miniatures: s.miniatures } : {}) };
         return this.commit(room);
       }
 
@@ -1579,6 +1605,7 @@ export class GameRoom extends DurableObject<Env> {
       placeId: room.placeId,
       placeRev: room.placeRev,
       places: [],
+      settings: room.settings,
     };
   }
 

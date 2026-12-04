@@ -9,6 +9,7 @@ import { useSettings } from '../settings.ts';
 import { CalibrationCard } from '../components/CalibrationCard.tsx';
 import { RollToasts } from '../components/RollToasts.tsx';
 import { InitiativeBar, combatInfo } from '../components/Combat.tsx';
+import { tableCamera } from '../camera.ts';
 
 const store = new GameStore('table');
 let starting = false; // guards against starting two games at once
@@ -189,14 +190,30 @@ function PlayerBadge({ player }: { player: Member }) {
   );
 }
 
-/** The Main Screen during play: the map at true size. */
+/** The Main Screen during play: following the party, or showing what the DM points at. */
 function TableBoard({ state, code, connected }: { state: RoomState; code: string; connected: boolean }) {
-  const scale = state.table.pxPerMm * state.table.hexMm;
+  const [screen, setScreen] = useState({ w: window.innerWidth, h: window.innerHeight });
+  useEffect(() => {
+    const onResize = () => setScreen({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const camera = tableCamera(state, screen);
+  const scale = camera.scale;
+  // Tell the game what the table shows, for the frame on the DM's map.
+  useEffect(() => {
+    const shown = state.table.shown;
+    if (shown && shown.x === camera.x && shown.y === camera.y && shown.scale === camera.scale) return;
+    const timer = window.setTimeout(() => {
+      store.request('table:viewport', { w: screen.w, h: screen.h, shown: camera }).catch(() => {});
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [camera.x, camera.y, camera.scale, screen.w, screen.h]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <main className="table-screen playing">
       <MapBoard
         state={state}
-        camera={{ x: state.view.x, y: state.view.y, scale }}
+        camera={camera}
         canDrag={() => true}
         onMoveToken={(token, to) => store.request('token:move', { tokenId: token.id, x: to.x, y: to.y })}
         faceSeats
@@ -212,7 +229,7 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
         </span>
         {state.campaign && <span>{state.campaign.name}</span>}
         <ScaleBar pxPer5ft={scale} />
-        {!state.table.calibrated && <span className="hint">Not calibrated: the DM can calibrate for miniatures.</span>}
+        {state.settings?.miniatures && !state.table.calibrated && <span className="hint">Not calibrated: the DM can calibrate for miniatures.</span>}
       </div>
     </main>
   );

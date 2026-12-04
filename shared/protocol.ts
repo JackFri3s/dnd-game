@@ -44,7 +44,18 @@ export interface TableSettings {
   calibrated: boolean;
   calibrating: boolean; // the Main Screen is showing the calibration card right now
   viewport: { w: number; h: number } | null; // Main Screen size in CSS pixels
+  /** How the Main Screen chooses what to show: following the party, or what the DM points at. */
+  camera?: { mode: 'auto' | 'directed'; scale: number };
+  /** What the Main Screen shows right now (it reports this), for the frame on the DM's map. */
+  shown?: { x: number; y: number; scale: number } | null;
 }
+
+/** How a campaign is played (the DM changes these in the game). */
+export interface CampaignSettings {
+  /** Real miniatures on the Main Screen: it stays at true size (5 ft = 1 inch) and only pans. */
+  miniatures: boolean;
+}
+export const DEFAULT_SETTINGS: CampaignSettings = { miniatures: false };
 
 export type TokenKind = 'player' | 'npc' | 'monster';
 
@@ -143,6 +154,7 @@ export interface World {
   /** Every map in the campaign, and the one the party is in (board = its size). */
   places: Record<string, StoredPlace>;
   placeId: string;
+  settings?: CampaignSettings;
   board: { w: number; h: number }; // map units (1 unit = 5 ft)
   tokens: Record<string, Token>;
   view: { x: number; y: number };
@@ -210,6 +222,7 @@ export interface RoomState {
   place?: Place;
   /** DM only: every place in the campaign. */
   places: PlaceSummary[];
+  settings: CampaignSettings;
 }
 
 /** Standard CSS pixels per mm (96 per inch): used until the Main Screen is calibrated. */
@@ -250,9 +263,12 @@ export interface Requests {
     result: null;
   };
   // Main Screen reports its size so the DM can see what it shows
-  'table:viewport': { args: { w: number; h: number }; result: null };
-  // DM: move what the Main Screen shows
-  'view:set': { args: { x: number; y: number }; result: null };
+  'table:viewport': { args: { w: number; h: number; shown?: { x: number; y: number; scale: number } }; result: null };
+  // DM: show this on the Main Screen (switches it to "directed"); scale only without miniatures
+  'view:set': { args: { x: number; y: number; scale?: number }; result: null };
+  // DM: the Main Screen follows the party by itself, or shows what the DM points at
+  'view:mode': { args: { mode: 'auto' | 'directed' }; result: null };
+  'campaign:settings': { args: { settings: Partial<CampaignSettings> }; result: null }; // DM
   'token:move': { args: { tokenId: string; x: number; y: number }; result: null };
   // DM: add or remove NPC/monster tokens
   'token:add': { args: { name: string; color: string; kind: TokenKind; x?: number; y?: number; stats?: TokenStats; speedFt?: number }; result: { tokenId: string } };

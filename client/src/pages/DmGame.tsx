@@ -4,7 +4,7 @@ import type { GameStore } from '../game.ts';
 import { nextPanelSide, usePanelSide } from '../settings.ts';
 import { SIDE_ICON } from '../seats.ts';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
-import { CalibrationControls } from '../components/CalibrationControls.tsx';
+import { MainScreenControls } from '../components/MainScreenControls.tsx';
 import { CampaignPanel } from '../components/CampaignPanel.tsx';
 import { ActionPanel, AimBar, useAim, useLocalHighlight } from '../components/Actions.tsx';
 import { CombatPanel, MonsterBlock, MonsterPicker, RollResult, TargetBar, TokenStatus, combatInfo, useMonsters, useTargeting } from '../components/Combat.tsx';
@@ -101,7 +101,10 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
         >
           ↶ {undo[0] ? `Undo ${undo[0].label.length > 22 ? undo[0].label.slice(0, 21) + '…' : undo[0].label}` : 'Undo'}
         </button>
-        <button className="button small" onClick={() => setCamera({ ...camera, ...state.view })} title="Centre your map on what the Main Screen shows">
+        <button className="button small" onClick={() => {
+            const shown = state.table.shown ?? state.view;
+            setCamera({ ...camera, x: shown.x, y: shown.y });
+          }} title="Centre your map on what the Main Screen shows">
           ◎ Main Screen
         </button>
         <button className="icon-btn" onClick={() => nextPanelSide(side)} aria-label="Move the controls" title="Move the controls to another side">
@@ -146,7 +149,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             setSelectedId(t?.id ?? null);
             if (t) setPanel('token');
           }}
-          tableFrame={preview ? undefined : { onMove: (c) => run(store.request('view:set', c)) }}
+          tableFrame={preview ? undefined : { onMove: (c) => run(store.request('view:set', { ...c, scale: state.table.shown?.scale })) }}
           onTapEntrance={
             preview || editing
               ? undefined
@@ -312,12 +315,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           </>
         )}
 
-        {panel === 'table' && (
-          <div className="stack-sm">
-            <p className="hint">Drag the "Main Screen" frame's handle on your map to change what the table shows.</p>
-            <CalibrationControls store={store} table={state.table} />
-          </div>
-        )}
+        {panel === 'table' && <MainScreenControls store={store} state={state} dmCamera={camera} />}
 
         {panel === 'party' && partyTab === 'players' && (
           <ul className="list">

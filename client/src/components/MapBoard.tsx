@@ -149,9 +149,31 @@ export function MapBoard({
       el.style.transform = k === 1 && Math.abs(tx) < 0.01 && Math.abs(ty) < 0.01 ? '' : `translate(${tx}px, ${ty}px) scale(${k})`;
     });
   }
-  // A new camera from outside (or the end of a gesture): draw there, and reset the layers.
+  // A new camera from outside glides there (a short, smooth move); the end of a gesture is already there.
+  const glide = useRef<{ to: Camera; frame: number } | null>(null);
   useLayoutEffect(() => {
-    if (!gesturing.current) live.current = camera;
+    const same = (a: Camera, b: Camera) => a.x === b.x && a.y === b.y && a.scale === b.scale;
+    if (!gesturing.current && !same(live.current, camera) && !(glide.current && same(glide.current.to, camera))) {
+      if (glide.current) cancelAnimationFrame(glide.current.frame);
+      glide.current = null;
+      const from = live.current;
+      const far = Math.hypot(from.x - camera.x, from.y - camera.y) > 80;
+      if (far || !size.w) {
+        live.current = camera;
+      } else {
+        const to = camera;
+        const start = performance.now();
+        const step = (now: number) => {
+          const t = Math.min(1, (now - start) / 380);
+          const e = 1 - (1 - t) ** 3;
+          live.current = { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, scale: from.scale * (to.scale / from.scale) ** e };
+          placeLayers();
+          if (t < 1 && glide.current) glide.current.frame = requestAnimationFrame(step);
+          else glide.current = null;
+        };
+        glide.current = { to, frame: requestAnimationFrame(step) };
+      }
+    }
     const p = painted.current;
     const far = Math.abs(p.x - camera.x) * camera.scale > margin.x * 0.7 || Math.abs(p.y - camera.y) * camera.scale > margin.y * 0.7;
     if (!gesturing.current && (p.scale !== camera.scale || far)) setPaintedCam(camera);
@@ -238,6 +260,10 @@ export function MapBoard({
     (e.target as Element).setPointerCapture?.(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     gesturing.current = true;
+    if (glide.current) {
+      cancelAnimationFrame(glide.current.frame);
+      glide.current = null;
+    }
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
       pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), scale: live.current.scale };
@@ -323,8 +349,10 @@ export function MapBoard({
   const tableArea = (() => {
     const t = state.table;
     if (!tableFrame || !t.viewport) return null;
-    const unitPx = t.pxPerMm * t.hexMm;
-    const center = frameDrag ? { x: frameDrag.start.x + frameDrag.offset.x, y: frameDrag.start.y + frameDrag.offset.y } : state.view;
+    // What the Main Screen really shows (it reports it), else what it was told to show.
+    const shown = t.shown ?? { ...state.view, scale: t.pxPerMm * t.hexMm };
+    const unitPx = shown.scale;
+    const center = frameDrag ? { x: frameDrag.start.x + frameDrag.offset.x, y: frameDrag.start.y + frameDrag.offset.y } : shown;
     return { w: t.viewport.w / unitPx, h: t.viewport.h / unitPx, center };
   })();
 
@@ -472,12 +500,12 @@ export function MapBoard({
               e.stopPropagation();
               (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
               frameGrab.current = toMap(e.clientX, e.clientY);
-              setFrameDrag({ start: state.view, offset: { x: 0, y: 0 } });
+              setFrameDrag({ start: state.table.shown ?? state.view, offset: { x: 0, y: 0 } });
             }}
             onPointerMove={(e) => {
               if (!frameGrab.current) return;
               const now = toMap(e.clientX, e.clientY);
-              setFrameDrag({ start: state.view, offset: { x: now.x - frameGrab.current.x, y: now.y - frameGrab.current.y } });
+              setFrameDrag({ start: state.table.shown ?? state.view, offset: { x: now.x - frameGrab.current.x, y: now.y - frameGrab.current.y } });
             }}
             onPointerUp={() => {
               if (frameGrab.current && tableArea) tableFrame!.onMove(tableArea.center);

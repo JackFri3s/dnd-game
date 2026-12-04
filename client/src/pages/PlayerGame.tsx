@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Entrance } from '../../../shared/places.ts';
 import type { Member, RoomState } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
@@ -42,10 +42,26 @@ export function PlayerGame({
   const [entrance, setEntrance] = useState<Entrance | null>(null);
   const [asked, setAsked] = useState(false);
 
+  // The phone follows your own character. Looking around stops that for a moment;
+  // "Find me" (or a few quiet seconds) brings it back.
+  const [following, setFollowing] = useState(true);
+  const followTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const lookAround = (c: Camera) => {
+    setCamera(c);
+    setFollowing(false);
+    clearTimeout(followTimer.current);
+    followTimer.current = setTimeout(() => setFollowing(true), 8000);
+  };
+  useEffect(() => () => clearTimeout(followTimer.current), []);
+  useEffect(() => {
+    if (following && myToken) setCamera((c) => (c.x === myToken.x && c.y === myToken.y ? c : { ...c, x: myToken.x, y: myToken.y }));
+  }, [following, myToken?.x, myToken?.y]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // The party went somewhere new: look at where you arrived.
   useEffect(() => {
     const t = state.tokens.find((x) => x.ownerId === me.id);
     setCamera((c) => ({ ...c, ...(t ? { x: t.x, y: t.y } : state.view) }));
+    setFollowing(true);
     setEntrance(null);
     setError(null);
   }, [state.placeId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -58,7 +74,7 @@ export function PlayerGame({
         <button className="button small" onClick={() => setShowCharacter(true)} data-testid="open-character">
           {myCharacter ? 'Sheet' : 'Create character'}
         </button>
-        <button className="icon-btn" onClick={() => myToken && setCamera({ ...camera, x: myToken.x, y: myToken.y })} aria-label="Find me" title="Find me">
+        <button className={`icon-btn ${following ? 'on' : ''}`} onClick={() => setFollowing(true)} aria-label="Find me" title="Follow my character">
           ◎
         </button>
         <button className="icon-btn" onClick={() => nextPanelSide(side)} aria-label="Move the controls" title="Move the controls to another side">
@@ -87,7 +103,7 @@ export function PlayerGame({
           <MapBoard
             state={state}
             camera={camera}
-            onCameraChange={setCamera}
+            onCameraChange={lookAround}
             canDrag={(t) => t.ownerId === me.id}
             onMoveToken={(token, to) =>
               // the map needs the refusal too, to put the token back
