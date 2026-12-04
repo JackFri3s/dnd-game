@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SEATS, type Area, type Highlight, type RoomState, type Token } from '../../../shared/protocol.ts';
 import {
   MIN_TOKEN_GAP,
@@ -102,8 +102,16 @@ export function MapBoard({
 }: Props) {
   const toolPointer = useRef<number | null>(null);
   const { unit } = useSettings();
-  const svgRef = useRef<SVGSVGElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const layerRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  // While panning or zooming, the camera lives here and the drawn layers are just moved
+  // (by the graphics card); the map is only drawn again when the gesture ends.
+  const live = useRef<Camera>(camera);
+  const gesturing = useRef(false);
+  const wheelTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // The layers are drawn a bit bigger than the screen, so panning doesn't show empty edges.
+  const margin = { x: Math.round(size.w * 0.25), y: Math.round(size.h * 0.25) };
   // A token being dragged: where it started and where the finger/mouse is now (map units).
   const [drag, setDrag] = useState<{ id: string; from: Point; at: Point } | null>(null);
   // Moves sent to the server but not yet confirmed, shown right away.
@@ -114,12 +122,51 @@ export function MapBoard({
   const pinch = useRef<{ dist: number; scale: number } | null>(null);
 
   useEffect(() => {
-    const el = svgRef.current;
+    const el = boxRef.current;
     if (!el) return;
     const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  // The painted map is only drawn again when the zoom changes or the view has moved past
+  // the extra margin drawn around it: panning a little costs no drawing at all.
+  const [paintedCam, setPaintedCam] = useState<Camera>(camera);
+  const painted = useRef(paintedCam);
+  painted.current = paintedCam;
+
+  /** Moves the drawn layers to where the live camera is (no drawing). */
+  function placeLayers() {
+    const now = live.current;
+    [painted.current, camera].forEach((base, i) => {
+      const el = layerRefs.current[i];
+      if (!el) return;
+      const k = now.scale / base.scale;
+      const cx = size.w / 2 + margin.x;
+      const cy = size.h / 2 + margin.y;
+      const tx = (base.x - now.x) * now.scale + cx - k * cx;
+      const ty = (base.y - now.y) * now.scale + cy - k * cy;
+      el.style.transform = k === 1 && Math.abs(tx) < 0.01 && Math.abs(ty) < 0.01 ? '' : `translate(${tx}px, ${ty}px) scale(${k})`;
+    });
+  }
+  // A new camera from outside (or the end of a gesture): draw there, and reset the layers.
+  useLayoutEffect(() => {
+    if (!gesturing.current) live.current = camera;
+    const p = painted.current;
+    const far = Math.abs(p.x - camera.x) * camera.scale > margin.x * 0.7 || Math.abs(p.y - camera.y) * camera.scale > margin.y * 0.7;
+    if (!gesturing.current && (p.scale !== camera.scale || far)) setPaintedCam(camera);
+    placeLayers();
+  });
+
+  function moveCamera(next: Camera) {
+    live.current = next;
+    placeLayers();
+  }
+  function endGesture() {
+    gesturing.current = false;
+    const c = live.current;
+    if (c.x !== camera.x || c.y !== camera.y || c.scale !== camera.scale) onCameraChange?.(c);
+  }
 
   // Once the server confirms a move (or the token is moved elsewhere), drop the pending copy.
   useEffect(() => {
@@ -134,10 +181,11 @@ export function MapBoard({
   useEffect(() => setPending({}), [state.placeId]);
 
   const toMap = (clientX: number, clientY: number): Point => {
-    const rect = svgRef.current!.getBoundingClientRect();
+    const rect = boxRef.current!.getBoundingClientRect();
+    const c = live.current;
     return {
-      x: (clientX - rect.left - size.w / 2) / camera.scale + camera.x,
-      y: (clientY - rect.top - size.h / 2) / camera.scale + camera.y,
+      x: (clientX - rect.left - size.w / 2) / c.scale + c.x,
+      y: (clientY - rect.top - size.h / 2) / c.scale + c.y,
     };
   };
   const posOf = (t: Token): Point => pending[t.id] ?? t;
@@ -189,9 +237,10 @@ export function MapBoard({
     }
     (e.target as Element).setPointerCapture?.(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    gesturing.current = true;
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
-      pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), scale: camera.scale };
+      pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), scale: live.current.scale };
     }
   }
   function onBackgroundPointerMove(e: React.PointerEvent) {
@@ -203,12 +252,13 @@ export function MapBoard({
     if (!prev || !onCameraChange) return;
     const now = { x: e.clientX, y: e.clientY };
     pointers.current.set(e.pointerId, now);
+    const c = live.current;
     if (pointers.current.size === 2 && pinch.current) {
       const [a, b] = [...pointers.current.values()];
       const scale = clamp((pinch.current.scale * Math.hypot(a.x - b.x, a.y - b.y)) / pinch.current.dist, MIN_SCALE, MAX_SCALE);
-      onCameraChange({ ...camera, scale });
+      moveCamera({ ...c, scale });
     } else if (pointers.current.size === 1) {
-      onCameraChange({ ...camera, x: camera.x - (now.x - prev.x) / camera.scale, y: camera.y - (now.y - prev.y) / camera.scale });
+      moveCamera({ ...c, x: c.x - (now.x - prev.x) / c.scale, y: c.y - (now.y - prev.y) / c.scale });
     }
   }
   function onBackgroundPointerUp(e: React.PointerEvent) {
@@ -220,6 +270,7 @@ export function MapBoard({
     const start = pointers.current.get(e.pointerId);
     pointers.current.delete(e.pointerId);
     if (pointers.current.size < 2) pinch.current = null;
+    if (pointers.current.size === 0 && gesturing.current) endGesture();
     if (start && Math.hypot(start.x - e.clientX, start.y - e.clientY) < 6) {
       if (onTapMap) onTapMap(toMap(e.clientX, e.clientY));
       else onSelectToken?.(null);
@@ -227,9 +278,13 @@ export function MapBoard({
   }
   function onWheel(e: React.WheelEvent) {
     if (!onCameraChange) return;
-    const scale = clamp(camera.scale * Math.exp(-e.deltaY * 0.0015), MIN_SCALE, MAX_SCALE);
+    const c = live.current;
+    const scale = clamp(c.scale * Math.exp(-e.deltaY * 0.0015), MIN_SCALE, MAX_SCALE);
     const at = toMap(e.clientX, e.clientY);
-    onCameraChange({ scale, x: at.x - (at.x - camera.x) * (camera.scale / scale), y: at.y - (at.y - camera.y) * (camera.scale / scale) });
+    gesturing.current = true;
+    moveCamera({ scale, x: at.x - (at.x - c.x) * (c.scale / scale), y: at.y - (at.y - c.y) * (c.scale / scale) });
+    clearTimeout(wheelTimer.current);
+    wheelTimer.current = setTimeout(endGesture, 150);
   }
 
   // ---- dragging tokens ----
@@ -278,12 +333,14 @@ export function MapBoard({
     return SEATS.find((s) => s.id === seat)?.side ?? 'bottom';
   };
 
-  const transform = `translate(${size.w / 2} ${size.h / 2}) scale(${camera.scale}) translate(${-camera.x} ${-camera.y})`;
+  const transformOf = (c: Camera) => `translate(${size.w / 2 + margin.x} ${size.h / 2 + margin.y}) scale(${c.scale}) translate(${-c.x} ${-c.y})`;
+  const transform = transformOf(camera);
   const px = 1 / camera.scale; // one screen pixel in map units, for line widths
+  const layerBox = { left: -margin.x, top: -margin.y, width: size.w + margin.x * 2, height: size.h + margin.y * 2 };
 
   return (
-    <svg
-      ref={svgRef}
+    <div
+      ref={boxRef}
       className={`map-board ${onTapMap ? 'aiming' : ''} ${tool ? 'editing' : ''}`}
       onPointerDown={onBackgroundPointerDown}
       onPointerMove={onBackgroundPointerMove}
@@ -291,7 +348,10 @@ export function MapBoard({
       onPointerCancel={onBackgroundPointerUp}
       onWheel={onWheel}
     >
-      <g transform={transform}>
+      {/* The painted map: drawn once per camera position, then only moved. */}
+      <div className="map-layer" style={layerBox} ref={(el) => void (layerRefs.current[0] = el)}>
+        <svg width={layerBox.width} height={layerBox.height}>
+          <g transform={transformOf(paintedCam)}>
         <defs>
           {/* Parchment style: paper grain and stains that move and zoom with the map */}
           <pattern id="board-grain" patternUnits="userSpaceOnUse" width={4} height={4}>
@@ -310,6 +370,13 @@ export function MapBoard({
         <rect className="board-tex" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-stains)" />
         <rect className="board-tex" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-grain)" />
         <rect className="board-vignette" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-vignette)" />
+          </g>
+        </svg>
+      </div>
+      {/* What changes during play: ranges, areas, doors, tokens, the editor. */}
+      <div className="map-layer live" style={layerBox} ref={(el) => void (layerRefs.current[1] = el)}>
+        <svg width={layerBox.width} height={layerBox.height}>
+          <g transform={transform}>
 
         {[highlight, local].map((h, i) =>
           h ? (
@@ -426,8 +493,10 @@ export function MapBoard({
             </text>
           </g>
         )}
-      </g>
-    </svg>
+          </g>
+        </svg>
+      </div>
+    </div>
   );
 }
 

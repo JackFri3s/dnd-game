@@ -278,7 +278,11 @@ p.hint { margin: 2px 0 8px; }
 .calib-adjust input[type='range'] { flex: 1; margin: 0; padding: 0; border: 0; accent-color: var(--text); }
 
 /* ---------- Hex board ---------- */
-.map-board { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; background: var(--board-outside); }
+.map-board { position: relative; overflow: hidden; display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; background: var(--board-outside); }
+/* Each layer is its own picture for the graphics card: moving it while panning costs no drawing. */
+.map-layer { position: absolute; transform-origin: 0 0; will-change: transform; pointer-events: none; }
+.map-layer.live { pointer-events: auto; }
+.map-layer svg { display: block; }
 .board-bg { fill: var(--board); }
 .highlight { stroke: none; }
 .highlight.move { fill: var(--move); fill-opacity: 0.2; stroke: var(--move); stroke-opacity: 0.25; }
