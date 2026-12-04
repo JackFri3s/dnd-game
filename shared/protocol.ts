@@ -2,7 +2,7 @@
 
 import type { Ability, AreaShape, Character } from './rules.ts';
 import type { Homebrew, HomebrewKind } from './homebrew.ts';
-import type { BuildingType, Npc, Place, PlaceContext, PlaceKind, PlaceSummary } from './places.ts';
+import type { BuildingType, DoorState, Npc, Place, PlaceContext, PlaceKind, PlaceSummary } from './places.ts';
 export type { Character, Place };
 
 export type Role = 'table' | 'player' | 'dm';
@@ -231,6 +231,8 @@ export interface RoomState {
   /** DM only: every place in the campaign. */
   places: PlaceSummary[];
   settings: CampaignSettings;
+  /** Doors of the current place opened, closed (and, for the DM, locked) during play. */
+  doors: Record<string, DoorState>;
 }
 
 /** Standard CSS pixels per mm (96 per inch): used until the Main Screen is calibrated. */
@@ -281,6 +283,9 @@ export interface Requests {
   'game:prep': { args: { on: boolean }; result: null }; // DM: preparing mode
   'token:hidden': { args: { tokenId: string; hidden: boolean }; result: null }; // DM
   'token:reveal-all': { args: Record<string, never>; result: null }; // DM: show every hidden token
+  /** Open or close a door (players: within reach, and not locked). */
+  'door:toggle': { args: { doorId: string; tokenId?: string }; result: { open: boolean } };
+  'door:lock': { args: { doorId: string; locked: boolean }; result: null }; // DM
   'token:move': { args: { tokenId: string; x: number; y: number }; result: null };
   // DM: add or remove NPC/monster tokens
   'token:add': { args: { name: string; color: string; kind: TokenKind; x?: number; y?: number; stats?: TokenStats; speedFt?: number }; result: { tokenId: string } };

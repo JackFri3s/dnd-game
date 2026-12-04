@@ -1,0 +1,60 @@
+// Doors: closed doors stop players; players open doors next to them; the DM locks doors.
+import { centre, check, makePlace, startGame } from './helpers.mjs';
+
+/** The door nearest to a token, on that page. */
+async function nearestDoor(page, tokenName) {
+  return page.evaluate((name) => {
+    const t = document.querySelector(`[data-testid="token-${name}"]`).getBoundingClientRect();
+    let best = null;
+    for (const d of document.querySelectorAll('.door')) {
+      const r = d.getBoundingClientRect();
+      const dist = Math.hypot(r.x + r.width / 2 - (t.x + t.width / 2), r.y + r.height / 2 - (t.y + t.height / 2));
+      if (!best || dist < best.dist) best = { id: d.getAttribute('data-testid'), dist };
+    }
+    return best.id;
+  }, tokenName);
+}
+
+export default async function (t) {
+  const { table, dm, phones } = await startGame(t, { players: ['Ana'] });
+  const [ana] = phones;
+  await makePlace(dm, { kind: 'Building' });
+  await table.locator('.place-building').waitFor();
+  await ana.waitForTimeout(600);
+
+  const doorId = await nearestDoor(ana, 'Ana');
+  const door = ana.getByTestId(doorId);
+  check((await door.getAttribute('class')).includes('closed'), 'the front door starts closed');
+
+  // Walking out through the closed front door is refused.
+  const tok = await centre(ana.getByTestId('token-Ana'));
+  const d = await centre(door);
+  const out = { x: tok.x + (d.x - tok.x) * 2.2, y: tok.y + (d.y - tok.y) * 2.2 };
+  const walkOut = async () => {
+    await ana.mouse.move(tok.x, tok.y);
+    await ana.mouse.down();
+    await ana.mouse.move(out.x, out.y, { steps: 6 });
+    await ana.mouse.up();
+  };
+  await walkOut();
+  await ana.locator('.error', { hasText: 'A closed door is in the way.' }).waitFor();
+
+  // Opening it (Ana is next to it), then walking out (watched on the DM's map: the phone follows Ana).
+  await door.dispatchEvent('pointerdown');
+  await table.locator(`[data-testid="${doorId}"].open`).waitFor();
+  const before = await centre(dm.getByTestId('token-Ana'));
+  await walkOut();
+  await dm.waitForTimeout(600);
+  const after = await centre(dm.getByTestId('token-Ana'));
+  check(Math.hypot(after.x - before.x, after.y - before.y) > 10, 'Ana walks out through the open door');
+
+  // The DM closes and locks it; Ana can't open it.
+  await dm.getByTestId(doorId).dispatchEvent('pointerdown');
+  await dm.getByTestId('door-card').waitFor();
+  await dm.getByTestId('door-lock').click();
+  await dm.getByTestId('door-card').filter({ hasText: 'locked' }).waitFor();
+  await table.locator(`[data-testid="${doorId}"].closed`).waitFor();
+  await ana.getByTestId(doorId).dispatchEvent('pointerdown');
+  await ana.locator('.error', { hasText: "It's locked." }).waitFor();
+  await dm.locator('p.status', { hasText: 'tried a locked door' }).waitFor();
+}

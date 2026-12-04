@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Requests, RoomState } from '../../../shared/protocol.ts';
 import type { Point } from '../../../shared/geometry.ts';
-import { BUILDING_TYPES, MOODS, PLACE_KINDS, type BuildingType, type Entrance, type Npc, type Place, type PlaceContext, type PlaceKind, type PlaceSummary } from '../../../shared/places.ts';
+import { doorState, BUILDING_TYPES, MOODS, PLACE_KINDS, type BuildingType, type Entrance, type Npc, type Place, type PlaceContext, type PlaceKind, type PlaceSummary } from '../../../shared/places.ts';
 import { NPC_ROLES, generateFor, generatePlace, randomNpc } from '../../../shared/generate.ts';
 import { newSeed } from '../../../shared/random.ts';
 import type { GameStore } from '../game.ts';
@@ -33,10 +33,14 @@ export function WorldPanel({
   onSelectEntrance,
   onFocus,
   onEdit,
+  selectedDoorId,
+  onSelectDoor,
 }: {
   store: GameStore;
   state: RoomState;
   onEdit: () => void;
+  selectedDoorId?: string | null;
+  onSelectDoor?: (id: string | null) => void;
   preview: PlacePreview | null;
   onPreview: (p: PlacePreview | null) => void;
   selectedEntranceId: string | null;
@@ -126,6 +130,9 @@ export function WorldPanel({
         <p className="error" onClick={() => setError(null)}>
           {error}
         </p>
+      )}
+      {tab === 'here' && place && selectedDoorId && (
+        <DoorCard store={store} state={state} doorId={selectedDoorId} onClose={() => onSelectDoor?.(null)} />
       )}
       {tab === 'here' && place && (
         <HereTab
@@ -576,4 +583,36 @@ function AllPlaces({ store, state, run, busy }: { store: GameStore; state: RoomS
 
 function avg(list: number[]) {
   return list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0;
+}
+
+/** DM: a door picked on the map: open or close it, lock or unlock it. */
+function DoorCard({ store, state, doorId, onClose }: { store: GameStore; state: RoomState; doorId: string; onClose: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const door = state.place?.features.find((f) => f.t === 'door' && f.id === doorId);
+  if (!door || door.t !== 'door') return null;
+  const { open, locked } = doorState(state.doors, door);
+  const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
+  return (
+    <div className="card stack-sm" data-testid="door-card">
+      <div className="selected-head">
+        <strong className="grow">
+          Door · {open ? 'open' : 'closed'}
+          {locked ? ' · locked' : ''}
+        </strong>
+        <button className="icon-btn" onClick={onClose} aria-label="Close">
+          ✕
+        </button>
+      </div>
+      <div className="button-row">
+        <button className="button primary" onClick={() => run(store.request('door:toggle', { doorId }))} data-testid="door-open">
+          {open ? 'Close it' : 'Open it'}
+        </button>
+        <button className="button" onClick={() => run(store.request('door:lock', { doorId, locked: !locked }))} data-testid="door-lock">
+          {locked ? 'Unlock' : 'Lock'}
+        </button>
+      </div>
+      <p className="hint">Players open and close doors by tapping them when their character is next to one. A locked door stays shut for them.</p>
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
 }

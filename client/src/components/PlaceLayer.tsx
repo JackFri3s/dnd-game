@@ -1,5 +1,5 @@
 import { memo, useMemo, type ReactNode } from 'react';
-import type { Entrance, Feature, Place } from '../../../shared/places.ts';
+import { doorState, type Door, type DoorState, type Entrance, type Feature, type Place } from '../../../shared/places.ts';
 import { drawPlace, type Item } from '../map/art.ts';
 
 const ICON: Record<Entrance['kind'], string> = { building: '⌂', cave: '▲', deeper: '▼', exit: '↩' };
@@ -377,6 +377,58 @@ export function EntranceMarkers({
           </text>
         </g>
       ))}
+    </g>
+  );
+}
+
+/** Doors, open or closed; tap one to open or close it. */
+export function DoorLayer({
+  place,
+  doors,
+  selectedId,
+  showLocks,
+  onTap,
+}: {
+  place: Place;
+  doors: Record<string, DoorState>;
+  selectedId?: string | null;
+  showLocks?: boolean;
+  onTap?: (door: Door) => void;
+}) {
+  const list = useMemo(() => place.features.filter((f): f is Door => f.t === 'door'), [place]);
+  const inside = place.kind !== 'village';
+  return (
+    <g className={`doors ${inside ? 'inside' : 'outside'}`}>
+      {list.map((d) => {
+        const { open, locked } = doorState(doors, d);
+        const thick = inside ? 0.3 : 0.34;
+        const angle = deg(d.a);
+        return (
+          <g
+            key={d.id ?? `${d.x},${d.y}`}
+            className={`door ${open ? 'open' : 'closed'} ${showLocks && locked ? 'locked' : ''} ${selectedId === d.id ? 'selected' : ''} ${onTap ? 'tappable' : ''}`}
+            transform={`translate(${d.x} ${d.y}) rotate(${angle})`}
+            onPointerDown={(e) => {
+              if (!onTap) return;
+              e.stopPropagation();
+              onTap(d);
+            }}
+            data-testid={`door-${d.id}`}
+          >
+            {/* a wider invisible area, easier to tap */}
+            <rect className="door-hit" x={-d.w / 2 - 0.2} y={-0.7} width={d.w + 0.4} height={1.4} />
+            {open ? (
+              <>
+                <path className="door-swing" d={`M${d.w / 2},0 A${d.w},${d.w} 0 0 0 ${-d.w / 2 + d.w * Math.cos(1.4)},${-d.w * Math.sin(1.4)}`} />
+                <rect className="door-leaf" x={-d.w / 2} y={-thick / 2} width={d.w * 0.95} height={thick} transform={`rotate(-80 ${-d.w / 2} 0)`} />
+              </>
+            ) : (
+              <rect className="door-leaf" x={-d.w / 2} y={-thick / 2} width={d.w} height={thick} />
+            )}
+            {showLocks && locked && <circle className="door-lock" r={0.16} />}
+          </g>
+        );
+      })}
     </g>
   );
 }

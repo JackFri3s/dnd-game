@@ -284,10 +284,7 @@ function villageDrawing(place: Place): Drawing {
     for (const shade of [0, 1, 2]) if (roofs[`${roof}-${shade}`]) layers.push({ d: roofs[`${roof}-${shade}`], className: `v-roof v-roof-${roof} shade-${shade}` });
   layers.push({ d: roofLines, className: 'v-roof-lines' }, { d: ridges, className: 'v-ridge' }, { d: outlines, className: 'v-building-outline' }, { d: ruins, className: 'v-ruin' });
 
-  // Doors, wells, fences.
-  let doors = '';
-  for (const d of by('door')) doors += polyD(rectPts(d.x, d.y, d.w, 0.35, d.a));
-  layers.push({ d: doors, className: 'v-door' });
+  // Wells and fences (doors are drawn live: they open and close).
   let wells = '';
   let wellWater = '';
   for (const wl of by('well')) {
@@ -461,10 +458,7 @@ function insideDrawing(place: Place): Drawing {
   // The walls themselves, in thick ink.
   layers.push({ d: wallD, className: 'i-wall' });
 
-  // Doors and windows sit in the walls.
-  let doors = '';
-  for (const d of by('door')) doors += polyD(rectPts(d.x, d.y, d.w, 0.32, d.a));
-  layers.push({ d: doors, className: 'i-door' });
+  // Windows sit in the walls (doors are drawn live: they open and close).
   let windows = '';
   for (const wi of by('window')) windows += polyD(rectPts(wi.x, wi.y, wi.w, 0.2, wi.a));
   layers.push({ d: windows, className: 'i-window' });

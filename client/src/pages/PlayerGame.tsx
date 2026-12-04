@@ -150,6 +150,7 @@ export function PlayerGame({
               setAsked(false);
             }}
             selectedEntranceId={entrance?.id}
+            onTapDoor={(door) => myToken && run(store.request('door:toggle', { doorId: door.id!, tokenId: myToken.id }))}
           />
         </div>
         <footer className="game-controls">

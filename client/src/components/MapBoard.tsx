@@ -15,7 +15,8 @@ import {
 import { SIDE_ROTATION } from '../seats.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 import type { Entrance } from '../../../shared/places.ts';
-import { EntranceMarkers, PlaceLayer } from './PlaceLayer.tsx';
+import { DoorLayer, EntranceMarkers, PlaceLayer } from './PlaceLayer.tsx';
+import type { Door } from '../../../shared/places.ts';
 
 export interface Camera {
   x: number; // centre of the view, in map units (1 unit = 5 ft)
@@ -66,6 +67,11 @@ interface Props {
   selectedEntranceId?: string | null;
   /** The DM's map editor: takes presses, tokens can't be dragged meanwhile. */
   tool?: MapTool | null;
+  /** Tapping a door (open or close it; the DM can also lock it). */
+  onTapDoor?: (door: Door) => void;
+  selectedDoorId?: string | null;
+  /** DM: show which doors are locked. */
+  showLocks?: boolean;
 }
 
 const MIN_SCALE = 8;
@@ -99,6 +105,9 @@ export function MapBoard({
   onTapEntrance,
   selectedEntranceId,
   tool,
+  onTapDoor,
+  selectedDoorId,
+  showLocks,
 }: Props) {
   const toolPointer = useRef<number | null>(null);
   const { unit } = useSettings();
@@ -426,6 +435,7 @@ export function MapBoard({
           <path key={area.id} className="area" d={d} strokeWidth={1.5 * px} data-testid={`area-${area.label}`} />
         ))}
         {previewPath && <path className="area preview" d={previewPath} strokeWidth={2 * px} data-testid="area-preview" />}
+        {state.place && <DoorLayer place={state.place} doors={state.doors ?? {}} selectedId={selectedDoorId} showLocks={showLocks} onTap={onTapMap || tool ? undefined : onTapDoor} />}
         {state.place && <EntranceMarkers place={state.place} scale={camera.scale} selectedId={selectedEntranceId} onTap={onTapMap ? undefined : onTapEntrance} />}
         {drag && dragInfo && (
           <line className={`move-line ${dragInfo.over || dragInfo.blocked ? 'over' : ''}`} x1={drag.from.x} y1={drag.from.y} x2={drag.at.x} y2={drag.at.y} strokeWidth={4 * px} />

@@ -750,7 +750,7 @@ export function generateBuilding(seed: number, type: BuildingType, name: string,
       const gap = 0.6 / len;
       walls.push([ax, ay, ax + (bx - ax) * (t - gap), ay + (by - ay) * (t - gap)], [ax + (bx - ax) * (t + gap), ay + (by - ay) * (t + gap), bx, by]);
       const d = { x: ax + (bx - ax) * t, y: ay + (by - ay) * t };
-      features.push({ t: 'door', x: d.x, y: d.y, a: Math.atan2(by - ay, bx - ax), w: 1.2 });
+      features.push({ t: 'door', x: d.x, y: d.y, a: Math.atan2(by - ay, bx - ax), w: 1.2, ...(rng.chance(0.5) ? { open: true } : {}) });
       doors.push(d);
       innerEnds.push({ x: ax, y: ay }, { x: bx, y: by });
     }
@@ -1200,7 +1200,7 @@ export function generateDungeon(seed: number, name: string, ctx: PlaceContext, t
     const d = c.horizontal ? { x: atStart ? c.x + 0.6 : c.x + c.w - 0.6, y: c.y + c.h / 2, a: Math.PI / 2 } : { x: c.x + c.w / 2, y: atStart ? c.y + 0.6 : c.y + c.h - 0.6, a: 0 };
     const p = { x: d.x, y: d.y };
     if (rooms.some((r) => r.round && Math.hypot(p.x - (r.x + r.w / 2), p.y - (r.y + r.h / 2)) < r.w / 2 + 1)) continue;
-    features.push({ t: 'door', x: d.x, y: d.y, a: d.a, w: 2 });
+    features.push({ t: 'door', x: d.x, y: d.y, a: d.a, w: 2, ...(rng.chance(0.3) ? { open: true } : {}) });
   }
 
   // Decoration per room.

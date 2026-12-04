@@ -30,7 +30,7 @@ import {
   type CampaignSettings,
   DEFAULT_SETTINGS,
 } from '../shared/protocol.ts';
-import { crossesWall, publicPlace, summarize, type Npc, type PlaceContext, type PlaceKind } from '../shared/places.ts';
+import { blockedBy, crossesWall, doorState, ensureDoorIds, publicPlace, summarize, type Door, type Npc, type PlaceContext, type PlaceKind } from '../shared/places.ts';
 import { generateFor, generatePlace } from '../shared/generate.ts';
 import type { CampaignExport, SnapshotWorld } from './campaign.ts';
 import { checkHomebrew, emptyHomebrew, DAMAGE_TYPES, WEAPON_PROPERTIES, SCHOOLS, type Homebrew, type HomebrewKind } from '../shared/homebrew.ts';
@@ -121,6 +121,7 @@ function migrateWorld<T extends Partial<World>>(w: T): T {
     if (o.q !== undefined) a.origin = fromHex(o.q, o.r!);
     if (t.q !== undefined) a.target = fromHex(t.q, t.r!);
   }
+  for (const p of Object.values(w.places ?? {})) ensureDoorIds(p.features);
   // Worlds from before places existed: their board becomes the first place.
   if (!w.places || !Object.keys(w.places).length || !w.placeId || !w.places[w.placeId]) {
     const first = blankPlace(w.placeId ?? 'p1', w.board ?? DEFAULT_BOARD);
@@ -413,6 +414,38 @@ export class GameRoom extends DurableObject<Env> {
         return this.commit(room);
       }
 
+      case 'door:toggle': {
+        if (!me || me.role === 'table') throw new GameError('Not allowed.');
+        const place = room.places[room.placeId];
+        const door = place.features.find((f): f is Door => f.t === 'door' && f.id === msg.doorId);
+        if (!door) throw new GameError('Door not found.');
+        const state = doorState(place.doors, door);
+        if (me.role === 'player') {
+          // A player's character has to be next to the door, and it mustn't be locked.
+          const mine = Object.values(room.tokens).filter((t) => t.ownerId === me.id && (!msg.tokenId || t.id === msg.tokenId));
+          if (!mine.some((t) => dist(t, door) <= door.w / 2 + 1.3)) throw new GameError('Too far away to reach the door.');
+          if (state.locked) {
+            this.notifyRole(room, 'dm', `${mine[0]?.name ?? me.name} tried a locked door.`);
+            throw new GameError("It's locked.");
+          }
+          if (state.open && Object.values(room.tokens).some((t) => dist(t, door) < 0.55)) throw new GameError('Someone is standing in the doorway.');
+        }
+        place.doors = { ...(place.doors ?? {}), [door.id!]: { ...(place.doors?.[door.id!] ?? {}), open: !state.open } };
+        this.touchPlace(room, place.id, false);
+        await this.commit(room);
+        return { open: !state.open } satisfies Requests['door:toggle']['result'];
+      }
+
+      case 'door:lock': {
+        requireRole(me, 'dm');
+        const place = room.places[room.placeId];
+        const door = place.features.find((f): f is Door => f.t === 'door' && f.id === msg.doorId);
+        if (!door) throw new GameError('Door not found.');
+        place.doors = { ...(place.doors ?? {}), [door.id!]: { ...(place.doors?.[door.id!] ?? {}), locked: !!msg.locked, ...(msg.locked ? { open: false } : {}) } };
+        this.touchPlace(room, place.id, false);
+        return this.commit(room);
+      }
+
       case 'table:curtain': {
         requireRole(me, 'dm');
         room.table.curtain = !!msg.on || undefined;
@@ -457,7 +490,8 @@ export class GameRoom extends DurableObject<Env> {
         const blocker = Object.values(room.tokens).find((t) => t.id !== token.id && dist(t, spot) < MIN_TOKEN_GAP);
         if (blocker) throw new GameError(`${blocker.name} is in the way.`);
         // Walls block players (the DM can put tokens anywhere).
-        if (me.role === 'player' && crossesWall(room.places[room.placeId], token, spot)) throw new GameError('A wall is in the way.');
+        const blocked = me.role === 'player' ? blockedBy(room.places[room.placeId], token, spot) : null;
+        if (blocked) throw new GameError(blocked === 'door' ? 'A closed door is in the way.' : 'A wall is in the way.');
         // In combat, movement is counted per turn; players may only move on their own turn.
         const combat = room.combat;
         if (combat && combat.round > 0) {
@@ -1168,6 +1202,7 @@ export class GameRoom extends DurableObject<Env> {
           const building = BUILDING_KINDS.find((b) => b === msg.building) ?? 'house';
           place = { ...generatePlace(kind, seed, context, name || undefined, building), id, parentId: null, parentEntranceId: null };
         }
+        ensureDoorIds(place.features);
         room.places[id] = roundNumbers(place);
         this.touchPlace(room, id);
         if (msg.go) this.goTo(room, id);
@@ -1243,6 +1278,7 @@ export class GameRoom extends DurableObject<Env> {
         if (!place) throw new GameError('Place not found.');
         const bound = { w: place.size.w, h: place.size.h };
         place.features = sanitizeFeatures(msg.features, bound);
+        ensureDoorIds(place.features);
         place.walls = (Array.isArray(msg.walls) ? msg.walls : []).slice(0, 12000).flatMap((w) =>
           Array.isArray(w) && w.length === 4 && w.every((n) => Number.isFinite(n)) ? [w.map((n, i) => Math.round(clampTo(n, i % 2 ? bound.h : bound.w) * 100) / 100)] : [],
         );
@@ -1463,9 +1499,10 @@ export class GameRoom extends DurableObject<Env> {
   private changedPlaces = new Set<string>();
   private removedPlaces = new Set<string>();
 
-  private touchPlace(room: StoredRoom, id: string) {
+  /** Marks a place for saving; `resend` (default) also sends the map to every screen again. */
+  private touchPlace(room: StoredRoom, id: string, resend = true) {
     this.changedPlaces.add(id);
-    if (id === room.placeId) room.placeRev++;
+    if (resend && id === room.placeId) room.placeRev++;
   }
 
   /** The party moves to another place; monsters and NPCs stay behind in theirs. */
@@ -1710,6 +1747,7 @@ export class GameRoom extends DurableObject<Env> {
       placeRev: room.placeRev,
       places: [],
       settings: room.settings,
+      doors: room.places[room.placeId]?.doors ?? {},
     };
   }
 
@@ -1779,7 +1817,9 @@ function assertSeatFree(room: StoredRoom, seat: SeatId, clientId: string) {
 /** The game as players and the Main Screen get it: hidden tokens (and what gives them away) left out. */
 function forPlayers(state: RoomState, room: StoredRoom): RoomState {
   const hidden = new Set(Object.values(room.tokens).filter((t) => t.hidden).map((t) => t.id));
-  if (!hidden.size) return { ...state, places: [] };
+  // Players learn a door is locked by trying it.
+  const doors = Object.fromEntries(Object.entries(state.doors).map(([id, d]) => [id, { open: d.open }]));
+  if (!hidden.size) return { ...state, places: [], doors };
   let combat = state.combat;
   if (combat) {
     const current = combat.order[combat.turn]?.tokenId;
@@ -1793,6 +1833,7 @@ function forPlayers(state: RoomState, room: StoredRoom): RoomState {
     areas: state.areas.filter((a) => !a.tokenId || !hidden.has(a.tokenId)),
     highlight: state.highlight && hidden.has(state.highlight.tokenId) ? null : state.highlight,
     combat,
+    doors,
   };
 }
 
@@ -1951,8 +1992,10 @@ function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }): Stored
         out.push({ t: 'stairs', x: n(f.x, bound.w), y: n(f.y, bound.h), w: size(f.w), h: size(f.h), a: angle(f.a) });
         break;
       case 'door':
+        out.push({ t: 'door', x: n(f.x, bound.w), y: n(f.y, bound.h), a: angle(f.a), w: size(f.w), ...(typeof f.id === 'string' ? { id: f.id.slice(0, 20) } : {}), ...(f.open ? { open: true } : {}), ...(f.locked ? { locked: true } : {}) });
+        break;
       case 'window':
-        out.push({ t: f.t, x: n(f.x, bound.w), y: n(f.y, bound.h), a: angle(f.a), w: size(f.w) });
+        out.push({ t: 'window', x: n(f.x, bound.w), y: n(f.y, bound.h), a: angle(f.a), w: size(f.w) });
         break;
       case 'cells':
         if (typeof f.d === 'string' && f.d.length < 400000 && /^[MLZHVQAmlzhvqa0-9.,\- ]*$/.test(f.d)) out.push({ t: 'cells', d: f.d, material: one(f.material, ['wood', 'stone', 'flag', 'earth', 'tile', 'cave'] as const, 'cave') });

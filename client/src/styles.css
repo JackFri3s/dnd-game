@@ -916,3 +916,13 @@ details.more[open] summary::before { content: '▾'; }
 .rules-help .rules-entry h2 { margin: 0 0 8px; }
 .rules-help .rules-entry p { line-height: 1.5; }
 .table-corner button { pointer-events: auto; }
+/* Doors: drawn live, so they can open and close */
+.door-hit { fill: transparent; }
+.door .door-leaf { fill: #9a6b40; stroke: #1f1b17; stroke-width: 0.07; }
+.doors.outside .door .door-leaf { fill: #5a3c25; }
+.door .door-swing { fill: none; stroke: #1f1b17; stroke-width: 0.04; stroke-dasharray: 0.12 0.1; opacity: 0.6; }
+.door.tappable { cursor: pointer; }
+.door.locked .door-leaf { stroke: var(--range); stroke-width: 0.1; }
+.door-lock { fill: var(--range); }
+.door.selected .door-leaf { stroke: var(--path); stroke-width: 0.12; }
+.map-board.aiming .doors, .map-board.editing .doors { pointer-events: none; }

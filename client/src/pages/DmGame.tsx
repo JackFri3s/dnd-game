@@ -56,6 +56,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const selectedMonster = selected?.stats?.monster ? monsters?.find((m) => m.index === selected.stats!.monster) : undefined;
   const [preview, setPreview] = useState<PlacePreview | null>(null);
   const [entranceId, setEntranceId] = useState<string | null>(null);
+  const [doorId, setDoorId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const editor = useMapEditor(store, state.place, camera.scale);
 
@@ -174,6 +175,17 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
                 }
           }
           selectedEntranceId={entranceId}
+          onTapDoor={
+            preview || editing
+              ? undefined
+              : (door) => {
+                  setDoorId(door.id ?? null);
+                  setEntranceId(null);
+                  setPanel('world');
+                }
+          }
+          selectedDoorId={doorId}
+          showLocks
           onTapMap={aimState.aim ? aimState.tapMap : targeting.pending ? targeting.tap : undefined}
           movedFt={movedFt}
           currentTokenId={current?.id ?? null}
@@ -316,6 +328,8 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             onSelectEntrance={setEntranceId}
             onFocus={(at) => setCamera((c) => ({ ...c, x: at.x, y: at.y }))}
             onEdit={() => setEditing(true)}
+            selectedDoorId={doorId}
+            onSelectDoor={setDoorId}
           />
         )}
 
