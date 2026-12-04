@@ -1,0 +1,28 @@
+# D&D table app: notes for Claude
+
+A digital D&D 5e (2024 rules, SRD 5.2.1) table: a **Main Screen** (TV or monitor on the table),
+**player phones** and the **DM's device**, all in one game over WebSockets. Live at
+https://dnd.chasingthemoon.org; `main` deploys automatically.
+
+## Layout
+- `shared/`: code used by both the server and the screens: rules, generators (`generate.ts`, `buildings.ts`, `land.ts`), travel, cover, vision, protocol types (`protocol.ts`).
+- `worker/`: Cloudflare Worker + Durable Objects. `room.ts` is the game (one big request switch); `campaign.ts` saves and images; `accounts.ts` email sign-in.
+- `client/src/`: React 19. `pages/` (DmGame, PlayerGame, TableScreen…), `components/`, `map/art.ts` (map drawing), `styles.css`, `sound.ts`, `rules/` (SRD data).
+- `tests/unit` (node:test), `tests/e2e` (Playwright, several devices playing together).
+- `PLAN.md` (what's being built), `DESIGN.md` (decisions), `docs/ART.md`, `docs/UI.md`.
+
+## Commands
+- Typecheck: `npm run typecheck` · Unit tests: `npm run test:unit`
+- Browser tests: `npm run build`, start `npm run serve:test` (port 4173), then `BASE=http://localhost:4173 node tests/e2e/run.mjs [filter]`.
+  Sign-in tests need `.dev.vars` with `EMAIL_TEST_MODE=on` **before** the build.
+- After changing `wrangler.jsonc` bindings: `npm run types`.
+
+## Rules of the house
+- Typecheck and all tests green before committing; deploy only commits whose CI run passed (`git push origin <sha>:main`).
+- The server decides; screens only ask. Every request is checked in `worker/room.ts` (role, ranges, sizes).
+- Players must never receive DM secrets: anything new in the state goes through `forPlayers()`.
+- One WebSocket message is at most 1 MiB, one saved value at most 2 MB: keep maps and pictures small.
+- Generators are deterministic from a seed (previews must match what the server makes).
+- Plain, friendly English in the UI; no jargon. Game terms as in the 2024 rules.
+- Gotcha: newer Chrome's `scrollIntoView` returns a promise, so never return it from an effect.
+- No model names in code, commits or docs.
