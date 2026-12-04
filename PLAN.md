@@ -1,6 +1,6 @@
 # Overnight plan
 
-**Status: waiting for the go-ahead. Nothing is started until then.**
+**Status: in progress (started overnight).**
 
 Work in this order. Each part is tested (Playwright, several devices), committed and
 deployed to dnd.chasingthemoon.org before the next one starts, so the live site gets

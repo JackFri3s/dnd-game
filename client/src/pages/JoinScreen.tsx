@@ -48,7 +48,7 @@ export function JoinScreen({ initialRole }: { initialRole: Role }) {
       )}
       {inGame && game.status !== 'open' && <p className="status warn">Connection lost, reconnecting…</p>}
       {game.notice && (
-        <p className="status" onClick={() => store.dismissNotice()}>
+        <p className={`status ${inGame && playing ? 'toast' : ''}`} onClick={() => store.dismissNotice()} role="status">
           {game.notice} <span className="hint">(tap to close)</span>
         </p>
       )}

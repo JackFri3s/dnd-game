@@ -29,6 +29,7 @@ export class GameStore {
   private snap: GameSnapshot = EMPTY;
   private listeners = new Set<() => void>();
   private conn: GameConnection | null = null;
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(readonly role: Role) {}
 
@@ -110,7 +111,13 @@ export class GameStore {
         if (!state.place && prev?.place && prev.placeId === state.placeId) state = { ...state, place: prev.place };
         this.set({ state });
       },
-      onNotice: (text) => conn === this.conn && this.set({ notice: text }),
+      onNotice: (text) => {
+        if (conn !== this.conn) return;
+        this.set({ notice: text });
+        // Messages from the game fade by themselves, so they never sit over the controls.
+        clearTimeout(this.noticeTimer);
+        this.noticeTimer = setTimeout(() => this.snap.notice === text && this.set({ notice: null }), 7000);
+      },
       onStatus: (status) => conn === this.conn && this.set({ status }),
       onEnd: (reason) => {
         if (conn !== this.conn) return;

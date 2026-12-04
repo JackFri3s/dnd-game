@@ -1,0 +1,34 @@
+# Checks every push: types, build, and the browser tests (DM, players and Main Screen
+# playing together against a local copy of the game, Durable Objects included).
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Start the game
+        run: |
+          npm run serve:test > preview.log 2>&1 &
+          for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:4173/ && exit 0; sleep 1; done
+          cat preview.log; exit 1
+      - run: npm run test:e2e
+      - name: Keep screenshots of failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-output
+          path: tests/e2e/output/
