@@ -19,6 +19,8 @@ import { HomebrewPanel } from '../characters/HomebrewPanel.tsx';
 import { seatNumber } from '../seats.ts';
 import { WorldPanel, type PlacePreview } from '../components/WorldPanel.tsx';
 import { MapEditorPanel, useMapEditor } from '../components/MapEditor.tsx';
+import { EncounterBuilder, LootBar, NearbyBar, PartyLootPanel, ShopScreen } from '../components/Treasure.tsx';
+import { containerNear, type Container } from '../../../shared/treasure.ts';
 
 const TOKEN_SHADES = ['#1a1a1a', '#4d4d4d', '#808080', '#b3b3b3'];
 type Panel = 'token' | 'combat' | 'add' | 'world' | 'party' | 'campaign' | 'table';
@@ -37,7 +39,10 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const [camera, setCamera] = useState<Camera>({ ...state.view, scale: 40 });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>('add');
-  const [partyTab, setPartyTab] = useState<'characters' | 'players'>('characters');
+  const [partyTab, setPartyTab] = useState<'characters' | 'players' | 'loot'>('characters');
+  const [treasureTool, setTreasureTool] = useState(false);
+  const [lootBox, setLootBox] = useState<Container | null>(null);
+  const [shopFor, setShopFor] = useState<string | null>(null);
   const [campaignTab, setCampaignTab] = useState<'saves' | 'custom' | 'house'>('saves');
   const [showStats, setShowStats] = useState(true);
   const highlight = useLocalHighlight();
@@ -205,7 +210,14 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           showLocks
           roofs="see-through"
           onTapMap={
-            placingTrap
+            treasureTool && state.place
+              ? (at) => {
+                  const box = containerNear(state.place!, at);
+                  setLootBox(box);
+                  if (!box) setError('No chest, barrel, crate or desk there.');
+                  else setError(null);
+                }
+              : placingTrap
               ? (at) => {
                   store.request('trap:add', { kind: placingTrap, x: at.x, y: at.y }).then(({ trapId: id }) => setTrapId(id), () => {});
                   setPlacingTrap(null);
@@ -240,6 +252,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             <button key={p.id} className={panel === p.id ? 'on' : ''} onClick={() => setPanel(p.id)} data-testid={`tab-${p.id}`}>
               {p.label}
               {p.id === 'combat' && state.combat ? <span className="tab-dot" /> : null}
+              {p.id === 'party' && state.xpPending ? <span className="tab-dot" /> : null}
             </button>
           ))}
         </nav>
@@ -247,6 +260,18 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           <p className="error" onClick={() => setError(null)}>
             {error}
           </p>
+        )}
+        {state.xpPending && !(panel === 'party' && partyTab === 'loot') && (
+          <button
+            className="button block xp-banner"
+            onClick={() => {
+              setPanel('party');
+              setPartyTab('loot');
+            }}
+            data-testid="xp-banner"
+          >
+            ★ {state.xpPending.total.toLocaleString('en')} XP to share out
+          </button>
         )}
 
         {panel === 'token' &&
@@ -280,6 +305,9 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
                   targeting={targeting}
                   highlight={highlight}
                 />
+              )}
+              {selected.characterId && !targeting.pending && (
+                <NearbyBar store={store} state={state} token={selected} onShop={() => setShopFor(selected.id)} onRoll={targeting.show} />
               )}
               {selectedMonster && !targeting.pending && (
                 <>
@@ -362,9 +390,27 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             <MonsterPicker store={store} onAdded={(id) => setSelectedId(id)} />
             <h4 className="section-label">Your own token</h4>
             <AddToken store={store} onAdded={(id) => setSelectedId(id)} />
+            <h4 className="section-label">Plan an encounter</h4>
+            <EncounterBuilder store={store} state={state} onAdded={(id) => setSelectedId(id)} />
           </>
         )}
 
+        {panel === 'world' && (
+          <div className="stack-sm treasure-tool">
+            <button
+              className={`button ${treasureTool ? 'on' : ''}`}
+              aria-pressed={treasureTool}
+              onClick={() => {
+                setTreasureTool(!treasureTool);
+                setLootBox(null);
+              }}
+              data-testid="treasure-tool"
+            >
+              💰 {treasureTool ? 'Tap a chest, barrel, crate or desk… (tap here to stop)' : 'Treasure: what’s in a chest or desk'}
+            </button>
+            {lootBox && <LootBar key={lootBox.key} store={store} state={state} container={lootBox} rules={rules} onClose={() => setLootBox(null)} />}
+          </div>
+        )}
         {panel === 'world' && (
           <WorldPanel
             store={store}
@@ -389,8 +435,12 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             <div className="segmented">
               <button className={partyTab === 'characters' ? 'on' : ''} onClick={() => setPartyTab('characters')}>Characters ({state.characters.length})</button>
               <button className={partyTab === 'players' ? 'on' : ''} onClick={() => setPartyTab('players')}>Players ({players.length})</button>
+              <button className={partyTab === 'loot' ? 'on' : ''} onClick={() => setPartyTab('loot')} data-testid="tab-loot">
+                Loot &amp; XP{state.xpPending ? ' •' : ''}
+              </button>
             </div>
             {partyTab === 'characters' && <CharacterList store={store} state={state} />}
+            {partyTab === 'loot' && <PartyLootPanel store={store} state={state} rules={rules} />}
           </>
         )}
 
@@ -428,6 +478,17 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
         )}
       </footer>
       <RollResult roll={targeting.result} onClose={targeting.clearResult} />
+      {shopFor && state.tokens.find((t) => t.id === shopFor) && state.characters.find((c) => c.id === state.tokens.find((t) => t.id === shopFor)!.characterId) && (
+        <ShopScreen
+          store={store}
+          state={state}
+          token={state.tokens.find((t) => t.id === shopFor)!}
+          character={state.characters.find((c) => c.id === state.tokens.find((t) => t.id === shopFor)!.characterId)!}
+          rules={rules}
+          onClose={() => setShopFor(null)}
+          onRoll={targeting.show}
+        />
+      )}
       </div>
     </div>
   );

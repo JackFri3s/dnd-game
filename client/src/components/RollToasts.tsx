@@ -64,9 +64,7 @@ export function RollToasts({ state }: { state: RoomState }) {
                 )}
                 {r.outcomes?.map((o, i) => (
                   <div key={i} className="outcome">
-                    <strong>{o.target}</strong>: {outcomeText(o.result)}
-                    {o.damage > 0 ? ` · ${o.damage} damage` : ''}
-                    {o.note ? ` (${o.note})` : ''}
+                    <strong>{o.target}</strong>: {o.result === 'info' ? o.note : `${outcomeText(o.result)}${o.damage > 0 ? ` · ${o.damage} damage` : ''}${o.note ? ` (${o.note})` : ''}`}
                   </div>
                 ))}
                 <div className="hint">{r.byName}</div>

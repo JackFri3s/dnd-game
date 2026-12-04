@@ -6,6 +6,8 @@ import type { BuildingType, DoorState, Npc, Place, PlaceContext, PlaceKind, Plac
 import type { TimeOfDay, Weather } from './vision.ts';
 import type { Trap } from './traps.ts';
 import type { Buff } from './effects.ts';
+import type { CharacterItem } from './rules.ts';
+import type { Loot } from './treasure.ts';
 export type { Character, Place };
 
 export type Role = 'table' | 'player' | 'dm';
@@ -119,6 +121,8 @@ export interface Token {
   grappledBy?: { id: string; dc: number };
   /** Hidden (the Hide action): what a search has to beat to find it. */
   stealth?: number;
+  /** A fallen creature that has been searched (its things taken). */
+  looted?: boolean;
   /** The spell this creature is concentrating on, and what ends with it. */
   concentration?: { spell: string; areaId?: string; conditions?: { tokenId: string; condition: string }[] };
 }
@@ -147,6 +151,23 @@ export interface TokenStats {
   skills?: Record<string, number>;
   /** Proficiency bonus (from the challenge rating). */
   prof?: number;
+  /** Monsters: challenge rating, experience points and creature type (for XP and what it carries). */
+  cr?: number;
+  xp?: number;
+  creature?: string;
+}
+
+/** What the party keeps together: shared loot and a gold pot. */
+export interface PartyStash {
+  gold: number;
+  items: CharacterItem[];
+}
+
+/** XP waiting to be shared after a fight (the DM decides). */
+export interface PendingXp {
+  total: number;
+  /** What was beaten. */
+  from: string[];
 }
 
 /** A running fight: initiative order, whose turn it is, and what they've used. */
@@ -162,6 +183,8 @@ export interface Combat {
   helped?: Record<string, string>;
   /** Ready: what each creature is waiting for (it reacts when it happens). */
   readied?: Record<string, string>;
+  /** Monsters beaten in this fight (for experience). */
+  defeated?: { id: string; name: string; xp: number }[];
 }
 
 /** What a creature has used this turn (reset when its next turn starts). */
@@ -181,7 +204,8 @@ export type Advantage = 'adv' | 'dis' | null;
 /** What an attack or saving throw did, shown with its roll on every screen. */
 export interface RollOutcome {
   target: string;
-  result: 'hit' | 'crit' | 'miss' | 'saved' | 'failed';
+  /** 'info': nothing hit or missed, just what happened (the note), e.g. what a search found. */
+  result: 'hit' | 'crit' | 'miss' | 'saved' | 'failed' | 'info';
   damage: number;
   note?: string; // e.g. "resisted", "down!"
 }
@@ -230,6 +254,8 @@ export interface World {
   areas: Area[];
   homebrew: Homebrew;
   combat: Combat | null;
+  party?: PartyStash;
+  xpPending?: PendingXp | null;
 }
 
 /** A dice roll made through the app; shown on the Main Screen at the roller's seat. */
@@ -297,6 +323,16 @@ export interface RoomState {
   explored?: Record<string, string>;
   /** Darkvision of each player token, in feet. */
   darkvision?: Record<string, number>;
+  /** Containers here that have been searched (keys, see shared/treasure.ts). */
+  searched?: string[];
+  /** DM only: what the DM has put in containers here, by key. */
+  loot?: Record<string, Loot>;
+  party: PartyStash;
+  xpPending: PendingXp | null;
+  /** Haggled deals at the shops here: shop key → character id → −0.1 (10% off)… */
+  deals?: Record<string, Record<string, number>>;
+  /** Limited goods sold at the shops here: shop key → item index → how many. */
+  sold?: Record<string, Record<string, number>>;
 }
 
 /** Standard CSS pixels per mm (96 per inch): used until the Main Screen is calibrated. */
@@ -351,6 +387,24 @@ export interface Requests {
   'door:toggle': { args: { doorId: string; tokenId?: string }; result: { open: boolean } };
   'door:lock': { args: { doorId: string; locked: boolean }; result: null }; // DM
   'explore:search': { args: { tokenId: string }; result: { roll: DiceRoll; found: string[] } }; // the Search action
+  /** Search a chest, barrel, desk… (key) or a fallen creature (bodyId): what's found goes to the character. */
+  'loot:search': { args: { tokenId: string; key?: string; bodyId?: string }; result: { roll: DiceRoll; found: { gold: number; items: CharacterItem[] } } };
+  /** DM: decide what's in a container (or, with clear, let it be rolled again / searched again). */
+  'loot:set': { args: { key: string; gold?: number; items?: CharacterItem[]; clear?: boolean }; result: null };
+  // ---- shops (the shop is the building the character stands in) ----
+  'shop:buy': { args: { tokenId: string; index: string; qty: number }; result: { paid: number } };
+  'shop:sell': { args: { tokenId: string; item: number; qty: number }; result: { got: number } };
+  'shop:haggle': { args: { tokenId: string }; result: { roll: DiceRoll } };
+  // ---- the party's shared things, and giving things to each other ----
+  'party:put': { args: { characterId: string; item?: number; qty?: number; gold?: number }; result: null };
+  'party:take': { args: { characterId: string; item?: number; qty?: number; gold?: number }; result: null };
+  'party:split': { args: Record<string, never>; result: null }; // DM: share the party's gold out evenly
+  'party:add': { args: { gold?: number; items?: CharacterItem[] }; result: null }; // DM: a reward for the party
+  'item:give': { args: { fromId: string; toId: string; item?: number; qty?: number; gold?: number }; result: null };
+  // ---- experience ----
+  /** DM: give XP (each) to these characters; clears the XP waiting from a fight. */
+  'xp:award': { args: { amount: number; characterIds: string[] }; result: null };
+  'xp:dismiss': { args: Record<string, never>; result: null };
   'trap:disarm': { args: { tokenId: string; trapId: string }; result: { roll: DiceRoll; success: boolean } };
   'trap:add': { args: { kind: string; x: number; y: number }; result: { trapId: string } }; // DM
   'trap:update': { args: { trapId: string; found?: boolean; rearm?: boolean; remove?: boolean }; result: null }; // DM

@@ -66,6 +66,9 @@ export function monsterStats(m: RulesMonster): TokenStats {
     mods: Object.fromEntries(ABILITIES.map((a) => [a, mod(m.abilities[a])])) as Record<Ability, number>,
     skills: monsterSkills(m.skills),
     prof: Math.max(2, Math.floor((Math.max(m.cr, 1) - 1) / 4) + 2),
+    cr: m.cr,
+    xp: m.xp,
+    creature: m.type,
   };
 }
 
@@ -348,9 +351,11 @@ export function RollResult({ roll, onClose }: { roll: DiceRoll | null; onClose: 
         <div className="hint">{roll.label}</div>
         {roll.outcomes?.map((o, i) => (
           <div key={i}>
-            <strong>{o.target}</strong>: {outcomeText(o.result)}
+            <strong>{o.target}</strong>: {o.result === 'info' ? o.note : <>
+            {outcomeText(o.result)}
             {o.damage > 0 ? `, ${o.damage} damage` : ''}
             {o.note ? ` (${o.note})` : ''}
+            </>}
           </div>
         ))}
       </div>

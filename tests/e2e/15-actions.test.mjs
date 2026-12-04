@@ -31,6 +31,7 @@ export default async function (t) {
   await ana.mouse.click(gob.x, gob.y);
   await ana.getByTestId('attack-result').filter({ hasText: 'grapple' }).waitFor();
   await ana.getByTestId('attack-result').click();
+  await ana.getByTestId('attack-result').waitFor({ state: 'detached' });
 
   // Shove it prone.
   await ana.getByTestId('action-trip').click();

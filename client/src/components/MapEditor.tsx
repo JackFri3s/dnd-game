@@ -42,6 +42,11 @@ const OUTDOOR_ITEMS: Record<string, (at: Point) => Feature> = {
   Well: (at) => ({ t: 'well', ...at }),
   'Market stall': (at) => ({ t: 'stall', ...at, w: 2.2, h: 1.6, a: 0, color: '#b5523b' }),
   Fence: (at) => ({ t: 'fence', pts: [{ x: at.x - 2, y: at.y }, { x: at.x + 2, y: at.y }] }),
+  // Things that can be searched (treasure).
+  Chest: (at) => ({ t: 'furniture', kind: 'chest', ...at, w: 1, h: 0.6, a: 0 }),
+  Barrel: (at) => ({ t: 'furniture', kind: 'barrel', ...at, w: 0.9, h: 0.9, a: 0 }),
+  Crate: (at) => ({ t: 'furniture', kind: 'crate', ...at, w: 1, h: 1, a: 0 }),
+  'Pile of bones': (at) => ({ t: 'furniture', kind: 'bones', ...at, w: 1, h: 0.7, a: 0 }),
 };
 const furniture = (kind: string, w: number, h: number) => (at: Point): Feature => ({ t: 'furniture', kind, ...at, w, h, a: 0 });
 const INDOOR_ITEMS: Record<string, (at: Point) => Feature> = {
@@ -51,6 +56,9 @@ const INDOOR_ITEMS: Record<string, (at: Point) => Feature> = {
   Barrel: furniture('barrel', 0.9, 0.9),
   Crate: furniture('crate', 1, 1),
   Chest: furniture('chest', 1, 0.6),
+  Desk: furniture('desk', 1.6, 0.9),
+  Sack: furniture('sack', 0.8, 0.7),
+  'Pile of bones': furniture('bones', 1, 0.7),
   Shelf: furniture('shelf', 2, 0.5),
   Hearth: furniture('hearth', 1.6, 0.8),
   Bar: furniture('bar', 4, 1),

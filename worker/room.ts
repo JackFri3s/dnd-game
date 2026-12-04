@@ -28,15 +28,23 @@ import {
   type TokenStats,
   type StoredPlace,
   type CampaignSettings,
+  type PartyStash,
+  type PendingXp,
   DEFAULT_SETTINGS,
 } from '../shared/protocol.ts';
+import srd from '../client/src/rules/srd-2024.json';
+import type { CharacterItem, RulesItem } from '../shared/rules.ts';
+import { addItems, canReach, coinsText, containersOf, lootText, rollCarried, rollLoot, roundGp, type Loot } from '../shared/treasure.ts';
+import { haggleResult, isOpen, sellPrice, shopAt, stockFor, withDeal } from '../shared/shops.ts';
+import { levelForXp, xpForCr } from '../shared/encounters.ts';
+import { makeRng } from '../shared/random.ts';
 import { growLand } from '../shared/land.ts';
 import { coverBetween, coverBonus, coverText, type Cover } from '../shared/cover.ts';
 import { fromCaster, inRange } from '../shared/geometry.ts';
 import { SKILLS, doorStrength, skillName } from '../shared/checks.ts';
 import { moveCostFt } from '../shared/terrain.ts';
 import { REVIVALS, SPELL_EFFECTS, SUMMONINGS, rollBuffDice } from '../shared/effects.ts';
-import { MAX_ATTUNED, encumbrance, magicOf, scrollNumbers } from '../shared/magic.ts';
+import { MAX_ATTUNED, encumbrance, magicOf, scrollNumbers, withMagic } from '../shared/magic.ts';
 import { HOUSE_DEFAULTS } from '../shared/protocol.ts';
 import { TRAPS, TRAP_KINDS, armed, crossesTrap, type Trap, type TrapKind } from '../shared/traps.ts';
 import { CELL, REGION, markExplored, sightOf, type Sight, type Viewer } from '../shared/vision.ts';
@@ -79,7 +87,12 @@ interface StoredRoom {
   /** Goes up whenever the party explores more of the current place. */
   exploredRev?: number;
   settings: CampaignSettings;
+  party?: PartyStash;
+  xpPending?: PendingXp | null;
 }
+
+/** The rules' items with their prices and weights (for shops, selling and carrying). */
+const ITEMS: RulesItem[] = withMagic((srd as unknown as { items: RulesItem[] }).items);
 
 const KEY_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const KEY_LENGTH = 10;
@@ -158,6 +171,8 @@ function worldOf(room: StoredRoom): World {
     places: room.places,
     placeId: room.placeId,
     settings: room.settings,
+    party: room.party,
+    xpPending: room.xpPending ?? null,
   };
 }
 
@@ -176,6 +191,8 @@ function applyWorld(room: StoredRoom, world: World) {
   room.placeId = world.placeId;
   room.placeRev = (room.placeRev ?? 0) + 1;
   room.settings = { ...DEFAULT_SETTINGS, ...(world.settings ?? {}) };
+  room.party = world.party ?? { gold: 0, items: [] };
+  room.xpPending = world.xpPending ?? null;
 }
 
 const DEFAULT_BOARD = { w: 40, h: 25 };
@@ -549,6 +566,227 @@ export class GameRoom extends DurableObject<Env> {
         });
         await this.commit(room);
         return { roll, found } satisfies Requests['explore:search']['result'];
+      }
+
+      case 'loot:search': {
+        // Searching a chest, a desk, a fallen foe…: an Intelligence (Investigation) check;
+        // what's in plain sight is always found, a good search (15+) finds what's tucked away.
+        const { token, c } = ownCharacter(room, me, msg.tokenId);
+        if ((hpOf(room, token)?.current ?? 1) <= 0) throw new GameError(`${c.name} can't search right now.`);
+        const place = room.places[room.placeId];
+        const rng = makeRng((Math.random() * 2 ** 32) >>> 0);
+        let loot: Loot;
+        let what: string;
+        if (msg.bodyId) {
+          const body = room.tokens[msg.bodyId];
+          if (!body || body.kind === 'player' || (body.hidden && me!.role !== 'dm')) throw new GameError('Not found.');
+          if ((hpOf(room, body)?.current ?? 1) > 0) throw new GameError(`${body.name} isn't down.`);
+          if (dist(token, body) > 1.6) throw new GameError(`Get next to ${body.name} first.`);
+          if (body.looted) throw new GameError(`${body.name} has already been searched.`);
+          body.looted = true;
+          loot = rollCarried(rng, body.stats?.cr ?? 0.5, body.stats?.creature);
+          what = body.name;
+        } else {
+          const box = containersOf(place).find((k) => k.key === msg.key);
+          if (!box) throw new GameError('There is nothing to search there.');
+          if (!canReach(box, token)) throw new GameError(`Get next to the ${box.name} first.`);
+          const have = place.loot?.[box.key];
+          if (have?.searchedBy) throw new GameError(`The ${box.name} has already been searched${have.searchedBy ? ` by ${have.searchedBy}` : ''}.`);
+          loot = have ?? rollLoot(rng, box.kind, partyLevel(room));
+          // Taken now, so two people can't empty it at once.
+          place.loot = { ...(place.loot ?? {}), [box.key]: { gold: 0, items: [], searchedBy: c.name } };
+          this.touchPlace(room, place.id, false);
+          what = `the ${box.name}`;
+        }
+        const combat = room.combat;
+        if (combat && combat.round > 0 && combat.order[combat.turn]?.tokenId === token.id) combat.used[token.id] = { ...(combat.used[token.id] ?? {}), action: true };
+        const bonus = checkBonus(room, token, 'investigation', 'int');
+        const [[d20]] = await this.askDice(room, token.ownerId ?? me!.id, `${c.name}: search ${what} (Investigation)`, [{ sides: 20, count: 1 }]);
+        const total = d20 + bonus;
+        const found = { gold: loot.gold, items: loot.items.map((i) => ({ ...i })) };
+        const tucked = loot.hidden && (loot.hidden.gold > 0 || loot.hidden.items.length) ? loot.hidden : null;
+        if (tucked && total >= 15) {
+          found.gold = roundGp(found.gold + tucked.gold);
+          found.items.push(...tucked.items.map((i) => ({ ...i })));
+        }
+        c.gold = roundGp(c.gold + found.gold);
+        addItems(c.items, found.items);
+        reweigh(c);
+        const roll = this.recordRoll(room, {
+          id: crypto.randomUUID(), byId: me!.id, byName: c.name,
+          label: `${c.name}: search ${what} (Investigation)`,
+          groups: [{ sides: 20, rolls: [d20], kept: [d20], total: d20 }], modifier: bonus, total, at: Date.now(),
+          outcomes: [{ target: what, result: 'info', damage: 0, note: `found ${lootText(found)}${tucked && total >= 15 ? ' (some of it well hidden)' : ''}` }],
+        });
+        if (tucked && total < 15) this.notifyRole(room, 'dm', `${c.name} missed something hidden in ${what}: ${lootText(tucked)}.`);
+        await this.commit(room);
+        return { roll, found } satisfies Requests['loot:search']['result'];
+      }
+
+      case 'loot:set': {
+        requireRole(me, 'dm');
+        const place = room.places[room.placeId];
+        if (!containersOf(place).some((k) => k.key === msg.key)) throw new GameError('There is nothing to fill there.');
+        const loot = { ...(place.loot ?? {}) };
+        if (msg.clear) delete loot[msg.key];
+        else loot[msg.key] = { gold: Math.min(1_000_000, Math.max(0, roundGp(Number(msg.gold) || 0))), items: (Array.isArray(msg.items) ? msg.items : []).slice(0, 30).map(cleanItem).filter((i) => i.qty > 0), set: true };
+        place.loot = loot;
+        this.touchPlace(room, place.id, false);
+        return this.commit(room);
+      }
+
+      case 'shop:buy':
+      case 'shop:sell':
+      case 'shop:haggle': {
+        const { token, c } = ownCharacter(room, me, msg.tokenId);
+        const place = room.places[room.placeId];
+        const shop = shopAt(place, token);
+        if (!shop) throw new GameError('Go into a shop first.');
+        if (!isOpen(shop.kind, room.settings.time)) throw new GameError(`${shop.name} is closed for the night.`);
+        const here = { deals: { ...(place.shops?.[shop.key]?.deals ?? {}) }, sold: { ...(place.shops?.[shop.key]?.sold ?? {}) } };
+        const deal = here.deals[c.id] ?? 0;
+        const save = () => {
+          place.shops = { ...(place.shops ?? {}), [shop.key]: here };
+          this.touchPlace(room, place.id, false);
+        };
+        if (msg.type === 'shop:buy') {
+          const line = stockFor(shop.kind, ITEMS, partyLevel(room), here.sold).find((l) => l.index === msg.index);
+          if (!line) throw new GameError('They don’t sell that here.');
+          const qty = Math.min(100, Math.max(1, Math.floor(Number(msg.qty) || 1)));
+          if (line.left !== null && qty > line.left) throw new GameError(line.left ? `They only have ${line.left} left.` : 'They’ve sold out.');
+          const paid = roundGp(withDeal(line.price, deal) * qty);
+          if (c.gold + 1e-9 < paid) throw new GameError(`That costs ${coinsText(paid)}, and ${c.name} has ${coinsText(c.gold)}.`);
+          c.gold = roundGp(c.gold - paid);
+          addItems(c.items, [{ index: line.index, name: line.name, qty }]);
+          if (line.left !== null) here.sold[line.index] = (here.sold[line.index] ?? 0) + qty;
+          reweigh(c);
+          save();
+          this.notifyRole(room, 'dm', `${c.name} bought ${qty > 1 ? `${qty} × ` : ''}${line.name} at ${shop.name} for ${coinsText(paid)}.`);
+          await this.commit(room);
+          return { paid } satisfies Requests['shop:buy']['result'];
+        }
+        if (msg.type === 'shop:sell') {
+          const item = c.items[Math.floor(Number(msg.item))];
+          if (!item) throw new GameError('Item not found.');
+          if (item.equipped || item.attuned) throw new GameError(`Take off the ${item.name} first.`);
+          const each = sellPrice(item, ITEMS, deal);
+          if (!each) throw new GameError(`Nobody here wants to buy the ${item.name}.`);
+          const qty = Math.min(item.qty, Math.max(1, Math.floor(Number(msg.qty) || 1)));
+          const got = roundGp(each * qty);
+          item.qty -= qty;
+          if (item.qty <= 0) c.items.splice(c.items.indexOf(item), 1);
+          c.gold = roundGp(c.gold + got);
+          reweigh(c);
+          save();
+          this.notifyRole(room, 'dm', `${c.name} sold ${qty > 1 ? `${qty} × ` : ''}${item.name} at ${shop.name} for ${coinsText(got)}.`);
+          await this.commit(room);
+          return { got } satisfies Requests['shop:sell']['result'];
+        }
+        // Haggling: a Charisma (Persuasion) check, once per shop.
+        if (here.deals[c.id] !== undefined) throw new GameError(`${c.name} has already haggled here.`);
+        const bonus = checkBonus(room, token, 'persuasion', 'cha');
+        const [[d20]] = await this.askDice(room, token.ownerId ?? me!.id, `${c.name}: haggle at ${shop.name} (Persuasion)`, [{ sides: 20, count: 1 }]);
+        const total = d20 + bonus;
+        const result = haggleResult(total);
+        here.deals[c.id] = result.deal;
+        save();
+        const roll = this.recordRoll(room, {
+          id: crypto.randomUUID(), byId: me!.id, byName: c.name,
+          label: `${c.name}: haggle at ${shop.name} (Persuasion)`,
+          groups: [{ sides: 20, rolls: [d20], kept: [d20], total: d20 }], modifier: bonus, total, at: Date.now(),
+          outcomes: [{ target: shop.name, result: 'info', damage: 0, note: result.text }],
+        });
+        await this.commit(room);
+        return { roll } satisfies Requests['shop:haggle']['result'];
+      }
+
+      case 'party:put':
+      case 'party:take': {
+        const c = room.characters[msg.characterId];
+        if (!c) throw new GameError('Character not found.');
+        if (me?.role !== 'dm' && !(me?.role === 'player' && c.ownerId === me.id)) throw new GameError('You can only do this with your own character.');
+        const party = (room.party ??= { gold: 0, items: [] });
+        const [from, to] = msg.type === 'party:put' ? [c, party] : [party, c];
+        if (msg.gold) {
+          const gold = roundGp(Math.min(from.gold, Math.max(0, Number(msg.gold) || 0)));
+          if (gold <= 0) throw new GameError('There is no gold to move.');
+          from.gold = roundGp(from.gold - gold);
+          to.gold = roundGp(to.gold + gold);
+        }
+        moveItem(from.items, msg.item, msg.qty, to.items);
+        reweigh(c);
+        return this.commit(room);
+      }
+
+      case 'party:add': {
+        requireRole(me, 'dm');
+        const party = (room.party ??= { gold: 0, items: [] });
+        const gold = Math.min(1_000_000, Math.max(0, roundGp(Number(msg.gold) || 0)));
+        const items = (Array.isArray(msg.items) ? msg.items : []).slice(0, 30).map(cleanItem).filter((i) => i.qty > 0);
+        if (!gold && !items.length) throw new GameError('Nothing to add.');
+        party.gold = roundGp(party.gold + gold);
+        addItems(party.items, items);
+        this.notify(room, `The party gets ${lootText({ gold, items })}.`);
+        return this.commit(room);
+      }
+
+      case 'party:split': {
+        requireRole(me, 'dm');
+        const party = (room.party ??= { gold: 0, items: [] });
+        const takers = [...new Set(Object.values(room.tokens).filter((t) => t.kind === 'player' && t.characterId && room.characters[t.characterId] && !(t.conditions ?? []).includes('dead')).map((t) => t.characterId!))];
+        if (!takers.length || party.gold <= 0) throw new GameError('Nothing to share out.');
+        const each = Math.floor((party.gold * 100) / takers.length) / 100;
+        for (const id of takers) {
+          room.characters[id].gold = roundGp(room.characters[id].gold + each);
+          reweigh(room.characters[id]);
+        }
+        party.gold = roundGp(party.gold - each * takers.length);
+        this.notify(room, `The party's gold is shared out: ${coinsText(each)} each.`);
+        return this.commit(room);
+      }
+
+      case 'item:give': {
+        const from = room.characters[msg.fromId];
+        const to = room.characters[msg.toId];
+        if (!from || !to || from === to) throw new GameError('Character not found.');
+        if (me?.role !== 'dm' && !(me?.role === 'player' && from.ownerId === me.id)) throw new GameError('You can only give your own things.');
+        let what = '';
+        if (msg.gold) {
+          const gold = roundGp(Math.min(from.gold, Math.max(0, Number(msg.gold) || 0)));
+          if (gold <= 0) throw new GameError('There is no gold to give.');
+          from.gold = roundGp(from.gold - gold);
+          to.gold = roundGp(to.gold + gold);
+          what = coinsText(gold);
+        }
+        const moved = moveItem(from.items, msg.item, msg.qty, to.items);
+        if (moved) what = [what, moved.qty > 1 ? `${moved.qty} × ${moved.name}` : moved.name].filter(Boolean).join(' and ');
+        if (!what) throw new GameError('Nothing to give.');
+        reweigh(from);
+        reweigh(to);
+        this.notify(room, `${from.name} gives ${to.name} ${what}.`);
+        return this.commit(room);
+      }
+
+      case 'xp:award': {
+        requireRole(me, 'dm');
+        const amount = Math.min(1_000_000, Math.max(0, Math.floor(Number(msg.amount) || 0)));
+        const ids = (Array.isArray(msg.characterIds) ? msg.characterIds : []).filter((id) => room.characters[id]);
+        if (!ids.length) throw new GameError('Choose who gets the experience.');
+        const ready: string[] = [];
+        for (const id of ids) {
+          const c = room.characters[id];
+          c.xp = Math.min(10_000_000, c.xp + amount);
+          if (levelForXp(c.xp) > c.level) ready.push(c.name);
+        }
+        room.xpPending = null;
+        this.notify(room, `${amount} XP each for ${ids.map((id) => room.characters[id].name).join(', ')}.${ready.length ? ` ${ready.join(' and ')} can level up!` : ''}`);
+        return this.commit(room);
+      }
+
+      case 'xp:dismiss': {
+        requireRole(me, 'dm');
+        room.xpPending = null;
+        return this.commit(room);
       }
 
       case 'trap:disarm': {
@@ -1074,6 +1312,14 @@ export class GameRoom extends DurableObject<Env> {
 
       case 'combat:end': {
         requireRole(me, 'dm');
+        // Experience for the monsters beaten, for the DM to share out.
+        const beaten = [...(room.combat?.defeated ?? [])];
+        for (const o of room.combat?.order ?? []) {
+          const t = room.tokens[o.tokenId];
+          if (t && t.kind === 'monster' && !t.summon && !t.characterId && (hpOf(room, t)?.current ?? 1) <= 0 && !beaten.some((b) => b.id === t.id)) beaten.push({ id: t.id, name: t.name, xp: monsterXp(t) });
+        }
+        const total = beaten.reduce((a, b) => a + b.xp, 0);
+        if (total > 0) room.xpPending = { total: total + (room.xpPending?.total ?? 0), from: [...(room.xpPending?.from ?? []), ...beaten.map((b) => b.name)].slice(0, 60) };
         room.combat = null;
         for (const t of Object.values(room.tokens)) delete t.shielded;
         return this.commit(room);
@@ -2606,6 +2852,12 @@ export class GameRoom extends DurableObject<Env> {
       doors: room.places[room.placeId]?.doors ?? {},
       traps: room.places[room.placeId]?.traps ?? [],
       darkvision: Object.fromEntries(Object.values(room.tokens).flatMap((t) => (t.kind === 'player' && darkvisionOf(room, t) ? [[t.id, darkvisionOf(room, t)]] : []))),
+      searched: Object.entries(room.places[room.placeId]?.loot ?? {}).filter(([, l]) => l.searchedBy).map(([k]) => k),
+      loot: room.places[room.placeId]?.loot ?? {},
+      party: room.party ?? { gold: 0, items: [] },
+      xpPending: room.xpPending ?? null,
+      deals: Object.fromEntries(Object.entries(room.places[room.placeId]?.shops ?? {}).map(([k, v]) => [k, v.deals ?? {}])),
+      sold: Object.fromEntries(Object.entries(room.places[room.placeId]?.shops ?? {}).map(([k, v]) => [k, v.sold ?? {}])),
     };
   }
 
@@ -2680,7 +2932,9 @@ function assertSeatFree(room: StoredRoom, seat: SeatId, clientId: string) {
 // ---------- what players may see ----------
 
 /** The game as players and the Main Screen get it: hidden tokens (and what gives them away) left out. */
-function forPlayers(state: RoomState, room: StoredRoom, sight: Sight | null): RoomState {
+function forPlayers(full: RoomState, room: StoredRoom, sight: Sight | null): RoomState {
+  // What the DM put in containers stays secret until they're searched.
+  const { loot: _, ...state } = full;
   // Hidden by the DM, or out of the party's sight.
   const hidden = new Set(Object.values(room.tokens).filter((t) => t.hidden || (sight && t.kind !== 'player' && !sight.sees(t))).map((t) => t.id));
   // Players learn a door is locked by trying it.
@@ -2742,7 +2996,7 @@ function addSurprises(place: StoredPlace, seed: number) {
 const UNDOABLE = new Set<string>([
   'token:move', 'token:add', 'token:remove', 'token:hp', 'token:conditions', 'token:exhaustion', 'token:assign',
   'combat:start', 'combat:begin', 'combat:next', 'combat:end', 'combat:use', 'combat:rage', 'combat:concentrate',
-  'combat:attack', 'combat:save', 'combat:heal', 'combat:initiative', 'area:add', 'area:remove', 'place:map', 'character:save',
+  'combat:attack', 'combat:save', 'combat:heal', 'combat:initiative', 'area:add', 'area:remove', 'place:map', 'character:save', 'xp:award',
 ]);
 
 interface UndoSnapshot {
@@ -2784,6 +3038,7 @@ function undoLabel(room: StoredRoom, msg: ClientMessage): string {
     case 'combat:begin': return 'Began round 1';
     case 'combat:next': return 'Next turn';
     case 'combat:end': return 'Ended the fight';
+    case 'xp:award': return 'Gave experience';
     case 'combat:initiative': return `Initiative of ${name(m.tokenId)}`;
     case 'area:add': return `Placed ${cleanTitle((m.area as { label?: unknown })?.label) || 'an area'}`;
     case 'area:remove': return 'Removed an area';
@@ -3085,17 +3340,8 @@ function sanitizeCharacter(raw: unknown): Character {
     skills: strs(c.skills, 30),
     languages: strs(c.languages, 30),
     feats: strs(c.feats, 30),
-    items: (Array.isArray(c.items) ? c.items : []).slice(0, 200).map((i) => ({
-      index: i?.index ? str(i.index) : null,
-      name: str(i?.name, 80) || 'Item',
-      qty: n(i?.qty, 0, 9999, 1),
-      ...(i?.equipped ? { equipped: true } : {}),
-      ...(i?.attuned ? { attuned: true } : {}),
-      ...(i?.plus ? { plus: n(i.plus, 0, 3, 0) } : {}),
-      ...(i?.spell ? { spell: str(i.spell) } : {}),
-      ...(i?.chargesUsed ? { chargesUsed: n(i.chargesUsed, 0, 50, 0) } : {}),
-    })),
-    gold: n(c.gold, 0, 10_000_000, 0),
+    items: (Array.isArray(c.items) ? c.items : []).slice(0, 200).map((i) => cleanItem(i)),
+    gold: Number.isFinite(Number(c.gold)) ? Math.min(10_000_000, Math.max(0, roundGp(Number(c.gold)))) : 0,
     cantrips: strs(c.cantrips, 40),
     spells: strs(c.spells, 100),
     hp: { max: maxHp, current: n(c.hp?.current, -999, 999, maxHp), temp: n(c.hp?.temp, 0, 999, 0) },
@@ -3463,6 +3709,10 @@ function applyDamage(room: StoredRoom, t: Token, amount: number, type: string): 
       c.deathSaves = { successes: 0, failures: 3 };
       note = [note, 'killed outright (massive damage)'].filter(Boolean).join(', ');
     } else note = [note, 'down!'].filter(Boolean).join(', ');
+    if (!c && t.kind === 'monster' && !t.summon && room.combat) {
+      const beaten = (room.combat.defeated ??= []);
+      if (!beaten.some((b) => b.id === t.id)) beaten.push({ id: t.id, name: t.name, xp: monsterXp(t) });
+    }
   }
   return { dealt, note };
 }
@@ -3547,7 +3797,71 @@ function sanitizeStats(raw: TokenStats): TokenStats {
     ...(raw?.mods ? { mods: Object.fromEntries(ABILITY_KEYS.map((a) => [a, n(raw.mods?.[a], -10, 15, 0)])) as TokenStats['saves'] } : {}),
     ...(raw?.skills ? { skills: cleanSkills(raw.skills) } : {}),
     ...(raw?.prof ? { prof: n(raw.prof, 2, 9, 2) } : {}),
+    ...(Number.isFinite(Number(raw?.cr)) ? { cr: Math.min(30, Math.max(0, Number(raw.cr))) } : {}),
+    ...(raw?.xp ? { xp: n(raw.xp, 0, 1_000_000, 0) } : {}),
+    ...(typeof raw?.creature === 'string' ? { creature: raw.creature.slice(0, 40) } : {}),
   };
+}
+
+/** A monster's experience points. */
+function monsterXp(t: Token) {
+  return t.stats?.xp ?? (t.stats?.cr !== undefined ? xpForCr(t.stats.cr) : 0);
+}
+
+/** A character's token and character, checked to be the asker's own (the DM may use any). */
+function ownCharacter(room: StoredRoom, me: StoredMember | undefined, tokenId: string) {
+  if (!me || me.role === 'table') throw new GameError('Not allowed.');
+  const token = room.tokens[tokenId];
+  if (!token) throw new GameError('Token not found.');
+  if (me.role === 'player' && token.ownerId !== me.id) throw new GameError('You can only do this with your own character.');
+  const c = token.characterId ? room.characters[token.characterId] : undefined;
+  if (!c) throw new GameError('Only characters can do that.');
+  return { token, c };
+}
+
+/** An item from a device, cleaned up. */
+function cleanItem(i: Partial<CharacterItem> | undefined): CharacterItem {
+  const str = (v: unknown, max = 60) => (typeof v === 'string' ? v.slice(0, max) : '');
+  const n = (v: unknown, min: number, max: number, dflt = min) => (Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Math.round(Number(v)))) : dflt);
+  return {
+    index: i?.index ? str(i.index) : null,
+    name: str(i?.name, 80) || 'Item',
+    qty: n(i?.qty, 0, 9999, 1),
+    ...(i?.equipped ? { equipped: true } : {}),
+    ...(i?.attuned ? { attuned: true } : {}),
+    ...(i?.plus ? { plus: n(i.plus, 0, 3, 0) } : {}),
+    ...(i?.spell ? { spell: str(i.spell) } : {}),
+    ...(i?.chargesUsed ? { chargesUsed: n(i.chargesUsed, 0, 50, 0) } : {}),
+    ...(i?.value ? { value: n(i.value, 0, 1_000_000, 0) } : {}),
+  };
+}
+
+/** After items or coins change on the server: what the character carries now. */
+function reweigh(c: Character) {
+  if (!c.summary?.load) return;
+  const weight = c.items.reduce((a, i) => a + (i.index ? (ITEMS.find((r) => r.index === i.index)?.weight ?? 0) : 0) * i.qty, 0) + c.gold / 50;
+  c.summary.load = { ...c.summary.load, carried: Math.round(weight * 10) / 10 };
+}
+
+/** The level treasure is made for: the party's average level (or the place's). */
+function partyLevel(room: StoredRoom) {
+  const levels = Object.values(room.tokens).flatMap((t) => (t.kind === 'player' && t.characterId && room.characters[t.characterId] ? [room.characters[t.characterId].level] : []));
+  return levels.length ? Math.round(levels.reduce((a, b) => a + b, 0) / levels.length) : (room.places[room.placeId]?.context.level ?? 1);
+}
+
+/** Moves `qty` of item `at` from one list to another (stacking); returns what moved. */
+function moveItem(from: CharacterItem[], at: number | undefined, qty: number | undefined, to: CharacterItem[]): CharacterItem | null {
+  if (at === undefined) return null;
+  const item = from[Math.floor(Number(at))];
+  if (!item) throw new GameError('Item not found.');
+  const n = Math.min(item.qty, Math.max(1, Math.floor(Number(qty) || 1)));
+  const moved: CharacterItem = { ...item, qty: n };
+  delete moved.equipped;
+  delete moved.attuned;
+  item.qty -= n;
+  if (item.qty <= 0) from.splice(from.indexOf(item), 1);
+  addItems(to, [moved]);
+  return moved;
 }
 
 function cleanSkills(raw: unknown): Record<string, number> {

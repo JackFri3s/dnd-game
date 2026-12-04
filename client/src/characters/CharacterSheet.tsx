@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { coinsText } from '../../../shared/treasure.ts';
+import { XP_FOR_LEVEL, levelForXp } from '../../../shared/encounters.ts';
 import {
   ABILITIES,
   ABILITY_NAMES,
@@ -135,7 +137,8 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
           </div>
           <div className="level-xp">
             <div className="field-label">XP</div>
-            <div className="small-box">{c.xp}</div>
+            <div className="small-box">{c.xp.toLocaleString('en')}</div>
+            {c.level < 20 && <div className="hint xp-next">{levelForXp(c.xp) > c.level ? <strong data-testid="can-level-up">Level up!</strong> : `next: ${XP_FOR_LEVEL[c.level].toLocaleString('en')}`}</div>}
           </div>
           {editable && (
             <div className="head-buttons">
@@ -624,7 +627,7 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
               })}
               <li>
                 <span className="grow">Coins</span>
-                <strong>{c.gold} GP</strong>
+                <strong data-testid="coins">{coinsText(c.gold)}</strong>
               </li>
             </ul>
             <div className="kv" data-testid="carrying">

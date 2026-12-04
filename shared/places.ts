@@ -4,6 +4,7 @@
 import type { Trap } from './traps.ts';
 import type { LandState } from './land.ts';
 import type { Point } from './geometry.ts';
+import type { Loot } from './treasure.ts';
 
 export type PlaceKind = 'blank' | 'village' | 'building' | 'cave' | 'dungeon' | 'land';
 export type BuildingType = 'house' | 'inn' | 'smithy' | 'temple' | 'shop' | 'farm' | 'hall' | 'ruin';
@@ -124,6 +125,10 @@ export interface Place {
   doors?: Record<string, DoorState>;
   /** Traps (the DM's secret until the party finds them). */
   traps?: Trap[];
+  /** What's in its chests, barrels and desks, once decided (rolled when first searched, or set by the DM). */
+  loot?: Record<string, Loot>;
+  /** Its shops: haggled deals (character id → −0.1…) and limited goods sold. */
+  shops?: Record<string, { deals?: Record<string, number>; sold?: Record<string, number> }>;
 }
 
 export interface DoorState {
@@ -185,7 +190,7 @@ export const summarize = (p: Place): PlaceSummary => ({ id: p.id, name: p.name, 
 
 /** What players and the Main Screen may see of a place: no secrets, no hidden doors, no planned monsters. */
 export function publicPlace(p: Place): Place {
-  const { encounters: _, doors: __, explored: ___, traps: ____, ...rest } = p;
+  const { encounters: _, doors: __, explored: ___, traps: ____, loot: _____, shops: ______, ...rest } = p;
   // Secret doors nobody has found yet are just wall to the players.
   const hiddenDoors = p.features.filter((f): f is Door => f.t === 'door' && isHiddenDoor(p.doors, f));
   // Room names are the DM's notes; only a village's name is written on the map itself.

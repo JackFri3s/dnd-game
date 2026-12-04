@@ -14,6 +14,7 @@ import { CharacterScreen } from '../characters/CharacterScreen.tsx';
 import { RealDiceToggle } from '../components/RealDiceToggle.tsx';
 import { openRulesHelp } from '../components/RulesHelp.tsx';
 import { useFullscreen } from '../wakeLock.ts';
+import { BagScreen, NearbyBar, ShopScreen } from '../components/Treasure.tsx';
 
 /** A player's phone during play: their own view of the map, and their token's controls. */
 export function PlayerGame({
@@ -40,6 +41,8 @@ export function PlayerGame({
   const [menu, setMenu] = useState(false);
   const side = usePanelSide();
   const [showCharacter, setShowCharacter] = useState(false);
+  const [showShop, setShowShop] = useState(false);
+  const [showBag, setShowBag] = useState(false);
   const rules = useRules(state.homebrew);
   const highlight = useLocalHighlight();
   const aimState = useAim(store, state, highlight);
@@ -88,6 +91,11 @@ export function PlayerGame({
         <button className="button small" onClick={() => setShowCharacter(true)} data-testid="open-character">
           {myCharacter ? 'Sheet' : 'Create character'}
         </button>
+        {myCharacter && (
+          <button className="icon-btn" onClick={() => setShowBag(true)} aria-label="Bag and party loot" title="Bag and party loot" data-testid="open-bag">
+            🎒
+          </button>
+        )}
         {myToken && (
           <button
             className={`icon-btn ${myToken.light ? 'on' : ''}`}
@@ -144,6 +152,8 @@ export function PlayerGame({
         </div>
       )}
       {showCharacter && <CharacterScreen store={store} character={myCharacter} editable onClose={() => setShowCharacter(false)} />}
+      {showShop && myToken && myCharacter && <ShopScreen store={store} state={state} token={myToken} character={myCharacter} rules={rules} onClose={() => setShowShop(false)} onRoll={targeting.show} />}
+      {showBag && myCharacter && <BagScreen store={store} state={state} character={myCharacter} onClose={() => setShowBag(false)} />}
       <div className="game-body">
         <div className="game-board">
           <MapBoard
@@ -240,6 +250,8 @@ export function PlayerGame({
               <SummonBlock store={store} token={summon} targeting={targeting} />
             </div>
           ) : (
+            <>
+            {!state.combat && <NearbyBar store={store} state={state} token={myToken} onShop={() => setShowShop(true)} onRoll={targeting.show} />}
             <ActionPanel
               store={store}
               state={state}
@@ -251,6 +263,7 @@ export function PlayerGame({
               targeting={targeting}
               highlight={highlight}
             />
+            </>
           )}
         </footer>
       </div>

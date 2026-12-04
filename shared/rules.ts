@@ -200,6 +200,8 @@ export interface CharacterItem {
   spell?: string;
   /** Charges used (wands). */
   chargesUsed?: number;
+  /** What it's worth in gold, for things that aren't in the rules (gems, art objects). */
+  value?: number;
 }
 
 export interface Character {

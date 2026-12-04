@@ -280,7 +280,7 @@ export function CharacterEditor({ rules, initial, onSave, onCancel, onDelete }: 
       )}
       <label>
         Gold
-        <input type="number" min={0} value={c.gold} onChange={(e) => set({ gold: num(e.target.value, 0, 10_000_000) })} aria-label="Gold" />
+        <input type="number" min={0} step={0.01} value={c.gold} onChange={(e) => set({ gold: Math.round(Math.min(10_000_000, Math.max(0, Number(e.target.value) || 0)) * 100) / 100 })} aria-label="Gold" />
       </label>
 
       <h3>Spells</h3>

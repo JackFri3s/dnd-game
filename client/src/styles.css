@@ -991,3 +991,15 @@ strong.warn { color: var(--danger, #a33); }
 .box.retire.dead { border-color: var(--danger); }
 .file-choice input[type='file'] { margin-top: 6px; font-size: 0.85rem; }
 .import-notes ul { margin: 6px 0 0 18px; }
+
+/* ---- treasure, shops and experience ---- */
+.nearby-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.nearby-bar .error { flex-basis: 100%; margin: 0; }
+.xp-next { font-size: 0.7rem; text-align: center; }
+.xp-banner { margin-bottom: 8px; border-color: var(--primary); }
+.difficulty { padding: 10px 12px; border-left: 4px solid var(--line-strong); }
+.difficulty.d-low { border-left-color: #5a8a63; }
+.difficulty.d-moderate { border-left-color: #a8894f; }
+.difficulty.d-high { border-left-color: #a8574f; }
+.difficulty.d-deadly { border-left-color: #6b1d1d; background: color-mix(in srgb, #a8574f 10%, var(--bg)); }
+.treasure-tool { margin-bottom: 10px; }
