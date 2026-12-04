@@ -274,8 +274,21 @@ function villageDrawing(place: Place): Drawing {
   layers.push({ d: wells, className: 'v-well' }, { d: wellWater, className: 'v-well-water' });
   for (const s of by('stall')) items.push({ k: 'stall', f: s });
   let fences = '';
-  for (const f of by('fence')) fences += polyD(f.pts, false);
+  let stone = '';
+  for (const f of by('fence')) {
+    if (f.stone) stone += polyD(f.pts, false);
+    else fences += polyD(f.pts, false);
+  }
   layers.push({ d: fences, className: 'v-fence' });
+  // Town walls: a thick stone wall with a walkway and battlements, round towers on it.
+  layers.push({ d: stone, className: 'v-townwall' }, { d: stone, className: 'v-townwall-top' }, { d: stone, className: 'v-townwall-crenel' });
+  let towers = '';
+  let towerTops = '';
+  for (const t of by('tower')) {
+    towers += circleD(t.x, t.y, t.r);
+    towerTops += circleD(t.x, t.y, t.r * 0.62);
+  }
+  layers.push({ d: towers, className: 'v-tower' }, { d: towerTops, className: 'v-tower-top' });
   for (const l of by('label')) if (!l.bid) top.push({ k: 'label', f: l, big: true });
 
   return { layers, items, roofs, top, shading: shadingImage(place) };

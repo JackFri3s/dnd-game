@@ -51,7 +51,7 @@ import { MAX_ATTUNED, encumbrance, magicOf, scrollNumbers, withMagic } from '../
 import { HOUSE_DEFAULTS } from '../shared/protocol.ts';
 import { TRAPS, TRAP_KINDS, armed, crossesTrap, type Trap, type TrapKind } from '../shared/traps.ts';
 import { CELL, REGION, markExplored, sightOf, type Sight, type Viewer } from '../shared/vision.ts';
-import { blockedBy, crossesWall, doorState, isHiddenDoor, ensureDoorIds, insideDoor, publicPlace, summarize, type Door, type Npc, type PlaceContext, type PlaceKind } from '../shared/places.ts';
+import { blockedBy, crossesWall, doorState, isHiddenDoor, ensureDoorIds, insideDoor, publicPlace, summarize, type Door, type Npc, type PlaceContext, type PlaceKind, type GenerateKind } from '../shared/places.ts';
 import { generateFor, generatePlace } from '../shared/generate.ts';
 import type { CampaignExport, SnapshotWorld } from './campaign.ts';
 import type { TimedEffect } from '../shared/protocol.ts';
@@ -2426,7 +2426,7 @@ export class GameRoom extends DurableObject<Env> {
           entrance.targetId = id;
           this.touchPlace(room, here.id);
         } else {
-          const kind: PlaceKind = (['land', 'village', 'building', 'cave', 'dungeon', 'blank'] as const).find((k) => k === msg.kind) ?? 'blank';
+          const kind: GenerateKind = (['land', 'village', 'town', 'building', 'cave', 'dungeon', 'blank'] as const).find((k) => k === msg.kind) ?? 'blank';
           const building = BUILDING_KINDS.find((b) => b === msg.building) ?? 'house';
           place = { ...generatePlace(kind, seed, context, name || undefined, building), id, parentId: null, parentEntranceId: null };
         }
@@ -3407,7 +3407,7 @@ function undoLabel(room: StoredRoom, msg: ClientMessage): string {
 
 // ---------- places ----------
 
-const BUILDING_KINDS = ['house', 'inn', 'smithy', 'temple', 'shop', 'farm', 'hall', 'ruin'] as const;
+const BUILDING_KINDS = ['house', 'inn', 'smithy', 'temple', 'shop', 'farm', 'hall', 'ruin', 'keep', 'mill', 'stable', 'tower'] as const;
 
 function newPlaceId(room: StoredRoom) {
   for (let n = Object.keys(room.places).length + 1; ; n++) if (!room.places[`p${n}`]) return `p${n}`;
@@ -3464,7 +3464,7 @@ function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }): Stored
       case 'road':
       case 'water':
       case 'fence':
-        out.push({ t: f.t, pts: pts(f.pts, 2), ...(f.t === 'fence' ? {} : { w: size(f.w) }) } as StoredPlace['features'][number]);
+        out.push({ t: f.t, pts: pts(f.pts, 2), ...(f.t === 'fence' ? (f.stone ? { stone: true } : {}) : { w: size(f.w) }) } as StoredPlace['features'][number]);
         break;
       case 'square':
       case 'rock':
@@ -3505,6 +3505,7 @@ function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }): Stored
       case 'tree':
       case 'column':
       case 'debris':
+      case 'tower':
         out.push({ t: f.t, x: n(f.x, bound.w), y: n(f.y, bound.h), r: size(f.r), ...(f.t === 'column' && f.round ? { round: true } : {}) } as StoredPlace['features'][number]);
         break;
       case 'well':

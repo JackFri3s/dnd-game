@@ -784,6 +784,11 @@ details.more[open] summary::before { content: '▾'; }
 .v-well { fill: #a8a395; stroke: #2a1f17; stroke-width: 0.12; }
 .v-well-water { fill: #3d6f80; }
 .v-fence { fill: none; stroke: #5b4330; stroke-width: 0.18; stroke-dasharray: 0.35 0.15; stroke-linecap: butt; }
+.v-townwall { fill: none; stroke: #2a1f17; stroke-width: 1.9; stroke-linejoin: round; }
+.v-townwall-top { fill: none; stroke: #9c968a; stroke-width: 1.55; stroke-linejoin: round; }
+.v-townwall-crenel { fill: none; stroke: #6f6a60; stroke-width: 0.45; stroke-dasharray: 0.5 0.4; }
+.v-tower { fill: #9c968a; stroke: #2a1f17; stroke-width: 0.16; }
+.v-tower-top { fill: #7d776c; stroke: #5a554c; stroke-width: 0.12; stroke-dasharray: 0.35 0.3; }
 .v-item-shadow { fill: #000; opacity: 0.2; }
 .ink-thin { stroke: #2a1f17; stroke-width: 0.05; }
 .stripe { stroke: #f4efe2; stroke-width: 0.18; opacity: 0.8; }

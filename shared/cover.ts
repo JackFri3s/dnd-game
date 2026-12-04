@@ -87,6 +87,8 @@ function featureObstacle(f: Feature): Obstacle | null {
       return poly(f.poly, 5, 'a boulder');
     case 'well':
       return circle(f.x, f.y, 0.8, 2, 'a well');
+    case 'tower':
+      return circle(f.x, f.y, f.r, 'wall', 'a tower');
     case 'building':
       // Old buildings have no walls of their own: their outline is solid.
       return f.walls?.length || f.ruined ? null : poly(f.poly, 'wall', 'a building');
@@ -104,7 +106,7 @@ function featureObstacles(features: Feature[]): Obstacle[] {
       if (f.t === 'fence') {
         for (let i = 1; i < f.pts.length; i++) {
           const s = [f.pts[i - 1].x, f.pts[i - 1].y, f.pts[i].x, f.pts[i].y];
-          out.push({ shape: { k: 'seg', s }, level: 2, name: 'a fence', box: [Math.min(s[0], s[2]), Math.min(s[1], s[3]), Math.max(s[0], s[2]), Math.max(s[1], s[3])] });
+          out.push({ shape: { k: 'seg', s }, level: f.stone ? 'wall' : 2, name: f.stone ? 'the town wall' : 'a fence', box: [Math.min(s[0], s[2]), Math.min(s[1], s[3]), Math.max(s[0], s[2]), Math.max(s[1], s[3])] });
         }
         continue;
       }

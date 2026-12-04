@@ -46,7 +46,7 @@ export interface BuildingSpec {
 
 /** Which buildings have a floor above (no randomness: decided by kind and size). */
 export function hasUpstairs(type: BuildingType, W: number, D: number) {
-  return type === 'inn' || type === 'hall' || type === 'shop' || (type === 'house' && W * D >= 45);
+  return type === 'inn' || type === 'hall' || type === 'shop' || type === 'keep' || type === 'tower' || (type === 'house' && W * D >= 45);
 }
 
 export interface MadeBuilding {
@@ -71,6 +71,10 @@ const ROOMS: Record<BuildingType, string[]> = {
   shop: ['shop floor', 'storeroom', 'living room'],
   hall: ['great hall', 'office', 'storeroom'],
   ruin: ['ruined room', 'collapsed room'],
+  keep: ['great hall', 'guard room', 'kitchen', 'armoury'],
+  mill: ['mill floor', 'storeroom'],
+  stable: ['stable', 'tack room'],
+  tower: ['guard room'],
 };
 
 /** Extra rooms for wings, by kind of building. */
@@ -83,6 +87,10 @@ const WING_ROOMS: Record<BuildingType, string[]> = {
   shop: ['storeroom', 'workshop'],
   hall: ['office', 'library', 'storeroom'],
   ruin: ['collapsed room'],
+  keep: ['barracks', 'storeroom', 'armoury'],
+  mill: ['storeroom'],
+  stable: ['stable', 'storeroom'],
+  tower: ['storeroom'],
 };
 
 /** Rooms on the floor above. */
@@ -94,12 +102,17 @@ const UPPER_ROOMS: Partial<Record<BuildingType, string[]>> = {
   smithy: ['bedroom', 'storeroom'],
   farm: ['hayloft'],
   temple: ['loft'],
+  keep: ['gallery', "lord's chamber", 'study', 'bedroom'],
+  mill: ['loft'],
+  stable: ['hayloft'],
+  tower: ['lookout'],
 };
 const UPPER_WING_ROOMS: Partial<Record<BuildingType, string[]>> = {
   inn: ['guest room', 'guest room'],
   house: ['bedroom', 'storeroom'],
   shop: ['storeroom'],
   hall: ['library', 'bedroom'],
+  keep: ['barracks', 'library'],
 };
 
 const MATERIAL: Record<string, FloorMaterial> = {
@@ -129,6 +142,13 @@ const MATERIAL: Record<string, FloorMaterial> = {
   loft: 'wood',
   'ruined room': 'stone',
   'collapsed room': 'earth',
+  'guard room': 'stone',
+  armoury: 'stone',
+  barracks: 'wood',
+  'mill floor': 'wood',
+  'tack room': 'earth',
+  lookout: 'stone',
+  "lord's chamber": 'wood',
 };
 
 /** Furniture per room: kind, width, depth, and whether it stands against a wall. */
@@ -159,6 +179,13 @@ const FURNITURE: Record<string, [string, number, number, boolean?][]> = {
   loft: [['chest', 1, 0.6, true], ['shelf', 2, 0.5, true]],
   'ruined room': [['rubble', 2, 1.6], ['rubble', 1.5, 1.2], ['table', 1.6, 1.1]],
   'collapsed room': [['rubble', 2.4, 2], ['rubble', 1.5, 1.2]],
+  'guard room': [['table', 1.6, 1.1], ['rack', 2, 0.5, true], ['chest', 1, 0.6, true], ['barrel', 0.8, 0.8, true]],
+  armoury: [['rack', 2.4, 0.5, true], ['rack', 2.4, 0.5, true], ['crate', 1, 1, true], ['anvil', 1, 0.6]],
+  barracks: [['bed', 1.1, 2, true], ['bed', 1.1, 2, true], ['bed', 1.1, 2, true], ['bed', 1.1, 2, true], ['chest', 1, 0.6, true]],
+  'mill floor': [['millstone', 2.4, 2.4], ['sack', 0.8, 0.7, true], ['sack', 0.8, 0.7, true], ['sack', 0.8, 0.7, true], ['barrel', 0.9, 0.9, true]],
+  'tack room': [['rack', 2, 0.5, true], ['chest', 1, 0.6, true], ['sack', 0.8, 0.7, true]],
+  lookout: [['chest', 1, 0.6, true]],
+  "lord's chamber": [['bed', 1.6, 2.2, true], ['desk', 1.6, 0.9], ['chest', 1, 0.6, true]],
 };
 
 const RUG_COLORS = ['#8b3a3a', '#3a5a8b', '#6b4f2a', '#4f6b3a', '#7a4a7a'];
@@ -180,6 +207,13 @@ export function pickShape(rng: Rng, type: BuildingType): Shape {
       return r < 0.5 ? 'L' : 'rect';
     case 'ruin':
       return r < 0.7 ? 'rect' : 'L';
+    case 'keep':
+      return r < 0.5 ? 'tower' : r < 0.8 ? 'U' : 'T';
+    case 'stable':
+      return r < 0.6 ? 'L' : 'rect';
+    case 'mill':
+    case 'tower':
+      return 'rect';
     default:
       return r < 0.5 ? 'rect' : r < 0.8 ? 'L' : r < 0.95 ? 'T' : 'tower';
   }

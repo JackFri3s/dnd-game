@@ -2,7 +2,7 @@
 
 import type { Ability, AreaShape, Character } from './rules.ts';
 import type { Homebrew, HomebrewKind } from './homebrew.ts';
-import type { BuildingType, DoorState, Npc, Place, PlaceContext, PlaceKind, PlaceSummary } from './places.ts';
+import type { BuildingType, DoorState, Npc, Place, PlaceContext, PlaceKind, PlaceSummary, GenerateKind } from './places.ts';
 import type { TimeOfDay, Weather } from './vision.ts';
 import type { Trap } from './traps.ts';
 import type { Buff } from './effects.ts';
@@ -640,7 +640,7 @@ export interface Requests {
    * With entranceId it is what lies behind that entrance of the current place.
    */
   'place:generate': {
-    args: { kind: PlaceKind; seed: number; context: PlaceContext; name?: string; building?: BuildingType; entranceId?: string; go?: boolean };
+    args: { kind: GenerateKind; seed: number; context: PlaceContext; name?: string; building?: BuildingType; entranceId?: string; go?: boolean };
     result: { placeId: string };
   };
   'place:go': { args: { placeId: string }; result: null }; // DM: the party moves there

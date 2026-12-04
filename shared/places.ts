@@ -7,7 +7,7 @@ import type { Point } from './geometry.ts';
 import type { Loot } from './treasure.ts';
 
 export type PlaceKind = 'blank' | 'village' | 'building' | 'cave' | 'dungeon' | 'land';
-export type BuildingType = 'house' | 'inn' | 'smithy' | 'temple' | 'shop' | 'farm' | 'hall' | 'ruin';
+export type BuildingType = 'house' | 'inn' | 'smithy' | 'temple' | 'shop' | 'farm' | 'hall' | 'ruin' | 'keep' | 'mill' | 'stable' | 'tower';
 /** What a floor is made of (interiors, caves and dungeons). */
 export type FloorMaterial = 'wood' | 'stone' | 'flag' | 'earth' | 'tile' | 'cave';
 export type Roof = 'wood' | 'slate' | 'thatch';
@@ -51,7 +51,8 @@ export type Feature = (
     }
   | { t: 'tree'; x: number; y: number; r: number }
   | { t: 'rock'; poly: Point[] }
-  | { t: 'fence'; pts: Point[] }
+  | { t: 'fence'; pts: Point[]; stone?: boolean } // stone: a town wall
+  | { t: 'tower'; x: number; y: number; r: number } // a round tower on a town wall
   | { t: 'well'; x: number; y: number }
   | { t: 'stall'; x: number; y: number; w: number; h: number; a: number; color: string } // market stall
   | { t: 'floor'; poly: Point[]; room?: string; material?: FloorMaterial } // building interiors
@@ -167,9 +168,13 @@ export interface PlaceSummary {
   parentId: string | null;
 }
 
-export const PLACE_KINDS: { kind: PlaceKind; label: string }[] = [
+/** What the DM can make: a town is a village map, bigger, walled, with a keep. */
+export type GenerateKind = PlaceKind | 'town';
+
+export const PLACE_KINDS: { kind: GenerateKind; label: string }[] = [
   { kind: 'land', label: 'Open land' },
   { kind: 'village', label: 'Village' },
+  { kind: 'town', label: 'Town' },
   { kind: 'building', label: 'Building' },
   { kind: 'cave', label: 'Cave' },
   { kind: 'dungeon', label: 'Dungeon' },
@@ -185,6 +190,10 @@ export const BUILDING_TYPES: { type: BuildingType; label: string }[] = [
   { type: 'farm', label: 'Farm' },
   { type: 'hall', label: 'Hall' },
   { type: 'ruin', label: 'Ruin' },
+  { type: 'keep', label: 'Keep' },
+  { type: 'mill', label: 'Mill' },
+  { type: 'stable', label: 'Stables' },
+  { type: 'tower', label: 'Watchtower' },
 ];
 
 export const MOODS = ['peaceful', 'festive', 'busy', 'haunted', 'abandoned', 'war-torn', 'mysterious', 'dangerous'];

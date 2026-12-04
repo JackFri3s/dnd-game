@@ -4,7 +4,7 @@ import type { Weather } from '../../../shared/vision.ts';
 import type { Point } from '../../../shared/geometry.ts';
 import { doorStrength } from '../../../shared/checks.ts';
 import { TRAPS, TRAP_KINDS, type TrapKind } from '../../../shared/traps.ts';
-import { doorState, insideDoor, BUILDING_TYPES, MOODS, PLACE_KINDS, type BuildingType, type Entrance, type Npc, type Place, type PlaceContext, type PlaceKind, type PlaceSummary } from '../../../shared/places.ts';
+import { doorState, insideDoor, BUILDING_TYPES, MOODS, PLACE_KINDS, type BuildingType, type Entrance, type Npc, type Place, type PlaceContext, type PlaceKind, type PlaceSummary, type GenerateKind } from '../../../shared/places.ts';
 import { NPC_ROLES, generateFor, generatePlace, randomNpc } from '../../../shared/generate.ts';
 import { newSeed } from '../../../shared/random.ts';
 import type { GameStore } from '../game.ts';
@@ -552,7 +552,7 @@ function NpcCard({ npc, home, busy, onPut, onRemove, onSave }: { npc: Npc; home?
 }
 
 function NewPlaceForm({ partyLevel, onPreview }: { partyLevel: number; onPreview: (args: Requests['place:generate']['args']) => void }) {
-  const [kind, setKind] = useState<PlaceKind>('village');
+  const [kind, setKind] = useState<GenerateKind>('village');
   const [building, setBuilding] = useState<BuildingType>('inn');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');

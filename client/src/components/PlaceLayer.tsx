@@ -167,6 +167,15 @@ function Furniture({ f }: { f: Extract<Feature, { t: 'furniture' }> }) {
         </>
       );
       break;
+    case 'millstone':
+      body = (
+        <>
+          <circle r={w / 2} className="fu-urn" />
+          <circle r={w / 2 - 0.25} className="fu-hoop" />
+          <circle r={w / 8} className="fu-dark" />
+        </>
+      );
+      break;
     case 'urn':
       body = (
         <>
