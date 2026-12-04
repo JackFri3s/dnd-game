@@ -11,7 +11,9 @@ export function check(ok, message) {
 
 /** A new browser window (its own device: own storage, own player id). */
 export async function device(t, opts) {
-  const context = await t.browser.newContext(opts);
+  // SHOT_SCALE: sharper windows for screenshots people will look at.
+  const scale = process.env.SHOT_SCALE && !opts?.deviceScaleFactor && !opts?.isMobile ? { deviceScaleFactor: Number(process.env.SHOT_SCALE) } : {};
+  const context = await t.browser.newContext({ ...opts, ...scale });
   const page = await context.newPage();
   page.on('pageerror', (e) => t.errors.push(`${e.message}`));
   page.on('dialog', (d) => d.accept());

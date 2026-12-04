@@ -8,9 +8,11 @@ import { SettingsPage } from './pages/Settings.tsx';
 import { SignInPage } from './pages/SignIn.tsx';
 import { applyTheme } from './settings.ts';
 import { reportError, watchErrors } from './errors.ts';
+import { startTranslation } from './i18n.ts';
 
 applyTheme();
 watchErrors();
+void startTranslation();
 
 /** If a screen crashes: report it, and offer a reload instead of a blank page. */
 class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {

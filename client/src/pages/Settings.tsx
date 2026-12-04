@@ -1,5 +1,6 @@
 import { APP_VERSION } from '../errors.ts';
 import { AccountCard } from './SignIn.tsx';
+import { LANGS, getLang, setLang } from '../i18n.ts';
 import { useSettings, updateSettings, type DistanceUnit, type PanelSide, type Style, type Theme } from '../settings.ts';
 
 const UNITS: { id: DistanceUnit; label: string; hint: string }[] = [
@@ -32,6 +33,18 @@ export function SettingsPage() {
         <a href="/" className="back">← Back</a>
         <h1>Settings</h1>
       </header>
+      <section className="card stack-sm" data-testid="language">
+        <h2>Language</h2>
+        <div className="segmented" translate="no">
+          {LANGS.map((l) => (
+            <button key={l.lang} type="button" className={getLang() === l.lang ? 'on' : ''} onClick={() => getLang() !== l.lang && setLang(l.lang)} data-testid={`lang-${l.lang}`}>
+              {l.label}
+            </button>
+          ))}
+        </div>
+        <p className="hint">For this device. Names, what people write and the rules text stay as they are.</p>
+      </section>
+
       <section className="card">
         <h2>Distances</h2>
         <p className="hint">How movement and ranges are shown on this device.</p>

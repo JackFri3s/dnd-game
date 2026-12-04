@@ -30,7 +30,7 @@ better step by step. Numbers in brackets are the items picked from the idea list
    What the DM points it at wins until they let go. The DM's own map stays free, with a frame showing what the table sees.
 3. **Miniatures mode, per campaign**: off (fully digital) = the Main Screen zooms freely and the automatic camera can zoom; on = true size (1 inch = 5 ft) for real miniatures, pan only, with the bank-card calibration. Off by default for new campaigns; can be changed any time.
 
-## 1c. At the table ✔ (languages still to come, at the end)
+## 1c. At the table ✔
 1. **Physical dice**: a player (or the DM) can choose "I'll roll myself", per roll or for the whole session, and type in what the dice show; the app does the rest of the maths.
 2. **Curtain for the Main Screen**: one DM button that hides the table view behind a "please wait" scene while the DM prepares something.
 3. **Session prep mode**: the DM gets the next session ready in advance (encounters and hidden monsters placed, notes, handouts ready) without anyone else seeing it.
@@ -38,7 +38,7 @@ better step by step. Numbers in brackets are the items picked from the idea list
 5. **Rules help**: tap any condition, spell, action or term ("prone", "advantage", "concentration", "opportunity attack") for a short plain explanation.
 6. **Languages**: the whole interface in English or Spanish (more can be added), chosen per device in Settings. Rules text from the free rules stays in English. *(Done last in the run, so everything added overnight is translated too.)*
 
-## 2. One open world [10, 11, 12] (1–4, 8, 9 ✔ except "add a wing" in the editor; upstairs, towns and the travel map still to do)
+## 2. One open world [10, 11, 12] ✔
 1. **Endless land made as the party explores**: meadows, woods, hills, rivers and roads, in chunks. Villages, farms, ruins and dungeon entrances along the roads. Walking to the next village is just walking.
 2. **Buildings you can walk into**: every building already has its inside (rooms, walls, doors, windows, furniture) at its real place and size. From outside you see the roof; the roof disappears where the inside can be seen.
 3. **Buildings with real shapes**:

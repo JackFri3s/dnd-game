@@ -231,7 +231,7 @@ Still open:
 
 ## 11a. What could come next (roadmap)
 
-Ideas for after step 7, grouped. ★ = suggested next. *Most of these have since been built: PLAN.md lists what was done and what's left (upstairs floors, towns, the travel map, accounts, the AI DM).*
+Ideas for after step 7, grouped. ★ = suggested next. *Most of these have since been built: PLAN.md lists what was done; still open is the AI DM (on hold). Languages work through a dictionary (`client/src/i18n.ts`, `client/src/i18n/es.json`) that swaps the visible English text on a device set to Spanish, so the code stays in English; new text needs a line in the dictionary.*
 
 **The world and its maps**
 - ★ **Fog of war and line of sight**: hide what the party can't see yet (manual, or worked out from walls and the tokens' vision), with light sources and darkvision.
