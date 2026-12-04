@@ -125,6 +125,22 @@ export function pick(features: Feature[], at: Point, slack: number): number | nu
   return null;
 }
 
+/**
+ * Like pick, but things inside a walk-in building are picked as the whole building
+ * first; once the building (or something in it) is selected, a tap picks inside it.
+ */
+export function pickGrouped(features: Feature[], at: Point, slack: number, selected: number | null): number | null {
+  const index = pick(features, at, slack);
+  if (index === null) return null;
+  const bid = features[index].bid;
+  if (!bid) return index;
+  const sel = selected === null ? undefined : features[selected];
+  const open = sel ? (sel.t === 'building' && sel.id ? sel.id : sel.bid) : undefined;
+  if (open === bid) return index;
+  const b = features.findIndex((f) => f.t === 'building' && f.id === bid);
+  return b >= 0 ? b : index;
+}
+
 export function nearestWall(walls: number[][], at: Point, within: number): number | null {
   let best: number | null = null;
   let bestD = within;

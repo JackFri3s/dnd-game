@@ -3,9 +3,21 @@ import type { Point } from '../../../shared/geometry.ts';
 import { BUILDING_TYPES, type BuildingType, type Entrance, type Feature, type FloorMaterial, type Place, type Roof } from '../../../shared/places.ts';
 import type { GameStore } from '../game.ts';
 import type { MapTool } from './MapBoard.tsx';
-import { cutDoor, edgesOf, frameOf, nearestWall, newEntranceId, pick, rectPoly, removeFeature, snapToWalls, transformFeature, type Frame, type MapData } from '../map/edit.ts';
+import { makeBuilding, type Shape } from '../../../shared/buildings.ts';
+import { makeRng } from '../../../shared/random.ts';
+import { cutDoor, edgesOf, frameOf, nearestWall, newEntranceId, pick, pickGrouped, rectPoly, removeFeature, snapToWalls, transformFeature, type Frame, type MapData } from '../map/edit.ts';
 
 type ToolKind = 'select' | 'draw' | 'wall' | 'door' | 'add' | 'entrance' | 'erase';
+
+const SHAPES: { shape: Shape; label: string }[] = [
+  { shape: 'rect', label: 'Plain' },
+  { shape: 'L', label: 'L with a wing' },
+  { shape: 'T', label: 'T' },
+  { shape: 'U', label: 'U around a yard' },
+  { shape: 'cross', label: 'Cross' },
+  { shape: 'tower', label: 'With a round tower' },
+  { shape: 'apse', label: 'With a round end' },
+];
 
 const ROOFS: { roof: Roof; label: string }[] = [
   { roof: 'wood', label: 'Wooden shingles' },
@@ -114,6 +126,7 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
   const [selected, setSelected] = useState<number | null>(null);
   const [building, setBuilding] = useState<BuildingType>('house');
   const [roof, setRoof] = useState<Roof>('wood');
+  const [shape, setShape] = useState<Shape>('rect');
   const [material, setMaterial] = useState<FloorMaterial>('wood');
   const [item, setItem] = useState('');
   const [entranceKind, setEntranceKind] = useState<Entrance['kind']>('building');
@@ -179,7 +192,7 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
                 return true;
               }
             }
-            const index = pick(data.features, at, slack);
+            const index = pickGrouped(data.features, at, slack, selected);
             if (index === null) {
               setSelected(null);
               return false;
@@ -276,14 +289,34 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
             if (Math.abs(a.x - b.x) < 1 || Math.abs(a.y - b.y) < 1) return;
             const poly = rectPoly(a, b);
             if (outdoor) {
-              const door = { x: (poly[2].x + poly[3].x) / 2, y: poly[2].y };
               const name = `New ${BUILDING_TYPES.find((t) => t.type === building)?.label.toLowerCase() ?? 'building'}`;
+              // A walk-in building: rooms, furniture, a front door at the bottom.
+              const seed = Math.floor(Math.random() * 2 ** 31);
+              const used = new Set(current.features.flatMap((f) => (f.t === 'building' && f.id ? [f.id] : [])));
+              let bid = `d${seed % 100000}`;
+              while (used.has(bid)) bid += 'x';
+              const made = makeBuilding(makeRng(seed), {
+                id: bid,
+                type: building,
+                c: { x: (poly[0].x + poly[2].x) / 2, y: (poly[0].y + poly[2].y) / 2 },
+                u: { x: 1, y: 0 },
+                n: { x: 0, y: -1 },
+                W: Math.max(3, poly[2].x - poly[0].x),
+                D: Math.max(3, poly[2].y - poly[0].y),
+                shape,
+                roof,
+                ruined: building === 'ruin',
+              });
               // Trees where the building now stands are cut down.
-              const inside = (f: Feature) => f.t === 'tree' && f.x > poly[0].x - 0.5 && f.x < poly[2].x + 0.5 && f.y > poly[0].y - 0.5 && f.y < poly[2].y + 0.5;
+              const cut = (f: Feature) => f.t === 'tree' && made.footprint.some((fp) => {
+                const xs = fp.map((q) => q.x);
+                const ys = fp.map((q) => q.y);
+                return f.x > Math.min(...xs) - 0.5 && f.x < Math.max(...xs) + 0.5 && f.y > Math.min(...ys) - 0.5 && f.y < Math.max(...ys) + 0.5;
+              });
               commit({
-                features: [...current.features.filter((f) => !inside(f)), { t: 'building', poly, type: building, roof }, { t: 'door', x: door.x, y: door.y, a: 0, w: 1 }],
-                walls: [...current.walls, ...edgesOf(poly)],
-                entrances: [...current.entrances, { id: newEntranceId(current.entrances), name, kind: 'building', building, x: door.x, y: door.y + 0.6, targetId: null }],
+                ...current,
+                features: [...current.features.filter((f) => !cut(f)), made.building, ...made.inside],
+                entrances: [...current.entrances, { id: newEntranceId(current.entrances), name, kind: 'building', building, x: made.door.outside.x, y: made.door.outside.y, targetId: null, embedded: true, bid }],
               });
             } else {
               commit({ ...current, features: [...current.features, { t: 'floor', poly, material }], walls: [...current.walls, ...edgesOf(poly)] });
@@ -353,6 +386,8 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
     setBuilding,
     roof,
     setRoof,
+    shape,
+    setShape,
     material,
     setMaterial,
     entranceKind,
@@ -372,7 +407,7 @@ export type MapEditorState = ReturnType<typeof useMapEditor>;
 
 const TOOLS: { tool: ToolKind; label: string; outdoor?: string; hint: string; hintIndoor?: string }[] = [
   { tool: 'select', label: 'Select', hint: 'Tap something to select it. Drag it to move it, drag a corner to resize it, drag the round handle to turn it.' },
-  { tool: 'draw', label: 'Building', outdoor: 'Building', hint: 'Drag on the map to draw a building. It gets a door at the bottom and a way in you can make the inside for.', hintIndoor: 'Drag on the map to draw a room: a floor with walls around it. Use Door to cut doorways.' },
+  { tool: 'draw', label: 'Building', outdoor: 'Building', hint: 'Drag on the map to draw a building. It gets rooms, furniture and a front door at the bottom; the party can walk in.', hintIndoor: 'Drag on the map to draw a room: a floor with walls around it. Use Door to cut doorways.' },
   { tool: 'wall', label: 'Wall', hint: 'Drag to draw a wall. Ends snap to other walls. Walls stop players walking through.' },
   { tool: 'door', label: 'Door', hint: 'Tap a wall to cut a doorway with a door in it.' },
   { tool: 'add', label: 'Add', hint: 'Choose a thing, then tap the map to put it down.' },
@@ -411,6 +446,16 @@ export function MapEditorPanel({ editor, onDone }: { editor: MapEditorState; onD
               {BUILDING_TYPES.map((b) => (
                 <option key={b.type} value={b.type}>
                   {b.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="inline-label">
+            Shape
+            <select value={editor.shape} onChange={(e) => editor.setShape(e.target.value as Shape)} aria-label="Shape of building">
+              {SHAPES.map((x) => (
+                <option key={x.shape} value={x.shape}>
+                  {x.label}
                 </option>
               ))}
             </select>
