@@ -16,7 +16,7 @@ import { SIDE_ROTATION } from '../seats.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 import type { Entrance } from '../../../shared/places.ts';
 import { DoorLayer, EntranceMarkers, PlaceLayer } from './PlaceLayer.tsx';
-import type { Door } from '../../../shared/places.ts';
+import { inBuilding, type Door } from '../../../shared/places.ts';
 
 export interface Camera {
   x: number; // centre of the view, in map units (1 unit = 5 ft)
@@ -72,6 +72,8 @@ interface Props {
   selectedDoorId?: string | null;
   /** DM: show which doors are locked. */
   showLocks?: boolean;
+  /** Roofs: lifted where the party is inside (default), or see-through everywhere (DM). */
+  roofs?: 'party' | 'see-through';
 }
 
 const MIN_SCALE = 8;
@@ -108,6 +110,7 @@ export function MapBoard({
   onTapDoor,
   selectedDoorId,
   showLocks,
+  roofs = 'party',
 }: Props) {
   const toolPointer = useRef<number | null>(null);
   const { unit } = useSettings();
@@ -370,6 +373,17 @@ export function MapBoard({
     return SEATS.find((s) => s.id === seat)?.side ?? 'bottom';
   };
 
+  // Buildings someone from the party is in: their roofs come off.
+  const openRoofs = useMemo(() => {
+    const place = state.place;
+    if (!place || roofs === 'see-through') return '';
+    const party = state.tokens.filter((t) => t.kind === 'player');
+    return place.features
+      .filter((f): f is Extract<typeof f, { t: 'building' }> => f.t === 'building' && !!f.id && party.some((t) => inBuilding(f, t)))
+      .map((b) => b.id)
+      .sort()
+      .join(',');
+  }, [state.place, state.tokens, roofs]);
   const transformOf = (c: Camera) => `translate(${size.w / 2 + margin.x} ${size.h / 2 + margin.y}) scale(${c.scale}) translate(${-c.x} ${-c.y})`;
   const transform = transformOf(camera);
   const px = 1 / camera.scale; // one screen pixel in map units, for line widths
@@ -403,7 +417,7 @@ export function MapBoard({
           </radialGradient>
         </defs>
         <rect className="board-bg" x={0} y={0} width={state.board.w} height={state.board.h} rx={0.2} />
-        {state.place && <PlaceLayer place={state.place} />}
+        {state.place && <PlaceLayer place={state.place} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} />}
         <rect className="board-tex" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-stains)" />
         <rect className="board-tex" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-grain)" />
         <rect className="board-vignette" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-vignette)" />

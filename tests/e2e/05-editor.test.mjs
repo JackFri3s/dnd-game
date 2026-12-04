@@ -1,15 +1,15 @@
 // The DM's map editor: draw, select, move, turn, undo and remove a building; add a
-// tree; inside, draw a room, cut a door, add a bed, draw a wall that stops a player.
+// tree; in a building, draw a room, cut a door, add a bed, draw a wall that stops a player.
 import { centre, check, makePlace, startGame } from './helpers.mjs';
 
-const count = (page, cls) => page.evaluate((c) => (document.querySelector('.' + c)?.getAttribute('d') ?? '').split('M').length - 1, cls);
+const count = (page) => page.evaluate(() => document.querySelectorAll('.roof').length);
 
 export default async function (t) {
   const { table, dm, phones } = await startGame(t, { players: ['Ana'] });
   const [p] = phones;
   await makePlace(dm, { kind: 'Village' });
   await table.locator('.place-village').waitFor();
-  const before = await count(table, 'v-building-outline');
+  const before = await count(table);
 
   await dm.getByTestId('edit-map').click();
   const b = await dm.locator('.game-board').boundingBox();
@@ -20,7 +20,7 @@ export default async function (t) {
   await dm.mouse.down();
   await dm.mouse.move(cx + 260, cy + 150, { steps: 6 });
   await dm.mouse.up();
-  await table.waitForFunction((n) => (document.querySelector('.v-building-outline')?.getAttribute('d') ?? '').split('M').length - 1 === n, before + 1);
+  await table.waitForFunction((n) => document.querySelectorAll('.roof').length === n, before + 1);
 
   await dm.getByTestId('tool-select').click();
   await dm.mouse.click(cx + 190, cy + 95);
@@ -37,18 +37,15 @@ export default async function (t) {
   await dm.getByTestId('edit-undo').click();
   await dm.mouse.click(cx + 230, cy + 140);
   await dm.getByTestId('edit-delete').click();
-  await table.waitForFunction((n) => (document.querySelector('.v-building-outline')?.getAttribute('d') ?? '').split('M').length - 1 === n, before);
+  await table.waitForFunction((n) => document.querySelectorAll('.roof').length === n, before);
 
   await dm.getByTestId('tool-add').click();
   await dm.getByRole('button', { name: 'Tree', exact: true }).click();
   await dm.mouse.click(cx + 100, cy - 100);
   await dm.getByTestId('edit-done').click();
 
-  // Inside the inn.
-  await dm.getByTestId('tab-world').click();
-  const inn = dm.locator('.list li').filter({ hasText: /^The .*· door/ }).first();
-  await inn.getByRole('button', { name: 'Make' }).click();
-  await dm.getByTestId('preview-use').click();
+  // Inside a building of its own.
+  await makePlace(dm, { kind: 'Building' });
   await table.locator('.place-building').waitFor();
   await dm.getByTestId('edit-map').click();
   check((await dm.getByTestId('tool-draw').textContent()) === 'Room', 'inside, the drawing tool makes rooms');

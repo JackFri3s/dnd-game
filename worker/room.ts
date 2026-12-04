@@ -30,7 +30,7 @@ import {
   type CampaignSettings,
   DEFAULT_SETTINGS,
 } from '../shared/protocol.ts';
-import { blockedBy, crossesWall, doorState, ensureDoorIds, publicPlace, summarize, type Door, type Npc, type PlaceContext, type PlaceKind } from '../shared/places.ts';
+import { blockedBy, crossesWall, doorState, ensureDoorIds, insideDoor, publicPlace, summarize, type Door, type Npc, type PlaceContext, type PlaceKind } from '../shared/places.ts';
 import { generateFor, generatePlace } from '../shared/generate.ts';
 import type { CampaignExport, SnapshotWorld } from './campaign.ts';
 import { checkHomebrew, emptyHomebrew, DAMAGE_TYPES, WEAPON_PROPERTIES, SCHOOLS, type Homebrew, type HomebrewKind } from '../shared/homebrew.ts';
@@ -1186,6 +1186,7 @@ export class GameRoom extends DurableObject<Env> {
           const entrance = here.entrances.find((e) => e.id === msg.entranceId);
           if (!entrance) throw new GameError('Entrance not found.');
           if (entrance.kind === 'exit') throw new GameError('That is the way back out.');
+          if (entrance.embedded) throw new GameError('That building is already on this map: walk in.');
           if (entrance.targetId && room.places[entrance.targetId]) throw new GameError('That place has been made already.');
           const made = generateFor(entrance, here, seed, context);
           place = { ...made, ...(name ? { name } : {}), id, parentId: here.id, parentEntranceId: entrance.id };
@@ -1227,6 +1228,18 @@ export class GameRoom extends DurableObject<Env> {
           const text = entrance.kind === 'exit' ? `${who} wants to leave (${entrance.name}).` : `${who} wants to go into ${entrance.name}.`;
           this.notifyRole(room, 'dm', text);
           return null;
+        }
+        if (entrance.embedded) {
+          // A building on this map: the party walks in through the front door.
+          const inside = insideDoor(here, entrance);
+          const party = Object.values(room.tokens).filter((t) => t.kind === 'player');
+          party.forEach((t, i) => {
+            const ring = i === 0 ? 0 : 0.9;
+            const a = (i * 2 * Math.PI) / Math.max(1, party.length - 1);
+            t.x = Math.round((inside.x + Math.cos(a) * ring) * 100) / 100;
+            t.y = Math.round((inside.y + Math.sin(a) * ring) * 100) / 100;
+          });
+          return this.commit(room);
         }
         const target = entrance.kind === 'exit' ? (entrance.targetId ?? here.parentId) : entrance.targetId;
         if (!target || !room.places[target]) throw new GameError(entrance.kind === 'exit' ? 'This place has nothing outside it yet.' : 'Nothing has been made behind this yet.');
@@ -1299,6 +1312,8 @@ export class GameRoom extends DurableObject<Env> {
               y: clampTo(num(e.y, -1e6, 1e6), bound.h),
               targetId: old?.targetId ?? (e.kind === 'exit' ? place.parentId : null),
               ...(e.hidden ? { hidden: true } : {}),
+              ...(e.embedded && e.kind === 'building' ? { embedded: true } : {}),
+              ...(typeof e.bid === 'string' ? { bid: e.bid.slice(0, 20) } : {}),
             },
           ];
         });
@@ -1948,6 +1963,7 @@ function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }): Stored
   const out: StoredPlace['features'] = [];
   for (const f of list as Record<string, unknown>[]) {
     if (!f || typeof f !== 'object') continue;
+    const before = out.length;
     switch (f.t) {
       case 'road':
       case 'water':
@@ -1967,9 +1983,26 @@ function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }): Stored
       case 'floor':
         out.push({ t: 'floor', poly: pts(f.poly, 3), ...(f.room ? { room: text(f.room) } : {}), material: one(f.material, ['wood', 'stone', 'flag', 'earth', 'tile', 'cave'] as const, 'wood') });
         break;
-      case 'building':
-        out.push({ t: 'building', poly: pts(f.poly, 3), type: one(f.type, BUILDING_KINDS, 'house'), roof: one(f.roof, ['wood', 'slate', 'thatch'] as const, 'wood'), ...(f.ruined ? { ruined: true } : {}), ...(f.label ? { label: text(f.label) } : {}) });
+      case 'building': {
+        const parts = Array.isArray(f.parts)
+          ? (f.parts as Record<string, unknown>[]).slice(0, 12).map((p) => ({ x: n(p?.x, bound.w), y: n(p?.y, bound.h), w: size(p?.w), h: size(p?.h), a: angle(p?.a), ...(p?.round ? { round: true } : {}) }))
+          : undefined;
+        const bwalls = Array.isArray(f.walls)
+          ? (f.walls as unknown[]).slice(0, 600).flatMap((w) => (Array.isArray(w) && w.length === 4 && w.every((v) => Number.isFinite(v)) ? [w.map((v, i) => Math.round(clampTo(Number(v), i % 2 ? bound.h : bound.w) * 100) / 100)] : []))
+          : undefined;
+        out.push({
+          t: 'building',
+          poly: pts(f.poly, 3),
+          type: one(f.type, BUILDING_KINDS, 'house'),
+          roof: one(f.roof, ['wood', 'slate', 'thatch'] as const, 'wood'),
+          ...(f.ruined ? { ruined: true } : {}),
+          ...(f.label ? { label: text(f.label) } : {}),
+          ...(typeof f.id === 'string' ? { id: f.id.slice(0, 20) } : {}),
+          ...(parts?.length ? { parts } : {}),
+          ...(bwalls ? { walls: bwalls } : {}),
+        });
         break;
+      }
       case 'bridge':
         out.push({ t: 'bridge', a: pt(f.a as Point), b: pt(f.b as Point), w: size(f.w) });
         break;
@@ -2004,6 +2037,8 @@ function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }): Stored
         out.push({ t: 'label', x: n(f.x, bound.w), y: n(f.y, bound.h), text: text(f.text) });
         break;
     }
+    // Things that belong to a building keep saying so.
+    if (out.length > before && typeof f.bid === 'string') out[out.length - 1].bid = f.bid.slice(0, 20);
   }
   return out;
 }

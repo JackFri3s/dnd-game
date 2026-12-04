@@ -1,5 +1,6 @@
-// Places: a village, a player asking to go in, an inn with its people, walls,
-// a cave with monsters, and the campaign remembering where the party is.
+// Places: a village whose buildings you walk into (the roof lifts on the Main
+// Screen), the innkeeper inside, walls, a cave with monsters, a player asking
+// to leave, and the campaign remembering where the party is.
 import { centre, check, makePlace, startGame } from './helpers.mjs';
 
 export default async function (t) {
@@ -9,48 +10,51 @@ export default async function (t) {
   await table.locator('.place-village').waitFor();
   await p.locator('.place-village').waitFor();
 
-  // A player asks to go into the inn; the DM gets a notice.
+  // The inn is part of the village: no separate map to make, the party walks in.
   const inn = dm.locator('.list li').filter({ hasText: /^The .*· door/ }).first();
-  const innName = (await inn.locator('.text-button').textContent()).split('·')[0].trim();
-  await p.getByTestId(`entrance-${innName}`).dispatchEvent('pointerdown');
-  await p.getByTestId('ask-enter').click();
-  await dm.locator('p.status', { hasText: `wants to go into ${innName}` }).waitFor();
+  check((await inn.getByRole('button', { name: 'Make' }).count()) === 0, 'a village building needs no separate map');
+  const roofs = await table.locator('.roof').count();
+  check(roofs > 5, `the Main Screen should show roofs, got ${roofs}`);
+  await inn.getByRole('button', { name: 'Walk in' }).click();
+  await table.waitForFunction((n) => document.querySelectorAll('.roof').length === n - 1, roofs);
+  check((await table.locator('.place-village').count()) === 1, 'still in the village');
 
-  // The DM makes the inside and takes the party in.
-  await inn.getByRole('button', { name: 'Make' }).click();
-  await dm.getByTestId('place-preview').waitFor();
-  await dm.getByTestId('preview-use').click();
-  await table.locator('.place-building').waitFor();
-  await dm.getByTestId('place-name').filter({ hasText: innName }).waitFor();
-  check((await dm.locator('.expandable-head strong').count()) >= 1, 'the innkeeper should be inside');
-
-  // Walls stop players: the party arrives just inside the front door; walking out
-  // through the front wall beside the doorway is refused.
-  await p.waitForTimeout(500);
-  const tok = await centre(p.getByTestId('token-Ana'));
-  await p.mouse.move(tok.x, tok.y);
-  await p.mouse.down();
-  await p.mouse.move(tok.x - 170, tok.y + 125, { steps: 8 });
-  await p.mouse.up();
-  await p.locator('.error', { hasText: 'A wall is in the way.' }).waitFor();
-  const back = await centre(p.getByTestId('token-Ana'));
-  check(Math.hypot(back.x - tok.x, back.y - tok.y) < 3, 'a refused move should put the token back');
-
-  // People put on the map stay in their place when the party leaves.
-  await dm.locator('.expandable-head').first().click();
+  // The innkeeper is found inside.
+  const keeper = dm.locator('.expandable-head').filter({ hasText: /innkeeper/i }).first();
+  await keeper.click();
   await dm.getByRole('button', { name: 'Put on the map' }).first().click();
-  await table.waitForTimeout(300);
-  const inside = await table.locator('.token.npc').count();
-  check(inside === 1, `one NPC token inside, got ${inside}`);
-  await dm.getByTestId('go-parent').click();
-  await table.locator('.place-village').waitFor();
-  check((await table.locator('.token.npc').count()) === 0, 'the NPC should stay in the inn');
+  await table.locator('.token.npc').first().waitFor();
 
-  // A cave with monsters waiting.
+  // Walls stop players: walking far in some direction from inside the inn hits one.
+  await p.waitForTimeout(500);
+  let stopped = false;
+  for (const [dx, dy] of [[-260, 0], [260, 0], [0, -260], [0, 260]]) {
+    const tok = await centre(p.getByTestId('token-Ana'));
+    await p.mouse.move(tok.x, tok.y);
+    await p.mouse.down();
+    await p.mouse.move(tok.x + dx, tok.y + dy, { steps: 8 });
+    await p.mouse.up();
+    const err = p.locator('.error', { hasText: /A wall is in the way|A closed door is in the way/ });
+    if (await err.waitFor({ timeout: 1500 }).then(() => true, () => false)) {
+      const back = await centre(p.getByTestId('token-Ana'));
+      check(Math.hypot(back.x - tok.x, back.y - tok.y) < 3, 'a refused move should put the token back');
+      stopped = true;
+      break;
+    }
+  }
+  check(stopped, 'the inn walls should stop the player somewhere');
+
+  // A cave with monsters waiting; the innkeeper stays in the village.
   await makePlace(dm, { kind: 'Cave' });
   await table.locator('.place-cave').waitFor();
+  check((await table.locator('.token.npc').count()) === 0, 'the innkeeper should stay in the village');
   await dm.getByTestId('place-monsters').first().click();
   await table.locator('.token.monster').first().waitFor();
+
+  // A player asks to leave; the DM gets a notice.
+  await p.locator('[data-testid^="entrance-"]').first().dispatchEvent('pointerdown');
+  await p.getByTestId('ask-enter').click();
+  await dm.locator('p.status', { hasText: 'wants to leave' }).waitFor();
 
   // After a reload the DM is still in the cave.
   await dm.reload();

@@ -186,6 +186,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           }
           selectedDoorId={doorId}
           showLocks
+          roofs="see-through"
           onTapMap={aimState.aim ? aimState.tapMap : targeting.pending ? targeting.tap : undefined}
           movedFt={movedFt}
           currentTokenId={current?.id ?? null}

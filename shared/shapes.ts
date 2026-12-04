@@ -1,0 +1,110 @@
+// Shape helpers shared by the generators: rectangles, outlines of filled cells,
+// rounding staircase corners, simplifying outlines.
+
+import type { Point } from './geometry.ts';
+import type { Rng } from './random.ts';
+
+/** The corners of a w × h rectangle centred on (cx, cy), turned by angle a. */
+export const rect = (cx: number, cy: number, w: number, h: number, a: number): Point[] => {
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return [
+    [-w / 2, -h / 2],
+    [w / 2, -h / 2],
+    [w / 2, h / 2],
+    [-w / 2, h / 2],
+  ].map(([x, y]) => ({ x: cx + x * c - y * s, y: cy + x * s + y * c }));
+};
+
+export function pointInPoly(p: Point, poly: Point[]) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i];
+    const b = poly[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+/** A rough blob (puddles, rock outcrops). */
+export function blob(rng: Rng, c: Point, r: number, n = 9): Point[] {
+  return Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    const rad = r * rng.range(0.65, 1.15);
+    return { x: c.x + Math.cos(a) * rad, y: c.y + Math.sin(a) * rad * rng.range(0.75, 1) };
+  });
+}
+
+/** Outlines (closed loops of cell corners) around the open cells of a grid. */
+export function traceOutlines(W: number, H: number, open: (x: number, y: number) => boolean): Point[][] {
+  const next = new Map<string, [number, number][]>();
+  const add = (ax: number, ay: number, bx: number, by: number) => {
+    const k = `${ax},${ay}`;
+    if (!next.has(k)) next.set(k, []);
+    next.get(k)!.push([bx, by]);
+  };
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      if (!open(x, y)) continue;
+      if (!open(x, y - 1)) add(x, y, x + 1, y);
+      if (!open(x + 1, y)) add(x + 1, y, x + 1, y + 1);
+      if (!open(x, y + 1)) add(x + 1, y + 1, x, y + 1);
+      if (!open(x - 1, y)) add(x, y + 1, x, y);
+    }
+  const loops: Point[][] = [];
+  for (const [k, outs] of next) {
+    while (outs.length) {
+      const [sx, sy] = k.split(',').map(Number);
+      const loop: Point[] = [{ x: sx, y: sy }];
+      let [cx, cy] = outs.pop()!;
+      let guard = 0;
+      while ((cx !== sx || cy !== sy) && guard++ < 100000) {
+        loop.push({ x: cx, y: cy });
+        const o = next.get(`${cx},${cy}`);
+        if (!o?.length) break;
+        [cx, cy] = o.pop()!;
+      }
+      const corners = loop.filter((p, i) => {
+        const a = loop[(i + loop.length - 1) % loop.length];
+        const b = loop[(i + 1) % loop.length];
+        return (b.x - p.x) * (p.y - a.y) !== (b.y - p.y) * (p.x - a.x);
+      });
+      if (corners.length >= 3) loops.push(corners);
+    }
+  }
+  return loops;
+}
+
+/** Cuts corners (Chaikin-style). With `onlySteps`, only staircase corners are cut, so square rooms stay square. */
+export function cutCorners(l: Point[], amount: number, onlySteps?: number): Point[] {
+  return l.flatMap((p, i) => {
+    const a = l[(i + l.length - 1) % l.length];
+    const b = l[(i + 1) % l.length];
+    const la = Math.hypot(a.x - p.x, a.y - p.y) || 1;
+    const lb = Math.hypot(b.x - p.x, b.y - p.y) || 1;
+    if (onlySteps !== undefined && Math.min(la, lb) > onlySteps * 1.01) return [p];
+    const cut = onlySteps !== undefined ? Math.min(la, lb) / 2 : amount;
+    const ta = Math.min(cut, la / 2) / la;
+    const tb = Math.min(cut, lb / 2) / lb;
+    return [
+      { x: p.x + (a.x - p.x) * ta, y: p.y + (a.y - p.y) * ta },
+      { x: p.x + (b.x - p.x) * tb, y: p.y + (b.y - p.y) * tb },
+    ];
+  });
+}
+
+/** Drops points that barely change the shape (keeps saves small). */
+export function simplify(l: Point[], tolerance: number): Point[] {
+  const out: Point[] = [];
+  for (let i = 0; i < l.length; i++) {
+    const a = out.length ? out[out.length - 1] : l[l.length - 1];
+    const p = l[i];
+    const b = l[(i + 1) % l.length];
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const off = Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / len;
+    if (off > tolerance && Math.hypot(p.x - a.x, p.y - a.y) > 1e-6) out.push(p);
+  }
+  return out.length >= 3 ? out : l;
+}
+
+export const r2 = (n: number) => Math.round(n * 100) / 100;

@@ -9,14 +9,41 @@ export type BuildingType = 'house' | 'inn' | 'smithy' | 'temple' | 'shop' | 'far
 export type FloorMaterial = 'wood' | 'stone' | 'flag' | 'earth' | 'tile' | 'cave';
 export type Roof = 'wood' | 'slate' | 'thatch';
 
-/** Things drawn on the map (map units: 1 = 5 ft). Angles `a` are in radians. */
-export type Feature =
+/** A piece of a building: a rectangle (centre, size, angle) or, when round, a circle (diameter w). */
+export interface BuildingPart {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  a: number;
+  round?: boolean;
+  /** Roof shape for this piece (a round piece always has a cone). */
+  roof?: 'hip' | 'gable';
+}
+
+/**
+ * Things drawn on the map (map units: 1 = 5 ft). Angles `a` are in radians.
+ * `bid` ties a thing to a building (its rooms, furniture, doors and windows move with it).
+ */
+export type Feature = (
   | { t: 'road'; pts: Point[]; w: number }
   | { t: 'square'; poly: Point[] }
   | { t: 'field'; poly: Point[]; a?: number; crop?: 'soil' | 'green' | 'gold' } // a: furrow direction
   | { t: 'water'; pts: Point[]; w: number } // a river
   | { t: 'bridge'; a: Point; b: Point; w: number }
-  | { t: 'building'; poly: Point[]; type: BuildingType; ruined?: boolean; label?: string; roof?: Roof }
+  | {
+      t: 'building';
+      poly: Point[]; // the main part's outline (older buildings: the whole building)
+      type: BuildingType;
+      ruined?: boolean;
+      label?: string;
+      roof?: Roof;
+      id?: string;
+      /** The pieces it's made of (main part, wings, towers); older buildings have none. */
+      parts?: BuildingPart[];
+      /** Its walls: the outline (with doorways) and the walls between rooms. */
+      walls?: number[][];
+    }
   | { t: 'tree'; x: number; y: number; r: number }
   | { t: 'rock'; poly: Point[] }
   | { t: 'fence'; pts: Point[] }
@@ -32,7 +59,8 @@ export type Feature =
   | { t: 'rug'; x: number; y: number; w: number; h: number; a: number; color: string }
   | { t: 'stairs'; x: number; y: number; w: number; h: number; a: number } // steps go down towards angle a
   | { t: 'debris'; x: number; y: number; r: number }
-  | { t: 'label'; x: number; y: number; text: string };
+  | { t: 'label'; x: number; y: number; text: string }
+) & { bid?: string };
 
 export interface Entrance {
   id: string;
@@ -45,6 +73,10 @@ export interface Entrance {
   targetId: string | null;
   /** Only the DM sees it (e.g. a trapdoor nobody has found yet). */
   hidden?: boolean;
+  /** The building is part of this map (walk straight in): nothing to make behind the door. */
+  embedded?: boolean;
+  /** The building it belongs to (embedded buildings). */
+  bid?: string;
 }
 
 export interface Npc {
@@ -136,8 +168,67 @@ export const summarize = (p: Place): PlaceSummary => ({ id: p.id, name: p.name, 
 export function publicPlace(p: Place): Place {
   const { encounters: _, doors: __, ...rest } = p;
   // Room names are the DM's notes; only a village's name is written on the map itself.
-  const features = p.kind === 'village' ? p.features : p.features.filter((f) => f.t !== 'label');
+  const features = p.features.filter((f) => f.t !== 'label' || (p.kind === 'village' && !f.bid));
   return { ...rest, features, npcs: [], entrances: p.entrances.filter((e) => !e.hidden) };
+}
+
+/** Just inside the front door of a walk-in building (its entrance is just outside). */
+export function insideDoor(place: Pick<Place, 'features'>, e: Pick<Entrance, 'x' | 'y' | 'bid'>): Point {
+  const b = place.features.find((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building' && !!e.bid && f.id === e.bid);
+  let best: Point | null = null;
+  let bestD = 3;
+  for (const f of place.features) {
+    if (f.t !== 'door' || f.bid !== e.bid) continue;
+    const d = Math.hypot(f.x - e.x, f.y - e.y);
+    if (d < bestD) {
+      bestD = d;
+      best = f;
+    }
+  }
+  if (!best) return { x: e.x, y: e.y };
+  // Mirror the outside spot through the door, a little further in.
+  const vx = best.x - e.x;
+  const vy = best.y - e.y;
+  const len = Math.hypot(vx, vy) || 1;
+  const step = Math.max(len, 0.9);
+  const p = { x: best.x + (vx / len) * step, y: best.y + (vy / len) * step };
+  return b && !inBuilding(b, p) ? { x: best.x + (vx / len) * 0.5, y: best.y + (vy / len) * 0.5 } : p;
+}
+
+/** Whether a point is inside a building (any of its pieces). */
+export function inBuilding(b: Extract<Feature, { t: 'building' }>, p: Point): boolean {
+  const parts = b.parts?.length ? b.parts : null;
+  if (!parts) {
+    // Older buildings: inside their outline.
+    let inside = false;
+    for (let i = 0, j = b.poly.length - 1; i < b.poly.length; j = i++) {
+      const a = b.poly[i];
+      const c = b.poly[j];
+      if (a.y > p.y !== c.y > p.y && p.x < ((c.x - a.x) * (p.y - a.y)) / (c.y - a.y) + a.x) inside = !inside;
+    }
+    return inside;
+  }
+  return parts.some((part) => {
+    const dx = p.x - part.x;
+    const dy = p.y - part.y;
+    if (part.round) return Math.hypot(dx, dy) < part.w / 2;
+    const lx = dx * Math.cos(part.a) + dy * Math.sin(part.a);
+    const ly = -dx * Math.sin(part.a) + dy * Math.cos(part.a);
+    return Math.abs(lx) < part.w / 2 && Math.abs(ly) < part.h / 2;
+  });
+}
+
+const wallCache = new WeakMap<Feature[], number[][]>();
+
+/** Every wall of a place: its own, and those of its buildings. */
+export function allWalls(place: Pick<Place, 'walls' | 'features'>): number[][] {
+  const features = place.features ?? [];
+  let built = wallCache.get(features);
+  if (!built) {
+    built = features.flatMap((f) => (f.t === 'building' && f.walls ? f.walls : []));
+    wallCache.set(features, built);
+  }
+  return built.length ? [...place.walls, ...built] : place.walls;
 }
 
 /** Whether moving from a to b crosses a wall or a closed door. */
@@ -153,7 +244,7 @@ export function blockedBy(place: Pick<Place, 'walls' | 'features' | 'doors'> | u
     const [x1, y1, x2, y2] = doorLine(f);
     if (segmentsIntersect(a.x, a.y, b.x, b.y, x1, y1, x2, y2)) return 'door';
   }
-  for (const [x1, y1, x2, y2] of place.walls) {
+  for (const [x1, y1, x2, y2] of allWalls(place)) {
     if (segmentsIntersect(a.x, a.y, b.x, b.y, x1, y1, x2, y2)) return 'wall';
   }
   return null;

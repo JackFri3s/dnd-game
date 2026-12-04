@@ -154,9 +154,42 @@ function attached(data: MapData, poly: Point[]) {
   };
 }
 
+/** Moves something that belongs to a building along with it: its place follows, its size stays. */
+function carry(f: Feature, from: Frame, to: Frame): Feature {
+  if ('poly' in f) return { ...f, poly: f.poly.map((p) => mapPoint(p, from, to)) } as Feature;
+  if (!('x' in f) || !('y' in f)) return f;
+  const turn = to.a - from.a;
+  const moved = { ...f, ...mapPoint(f as Point, from, to) } as Feature;
+  return 'a' in moved && typeof moved.a === 'number' ? ({ ...moved, a: moved.a + turn } as Feature) : moved;
+}
+
+/** Moves, stretches or turns a whole walk-in building: outline, wings, walls, rooms, furniture and doors. */
+function transformBuilding(data: MapData, b: Extract<Feature, { t: 'building' }>, from: Frame, to: Frame): MapData {
+  const sx = from.w > 0.01 ? to.w / from.w : 1;
+  const sy = from.h > 0.01 ? to.h / from.h : 1;
+  const turn = to.a - from.a;
+  const features = data.features.map((f) => {
+    if (f === b)
+      return {
+        ...b,
+        poly: b.poly.map((p) => mapPoint(p, from, to)),
+        parts: b.parts?.map((p) => ({ ...p, ...mapPoint(p, from, to), w: p.w * sx, h: p.h * sy, a: p.a + turn })),
+        walls: b.walls?.map(([x1, y1, x2, y2]) => {
+          const p = mapPoint({ x: x1, y: y1 }, from, to);
+          const q = mapPoint({ x: x2, y: y2 }, from, to);
+          return [p.x, p.y, q.x, q.y].map((v) => Math.round(v * 100) / 100);
+        }),
+      };
+    return f.bid === b.id ? carry(f, from, to) : f;
+  });
+  const entrances = data.entrances.map((e) => (e.bid === b.id ? { ...e, ...mapPoint(e, from, to) } : e));
+  return { ...data, features, entrances };
+}
+
 /** Moves, stretches or turns feature `index` (a building takes its walls, doors and entrance along). */
 export function transformFeature(data: MapData, index: number, from: Frame, to: Frame): MapData {
   const f = data.features[index];
+  if (f.t === 'building' && f.id) return transformBuilding(data, f, from, to);
   const features = data.features.slice();
   features[index] = applyFrame(f, from, to);
   if (f.t !== 'building') return { ...data, features };
@@ -174,6 +207,14 @@ export function transformFeature(data: MapData, index: number, from: Frame, to: 
 /** Removes feature `index` (a building goes with its walls, doors and entrance). */
 export function removeFeature(data: MapData, index: number): MapData {
   const f = data.features[index];
+  if (f.t === 'building' && f.id) {
+    // A walk-in building goes with everything inside it.
+    return {
+      ...data,
+      features: data.features.filter((x, i) => i !== index && x.bid !== f.id),
+      entrances: data.entrances.filter((e) => e.bid !== f.id),
+    };
+  }
   if (f.t !== 'building') {
     // Columns and rocks also have little walls around them.
     const box = f.t === 'column' || f.t === 'rock' ? frameOf(f) : null;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Requests, RoomState } from '../../../shared/protocol.ts';
 import type { Point } from '../../../shared/geometry.ts';
-import { doorState, BUILDING_TYPES, MOODS, PLACE_KINDS, type BuildingType, type Entrance, type Npc, type Place, type PlaceContext, type PlaceKind, type PlaceSummary } from '../../../shared/places.ts';
+import { doorState, insideDoor, BUILDING_TYPES, MOODS, PLACE_KINDS, type BuildingType, type Entrance, type Npc, type Place, type PlaceContext, type PlaceKind, type PlaceSummary } from '../../../shared/places.ts';
 import { NPC_ROLES, generateFor, generatePlace, randomNpc } from '../../../shared/generate.ts';
 import { newSeed } from '../../../shared/random.ts';
 import type { GameStore } from '../game.ts';
@@ -203,7 +203,9 @@ function HereTab({
 
   async function putOnMap(npc: Npc) {
     const door = place.entrances.find((e) => e.id === npc.entranceId);
-    await run(store.request('token:add', { name: npc.name.split(' ')[0], kind: 'npc', color: '#808080', ...(door ? { x: door.x, y: door.y } : {}) }));
+    // People of a walk-in building are found inside it.
+    const at = door?.embedded ? insideDoor(place, door) : door;
+    await run(store.request('token:add', { name: npc.name.split(' ')[0], kind: 'npc', color: '#808080', ...(at ? { x: at.x, y: at.y } : {}) }));
   }
 
   async function placeMonsters(i: number) {
@@ -267,7 +269,7 @@ function HereTab({
               <div className="hint">
                 {ENTRANCE_LABEL[selected.kind]}
                 {selected.hidden ? ' · hidden from players' : ''}
-                {selected.kind !== 'exit' && !selected.targetId ? ' · nothing made inside yet' : ''}
+                {selected.embedded ? ' · on this map: walk in' : selected.kind !== 'exit' && !selected.targetId ? ' · nothing made inside yet' : ''}
               </div>
             </div>
             <button className="icon-btn" onClick={() => onSelectEntrance(null)} aria-label="Close">
@@ -275,7 +277,7 @@ function HereTab({
             </button>
           </div>
           <div className="button-row">
-            {selected.kind === 'exit' || selected.targetId ? (
+            {selected.embedded || selected.kind === 'exit' || selected.targetId ? (
               <button className="button primary" disabled={busy} onClick={() => goThrough(selected)} data-testid="entrance-go">
                 {selected.kind === 'exit' ? 'Take the party out' : 'Take the party in'}
               </button>
@@ -324,9 +326,9 @@ function HereTab({
                   {e.hidden ? ' · hidden' : ''}
                 </span>
               </button>
-              {e.kind === 'exit' || e.targetId ? (
-                <button className="button small" disabled={busy} onClick={() => goThrough(e)}>
-                  {e.kind === 'exit' ? 'Go out' : 'Go in'}
+              {e.embedded || e.kind === 'exit' || e.targetId ? (
+                <button className="button small" disabled={busy} onClick={() => goThrough(e)} title={e.embedded ? 'The party walks in through the front door' : undefined}>
+                  {e.kind === 'exit' ? 'Go out' : e.embedded ? 'Walk in' : 'Go in'}
                 </button>
               ) : (
                 <button className="button small" onClick={() => makeInside(e)}>

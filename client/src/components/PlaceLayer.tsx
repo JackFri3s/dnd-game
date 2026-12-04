@@ -9,8 +9,9 @@ const deg = (a: number) => (a * 180) / Math.PI;
  * The drawn map of a place: a painted village, or an inked interior, cave or dungeon.
  * See map/art.ts for how it's worked out, and `.v-*` / `.i-*` in styles.css for colours.
  */
-export const PlaceLayer = memo(function PlaceLayer({ place }: { place: Place }) {
+export const PlaceLayer = memo(function PlaceLayer({ place, openRoofs = '', seeThrough }: { place: Place; openRoofs?: string; seeThrough?: boolean }) {
   const drawing = useMemo(() => drawPlace(place), [place]);
+  const open = useMemo(() => new Set(openRoofs.split(',')), [openRoofs]);
   const { w, h } = place.size;
   return (
     <g className={`place place-${place.kind}`} pointerEvents="none">
@@ -28,6 +29,19 @@ export const PlaceLayer = memo(function PlaceLayer({ place }: { place: Place }) 
         {drawing.shading && <image href={drawing.shading} x={0} y={0} width={w} height={h} preserveAspectRatio="none" className="v-shading" />}
         {drawing.items.map((item, i) => (
           <ItemView key={i} item={item} />
+        ))}
+        {/* Roofs: lifted where someone is inside; the DM sees through them. */}
+        {drawing.roofs?.map((r) =>
+          open.has(r.id) ? null : (
+            <g key={r.id} className={`roof ${seeThrough ? 'see-through' : ''}`} data-roof={r.id}>
+              {r.layers.map((l, i) => (
+                <path key={i} d={l.d} className={l.className} />
+              ))}
+            </g>
+          ),
+        )}
+        {drawing.top?.map((item, i) => (
+          <ItemView key={`t${i}`} item={item} />
         ))}
       </g>
     </g>
@@ -346,7 +360,7 @@ export function EntranceMarkers({
   const showNames = scale > 14;
   return (
     <g className="entrances">
-      {place.entrances.map((e) => (
+      {place.entrances.filter((e) => !e.embedded).map((e) => (
         <g
           key={e.id}
           className={`entrance ${e.kind} ${e.hidden ? 'hidden' : ''} ${e.targetId ? 'made' : ''} ${selectedId === e.id ? 'selected' : ''} ${onTap ? 'tappable' : ''}`}

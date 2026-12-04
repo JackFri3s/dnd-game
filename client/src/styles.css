@@ -926,3 +926,4 @@ details.more[open] summary::before { content: '▾'; }
 .door-lock { fill: var(--range); }
 .door.selected .door-leaf { stroke: var(--path); stroke-width: 0.12; }
 .map-board.aiming .doors, .map-board.editing .doors { pointer-events: none; }
+.roof.see-through { opacity: 0.32; }
