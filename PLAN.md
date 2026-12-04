@@ -1,37 +1,78 @@
 # Overnight plan
 
 Work in this order. Each part is tested (Playwright, several devices), committed and
-deployed before the next one starts, so the live site gets better step by step.
+deployed to dnd.chasingthemoon.org before the next one starts, so the live site gets
+better step by step. Numbers in brackets are the items picked from the idea list.
+
+## 0. A safety net first [23]
+1. Automatic checks on GitHub (Actions) for every push: type checks, build, and the game's
+   browser tests (DM, players and Main Screen together).
+2. Work happens on a branch; it only goes to `main` (and so live) when the checks pass.
 
 ## 1. Smooth map on the DM's screen (performance)
-1. Measure: frame times while panning and zooming the DM map on a big village (slowed CPU), as a repeatable benchmark script.
-2. Pan and zoom without re-rendering React: the camera moves the map with a CSS/SVG transform straight away and only tells React when the gesture ends.
-3. Draw the painted map once into image tiles (canvas) per zoom level and reuse them, instead of repainting thousands of SVG shapes every frame. Tokens, ranges and the editor stay as live SVG on top.
-4. Only draw what's on screen (entrance markers, labels, tokens far away).
-5. Check the phones and the Main Screen too; compare against the benchmark.
+1. A repeatable benchmark: frame times while panning and zooming a big village on a slowed CPU.
+2. Pan and zoom without re-rendering React: the camera moves the drawing directly and only tells React when the gesture ends.
+3. Paint the map once into image tiles per zoom level and reuse them, instead of repainting thousands of shapes every frame. Tokens, ranges and the editor stay live on top.
+4. Only draw what's on screen.
+5. Check phones and the Main Screen too, and compare with the benchmark.
 
-## 2. One open world
-1. **A world made of chunks**: the land is endless and made as the party explores (meadows, woods, hills, rivers, roads), with villages placed along the roads. No more separate maps for the outdoors: walking to the next village is just walking.
-2. **Buildings you can walk into**: every building in a village already has its inside (rooms, walls, doors, windows, furniture) at its real place and real size. Seen from outside it has its roof; the roof disappears where the inside can be seen.
-3. **Doors and windows that work**: doors open and close (closed doors block walking and seeing), can be locked by the DM; windows block walking but not seeing.
-4. **Going down** (cellars, crypts, caves, mines) stays a separate level, entered by stairs or a cave mouth, because it's underground.
-5. Old campaigns keep working: their places stay as they are.
+## 2. One open world [10, 11, 12]
+1. **Endless land made as the party explores**: meadows, woods, hills, rivers and roads, in chunks. Villages, farms, ruins and dungeon entrances along the roads. Walking to the next village is just walking.
+2. **Buildings you can walk into**: every building already has its inside (rooms, walls, doors, windows, furniture) at its real place and size. From outside you see the roof; the roof disappears where the inside can be seen.
+3. **Doors and windows that work**: doors open and close (closed ones block walking and seeing) and can be locked; windows block walking, not seeing.
+4. **Upstairs floors and towers** [11]: stairs up and down inside buildings; each floor is shown on its own.
+5. **Towns and cities** [12]: bigger places with districts, town walls and gates, a keep or castle, docks, a mill, stables, a watchtower.
+6. **Travel map** [10]: a zoomed-out view of the land in miles. The DM (or the party, if allowed) picks a destination; travel time, rests and random encounters on the road are worked out; the party arrives on the normal map.
+7. **Going down** (cellars, crypts, caves, mines) is a separate level below, entered by stairs or a cave mouth.
+8. Old campaigns keep working.
 
-## 3. Fog of war
-1. **Line of sight** from each player's token: walls, closed doors and building sides block sight; windows and open doors let you see through. Daylight outside, shorter sight in dark places (darkvision counts).
-2. **What the party has seen stays drawn** (dimmed) and is saved with the campaign; what they've never seen is hidden.
-3. **Screens**: the Main Screen shows what the party sees together; each phone shows what that player's character sees; the DM sees everything, with the fog shown lightly so they know what the players see.
-4. **No peeking**: monsters and NPCs the party can't see are not even sent to the players' phones or the Main Screen.
-5. **DM controls**: fog on or off per map, reveal or hide an area by hand, reset.
+## 3. Fog of war, light and time [5, 6]
+1. **Line of sight** from each player's token: walls, closed doors and building sides block sight; windows and open doors let you see through.
+2. **Light and darkness** [5]: daylight outside; torches, lanterns, campfires, hearths and spells (Light, Daylight...) light up a radius; dark places are dark; darkvision sees dim and dark as grey. Characters' light sources come from their equipment.
+3. **Day and night, and weather** [6]: a game clock the DM moves on (and travel and rests move it); dusk and night darken the map and shorten sight; rain, fog and snow are shown and shorten sight too.
+4. **What the party has seen stays drawn** (dimmed) and is saved with the campaign.
+5. **Screens**: the Main Screen shows what the party sees together; each phone shows what that character sees; the DM sees everything, with the fog shown lightly.
+6. **No peeking**: monsters, NPCs and secrets the party can't see are not even sent to the players' phones or the Main Screen.
+7. **DM controls**: fog on or off per map, reveal or hide an area by hand, reset.
 
-## 4. Two kinds of Dungeon Master
-1. **Choose when starting a campaign**: a person is the DM (as now), or the **AI Dungeon Master** runs the game.
-2. **Story creation**: a story wizard (setting, tone, themes, length) makes a campaign: the main plot, villains, factions, quests, secrets and key places. It's saved with the campaign and steers what the generators make (villages, dungeons, monsters, people).
-3. **AI Dungeon Master**: narrates what the party sees (on the Main Screen and phones), plays the people the party talks to (players type or pick what they say on their phone), asks for skill checks and saving throws and judges them, runs monsters in combat with the real rules, places encounters, gives treasure and moves the story along. It acts on the game through the same rules and actions the human DM has, so everything stays fair and saved.
-4. **Help for a human DM**: the same story tools as suggestions (describe this room, what does this person say, plot ideas, an encounter for this spot).
-5. Runs on Claude through the game server; the API key is kept as a Cloudflare secret. Without a key the app still works, with the AI options shown as unavailable.
+## 4. Tactical rules on the map [7, 8, 16]
+1. **Cover** [7]: every wall and object has a kind that decides the cover it gives:
+   - half cover (+2 AC and Dex saves): low walls, fences, hedges, furniture, barrels, creatures in the way;
+   - three-quarters cover (+5): arrow slits, windows, portcullises, thick trees;
+   - total cover (can't be targeted): full walls, closed doors, rock.
+   Attacks and area spells work it out from the line between attacker and target.
+2. **Breakable things**: walls, doors and objects have a material and thickness (wood, stone, iron) with the rules' AC and hit points, so doors can be broken down and fences smashed.
+3. **Difficult terrain**: water, rubble, undergrowth and mud cost double movement; deep water needs swimming.
+4. **Secret doors and traps** [8]: hidden until found with Perception or Investigation (rolled by the server); traps trigger when walked over (pit, dart, poison needle, collapsing ceiling) with saves and damage; can be disarmed.
+5. **Durations and reactions** [16]: spells and conditions count down in rounds and end by themselves; reactions such as Shield, Counterspell and Hellish Rebuke are offered at the right moment; legendary actions and lair actions for big monsters.
 
-## 5. Each time
-- Type checks, builds, the older tests (combat, saving, places, editor) still pass.
+## 5. Treasure, money and experience [9, 13, 15]
+1. **Searching** [9]: chests, barrels, desks, bodies and hidden spots can be searched; treasure is generated by the rules' tables for the area's level and goes into the character's inventory.
+2. **Money and shops** [13]: coins on the sheet; village shops (smith, general store, apothecary, inn) with stock and prices; buying, selling and haggling (a Persuasion check).
+3. **Encounter builder and XP** [15]: the DM picks monsters and sees how hard the fight is for this party; XP is shared after a fight; levelling up starts from there.
+
+## 6. Story and people [14, 17, 18]
+1. **Quests** [14]: quests made from the story and the village (who asks, what, reward); a quest log on each player's phone; the DM marks progress.
+2. **Talking to people** [17]: a chat on the phone with the NPC in front of you; the DM answers (or the AI, with the NPC's personality and secrets); everyone at the table can see the conversation on the Main Screen if the DM wants.
+3. **Session recap** [18]: "last time on…", made from the game's log of what happened, shown when the next session starts.
+
+## 7. At the table [19, 20, 21]
+1. **Sound** [19]: background sound per place and moment (tavern, forest, cave, rain, battle), dice sounds, music the DM can change; played by the Main Screen.
+2. **Handouts and private messages** [20]: the DM shows a picture, letter or map piece on the Main Screen or one phone; private messages between DM and player.
+3. **Animated dice and spell effects** [21] on the Main Screen.
+
+## 8. Accounts [22]
+1. Sign in (email link) so campaigns belong to a person instead of a key; existing keys still work.
+2. A co-DM: share a campaign with another DM.
+
+## 9. Two kinds of Dungeon Master (after we agree how to set it up)
+1. **Choose when starting a campaign**: a person is the DM, or the **AI Dungeon Master** runs the game.
+2. **Story creation**: a wizard (setting, tone, themes, length) makes the campaign's story: main plot, villains, factions, quests, secrets, key places. Saved with the campaign; steers what the generators make.
+3. **AI Dungeon Master**: narrates, plays the NPCs, asks for checks and saves, runs monsters in combat with the real rules, places encounters and treasure, moves the story along. It acts only through the game's own actions, so it can't cheat and everything is saved.
+4. **Help for a human DM**: the same story tools as suggestions.
+5. Runs on Claude through the game server with the key kept as a Cloudflare secret; AI games only for campaigns unlocked with a private code; a spending cap per session. Without a key the AI options say they aren't set up.
+
+## Each time
+- Type checks, build, all browser tests pass (old ones too).
 - README and DESIGN updated.
-- Committed, pushed to main, checked on dnd.chasingthemoon.org.
+- Committed, pushed, checked on dnd.chasingthemoon.org.
