@@ -14,9 +14,11 @@ export interface Settings {
   theme: Theme;
   style: Style;
   panel: PanelSide;
+  /** Roll real dice and type in the results, or let the screen roll. */
+  dice: 'screen' | 'real';
 }
 
-const DEFAULTS: Settings = { unit: 'ft', theme: 'auto', style: 'minimal', panel: 'auto' };
+const DEFAULTS: Settings = { unit: 'ft', theme: 'auto', style: 'minimal', panel: 'auto', dice: 'screen' };
 const listeners = new Set<() => void>();
 
 let current: Settings = (() => {

@@ -5,6 +5,7 @@ import { GameStore, useGame } from '../game.ts';
 import { seatNumber } from '../seats.ts';
 import { PlayerGame } from './PlayerGame.tsx';
 import { DmGame } from './DmGame.tsx';
+import { DiceAskDialog } from '../components/DiceAsk.tsx';
 import { CalibrationControls } from '../components/CalibrationControls.tsx';
 import { CampaignPanel } from '../components/CampaignPanel.tsx';
 import { CharacterScreen } from '../characters/CharacterScreen.tsx';
@@ -52,6 +53,7 @@ export function JoinScreen({ initialRole }: { initialRole: Role }) {
           {game.notice} <span className="hint">(tap to close)</span>
         </p>
       )}
+      {inGame && playing && <DiceAskDialog store={store} asks={game.asks} />}
       {game.ended === 'replaced' ? (
         <button className="button primary block" onClick={() => store.open(game.code!)}>Use this device instead</button>
       ) : inGame ? (

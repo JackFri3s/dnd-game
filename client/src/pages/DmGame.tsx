@@ -5,6 +5,7 @@ import { nextPanelSide, usePanelSide } from '../settings.ts';
 import { SIDE_ICON } from '../seats.ts';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { MainScreenControls } from '../components/MainScreenControls.tsx';
+import { RealDiceToggle } from '../components/RealDiceToggle.tsx';
 import { CampaignPanel } from '../components/CampaignPanel.tsx';
 import { ActionPanel, AimBar, useAim, useLocalHighlight } from '../components/Actions.tsx';
 import { CombatPanel, MonsterBlock, MonsterPicker, RollResult, TargetBar, TokenStatus, combatInfo, useMonsters, useTargeting } from '../components/Combat.tsx';
@@ -107,6 +108,15 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           }} title="Centre your map on what the Main Screen shows">
           ◎ Main Screen
         </button>
+        <button
+          className={`button small ${state.table.curtain ? 'on' : ''}`}
+          onClick={() => run(store.request('table:curtain', { on: !state.table.curtain }))}
+          aria-pressed={!!state.table.curtain}
+          title="Hide the Main Screen behind a waiting scene"
+          data-testid="curtain-toggle"
+        >
+          {state.table.curtain ? '▣ Curtain is closed' : '▢ Curtain'}
+        </button>
         <button className="icon-btn" onClick={() => nextPanelSide(side)} aria-label="Move the controls" title="Move the controls to another side">
           {SIDE_ICON[side]}
         </button>
@@ -121,6 +131,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
               Back to the lobby
             </button>
             <a className="button" href="/settings">Settings</a>
+            <RealDiceToggle store={store} />
             <button className="button danger" onClick={() => store.leave()}>Leave game</button>
           </div>
         </div>
@@ -227,6 +238,16 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
                 </>
               )}
               <h4 className="section-label">Token</h4>
+              {selected.kind !== 'player' && (
+                <button
+                  className={`button ${selected.hidden ? 'on' : ''}`}
+                  aria-pressed={!!selected.hidden}
+                  onClick={() => run(store.request('token:hidden', { tokenId: selected.id, hidden: !selected.hidden }))}
+                  data-testid="token-hidden"
+                >
+                  {selected.hidden ? '👁 Hidden from players: show' : '👁 Hide from players'}
+                </button>
+              )}
               {selected.kind === 'player' && (
                 <label className="inline-label">
                   Played by

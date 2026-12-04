@@ -79,6 +79,14 @@ interface Handlers {
   onEnd: (reason: EndReason) => void; // the game won't reconnect by itself
   onNotice: (text: string) => void; // a message from the game, e.g. "campaign opened elsewhere"
   onUndo?: (items: { label: string; at: number }[]) => void; // DM: what can be undone
+  onDiceAsk?: (ask: DiceAsk) => void; // roll your real dice
+  onDiceDone?: (askId: string) => void;
+}
+
+export interface DiceAsk {
+  askId: string;
+  label: string;
+  groups: { sides: number; count: number }[];
 }
 
 /**
@@ -175,6 +183,8 @@ export class GameConnection {
       } else if (msg.type === 'room:state') this.handlers.onState(msg.state);
       else if (msg.type === 'notice') this.handlers.onNotice(msg.text);
       else if (msg.type === 'undo') this.handlers.onUndo?.(msg.items);
+      else if (msg.type === 'dice:ask') this.handlers.onDiceAsk?.({ askId: msg.askId, label: msg.label, groups: msg.groups });
+      else if (msg.type === 'dice:done') this.handlers.onDiceDone?.(msg.askId);
     };
     ws.onclose = (e) => {
       if (this.ws !== ws) return;

@@ -222,6 +222,7 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
       />
       <InitiativeBar state={state} />
       <RollToasts state={state} />
+      {(state.table.curtain || state.table.prep) && <WaitingScene state={state} />}
       <div className="table-corner">
         {!connected && <span className="status warn">Reconnecting…</span>}
         <span>
@@ -232,6 +233,18 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
         {state.settings?.miniatures && !state.table.calibrated && <span className="hint">Not calibrated: the DM can calibrate for miniatures.</span>}
       </div>
     </main>
+  );
+}
+
+/** The DM drew the curtain (or is preparing): nothing of the map shows. */
+function WaitingScene({ state }: { state: RoomState }) {
+  return (
+    <div className="waiting-scene" data-testid="curtain">
+      <div className="waiting-inner">
+        <p className="waiting-title">{state.campaign?.name ?? 'The adventure'}</p>
+        <p>{state.table.prep ? 'The Dungeon Master is preparing what comes next…' : 'The Dungeon Master is setting the scene…'}</p>
+      </div>
+    </div>
   );
 }
 

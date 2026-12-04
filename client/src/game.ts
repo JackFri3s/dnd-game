@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { getSettings } from './settings.ts';
 import type { Member, RequestName, Requests, Role, RoomState } from '../../shared/protocol.ts';
 import {
   GameConnection,
@@ -8,6 +9,7 @@ import {
   saveSession,
   type ConnectionStatus,
   type EndReason,
+  type DiceAsk,
 } from './socket.ts';
 
 export interface GameSnapshot {
@@ -19,9 +21,11 @@ export interface GameSnapshot {
   notice: string | null;
   /** DM: recent changes that can be undone, newest first. */
   undo: { label: string; at: number }[];
+  /** Rolls waiting for this person's real dice. */
+  asks: DiceAsk[];
 }
 
-const EMPTY: GameSnapshot = { code: null, me: null, state: null, status: 'closed', ended: null, notice: null, undo: [] };
+const EMPTY: GameSnapshot = { code: null, me: null, state: null, status: 'closed', ended: null, notice: null, undo: [], asks: [] };
 
 /**
  * Everything one screen knows about its game, plus the actions it can take.
@@ -70,6 +74,7 @@ export class GameStore {
     const { member } = await this.conn!.request('join', args);
     saveSession({ code }, this.role);
     this.set({ me: member, notice: null });
+    this.syncDice();
   }
 
   async leave() {
@@ -82,6 +87,18 @@ export class GameStore {
   request<K extends RequestName>(type: K, args: Requests[K]['args']) {
     if (!this.conn) return Promise.reject(new Error('Not in a game.'));
     return this.conn.request(type, args);
+  }
+
+  /** Tells the game whether this device rolls real dice (see Settings). */
+  syncDice() {
+    if (this.role === 'table') return;
+    this.request('member:dice', { physical: getSettings().dice === 'real' }).catch(() => {});
+  }
+
+  /** The numbers rolled on real dice for a roll the game asked for (null: let the screen roll). */
+  answerDice(askId: string, values: number[][] | null) {
+    this.set({ asks: this.snap.asks.filter((a) => a.askId !== askId) });
+    return this.request('dice:answer', { askId, values });
   }
 
   dismissNotice() {
@@ -97,7 +114,10 @@ export class GameStore {
         // Every time the connection (re)opens, tell the game we're back.
         if (loadSession(this.role)?.code !== code) return;
         conn.request('rejoin', {}).then(
-          ({ member }) => this.set({ me: member, notice: null }),
+          ({ member }) => {
+            this.set({ me: member, notice: null });
+            this.syncDice();
+          },
           (e: Error) => {
             if (conn !== this.conn) return;
             saveSession(null, this.role);
@@ -122,6 +142,8 @@ export class GameStore {
       },
       onStatus: (status) => conn === this.conn && this.set({ status }),
       onUndo: (undo) => conn === this.conn && this.set({ undo }),
+      onDiceAsk: (ask) => conn === this.conn && this.set({ asks: [...this.snap.asks.filter((a) => a.askId !== ask.askId), ask] }),
+      onDiceDone: (askId) => conn === this.conn && this.set({ asks: this.snap.asks.filter((a) => a.askId !== askId) }),
       onEnd: (reason) => {
         if (conn !== this.conn) return;
         this.conn = null;

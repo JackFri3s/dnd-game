@@ -9,6 +9,7 @@ import { ActionPanel, AimBar, useAim, useLocalHighlight } from '../components/Ac
 import { CombatBar, RollResult, TargetBar, combatInfo, useTargeting } from '../components/Combat.tsx';
 import { useRules } from '../rules/index.ts';
 import { CharacterScreen } from '../characters/CharacterScreen.tsx';
+import { RealDiceToggle } from '../components/RealDiceToggle.tsx';
 
 /** A player's phone during play: their own view of the map, and their token's controls. */
 export function PlayerGame({
@@ -91,12 +92,24 @@ export function PlayerGame({
           </p>
           <div className="button-row">
             <a className="button" href="/settings">Settings</a>
+            <RealDiceToggle store={store} />
             {!dm && <button className="button" onClick={onSwitchRole}>Be the Dungeon Master</button>}
             <button className="button danger" onClick={() => store.leave()}>Leave game</button>
           </div>
         </div>
       )}
       <RollResult roll={targeting.result} onClose={targeting.clearResult} />
+      {state.table.prep && (
+        <div className="waiting-scene on-phone" data-testid="prep-wait">
+          <div className="waiting-inner">
+            <p className="waiting-title">{state.campaign?.name}</p>
+            <p>The Dungeon Master is getting things ready. Your character sheet is still open in the menu.</p>
+            <button className="button" onClick={() => setShowCharacter(true)}>
+              {myCharacter ? 'Open my sheet' : 'Create character'}
+            </button>
+          </div>
+        </div>
+      )}
       {showCharacter && <CharacterScreen store={store} character={myCharacter} editable onClose={() => setShowCharacter(false)} />}
       <div className="game-body">
         <div className="game-board">

@@ -50,6 +50,22 @@ export function SettingsPage() {
         </div>
       </section>
       <section className="card">
+        <h2>Dice</h2>
+        <p className="hint">Roll real dice and type in what they show, or let the screen roll for you.</p>
+        <div className="segmented" role="radiogroup" aria-label="Dice">
+          {(
+            [
+              { id: 'screen', label: 'Roll on screen' },
+              { id: 'real', label: 'I roll real dice' },
+            ] as const
+          ).map((d) => (
+            <button key={d.id} role="radio" aria-checked={settings.dice === d.id} className={settings.dice === d.id ? 'on' : ''} onClick={() => updateSettings({ dice: d.id })} data-testid={`dice-${d.id}`}>
+              {d.label}
+            </button>
+          ))}
+        </div>
+      </section>
+      <section className="card">
         <h2>Appearance</h2>
         <div className="segmented" role="radiogroup" aria-label="Style">
           {STYLES.map((s) => (

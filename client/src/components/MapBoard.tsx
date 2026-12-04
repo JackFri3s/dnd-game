@@ -442,7 +442,7 @@ export function MapBoard({
           return (
             <g
               key={token.id}
-              className={`token ${token.kind} ${selected ? 'selected' : ''} ${dragging ? 'dragging' : ''} ${canDrag(token) ? 'draggable' : ''} ${currentTokenId === token.id ? 'current' : ''} ${down ? 'down' : ''}`}
+              className={`token ${token.kind} ${token.hidden ? 'hidden-token' : ''} ${selected ? 'selected' : ''} ${dragging ? 'dragging' : ''} ${canDrag(token) ? 'draggable' : ''} ${currentTokenId === token.id ? 'current' : ''} ${down ? 'down' : ''}`}
               transform={`translate(${at.x} ${at.y})`}
               onPointerDown={(e) => onTokenPointerDown(e, token)}
               onPointerMove={(e) => onTokenPointerMove(e, token)}

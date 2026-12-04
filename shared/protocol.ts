@@ -33,6 +33,8 @@ export interface Member {
   seat: SeatId | null; // players only
   color: string; // players only
   connected: boolean;
+  /** Rolls their own real dice and types in the results. */
+  physicalDice?: boolean;
 }
 
 export type Phase = 'lobby' | 'playing';
@@ -48,6 +50,10 @@ export interface TableSettings {
   camera?: { mode: 'auto' | 'directed'; scale: number };
   /** What the Main Screen shows right now (it reports this), for the frame on the DM's map. */
   shown?: { x: number; y: number; scale: number } | null;
+  /** The DM has drawn the curtain: the Main Screen shows a "please wait" scene. */
+  curtain?: boolean;
+  /** The DM is preparing (the next session): screens wait, and new tokens start hidden. */
+  prep?: boolean;
 }
 
 /** How a campaign is played (the DM changes these in the game). */
@@ -75,6 +81,8 @@ export interface Token {
   conditions?: string[]; // condition indexes, e.g. "prone", "poisoned"
   exhaustion?: number; // exhaustion level 1-6 (each: -2 to d20 rolls, -5 ft speed)
   raging?: boolean;
+  /** Only the DM sees it (prepared monsters, someone hiding); players' screens don't get it. */
+  hidden?: boolean;
   /** The spell this creature is concentrating on, and what ends with it. */
   concentration?: { spell: string; areaId?: string; conditions?: { tokenId: string; condition: string }[] };
 }
@@ -269,6 +277,10 @@ export interface Requests {
   // DM: the Main Screen follows the party by itself, or shows what the DM points at
   'view:mode': { args: { mode: 'auto' | 'directed' }; result: null };
   'campaign:settings': { args: { settings: Partial<CampaignSettings> }; result: null }; // DM
+  'table:curtain': { args: { on: boolean }; result: null }; // DM
+  'game:prep': { args: { on: boolean }; result: null }; // DM: preparing mode
+  'token:hidden': { args: { tokenId: string; hidden: boolean }; result: null }; // DM
+  'token:reveal-all': { args: Record<string, never>; result: null }; // DM: show every hidden token
   'token:move': { args: { tokenId: string; x: number; y: number }; result: null };
   // DM: add or remove NPC/monster tokens
   'token:add': { args: { name: string; color: string; kind: TokenKind; x?: number; y?: number; stats?: TokenStats; speedFt?: number }; result: { tokenId: string } };
@@ -341,6 +353,9 @@ export interface Requests {
   // ---- spell and effect areas on the map ----
   'area:add': { args: { area: Omit<Area, 'id' | 'placedBy' | 'at'> }; result: { id: string } };
   'area:remove': { args: { areaId: string }; result: null };
+  // ---- real dice: the server asks ("dice:ask") and the person answers with what they rolled ----
+  'member:dice': { args: { physical: boolean }; result: null };
+  'dice:answer': { args: { askId: string; values: number[][] | null }; result: null }; // null: let the server roll
   // ---- dice (rolled by the server, so everyone can trust them) ----
   'dice:roll': { args: DiceRequest; result: { roll: DiceRoll } };
 
@@ -404,7 +419,9 @@ export type ServerMessage =
   | { type: 'notice'; text: string }
   | { type: 'dice'; roll: DiceRoll }
   | { type: 'room:kicked' }
-  | { type: 'undo'; items: { label: string; at: number }[] }; // DM only: what can be undone, newest first
+  | { type: 'undo'; items: { label: string; at: number }[] } // DM only: what can be undone, newest first
+  | { type: 'dice:ask'; askId: string; label: string; groups: { sides: number; count: number }[] } // roll your real dice
+  | { type: 'dice:done'; askId: string }; // that roll was answered (or timed out)
 
 /** WebSocket close codes with a special meaning (the client should not reconnect). */
 export const CLOSE_REPLACED = 4000; // the same device opened the game somewhere else

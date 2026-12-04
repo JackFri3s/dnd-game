@@ -239,7 +239,7 @@ export class GameRoom extends DurableObject<Env> {
 
   async getState(): Promise<RoomState | null> {
     const room = await this.load();
-    return room ? this.state(room) : null;
+    return room ? forPlayers(this.state(room), room) : null;
   }
 
   /** WebSocket connections arrive here. */
@@ -413,6 +413,32 @@ export class GameRoom extends DurableObject<Env> {
         return this.commit(room);
       }
 
+      case 'table:curtain': {
+        requireRole(me, 'dm');
+        room.table.curtain = !!msg.on || undefined;
+        return this.commit(room);
+      }
+
+      case 'game:prep': {
+        requireRole(me, 'dm');
+        room.table.prep = !!msg.on || undefined;
+        return this.commit(room);
+      }
+
+      case 'token:hidden': {
+        requireRole(me, 'dm');
+        const token = room.tokens[msg.tokenId];
+        if (!token) throw new GameError('Token not found.');
+        token.hidden = !!msg.hidden || undefined;
+        return this.commit(room);
+      }
+
+      case 'token:reveal-all': {
+        requireRole(me, 'dm');
+        for (const t of Object.values(room.tokens)) delete t.hidden;
+        return this.commit(room);
+      }
+
       case 'campaign:settings': {
         requireRole(me, 'dm');
         const s = msg.settings ?? {};
@@ -475,6 +501,8 @@ export class GameRoom extends DurableObject<Env> {
         });
         if (msg.stats) token.stats = sanitizeStats(msg.stats);
         if (msg.speedFt !== undefined) token.speedFt = num(msg.speedFt, 0, 300);
+        // While preparing, what the DM puts down stays hidden until revealed.
+        if (room.table.prep) token.hidden = true;
         this.commit(room);
         return { tokenId: token.id };
       }
@@ -624,7 +652,10 @@ export class GameRoom extends DurableObject<Env> {
         if (!combat || !entry || !token) throw new GameError('Not in this fight.');
         if (me?.role !== 'dm' && !(me?.role === 'player' && token.ownerId === me.id)) throw new GameError('Not allowed.');
         if (msg.value !== undefined) entry.init = Math.round(num(msg.value, -10, 50));
-        else this.recordRoll(room, rollInitiative(room, token, me!), entry);
+        else {
+          const [[d20]] = await this.askDice(room, me!.id, `${token.name}: Initiative`, [{ sides: 20, count: 1 }]);
+          this.recordRoll(room, rollInitiative(room, token, me!, d20), entry);
+        }
         if (combat.round > 0) sortOrder(room, combat);
         await this.commit(room);
         return { init: entry.init! } satisfies Requests['combat:initiative']['result'];
@@ -717,7 +748,7 @@ export class GameRoom extends DurableObject<Env> {
         if (!token || !c) throw new GameError('Only characters roll death saves.');
         if (me?.role !== 'dm' && !(me?.role === 'player' && token.ownerId === me.id)) throw new GameError('Not allowed.');
         if (c.hp.current > 0) throw new GameError('Only at 0 hit points.');
-        const d20 = randomInt(20);
+        const [[d20]] = await this.askDice(room, me!.id, `${token.name}: Death saving throw`, [{ sides: 20, count: 1 }]);
         let note: string;
         if (d20 === 20) {
           c.hp.current = 1;
@@ -757,7 +788,7 @@ export class GameRoom extends DurableObject<Env> {
         if (!target) throw new GameError('Token not found.');
         if (me?.role !== 'dm' && !(me?.role === 'player' && healer?.ownerId === me.id)) throw new GameError('Not allowed.');
         const dice = diceList(msg.dice);
-        const rolls = dice.flatMap((g) => Array.from({ length: g.count }, () => randomInt(g.sides)));
+        const rolls = (await this.askDice(room, me!.id, `${healer?.name ?? me!.name}: ${cleanTitle(msg.label) || 'Healing'}`, dice)).flat();
         const total = Math.max(0, rolls.reduce((a, b) => a + b, 0) + Math.round(num(msg.bonus, -10, 50)));
         heal(room, target, total);
         const roll = this.recordRoll(room, {
@@ -778,8 +809,10 @@ export class GameRoom extends DurableObject<Env> {
         const melee = !!msg.melee;
         const adv = attackAdvantage(room, attacker, target, melee, msg.advantage ?? null);
         const toHit = Math.round(num(msg.toHit, -10, 40)) - exhaustionPenalty(attacker);
-        const d1 = randomInt(20);
-        const d2 = adv.mode ? randomInt(20) : d1;
+        const attackLabel = `${attacker.name}: ${cleanTitle(msg.label) || 'Attack'}${adv.mode === 'adv' ? ' (advantage: roll two d20, the higher counts)' : adv.mode === 'dis' ? ' (disadvantage: roll two d20, the lower counts)' : ''}`;
+        const [d20s] = await this.askDice(room, me!.id, attackLabel, [{ sides: 20, count: adv.mode ? 2 : 1 }]);
+        const d1 = d20s[0];
+        const d2 = adv.mode ? d20s[1] : d1;
         const d20 = adv.mode === 'adv' ? Math.max(d1, d2) : adv.mode === 'dis' ? Math.min(d1, d2) : d1;
         const ac = acOf(room, target);
         const hit = d20 === 20 || (d20 !== 1 && d20 + toHit >= ac);
@@ -798,8 +831,16 @@ export class GameRoom extends DurableObject<Env> {
             ...(sneak.length ? [{ dice: sneak, bonus: 0, type: String(msg.damageType ?? '') }] : []),
           ];
           if (sneak.length) notes.push('Sneak Attack');
+          // All the damage dice at once (doubled on a critical hit).
+          const asked = await this.askDice(
+            room,
+            me!.id,
+            `${attacker.name}: damage${crit ? ' (critical hit: dice doubled)' : ''}`,
+            parts.flatMap((p) => p.dice.map((g) => ({ sides: g.sides, count: g.count * (crit ? 2 : 1) }))),
+          );
+          let k = 0;
           for (const p of parts) {
-            const rolls = p.dice.flatMap((g) => Array.from({ length: g.count * (crit ? 2 : 1) }, () => randomInt(g.sides)));
+            const rolls = p.dice.flatMap(() => asked[k++] ?? []);
             const amount = Math.max(0, rolls.reduce((a, b) => a + b, 0) + p.bonus);
             const dealt = this.damage(room, target, amount, p.type, crit);
             outcome.damage += dealt.dealt;
@@ -824,15 +865,23 @@ export class GameRoom extends DurableObject<Env> {
         const ability = (ABILITY_KEYS as readonly string[]).includes(msg.ability) ? msg.ability : 'dex';
         const dc = Math.round(num(msg.dc, 1, 40));
         const dice = diceList(msg.damage);
-        const damageRolls = dice.flatMap((g) => Array.from({ length: g.count }, () => randomInt(g.sides)));
+        const damageRolls = dice.length ? (await this.askDice(room, me.id, `${attacker?.name ?? me.name}: ${cleanTitle(msg.label) || 'damage'}`, dice)).flat() : [];
         const total = Math.max(0, damageRolls.reduce((a, b) => a + b, 0) + Math.round(num(msg.damageBonus, -20, 50)));
         const condition = typeof msg.condition === 'string' ? msg.condition.slice(0, 30) : '';
         const applied: { tokenId: string; condition: string }[] = [];
         const outcomes: RollOutcome[] = [];
-        for (const id of (Array.isArray(msg.targetIds) ? msg.targetIds : []).slice(0, 30)) {
-          const target = room.tokens[id];
-          if (!target) continue;
-          const r = rollSave(room, target, ability);
+        const targets = (Array.isArray(msg.targetIds) ? msg.targetIds : []).slice(0, 30).map((id) => room.tokens[id]).filter((x): x is Token => !!x);
+        // Everyone rolls their saving throw at the same time (on screen, or with real dice).
+        const saveDice = await Promise.all(
+          targets.map((target) => {
+            const { mode, autoFail } = saveMode(room, target, ability);
+            if (autoFail) return Promise.resolve([[1]]);
+            const roller = target.ownerId ?? Object.values(room.members).find((m) => m.role === 'dm')?.id ?? me.id;
+            return this.askDice(room, roller, `${target.name}: ${ability.toUpperCase()} saving throw against ${cleanTitle(msg.label) || 'an effect'}${mode ? ` (${mode === 'adv' ? 'advantage' : 'disadvantage'}: roll two d20)` : ''}`, [{ sides: 20, count: mode ? 2 : 1 }]);
+          }),
+        );
+        for (const [i, target] of targets.entries()) {
+          const r = rollSave(room, target, ability, saveDice[i][0]);
           const saved = r.total >= dc && !r.autoFail;
           const amount = saved ? (msg.half ? Math.floor(total / 2) : 0) : total;
           const dealt = amount > 0 ? this.damage(room, target, amount, String(msg.damageType ?? ''), false) : { dealt: 0, note: '' };
@@ -926,9 +975,26 @@ export class GameRoom extends DurableObject<Env> {
 
       // ---------- dice ----------
 
+      case 'member:dice': {
+        if (!me || me.role === 'table') throw new GameError('Not allowed.');
+        me.physicalDice = !!msg.physical || undefined;
+        await this.save();
+        this.broadcast(room);
+        return null;
+      }
+
+      case 'dice:answer': {
+        const ask = this.asks.get(String(msg.askId));
+        if (!ask || ask.memberId !== clientId) return null;
+        ask.resolve(Array.isArray(msg.values) ? msg.values : null);
+        return null;
+      }
+
       case 'dice:roll': {
         if (!me || me.role === 'table') throw new GameError('Not allowed.');
-        const roll = rollDice(msg, me);
+        const groups = Array.isArray(msg.groups) ? msg.groups.slice(0, 10) : [];
+        const asked = await this.askDice(room, me.id, cleanTitle(msg.label) || 'Roll', groups.map((g) => ({ sides: Number(g?.sides), count: Math.round(num(g?.count, 1, 20)) })).filter((g) => DICE.has(g.sides)));
+        const roll = rollDice(msg, me, asked);
         room.rolls = [roll, ...room.rolls].slice(0, 20);
         await this.save();
         for (const s of this.ctx.getWebSockets()) {
@@ -1274,6 +1340,44 @@ export class GameRoom extends DurableObject<Env> {
     return member;
   }
 
+  // ---------- real dice ----------
+
+  /** Rolls waiting for someone to type in what their real dice show. */
+  private asks = new Map<string, { memberId: string; resolve: (values: unknown[] | null) => void }>();
+
+  /**
+   * The dice for a roll: rolled by the server, or, when this person rolls real dice,
+   * asked from their device (they type in the numbers, or let the screen roll).
+   * After two minutes without an answer the server rolls.
+   */
+  private async askDice(room: StoredRoom, memberId: string, label: string, groups: { sides: number; count: number }[]): Promise<number[][]> {
+    const digital = () => groups.map((g) => Array.from({ length: g.count }, () => randomInt(g.sides)));
+    const member = room.members[memberId];
+    if (!groups.length || !member?.physicalDice || !this.isConnected(memberId)) return digital();
+    const askId = crypto.randomUUID();
+    const answer = await new Promise<unknown[] | null>((resolve) => {
+      const timer = setTimeout(() => resolve(null), 120_000);
+      this.asks.set(askId, {
+        memberId,
+        resolve: (v) => {
+          clearTimeout(timer);
+          resolve(v);
+        },
+      });
+      for (const s of this.ctx.getWebSockets(memberId)) send(s, { type: 'dice:ask', askId, label, groups });
+    });
+    this.asks.delete(askId);
+    for (const s of this.ctx.getWebSockets(memberId)) send(s, { type: 'dice:done', askId });
+    // Each value must be a real result of that die; anything missing is rolled by the server.
+    return groups.map((g, gi) => {
+      const given = Array.isArray(answer?.[gi]) ? (answer![gi] as unknown[]) : [];
+      return Array.from({ length: g.count }, (_, i) => {
+        const v = Number(given[i]);
+        return Number.isInteger(v) && v >= 1 && v <= g.sides ? v : randomInt(g.sides);
+      });
+    });
+  }
+
   // ---------- the DM's undo log ----------
 
   /** The DM's recent changes, newest last (kept while the game is running). */
@@ -1615,9 +1719,10 @@ export class GameRoom extends DurableObject<Env> {
    * and players and the Main Screen get it without the DM's secrets.
    */
   private broadcast(room: StoredRoom, except?: WebSocket) {
-    const base = this.state(room, except);
+    const forDm = { ...this.state(room, except), places: Object.values(room.places).map(summarize) };
+    // Players and the Main Screen don't get what's hidden from them.
+    const base = forPlayers(forDm, room);
     const { parked: _, ...current } = room.places[room.placeId];
-    const forDm = { ...base, places: Object.values(room.places).map(summarize) };
     const cache = new Map<string, string>();
     const message = (dm: boolean, withPlace: boolean) => {
       const key = `${dm}-${withPlace}`;
@@ -1667,6 +1772,28 @@ function firstFreeSeat(room: StoredRoom, clientId: string): SeatId | null {
 function assertSeatFree(room: StoredRoom, seat: SeatId, clientId: string) {
   if (!SEATS.some((s) => s.id === seat)) throw new GameError('Unknown seat.');
   if (takenSeats(room, clientId).has(seat)) throw new GameError('That seat is taken.');
+}
+
+// ---------- what players may see ----------
+
+/** The game as players and the Main Screen get it: hidden tokens (and what gives them away) left out. */
+function forPlayers(state: RoomState, room: StoredRoom): RoomState {
+  const hidden = new Set(Object.values(room.tokens).filter((t) => t.hidden).map((t) => t.id));
+  if (!hidden.size) return { ...state, places: [] };
+  let combat = state.combat;
+  if (combat) {
+    const current = combat.order[combat.turn]?.tokenId;
+    const order = combat.order.filter((o) => !hidden.has(o.tokenId));
+    combat = { ...combat, order, turn: order.findIndex((o) => o.tokenId === current) };
+  }
+  return {
+    ...state,
+    places: [],
+    tokens: state.tokens.filter((t) => !hidden.has(t.id)),
+    areas: state.areas.filter((a) => !a.tokenId || !hidden.has(a.tokenId)),
+    highlight: state.highlight && hidden.has(state.highlight.tokenId) ? null : state.highlight,
+    combat,
+  };
 }
 
 // ---------- undo ----------
@@ -1916,16 +2043,16 @@ function syncCharacterToken(room: StoredRoom, c: Character) {
 
 const DICE = new Set([2, 4, 6, 8, 10, 12, 20, 100]);
 
-function rollDice(req: { label?: unknown; groups?: unknown; modifier?: unknown }, me: StoredMember): DiceRoll {
+function rollDice(req: { label?: unknown; groups?: unknown; modifier?: unknown }, me: StoredMember, rolledDice?: number[][]): DiceRoll {
   const groups = Array.isArray(req.groups) ? req.groups.slice(0, 10) : [];
   if (!groups.length) throw new GameError('Nothing to roll.');
   const modifier = Math.round(num(req.modifier ?? 0, -50, 50));
-  const rolled = groups.map((g) => {
+  const rolled = groups.map((g, gi) => {
       const count = Math.round(num(g?.count, 1, 20));
       const sides = Number(g?.sides);
       if (!DICE.has(sides)) throw new GameError('Unknown die.');
       const drop = Math.round(num(g?.dropLowest ?? 0, 0, count - 1));
-      const rolls = Array.from({ length: count }, () => randomInt(sides));
+      const rolls = Array.from({ length: count }, (_, i) => rolledDice?.[gi]?.[i] ?? randomInt(sides));
       const sorted = rolls.map((v, i) => ({ v, i })).sort((a, b) => a.v - b.v);
       const dropped = new Set(sorted.slice(0, drop).map((x) => x.i));
       const kept = rolls.filter((_, i) => !dropped.has(i));
@@ -2279,10 +2406,10 @@ function heal(room: StoredRoom, t: Token, amount: number) {
   }
 }
 
-function rollInitiative(room: StoredRoom, t: Token, me: StoredMember): DiceRoll {
+function rollInitiative(room: StoredRoom, t: Token, me: StoredMember, rolled?: number): DiceRoll {
   const c = t.characterId ? room.characters[t.characterId] : undefined;
   const bonus = c?.summary.initiative ?? t.stats?.initiative ?? 0;
-  const d20 = randomInt(20);
+  const d20 = rolled ?? randomInt(20);
   return {
     id: crypto.randomUUID(), byId: t.ownerId ?? me.id, byName: t.name, label: `${t.name}: Initiative`,
     groups: [{ sides: 20, rolls: [d20], kept: [d20], total: d20 }], modifier: bonus, total: d20 + bonus, at: Date.now(),
@@ -2359,12 +2486,18 @@ function attackAdvantage(room: StoredRoom, attacker: Token, target: Token, melee
   return { mode, reasons: [...adv, ...dis] };
 }
 
-/** A saving throw with its conditions: Paralyzed etc. fail STR/DEX saves; Restrained has disadvantage on DEX. */
-function rollSave(room: StoredRoom, t: Token, ability: (typeof ABILITY_KEYS)[number]) {
+/** Paralyzed etc. fail STR/DEX saves; Restrained has disadvantage on DEX; Dodging gives advantage on DEX. */
+function saveMode(room: StoredRoom, t: Token, ability: (typeof ABILITY_KEYS)[number]) {
   const autoFail = (ability === 'str' || ability === 'dex') && hasCondition(t, 'paralyzed', 'stunned', 'unconscious', 'petrified');
   const mode: 'adv' | 'dis' | null = ability === 'dex' && hasCondition(t, 'restrained') ? 'dis' : room.combat?.used[t.id]?.dodge && ability === 'dex' ? 'adv' : null;
-  const d1 = randomInt(20);
-  const d2 = mode ? randomInt(20) : d1;
+  return { autoFail, mode };
+}
+
+/** A saving throw with its conditions (the d20s can come from real dice). */
+function rollSave(room: StoredRoom, t: Token, ability: (typeof ABILITY_KEYS)[number], rolled?: number[]) {
+  const { autoFail, mode } = saveMode(room, t, ability);
+  const d1 = rolled?.[0] ?? randomInt(20);
+  const d2 = mode ? (rolled?.[1] ?? randomInt(20)) : d1;
   const d20 = mode === 'adv' ? Math.max(d1, d2) : mode === 'dis' ? Math.min(d1, d2) : d1;
   return { total: d20 + saveOf(room, t, ability) - exhaustionPenalty(t), autoFail, mode };
 }

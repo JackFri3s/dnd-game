@@ -45,6 +45,27 @@ export function MainScreenControls({ store, state, dmCamera }: { store: GameStor
         )}
       </div>
 
+      <h4 className="section-label">Preparing</h4>
+      <div className="button-row">
+        <button
+          className={`button ${state.table.prep ? 'on' : ''}`}
+          aria-pressed={!!state.table.prep}
+          onClick={() => run(store.request('game:prep', { on: !state.table.prep }))}
+          data-testid="prep-toggle"
+        >
+          {state.table.prep ? 'Preparing: done' : 'Prepare (players wait)'}
+        </button>
+        {state.tokens.some((t) => t.hidden) && (
+          <button className="button" onClick={() => run(store.request('token:reveal-all', {}))} data-testid="reveal-all">
+            Show all hidden ({state.tokens.filter((t) => t.hidden).length})
+          </button>
+        )}
+      </div>
+      <p className="hint">
+        While preparing, the Main Screen and the players' phones show a waiting screen, and monsters and people you add stay hidden from players until you show them
+        (one by one, or all at once).
+      </p>
+
       <h4 className="section-label">Miniatures</h4>
       <div className="segmented">
         <button className={!miniatures ? 'on' : ''} onClick={() => run(store.request('campaign:settings', { settings: { miniatures: false } }))} data-testid="mode-digital">
