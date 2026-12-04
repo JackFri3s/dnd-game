@@ -42,6 +42,19 @@ Steps 1–7 of the build order are done: **connecting the screens**, **the map b
 - **Edit the map by hand** (DM, World tab → Edit the map): select anything and drag it to move it, drag a corner to resize it, drag the round handle to turn it; draw new buildings (with a door and a way in) or rooms (with walls and a floor), draw walls, tap a wall to cut a doorway, add trees, rocks, wells, market stalls, furniture, pillars, statues, rugs, stairs and puddles, add ways into other places, erase things, change a building's kind and roof or a room's floor, and undo. Every change shows on every screen at once, and walls you draw stop players.
 - **Two looks** (Settings): **Minimal** (greyscale) or **Parchment** (the fantasy paper-and-ink look), each in light or dark. In both, movement is green, attacks are red and spells are purple.
 
+### Added since (see PLAN.md)
+
+- **Safety net**: tests on every push (GitHub Actions), nightly campaign backups, error reports from every screen, limits against code guessing and spam, and an undo list for the DM.
+- **Cameras**: phones follow their own character; the Main Screen follows the party (or the creature whose turn it is) or shows what the DM points at; miniatures mode per campaign. Smooth panning and zooming on big maps.
+- **At the table**: rolling your own real dice, a curtain and a preparing mode for the Main Screen, screens that stay awake, install as an app, and rules help for any term.
+- **Open world**: endless land made as the party walks (woods, hills, rivers, roads, villages, ruins), buildings with real shapes (wings, towers, courtyards) that can be walked into, doors that open, close, lock and break, and windows.
+- **Fog of war, light and time**: line of sight from each character, torches and darkvision, day and night, rain, fog and snow; what the party saw stays drawn; hidden things are never sent to players.
+- **Tactics**: cover from walls and objects, difficult terrain, secret doors and traps, Help, Ready, Hide, Search, Grapple and Shove, surprise, a monster helper for the DM, durations counted in rounds, and reactions (Shield, Counterspell, Hellish Rebuke...).
+- **Characters**: multiclassing, buffs that change rolls (Bless, Hex...), summons, rituals, potions and scrolls, attunement, carrying weight, house rules, death and revival, and importing a character from a filled-in PDF sheet.
+- **Treasure and money**: search chests, barrels, desks and bodies for treasure from the rules' tables; coins (gp, sp, cp); village shops with stock, prices, selling and haggling; a party pot and giving items; an encounter builder that shows how hard a fight is, and XP shared after it.
+- **Story and people**: quests (written by the DM or made up from the village) in a quest log on each phone; tap a person to talk (greet, rumours, directions, work, prices, Persuasion, Deception, Intimidation, Insight); the DM answers with ready-made lines, or people answer for themselves; attitudes and memory; daily life by day and night; speech bubbles on the Main Screen; a "last time on…" recap.
+- **Around the table**: handouts (letters, notes and pictures) shown on the Main Screen or given to someone's phone; private messages between the DM and each player; sound on the Main Screen (sounds of the place, music and dice, made by the browser, no sound files); tumbling dice and spell flares; and **playing from home** (a phone shows the Main Screen's view, dice and handouts, with sound).
+
 ## Run it on your computer
 
 Requires [Node.js](https://nodejs.org) 20 or newer.

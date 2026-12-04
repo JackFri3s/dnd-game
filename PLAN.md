@@ -6,7 +6,7 @@ Work in this order. Each part is tested (Playwright, several devices), committed
 deployed to dnd.chasingthemoon.org before the next one starts, so the live site gets
 better step by step. Numbers in brackets are the items picked from the idea list.
 
-## 0. A safety net first [23]
+## 0. A safety net first [23] ✔
 1. Automatic checks on GitHub (Actions) for every push: type checks, build, and the game's
    browser tests (DM, players and Main Screen together).
 2. Work happens on a branch; it only goes to `main` (and so live) when the checks pass.
@@ -15,14 +15,14 @@ better step by step. Numbers in brackets are the items picked from the idea list
 5. **Protection on the public site**: limits on how fast games can be created and joined and how often game codes can be tried, so strangers can't spam the server or guess codes.
 6. **Undo log for the DM**: the DM's recent actions listed, each one undoable (a token moved by mistake, damage on the wrong creature).
 
-## 1. Smooth map on the DM's screen (performance)
+## 1. Smooth map on the DM's screen (performance) ✔
 1. A repeatable benchmark: frame times while panning and zooming a big village on a slowed CPU.
 2. Pan and zoom without re-rendering React: the camera moves the drawing directly and only tells React when the gesture ends.
 3. Paint the map once into image tiles per zoom level and reuse them, instead of repainting thousands of shapes every frame. Tokens, ranges and the editor stay live on top.
 4. Only draw what's on screen.
 5. Check phones and the Main Screen too, and compare with the benchmark.
 
-## 1b. Who looks where (camera)
+## 1b. Who looks where (camera) ✔
 1. **Phones follow their own character**: centred on it and following it as it moves; drag to look around, "back to me" (and a short pause) snaps back. Independent of the Main Screen.
 2. **The Main Screen is the table's camera**, with two modes the DM can switch at any time:
    - **Directed**: the DM chooses what it shows (a battle, an event, a reveal); it glides there smoothly;
@@ -30,7 +30,7 @@ better step by step. Numbers in brackets are the items picked from the idea list
    What the DM points it at wins until they let go. The DM's own map stays free, with a frame showing what the table sees.
 3. **Miniatures mode, per campaign**: off (fully digital) = the Main Screen zooms freely and the automatic camera can zoom; on = true size (1 inch = 5 ft) for real miniatures, pan only, with the bank-card calibration. Off by default for new campaigns; can be changed any time.
 
-## 1c. At the table
+## 1c. At the table ✔ (languages still to come, at the end)
 1. **Physical dice**: a player (or the DM) can choose "I'll roll myself", per roll or for the whole session, and type in what the dice show; the app does the rest of the maths.
 2. **Curtain for the Main Screen**: one DM button that hides the table view behind a "please wait" scene while the DM prepares something.
 3. **Session prep mode**: the DM gets the next session ready in advance (encounters and hidden monsters placed, notes, handouts ready) without anyone else seeing it.
@@ -38,7 +38,7 @@ better step by step. Numbers in brackets are the items picked from the idea list
 5. **Rules help**: tap any condition, spell, action or term ("prone", "advantage", "concentration", "opportunity attack") for a short plain explanation.
 6. **Languages**: the whole interface in English or Spanish (more can be added), chosen per device in Settings. Rules text from the free rules stays in English. *(Done last in the run, so everything added overnight is translated too.)*
 
-## 2. One open world [10, 11, 12]
+## 2. One open world [10, 11, 12] (1–4, 8, 9 ✔ except "add a wing" in the editor; upstairs, towns and the travel map still to do)
 1. **Endless land made as the party explores**: meadows, woods, hills, rivers and roads, in chunks. Villages, farms, ruins and dungeon entrances along the roads. Walking to the next village is just walking.
 2. **Buildings you can walk into**: every building already has its inside (rooms, walls, doors, windows, furniture) at its real place and size. From outside you see the roof; the roof disappears where the inside can be seen.
 3. **Buildings with real shapes**:
@@ -55,7 +55,7 @@ better step by step. Numbers in brackets are the items picked from the idea list
 8. **Going down** (cellars, crypts, caves, mines) is a separate level below, entered by stairs or a cave mouth.
 9. Old campaigns keep working.
 
-## 3. Fog of war, light and time [5, 6]
+## 3. Fog of war, light and time [5, 6] ✔
 1. **Line of sight** from each player's token: walls, closed doors and building sides block sight; windows and open doors let you see through.
 2. **Light and darkness** [5]: daylight outside; torches, lanterns, campfires, hearths and spells (Light, Daylight...) light up a radius; dark places are dark; darkvision sees dim and dark as grey. Characters' light sources come from their equipment.
 3. **Day and night, and weather** [6]: a game clock the DM moves on (and travel and rests move it); dusk and night darken the map and shorten sight; rain, fog and snow are shown and shorten sight too.
@@ -64,7 +64,7 @@ better step by step. Numbers in brackets are the items picked from the idea list
 6. **No peeking**: monsters, NPCs and secrets the party can't see are not even sent to the players' phones or the Main Screen.
 7. **DM controls**: fog on or off per map, reveal or hide an area by hand, reset.
 
-## 4. Tactical rules on the map [7, 8, 16]
+## 4. Tactical rules on the map [7, 8, 16] ✔
 1. **Cover** [7]: every wall and object has a kind that decides the cover it gives:
    - half cover (+2 AC and Dex saves): low walls, fences, hedges, furniture, barrels, creatures in the way;
    - three-quarters cover (+5): arrow slits, windows, portcullises, thick trees;
@@ -77,20 +77,20 @@ better step by step. Numbers in brackets are the items picked from the idea list
 6. **Monster helper for the DM** (no AI): a suggested best action for each monster on its turn (who to attack, Multiattack, using its special abilities, fleeing when badly hurt), done with one tap or changed.
 7. **Durations and reactions** [16]: spells and conditions count down in rounds and end by themselves; reactions such as Shield, Counterspell and Hellish Rebuke are offered at the right moment; legendary actions and lair actions for big monsters.
 
-## 4b. Characters and rules
+## 4b. Characters and rules ✔
 1. **Multiclassing**: characters with more than one class, with the rules' requirements, hit points, proficiencies and spell slots worked out, in the builder, the level-up helper and the sheet.
 2. **More automatic spells and items**: buffs that change rolls (Bless, Shield of Faith, Guidance, Hunter's Mark, Hex...), summons as tokens, ritual casting; potions and scrolls usable from the action panel; magic items with attunement and their bonuses; carrying weight (encumbrance).
 3. **House rules**: common table variants switched on or off per campaign (critical hit damage, drinking a potion as a bonus action, flanking, rolled or average hit points on level-up, and others).
 4. **Death and new characters**: a character dies (and can be brought back by the right spells); a new character joins mid-campaign smoothly; retired or dead characters are kept.
 5. **Importing characters**: bring in a character from a filled-in PDF character sheet.
 
-## 5. Treasure, money and experience [9, 13, 15]
+## 5. Treasure, money and experience [9, 13, 15] ✔
 1. **Searching** [9]: chests, barrels, desks, bodies and hidden spots can be searched; treasure is generated by the rules' tables for the area's level and goes into the character's inventory.
 2. **Money and shops** [13]: coins on the sheet; village shops (smith, general store, apothecary, inn) with stock and prices; buying, selling and haggling (a Persuasion check).
 3. **Party inventory and trading**: shared loot, giving and trading items between characters, a party gold pot.
 4. **Encounter builder and XP** [15]: the DM picks monsters and sees how hard the fight is for this party; XP is shared after a fight; levelling up starts from there.
 
-## 6. Story and people [14, 17, 18]
+## 6. Story and people [14, 17, 18] ✔
 1. **Quests** [14]: quests made from the story and the village (who asks, what, reward); a quest log on each player's phone; the DM marks progress.
 2. **Talking to people** [17]: a player chooses to interact with a person near their character (Talk, Ask about…, Buy, Persuade…), and the person answers. Who answers depends on how the campaign is set to play:
    - **The DM speaks for them**: the conversation appears on the DM's screen next to the person's card (personality, look, secret, what they know); the DM replies in their voice, helped by ready-made lines to tap or edit;
@@ -102,7 +102,7 @@ better step by step. Numbers in brackets are the items picked from the idea list
    - the Main Screen can show the conversation as speech bubbles.
 3. **Session recap** [18]: "last time on…", made from the game's log of what happened, shown when the next session starts.
 
-## 7. At the table [19, 20, 21]
+## 7. At the table [19, 20, 21] ✔
 1. **Sound** [19]: background sound per place and moment (tavern, forest, cave, rain, battle), dice sounds, music the DM can change; played by the Main Screen.
 2. **Handouts and private messages** [20]: the DM shows a picture, letter or map piece on the Main Screen or one phone; private messages between DM and player.
 3. **Animated dice and spell effects** [21] on the Main Screen.
