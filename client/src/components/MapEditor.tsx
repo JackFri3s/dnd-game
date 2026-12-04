@@ -141,7 +141,7 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
     setSelected(null);
   }, [place?.id]);
 
-  const outdoor = place?.kind === 'village' || place?.kind === 'blank';
+  const outdoor = place?.kind === 'village' || place?.kind === 'land' || place?.kind === 'blank';
   const items = outdoor ? OUTDOOR_ITEMS : INDOOR_ITEMS;
   const current: MapData | null = live ?? pending ?? (place ? dataOf(place) : null);
   const view = useMemo(() => (place && current ? { ...place, ...current } : place), [place, current]);

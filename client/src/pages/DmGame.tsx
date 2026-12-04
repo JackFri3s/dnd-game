@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { LAND_CHUNKS, chunkOf } from '../../../shared/land.ts';
 import type { Member, RoomState, TokenKind } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
 import { nextPanelSide, usePanelSide } from '../settings.ts';
@@ -71,9 +72,19 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   viewRef.current = state.view;
   function showPreview(p: PlacePreview | null) {
     setPreview(p);
-    if (p) setCamera((c) => ({ ...c, x: p.place.size.w / 2, y: p.place.size.h / 2, scale: Math.min(c.scale, 14) }));
+    if (p) setCamera((c) => (p.place.land ? { ...c, ...p.place.start, scale: Math.min(c.scale, 10) } : { ...c, x: p.place.size.w / 2, y: p.place.size.h / 2, scale: Math.min(c.scale, 14) }));
     else setCamera((c) => ({ ...c, ...viewRef.current }));
   }
+  // Open land: where the DM looks (and stays a moment), the land gets made.
+  const land = state.place?.land;
+  useEffect(() => {
+    if (!land || preview) return;
+    const { cx, cy } = chunkOf(camera);
+    if (cx < 0 || cy < 0 || cx >= LAND_CHUNKS || cy >= LAND_CHUNKS || land.chunks.includes(`${cx},${cy}`)) return;
+    const timer = setTimeout(() => store.request('land:explore', { x: camera.x, y: camera.y }).catch(() => {}), 700);
+    return () => clearTimeout(timer);
+  }, [camera.x, camera.y, land, preview, store]);
+
   // While previewing, the DM's map shows the preview instead of the real place.
   const mapState: RoomState = preview
     ? { ...state, place: preview.place, board: preview.place.size, tokens: [], areas: [], highlight: null }

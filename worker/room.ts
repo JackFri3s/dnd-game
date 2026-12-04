@@ -30,6 +30,7 @@ import {
   type CampaignSettings,
   DEFAULT_SETTINGS,
 } from '../shared/protocol.ts';
+import { growLand } from '../shared/land.ts';
 import { blockedBy, crossesWall, doorState, ensureDoorIds, insideDoor, publicPlace, summarize, type Door, type Npc, type PlaceContext, type PlaceKind } from '../shared/places.ts';
 import { generateFor, generatePlace } from '../shared/generate.ts';
 import type { CampaignExport, SnapshotWorld } from './campaign.ts';
@@ -517,6 +518,15 @@ export class GameRoom extends DurableObject<Env> {
         if (combat && combat.round > 0 && !combat.used[token.id]?.disengage) this.opportunityAlerts(room, token, spot);
         token.x = spot.x;
         token.y = spot.y;
+        if (token.kind === 'player') this.growLand(room, [spot]);
+        return this.commit(room);
+      }
+
+      case 'land:explore': {
+        requireRole(me, 'dm');
+        const x = num(msg.x, 0, 1e6);
+        const y = num(msg.y, 0, 1e6);
+        this.growLand(room, [{ x, y }]);
         return this.commit(room);
       }
 
@@ -1199,7 +1209,7 @@ export class GameRoom extends DurableObject<Env> {
           entrance.targetId = id;
           this.touchPlace(room, here.id);
         } else {
-          const kind: PlaceKind = (['village', 'building', 'cave', 'dungeon', 'blank'] as const).find((k) => k === msg.kind) ?? 'blank';
+          const kind: PlaceKind = (['land', 'village', 'building', 'cave', 'dungeon', 'blank'] as const).find((k) => k === msg.kind) ?? 'blank';
           const building = BUILDING_KINDS.find((b) => b === msg.building) ?? 'house';
           place = { ...generatePlace(kind, seed, context, name || undefined, building), id, parentId: null, parentEntranceId: null };
         }
@@ -1292,13 +1302,13 @@ export class GameRoom extends DurableObject<Env> {
         const bound = { w: place.size.w, h: place.size.h };
         place.features = sanitizeFeatures(msg.features, bound);
         ensureDoorIds(place.features);
-        place.walls = (Array.isArray(msg.walls) ? msg.walls : []).slice(0, 12000).flatMap((w) =>
+        place.walls = (Array.isArray(msg.walls) ? msg.walls : []).slice(0, 40000).flatMap((w) =>
           Array.isArray(w) && w.length === 4 && w.every((n) => Number.isFinite(n)) ? [w.map((n, i) => Math.round(clampTo(n, i % 2 ? bound.h : bound.w) * 100) / 100)] : [],
         );
         // Entrances keep where they lead to; new ones lead nowhere yet.
         const before = new Map(place.entrances.map((e) => [e.id, e]));
         const seen = new Set<string>();
-        place.entrances = (Array.isArray(msg.entrances) ? msg.entrances : []).slice(0, 400).flatMap((e) => {
+        place.entrances = (Array.isArray(msg.entrances) ? msg.entrances : []).slice(0, 2000).flatMap((e) => {
           if (!e || typeof e.id !== 'string' || seen.has(e.id) || !['building', 'cave', 'deeper', 'exit'].includes(e.kind)) return [];
           seen.add(e.id);
           const old = before.get(e.id);
@@ -1550,6 +1560,17 @@ export class GameRoom extends DurableObject<Env> {
     this.touchPlace(room, here.id);
     this.touchPlace(room, dest.id);
     room.placeRev++;
+    this.growLand(room, party);
+  }
+
+  /** Open land grows around where the party goes (and where the DM looks). */
+  private growLand(room: StoredRoom, points: Point[]) {
+    const place = room.places[room.placeId];
+    if (place?.kind !== 'land' || !place.land) return;
+    if (!growLand(place, points, 1)) return;
+    ensureDoorIds(place.features);
+    room.places[place.id] = roundNumbers(place);
+    this.touchPlace(room, place.id);
   }
 
   private notifyRole(room: StoredRoom, role: Member['role'], text: string) {
@@ -1944,7 +1965,7 @@ const clampTo = (n: number, max: number) => Math.min(max + 5, Math.max(-5, n));
 
 /** A hand-edited map from the DM: only well-formed features, with sensible numbers. */
 function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }): StoredPlace['features'] {
-  const list = Array.isArray(raw) ? raw.slice(0, 12000) : [];
+  const list = Array.isArray(raw) ? raw.slice(0, 40000) : [];
   const n = (v: unknown, max: number) => {
     const x = Number(v);
     if (!Number.isFinite(x)) throw new GameError('The map has a broken number in it.');
@@ -2295,6 +2316,10 @@ function checkPlace(p: StoredPlace) {
     p.size.w > 0 && p.size.w <= 2000 && p.size.h > 0 && p.size.h <= 2000 &&
     Array.isArray(p.features) && Array.isArray(p.walls) && Array.isArray(p.entrances) && Array.isArray(p.npcs) && p.start && p.context;
   if (!ok) throw new GameError('This backup has a damaged map in it.');
+  if (p.land) {
+    const strs = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === 'string');
+    if (!strs(p.land.chunks) || !strs(p.land.roads) || !strs(p.land.villages)) delete p.land;
+  }
 }
 
 const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;

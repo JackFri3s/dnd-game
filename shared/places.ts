@@ -1,9 +1,10 @@
 // Places: the world is a set of maps (a village, a building's interior, a cave...)
 // linked by entrances. Each is generated from a seed and can be edited by the DM.
 
+import type { LandState } from './land.ts';
 import type { Point } from './geometry.ts';
 
-export type PlaceKind = 'blank' | 'village' | 'building' | 'cave' | 'dungeon';
+export type PlaceKind = 'blank' | 'village' | 'building' | 'cave' | 'dungeon' | 'land';
 export type BuildingType = 'house' | 'inn' | 'smithy' | 'temple' | 'shop' | 'farm' | 'hall' | 'ruin';
 /** What a floor is made of (interiors, caves and dungeons). */
 export type FloorMaterial = 'wood' | 'stone' | 'flag' | 'earth' | 'tile' | 'cave';
@@ -112,6 +113,8 @@ export interface Place {
   npcs: Npc[];
   start: Point; // where the party arrives
   context: PlaceContext;
+  /** Open land: which chunks, roads and villages have been made so far. */
+  land?: LandState;
   /** Suggested monsters (SRD indexes) for the DM to place. */
   encounters?: { monster: string; count: number; x: number; y: number }[];
   /** Doors opened, closed, locked or unlocked during play (by door id); the rest are as made. */
@@ -142,6 +145,7 @@ export interface PlaceSummary {
 }
 
 export const PLACE_KINDS: { kind: PlaceKind; label: string }[] = [
+  { kind: 'land', label: 'Open land' },
   { kind: 'village', label: 'Village' },
   { kind: 'building', label: 'Building' },
   { kind: 'cave', label: 'Cave' },
@@ -168,7 +172,7 @@ export const summarize = (p: Place): PlaceSummary => ({ id: p.id, name: p.name, 
 export function publicPlace(p: Place): Place {
   const { encounters: _, doors: __, ...rest } = p;
   // Room names are the DM's notes; only a village's name is written on the map itself.
-  const features = p.features.filter((f) => f.t !== 'label' || (p.kind === 'village' && !f.bid));
+  const features = p.features.filter((f) => f.t !== 'label' || ((p.kind === 'village' || p.kind === 'land') && !f.bid));
   return { ...rest, features, npcs: [], entrances: p.entrances.filter((e) => !e.hidden) };
 }
 

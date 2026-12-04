@@ -287,6 +287,7 @@ export interface Requests {
   'door:toggle': { args: { doorId: string; tokenId?: string }; result: { open: boolean } };
   'door:lock': { args: { doorId: string; locked: boolean }; result: null }; // DM
   'token:move': { args: { tokenId: string; x: number; y: number }; result: null };
+  'land:explore': { args: { x: number; y: number }; result: null }; // DM: make the land around a spot
   // DM: add or remove NPC/monster tokens
   'token:add': { args: { name: string; color: string; kind: TokenKind; x?: number; y?: number; stats?: TokenStats; speedFt?: number }; result: { tokenId: string } };
   // DM (any token) or the token's player: hit points and conditions

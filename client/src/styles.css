@@ -741,6 +741,7 @@ details.more[open] summary::before { content: '▾'; }
 
 /* Villages */
 .v-grass { fill: #9cbf84; }
+.v-unexplored { fill: #e6dcc0; }
 .v-shading { mix-blend-mode: multiply; opacity: 0.9; }
 .v-contour { fill: none; stroke: #e9f2d6; stroke-width: 0.12; opacity: 0.45; }
 .v-field { stroke: #6f5a43; stroke-width: 0.14; stroke-linejoin: round; }

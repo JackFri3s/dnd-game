@@ -11,6 +11,8 @@ export default async function (t) {
   await p.locator('.place-village').waitFor();
 
   // The inn is part of the village: no separate map to make, the party walks in.
+  const all = dm.getByRole('button', { name: /^Show all/ });
+  if (await all.count()) await all.click();
   const inn = dm.locator('.list li').filter({ hasText: /^The .*· door/ }).first();
   check((await inn.getByRole('button', { name: 'Make' }).count()) === 0, 'a village building needs no separate map');
   const roofs = await table.locator('.roof').count();

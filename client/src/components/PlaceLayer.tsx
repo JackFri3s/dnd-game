@@ -22,7 +22,7 @@ export const PlaceLayer = memo(function PlaceLayer({ place, openRoofs = '', seeT
         <FloorPatterns />
       </defs>
       <g clipPath="url(#place-clip)">
-        {place.kind !== 'village' && place.kind !== 'blank' && <rect className="i-paper" x={0} y={0} width={w} height={h} />}
+        {place.kind !== 'village' && place.kind !== 'land' && place.kind !== 'blank' && <rect className="i-paper" x={0} y={0} width={w} height={h} />}
         {drawing.layers.map((l, i) =>
           l.d ? <path key={i} d={l.d} className={l.className} style={l.fill ? { fill: l.fill } : undefined} strokeWidth={l.width} /> : null,
         )}
@@ -410,7 +410,7 @@ export function DoorLayer({
   onTap?: (door: Door) => void;
 }) {
   const list = useMemo(() => place.features.filter((f): f is Door => f.t === 'door'), [place]);
-  const inside = place.kind !== 'village';
+  const inside = place.kind !== 'village' && place.kind !== 'land';
   return (
     <g className={`doors ${inside ? 'inside' : 'outside'}`}>
       {list.map((d) => {

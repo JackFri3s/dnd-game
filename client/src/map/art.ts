@@ -4,6 +4,7 @@
 // Decoration (hatching, contour lines, roof planks...) is worked out here from
 // the place's seed, so every screen draws exactly the same map.
 
+import { CHUNK } from '../../../shared/land.ts';
 import type { Point } from '../../../shared/geometry.ts';
 import { allWalls, type Feature, type FloorMaterial, type Place } from '../../../shared/places.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
@@ -129,25 +130,29 @@ function villageDrawing(place: Place): Drawing {
   const layers: Layer[] = [];
   const items: Item[] = [];
 
-  layers.push({ d: polyD([{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }]), className: 'v-grass' });
+  // Open land: only the parts made so far are land; the rest is unexplored.
+  const areas = landAreas(place);
+  if (place.land) layers.push({ d: polyD([{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }]), className: 'v-unexplored' });
+  layers.push({ d: areas.map((a) => polyD([{ x: a.x, y: a.y }, { x: a.x + a.w, y: a.y }, { x: a.x + a.w, y: a.y + a.h }, { x: a.x, y: a.y + a.h }])).join(''), className: 'v-grass' });
 
   // Contour lines, from the same kind of noise as the shading.
   const step = 2;
-  const gw = Math.ceil(w / step) + 1;
-  const gh = Math.ceil(h / step) + 1;
   const height = (x: number, y: number) => noise(x, y, 45);
-  const vals: number[] = [];
-  for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) vals.push(height(i * step, j * step));
   let contours = '';
+  for (const area of areas) {
+  const gw = Math.ceil(area.w / step) + 1;
+  const gh = Math.ceil(area.h / step) + 1;
+  const vals: number[] = [];
+  for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) vals.push(height(area.x + i * step, area.y + j * step));
   for (let level = 0.3; level < 0.75; level += 0.045) {
     for (let j = 0; j < gh - 1; j++)
       for (let i = 0; i < gw - 1; i++) {
         const v = [vals[j * gw + i], vals[j * gw + i + 1], vals[(j + 1) * gw + i + 1], vals[(j + 1) * gw + i]];
         const corners = [
-          { x: i * step, y: j * step },
-          { x: (i + 1) * step, y: j * step },
-          { x: (i + 1) * step, y: (j + 1) * step },
-          { x: i * step, y: (j + 1) * step },
+          { x: area.x + i * step, y: area.y + j * step },
+          { x: area.x + (i + 1) * step, y: area.y + j * step },
+          { x: area.x + (i + 1) * step, y: area.y + (j + 1) * step },
+          { x: area.x + i * step, y: area.y + (j + 1) * step },
         ];
         const cross: Point[] = [];
         for (let e = 0; e < 4; e++) {
@@ -161,6 +166,7 @@ function villageDrawing(place: Place): Drawing {
         if (cross.length >= 2) contours += lineD(cross[0], cross[1]);
         if (cross.length === 4) contours += lineD(cross[2], cross[3]);
       }
+  }
   }
   layers.push({ d: contours, className: 'v-contour' });
 
@@ -390,11 +396,23 @@ function clipToConvex(a: Point, b: Point, poly: Point[]): [Point, Point] | null 
 }
 
 /** Soft light and shade over the land, drawn tiny and stretched (the browser smooths it). */
+/** The parts of a map that are land: all of it, or the chunks of open land made so far. */
+function landAreas(place: Place) {
+  if (!place.land) return [{ x: 0, y: 0, w: place.size.w, h: place.size.h }];
+  return place.land.chunks.map((k) => {
+    const [cx, cy] = k.split(',').map(Number);
+    return { x: cx * CHUNK, y: cy * CHUNK, w: CHUNK, h: CHUNK };
+  });
+}
+
 function shadingImage(place: Place): string | undefined {
   if (typeof document === 'undefined') return undefined;
   const { w, h } = place.size;
-  const cw = Math.ceil(w / 2);
-  const ch = Math.ceil(h / 2);
+  // Open land is big: a coarser image, and only where there's land.
+  const res = place.land ? 4 : 2;
+  const made = place.land ? new Set(place.land.chunks) : null;
+  const cw = Math.ceil(w / res);
+  const ch = Math.ceil(h / res);
   const canvas = document.createElement('canvas');
   canvas.width = cw;
   canvas.height = ch;
@@ -402,14 +420,17 @@ function shadingImage(place: Place): string | undefined {
   if (!ctx) return undefined;
   const noise = makeNoise(place.seed + 7);
   const img = ctx.createImageData(cw, ch);
-  const square = place.features.find((f) => f.t === 'square');
-  const mid = square && square.t === 'square' ? centroid(square.poly) : { x: w / 2, y: h / 2 };
+  const squares = place.features.flatMap((f) => (f.t === 'square' ? [centroid(f.poly)] : []));
+  if (!squares.length) squares.push({ x: w / 2, y: h / 2 });
+  const reach = place.land ? 60 : Math.min(w, h) * 0.45;
   for (let y = 0; y < ch; y++)
     for (let x = 0; x < cw; x++) {
-      const px = x * 2;
-      const py = y * 2;
+      const px = x * res;
+      const py = y * res;
+      if (made && !made.has(`${Math.floor(px / CHUNK)},${Math.floor(py / CHUNK)}`)) continue;
       const v = noise(px, py, 45);
-      const near = Math.max(0, 1 - Math.hypot(px - mid.x, py - mid.y) / (Math.min(w, h) * 0.45));
+      const mid = squares.length === 1 ? squares[0] : squares.reduce((a, b) => (Math.hypot(px - a.x, py - a.y) < Math.hypot(px - b.x, py - b.y) ? a : b));
+      const near = Math.max(0, 1 - Math.hypot(px - mid.x, py - mid.y) / reach);
       const shade = Math.max(0, (0.55 - v) * 1.6) * (1 - near);
       const i = (y * cw + x) * 4;
       if (near > 0.25 && v > 0.4) {
@@ -587,7 +608,7 @@ const cache = new WeakMap<Place, Drawing>();
 export function drawPlace(place: Place): Drawing {
   let drawing = cache.get(place);
   if (!drawing) {
-    drawing = place.kind === 'village' ? villageDrawing(place) : place.kind === 'blank' ? { layers: [], items: [] } : insideDrawing(place);
+    drawing = place.kind === 'village' || place.kind === 'land' ? villageDrawing(place) : place.kind === 'blank' ? { layers: [], items: [] } : insideDrawing(place);
     cache.set(place, drawing);
   }
   return drawing;

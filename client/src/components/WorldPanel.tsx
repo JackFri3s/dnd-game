@@ -13,7 +13,7 @@ export interface PlacePreview {
   place: Place;
 }
 
-const KIND_LABEL: Record<PlaceKind, string> = { village: 'Village', building: 'Building', cave: 'Cave', dungeon: 'Dungeon', blank: 'Empty map' };
+const KIND_LABEL: Record<PlaceKind, string> = { land: 'Open land', village: 'Village', building: 'Building', cave: 'Cave', dungeon: 'Dungeon', blank: 'Empty map' };
 const ENTRANCE_LABEL: Record<Entrance['kind'], string> = { building: 'Door', cave: 'Cave', deeper: 'Stairs down', exit: 'Way out' };
 
 /** Makes a preview: exactly what the server will make from the same arguments. */
@@ -193,6 +193,15 @@ function HereTab({
   onFocus: (at: Point) => void;
 }) {
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  // Big maps (open land) have many ways in and people: the ones near the party first.
+  const party = state.tokens.filter((t) => t.kind === 'player');
+  const centre = party.length ? { x: party.reduce((a, t) => a + t.x, 0) / party.length, y: party.reduce((a, t) => a + t.y, 0) / party.length } : state.view;
+  const far = (p: { x: number; y: number }) => Math.hypot(p.x - centre.x, p.y - centre.y);
+  const LIST = 12;
+  const ways = place.entrances.length > LIST ? [...place.entrances].sort((a, b) => far(a) - far(b)) : place.entrances;
+  const homeOf = (n: Npc) => place.entrances.find((e) => e.id === n.entranceId);
+  const people = place.npcs.length > LIST ? [...place.npcs].sort((a, b) => far(homeOf(a) ?? place.start) - far(homeOf(b) ?? place.start)) : place.npcs;
   const parent = place.parentId ? state.places.find((p) => p.id === place.parentId) : undefined;
   const selected = place.entrances.find((e) => e.id === selectedEntranceId);
   const monsters = useMonsters();
@@ -310,7 +319,7 @@ function HereTab({
         <p className="hint">No doors or caves on this map.</p>
       ) : (
         <ul className="list compact">
-          {place.entrances.map((e) => (
+          {(showAll ? ways : ways.slice(0, LIST)).map((e) => (
             <li key={e.id}>
               <button
                 className="text-button grow"
@@ -339,9 +348,14 @@ function HereTab({
           ))}
         </ul>
       )}
+      {place.entrances.length > LIST && (
+        <button className="text-button" onClick={() => setShowAll(!showAll)}>
+          {showAll ? 'Show the nearest only' : `Show all ${place.entrances.length} (nearest first)`}
+        </button>
+      )}
 
       <h4 className="section-label">People here ({place.npcs.length})</h4>
-      {place.npcs.map((n) => (
+      {(showAll ? people : people.slice(0, LIST)).map((n) => (
         <NpcCard
           key={n.id}
           npc={n}
