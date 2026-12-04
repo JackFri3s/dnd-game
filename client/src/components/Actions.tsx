@@ -9,6 +9,8 @@ import { parseDamageText, type useTargeting } from './Combat.tsx';
 import type { GameStore } from '../game.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 import type { AreaPreview } from './MapBoard.tsx';
+import { DAMAGE_TYPES } from '../../../shared/homebrew.ts';
+import { scrollNumbers } from '../../../shared/magic.ts';
 
 // ---------------------------------------------------------------------------
 // Highlights are private first: shown on your own screen, then (if you like) on the table.
@@ -46,6 +48,8 @@ export interface Aim {
   target: Point | null;
   /** Spells that ask for a saving throw: everyone in the area rolls when it's cast. */
   save?: { ability: Ability; dc: number; damage: string; half: boolean; condition?: string };
+  /** Instead of spending a slot (a scroll is used up, a ritual costs nothing). */
+  onCast?: () => Promise<void>;
 }
 
 /** Everything a page needs to aim and cast an area. */
@@ -120,7 +124,8 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
       } else if (aim.spell?.concentration) {
         await store.request('combat:concentrate', { tokenId: aim.tokenId, spell: aim.label, areaId });
       }
-      if (character && rules && aim.spellLevel > 0 && freeSlotLevels(character, rules, aim.slotLevel).includes(aim.slotLevel)) {
+      if (aim.onCast) await aim.onCast();
+      else if (character && rules && aim.spellLevel > 0 && freeSlotLevels(character, rules, aim.slotLevel).includes(aim.slotLevel)) {
         await spendSlot(store, character, rules, aim.slotLevel);
       }
       cancel();
@@ -200,6 +205,8 @@ type Selected =
   | { kind: 'move' }
   | { kind: 'weapon'; index: number }
   | { kind: 'spell'; index: string }
+  | { kind: 'scroll'; item: number }
+  | { kind: 'potion'; item: number }
   | { kind: 'range'; feet: number };
 
 /**
@@ -234,6 +241,8 @@ export function ActionPanel({
   const { unit } = useSettings();
   const [selected, setSelected] = useState<Selected | null>(null);
   const [slot, setSlot] = useState<number | null>(null);
+  const [ritual, setRitual] = useState(false);
+  const [resist, setResist] = useState('');
   const [error, setError] = useState<string | null>(null);
   const fmt = (ft: number) => formatDistance(ft, unit);
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
@@ -249,15 +258,26 @@ export function ActionPanel({
           .map((id) => rules.spells.find((s) => s.index === id))
           .filter((s): s is RulesSpell => !!s)
       : [];
+  // Potions and spell scrolls in the pack.
+  const packItems = character && rules
+    ? character.items.map((it, i) => ({ it, i, magic: it.index ? rules.items.find((r) => r.index === it.index)?.magic : undefined })).filter((x) => x.it.qty > 0)
+    : [];
+  const potions = packItems.filter((x) => x.magic?.potion);
+  const scrolls = packItems
+    .filter((x) => x.magic?.scrollLevel !== undefined && x.it.spell)
+    .map((x) => ({ ...x, spell: rules!.spells.find((s) => s.index === x.it.spell) }))
+    .filter((x): x is typeof x & { spell: RulesSpell } => !!x.spell);
   const spellAbility = (index: string): Ability | null => d?.bonusSpells.find((b) => b.index === index)?.ability ?? d?.spellcasting?.ability ?? null;
-  const spellDc = (index: string) => {
+  const baseSpellDc = (index: string) => {
     const a = spellAbility(index);
     return a && d ? 8 + d.prof + d.mods[a] : 10;
   };
-  const spellAttack = (index: string) => {
+  const spellDc = (index: string) => scrollDc?.dc ?? baseSpellDc(index);
+  const baseSpellAttack = (index: string) => {
     const a = spellAbility(index);
     return a && d ? d.prof + d.mods[a] : 0;
   };
+  const spellAttack = (index: string) => scrollDc?.attack ?? baseSpellAttack(index);
   const halfOnSave = (text: string) => /half as much damage/i.test(text);
   const shared = state.highlight?.tokenId === token.id ? state.highlight : null;
   const sameAsShared = !!shared && !!highlight.local && shared.kind === highlight.local.kind && shared.feet === highlight.local.feet && shared.label === highlight.local.label;
@@ -268,6 +288,7 @@ export function ActionPanel({
   function select(sel: Selected, h: Highlight | null) {
     setSelected(sel);
     setSlot(null);
+    setRitual(false);
     highlight.setLocal(h);
   }
   function close() {
@@ -280,9 +301,30 @@ export function ActionPanel({
   }
 
   const weapon = selected?.kind === 'weapon' ? weapons[selected.index] : null;
-  const spell = selected?.kind === 'spell' ? spells.find((s) => s.index === selected.index) ?? null : null;
-  const slotLevels = spell ? freeSlotLevels(character, rules, spell.level) : [];
-  const slotLevel = spell ? (slot ?? slotLevels[0] ?? spell.level) : 0;
+  const scroll = selected?.kind === 'scroll' ? scrolls.find((x) => x.i === selected.item) ?? null : null;
+  const potion = selected?.kind === 'potion' ? potions.find((x) => x.i === selected.item) ?? null : null;
+  const spell = selected?.kind === 'spell' ? spells.find((s) => s.index === selected.index) ?? null : scroll?.spell ?? null;
+  const slotLevels = spell && !scroll ? freeSlotLevels(character, rules, spell.level) : [];
+  const slotLevel = spell ? (scroll ? spell.level : slot ?? slotLevels[0] ?? spell.level) : 0;
+  // A ritual takes 10 minutes longer and no slot (not in a fight).
+  const asRitual = !!spell && !scroll && spell.ritual && spell.level > 0 && ritual && !state.combat;
+  const scrollDc = scroll ? scrollNumbers(scroll.spell.level) : null;
+  /** Reading a scroll uses it up. */
+  async function useUpScroll(at: number) {
+    if (!character || !rules) return;
+    const items = character.items.map((x, k) => (k === at ? { ...x, qty: x.qty - 1 } : x)).filter((x) => x.qty > 0);
+    await store.request('character:save', { character: withSummary({ ...character, items }, rules) });
+  }
+  async function drink() {
+    if (!potion) return;
+    try {
+      const r = await store.request('item:use', { tokenId: token.id, item: potion.i, ...(resist ? { resist } : {}) });
+      if (r.roll) targeting?.show(r.roll);
+      close();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
   const isMelee = (w: (typeof weapons)[number]) => !w.normalFt || w.reachFt > 0;
 
   function attackWithWeapon(w: (typeof weapons)[number]) {
@@ -311,6 +353,10 @@ export function ActionPanel({
   async function castSpell(s: RulesSpell) {
     const conc = s.concentration ? s.name : undefined;
     const damage = spellDiceAt(s, slotLevel, character?.level ?? 1);
+    const fromScroll = scroll;
+    const custom = fromScroll ? () => useUpScroll(fromScroll.i) : asRitual ? async () => {} : undefined;
+    const spellDc = (index: string) => scrollDc?.dc ?? baseSpellDc(index);
+    const spellAttack = (index: string) => scrollDc?.attack ?? baseSpellAttack(index);
     if (s.area) {
       aimState.start({
         label: s.name,
@@ -320,13 +366,15 @@ export function ActionPanel({
         spell: s,
         spellLevel: s.level,
         slotLevel,
+        ...(custom ? { onCast: custom } : {}),
         ...(s.save ? { save: { ability: s.save, dc: spellDc(s.index), damage: s.damage ?? '', half: halfOnSave(s.description), ...(s.condition ? { condition: s.condition } : {}) } } : {}),
       });
       return;
     }
     if (!targeting) return;
     const onCast = async () => {
-      if (character && rules && s.level > 0 && slotLevels.includes(slotLevel)) await spendSlot(store, character, rules, slotLevel);
+      if (custom) await custom();
+      else if (character && rules && s.level > 0 && slotLevels.includes(slotLevel)) await spendSlot(store, character, rules, slotLevel);
     };
     const fx = SPELL_EFFECTS[s.index];
     if (fx) {
@@ -355,10 +403,10 @@ export function ActionPanel({
     <div className="actions" data-testid="actions">
       {/* ---------- what's selected, and what to do with it ---------- */}
       {selected && (
-        <div className={`action-bar ${selected.kind === 'spell' ? 'spell' : selected.kind === 'move' ? 'move' : 'range'}`} data-testid="action-bar">
+        <div className={`action-bar ${selected.kind === 'spell' || selected.kind === 'scroll' || selected.kind === 'potion' ? 'spell' : selected.kind === 'move' ? 'move' : 'range'}`} data-testid="action-bar">
           <div className="action-bar-title">
             <strong>
-              {selected.kind === 'move' ? `Movement ${fmt(token.speedFt)}` : weapon ? weapon.name : spell ? spell.name : `Range ${fmt((selected as { feet: number }).feet)}`}
+              {selected.kind === 'move' ? `Movement ${fmt(token.speedFt)}` : weapon ? weapon.name : potion ? potion.it.name : spell ? `${spell.name}${scroll ? ' (scroll)' : ''}` : `Range ${fmt((selected as { feet: number }).feet)}`}
             </strong>
             <span className="hint">
               {weapon && `${weapon.save ?? `${weapon.toHit >= 0 ? '+' : ''}${weapon.toHit} to hit`} · ${weapon.damage} · ${weapon.range}`}
@@ -373,9 +421,28 @@ export function ActionPanel({
                   .filter(Boolean)
                   .join(' · ')}
               {selected.kind === 'move' && 'Shown on your screen.'}
+              {potion && potion.magic?.text}
+              {scroll && ' · the scroll crumbles after'}
             </span>
           </div>
-          {spell && spell.level > 0 && <SlotPicker levels={slotLevels} value={slotLevel} onChange={setSlot} />}
+          {spell && spell.level > 0 && !scroll && !asRitual && <SlotPicker levels={slotLevels} value={slotLevel} onChange={setSlot} />}
+          {spell && !scroll && spell.ritual && spell.level > 0 && (
+            <label className="inline-label" title={state.combat ? 'Not during a fight: a ritual takes 10 minutes longer.' : ''}>
+              <input type="checkbox" checked={asRitual} disabled={!!state.combat} onChange={(e) => setRitual(e.target.checked)} data-testid="as-ritual" />
+              As a ritual (10 minutes longer, no spell slot)
+            </label>
+          )}
+          {potion?.magic?.potion?.resist && (
+            <label className="inline-label">
+              Protects from
+              <select value={resist} onChange={(e) => setResist(e.target.value)} aria-label="Damage type">
+                <option value="">choose…</option>
+                {DAMAGE_TYPES.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+            </label>
+          )}
           {error && <p className="error">{error}</p>}
           <div className="button-row">
             <button className="button" onClick={close}>Close</button>
@@ -388,6 +455,18 @@ export function ActionPanel({
               <button className="button primary important-red" onClick={() => attackWithWeapon(weapon)} data-testid="use-action">
                 {weapon.save ? 'Aim' : 'Attack a target'}
               </button>
+            )}
+            {potion && (
+              <>
+                {targeting && (
+                  <button className="button" onClick={() => { targeting.start({ kind: 'potion', attackerId: token.id, label: potion.it.name, item: potion.i, rangeFt: 5, ...(resist ? { resist } : {}) }); close(); }} data-testid="give-potion">
+                    Give to someone
+                  </button>
+                )}
+                <button className="button primary important" onClick={drink} data-testid="drink">
+                  Drink
+                </button>
+              </>
             )}
             {spell && (spell.area || targeting) && (
               <button className="button primary important" onClick={() => castSpell(spell)} data-testid="use-action">
@@ -462,7 +541,40 @@ export function ActionPanel({
                 <span className="hint">
                   {s.level ? `level ${s.level}` : 'cantrip'}
                   {s.concentration ? ' · conc.' : ''}
+                  {s.ritual && s.level > 0 ? ' · ritual' : ''}
                 </span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      {(potions.length > 0 || scrolls.length > 0) && (
+        <>
+          <h4 className="section-label">Potions and scrolls</h4>
+          <div className="card-grid">
+            {potions.map((x) => (
+              <button
+                key={x.i}
+                className={`action-card spell ${selected?.kind === 'potion' && selected.item === x.i ? 'on' : ''}`}
+                onClick={() => select({ kind: 'potion', item: x.i }, null)}
+                data-testid={`card-${x.it.name}`}
+              >
+                <strong>{x.it.name.replace(/^Potion of /, '')}</strong>
+                <span>{x.magic?.potion?.heal ? `heals ${x.magic.potion.heal}` : 'potion'}</span>
+                <span className="hint">{x.it.qty > 1 ? `${x.it.qty} left · ` : ''}bonus action</span>
+              </button>
+            ))}
+            {scrolls.map((x) => (
+              <button
+                key={x.i}
+                className={`action-card spell ${selected?.kind === 'scroll' && selected.item === x.i ? 'on' : ''}`}
+                onClick={() => select({ kind: 'scroll', item: x.i }, x.spell.rangeFt ? { tokenId: token.id, kind: 'spell', feet: x.spell.rangeFt, label: x.spell.name } : null)}
+                data-testid={`card-scroll-${x.spell.name}`}
+              >
+                <strong>{x.spell.name}</strong>
+                <span>scroll · DC {scrollNumbers(x.spell.level).dc}</span>
+                <span className="hint">{x.it.qty > 1 ? `${x.it.qty} left · ` : ''}{x.spell.level ? `level ${x.spell.level}` : 'cantrip'}</span>
               </button>
             ))}
           </div>

@@ -270,7 +270,7 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
                     {signed(d.mods[a])}
                   </button>
                   <div className="score-box">
-                    {c.abilities[a]}
+                    {d.scores[a]}
                     <span className="field-label">Score</span>
                   </div>
                 </div>
@@ -563,22 +563,55 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
 
           <section className="box">
             <div className="field-label center">Equipment</div>
-            <ul className="list compact">
+            <ul className="list compact equipment">
               {c.items.map((it, i) => {
                 const r = it.index ? rules.items.find((x) => x.index === it.index) : undefined;
-                const wearable = r && (r.kind === 'armor' || r.kind === 'shield');
+                const m = r?.magic;
+                const wearable = r && (r.kind === 'armor' || r.kind === 'shield' || m?.worn);
+                const canPlus = r && (r.kind === 'armor' || r.kind === 'shield' || r.kind === 'weapon');
+                const change = (patch: Partial<typeof it>) => save({ ...c, items: c.items.map((x, k) => (k === i ? { ...x, ...patch } : x)) });
+                const scrollSpells = m?.scrollLevel !== undefined ? rules.spells.filter((s) => s.level === m.scrollLevel) : [];
                 return (
-                  <li key={i}>
+                  <li key={i} data-testid={`item-${it.name}`}>
                     <span className="grow">
                       {it.qty > 1 ? `${it.qty} × ` : ''}
                       {it.name}
+                      {it.plus ? ` +${it.plus}` : ''}
+                      {it.spell ? `: ${rules.spells.find((s) => s.index === it.spell)?.name ?? it.spell}` : ''}
+                      {m && <span className="hint"> · {m.rarity}{m.attune ? ', attunement' : ''}</span>}
+                      {m?.text && m.scrollLevel === undefined && <span className="hint item-text">{m.text}</span>}
                     </span>
-                    {wearable &&
+                    {editable && canPlus && (
+                      <select className="small-select" value={it.plus ?? 0} onChange={(e) => change({ plus: Number(e.target.value) || undefined })} aria-label={`Magic bonus of ${it.name}`}>
+                        {[0, 1, 2, 3].map((n) => (
+                          <option key={n} value={n}>{n ? `+${n}` : 'plain'}</option>
+                        ))}
+                      </select>
+                    )}
+                    {editable && scrollSpells.length > 0 && (
+                      <select className="small-select" value={it.spell ?? ''} onChange={(e) => change({ spell: e.target.value || undefined })} aria-label={`Spell on ${it.name}`}>
+                        <option value="">Which spell?</option>
+                        {scrollSpells.map((s) => (
+                          <option key={s.index} value={s.index}>{s.name}</option>
+                        ))}
+                      </select>
+                    )}
+                    {m?.attune &&
                       (editable ? (
                         <button
-                          className={`chip ${it.equipped ? 'on' : ''}`}
-                          onClick={() => save({ ...c, items: c.items.map((x, k) => (k === i ? { ...x, equipped: !x.equipped } : x)) })}
+                          className={`chip ${it.attuned ? 'on' : ''}`}
+                          disabled={!it.attuned && d.attuned >= d.maxAttuned}
+                          title={!it.attuned && d.attuned >= d.maxAttuned ? 'You can be attuned to three items at most.' : 'Attuning takes a Short Rest with the item.'}
+                          onClick={() => change({ attuned: !it.attuned || undefined })}
                         >
+                          {it.attuned ? 'Attuned' : 'Attune'}
+                        </button>
+                      ) : (
+                        it.attuned && <span className="hint">attuned</span>
+                      ))}
+                    {wearable &&
+                      (editable ? (
+                        <button className={`chip ${it.equipped ? 'on' : ''}`} onClick={() => change({ equipped: !it.equipped })}>
                           {it.equipped ? 'Worn' : 'Wear'}
                         </button>
                       ) : (
@@ -592,6 +625,20 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
                 <strong>{c.gold} GP</strong>
               </li>
             </ul>
+            <div className="kv" data-testid="carrying">
+              <span>Carrying</span>
+              <strong className={d.carried > d.capacity ? 'warn' : ''}>
+                {d.carried} / {d.capacity} lb
+              </strong>
+            </div>
+            {d.magicItems.length > 0 || d.attuned > 0 ? (
+              <div className="kv">
+                <span>Attuned items</span>
+                <strong>
+                  {d.attuned} / {d.maxAttuned}
+                </strong>
+              </div>
+            ) : null}
           </section>
 
           {Object.values(c.details).some(Boolean) && (

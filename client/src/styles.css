@@ -981,3 +981,9 @@ details.more[open] summary::before { content: '▾'; }
 .pip { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #7a2b1d; }
 .pip.on { background: #b33a22; }
 .monster-helper { border-left: 4px solid #b33a22; }
+
+/* Magic items in the equipment list */
+.equipment li { flex-wrap: wrap; gap: 6px; }
+.equipment .item-text { display: block; font-size: 0.8rem; }
+.small-select { font-size: 0.85rem; padding: 2px 4px; max-width: 11rem; }
+strong.warn { color: var(--danger, #a33); }

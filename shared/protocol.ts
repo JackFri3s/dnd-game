@@ -67,7 +67,20 @@ export interface CampaignSettings {
   fog: boolean;
   time: TimeOfDay;
   weather: Weather;
+  /** Optional rules the table plays with. */
+  house?: HouseRules;
 }
+
+/** Optional and house rules, switched on by the DM. */
+export interface HouseRules {
+  /** Carrying weight: ignored, the 2024 capacity (over STR × 15: Speed 5 ft), or the older variant (−10/−20 ft). */
+  encumbrance?: 'off' | 'capacity' | 'variant';
+  /** Flanking: advantage on melee attacks when an ally is on the far side of the target. */
+  flanking?: boolean;
+  /** Critical hits: roll the dice twice (rules), or the extra dice count as their maximum. */
+  crits?: 'double' | 'max';
+}
+export const HOUSE_DEFAULTS: Required<HouseRules> = { encumbrance: 'off', flanking: false, crits: 'double' };
 export const DEFAULT_SETTINGS: CampaignSettings = { miniatures: false, fog: true, time: 'day', weather: 'clear' };
 
 export type TokenKind = 'player' | 'npc' | 'monster';
@@ -373,6 +386,8 @@ export interface Requests {
   'combat:use': { args: { tokenId: string; what: TurnUseKey; value: boolean }; result: null };
   'combat:rage': { args: { tokenId: string; on: boolean }; result: null };
   'combat:deathsave': { args: { tokenId: string }; result: { roll: DiceRoll } };
+  /** Drink or give a potion, or read a spell scroll (it's used up). Potions: a Bonus Action. */
+  'item:use': { args: { tokenId: string; item: number; targetId?: string; resist?: string }; result: { roll: DiceRoll | null } };
   'combat:heal': { args: { healerId: string | null; targetId: string; label: string; dice: { count: number; sides: number }[]; bonus: number }; result: { roll: DiceRoll } };
   /** Start (or, with spell null, drop) concentration; a new spell ends the old one. */
   'combat:concentrate': { args: { tokenId: string; spell: string | null; areaId?: string }; result: null };

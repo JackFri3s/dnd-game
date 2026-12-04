@@ -89,6 +89,7 @@ export type Pending = (
   | { kind: 'heal'; dice: string; bonus: number }
   | { kind: 'act'; what: 'help' | 'grapple' | 'shove'; shove?: 'push' | 'prone' }
   | { kind: 'buff'; spell: string; max: number; slotLevel: number; text: string }
+  | { kind: 'potion'; item: number; resist?: string }
 ) & { attackerId: string; label: string; rangeFt: number; concentration?: string; onDone?: () => Promise<void> };
 
 export function useTargeting(store: GameStore, state: RoomState, highlight: LocalHighlight) {
@@ -177,6 +178,11 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
           outcomes.push(...(last.outcomes ?? []).map((o) => ({ ...o, target: `${step.label} → ${o.target}` })));
         }
         roll = steps.length > 1 ? { ...last!, label: `${attacker?.name}: ${pending.label}`, outcomes } : last!;
+      } else if (pending.kind === 'potion') {
+        const r = await store.request('item:use', { tokenId: pending.attackerId, item: pending.item, targetId: target.id, ...(pending.resist ? { resist: pending.resist } : {}) });
+        if (r.roll) setResult(r.roll);
+        cancel();
+        return;
       } else if (pending.kind === 'act') {
         const r = await store.request('combat:act', { what: pending.what, tokenId: pending.attackerId, targetId: target.id, ...(pending.shove ? { shove: pending.shove } : {}) });
         await pending.onDone?.();
@@ -287,6 +293,8 @@ export function TargetBar({ targeting }: { targeting: ReturnType<typeof useTarge
               ? `DC ${pending.dc} ${pending.ability.toUpperCase()} save · ${pending.damage || pending.condition || 'no damage'}`
               : pending.kind === 'buff'
                 ? `${pending.text} · up to ${pending.max}`
+                : pending.kind === 'potion'
+                ? 'give it to someone within 5 ft (a Bonus Action)'
                 : pending.kind === 'act'
                 ? { help: 'the next attack on that enemy has advantage', grapple: 'it saves (STR or DEX) or is grappled', shove: `it saves (STR or DEX) or is ${pending.shove === 'prone' ? 'knocked prone' : 'pushed 5 ft'}` }[pending.what]
                 : `heals ${pending.dice}${pending.bonus ? ` + ${pending.bonus}` : ''}`}

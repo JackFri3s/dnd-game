@@ -10,6 +10,7 @@ import { MainScreenControls } from '../components/MainScreenControls.tsx';
 import { RealDiceToggle } from '../components/RealDiceToggle.tsx';
 import { openRulesHelp } from '../components/RulesHelp.tsx';
 import { CampaignPanel } from '../components/CampaignPanel.tsx';
+import { HouseRulesPanel } from '../components/HouseRules.tsx';
 import { ActionPanel, AimBar, useAim, useLocalHighlight } from '../components/Actions.tsx';
 import { CombatPanel, MonsterBlock, MonsterPicker, RollResult, TargetBar, TokenStatus, combatInfo, useMonsters, useTargeting } from '../components/Combat.tsx';
 import { useRules } from '../rules/index.ts';
@@ -37,7 +38,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>('add');
   const [partyTab, setPartyTab] = useState<'characters' | 'players'>('characters');
-  const [campaignTab, setCampaignTab] = useState<'saves' | 'custom'>('saves');
+  const [campaignTab, setCampaignTab] = useState<'saves' | 'custom' | 'house'>('saves');
   const [showStats, setShowStats] = useState(true);
   const highlight = useLocalHighlight();
   const [menu, setMenu] = useState(false);
@@ -398,7 +399,9 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             <div className="segmented">
               <button className={campaignTab === 'saves' ? 'on' : ''} onClick={() => setCampaignTab('saves')}>Saving</button>
               <button className={campaignTab === 'custom' ? 'on' : ''} onClick={() => setCampaignTab('custom')}>Custom content</button>
+              <button className={campaignTab === 'house' ? 'on' : ''} onClick={() => setCampaignTab('house')} data-testid="tab-house-rules">House rules</button>
             </div>
+            {campaignTab === 'house' && <HouseRulesPanel store={store} state={state} />}
             {campaignTab === 'saves' && <CampaignPanel store={store} state={state} />}
             {campaignTab === 'custom' && (rules ? <HomebrewPanel store={store} homebrew={state.homebrew} rules={rules} myId="" isDm /> : <p className="hint">Loading the rules…</p>)}
           </>

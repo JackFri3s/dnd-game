@@ -36,6 +36,8 @@ import { fromCaster, inRange } from '../shared/geometry.ts';
 import { SKILLS, doorStrength, skillName } from '../shared/checks.ts';
 import { moveCostFt } from '../shared/terrain.ts';
 import { SPELL_EFFECTS, rollBuffDice } from '../shared/effects.ts';
+import { MAX_ATTUNED, encumbrance, magicOf, scrollNumbers } from '../shared/magic.ts';
+import { HOUSE_DEFAULTS } from '../shared/protocol.ts';
 import { TRAPS, TRAP_KINDS, armed, crossesTrap, type Trap, type TrapKind } from '../shared/traps.ts';
 import { CELL, REGION, markExplored, sightOf, type Sight, type Viewer } from '../shared/vision.ts';
 import { blockedBy, crossesWall, doorState, isHiddenDoor, ensureDoorIds, insideDoor, publicPlace, summarize, type Door, type Npc, type PlaceContext, type PlaceKind } from '../shared/places.ts';
@@ -674,6 +676,7 @@ export class GameRoom extends DurableObject<Env> {
           ...(typeof s.fog === 'boolean' ? { fog: s.fog } : {}),
           ...(s.time === 'day' || s.time === 'night' ? { time: s.time } : {}),
           ...((['clear', 'rain', 'fog', 'snow'] as const).find((w) => w === s.weather) ? { weather: s.weather } : {}),
+          ...(s.house && typeof s.house === 'object' ? { house: cleanHouse({ ...room.settings.house, ...s.house }) } : {}),
         };
         return this.commit(room);
       }
@@ -861,6 +864,9 @@ export class GameRoom extends DurableObject<Env> {
           // The DM keeps the current player, or makes an unplayed (pre-made) character.
           incoming.ownerId = existing ? existing.ownerId : null;
         }
+        // At most three attuned items.
+        let attuned = 0;
+        for (const i of incoming.items) if (i.attuned && ++attuned > MAX_ATTUNED) delete i.attuned;
         if (!existing) incoming.id = `c${crypto.randomUUID().slice(0, 8)}`;
         incoming.updatedAt = Date.now();
         room.characters[incoming.id] = incoming;
@@ -1290,6 +1296,70 @@ export class GameRoom extends DurableObject<Env> {
         return { roll } satisfies Requests['combat:deathsave']['result'];
       }
 
+      case 'item:use': {
+        // Potions: drink one, or give it to someone within 5 ft (a Bonus Action in a fight).
+        if (!me || me.role === 'table') throw new GameError('Not allowed.');
+        const token = room.tokens[msg.tokenId];
+        const c = token?.characterId ? room.characters[token.characterId] : undefined;
+        if (!token || !c) throw new GameError('Only characters carry items.');
+        if (me.role === 'player' && token.ownerId !== me.id) throw new GameError('You can only use your own things.');
+        const at = Math.round(num(msg.item, 0, 199));
+        const item = c.items[at];
+        const p = magicOf(item?.index)?.potion;
+        if (!item || item.qty < 1 || !p) throw new GameError('That isn\'t a potion.');
+        const target = msg.targetId ? room.tokens[msg.targetId] : token;
+        if (!target) throw new GameError('Token not found.');
+        if (target.id !== token.id && dist(token, target) > 1 + 0.9) throw new GameError(`${target.name} is too far away: get within 5 feet to give it.`);
+        const combat = room.combat;
+        if (combat && combat.used[token.id]?.bonus) throw new GameError('You already used your Bonus Action this turn.');
+        const notes: string[] = [];
+        let total = 0;
+        const groups: DiceRoll['groups'] = [];
+        if (p.heal) {
+          const m = p.heal.match(/^(\d+)d(\d+)([+-]\d+)?$/)!;
+          const dice = [{ count: Number(m[1]), sides: Number(m[2]) }];
+          const rolls = (await this.askDice(room, me.id, `${token.name}: ${item.name}`, dice)).flat();
+          total = rolls.reduce((a, b) => a + b, 0) + Number(m[3] ?? 0);
+          heal(room, target, total);
+          groups.push({ sides: dice[0].sides, rolls, kept: rolls, total });
+          notes.push(`healed ${total} HP`);
+        }
+        const rounds = p.rounds;
+        if (p.temp) {
+          const hp = hpOf(room, target);
+          if (hp) hp.temp = Math.max(hp.temp ?? 0, p.temp);
+          notes.push(`${p.temp} temporary HP`);
+        }
+        if (p.spell && SPELL_EFFECTS[p.spell]) {
+          const fx = SPELL_EFFECTS[p.spell];
+          target.buffs = [...(target.buffs ?? []).filter((b) => b.spell !== fx.name || b.by !== target.id), { spell: fx.name, by: target.id, ...fx.buff, ...(rounds ? { rounds } : {}) }];
+          notes.push(fx.text);
+        }
+        if (p.condition) {
+          addCondition(target, p.condition);
+          target.timed = [...(target.timed ?? []).filter((e) => e.condition !== p.condition), { condition: p.condition, label: item.name, ...(rounds ? { rounds } : {}) }];
+          notes.push(p.condition);
+        }
+        if (p.resist) {
+          const type = DAMAGE_TYPES.find((d) => d.toLowerCase() === String(msg.resist ?? '').toLowerCase());
+          if (!type) throw new GameError('Choose the damage type it protects from.');
+          target.buffs = [...(target.buffs ?? []).filter((b) => b.spell !== item.name), { spell: item.name, by: target.id, resist: type, ...(rounds ? { rounds } : {}) }];
+          notes.push(`resistance to ${type.toLowerCase()} damage`);
+        }
+        if (!notes.length) notes.push(magicOf(item.index)?.text ?? 'it works');
+        item.qty -= 1;
+        if (item.qty <= 0) c.items.splice(at, 1);
+        if (combat) combat.used[token.id] = { ...(combat.used[token.id] ?? {}), bonus: true };
+        const roll = this.recordRoll(room, {
+          id: crypto.randomUUID(), byId: me.id, byName: token.name,
+          label: target.id === token.id ? `${token.name} drinks a ${item.name}` : `${token.name} gives ${target.name} a ${item.name}`,
+          groups, modifier: 0, total, at: Date.now(),
+          outcomes: [{ target: target.name, result: 'hit', damage: 0, note: notes.join(', ') }],
+        });
+        await this.commit(room);
+        return { roll } satisfies Requests['item:use']['result'];
+      }
+
       case 'combat:heal': {
         const target = room.tokens[msg.targetId];
         const healer = msg.healerId ? room.tokens[msg.healerId] : null;
@@ -1364,17 +1434,20 @@ export class GameRoom extends DurableObject<Env> {
           ];
           if ((attacker.buffs ?? []).some((b) => b.mark?.targetId === target.id)) notes.push((attacker.buffs ?? []).find((b) => b.mark?.targetId === target.id)!.spell);
           if (sneak.length) notes.push('Sneak Attack');
-          // All the damage dice at once (doubled on a critical hit).
+          // All the damage dice at once (doubled on a critical hit; or, as a house rule, the
+          // extra dice count as their maximum).
+          const critMax = crit && house(room).crits === 'max';
           const asked = await this.askDice(
             room,
             me!.id,
-            `${attacker.name}: damage${crit ? ' (critical hit: dice doubled)' : ''}`,
-            parts.flatMap((p) => p.dice.map((g) => ({ sides: g.sides, count: g.count * (crit ? 2 : 1) }))),
+            `${attacker.name}: damage${crit ? (critMax ? ' (critical hit: extra dice at their maximum)' : ' (critical hit: dice doubled)') : ''}`,
+            parts.flatMap((p) => p.dice.map((g) => ({ sides: g.sides, count: g.count * (crit && !critMax ? 2 : 1) }))),
           );
           let k = 0;
           for (const p of parts) {
             const rolls = p.dice.flatMap(() => asked[k++] ?? []);
-            const amount = Math.max(0, rolls.reduce((a, b) => a + b, 0) + p.bonus);
+            const maxed = critMax ? p.dice.reduce((a, g) => a + g.count * g.sides, 0) : 0;
+            const amount = Math.max(0, rolls.reduce((a, b) => a + b, 0) + p.bonus + maxed);
             const dealt = this.damage(room, target, amount, p.type, crit);
             outcome.damage += dealt.dealt;
             if (dealt.note) notes.push(dealt.note);
@@ -2167,6 +2240,11 @@ export class GameRoom extends DurableObject<Env> {
 
   /** End of a creature's turn: timed conditions count down; "save ends" effects get a new save. */
   private endOfTurn(room: StoredRoom, t: Token) {
+    // Potion effects run out.
+    if (t.buffs?.some((b) => b.rounds !== undefined)) {
+      t.buffs = t.buffs.map((b) => (b.rounds !== undefined ? { ...b, rounds: b.rounds - 1 } : b)).filter((b) => b.rounds === undefined || b.rounds > 0);
+      if (!t.buffs.length) delete t.buffs;
+    }
     tidyTimed(t);
     if (!t.timed) return;
     const keep: TimedEffect[] = [];
@@ -2904,6 +2982,10 @@ function sanitizeCharacter(raw: unknown): Character {
       name: str(i?.name, 80) || 'Item',
       qty: n(i?.qty, 0, 9999, 1),
       ...(i?.equipped ? { equipped: true } : {}),
+      ...(i?.attuned ? { attuned: true } : {}),
+      ...(i?.plus ? { plus: n(i.plus, 0, 3, 0) } : {}),
+      ...(i?.spell ? { spell: str(i.spell) } : {}),
+      ...(i?.chargesUsed ? { chargesUsed: n(i.chargesUsed, 0, 50, 0) } : {}),
     })),
     gold: n(c.gold, 0, 10_000_000, 0),
     cantrips: strs(c.cantrips, 40),
@@ -2952,6 +3034,7 @@ function sanitizeCharacter(raw: unknown): Character {
       darkvision: n(c.summary?.darkvision, 0, 300, 0),
       ...(c.summary?.skills ? { skills: cleanSkills(c.summary.skills) } : {}),
       ...(c.summary?.prof ? { prof: n(c.summary.prof, 2, 6, 2) } : {}),
+      ...(c.summary?.load ? { load: { carried: n(c.summary.load.carried, 0, 100_000, 0), str: n(c.summary.load.str, 1, 30, 10), size: str(c.summary.load.size, 12) || 'Medium' } } : {}),
       ...(Array.isArray(c.summary?.slots) ? { slots: Array.from({ length: 9 }, (_, i) => n(c.summary?.slots?.[i], 0, 9, 0)) } : {}),
       ...(c.summary?.mods ? { mods: Object.fromEntries(ABILITY_KEYS.map((a) => [a, n(c.summary?.mods?.[a], -10, 15, 0)])) as Record<(typeof ABILITY_KEYS)[number], number> } : {}),
     },
@@ -3166,8 +3249,30 @@ function darkvisionOf(room: StoredRoom, t: Token) {
 
 function speedOf(room: StoredRoom, t: Token) {
   const c = t.characterId ? room.characters[t.characterId] : undefined;
-  const base = (c?.summary.speedFt ?? t.speedFt ?? 30) + (t.buffs ?? []).reduce((a, b) => a + (b.speed ?? 0), 0);
-  return Math.floor((t.buffs ?? []).reduce((a, b) => a * (b.speedTimes ?? 1), base));
+  const load = loadOf(room, t);
+  const base = (c?.summary.speedFt ?? t.speedFt ?? 30) + (t.buffs ?? []).reduce((a, b) => a + (b.speed ?? 0), 0) - load.minus;
+  const speed = Math.max(0, Math.floor((t.buffs ?? []).reduce((a, b) => a * (b.speedTimes ?? 1), base)));
+  return load.speed === null ? speed : Math.min(speed, load.speed);
+}
+
+/** What a character's load does under the table's encumbrance rule. */
+function loadOf(room: StoredRoom, t: Token) {
+  const c = t.characterId ? room.characters[t.characterId] : undefined;
+  const l = c?.summary.load;
+  return l ? encumbrance(room.settings?.house?.encumbrance, l.carried, l.str, l.size) : encumbrance('off', 0, 10);
+}
+
+/** The table's house rules, with the official rules for anything not set. */
+function house(room: StoredRoom) {
+  return { ...HOUSE_DEFAULTS, ...(room.settings?.house ?? {}) };
+}
+
+function cleanHouse(h: Record<string, unknown>) {
+  return {
+    encumbrance: (['off', 'capacity', 'variant'] as const).find((x) => x === h.encumbrance) ?? 'off',
+    flanking: !!h.flanking,
+    crits: h.crits === 'max' ? ('max' as const) : ('double' as const),
+  };
 }
 
 /** A caster's spell save DC (characters: from their sheet; monsters: 8 + proficiency + their best mental ability). */
@@ -3221,7 +3326,7 @@ function applyDamage(room: StoredRoom, t: Token, amount: number, type: string): 
   if (has(t.stats?.immunities)) {
     dealt = 0;
     note = 'immune';
-  } else if (has(c?.summary.resistances) || has(t.stats?.resistances) || (t.raging && ['bludgeoning', 'piercing', 'slashing'].includes(lower))) {
+  } else if (has(c?.summary.resistances) || has(t.stats?.resistances) || has((t.buffs ?? []).map((b) => b.resist ?? '').filter(Boolean)) || (t.raging && ['bludgeoning', 'piercing', 'slashing'].includes(lower))) {
     dealt = Math.floor(amount / 2);
     note = 'resisted';
   } else if (has(t.stats?.vulnerabilities)) {
@@ -3365,8 +3470,31 @@ function attackAdvantage(room: StoredRoom, attacker: Token, target: Token, melee
   if (hasCondition(target, 'prone')) (melee ? adv : dis).push(melee ? 'target prone' : 'target prone (ranged)');
   if (hasCondition(target, 'invisible')) dis.push('target invisible');
   if (room.combat?.used[target.id]?.dodge) dis.push('target dodging');
+  if (loadOf(room, attacker).heavy && room.settings?.house?.encumbrance === 'variant') dis.push('heavily encumbered');
+  if (melee && house(room).flanking) {
+    const ally = flankingAlly(room, attacker, target);
+    if (ally) adv.push(`flanking with ${ally.name}`);
+  }
   const mode: 'adv' | 'dis' | null = adv.length && !dis.length ? 'adv' : dis.length && !adv.length ? 'dis' : null;
   return { mode, reasons: [...adv, ...dis] };
+}
+
+/** Flanking (optional rule): an ally within 5 ft of the target, on the far side from the attacker. */
+function flankingAlly(room: StoredRoom, attacker: Token, target: Token): Token | undefined {
+  const reach = 1 + 0.9;
+  if (dist(attacker, target) > reach) return undefined;
+  const side = (t: Token) => (t.kind === 'player' ? 'party' : t.kind === 'npc' ? 'npc' : 'foe');
+  const ax = attacker.x - target.x;
+  const ay = attacker.y - target.y;
+  return Object.values(room.tokens).find((o) => {
+    if (o.id === attacker.id || o.id === target.id || side(o) !== side(attacker) || o.hidden) return false;
+    if (hasCondition(o, 'incapacitated', 'unconscious', 'paralyzed', 'stunned', 'petrified', 'dead')) return false;
+    if (dist(o, target) > reach) return false;
+    const bx = o.x - target.x;
+    const by = o.y - target.y;
+    // Opposite sides: the angle between them, seen from the target, is at least 135°.
+    return (ax * bx + ay * by) / (Math.hypot(ax, ay) * Math.hypot(bx, by) || 1) <= -0.7;
+  });
 }
 
 /** Paralyzed etc. fail STR/DEX saves; Restrained has disadvantage on DEX; Dodging gives advantage on DEX. */

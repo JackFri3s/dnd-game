@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { RulesData } from '../../../shared/rules.ts';
 import { mergeHomebrew, type Homebrew } from '../../../shared/homebrew.ts';
+import { withMagic } from '../../../shared/magic.ts';
 
 // The rules data (~500 KB) is only downloaded when a character screen first needs it.
 let loading: Promise<RulesData> | null = null;
 let loaded: RulesData | null = null;
 
 export function loadRules(): Promise<RulesData> {
-  loading ??= import('./srd-2024.json').then((m) => (loaded = m.default as unknown as RulesData));
+  loading ??= import('./srd-2024.json').then((m) => {
+    const data = m.default as unknown as RulesData;
+    return (loaded = { ...data, items: withMagic(data.items) });
+  });
   return loading;
 }
 

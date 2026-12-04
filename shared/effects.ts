@@ -17,6 +17,10 @@ export interface Buff {
   speedTimes?: number;
   /** The caster's hits on this creature (by id) deal extra damage. */
   mark?: { targetId: string; dice: string; type: string };
+  /** Resistance to a damage type (Potion of Resistance). */
+  resist?: string;
+  /** Rounds left (potions: no concentration, it just runs out). */
+  rounds?: number;
 }
 
 export interface SpellEffect {
