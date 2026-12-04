@@ -3071,6 +3071,11 @@ function sanitizeCharacter(raw: unknown): Character {
     level: n(c.level, 1, 20, 1),
     classIndex: str(c.classIndex),
     subclassIndex: c.subclassIndex ? str(c.subclassIndex) : null,
+    ...(Array.isArray(c.multiclass) && c.multiclass.length
+      ? {
+          multiclass: c.multiclass.slice(0, 11).map((m) => ({ classIndex: str(m?.classIndex), subclassIndex: m?.subclassIndex ? str(m.subclassIndex) : null, level: n(m?.level, 1, 19, 1) })).filter((m) => m.classIndex),
+        }
+      : {}),
     speciesIndex: str(c.speciesIndex),
     subspeciesIndex: c.subspeciesIndex ? str(c.subspeciesIndex) : null,
     backgroundIndex: str(c.backgroundIndex),

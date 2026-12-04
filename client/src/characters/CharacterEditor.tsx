@@ -154,6 +154,47 @@ export function CharacterEditor({ rules, initial, onSave, onCancel, onDelete }: 
         )}
       </div>
 
+      {/* ---------- multiclassing: other classes and their levels (Level above is the total) ---------- */}
+      <div className="stack-sm multiclass" data-testid="multiclass">
+        {(c.multiclass ?? []).map((m, i) => {
+          const k = rules.classes.find((x) => x.index === m.classIndex);
+          const change = (patch: Partial<typeof m>) => set({ multiclass: (c.multiclass ?? []).map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+          return (
+            <div key={i} className="row">
+              <select value={m.classIndex} onChange={(e) => change({ classIndex: e.target.value, subclassIndex: null })} aria-label={`Other class ${i + 1}`}>
+                {rules.classes.filter((x) => x.index !== c.classIndex).map((x) => (
+                  <option key={x.index} value={x.index}>{x.name}</option>
+                ))}
+              </select>
+              <input className="qty" type="number" min={1} max={19} value={m.level} onChange={(e) => change({ level: num(e.target.value, 1, 19) })} aria-label={`Levels in ${k?.name ?? 'other class'}`} />
+              {k && k.subclasses.length > 0 && m.level >= 3 && (
+                <select value={m.subclassIndex ?? ''} onChange={(e) => change({ subclassIndex: e.target.value || null })} aria-label={`${k.name} subclass`}>
+                  <option value="">Subclass…</option>
+                  {k.subclasses.map((x) => (
+                    <option key={x.index} value={x.index}>{x.name}</option>
+                  ))}
+                </select>
+              )}
+              <button className="text-button" onClick={() => set({ multiclass: (c.multiclass ?? []).filter((_, j) => j !== i) })}>Remove</button>
+            </div>
+          );
+        })}
+        <button
+          className="text-button"
+          disabled={!c.classIndex || c.level < 2}
+          onClick={() => set({ multiclass: [...(c.multiclass ?? []), { classIndex: rules.classes.find((x) => x.index !== c.classIndex && !(c.multiclass ?? []).some((m) => m.classIndex === x.index))?.index ?? 'fighter', subclassIndex: null, level: 1 }] })}
+          data-testid="add-class"
+        >
+          + Another class (multiclass)
+        </button>
+        {(c.multiclass ?? []).length > 0 && (
+          <p className="hint">
+            Level {c.level} in all: {cls?.name ?? 'first class'} {Math.max(1, c.level - (c.multiclass ?? []).reduce((a, m) => a + m.level, 0))}
+            {(c.multiclass ?? []).map((m) => ` / ${rules.classes.find((x) => x.index === m.classIndex)?.name} ${m.level}`).join('')}.
+          </p>
+        )}
+      </div>
+
       <h3>Ability scores</h3>
       <div className="grid-3">
         {ABILITIES.map((a) => (

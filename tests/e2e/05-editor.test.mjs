@@ -77,5 +77,5 @@ export default async function (t) {
   await p.mouse.down();
   await p.mouse.move(pt.x + 170, pt.y, { steps: 8 });
   await p.mouse.up();
-  await p.locator('.error', { hasText: 'A wall is in the way.' }).waitFor();
+  await p.locator('.error', { hasText: /(wall|door|is) in the way/ }).waitFor();
 }

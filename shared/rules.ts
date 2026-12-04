@@ -206,9 +206,13 @@ export interface Character {
   id: string;
   ownerId: string | null; // the player (device) who plays it; null = nobody (e.g. a DM-made character)
   name: string;
+  /** Character level: all classes together. */
   level: number;
+  /** The first class (it gets the levels the other classes don't have). */
   classIndex: string;
   subclassIndex: string | null;
+  /** Other classes (multiclassing), with their levels. */
+  multiclass?: { classIndex: string; subclassIndex: string | null; level: number }[];
   speciesIndex: string;
   subspeciesIndex: string | null;
   backgroundIndex: string;
@@ -313,13 +317,61 @@ export function classChoiceLevels(cls: RulesClass | undefined) {
 const DAMAGE_TYPE: Record<string, string> = { acid: 'Acid', cold: 'Cold', fire: 'Fire', lightning: 'Lightning', poison: 'Poison', necrotic: 'Necrotic' };
 
 /** Everything on a character sheet that follows from the rules. */
+/** Each class and its level, the first class first. */
+export function classLevels(c: Pick<Character, 'level' | 'classIndex' | 'subclassIndex' | 'multiclass'>) {
+  const extra = (c.multiclass ?? []).filter((x) => x.level > 0 && x.classIndex !== c.classIndex);
+  const first = Math.max(1, c.level - extra.reduce((a, x) => a + x.level, 0));
+  return [{ classIndex: c.classIndex, subclassIndex: c.subclassIndex, level: first }, ...extra];
+}
+
+/** What a new class adds when you multiclass into it (2024 rules). */
+export const MULTICLASS_TRAINING: Record<string, string[]> = {
+  barbarian: ['Shields', 'Martial Weapons'],
+  bard: ['Light Armor'],
+  cleric: ['Light Armor', 'Medium Armor', 'Shields'],
+  druid: ['Light Armor', 'Shields'],
+  fighter: ['Light Armor', 'Medium Armor', 'Shields', 'Martial Weapons'],
+  monk: [],
+  paladin: ['Light Armor', 'Medium Armor', 'Shields', 'Martial Weapons'],
+  ranger: ['Light Armor', 'Medium Armor', 'Shields', 'Martial Weapons'],
+  rogue: ['Light Armor'],
+  sorcerer: [],
+  warlock: ['Light Armor'],
+  wizard: [],
+};
+
+const FULL_CASTERS = ['bard', 'cleric', 'druid', 'sorcerer', 'wizard'];
+const HALF_CASTERS = ['paladin', 'ranger'];
+
+/** Why a character can't take a level in a class (13 in the primary abilities of every class), or null. */
+export function multiclassBlock(c: Character, rules: RulesData, classIndex: string): string | null {
+  const need = (index: string) => {
+    const cls = rules.classes.find((x) => x.index === index);
+    if (!cls) return null;
+    // Fighters need Strength or Dexterity; the others need all of theirs.
+    const ok = index === 'fighter' ? cls.primary.some((a) => c.abilities[a] >= 13) : cls.primary.every((a) => c.abilities[a] >= 13);
+    return ok ? null : `${cls.name} needs ${cls.primary.map((a) => `${ABILITY_NAMES[a]} 13`).join(index === 'fighter' ? ' or ' : ' and ')}`;
+  };
+  for (const cl of classLevels(c)) {
+    const why = need(cl.classIndex);
+    if (why) return `To multiclass, ${why.replace(' needs', ' (your class) needs')}.`;
+  }
+  const why = need(classIndex);
+  return why ? `${why}.` : null;
+}
+
 export function derive(c: Character, rules: RulesData) {
   const ch = c.choices ?? {};
   const cls = rules.classes.find((x) => x.index === c.classIndex);
   const species = rules.species.find((x) => x.index === c.speciesIndex);
   const sub = species?.subspecies.find((x) => x.index === c.subspeciesIndex);
-  const row = cls?.levels.find((l) => l.level === c.level);
-  const num = (k: string) => row?.numbers?.[k];
+  // Multiclassing: each class at its own level.
+  const levels = classLevels(c).map((x) => ({ ...x, cls: rules.classes.find((k) => k.index === x.classIndex) }));
+  const levelIn = (index: string) => levels.find((x) => x.classIndex === index)?.level ?? 0;
+  const has = (index: string) => levelIn(index) > 0;
+  const rowOf = (x: (typeof levels)[number]) => x.cls?.levels.find((l) => l.level === x.level);
+  const row = rowOf(levels[0]);
+  const num = (k: string) => levels.map((x) => rowOf(x)?.numbers?.[k]).find((v) => v !== undefined);
   const prof = profBonus(c.level);
   // Magic items that work right now (worn, attuned), and what they add.
   const magicItems = c.items
@@ -332,7 +384,7 @@ export function derive(c: Character, rules: RulesData) {
   const itemSaves = magicItems.reduce((a, m) => a + (m.bonus.saves ?? 0), 0);
   const itemChecks = magicItems.reduce((a, m) => a + (m.bonus.checks ?? 0), 0);
   const feats = allFeats(c);
-  const hasFeature = (needle: string) => (cls?.levels ?? []).some((l) => l.level <= c.level && l.features.some((f) => f.includes(needle)));
+  const hasFeature = (needle: string) => levels.some((x) => (x.cls?.levels ?? []).some((l) => l.level <= x.level && l.features.some((f) => f.includes(needle))));
 
   // ---- species traits that count at this level ----
   const traitIds = [
@@ -366,8 +418,8 @@ export function derive(c: Character, rules: RulesData) {
   const plusOf = (kind: string) => wornItems.find((x) => x.r.kind === kind)?.item.plus ?? 0;
   let ac: number;
   if (armor?.armor) ac = armor.armor.base + (armor.armor.dex ? Math.min(mods.dex, armor.armor.maxDex ?? Infinity) : 0);
-  else if (c.classIndex === 'barbarian') ac = 10 + mods.dex + mods.con;
-  else if (c.classIndex === 'monk' && !shield) ac = 10 + mods.dex + mods.wis;
+  else if (has('barbarian')) ac = 10 + mods.dex + mods.con;
+  else if (has('monk') && !shield) ac = 10 + mods.dex + mods.wis;
   else ac = 10 + mods.dex;
   if (shield) ac += 2;
   if (armor && feats.includes('defense')) ac += 1;
@@ -379,8 +431,8 @@ export function derive(c: Character, rules: RulesData) {
   let speedFt = species?.speed ?? 30;
   if (traitIds.includes('wood-elf-speed-increase')) speedFt = 35;
   const unarmoredMove = Number(num('unarmored_movement_bonus') ?? 0);
-  if (c.classIndex === 'monk' && !armor && !shield) speedFt += unarmoredMove;
-  if (c.classIndex === 'barbarian' && hasFeature('fast-movement') && armor?.armor?.category !== 'heavy') speedFt += 10;
+  if (has('monk') && !armor && !shield) speedFt += unarmoredMove;
+  if (has('barbarian') && hasFeature('fast-movement') && armor?.armor?.category !== 'heavy') speedFt += 10;
   for (const m of magicItems) speedFt = Math.max(speedFt + (m.bonus.speedFt ?? 0), m.bonus.minSpeedFt ?? 0);
   speedFt = c.overrides?.speed ?? speedFt;
 
@@ -388,15 +440,26 @@ export function derive(c: Character, rules: RulesData) {
   const passivePerception = 10 + (skills.find((s) => s.index === 'perception')?.bonus ?? mods.wis);
 
   // ---- spellcasting ----
-  const spellAbility = cls?.spellcasting ?? null;
+  // With several spellcasting classes, slots come from the multiclass table (full casters
+  // count their levels, paladins and rangers half, rounded up); Pact Magic slots are added.
+  const casters = levels.filter((x) => x.cls?.spellcasting);
+  const spellAbility = casters[0]?.cls?.spellcasting ?? null;
+  let slots: number[] = casters.length === 1 ? rowOf(casters[0])?.slots ?? [] : [];
+  if (casters.length > 1) {
+    const casterLevel = casters.reduce((a, x) => a + (FULL_CASTERS.includes(x.classIndex) ? x.level : HALF_CASTERS.includes(x.classIndex) ? Math.ceil(x.level / 2) : 0), 0);
+    const table = rules.classes.find((k) => k.index === 'wizard')?.levels.find((l) => l.level === Math.min(20, casterLevel));
+    slots = [...(casterLevel ? table?.slots ?? [] : [])];
+    const pact = casters.find((x) => x.classIndex === 'warlock');
+    if (pact) (rowOf(pact)?.slots ?? []).forEach((n, i) => (slots[i] = (slots[i] ?? 0) + n));
+  }
   const spellcasting = spellAbility
     ? {
         ability: spellAbility,
         saveDc: 8 + prof + mods[spellAbility],
         attack: prof + mods[spellAbility],
-        slots: row?.slots ?? [],
-        cantrips: row?.cantrips ?? 0,
-        prepared: row?.prepared ?? 0,
+        slots,
+        cantrips: casters.reduce((a, x) => a + (rowOf(x)?.cantrips ?? 0), 0),
+        prepared: casters.reduce((a, x) => a + (rowOf(x)?.prepared ?? 0), 0),
       }
     : null;
   // Spells from species and feats: always prepared, cast with their own ability.
@@ -410,15 +473,15 @@ export function derive(c: Character, rules: RulesData) {
   }
 
   // ---- attacks ----
-  const profNames = (cls?.proficiencies ?? []).map((p) => p.toLowerCase());
+  const profNames = [...(cls?.proficiencies ?? []), ...levels.slice(1).flatMap((x) => MULTICLASS_TRAINING[x.classIndex] ?? [])].map((p) => p.toLowerCase());
   const weaponProficient = (r: RulesItem) =>
     (r.weapon?.category === 'simple' && profNames.includes('simple weapons')) ||
     (r.weapon?.category === 'martial' && profNames.includes('martial weapons')) ||
     profNames.some((p) => p.replace(/s$/, '') === r.name.toLowerCase()) ||
-    (c.classIndex === 'monk' && r.weapon?.category === 'martial' && r.weapon.properties.includes('Light')) ||
-    (c.classIndex === 'rogue' && r.weapon?.category === 'martial' && (r.weapon.properties.includes('Finesse') || r.weapon.properties.includes('Light')));
+    (has('monk') && r.weapon?.category === 'martial' && r.weapon.properties.includes('Light')) ||
+    (has('rogue') && r.weapon?.category === 'martial' && (r.weapon.properties.includes('Finesse') || r.weapon.properties.includes('Light')));
   const martialDie = num('martial_arts_die') ? Number(num('martial_arts_die')) : 0;
-  const isMonkWeapon = (r: RulesItem) => c.classIndex === 'monk' && (r.weapon?.category === 'simple' || r.weapon?.properties.includes('Light'));
+  const isMonkWeapon = (r: RulesItem) => has('monk') && (r.weapon?.category === 'simple' || r.weapon?.properties.includes('Light'));
   const attacks: { name: string; toHit: number; damage: string; range: string; proficient: boolean; save?: string; reachFt: number; normalFt?: number; longFt?: number; saveAbility?: Ability; dc?: number; light?: boolean; offhand?: string }[] = [];
   for (const item of c.items) {
     const r = item.index ? rules.items.find((x) => x.index === item.index) : undefined;
@@ -480,14 +543,14 @@ export function derive(c: Character, rules: RulesData) {
   };
   add('rage', 'Rage', Number(num('rage_count') ?? 0), 'long');
   add('second-wind', 'Second Wind', Number(num('second_wind_uses') ?? 0), 'long');
-  if (c.classIndex === 'fighter' && c.level >= 2) add('action-surge', 'Action Surge', c.level >= 17 ? 2 : 1, 'short');
+  if (levelIn('fighter') >= 2) add('action-surge', 'Action Surge', levelIn('fighter') >= 17 ? 2 : 1, 'short');
   add('channel-divinity', 'Channel Divinity', Number(num('channel_divinity_charges') ?? 0), 'long');
   add('wild-shape', 'Wild Shape', Number(num('wild_shape_uses') ?? 0), 'long');
   add('focus', 'Focus Points', Number(num('focus_points') ?? 0), 'short');
   add('sorcery', 'Sorcery Points', Number(num('sorcery_points') ?? 0), 'long');
-  if (c.classIndex === 'bard') add('bardic-inspiration', 'Bardic Inspiration', Math.max(1, mods.cha), c.level >= 5 ? 'short' : 'long');
-  if (c.classIndex === 'paladin') add('lay-on-hands', 'Lay On Hands (HP)', 5 * c.level, 'long');
-  if (c.classIndex === 'wizard') add('arcane-recovery', 'Arcane Recovery', 1, 'long');
+  if (has('bard')) add('bardic-inspiration', 'Bardic Inspiration', Math.max(1, mods.cha), levelIn('bard') >= 5 ? 'short' : 'long');
+  if (has('paladin')) add('lay-on-hands', 'Lay On Hands (HP)', 5 * levelIn('paladin'), 'long');
+  if (has('wizard')) add('arcane-recovery', 'Arcane Recovery', 1, 'long');
   if (breath) add('breath-weapon', 'Breath Weapon', prof, 'long');
   if (traitIds.includes('adrenaline-rush')) add('adrenaline-rush', 'Adrenaline Rush', prof, 'short');
   if (traitIds.includes('relentless-endurance')) add('relentless-endurance', 'Relentless Endurance', 1, 'long');
@@ -517,11 +580,13 @@ export function derive(c: Character, rules: RulesData) {
   const carried = Math.round((c.items.reduce((a, i) => a + weightOf(i), 0) + c.gold / 50) * 10) / 10;
   const capacity = 15 * scores.str * (size === 'Tiny' ? 0.5 : size === 'Large' ? 2 : 1);
   const attuned = c.items.filter((i) => i.attuned).length;
-  const classLine = [cls?.name ?? c.classIndex, c.level, '·', species?.name ?? c.speciesIndex].join(' ');
+  const classLine = [levels.length > 1 ? levels.map((x) => `${x.cls?.name ?? x.classIndex} ${x.level}`).join(' / ') : `${cls?.name ?? c.classIndex} ${c.level}`, '·', species?.name ?? c.speciesIndex].join(' ');
+  // Hit dice by size: "3d10 + 2d6".
+  const hitDice = levels.map((x) => ({ sides: x.cls?.hitDie ?? 8, count: x.level }));
   return {
     cls, species, sub, prof, mods, saves, skills, ac, speedFt, initiative, passivePerception, spellcasting, bonusSpells, attacks,
     classLine, trackers, classNumbers, darkvision, resistances, size, feats, traitIds, armor, shield,
-    scores, magicItems, carried, capacity, attuned, maxAttuned: MAX_ATTUNED,
+    scores, magicItems, carried, capacity, attuned, maxAttuned: MAX_ATTUNED, levels, hitDice,
   };
 }
 

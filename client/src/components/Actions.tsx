@@ -26,7 +26,7 @@ export type LocalHighlight = ReturnType<typeof useLocalHighlight>;
 /** Spell slots a character can still use for a spell of `level` (1-9). */
 export function freeSlotLevels(character: Character | null, rules: RulesData | null, level: number): number[] {
   if (!character || !rules || level < 1) return [];
-  const slots = rules.classes.find((c) => c.index === character.classIndex)?.levels.find((l) => l.level === character.level)?.slots ?? [];
+  const slots = derive(character, rules).spellcasting?.slots ?? [];
   return slots.map((n, i) => (i + 1 >= level && n > (character.spellSlotsUsed[i] ?? 0) ? i + 1 : 0)).filter(Boolean);
 }
 

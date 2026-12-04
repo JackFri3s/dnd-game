@@ -3,6 +3,8 @@ import {
   ABILITIES,
   ABILITY_NAMES,
   classChoiceLevels,
+  classLevels,
+  multiclassBlock,
   allFeats,
   mod,
   withSummary,
@@ -31,18 +33,23 @@ export function LevelUp({
   onSave: (c: Character) => Promise<unknown>;
   onCancel: () => void;
 }) {
-  const cls = rules.classes.find((x) => x.index === c.classIndex);
+  // Which class gets the new level (multiclassing: a class you have, or a new one).
+  const current = classLevels(c);
+  const [target, setTarget] = useState(c.classIndex);
+  const mine = current.find((x) => x.classIndex === target);
+  const cls = rules.classes.find((x) => x.index === target);
   const level = c.level + 1;
+  const classLevel = (mine?.level ?? 0) + 1;
   const levels = classChoiceLevels(cls);
-  const oldRow = cls?.levels.find((l) => l.level === c.level);
-  const row = cls?.levels.find((l) => l.level === level);
+  const oldRow = cls?.levels.find((l) => l.level === classLevel - 1);
+  const row = cls?.levels.find((l) => l.level === classLevel);
   const conMod = mod(c.abilities.con);
   const hitDie = cls?.hitDie ?? 8;
   const dwarf = c.speciesIndex === 'dwarf' ? 1 : 0;
 
   const [hpRoll, setHpRoll] = useState<number | null>(null);
   const [hpMode, setHpMode] = useState<'average' | 'roll'>('average');
-  const [subclass, setSubclass] = useState(c.subclassIndex ?? '');
+  const [subclass, setSubclass] = useState(mine?.subclassIndex ?? '');
   const [improve, setImprove] = useState<'asi' | 'feat'>('asi');
   const [asi, setAsi] = useState<Partial<Record<Ability, number>>>({});
   const [feat, setFeat] = useState('');
@@ -64,9 +71,9 @@ export function LevelUp({
 
   const average = Math.floor(hitDie / 2) + 1;
   const hpGain = Math.max(1, (hpMode === 'roll' && hpRoll !== null ? hpRoll : average) + conMod) + dwarf;
-  const isAsi = levels.asi.includes(level);
-  const isBoon = levels.epicBoon.includes(level);
-  const isSubclass = levels.subclass.includes(level) && !c.subclassIndex;
+  const isAsi = levels.asi.includes(classLevel);
+  const isBoon = levels.epicBoon.includes(classLevel);
+  const isSubclass = levels.subclass.includes(classLevel) && !mine?.subclassIndex;
   const asiTotal = Object.values(asi).reduce((a, b) => a + (b ?? 0), 0);
   const feats = allFeats(c);
   const featOptions = rules.feats.filter(
@@ -77,7 +84,7 @@ export function LevelUp({
   const maxSpellLevel = (row?.slots ?? []).reduce((m, n, i) => (n > 0 ? i + 1 : m), 0);
   const classSpells = rules.spells.filter((s) => s.classes.includes(cls.index));
   const newFeatures = rules.features.filter(
-    (f) => f.class === cls.index && f.level === level && !/subclass$|ability-score-improvement$|epic-boon$/.test(f.index) && (!f.subclass || f.subclass === (subclass || c.subclassIndex)),
+    (f) => f.class === cls.index && f.level === classLevel && !/subclass$|ability-score-improvement$|epic-boon$/.test(f.index) && (!f.subclass || f.subclass === (subclass || mine?.subclassIndex)),
   );
 
   // The character after levelling, so new rule choices (e.g. expertise) can be shown.
@@ -90,11 +97,18 @@ export function LevelUp({
     ...(isAsi && improve === 'asi' ? { asi } : {}),
     ...(((isAsi && improve === 'feat') || isBoon) && feat ? { feat } : {}),
   };
+  const first = target === c.classIndex;
+  const multiclass = first
+    ? c.multiclass
+    : mine
+      ? (c.multiclass ?? []).map((x) => (x.classIndex === target ? { ...x, level: classLevel, subclassIndex: subclass || x.subclassIndex } : x))
+      : [...(c.multiclass ?? []), { classIndex: target, subclassIndex: subclass || null, level: 1 }];
   const next: Character = {
     ...c,
     level,
     abilities,
-    subclassIndex: subclass || c.subclassIndex,
+    ...(multiclass?.length ? { multiclass } : {}),
+    subclassIndex: first ? subclass || c.subclassIndex : c.subclassIndex,
     hp: { ...c.hp, max: c.hp.max + hpGain, current: c.hp.current + hpGain },
     cantrips: [...c.cantrips, ...cantrips],
     spells: [...c.spells, ...spells],
@@ -160,6 +174,39 @@ export function LevelUp({
       <h2>
         {c.name}: level {c.level} → {level}
       </h2>
+
+      <fieldset>
+        <legend>Which class?</legend>
+        <select
+          value={target}
+          onChange={(e) => {
+            setTarget(e.target.value);
+            setSubclass(current.find((x) => x.classIndex === e.target.value)?.subclassIndex ?? '');
+            setCantrips([]);
+            setSpells([]);
+            setHpRoll(null);
+          }}
+          aria-label="Class for this level"
+          data-testid="level-class"
+        >
+          {current.map((x) => (
+            <option key={x.classIndex} value={x.classIndex}>
+              {rules.classes.find((k) => k.index === x.classIndex)?.name ?? x.classIndex} (level {x.level} → {x.level + 1})
+            </option>
+          ))}
+          {rules.classes
+            .filter((k) => !current.some((x) => x.classIndex === k.index))
+            .map((k) => {
+              const why = multiclassBlock(c, rules, k.index);
+              return (
+                <option key={k.index} value={k.index} disabled={!!why} title={why ?? ''}>
+                  New: {k.name}{why ? ' (needs 13s)' : ''}
+                </option>
+              );
+            })}
+        </select>
+        {!mine && <p className="hint">Multiclassing: you get the new class’s level 1 features, its hit die, and some of its training (not its saving throws).</p>}
+      </fieldset>
 
       <fieldset>
         <legend>Hit points</legend>

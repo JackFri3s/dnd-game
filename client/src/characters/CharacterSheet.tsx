@@ -9,6 +9,7 @@ import {
   type Ability,
   type Character,
   type RulesData,
+  MULTICLASS_TRAINING,
 } from '../../../shared/rules.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 
@@ -89,7 +90,7 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
     const trackers = kind === 'long' ? c.trackers.map((t) => ({ ...t, used: 0 })) : c.trackers;
     if (kind === 'short') {
       // Warlocks get their Pact Magic slots back on a short rest.
-      const spellSlotsUsed = c.classIndex === 'warlock' ? c.spellSlotsUsed.map(() => 0) : c.spellSlotsUsed;
+      const spellSlotsUsed = c.classIndex === 'warlock' && d.levels.length === 1 ? c.spellSlotsUsed.map(() => 0) : c.spellSlotsUsed;
       save({ ...c, autoUsed, trackers, spellSlotsUsed });
       return;
     }
@@ -109,12 +110,13 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
   const spellRows = [...new Set([...c.cantrips, ...c.spells, ...d.bonusSpells.map((b) => b.index)])]
     .map((id) => rules.spells.find((s) => s.index === id))
     .filter((s): s is NonNullable<typeof s> => !!s && !!(s.damage || s.attack));
-  const armor = d.cls?.proficiencies ?? [];
+  const armor = [...(d.cls?.proficiencies ?? []), ...d.levels.slice(1).flatMap((x) => MULTICLASS_TRAINING[x.classIndex] ?? [])];
   const has = (name: string) => armor.some((p) => p.toLowerCase().includes(name));
   const traits = d.traitIds.map((t) => rules.traits.find((x) => x.index === t)).filter((t): t is NonNullable<typeof t> => !!t);
-  const features = rules.features.filter(
-    (f) => f.class === c.classIndex && f.level <= c.level && !/subclass$/.test(f.index) && (!f.subclass || f.subclass === c.subclassIndex),
+  const features = d.levels.flatMap((x) =>
+    rules.features.filter((f) => f.class === x.classIndex && f.level <= x.level && !/subclass$/.test(f.index) && (!f.subclass || f.subclass === x.subclassIndex)),
   );
+  const bigDie = Math.max(...d.hitDice.map((h) => h.sides));
   const feats = d.feats.map((f) => rules.feats.find((x) => x.index === f)).filter((f): f is NonNullable<typeof f> => !!f);
   const firstSentence = (text: string) => text.split(/(?<=\.)\s/)[0];
 
@@ -150,9 +152,9 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
         </div>
         <div className="field-grid">
           <Field label="Background" value={background?.name ?? '–'} />
-          <Field label="Class" value={d.cls?.name ?? c.classIndex} />
+          <Field label="Class" value={d.levels.length > 1 ? d.levels.map((x) => `${x.cls?.name ?? x.classIndex} ${x.level}`).join(' / ') : d.cls?.name ?? c.classIndex} />
           <Field label="Species" value={[d.species?.name, subspecies ? `(${subspecies.name.replace(/^.*?: /, '')})` : ''].filter(Boolean).join(' ')} />
-          <Field label="Subclass" value={subclass?.name ?? '–'} />
+          <Field label="Subclass" value={d.levels.map((x) => x.cls?.subclasses.find((s) => s.index === x.subclassIndex)?.name).filter(Boolean).join(' / ') || subclass?.name || '–'} />
         </div>
       </section>
 
@@ -192,14 +194,14 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
           <div className="field-label center">Hit dice</div>
           <div className="kv"><span>Available</span><strong>{Math.max(0, c.level - c.hitDiceSpent)}</strong></div>
           <div className="kv"><span>Spent</span><strong>{c.hitDiceSpent}</strong></div>
-          <div className="kv"><span>Max</span><strong>{c.level}d{d.cls?.hitDie ?? 8}</strong></div>
+          <div className="kv"><span>Max</span><strong>{d.hitDice.map((h) => `${h.count}d${h.sides}`).join(' + ')}</strong></div>
           {editable && (
             <div className="row-buttons">
               <button
                 className="text-button"
                 disabled={c.hitDiceSpent >= c.level}
                 onClick={() => {
-                  roll('Hit die', d.mods.con, [{ count: 1, sides: d.cls?.hitDie ?? 8 }]);
+                  roll('Hit die', d.mods.con, [{ count: 1, sides: bigDie }]);
                   save({ ...c, hitDiceSpent: c.hitDiceSpent + 1 });
                 }}
               >

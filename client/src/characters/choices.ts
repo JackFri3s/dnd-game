@@ -1,4 +1,4 @@
-import { allFeats, classChoiceLevels, type Ability, type Character, type CharacterChoices, type RulesData } from '../../../shared/rules.ts';
+import { allFeats, classChoiceLevels, classLevels, type Ability, type Character, type CharacterChoices, type RulesData } from '../../../shared/rules.ts';
 
 /** Something the rules ask the player to choose, given the character as it is. */
 export type ChoiceNeed =
@@ -17,15 +17,16 @@ export const MAGIC_INITIATE_LISTS = SPELL_LISTS;
 /** Everything the character still needs (or may change) to choose, up to their current level. */
 export function neededChoices(c: Character, rules: RulesData): ChoiceNeed[] {
   const needs: ChoiceNeed[] = [];
-  const cls = rules.classes.find((x) => x.index === c.classIndex);
   const species = rules.species.find((x) => x.index === c.speciesIndex);
-  const levels = classChoiceLevels(cls);
+  // Each class counts at its own level (multiclassing).
+  const perClass = classLevels(c).map((x) => ({ at: x.level, levels: classChoiceLevels(rules.classes.find((k) => k.index === x.classIndex)) }));
+  const count = (key: keyof ReturnType<typeof classChoiceLevels>) => perClass.reduce((a, x) => a + x.levels[key].filter((l) => l <= x.at).length, 0);
   const ch = c.choices ?? {};
 
-  if (levels.fightingStyle.some((l) => l <= c.level)) {
+  if (count('fightingStyle') > 0) {
     needs.push({ kind: 'fightingStyle', label: 'Fighting Style', options: rules.feats.filter((f) => f.type === 'fighting-style') });
   }
-  const expertiseCount = 2 * levels.expertise.filter((l) => l <= c.level).length + levels.scholar.filter((l) => l <= c.level).length;
+  const expertiseCount = 2 * count('expertise') + count('scholar');
   if (expertiseCount) {
     const proficient = [...c.skills, ch.speciesSkill, ...(ch.skilled ?? [])].filter((x): x is string => !!x);
     needs.push({ kind: 'expertise', label: `Expertise (${expertiseCount} skills you're proficient in)`, count: expertiseCount, options: [...new Set(proficient)] });
