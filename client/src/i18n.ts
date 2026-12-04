@@ -41,7 +41,13 @@ export function translate(text: string): string | null {
   if (!dict) return null;
   const core = text.trim();
   if (!core) return null;
-  const found = dict.get(core) ?? dict.get(core.replace(/\s+/g, ' '));
+  let found = dict.get(core) ?? dict.get(core.replace(/\s+/g, ' '));
+  if (found === undefined) {
+    // A label with a symbol before it or a count after it: "▢ Curtain", "All places (4)".
+    const m = /^([^\p{L}]*?)(\p{L}[^()]*?)(\s*\(\d*\)?|:)?$/u.exec(core);
+    const word = m && m[2] !== core ? dict.get(m[2]) : undefined;
+    if (m && word !== undefined) found = m[1] + word + (m[3] ?? '');
+  }
   if (found === undefined || found === core) return null;
   const lead = text.slice(0, text.length - text.trimStart().length);
   const trail = text.slice(text.trimEnd().length);
