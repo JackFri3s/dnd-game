@@ -25,7 +25,8 @@ export default async function (t) {
   await dm.getByTestId('tool-select').click();
   await dm.mouse.click(cx + 190, cy + 95);
   await dm.getByTestId('edit-selected').waitFor();
-  check((await dm.getByTestId('edit-selected').locator('strong').textContent()) === 'House', 'the new house should be selected');
+  // (the panel can still show what was selected a moment ago)
+  await dm.getByTestId('edit-selected').locator('strong', { hasText: /^House$/ }).waitFor({ timeout: 5000 }).catch(() => check(false, 'the new house should be selected'));
   await dm.mouse.move(cx + 190, cy + 95);
   await dm.mouse.down();
   await dm.mouse.move(cx + 230, cy + 140, { steps: 6 });
