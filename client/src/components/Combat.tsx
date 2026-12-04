@@ -84,7 +84,7 @@ export type Pending = (
       /** Monsters' Multiattack: several attacks in a row against the target. */
       sequence?: { label: string; toHit: number; damage: string; extra?: { count: number; sides: number; type: string }[] }[];
     }
-  | { kind: 'save'; ability: Ability; dc: number; damage: string; half: boolean; condition?: string }
+  | { kind: 'save'; ability: Ability; dc: number; damage: string; half: boolean; condition?: string; lasting?: { rounds?: number; repeatSave?: boolean } }
   | { kind: 'heal'; dice: string; bonus: number }
   | { kind: 'act'; what: 'help' | 'grapple' | 'shove'; shove?: 'push' | 'prone' }
 ) & { attackerId: string; label: string; rangeFt: number; concentration?: string; onDone?: () => Promise<void> };
@@ -181,7 +181,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
           damageBonus: d.bonus,
           damageType: d.type,
           half: pending.half,
-          ...(pending.condition ? { condition: pending.condition } : {}),
+          ...(pending.condition ? { condition: pending.condition, ...(pending.lasting ? { lasting: pending.lasting } : {}) } : {}),
           ...(pending.concentration ? { concentration: pending.concentration } : {}),
         }));
       } else {
@@ -541,8 +541,14 @@ export function CombatPanel({ store, state, onSelect }: { store: GameStore; stat
 }
 
 /** HP and conditions of a token (DM: any; player: their own). */
-export function TokenStatus({ store, state, token, rules }: { store: GameStore; state: RoomState; token: Token; rules: RulesData | null }) {
+export function TokenStatus({ store, state, token, rules, dm }: { store: GameStore; state: RoomState; token: Token; rules: RulesData | null; dm?: boolean }) {
   const hp = hpOfToken(state, token);
+  /** "(3 rds)" or "(save ends)" after a timed condition. */
+  const timing = (c: string) => {
+    const t = token.timed?.find((e) => e.condition === c);
+    if (!t) return null;
+    return <small> ({[t.rounds ? `${t.rounds} rd${t.rounds > 1 ? 's' : ''}` : '', t.save ? 'save ends' : ''].filter(Boolean).join(', ')})</small>;
+  };
   const [amount, setAmount] = useState('');
   const [error, setError] = useState<string | null>(null);
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
@@ -587,10 +593,41 @@ export function TokenStatus({ store, state, token, rules }: { store: GameStore; 
               onClick={() => run(store.request('token:conditions', { tokenId: token.id, conditions: on ? conditions.filter((x) => x !== c.index) : [...conditions, c.index] }))}
             >
               {c.name}
+              {timing(c.index)}
             </button>
           );
         })}
       </div>
+      {dm && conditions.filter((c) => c !== 'exhaustion' && c !== 'dead' && c !== 'unconscious').length > 0 && (
+        <div className="stack-sm" data-testid="condition-durations">
+          {conditions
+            .filter((c) => c !== 'exhaustion' && c !== 'dead' && c !== 'unconscious')
+            .map((c) => {
+              const t = token.timed?.find((e) => e.condition === c);
+              return (
+                <label key={c} className="row small">
+                  <span className="grow">
+                    {c}
+                    {t?.save ? ` · ${t.save.ability.toUpperCase()} save DC ${t.save.dc} at the end of each turn` : ''}
+                  </span>
+                  <select
+                    value={String(t?.rounds ?? '')}
+                    aria-label={`How long ${c} lasts`}
+                    onChange={(e) => run(store.request('token:timed', { tokenId: token.id, condition: c, rounds: e.target.value ? Number(e.target.value) : null }))}
+                  >
+                    <option value="">until removed</option>
+                    {t?.rounds && ![1, 2, 3, 10, 100].includes(t.rounds) && <option value={t.rounds}>{t.rounds} rounds left</option>}
+                    <option value="1">1 round</option>
+                    <option value="2">2 rounds</option>
+                    <option value="3">3 rounds</option>
+                    <option value="10">1 minute (10 rounds)</option>
+                    <option value="100">10 minutes</option>
+                  </select>
+                </label>
+              );
+            })}
+        </div>
+      )}
       {error && <p className="error">{error}</p>}
     </div>
   );

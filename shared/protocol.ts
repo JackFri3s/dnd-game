@@ -91,12 +91,24 @@ export interface Token {
   hidden?: boolean;
   /** Bright light it carries, in feet (dim light as far again): a torch is 20. */
   light?: number;
+  /** Conditions that end by themselves: after some rounds, or on a successful save at the end of its turns. */
+  timed?: TimedEffect[];
   /** Held by a grapple: who holds it and the DC to escape. */
   grappledBy?: { id: string; dc: number };
   /** Hidden (the Hide action): what a search has to beat to find it. */
   stealth?: number;
   /** The spell this creature is concentrating on, and what ends with it. */
   concentration?: { spell: string; areaId?: string; conditions?: { tokenId: string; condition: string }[] };
+}
+
+export interface TimedEffect {
+  condition: string;
+  /** What caused it (a spell's name). */
+  label: string;
+  /** Rounds left (counted at the end of the creature's turns); none: until removed. */
+  rounds?: number;
+  /** Repeats the save at the end of each of its turns; a success ends it. */
+  save?: { ability: Ability; dc: number };
 }
 
 export interface TokenStats {
@@ -340,6 +352,7 @@ export interface Requests {
   // ---- combat ----
   'combat:start': { args: { tokenIds: string[]; surprised?: string[] }; result: null }; // DM
   /** Other actions: Help, Hide, Grapple, Shove, escape a grapple, Ready (and use a readied action). */
+  'token:timed': { args: { tokenId: string; condition: string; rounds: number | null }; result: null }; // DM: how long a condition lasts
   'combat:act': {
     args: { what: ActKind; tokenId: string; targetId?: string; shove?: 'push' | 'prone'; text?: string };
     result: { roll: DiceRoll | null };
@@ -389,6 +402,8 @@ export interface Requests {
       condition?: string; // given on a failed save (e.g. "paralyzed")
       concentration?: string; // the spell needs concentration (conditions end with it)
       areaId?: string;
+      /** How long the condition lasts: rounds (1 minute = 10), and whether the target repeats the save each turn. */
+      lasting?: { rounds?: number; repeatSave?: boolean };
     };
     result: { roll: DiceRoll };
   };

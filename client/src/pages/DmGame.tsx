@@ -260,7 +260,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
                 <button className="icon-btn" onClick={() => setSelectedId(null)} aria-label="Deselect">✕</button>
               </div>
               <h4 className="section-label">Health and conditions</h4>
-              <TokenStatus store={store} state={state} token={selected} rules={rules} />
+              <TokenStatus store={store} state={state} token={selected} rules={rules} dm />
               <h4 className="section-label">Actions</h4>
               {targeting.pending ? (
                 <TargetBar targeting={targeting} />

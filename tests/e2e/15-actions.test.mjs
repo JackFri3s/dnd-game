@@ -58,4 +58,18 @@ export default async function (t) {
   await ana.getByTestId('action-readied').click();
   await dm.locator('p.status', { hasText: 'When it moves, I hit it' }).first().waitFor();
   check((await ana.getByTestId('action-readied').count()) === 0, 'the readied action is used up');
+
+  // A condition for 1 round wears off at the end of the goblin's turn.
+  await dm.getByTestId('token-Goblin Warrior').click();
+  await dm.locator('.conditions .pill', { hasText: 'Blinded' }).click();
+  await dm.getByLabel('How long blinded lasts').selectOption('1');
+  await dm.locator('.conditions .pill.condition-on', { hasText: '1 rd' }).waitFor();
+  for (let i = 0; i < 2; i++) {
+    await dm.getByTestId('tab-combat').click();
+    await dm.getByTestId('next-turn').click();
+    await dm.waitForTimeout(400);
+  }
+  await dm.getByTestId('token-Goblin Warrior').click();
+  await dm.locator('.conditions .pill', { hasText: 'Blinded' }).waitFor();
+  check((await dm.locator('.conditions .pill.condition-on', { hasText: 'Blinded' }).count()) === 0, 'blinded wore off after a round');
 }

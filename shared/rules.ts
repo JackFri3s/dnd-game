@@ -558,3 +558,12 @@ export function withSummary(c: Character, rules: RulesData): Character {
     },
   };
 }
+
+/** A spell's duration in rounds (1 minute = 10 rounds); null when it's instantaneous, permanent or unclear. */
+export function durationRounds(text: string): number | null {
+  const m = text.match(/(\d+)\s*(round|minute|hour|day)/i);
+  if (!m) return null;
+  const n = Number(m[1]);
+  const unit = m[2].toLowerCase();
+  return unit === 'round' ? n : unit === 'minute' ? n * 10 : unit === 'hour' ? n * 600 : n * 14400;
+}

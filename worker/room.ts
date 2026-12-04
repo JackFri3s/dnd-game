@@ -40,6 +40,7 @@ import { CELL, REGION, markExplored, sightOf, type Sight, type Viewer } from '..
 import { blockedBy, crossesWall, doorState, isHiddenDoor, ensureDoorIds, insideDoor, publicPlace, summarize, type Door, type Npc, type PlaceContext, type PlaceKind } from '../shared/places.ts';
 import { generateFor, generatePlace } from '../shared/generate.ts';
 import type { CampaignExport, SnapshotWorld } from './campaign.ts';
+import type { TimedEffect } from '../shared/protocol.ts';
 import { checkHomebrew, emptyHomebrew, DAMAGE_TYPES, WEAPON_PROPERTIES, SCHOOLS, type Homebrew, type HomebrewKind } from '../shared/homebrew.ts';
 import { MIN_TOKEN_GAP, clampToBoard, dist, freeSpotNear, fromHex, onBoard, type Point } from '../shared/geometry.ts';
 
@@ -915,6 +916,21 @@ export class GameRoom extends DurableObject<Env> {
         if (!token) throw new GameError('Token not found.');
         if (me?.role !== 'dm' && !(me?.role === 'player' && token.ownerId === me.id)) throw new GameError('Not allowed.');
         token.conditions = (Array.isArray(msg.conditions) ? msg.conditions : []).filter((c) => typeof c === 'string').slice(0, 20).map((c) => c.slice(0, 30));
+        tidyTimed(token);
+        return this.commit(room);
+      }
+
+      case 'token:timed': {
+        requireRole(me, 'dm');
+        const token = room.tokens[msg.tokenId];
+        if (!token) throw new GameError('Token not found.');
+        const condition = String(msg.condition ?? '').slice(0, 30);
+        if (!token.conditions?.includes(condition)) throw new GameError('It doesn\'t have that condition.');
+        const others = (token.timed ?? []).filter((e) => e.condition !== condition);
+        const old = token.timed?.find((e) => e.condition === condition);
+        const rounds = msg.rounds ? Math.round(num(msg.rounds, 1, 14400)) : undefined;
+        token.timed = rounds || old?.save ? [...others, { condition, label: old?.label ?? condition, ...(rounds ? { rounds } : {}), ...(old?.save ? { save: old.save } : {}) }] : others;
+        if (!token.timed.length) delete token.timed;
         return this.commit(room);
       }
 
@@ -969,6 +985,8 @@ export class GameRoom extends DurableObject<Env> {
         if (!combat || combat.round === 0) throw new GameError('The fight has not begun.');
         const current = room.tokens[combat.order[combat.turn]?.tokenId];
         if (me?.role !== 'dm' && !(me?.role === 'player' && current?.ownerId === me.id)) throw new GameError("It's not your turn.");
+        // The end of its turn: effects run down, and it repeats saves against what holds it.
+        if (current) this.endOfTurn(room, current);
         // Next in line; defeated monsters and NPCs are skipped (players at 0 HP still roll death saves).
         for (let i = 0; i < combat.order.length; i++) {
           combat.turn += 1;
@@ -1339,6 +1357,12 @@ export class GameRoom extends DurableObject<Env> {
           if (!saved && condition) {
             addCondition(target, condition);
             applied.push({ tokenId: target.id, condition });
+            // How long it lasts: some rounds, and/or a new save at the end of each of its turns.
+            const rounds = msg.lasting?.rounds ? Math.round(num(msg.lasting.rounds, 1, 14400)) : undefined;
+            if (rounds || msg.lasting?.repeatSave) {
+              const effect: TimedEffect = { condition, label: cleanTitle(msg.label) || condition, ...(rounds ? { rounds } : {}), ...(msg.lasting?.repeatSave ? { save: { ability, dc } } : {}) };
+              target.timed = [...(target.timed ?? []).filter((e) => e.condition !== condition), effect];
+            }
           }
           outcomes.push({
             target: target.name,
@@ -2026,6 +2050,34 @@ export class GameRoom extends DurableObject<Env> {
     });
     this.notify(room, `${token.name} set off a trap: ${rules.text}`);
     this.touchPlace(room, place.id, false);
+  }
+
+  /** End of a creature's turn: timed conditions count down; "save ends" effects get a new save. */
+  private endOfTurn(room: StoredRoom, t: Token) {
+    tidyTimed(t);
+    if (!t.timed) return;
+    const keep: TimedEffect[] = [];
+    for (const e of t.timed) {
+      let ends = false;
+      if (e.save) {
+        const r = rollSave(room, t, e.save.ability);
+        ends = r.total >= e.save.dc && !r.autoFail;
+        this.recordRoll(room, {
+          id: crypto.randomUUID(), byId: t.ownerId ?? 'dm', byName: t.name,
+          label: `${t.name}: ${e.save.ability.toUpperCase()} save against ${e.label} (end of turn, DC ${e.save.dc})`,
+          groups: [], modifier: 0, total: r.total, at: Date.now(),
+          outcomes: [{ target: t.name, result: ends ? 'saved' : 'failed', damage: 0, note: ends ? `no longer ${e.condition}` : `still ${e.condition}` }],
+        });
+      }
+      if (!ends && e.rounds !== undefined) {
+        e.rounds -= 1;
+        ends = e.rounds <= 0;
+      }
+      if (ends) t.conditions = (t.conditions ?? []).filter((c) => c !== e.condition);
+      else keep.push(e);
+    }
+    t.timed = keep.length ? keep : undefined;
+    if (!t.timed) delete t.timed;
   }
 
   /** Passive Perception: walking by, a character may notice a trap or a secret door close by. */
@@ -3079,6 +3131,13 @@ function rollInitiative(room: StoredRoom, t: Token, me: StoredMember, rolled?: n
 function profOf(room: StoredRoom, t: Token): number {
   const c = t.characterId ? room.characters[t.characterId] : undefined;
   return c?.summary.prof ?? (c ? Math.ceil(c.level / 4) + 1 : (t.stats?.prof ?? 2));
+}
+
+/** Drops timings of conditions the creature no longer has. */
+function tidyTimed(t: Token) {
+  if (!t.timed) return;
+  t.timed = t.timed.filter((e) => t.conditions?.includes(e.condition));
+  if (!t.timed.length) delete t.timed;
 }
 
 function releaseGrapple(t: Token) {

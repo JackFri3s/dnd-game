@@ -3,7 +3,7 @@ import { OtherActions } from './OtherActions.tsx';
 import { HelpButton } from './RulesHelp.tsx';
 import type { Area, Highlight, RoomState, Token } from '../../../shared/protocol.ts';
 import { areaGeometry, describeArea, dist, fromCaster, inRange, touchesArea, type AreaSpec, type Point } from '../../../shared/geometry.ts';
-import { derive, spellDiceAt, withSummary, type Ability, type AreaShape, type Character, type RulesData, type RulesSpell } from '../../../shared/rules.ts';
+import { derive, spellDiceAt, durationRounds, withSummary, type Ability, type AreaShape, type Character, type RulesData, type RulesSpell } from '../../../shared/rules.ts';
 import { parseDamageText, type useTargeting } from './Combat.tsx';
 import type { GameStore } from '../game.ts';
 import { formatDistance, useSettings } from '../settings.ts';
@@ -113,7 +113,7 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
           damageBonus: d.bonus,
           damageType: d.type,
           half: aim.save.half,
-          ...(aim.save.condition ? { condition: aim.save.condition } : {}),
+          ...(aim.save.condition ? { condition: aim.save.condition, ...(aim.spell ? { lasting: spellLasting(aim.spell) } : {}) } : {}),
           ...(aim.spell?.concentration ? { concentration: aim.label, areaId } : {}),
         });
       } else if (aim.spell?.concentration) {
@@ -334,7 +334,7 @@ export function ActionPanel({
     } else if (s.save) {
       targeting.start({
         kind: 'save', attackerId: token.id, label: s.name, ability: s.save, dc: spellDc(s.index), damage, half: halfOnSave(s.description), rangeFt: s.rangeFt ?? 5,
-        condition: s.condition, concentration: conc, onDone: onCast,
+        condition: s.condition, concentration: conc, onDone: onCast, ...(s.condition ? { lasting: spellLasting(s) } : {}),
       });
     } else {
       // Spells without a roll: just mark concentration and the slot.
@@ -523,4 +523,10 @@ export function ActionPanel({
       {!selected && error && <p className="error">{error}</p>}
     </div>
   );
+}
+
+/** How long a spell's condition lasts, and whether the target repeats the save each turn. */
+function spellLasting(s: RulesSpell) {
+  const rounds = durationRounds(s.duration);
+  return { ...(rounds ? { rounds } : {}), repeatSave: /repeats? the sav(e|ing throw) at the end of each of its turns/i.test(s.description) };
 }
