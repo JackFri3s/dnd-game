@@ -42,6 +42,8 @@ export interface Member {
   connected: boolean;
   /** Rolls their own real dice and types in the results. */
   physicalDice?: boolean;
+  /** A second Dungeon Master, helping the first (joined with the campaign key). */
+  coDm?: boolean;
 }
 
 export type Phase = 'lobby' | 'playing';
@@ -440,7 +442,8 @@ export const MAX_NAME_LENGTH = 24;
 
 /** Requests a device can send over the WebSocket, and what each one answers. */
 export interface Requests {
-  join: { args: { role: 'player' | 'dm'; name: string; seat: SeatId | null }; result: { member: Member } };
+  // A second DM joins as co-DM with the campaign's key (or when the campaign is already on their device).
+  join: { args: { role: 'player' | 'dm'; name: string; seat: SeatId | null; coDmKey?: string }; result: { member: Member } };
   rejoin: { args: Record<string, never>; result: { member: Member } };
   leave: { args: Record<string, never>; result: null };
   'seat:change': { args: { seat: SeatId }; result: null };

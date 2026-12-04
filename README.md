@@ -53,6 +53,7 @@ Steps 1–7 of the build order are done: **connecting the screens**, **the map b
 - **Characters**: multiclassing, buffs that change rolls (Bless, Hex...), summons, rituals, potions and scrolls, attunement, carrying weight, house rules, death and revival, and importing a character from a filled-in PDF sheet.
 - **Treasure and money**: search chests, barrels, desks and bodies for treasure from the rules' tables; coins (gp, sp, cp); village shops with stock, prices, selling and haggling; a party pot and giving items; an encounter builder that shows how hard a fight is, and XP shared after it.
 - **Story and people**: quests (written by the DM or made up from the village) in a quest log on each phone; tap a person to talk (greet, rumours, directions, work, prices, Persuasion, Deception, Intimidation, Insight); the DM answers with ready-made lines, or people answer for themselves; attitudes and memory; daily life by day and night; speech bubbles on the Main Screen; a "last time on…" recap.
+- **Accounts and co-DMs**: DMs can sign in with an emailed link (no password) so their campaigns follow them to every device; a second DM can join a game as **co-DM** with the campaign key, and the main DM can remove them.
 - **Around the table**: handouts (letters, notes and pictures) shown on the Main Screen or given to someone's phone; private messages between the DM and each player; sound on the Main Screen (sounds of the place, music and dice, made by the browser, no sound files); tumbling dice and spell flares; and **playing from home** (a phone shows the Main Screen's view, dice and handouts, with sound).
 
 ## Run it on your computer
@@ -80,12 +81,19 @@ After that, every change pushed to the `main` branch goes live automatically.
 
 You can also deploy from your own computer with `npm run deploy` (it asks you to log in to Cloudflare the first time).
 
+**Optional: signing in by email.** DMs can sign in with a link sent by email, so their campaigns follow them to every device. Until it's set up, the sign-in button says so and campaign keys work as before. To turn it on:
+1. Make a free account at [Resend](https://resend.com), add your domain (e.g. `chasingthemoon.org`) and add the DNS records it shows (in Cloudflare: your domain → DNS).
+2. Create an API key in Resend.
+3. In Cloudflare: the `dnd` Worker → **Settings → Variables and Secrets → Add**: a secret `RESEND_API_KEY` (the key) and a variable `EMAIL_FROM`, e.g. `Dungeon Master <signin@chasingthemoon.org>`.
+
+When testing on your own computer, a `.dev.vars` file with `EMAIL_TEST_MODE=on` makes the sign-in link appear on screen instead of being emailed (only on `localhost`).
+
 ## Project layout
 
 | Folder | What's in it |
 |---|---|
 | `client/` | The web app all screens use (React). |
-| `worker/` | The game server on Cloudflare: `index.ts` is the front door, `room.ts` is one game, `campaign.ts` stores campaigns and save points (all Durable Objects). |
+| `worker/` | The game server on Cloudflare: `index.ts` is the front door, `room.ts` is one game, `campaign.ts` stores campaigns and save points, `accounts.ts` the sign-in accounts (all Durable Objects). |
 | `shared/` | Definitions used by both: the messages, rules, distances, and the place generators (`generate.ts`, `places.ts`, `random.ts`). |
 | `wrangler.jsonc` | Cloudflare settings. |
 

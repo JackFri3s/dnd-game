@@ -112,8 +112,9 @@ function JoinForm({ store, role, onRoleChange }: { store: GameStore; role: Role;
     };
   }, [code]);
 
-  const dm = preview?.members.find((m) => m.role === 'dm');
+  const dm = preview?.members.find((m) => m.role === 'dm' && !m.coDm);
   const dmTaken = !!dm && dm.id !== clientId;
+  const [coDmKey, setCoDmKey] = useState('');
   const takenSeats = new Set(
     preview?.members.filter((m) => m.role === 'player' && m.id !== clientId).map((m) => m.seat) ?? [],
   );
@@ -123,7 +124,7 @@ function JoinForm({ store, role, onRoleChange }: { store: GameStore; role: Role;
     setBusy(true);
     setError(null);
     try {
-      await store.join(code, { role, name, seat: role === 'player' ? seat : null });
+      await store.join(code, { role, name, seat: role === 'player' ? seat : null, ...(role === 'dm' && dmTaken && coDmKey ? { coDmKey } : {}) });
       write('dnd.name', name.trim());
     } catch (err) {
       setError((err as Error).message);
@@ -162,7 +163,24 @@ function JoinForm({ store, role, onRoleChange }: { store: GameStore; role: Role;
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={24} required />
       </label>
 
-      {role === 'dm' && dmTaken && <p className="error">{dm!.name} is already the Dungeon Master of this game.</p>}
+      {role === 'dm' && dmTaken && (
+        <div className="stack-sm" data-testid="co-dm">
+          <p className="hint">
+            {dm!.name} is already the Dungeon Master. You can join as <strong>co-DM</strong> (with the same powers) with the campaign key {dm!.name} finds in the Campaign tab.
+          </p>
+          <label>
+            Campaign key
+            <input
+              value={coDmKey}
+              onChange={(e) => setCoDmKey(e.target.value.toUpperCase())}
+              placeholder="Not needed if the campaign is already on this device"
+              autoCapitalize="characters"
+              autoComplete="off"
+              data-testid="co-dm-key"
+            />
+          </label>
+        </div>
+      )}
 
       {role === 'player' && preview && (
         <fieldset>
@@ -174,8 +192,8 @@ function JoinForm({ store, role, onRoleChange }: { store: GameStore; role: Role;
       )}
 
       {error && <p className="error">{error}</p>}
-      <button className="button primary block" disabled={busy || code.length !== 4 || !name.trim() || (role === 'dm' && dmTaken)}>
-        {busy ? 'Joining…' : role === 'dm' ? 'Join as Dungeon Master' : 'Join as player'}
+      <button className="button primary block" disabled={busy || code.length !== 4 || !name.trim()}>
+        {busy ? 'Joining…' : role === 'dm' ? (dmTaken ? 'Join as co-DM' : 'Join as Dungeon Master') : 'Join as player'}
       </button>
     </form>
   );
@@ -196,7 +214,7 @@ function PlayerLobby({
   const [showCharacter, setShowCharacter] = useState(false);
   const myCharacter = state.characters.find((c) => c.ownerId === me.id) ?? null;
   const taken = new Set(state.members.filter((m) => m.role === 'player' && m.id !== me.id).map((m) => m.seat));
-  const dm = state.members.find((m) => m.role === 'dm');
+  const dm = state.members.find((m) => m.role === 'dm' && !m.coDm) ?? state.members.find((m) => m.role === 'dm');
   const others = state.members.filter((m) => m.role === 'player' && m.id !== me.id);
 
   function changeSeat(seat: SeatId) {
@@ -344,7 +362,7 @@ export function MemberList({ dm, players }: { dm: Member | undefined; players: M
     <ul className="list">
       <li>
         <span className="badge-dot dm" />
-        {dm ? <>{dm.name} <span className="hint">Dungeon Master{!dm.connected && ' · away'}</span></> : <span className="hint">No Dungeon Master yet</span>}
+        {dm ? <>{dm.name} <span className="hint">Dungeon Master{dm.coDm && ' (co-DM)'}{!dm.connected && ' · away'}</span></> : <span className="hint">No Dungeon Master yet</span>}
       </li>
       {players.map((p) => (
         <li key={p.id}>

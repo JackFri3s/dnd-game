@@ -206,16 +206,40 @@ export class Campaign extends DurableObject<Env> {
   }
 }
 
-/** The list of campaigns one DM device knows about. */
+/**
+ * The list of campaigns one DM device knows about. When the device is signed in to an
+ * account, the account's campaigns are on it too, and new ones are added to the account.
+ */
 export class DmIndex extends DurableObject<Env> {
-  async list(): Promise<string[]> {
+  private account() {
+    return this.ctx.storage.get<string>('account').then((id) => (id ? this.env.ACCOUNT.get(this.env.ACCOUNT.idFromName(id)) : null));
+  }
+  private async own(): Promise<string[]> {
     return (await this.ctx.storage.get<string[]>('keys')) ?? [];
   }
+  async list(): Promise<string[]> {
+    const own = await this.own();
+    const account = await this.account();
+    if (!account) return own;
+    const shared = await account.campaigns();
+    return [...own, ...shared.filter((k) => !own.includes(k))];
+  }
   async add(key: string) {
-    const keys = await this.list();
+    const keys = await this.own();
     if (!keys.includes(key)) await this.ctx.storage.put('keys', [key, ...keys]);
+    await (await this.account())?.addCampaigns([key]);
   }
   async remove(key: string) {
-    await this.ctx.storage.put('keys', (await this.list()).filter((k) => k !== key));
+    await this.ctx.storage.put('keys', (await this.own()).filter((k) => k !== key));
+    await (await this.account())?.removeCampaign(key);
+  }
+  /** Signed in: this device's campaigns go to the account, and the account's show here. */
+  async link(accountId: string) {
+    await this.ctx.storage.put('account', accountId);
+    await (await this.account())!.addCampaigns(await this.own());
+  }
+  /** Signed out: only the campaigns opened on this device stay. */
+  async unlink() {
+    await this.ctx.storage.delete('account');
   }
 }

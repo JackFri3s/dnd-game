@@ -108,7 +108,7 @@ better step by step. Numbers in brackets are the items picked from the idea list
 3. **Animated dice and spell effects** [21] on the Main Screen.
 4. **Remote players**: someone who can't come joins from home: their device shows the Main Screen view plus their own phone controls (voice through Discord or a call).
 
-## 8. Accounts [22]
+## 8. Accounts [22] ✔ (email sending needs a Resend key: see README)
 1. Sign in (email link) so campaigns belong to a person instead of a key; existing keys still work.
 2. A co-DM: share a campaign with another DM.
 

@@ -23,6 +23,8 @@ jobs:
       - run: npm run build
       - name: Start the game
         run: |
+          # Sign-in links come back from the test server instead of being emailed (localhost only).
+          echo "EMAIL_TEST_MODE=on" > .dev.vars
           npm run serve:test > preview.log 2>&1 &
           for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:4173/ && exit 0; sleep 1; done
           cat preview.log; exit 1

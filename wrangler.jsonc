@@ -16,7 +16,8 @@
       { "name": "DM_INDEX", "class_name": "DmIndex" },
       { "name": "GUARD", "class_name": "Guard" },
       { "name": "OPS", "class_name": "Ops" },
-      { "name": "BACKUPS", "class_name": "Backups" }
+      { "name": "BACKUPS", "class_name": "Backups" },
+      { "name": "ACCOUNT", "class_name": "Account" }
     ]
   },
   // Nightly backups of every campaign that changed (03:17 UTC).
@@ -24,7 +25,8 @@
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["GameRoom"] },
     { "tag": "v2", "new_sqlite_classes": ["Campaign", "DmIndex"] },
-    { "tag": "v3", "new_sqlite_classes": ["Guard", "Ops", "Backups"] }
+    { "tag": "v3", "new_sqlite_classes": ["Guard", "Ops", "Backups"] },
+    { "tag": "v4", "new_sqlite_classes": ["Account"] }
   ],
   "observability": { "enabled": true }
 }

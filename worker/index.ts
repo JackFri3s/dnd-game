@@ -2,7 +2,9 @@ import { CODE_LENGTH, CODE_LETTERS } from '../shared/protocol.ts';
 export { GameRoom } from './room.ts';
 export { Campaign, DmIndex } from './campaign.ts';
 export { Guard, Ops, Backups } from './ops.ts';
+export { Account } from './accounts.ts';
 import type { ErrorReport } from './ops.ts';
+import { accountId, normalEmail, sendSignInEmail } from './accounts.ts';
 
 // The Worker is the front door: it serves the game API and sends each
 // game's connections to that game's own GameRoom (a Durable Object).
@@ -26,6 +28,7 @@ const LIMITS = {
   create: { limit: 30, windowMs: 60 * 60 * 1000 }, // new games per hour
   miss: { limit: 40, windowMs: 10 * 60 * 1000 }, // wrong game codes per 10 minutes
   error: { limit: 30, windowMs: 60 * 60 * 1000 }, // error reports per hour
+  login: { limit: 10, windowMs: 60 * 60 * 1000 }, // sign-in emails per hour
 };
 
 function guard(env: Env, request: Request) {
@@ -86,6 +89,51 @@ export default {
       const token = (env as Env & { ERRORS_TOKEN?: string }).ERRORS_TOKEN;
       if (!token || request.headers.get('authorization') !== `Bearer ${token}`) return json({ error: 'Not found.' }, 404);
       return json(await ops(env).errors());
+    }
+
+    // Accounts: sign in with a link sent by email (see worker/accounts.ts).
+    if (url.pathname.startsWith('/api/auth/') && request.method === 'POST') {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const account = (id: string) => env.ACCOUNT.get(env.ACCOUNT.idFromName(id));
+      // A session is "<account id>.<secret>".
+      const session = typeof body?.session === 'string' && /^[0-9a-f]{64}\.[\w-]{20,64}$/.test(body.session) ? body.session.split('.') : null;
+      const device = typeof body?.clientId === 'string' && body.clientId.length <= 100 ? body.clientId : null;
+      switch (url.pathname) {
+        case '/api/auth/start': {
+          const email = normalEmail(body?.email);
+          if (!email) return json({ error: 'That doesn\'t look like an email address.' }, 400);
+          if (!(await guard(env, request).hit('login', LIMITS.login.limit, LIMITS.login.windowMs))) return tooMany();
+          // Testing on this computer (.dev.vars): the link comes back instead of being emailed.
+          const testing = (env as Env & { EMAIL_TEST_MODE?: string }).EMAIL_TEST_MODE === 'on' && /^(localhost|127\.0\.0\.1)$/.test(url.hostname);
+          const e = env as Env & { RESEND_API_KEY?: string; EMAIL_FROM?: string };
+          if (!testing && !(e.RESEND_API_KEY && e.EMAIL_FROM)) return json({ error: 'Signing in by email isn\'t set up on this server yet. Campaign keys still work.' }, 503);
+          const id = await accountId(email);
+          const token = await account(id).startLogin(email);
+          if (!token) return tooMany();
+          const link = `${url.origin}/signin#${id}.${token}`;
+          if (testing) return json({ ok: true, link });
+          if (!(await sendSignInEmail(env, email, link))) return json({ error: 'The email could not be sent. Please try again later.' }, 502);
+          return json({ ok: true });
+        }
+        case '/api/auth/finish': {
+          const code = typeof body?.code === 'string' ? body.code.match(/^([0-9a-f]{64})\.([\w-]{20,64})$/) : null;
+          const done = code && (await account(code[1]).finishLogin(code[2]));
+          if (!done) return json({ error: 'This sign-in link has expired or was already used. Ask for a new one.' }, 400);
+          if (device) await env.DM_INDEX.get(env.DM_INDEX.idFromName(`dm:${device}`)).link(code![1]);
+          return json({ session: `${code![1]}.${done.session}`, email: done.email });
+        }
+        case '/api/auth/me': {
+          const email = session && (await account(session[0]).check(session[1]));
+          return email ? json({ email }) : json({ error: 'Signed out.' }, 401);
+        }
+        case '/api/auth/signout': {
+          if (session && (await account(session[0]).check(session[1]))) {
+            await account(session[0]).signOut(session[1]);
+            if (device) await env.DM_INDEX.get(env.DM_INDEX.idFromName(`dm:${device}`)).unlink();
+          }
+          return json({ ok: true });
+        }
+      }
     }
 
     // Main Screen creates a new game.

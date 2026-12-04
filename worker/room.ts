@@ -377,7 +377,7 @@ export class GameRoom extends DurableObject<Env> {
       }
 
       case 'join': {
-        const member = this.join(room, clientId, msg);
+        const member = await this.join(room, clientId, msg);
         ws.serializeAttachment({ clientId } satisfies Attachment);
         await this.commit(room);
         return { member: this.toMember(member) } satisfies Requests['join']['result'];
@@ -403,7 +403,8 @@ export class GameRoom extends DurableObject<Env> {
       case 'dm:kick': {
         if (me?.role !== 'dm') throw new GameError('Only the Dungeon Master can do that.');
         const target = room.members[msg.memberId];
-        if (!target || target.role !== 'player') throw new GameError('Player not found.');
+        // Players, and a co-DM (by the main DM).
+        if (!target || !(target.role === 'player' || (target.role === 'dm' && target.coDm && !me.coDm))) throw new GameError('Player not found.');
         delete room.members[target.id];
         await this.save();
         for (const s of this.ctx.getWebSockets(target.id)) {
@@ -2272,6 +2273,7 @@ export class GameRoom extends DurableObject<Env> {
 
       case 'campaign:create': {
         requireRole(me, 'dm');
+        requireMainDm(me!);
         const name = cleanTitle(msg.name) || 'New campaign';
         const campaign = await this.createCampaign(name, emptyWorld());
         await this.dmIndex(clientId).add(campaign.key);
@@ -2281,6 +2283,7 @@ export class GameRoom extends DurableObject<Env> {
 
       case 'campaign:load': {
         requireRole(me, 'dm');
+        requireMainDm(me!);
         await this.loadCampaign(room, cleanKey(msg.key));
         await this.dmIndex(clientId).add(cleanKey(msg.key));
         return null;
@@ -2324,6 +2327,7 @@ export class GameRoom extends DurableObject<Env> {
 
       case 'campaign:restore': {
         requireRole(me, 'dm');
+        requireMainDm(me!);
         const stub = this.campaignStub(requireCampaign(room).key);
         const world = await stub.getSnapshot(String(msg.snapshotId));
         if (!world) throw new GameError('Save point not found.');
@@ -2365,6 +2369,7 @@ export class GameRoom extends DurableObject<Env> {
 
       case 'campaign:restore-backup': {
         requireRole(me, 'dm');
+        requireMainDm(me!);
         const current = requireCampaign(room);
         const json = await this.env.BACKUPS.get(this.env.BACKUPS.idFromName(current.key)).get(String(msg.backupId));
         if (!json) throw new GameError('Backup not found.');
@@ -2381,6 +2386,7 @@ export class GameRoom extends DurableObject<Env> {
 
       case 'campaign:import': {
         requireRole(me, 'dm');
+        requireMainDm(me!);
         const data = parseExport(msg.data);
         const campaign = await this.createCampaign(data.name, data.world);
         const stub = this.campaignStub(campaign.key);
@@ -2581,7 +2587,7 @@ export class GameRoom extends DurableObject<Env> {
     }
   }
 
-  private join(room: StoredRoom, clientId: string, req: Requests['join']['args']): StoredMember {
+  private async join(room: StoredRoom, clientId: string, req: Requests['join']['args']): Promise<StoredMember> {
     if (req.role !== 'player' && req.role !== 'dm') throw new GameError('Invalid role.');
     const name = typeof req.name === 'string' ? req.name.trim().slice(0, MAX_NAME_LENGTH) : '';
     if (!name) throw new GameError('Please enter a name.');
@@ -2593,9 +2599,20 @@ export class GameRoom extends DurableObject<Env> {
     const others = Object.values(room.members).filter((m) => m.id !== clientId);
 
     if (req.role === 'dm') {
-      const otherDm = others.find((m) => m.role === 'dm');
-      if (otherDm) throw new GameError(`${otherDm.name} is already the Dungeon Master.`);
-      return (room.members[clientId] = { id: clientId, role: 'dm', name, seat: null, color: '' });
+      const otherDm = others.find((m) => m.role === 'dm' && !m.coDm);
+      if (!otherDm) return (room.members[clientId] = { id: clientId, role: 'dm', name, seat: null, color: '' });
+      // A co-DM: they need this campaign's key (or already have the campaign on their device).
+      const key = room.campaign?.key;
+      if (!key) throw new GameError(`${otherDm.name} is already the Dungeon Master. They need to open a campaign before a co-DM can join.`);
+      const given = typeof req.coDmKey === 'string' ? req.coDmKey.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+      const allowed = existing?.role === 'dm' || given === key || (await this.dmIndex(clientId).list()).includes(key);
+      if (!allowed) {
+        throw new GameError(
+          given ? 'That is not the key of the campaign in this game.' : `${otherDm.name} is already the Dungeon Master. To help as co-DM, enter the campaign key (${otherDm.name} finds it in the Campaign tab).`,
+        );
+      }
+      await this.dmIndex(clientId).add(key); // shared: the campaign is now on the co-DM's device too
+      return (room.members[clientId] = { id: clientId, role: 'dm', name, seat: null, color: '', coDm: true });
     }
 
     const players = others.filter((m) => m.role === 'player');
@@ -3557,6 +3574,11 @@ function cleanSound(s: SoundSettings): SoundSettings {
     ...(typeof s.volume === 'number' && Number.isFinite(s.volume) ? { volume: Math.max(0, Math.min(1, s.volume)) } : {}),
     ...(typeof s.dice === 'boolean' ? { dice: s.dice } : {}),
   };
+}
+
+/** Changing which campaign is played (or going back in it) is for the main DM, not a co-DM. */
+function requireMainDm(me: StoredMember) {
+  if (me.coDm) throw new GameError('Only the main Dungeon Master can do that.');
 }
 
 function cleanText(value: unknown, max: number): string {

@@ -1,4 +1,5 @@
 import { APP_VERSION } from '../errors.ts';
+import { AccountCard } from './SignIn.tsx';
 import { useSettings, updateSettings, type DistanceUnit, type PanelSide, type Style, type Theme } from '../settings.ts';
 
 const UNITS: { id: DistanceUnit; label: string; hint: string }[] = [
@@ -97,7 +98,7 @@ export function SettingsPage() {
       </section>
       <section className="card">
         <h2>Controls during play</h2>
-        <p className="hint">Where the buttons sit around the map. Automatic: at the side when the screen is wide, at the bottom when it's tall. You can also move them during play with the button next to the menu.</p>
+        <p className="hint">Where the buttons sit around the map. Automatic: at the side when the screen is wide, at the bottom when it's tall. You can also move them during play (in the menu on a phone).</p>
         <div className="segmented" role="radiogroup" aria-label="Controls position">
           {PANELS.map((p) => (
             <button key={p.id} role="radio" aria-checked={settings.panel === p.id} className={settings.panel === p.id ? 'on' : ''} onClick={() => updateSettings({ panel: p.id })}>
@@ -106,6 +107,7 @@ export function SettingsPage() {
           ))}
         </div>
       </section>
+      <AccountCard />
       <p className="hint">Settings are saved on this device only. · Version {APP_VERSION}</p>
     </main>
   );

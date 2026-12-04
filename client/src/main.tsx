@@ -5,6 +5,7 @@ import { Home } from './pages/Home.tsx';
 import { TableScreen } from './pages/TableScreen.tsx';
 import { JoinScreen } from './pages/JoinScreen.tsx';
 import { SettingsPage } from './pages/Settings.tsx';
+import { SignInPage } from './pages/SignIn.tsx';
 import { applyTheme } from './settings.ts';
 import { reportError, watchErrors } from './errors.ts';
 
@@ -40,6 +41,7 @@ function App() {
   if (path === '/join') return <JoinScreen initialRole="player" />;
   if (path === '/dm') return <JoinScreen initialRole="dm" />;
   if (path === '/settings') return <SettingsPage />;
+  if (path === '/signin') return <SignInPage />;
   return <Home />;
 }
 

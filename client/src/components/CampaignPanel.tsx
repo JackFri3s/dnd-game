@@ -120,9 +120,10 @@ export function CampaignPanel({ store, state }: { store: GameStore; state: RoomS
             {current && (
               <p className="hint">
                 Campaign key: <code data-testid="campaign-key">{current.key}</code>. Enter it on another device to run this campaign
-                from there.
+                from there, or give it to a <strong>co-DM</strong>: they join this game as Dungeon Master and enter it, and can then help run it (and open it on their own later).
               </p>
             )}
+            <CoDms store={store} state={state} onError={setError} />
           </details>
         </div>
       )}
@@ -289,5 +290,31 @@ function NightlyBackups({ store, onError, onMessage }: { store: GameStore; onErr
         </ul>
       )}
     </div>
+  );
+}
+
+/** The co-DMs in this game; the main DM can remove them. */
+function CoDms({ store, state, onError }: { store: GameStore; state: RoomState; onError: (e: string | null) => void }) {
+  const coDms = state.members.filter((m) => m.role === 'dm' && m.coDm);
+  const me = store.getSnapshot().me;
+  if (!coDms.length) return null;
+  return (
+    <ul className="list" data-testid="co-dms">
+      {coDms.map((m) => (
+        <li key={m.id}>
+          <span className="grow">
+            {m.name} <span className="hint">co-DM{!m.connected && ' · away'}</span>
+          </span>
+          {!me?.coDm && (
+            <button
+              className="button small"
+              onClick={() => confirm(`Remove ${m.name} as co-DM?`) && store.request('dm:kick', { memberId: m.id }).then(() => onError(null), (e: Error) => onError(e.message))}
+            >
+              Remove
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
