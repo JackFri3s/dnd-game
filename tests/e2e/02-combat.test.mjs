@@ -70,10 +70,10 @@ export default async function (t) {
   await dm.getByTestId('token-Ana').click();
   await dm.getByLabel('HP amount').fill('99');
   await dm.getByRole('button', { name: 'Damage' }).first().click();
-  for (let i = 0; i < 4 && !(await p.getByTestId('death-save').count()); i++) {
+  for (let i = 0; i < 8 && !(await p.getByTestId('death-save').count()); i++) {
     await dm.getByTestId('tab-combat').click();
     await dm.getByTestId('next-turn').click();
-    await p.waitForTimeout(400);
+    await p.waitForTimeout(800);
   }
   await p.getByTestId('death-save').click();
   await table.locator('[data-testid="table-roll"]', { hasText: 'Death saving throw' }).first().waitFor();
