@@ -17,6 +17,10 @@ import { useFullscreen } from '../wakeLock.ts';
 import { BagScreen, NearbyBar, ShopScreen } from '../components/Treasure.tsx';
 import { QuestLog, RecapOverlay, TalkBar, useBubbles } from '../components/Story.tsx';
 import { shopAt } from '../../../shared/shops.ts';
+import { HandoutPopup, PlayerHandouts, PlayerMessages, TableHandout, useNewHandout, useSeen } from '../components/Handouts.tsx';
+import { RollToasts } from '../components/RollToasts.tsx';
+import { SoundButton } from '../components/SoundButton.tsx';
+import { read, write } from '../socket.ts';
 
 /** A player's phone during play: their own view of the map, and their token's controls. */
 export function PlayerGame({
@@ -49,6 +53,15 @@ export function PlayerGame({
   const [talkTo, setTalkTo] = useState<string | null>(null);
   const person = talkTo ? state.tokens.find((t) => t.id === talkTo) ?? null : null;
   const [recapSeen, setRecapSeen] = useState<string | null>(null);
+  const [showMessages, setShowMessages] = useState(false);
+  const [showHandouts, setShowHandouts] = useState(false);
+  const [newHandout, seenHandouts] = useNewHandout(state);
+  const lastFromDm = Math.max(0, ...state.messages.filter((m) => m.fromDm).map((m) => m.at));
+  const [unreadMessages, readMessages] = useSeen(`dnd.seen.msg.${state.code}`, lastFromDm);
+  // Playing from home: the Main Screen's view, its dice and handouts, and sound, on this device.
+  const [home, setHome] = useState(() => read('dnd.home') === 'on');
+  const [tableView, setTableView] = useState(home);
+  const [handoutClosed, setHandoutClosed] = useState<string | null>(null);
   const bubbles = useBubbles(state);
   const newQuests = state.quests.filter((q) => q.status === 'offered').length;
   const rules = useRules(state.homebrew);
@@ -91,6 +104,18 @@ export function PlayerGame({
     setError(null);
   }, [state.placeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const shown = state.table.shown;
+  const vp = state.table.viewport;
+  const tableCamera: Camera | null =
+    home && tableView && shown
+      ? { x: shown.x, y: shown.y, scale: vp ? shown.scale * Math.min(window.innerWidth / vp.w, window.innerHeight / vp.h) : shown.scale }
+      : null;
+  const switchHome = () => {
+    write('dnd.home', home ? 'off' : 'on');
+    setTableView(!home);
+    setHome(!home);
+  };
+
   return (
     <div className={`game-layout panel-${side}`} data-testid="player-game">
       <header className="game-bar">
@@ -107,6 +132,28 @@ export function PlayerGame({
         <button className={`icon-btn ${newQuests ? 'on' : ''}`} onClick={() => setShowQuests(true)} aria-label="Quests" title="Quests" data-testid="open-quests">
           📜
         </button>
+        {myCharacter && (
+          <button
+            className={`icon-btn ${unreadMessages ? 'dot' : ''}`}
+            onClick={() => {
+              setShowMessages(true);
+              readMessages();
+            }}
+            aria-label={unreadMessages ? 'Messages with the DM (new)' : 'Messages with the DM'}
+            title="Private messages with the DM"
+            data-testid="open-messages"
+          >
+            ✉️
+          </button>
+        )}
+        {home && (
+          <>
+            {/* The sound button lives in the menu: the bar is full on a phone. */}
+            <button className={`icon-btn ${tableView ? 'on' : ''}`} onClick={() => setTableView(!tableView)} aria-pressed={tableView} aria-label="See what the Main Screen shows" title="See what the Main Screen shows" data-testid="table-view">
+              📺
+            </button>
+          </>
+        )}
         {myToken && (
           <button
             className={`icon-btn ${myToken.light ? 'on' : ''}`}
@@ -119,11 +166,16 @@ export function PlayerGame({
             🔥
           </button>
         )}
-        <button className={`icon-btn ${following ? 'on' : ''}`} onClick={() => setFollowing(true)} aria-label="Find me" title="Follow my character">
+        <button
+          className={`icon-btn ${following && !tableCamera ? 'on' : ''}`}
+          onClick={() => {
+            setTableView(false);
+            setFollowing(true);
+          }}
+          aria-label="Find me"
+          title="Follow my character"
+        >
           ◎
-        </button>
-        <button className="icon-btn" onClick={() => nextPanelSide(side)} aria-label="Move the controls" title="Move the controls to another side">
-          {SIDE_ICON[side]}
         </button>
         <button className={`icon-btn ${menu ? 'on' : ''}`} onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Menu">
           ☰
@@ -137,6 +189,21 @@ export function PlayerGame({
           <div className="button-row">
             <a className="button" href="/settings">Settings</a>
             <RealDiceToggle store={store} />
+            <button className="button" onClick={() => {
+                setShowHandouts(true);
+                setMenu(false);
+              }}
+              data-testid="open-handouts"
+            >
+              Handouts ({state.handouts.length})
+            </button>
+            <button className="button" onClick={() => nextPanelSide(side)} aria-label="Move the controls" title="Move the controls to another side">
+              {SIDE_ICON[side]} Move the controls
+            </button>
+            {home && <SoundButton state={state} className="button" withText />}
+            <button className={`button ${home ? 'on' : ''}`} aria-pressed={home} onClick={switchHome} title="For someone who isn't at the table: see the Main Screen, its dice and handouts, and hear the sound" data-testid="home-toggle">
+              {home ? 'Playing from home: on' : 'Playing from home'}
+            </button>
             <button className="button" onClick={() => openRulesHelp()} data-testid="open-rules-help">
               ⓘ Rules help
             </button>
@@ -166,15 +233,33 @@ export function PlayerGame({
       {showShop && myToken && myCharacter && <ShopScreen store={store} state={state} token={myToken} character={myCharacter} rules={rules} onClose={() => setShowShop(false)} onRoll={targeting.show} />}
       {showBag && myCharacter && <BagScreen store={store} state={state} character={myCharacter} onClose={() => setShowBag(false)} />}
       {showQuests && <QuestLog store={store} state={state} onClose={() => setShowQuests(false)} />}
+      {showMessages && myCharacter && (
+        <PlayerMessages
+          store={store}
+          state={state}
+          character={myCharacter}
+          onClose={() => {
+            setShowMessages(false);
+            readMessages();
+          }}
+        />
+      )}
+      {showHandouts && <PlayerHandouts state={state} onClose={() => setShowHandouts(false)} />}
+      {newHandout && <HandoutPopup handout={newHandout} code={state.code} onClose={seenHandouts} />}
+      {home && <RollToasts state={state} flat />}
+      {home && state.showing && handoutClosed !== state.showing.id && <TableHandout state={state} onClose={() => setHandoutClosed(state.showing!.id)} />}
       {state.recap && recapSeen !== state.recap.title + state.recap.lines.length && <RecapOverlay state={state} onClose={() => setRecapSeen(state.recap!.title + state.recap!.lines.length)} />}
       <div className="game-body">
         <div className="game-board">
           <MapBoard
             state={state}
-            fog="mine"
+            fog={tableCamera ? 'party' : 'mine'}
             meId={me.id}
-            camera={camera}
-            onCameraChange={lookAround}
+            camera={tableCamera ?? camera}
+            onCameraChange={(c) => {
+              setTableView(false);
+              lookAround(c);
+            }}
             canDrag={(t) => t.ownerId === me.id}
             onMoveToken={(token, to) =>
               // the map needs the refusal too, to put the token back

@@ -12,6 +12,8 @@ import { InitiativeBar, combatInfo } from '../components/Combat.tsx';
 import { tableCamera } from '../camera.ts';
 import { useFullscreen, useWakeLock } from '../wakeLock.ts';
 import { RecapOverlay, useBubbles } from '../components/Story.tsx';
+import { TableHandout } from '../components/Handouts.tsx';
+import { SoundButton } from '../components/SoundButton.tsx';
 
 const store = new GameStore('table');
 let starting = false; // guards against starting two games at once
@@ -230,6 +232,8 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
       <InitiativeBar state={state} />
       <RecapOverlay state={state} />
       <RollToasts state={state} />
+      <TableHandout state={state} />
+      <SoundButton state={state} />
       {(state.table.curtain || state.table.prep) && <WaitingScene state={state} />}
       <div className="table-corner">
         {!connected && <span className="status warn">Reconnecting…</span>}

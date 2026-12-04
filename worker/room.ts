@@ -40,7 +40,7 @@ import { levelForXp, xpForCr } from '../shared/encounters.ts';
 import { makeRng } from '../shared/random.ts';
 import { ATTITUDES, SOCIAL_DC, TALK_OPTIONS, afterCheck, factsFor, npcReply, playerLine, type Attitude, type Conversation, type TalkFacts, type TalkKind } from '../shared/talk.ts';
 import { makeQuest, type Quest, type QuestStatus } from '../shared/quests.ts';
-import type { LogEntry, Recap } from '../shared/protocol.ts';
+import type { Handout, LogEntry, Message, Recap, SoundSettings } from '../shared/protocol.ts';
 import { growLand } from '../shared/land.ts';
 import { coverBetween, coverBonus, coverText, type Cover } from '../shared/cover.ts';
 import { fromCaster, inRange } from '../shared/geometry.ts';
@@ -97,6 +97,10 @@ interface StoredRoom {
   log?: LogEntry[];
   /** The recap while the DM shows it (not saved). */
   recap?: Recap | null;
+  handouts?: Handout[];
+  messages?: Message[];
+  /** The handout on the Main Screen (not saved). */
+  showing?: string | null;
 }
 
 /** The rules' items with their prices and weights (for shops, selling and carrying). */
@@ -184,6 +188,8 @@ function worldOf(room: StoredRoom): World {
     quests: room.quests ?? [],
     talks: room.talks ?? {},
     log: room.log ?? [],
+    handouts: room.handouts ?? [],
+    messages: room.messages ?? [],
   };
 }
 
@@ -208,6 +214,9 @@ function applyWorld(room: StoredRoom, world: World) {
   room.talks = world.talks ?? {};
   room.log = world.log ?? [];
   room.recap = null;
+  room.handouts = world.handouts ?? [];
+  room.messages = world.messages ?? [];
+  room.showing = null;
 }
 
 const DEFAULT_BOARD = { w: 40, h: 25 };
@@ -982,6 +991,91 @@ export class GameRoom extends DurableObject<Env> {
         return this.commit(room);
       }
 
+      case 'handout:save': {
+        requireRole(me, 'dm');
+        if (!room.campaign) throw new GameError('Open a campaign first.');
+        const title = cleanText(msg.handout?.title, 80);
+        const text = typeof msg.handout?.text === 'string' ? msg.handout.text.replace(/\r/g, '').slice(0, 4000).trim() : '';
+        const handouts = (room.handouts ??= []);
+        let h = handouts.find((x) => x.id === msg.handout?.id);
+        if (!h) {
+          if (handouts.length >= MAX_HANDOUTS) throw new GameError(`There are already ${MAX_HANDOUTS} handouts. Delete some first.`);
+          h = { id: crypto.randomUUID(), title: '', text: '', given: {}, createdAt: Date.now() };
+          handouts.push(h);
+        }
+        if (!title && !text && !msg.image && !h.image) throw new GameError('Give it a title, some words or a picture.');
+        h.title = title || 'A note';
+        h.text = text;
+        if (msg.image !== undefined) {
+          const old = h.image;
+          if (msg.image === null) delete h.image;
+          else {
+            if (typeof msg.image !== 'string' || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(msg.image)) throw new GameError('That picture can\'t be used. Try a JPEG or PNG.');
+            if (msg.image.length > MAX_IMAGE_LENGTH) throw new GameError('That picture is too big.');
+            h.image = crypto.randomUUID();
+            await this.campaignStub(room.campaign.key).putImage(h.image, msg.image);
+          }
+          if (old) await this.campaignStub(room.campaign.key).deleteImage(old);
+        }
+        this.commit(room);
+        return { id: h.id };
+      }
+
+      case 'handout:delete': {
+        requireRole(me, 'dm');
+        const h = room.handouts?.find((x) => x.id === msg.handoutId);
+        if (!h) throw new GameError('Handout not found.');
+        room.handouts = room.handouts!.filter((x) => x !== h);
+        if (room.showing === h.id) room.showing = null;
+        if (h.image && room.campaign) await this.campaignStub(room.campaign.key).deleteImage(h.image);
+        return this.commit(room);
+      }
+
+      case 'handout:give': {
+        requireRole(me, 'dm');
+        const h = room.handouts?.find((x) => x.id === msg.handoutId);
+        if (!h) throw new GameError('Handout not found.');
+        const now = Date.now();
+        const playing = Object.values(room.characters).filter((c) => c.ownerId && room.members[c.ownerId]?.role === 'player');
+        if (msg.to === 'table') {
+          // On the Main Screen everyone has seen it: it goes in their handouts too (without popping up).
+          room.showing = h.id;
+          for (const c of playing) h.given[c.id] ??= now;
+          addLog(room, `The party saw "${h.title}".`);
+        } else if (msg.to === 'everyone') {
+          if (!playing.length) throw new GameError('Nobody is playing a character yet.');
+          for (const c of playing) h.given[c.id] = now;
+          addLog(room, `The party was given "${h.title}".`);
+        } else {
+          const c = room.characters[msg.to];
+          if (!c) throw new GameError('Character not found.');
+          h.given[c.id] = now;
+          addLog(room, `${c.name} was given "${h.title}".`);
+        }
+        return this.commit(room);
+      }
+
+      case 'handout:hide': {
+        requireRole(me, 'dm');
+        room.showing = null;
+        return this.commit(room);
+      }
+
+      case 'msg:send': {
+        if (!me || me.role === 'table') throw new GameError('Not allowed.');
+        const c = room.characters[msg.characterId];
+        if (!c) throw new GameError('Character not found.');
+        if (me.role === 'player' && c.ownerId !== me.id) throw new GameError('You can only write as your own character.');
+        const text = typeof msg.text === 'string' ? msg.text.replace(/\s+/g, ' ').trim().slice(0, 1000) : '';
+        if (!text) throw new GameError('Write something first.');
+        const messages = (room.messages ??= []);
+        messages.push({ id: crypto.randomUUID(), characterId: c.id, fromDm: me.role === 'dm', text, at: Date.now() });
+        if (messages.length > MAX_MESSAGES) messages.splice(0, messages.length - MAX_MESSAGES);
+        if (me.role === 'player') this.notifyRole(room, 'dm', `${c.name} sent you a message.`);
+        else if (c.ownerId) this.notifyMember(room, c.ownerId, 'A private message from the DM.');
+        return this.commit(room);
+      }
+
       case 'trap:disarm': {
         if (!me || me.role === 'table') throw new GameError('Not allowed.');
         const place = room.places[room.placeId];
@@ -1109,6 +1203,7 @@ export class GameRoom extends DurableObject<Env> {
           ...((['clear', 'rain', 'fog', 'snow'] as const).find((w) => w === s.weather) ? { weather: s.weather } : {}),
           ...(s.house && typeof s.house === 'object' ? { house: cleanHouse({ ...room.settings.house, ...s.house }) } : {}),
           ...(s.voices === 'dm' || s.voices === 'auto' ? { voices: s.voices } : {}),
+          ...(s.sound && typeof s.sound === 'object' ? { sound: cleanSound({ ...room.settings.sound, ...s.sound }) } : {}),
         };
         if (s.time === 'day' || s.time === 'night') dailyLife(room);
         return this.commit(room);
@@ -2969,6 +3064,17 @@ export class GameRoom extends DurableObject<Env> {
     }
   }
 
+  private notifyMember(room: StoredRoom, memberId: string, text: string) {
+    for (const s of this.ctx.getWebSockets(memberId)) if (room.members[memberId]) send(s, { type: 'notice', text });
+  }
+
+  /** A handout's picture, for /api/rooms/:code/images/:id. */
+  async image(id: string): Promise<string | null> {
+    const room = await this.load();
+    if (!room?.campaign || !room.handouts?.some((h) => h.image === id)) return null;
+    return this.campaignStub(room.campaign.key).getImage(id);
+  }
+
   private campaignStub(key: string) {
     return this.env.CAMPAIGN.get(this.env.CAMPAIGN.idFromName(key));
   }
@@ -3062,6 +3168,9 @@ export class GameRoom extends DurableObject<Env> {
       talks: Object.values(room.talks ?? {}).filter((t) => t.placeId === room.placeId),
       recap: room.recap ?? null,
       log: (room.log ?? []).slice(-40),
+      handouts: room.handouts ?? [],
+      showing: (room.showing && room.handouts?.find((h) => h.id === room.showing)) || null,
+      messages: (room.messages ?? []).slice(-MAX_MESSAGES_SHOWN),
     };
   }
 
@@ -3078,11 +3187,12 @@ export class GameRoom extends DurableObject<Env> {
     const { parked: _, explored, ...current } = room.places[room.placeId];
     const exploredRev = room.exploredRev ?? 0;
     const cache = new Map<string, string>();
-    const message = (dm: boolean, withPlace: boolean, withExplored: boolean) => {
-      const key = `${dm}-${withPlace}-${withExplored}`;
+    const message = (dm: boolean, withPlace: boolean, withExplored: boolean, player?: string) => {
+      const key = `${dm}-${withPlace}-${withExplored}-${player ?? ''}`;
       if (!cache.has(key)) {
         const state: RoomState = {
           ...(dm ? forDm : base),
+          ...(player ? personal(room, player) : {}),
           ...(withPlace ? { place: dm ? current : publicPlace(current) } : {}),
           ...(withExplored ? { explored: explored ?? {} } : {}),
         };
@@ -3098,7 +3208,7 @@ export class GameRoom extends DurableObject<Env> {
       const withPlace = att.placeRev !== room.placeRev;
       const withExplored = withPlace || att.exploredRev !== exploredRev;
       try {
-        s.send(message(member.role === 'dm', withPlace, withExplored));
+        s.send(message(member.role === 'dm', withPlace, withExplored, member.role === 'player' ? member.id : undefined));
         if (withPlace || withExplored) s.serializeAttachment({ ...att, placeRev: room.placeRev, exploredRev } satisfies Attachment);
       } catch {
         // socket already closed
@@ -3136,12 +3246,32 @@ function assertSeatFree(room: StoredRoom, seat: SeatId, clientId: string) {
 // ---------- what players may see ----------
 
 /** The game as players and the Main Screen get it: hidden tokens (and what gives them away) left out. */
+/** What only one player sees: the handouts given to their character, and their messages with the DM. */
+function personal(room: StoredRoom, memberId: string): Pick<RoomState, 'handouts' | 'messages'> {
+  const mine = new Set(Object.values(room.characters).filter((c) => c.ownerId === memberId).map((c) => c.id));
+  if (!mine.size) return { handouts: [], messages: [] };
+  return {
+    handouts: (room.handouts ?? [])
+      .filter((h) => Object.keys(h.given).some((id) => mine.has(id)))
+      .map((h) => ({ ...h, given: Object.fromEntries(Object.entries(h.given).filter(([id]) => mine.has(id))) })),
+    messages: (room.messages ?? []).filter((m) => mine.has(m.characterId)).slice(-MAX_MESSAGES_SHOWN),
+  };
+}
+
+const MAX_MESSAGES_SHOWN = 100;
+const MAX_MESSAGES = 400;
+const MAX_HANDOUTS = 100;
+/** A picture as a data: URL, made small by the device: at most this long (WebSocket messages stop at 1 MiB). */
+const MAX_IMAGE_LENGTH = 700_000;
+
 function forPlayers(full: RoomState, room: StoredRoom, sight: Sight | null): RoomState {
   // What the DM put in containers stays secret until they're searched; so do quests not
   // given yet, how people feel about the characters, and the DM's log.
   const { loot: _, log: __, ...rest } = full;
   const state: RoomState = {
     ...rest,
+    handouts: [],
+    messages: [],
     quests: full.quests.filter((q) => q.status !== 'secret'),
     talks: full.talks.map((t) => ({ ...t, attitude: {} })),
   };
@@ -3415,6 +3545,22 @@ function int(value: unknown): number {
   const n = Number(value);
   if (!Number.isInteger(n)) throw new GameError('Invalid position.');
   return n;
+}
+
+const AMBIENCES = ['village', 'forest', 'tavern', 'cave', 'night', 'rain', 'storm', 'sea', 'none', 'auto'] as const;
+const MUSICS = ['calm', 'mystery', 'tense', 'battle', 'sad', 'off', 'auto'] as const;
+
+function cleanSound(s: SoundSettings): SoundSettings {
+  return {
+    ...(AMBIENCES.find((a) => a === s.ambience) ? { ambience: s.ambience } : {}),
+    ...(MUSICS.find((m) => m === s.music) ? { music: s.music } : {}),
+    ...(typeof s.volume === 'number' && Number.isFinite(s.volume) ? { volume: Math.max(0, Math.min(1, s.volume)) } : {}),
+    ...(typeof s.dice === 'boolean' ? { dice: s.dice } : {}),
+  };
+}
+
+function cleanText(value: unknown, max: number): string {
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 }
 
 function cleanName(value: unknown): string {

@@ -1,3 +1,4 @@
+import { useDmUnread } from '../components/Handouts.tsx';
 import { useEffect, useRef, useState } from 'react';
 import type { TrapKind } from '../../../shared/traps.ts';
 import { LAND_CHUNKS, chunkOf } from '../../../shared/land.ts';
@@ -72,6 +73,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const [editing, setEditing] = useState(false);
   const editor = useMapEditor(store, state.place, camera.scale);
   const bubbles = useBubbles(state);
+  const dmUnread = useDmUnread(state);
 
   // A new place: look at where the party arrives.
   useEffect(() => {
@@ -257,7 +259,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
               {p.label}
               {p.id === 'combat' && state.combat ? <span className="tab-dot" /> : null}
               {p.id === 'party' && state.xpPending ? <span className="tab-dot" /> : null}
-              {p.id === 'story' && state.talks.some((t) => t.waiting) ? <span className="tab-dot" /> : null}
+              {p.id === 'story' && (state.talks.some((t) => t.waiting) || dmUnread) ? <span className="tab-dot" /> : null}
             </button>
           ))}
         </nav>

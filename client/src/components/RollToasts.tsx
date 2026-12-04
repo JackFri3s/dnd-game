@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { SEATS, type RoomState } from '../../../shared/protocol.ts';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { SEATS, type DiceRoll, type RoomState } from '../../../shared/protocol.ts';
+import { sound } from '../sound.ts';
 import { SIDE_ROTATION } from '../seats.ts';
 import { outcomeText } from './Combat.tsx';
 
@@ -9,7 +10,8 @@ const SHOW_MS = 9000;
  * On the Main Screen: recent dice rolls, shown at the edge where the roller sits
  * and turned to face them (the DM's rolls appear at the bottom).
  */
-export function RollToasts({ state }: { state: RoomState }) {
+/** `flat`: one upright stack at the top (a player's own screen at home). */
+export function RollToasts({ state, flat }: { state: RoomState; flat?: boolean }) {
   const [now, setNow] = useState(Date.now());
   const [since] = useState(() => Date.now() - 2000); // don't replay old rolls after a reload
   const fresh = state.rolls.filter((r) => r.at > since && now - r.at < SHOW_MS);
@@ -21,12 +23,22 @@ export function RollToasts({ state }: { state: RoomState }) {
   });
   useEffect(() => setNow(Date.now()), [state.rolls]);
 
+  // Dice clatter for each new roll (when the sound is on).
+  const heard = useRef(new Set<string>());
+  useEffect(() => {
+    for (const r of fresh) {
+      if (heard.current.has(r.id)) continue;
+      heard.current.add(r.id);
+      sound.dice(r.groups.reduce((n, g) => n + g.rolls.length, 0));
+    }
+  });
+
   if (!fresh.length) return null;
   // Group by side of the table so several rolls stack neatly.
   const bySide = new Map<string, typeof fresh>();
   for (const r of fresh) {
     const seat = state.members.find((m) => m.id === r.byId)?.seat;
-    const side = SEATS.find((s) => s.id === seat)?.side ?? 'bottom';
+    const side = flat ? 'top' : SEATS.find((s) => s.id === seat)?.side ?? 'bottom';
     bySide.set(side, [...(bySide.get(side) ?? []), r]);
   }
 
@@ -34,7 +46,7 @@ export function RollToasts({ state }: { state: RoomState }) {
     <div className="roll-layer">
       {[...bySide].map(([side, rolls]) => (
         <div key={side} className={`roll-stack roll-${side}`}>
-          <div className="roll-stack-inner" style={{ transform: `rotate(${SIDE_ROTATION[side as keyof typeof SIDE_ROTATION]}deg)` }}>
+          <div className="roll-stack-inner" style={{ transform: `rotate(${flat ? 0 : SIDE_ROTATION[side as keyof typeof SIDE_ROTATION]}deg)` }}>
             {rolls.slice(0, 2).map((r) => (
               <div
                 key={r.id}
@@ -42,6 +54,7 @@ export function RollToasts({ state }: { state: RoomState }) {
                 data-testid="table-roll"
               >
                 <div className="hint">{r.label}</div>
+                <Tumble roll={r}>
                 {r.groups.length === 0 ? null : r.groups.length > 1 ? (
                   <div className="roll-sets">
                     {r.groups.map((g, i) => (
@@ -67,11 +80,59 @@ export function RollToasts({ state }: { state: RoomState }) {
                     <strong>{o.target}</strong>: {o.result === 'info' ? o.note : `${outcomeText(o.result)}${o.damage > 0 ? ` · ${o.damage} damage` : ''}${o.note ? ` (${o.note})` : ''}`}
                   </div>
                 ))}
+                </Tumble>
                 <div className="hint">{r.byName}</div>
               </div>
             ))}
           </div>
         </div>
+      ))}
+    </div>
+  );
+}
+
+const TUMBLE_MS = 900;
+const SHAPES: Record<number, string> = {
+  4: '0,-46 44,34 -44,34',
+  6: '-36,-36 36,-36 36,36 -36,36',
+  8: '0,-48 42,0 0,48 -42,0',
+  10: '0,-48 44,-8 26,40 -26,40 -44,-8',
+  12: '0,-46 44,-14 27,38 -27,38 -44,-14',
+  20: '0,-48 42,-24 42,24 0,48 -42,24 -42,-24',
+};
+
+/** A die, drawn flat, with the number on top. */
+function Die({ sides, value, spin }: { sides: number; value: number; spin: number }) {
+  return (
+    <svg className="die" viewBox="-50 -50 100 100" style={{ transform: `rotate(${spin}deg)` }} aria-hidden="true">
+      <polygon points={SHAPES[sides] ?? SHAPES[20]} />
+      <text y="12" textAnchor="middle" fontSize="34">
+        {value}
+      </text>
+    </svg>
+  );
+}
+
+/** New rolls tumble for a moment before the result shows. */
+function Tumble({ roll, children }: { roll: DiceRoll; children: ReactNode }) {
+  const dice = roll.groups.flatMap((g) => g.rolls.map((v) => ({ sides: g.sides, v }))).slice(0, 6);
+  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const [done, setDone] = useState(() => still || !dice.length || Date.now() - roll.at > 4000);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (done) return;
+    const spin = setInterval(() => setTick((n) => n + 1), 70);
+    const stop = setTimeout(() => setDone(true), TUMBLE_MS);
+    return () => {
+      clearInterval(spin);
+      clearTimeout(stop);
+    };
+  }, [done]);
+  if (done) return <div className="roll-settled">{children}</div>;
+  return (
+    <div className="dice-tumble" data-tick={tick}>
+      {dice.map((d, i) => (
+        <Die key={i} sides={d.sides} value={1 + Math.floor(Math.random() * d.sides)} spin={(tick * (97 + i * 31)) % 360} />
       ))}
     </div>
   );

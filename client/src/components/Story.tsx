@@ -1,3 +1,4 @@
+import { DmHandouts, DmMessages, useDmUnread } from './Handouts.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import type { Character } from '../../../shared/rules.ts';
 import type { DiceRoll, RoomState, Token } from '../../../shared/protocol.ts';
@@ -428,18 +429,25 @@ function DmRecap({ store, state }: { store: GameStore; state: RoomState }) {
 /** The DM's Story tab. */
 export function StoryPanel({ store, state }: { store: GameStore; state: RoomState }) {
   const waiting = state.talks.some((t) => t.waiting);
-  const [tab, setTab] = useState<'quests' | 'talk' | 'recap'>(waiting ? 'talk' : 'quests');
+  const unread = useDmUnread(state);
+  const [tab, setTab] = useState<'quests' | 'talk' | 'handouts' | 'messages' | 'recap'>(waiting ? 'talk' : 'quests');
   useEffect(() => {
     if (waiting) setTab('talk');
   }, [waiting]);
   return (
     <>
-      <div className="segmented">
+      <div className="segmented tight">
         <button className={tab === 'quests' ? 'on' : ''} onClick={() => setTab('quests')} data-testid="story-quests">
-          Quests ({state.quests.length})
+          Quests{state.quests.length ? ` ${state.quests.length}` : ''}
         </button>
         <button className={tab === 'talk' ? 'on' : ''} onClick={() => setTab('talk')} data-testid="story-talk">
           People{waiting ? ' •' : ''}
+        </button>
+        <button className={tab === 'handouts' ? 'on' : ''} onClick={() => setTab('handouts')} data-testid="story-handouts">
+          Handouts
+        </button>
+        <button className={tab === 'messages' ? 'on' : ''} onClick={() => setTab('messages')} data-testid="story-messages">
+          Messages{unread ? ' •' : ''}
         </button>
         <button className={tab === 'recap' ? 'on' : ''} onClick={() => setTab('recap')} data-testid="story-recap">
           Recap
@@ -448,6 +456,8 @@ export function StoryPanel({ store, state }: { store: GameStore; state: RoomStat
       {tab === 'quests' && <DmQuests store={store} state={state} />}
       {tab === 'talk' && <DmTalk store={store} state={state} />}
       {tab === 'recap' && <DmRecap store={store} state={state} />}
+      {tab === 'handouts' && <DmHandouts store={store} state={state} />}
+      {tab === 'messages' && <DmMessages store={store} state={state} />}
     </>
   );
 }

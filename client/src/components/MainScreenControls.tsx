@@ -3,6 +3,8 @@ import type { RoomState } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
 import type { Camera } from './MapBoard.tsx';
 import { CalibrationControls } from './CalibrationControls.tsx';
+import { AMBIENCES, MUSICS, SOUND_DEFAULTS, soundScene } from '../sound.ts';
+import type { SoundSettings } from '../../../shared/protocol.ts';
 
 /** DM: what the Main Screen shows (following the party, or what the DM points at), and miniatures mode. */
 export function MainScreenControls({ store, state, dmCamera }: { store: GameStore; state: RoomState; dmCamera: Camera }) {
@@ -45,6 +47,8 @@ export function MainScreenControls({ store, state, dmCamera }: { store: GameStor
         )}
       </div>
 
+      <SoundControls state={state} set={(sound) => run(store.request('campaign:settings', { settings: { sound } }))} />
+
       <h4 className="section-label">Preparing</h4>
       <div className="button-row">
         <button
@@ -82,6 +86,48 @@ export function MainScreenControls({ store, state, dmCamera }: { store: GameStor
       </p>
       {miniatures && <CalibrationControls store={store} table={state.table} />}
       {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+
+/** DM: what the Main Screen plays. "Automatic" picks from the place, the time, the weather and fights. */
+function SoundControls({ state, set }: { state: RoomState; set: (s: SoundSettings) => void }) {
+  const s = { ...SOUND_DEFAULTS, ...(state.settings.sound ?? {}) };
+  const now = soundScene(state);
+  const label = (list: { id: string; label: string }[], id: string) => list.find((x) => x.id === id)?.label ?? id;
+  return (
+    <div className="stack-sm" data-testid="sound-controls">
+      <h4 className="section-label">Sound on the Main Screen</h4>
+      <label className="field">
+        <span>Sounds of the place</span>
+        <select value={s.ambience} onChange={(e) => set({ ambience: e.target.value as SoundSettings['ambience'] })} data-testid="sound-ambience">
+          <option value="auto">Automatic (now: {label(AMBIENCES, now.ambience).toLowerCase()})</option>
+          {AMBIENCES.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Music</span>
+        <select value={s.music} onChange={(e) => set({ music: e.target.value as SoundSettings['music'] })} data-testid="sound-music">
+          <option value="auto">Automatic (now: {label(MUSICS, now.music).toLowerCase()})</option>
+          {MUSICS.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Volume</span>
+        <input type="range" min={0} max={1} step={0.05} defaultValue={s.volume} onChange={(e) => set({ volume: Number(e.target.value) })} aria-label="Volume" data-testid="sound-volume" />
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={s.dice} onChange={(e) => set({ dice: e.target.checked })} /> Dice sounds
+      </label>
+      <p className="hint">The Main Screen needs one tap on its 🔈 button before it can play sound (browsers ask for that).</p>
     </div>
   );
 }

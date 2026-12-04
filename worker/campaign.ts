@@ -101,6 +101,19 @@ export class Campaign extends DurableObject<Env> {
     return true;
   }
 
+  /** Handout pictures (data: URLs), kept apart from the world so saving it stays small. */
+  async putImage(id: string, dataUrl: string) {
+    await this.ctx.storage.put(`img:${id}`, dataUrl);
+  }
+
+  async getImage(id: string): Promise<string | null> {
+    return (await this.ctx.storage.get<string>(`img:${id}`)) ?? null;
+  }
+
+  async deleteImage(id: string) {
+    await this.ctx.storage.delete(`img:${id}`);
+  }
+
   async rename(name: string) {
     const meta = await this.meta();
     if (!meta) return;

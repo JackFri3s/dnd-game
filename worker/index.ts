@@ -11,6 +11,7 @@ import type { ErrorReport } from './ops.ts';
 const CODE = `[A-Za-z]{${CODE_LENGTH}}`;
 const ROOM_PATH = new RegExp(`^/api/rooms/(${CODE})$`);
 const WS_PATH = new RegExp(`^/ws/(${CODE})$`);
+const IMAGE_PATH = new RegExp(`^/api/rooms/(${CODE})/images/([0-9a-f-]{36})$`);
 
 function room(env: Env, code: string) {
   return env.GAME_ROOM.get(env.GAME_ROOM.idFromName(code.toUpperCase()));
@@ -112,6 +113,22 @@ export default {
       return state
         ? json(state)
         : json({ error: `No game found with code "${peek[1].toUpperCase()}".` }, 404);
+    }
+
+    // A handout's picture.
+    const image = url.pathname.match(IMAGE_PATH);
+    if (image && request.method === 'GET') {
+      const g = guard(env, request);
+      if (await g.over('miss', LIMITS.miss.limit, LIMITS.miss.windowMs)) return tooMany();
+      const data = await room(env, image[1]).image(image[2]);
+      const m = data?.match(/^data:(image\/[a-z]+);base64,(.*)$/);
+      if (!m) {
+        await g.hit('miss', LIMITS.miss.limit, LIMITS.miss.windowMs);
+        return json({ error: 'Not found.' }, 404);
+      }
+      const bytes = Uint8Array.from(atob(m[2]), (ch) => ch.charCodeAt(0));
+      // A picture never changes (a new one gets a new id).
+      return new Response(bytes, { headers: { 'content-type': m[1], 'cache-control': 'private, max-age=86400, immutable' } });
     }
 
     // A device connects to a game.

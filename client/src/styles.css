@@ -1025,3 +1025,45 @@ strong.warn { color: var(--danger, #a33); }
 .recap-card h2 { margin: 0 0 12px; font-family: Georgia, 'Times New Roman', serif; font-style: italic; }
 .recap-card ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 1.05rem; line-height: 1.4; }
 .pill.warn { border-color: var(--primary); color: var(--primary); }
+
+/* ---------- Part 7: dice, spell flares, handouts, messages, sound ---------- */
+.dice-tumble { display: flex; gap: 6px; justify-content: center; padding: 4px 0; min-height: 68px; }
+.die { width: 64px; height: 64px; transition: transform 70ms linear; }
+.die polygon { fill: var(--surface, #fff); stroke: var(--text); stroke-width: 4; }
+.die text { fill: var(--text); font-weight: 800; font-family: Inter, system-ui, sans-serif; }
+.roll-settled { animation: roll-pop 260ms ease-out; }
+@keyframes roll-pop { from { transform: scale(1.25); opacity: 0.4; } to { transform: scale(1); opacity: 1; } }
+
+.area-fx { fill-opacity: 0; pointer-events: none; animation: spell-flare 1.6s ease-out forwards; }
+@keyframes spell-flare {
+  0% { fill-opacity: 0.85; stroke-opacity: 1; }
+  30% { fill-opacity: 0.55; }
+  100% { fill-opacity: 0; stroke-opacity: 0; }
+}
+.fx-fire { fill: #ff7a1a; stroke: #ffd23f; }
+.fx-cold { fill: #7fd4ff; stroke: #e6f7ff; }
+.fx-storm { fill: #ffe45c; stroke: #9fb4ff; }
+.fx-poison { fill: #7bd34f; stroke: #c3f59f; }
+.fx-dark { fill: #4b2a6b; stroke: #9b6bd1; }
+.fx-light { fill: #fff3b0; stroke: #ffffff; }
+.fx-magic { fill: #b08cff; stroke: #e7dcff; }
+@media (prefers-reduced-motion: reduce) { .area-fx { animation-duration: 0.01s; } .roll-settled { animation: none; } }
+
+.handout { background: #f4ead2; color: #2b2116; border: 1px solid #c9b48a; border-radius: 6px; padding: 16px 18px; box-shadow: 0 2px 10px rgba(0,0,0,0.15); font-family: Georgia, 'Times New Roman', serif; }
+.handout h3 { margin: 0 0 8px; font-size: 1.15rem; }
+.handout img { display: block; max-width: 100%; max-height: 60vh; margin: 8px auto; border-radius: 3px; }
+.handout-text { white-space: pre-wrap; margin: 8px 0 0; line-height: 1.5; }
+.handout.big { max-width: min(900px, 92vw); max-height: 90vh; overflow: auto; font-size: 1.2rem; }
+.handout.big h3 { font-size: 1.6rem; }
+.handout.big img { max-height: 70vh; }
+.handout-overlay { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(20, 14, 8, 0.6); padding: 16px; }
+.handout-thumb { max-width: 120px; max-height: 90px; border-radius: 4px; }
+.center { text-align: center; }
+.sound-toggle { position: fixed; left: 12px; bottom: 12px; z-index: 40; opacity: 0.85; }
+.icon-btn.dot { position: relative; }
+.icon-btn.dot::after { content: ''; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger, #c0392b); }
+.handout h3 { text-transform: none; letter-spacing: 0; color: #2b2116; font-family: Georgia, 'Times New Roman', serif; font-weight: 700; }
+.handout-overlay .hint { color: #f4ead2; }
+.game-bar { overflow-x: auto; scrollbar-width: none; }
+@media (max-width: 430px) { .game-bar .icon-btn { width: 34px; height: 34px; } }
+.segmented.tight button { font-size: 0.8rem; padding-left: 2px; padding-right: 2px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -21,7 +21,8 @@ export default async function (t) {
   await ana.getByTestId('dice-ask-done').click();
   await ana.getByTestId('dice-ask').waitFor({ state: 'detached' });
   await table.locator('[data-testid="table-roll"]', { hasText: 'Initiative' }).first().waitFor();
-  check(/\b17\b/.test(await table.locator('[data-testid="table-roll"]', { hasText: 'Initiative' }).first().innerText()), 'the Main Screen shows the 17 that was rolled');
+  // The dice tumble for a moment, then show the 17 that was rolled.
+  await table.locator('[data-testid="table-roll"]', { hasText: 'Initiative' }).locator('.roll-total strong', { hasText: /^17$/ }).first().waitFor();
 
   // Back to rolling on screen: no dialog.
   await ana.getByRole('button', { name: 'Menu' }).click();

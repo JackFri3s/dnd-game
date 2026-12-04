@@ -473,6 +473,10 @@ export function MapBoard({
         {areaShapes.map(({ area, d }) => (
           <path key={area.id} className="area" d={d} strokeWidth={1.5 * px} data-testid={`area-${area.label}`} />
         ))}
+        {/* A spell just cast flares up in its colour (fire, cold, lightning…). */}
+        {areaShapes.map(({ area, d }) =>
+          Date.now() - area.at < 4000 ? <path key={`fx-${area.id}`} className={`area-fx fx-${spellElement(area.label)}`} d={d} strokeWidth={6 * px} data-testid="spell-effect" /> : null,
+        )}
         {previewPath && <path className="area preview" d={previewPath} strokeWidth={2 * px} data-testid="area-preview" />}
         {state.place && <DoorLayer place={state.place} doors={state.doors ?? {}} selectedId={selectedDoorId} showLocks={showLocks} onTap={onTapMap || tool ? undefined : onTapDoor} />}
         {state.place && state.traps?.length ? <TrapLayer traps={state.traps} dm={!!showLocks} selectedId={selectedTrapId} onTap={onTapMap || tool ? undefined : onTapTrap} /> : null}
@@ -624,4 +628,16 @@ function SpeechBubbles({ tokens, bubbles }: { tokens: Token[]; bubbles: Record<s
       })}
     </g>
   );
+}
+
+/** The look of a spell's flare, from its name. */
+export function spellElement(name: string): 'fire' | 'cold' | 'storm' | 'poison' | 'dark' | 'light' | 'magic' {
+  const n = name.toLowerCase();
+  if (/fire|flame|burn|scorch|inferno|meteor|heat|ember|incendiary/.test(n)) return 'fire';
+  if (/cold|ice|frost|freez|sleet|snow|chill/.test(n)) return 'cold';
+  if (/lightning|thunder|shock|storm|wave/.test(n)) return 'storm';
+  if (/poison|stinking|cloud|acid|insect|plague/.test(n)) return 'poison';
+  if (/necrotic|blight|death|darkness|hunger|shadow|fear/.test(n)) return 'dark';
+  if (/radiant|sacred|holy|sun|moon|daylight|spirit|guardian|bless|heal|faerie/.test(n)) return 'light';
+  return 'magic';
 }

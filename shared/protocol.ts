@@ -75,6 +75,20 @@ export interface CampaignSettings {
   house?: HouseRules;
   /** Who answers when a player talks to someone: the DM, or the people themselves (the DM can always step in). */
   voices?: 'dm' | 'auto';
+  /** What the Main Screen plays: sounds of the place, music, and how loud (see client/src/sound.ts). */
+  sound?: SoundSettings;
+}
+
+export type Ambience = 'village' | 'forest' | 'tavern' | 'cave' | 'night' | 'rain' | 'storm' | 'sea' | 'none';
+export type Music = 'calm' | 'mystery' | 'tense' | 'battle' | 'sad' | 'off';
+export interface SoundSettings {
+  /** 'auto': picked from the place, the time, the weather and whether there's a fight. */
+  ambience?: Ambience | 'auto';
+  music?: Music | 'auto';
+  /** 0–1. */
+  volume?: number;
+  /** Dice sounds on the Main Screen. */
+  dice?: boolean;
 }
 
 /** Optional and house rules, switched on by the DM. */
@@ -269,6 +283,29 @@ export interface World {
   talks?: Record<string, Conversation>;
   /** What happened, for the "last time on…" recap. */
   log?: LogEntry[];
+  handouts?: Handout[];
+  messages?: Message[];
+}
+
+/** A letter, a note or a picture the DM gives to the players. */
+export interface Handout {
+  id: string;
+  title: string;
+  text: string;
+  /** A picture, kept with the campaign: its id (fetched from /api/rooms/:code/images/:id). */
+  image?: string;
+  /** Who has been given it: character id → when. */
+  given: Record<string, number>;
+  createdAt: number;
+}
+
+/** A private message between the DM and one player's character. */
+export interface Message {
+  id: string;
+  characterId: string;
+  fromDm: boolean;
+  text: string;
+  at: number;
 }
 
 /** Something that happened, for the session recap. */
@@ -370,6 +407,12 @@ export interface RoomState {
   recap: Recap | null;
   /** DM only: the latest of what happened. */
   log?: LogEntry[];
+  /** Handouts: all of them for the DM, the ones given to your character for a player. */
+  handouts: Handout[];
+  /** The handout shown on the Main Screen. */
+  showing: Handout | null;
+  /** Private messages: all of them for the DM, your character's for a player. */
+  messages: Message[];
 }
 
 /** Standard CSS pixels per mm (96 per inch): used until the Main Screen is calibrated. */
@@ -452,6 +495,14 @@ export interface Requests {
   // ---- the recap ----
   'recap:show': { args: { on: boolean }; result: null }; // DM
   'log:add': { args: { text: string }; result: null }; // DM: a note for the recap
+  // DM: write a handout (a picture comes as a data: URL, made small by the device first; null removes it)
+  'handout:save': { args: { handout: { id?: string; title: string; text: string }; image?: string | null }; result: { id: string } };
+  'handout:delete': { args: { handoutId: string }; result: null }; // DM
+  // DM: show it on the Main Screen, or give it to everyone or one character (it pops up on their phone)
+  'handout:give': { args: { handoutId: string; to: 'table' | 'everyone' | string }; result: null };
+  'handout:hide': { args: Record<string, never>; result: null }; // DM: take it off the Main Screen
+  // A private message: a player writes to the DM (as their character), the DM to one character
+  'msg:send': { args: { characterId: string; text: string }; result: null };
   // ---- experience ----
   /** DM: give XP (each) to these characters; clears the XP waiting from a fight. */
   'xp:award': { args: { amount: number; characterIds: string[] }; result: null };

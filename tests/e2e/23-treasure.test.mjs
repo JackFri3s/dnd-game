@@ -111,8 +111,9 @@ export default async function (t) {
   await dm.getByTestId('encounter-difficulty').filter({ hasText: '100 XP' }).waitFor();
   check(/Low|Moderate|High|Beyond/.test(await dm.getByTestId('encounter-difficulty').innerText()), 'the difficulty is shown');
   await dm.getByTestId('encounter-place').click();
-  await table.getByTestId('token-Goblin Warrior 1').waitFor();
-  await table.getByTestId('token-Goblin Warrior 2').waitFor();
+  // (On the DM's map: one may be out of the party's sight, behind a house.)
+  await dm.getByTestId('token-Goblin Warrior 1').waitFor();
+  await dm.getByTestId('token-Goblin Warrior 2').waitFor();
 
   // A fight: both goblins fall; the DM shares the XP (50 each), and gives 250 more: Ana can level up.
   await dm.getByTestId('tab-combat').click();
