@@ -64,6 +64,7 @@ export function monsterStats(m: RulesMonster): TokenStats {
     monster: m.index,
     mods: Object.fromEntries(ABILITIES.map((a) => [a, mod(m.abilities[a])])) as Record<Ability, number>,
     skills: monsterSkills(m.skills),
+    prof: Math.max(2, Math.floor((Math.max(m.cr, 1) - 1) / 4) + 2),
   };
 }
 
@@ -85,6 +86,7 @@ export type Pending = (
     }
   | { kind: 'save'; ability: Ability; dc: number; damage: string; half: boolean; condition?: string }
   | { kind: 'heal'; dice: string; bonus: number }
+  | { kind: 'act'; what: 'help' | 'grapple' | 'shove'; shove?: 'push' | 'prone' }
 ) & { attackerId: string; label: string; rangeFt: number; concentration?: string; onDone?: () => Promise<void> };
 
 export function useTargeting(store: GameStore, state: RoomState, highlight: LocalHighlight) {
@@ -108,7 +110,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     // The range shows on this screen only.
     highlight.setLocal({
       tokenId: p.attackerId,
-      kind: p.kind === 'attack' ? 'range' : 'spell',
+      kind: p.kind === 'attack' || p.kind === 'act' ? 'range' : 'spell',
       feet: p.rangeFt,
       label: p.label,
       ...(p.kind === 'attack' && p.longFt ? { longFeet: p.longFt } : {}),
@@ -161,6 +163,12 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
           outcomes.push(...(last.outcomes ?? []).map((o) => ({ ...o, target: `${step.label} → ${o.target}` })));
         }
         roll = steps.length > 1 ? { ...last!, label: `${attacker?.name}: ${pending.label}`, outcomes } : last!;
+      } else if (pending.kind === 'act') {
+        const r = await store.request('combat:act', { what: pending.what, tokenId: pending.attackerId, targetId: target.id, ...(pending.shove ? { shove: pending.shove } : {}) });
+        await pending.onDone?.();
+        if (r.roll) setResult(r.roll);
+        cancel();
+        return;
       } else if (pending.kind === 'save') {
         const d = parseDamageText(pending.damage);
         ({ roll } = await store.request('combat:save', {
@@ -251,7 +259,9 @@ export function TargetBar({ targeting }: { targeting: ReturnType<typeof useTarge
             ? `${pending.toHit >= 0 ? '+' : ''}${pending.toHit} to hit · ${pending.damage}${pending.sequence ? ` · ${pending.sequence.length} attacks` : ''}`
             : pending.kind === 'save'
               ? `DC ${pending.dc} ${pending.ability.toUpperCase()} save · ${pending.damage || pending.condition || 'no damage'}`
-              : `heals ${pending.dice}${pending.bonus ? ` + ${pending.bonus}` : ''}`}
+              : pending.kind === 'act'
+                ? { help: 'the next attack on that enemy has advantage', grapple: 'it saves (STR or DEX) or is grappled', shove: `it saves (STR or DEX) or is ${pending.shove === 'prone' ? 'knocked prone' : 'pushed 5 ft'}` }[pending.what]
+                : `heals ${pending.dice}${pending.bonus ? ` + ${pending.bonus}` : ''}`}
         </span>
       </div>
       <p className="hint">Tap the target on the map{pending.kind === 'attack' ? ' (or a door, to break it down)' : ''}.</p>
@@ -446,6 +456,7 @@ export function CombatPanel({ store, state, onSelect }: { store: GameStore; stat
   const [error, setError] = useState<string | null>(null);
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
   const [chosen, setChosen] = useState<string[]>(() => state.tokens.map((t) => t.id));
+  const [surprised, setSurprised] = useState<string[]>([]);
 
   if (!combat) {
     return (
@@ -458,7 +469,20 @@ export function CombatPanel({ store, state, onSelect }: { store: GameStore; stat
             </button>
           ))}
         </div>
-        <button className="button primary block important-red" disabled={!chosen.length} onClick={() => run(store.request('combat:start', { tokenIds: chosen }))} data-testid="start-combat">
+        <p className="hint">
+          Caught off guard? Surprised creatures roll initiative with disadvantage. <HelpButton term="surprise" />
+        </p>
+        <div className="pill-grid" data-testid="surprised">
+          {state.tokens
+            .filter((t) => chosen.includes(t.id))
+            .map((t) => (
+              <button key={t.id} className={`pill ${surprised.includes(t.id) ? 'on' : ''}`} onClick={() => setSurprised(surprised.includes(t.id) ? surprised.filter((x) => x !== t.id) : [...surprised, t.id])}>
+                {surprised.includes(t.id) ? '😲 ' : ''}
+                {t.name}
+              </button>
+            ))}
+        </div>
+        <button className="button primary block important-red" disabled={!chosen.length} onClick={() => run(store.request('combat:start', { tokenIds: chosen, surprised: surprised.filter((id) => chosen.includes(id)) }))} data-testid="start-combat">
           Roll for initiative!
         </button>
         {error && <p className="error">{error}</p>}

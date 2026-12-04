@@ -238,7 +238,10 @@ export function ActionPanel({
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
 
   const d = character && rules ? derive(character, rules) : null;
-  const weapons = d ? d.attacks : [];
+  // Two light weapons: an extra off-hand attack as a Bonus Action.
+  const lights = d ? d.attacks.filter((a) => a.light) : [];
+  const twoLights = lights.length >= 2 || (!!character && lights.some((a) => (character.items.find((i) => i.name === a.name)?.qty ?? 1) >= 2));
+  const weapons = d ? [...d.attacks, ...(twoLights ? lights.map((a) => ({ ...a, name: `${a.name} (off-hand)`, damage: a.offhand ?? a.damage, bonusAction: true })) : [])] : [];
   const spells =
     character && rules
       ? [...new Set([...character.cantrips, ...character.spells, ...(d?.bonusSpells ?? []).map((b) => b.index)])]
@@ -300,6 +303,7 @@ export function ActionPanel({
       longFt: w.longFt,
       melee: isMelee(w),
       sneak: d?.classNumbers.find((n) => n.label === 'Sneak Attack')?.value,
+      ...('bonusAction' in w && state.combat ? { onDone: async () => void (await store.request('combat:use', { tokenId: token.id, what: 'bonus', value: true })) } : {}),
     });
   }
 
@@ -458,7 +462,7 @@ export function ActionPanel({
         </>
       )}
 
-      <OtherActions store={store} state={state} token={token} onRoll={targeting?.show} />
+      <OtherActions store={store} state={state} token={token} targeting={targeting} onRoll={targeting?.show} />
 
       {(!character || dmTools) && (
         <>

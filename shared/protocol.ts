@@ -91,6 +91,10 @@ export interface Token {
   hidden?: boolean;
   /** Bright light it carries, in feet (dim light as far again): a torch is 20. */
   light?: number;
+  /** Held by a grapple: who holds it and the DC to escape. */
+  grappledBy?: { id: string; dc: number };
+  /** Hidden (the Hide action): what a search has to beat to find it. */
+  stealth?: number;
   /** The spell this creature is concentrating on, and what ends with it. */
   concentration?: { spell: string; areaId?: string; conditions?: { tokenId: string; condition: string }[] };
 }
@@ -107,6 +111,8 @@ export interface TokenStats {
   /** Ability modifiers and skill bonuses, for checks (grapple, hide, search…). */
   mods?: Record<Ability, number>;
   skills?: Record<string, number>;
+  /** Proficiency bonus (from the challenge rating). */
+  prof?: number;
 }
 
 /** A running fight: initiative order, whose turn it is, and what they've used. */
@@ -116,6 +122,12 @@ export interface Combat {
   order: { tokenId: string; init: number | null }[];
   moved: Record<string, number>; // feet moved this turn
   used: Record<string, TurnUse>;
+  /** Caught off guard when the fight started: disadvantage on initiative. */
+  surprised?: string[];
+  /** Help: the next attack against this creature (by id) has advantage; value: the helper. */
+  helped?: Record<string, string>;
+  /** Ready: what each creature is waiting for (it reacts when it happens). */
+  readied?: Record<string, string>;
 }
 
 /** What a creature has used this turn (reset when its next turn starts). */
@@ -129,6 +141,7 @@ export interface TurnUse {
   sneak?: boolean; // Sneak Attack used this turn
 }
 export type TurnUseKey = keyof TurnUse;
+export type ActKind = 'help' | 'hide' | 'grapple' | 'shove' | 'escape' | 'ready' | 'readied' | 'release';
 export type Advantage = 'adv' | 'dis' | null;
 
 /** What an attack or saving throw did, shown with its roll on every screen. */
@@ -325,7 +338,12 @@ export interface Requests {
   'token:conditions': { args: { tokenId: string; conditions: string[] }; result: null };
 
   // ---- combat ----
-  'combat:start': { args: { tokenIds: string[] }; result: null }; // DM
+  'combat:start': { args: { tokenIds: string[]; surprised?: string[] }; result: null }; // DM
+  /** Other actions: Help, Hide, Grapple, Shove, escape a grapple, Ready (and use a readied action). */
+  'combat:act': {
+    args: { what: ActKind; tokenId: string; targetId?: string; shove?: 'push' | 'prone'; text?: string };
+    result: { roll: DiceRoll | null };
+  };
   'combat:initiative': { args: { tokenId: string; value?: number }; result: { init: number } }; // value omitted = roll
   'combat:begin': { args: Record<string, never>; result: null }; // DM: rolls anyone missing, round 1
   'combat:next': { args: Record<string, never>; result: null }; // DM or whoever's turn it is

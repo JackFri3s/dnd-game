@@ -242,6 +242,7 @@ export interface Character {
     /** Skill bonuses (by skill index) and ability modifiers, for checks rolled on the server. */
     skills?: Record<string, number>;
     mods?: Record<Ability, number>;
+    prof?: number;
   };
   createdWith: 'builder' | 'manual';
   updatedAt: number;
@@ -388,7 +389,7 @@ export function derive(c: Character, rules: RulesData) {
     (c.classIndex === 'rogue' && r.weapon?.category === 'martial' && (r.weapon.properties.includes('Finesse') || r.weapon.properties.includes('Light')));
   const martialDie = num('martial_arts_die') ? Number(num('martial_arts_die')) : 0;
   const isMonkWeapon = (r: RulesItem) => c.classIndex === 'monk' && (r.weapon?.category === 'simple' || r.weapon?.properties.includes('Light'));
-  const attacks: { name: string; toHit: number; damage: string; range: string; proficient: boolean; save?: string; reachFt: number; normalFt?: number; longFt?: number; saveAbility?: Ability; dc?: number }[] = [];
+  const attacks: { name: string; toHit: number; damage: string; range: string; proficient: boolean; save?: string; reachFt: number; normalFt?: number; longFt?: number; saveAbility?: Ability; dc?: number; light?: boolean; offhand?: string }[] = [];
   for (const item of c.items) {
     const r = item.index ? rules.items.find((x) => x.index === item.index) : undefined;
     if (!r?.weapon) continue;
@@ -411,6 +412,11 @@ export function derive(c: Character, rules: RulesData) {
         .filter(Boolean)
         .join(', '),
       proficient: isProf,
+      // Light weapons: a second attack with the other hand as a Bonus Action, without the
+      // ability modifier to damage (unless it's negative; Two-Weapon Fighting keeps it).
+      ...(w.properties.includes('Light')
+        ? { light: true, offhand: `${dice}${mods[ability] < 0 || feats.includes('two-weapon-fighting') ? (mods[ability] ? signed(mods[ability]) : '') : ''} ${w.type.toLowerCase()}` }
+        : {}),
       reachFt: w.ranged ? 0 : w.properties.includes('Reach') ? 10 : 5,
       ...(w.range?.long ? { normalFt: w.range.normal, longFt: w.range.long } : {}),
     });
@@ -548,6 +554,7 @@ export function withSummary(c: Character, rules: RulesData): Character {
       darkvision: d.darkvision,
       skills: Object.fromEntries(d.skills.map((s) => [s.index, s.bonus])),
       mods: d.mods,
+      prof: d.prof,
     },
   };
 }

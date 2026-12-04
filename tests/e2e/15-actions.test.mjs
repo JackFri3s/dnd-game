@@ -1,0 +1,61 @@
+// Other actions: Hide (refused in plain sight), Grapple, Shove, Help, Ready, and surprise.
+import { centre, check, startGame } from './helpers.mjs';
+
+export default async function (t) {
+  const { table, dm, phones } = await startGame(t, { players: ['Ana'] });
+  const [ana] = phones;
+
+  // A goblin right next to Ana.
+  await dm.getByTestId('tab-add').click();
+  await dm.getByLabel('Search monsters').fill('goblin war');
+  await dm.locator('.list li').filter({ has: dm.locator('strong', { hasText: /^Goblin Warrior$/ }) }).getByRole('button', { name: /^Add/ }).click();
+  await table.getByTestId('token-Goblin Warrior').waitFor();
+  const box = await dm.getByTestId('token-Ana').boundingBox();
+  const unit = box.width / 0.94;
+  const a = await centre(dm.getByTestId('token-Ana'));
+  const g = await centre(dm.getByTestId('token-Goblin Warrior'));
+  await dm.mouse.move(g.x, g.y);
+  await dm.mouse.down();
+  await dm.mouse.move(a.x + unit, a.y, { steps: 6 });
+  await dm.mouse.up();
+  await ana.waitForTimeout(500);
+
+  // Hiding in plain sight doesn't work.
+  await ana.getByTestId('action-hide').click();
+  await ana.locator('.error', { hasText: 'can see you' }).waitFor();
+
+  // Grapple: the goblin saves or is grappled.
+  await ana.getByTestId('action-grapple').click();
+  await ana.getByTestId('target-bar').waitFor();
+  let gob = await centre(ana.getByTestId('token-Goblin Warrior'));
+  await ana.mouse.click(gob.x, gob.y);
+  await ana.getByTestId('attack-result').filter({ hasText: 'grapple' }).waitFor();
+  await ana.getByTestId('attack-result').click();
+
+  // Shove it prone.
+  await ana.getByTestId('action-trip').click();
+  gob = await centre(ana.getByTestId('token-Goblin Warrior'));
+  await ana.mouse.click(gob.x, gob.y);
+  await ana.getByTestId('attack-result').filter({ hasText: 'shove' }).waitFor();
+  await ana.getByTestId('attack-result').click();
+
+  // A fight where the goblin is surprised: it rolls initiative with disadvantage.
+  await dm.getByTestId('tab-combat').click();
+  await dm.getByTestId('surprised').getByRole('button', { name: 'Goblin Warrior' }).click();
+  await dm.getByTestId('start-combat').click();
+  await table.locator('[data-testid="table-roll"]', { hasText: 'surprised' }).first().waitFor();
+  await ana.getByTestId('roll-initiative').click();
+  await dm.getByTestId('begin-combat').click();
+
+  // Help against the goblin, then Ready an action and use it.
+  await ana.getByTestId('action-help').click();
+  gob = await centre(ana.getByTestId('token-Goblin Warrior'));
+  await ana.mouse.click(gob.x, gob.y);
+  await dm.locator('p.status', { hasText: 'helps' }).waitFor();
+  await ana.getByTestId('action-ready').click();
+  await ana.getByLabel("What you're waiting for").fill('When it moves, I hit it');
+  await ana.getByTestId('ready-confirm').click();
+  await ana.getByTestId('action-readied').click();
+  await dm.locator('p.status', { hasText: 'When it moves, I hit it' }).first().waitFor();
+  check((await ana.getByTestId('action-readied').count()) === 0, 'the readied action is used up');
+}

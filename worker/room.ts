@@ -532,7 +532,6 @@ export class GameRoom extends DurableObject<Env> {
         if (me.role === 'player' && token.ownerId !== me.id) throw new GameError('You can only search with your own character.');
         const combat = room.combat;
         if (combat && combat.round > 0 && combat.order[combat.turn]?.tokenId === token.id) {
-          if (combat.used[token.id]?.action) throw new GameError('You have already used your action this turn.');
           combat.used[token.id] = { ...(combat.used[token.id] ?? {}), action: true };
         }
         const bonus = checkBonus(room, token, 'perception', 'wis');
@@ -706,7 +705,9 @@ export class GameRoom extends DurableObject<Env> {
             }
             // Difficult terrain (rubble, mud, a river, Web…) costs double.
             const cost = moveCostFt(room.places[room.placeId], room.areas, token, spot);
-            const moved = (combat.moved[token.id] ?? 0) + cost.feet;
+            // Dragging someone you grapple costs double too.
+            const dragging = Object.values(room.tokens).some((t) => t.grappledBy?.id === token.id);
+            const moved = (combat.moved[token.id] ?? 0) + cost.feet * (dragging ? 2 : 1);
             const limit = Math.max(0, speedOf(room, token) - 5 * (token.exhaustion ?? 0)) * (combat.used[token.id]?.dash ? 2 : 1);
             if (me.role === 'player' && moved > limit + 0.5) {
               throw new GameError(`Only ${Math.max(0, Math.floor(limit - (combat.moved[token.id] ?? 0)))} ft of movement left this turn${cost.difficult ? ' (difficult terrain costs double)' : ''}.`);
@@ -715,12 +716,22 @@ export class GameRoom extends DurableObject<Env> {
           }
         }
         if (combat && combat.round > 0 && !combat.used[token.id]?.disengage) this.opportunityAlerts(room, token, spot);
+        // A grappler drags whoever it holds along; anyone else moving apart breaks the hold.
+        for (const held of Object.values(room.tokens)) {
+          if (held.grappledBy?.id !== token.id) continue;
+          const to = clampToBoard({ x: held.x + spot.x - token.x, y: held.y + spot.y - token.y }, room.board);
+          if (!blockedBy(room.places[room.placeId], held, to) && !Object.values(room.tokens).some((t) => t.id !== held.id && t.id !== token.id && dist(t, to) < MIN_TOKEN_GAP)) {
+            held.x = to.x;
+            held.y = to.y;
+          } else releaseGrapple(held);
+        }
         // Walking into a trap sets it off (a pit stops you where it is).
         const place = room.places[room.placeId];
         const trap = token.kind === 'player' ? (place.traps ?? []).filter((t) => armed(t) && crossesTrap(t, token, spot)).sort((a, b) => dist(token, a) - dist(token, b))[0] : undefined;
         const end = trap && (trap.kind === 'pit' || trap.kind === 'spiked-pit') ? { x: trap.x, y: trap.y } : spot;
         token.x = end.x;
         token.y = end.y;
+        if (token.grappledBy && (!room.tokens[token.grappledBy.id] || dist(token, room.tokens[token.grappledBy.id]) > 1.7)) releaseGrapple(token);
         if (trap) this.springTrap(room, place, trap, token);
         if (token.kind === 'player') {
           this.notice(room, token);
@@ -913,11 +924,12 @@ export class GameRoom extends DurableObject<Env> {
         requireRole(me, 'dm');
         const ids = (Array.isArray(msg.tokenIds) ? msg.tokenIds : []).filter((id) => room.tokens[id]);
         if (!ids.length) throw new GameError('Choose who is in the fight.');
-        room.combat = { round: 0, turn: 0, order: ids.map((tokenId) => ({ tokenId, init: null })), moved: {}, used: {} };
+        const surprised = (Array.isArray(msg.surprised) ? msg.surprised : []).filter((id) => ids.includes(id));
+        room.combat = { round: 0, turn: 0, order: ids.map((tokenId) => ({ tokenId, init: null })), moved: {}, used: {}, ...(surprised.length ? { surprised } : {}) };
         // Monsters and NPCs roll straight away; players roll on their phones.
         for (const entry of room.combat.order) {
           const t = room.tokens[entry.tokenId];
-          if (t.kind !== 'player') this.recordRoll(room, rollInitiative(room, t, me!), entry);
+          if (t.kind !== 'player') this.recordRoll(room, rollInitiative(room, t, me!, undefined, surprised.includes(t.id)), entry);
         }
         return this.commit(room);
       }
@@ -930,8 +942,10 @@ export class GameRoom extends DurableObject<Env> {
         if (me?.role !== 'dm' && !(me?.role === 'player' && token.ownerId === me.id)) throw new GameError('Not allowed.');
         if (msg.value !== undefined) entry.init = Math.round(num(msg.value, -10, 50));
         else {
-          const [[d20]] = await this.askDice(room, me!.id, `${token.name}: Initiative`, [{ sides: 20, count: 1 }]);
-          this.recordRoll(room, rollInitiative(room, token, me!, d20), entry);
+          // Surprised: disadvantage (roll two d20, the lower counts).
+          const surprised = !!combat.surprised?.includes(token.id);
+          const [d20s] = await this.askDice(room, me!.id, `${token.name}: Initiative${surprised ? ' (surprised: roll two d20, the lower counts)' : ''}`, [{ sides: 20, count: surprised ? 2 : 1 }]);
+          this.recordRoll(room, rollInitiative(room, token, me!, d20s, surprised), entry);
         }
         if (combat.round > 0) sortOrder(room, combat);
         await this.commit(room);
@@ -943,7 +957,7 @@ export class GameRoom extends DurableObject<Env> {
         const combat = room.combat;
         if (!combat) throw new GameError('No fight to begin.');
         for (const entry of combat.order) {
-          if (entry.init === null) this.recordRoll(room, rollInitiative(room, room.tokens[entry.tokenId], me!), entry);
+          if (entry.init === null) this.recordRoll(room, rollInitiative(room, room.tokens[entry.tokenId], me!, undefined, !!combat.surprised?.includes(entry.tokenId)), entry);
         }
         sortOrder(room, combat);
         Object.assign(combat, { round: 1, turn: 0, moved: {}, used: {} });
@@ -969,6 +983,9 @@ export class GameRoom extends DurableObject<Env> {
         if (next) {
           delete combat.moved[next];
           delete combat.used[next];
+          // Help and Ready last until your next turn.
+          if (combat.readied) delete combat.readied[next];
+          if (combat.helped) for (const [k, v] of Object.entries(combat.helped)) if (v === next) delete combat.helped[k];
         }
         return this.commit(room);
       }
@@ -987,6 +1004,143 @@ export class GameRoom extends DurableObject<Env> {
         if (!['action', 'bonus', 'reaction', 'dash', 'disengage', 'dodge', 'sneak'].includes(msg.what)) throw new GameError('Unknown.');
         combat.used[token.id] = { ...(combat.used[token.id] ?? {}), [msg.what]: !!msg.value };
         return this.commit(room);
+      }
+
+      case 'combat:act': {
+        if (!me || me.role === 'table') throw new GameError('Not allowed.');
+        const token = room.tokens[msg.tokenId];
+        if (!token) throw new GameError('Token not found.');
+        if (me.role === 'player' && token.ownerId !== me.id) throw new GameError('You can only act with your own character.');
+        const target = msg.targetId ? room.tokens[msg.targetId] : undefined;
+        const combat = room.combat;
+        const myTurn = !!combat && combat.round > 0 && combat.order[combat.turn]?.tokenId === token.id;
+        const useAction = () => {
+          if (myTurn) combat!.used[token.id] = { ...(combat!.used[token.id] ?? {}), action: true };
+        };
+        const roller = token.ownerId ?? me.id;
+        const check = async (label: string, skill: string | null, ability: (typeof ABILITY_KEYS)[number], who: Token = token) => {
+          const bonus = checkBonus(room, who, skill, ability);
+          const [[d20]] = await this.askDice(room, who.ownerId ?? Object.values(room.members).find((m) => m.role === 'dm')?.id ?? me.id, `${who.name}: ${label}`, [{ sides: 20, count: 1 }]);
+          return { d20, bonus, total: d20 + bonus };
+        };
+        const record = (label: string, r: { d20: number; bonus: number; total: number }, outcome: RollOutcome) =>
+          this.recordRoll(room, {
+            id: crypto.randomUUID(), byId: me.id, byName: token.name, label,
+            groups: [{ sides: 20, rolls: [r.d20], kept: [r.d20], total: r.d20 }], modifier: r.bonus, total: r.total, at: Date.now(), outcomes: [outcome],
+          });
+        let roll: DiceRoll | null = null;
+
+        switch (msg.what) {
+          case 'help': {
+            // The next attack roll by an ally against this enemy has advantage.
+            if (!target || target.id === token.id) throw new GameError('Choose the enemy to help against.');
+            if (dist(token, target) > 1.6) throw new GameError(`${target.name} has to be within 5 ft of ${token.name}.`);
+            if (!combat) throw new GameError('Help counts in a fight (outside one, just roll with advantage).');
+            combat.helped = { ...(combat.helped ?? {}), [target.id]: token.id };
+            useAction();
+            this.notify(room, `${token.name} helps: the next attack on ${target.name} has advantage.`);
+            break;
+          }
+          case 'hide': {
+            // Only out of sight: every enemy's view blocked by three-quarters or total cover.
+            const enemies = Object.values(room.tokens).filter((t) => t.id !== token.id && (token.kind === 'player' ? t.kind === 'monster' : t.kind === 'player') && !t.hidden && !hasCondition(t, 'unconscious', 'dead', 'blinded'));
+            const seer = enemies.find((e) => {
+              const c = coverOf(room, e, token, [e.id]);
+              return c.level !== 'total' && c.level !== 5;
+            });
+            if (seer) throw new GameError(`${seer.name} can see you: get behind something solid first.`);
+            const r = await check('hide (Stealth)', 'stealth', 'dex');
+            const success = r.total >= 15;
+            if (success) {
+              addCondition(token, 'invisible');
+              token.stealth = r.total;
+            }
+            useAction();
+            roll = record(`${token.name}: hide (Stealth, DC 15)`, r, { target: 'Hide', result: success ? 'hit' : 'miss', damage: 0, note: success ? `hidden (found with Perception ${r.total})` : 'not hidden' });
+            break;
+          }
+          case 'grapple':
+          case 'shove': {
+            // An Unarmed Strike option: the target saves (Strength or Dexterity, its choice) against 8 + Strength + proficiency.
+            if (!target || target.id === token.id) throw new GameError('Choose who to grab.');
+            if (dist(token, target) > 1.6) throw new GameError(`${target.name} is out of reach (5 ft).`);
+            const dc = 8 + checkBonus(room, token, null, 'str') + profOf(room, token);
+            const ability = saveOf(room, target, 'str') >= saveOf(room, target, 'dex') ? 'str' : 'dex';
+            const { mode, autoFail } = saveMode(room, target, ability);
+            const [dice] = autoFail ? [[1]] : await this.askDice(room, target.ownerId ?? Object.values(room.members).find((m) => m.role === 'dm')?.id ?? me.id, `${target.name}: ${ability.toUpperCase()} save against ${msg.what === 'grapple' ? 'a grapple' : 'a shove'}`, [{ sides: 20, count: mode ? 2 : 1 }]);
+            const r = rollSave(room, target, ability, dice);
+            const resisted = r.total >= dc && !r.autoFail;
+            let note = resisted ? 'resists' : '';
+            if (!resisted && msg.what === 'grapple') {
+              addCondition(target, 'grappled');
+              target.grappledBy = { id: token.id, dc };
+              note = 'grappled';
+            } else if (!resisted && msg.shove === 'prone') {
+              addCondition(target, 'prone');
+              note = 'knocked prone';
+            } else if (!resisted) {
+              // Pushed 5 ft straight away (not through walls or into someone).
+              const dx = target.x - token.x;
+              const dy = target.y - token.y;
+              const len = Math.hypot(dx, dy) || 1;
+              const to = clampToBoard({ x: target.x + dx / len, y: target.y + dy / len }, room.board);
+              const free = !blockedBy(room.places[room.placeId], target, to) && !Object.values(room.tokens).some((t) => t.id !== target.id && dist(t, to) < MIN_TOKEN_GAP);
+              if (free) {
+                target.x = to.x;
+                target.y = to.y;
+                note = 'pushed 5 ft';
+              } else note = "can't be pushed: something is in the way";
+            }
+            useAction();
+            const d20 = r.autoFail ? 1 : (mode === 'adv' ? Math.max(...dice) : mode === 'dis' ? Math.min(...dice) : dice[0]);
+            roll = this.recordRoll(room, {
+              id: crypto.randomUUID(), byId: me.id, byName: token.name,
+              label: `${token.name} → ${target.name}: ${msg.what === 'grapple' ? 'grapple' : 'shove'} (DC ${dc} ${ability.toUpperCase()} save)`,
+              groups: [{ sides: 20, rolls: dice, kept: [d20], total: d20 }], modifier: r.total - d20, total: r.total, at: Date.now(),
+              outcomes: [{ target: target.name, result: resisted ? 'saved' : 'failed', damage: 0, note }],
+            });
+            break;
+          }
+          case 'escape': {
+            if (!token.grappledBy) throw new GameError(`${token.name} isn't grappled.`);
+            const dc = token.grappledBy.dc;
+            const athletics = checkBonus(room, token, 'athletics', 'str');
+            const acrobatics = checkBonus(room, token, 'acrobatics', 'dex');
+            const skill = athletics >= acrobatics ? 'athletics' : 'acrobatics';
+            const r = await check(`escape the grapple (${skillName(skill)})`, skill, skill === 'athletics' ? 'str' : 'dex');
+            const success = r.total >= dc;
+            if (success) releaseGrapple(token);
+            useAction();
+            roll = record(`${token.name}: escape the grapple (${skillName(skill)}, DC ${dc})`, r, { target: 'Escape', result: success ? 'hit' : 'miss', damage: 0, note: success ? 'breaks free' : 'still held' });
+            break;
+          }
+          case 'release': {
+            // Let go of everyone this creature holds.
+            for (const t of Object.values(room.tokens)) if (t.grappledBy?.id === token.id) releaseGrapple(t);
+            break;
+          }
+          case 'ready': {
+            if (!combat) throw new GameError('Ready is for fights.');
+            const text = cleanTitle(msg.text) || 'an action';
+            combat.readied = { ...(combat.readied ?? {}), [token.id]: text };
+            useAction();
+            this.notify(room, `${token.name} readies: ${text}.`);
+            break;
+          }
+          case 'readied': {
+            // The trigger happened: the readied action goes off, using the reaction.
+            if (!combat?.readied?.[token.id]) throw new GameError('Nothing readied.');
+            const text = combat.readied[token.id];
+            delete combat.readied[token.id];
+            combat.used[token.id] = { ...(combat.used[token.id] ?? {}), reaction: true };
+            this.notify(room, `${token.name} acts: ${text}.`);
+            break;
+          }
+          default:
+            throw new GameError('Unknown action.');
+        }
+        await this.commit(room);
+        return { roll } satisfies Requests['combat:act']['result'];
       }
 
       case 'combat:rage': {
@@ -1087,7 +1241,13 @@ export class GameRoom extends DurableObject<Env> {
         // Cover from walls, furniture and creatures in the way (the DM can wave it).
         const cover: Cover = msg.ignoreCover && me?.role === 'dm' ? { level: 0, by: [] } : coverOf(room, attacker, target, [attacker.id]);
         if (cover.level === 'total') throw new GameError(`${target.name} is behind ${cover.by[0] ?? 'something solid'} (total cover): you can't aim at it from there.`);
-        const adv = attackAdvantage(room, attacker, target, melee, msg.advantage ?? null);
+        // Help: an ally distracted the target (used up by this attack).
+        const helper = room.combat?.helped?.[target.id];
+        const helped = !!helper && helper !== attacker.id;
+        if (helped) delete room.combat!.helped![target.id];
+        const adv = attackAdvantage(room, attacker, target, melee, msg.advantage ?? null, helped ? [`helped by ${room.tokens[helper!]?.name ?? 'an ally'}`] : []);
+        // Attacking gives a hidden creature away (after this attack).
+        const wasHidden = attacker.stealth !== undefined;
         const toHit = Math.round(num(msg.toHit, -10, 40)) - exhaustionPenalty(attacker);
         const attackLabel = `${attacker.name}: ${cleanTitle(msg.label) || 'Attack'}${adv.mode === 'adv' ? ' (advantage: roll two d20, the higher counts)' : adv.mode === 'dis' ? ' (disadvantage: roll two d20, the lower counts)' : ''}`;
         const [d20s] = await this.askDice(room, me!.id, attackLabel, [{ sides: 20, count: adv.mode ? 2 : 1 }]);
@@ -1128,6 +1288,11 @@ export class GameRoom extends DurableObject<Env> {
             if (dealt.note) notes.push(dealt.note);
           }
           if (msg.concentration) this.concentrate(room, attacker, cleanTitle(msg.concentration));
+        }
+        if (wasHidden) {
+          delete attacker.stealth;
+          attacker.conditions = (attacker.conditions ?? []).filter((c) => c !== 'invisible');
+          notes.push(`${attacker.name} is no longer hidden`);
         }
         if (notes.length) outcome.note = [...new Set(notes)].join(', ');
         const roll = this.recordRoll(room, {
@@ -2621,6 +2786,7 @@ function sanitizeCharacter(raw: unknown): Character {
       classLine: str(c.summary?.classLine, 120),
       darkvision: n(c.summary?.darkvision, 0, 300, 0),
       ...(c.summary?.skills ? { skills: cleanSkills(c.summary.skills) } : {}),
+      ...(c.summary?.prof ? { prof: n(c.summary.prof, 2, 6, 2) } : {}),
       ...(c.summary?.mods ? { mods: Object.fromEntries(ABILITY_KEYS.map((a) => [a, n(c.summary?.mods?.[a], -10, 15, 0)])) as Record<(typeof ABILITY_KEYS)[number], number> } : {}),
     },
     createdWith: c.createdWith === 'manual' ? 'manual' : 'builder',
@@ -2898,14 +3064,26 @@ function heal(room: StoredRoom, t: Token, amount: number) {
   }
 }
 
-function rollInitiative(room: StoredRoom, t: Token, me: StoredMember, rolled?: number): DiceRoll {
+function rollInitiative(room: StoredRoom, t: Token, me: StoredMember, rolled?: number[], surprised = false): DiceRoll {
   const c = t.characterId ? room.characters[t.characterId] : undefined;
   const bonus = c?.summary.initiative ?? t.stats?.initiative ?? 0;
-  const d20 = rolled ?? randomInt(20);
+  const rolls = Array.from({ length: surprised ? 2 : 1 }, (_, i) => rolled?.[i] ?? randomInt(20));
+  const d20 = Math.min(...rolls);
   return {
-    id: crypto.randomUUID(), byId: t.ownerId ?? me.id, byName: t.name, label: `${t.name}: Initiative`,
-    groups: [{ sides: 20, rolls: [d20], kept: [d20], total: d20 }], modifier: bonus, total: d20 + bonus, at: Date.now(),
+    id: crypto.randomUUID(), byId: t.ownerId ?? me.id, byName: t.name, label: `${t.name}: Initiative${surprised ? ' (surprised)' : ''}`,
+    groups: [{ sides: 20, rolls, kept: [d20], total: d20 }], modifier: bonus, total: d20 + bonus, at: Date.now(),
   };
+}
+
+/** Proficiency bonus: a character's (by level), a monster's (by challenge rating). */
+function profOf(room: StoredRoom, t: Token): number {
+  const c = t.characterId ? room.characters[t.characterId] : undefined;
+  return c?.summary.prof ?? (c ? Math.ceil(c.level / 4) + 1 : (t.stats?.prof ?? 2));
+}
+
+function releaseGrapple(t: Token) {
+  delete t.grappledBy;
+  t.conditions = (t.conditions ?? []).filter((c) => c !== 'grappled');
 }
 
 /** Highest initiative first; ties go to the higher bonus (players before monsters). */
@@ -2946,6 +3124,7 @@ function sanitizeStats(raw: TokenStats): TokenStats {
     ...(typeof raw?.monster === 'string' ? { monster: raw.monster.slice(0, 60) } : {}),
     ...(raw?.mods ? { mods: Object.fromEntries(ABILITY_KEYS.map((a) => [a, n(raw.mods?.[a], -10, 15, 0)])) as TokenStats['saves'] } : {}),
     ...(raw?.skills ? { skills: cleanSkills(raw.skills) } : {}),
+    ...(raw?.prof ? { prof: n(raw.prof, 2, 9, 2) } : {}),
   };
 }
 
@@ -2974,8 +3153,8 @@ function exhaustionPenalty(t: Token) {
 }
 
 /** Advantage or disadvantage on an attack, from the choice made and both creatures' conditions. */
-function attackAdvantage(room: StoredRoom, attacker: Token, target: Token, melee: boolean, chosen: 'adv' | 'dis' | null) {
-  const adv: string[] = [];
+function attackAdvantage(room: StoredRoom, attacker: Token, target: Token, melee: boolean, chosen: 'adv' | 'dis' | null, more: string[] = []) {
+  const adv: string[] = [...more];
   const dis: string[] = [];
   if (chosen === 'adv') adv.push('chosen');
   if (chosen === 'dis') dis.push('chosen');
