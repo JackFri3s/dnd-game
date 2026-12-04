@@ -5,3 +5,6 @@ dist/
 *.log
 .env
 tests/e2e/output/
+
+# Working copies of helper agents
+.claude/worktrees/
