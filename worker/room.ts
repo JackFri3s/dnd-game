@@ -35,7 +35,7 @@ import { coverBetween, coverBonus, coverText, type Cover } from '../shared/cover
 import { fromCaster, inRange } from '../shared/geometry.ts';
 import { SKILLS, doorStrength, skillName } from '../shared/checks.ts';
 import { moveCostFt } from '../shared/terrain.ts';
-import { SPELL_EFFECTS, rollBuffDice } from '../shared/effects.ts';
+import { REVIVALS, SPELL_EFFECTS, rollBuffDice } from '../shared/effects.ts';
 import { MAX_ATTUNED, encumbrance, magicOf, scrollNumbers } from '../shared/magic.ts';
 import { HOUSE_DEFAULTS } from '../shared/protocol.ts';
 import { TRAPS, TRAP_KINDS, armed, crossesTrap, type Trap, type TrapKind } from '../shared/traps.ts';
@@ -1114,6 +1114,18 @@ export class GameRoom extends DurableObject<Env> {
         let roll: DiceRoll | null = null;
 
         switch (msg.what) {
+          case 'stabilize': {
+            // Wisdom (Medicine) DC 10 on a dying creature within 5 ft.
+            const hp = target ? hpOf(room, target) : null;
+            if (!target || !hp || hp.current > 0 || hasCondition(target, 'dead', 'stable')) throw new GameError('Choose someone who is dying (at 0 HP).');
+            if (dist(token, target) > 1.9) throw new GameError(`${target.name} has to be within 5 ft.`);
+            const r = await check('stabilize (Medicine)', 'medicine', 'wis');
+            const ok = r.total >= 10;
+            if (ok) stabilize(room, target);
+            useAction();
+            roll = record(`${token.name}: stabilize ${target.name} (Medicine, DC 10)`, r, { target: target.name, result: ok ? 'hit' : 'miss', damage: 0, note: ok ? 'stable' : 'still dying' });
+            break;
+          }
           case 'help': {
             // The next attack roll by an ally against this enemy has advantage.
             if (!target || target.id === token.id) throw new GameError('Choose the enemy to help against.');
@@ -1296,6 +1308,48 @@ export class GameRoom extends DurableObject<Env> {
         return { roll } satisfies Requests['combat:deathsave']['result'];
       }
 
+      case 'spell:revive': {
+        if (!me || me.role === 'table') throw new GameError('Not allowed.');
+        const caster = room.tokens[msg.casterId];
+        const target = room.tokens[msg.targetId];
+        const spell = REVIVALS[String(msg.spell ?? '')];
+        if (!caster || !target || !spell) throw new GameError('Unknown spell.');
+        if (me.role === 'player' && caster.ownerId !== me.id) throw new GameError('You can only cast with your own character.');
+        if (target.id !== caster.id && !inRange(caster, target, spell.rangeFt)) throw new GameError(`${target.name} is out of range.`);
+        const hp = hpOf(room, target);
+        const c = target.characterId ? room.characters[target.characterId] : undefined;
+        let note: string;
+        if (spell.stabilize) {
+          if (!hp || hp.current > 0 || hasCondition(target, 'dead')) throw new GameError(`${spell.name} only works on someone dying (at 0 HP, not dead).`);
+          stabilize(room, target);
+          note = 'stable';
+        } else {
+          if (!hasCondition(target, 'dead')) throw new GameError(`${target.name} isn't dead.`);
+          target.conditions = (target.conditions ?? []).filter((x) => !['dead', 'unconscious', 'stable'].includes(x));
+          if (hp) hp.current = spell.hp === 'max' ? hp.max : 1;
+          if (c) c.deathSaves = { successes: 0, failures: 0 };
+          note = `back to life with ${hp?.current ?? 1} HP${spell.cost ? ` (uses ${spell.cost})` : ''}`;
+        }
+        const roll = this.recordRoll(room, {
+          id: crypto.randomUUID(), byId: me.id, byName: caster.name, label: `${caster.name} casts ${spell.name} on ${target.name}`,
+          groups: [], modifier: 0, total: 0, at: Date.now(), outcomes: [{ target: target.name, result: 'hit', damage: 0, note }],
+        });
+        await this.commit(room);
+        return { roll } satisfies Requests['spell:revive']['result'];
+      }
+
+      case 'character:retire': {
+        if (!me || me.role === 'table') throw new GameError('Not allowed.');
+        const c = room.characters[String(msg.characterId)];
+        if (!c) throw new GameError('Character not found.');
+        if (me.role === 'player' && c.ownerId !== me.id) throw new GameError('You can only retire your own character.');
+        // The character (and its body on the map) stays, for the DM; the player can make another.
+        c.ownerId = null;
+        for (const t of Object.values(room.tokens)) if (t.characterId === c.id) t.ownerId = null;
+        this.notify(room, `${c.name} leaves the party.`);
+        return this.commit(room);
+      }
+
       case 'item:use': {
         // Potions: drink one, or give it to someone within 5 ft (a Bonus Action in a fight).
         if (!me || me.role === 'table') throw new GameError('Not allowed.');
@@ -1315,6 +1369,7 @@ export class GameRoom extends DurableObject<Env> {
         const notes: string[] = [];
         let total = 0;
         const groups: DiceRoll['groups'] = [];
+        if (p.heal && hasCondition(target, 'dead')) throw new GameError(`${target.name} is dead: a potion can't help.`);
         if (p.heal) {
           const m = p.heal.match(/^(\d+)d(\d+)([+-]\d+)?$/)!;
           const dice = [{ count: Number(m[1]), sides: Number(m[2]) }];
@@ -1365,6 +1420,7 @@ export class GameRoom extends DurableObject<Env> {
         const healer = msg.healerId ? room.tokens[msg.healerId] : null;
         if (!target) throw new GameError('Token not found.');
         if (me?.role !== 'dm' && !(me?.role === 'player' && healer?.ownerId === me.id)) throw new GameError('Not allowed.');
+        if (hasCondition(target, 'dead')) throw new GameError(`${target.name} is dead: healing can't help, only magic like Revivify.`);
         const dice = diceList(msg.dice);
         const rolls = (await this.askDice(room, me!.id, `${healer?.name ?? me!.name}: ${cleanTitle(msg.label) || 'Healing'}`, dice)).flat();
         const total = Math.max(0, rolls.reduce((a, b) => a + b, 0) + Math.round(num(msg.bonus, -10, 50)));
@@ -2371,6 +2427,7 @@ export class GameRoom extends DurableObject<Env> {
     const wasDown = (c?.hp.current ?? t.stats?.hp.current ?? 1) <= 0;
     const dealt = applyDamage(room, t, amount, type);
     const notes = [dealt.note];
+    if (wasDown && dealt.dealt > 0) t.conditions = (t.conditions ?? []).filter((x) => x !== 'stable');
     if (wasDown && c && dealt.dealt > 0) {
       c.deathSaves.failures = Math.min(3, c.deathSaves.failures + (crit ? 2 : 1));
       notes.push(`death save failure${crit ? 's' : ''}`);
@@ -2892,9 +2949,17 @@ function ensurePlayerToken(room: StoredRoom, member: StoredMember) {
     kind: 'player',
     color: member.color,
     ownerId: member.id,
-    ...freeSpot(room, room.view),
+    // Join the party where it is (or where the table is looking).
+    ...freeSpot(room, partyCentre(room) ?? room.view),
   });
   if (character) Object.assign(token, { characterId: character.id, speedFt: character.summary.speedFt });
+}
+
+/** Where the party is: the middle of the players' tokens (the living ones). */
+function partyCentre(room: StoredRoom): Point | null {
+  const party = Object.values(room.tokens).filter((t) => t.kind === 'player' && t.ownerId && !hasCondition(t, 'dead'));
+  if (!party.length) return null;
+  return { x: party.reduce((a, t) => a + t.x, 0) / party.length, y: party.reduce((a, t) => a + t.y, 0) / party.length };
 }
 
 /** Keeps the token of a character in step with it: name, initials, speed. */
@@ -3312,6 +3377,13 @@ function hpOf(room: StoredRoom, t: Token) {
   return c?.hp ?? t.stats?.hp ?? null;
 }
 
+/** A dying creature stops making death saves (it stays at 0 HP, unconscious). */
+function stabilize(room: StoredRoom, t: Token) {
+  addCondition(t, 'stable');
+  const c = t.characterId ? room.characters[t.characterId] : undefined;
+  if (c) c.deathSaves = { successes: 3, failures: 0 };
+}
+
 function addCondition(t: Token, c: string) {
   t.conditions = [...new Set([...(t.conditions ?? []), c])];
 }
@@ -3337,11 +3409,17 @@ function applyDamage(room: StoredRoom, t: Token, amount: number, type: string): 
   if (!hp || dealt <= 0) return { dealt, note };
   const fromTemp = Math.min(hp.temp, dealt);
   hp.temp -= fromTemp;
-  hp.current = Math.max(0, hp.current - (dealt - fromTemp));
+  const left = hp.current - (dealt - fromTemp);
+  hp.current = Math.max(0, left);
   if (hp.current === 0) {
     addCondition(t, 'unconscious');
     t.raging = false;
-    note = [note, 'down!'].filter(Boolean).join(', ');
+    // Massive damage: what's left over after 0 HP is at least their HP maximum.
+    if (c && -left >= hp.max) {
+      addCondition(t, 'dead');
+      c.deathSaves = { successes: 0, failures: 3 };
+      note = [note, 'killed outright (massive damage)'].filter(Boolean).join(', ');
+    } else note = [note, 'down!'].filter(Boolean).join(', ');
   }
   return { dealt, note };
 }

@@ -87,7 +87,8 @@ export type Pending = (
     }
   | { kind: 'save'; ability: Ability; dc: number; damage: string; half: boolean; condition?: string; lasting?: { rounds?: number; repeatSave?: boolean } }
   | { kind: 'heal'; dice: string; bonus: number }
-  | { kind: 'act'; what: 'help' | 'grapple' | 'shove'; shove?: 'push' | 'prone' }
+  | { kind: 'act'; what: 'help' | 'grapple' | 'shove' | 'stabilize'; shove?: 'push' | 'prone' }
+  | { kind: 'revive'; spell: string; text: string }
   | { kind: 'buff'; spell: string; max: number; slotLevel: number; text: string }
   | { kind: 'potion'; item: number; resist?: string }
 ) & { attackerId: string; label: string; rangeFt: number; concentration?: string; onDone?: () => Promise<void> };
@@ -178,6 +179,12 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
           outcomes.push(...(last.outcomes ?? []).map((o) => ({ ...o, target: `${step.label} → ${o.target}` })));
         }
         roll = steps.length > 1 ? { ...last!, label: `${attacker?.name}: ${pending.label}`, outcomes } : last!;
+      } else if (pending.kind === 'revive') {
+        const r = await store.request('spell:revive', { casterId: pending.attackerId, spell: pending.spell, targetId: target.id });
+        await pending.onDone?.();
+        if (r.roll) setResult(r.roll);
+        cancel();
+        return;
       } else if (pending.kind === 'potion') {
         const r = await store.request('item:use', { tokenId: pending.attackerId, item: pending.item, targetId: target.id, ...(pending.resist ? { resist: pending.resist } : {}) });
         if (r.roll) setResult(r.roll);
@@ -295,8 +302,10 @@ export function TargetBar({ targeting }: { targeting: ReturnType<typeof useTarge
                 ? `${pending.text} · up to ${pending.max}`
                 : pending.kind === 'potion'
                 ? 'give it to someone within 5 ft (a Bonus Action)'
+                : pending.kind === 'revive'
+                ? pending.text
                 : pending.kind === 'act'
-                ? { help: 'the next attack on that enemy has advantage', grapple: 'it saves (STR or DEX) or is grappled', shove: `it saves (STR or DEX) or is ${pending.shove === 'prone' ? 'knocked prone' : 'pushed 5 ft'}` }[pending.what]
+                ? { stabilize: 'Wisdom (Medicine) DC 10: they stop dying', help: 'the next attack on that enemy has advantage', grapple: 'it saves (STR or DEX) or is grappled', shove: `it saves (STR or DEX) or is ${pending.shove === 'prone' ? 'knocked prone' : 'pushed 5 ft'}` }[pending.what]
                 : `heals ${pending.dice}${pending.bonus ? ` + ${pending.bonus}` : ''}`}
         </span>
       </div>

@@ -987,3 +987,5 @@ details.more[open] summary::before { content: '▾'; }
 .equipment .item-text { display: block; font-size: 0.8rem; }
 .small-select { font-size: 0.85rem; padding: 2px 4px; max-width: 11rem; }
 strong.warn { color: var(--danger, #a33); }
+.box.retire { margin-top: 12px; text-align: center; }
+.box.retire.dead { border-color: var(--danger); }

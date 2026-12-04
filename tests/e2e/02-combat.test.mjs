@@ -68,8 +68,8 @@ export default async function (t) {
   await p.getByTestId('roll-initiative').click();
   await dm.getByTestId('begin-combat').click();
   await dm.getByTestId('token-Ana').click();
-  await dm.getByLabel('HP amount').fill('99');
-  await dm.getByRole('button', { name: 'Damage' }).first().click();
+  await dm.getByLabel('HP amount').fill('35'); // to 0 HP, not enough left over to kill outright
+  await dm.getByRole('button', { name: 'Damage', exact: true }).click();
   for (let i = 0; i < 8 && !(await p.getByTestId('death-save').count()); i++) {
     await dm.getByTestId('tab-combat').click();
     await dm.getByTestId('next-turn').click();

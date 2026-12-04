@@ -51,6 +51,17 @@ export function CharacterScreen({
     return roll;
   };
 
+  async function retire() {
+    if (!character) return;
+    const dead = character.deathSaves.failures >= 3;
+    const text = dead
+      ? `${character.name} has died. Make a new character? ${character.name} stays in the game (the DM can still bring them back).`
+      : `Leave ${character.name} behind and make a new character? ${character.name} stays in the game for the DM.`;
+    if (!confirm(text)) return;
+    await store.request('character:retire', { characterId: character.id });
+    setMode('choose');
+  }
+
   async function remove() {
     if (!character || !confirm(`Delete ${character.name}? This can't be undone (except by going back to a save point).`)) return;
     await store.request('character:delete', { characterId: character.id });
@@ -128,6 +139,14 @@ export function CharacterScreen({
                   : undefined
               }
             />
+            {editable && game.me?.role === 'player' && game.state?.phase === 'playing' && (
+              <div className={`box retire ${character.deathSaves.failures >= 3 ? 'dead' : ''}`}>
+                {character.deathSaves.failures >= 3 && <p><strong>{character.name} has died.</strong> A cleric’s Revivify can still bring them back; or start again with someone new.</p>}
+                <button className="button small" onClick={retire} data-testid="retire-character">
+                  {character.deathSaves.failures >= 3 ? 'Make a new character' : 'Retire this character, make a new one'}
+                </button>
+              </div>
+            )}
             {lastRoll && (
               <div className="roll-toast" onClick={() => setLastRoll(null)} data-testid="roll-result">
                 <strong>{lastRoll.total}</strong>

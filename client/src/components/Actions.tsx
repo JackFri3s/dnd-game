@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { SPELL_EFFECTS } from '../../../shared/effects.ts';
+import { REVIVALS, SPELL_EFFECTS } from '../../../shared/effects.ts';
 import { OtherActions } from './OtherActions.tsx';
 import { HelpButton } from './RulesHelp.tsx';
 import type { Area, Highlight, RoomState, Token } from '../../../shared/protocol.ts';
@@ -376,6 +376,11 @@ export function ActionPanel({
       if (custom) await custom();
       else if (character && rules && s.level > 0 && slotLevels.includes(slotLevel)) await spendSlot(store, character, rules, slotLevel);
     };
+    const revival = REVIVALS[s.index];
+    if (revival) {
+      targeting.start({ kind: 'revive', attackerId: token.id, label: s.name, spell: s.index, text: `${revival.text}${revival.cost ? ` · uses ${revival.cost}` : ''}`, rangeFt: revival.rangeFt, onDone: onCast });
+      return;
+    }
     const fx = SPELL_EFFECTS[s.index];
     if (fx) {
       const extra = Math.max(0, slotLevel - s.level);

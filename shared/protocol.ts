@@ -173,7 +173,7 @@ export interface TurnUse {
   sneak?: boolean; // Sneak Attack used this turn
 }
 export type TurnUseKey = keyof TurnUse;
-export type ActKind = 'help' | 'hide' | 'grapple' | 'shove' | 'escape' | 'ready' | 'readied' | 'release';
+export type ActKind = 'help' | 'hide' | 'grapple' | 'shove' | 'escape' | 'ready' | 'readied' | 'release' | 'stabilize';
 export type Advantage = 'adv' | 'dis' | null;
 
 /** What an attack or saving throw did, shown with its roll on every screen. */
@@ -387,6 +387,10 @@ export interface Requests {
   'combat:rage': { args: { tokenId: string; on: boolean }; result: null };
   'combat:deathsave': { args: { tokenId: string }; result: { roll: DiceRoll } };
   /** Drink or give a potion, or read a spell scroll (it's used up). Potions: a Bonus Action. */
+  /** Revivify, Raise Dead…, and Spare the Dying. */
+  'spell:revive': { args: { casterId: string; spell: string; targetId: string; slotLevel?: number }; result: { roll: DiceRoll | null } };
+  /** A player gives up their character (dead, or retired): it stays in the game, without a player. */
+  'character:retire': { args: { characterId: string }; result: null };
   'item:use': { args: { tokenId: string; item: number; targetId?: string; resist?: string }; result: { roll: DiceRoll | null } };
   'combat:heal': { args: { healerId: string | null; targetId: string; label: string; dice: { count: number; sides: number }[]; bonus: number }; result: { roll: DiceRoll } };
   /** Start (or, with spell null, drop) concentration; a new spell ends the old one. */

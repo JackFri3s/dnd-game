@@ -21,7 +21,7 @@ export default async function (t) {
   const hp = () => dm.locator('.token-status').first().innerText();
   const hpBefore = await hp();
   await dm.getByLabel('HP amount').fill('3');
-  await dm.getByRole('button', { name: 'Damage' }).first().click();
+  await dm.getByRole('button', { name: 'Damage', exact: true }).click();
   await dm.getByTestId('dm-undo').filter({ hasText: 'Damage to Ogre' }).waitFor();
   check((await hp()) !== hpBefore, 'damage should change the hit points');
   await dm.getByTestId('dm-undo').click();

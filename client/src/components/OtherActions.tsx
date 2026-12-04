@@ -39,7 +39,7 @@ export function OtherActions({
     }
   }
   const simple = (what: 'hide' | 'escape' | 'release' | 'ready' | 'readied', text?: string) => act(store.request('combat:act', { what, tokenId: token.id, ...(text ? { text } : {}) }));
-  const aim = (what: 'help' | 'grapple' | 'shove', label: string, shove?: 'push' | 'prone') =>
+  const aim = (what: 'help' | 'grapple' | 'shove' | 'stabilize', label: string, shove?: 'push' | 'prone') =>
     targeting?.start({ kind: 'act', what, attackerId: token.id, label, rangeFt: 5, ...(shove ? { shove } : {}) });
 
   return (
@@ -106,6 +106,13 @@ export function OtherActions({
               <span>shove</span>
               <span className="hint">within 5 ft</span>
             </button>
+            {state.tokens.some((t) => t.conditions?.includes('unconscious') && !t.conditions.includes('dead') && !t.conditions.includes('stable')) && (
+              <button className="action-card range" onClick={() => aim('stabilize', 'Stabilize')} data-testid="action-stabilize">
+                <strong>Stabilize</strong>
+                <span>Medicine DC 10</span>
+                <span className="hint">someone dying, within 5 ft</span>
+              </button>
+            )}
           </>
         )}
         {combat && (

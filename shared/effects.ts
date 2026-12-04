@@ -57,3 +57,24 @@ export function rollBuffDice(dice: string, rand: (sides: number) => number): num
   for (let i = 0; i < Number(m[2]); i++) sum += rand(Number(m[3]));
   return m[1] ? -sum : sum;
 }
+
+/** Spells that bring someone back from death's door, or from death. */
+export interface Revival {
+  name: string;
+  /** Spare the Dying: a creature at 0 HP becomes Stable. Otherwise the dead come back. */
+  stabilize?: boolean;
+  /** Hit points they come back with. */
+  hp?: 'one' | 'max';
+  rangeFt: number;
+  /** The costly component the spell uses up. */
+  cost?: string;
+  text: string;
+}
+
+export const REVIVALS: Record<string, Revival> = {
+  'spare-the-dying': { name: 'Spare the Dying', stabilize: true, rangeFt: 15, text: 'a creature at 0 HP becomes Stable' },
+  revivify: { name: 'Revivify', hp: 'one', rangeFt: 5, cost: 'a diamond worth 300+ GP', text: 'someone who died within the last minute returns with 1 HP' },
+  'raise-dead': { name: 'Raise Dead', hp: 'one', rangeFt: 5, cost: 'a diamond worth 500+ GP', text: 'someone dead for no more than 10 days returns with 1 HP (−4 to D20 Tests, less after each Long Rest)' },
+  resurrection: { name: 'Resurrection', hp: 'max', rangeFt: 5, cost: 'a diamond worth 1,000+ GP', text: 'someone dead for no more than a century returns with all their HP' },
+  'true-resurrection': { name: 'True Resurrection', hp: 'max', rangeFt: 5, cost: 'diamonds worth 25,000+ GP', text: 'someone dead for no more than 200 years returns with all their HP, in a new body if needed' },
+};

@@ -40,7 +40,7 @@ export default async function (t) {
   // Hurt, then drink the potion.
   await dm.getByTestId('token-Ana').click();
   await dm.getByLabel('HP amount').fill('30');
-  await dm.getByRole('button', { name: 'Damage' }).first().click();
+  await dm.getByRole('button', { name: 'Damage', exact: true }).click();
   await p.getByTestId('card-Potion of Healing').click();
   await p.getByTestId('drink').click();
   await p.getByTestId('attack-result').filter({ hasText: /drinks a Potion of Healing/ }).waitFor();
