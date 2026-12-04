@@ -10,6 +10,10 @@ better step by step. Numbers in brackets are the items picked from the idea list
 1. Automatic checks on GitHub (Actions) for every push: type checks, build, and the game's
    browser tests (DM, players and Main Screen together).
 2. Work happens on a branch; it only goes to `main` (and so live) when the checks pass.
+3. **Automatic backups**: every campaign copied every night to separate Cloudflare storage (R2), kept for 30 days; the DM can restore from one.
+4. **Error reports**: when something breaks on any screen, the error (what happened, on which screen, the app version) is recorded on the server, so it can be found and fixed.
+5. **Protection on the public site**: limits on how fast games can be created and joined and how often game codes can be tried, so strangers can't spam the server or guess codes.
+6. **Undo log for the DM**: the DM's recent actions listed, each one undoable (a token moved by mistake, damage on the wrong creature).
 
 ## 1. Smooth map on the DM's screen (performance)
 1. A repeatable benchmark: frame times while panning and zooming a big village on a slowed CPU.
@@ -25,6 +29,14 @@ better step by step. Numbers in brackets are the items picked from the idea list
    - **Automatic**: out of combat it frames the whole party, zooming out when they spread and in when they gather; in combat it moves to whoever's turn it is, with their targets in view; big moments (combat starting, a door opening on a dark hall) get a short camera move.
    What the DM points it at wins until they let go. The DM's own map stays free, with a frame showing what the table sees.
 3. **Miniatures mode, per campaign**: off (fully digital) = the Main Screen zooms freely and the automatic camera can zoom; on = true size (1 inch = 5 ft) for real miniatures, pan only, with the bank-card calibration. Off by default for new campaigns; can be changed any time.
+
+## 1c. At the table
+1. **Physical dice**: a player (or the DM) can choose "I'll roll myself", per roll or for the whole session, and type in what the dice show; the app does the rest of the maths.
+2. **Curtain for the Main Screen**: one DM button that hides the table view behind a "please wait" scene while the DM prepares something.
+3. **Session prep mode**: the DM gets the next session ready in advance (encounters and hidden monsters placed, notes, handouts ready) without anyone else seeing it.
+4. **Stays awake, installs like an app**: phones and the Main Screen don't dim or lock during a game; the game can be added to the home screen and opens full-screen like a normal app.
+5. **Rules help**: tap any condition, spell, action or term ("prone", "advantage", "concentration", "opportunity attack") for a short plain explanation.
+6. **Languages**: the whole interface in English or Spanish (more can be added), chosen per device in Settings. Rules text from the free rules stays in English.
 
 ## 2. One open world [10, 11, 12]
 1. **Endless land made as the party explores**: meadows, woods, hills, rivers and roads, in chunks. Villages, farms, ruins and dungeon entrances along the roads. Walking to the next village is just walking.
@@ -61,12 +73,22 @@ better step by step. Numbers in brackets are the items picked from the idea list
 2. **Breakable things**: walls, doors and objects have a material and thickness (wood, stone, iron) with the rules' AC and hit points, so doors can be broken down and fences smashed.
 3. **Difficult terrain**: water, rubble, undergrowth and mud cost double movement; deep water needs swimming.
 4. **Secret doors and traps** [8]: hidden until found with Perception or Investigation (rolled by the server); traps trigger when walked over (pit, dart, poison needle, collapsing ceiling) with saves and damage; can be disarmed.
-5. **Durations and reactions** [16]: spells and conditions count down in rounds and end by themselves; reactions such as Shield, Counterspell and Hellish Rebuke are offered at the right moment; legendary actions and lair actions for big monsters.
+5. **Combat actions still missing**: Help, Ready, Hide and Search (hidden creatures and passive Perception, working with the fog of war), Grapple and Shove, two-weapon fighting, surprise at the start of a fight.
+6. **Monster helper for the DM** (no AI): a suggested best action for each monster on its turn (who to attack, Multiattack, using its special abilities, fleeing when badly hurt), done with one tap or changed.
+7. **Durations and reactions** [16]: spells and conditions count down in rounds and end by themselves; reactions such as Shield, Counterspell and Hellish Rebuke are offered at the right moment; legendary actions and lair actions for big monsters.
+
+## 4b. Characters and rules
+1. **Multiclassing**: characters with more than one class, with the rules' requirements, hit points, proficiencies and spell slots worked out, in the builder, the level-up helper and the sheet.
+2. **More automatic spells and items**: buffs that change rolls (Bless, Shield of Faith, Guidance, Hunter's Mark, Hex...), summons as tokens, ritual casting; potions and scrolls usable from the action panel; magic items with attunement and their bonuses; carrying weight (encumbrance).
+3. **House rules**: common table variants switched on or off per campaign (critical hit damage, drinking a potion as a bonus action, flanking, rolled or average hit points on level-up, and others).
+4. **Death and new characters**: a character dies (and can be brought back by the right spells); a new character joins mid-campaign smoothly; retired or dead characters are kept.
+5. **Importing characters**: bring in a character from a filled-in PDF character sheet.
 
 ## 5. Treasure, money and experience [9, 13, 15]
 1. **Searching** [9]: chests, barrels, desks, bodies and hidden spots can be searched; treasure is generated by the rules' tables for the area's level and goes into the character's inventory.
 2. **Money and shops** [13]: coins on the sheet; village shops (smith, general store, apothecary, inn) with stock and prices; buying, selling and haggling (a Persuasion check).
-3. **Encounter builder and XP** [15]: the DM picks monsters and sees how hard the fight is for this party; XP is shared after a fight; levelling up starts from there.
+3. **Party inventory and trading**: shared loot, giving and trading items between characters, a party gold pot.
+4. **Encounter builder and XP** [15]: the DM picks monsters and sees how hard the fight is for this party; XP is shared after a fight; levelling up starts from there.
 
 ## 6. Story and people [14, 17, 18]
 1. **Quests** [14]: quests made from the story and the village (who asks, what, reward); a quest log on each player's phone; the DM marks progress.
@@ -84,10 +106,14 @@ better step by step. Numbers in brackets are the items picked from the idea list
 1. **Sound** [19]: background sound per place and moment (tavern, forest, cave, rain, battle), dice sounds, music the DM can change; played by the Main Screen.
 2. **Handouts and private messages** [20]: the DM shows a picture, letter or map piece on the Main Screen or one phone; private messages between DM and player.
 3. **Animated dice and spell effects** [21] on the Main Screen.
+4. **Remote players**: someone who can't come joins from home: their device shows the Main Screen view plus their own phone controls (voice through Discord or a call).
 
 ## 8. Accounts [22]
 1. Sign in (email link) so campaigns belong to a person instead of a key; existing keys still work.
 2. A co-DM: share a campaign with another DM.
+
+## Later (not part of this run)
+- A name of its own before the game is shared outside the home group ("D&D" is Wizards of the Coast's trademark).
 
 ## 10. Token art: TO DECIDE LATER (not part of this run)
 Prepare now so it's easy later: every creature gets an *appearance* (a picture, a frame, its size so Large and Huge monsters take more space, later perhaps facing).
