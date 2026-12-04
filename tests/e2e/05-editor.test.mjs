@@ -72,6 +72,8 @@ export default async function (t) {
   await dm.mouse.up();
   await dm.waitForTimeout(500);
   await dm.getByTestId('edit-done').click();
+  // (the new wall has to reach the player's phone first)
+  await p.waitForTimeout(1000);
   const pt = await centre(p.getByTestId('token-Ana'));
   await p.mouse.move(pt.x, pt.y);
   await p.mouse.down();
