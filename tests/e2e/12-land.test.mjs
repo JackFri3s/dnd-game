@@ -10,7 +10,8 @@ export default async function (t) {
   await table.locator('.place-land').waitFor();
   const before = await chunks(dm);
   check(before >= 9, `some land around the village, got ${before} chunks`);
-  check((await dm.getByRole('button', { name: 'Walk in' }).count()) > 0, 'village buildings to walk into');
+  // Village buildings to walk into.
+  await dm.getByRole('button', { name: 'Walk in' }).first().waitFor();
 
   // The DM looks east: more land is made there.
   const b = await dm.locator('.game-board').boundingBox();
