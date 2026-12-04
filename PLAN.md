@@ -18,6 +18,14 @@ better step by step. Numbers in brackets are the items picked from the idea list
 4. Only draw what's on screen.
 5. Check phones and the Main Screen too, and compare with the benchmark.
 
+## 1b. Who looks where (camera)
+1. **Phones follow their own character**: centred on it and following it as it moves; drag to look around, "back to me" (and a short pause) snaps back. Independent of the Main Screen.
+2. **The Main Screen is the table's camera**, with two modes the DM can switch at any time:
+   - **Directed**: the DM chooses what it shows (a battle, an event, a reveal); it glides there smoothly;
+   - **Automatic**: out of combat it frames the whole party, zooming out when they spread and in when they gather; in combat it moves to whoever's turn it is, with their targets in view; big moments (combat starting, a door opening on a dark hall) get a short camera move.
+   What the DM points it at wins until they let go. The DM's own map stays free, with a frame showing what the table sees.
+3. **Miniatures mode, per campaign**: off (fully digital) = the Main Screen zooms freely and the automatic camera can zoom; on = true size (1 inch = 5 ft) for real miniatures, pan only, with the bank-card calibration. Off by default for new campaigns; can be changed any time.
+
 ## 2. One open world [10, 11, 12]
 1. **Endless land made as the party explores**: meadows, woods, hills, rivers and roads, in chunks. Villages, farms, ruins and dungeon entrances along the roads. Walking to the next village is just walking.
 2. **Buildings you can walk into**: every building already has its inside (rooms, walls, doors, windows, furniture) at its real place and size. From outside you see the roof; the roof disappears where the inside can be seen.
@@ -80,6 +88,10 @@ better step by step. Numbers in brackets are the items picked from the idea list
 ## 8. Accounts [22]
 1. Sign in (email link) so campaigns belong to a person instead of a key; existing keys still work.
 2. A co-DM: share a campaign with another DM.
+
+## 10. Token art: TO DECIDE LATER (not part of this run)
+Prepare now so it's easy later: every creature gets an *appearance* (a picture, a frame, its size so Large and Huge monsters take more space, later perhaps facing).
+Options to choose from later: illustrated portraits in a round frame, or top-down painted figures matching the maps; art uploaded by you, from art packs whose licence allows it, commissioned for one consistent look, or AI-made from a character's description (small cost per image, on hold like the AI DM).
 
 ## 9. Two kinds of Dungeon Master: ON HOLD (not part of this run)
 1. **Choose when starting a campaign**: a person is the DM, or the **AI Dungeon Master** runs the game.
