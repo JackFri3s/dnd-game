@@ -32,6 +32,22 @@ const MATERIALS: { material: FloorMaterial; label: string }[] = [
   { material: 'earth', label: 'Packed earth' },
   { material: 'cave', label: 'Cave floor' },
 ];
+/** The shape a building gets with one more wing (none: it can't take another). */
+function nextWing(b: Extract<Feature, { t: 'building' }>): Shape | null {
+  const shape = b.spec?.shape ?? (b.parts && b.parts.length > 1 ? (b.parts.length > 2 ? 'U' : b.parts[1].round ? 'tower' : 'L') : 'rect');
+  return shape === 'rect' ? 'L' : shape === 'L' || shape === 'T' ? 'U' : null;
+}
+
+const pointIn = (p: Point, poly: Point[]) => {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i];
+    const b = poly[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+};
+
 const RUG_COLORS = ['#8b3a3a', '#3a5a8b', '#6b4f2a', '#4f6b3a', '#7a4a7a'];
 
 /** Things the DM can put down, per kind of map. */
@@ -368,6 +384,47 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
     commit({ ...current, features });
   }
 
+  /**
+   * Adds a wing to the selected building: it is made again with one more piece at the back
+   * (plain → L, L or T → U), same front, kind and roof; its rooms and furniture are redone.
+   */
+  function addWing() {
+    if (selected === null || !current) return;
+    const b = current.features[selected];
+    if (b.t !== 'building' || !b.id) return;
+    const bid = b.id;
+    const shape = nextWing(b);
+    if (!shape) return;
+    const main = b.parts?.[0] ?? (() => {
+      const [p0, p1, p2] = b.poly;
+      return { x: (p0.x + p2.x) / 2, y: (p0.y + p2.y) / 2, w: Math.hypot(p1.x - p0.x, p1.y - p0.y), h: Math.hypot(p2.x - p1.x, p2.y - p1.y), a: Math.atan2(p1.y - p0.y, p1.x - p0.x) };
+    })();
+    const c = { x: main.x, y: main.y };
+    const u = { x: Math.cos(main.a), y: Math.sin(main.a) };
+    const n0 = { x: -u.y, y: u.x };
+    // The front is where the door is: the building's own "down" points away from it.
+    const door = current.entrances.find((e) => e.bid === bid && e.kind === 'building');
+    const n = door && (door.x - c.x) * n0.x + (door.y - c.y) * n0.y > 0 ? { x: -n0.x, y: -n0.y } : n0;
+    const ups = current.entrances.find((e) => e.bid === bid && e.kind === 'up');
+    const down = current.entrances.find((e) => e.bid === bid && e.kind === 'deeper');
+    const seed = b.spec?.seed ?? Math.floor(Math.random() * 2 ** 31);
+    const made = makeBuilding(makeRng(seed), {
+      id: bid, type: b.type, c, u, n, W: main.w, D: main.h, shape, roof: b.roof ?? 'wood',
+      ...(b.label ? { label: b.label } : {}), ...(b.ruined ? { ruined: true } : {}),
+      cellar: !!down, upstairs: !!ups, seed,
+    });
+    const features = current.features.filter((f) => f !== b && f.bid !== bid && !(f.t === 'tree' && made.footprint.some((fp) => pointIn({ x: f.x, y: f.y }, fp))));
+    const at = features.length;
+    commit({
+      ...current,
+      features: [...features, made.building, ...made.inside],
+      entrances: current.entrances.map((e) =>
+        e === ups && made.upstairs ? { ...e, ...made.upstairs, targetId: null } : e === down && made.cellar ? { ...e, ...made.cellar } : e,
+      ),
+    });
+    setSelected(at);
+  }
+
   function rotateSelected() {
     if (selected === null || !current || !selectedFrame) return;
     commit(transformFeature(current, selected, selectedFrame, { ...selectedFrame, a: selectedFrame.a + Math.PI / 2 }));
@@ -403,6 +460,7 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
     setEntranceKind,
     selectedFeature,
     changeSelected,
+    addWing,
     rotateSelected,
     deleteSelected,
     undo,
@@ -542,6 +600,11 @@ export function MapEditorPanel({ editor, onDone }: { editor: MapEditorState; onD
               <label className="row check-row">
                 <input type="checkbox" checked={!!f.ruined} onChange={(e) => editor.changeSelected({ ruined: e.target.checked || undefined })} /> Ruined
               </label>
+              {f.id && nextWing(f) && (
+                <button className="button" onClick={editor.addWing} data-testid="add-wing">
+                  Add a wing
+                </button>
+              )}
             </>
           )}
           {f.t === 'floor' && (

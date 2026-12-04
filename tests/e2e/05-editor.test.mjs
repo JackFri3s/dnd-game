@@ -27,6 +27,15 @@ export default async function (t) {
   await dm.getByTestId('edit-selected').waitFor();
   // (the panel can still show what was selected a moment ago)
   await dm.getByTestId('edit-selected').locator('strong', { hasText: /^House$/ }).waitFor({ timeout: 5000 }).catch(() => check(false, 'the new house should be selected'));
+  // A wing: the house is made again with a wing at the back (more roof), then undone.
+  const roofSize = () => table.evaluate(() => [...document.querySelectorAll('.roof path')].reduce((n, e) => n + (e.getAttribute('d') ?? '').length, 0));
+  const plain = await roofSize();
+  await dm.getByTestId('add-wing').click();
+  await table.waitForFunction((n) => [...document.querySelectorAll('.roof path')].reduce((m, e) => m + (e.getAttribute('d') ?? '').length, 0) > n, plain);
+  await dm.getByTestId('edit-undo').click();
+  await table.waitForFunction((n) => [...document.querySelectorAll('.roof path')].reduce((m, e) => m + (e.getAttribute('d') ?? '').length, 0) === n, plain);
+  await dm.mouse.click(cx + 190, cy + 95);
+  await dm.getByTestId('edit-selected').locator('strong', { hasText: /^House$/ }).waitFor();
   await dm.mouse.move(cx + 190, cy + 95);
   await dm.mouse.down();
   await dm.mouse.move(cx + 230, cy + 140, { steps: 6 });
