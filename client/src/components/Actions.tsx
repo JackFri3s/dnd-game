@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SPELL_EFFECTS } from '../../../shared/effects.ts';
 import { OtherActions } from './OtherActions.tsx';
 import { HelpButton } from './RulesHelp.tsx';
 import type { Area, Highlight, RoomState, Token } from '../../../shared/protocol.ts';
@@ -327,6 +328,12 @@ export function ActionPanel({
     const onCast = async () => {
       if (character && rules && s.level > 0 && slotLevels.includes(slotLevel)) await spendSlot(store, character, rules, slotLevel);
     };
+    const fx = SPELL_EFFECTS[s.index];
+    if (fx) {
+      const extra = Math.max(0, slotLevel - s.level);
+      targeting.start({ kind: 'buff', attackerId: token.id, label: s.name, spell: s.index, max: fx.targets + (fx.perSlot ?? 0) * extra, slotLevel, text: fx.text, rangeFt: fx.rangeFt, onDone: onCast });
+      return;
+    }
     if (s.healing) {
       targeting.start({ kind: 'heal', attackerId: token.id, label: s.name, dice: spellDiceAt(s, slotLevel, character?.level ?? 1, 'healing'), bonus: spellAbility(s.index) && d ? d.mods[spellAbility(s.index)!] : 0, rangeFt: s.rangeFt ?? 5, onDone: onCast });
     } else if (s.attack && s.damage) {

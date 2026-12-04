@@ -5,6 +5,7 @@ import type { Homebrew, HomebrewKind } from './homebrew.ts';
 import type { BuildingType, DoorState, Npc, Place, PlaceContext, PlaceKind, PlaceSummary } from './places.ts';
 import type { TimeOfDay, Weather } from './vision.ts';
 import type { Trap } from './traps.ts';
+import type { Buff } from './effects.ts';
 export type { Character, Place };
 
 export type Role = 'table' | 'player' | 'dm';
@@ -93,6 +94,8 @@ export interface Token {
   light?: number;
   /** Conditions that end by themselves: after some rounds, or on a successful save at the end of its turns. */
   timed?: TimedEffect[];
+  /** Spells working on it (Bless, Shield of Faith, Hunter's Mark on the caster…). */
+  buffs?: Buff[];
   /** Shield: +5 AC until the start of its next turn. */
   shielded?: boolean;
   /** Legendary monsters: legendary actions used this round, Legendary Resistances used today. */
@@ -356,6 +359,7 @@ export interface Requests {
   // ---- combat ----
   'combat:start': { args: { tokenIds: string[]; surprised?: string[] }; result: null }; // DM
   /** Other actions: Help, Hide, Grapple, Shove, escape a grapple, Ready (and use a readied action). */
+  'spell:effect': { args: { casterId: string; spell: string; targetIds: string[]; slotLevel: number }; result: { roll: DiceRoll | null } };
   'monster:legendary': { args: { tokenId: string; actions?: number; resist?: number }; result: null }; // DM: legendary uses
   'token:timed': { args: { tokenId: string; condition: string; rounds: number | null }; result: null }; // DM: how long a condition lasts
   'combat:act': {

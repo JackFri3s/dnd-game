@@ -1,0 +1,55 @@
+import type { Ability } from './rules.ts';
+
+// Spells that change rolls and numbers while they last: Bless adds a d4 to attacks and saves,
+// Shield of Faith +2 AC, Hunter's Mark extra damage on one creature… The server applies them
+// to every roll; they end with the caster's concentration.
+
+export interface Buff {
+  spell: string; // the spell's name
+  by: string; // the caster's token id
+  /** Added to attack rolls / saving throws (dice, e.g. "1d4" or "-1d4"). */
+  attack?: string;
+  save?: string;
+  /** Added to AC. */
+  ac?: number;
+  /** Speed: extra feet, or doubled/halved. */
+  speed?: number;
+  speedTimes?: number;
+  /** The caster's hits on this creature (by id) deal extra damage. */
+  mark?: { targetId: string; dice: string; type: string };
+}
+
+export interface SpellEffect {
+  name: string;
+  /** How many creatures (plus `perSlot` for each slot level above the spell's). */
+  targets: number;
+  perSlot?: number;
+  rangeFt: number;
+  /** Enemies get a save to avoid it. */
+  save?: Ability;
+  buff: Omit<Buff, 'spell' | 'by' | 'mark'>;
+  /** Marks a creature: the caster's own hits on it deal extra damage. */
+  mark?: { dice: string; type: string };
+  /** The help text on the card. */
+  text: string;
+}
+
+export const SPELL_EFFECTS: Record<string, SpellEffect> = {
+  bless: { name: "Bless", targets: 3, perSlot: 1, rangeFt: 30, buff: { attack: '1d4', save: '1d4' }, text: '+1d4 to attack rolls and saving throws' },
+  bane: { name: "Bane", targets: 3, perSlot: 1, rangeFt: 30, save: 'cha', buff: { attack: '-1d4', save: '-1d4' }, text: '−1d4 to attack rolls and saving throws (CHA save)' },
+  'shield-of-faith': { name: "Shield of Faith", targets: 1, rangeFt: 60, buff: { ac: 2 }, text: '+2 AC' },
+  haste: { name: "Haste", targets: 1, rangeFt: 30, buff: { ac: 2, speedTimes: 2 }, text: '+2 AC, double speed' },
+  slow: { name: "Slow", targets: 6, rangeFt: 120, save: 'wis', buff: { ac: -2, speedTimes: 0.5 }, text: '−2 AC, half speed (WIS save)' },
+  longstrider: { name: "Longstrider", targets: 1, perSlot: 1, rangeFt: 5, buff: { speed: 10 }, text: '+10 ft speed' },
+  'hunters-mark': { name: "Hunter's Mark", targets: 1, rangeFt: 90, buff: {}, mark: { dice: '1d6', type: 'force' }, text: 'your hits on it deal +1d6 force' },
+  hex: { name: "Hex", targets: 1, rangeFt: 90, buff: {}, mark: { dice: '1d6', type: 'necrotic' }, text: 'your hits on it deal +1d6 necrotic' },
+};
+
+/** Rolls "1d4" / "-1d4" (with a random source); returns the total. */
+export function rollBuffDice(dice: string, rand: (sides: number) => number): number {
+  const m = dice.match(/^(-)?(\d+)d(\d+)$/);
+  if (!m) return 0;
+  let sum = 0;
+  for (let i = 0; i < Number(m[2]); i++) sum += rand(Number(m[3]));
+  return m[1] ? -sum : sum;
+}

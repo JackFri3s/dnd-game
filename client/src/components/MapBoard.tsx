@@ -484,7 +484,7 @@ export function MapBoard({
           const at = dragging ? drag.at : posOf(token);
           const rotation = faceSeats && token.kind === 'player' ? SIDE_ROTATION[seatSide(token.ownerId)] : 0;
           const selected = selectedTokenId === token.id;
-          const conditions = token.conditions ?? [];
+          const conditions = [...(token.conditions ?? []), ...(token.buffs ?? []).filter((b) => !b.mark).map((b) => b.spell)];
           const down = conditions.includes('unconscious');
           const hp = token.stats?.hp;
           return (

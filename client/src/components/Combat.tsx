@@ -88,6 +88,7 @@ export type Pending = (
   | { kind: 'save'; ability: Ability; dc: number; damage: string; half: boolean; condition?: string; lasting?: { rounds?: number; repeatSave?: boolean } }
   | { kind: 'heal'; dice: string; bonus: number }
   | { kind: 'act'; what: 'help' | 'grapple' | 'shove'; shove?: 'push' | 'prone' }
+  | { kind: 'buff'; spell: string; max: number; slotLevel: number; text: string }
 ) & { attackerId: string; label: string; rangeFt: number; concentration?: string; onDone?: () => Promise<void> };
 
 export function useTargeting(store: GameStore, state: RoomState, highlight: LocalHighlight) {
@@ -96,6 +97,8 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
   const [error, setError] = useState<string | null>(null);
   const [advantage, setAdvantage] = useState<Advantage>(null);
   const [sneak, setSneak] = useState(false);
+  /** Spells on several creatures (Bless): the ones picked so far. */
+  const [picked, setPicked] = useState<string[]>([]);
 
   useEffect(() => {
     if (!result) return;
@@ -105,6 +108,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
 
   function start(p: Pending) {
     setError(null);
+    setPicked([]);
     setAdvantage(null);
     setSneak(false);
     setPending(p);
@@ -127,7 +131,16 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
   /** Called with the point tapped on the map: picks the token there. */
   async function tap(at: Point) {
     if (!pending) return;
-    const target = state.tokens.find((t) => dist(t, at) <= TOKEN_RADIUS + 0.1 && (t.id !== pending.attackerId || pending.kind === 'heal'));
+    const target = state.tokens.find((t) => dist(t, at) <= TOKEN_RADIUS + 0.1 && (t.id !== pending.attackerId || pending.kind === 'heal' || pending.kind === 'buff'));
+    if (pending.kind === 'buff') {
+      // Tap to pick (or unpick) up to `max` creatures, then Cast.
+      if (!target) return setError('Tap the creatures it works on.');
+      const attacker = state.tokens.find((t) => t.id === pending.attackerId);
+      if (attacker && target.id !== attacker.id && !inRange(attacker, target, pending.rangeFt)) return setError(`${target.name} is out of range.`);
+      setError(null);
+      setPicked((p) => (p.includes(target.id) ? p.filter((x) => x !== target.id) : p.length < pending.max ? [...p, target.id] : p));
+      return;
+    }
     if (!target && pending.kind === 'attack') {
       // A door can be attacked too.
       const door = state.place?.features.find((f): f is Door => f.t === 'door' && dist(f, at) <= f.w / 2 + 0.3);
@@ -244,7 +257,19 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     }
   }
 
-  return { pending, result, error, start, cancel, tap, tapDoor, advantage, setAdvantage, sneak, setSneak, coverMarks, show: setResult, clearResult: () => setResult(null) };
+  async function castBuff() {
+    if (!pending || pending.kind !== 'buff' || !picked.length) return;
+    try {
+      const { roll } = await store.request('spell:effect', { casterId: pending.attackerId, spell: pending.spell, targetIds: picked, slotLevel: pending.slotLevel });
+      await pending.onDone?.();
+      if (roll) setResult(roll);
+      cancel();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  return { pending, result, error, start, cancel, tap, tapDoor, picked, castBuff, advantage, setAdvantage, sneak, setSneak, coverMarks, show: setResult, clearResult: () => setResult(null) };
 }
 
 /** While choosing a target: what's being done, advantage, and Cancel. */
@@ -260,12 +285,21 @@ export function TargetBar({ targeting }: { targeting: ReturnType<typeof useTarge
             ? `${pending.toHit >= 0 ? '+' : ''}${pending.toHit} to hit · ${pending.damage}${pending.sequence ? ` · ${pending.sequence.length} attacks` : ''}`
             : pending.kind === 'save'
               ? `DC ${pending.dc} ${pending.ability.toUpperCase()} save · ${pending.damage || pending.condition || 'no damage'}`
-              : pending.kind === 'act'
+              : pending.kind === 'buff'
+                ? `${pending.text} · up to ${pending.max}`
+                : pending.kind === 'act'
                 ? { help: 'the next attack on that enemy has advantage', grapple: 'it saves (STR or DEX) or is grappled', shove: `it saves (STR or DEX) or is ${pending.shove === 'prone' ? 'knocked prone' : 'pushed 5 ft'}` }[pending.what]
                 : `heals ${pending.dice}${pending.bonus ? ` + ${pending.bonus}` : ''}`}
         </span>
       </div>
-      <p className="hint">Tap the target on the map{pending.kind === 'attack' ? ' (or a door, to break it down)' : ''}.</p>
+      <p className="hint">
+        {pending.kind === 'buff' ? `Tap who it works on (${targeting.picked.length} of ${pending.max} chosen).` : `Tap the target on the map${pending.kind === 'attack' ? ' (or a door, to break it down)' : ''}.`}
+      </p>
+      {pending.kind === 'buff' && (
+        <button className="button primary block" disabled={!targeting.picked.length} onClick={targeting.castBuff} data-testid="cast-buff">
+          Cast on {targeting.picked.length || '…'}
+        </button>
+      )}
       {pending.kind === 'attack' && (
         <div className="segmented small" role="radiogroup" aria-label="Advantage">
           {([null, 'adv', 'dis'] as Advantage[]).map((a) => (

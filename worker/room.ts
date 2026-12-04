@@ -32,9 +32,10 @@ import {
 } from '../shared/protocol.ts';
 import { growLand } from '../shared/land.ts';
 import { coverBetween, coverBonus, coverText, type Cover } from '../shared/cover.ts';
-import { fromCaster } from '../shared/geometry.ts';
+import { fromCaster, inRange } from '../shared/geometry.ts';
 import { SKILLS, doorStrength, skillName } from '../shared/checks.ts';
 import { moveCostFt } from '../shared/terrain.ts';
+import { SPELL_EFFECTS, rollBuffDice } from '../shared/effects.ts';
 import { TRAPS, TRAP_KINDS, armed, crossesTrap, type Trap, type TrapKind } from '../shared/traps.ts';
 import { CELL, REGION, markExplored, sightOf, type Sight, type Viewer } from '../shared/vision.ts';
 import { blockedBy, crossesWall, doorState, isHiddenDoor, ensureDoorIds, insideDoor, publicPlace, summarize, type Door, type Npc, type PlaceContext, type PlaceKind } from '../shared/places.ts';
@@ -920,6 +921,47 @@ export class GameRoom extends DurableObject<Env> {
         return this.commit(room);
       }
 
+      case 'spell:effect': {
+        // Bless, Bane, Shield of Faith, Hunter's Mark…: they work on every roll until concentration ends.
+        if (!me || me.role === 'table') throw new GameError('Not allowed.');
+        const caster = room.tokens[msg.casterId];
+        const key = String(msg.spell ?? '');
+        const fx = SPELL_EFFECTS[key];
+        if (!caster || !fx) throw new GameError('Unknown spell.');
+        if (me.role === 'player' && caster.ownerId !== me.id) throw new GameError('You can only cast with your own character.');
+        const name = fx.name;
+        const extra = Math.max(0, Math.round(num(msg.slotLevel, 0, 9)) - (key === 'bless' || key === 'bane' || key === 'longstrider' ? 1 : 9));
+        const max = fx.targets + (fx.perSlot ?? 0) * extra;
+        const targets = (Array.isArray(msg.targetIds) ? msg.targetIds : []).map((id) => room.tokens[id]).filter((t): t is Token => !!t).slice(0, max);
+        if (!targets.length) throw new GameError('Choose who it works on.');
+        const far = targets.find((t) => t.id !== caster.id && !inRange(caster, t, fx.rangeFt));
+        if (far) throw new GameError(`${far.name} is out of range.`);
+        // A new casting ends the caster's other concentration (all these spells need it).
+        this.concentrate(room, caster, name);
+        const outcomes: RollOutcome[] = [];
+        for (const t of targets) {
+          let affected = true;
+          let note = fx.text;
+          if (fx.save) {
+            const r = rollSave(room, t, fx.save);
+            const dc = spellDcOf(room, caster);
+            affected = r.total < dc || r.autoFail;
+            note = `${fx.save.toUpperCase()} save ${r.total} against DC ${dc}${affected ? `: ${fx.text}` : ': resists'}`;
+          }
+          if (affected) {
+            if (fx.mark) caster.buffs = [...(caster.buffs ?? []).filter((b) => b.spell !== name), { spell: name, by: caster.id, mark: { targetId: t.id, ...fx.mark } }];
+            else t.buffs = [...(t.buffs ?? []).filter((b) => !(b.spell === name && b.by === caster.id)), { spell: name, by: caster.id, ...fx.buff }];
+          }
+          outcomes.push({ target: t.name, result: fx.save ? (affected ? 'failed' : 'saved') : 'hit', damage: 0, note });
+        }
+        const roll = this.recordRoll(room, {
+          id: crypto.randomUUID(), byId: me.id, byName: caster.name, label: `${caster.name} casts ${name}`,
+          groups: [], modifier: 0, total: 0, at: Date.now(), outcomes,
+        });
+        await this.commit(room);
+        return { roll } satisfies Requests['spell:effect']['result'];
+      }
+
       case 'monster:legendary': {
         requireRole(me, 'dm');
         const token = room.tokens[msg.tokenId];
@@ -1289,11 +1331,14 @@ export class GameRoom extends DurableObject<Env> {
         const d1 = d20s[0];
         const d2 = adv.mode ? d20s[1] : d1;
         const d20 = adv.mode === 'adv' ? Math.max(d1, d2) : adv.mode === 'dis' ? Math.min(d1, d2) : d1;
+        // Bless, Bane: dice added to the roll.
+        const blessed = buffRoll(attacker, 'attack');
+        const rollTotal = d20 + toHit + blessed.total;
         let ac = acOf(room, target) + coverBonus(cover);
-        let hit = d20 === 20 || (d20 !== 1 && d20 + toHit >= ac);
+        let hit = d20 === 20 || (d20 !== 1 && rollTotal >= ac);
         // Reactions: Shield can turn a hit into a miss.
         let shieldNote = '';
-        if (hit && d20 !== 20 && (await this.offerShield(room, target, d20 + toHit, ac))) {
+        if (hit && d20 !== 20 && (await this.offerShield(room, target, rollTotal, ac))) {
           ac += 5;
           hit = false;
           shieldNote = `${target.name} casts Shield`;
@@ -1305,6 +1350,7 @@ export class GameRoom extends DurableObject<Env> {
         const notes: string[] = adv.reasons.length ? [`${adv.mode === 'adv' ? 'advantage' : adv.mode === 'dis' ? 'disadvantage' : 'cancelled out'}: ${adv.reasons.join(', ')}`] : [];
         if (cover.level) notes.push(`${coverText(cover.level)} from ${cover.by.join(', ')}`);
         if (shieldNote) notes.push(shieldNote);
+        notes.push(...blessed.notes);
         if (hit) {
           const combat = room.combat;
           const sneak = msg.sneakAttack && !(combat?.used[attacker.id]?.sneak) ? diceList([msg.sneakAttack]) : [];
@@ -1313,7 +1359,10 @@ export class GameRoom extends DurableObject<Env> {
             { dice: diceList(msg.damage), bonus: Math.round(num(msg.damageBonus, -20, 50)), type: String(msg.damageType ?? '') },
             ...(Array.isArray(msg.extra) ? msg.extra.slice(0, 4) : []).map((x) => ({ dice: diceList([x]), bonus: 0, type: String(x?.type ?? '') })),
             ...(sneak.length ? [{ dice: sneak, bonus: 0, type: String(msg.damageType ?? '') }] : []),
+            // Hunter's Mark, Hex: the caster's hits on the marked creature.
+            ...(attacker.buffs ?? []).filter((b) => b.mark?.targetId === target.id).map((b) => ({ dice: diceList([{ count: Number(b.mark!.dice.split('d')[0]), sides: Number(b.mark!.dice.split('d')[1]) }]), bonus: 0, type: b.mark!.type })),
           ];
+          if ((attacker.buffs ?? []).some((b) => b.mark?.targetId === target.id)) notes.push((attacker.buffs ?? []).find((b) => b.mark?.targetId === target.id)!.spell);
           if (sneak.length) notes.push('Sneak Attack');
           // All the damage dice at once (doubled on a critical hit).
           const asked = await this.askDice(
@@ -1341,7 +1390,7 @@ export class GameRoom extends DurableObject<Env> {
         const roll = this.recordRoll(room, {
           id: crypto.randomUUID(), byId: me!.id, byName: attacker.name,
           label: `${attacker.name} → ${target.name}: ${cleanTitle(msg.label) || 'attack'} (AC ${ac})`,
-          groups, modifier: toHit, total: d20 + toHit, at: Date.now(), outcomes: [outcome],
+          groups, modifier: toHit + blessed.total, total: rollTotal, at: Date.now(), outcomes: [outcome],
         });
         await this.commit(room);
         return { roll } satisfies Requests['combat:attack']['result'];
@@ -3117,12 +3166,35 @@ function darkvisionOf(room: StoredRoom, t: Token) {
 
 function speedOf(room: StoredRoom, t: Token) {
   const c = t.characterId ? room.characters[t.characterId] : undefined;
-  return c?.summary.speedFt ?? t.speedFt ?? 30;
+  const base = (c?.summary.speedFt ?? t.speedFt ?? 30) + (t.buffs ?? []).reduce((a, b) => a + (b.speed ?? 0), 0);
+  return Math.floor((t.buffs ?? []).reduce((a, b) => a * (b.speedTimes ?? 1), base));
+}
+
+/** A caster's spell save DC (characters: from their sheet; monsters: 8 + proficiency + their best mental ability). */
+function spellDcOf(room: StoredRoom, t: Token): number {
+  const c = t.characterId ? room.characters[t.characterId] : undefined;
+  const mods = c?.summary.mods ?? t.stats?.mods;
+  const best = Math.max(mods?.int ?? 0, mods?.wis ?? 0, mods?.cha ?? 0);
+  return 8 + profOf(room, t) + best;
+}
+
+/** Rolls the dice its spells add (Bless +1d4, Bane −1d4) to an attack roll or a save. */
+function buffRoll(t: Token, what: 'attack' | 'save'): { total: number; notes: string[] } {
+  let total = 0;
+  const notes: string[] = [];
+  for (const b of t.buffs ?? []) {
+    const dice = b[what];
+    if (!dice) continue;
+    const v = rollBuffDice(dice, randomInt);
+    total += v;
+    notes.push(`${b.spell} ${v >= 0 ? '+' : ''}${v}`);
+  }
+  return { total, notes };
 }
 
 function acOf(room: StoredRoom, t: Token) {
   const c = t.characterId ? room.characters[t.characterId] : undefined;
-  return (c?.summary.ac ?? t.stats?.ac ?? 10) + (t.shielded ? 5 : 0);
+  return (c?.summary.ac ?? t.stats?.ac ?? 10) + (t.shielded ? 5 : 0) + (t.buffs ?? []).reduce((a, b) => a + (b.ac ?? 0), 0);
 }
 
 function saveOf(room: StoredRoom, t: Token, ability: (typeof ABILITY_KEYS)[number]) {
@@ -3310,7 +3382,7 @@ function rollSave(room: StoredRoom, t: Token, ability: (typeof ABILITY_KEYS)[num
   const d1 = rolled?.[0] ?? randomInt(20);
   const d2 = mode ? (rolled?.[1] ?? randomInt(20)) : d1;
   const d20 = mode === 'adv' ? Math.max(d1, d2) : mode === 'dis' ? Math.min(d1, d2) : d1;
-  return { total: d20 + saveOf(room, t, ability) - exhaustionPenalty(t), autoFail, mode };
+  return { total: d20 + saveOf(room, t, ability) - exhaustionPenalty(t) + buffRoll(t, 'save').total, autoFail, mode };
 }
 
 /** Ends a creature's concentration: its spell area disappears and the conditions it caused end. */
@@ -3318,6 +3390,12 @@ function endConcentration(room: StoredRoom, t: Token) {
   const conc = t.concentration;
   if (!conc) return;
   if (conc.areaId) room.areas = room.areas.filter((a) => a.id !== conc.areaId);
+  // Its spell stops working on everyone.
+  for (const other of Object.values(room.tokens)) {
+    if (!other.buffs) continue;
+    other.buffs = other.buffs.filter((b) => !(b.by === t.id && b.spell === conc.spell));
+    if (!other.buffs.length) delete other.buffs;
+  }
   for (const { tokenId, condition } of conc.conditions ?? []) {
     const other = room.tokens[tokenId];
     if (other) other.conditions = (other.conditions ?? []).filter((c) => c !== condition);
