@@ -3,6 +3,7 @@
 import type { Ability, AreaShape, Character } from './rules.ts';
 import type { Homebrew, HomebrewKind } from './homebrew.ts';
 import type { BuildingType, DoorState, Npc, Place, PlaceContext, PlaceKind, PlaceSummary, GenerateKind } from './places.ts';
+import type { Ground, Pace } from './travel.ts';
 import type { TimeOfDay, Weather } from './vision.ts';
 import type { Trap } from './traps.ts';
 import type { Buff } from './effects.ts';
@@ -287,6 +288,21 @@ export interface World {
   log?: LogEntry[];
   handouts?: Handout[];
   messages?: Message[];
+  /** Where each place sits on the regional map (miles), and a trip broken off for a fight. */
+  pins?: Record<string, { x: number; y: number }>;
+  trip?: PendingTrip | null;
+}
+
+/** A trip stopped on the road for an encounter: carrying on goes the rest of the way. */
+export interface PendingTrip {
+  to: string;
+  from: string;
+  pace: Pace;
+  ground: Ground;
+  seed: number;
+  encounters: boolean;
+  /** The encounters up to this one have happened. */
+  after: number;
 }
 
 /** A letter, a note or a picture the DM gives to the players. */
@@ -413,6 +429,8 @@ export interface RoomState {
   handouts: Handout[];
   /** The handout shown on the Main Screen. */
   showing: Handout | null;
+  /** DM only: the regional map's pins and a trip broken off on the road. */
+  travel?: { pins: Record<string, { x: number; y: number }>; trip: PendingTrip | null };
   /** Private messages: all of them for the DM, your character's for a player. */
   messages: Message[];
 }
@@ -504,6 +522,11 @@ export interface Requests {
   // DM: show it on the Main Screen, or give it to everyone or one character (it pops up on their phone)
   'handout:give': { args: { handoutId: string; to: 'table' | 'everyone' | string }; result: null };
   'handout:hide': { args: Record<string, never>; result: null }; // DM: take it off the Main Screen
+  'travel:pin': { args: { placeId: string; x: number; y: number }; result: null }; // DM: move a place on the regional map
+  // DM: travel to a place (the plan is made from the seed, as the DM's preview); stopAt: stop for that encounter
+  'travel:go': { args: { placeId: string; pace: Pace; ground: Ground; seed: number; encounters: boolean; stopAt?: number }; result: null };
+  'travel:resume': { args: Record<string, never>; result: null }; // DM: carry on after a fight on the road
+  'travel:cancel': { args: Record<string, never>; result: null };
   // A private message: a player writes to the DM (as their character), the DM to one character
   'msg:send': { args: { characterId: string; text: string }; result: null };
   // ---- experience ----

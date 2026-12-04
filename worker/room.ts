@@ -40,7 +40,8 @@ import { levelForXp, xpForCr } from '../shared/encounters.ts';
 import { makeRng } from '../shared/random.ts';
 import { ATTITUDES, SOCIAL_DC, TALK_OPTIONS, afterCheck, factsFor, npcReply, playerLine, type Attitude, type Conversation, type TalkFacts, type TalkKind } from '../shared/talk.ts';
 import { makeQuest, type Quest, type QuestStatus } from '../shared/quests.ts';
-import type { Handout, LogEntry, Message, Recap, SoundSettings } from '../shared/protocol.ts';
+import type { Handout, LogEntry, Message, PendingTrip, Recap, SoundSettings } from '../shared/protocol.ts';
+import { defaultPin, generateRoadside, milesBetween, planTrip, REGION as TRAVEL_REGION, tripText } from '../shared/travel.ts';
 import { growLand } from '../shared/land.ts';
 import { coverBetween, coverBonus, coverText, type Cover } from '../shared/cover.ts';
 import { fromCaster, inRange } from '../shared/geometry.ts';
@@ -100,6 +101,9 @@ interface StoredRoom {
   handouts?: Handout[];
   messages?: Message[];
   /** The handout on the Main Screen (not saved). */
+  /** Where each place sits on the regional map (miles), and a trip broken off for a fight. */
+  pins?: Record<string, Point>;
+  trip?: PendingTrip | null;
   showing?: string | null;
 }
 
@@ -190,6 +194,8 @@ function worldOf(room: StoredRoom): World {
     log: room.log ?? [],
     handouts: room.handouts ?? [],
     messages: room.messages ?? [],
+    pins: room.pins ?? {},
+    trip: room.trip ?? null,
   };
 }
 
@@ -217,6 +223,8 @@ function applyWorld(room: StoredRoom, world: World) {
   room.handouts = world.handouts ?? [];
   room.messages = world.messages ?? [];
   room.showing = null;
+  room.pins = Object.fromEntries(Object.entries(world.pins ?? {}).filter(([, p]) => p && Number.isFinite(p.x) && Number.isFinite(p.y)).map(([k, p]) => [k, { x: Number(p.x), y: Number(p.y) }]));
+  room.trip = world.trip && typeof world.trip.to === 'string' ? world.trip : null;
 }
 
 const DEFAULT_BOARD = { w: 40, h: 25 };
@@ -1059,6 +1067,47 @@ export class GameRoom extends DurableObject<Env> {
       case 'handout:hide': {
         requireRole(me, 'dm');
         room.showing = null;
+        return this.commit(room);
+      }
+
+      // ---------- travel ----------
+
+      case 'travel:pin': {
+        requireRole(me, 'dm');
+        if (!room.places[msg.placeId]) throw new GameError('Place not found.');
+        room.pins = { ...(room.pins ?? {}), [msg.placeId]: { x: Math.round(num(msg.x, 0, TRAVEL_REGION.w) * 10) / 10, y: Math.round(num(msg.y, 0, TRAVEL_REGION.h) * 10) / 10 } };
+        return this.commit(room);
+      }
+
+      case 'travel:go': {
+        requireRole(me, 'dm');
+        const dest = room.places[msg.placeId];
+        if (!dest) throw new GameError('Place not found.');
+        const from = rootOf(room, room.placeId);
+        if (from === msg.placeId) throw new GameError('The party is already there.');
+        const trip: PendingTrip = {
+          to: msg.placeId,
+          from,
+          pace: (['slow', 'normal', 'fast'] as const).find((p) => p === msg.pace) ?? 'normal',
+          ground: msg.ground === 'rough' ? 'rough' : 'road',
+          seed: Math.floor(num(msg.seed, 0, 2 ** 31)),
+          encounters: msg.encounters !== false,
+          after: -1,
+        };
+        this.travel(room, trip, msg.stopAt === undefined ? undefined : Math.floor(num(msg.stopAt, 0, 100)));
+        return this.commit(room);
+      }
+
+      case 'travel:resume': {
+        requireRole(me, 'dm');
+        if (!room.trip || !room.places[room.trip.to]) throw new GameError('No trip to carry on.');
+        this.travel(room, room.trip);
+        return this.commit(room);
+      }
+
+      case 'travel:cancel': {
+        requireRole(me, 'dm');
+        room.trip = null;
         return this.commit(room);
       }
 
@@ -2822,6 +2871,53 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   /** The party moves to another place; monsters and NPCs stay behind in theirs. */
+  /**
+   * Travels on the regional map: the whole way, or up to an encounter (stopAt), which is
+   * played on a stretch of road made for it; carrying on afterwards goes the rest of the way.
+   */
+  private travel(room: StoredRoom, trip: PendingTrip, stopAt?: number) {
+    if (room.combat) throw new GameError('End the fight before moving on.');
+    const pins = room.pins ?? {};
+    const tops = Object.values(room.places).filter((p) => !p.parentId && !p.roadside);
+    const pinOf = (id: string) => pins[id] ?? defaultPin(Math.max(0, tops.findIndex((p) => p.id === id)));
+    const plan = planTrip(trip.seed, milesBetween(pinOf(trip.from), pinOf(rootOf(room, trip.to))), trip.pace, trip.ground, partyLevels(room), trip.encounters);
+    const dest = room.places[trip.to];
+    if (stopAt !== undefined) {
+      const e = plan.encounters[stopAt];
+      if (!e || stopAt <= trip.after) throw new GameError('That encounter is not on this trip.');
+      if (Object.keys(room.places).length >= MAX_PLACES) throw new GameError(`A campaign can have up to ${MAX_PLACES} places. Delete some first.`);
+      const id = newPlaceId(room);
+      const made = generateRoadside(trip.seed + stopAt, `On the road to ${dest.name}`, { ...dest.context, level: partyLevel(room) }, e);
+      const roadside: StoredPlace = { ...made, id, parentId: null, parentEntranceId: null, roadside: true };
+      ensureDoorIds(roadside.features);
+      room.places[id] = roundNumbers(roadside);
+      this.touchPlace(room, id);
+      // Roadside stretches from earlier trips aren't kept.
+      for (const p of Object.values(room.places)) if (p.roadside && p.id !== id && p.id !== room.placeId) this.removePlace(room, p.id);
+      room.settings.time = e.when === 'night' ? 'night' : 'day';
+      this.goTo(room, id);
+      room.trip = { ...trip, after: stopAt };
+      addLog(room, `On the way to ${dest.name} (day ${e.day}, ${e.when === 'night' ? 'in the night' : `in the ${e.when}`}), the party met ${e.text}.`);
+      return;
+    }
+    const hour = plan.arrive.hour;
+    room.settings.time = hour >= 6 && hour < 20 ? 'day' : 'night';
+    const left = room.placeId;
+    this.goTo(room, trip.to);
+    if (room.places[left]?.roadside) this.removePlace(room, left);
+    room.trip = null;
+    addLog(room, `The party travelled to ${dest.name}: ${tripText(plan)}`);
+  }
+
+  /** Forgets a stretch of road made for a fight on the way (nothing else leads there). */
+  private removePlace(room: StoredRoom, id: string) {
+    if (id === room.placeId || !room.places[id]) return;
+    delete room.places[id];
+    this.removedPlaces.add(id);
+    this.changedPlaces.delete(id);
+    if (room.pins?.[id]) delete room.pins[id];
+  }
+
   private goTo(room: StoredRoom, destId: string) {
     if (destId === room.placeId) return;
     this.undoLog = [];
@@ -3198,7 +3294,7 @@ export class GameRoom extends DurableObject<Env> {
    */
   private broadcast(room: StoredRoom, except?: WebSocket) {
     const sight = this.partySight(room);
-    const forDm = { ...this.state(room, except), places: Object.values(room.places).map(summarize) };
+    const forDm = { ...this.state(room, except), places: Object.values(room.places).map(summarize), travel: { pins: room.pins ?? {}, trip: room.trip ?? null } };
     // Players and the Main Screen don't get what's hidden from them (or what the party can't see).
     const base = forPlayers(forDm, room, sight);
     const { parked: _, explored, ...current } = room.places[room.placeId];
@@ -3284,7 +3380,7 @@ const MAX_IMAGE_LENGTH = 700_000;
 function forPlayers(full: RoomState, room: StoredRoom, sight: Sight | null): RoomState {
   // What the DM put in containers stays secret until they're searched; so do quests not
   // given yet, how people feel about the characters, and the DM's log.
-  const { loot: _, log: __, ...rest } = full;
+  const { loot: _, log: __, travel: ___, ...rest } = full;
   const state: RoomState = {
     ...rest,
     handouts: [],
@@ -4326,6 +4422,18 @@ function reweigh(c: Character) {
 }
 
 /** The level treasure is made for: the party's average level (or the place's). */
+/** The top-level place a place is in (the one with a pin on the regional map). */
+function rootOf(room: StoredRoom, id: string) {
+  let p = room.places[id];
+  for (let n = 0; p?.parentId && room.places[p.parentId] && n < 50; n++) p = room.places[p.parentId];
+  return p?.id ?? id;
+}
+
+/** The levels of the characters on the map. */
+function partyLevels(room: StoredRoom) {
+  return Object.values(room.tokens).flatMap((t) => (t.kind === 'player' && t.characterId && room.characters[t.characterId] ? [room.characters[t.characterId].level] : []));
+}
+
 function partyLevel(room: StoredRoom) {
   const levels = Object.values(room.tokens).flatMap((t) => (t.kind === 'player' && t.characterId && room.characters[t.characterId] ? [room.characters[t.characterId].level] : []));
   return levels.length ? Math.round(levels.reduce((a, b) => a + b, 0) / levels.length) : (room.places[room.placeId]?.context.level ?? 1);

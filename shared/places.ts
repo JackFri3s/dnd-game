@@ -125,6 +125,8 @@ export interface Place {
   explored?: Record<string, string>;
   /** Suggested monsters (SRD indexes) for the DM to place. */
   encounters?: { monster: string; count: number; x: number; y: number }[];
+  /** A stretch of road made for a fight on a trip (forgotten once the party moves on). */
+  roadside?: boolean;
   /** Doors opened, closed, locked or unlocked during play (by door id); the rest are as made. */
   doors?: Record<string, DoorState>;
   /** Traps (the DM's secret until the party finds them). */
