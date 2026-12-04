@@ -9,6 +9,7 @@ import { NPC_ROLES, generateFor, generatePlace, randomNpc } from '../../../share
 import { newSeed } from '../../../shared/random.ts';
 import type { GameStore } from '../game.ts';
 import { monsterStats, useMonsters } from './Combat.tsx';
+import { TravelPanel } from './Travel.tsx';
 
 /** A place made on the DM's device only, shown on their map until they use it (or roll another). */
 export interface PlacePreview {
@@ -61,7 +62,7 @@ export function WorldPanel({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<'here' | 'new' | 'all'>('here');
+  const [tab, setTab] = useState<'here' | 'new' | 'all' | 'travel'>('here');
   const place = state.place;
   // Arriving somewhere new: show what's here.
   useEffect(() => setTab('here'), [state.placeId]);
@@ -137,6 +138,7 @@ export function WorldPanel({
         <button className={tab === 'here' ? 'on' : ''} onClick={() => setTab('here')}>Here</button>
         <button className={tab === 'new' ? 'on' : ''} onClick={() => setTab('new')} data-testid="world-new">New place</button>
         <button className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}>All places ({state.places.length})</button>
+        <button className={tab === 'travel' ? 'on' : ''} onClick={() => setTab('travel')} data-testid="world-travel">Travel</button>
       </div>
       {error && (
         <p className="error" onClick={() => setError(null)}>
@@ -167,6 +169,7 @@ export function WorldPanel({
       )}
       {tab === 'new' && <NewPlaceForm partyLevel={partyLevel} onPreview={(args) => onPreview(makePreview(args, place))} />}
       {tab === 'all' && <AllPlaces store={store} state={state} run={run} busy={busy} />}
+      {tab === 'travel' && <TravelPanel store={store} state={state} run={run} busy={busy} />}
     </div>
   );
 }

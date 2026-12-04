@@ -25,7 +25,8 @@ export default async function (t) {
   const keeper = dm.locator('.expandable-head').filter({ hasText: /innkeeper/i }).first();
   await keeper.click();
   await dm.getByRole('button', { name: 'Put on the map' }).first().click();
-  await table.locator('.token.npc').first().waitFor();
+  // (On the DM's map: the Main Screen may not see inside yet, with fog of war.)
+  await dm.locator('.token.npc').first().waitFor();
 
   // Walls stop players: walking far in some direction from inside the inn hits one.
   await p.waitForTimeout(500);
@@ -49,7 +50,7 @@ export default async function (t) {
   // A cave with monsters waiting; the innkeeper stays in the village.
   await makePlace(dm, { kind: 'Cave' });
   await table.locator('.place-cave').waitFor();
-  check((await table.locator('.token.npc').count()) === 0, 'the innkeeper should stay in the village');
+  check((await dm.locator('.token.npc').count()) === 0, 'the innkeeper should stay in the village');
   await dm.getByTestId('place-monsters').first().click();
   await dm.locator('.token.monster').first().waitFor();
 

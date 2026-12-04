@@ -57,6 +57,11 @@ export default async function (t) {
   await p.getByTestId('talk-work').click();
   await p.locator('.talk-line.npc').nth(1).waitFor();
   await p.getByTestId('open-quests').click();
+  // Someone suspicious or short-tempered starts hostile and won't offer work: then the DM offers it.
+  if (!(await p.getByTestId('quest-accept').waitFor({ timeout: 2500 }).then(() => true, () => false))) {
+    await dm.getByTestId('story-quests').click();
+    await dm.getByTestId('quest-status').first().selectOption('offered');
+  }
   await p.getByTestId('quest-accept').click();
   await p.locator('[data-testid="quest-log"] .quest.active').waitFor();
   await p.getByText('← Back to the map').click();

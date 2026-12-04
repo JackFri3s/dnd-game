@@ -168,6 +168,7 @@ export interface PlaceSummary {
   name: string;
   kind: PlaceKind;
   parentId: string | null;
+  roadside?: boolean;
 }
 
 /** What the DM can make: a town is a village map, bigger, walled, with a keep. */
@@ -200,7 +201,7 @@ export const BUILDING_TYPES: { type: BuildingType; label: string }[] = [
 
 export const MOODS = ['peaceful', 'festive', 'busy', 'haunted', 'abandoned', 'war-torn', 'mysterious', 'dangerous'];
 
-export const summarize = (p: Place): PlaceSummary => ({ id: p.id, name: p.name, kind: p.kind, parentId: p.parentId });
+export const summarize = (p: Place): PlaceSummary => ({ id: p.id, name: p.name, kind: p.kind, parentId: p.parentId, ...(p.roadside ? { roadside: true } : {}) });
 
 /** What players and the Main Screen may see of a place: no secrets, no hidden doors, no planned monsters. */
 export function publicPlace(p: Place): Place {

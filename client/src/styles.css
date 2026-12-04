@@ -1072,3 +1072,17 @@ strong.warn { color: var(--danger, #a33); }
 .game-bar { overflow-x: auto; scrollbar-width: none; }
 @media (max-width: 430px) { .game-bar .icon-btn { width: 34px; height: 34px; } }
 .segmented.tight button { font-size: 0.8rem; padding-left: 2px; padding-right: 2px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Travel: the regional map */
+.travel-map { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line-strong); touch-action: none; user-select: none; }
+.travel-land { fill: #efe3c4; }
+.travel-grid { stroke: #b9a77f; stroke-width: 0.12; opacity: 0.6; }
+.travel-scale line { stroke: #4a3a28; stroke-width: 0.4; }
+.travel-scale text, .travel-miles { font-size: 2.2px; fill: #4a3a28; text-anchor: middle; font-family: var(--font-display, serif); }
+.travel-route { stroke: #8b3a2a; stroke-width: 0.45; stroke-dasharray: 1.2 0.8; }
+.travel-pin { cursor: grab; }
+.travel-pin circle { fill: #6b4a2a; stroke: #f8f1dc; stroke-width: 0.4; }
+.travel-pin.here circle { fill: #2f6fd6; }
+.travel-pin.to circle { fill: #8b3a2a; }
+.travel-party { font-size: 2.4px; fill: #fff; text-anchor: middle; pointer-events: none; }
+.travel-name { font-size: 2.4px; fill: #2a1f17; text-anchor: middle; font-family: var(--font-display, serif); paint-order: stroke; stroke: #efe3c4; stroke-width: 0.6px; pointer-events: none; }
