@@ -1,0 +1,290 @@
+// What the party can see: line of sight against walls and closed doors (windows
+// let sight through), light and darkness, darkvision, day and night, weather,
+// and the parts of a place the party has explored.
+//
+// The same code runs on the server (so players' screens never get monsters the
+// party can't see) and on every screen (to draw the fog).
+
+import type { Point } from './geometry.ts';
+import { allWalls, doorLine, doorState, inBuilding, type DoorState, type Feature, type Place } from './places.ts';
+import { pointInPoly } from './shapes.ts';
+
+export type TimeOfDay = 'day' | 'night';
+export type Weather = 'clear' | 'rain' | 'fog' | 'snow';
+
+/** How far anyone can see at all (map units; 1 = 5 ft). */
+const MAX_SIGHT = 60;
+/** Outdoors at night, by moonlight. */
+const NIGHT_SIGHT = 16;
+const WEATHER_SIGHT: Record<Weather, number> = { clear: MAX_SIGHT, rain: 30, snow: 24, fog: 8 };
+
+type Seg = number[]; // [x1, y1, x2, y2]
+
+export interface Viewer {
+  x: number;
+  y: number;
+  /** Darkvision, in feet. */
+  darkvision: number;
+  /** Bright light the viewer carries, in feet (dim light as far again). */
+  light: number;
+}
+
+export interface LightSource {
+  x: number;
+  y: number;
+  r: number; // map units, bright + dim
+}
+
+// ---------------------------------------------------------------------------
+// What blocks sight
+// ---------------------------------------------------------------------------
+
+const blockCache = new WeakMap<Feature[], { doors: string; walls: Seg[]; segs: Seg[] }>();
+
+/** Walls (with windows cut out of them) and closed doors. */
+export function sightBlockers(place: Pick<Place, 'walls' | 'features' | 'doors'>, doors?: Record<string, DoorState>): Seg[] {
+  const states = doors ?? place.doors;
+  const key = JSON.stringify(states ?? {});
+  const cached = blockCache.get(place.features);
+  if (cached && cached.doors === key && cached.walls === place.walls) return cached.segs;
+  const windows = place.features.filter((f): f is Extract<Feature, { t: 'window' }> => f.t === 'window');
+  const out: Seg[] = [];
+  for (const w of allWalls(place)) out.push(...cutWindows(w, windows));
+  for (const f of place.features) if (f.t === 'door' && !doorState(states, f).open) out.push(doorLine(f));
+  blockCache.set(place.features, { doors: key, walls: place.walls, segs: out });
+  return out;
+}
+
+function cutWindows(w: Seg, windows: Extract<Feature, { t: 'window' }>[]): Seg[] {
+  const [x1, y1, x2, y2] = w;
+  const len = Math.hypot(x2 - x1, y2 - y1);
+  if (len < 0.01) return [];
+  const ux = (x2 - x1) / len;
+  const uy = (y2 - y1) / len;
+  const gaps: [number, number][] = [];
+  for (const win of windows) {
+    if (Math.abs(win.x - x1) > len + 2 && Math.abs(win.x - x2) > len + 2) continue;
+    const t = (win.x - x1) * ux + (win.y - y1) * uy;
+    const off = Math.abs((win.x - x1) * uy - (win.y - y1) * ux);
+    if (off > 0.2 || t < -0.1 || t > len + 0.1) continue;
+    gaps.push([t - win.w / 2, t + win.w / 2]);
+  }
+  if (!gaps.length) return [w];
+  gaps.sort((a, b) => a[0] - b[0]);
+  const out: Seg[] = [];
+  let at = 0;
+  for (const [a, b] of gaps) {
+    if (a > at + 0.01) out.push([x1 + ux * at, y1 + uy * at, x1 + ux * Math.min(a, len), y1 + uy * Math.min(a, len)]);
+    at = Math.max(at, b);
+  }
+  if (at < len - 0.01) out.push([x1 + ux * at, y1 + uy * at, x2, y2]);
+  return out;
+}
+
+const near = (segs: Seg[], o: Point, r: number) =>
+  segs.filter(([x1, y1, x2, y2]) => Math.max(x1, x2) >= o.x - r && Math.min(x1, x2) <= o.x + r && Math.max(y1, y2) >= o.y - r && Math.min(y1, y2) <= o.y + r);
+
+/** Distance along a ray from o (direction dx, dy) to a segment, or Infinity. */
+function rayHit(o: Point, dx: number, dy: number, [x1, y1, x2, y2]: Seg) {
+  const sx = x2 - x1;
+  const sy = y2 - y1;
+  const den = dx * sy - dy * sx;
+  if (Math.abs(den) < 1e-12) return Infinity;
+  const t = ((x1 - o.x) * sy - (y1 - o.y) * sx) / den;
+  const u = ((x1 - o.x) * dy - (y1 - o.y) * dx) / den;
+  return t > 1e-6 && u >= -1e-9 && u <= 1 + 1e-9 ? t : Infinity;
+}
+
+/** The area seen from `o` out to `radius`, as a polygon. */
+export function visibility(o: Point, segs: Seg[], radius: number): Point[] {
+  const close = near(segs, o, radius);
+  const angles: number[] = [];
+  for (let k = 0; k < 64; k++) angles.push((k / 64) * Math.PI * 2 - Math.PI);
+  for (const [x1, y1, x2, y2] of close)
+    for (const [x, y] of [
+      [x1, y1],
+      [x2, y2],
+    ]) {
+      if (Math.hypot(x - o.x, y - o.y) > radius * 1.5) continue;
+      const a = Math.atan2(y - o.y, x - o.x);
+      angles.push(a - 1e-4, a, a + 1e-4);
+    }
+  angles.sort((a, b) => a - b);
+  const out: Point[] = [];
+  let last = NaN;
+  for (const a of angles) {
+    if (a - last < 1e-7) continue;
+    last = a;
+    const dx = Math.cos(a);
+    const dy = Math.sin(a);
+    let t = radius;
+    for (const s of close) t = Math.min(t, rayHit(o, dx, dy, s));
+    out.push({ x: Math.round((o.x + dx * t) * 100) / 100, y: Math.round((o.y + dy * t) * 100) / 100 });
+  }
+  return out;
+}
+
+/** Whether nothing blocks the line from a to b. */
+export function lineOfSight(segs: Seg[], a: Point, b: Point): boolean {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-6) return true;
+  for (const s of segs) {
+    if (Math.max(s[0], s[2]) < Math.min(a.x, b.x) || Math.min(s[0], s[2]) > Math.max(a.x, b.x) || Math.max(s[1], s[3]) < Math.min(a.y, b.y) || Math.min(s[1], s[3]) > Math.max(a.y, b.y)) continue;
+    if (rayHit(a, dx / len, dy / len, s) < len - 1e-6) return false;
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Light and darkness
+// ---------------------------------------------------------------------------
+
+/** Caves and dungeons are dark; buildings are dark at night; outside is light by day. */
+export function alwaysDark(place: Pick<Place, 'kind'>) {
+  return place.kind === 'cave' || place.kind === 'dungeon';
+}
+
+/** Furniture that gives light: fires and candles. Radius in map units (bright + dim). */
+const FURNITURE_LIGHT: Record<string, number> = { hearth: 8, forge: 8, oven: 4, altar: 3, brazier: 8, campfire: 8 };
+
+export function lightsOf(place: Pick<Place, 'features'>, carried: { x: number; y: number; light?: number }[]): LightSource[] {
+  const out: LightSource[] = [];
+  for (const f of place.features) if (f.t === 'furniture' && FURNITURE_LIGHT[f.kind]) out.push({ x: f.x, y: f.y, r: FURNITURE_LIGHT[f.kind] });
+  for (const t of carried) if (t.light && t.light > 0) out.push({ x: t.x, y: t.y, r: (t.light * 2) / 5 });
+  return out;
+}
+
+/** Where it's dark (before lights and darkvision): building insides at night, everything underground. */
+export function darkness(place: Pick<Place, 'kind' | 'features'>, time: TimeOfDay): (p: Point) => boolean {
+  if (alwaysDark(place)) return () => true;
+  if (time === 'day') return () => false;
+  if (place.kind === 'building') return () => true;
+  const buildings = place.features
+    .filter((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building' && !f.ruined && !!f.parts?.length)
+    .map((b) => {
+      const xs = b.poly.map((q) => q.x);
+      const ys = b.poly.map((q) => q.y);
+      return { b, x0: Math.min(...xs) - 3, x1: Math.max(...xs) + 3, y0: Math.min(...ys) - 3, y1: Math.max(...ys) + 3 };
+    });
+  return (p) => buildings.some((e) => p.x >= e.x0 && p.x <= e.x1 && p.y >= e.y0 && p.y <= e.y1 && inBuilding(e.b, p));
+}
+
+/** How far a viewer can see in the open, with this weather and time of day. */
+export function sightRange(time: TimeOfDay, weather: Weather) {
+  return Math.min(WEATHER_SIGHT[weather], time === 'night' ? NIGHT_SIGHT : MAX_SIGHT);
+}
+
+export interface Sight {
+  /** What each viewer's eyes reach (before light). */
+  polys: Point[][];
+  /** How far one sees in the open (outdoors: time of day and weather), or null indoors. */
+  range: number | null;
+  /** Whether the point can be seen by anyone. */
+  sees(p: Point): boolean;
+}
+
+/**
+ * What a group of viewers sees, all things considered. `sees` answers for single
+ * points (tokens, explored cells); the polygons are for drawing.
+ */
+export function sightOf(
+  place: Pick<Place, 'kind' | 'walls' | 'features' | 'doors'>,
+  viewers: Viewer[],
+  time: TimeOfDay,
+  weather: Weather,
+  doors?: Record<string, DoorState>,
+  /** Others carrying light (a monster's torch can be seen from afar). */
+  carried: { x: number; y: number; light?: number }[] = [],
+): Sight {
+  const segs = sightBlockers(place, doors);
+  const outdoor = place.kind === 'village' || place.kind === 'land' || place.kind === 'blank';
+  const range = outdoor ? sightRange(time, weather) : MAX_SIGHT;
+  const dark = darkness(place, time);
+  const eyes = viewers.map((v) => {
+    // Lit places can be seen from afar (a campfire at night), so walls as far as anyone can see count.
+    return { v, reach: MAX_SIGHT, segs: near(segs, v, MAX_SIGHT + 1) };
+  });
+  const lights = lightsOf(place, [...viewers, ...carried])
+    .filter((l) => eyes.some((e) => Math.hypot(l.x - e.v.x, l.y - e.v.y) < e.reach + l.r))
+    .map((l) => ({ ...l, segs: near(segs, l, l.r + 1) }));
+  const polys = eyes.map((e) => visibility(e.v, e.segs, MAX_SIGHT));
+  const lit = (p: Point) => lights.some((l) => Math.hypot(p.x - l.x, p.y - l.y) <= l.r && lineOfSight(l.segs, l, p));
+  return {
+    polys,
+    range: outdoor ? range : null,
+    sees(p: Point) {
+      return eyes.some(({ v, reach, segs: close }) => {
+        const d = Math.hypot(p.x - v.x, p.y - v.y);
+        if (d > reach || !lineOfSight(close, v, p)) return false;
+        if (d <= v.darkvision / 5 || d <= 1.5) return true;
+        if (!dark(p) && (!outdoor || d <= range)) return true;
+        return lit(p);
+      });
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Explored: what the party has seen before, in cells of 2 × 2 units,
+// kept in regions of 32 × 32 cells (base64 bitmaps).
+// ---------------------------------------------------------------------------
+
+export const CELL = 2;
+export const REGION = 32;
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+function toB64(bytes: Uint8Array) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
+    s += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + B64[(n >> 6) & 63] + B64[n & 63];
+  }
+  return s;
+}
+export function fromB64(s: string): Uint8Array {
+  const out = new Uint8Array((REGION * REGION) / 8);
+  for (let i = 0, j = 0; i < s.length && j < out.length; i += 4) {
+    const n = (B64.indexOf(s[i]) << 18) | (B64.indexOf(s[i + 1]) << 12) | (B64.indexOf(s[i + 2]) << 6) | B64.indexOf(s[i + 3]);
+    out[j++] = (n >> 16) & 255;
+    if (j < out.length) out[j++] = (n >> 8) & 255;
+    if (j < out.length) out[j++] = n & 255;
+  }
+  return out;
+}
+
+/** Marks what the viewers see now as explored. Returns whether anything new was seen. */
+export function markExplored(explored: Record<string, string>, sight: Sight, viewers: Viewer[], reach: number): boolean {
+  let changed = false;
+  const regions = new Map<string, Uint8Array>();
+  for (const v of viewers) {
+    const r = Math.min(reach, MAX_SIGHT);
+    for (let cy = Math.floor((v.y - r) / CELL); cy <= Math.floor((v.y + r) / CELL); cy++)
+      for (let cx = Math.floor((v.x - r) / CELL); cx <= Math.floor((v.x + r) / CELL); cx++) {
+        if (cx < 0 || cy < 0) continue;
+        const p = { x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL };
+        if (Math.hypot(p.x - v.x, p.y - v.y) > r) continue;
+        const key = `${Math.floor(cx / REGION)},${Math.floor(cy / REGION)}`;
+        let bits = regions.get(key);
+        if (!bits) {
+          bits = explored[key] ? fromB64(explored[key]) : new Uint8Array((REGION * REGION) / 8);
+          regions.set(key, bits);
+        }
+        const i = (cy % REGION) * REGION + (cx % REGION);
+        if (bits[i >> 3] & (1 << (i & 7))) continue;
+        if (!sight.sees(p)) continue;
+        bits[i >> 3] |= 1 << (i & 7);
+        changed = true;
+      }
+  }
+  if (changed) for (const [key, bits] of regions) explored[key] = toB64(bits);
+  return changed;
+}
+
+/** Whether a cell of an explored bitmap is set. */
+export function exploredBit(bits: Uint8Array, i: number) {
+  return !!(bits[i >> 3] & (1 << (i & 7)));
+}
+
+export { pointInPoly };

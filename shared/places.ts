@@ -115,6 +115,8 @@ export interface Place {
   context: PlaceContext;
   /** Open land: which chunks, roads and villages have been made so far. */
   land?: LandState;
+  /** What the party has explored (see shared/vision.ts); sent to screens on its own, not with the map. */
+  explored?: Record<string, string>;
   /** Suggested monsters (SRD indexes) for the DM to place. */
   encounters?: { monster: string; count: number; x: number; y: number }[];
   /** Doors opened, closed, locked or unlocked during play (by door id); the rest are as made. */
@@ -170,7 +172,7 @@ export const summarize = (p: Place): PlaceSummary => ({ id: p.id, name: p.name, 
 
 /** What players and the Main Screen may see of a place: no secrets, no hidden doors, no planned monsters. */
 export function publicPlace(p: Place): Place {
-  const { encounters: _, doors: __, ...rest } = p;
+  const { encounters: _, doors: __, explored: ___, ...rest } = p;
   // Room names are the DM's notes; only a village's name is written on the map itself.
   const features = p.features.filter((f) => f.t !== 'label' || ((p.kind === 'village' || p.kind === 'land') && !f.bid));
   return { ...rest, features, npcs: [], entrances: p.entrances.filter((e) => !e.hidden) };

@@ -1,10 +1,10 @@
 // Doors: closed doors stop players; players open doors next to them; the DM locks doors.
 import { centre, check, makePlace, startGame } from './helpers.mjs';
 
-/** The door nearest to a token, on that page. */
-async function nearestDoor(page, tokenName) {
-  return page.evaluate((name) => {
-    const t = document.querySelector(`[data-testid="token-${name}"]`).getBoundingClientRect();
+/** The door nearest to something on that page (a token, the way out). */
+async function nearestDoor(page, testId) {
+  return page.evaluate((id) => {
+    const t = document.querySelector(`[data-testid="${id}"]`).getBoundingClientRect();
     let best = null;
     for (const d of document.querySelectorAll('.door')) {
       const r = d.getBoundingClientRect();
@@ -12,7 +12,7 @@ async function nearestDoor(page, tokenName) {
       if (!best || dist < best.dist) best = { id: d.getAttribute('data-testid'), dist };
     }
     return best.id;
-  }, tokenName);
+  }, testId);
 }
 
 export default async function (t) {
@@ -22,7 +22,8 @@ export default async function (t) {
   await table.locator('.place-building').waitFor();
   await ana.waitForTimeout(600);
 
-  const doorId = await nearestDoor(ana, 'Ana');
+  // The front door: the one by the way out.
+  const doorId = await nearestDoor(ana, 'entrance-Outside');
   const door = ana.getByTestId(doorId);
   check((await door.getAttribute('class')).includes('closed'), 'the front door starts closed');
 

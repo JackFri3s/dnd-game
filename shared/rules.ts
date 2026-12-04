@@ -237,6 +237,8 @@ export interface Character {
     /** For combat on the server: saving throw bonuses and damage resistances. */
     saves?: Record<Ability, number>;
     resistances?: string[];
+    /** Darkvision in feet (0: none). */
+    darkvision?: number;
   };
   createdWith: 'builder' | 'manual';
   updatedAt: number;
@@ -540,6 +542,7 @@ export function withSummary(c: Character, rules: RulesData): Character {
       classLine: d.classLine,
       saves: d.saves,
       resistances: d.resistances,
+      darkvision: d.darkvision,
     },
   };
 }

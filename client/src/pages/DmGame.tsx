@@ -157,6 +157,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
         {preview && <div className="preview-banner">Preview of {preview.place.name}: only you can see it</div>}
         <MapBoard
           state={mapState}
+          fog={preview || editing ? undefined : 'dm'}
           camera={camera}
           onCameraChange={setCamera}
           canDrag={() => !preview && !editing}
@@ -276,6 +277,16 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
                   {selected.hidden ? '👁 Hidden from players: show' : '👁 Hide from players'}
                 </button>
               )}
+              <label className="inline-label">
+                Light
+                <select value={selected.light ?? 0} onChange={(e) => run(store.request('token:light', { tokenId: selected.id, light: Number(e.target.value) }))} data-testid="token-light">
+                  <option value={0}>None</option>
+                  <option value={5}>Candle (5 ft)</option>
+                  <option value={20}>Torch (20 ft)</option>
+                  <option value={30}>Lantern (30 ft)</option>
+                  <option value={60}>Daylight spell (60 ft)</option>
+                </select>
+              </label>
               {selected.kind === 'player' && (
                 <label className="inline-label">
                   Played by

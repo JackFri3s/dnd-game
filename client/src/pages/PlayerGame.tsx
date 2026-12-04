@@ -78,6 +78,18 @@ export function PlayerGame({
         <button className="button small" onClick={() => setShowCharacter(true)} data-testid="open-character">
           {myCharacter ? 'Sheet' : 'Create character'}
         </button>
+        {myToken && (
+          <button
+            className={`icon-btn ${myToken.light ? 'on' : ''}`}
+            onClick={() => store.request('token:light', { tokenId: myToken.id, light: myToken.light ? 0 : 20 }).catch(() => {})}
+            aria-label={myToken.light ? 'Put out the torch' : 'Light a torch'}
+            aria-pressed={!!myToken.light}
+            title={myToken.light ? 'Put out the torch' : 'Light a torch (20 ft bright light, 20 ft dim)'}
+            data-testid="torch"
+          >
+            🔥
+          </button>
+        )}
         <button className={`icon-btn ${following ? 'on' : ''}`} onClick={() => setFollowing(true)} aria-label="Find me" title="Follow my character">
           ◎
         </button>
@@ -126,6 +138,8 @@ export function PlayerGame({
         <div className="game-board">
           <MapBoard
             state={state}
+            fog="mine"
+            meId={me.id}
             camera={camera}
             onCameraChange={lookAround}
             canDrag={(t) => t.ownerId === me.id}

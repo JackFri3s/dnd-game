@@ -1,3 +1,4 @@
+import { FogLayer, useSight, type FogMode } from './FogLayer.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SEATS, type Area, type Highlight, type RoomState, type Token } from '../../../shared/protocol.ts';
 import {
@@ -74,6 +75,9 @@ interface Props {
   showLocks?: boolean;
   /** Roofs: lifted where the party is inside (default), or see-through everywhere (DM). */
   roofs?: 'party' | 'see-through';
+  /** Fog of war: whose eyes count ('mine': a player's own character; 'party': the Main Screen; 'dm': all, faintly). */
+  fog?: FogMode;
+  meId?: string;
 }
 
 const MIN_SCALE = 8;
@@ -111,7 +115,12 @@ export function MapBoard({
   selectedDoorId,
   showLocks,
   roofs = 'party',
+  fog,
+  meId,
 }: Props) {
+  const sight = useSight(state, fog ?? 'dm', meId);
+  // Players' screens show only the creatures their characters can see.
+  const unseen = (t: Token) => !!sight && fog !== 'dm' && t.kind !== 'player' && !sight.sight.sees(t);
   const toolPointer = useRef<number | null>(null);
   const { unit } = useSettings();
   const boxRef = useRef<HTMLDivElement>(null);
@@ -392,7 +401,7 @@ export function MapBoard({
   return (
     <div
       ref={boxRef}
-      className={`map-board ${onTapMap ? 'aiming' : ''} ${tool ? 'editing' : ''}`}
+      className={`map-board ${onTapMap ? 'aiming' : ''} ${tool ? 'editing' : ''} ${fog && fog !== 'dm' && state.place && state.settings.weather !== 'clear' && !['cave', 'dungeon', 'building'].includes(state.place.kind) ? `weather-${state.settings.weather}` : ''}`}
       onPointerDown={onBackgroundPointerDown}
       onPointerMove={onBackgroundPointerMove}
       onPointerUp={onBackgroundPointerUp}
@@ -456,6 +465,7 @@ export function MapBoard({
         )}
 
         {state.tokens.map((token) => {
+          if (unseen(token)) return null;
           const dragging = drag?.id === token.id;
           const at = dragging ? drag.at : posOf(token);
           const rotation = faceSeats && token.kind === 'player' ? SIDE_ROTATION[seatSide(token.ownerId)] : 0;
@@ -508,6 +518,7 @@ export function MapBoard({
             </text>
           );
         })}
+        {state.place && fog && <FogLayer state={state} mode={fog} meId={meId} sight={sight} />}
         {drag && dragInfo && (
           <g transform={`translate(${drag.at.x} ${drag.at.y - 0.8})`}>
             <rect className={`distance-tag ${dragInfo.over || dragInfo.blocked ? 'over' : ''}`} x={-1.3} y={-0.24} width={2.6} height={0.44} rx={0.22} />

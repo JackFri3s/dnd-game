@@ -131,6 +131,7 @@ export class GameStore {
         // The map of the current place is only sent when it changes: keep the one we have.
         const prev = this.snap.state;
         if (!state.place && prev?.place && prev.placeId === state.placeId) state = { ...state, place: prev.place };
+        if (!state.explored && prev?.explored && prev.placeId === state.placeId) state = { ...state, explored: prev.explored };
         this.set({ state });
       },
       onNotice: (text) => {

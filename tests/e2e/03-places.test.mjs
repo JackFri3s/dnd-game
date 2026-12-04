@@ -51,7 +51,7 @@ export default async function (t) {
   await table.locator('.place-cave').waitFor();
   check((await table.locator('.token.npc').count()) === 0, 'the innkeeper should stay in the village');
   await dm.getByTestId('place-monsters').first().click();
-  await table.locator('.token.monster').first().waitFor();
+  await dm.locator('.token.monster').first().waitFor();
 
   // A player asks to leave; the DM gets a notice.
   await p.locator('[data-testid^="entrance-"]').first().dispatchEvent('pointerdown');

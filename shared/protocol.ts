@@ -3,6 +3,7 @@
 import type { Ability, AreaShape, Character } from './rules.ts';
 import type { Homebrew, HomebrewKind } from './homebrew.ts';
 import type { BuildingType, DoorState, Npc, Place, PlaceContext, PlaceKind, PlaceSummary } from './places.ts';
+import type { TimeOfDay, Weather } from './vision.ts';
 export type { Character, Place };
 
 export type Role = 'table' | 'player' | 'dm';
@@ -60,8 +61,12 @@ export interface TableSettings {
 export interface CampaignSettings {
   /** Real miniatures on the Main Screen: it stays at true size (5 ft = 1 inch) and only pans. */
   miniatures: boolean;
+  /** Fog of war: players see only what their characters can see. */
+  fog: boolean;
+  time: TimeOfDay;
+  weather: Weather;
 }
-export const DEFAULT_SETTINGS: CampaignSettings = { miniatures: false };
+export const DEFAULT_SETTINGS: CampaignSettings = { miniatures: false, fog: true, time: 'day', weather: 'clear' };
 
 export type TokenKind = 'player' | 'npc' | 'monster';
 
@@ -83,6 +88,8 @@ export interface Token {
   raging?: boolean;
   /** Only the DM sees it (prepared monsters, someone hiding); players' screens don't get it. */
   hidden?: boolean;
+  /** Bright light it carries, in feet (dim light as far again): a torch is 20. */
+  light?: number;
   /** The spell this creature is concentrating on, and what ends with it. */
   concentration?: { spell: string; areaId?: string; conditions?: { tokenId: string; condition: string }[] };
 }
@@ -233,6 +240,10 @@ export interface RoomState {
   settings: CampaignSettings;
   /** Doors of the current place opened, closed (and, for the DM, locked) during play. */
   doors: Record<string, DoorState>;
+  /** What the party has explored here (see shared/vision.ts). Left out when this device already has it. */
+  explored?: Record<string, string>;
+  /** Darkvision of each player token, in feet. */
+  darkvision?: Record<string, number>;
 }
 
 /** Standard CSS pixels per mm (96 per inch): used until the Main Screen is calibrated. */
@@ -288,6 +299,8 @@ export interface Requests {
   'door:lock': { args: { doorId: string; locked: boolean }; result: null }; // DM
   'token:move': { args: { tokenId: string; x: number; y: number }; result: null };
   'land:explore': { args: { x: number; y: number }; result: null }; // DM: make the land around a spot
+  'token:light': { args: { tokenId: string; light: number }; result: null }; // light a torch (feet of bright light; 0 = none)
+  'fog:reset': { args: { reveal: boolean }; result: null }; // DM: forget what was explored here, or show all of it
   // DM: add or remove NPC/monster tokens
   'token:add': { args: { name: string; color: string; kind: TokenKind; x?: number; y?: number; stats?: TokenStats; speedFt?: number }; result: { tokenId: string } };
   // DM (any token) or the token's player: hit points and conditions

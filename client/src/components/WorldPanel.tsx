@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { Requests, RoomState } from '../../../shared/protocol.ts';
+import type { CampaignSettings, Requests, RoomState } from '../../../shared/protocol.ts';
+import type { Weather } from '../../../shared/vision.ts';
 import type { Point } from '../../../shared/geometry.ts';
 import { doorState, insideDoor, BUILDING_TYPES, MOODS, PLACE_KINDS, type BuildingType, type Entrance, type Npc, type Place, type PlaceContext, type PlaceKind, type PlaceSummary } from '../../../shared/places.ts';
 import { NPC_ROLES, generateFor, generatePlace, randomNpc } from '../../../shared/generate.ts';
@@ -167,6 +168,57 @@ function PlaceFacts({ place }: { place: Place }) {
   );
 }
 
+const WEATHERS: { weather: Weather; label: string }[] = [
+  { weather: 'clear', label: 'Clear' },
+  { weather: 'rain', label: 'Rain' },
+  { weather: 'snow', label: 'Snow' },
+  { weather: 'fog', label: 'Fog' },
+];
+
+/** Fog of war, day or night, and the weather. */
+function SightControls({ store, state, run }: { store: GameStore; state: RoomState; run: (p: Promise<unknown>) => Promise<boolean> }) {
+  const set = (settings: Partial<CampaignSettings>) => run(store.request('campaign:settings', { settings }));
+  const { fog, time, weather } = state.settings;
+  return (
+    <div className="card stack-sm" data-testid="sight-controls">
+      <label className="check-row">
+        <input type="checkbox" checked={fog} onChange={() => set({ fog: !fog })} data-testid="fog-toggle" />
+        <span>
+          <strong>Fog of war</strong>
+          <span className="hint"> · players see only what their characters can see</span>
+        </span>
+      </label>
+      <div className="button-row">
+        <div className="segmented small" role="group" aria-label="Time of day">
+          <button className={time === 'day' ? 'on' : ''} onClick={() => set({ time: 'day' })} data-testid="time-day">
+            ☀ Day
+          </button>
+          <button className={time === 'night' ? 'on' : ''} onClick={() => set({ time: 'night' })} data-testid="time-night">
+            ☾ Night
+          </button>
+        </div>
+        <select value={weather} onChange={(e) => set({ weather: e.target.value as Weather })} aria-label="Weather" data-testid="weather">
+          {WEATHERS.map((w) => (
+            <option key={w.weather} value={w.weather}>
+              {w.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      {fog && (
+        <div className="button-row">
+          <button className="button small" onClick={() => run(store.request('fog:reset', { reveal: true }))} data-testid="fog-reveal" title="Players see the whole map as explored">
+            Show the whole map
+          </button>
+          <button className="button small" onClick={() => confirm('Forget what the party has explored here?') && run(store.request('fog:reset', { reveal: false }))}>
+            Forget explored
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function HereTab({
   store,
   state,
@@ -264,6 +316,7 @@ function HereTab({
       <button className="button block" onClick={onEdit} data-testid="edit-map">
         ✎ Edit the map
       </button>
+      <SightControls store={store} state={state} run={run} />
       {parent && (
         <button className="button block" disabled={busy} onClick={() => run(store.request('place:go', { placeId: parent.id }))} data-testid="go-parent">
           ↩ Take the party back to {parent.name}

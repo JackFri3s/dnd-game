@@ -31,6 +31,7 @@ import {
   DEFAULT_SETTINGS,
 } from '../shared/protocol.ts';
 import { growLand } from '../shared/land.ts';
+import { CELL, REGION, markExplored, sightOf, type Sight, type Viewer } from '../shared/vision.ts';
 import { blockedBy, crossesWall, doorState, ensureDoorIds, insideDoor, publicPlace, summarize, type Door, type Npc, type PlaceContext, type PlaceKind } from '../shared/places.ts';
 import { generateFor, generatePlace } from '../shared/generate.ts';
 import type { CampaignExport, SnapshotWorld } from './campaign.ts';
@@ -66,6 +67,8 @@ interface StoredRoom {
   placeId: string;
   /** Goes up whenever the current place changes, so devices know to fetch it again. */
   placeRev: number;
+  /** Goes up whenever the party explores more of the current place. */
+  exploredRev?: number;
   settings: CampaignSettings;
 }
 
@@ -203,6 +206,7 @@ function withDefaults(room: Partial<StoredRoom> & Pick<StoredRoom, 'code' | 'tab
 interface Attachment {
   clientId: string;
   placeRev?: number; // the version of the current place this device has
+  exploredRev?: number; // and of what the party has explored there
 }
 
 /** Mistakes caused by the user (shown to them as a friendly message). */
@@ -241,7 +245,7 @@ export class GameRoom extends DurableObject<Env> {
 
   async getState(): Promise<RoomState | null> {
     const room = await this.load();
-    return room ? forPlayers(this.state(room), room) : null;
+    return room ? forPlayers(this.state(room), room, this.partySight(room)) : null;
   }
 
   /** WebSocket connections arrive here. */
@@ -476,7 +480,13 @@ export class GameRoom extends DurableObject<Env> {
       case 'campaign:settings': {
         requireRole(me, 'dm');
         const s = msg.settings ?? {};
-        room.settings = { ...room.settings, ...(typeof s.miniatures === 'boolean' ? { miniatures: s.miniatures } : {}) };
+        room.settings = {
+          ...room.settings,
+          ...(typeof s.miniatures === 'boolean' ? { miniatures: s.miniatures } : {}),
+          ...(typeof s.fog === 'boolean' ? { fog: s.fog } : {}),
+          ...(s.time === 'day' || s.time === 'night' ? { time: s.time } : {}),
+          ...((['clear', 'rain', 'fog', 'snow'] as const).find((w) => w === s.weather) ? { weather: s.weather } : {}),
+        };
         return this.commit(room);
       }
 
@@ -519,6 +529,32 @@ export class GameRoom extends DurableObject<Env> {
         token.x = spot.x;
         token.y = spot.y;
         if (token.kind === 'player') this.growLand(room, [spot]);
+        return this.commit(room);
+      }
+
+      case 'token:light': {
+        const token = room.tokens[msg.tokenId];
+        if (!token) throw new GameError('Token not found.');
+        if (!me || me.role === 'table' || (me.role === 'player' && token.ownerId !== me.id)) throw new GameError('You can only light your own token.');
+        const light = Math.round(num(msg.light, 0, 120));
+        if (light) token.light = light;
+        else delete token.light;
+        return this.commit(room);
+      }
+
+      case 'fog:reset': {
+        requireRole(me, 'dm');
+        const place = room.places[room.placeId];
+        if (msg.reveal) {
+          // Everything on the map counts as explored.
+          const explored: Record<string, string> = {};
+          const full = '/'.repeat(Math.ceil((REGION * REGION) / 24) * 4);
+          for (let y = 0; y < place.size.h; y += CELL * REGION) for (let x = 0; x < place.size.w; x += CELL * REGION) explored[`${x / (CELL * REGION)},${y / (CELL * REGION)}`] = full;
+          place.explored = explored;
+        } else place.explored = {};
+        this.lastSight = '';
+        room.exploredRev = (room.exploredRev ?? 0) + 1;
+        this.touchPlace(room, place.id, false);
         return this.commit(room);
       }
 
@@ -1522,6 +1558,29 @@ export class GameRoom extends DurableObject<Env> {
 
   /** Places saved since the last save (each place is stored under its own key). */
   private changedPlaces = new Set<string>();
+  /** The party's sight, worked out again only when something it depends on changes. */
+  private lastSight = '';
+  private sight: Sight | null = null;
+
+  private partySight(room: StoredRoom): Sight | null {
+    if (!room.settings.fog) return null;
+    const place = room.places[room.placeId];
+    if (!place) return null;
+    const party = Object.values(room.tokens).filter((t) => t.kind === 'player' && !t.hidden);
+    const viewers: Viewer[] = party.map((t) => ({ x: t.x, y: t.y, darkvision: darkvisionOf(room, t), light: t.light ?? 0 }));
+    const carried = Object.values(room.tokens).filter((t) => t.kind !== 'player' && t.light && !t.hidden);
+    const key = JSON.stringify([room.placeId, room.placeRev, viewers, carried.map((t) => [t.x, t.y, t.light]), place.doors ?? {}, room.settings.time, room.settings.weather]);
+    if (key === this.lastSight && this.sight) return this.sight;
+    this.lastSight = key;
+    this.sight = sightOf(place, viewers, room.settings.time, room.settings.weather, place.doors, carried);
+    // What the party sees now stays explored.
+    place.explored ??= {};
+    if (markExplored(place.explored, this.sight, viewers, this.sight.range ?? 60)) {
+      room.exploredRev = (room.exploredRev ?? 0) + 1;
+      this.touchPlace(room, place.id, false);
+    }
+    return this.sight;
+  }
   private removedPlaces = new Set<string>();
 
   /** Marks a place for saving; `resend` (default) also sends the map to every screen again. */
@@ -1784,6 +1843,7 @@ export class GameRoom extends DurableObject<Env> {
       places: [],
       settings: room.settings,
       doors: room.places[room.placeId]?.doors ?? {},
+      darkvision: Object.fromEntries(Object.values(room.tokens).flatMap((t) => (t.kind === 'player' && darkvisionOf(room, t) ? [[t.id, darkvisionOf(room, t)]] : []))),
     };
   }
 
@@ -1793,15 +1853,21 @@ export class GameRoom extends DurableObject<Env> {
    * and players and the Main Screen get it without the DM's secrets.
    */
   private broadcast(room: StoredRoom, except?: WebSocket) {
+    const sight = this.partySight(room);
     const forDm = { ...this.state(room, except), places: Object.values(room.places).map(summarize) };
-    // Players and the Main Screen don't get what's hidden from them.
-    const base = forPlayers(forDm, room);
-    const { parked: _, ...current } = room.places[room.placeId];
+    // Players and the Main Screen don't get what's hidden from them (or what the party can't see).
+    const base = forPlayers(forDm, room, sight);
+    const { parked: _, explored, ...current } = room.places[room.placeId];
+    const exploredRev = room.exploredRev ?? 0;
     const cache = new Map<string, string>();
-    const message = (dm: boolean, withPlace: boolean) => {
-      const key = `${dm}-${withPlace}`;
+    const message = (dm: boolean, withPlace: boolean, withExplored: boolean) => {
+      const key = `${dm}-${withPlace}-${withExplored}`;
       if (!cache.has(key)) {
-        const state: RoomState = { ...(dm ? forDm : base), ...(withPlace ? { place: dm ? current : publicPlace(current) } : {}) };
+        const state: RoomState = {
+          ...(dm ? forDm : base),
+          ...(withPlace ? { place: dm ? current : publicPlace(current) } : {}),
+          ...(withExplored ? { explored: explored ?? {} } : {}),
+        };
         cache.set(key, JSON.stringify({ type: 'room:state', state } satisfies ServerMessage));
       }
       return cache.get(key)!;
@@ -1812,9 +1878,10 @@ export class GameRoom extends DurableObject<Env> {
       const member = room.members[att.clientId];
       if (!member) continue; // only devices that joined see the game
       const withPlace = att.placeRev !== room.placeRev;
+      const withExplored = withPlace || att.exploredRev !== exploredRev;
       try {
-        s.send(message(member.role === 'dm', withPlace));
-        if (withPlace) s.serializeAttachment({ ...att, placeRev: room.placeRev } satisfies Attachment);
+        s.send(message(member.role === 'dm', withPlace, withExplored));
+        if (withPlace || withExplored) s.serializeAttachment({ ...att, placeRev: room.placeRev, exploredRev } satisfies Attachment);
       } catch {
         // socket already closed
       }
@@ -1851,8 +1918,9 @@ function assertSeatFree(room: StoredRoom, seat: SeatId, clientId: string) {
 // ---------- what players may see ----------
 
 /** The game as players and the Main Screen get it: hidden tokens (and what gives them away) left out. */
-function forPlayers(state: RoomState, room: StoredRoom): RoomState {
-  const hidden = new Set(Object.values(room.tokens).filter((t) => t.hidden).map((t) => t.id));
+function forPlayers(state: RoomState, room: StoredRoom, sight: Sight | null): RoomState {
+  // Hidden by the DM, or out of the party's sight.
+  const hidden = new Set(Object.values(room.tokens).filter((t) => t.hidden || (sight && t.kind !== 'player' && !sight.sees(t))).map((t) => t.id));
   // Players learn a door is locked by trying it.
   const doors = Object.fromEntries(Object.entries(state.doors).map(([id, d]) => [id, { open: d.open }]));
   if (!hidden.size) return { ...state, places: [], doors };
@@ -2101,7 +2169,9 @@ function initials(name: string): string {
 
 /** The nearest spot to `start` where a token fits. */
 function freeSpot(room: StoredRoom, start: Point, exceptId?: string) {
-  return freeSpotNear(start, Object.values(room.tokens).filter((t) => t.id !== exceptId), room.board);
+  // Not on the other side of a wall from where it was wanted.
+  const place = room.places[room.placeId];
+  return freeSpotNear(start, Object.values(room.tokens).filter((t) => t.id !== exceptId), room.board, (p) => crossesWall(place, start, p));
 }
 
 function addToken(
@@ -2257,6 +2327,7 @@ function sanitizeCharacter(raw: unknown): Character {
       initiative: n(c.summary?.initiative, -10, 30, 0),
       passivePerception: n(c.summary?.passivePerception, 0, 40, 10),
       classLine: str(c.summary?.classLine, 120),
+      darkvision: n(c.summary?.darkvision, 0, 300, 0),
     },
     createdWith: c.createdWith === 'manual' ? 'manual' : 'builder',
     updatedAt: 0,
@@ -2442,6 +2513,15 @@ function sanitizeHomebrew(kind: HomebrewKind, raw: unknown): Record<string, unkn
 }
 
 // ---------- combat helpers ----------
+
+/** Darkvision by species, for characters saved before it was worked out with them. */
+const SPECIES_DARKVISION: Record<string, number> = { dragonborn: 60, dwarf: 120, elf: 60, gnome: 60, orc: 120, tiefling: 60 };
+
+function darkvisionOf(room: StoredRoom, t: Token) {
+  const c = t.characterId ? room.characters[t.characterId] : undefined;
+  if (!c) return 0;
+  return c.summary.darkvision ?? SPECIES_DARKVISION[c.speciesIndex] ?? 0;
+}
 
 function speedOf(room: StoredRoom, t: Token) {
   const c = t.characterId ? room.characters[t.characterId] : undefined;
