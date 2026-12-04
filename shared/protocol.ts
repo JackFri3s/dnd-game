@@ -103,6 +103,9 @@ export interface TokenStats {
   immunities: string[];
   vulnerabilities: string[];
   monster?: string; // SRD monster index
+  /** Ability modifiers and skill bonuses, for checks (grapple, hide, search…). */
+  mods?: Record<Ability, number>;
+  skills?: Record<string, number>;
 }
 
 /** A running fight: initiative order, whose turn it is, and what they've used. */
@@ -297,6 +300,12 @@ export interface Requests {
   /** Open or close a door (players: within reach, and not locked). */
   'door:toggle': { args: { doorId: string; tokenId?: string }; result: { open: boolean } };
   'door:lock': { args: { doorId: string; locked: boolean }; result: null }; // DM
+  'door:repair': { args: { doorId: string }; result: null }; // DM: mend a broken door
+  'door:force': { args: { doorId: string; tokenId: string; how: 'force' | 'pick' }; result: { roll: DiceRoll; success: boolean } };
+  'door:smash': {
+    args: { doorId: string; attackerId: string; label: string; toHit: number; damage: { count: number; sides: number }[]; damageBonus: number; damageType: string };
+    result: { roll: DiceRoll };
+  };
   'token:move': { args: { tokenId: string; x: number; y: number }; result: null };
   'land:explore': { args: { x: number; y: number }; result: null }; // DM: make the land around a spot
   'token:light': { args: { tokenId: string; light: number }; result: null }; // light a torch (feet of bright light; 0 = none)

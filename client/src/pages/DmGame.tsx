@@ -191,6 +191,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             preview || editing
               ? undefined
               : (door) => {
+                  if (targeting.pending?.kind === 'attack') return targeting.tapDoor(door);
                   setDoorId(door.id ?? null);
                   setEntranceId(null);
                   setPanel('world');

@@ -239,6 +239,9 @@ export interface Character {
     resistances?: string[];
     /** Darkvision in feet (0: none). */
     darkvision?: number;
+    /** Skill bonuses (by skill index) and ability modifiers, for checks rolled on the server. */
+    skills?: Record<string, number>;
+    mods?: Record<Ability, number>;
   };
   createdWith: 'builder' | 'manual';
   updatedAt: number;
@@ -543,6 +546,8 @@ export function withSummary(c: Character, rules: RulesData): Character {
       saves: d.saves,
       resistances: d.resistances,
       darkvision: d.darkvision,
+      skills: Object.fromEntries(d.skills.map((s) => [s.index, s.bonus])),
+      mods: d.mods,
     },
   };
 }

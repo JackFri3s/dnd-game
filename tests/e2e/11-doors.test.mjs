@@ -58,4 +58,20 @@ export default async function (t) {
   await ana.getByTestId(doorId).dispatchEvent('pointerdown');
   await ana.locator('.error', { hasText: "It's locked." }).waitFor();
   await dm.locator('p.status', { hasText: 'tried a locked door' }).waitFor();
+  await forceIt(ana, dm, table, doorId);
+}
+
+// Ana can force the locked door (Athletics; a few tries at most) — it breaks open for good.
+export async function forceIt(ana, dm, table, doorId) {
+  await ana.getByTestId('stuck-door').waitFor();
+  for (let i = 0; i < 25; i++) {
+    await ana.getByTestId('door-force').click();
+    await ana.getByTestId('attack-result').waitFor();
+    if ((await ana.getByTestId('stuck-door').count()) === 0) break;
+    await ana.getByTestId('attack-result').click();
+  }
+  await table.locator(`[data-testid="${doorId}"].broken`).waitFor();
+  await dm.getByTestId('door-card').filter({ hasText: 'broken' }).waitFor();
+  await dm.getByTestId('door-repair').click();
+  await table.locator(`[data-testid="${doorId}"].open`).waitFor();
 }

@@ -33,6 +33,7 @@ import {
 import { growLand } from '../shared/land.ts';
 import { coverBetween, coverBonus, coverText, type Cover } from '../shared/cover.ts';
 import { fromCaster } from '../shared/geometry.ts';
+import { SKILLS, doorStrength, skillName } from '../shared/checks.ts';
 import { CELL, REGION, markExplored, sightOf, type Sight, type Viewer } from '../shared/vision.ts';
 import { blockedBy, crossesWall, doorState, ensureDoorIds, insideDoor, publicPlace, summarize, type Door, type Npc, type PlaceContext, type PlaceKind } from '../shared/places.ts';
 import { generateFor, generatePlace } from '../shared/generate.ts';
@@ -427,6 +428,7 @@ export class GameRoom extends DurableObject<Env> {
         const door = place.features.find((f): f is Door => f.t === 'door' && f.id === msg.doorId);
         if (!door) throw new GameError('Door not found.');
         const state = doorState(place.doors, door);
+        if (state.broken) throw new GameError('The door is broken: it won\'t close any more.');
         if (me.role === 'player') {
           // A player's character has to be next to the door, and it mustn't be locked.
           const mine = Object.values(room.tokens).filter((t) => t.ownerId === me.id && (!msg.tokenId || t.id === msg.tokenId));
@@ -441,6 +443,92 @@ export class GameRoom extends DurableObject<Env> {
         this.touchPlace(room, place.id, false);
         await this.commit(room);
         return { open: !state.open } satisfies Requests['door:toggle']['result'];
+      }
+
+      case 'door:force': {
+        // Force a stuck or locked door open (Athletics), or pick its lock (thieves' tools: Sleight of Hand).
+        if (!me || me.role === 'table') throw new GameError('Not allowed.');
+        const place = room.places[room.placeId];
+        const door = place.features.find((f): f is Door => f.t === 'door' && f.id === msg.doorId);
+        const token = room.tokens[msg.tokenId];
+        if (!door || !token) throw new GameError('Door not found.');
+        if (me.role === 'player' && token.ownerId !== me.id) throw new GameError('You can only do this with your own character.');
+        if (dist(token, door) > door.w / 2 + 1.3) throw new GameError('Too far away to reach the door.');
+        const state = doorState(place.doors, door);
+        if (state.broken || state.open) throw new GameError('The door is already open.');
+        const pick = msg.how === 'pick';
+        if (pick && !state.locked) throw new GameError("It isn't locked.");
+        const strength = doorStrength(place.kind);
+        const dc = pick ? strength.pickDc : strength.forceDc;
+        const skill = pick ? 'sleight-of-hand' : 'athletics';
+        const bonus = checkBonus(room, token, skill, pick ? 'dex' : 'str');
+        const [[d20]] = await this.askDice(room, token.ownerId ?? me.id, `${token.name}: ${pick ? 'pick the lock' : 'force the door'} (${skillName(skill)})`, [{ sides: 20, count: 1 }]);
+        const success = d20 + bonus >= dc;
+        if (success) {
+          place.doors = {
+            ...(place.doors ?? {}),
+            [door.id!]: pick ? { ...(place.doors?.[door.id!] ?? {}), locked: false } : { ...(place.doors?.[door.id!] ?? {}), broken: true, open: true, locked: false },
+          };
+          this.touchPlace(room, place.id, false);
+        } else if (!pick) {
+          this.notifyRole(room, 'dm', `${token.name} tried to force a door and made a lot of noise.`);
+        }
+        const roll = this.recordRoll(room, {
+          id: crypto.randomUUID(), byId: me.id, byName: token.name,
+          label: `${token.name}: ${pick ? 'pick the lock' : 'force the door'} (${skillName(skill)}, DC ${dc})`,
+          groups: [{ sides: 20, rolls: [d20], kept: [d20], total: d20 }], modifier: bonus, total: d20 + bonus, at: Date.now(),
+          outcomes: [{ target: strength.name, result: success ? 'hit' : 'miss', damage: 0, note: success ? (pick ? 'the lock clicks open' : 'it bursts open') : pick ? 'the lock holds' : "it holds (and that was loud)" }],
+        });
+        await this.commit(room);
+        return { roll, success } satisfies Requests['door:force']['result'];
+      }
+
+      case 'door:smash': {
+        // Attack a door: it has an AC and hit points; at 0 it breaks.
+        if (!me || me.role === 'table') throw new GameError('Not allowed.');
+        const place = room.places[room.placeId];
+        const door = place.features.find((f): f is Door => f.t === 'door' && f.id === msg.doorId);
+        const attacker = room.tokens[msg.attackerId];
+        if (!door || !attacker) throw new GameError('Door not found.');
+        if (me.role === 'player' && attacker.ownerId !== me.id) throw new GameError('You can only attack with your own character.');
+        const state = doorState(place.doors, door);
+        if (state.broken) throw new GameError('The door is already broken.');
+        const strength = doorStrength(place.kind);
+        const toHit = Math.round(num(msg.toHit, -10, 40)) - exhaustionPenalty(attacker);
+        const [[d20]] = await this.askDice(room, me.id, `${attacker.name}: ${cleanTitle(msg.label) || 'attack'} the door`, [{ sides: 20, count: 1 }]);
+        const hit = d20 === 20 || (d20 !== 1 && d20 + toHit >= strength.ac);
+        let dealt = 0;
+        let note = hit ? '' : 'it glances off';
+        if (hit) {
+          const type = String(msg.damageType ?? '').toLowerCase();
+          const dice = diceList(msg.damage);
+          const rolls = dice.length ? (await this.askDice(room, me.id, `${attacker.name}: damage to the door`, dice.map((g) => ({ sides: g.sides, count: g.count * (d20 === 20 ? 2 : 1) })))).flat() : [];
+          // Objects aren't hurt by poison or psychic damage.
+          dealt = type === 'poison' || type === 'psychic' ? 0 : Math.max(0, rolls.reduce((a, b) => a + b, 0) + Math.round(num(msg.damageBonus, -20, 50)));
+          const damage = state.damage + dealt;
+          const broken = damage >= strength.hp;
+          place.doors = { ...(place.doors ?? {}), [door.id!]: { ...(place.doors?.[door.id!] ?? {}), damage, ...(broken ? { broken: true, open: true, locked: false } : {}) } };
+          note = broken ? 'the door breaks!' : dealt ? `${damage} of ${strength.hp} damage: it's splintering` : 'no effect';
+          this.touchPlace(room, place.id, false);
+        }
+        const roll = this.recordRoll(room, {
+          id: crypto.randomUUID(), byId: me.id, byName: attacker.name,
+          label: `${attacker.name} → ${strength.name}: ${cleanTitle(msg.label) || 'attack'} (AC ${strength.ac})`,
+          groups: [{ sides: 20, rolls: [d20], kept: [d20], total: d20 }], modifier: toHit, total: d20 + toHit, at: Date.now(),
+          outcomes: [{ target: strength.name, result: hit ? (d20 === 20 ? 'crit' : 'hit') : 'miss', damage: dealt, note }],
+        });
+        await this.commit(room);
+        return { roll } satisfies Requests['door:smash']['result'];
+      }
+
+      case 'door:repair': {
+        requireRole(me, 'dm');
+        const place = room.places[room.placeId];
+        const door = place.features.find((f): f is Door => f.t === 'door' && f.id === msg.doorId);
+        if (!door) throw new GameError('Door not found.');
+        place.doors = { ...(place.doors ?? {}), [door.id!]: { open: true } };
+        this.touchPlace(room, place.id, false);
+        return this.commit(room);
       }
 
       case 'door:lock': {
@@ -1933,7 +2021,7 @@ function forPlayers(state: RoomState, room: StoredRoom, sight: Sight | null): Ro
   // Hidden by the DM, or out of the party's sight.
   const hidden = new Set(Object.values(room.tokens).filter((t) => t.hidden || (sight && t.kind !== 'player' && !sight.sees(t))).map((t) => t.id));
   // Players learn a door is locked by trying it.
-  const doors = Object.fromEntries(Object.entries(state.doors).map(([id, d]) => [id, { open: d.open }]));
+  const doors = Object.fromEntries(Object.entries(state.doors).map(([id, d]) => [id, { open: d.open, ...(d.broken ? { broken: true } : {}) }]));
   if (!hidden.size) return { ...state, places: [], doors };
   let combat = state.combat;
   if (combat) {
@@ -2339,6 +2427,8 @@ function sanitizeCharacter(raw: unknown): Character {
       passivePerception: n(c.summary?.passivePerception, 0, 40, 10),
       classLine: str(c.summary?.classLine, 120),
       darkvision: n(c.summary?.darkvision, 0, 300, 0),
+      ...(c.summary?.skills ? { skills: cleanSkills(c.summary.skills) } : {}),
+      ...(c.summary?.mods ? { mods: Object.fromEntries(ABILITY_KEYS.map((a) => [a, n(c.summary?.mods?.[a], -10, 15, 0)])) as Record<(typeof ABILITY_KEYS)[number], number> } : {}),
     },
     createdWith: c.createdWith === 'manual' ? 'manual' : 'builder',
     updatedAt: 0,
@@ -2655,7 +2745,23 @@ function sanitizeStats(raw: TokenStats): TokenStats {
     immunities: list(raw?.immunities),
     vulnerabilities: list(raw?.vulnerabilities),
     ...(typeof raw?.monster === 'string' ? { monster: raw.monster.slice(0, 60) } : {}),
+    ...(raw?.mods ? { mods: Object.fromEntries(ABILITY_KEYS.map((a) => [a, n(raw.mods?.[a], -10, 15, 0)])) as TokenStats['saves'] } : {}),
+    ...(raw?.skills ? { skills: cleanSkills(raw.skills) } : {}),
   };
+}
+
+function cleanSkills(raw: unknown): Record<string, number> {
+  const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return Object.fromEntries(Object.keys(SKILLS).filter((k) => Number.isFinite(Number(src[k]))).map((k) => [k, Math.max(-10, Math.min(30, Math.round(Number(src[k]))))]));
+}
+
+/** A creature's bonus for a check: a skill (by index) or a bare ability. */
+function checkBonus(room: StoredRoom, t: Token, skill: string | null, ability: (typeof ABILITY_KEYS)[number]): number {
+  const c = t.characterId ? room.characters[t.characterId] : undefined;
+  const skills = c?.summary.skills ?? t.stats?.skills;
+  const mods = c?.summary.mods ?? (c ? (Object.fromEntries(ABILITY_KEYS.map((a) => [a, Math.floor((c.abilities[a] - 10) / 2)])) as Record<string, number>) : t.stats?.mods);
+  const base = mods?.[ability] ?? t.stats?.saves?.[ability] ?? 0;
+  return (skill ? (skills?.[skill] ?? base) : base) - exhaustionPenalty(t);
 }
 
 // ---------- conditions in combat ----------

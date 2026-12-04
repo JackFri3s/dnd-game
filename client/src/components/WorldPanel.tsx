@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { CampaignSettings, Requests, RoomState } from '../../../shared/protocol.ts';
 import type { Weather } from '../../../shared/vision.ts';
 import type { Point } from '../../../shared/geometry.ts';
+import { doorStrength } from '../../../shared/checks.ts';
 import { doorState, insideDoor, BUILDING_TYPES, MOODS, PLACE_KINDS, type BuildingType, type Entrance, type Npc, type Place, type PlaceContext, type PlaceKind, type PlaceSummary } from '../../../shared/places.ts';
 import { NPC_ROLES, generateFor, generatePlace, randomNpc } from '../../../shared/generate.ts';
 import { newSeed } from '../../../shared/random.ts';
@@ -659,27 +660,36 @@ function DoorCard({ store, state, doorId, onClose }: { store: GameStore; state: 
   const [error, setError] = useState<string | null>(null);
   const door = state.place?.features.find((f) => f.t === 'door' && f.id === doorId);
   if (!door || door.t !== 'door') return null;
-  const { open, locked } = doorState(state.doors, door);
+  const { open, locked, broken, damage } = doorState(state.doors, door);
+  const strength = doorStrength(state.place?.kind);
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
   return (
     <div className="card stack-sm" data-testid="door-card">
       <div className="selected-head">
         <strong className="grow">
-          Door · {open ? 'open' : 'closed'}
+          Door · {broken ? 'broken' : open ? 'open' : 'closed'}
           {locked ? ' · locked' : ''}
         </strong>
         <button className="icon-btn" onClick={onClose} aria-label="Close">
           ✕
         </button>
       </div>
-      <div className="button-row">
+      <p className="hint">
+        A {strength.name}: AC {strength.ac}, {strength.hp - damage} of {strength.hp} hit points left. Forcing it takes a DC {strength.forceDc} Strength (Athletics) check; picking the lock, DC {strength.pickDc}.
+      </p>
+      {broken || damage ? (
+        <button className="button" onClick={() => run(store.request('door:repair', { doorId }))} data-testid="door-repair">
+          Mend the door
+        </button>
+      ) : null}
+      {!broken && <div className="button-row">
         <button className="button primary" onClick={() => run(store.request('door:toggle', { doorId }))} data-testid="door-open">
           {open ? 'Close it' : 'Open it'}
         </button>
         <button className="button" onClick={() => run(store.request('door:lock', { doorId, locked: !locked }))} data-testid="door-lock">
           {locked ? 'Unlock' : 'Lock'}
         </button>
-      </div>
+      </div>}
       <p className="hint">Players open and close doors by tapping them when their character is next to one. A locked door stays shut for them.</p>
       {error && <p className="error">{error}</p>}
     </div>

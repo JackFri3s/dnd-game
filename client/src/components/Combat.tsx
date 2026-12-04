@@ -5,6 +5,8 @@ import type { LocalHighlight } from './Actions.tsx';
 import { ABILITIES, ABILITY_NAMES, mod, type Ability, type RulesData, type RulesMonster } from '../../../shared/rules.ts';
 import { TOKEN_RADIUS, dist, inRange, type Point } from '../../../shared/geometry.ts';
 import type { GameStore } from '../game.ts';
+import { monsterSkills } from '../../../shared/checks.ts';
+import type { Door } from '../../../shared/places.ts';
 import { coverBetween, type CoverLevel } from '../../../shared/cover.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 
@@ -60,6 +62,8 @@ export function monsterStats(m: RulesMonster): TokenStats {
     immunities: m.immunities,
     vulnerabilities: m.vulnerabilities,
     monster: m.index,
+    mods: Object.fromEntries(ABILITIES.map((a) => [a, mod(m.abilities[a])])) as Record<Ability, number>,
+    skills: monsterSkills(m.skills),
   };
 }
 
@@ -202,7 +206,31 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     return out;
   }, [coverKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { pending, result, error, start, cancel, tap, advantage, setAdvantage, sneak, setSneak, coverMarks, clearResult: () => setResult(null) };
+  /** Attacking a door instead of a creature: doors have an AC and hit points, and break. */
+  async function tapDoor(door: Door) {
+    if (!pending || pending.kind !== 'attack' || !door.id) return;
+    const attacker = state.tokens.find((t) => t.id === pending.attackerId);
+    if (attacker && !inRange(attacker, door, pending.longFt ?? pending.rangeFt)) return setError('The door is out of reach.');
+    try {
+      const d = parseDamageText(pending.damage);
+      const { roll } = await store.request('door:smash', {
+        doorId: door.id,
+        attackerId: pending.attackerId,
+        label: pending.label,
+        toHit: pending.toHit,
+        damage: d.dice,
+        damageBonus: d.bonus,
+        damageType: d.type,
+      });
+      await pending.onDone?.();
+      setResult(roll);
+      cancel();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  return { pending, result, error, start, cancel, tap, tapDoor, advantage, setAdvantage, sneak, setSneak, coverMarks, show: setResult, clearResult: () => setResult(null) };
 }
 
 /** While choosing a target: what's being done, advantage, and Cancel. */
@@ -221,7 +249,7 @@ export function TargetBar({ targeting }: { targeting: ReturnType<typeof useTarge
               : `heals ${pending.dice}${pending.bonus ? ` + ${pending.bonus}` : ''}`}
         </span>
       </div>
-      <p className="hint">Tap the target on the map.</p>
+      <p className="hint">Tap the target on the map{pending.kind === 'attack' ? ' (or a door, to break it down)' : ''}.</p>
       {pending.kind === 'attack' && (
         <div className="segmented small" role="radiogroup" aria-label="Advantage">
           {([null, 'adv', 'dis'] as Advantage[]).map((a) => (

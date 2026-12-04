@@ -414,13 +414,13 @@ export function DoorLayer({
   return (
     <g className={`doors ${inside ? 'inside' : 'outside'}`}>
       {list.map((d) => {
-        const { open, locked } = doorState(doors, d);
+        const { open, locked, broken } = doorState(doors, d);
         const thick = inside ? 0.3 : 0.34;
         const angle = deg(d.a);
         return (
           <g
             key={d.id ?? `${d.x},${d.y}`}
-            className={`door ${open ? 'open' : 'closed'} ${showLocks && locked ? 'locked' : ''} ${selectedId === d.id ? 'selected' : ''} ${onTap ? 'tappable' : ''}`}
+            className={`door ${broken ? 'broken' : open ? 'open' : 'closed'} ${showLocks && locked ? 'locked' : ''} ${selectedId === d.id ? 'selected' : ''} ${onTap ? 'tappable' : ''}`}
             transform={`translate(${d.x} ${d.y}) rotate(${angle})`}
             onPointerDown={(e) => {
               if (!onTap) return;
@@ -431,7 +431,14 @@ export function DoorLayer({
           >
             {/* a wider invisible area, easier to tap */}
             <rect className="door-hit" x={-d.w / 2 - 0.2} y={-0.7} width={d.w + 0.4} height={1.4} />
-            {open ? (
+            {broken ? (
+              <>
+                {/* splinters left in the doorway */}
+                <rect className="door-leaf" x={-d.w / 2 - 0.05} y={-thick / 2} width={d.w * 0.22} height={thick} transform={`rotate(-25 ${-d.w / 2} 0)`} />
+                <rect className="door-leaf" x={d.w * 0.3} y={-thick / 2} width={d.w * 0.2} height={thick} transform={`rotate(30 ${d.w / 2} 0)`} />
+                <rect className="door-leaf" x={-d.w * 0.1} y={d.w * 0.35} width={d.w * 0.3} height={thick * 0.8} transform="rotate(70)" />
+              </>
+            ) : open ? (
               <>
                 <path className="door-swing" d={`M${d.w / 2},0 A${d.w},${d.w} 0 0 0 ${-d.w / 2 + d.w * Math.cos(1.4)},${-d.w * Math.sin(1.4)}`} />
                 <rect className="door-leaf" x={-d.w / 2} y={-thick / 2} width={d.w * 0.95} height={thick} transform={`rotate(-80 ${-d.w / 2} 0)`} />

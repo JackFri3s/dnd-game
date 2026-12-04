@@ -126,6 +126,10 @@ export interface Place {
 export interface DoorState {
   open?: boolean;
   locked?: boolean;
+  /** Smashed or forced off its hinges: open for good. */
+  broken?: boolean;
+  /** Damage taken so far (it breaks at its hit points). */
+  damage?: number;
 }
 
 export type Door = Extract<Feature, { t: 'door' }>;
@@ -133,7 +137,8 @@ export type Door = Extract<Feature, { t: 'door' }>;
 /** A door's state now: as changed in play, else as it was made. */
 export function doorState(doors: Record<string, DoorState> | undefined, d: Door): Required<DoorState> {
   const s = d.id ? doors?.[d.id] : undefined;
-  return { open: s?.open ?? !!d.open, locked: s?.locked ?? !!d.locked };
+  if (s?.broken) return { open: true, locked: false, broken: true, damage: s.damage ?? 0 };
+  return { open: s?.open ?? !!d.open, locked: s?.locked ?? !!d.locked, broken: false, damage: s?.damage ?? 0 };
 }
 
 /** The line a closed door blocks: [x1, y1, x2, y2]. */

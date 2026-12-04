@@ -964,3 +964,4 @@ details.more[open] summary::before { content: '▾'; }
 .cover-mark.cover-5 circle { fill: #e9d58f; }
 .cover-mark.cover-total circle { fill: #c9533f; }
 .cover-mark.cover-total text { fill: #fff; }
+.door.broken .door-leaf { opacity: 0.85; }
