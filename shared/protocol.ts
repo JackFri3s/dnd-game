@@ -96,6 +96,8 @@ export interface Token {
   ownerId: string | null; // the player who controls it (null = DM only)
   speedFt: number;
   characterId?: string; // the character this token stands for
+  /** A creature someone summoned (Find Familiar…): who, and with which spell. */
+  summon?: { by: string; spell: string };
   /** Monsters and NPCs: their own numbers (player tokens use their character). */
   stats?: TokenStats;
   conditions?: string[]; // condition indexes, e.g. "prone", "poisoned"
@@ -388,6 +390,8 @@ export interface Requests {
   'combat:deathsave': { args: { tokenId: string }; result: { roll: DiceRoll } };
   /** Drink or give a potion, or read a spell scroll (it's used up). Potions: a Bonus Action. */
   /** Revivify, Raise Dead…, and Spare the Dying. */
+  /** Find Familiar, Animate Dead…: creatures that appear next to the caster, controlled by its player. */
+  'spell:summon': { args: { casterId: string; spell: string; slotLevel: number; monster: string; name: string; stats: TokenStats; speedFt: number; count: number }; result: null };
   'spell:revive': { args: { casterId: string; spell: string; targetId: string; slotLevel?: number }; result: { roll: DiceRoll | null } };
   /** A player gives up their character (dead, or retired): it stays in the game, without a player. */
   'character:retire': { args: { characterId: string }; result: null };

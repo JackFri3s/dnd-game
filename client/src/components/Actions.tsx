@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { REVIVALS, SPELL_EFFECTS } from '../../../shared/effects.ts';
+import { REVIVALS, SPELL_EFFECTS, SUMMONINGS } from '../../../shared/effects.ts';
+import { SummonPicker } from './SummonPicker.tsx';
 import { OtherActions } from './OtherActions.tsx';
 import { HelpButton } from './RulesHelp.tsx';
 import type { Area, Highlight, RoomState, Token } from '../../../shared/protocol.ts';
@@ -437,6 +438,20 @@ export function ActionPanel({
               As a ritual (10 minutes longer, no spell slot)
             </label>
           )}
+          {spell && SUMMONINGS[spell.index] && (
+            <SummonPicker
+              store={store}
+              token={token}
+              spell={spell.index}
+              slotLevel={slotLevel}
+              concentration={spell.concentration ? spell.name : undefined}
+              onCast={async () => {
+                if (scroll) await useUpScroll(scroll.i);
+                else if (!asRitual && character && rules && spell.level > 0 && slotLevels.includes(slotLevel)) await spendSlot(store, character, rules, slotLevel);
+              }}
+              onDone={close}
+            />
+          )}
           {potion?.magic?.potion?.resist && (
             <label className="inline-label">
               Protects from
@@ -473,7 +488,7 @@ export function ActionPanel({
                 </button>
               </>
             )}
-            {spell && (spell.area || targeting) && (
+            {spell && (spell.area || targeting) && !SUMMONINGS[spell.index] && (
               <button className="button primary important" onClick={() => castSpell(spell)} data-testid="use-action">
                 {spell.area ? 'Aim' : spell.healing ? 'Heal someone' : spell.attack || spell.save ? 'Choose a target' : 'Cast'}
               </button>

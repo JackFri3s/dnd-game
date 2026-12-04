@@ -78,3 +78,35 @@ export const REVIVALS: Record<string, Revival> = {
   resurrection: { name: 'Resurrection', hp: 'max', rangeFt: 5, cost: 'a diamond worth 1,000+ GP', text: 'someone dead for no more than a century returns with all their HP' },
   'true-resurrection': { name: 'True Resurrection', hp: 'max', rangeFt: 5, cost: 'diamonds worth 25,000+ GP', text: 'someone dead for no more than 200 years returns with all their HP, in a new body if needed' },
 };
+
+/** Spells that bring creatures to fight for the caster (they use stat blocks from the rules). */
+export interface Summoning {
+  name: string;
+  /** The creatures to choose from (monster indexes). */
+  options: string[];
+  /** How many with a slot of `slot`. */
+  count: (slot: number) => number;
+  rangeFt: number;
+  /** Only one at a time (a new casting replaces it). */
+  single?: boolean;
+  text: string;
+}
+
+export const SUMMONINGS: Record<string, Summoning> = {
+  'find-familiar': {
+    name: 'Find Familiar', options: ['bat', 'cat', 'crab', 'frog', 'hawk', 'lizard', 'owl', 'rat', 'raven', 'spider', 'venomous-snake', 'weasel'],
+    count: () => 1, rangeFt: 10, single: true, text: 'a spirit in animal form that obeys you; it can’t attack, but can Help',
+  },
+  'find-steed': {
+    name: 'Find Steed', options: ['warhorse', 'riding-horse', 'pony', 'camel', 'mastiff'],
+    count: () => 1, rangeFt: 30, single: true, text: 'a loyal steed that fights beside you',
+  },
+  'animate-dead': {
+    name: 'Animate Dead', options: ['skeleton', 'zombie'],
+    count: (slot) => 1 + 2 * Math.max(0, slot - 3), rangeFt: 10, text: 'undead servants that obey your commands (control lasts 24 hours)',
+  },
+  'giant-insect': {
+    name: 'Giant Insect', options: ['giant-centipede', 'giant-spider', 'giant-wasp'],
+    count: () => 1, rangeFt: 60, text: 'a giant insect that obeys you while you concentrate',
+  },
+};

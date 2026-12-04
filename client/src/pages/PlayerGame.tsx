@@ -6,7 +6,8 @@ import { nextPanelSide, usePanelSide } from '../settings.ts';
 import { SIDE_ICON } from '../seats.ts';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { ActionPanel, AimBar, useAim, useLocalHighlight } from '../components/Actions.tsx';
-import { CombatBar, RollResult, TargetBar, combatInfo, useTargeting } from '../components/Combat.tsx';
+import { CombatBar, MonsterBlock, RollResult, TargetBar, combatInfo, useMonsters, useTargeting } from '../components/Combat.tsx';
+import type { Token } from '../../../shared/protocol.ts';
 import { StuckDoorBar, TrapBar } from '../components/DoorActions.tsx';
 import { useRules } from '../rules/index.ts';
 import { CharacterScreen } from '../characters/CharacterScreen.tsx';
@@ -26,7 +27,12 @@ export function PlayerGame({
   state: RoomState;
   onSwitchRole: () => void;
 }) {
-  const myToken = state.tokens.find((t) => t.ownerId === me.id) ?? null;
+  const myCharacter = state.characters.find((c) => c.ownerId === me.id) ?? null;
+  // Your character's token (and any creatures you summoned, which you can switch to).
+  const myTokens = state.tokens.filter((t) => t.ownerId === me.id);
+  const myToken = myTokens.find((t) => myCharacter && t.characterId === myCharacter.id) ?? myTokens.find((t) => t.kind === 'player') ?? myTokens[0] ?? null;
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const summon = activeId ? myTokens.find((t) => t.id === activeId && t.summon) ?? null : null;
   const [camera, setCamera] = useState<Camera>(() => {
     const at = myToken ? { x: myToken.x, y: myToken.y } : state.view;
     return { ...at, scale: 56 };
@@ -34,7 +40,6 @@ export function PlayerGame({
   const [menu, setMenu] = useState(false);
   const side = usePanelSide();
   const [showCharacter, setShowCharacter] = useState(false);
-  const myCharacter = state.characters.find((c) => c.ownerId === me.id) ?? null;
   const rules = useRules(state.homebrew);
   const highlight = useLocalHighlight();
   const aimState = useAim(store, state, highlight);
@@ -158,7 +163,8 @@ export function PlayerGame({
                 },
               )
             }
-            selectedTokenId={myToken?.id}
+            selectedTokenId={summon?.id ?? myToken?.id}
+            onSelectToken={(t) => setActiveId(t && t.ownerId === me.id && t.summon ? t.id : null)}
             onTapMap={aimState.aim ? aimState.tapMap : targeting.pending ? targeting.tap : undefined}
             areaPreview={aimState.preview}
             coverMarks={targeting.coverMarks}
@@ -190,7 +196,7 @@ export function PlayerGame({
               {error}
             </p>
           )}
-          <CombatBar store={store} state={state} token={myToken} />
+          <CombatBar store={store} state={state} token={summon ?? myToken} />
           {!myToken ? (
             <p className="hint">Your token will appear when the Dungeon Master starts the game.</p>
           ) : trap && !targeting.pending ? (
@@ -221,6 +227,18 @@ export function PlayerGame({
             <TargetBar targeting={targeting} />
           ) : aimState.aim ? (
             <AimBar aimState={aimState} character={myCharacter} rules={rules} />
+          ) : summon ? (
+            <div className="stack-sm" data-testid="summon-controls">
+              <div className="row">
+                <strong className="grow">
+                  {summon.name} <span className="hint">· {summon.summon!.spell}</span>
+                </strong>
+                <button className="button small" onClick={() => setActiveId(null)} data-testid="back-to-character">
+                  Back to {myToken.name}
+                </button>
+              </div>
+              <SummonBlock store={store} token={summon} targeting={targeting} />
+            </div>
           ) : (
             <ActionPanel
               store={store}
@@ -238,4 +256,12 @@ export function PlayerGame({
       </div>
     </div>
   );
+}
+
+/** A summoned creature's stat block, with its attacks (the monster data loads only when needed). */
+function SummonBlock({ store, token, targeting }: { store: GameStore; token: Token; targeting: ReturnType<typeof useTargeting> }) {
+  const monsters = useMonsters();
+  const monster = token.stats?.monster ? monsters?.find((m) => m.index === token.stats!.monster) : undefined;
+  if (!monsters) return <p className="hint">Loading its stat block…</p>;
+  return monster ? <MonsterBlock store={store} monster={monster} token={token} targeting={targeting} /> : null;
 }

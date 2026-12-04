@@ -35,7 +35,7 @@ import { coverBetween, coverBonus, coverText, type Cover } from '../shared/cover
 import { fromCaster, inRange } from '../shared/geometry.ts';
 import { SKILLS, doorStrength, skillName } from '../shared/checks.ts';
 import { moveCostFt } from '../shared/terrain.ts';
-import { REVIVALS, SPELL_EFFECTS, rollBuffDice } from '../shared/effects.ts';
+import { REVIVALS, SPELL_EFFECTS, SUMMONINGS, rollBuffDice } from '../shared/effects.ts';
 import { MAX_ATTUNED, encumbrance, magicOf, scrollNumbers } from '../shared/magic.ts';
 import { HOUSE_DEFAULTS } from '../shared/protocol.ts';
 import { TRAPS, TRAP_KINDS, armed, crossesTrap, type Trap, type TrapKind } from '../shared/traps.ts';
@@ -1306,6 +1306,44 @@ export class GameRoom extends DurableObject<Env> {
         });
         await this.commit(room);
         return { roll } satisfies Requests['combat:deathsave']['result'];
+      }
+
+      case 'spell:summon': {
+        if (!me || me.role === 'table') throw new GameError('Not allowed.');
+        const caster = room.tokens[msg.casterId];
+        const spell = SUMMONINGS[String(msg.spell ?? '')];
+        if (!caster || !spell) throw new GameError('Unknown spell.');
+        if (me.role === 'player' && caster.ownerId !== me.id) throw new GameError('You can only cast with your own character.');
+        const monster = String(msg.monster ?? '');
+        if (!spell.options.includes(monster)) throw new GameError('That creature can\'t be summoned with this spell.');
+        const count = Math.max(1, Math.min(spell.count(Math.round(num(msg.slotLevel, 0, 9))), Math.round(num(msg.count, 1, 20))));
+        // A familiar or steed: a new one replaces the old.
+        if (spell.single) {
+          for (const t of Object.values(room.tokens)) if (t.summon?.by === caster.id && t.summon.spell === spell.name) {
+            delete room.tokens[t.id];
+            if (room.combat) removeFromCombat(room.combat, t.id);
+          }
+        }
+        const name = cleanName(msg.name) || 'Summon';
+        const added: Token[] = [];
+        for (let i = 0; i < count; i++) {
+          const token = addToken(room, { name: count > 1 ? `${name} ${i + 1}` : name, kind: 'npc', color: caster.color, ownerId: caster.ownerId, ...freeSpot(room, caster) });
+          token.stats = sanitizeStats(msg.stats);
+          token.speedFt = num(msg.speedFt, 0, 300);
+          token.summon = { by: caster.id, spell: spell.name };
+          if (caster.hidden) token.hidden = true;
+          added.push(token);
+        }
+        // In a fight, they act right after their summoner.
+        if (room.combat) {
+          const at = room.combat.order.findIndex((e) => e.tokenId === caster.id);
+          const init = at >= 0 ? room.combat.order[at].init : null;
+          const where = at >= 0 ? at + 1 : room.combat.order.length;
+          room.combat.order.splice(where, 0, ...added.map((t) => ({ tokenId: t.id, init })));
+          if (where <= room.combat.turn && room.combat.round > 0) room.combat.turn += added.length;
+        }
+        this.notify(room, `${caster.name} casts ${spell.name}: ${added.map((t) => t.name).join(', ')} appear${added.length === 1 ? 's' : ''}.`);
+        return this.commit(room);
       }
 
       case 'spell:revive': {
@@ -2942,7 +2980,7 @@ function addToken(
 }
 
 function ensurePlayerToken(room: StoredRoom, member: StoredMember) {
-  if (Object.values(room.tokens).some((t) => t.ownerId === member.id)) return;
+  if (Object.values(room.tokens).some((t) => t.ownerId === member.id && t.kind === 'player')) return;
   const character = Object.values(room.characters).find((c) => c.ownerId === member.id);
   const token = addToken(room, {
     name: character?.name || member.name,
@@ -3595,6 +3633,11 @@ function rollSave(room: StoredRoom, t: Token, ability: (typeof ABILITY_KEYS)[num
 function endConcentration(room: StoredRoom, t: Token) {
   const conc = t.concentration;
   if (!conc) return;
+  // Creatures summoned with that spell (Giant Insect) vanish.
+  for (const s of Object.values(room.tokens)) if (s.summon?.by === t.id && s.summon.spell === conc.spell) {
+    delete room.tokens[s.id];
+    if (room.combat) removeFromCombat(room.combat, s.id);
+  }
   if (conc.areaId) room.areas = room.areas.filter((a) => a.id !== conc.areaId);
   // Its spell stops working on everyone.
   for (const other of Object.values(room.tokens)) {
