@@ -12,12 +12,12 @@ const LINK_MS = 20 * 60 * 1000;
 const SESSION_MS = 365 * 24 * 60 * 60 * 1000;
 const MAX_LINKS_PER_HOUR = 5;
 
-export async function sha256(text: string): Promise<string> {
+async function sha256(text: string): Promise<string> {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export function randomToken(): string {
+function randomToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
