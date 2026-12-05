@@ -293,7 +293,8 @@ p.hint { margin: 2px 0 8px; }
 .area.preview { fill-opacity: 0.4; stroke-dasharray: 0.2 0.1; }
 .in-area-ring { fill: none; stroke: var(--spell); stroke-width: 0.1; pointer-events: none; }
 .in-area-ring.ally { stroke: #d97706; stroke-dasharray: 0.15 0.08; }
-.vitals { margin-bottom: 8px; }
+/* Stays in view while the controls below scroll. */
+.vitals { position: sticky; top: -10px; z-index: 2; margin: -10px 0 8px; padding: 10px 0 4px; background: var(--bg); }
 .vitals-row { display: flex; align-items: center; gap: 8px; }
 .vitals-hp { position: relative; flex: 1; height: 30px; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; background: var(--bg); }
 .vitals-bar { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--move) 45%, transparent); transition: width 0.4s; }

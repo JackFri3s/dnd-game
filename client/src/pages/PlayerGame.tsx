@@ -309,12 +309,12 @@ export function PlayerGame({
           />
         </div>
         <footer className="game-controls">
+          {myToken && myCharacter && !summon && <Vitals store={store} state={state} token={myToken} character={myCharacter} />}
           {error && (
             <p className="error" onClick={() => setError(null)}>
               {error}
             </p>
           )}
-          {myToken && myCharacter && !summon && <Vitals store={store} state={state} token={myToken} character={myCharacter} />}
           <CombatBar store={store} state={state} token={summon ?? myToken} />
           {!myToken ? (
             <p className="hint">Your token will appear when the Dungeon Master starts the game.</p>
