@@ -33,7 +33,9 @@ import {
   DEFAULT_SETTINGS,
 } from '../shared/protocol.ts';
 import srd from '../client/src/rules/srd-2024.json';
-import type { CharacterItem, RulesItem } from '../shared/rules.ts';
+import { classLevels, type CharacterItem, type RulesItem } from '../shared/rules.ts';
+import { attacksPerAction, castingCost, deathSaveProblem, useAttack, useSpell } from '../shared/turns.ts';
+import type { SpellCast, TurnUse } from '../shared/protocol.ts';
 import { addItems, canReach, coinsText, containersOf, lootText, rollCarried, rollLoot, roundGp, type Loot } from '../shared/treasure.ts';
 import { haggleResult, isOpen, sellPrice, shopAt, stockFor, withDeal } from '../shared/shops.ts';
 import { levelForXp, xpForCr } from '../shared/encounters.ts';
@@ -1521,6 +1523,7 @@ export class GameRoom extends DurableObject<Env> {
         if (!targets.length) throw new GameError('Choose who it works on.');
         const far = targets.find((t) => t.id !== caster.id && !inRange(caster, t, fx.rangeFt));
         if (far) throw new GameError(`${far.name} is out of range.`);
+        planUse(room, me, caster, { cast: castOf(msg.cast) ?? { spell: key, slotLevel: Math.round(num(msg.slotLevel, 0, 9)) } })();
         // A new casting ends the caster's other concentration (all these spells need it).
         this.concentrate(room, caster, name);
         const outcomes: RollOutcome[] = [];
@@ -1672,8 +1675,21 @@ export class GameRoom extends DurableObject<Env> {
         const token = room.tokens[msg.tokenId];
         if (!combat || !token) throw new GameError('Not in a fight.');
         if (me?.role !== 'dm' && !(me?.role === 'player' && token.ownerId === me.id)) throw new GameError('Not allowed.');
-        if (!['action', 'bonus', 'reaction', 'dash', 'disengage', 'dodge', 'sneak'].includes(msg.what)) throw new GameError('Unknown.');
+        if (!['action', 'bonus', 'reaction', 'dash', 'disengage', 'dodge', 'sneak', 'slot'].includes(msg.what)) throw new GameError('Unknown.');
         combat.used[token.id] = { ...(combat.used[token.id] ?? {}), [msg.what]: !!msg.value };
+        // Giving the action back (the DM fixing a mistake) gives its attacks back too.
+        if (msg.what === 'action' && !msg.value) delete combat.used[token.id].attacks;
+        return this.commit(room);
+      }
+
+      case 'combat:cast': {
+        // A spell with nothing to roll: it still takes its action, and its slot.
+        if (!me || me.role === 'table') throw new GameError('Not allowed.');
+        const token = room.tokens[msg.tokenId];
+        const cast = castOf(msg.cast);
+        if (!token || !cast) throw new GameError('Unknown spell.');
+        if (me.role === 'player' && token.ownerId !== me.id) throw new GameError('You can only cast with your own character.');
+        planUse(room, me, token, { cast })();
         return this.commit(room);
       }
 
@@ -1685,8 +1701,16 @@ export class GameRoom extends DurableObject<Env> {
         const target = msg.targetId ? room.tokens[msg.targetId] : undefined;
         const combat = room.combat;
         const myTurn = !!combat && combat.round > 0 && combat.order[combat.turn]?.tokenId === token.id;
+        // Grapple and Shove are Unarmed Strikes: they count as attacks of the Attack action.
+        // The others take the whole action (a player whose action is gone is told so).
+        const strike = msg.what === 'grapple' || msg.what === 'shove';
+        const spendStrike = strike ? planUse(room, me, token, {}) : () => {};
+        if (!strike && myTurn && me.role === 'player' && msg.what !== 'release' && msg.what !== 'readied' && combat!.used[token.id]?.action) {
+          throw new GameError("You've already used your action this turn.");
+        }
         const useAction = () => {
-          if (myTurn) combat!.used[token.id] = { ...(combat!.used[token.id] ?? {}), action: true };
+          if (strike) spendStrike();
+          else if (myTurn) combat!.used[token.id] = { ...(combat!.used[token.id] ?? {}), action: true };
         };
         const roller = token.ownerId ?? me.id;
         const check = async (label: string, skill: string | null, ability: (typeof ABILITY_KEYS)[number], who: Token = token) => {
@@ -1849,6 +1873,8 @@ export class GameRoom extends DurableObject<Env> {
         const token = room.tokens[msg.tokenId];
         if (!token) throw new GameError('Token not found.');
         if (me?.role !== 'dm' && !(me?.role === 'player' && token.ownerId === me.id)) throw new GameError('Not allowed.');
+        const concCast = msg.spell ? castOf(msg.cast) : null;
+        if (concCast) planUse(room, me, token, { cast: concCast })();
         const old = token.concentration;
         if (old) endConcentration(room, token);
         if (msg.spell) token.concentration = { spell: cleanTitle(msg.spell), ...(msg.areaId ? { areaId: String(msg.areaId) } : {}) };
@@ -1862,6 +1888,14 @@ export class GameRoom extends DurableObject<Env> {
         if (!token || !c) throw new GameError('Only characters roll death saves.');
         if (me?.role !== 'dm' && !(me?.role === 'player' && token.ownerId === me.id)) throw new GameError('Not allowed.');
         if (c.hp.current > 0) throw new GameError('Only at 0 hit points.');
+        if (hasCondition(token, 'dead', 'stable')) throw new GameError(hasCondition(token, 'dead') ? `${token.name} is dead.` : `${token.name} is stable: no more death saves.`);
+        // In a fight: one death save, on your own turn (the DM can roll for anyone).
+        const fight = room.combat;
+        const inFight = !!fight && fight.round > 0 && fight.order.some((e) => e.tokenId === token.id);
+        const onTurn = inFight && fight!.order[fight!.turn]?.tokenId === token.id;
+        const problem = deathSaveProblem({ inFight, myTurn: onTurn, use: fight?.used[token.id] ?? {} });
+        if (problem && me?.role === 'player') throw new GameError(problem);
+        if (onTurn) fight!.used[token.id] = { ...(fight!.used[token.id] ?? {}), deathSave: true };
         const [[d20]] = await this.askDice(room, me!.id, `${token.name}: Death saving throw`, [{ sides: 20, count: 1 }]);
         let note: string;
         if (d20 === 20) {
@@ -1905,6 +1939,7 @@ export class GameRoom extends DurableObject<Env> {
         if (me.role === 'player' && caster.ownerId !== me.id) throw new GameError('You can only cast with your own character.');
         const monster = String(msg.monster ?? '');
         if (!spell.options.includes(monster)) throw new GameError('That creature can\'t be summoned with this spell.');
+        planUse(room, me, caster, { cast: castOf(msg.cast) ?? { spell: String(msg.spell), slotLevel: Math.round(num(msg.slotLevel, 0, 9)) } })();
         const count = Math.max(1, Math.min(spell.count(Math.round(num(msg.slotLevel, 0, 9))), Math.round(num(msg.count, 1, 20))));
         // A familiar or steed: a new one replaces the old.
         if (spell.single) {
@@ -1949,9 +1984,11 @@ export class GameRoom extends DurableObject<Env> {
         if (spell.stabilize) {
           if (!hp || hp.current > 0 || hasCondition(target, 'dead')) throw new GameError(`${spell.name} only works on someone dying (at 0 HP, not dead).`);
           stabilize(room, target);
+          planUse(room, me, caster, { cast: castOf(msg.cast) ?? { spell: String(msg.spell), slotLevel: Math.round(num(msg.slotLevel, 0, 9)) } })();
           note = 'stable';
         } else {
           if (!hasCondition(target, 'dead')) throw new GameError(`${target.name} isn't dead.`);
+          planUse(room, me, caster, { cast: castOf(msg.cast) ?? { spell: String(msg.spell), slotLevel: Math.round(num(msg.slotLevel, 0, 9)) } })();
           target.conditions = (target.conditions ?? []).filter((x) => !['dead', 'unconscious', 'stable'].includes(x));
           if (hp) hp.current = spell.hp === 'max' ? hp.max : 1;
           if (c) c.deathSaves = { successes: 0, failures: 0 };
@@ -2048,10 +2085,13 @@ export class GameRoom extends DurableObject<Env> {
         if (!target) throw new GameError('Token not found.');
         if (me?.role !== 'dm' && !(me?.role === 'player' && healer?.ownerId === me.id)) throw new GameError('Not allowed.');
         if (hasCondition(target, 'dead')) throw new GameError(`${target.name} is dead: healing can't help, only magic like Revivify.`);
+        const healCast = castOf(msg.cast);
+        const spendHeal = healer && healCast ? planUse(room, me, healer, { cast: healCast }) : () => {};
         const dice = diceList(msg.dice);
         const rolls = (await this.askDice(room, me!.id, `${healer?.name ?? me!.name}: ${cleanTitle(msg.label) || 'Healing'}`, dice)).flat();
         const total = Math.max(0, rolls.reduce((a, b) => a + b, 0) + Math.round(num(msg.bonus, -10, 50)));
         heal(room, target, total);
+        spendHeal();
         const roll = this.recordRoll(room, {
           id: crypto.randomUUID(), byId: me!.id, byName: healer?.name ?? me!.name,
           label: `${healer ? `${healer.name} → ` : ''}${target.name}: ${cleanTitle(msg.label) || 'Healing'}`,
@@ -2071,6 +2111,8 @@ export class GameRoom extends DurableObject<Env> {
         // Cover from walls, furniture and creatures in the way (the DM can wave it).
         const cover: Cover = msg.ignoreCover && me?.role === 'dm' ? { level: 0, by: [] } : coverOf(room, attacker, target, [attacker.id]);
         if (cover.level === 'total') throw new GameError(`${target.name} is behind ${cover.by[0] ?? 'something solid'} (total cover): you can't aim at it from there.`);
+        const attackCast = castOf(msg.cast);
+        const spendAttack = planUse(room, me, attacker, attackCast ? { cast: attackCast } : { bonusAction: !!msg.bonusAction });
         // Help: an ally distracted the target (used up by this attack).
         const helper = room.combat?.helped?.[target.id];
         const helped = !!helper && helper !== attacker.id;
@@ -2078,6 +2120,7 @@ export class GameRoom extends DurableObject<Env> {
         const adv = attackAdvantage(room, attacker, target, melee, msg.advantage ?? null, helped ? [`helped by ${room.tokens[helper!]?.name ?? 'an ally'}`] : []);
         // Attacking gives a hidden creature away (after this attack).
         const wasHidden = attacker.stealth !== undefined;
+        spendAttack();
         const toHit = Math.round(num(msg.toHit, -10, 40)) - exhaustionPenalty(attacker);
         const attackLabel = `${attacker.name}: ${cleanTitle(msg.label) || 'Attack'}${adv.mode === 'adv' ? ' (advantage: roll two d20, the higher counts)' : adv.mode === 'dis' ? ' (disadvantage: roll two d20, the lower counts)' : ''}`;
         const [d20s] = await this.askDice(room, me!.id, attackLabel, [{ sides: 20, count: adv.mode ? 2 : 1 }]);
@@ -2158,6 +2201,8 @@ export class GameRoom extends DurableObject<Env> {
         if (me.role === 'player' && attacker?.ownerId !== me.id) throw new GameError('You can only do this for your own character.');
         const ability = (ABILITY_KEYS as readonly string[]).includes(msg.ability) ? msg.ability : 'dex';
         const dc = Math.round(num(msg.dc, 1, 40));
+        const saveCast = castOf(msg.cast);
+        if (saveCast && attacker) planUse(room, me, attacker, { cast: saveCast })();
         const dice = diceList(msg.damage);
         const damageRolls = dice.length ? (await this.askDice(room, me.id, `${attacker?.name ?? me.name}: ${cleanTitle(msg.label) || 'damage'}`, dice)).flat() : [];
         const total = Math.max(0, damageRolls.reduce((a, b) => a + b, 0) + Math.round(num(msg.damageBonus, -20, 50)));
@@ -2202,6 +2247,8 @@ export class GameRoom extends DurableObject<Env> {
           });
         }
         if (attacker && msg.concentration) this.concentrate(room, attacker, cleanTitle(msg.concentration), msg.areaId ? String(msg.areaId) : undefined, applied);
+        // An instant area (Burning Hands) has done its work: it flares on the screens, then goes.
+        if (area && !msg.concentration && !area.rounds) this.clearAreaSoon(room, area);
         const rollRecord = this.recordRoll(room, {
           id: crypto.randomUUID(), byId: me.id, byName: attacker?.name ?? me.name,
           label: `${attacker ? `${attacker.name}: ` : ''}${cleanTitle(msg.label) || 'Saving throw'} (DC ${dc} ${ability.toUpperCase()})`,
@@ -2251,6 +2298,8 @@ export class GameRoom extends DurableObject<Env> {
         if (me.role === 'player' && token?.ownerId !== me.id) throw new GameError('You can only cast from your own token.');
         const shapes = ['sphere', 'cone', 'cube', 'cylinder', 'emanation', 'line'] as const;
         if (!shapes.includes(a?.shape)) throw new GameError('Unknown area shape.');
+        const areaCast = castOf(msg.cast);
+        if (areaCast && token) planUse(room, me, token, { cast: areaCast })();
         const area: Area = {
           id: `a${crypto.randomUUID().slice(0, 8)}`,
           tokenId: token?.id ?? null,
@@ -2263,6 +2312,7 @@ export class GameRoom extends DurableObject<Env> {
           origin: { x: num(a.origin?.x, -1e4, 1e4), y: num(a.origin?.y, -1e4, 1e4) },
           target: { x: num(a.target?.x, -1e4, 1e4), y: num(a.target?.y, -1e4, 1e4) },
           at: Date.now(),
+          ...(a.rounds ? { rounds: Math.round(num(a.rounds, 1, 14400)) } : {}),
         };
         room.areas = [...room.areas, area].slice(-30);
         await this.commit(room);
@@ -2985,8 +3035,22 @@ export class GameRoom extends DurableObject<Env> {
     this.touchPlace(room, place.id, false);
   }
 
+  /** An instant area is marked done and taken off the map a few seconds later (after its flare). */
+  private clearAreaSoon(room: StoredRoom, area: Area) {
+    area.done = Date.now();
+    setTimeout(() => {
+      if (this.room !== room || !room.areas.some((a) => a.id === area.id)) return;
+      room.areas = room.areas.filter((a) => a.id !== area.id);
+      this.commit(room).catch(() => {});
+    }, AREA_FLARE_MS);
+  }
+
   /** End of a creature's turn: timed conditions count down; "save ends" effects get a new save. */
   private endOfTurn(room: StoredRoom, t: Token) {
+    // Its lasting areas (Grease) run down; instant ones still showing go.
+    room.areas = room.areas
+      .map((a) => (a.tokenId === t.id && a.rounds !== undefined ? { ...a, rounds: a.rounds - 1 } : a))
+      .filter((a) => !(a.rounds !== undefined && a.rounds <= 0) && !a.done);
     // Potion effects run out.
     if (t.buffs?.some((b) => b.rounds !== undefined)) {
       t.buffs = t.buffs.map((b) => (b.rounds !== undefined ? { ...b, rounds: b.rounds - 1 } : b)).filter((b) => b.rounds === undefined || b.rounds > 0);
@@ -3093,6 +3157,8 @@ export class GameRoom extends DurableObject<Env> {
 
   /** Saves the game (and its campaign) and sends the new state to everyone. */
   private async commit(room: StoredRoom, except?: WebSocket): Promise<null> {
+    // Instant areas that have had their moment (in case the timer didn't run).
+    if (room.areas.some((a) => a.done && Date.now() - a.done > AREA_FLARE_MS)) room.areas = room.areas.filter((a) => !a.done || Date.now() - a.done <= AREA_FLARE_MS);
     if (room.campaign) {
       const changed = [...this.changedPlaces].map((id) => room.places[id]).filter(Boolean);
       const saved = await this.campaignStub(room.campaign.key).saveWorld(room.code, { ...worldOf(room), places: {} }, changed, [...this.removedPlaces]);
@@ -4134,6 +4200,63 @@ function acOf(room: StoredRoom, t: Token) {
 function saveOf(room: StoredRoom, t: Token, ability: (typeof ABILITY_KEYS)[number]) {
   const c = t.characterId ? room.characters[t.characterId] : undefined;
   return c?.summary.saves?.[ability] ?? t.stats?.saves?.[ability] ?? 0;
+}
+
+/** How long an instant spell's area stays on the map after it is resolved (it flares, then goes). */
+const AREA_FLARE_MS = 4000;
+
+/** The rules' spells: casting times and levels, for the action a spell takes. */
+const SPELLS = (srd as unknown as { spells: { index: string; level: number; castingTime: string }[] }).spells;
+
+/**
+ * What an attack or a spell uses on this turn (Action, Bonus Action, Reaction, the one spell
+ * slot a turn), checked before anything is rolled. Players are held to it; the DM may always
+ * act (and can fix things with the toggles). Spell slots are spent here too. Returns a
+ * function that marks it all used, called once the request has gone through.
+ */
+function planUse(room: StoredRoom, me: StoredMember | undefined, token: Token, what: { bonusAction?: boolean } | { cast: SpellCast }): () => void {
+  const player = me?.role === 'player';
+  const c = token.characterId ? room.characters[token.characterId] : undefined;
+  if (player && ((c && c.hp.current <= 0) || hasCondition(token, 'unconscious', 'dead'))) throw new GameError(`${token.name} is at 0 hit points and can't act.`);
+  const combat = room.combat;
+  const inFight = !!combat && combat.round > 0 && combat.order.some((e) => e.tokenId === token.id);
+  const myTurn = inFight && combat!.order[combat!.turn]?.tokenId === token.id;
+  let slotLevel = 0;
+  let next: TurnUse | string = combat?.used[token.id] ?? {};
+  if ('cast' in what) {
+    const cast = what.cast;
+    const hb = room.homebrew.spells.find((s) => `hb-${s.id}` === cast.spell);
+    const spell = SPELLS.find((s) => s.index === cast.spell) ?? (hb ? { level: hb.level, castingTime: hb.castingTime } : undefined);
+    const via = cast.via === 'scroll' || cast.via === 'ritual' ? cast.via : undefined;
+    if (via === 'ritual' && combat && player) throw new GameError('A ritual takes 10 minutes longer: not during a fight.');
+    slotLevel = via || !spell?.level ? 0 : Math.max(spell.level, Math.round(num(cast.slotLevel, 1, 9)));
+    // A slot of that level must be free (the DM's characters may cast anyway).
+    const slots = c?.summary.slots;
+    if (c && slotLevel && slots && (slots[slotLevel - 1] ?? 0) <= (c.spellSlotsUsed[slotLevel - 1] ?? 0)) {
+      if (player) throw new GameError(`No level ${slotLevel} spell slot left.`);
+      slotLevel = 0;
+    }
+    if (inFight) next = useSpell(next, { myTurn, cost: castingCost(spell?.castingTime), slot: slotLevel > 0 });
+  } else if (inFight) {
+    // Extra Attack counts for characters; monsters' Multiattack is run by the DM (or the summoner), so it isn't limited.
+    const perAction = c ? attacksPerAction(classLevels(c)) : 99;
+    next = useAttack(next, { myTurn, perAction, bonusAction: what.bonusAction });
+  }
+  if (typeof next === 'string' && player) throw new GameError(next);
+  return () => {
+    if (inFight && typeof next !== 'string') combat!.used[token.id] = next;
+    if (c && slotLevel) {
+      c.spellSlotsUsed = Array.from({ length: 9 }, (_, i) => c.spellSlotsUsed[i] ?? 0);
+      c.spellSlotsUsed[slotLevel - 1] += 1;
+    }
+  };
+}
+
+/** A spell being cast, as sent by a screen (or null). */
+function castOf(x: unknown): SpellCast | null {
+  const c = x as SpellCast | undefined;
+  if (!c || typeof c !== 'object' || typeof c.spell !== 'string') return null;
+  return { spell: c.spell.slice(0, 80), slotLevel: Math.round(num(c.slotLevel, 0, 9)), ...(c.via === 'scroll' || c.via === 'ritual' ? { via: c.via } : {}) };
 }
 
 function hpOf(room: StoredRoom, t: Token) {

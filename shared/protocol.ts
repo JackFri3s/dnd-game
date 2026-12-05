@@ -221,6 +221,16 @@ export interface TurnUse {
   disengage?: boolean;
   dodge?: boolean;
   sneak?: boolean; // Sneak Attack used this turn
+  attacks?: number; // attacks made with this turn's Attack action (Extra Attack allows more)
+  slot?: boolean; // a spell slot was expended to cast a spell this turn (only one a turn)
+  deathSave?: boolean; // the death saving throw of this turn is rolled
+}
+/** A spell being cast: the server checks the action it takes and spends the slot. */
+export interface SpellCast {
+  spell: string; // the spell's index
+  slotLevel: number; // 0 for cantrips
+  /** Read from a scroll, or cast as a ritual: no slot. */
+  via?: 'scroll' | 'ritual';
 }
 export type TurnUseKey = keyof TurnUse;
 export type ActKind = 'help' | 'hide' | 'grapple' | 'shove' | 'escape' | 'ready' | 'readied' | 'release' | 'stabilize';
@@ -257,6 +267,10 @@ export interface Area {
   origin: { x: number; y: number };
   target: { x: number; y: number };
   at: number;
+  /** Lasting areas without concentration (Grease): rounds left, counted at the end of the caster's turns. */
+  rounds?: number;
+  /** When an instant area (Burning Hands) was resolved: it is cleared away a moment later. */
+  done?: number;
 }
 
 /** A place as saved: while the party is elsewhere, its monsters, NPCs and spell areas wait in `parked`. */
@@ -556,7 +570,7 @@ export interface Requests {
   // ---- combat ----
   'combat:start': { args: { tokenIds: string[]; surprised?: string[] }; result: null }; // DM
   /** Other actions: Help, Hide, Grapple, Shove, escape a grapple, Ready (and use a readied action). */
-  'spell:effect': { args: { casterId: string; spell: string; targetIds: string[]; slotLevel: number }; result: { roll: DiceRoll | null } };
+  'spell:effect': { args: { casterId: string; spell: string; targetIds: string[]; slotLevel: number; cast?: SpellCast }; result: { roll: DiceRoll | null } };
   'monster:legendary': { args: { tokenId: string; actions?: number; resist?: number }; result: null }; // DM: legendary uses
   'token:timed': { args: { tokenId: string; condition: string; rounds: number | null }; result: null }; // DM: how long a condition lasts
   'combat:act': {
@@ -573,14 +587,16 @@ export interface Requests {
   /** Drink or give a potion, or read a spell scroll (it's used up). Potions: a Bonus Action. */
   /** Revivify, Raise Dead…, and Spare the Dying. */
   /** Find Familiar, Animate Dead…: creatures that appear next to the caster, controlled by its player. */
-  'spell:summon': { args: { casterId: string; spell: string; slotLevel: number; monster: string; name: string; stats: TokenStats; speedFt: number; count: number }; result: null };
-  'spell:revive': { args: { casterId: string; spell: string; targetId: string; slotLevel?: number }; result: { roll: DiceRoll | null } };
+  'spell:summon': { args: { casterId: string; spell: string; slotLevel: number; monster: string; name: string; stats: TokenStats; speedFt: number; count: number; cast?: SpellCast }; result: null };
+  'spell:revive': { args: { casterId: string; spell: string; targetId: string; slotLevel?: number; cast?: SpellCast }; result: { roll: DiceRoll | null } };
   /** A player gives up their character (dead, or retired): it stays in the game, without a player. */
   'character:retire': { args: { characterId: string }; result: null };
   'item:use': { args: { tokenId: string; item: number; targetId?: string; resist?: string }; result: { roll: DiceRoll | null } };
-  'combat:heal': { args: { healerId: string | null; targetId: string; label: string; dice: { count: number; sides: number }[]; bonus: number }; result: { roll: DiceRoll } };
+  'combat:heal': { args: { healerId: string | null; targetId: string; label: string; dice: { count: number; sides: number }[]; bonus: number; cast?: SpellCast }; result: { roll: DiceRoll } };
   /** Start (or, with spell null, drop) concentration; a new spell ends the old one. */
-  'combat:concentrate': { args: { tokenId: string; spell: string | null; areaId?: string }; result: null };
+  'combat:concentrate': { args: { tokenId: string; spell: string | null; areaId?: string; cast?: SpellCast }; result: null };
+  /** A spell with nothing to roll (Light, Mage Armor…): uses its action and slot. */
+  'combat:cast': { args: { tokenId: string; cast: SpellCast }; result: null };
   'token:exhaustion': { args: { tokenId: string; level: number }; result: null };
   /** An attack roll against a target's AC; on a hit the damage is rolled and applied. */
   'combat:attack': {
@@ -598,6 +614,8 @@ export interface Requests {
       sneakAttack?: { count: number; sides: number }; // rogues, once per turn
       concentration?: string; // the spell needs concentration
       ignoreCover?: boolean; // the DM says cover doesn't count this time
+      bonusAction?: boolean; // an off-hand attack (Light weapons)
+      cast?: SpellCast; // a spell attack (Fire Bolt): its action and slot instead of the Attack action
     };
     result: { roll: DiceRoll };
   };
@@ -618,6 +636,7 @@ export interface Requests {
       areaId?: string;
       /** How long the condition lasts: rounds (1 minute = 10), and whether the target repeats the save each turn. */
       lasting?: { rounds?: number; repeatSave?: boolean };
+      cast?: SpellCast;
     };
     result: { roll: DiceRoll };
   };
@@ -635,7 +654,7 @@ export interface Requests {
   'homebrew:save': { args: { kind: HomebrewKind; entry: Record<string, unknown> }; result: { entryId: string } };
   'homebrew:delete': { args: { kind: HomebrewKind; entryId: string }; result: null };
   // ---- spell and effect areas on the map ----
-  'area:add': { args: { area: Omit<Area, 'id' | 'placedBy' | 'at'> }; result: { id: string } };
+  'area:add': { args: { area: Omit<Area, 'id' | 'placedBy' | 'at' | 'done'>; cast?: SpellCast }; result: { id: string } };
   'area:remove': { args: { areaId: string }; result: null };
   // ---- real dice: the server asks ("dice:ask") and the person answers with what they rolled ----
   'member:dice': { args: { physical: boolean }; result: null };
