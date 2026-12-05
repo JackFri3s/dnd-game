@@ -66,6 +66,12 @@ export default async function (t) {
   // Options: a Rogue's Expertise and Weapon Mastery; the hint names what's still open.
   await p.getByRole('heading', { name: 'Options' }).waitFor();
   check((await why.innerText()).includes('Choose: Expertise'), `it names the open choices: ${await why.innerText()}`);
+  // On a phone the list is one short line by Next; a tap opens it.
+  const short = (await why.boundingBox()).height;
+  check(short < 60, `the "still to do" line is one line (${short} px)`);
+  await p.getByTestId('next-why-more').click();
+  check((await why.boundingBox()).height > short, 'a tap shows the whole list');
+  await p.getByTestId('next-why-more').click();
   const expertise = p.locator('fieldset', { hasText: 'Expertise' }).locator('.pill');
   await expertise.nth(0).click();
   await expertise.nth(1).click();
@@ -100,6 +106,7 @@ export default async function (t) {
   check((await p.getByTestId('level-up-missing').innerText()).includes('Other choices'), 'it says what is missing');
   await p.locator('fieldset', { hasText: 'Other choices' }).getByRole('button', { name: /^Archery/ }).click();
   // Fighter 1 raises Weapon Mastery from the Rogue's 2 to 3: one more weapon.
+  check((await p.getByTestId('level-up-missing').innerText()).includes('weapons still to choose: 1'), `it says how many more weapons: ${await p.getByTestId('level-up-missing').innerText()}`);
   await p.getByTestId('weapon-mastery').getByRole('button', { name: /^Longsword/ }).click();
   await p.getByTestId('level-up-missing').waitFor({ state: 'detached' });
   check((await p.getByTestId('level-classes').innerText()).includes('Rogue 1 / Fighter 1'), 'every class is shown');

@@ -383,7 +383,10 @@ textarea:focus { outline: 2px solid var(--text); outline-offset: -1px; }
 .field { padding: 4px 0; border-bottom: 1px solid var(--line); }
 .field-value { min-height: 1.4em; }
 .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; margin-top: 6px; }
-.sheet-header .row.top { align-items: flex-start; gap: 10px; }
+.sheet-header .row.top { align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.sheet-header .row.top > .grow { flex: 1 1 220px; min-width: 0; }
+.sheet-header .head-buttons { margin-left: auto; max-width: 60%; }
+.sheet-header .head-buttons .hint { text-align: right; }
 .char-name { font-family: var(--font-display); font-size: 1.6rem; margin: 0; line-height: 1.2; }
 .level-xp { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .circle { width: 40px; height: 40px; border: 2px solid var(--text); border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 1.1rem; }
@@ -1120,6 +1123,13 @@ strong.warn { color: var(--danger, #a33); }
   select, input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']) { min-height: 40px; }
   /* The ⓘ stays small in the text, with a bigger invisible area to tap. */
   .help-btn { display: inline-grid; place-items: center; min-width: 40px; min-height: 40px; margin: -12px -10px; }
+  /* The sheet's rows and chips, and the little diamonds (slots, uses, death saves): a bigger
+     invisible area to tap, the same look. */
+  .skill-row, .expandable-head { min-height: 40px; }
+  .roll-chip { min-height: 40px; min-width: 40px; }
+  button.diamond { position: relative; }
+  button.diamond::after { content: ''; position: absolute; inset: -11px; }
+  .diamonds { gap: 18px; padding: 0 10px; }
 }
 
 /* What's still missing before a button can be used. */

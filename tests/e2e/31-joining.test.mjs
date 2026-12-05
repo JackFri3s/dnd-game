@@ -56,6 +56,9 @@ export default async function (t) {
   await quietFor(lost, 1000);
   const said = await lost.getByTestId('join-error').innerText();
   check(said.includes("There's no game with that code"), `wrong code message: ${said}`);
+  // Fixing the code takes the old message away.
+  await lost.getByLabel('Game code').fill('QZ');
+  await lost.getByTestId('join-error').waitFor({ state: 'detached' });
 
   // Next session: a new game on a new Main Screen. The DM's device, still in the old game,
   // opens the new link and lands in the new game (going back is only offered).

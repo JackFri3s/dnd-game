@@ -143,7 +143,7 @@ export function ShopScreen({ store, state, token, character, rules, onClose, onR
               <button className={tab === 'buy' ? 'on' : ''} onClick={() => switchTab('buy')} data-testid="shop-buy-tab">Buy</button>
               <button className={tab === 'sell' ? 'on' : ''} onClick={() => switchTab('sell')} data-testid="shop-sell-tab">Sell</button>
             </div>
-            {said && <p className="hint">{said}</p>}
+            {said && <p className="hint" data-testid="shop-said">{said}</p>}
             {error && <p className="error">{error}</p>}
             {tab === 'buy' ? (
               <ul className="list compact">

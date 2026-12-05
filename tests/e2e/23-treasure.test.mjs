@@ -49,12 +49,18 @@ export default async function (t) {
   // The smithy: buy a dagger, sell the garnet, haggle.
   await p.getByTestId('open-shop').click();
   await p.getByTestId('shop').waitFor();
+  // Weights are shown, so nobody buys more than they can carry.
+  await p.locator('[data-testid="shop"] li', { hasText: 'Dagger' }).filter({ hasText: '1 lb' }).first().waitFor();
+  await p.getByTestId('shop-carrying').waitFor();
   await p.getByTestId('buy-dagger').click();
   await p.getByTestId('shop-coins').filter({ hasText: /^73 gp$/ }).waitFor();
+  await p.getByTestId('shop-said').filter({ hasText: 'Bought Dagger' }).waitFor();
   await p.locator('[data-testid="shop"] li', { hasText: 'Arrows (20)' }).getByLabel('How many Arrows').fill('2');
   await p.getByTestId('buy-arrows').click();
   await p.getByTestId('shop-coins').filter({ hasText: /^71 gp$/ }).waitFor();
   await p.getByTestId('shop-sell-tab').click();
+  // "Bought …" was about the other list: it goes.
+  await p.getByTestId('shop-said').waitFor({ state: 'detached' });
   await p.locator('[data-testid="shop"] li', { hasText: 'Garnet' }).getByRole('button', { name: 'Sell 1' }).click();
   await p.getByTestId('shop-coins').filter({ hasText: /^171 gp$/ }).waitFor();
   // Half price for a bundle of 20: 5 sp, and 20 arrows are left.
