@@ -152,6 +152,21 @@ export interface Token {
   left?: boolean;
   /** The spell this creature is concentrating on, and what ends with it. */
   concentration?: { spell: string; areaId?: string; conditions?: { tokenId: string; condition: string }[] };
+  /** Weapon mastery effects on it (Sap, Slow) or held by it (Vex), see MasteryMark. */
+  marks?: MasteryMark[];
+}
+
+/**
+ * What a weapon's mastery property left behind, until it is used up or runs out:
+ * Sap (disadvantage on its next attack roll) and Slow (10 ft less speed) last until the start
+ * of the attacker's next turn; Vex (advantage on the attacker's next attack against
+ * `targetId`) lasts until the end of the attacker's next turn (`ends`: its turn ends to go).
+ */
+export interface MasteryMark {
+  kind: 'sap' | 'slow' | 'vex';
+  by: string; // the attacker's token id
+  targetId?: string;
+  ends?: number;
 }
 
 export interface TimedEffect {
@@ -182,6 +197,8 @@ export interface TokenStats {
   cr?: number;
   xp?: number;
   creature?: string;
+  /** Size (Tiny … Gargantuan): Push only moves Large or smaller creatures. */
+  size?: string;
 }
 
 /** What the party keeps together: shared loot and a gold pot. */
@@ -226,6 +243,9 @@ export interface TurnUse {
   attacks?: number; // attacks made with this turn's Attack action (Extra Attack allows more)
   slot?: boolean; // a spell slot was expended to cast a spell this turn (only one a turn)
   deathSave?: boolean; // the death saving throw of this turn is rolled
+  nick?: boolean; // Nick: the Light weapon's extra attack was part of the Attack action
+  cleave?: boolean; // Cleave's extra attack is made (once per turn)
+  cleaveFrom?: string; // Cleave: the creature just hit (the second must be within 5 ft of it)
 }
 /** A spell being cast: the server checks the action it takes and spends the slot. */
 export interface SpellCast {
@@ -618,8 +638,13 @@ export interface Requests {
       ignoreCover?: boolean; // the DM says cover doesn't count this time
       bonusAction?: boolean; // an off-hand attack (Light weapons)
       cast?: SpellCast; // a spell attack (Fire Bolt): its action and slot instead of the Attack action
+      weapon?: string; // the rules weapon (item index): its mastery property if the attacker has mastered it
+      mastery?: boolean; // use the mastery property (Push and Topple are a choice); default yes
+      cleave?: boolean; // Cleave's extra attack against a second creature
+      nick?: boolean; // Nick: a Light weapon's extra attack as part of the Attack action
     };
-    result: { roll: DiceRoll };
+    /** cleaveFrom: the hit allows Cleave's extra attack (on a creature within 5 ft of this one). */
+    result: { roll: DiceRoll; cleaveFrom?: string };
   };
   /** A saving throw for one or more targets; damage on a failure (half on a success if `half`). */
   'combat:save': {

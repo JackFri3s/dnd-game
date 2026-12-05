@@ -23,6 +23,7 @@ import { expandEquipment } from './assemble.ts';
 import { RuleChoices } from './RuleChoices.tsx';
 import { choicesComplete, neededChoices } from './choices.ts';
 import { MissingList, type Missing } from './MissingList.tsx';
+import { orderCantrips } from '../../../shared/features.ts';
 
 type Method = 'roll' | 'array' | 'pointbuy';
 const STEPS = ['Class', 'Origin', 'Abilities', 'Skills', 'Options', 'Equipment', 'Spells', 'Details', 'Review'] as const;
@@ -72,6 +73,9 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
   const species = rules.species.find((s) => s.index === speciesIndex);
   const level1 = cls?.levels[0];
   const isCaster = !!cls?.spellcasting && !!((level1?.cantrips ?? 0) + (level1?.prepared ?? 0));
+  // Thaumaturge and Magician know one more cantrip; wizards prepare spells from their spellbook.
+  const cantripCount = (level1?.cantrips ?? 0) + orderCantrips(choices, [{ classIndex, subclassIndex: null, level: 1 }]);
+  const book = classIndex === 'wizard' ? (choices.spellbook ?? []) : null;
 
 
   // ---- ability scores ----
@@ -150,7 +154,7 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
     Skills: skills.length === skillsNeeded,
     Options: choicesComplete(character, rules),
     Equipment: true,
-    Spells: cantrips.length === (level1?.cantrips ?? 0) && spells.length === (level1?.prepared ?? 0),
+    Spells: cantrips.length === cantripCount && spells.length === (level1?.prepared ?? 0) && (!book || spells.every((x) => book.includes(x))),
     Details: !!name.trim() && languages.length === 2,
     Review: true,
   };
@@ -471,18 +475,19 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
 
       {step === 'Spells' && level1 && (
         <>
-          {(level1.cantrips ?? 0) > 0 && (
+          {cantripCount > 0 && (
             <SpellPicker
-              title={`Cantrips (${cantrips.length}/${level1.cantrips})`}
+              title={`Cantrips (${cantrips.length}/${cantripCount})`}
               spells={classSpells.filter((s) => s.level === 0)}
               chosen={cantrips}
-              max={level1.cantrips!}
+              max={cantripCount}
               onChange={setCantrips}
             />
           )}
+          {book && <p className="hint">Prepare spells from your spellbook (chosen in Options).</p>}
           <SpellPicker
             title={`Level 1 spells (${spells.length}/${level1.prepared})`}
-            spells={classSpells.filter((s) => s.level === 1)}
+            spells={classSpells.filter((s) => s.level === 1 && (!book || book.includes(s.index)))}
             chosen={spells}
             max={level1.prepared ?? 0}
             onChange={setSpells}

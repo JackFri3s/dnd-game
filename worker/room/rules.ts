@@ -2,10 +2,12 @@ import srd from '../../client/src/rules/srd-2024.json';
 import { type Cover, coverBetween } from '../../shared/cover.ts';
 import { rollBuffDice } from '../../shared/effects.ts';
 import { xpForCr } from '../../shared/encounters.ts';
-import { type Point, dist } from '../../shared/geometry.ts';
+import { MIN_TOKEN_GAP, type Point, clampToBoard, dist } from '../../shared/geometry.ts';
 import { encumbrance } from '../../shared/magic.ts';
 import { type Combat, type DiceRoll, HOUSE_DEFAULTS, type SpellCast, type Token, type TurnUse } from '../../shared/protocol.ts';
-import { ABILITIES, type Ability, classLevels, mod, profBonus } from '../../shared/rules.ts';
+import { ABILITIES, type Ability, type RulesItem, classLevels, mod, profBonus } from '../../shared/rules.ts';
+import { MASTERY_TEXT, WEAPON_MASTERY, type Mastery, masteredWeapons, weaponAbility } from '../../shared/mastery.ts';
+import { blockedBy } from '../../shared/places.ts';
 import { attacksPerAction, castingCost, useAttack, useSpell } from '../../shared/turns.ts';
 import { num } from './clean.ts';
 import { randomInt } from './dice.ts';
@@ -32,7 +34,9 @@ export function darkvisionOf(room: StoredRoom, t: Token) {
 export function speedOf(room: StoredRoom, t: Token) {
   const c = characterOf(room, t);
   const load = loadOf(room, t);
-  const base = (c?.summary.speedFt ?? t.speedFt ?? 30) + (t.buffs ?? []).reduce((a, b) => a + (b.speed ?? 0), 0) - load.minus;
+  // Slow (weapon mastery): 10 ft less, however many times it was hit.
+  const slowed = t.marks?.some((m) => m.kind === 'slow') ? 10 : 0;
+  const base = (c?.summary.speedFt ?? t.speedFt ?? 30) + (t.buffs ?? []).reduce((a, b) => a + (b.speed ?? 0), 0) - load.minus - slowed;
   const speed = Math.max(0, Math.floor((t.buffs ?? []).reduce((a, b) => a * (b.speedTimes ?? 1), base)));
   return load.speed === null ? speed : Math.min(speed, load.speed);
 }
@@ -83,6 +87,75 @@ export function saveOf(room: StoredRoom, t: Token, ability: Ability) {
 
 /** The rules' spells: casting times and levels, for the action a spell takes. */
 const SPELLS = (srd as unknown as { spells: { index: string; level: number; castingTime: string }[] }).spells;
+/** The rules' weapons, for weapon mastery. */
+const ITEMS = (srd as unknown as { items: RulesItem[] }).items;
+
+/**
+ * The mastery property an attacker can use with a weapon: the character must carry it and
+ * have chosen it for Weapon Mastery. With the ability modifier the attack uses (Topple's DC,
+ * Graze's damage), the weapon's bonus and its reach. Null for anyone else.
+ */
+export function weaponMasteryOf(room: StoredRoom, attacker: Token, weaponIndex: unknown) {
+  const c = characterOf(room, attacker);
+  const index = typeof weaponIndex === 'string' ? weaponIndex : '';
+  const item = ITEMS.find((r) => r.index === index && r.weapon);
+  if (!c || !item || !WEAPON_MASTERY[index]) return null;
+  const carried = c.items.find((i) => i.index === index && i.qty > 0);
+  if (!carried || !masteredWeapons(c.choices?.weaponMasteries, classLevels(c)).includes(index)) return null;
+  const mods = c.summary.mods ?? (Object.fromEntries(ABILITIES.map((a) => [a, mod(c.abilities[a])])) as Record<Ability, number>);
+  const mastery: Mastery = WEAPON_MASTERY[index];
+  return {
+    mastery,
+    name: MASTERY_TEXT[mastery].name,
+    item,
+    mod: mods[weaponAbility(item, mods)],
+    plus: carried.plus ?? 0,
+    reachFt: item.weapon!.ranged ? 0 : item.weapon!.properties.includes('Reach') ? 10 : 5,
+  };
+}
+
+/**
+ * Pushes a creature straight away from a point, up to `units` (map units of 5 ft), stopping
+ * before walls and other creatures. Returns how far it went, in feet.
+ */
+export function pushAway(room: StoredRoom, from: Point, target: Token, units: number): number {
+  const dx = target.x - from.x;
+  const dy = target.y - from.y;
+  const len = Math.hypot(dx, dy) || 1;
+  for (let u = units; u >= 1; u--) {
+    const to = clampToBoard({ x: target.x + (dx / len) * u, y: target.y + (dy / len) * u }, room.board);
+    const free = !blockedBy(room.places[room.placeId], target, to) && !Object.values(room.tokens).some((t) => t.id !== target.id && dist(t, to) < MIN_TOKEN_GAP);
+    if (free) {
+      target.x = to.x;
+      target.y = to.y;
+      return u * 5;
+    }
+  }
+  return 0;
+}
+
+/** The start of a creature's turn: the Sap and Slow it caused wear off. */
+export function marksAtTurnStart(room: StoredRoom, tokenId: string) {
+  for (const t of Object.values(room.tokens)) {
+    if (!t.marks) continue;
+    t.marks = t.marks.filter((m) => !(m.by === tokenId && (m.kind === 'sap' || m.kind === 'slow')));
+    if (!t.marks.length) delete t.marks;
+  }
+}
+
+/** The end of a creature's turn: its Vex runs down (it lasts until the end of its next turn). */
+export function marksAtTurnEnd(t: Token) {
+  if (!t.marks) return;
+  t.marks = t.marks.map((m) => (m.kind === 'vex' ? { ...m, ends: (m.ends ?? 1) - 1 } : m)).filter((m) => m.kind !== 'vex' || (m.ends ?? 0) > 0);
+  if (!t.marks.length) delete t.marks;
+}
+
+/** An attack roll uses up the attacker's Sap, and its Vex on that target. */
+export function useUpMarks(attacker: Token, target: Token) {
+  if (!attacker.marks) return;
+  attacker.marks = attacker.marks.filter((m) => !(m.kind === 'sap' || (m.kind === 'vex' && m.targetId === target.id)));
+  if (!attacker.marks.length) delete attacker.marks;
+}
 
 /**
  * What an attack or a spell uses on this turn (Action, Bonus Action, Reaction, the one spell
@@ -325,6 +398,9 @@ export function attackAdvantage(room: StoredRoom, attacker: Token, target: Token
   if (hasCondition(attacker, 'restrained')) dis.push('restrained');
   if (hasCondition(attacker, 'frightened')) dis.push('frightened');
   if (hasCondition(attacker, 'invisible')) adv.push('unseen attacker');
+  // Weapon mastery: Sap on the attacker, the attacker's Vex on this target.
+  if (attacker.marks?.some((m) => m.kind === 'sap')) dis.push('sapped');
+  if (attacker.marks?.some((m) => m.kind === 'vex' && m.targetId === target.id)) adv.push('Vex');
   if (hasCondition(target, 'blinded')) adv.push('target blinded');
   if (hasCondition(target, 'paralyzed', 'stunned', 'unconscious', 'petrified', 'restrained')) adv.push(`target ${(target.conditions ?? []).find((c) => ['paralyzed', 'stunned', 'unconscious', 'petrified', 'restrained'].includes(c))}`);
   if (hasCondition(target, 'prone')) (melee ? adv : dis).push(melee ? 'target prone' : 'target prone (ranged)');
@@ -360,7 +436,11 @@ function flankingAlly(room: StoredRoom, attacker: Token, target: Token): Token |
 /** Paralyzed etc. fail STR/DEX saves; Restrained has disadvantage on DEX; Dodging gives advantage on DEX. */
 export function saveMode(room: StoredRoom, t: Token, ability: Ability) {
   const autoFail = (ability === 'str' || ability === 'dex') && hasCondition(t, 'paralyzed', 'stunned', 'unconscious', 'petrified');
-  const mode: 'adv' | 'dis' | null = ability === 'dex' && hasCondition(t, 'restrained') ? 'dis' : room.combat?.used[t.id]?.dodge && ability === 'dex' ? 'adv' : null;
+  // Gnomish Cunning (INT, WIS, CHA) and Danger Sense (DEX, not while incapacitated).
+  const feature = !!characterOf(room, t)?.summary.saveAdvantage?.includes(ability) && !(ability === 'dex' && hasCondition(t, 'incapacitated'));
+  const adv = (room.combat?.used[t.id]?.dodge && ability === 'dex') || feature;
+  const dis = ability === 'dex' && hasCondition(t, 'restrained');
+  const mode: 'adv' | 'dis' | null = adv && !dis ? 'adv' : dis && !adv ? 'dis' : null;
   return { autoFail, mode };
 }
 

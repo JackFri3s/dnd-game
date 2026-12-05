@@ -490,6 +490,15 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
 
                 </div>
               )}
+              {editable && (c.choices.spellbook ?? []).length > 0 && d.spellcasting && (
+                <SpellbookPrepare
+                  book={c.choices.spellbook ?? []}
+                  prepared={c.spells}
+                  max={d.spellcasting.prepared}
+                  rules={rules}
+                  onChange={(spells) => save({ ...c, spells })}
+                />
+              )}
               {[...new Set([...c.cantrips, ...c.spells, ...d.bonusSpells.map((b) => b.index)])]
                 .map((id) => rules.spells.find((x) => x.index === id))
                 .filter((s): s is NonNullable<typeof s> => !!s)
@@ -709,6 +718,41 @@ function Expandable({
         <span className="hint">{meta}</span>
       </button>
       {open && <div className="expandable-body">{children}</div>}
+    </div>
+  );
+}
+
+/**
+ * A wizard prepares spells from the spellbook (after a Long Rest): tap a spell to prepare it
+ * or put it away, up to the number the Wizard table allows.
+ */
+function SpellbookPrepare({ book, prepared, max, rules, onChange }: { book: string[]; prepared: string[]; max: number; rules: RulesData; onChange: (spells: string[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const inBook = prepared.filter((s) => book.includes(s));
+  return (
+    <div className="stack-sm" data-testid="spellbook-prepare">
+      <button className="text-button" onClick={() => setOpen(!open)}>
+        {open ? 'Done preparing' : `Prepare spells from your spellbook (${inBook.length}/${max})`}
+      </button>
+      {open && (
+        <div className="pill-grid">
+          {book.map((x) => {
+            const s = rules.spells.find((r) => r.index === x);
+            const on = prepared.includes(x);
+            return (
+              <button
+                key={x}
+                className={`pill ${on ? 'prof on' : ''}`}
+                disabled={!on && inBook.length >= max}
+                onClick={() => onChange(on ? prepared.filter((p) => p !== x) : [...prepared, x])}
+              >
+                {s?.name ?? x}
+                <span className="hint"> L{s?.level}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

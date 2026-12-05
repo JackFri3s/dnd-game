@@ -75,3 +75,15 @@ export function deathSaveProblem(o: { inFight: boolean; myTurn: boolean; use: Tu
   if (o.use.deathSave) return "You've already rolled your death save this turn.";
   return null;
 }
+
+/**
+ * Nick (weapon mastery): the extra attack of a Light weapon is made as part of the Attack
+ * action instead of with the Bonus Action, once per turn. It follows an attack of that action.
+ * Returns what is used afterwards, or why it isn't allowed.
+ */
+export function useNick(use: TurnUse, myTurn: boolean): TurnUse | string {
+  if (!myTurn) return 'Nick works on your own turn, with your Attack action.';
+  if (!use.attacks) return 'Attack first: Nick adds the extra Light weapon attack to your Attack action.';
+  if (use.nick) return "You've already used Nick this turn (the next extra attack takes your Bonus Action).";
+  return { ...use, nick: true };
+}

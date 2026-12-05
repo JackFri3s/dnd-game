@@ -14,6 +14,12 @@ export default async function (t) {
   // Wizard level 1: three cantrips and four spells.
   const cantrips = p.locator('fieldset', { hasText: 'New cantrips' }).locator('.pill');
   for (let i = 0; i < 3; i++) await cantrips.nth(i).click();
+  // The wizard's spellbook (six spells), then four of them prepared.
+  const book = p.getByTestId('spellbook').locator('.pill');
+  for (let i = 0; i < 6; i++) await book.nth(i).click();
+  // The fighter's Weapon Mastery (three kinds of weapons).
+  const mastery = p.getByTestId('weapon-mastery').locator('.pill');
+  for (let i = 0; i < 3; i++) await mastery.nth(i).click();
   const spells = p.locator('fieldset', { hasText: 'New prepared spells' }).locator('.pill');
   for (let i = 0; i < 4; i++) await spells.nth(i).click();
   // The fighter's Fighting Style, if it wasn't chosen yet.
