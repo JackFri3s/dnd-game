@@ -18,7 +18,7 @@ export default async function (t) {
     await table.getByTestId('token-Ogre').waitFor();
   };
   await addOgre();
-  await dm.getByTestId('dm-undo').filter({ hasText: 'Added Ogre' }).waitFor();
+  await dm.getByTestId('dm-undo').filter({ hasText: 'Undo: adding Ogre' }).waitFor();
   await dm.getByTestId('dm-undo').click();
   await table.getByTestId('token-Ogre').waitFor({ state: 'detached' });
   await addOgre();
@@ -27,7 +27,7 @@ export default async function (t) {
   const hpBefore = await hp();
   await dm.getByLabel('HP amount').fill('3');
   await dm.getByRole('button', { name: 'Damage', exact: true }).click();
-  await dm.getByTestId('dm-undo').filter({ hasText: 'Damage to Ogre' }).waitFor();
+  await dm.getByTestId('dm-undo').filter({ hasText: 'Undo: damage to Ogre' }).waitFor();
   check((await hp()) !== hpBefore, 'damage should change the hit points');
   await dm.getByTestId('dm-undo').click();
   await until(async () => (await hp()) === hpBefore, 'undoing damage should restore the hit points');

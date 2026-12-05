@@ -10,6 +10,8 @@ async function join(game: Game, room: StoredRoom, clientId: string, req: Request
   if (req.role !== 'player' && req.role !== 'dm') throw new GameError('Invalid role.');
   const name = cleanName(req.name);
   if (!name) throw new GameError('Please enter a name.');
+  // Removed and kept out by the DM: only the DM can let them back in.
+  if (room.keptOut?.some((k) => k.id === clientId)) throw new GameError('The Dungeon Master removed you from this game. Ask them to let you back in.');
 
   const existing = room.members[clientId];
   if (existing && existing.role !== req.role) {
@@ -98,12 +100,25 @@ export const sessionRequests = {
     if (!target || !(target.role === 'player' || (target.role === 'dm' && target.coDm && !me.coDm))) throw new GameError('Player not found.');
     delete room.members[target.id];
     parkTokensOf(room, target.id);
+    // Kept out: joining again from that device is refused until the DM lets them back in.
+    // (Removing without it lets them come straight back, like before.)
+    if (msg.keepOut === true) room.keptOut = [...(room.keptOut ?? []).filter((k) => k.id !== target.id), { id: target.id, name: target.name }].slice(-50);
     for (const s of game.sockets(target.id)) {
       send(s, { type: 'room:kicked' });
       s.close(CLOSE_KICKED, 'Removed by the Dungeon Master.');
     }
     // The parked token is part of the campaign: save it there too.
     return game.commit(room);
+  },
+
+  'dm:letBackIn': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    requireRole(me, 'dm');
+    if (!room.keptOut?.some((k) => k.id === msg.memberId)) throw new GameError('Player not found.');
+    room.keptOut = room.keptOut.filter((k) => k.id !== msg.memberId);
+    await game.save();
+    game.broadcast(room);
+    return null;
   },
 
   'game:phase': async (ctx, msg) => {

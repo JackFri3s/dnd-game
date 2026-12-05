@@ -309,6 +309,8 @@ export interface CharacterChoices {
   primalKnowledge?: string;
   /** College of Lore Bonus Proficiencies: three skills of your choice. */
   loreSkills?: string[];
+  /** The tool a background lets you choose (Soldier: one kind of Gaming Set). */
+  backgroundTool?: string;
 }
 
 export interface Tracker {
@@ -378,6 +380,12 @@ export const MULTICLASS_TRAINING: Record<string, string[]> = {
 /** The musical instruments in the rules (a Bard's training). */
 export const MUSICAL_INSTRUMENTS = ['Bagpipes', 'Drum', 'Dulcimer', 'Flute', 'Horn', 'Lute', 'Lyre', 'Pan Flute', 'Shawm', 'Viol'];
 
+/** The kinds of Gaming Set (SRD 5.2.1). */
+export const GAMING_SETS = ['Dice', 'Dragonchess', 'Playing Cards', 'Three-Dragon Ante'];
+
+/** Backgrounds whose tool proficiency is one of several, chosen by the player (Soldier: a Gaming Set). */
+export const BACKGROUND_TOOL_CHOICE: Record<string, string[]> = { soldier: GAMING_SETS };
+
 /**
  * The skill and tool training a new class gives when you multiclass into it (2024 rules):
  * a skill of your choice (from any skill, or from the class's own list), a set tool, or a
@@ -401,7 +409,9 @@ export function toolProficiencies(c: Character, rules: RulesData): string[] {
     const picked = (c.choices?.multiclassPicks ?? []).find((p) => p.classIndex === x.classIndex)?.tool;
     return [rule?.tool, rule?.toolChoice ? picked : undefined];
   });
-  return [...new Set([...(background?.tools ?? []), ...firstTools, ...later].filter((t): t is string => !!t))];
+  const chosen = c.choices?.backgroundTool;
+  const backgroundTool = chosen && BACKGROUND_TOOL_CHOICE[c.backgroundIndex]?.includes(chosen) ? chosen : undefined;
+  return [...new Set([...(background?.tools ?? []), backgroundTool, ...firstTools, ...later].filter((t): t is string => !!t))];
 }
 
 const FULL_CASTERS = ['bard', 'cleric', 'druid', 'sorcerer', 'wizard'];

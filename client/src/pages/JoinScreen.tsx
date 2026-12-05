@@ -9,6 +9,7 @@ import { useWakeLock } from '../wakeLock.ts';
 import { CalibrationControls } from '../components/CalibrationControls.tsx';
 import { CharacterList } from '../characters/CharacterList.tsx';
 import { useRules } from '../rules/index.ts';
+import { KeptOutList, RemoveButtons } from '../components/KeepOut.tsx';
 
 // The game screens and the bigger panels are downloaded when they are first needed, so the
 // join form opens quickly on a phone. The lobby fetches its game screen while people wait.
@@ -390,11 +391,6 @@ function DmLobby({
     void loadDmGame();
   }, []);
 
-  function kick(p: Member) {
-    if (!confirm(`Remove ${p.name} from the game?`)) return;
-    run(store.request('dm:kick', { memberId: p.id }));
-  }
-
   return (
     <section className="stack" data-testid="dm-lobby">
       <div className="card">
@@ -437,10 +433,11 @@ function DmLobby({
                 {p.name}
                 <span className="hint"> · Seat {seatNumber(p.seat) || '–'}{!p.connected && ' · away'}</span>
               </span>
-              <button className="button small" onClick={() => kick(p)}>Remove</button>
+              <RemoveButtons store={store} player={p} run={run} />
             </li>
           ))}
         </ul>
+        <KeptOutList store={store} state={state} run={run} />
       </div>
       <div className="card start-card">
         <button

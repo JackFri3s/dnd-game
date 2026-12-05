@@ -42,6 +42,8 @@ export interface StoredRoom {
   quests?: Quest[];
   talks?: Record<string, Conversation>;
   log?: LogEntry[];
+  /** Players the DM removed and keeps out until they let them back in (device id and name). */
+  keptOut?: { id: string; name: string }[];
   /** The recap while the DM shows it (not saved). */
   recap?: Recap | null;
   handouts?: Handout[];

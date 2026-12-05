@@ -5,6 +5,7 @@ import type { TrapKind } from '../../../shared/traps.ts';
 import { LAND_CHUNKS, chunkOf } from '../../../shared/places.ts';
 import type { Member, RoomState, Token, TokenKind } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
+import { KeptOutList, RemoveButtons } from '../components/KeepOut.tsx';
 import { nextPanelSide, settingsLink, usePanelSide } from '../settings.ts';
 import { SIDE_ICON } from '../seats.ts';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
@@ -126,14 +127,9 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
       ? { ...state, place: editor.view }
       : state;
 
-  function kick(p: Member) {
-    if (!confirm(`Remove ${p.name} from the game? Their character waits out of sight until it is played again.`)) return;
-    run(store.request('dm:kick', { memberId: p.id }));
-  }
-
   return (
     <div className={`game-layout panel-${side}`} data-testid="dm-game">
-      <header className="game-bar">
+      <header className="game-bar dm-bar">
         <div className="grow title-block">
           <strong>{state.campaign?.name ?? 'Dungeon Master'}</strong>
           <span className="hint">
@@ -147,7 +143,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           title={undo[0] ? `Undo: ${undo[0].label}` : 'Nothing to undo'}
           data-testid="dm-undo"
         >
-          ↶ {undo[0] ? `Undo ${undo[0].label.length > 22 ? undo[0].label.slice(0, 21) + '…' : undo[0].label}` : 'Undo'}
+          ↶ {undo[0] ? `Undo: ${undo[0].label.length > 22 ? undo[0].label.slice(0, 21) + '…' : undo[0].label}` : 'Undo'}
         </button>
         <button className="button small" onClick={() => {
             const shown = shownView(state);
@@ -523,11 +519,12 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
                   {p.name}
                   <span className="hint"> · Seat {seatNumber(p.seat) || '–'}{!p.connected && ' · away'}</span>
                 </span>
-                <button className="button small" onClick={() => kick(p)}>Remove</button>
+                <RemoveButtons store={store} player={p} run={run} note=" Their character waits out of sight until it is played again." />
               </li>
             ))}
           </ul>
         )}
+        {panel === 'party' && partyTab === 'players' && <KeptOutList store={store} state={state} run={run} />}
         </>
         )}
       </footer>

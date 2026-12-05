@@ -1,7 +1,7 @@
 // A turn's bookkeeping: Action, Bonus Action, Reaction, Extra Attack, one spell slot a turn, death saves.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { attacksPerAction, castingCost, deathSaveProblem, ONE_SLOT, useAttack, useSpell } from '../../shared/turns.ts';
+import { attacksPerAction, castingCost, deathSaveProblem, ONE_SLOT, useAttack, useMoveAction, useSpell } from '../../shared/turns.ts';
 import type { TurnUse } from '../../shared/protocol.ts';
 
 const ok = (r: TurnUse | string): TurnUse => {
@@ -84,4 +84,18 @@ test('death saves: one, on your own turn, in a fight; freely outside one', () =>
   assert.ok(deathSaveProblem({ inFight: true, myTurn: true, use: { deathSave: true } }));
   assert.ok(deathSaveProblem({ inFight: true, myTurn: false, use: {} }));
   assert.equal(deathSaveProblem({ inFight: false, myTurn: false, use: { deathSave: true } }), null);
+});
+
+test('Dash, Disengage and Dodge take the Action; Cunning Action uses the Bonus Action for Dash and Disengage', () => {
+  const dashed = ok(useMoveAction({}, 'dash', { myTurn: true }));
+  assert.equal(dashed.action, true);
+  assert.equal(dashed.dash, true);
+  refused(useMoveAction(dashed, 'dodge', { myTurn: true }));
+  refused(useMoveAction({ action: true, attacks: 1 }, 'disengage', { myTurn: true }));
+  refused(useMoveAction({}, 'dash', { myTurn: false }));
+  const rogue = ok(useMoveAction({ action: true, attacks: 1 }, 'disengage', { myTurn: true, cunningAction: true }));
+  assert.equal(rogue.bonus, true);
+  assert.equal(rogue.disengage, true);
+  refused(useMoveAction(rogue, 'dash', { myTurn: true, cunningAction: true }));
+  refused(useMoveAction({ action: true }, 'dodge', { myTurn: true, cunningAction: true }));
 });

@@ -3,17 +3,17 @@ import { MIN_TOKEN_GAP, areaGeometry, clampToBoard, dist, touchesArea } from '..
 import { blockedBy } from '../../../shared/places.ts';
 import type { DiceRoll, Requests, RollOutcome, TimedEffect, Token } from '../../../shared/protocol.ts';
 import { deathSaveOutcome } from '../../../shared/rest.ts';
-import { deathSaveProblem } from '../../../shared/turns.ts';
+import { deathSaveProblem, useMoveAction } from '../../../shared/turns.ts';
 import { sameSide } from '../../../shared/spells.ts';
 import { cleanTitle, num, requireDmOrOwner, requirePerson, requireRole } from '../clean.ts';
 import type { Game } from '../game.ts';
 import { roundPassesOutside } from '../time.ts';
-import { addCondition, buffRoll, checkBonus, exhaustionPenalty, coverOf, damage, endConcentration, hasCondition, heal, hpOf, isTurnOf, markUsed, marksAtTurnEnd, marksAtTurnStart, monsterXp, planUse, profOf, pushAway, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
+import { addCondition, buffRoll, characterOf, checkBonus, exhaustionPenalty, coverOf, damage, endConcentration, hasCondition, heal, hpOf, isTurnOf, markUsed, marksAtTurnEnd, marksAtTurnStart, monsterXp, planUse, profOf, pushAway, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
 import { addLog } from '../world.ts';
 import { rollerOf } from '../tokens.ts';
 import { d20Roll, randomInt } from '../dice.ts';
-import type { Ability } from '../../../shared/rules.ts';
+import { type Ability, classLevels } from '../../../shared/rules.ts';
 
 /** End of a creature's turn: timed conditions count down; "save ends" effects get a new save. */
 function endOfTurn(game: Game, room: StoredRoom, t: Token) {
@@ -116,7 +116,8 @@ export const combatRequests = {
       // counts death save failures.
       const { note } = damage(room, token, -change, '', false);
       if (note) {
-        const text = `${token.name}: ${note}.`;
+        // Notes can end in their own punctuation ("down!"): no full stop after those.
+        const text = `${token.name}: ${note}${/[.!?]$/.test(note) ? '' : '.'}`;
         if (token.hidden) game.notifyRole(room, 'dm', text);
         else game.notify(room, text);
       }
@@ -284,6 +285,17 @@ export const combatRequests = {
     if (!['action', 'bonus', 'reaction', 'dash', 'disengage', 'dodge', 'sneak', 'slot'].includes(msg.what)) throw new GameError('Unknown.');
     // Players can mark something used, but only the DM gives it back (fixing a mistake).
     if (me.role !== 'dm' && !msg.value && ['action', 'bonus', 'reaction', 'slot'].includes(msg.what)) throw new GameError('Only the DM can give that back.');
+    const what = msg.what;
+    if ((what === 'dash' || what === 'disengage' || what === 'dodge') && msg.value) {
+      // Dash, Disengage and Dodge take the Action (Cunning Action: the Bonus Action). The DM may
+      // switch them on anyway, to fix things.
+      const c = characterOf(room, token);
+      const cunningAction = !!c && classLevels(c).some((l) => l.classIndex === 'rogue' && l.level >= 2);
+      const next = useMoveAction(combat.used[token.id] ?? {}, what, { myTurn: isTurnOf(combat, token.id), cunningAction });
+      if (typeof next === 'string' && me.role !== 'dm') throw new GameError(next);
+      combat.used[token.id] = typeof next === 'string' ? { ...(combat.used[token.id] ?? {}), [what]: true } : next;
+      return game.commit(room);
+    }
     combat.used[token.id] = { ...(combat.used[token.id] ?? {}), [msg.what]: !!msg.value };
     // Giving the action back (the DM fixing a mistake) gives its attacks back too.
     if (msg.what === 'action' && !msg.value) delete combat.used[token.id].attacks;

@@ -196,3 +196,14 @@ export function encumbrance(rule: EncumbranceRule | undefined, carried: number, 
   if (carried > 5 * str * factor) return { speed: null, minus: 10, note: 'encumbered: −10 ft', heavy: false };
   return { speed: null, minus: 0, note: '', heavy: false };
 }
+
+/**
+ * A Speed after what the creature carries, under the table's encumbrance rule (the server
+ * counts movement the same way, so the screens show what is really left).
+ */
+export function speedWithLoad(speed: number, rule: EncumbranceRule | undefined, load: { carried: number; str: number; size?: string } | undefined): { speed: number; note: string } {
+  if (!load) return { speed, note: '' };
+  const e = encumbrance(rule, load.carried, load.str, load.size);
+  const less = Math.max(0, speed - e.minus);
+  return { speed: e.speed === null ? less : Math.min(less, e.speed), note: e.note };
+}

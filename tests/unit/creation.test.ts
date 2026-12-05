@@ -15,6 +15,7 @@ import {
   switchBackground,
 } from '../../shared/creation.ts';
 import { claimCheck } from '../../shared/party.ts';
+import { neededChoices, openChoices } from '../../client/src/characters/choices.ts';
 import { sanitizeCharacter } from '../../worker/room/clean.ts';
 
 const rules = JSON.parse(readFileSync(new URL('../../client/src/rules/srd-2024.json', import.meta.url), 'utf8')) as RulesData;
@@ -146,6 +147,21 @@ test('the server keeps only well-formed background bonuses and multiclass picks'
   assert.equal(greedy.choices.backgroundBonus, undefined);
   const odd = sanitizeCharacter(make({ classIndex: 'fighter', choices: { backgroundBonus: { dex: 5 } as never } }));
   assert.equal(odd.choices.backgroundBonus, undefined);
+});
+
+test('Soldier: one kind of Gaming Set, chosen at creation', () => {
+  const soldier = make({ classIndex: 'fighter', backgroundIndex: 'soldier' });
+  const need = neededChoices(soldier, rules).find((n) => n.kind === 'backgroundTool');
+  assert.ok(need, 'the Soldier has a Gaming Set to choose');
+  assert.ok(openChoices(soldier, rules).includes(need.label), 'it is required');
+  const chosen = make({ classIndex: 'fighter', backgroundIndex: 'soldier', choices: { backgroundTool: 'Dragonchess' } });
+  assert.ok(!openChoices(chosen, rules).includes(need.label));
+  assert.ok(toolProficiencies(chosen, rules).includes('Dragonchess'));
+  // Another background doesn't get it (a tool left over from switching), and the server drops made-up tools.
+  assert.ok(!toolProficiencies({ ...chosen, backgroundIndex: 'sage' }, rules).includes('Dragonchess'));
+  assert.equal(switchBackground(chosen, rules, 'sage').choices?.backgroundTool, undefined);
+  assert.equal(sanitizeCharacter(make({ choices: { backgroundTool: 'Lute' } })).choices.backgroundTool, undefined);
+  assert.equal(sanitizeCharacter(chosen).choices.backgroundTool, 'Dragonchess');
 });
 
 test('taking a character back on a new phone', () => {

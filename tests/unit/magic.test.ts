@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { encumbrance, withMagic, scrollNumbers, itemActive, magicOf } from '../../shared/magic.ts';
+import { encumbrance, speedWithLoad, withMagic, scrollNumbers, itemActive, magicOf } from '../../shared/magic.ts';
 import { derive, emptyCharacter, type RulesData } from '../../shared/rules.ts';
 
 const raw = JSON.parse(readFileSync(new URL('../../client/src/rules/srd-2024.json', import.meta.url), 'utf8')) as RulesData;
@@ -20,6 +20,16 @@ test('encumbrance rules', () => {
   assert.equal(encumbrance('variant', 101, 10).minus, 20);
   assert.equal(encumbrance('variant', 101, 10).heavy, true);
   assert.equal(encumbrance('capacity', 200, 10, 'Large').speed, null);
+});
+
+test('Speed after the load, under each rule', () => {
+  const load = { carried: 160, str: 10 };
+  assert.equal(speedWithLoad(30, 'off', load).speed, 30);
+  assert.equal(speedWithLoad(30, undefined, load).speed, 30);
+  assert.equal(speedWithLoad(30, 'capacity', load).speed, 5);
+  assert.equal(speedWithLoad(30, 'capacity', { carried: 400, str: 10 }).speed, 0);
+  assert.equal(speedWithLoad(30, 'variant', load).speed, 10);
+  assert.equal(speedWithLoad(30, 'capacity', undefined).speed, 30);
 });
 
 test('scrolls and potions are known', () => {

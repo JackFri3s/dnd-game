@@ -97,3 +97,16 @@ export function useBonusAction(use: TurnUse, o: { myTurn: boolean }): TurnUse | 
   if (!o.myTurn) return 'A Bonus Action is taken on your own turn.';
   return use.bonus ? NO_BONUS : { ...use, bonus: true };
 }
+
+/**
+ * Dash, Disengage or Dodge: each takes your Action. A Rogue's Cunning Action (level 2) lets them
+ * Dash or Disengage with the Bonus Action instead, used once the Action is gone.
+ * Returns what is used afterwards, or why it isn't allowed.
+ */
+export function useMoveAction(use: TurnUse, what: 'dash' | 'disengage' | 'dodge', o: { myTurn: boolean; cunningAction?: boolean }): TurnUse | string {
+  if (!o.myTurn) return 'You can do that on your own turn.';
+  if (use[what]) return { ...use };
+  if (!use.action) return { ...use, action: true, [what]: true };
+  if (o.cunningAction && what !== 'dodge') return use.bonus ? NO_ACTION : { ...use, bonus: true, [what]: true };
+  return NO_ACTION;
+}

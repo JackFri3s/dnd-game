@@ -12,7 +12,7 @@ import type { GameStore } from '../game.ts';
 import { formatDistance, formatRange, useSettings } from '../settings.ts';
 import type { AreaPreview } from './MapBoard.tsx';
 import { DAMAGE_TYPES } from '../../../shared/homebrew.ts';
-import { asSpellScroll, scrollNumbers } from '../../../shared/magic.ts';
+import { asSpellScroll, scrollNumbers, speedWithLoad } from '../../../shared/magic.ts';
 import { LASTING, PULSING, SPIRITUAL_WEAPON, TELEPORTS, attackRollsOf, concentrationQuestion, missileDarts, sameSide, spiritualWeaponDice } from '../../../shared/spells.ts';
 import { MASTERY_TEXT } from '../../../shared/mastery.ts';
 
@@ -302,6 +302,8 @@ export function ActionPanel({
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
 
   const d = character && rules ? derive(character, rules) : null;
+  // Speed after what the character carries (the table's encumbrance rule).
+  const speed = speedWithLoad(token.speedFt, state.settings.house?.encumbrance, character?.summary.load).speed;
   // Two light weapons: an extra off-hand attack as a Bonus Action.
   const lights = d ? d.attacks.filter((a) => a.light) : [];
   const twoLights = lights.length >= 2 || (!!character && lights.some((a) => (character.items.find((i) => i.name === a.name)?.qty ?? 1) >= 2));
@@ -537,7 +539,7 @@ export function ActionPanel({
         <div className={`action-bar ${selected.kind === 'spell' || selected.kind === 'scroll' || selected.kind === 'potion' ? 'spell' : selected.kind === 'move' ? 'move' : 'range'}`} data-testid="action-bar">
           <div className="action-bar-title">
             <strong translate={spell ? 'no' : undefined}>
-              {selected.kind === 'move' ? `Movement ${fmt(token.speedFt)}` : weapon ? weapon.name : potion ? potion.it.name : spell ? `${spell.name}${scroll ? ' (scroll)' : ''}` : `Range ${fmt((selected as { feet: number }).feet)}`}
+              {selected.kind === 'move' ? `Movement ${fmt(speed)}` : weapon ? weapon.name : potion ? potion.it.name : spell ? `${spell.name}${scroll ? ' (scroll)' : ''}` : `Range ${fmt((selected as { feet: number }).feet)}`}
             </strong>
             <span className="hint">
               {weapon && `${weapon.save ?? `${signed(weapon.toHit)} to hit`} · ${weapon.damage} · ${weapon.range}`}
@@ -630,11 +632,11 @@ export function ActionPanel({
       <div className="card-grid">
         <button
           className={`action-card move ${selected?.kind === 'move' ? 'on' : ''}`}
-          onClick={() => select({ kind: 'move' }, { tokenId: token.id, kind: 'move', feet: token.speedFt })}
+          onClick={() => select({ kind: 'move' }, { tokenId: token.id, kind: 'move', feet: speed })}
           data-testid="card-move"
         >
           <strong>Movement</strong>
-          <span>{fmt(token.speedFt)}</span>
+          <span>{fmt(speed)}</span>
         </button>
         {d?.classNumbers.some((n) => n.label === 'Rage damage') && (
           <button className={`action-card rage ${token.raging ? 'on' : ''}`} onClick={() => run(store.request('combat:rage', { tokenId: token.id, on: !token.raging }))}>

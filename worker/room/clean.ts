@@ -6,7 +6,7 @@ import { DAMAGE_TYPES, type HomebrewKind, SCHOOLS, WEAPON_PROPERTIES } from '../
 import { BUILDING_TYPES, type Npc, type PlaceContext } from '../../shared/places.ts';
 import { type Character, MAX_NAME_LENGTH, type SoundSettings, type SpellCast, type StoredPlace, type TokenStats } from '../../shared/protocol.ts';
 import { type Quest, type QuestStatus, STATUS_TEXT } from '../../shared/quests.ts';
-import { ABILITIES, type Ability, type CharacterItem } from '../../shared/rules.ts';
+import { ABILITIES, type Ability, BACKGROUND_TOOL_CHOICE, type CharacterItem } from '../../shared/rules.ts';
 import { roundGp } from '../../shared/treasure.ts';
 import { GameError, type StoredMember, type StoredRoom } from './types.ts';
 import { KEY_LENGTH } from './world.ts';
@@ -243,6 +243,8 @@ function sanitizeChoices(raw: unknown): Character['choices'] {
   if (strs(c.spellbook, 100)) out.spellbook = strs(c.spellbook, 100);
   if (str(c.highElfCantrip)) out.highElfCantrip = str(c.highElfCantrip);
   if (str(c.primalKnowledge)) out.primalKnowledge = str(c.primalKnowledge);
+  // Only a tool some background offers (toolProficiencies checks it fits the character's background).
+  if (typeof c.backgroundTool === 'string' && Object.values(BACKGROUND_TOOL_CHOICE).some((l) => l.includes(c.backgroundTool as string))) out.backgroundTool = c.backgroundTool;
   if (strs(c.loreSkills, 3)) out.loreSkills = strs(c.loreSkills, 3);
   if (Array.isArray(c.magicInitiate)) {
     out.magicInitiate = c.magicInitiate.slice(0, 3).map((m) => ({
