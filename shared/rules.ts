@@ -3,6 +3,8 @@
 // client/src/rules/srd-2024.json.
 
 import { itemActive, MAX_ATTUNED, type MagicInfo } from './magic.ts';
+import { WEAPON_MASTERY, masteredWeapons, type Mastery } from './mastery.ts';
+import { featureSpells, maxSpellLevel, orderCantrips, speciesTraitSpells, spellbookSize } from './features.ts';
 
 export type Ability = 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha';
 export const ABILITIES: Ability[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
@@ -265,6 +267,8 @@ export interface Character {
     slots?: number[];
     /** What they carry (lb), Strength and size, for the table's encumbrance rule. */
     load?: { carried: number; str: number; size: string };
+    /** Saving throws with advantage (Gnomish Cunning; Danger Sense for DEX). */
+    saveAdvantage?: Ability[];
   };
   createdWith: 'builder' | 'manual';
   updatedAt: number;
@@ -280,6 +284,19 @@ export interface CharacterChoices {
   lineageAbility?: Ability; // spellcasting ability for species spells
   size?: string; // species that let you choose Small or Medium
   levelUps?: { level: number; hp: number; asi?: Partial<Record<Ability, number>>; feat?: string }[];
+  /** Weapon Mastery: the kinds of weapons (item indexes) whose mastery property you use. */
+  weaponMasteries?: string[];
+  /** Cleric Divine Order and Druid Primal Order. */
+  divineOrder?: 'protector' | 'thaumaturge';
+  primalOrder?: 'magician' | 'warden';
+  /** A wizard's spellbook (level 1+ spell indexes); prepared spells come from it. */
+  spellbook?: string[];
+  /** High Elf: the Wizard cantrip known instead of Prestidigitation. */
+  highElfCantrip?: string;
+  /** Barbarian Primal Knowledge: one more skill from the Barbarian list. */
+  primalKnowledge?: string;
+  /** College of Lore Bonus Proficiencies: three skills of your choice. */
+  loreSkills?: string[];
 }
 
 export interface Tracker {
@@ -313,6 +330,8 @@ export function classChoiceLevels(cls: RulesClass | undefined) {
     fightingStyle: at('fighting-style'),
     subclass: at('-subclass'),
     scholar: at('scholar'),
+    deftExplorer: at('deft-explorer'),
+    primalKnowledge: at('primal-knowledge'),
   };
 }
 
@@ -399,8 +418,13 @@ export function derive(c: Character, rules: RulesData) {
   ];
 
   // ---- skills (proficiency and expertise) ----
-  const proficient = new Set([...c.skills, ch.speciesSkill, ...(ch.skilled ?? [])].filter((x): x is string => !!x));
+  const proficient = new Set([...c.skills, ch.speciesSkill, ...(ch.skilled ?? []), ch.primalKnowledge, ...(ch.loreSkills ?? [])].filter((x): x is string => !!x));
   const expert = new Set(ch.expertise ?? []);
+  // Jack of All Trades (Bard 2): half proficiency on checks with skills you lack.
+  const jack = levelIn('bard') >= 2 ? Math.floor(prof / 2) : 0;
+  // Thaumaturge and Magician: Wisdom (at least +1) on some Intelligence checks.
+  const orderSkills = [...(ch.divineOrder === 'thaumaturge' && has('cleric') ? ['arcana', 'religion'] : []), ...(ch.primalOrder === 'magician' && has('druid') ? ['arcana', 'nature'] : [])];
+  const orderBonus = Math.max(1, mods.wis);
   const saves = Object.fromEntries(
     Object.keys(c.abilities).map((a) => [a, mods[a as Ability] + (cls?.saves.includes(a as Ability) ? prof : 0) + itemSaves]),
   ) as Record<Ability, number>;
@@ -408,7 +432,7 @@ export function derive(c: Character, rules: RulesData) {
     ...s,
     proficient: proficient.has(s.index),
     expert: expert.has(s.index) && proficient.has(s.index),
-    bonus: mods[s.ability] + (proficient.has(s.index) ? (expert.has(s.index) ? 2 * prof : prof) : 0) + itemChecks,
+    bonus: mods[s.ability] + (proficient.has(s.index) ? (expert.has(s.index) ? 2 * prof : prof) : jack) + itemChecks + (orderSkills.includes(s.index) ? orderBonus : 0),
   }));
 
   // ---- armour class ----
@@ -421,6 +445,8 @@ export function derive(c: Character, rules: RulesData) {
   if (armor?.armor) ac = armor.armor.base + (armor.armor.dex ? Math.min(mods.dex, armor.armor.maxDex ?? Infinity) : 0);
   else if (has('barbarian')) ac = 10 + mods.dex + mods.con;
   else if (has('monk') && !shield) ac = 10 + mods.dex + mods.wis;
+  // Draconic Resilience (Draconic Sorcery, Sorcerer 3): scales instead of armour.
+  else if (levels.some((x) => x.subclassIndex === 'draconic-sorcery' && x.level >= 3)) ac = 10 + mods.dex + mods.cha;
   else ac = 10 + mods.dex;
   if (shield) ac += 2;
   if (armor && feats.includes('defense')) ac += 1;
@@ -437,7 +463,8 @@ export function derive(c: Character, rules: RulesData) {
   for (const m of magicItems) speedFt = Math.max(speedFt + (m.bonus.speedFt ?? 0), m.bonus.minSpeedFt ?? 0);
   speedFt = c.overrides?.speed ?? speedFt;
 
-  const initiative = mods.dex + (feats.includes('alert') ? prof : 0);
+  // Initiative is a Dexterity check, so Jack of All Trades counts.
+  const initiative = mods.dex + (feats.includes('alert') ? prof : jack);
   const passivePerception = 10 + (skills.find((s) => s.index === 'perception')?.bonus ?? mods.wis);
 
   // ---- spellcasting ----
@@ -459,7 +486,7 @@ export function derive(c: Character, rules: RulesData) {
         saveDc: 8 + prof + mods[spellAbility],
         attack: prof + mods[spellAbility],
         slots,
-        cantrips: casters.reduce((a, x) => a + (rowOf(x)?.cantrips ?? 0), 0),
+        cantrips: casters.reduce((a, x) => a + (rowOf(x)?.cantrips ?? 0), 0) + orderCantrips(ch, levels),
         prepared: casters.reduce((a, x) => a + (rowOf(x)?.prepared ?? 0), 0),
       }
     : null;
@@ -469,21 +496,31 @@ export function derive(c: Character, rules: RulesData) {
     const m = t.match(/^lineage-spell-(.+)$/);
     if (m && rules.spells.some((s) => s.index === m[1])) bonusSpells.push({ index: m[1], source: sub?.name.replace(/^.*?: /, '') ?? species?.name ?? 'Species', ability: ch.lineageAbility ?? 'int' });
   }
+  const speciesSource = sub?.name.replace(/^.*?: /, '') ?? species?.name ?? 'Species';
+  for (const s of speciesTraitSpells(traitIds, ch.highElfCantrip)) {
+    if (rules.spells.some((x) => x.index === s)) bonusSpells.push({ index: s, source: speciesSource, ability: ch.lineageAbility ?? 'int' });
+  }
   for (const mi of ch.magicInitiate ?? []) {
     for (const s of [...mi.cantrips, mi.spell]) if (s) bonusSpells.push({ index: s, source: 'Magic Initiate', ability: mi.ability });
   }
+  // Domain, oath, patron spells and the like: always prepared, cast with the class's ability.
+  for (const f of featureSpells(levels)) {
+    const ability = levels.find((x) => x.classIndex === f.classIndex)?.cls?.spellcasting;
+    if (ability && rules.spells.some((x) => x.index === f.index) && !bonusSpells.some((b) => b.index === f.index)) bonusSpells.push({ index: f.index, source: f.source, ability });
+  }
 
   // ---- attacks ----
-  const profNames = [...(cls?.proficiencies ?? []), ...levels.slice(1).flatMap((x) => MULTICLASS_TRAINING[x.classIndex] ?? [])].map((p) => p.toLowerCase());
-  const weaponProficient = (r: RulesItem) =>
-    (r.weapon?.category === 'simple' && profNames.includes('simple weapons')) ||
-    (r.weapon?.category === 'martial' && profNames.includes('martial weapons')) ||
-    profNames.some((p) => p.replace(/s$/, '') === r.name.toLowerCase()) ||
-    (has('monk') && r.weapon?.category === 'martial' && r.weapon.properties.includes('Light')) ||
-    (has('rogue') && r.weapon?.category === 'martial' && (r.weapon.properties.includes('Finesse') || r.weapon.properties.includes('Light')));
+  const weaponProficient = weaponProficiency(c, rules);
   const martialDie = num('martial_arts_die') ? Number(num('martial_arts_die')) : 0;
   const isMonkWeapon = (r: RulesItem) => has('monk') && (r.weapon?.category === 'simple' || r.weapon?.properties.includes('Light'));
-  const attacks: { name: string; toHit: number; damage: string; range: string; proficient: boolean; save?: string; reachFt: number; normalFt?: number; longFt?: number; saveAbility?: Ability; dc?: number; light?: boolean; offhand?: string }[] = [];
+  const attacks: {
+    name: string; toHit: number; damage: string; range: string; proficient: boolean; save?: string; reachFt: number; normalFt?: number; longFt?: number; saveAbility?: Ability; dc?: number; light?: boolean; offhand?: string;
+    /** The rules weapon (item index), and its mastery property when you have mastered it. */
+    weapon?: string; mastery?: Mastery;
+    /** Cleave's second attack: the weapon's dice without the ability modifier (unless negative). */
+    cleaveDamage?: string;
+  }[] = [];
+  const mastered = masteredWeapons(ch.weaponMasteries, levels);
   for (const item of c.items) {
     const r = item.index ? rules.items.find((x) => x.index === item.index) : undefined;
     if (!r?.weapon) continue;
@@ -514,6 +551,11 @@ export function derive(c: Character, rules: RulesData) {
         : {}),
       reachFt: w.ranged ? 0 : w.properties.includes('Reach') ? 10 : 5,
       ...(w.range?.long ? { normalFt: w.range.normal, longFt: w.range.long } : {}),
+      weapon: r.index,
+      ...(mastered.includes(r.index) ? { mastery: WEAPON_MASTERY[r.index] } : {}),
+      ...(mastered.includes(r.index) && WEAPON_MASTERY[r.index] === 'cleave'
+        ? { cleaveDamage: `${dice}${Math.min(0, mods[ability]) + plus ? signed(Math.min(0, mods[ability]) + plus) : ''} ${w.type.toLowerCase()}` }
+        : {}),
     });
   }
   // Everyone can punch; a monk's Martial Arts makes it better.
@@ -558,6 +600,18 @@ export function derive(c: Character, rules: RulesData) {
   if (traitIds.some((t) => t.startsWith('giant-ancestry-'))) add('giant-ancestry', 'Giant Ancestry', prof, 'long');
   if (traitIds.includes('large-form') && c.level >= 5) add('large-form', 'Large Form', 1, 'long');
   if ((ch.magicInitiate ?? []).length) add('magic-initiate', 'Magic Initiate free cast', (ch.magicInitiate ?? []).length, 'long');
+  // Class features with a few uses a day.
+  add('favored-enemy', "Hunter's Mark free casts", Number(num('favored_enemies') ?? 0), 'long');
+  if (levelIn('paladin') >= 2) add('paladins-smite', 'Divine Smite free cast', 1, 'long');
+  if (has('sorcerer')) add('innate-sorcery', 'Innate Sorcery', 2, 'long');
+  if (levelIn('warlock') >= 2) add('magical-cunning', 'Magical Cunning', 1, 'long');
+  if (levelIn('monk') >= 2) add('uncanny-metabolism', 'Uncanny Metabolism', 1, 'long');
+  // Species spells of level 1+ can be cast once a day without a slot (Forest Gnomes: Speak with Animals, proficiency bonus times).
+  if (traitIds.includes('gnomish-lineage-forest-gnome')) add('speak-with-animals', 'Speak with Animals free casts', prof, 'long');
+  for (const t of traitIds) {
+    const spell = rules.spells.find((s) => s.level > 0 && t === `lineage-spell-${s.index}`);
+    if (spell) add(`lineage-${spell.index}`, `${spell.name} free cast`, 1, 'long');
+  }
   for (const i of c.items) {
     const charges = i.index ? rules.items.find((r) => r.index === i.index)?.magic?.charges : undefined;
     if (charges) add(`charges-${i.index}`, `${i.name} charges`, charges, 'long');
@@ -575,6 +629,8 @@ export function derive(c: Character, rules: RulesData) {
   if (num('favored_enemies')) classNumbers.push({ label: 'Favored Enemy', value: String(num('favored_enemies')) });
 
   const size = ch.size ?? species?.size ?? 'Medium';
+  // Advantage on some saving throws: Gnomish Cunning, Danger Sense (Barbarian 2).
+  const saveAdvantage: Ability[] = [...(traitIds.includes('gnomish-cunning') ? (['int', 'wis', 'cha'] as Ability[]) : []), ...(levelIn('barbarian') >= 2 ? (['dex'] as Ability[]) : [])];
 
   // ---- what they carry ----
   const weightOf = (i: CharacterItem) => (i.index ? rules.items.find((r) => r.index === i.index)?.weight ?? 0 : 0) * i.qty;
@@ -587,13 +643,60 @@ export function derive(c: Character, rules: RulesData) {
   return {
     cls, species, sub, prof, mods, saves, skills, ac, speedFt, initiative, passivePerception, spellcasting, bonusSpells, attacks,
     classLine, trackers, classNumbers, darkvision, resistances, size, feats, traitIds, armor, shield,
-    scores, magicItems, carried, capacity, attuned, maxAttuned: MAX_ATTUNED, levels, hitDice,
+    scores, magicItems, carried, capacity, attuned, maxAttuned: MAX_ATTUNED, levels, hitDice, saveAdvantage,
   };
 }
 
-/** Extra hit points from species and feats (Dwarven Toughness: +1 per level). */
-export function bonusHp(c: Pick<Character, 'speciesIndex' | 'level'>) {
-  return c.speciesIndex === 'dwarf' ? c.level : 0;
+/**
+ * Extra hit points from species and features: Dwarven Toughness (+1 per level) and
+ * Draconic Resilience (+3 at Sorcerer 3, +1 for each Sorcerer level after).
+ */
+export function bonusHp(c: Pick<Character, 'speciesIndex' | 'level'> & Partial<Pick<Character, 'classIndex' | 'subclassIndex' | 'multiclass'>>) {
+  const dwarf = c.speciesIndex === 'dwarf' ? c.level : 0;
+  if (!c.classIndex) return dwarf;
+  const sorcerer = classLevels({ classIndex: c.classIndex, subclassIndex: c.subclassIndex ?? null, multiclass: c.multiclass, level: c.level }).find((x) => x.classIndex === 'sorcerer');
+  return dwarf + (sorcerer?.subclassIndex === 'draconic-sorcery' && sorcerer.level >= 3 ? sorcerer.level : 0);
+}
+
+/**
+ * Armour and weapon training: the first class's, what other classes add when multiclassing,
+ * and Divine Order (Protector) or Primal Order (Warden).
+ */
+export function trainingOf(c: Character, rules: RulesData): string[] {
+  const ch = c.choices ?? {};
+  const levels = classLevels(c);
+  const has = (index: string) => levels.some((x) => x.classIndex === index);
+  const cls = rules.classes.find((x) => x.index === c.classIndex);
+  return [
+    ...(cls?.proficiencies ?? []),
+    ...levels.slice(1).flatMap((x) => MULTICLASS_TRAINING[x.classIndex] ?? []),
+    ...(ch.divineOrder === 'protector' && has('cleric') ? ['Martial Weapons', 'Heavy Armor'] : []),
+    ...(ch.primalOrder === 'warden' && has('druid') ? ['Martial Weapons', 'Medium Armor'] : []),
+  ];
+}
+
+/** Whether a character is proficient with a weapon (class training, Monk and Rogue weapons). */
+export function weaponProficiency(c: Character, rules: RulesData): (r: RulesItem) => boolean {
+  const profNames = trainingOf(c, rules).map((p) => p.toLowerCase());
+  const has = (index: string) => classLevels(c).some((x) => x.classIndex === index);
+  return (r: RulesItem) =>
+    (r.weapon?.category === 'simple' && profNames.includes('simple weapons')) ||
+    (r.weapon?.category === 'martial' && profNames.includes('martial weapons')) ||
+    profNames.some((p) => p.replace(/s$/, '') === r.name.toLowerCase()) ||
+    (has('monk') && r.weapon?.category === 'martial' && r.weapon.properties.includes('Light')) ||
+    (has('rogue') && r.weapon?.category === 'martial' && (r.weapon.properties.includes('Finesse') || r.weapon.properties.includes('Light')));
+}
+
+/** Spells a wizard can have in their spellbook, and how many (by wizard level). */
+export function spellbookNeed(c: Character, rules: RulesData) {
+  const wizard = classLevels(c).find((x) => x.classIndex === 'wizard');
+  if (!wizard) return null;
+  const row = rules.classes.find((k) => k.index === 'wizard')?.levels.find((l) => l.level === wizard.level);
+  const top = maxSpellLevel(row?.slots);
+  return {
+    count: spellbookSize(wizard.level),
+    options: rules.spells.filter((s) => s.classes.includes('wizard') && s.level >= 1 && s.level <= top).map((s) => s.index),
+  };
 }
 
 /** Average hit points for a level (level 1: full hit die; later levels: average roll). */
@@ -665,6 +768,7 @@ export function withSummary(c: Character, rules: RulesData): Character {
       prof: d.prof,
       slots: d.spellcasting?.slots ?? [],
       load: { carried: d.carried, str: d.scores.str, size: d.size },
+      ...(d.saveAdvantage.length ? { saveAdvantage: d.saveAdvantage } : {}),
     },
   };
 }
