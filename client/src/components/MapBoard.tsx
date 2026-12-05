@@ -510,6 +510,66 @@ export function MapBoard({
         {state.place && <DoorLayer place={state.place} doors={state.doors ?? {}} selectedId={selectedDoorId} showLocks={showLocks} onTap={onTapMap || tool ? undefined : onTapDoor} />}
         {state.place && state.traps?.length ? <TrapLayer traps={state.traps} dm={!!showLocks} selectedId={selectedTrapId} onTap={onTapMap || tool ? undefined : onTapTrap} /> : null}
         {state.place && <EntranceMarkers place={state.place} scale={camera.scale} selectedId={selectedEntranceId} onTap={onTapMap ? undefined : onTapEntrance} />}
+        {/* The Main Screen's frame: under the tokens, so a token under its edge can still be dragged. */}
+        {tableArea && (
+          <g
+            className="table-frame"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+              frameGrab.current = toMap(e.clientX, e.clientY);
+              // Where the frame was when grabbed: while following, the Main Screen keeps reporting
+              // new views, and the frame must not jump under the finger.
+              setFrameDrag({ start: { x: tableArea.center.x, y: tableArea.center.y }, offset: { x: 0, y: 0 } });
+            }}
+            onPointerMove={(e) => {
+              if (!frameGrab.current) return;
+              const now = toMap(e.clientX, e.clientY);
+              const offset = { x: now.x - frameGrab.current.x, y: now.y - frameGrab.current.y };
+              setFrameDrag((d) => (d ? { ...d, offset } : d));
+            }}
+            onPointerUp={() => {
+              // Only a real drag points the Main Screen somewhere. A tap on the frame (easy to do
+              // while it sits on the party) must not quietly stop it following the party.
+              const dragged = frameDrag && Math.hypot(frameDrag.offset.x, frameDrag.offset.y) / px > 6;
+              if (frameGrab.current && tableArea && dragged) tableFrame!.onMove(tableArea.center);
+              frameGrab.current = null;
+              setFrameDrag(null);
+            }}
+            onPointerCancel={() => {
+              frameGrab.current = null;
+              setFrameDrag(null);
+            }}
+          >
+            <rect className="frame" x={tableArea.center.x - tableArea.w / 2} y={tableArea.center.y - tableArea.h / 2} width={tableArea.w} height={tableArea.h} strokeWidth={4 * px} />
+            {/* the handle: grab it to move what the Main Screen shows */}
+            <rect className="handle" x={tableArea.center.x - tableArea.w / 2} y={tableArea.center.y - tableArea.h / 2} width={200 * px} height={30 * px} rx={4 * px} data-testid="table-frame-handle" />
+            <text className="handle-text" x={tableArea.center.x - tableArea.w / 2 + 10 * px} y={tableArea.center.y - tableArea.h / 2 + 20 * px} fontSize={13 * px} data-testid="table-frame-label">
+              {/* In a fight it follows whoever's turn it is, not the party. */}
+              {tableFrame!.following ? (state.combat && state.combat.round > 0 ? 'Following the fight' : 'Following the party') : 'Main Screen: you choose'}
+            </text>
+            {/* Not following: one tap to follow the party again, right on the frame. */}
+            {!tableFrame!.following && tableFrame!.onFollow && (
+              <g
+                className="frame-follow"
+                role="button"
+                aria-label="Follow the party"
+                data-testid="frame-follow"
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerUp={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  tableFrame!.onFollow!();
+                }}
+              >
+                <rect x={tableArea.center.x - tableArea.w / 2 + 206 * px} y={tableArea.center.y - tableArea.h / 2} width={140 * px} height={30 * px} rx={4 * px} />
+                <text x={tableArea.center.x - tableArea.w / 2 + 216 * px} y={tableArea.center.y - tableArea.h / 2 + 20 * px} fontSize={13 * px}>
+                  ⟲ Follow the party
+                </text>
+              </g>
+            )}
+          </g>
+        )}
         {drag && dragInfo && (
           <line className={`move-line ${dragInfo.over || dragInfo.blocked ? 'over' : ''}`} x1={drag.from.x} y1={drag.from.y} x2={drag.at.x} y2={drag.at.y} strokeWidth={4 * px} />
         )}
@@ -597,65 +657,6 @@ export function MapBoard({
           </g>
         )}
         {tool?.overlay?.(px)}
-        {tableArea && (
-          <g
-            className="table-frame"
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-              frameGrab.current = toMap(e.clientX, e.clientY);
-              // Where the frame was when grabbed: while following, the Main Screen keeps reporting
-              // new views, and the frame must not jump under the finger.
-              setFrameDrag({ start: { x: tableArea.center.x, y: tableArea.center.y }, offset: { x: 0, y: 0 } });
-            }}
-            onPointerMove={(e) => {
-              if (!frameGrab.current) return;
-              const now = toMap(e.clientX, e.clientY);
-              const offset = { x: now.x - frameGrab.current.x, y: now.y - frameGrab.current.y };
-              setFrameDrag((d) => (d ? { ...d, offset } : d));
-            }}
-            onPointerUp={() => {
-              // Only a real drag points the Main Screen somewhere. A tap on the frame (easy to do
-              // while it sits on the party) must not quietly stop it following the party.
-              const dragged = frameDrag && Math.hypot(frameDrag.offset.x, frameDrag.offset.y) / px > 6;
-              if (frameGrab.current && tableArea && dragged) tableFrame!.onMove(tableArea.center);
-              frameGrab.current = null;
-              setFrameDrag(null);
-            }}
-            onPointerCancel={() => {
-              frameGrab.current = null;
-              setFrameDrag(null);
-            }}
-          >
-            <rect className="frame" x={tableArea.center.x - tableArea.w / 2} y={tableArea.center.y - tableArea.h / 2} width={tableArea.w} height={tableArea.h} strokeWidth={4 * px} />
-            {/* the handle: grab it to move what the Main Screen shows */}
-            <rect className="handle" x={tableArea.center.x - tableArea.w / 2} y={tableArea.center.y - tableArea.h / 2} width={200 * px} height={30 * px} rx={4 * px} data-testid="table-frame-handle" />
-            <text className="handle-text" x={tableArea.center.x - tableArea.w / 2 + 10 * px} y={tableArea.center.y - tableArea.h / 2 + 20 * px} fontSize={13 * px} data-testid="table-frame-label">
-              {/* In a fight it follows whoever's turn it is, not the party. */}
-              {tableFrame!.following ? (state.combat && state.combat.round > 0 ? 'Following the fight' : 'Following the party') : 'Main Screen: you choose'}
-            </text>
-            {/* Not following: one tap to follow the party again, right on the frame. */}
-            {!tableFrame!.following && tableFrame!.onFollow && (
-              <g
-                className="frame-follow"
-                role="button"
-                aria-label="Follow the party"
-                data-testid="frame-follow"
-                onPointerDown={(e) => e.stopPropagation()}
-                onPointerUp={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  tableFrame!.onFollow!();
-                }}
-              >
-                <rect x={tableArea.center.x - tableArea.w / 2 + 206 * px} y={tableArea.center.y - tableArea.h / 2} width={140 * px} height={30 * px} rx={4 * px} />
-                <text x={tableArea.center.x - tableArea.w / 2 + 216 * px} y={tableArea.center.y - tableArea.h / 2 + 20 * px} fontSize={13 * px}>
-                  ⟲ Follow the party
-                </text>
-              </g>
-            )}
-          </g>
-        )}
           </g>
         </svg>
         {weather && state.place && (
