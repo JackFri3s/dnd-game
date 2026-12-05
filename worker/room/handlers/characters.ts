@@ -7,6 +7,7 @@ import { MAX_ATTUNED, magicOf, withMagic } from '../../../shared/magic.ts';
 import type { Character, DiceRoll, Requests } from '../../../shared/protocol.ts';
 import { makeRng } from '../../../shared/random.ts';
 import type { CharacterItem, RulesItem } from '../../../shared/rules.ts';
+import { levelUpProblem } from '../../../shared/rest.ts';
 import { haggleResult, isOpen, sellPrice, shopAt, stockFor, withDeal } from '../../../shared/shops.ts';
 import { type Loot, addItems, canReach, coinsText, containersOf, lootText, rollCarried, rollLoot, roundGp } from '../../../shared/treasure.ts';
 import { cleanItem, num, requireCampaign, requireDmOrOwner, requirePerson, requireRole, sanitizeCharacter, sanitizeHomebrew } from '../clean.ts';
@@ -117,6 +118,23 @@ async function moveToFromParty(ctx: Ctx, msg: Msg<'party:put' | 'party:take'>) {
   moveItem(from.items, msg.item, msg.qty, to.items);
   reweigh(c);
   return game.commit(room);
+}
+
+/**
+ * What a player can't change on their own sheet once the game is on: experience and the DM's
+ * go-ahead for a level (they come from the DM), and Hit Dice (spent and got back through rests).
+ * A new level needs the XP for it or the DM's say-so (milestone levelling).
+ */
+function keepServerNumbers(incoming: Character, existing: Character, playing: boolean) {
+  if (existing.levelGranted) incoming.levelGranted = existing.levelGranted;
+  else delete incoming.levelGranted;
+  if (!playing) return;
+  incoming.xp = existing.xp;
+  incoming.hitDiceSpent = existing.hitDiceSpent;
+  if (existing.hitDiceSpentBy) incoming.hitDiceSpentBy = existing.hitDiceSpentBy;
+  else delete incoming.hitDiceSpentBy;
+  const allowed = Math.max(existing.level, levelForXp(existing.xp), existing.levelGranted ?? 0);
+  if (incoming.level > allowed) throw new GameError(levelUpProblem(existing, true) ?? 'You can’t level up yet.');
 }
 
 /** Characters, their things, the party's pot, experience, shops, loot and homebrew. */
@@ -281,6 +299,7 @@ export const charactersRequests = {
     if (me.role === 'player') {
       if (existing && existing.ownerId !== me.id) throw new GameError('You can only change your own character.');
       incoming.ownerId = me.id;
+      if (existing) keepServerNumbers(incoming, existing, room.phase === 'playing');
     } else {
       // The DM keeps the current player, or makes an unplayed (pre-made) character.
       incoming.ownerId = existing ? existing.ownerId : null;

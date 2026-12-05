@@ -146,6 +146,10 @@ export function sanitizeCharacter(raw: unknown): Character {
     xp: int(c.xp, 0, 10_000_000, 0),
     inspiration: !!c.inspiration,
     hitDiceSpent: int(c.hitDiceSpent, 0, 20, 0),
+    ...(c.hitDiceSpentBy && typeof c.hitDiceSpentBy === 'object'
+      ? { hitDiceSpentBy: Object.fromEntries(Object.entries(c.hitDiceSpentBy).filter(([k]) => ['6', '8', '10', '12'].includes(k)).map(([k, v]) => [k, int(v, 0, 20, 0)])) }
+      : {}),
+    ...(c.levelGranted ? { levelGranted: int(c.levelGranted, 2, 20, 2) } : {}),
     deathSaves: { successes: int(c.deathSaves?.successes, 0, 3, 0), failures: int(c.deathSaves?.failures, 0, 3, 0) },
     autoUsed: Object.fromEntries(
       Object.entries(c.autoUsed && typeof c.autoUsed === 'object' ? c.autoUsed : {})
