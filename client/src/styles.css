@@ -949,24 +949,24 @@ details.more[open] summary::before { content: '▾'; }
 .segmented.small { margin-bottom: 0; padding: 2px; }
 .segmented.small button { padding: 4px 10px; font-size: 0.85rem; }
 
-/* Weather over the map (Main Screen and phones, outdoors) */
-.map-board[class*='weather-']::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 3; }
-.map-board.weather-rain::after {
+/* Weather over the map (Main Screen and phones, outdoors; WeatherLayer.tsx) */
+.weather { position: absolute; pointer-events: none; }
+.weather.weather-rain {
   background-image: repeating-linear-gradient(105deg, rgba(200, 215, 235, 0.0) 0 14px, rgba(200, 215, 235, 0.32) 14px 15px);
   background-size: 120px 120px;
   animation: rain-fall 0.45s linear infinite;
   background-color: rgba(40, 55, 80, 0.12);
 }
-.map-board.weather-snow::after {
+.weather.weather-snow {
   background-image: radial-gradient(circle, rgba(255, 255, 255, 0.9) 1.5px, transparent 2.5px), radial-gradient(circle, rgba(255, 255, 255, 0.7) 1px, transparent 2px);
   background-size: 90px 90px, 55px 55px;
   background-position: 0 0, 20px 30px;
   animation: snow-fall 6s linear infinite;
 }
-.map-board.weather-fog::after { background: radial-gradient(ellipse at 50% 50%, rgba(225, 228, 232, 0.08), rgba(225, 228, 232, 0.55) 70%); }
+.weather.weather-fog { background: radial-gradient(ellipse at 50% 50%, rgba(225, 228, 232, 0.08), rgba(225, 228, 232, 0.55) 70%); }
 @keyframes rain-fall { to { background-position: -30px 120px; } }
 @keyframes snow-fall { to { background-position: 30px 90px, -20px 140px; } }
-@media (prefers-reduced-motion: reduce) { .map-board[class*='weather-']::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .weather { animation: none; } }
 
 /* Cover badges while aiming */
 .cover-mark circle { fill: #f4ead2; stroke: #5b4628; stroke-width: 0.04; }
