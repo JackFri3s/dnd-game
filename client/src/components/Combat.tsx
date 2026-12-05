@@ -373,7 +373,8 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     }
   }
 
-  return { pending, result, error, start, cancel, tap, tapDoor, picked, castBuff, fireMany, advantage, setAdvantage, sneak, setSneak, useMastery, setUseMastery, coverMarks, show: setResult, clearResult: () => setResult(null) };
+  const inFight = !!state.combat && state.combat.round > 0;
+  return { inFight, pending, result, error, start, cancel, tap, tapDoor, picked, castBuff, fireMany, advantage, setAdvantage, sneak, setSneak, useMastery, setUseMastery, coverMarks, show: setResult, clearResult: () => setResult(null) };
 }
 
 /** While choosing a target: what's being done, advantage, and Cancel. */
@@ -437,7 +438,10 @@ export function TargetBar({ targeting }: { targeting: ReturnType<typeof useTarge
         </div>
       )}
       {pending.kind === 'attack' && pending.cleave && <p className="hint" data-testid="cleave-hint">Cleave: tap a second creature within 5 ft of the first one (or Cancel).</p>}
-      {pending.kind === 'attack' && pending.mastery && !pending.cleave && pending.mastery !== 'nick' && (
+      {pending.kind === 'attack' && pending.mastery && !pending.cleave && FIGHT_ONLY.includes(pending.mastery) && !targeting.inFight && (
+        <p className="hint" data-testid="mastery-fight-only">Weapon Mastery: {MASTERY_TEXT[pending.mastery].name} (only in a fight)</p>
+      )}
+      {pending.kind === 'attack' && pending.mastery && !pending.cleave && pending.mastery !== 'nick' && (targeting.inFight || !FIGHT_ONLY.includes(pending.mastery)) && (
         <label className="check" title={MASTERY_TEXT[pending.mastery].text}>
           <input type="checkbox" checked={targeting.useMastery} onChange={(e) => targeting.setUseMastery(e.target.checked)} data-testid="use-mastery" /> Weapon Mastery: {MASTERY_TEXT[pending.mastery].name} ({MASTERY_TEXT[pending.mastery].text})
         </label>
@@ -456,8 +460,13 @@ export function TargetBar({ targeting }: { targeting: ReturnType<typeof useTarge
   );
 }
 
+/** Weapon masteries that only matter in a fight (turns, a second target nearby, the next attack). */
+const FIGHT_ONLY: string[] = ['cleave', 'vex', 'sap', 'slow'];
+
 export function RollResult({ roll, onClose }: { roll: DiceRoll | null; onClose: () => void }) {
   if (!roll) return null;
+  // Every result says what was rolled: the outcomes' own lines, or else the dice and the total.
+  const dice = !roll.outcomes?.some((o) => o.detail) ? diceLine(roll) : null;
   return (
     <div className="roll-toast result" onClick={onClose} data-testid="attack-result">
       <div>
@@ -465,7 +474,7 @@ export function RollResult({ roll, onClose }: { roll: DiceRoll | null; onClose: 
         {roll.outcomes?.map((o, i) => (
           <div key={i} data-testid="outcome">
             {o.healed !== undefined ? (
-              <><strong>{o.target}</strong> regains {o.healed} HP</>
+              healedText(o)
             ) : (
               <><strong>{o.target}</strong>: {o.result === 'info' ? o.note : <>
               {outcomeText(o.result)}
@@ -476,9 +485,42 @@ export function RollResult({ roll, onClose }: { roll: DiceRoll | null; onClose: 
             {o.detail && <div className="hint small roll-detail" data-testid="roll-detail">{o.detail}{o.result !== 'info' && o.healed === undefined ? `: ${outcomeText(o.result)}` : ''}</div>}
           </div>
         ))}
+        {dice && (
+          <div className="roll-dice" data-testid="roll-dice">
+            <span className="roll-detail">{dice}</span> <strong>{roll.total}</strong>
+          </div>
+        )}
       </div>
     </div>
   );
+}
+
+/** "Ana regains 9 HP", or that they were already at full health. */
+export function healedText(o: { target: string; healed?: number; note?: string }) {
+  const note = o.note ? ` (${o.note})` : '';
+  return o.healed ? (
+    <><strong>{o.target}</strong> regains {o.healed} HP{note}</>
+  ) : (
+    <><strong>{o.target}</strong> is already at full HP{note}</>
+  );
+}
+
+/** The dice of a roll, to show before its total: "d20 14 + 2 =", "2d6 (3, 5) + 3 =", "d20 17 (and 4) + 5 =". */
+export function diceLine(roll: DiceRoll): string | null {
+  if (!roll.groups.length) return null;
+  const parts = roll.groups.map((g) => {
+    const left = [...g.kept];
+    const dropped: number[] = [];
+    for (const v of g.rolls) {
+      const at = left.indexOf(v);
+      if (at >= 0) left.splice(at, 1);
+      else dropped.push(v);
+    }
+    const kept = g.kept.length === 1 ? `d${g.sides} ${g.kept[0]}` : `${g.kept.length}d${g.sides} (${g.kept.join(', ')})`;
+    return dropped.length ? `${kept} (and ${dropped.join(', ')})` : kept;
+  });
+  const mod = roll.modifier ? ` ${roll.modifier < 0 ? '−' : '+'} ${Math.abs(roll.modifier)}` : '';
+  return `${parts.join(' + ')}${mod} =`;
 }
 
 const NUMBERS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };

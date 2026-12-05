@@ -6,7 +6,7 @@ import { HelpButton } from './RulesHelp.tsx';
 import type { Area, DiceRoll, Highlight, RoomState, SpellCast, Token } from '../../../shared/protocol.ts';
 import { areaGeometry, describeArea, dist, fromCaster, inRange, touchesArea, type AreaSpec, type Point } from '../../../shared/geometry.ts';
 import { derive, signed, spellDiceAt, durationRounds, withSummary, type Ability, type AreaShape, type Character, type RulesData, type RulesSpell } from '../../../shared/rules.ts';
-import { parseDamageText, type useTargeting } from './Combat.tsx';
+import { combatInfo, parseDamageText, type useTargeting } from './Combat.tsx';
 import type { GameStore } from '../game.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 import type { AreaPreview } from './MapBoard.tsx';
@@ -77,9 +77,13 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
 
   // Who the area covers right now (the caster is left out of shapes that start from them).
   const geometry = aim && preview ? areaGeometry(aim.spec, preview.origin, preview.target, aim.rangeFt) : null;
-  const inside = geometry && aim && token
+  const covered = geometry && aim && token
     ? state.tokens.filter((t) => touchesArea(geometry, t) && (t.id !== aim.tokenId || !fromCaster(aim.spec, aim.rangeFt))).map((t) => ({ token: t, ally: isAlly(token, t) }))
     : [];
+  // Spells that only hurt enemies (Spirit Guardians) leave the caster's side out: no warning.
+  const spares = !!aim?.spell && PULSING.includes(aim.spell.index);
+  const inside = spares ? covered.filter((x) => !x.ally) : covered;
+  const spared = spares ? covered.filter((x) => x.ally).map((x) => x.token) : [];
 
   function tapMap(at: Point) {
     if (!aim || !token) return;
@@ -95,7 +99,10 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
 
   function start(next: Omit<Aim, 'target' | 'slotLevel'> & { slotLevel?: number }) {
     setError(null);
-    setAim({ ...next, slotLevel: next.slotLevel ?? next.spellLevel, target: null });
+    // An area around the caster (Spirit Guardians) is already where it goes: no tap needed.
+    const caster = state.tokens.find((t) => t.id === next.tokenId);
+    const around = next.spec.shape === 'emanation' && caster ? { x: caster.x, y: caster.y } : null;
+    setAim({ ...next, slotLevel: next.slotLevel ?? next.spellLevel, target: around });
     // Show the spell's range on this screen while aiming.
     if (next.rangeFt && !fromCaster(next.spec, next.rangeFt)) highlight.setLocal({ tokenId: next.tokenId, kind: 'spell', feet: next.rangeFt, label: next.label });
   }
@@ -124,8 +131,7 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
       let roll: DiceRoll | null = null;
       // Everyone (partly) inside the area makes the saving throw; damage and conditions are applied.
       if (aim.save) {
-        const spares = !!aim.spell && PULSING.includes(aim.spell.index);
-        const targetIds = inside.filter((x) => !(spares && x.ally)).map((x) => x.token.id);
+        const targetIds = inside.map((x) => x.token.id);
         const d = parseDamageText(damage);
         ({ roll } = await store.request('combat:save', {
           attackerId: aim.tokenId,
@@ -154,7 +160,7 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
     }
   }
 
-  return { aim, preview, inside, error, tapMap, start, cancel, cast, setSlotLevel: (n: number) => aim && setAim({ ...aim, slotLevel: n }) };
+  return { aim, preview, inside, spared, error, tapMap, start, cancel, cast, setSlotLevel: (n: number) => aim && setAim({ ...aim, slotLevel: n }) };
 }
 
 /** Choose the spell slot to cast with (higher slots make many spells stronger). */
@@ -177,7 +183,7 @@ function SlotPicker({ levels, value, onChange }: { levels: number[]; value: numb
 /** The bar shown while aiming: what is being cast, the slot, and Cast / Cancel. */
 export function AimBar({ aimState, character, rules, onRoll }: { aimState: ReturnType<typeof useAim>; character: Character | null; rules: RulesData | null; onRoll?: (r: DiceRoll) => void }) {
   const { unit } = useSettings();
-  const { aim, preview, error, inside } = aimState;
+  const { aim, preview, error, inside, spared } = aimState;
   const allies = inside.filter((x) => x.ally);
   if (!aim) return null;
   const self = fromCaster(aim.spec, aim.rangeFt);
@@ -195,7 +201,7 @@ export function AimBar({ aimState, character, rules, onRoll }: { aimState: Retur
         </span>
       </div>
       <p className="hint">
-        {preview ? 'Tap somewhere else to move it, or cast it.' : self ? 'Tap the map to point it.' : `Tap a spot within ${aim.rangeFt === null ? 'range' : formatDistance(aim.rangeFt, unit)} to place it.`}
+        {aim.spec.shape === 'emanation' ? 'It goes with you, centred on you.' : preview ? 'Tap somewhere else to move it, or cast it.' : self ? 'Tap the map to point it.' : `Tap a spot within ${aim.rangeFt === null ? 'range' : formatDistance(aim.rangeFt, unit)} to place it.`}
         {aim.spellLevel > 0 && !aim.via && !levels.length ? ' No spell slots left of this level or higher.' : ''}
       </p>
       {preview && (
@@ -214,6 +220,7 @@ export function AimBar({ aimState, character, rules, onRoll }: { aimState: Retur
           ) : (
             'Nobody inside yet.'
           )}
+          {spared.length > 0 && <div className="hint" data-testid="area-spared">Your side is spared: {spared.map((t) => t.name).join(', ')}.</div>}
         </div>
       )}
       <SlotPicker levels={levels} value={aim.slotLevel} onChange={aimState.setSlotLevel} />
@@ -290,12 +297,15 @@ export function ActionPanel({
   // Two light weapons: an extra off-hand attack as a Bonus Action.
   const lights = d ? d.attacks.filter((a) => a.light) : [];
   const twoLights = lights.length >= 2 || (!!character && lights.some((a) => (character.items.find((i) => i.name === a.name)?.qty ?? 1) >= 2));
-  // A Light weapon with the Nick mastery can make that attack part of the Attack action instead.
+  // One off-hand card per Light weapon. With the Nick mastery it is part of the Attack action
+  // (once per turn); otherwise, or once Nick is used this turn, it takes the Bonus Action.
+  const nickUsed = !!combatInfo(state).used(token).nick;
   const offhands = twoLights
-    ? lights.flatMap((a) => [
-        ...(a.mastery === 'nick' ? [{ ...a, name: `${a.name} (off-hand, Nick)`, damage: a.offhand ?? a.damage, nick: true }] : []),
-        { ...a, name: `${a.name} (off-hand)`, damage: a.offhand ?? a.damage, bonusAction: true },
-      ])
+    ? lights.map((a) =>
+        a.mastery === 'nick' && !nickUsed
+          ? { ...a, name: `${a.name} (off-hand)`, damage: a.offhand ?? a.damage, nick: true, how: 'Nick: no Bonus Action' }
+          : { ...a, name: `${a.name} (off-hand)`, damage: a.offhand ?? a.damage, bonusAction: true, how: 'Bonus Action' },
+      )
     : [];
   const weapons = d ? [...d.attacks, ...offhands] : [];
   const spells =
@@ -423,6 +433,11 @@ export function ActionPanel({
   }
 
   async function castSpell(s: RulesSpell) {
+    // No slot left: say so now, before aiming (the DM's own characters may cast anyway).
+    if (s.level > 0 && !scroll && !asRitual && !dmTools && character && !slotLevels.length) {
+      setError(`No level ${s.level} spell slot left (or higher).`);
+      return;
+    }
     const conc = s.concentration ? s.name : undefined;
     // A new concentration spell ends the old one: ask first. (Moving Hunter's Mark from a fallen creature isn't a new casting.)
     const markGone = (() => {
@@ -518,6 +533,7 @@ export function ActionPanel({
             </strong>
             <span className="hint">
               {weapon && `${weapon.save ?? `${signed(weapon.toHit)} to hit`} · ${weapon.damage} · ${weapon.range}`}
+              {weapon && 'how' in weapon && ` · ${'nick' in weapon ? 'part of your Attack action (Nick)' : 'takes your Bonus Action'}`}
               {spell &&
                 [
                   spell.level ? `level ${spell.level}` : 'cantrip',
@@ -534,6 +550,9 @@ export function ActionPanel({
             </span>
           </div>
           {spell && spell.level > 0 && !scroll && !asRitual && <SlotPicker levels={slotLevels} value={slotLevel} onChange={setSlot} />}
+          {spell && spell.level > 0 && !scroll && !asRitual && !dmTools && character && !slotLevels.length && (
+            <p className="hint" data-testid="no-slot">No level {spell.level} spell slot left (or higher){spell.ritual && !state.combat ? ': you can cast it as a ritual.' : '.'} A rest brings slots back.</p>
+          )}
           {spell && !scroll && spell.ritual && spell.level > 0 && (
             <label className="inline-label" title={state.combat ? 'Not during a fight: a ritual takes 10 minutes longer.' : ''}>
               <input type="checkbox" checked={asRitual} disabled={!!state.combat} onChange={(e) => setRitual(e.target.checked)} data-testid="as-ritual" />
@@ -646,7 +665,7 @@ export function ActionPanel({
                 </span>
                 <span className="hint">
                   {w.longFt ? `${fmt(w.normalFt!)}/${fmt(w.longFt)}` : fmt(w.reachFt)}
-                  {w.mastery ? ` · ${MASTERY_TEXT[w.mastery].name}` : ''}
+                  {'how' in w ? ` · ${w.how}` : w.mastery ? ` · ${MASTERY_TEXT[w.mastery].name}` : ''}
                   {w.name === 'Breath Weapon' && breathUses ? ` · ${breathUses.left}/${breathUses.max} left` : ''}
                 </span>
               </button>

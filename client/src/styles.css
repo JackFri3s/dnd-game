@@ -1127,5 +1127,14 @@ strong.warn { color: var(--danger, #a33); }
 .missing-title { font-weight: 600; }
 .missing ul { margin: 4px 0 0; padding-left: 18px; }
 /* The lineage, right under the chosen species. */
-.lineage-pick { margin: 0 0 6px 12px; padding-left: 10px; border-left: 2px solid var(--line-strong); }
+/* In a footer on a phone: one line, tap to see the whole list. */
+.missing.compact { padding: 0; }
+.missing-line { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 6px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.missing:not(.compact) .missing-line { padding: 0 0 2px; min-height: 36px; }
+.missing-line:disabled { cursor: default; opacity: 1; }
+.missing-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.missing-more { flex: none; color: var(--text-soft); }
+/* The lineage, right under the chosen species; scrolled into view clear of the Next footer. */
+.lineage-pick { margin: 0 0 6px 12px; padding-left: 10px; border-left: 2px solid var(--line-strong); scroll-margin-bottom: 140px; }
 .multiclass .row { flex-wrap: wrap; }
+.hint.block { display: block; }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { Character, CharacterItem, RulesData, RulesMonster } from '../../../shared/rules.ts';
+import { derive, itemWeight, type Character, type CharacterItem, type RulesData, type RulesMonster } from '../../../shared/rules.ts';
 import type { DiceRoll, RoomState, Token } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
 import { canReach, coinsText, containersOf, lootText, rollLoot, type Container } from '../../../shared/treasure.ts';
@@ -96,6 +96,15 @@ export function ShopScreen({ store, state, token, character, rules, onClose, onR
   const open = isOpen(shop.kind, state.settings.time);
   const deal = state.deals?.[shop.key]?.[character.id];
   const stock = rules ? stockFor(shop.kind, rules.items, partyLevelOf(state), state.sold?.[shop.key]) : [];
+  const load = rules ? derive(character, rules) : null;
+  // Pounds, as on the sheet ("3 lb", "½ lb"); nothing for things that weigh nothing.
+  const lb = (w: number) => (w > 0 ? ` · ${w < 1 ? Math.round(w * 100) / 100 : Math.round(w * 10) / 10} lb` : '');
+  const switchTab = (to: 'buy' | 'sell') => {
+    setTab(to);
+    // What was said was about the other list.
+    setSaid(null);
+    setError(null);
+  };
   return (
     <div className="overlay" role="dialog" aria-modal="true" data-testid="shop">
       <div className="overlay-inner stack-sm">
@@ -110,6 +119,14 @@ export function ShopScreen({ store, state, token, character, rules, onClose, onR
           <span>{character.name} has</span>
           <strong data-testid="shop-coins">{coinsText(character.gold)}</strong>
         </div>
+        {load && (
+          <div className="kv" data-testid="shop-carrying">
+            <span>Carrying</span>
+            <strong className={load.carried > load.capacity ? 'warn' : ''}>
+              {load.carried} / {load.capacity} lb
+            </strong>
+          </div>
+        )}
         {!open ? (
           <p className="empty-state">Closed for the night. Come back in the morning.</p>
         ) : (
@@ -123,8 +140,8 @@ export function ShopScreen({ store, state, token, character, rules, onClose, onR
               )}
             </div>
             <div className="segmented small">
-              <button className={tab === 'buy' ? 'on' : ''} onClick={() => setTab('buy')} data-testid="shop-buy-tab">Buy</button>
-              <button className={tab === 'sell' ? 'on' : ''} onClick={() => setTab('sell')} data-testid="shop-sell-tab">Sell</button>
+              <button className={tab === 'buy' ? 'on' : ''} onClick={() => switchTab('buy')} data-testid="shop-buy-tab">Buy</button>
+              <button className={tab === 'sell' ? 'on' : ''} onClick={() => switchTab('sell')} data-testid="shop-sell-tab">Sell</button>
             </div>
             {said && <p className="hint">{said}</p>}
             {error && <p className="error">{error}</p>}
@@ -139,7 +156,7 @@ export function ShopScreen({ store, state, token, character, rules, onClose, onR
                       <span className="grow">
                         {l.name}
                         {l.bundle > 1 && ` (${l.bundle})`}
-                        <span className="hint"> · {coinsText(each)}{l.left !== null ? ` · ${l.left} left` : ''}</span>
+                        <span className="hint"> · {coinsText(each)}{lb(rules?.items.find((r) => r.index === l.index)?.weight ?? 0)}{l.left !== null ? ` · ${l.left} left` : ''}</span>
                       </span>
                       <input className="qty" type="number" min={1} max={l.left ?? 100} value={n} onChange={(e) => setQty({ ...qty, [l.index]: Math.max(1, Math.min(100, Number(e.target.value) || 1)) })} aria-label={`How many ${l.name}`} />
                       <button
@@ -169,7 +186,10 @@ export function ShopScreen({ store, state, token, character, rules, onClose, onR
                       <span className="grow">
                         {it.qty > 1 ? `${it.qty} × ` : ''}
                         {it.name}
-                        <span className="hint"> · {pack ? 'sell what’s in it instead' : !each ? 'not wanted' : bundle > 1 ? `${coinsText(each)} for ${bundle}` : `${coinsText(each)} each`}</span>
+                        <span className="hint"> · {pack ? 'sell what’s in it instead' : !each ? 'not wanted' : bundle > 1 ? `${coinsText(each)} for ${bundle}` : `${coinsText(each)} each`}{rules ? lb(itemWeight(it, rules.items)) : ''}</span>
+                        {(it.equipped || it.attuned) && !!got && (
+                          <span className="hint block" data-testid={`sell-why-${i}`}>{it.attuned ? 'You’re attuned to it: end that first (tap “Attuned” on your sheet).' : 'You’re wearing it: take it off first (tap “Worn” on your sheet).'}</span>
+                        )}
                       </span>
                       <button
                         className="button small"

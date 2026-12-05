@@ -1,9 +1,10 @@
 import { spellsOn } from '../../../shared/spells.ts';
+import { TOKEN_RADIUS, toUnits } from '../../../shared/geometry.ts';
 import { useEffect, useRef, useState } from 'react';
 import type { Entrance } from '../../../shared/places.ts';
 import type { Member, RoomState } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
-import { nextPanelSide, usePanelSide } from '../settings.ts';
+import { nextPanelSide, settingsLink, usePanelSide } from '../settings.ts';
 import { SIDE_ICON } from '../seats.ts';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { ActionPanel, AimBar, useAim, useLocalHighlight } from '../components/Actions.tsx';
@@ -75,6 +76,13 @@ export function PlayerGame({
   const { current, movedFt } = combatInfo(state);
   const [error, setError] = useState<string | null>(null);
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
+  // An error is about what was just tried: it goes after a while, and when the turn moves on.
+  useEffect(() => {
+    if (!error) return;
+    const t = setTimeout(() => setError(null), 8000);
+    return () => clearTimeout(t);
+  }, [error]);
+  useEffect(() => setError(null), [state.combat?.turn, state.combat?.round]);
   const dm = state.members.find((m) => m.role === 'dm');
   const fullscreen = useFullscreen();
   const [entrance, setEntrance] = useState<Entrance | null>(null);
@@ -100,6 +108,33 @@ export function PlayerGame({
   useEffect(() => {
     if (following && myToken) setCamera((c) => (c.x === myToken.x && c.y === myToken.y ? c : { ...c, x: myToken.x, y: myToken.y }));
   }, [following, myToken?.x, myToken?.y]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A movement or range circle bigger than the map on this phone: zoom out until it fits
+  // (and back in when it closes), so the whole circle can be seen.
+  const boardRef = useRef<HTMLDivElement>(null);
+  const zoomedFrom = useRef<number | null>(null);
+  const shownCircle = highlight.local ?? (state.highlight && myTokens.some((t) => t.id === state.highlight!.tokenId) ? state.highlight : null);
+  const circleKey = shownCircle ? `${shownCircle.tokenId}:${shownCircle.kind}:${shownCircle.feet}` : '';
+  useEffect(() => {
+    if (!shownCircle) {
+      if (zoomedFrom.current !== null) {
+        const back = zoomedFrom.current;
+        setCamera((c) => ({ ...c, scale: back }));
+        zoomedFrom.current = null;
+      }
+      return;
+    }
+    const t = state.tokens.find((x) => x.id === shownCircle.tokenId);
+    const box = boardRef.current?.getBoundingClientRect();
+    if (!t || !box) return;
+    const radius = (shownCircle.kind === 'move' ? 0 : TOKEN_RADIUS) + toUnits(shownCircle.feet);
+    const room = Math.min(box.width, box.height) / 2 - 12;
+    setCamera((c) => {
+      if (radius * c.scale <= room) return { ...c, x: t.x, y: t.y };
+      if (zoomedFrom.current === null) zoomedFrom.current = c.scale;
+      return { x: t.x, y: t.y, scale: Math.max(8, room / radius) };
+    });
+  }, [circleKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The party went somewhere new: look at where you arrived.
   useEffect(() => {
@@ -193,7 +228,7 @@ export function PlayerGame({
             {state.campaign?.name} · game {state.code} · DM: {dm?.name ?? 'none yet'}
           </p>
           <div className="button-row">
-            <a className="button" href="/settings">Settings</a>
+            <a className="button" href={settingsLink()} data-testid="open-settings">Settings</a>
             <RealDiceToggle store={store} />
             <button className="button" onClick={() => {
                 setShowHandouts(true);
@@ -256,7 +291,7 @@ export function PlayerGame({
       {home && state.showing && handoutClosed !== state.showing.id && <TableHandout state={state} onClose={() => setHandoutClosed(state.showing!.id)} />}
       {state.recap && recapSeen !== state.recap.title + state.recap.lines.length && <RecapOverlay state={state} onClose={() => setRecapSeen(state.recap!.title + state.recap!.lines.length)} />}
       <div className="game-body">
-        <div className="game-board">
+        <div className="game-board" ref={boardRef}>
           <MapBoard
             state={state}
             fog={tableCamera ? 'party' : 'mine'}
@@ -314,7 +349,7 @@ export function PlayerGame({
           />
         </div>
         <footer className="game-controls">
-          {myToken && myCharacter && !summon && <Vitals store={store} state={state} token={myToken} character={myCharacter} />}
+          {myToken && myCharacter && !summon && <Vitals store={store} state={state} token={myToken} character={myCharacter} onRoll={targeting.show} />}
           {error && (
             <p className="error" onClick={() => setError(null)}>
               {error}

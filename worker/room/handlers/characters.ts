@@ -415,17 +415,20 @@ export const charactersRequests = {
     const markBonus = planUse(room, me, token, { takes: 'bonus' });
     const notes: string[] = [];
     let total = 0;
+    let modifier = 0;
+    let healed: number | undefined;
     const groups: DiceRoll['groups'] = [];
     if (p.heal && hasCondition(target, 'dead')) throw new GameError(`${target.name} is dead: a potion can't help.`);
     if (p.heal) {
       const m = p.heal.match(/^(\d+)d(\d+)([+-]\d+)?$/)!;
       const dice = [{ count: Number(m[1]), sides: Number(m[2]) }];
       const rolls = (await game.askDice(room, me.id, `${token.name}: ${item.name}`, dice)).flat();
-      total = rolls.reduce((a, b) => a + b, 0) + Number(m[3] ?? 0);
+      modifier = Number(m[3] ?? 0);
+      const sum = rolls.reduce((a, b) => a + b, 0);
+      total = sum + modifier;
       // Say what was really regained: nothing at full health, less than the roll when nearly there.
-      const regained = heal(room, target, total);
-      groups.push({ sides: dice[0].sides, rolls, kept: rolls, total });
-      notes.push(regained === 0 ? 'already at full health' : regained < total ? `regained ${regained} HP (rolled ${total})` : `regained ${regained} HP`);
+      healed = heal(room, target, total);
+      groups.push({ sides: dice[0].sides, rolls, kept: rolls, total: sum });
     }
     const rounds = p.rounds;
     if (p.temp) {
@@ -449,15 +452,20 @@ export const charactersRequests = {
       target.buffs = [...(target.buffs ?? []).filter((b) => b.spell !== item.name), { spell: item.name, by: target.id, resist: type, ...(rounds ? { rounds } : {}) }];
       notes.push(`resistance to ${type.toLowerCase()} damage`);
     }
-    if (!notes.length) notes.push(magicOf(item.index)?.text ?? 'it works');
+    if (!notes.length && healed === undefined) notes.push(magicOf(item.index)?.text ?? 'it works');
     item.qty -= 1;
     if (item.qty <= 0) c.items.splice(at, 1);
     markBonus();
     const roll = game.recordRoll(room, {
       id: crypto.randomUUID(), byId: me.id, byName: token.name,
       label: target.id === token.id ? `${token.name} drinks a ${item.name}` : `${token.name} gives ${target.name} a ${item.name}`,
-      groups, modifier: 0, total, at: Date.now(),
-      outcomes: [{ target: target.name, result: 'hit', damage: 0, note: notes.join(', ') }],
+      groups, modifier, total, at: Date.now(),
+      // Healing reads "Ana regains 7 HP" (or "is already at full HP"), with the dice under it.
+      outcomes: [
+        healed !== undefined
+          ? { target: target.name, result: 'info', damage: 0, healed, detail: `${rolledText(groups[0].rolls, modifier)} = ${total}${healed < total ? ' (no more than the maximum)' : ''}`, ...(notes.length ? { note: notes.join(', ') } : {}) }
+          : { target: target.name, result: 'info', damage: 0, note: notes.join(', ') },
+      ],
     });
     await game.commit(room);
     return { roll } satisfies Requests['item:use']['result'];
@@ -493,3 +501,8 @@ export const charactersRequests = {
     return game.commit(room);
   },
 } satisfies Handlers;
+
+/** Dice and a bonus as a sum: "3 + 4 + 2". */
+function rolledText(rolls: number[], bonus: number) {
+  return rolls.join(' + ') + (bonus > 0 ? ` + ${bonus}` : bonus < 0 ? ` − ${-bonus}` : '');
+}

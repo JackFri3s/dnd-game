@@ -162,6 +162,11 @@ export function RuleChoices({
                   {n.label} ({chosen.length}/{n.count})
                 </legend>
                 <p className="hint">You use the mastery property of these weapons in fights. After a Long Rest you can swap one.</p>
+                {chosen.length > 0 && chosen.length < Math.min(n.count, n.options.length) && (
+                  <p className="hint" data-testid="mastery-left">
+                    Still to choose: <strong>{Math.min(n.count, n.options.length) - chosen.length}</strong>
+                  </p>
+                )}
                 <div className="pill-grid">
                   {n.options.map((w) => {
                     const on = chosen.includes(w);

@@ -3,6 +3,7 @@ import { SEATS, type Member, type RoomState, type SeatId } from '../../../shared
 import { clientId, loadSession, peekRoom, read, saveSession, write, type ApiError } from '../socket.ts';
 import { GameStore, useGame } from '../game.ts';
 import { seatNumber } from '../seats.ts';
+import { settingsLink } from '../settings.ts';
 import { DiceAskDialog } from '../components/DiceAsk.tsx';
 import { useWakeLock } from '../wakeLock.ts';
 import { CalibrationControls } from '../components/CalibrationControls.tsx';
@@ -149,6 +150,8 @@ function JoinForm({
   useEffect(() => {
     setPreview(null);
     setMissing(false);
+    // A new code: what was said about the old one no longer applies.
+    setError(null);
     if (code.length !== 4) return;
     let cancelled = false;
     peekRoom(code).then(
@@ -454,7 +457,7 @@ function DmLobby({
       <div className="row-buttons">
         <button className="text-button" onClick={onSwitchRole}>Join as a player instead</button>
         <button className="text-button" onClick={() => store.leave()}>Leave game</button>
-        <a className="text-button" href="/settings">Settings</a>
+        <a className="text-button" href={settingsLink()}>Settings</a>
       </div>
     </section>
   );

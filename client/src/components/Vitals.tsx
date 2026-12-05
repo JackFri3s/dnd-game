@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { RoomState, Token } from '../../../shared/protocol.ts';
+import type { DiceRoll, RoomState, Token } from '../../../shared/protocol.ts';
 import type { Character } from '../../../shared/rules.ts';
 import type { GameStore } from '../game.ts';
 import { HelpButton } from './RulesHelp.tsx';
@@ -16,7 +16,7 @@ export function isDown(character: Character | null, token: Token | null) {
  * Taking damage or being healed shows a notice for a few seconds. At 0 hit points it shows
  * the death saves instead (with the button, when a save may be rolled).
  */
-export function Vitals({ store, state, token, character }: { store: GameStore; state: RoomState; token: Token; character: Character }) {
+export function Vitals({ store, state, token, character, onRoll }: { store: GameStore; state: RoomState; token: Token; character: Character; onRoll?: (r: DiceRoll) => void }) {
   const hp = character.hp;
   const [notice, setNotice] = useState<{ text: string; kind: 'hurt' | 'healed' } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -99,7 +99,7 @@ export function Vitals({ store, state, token, character }: { store: GameStore; s
               {canSave ? (
                 <button
                   className="button primary block important-red"
-                  onClick={() => store.request('combat:deathsave', { tokenId: token.id }).then(() => setError(null), (e: Error) => setError(e.message))}
+                  onClick={() => store.request('combat:deathsave', { tokenId: token.id }).then(({ roll }) => (setError(null), onRoll?.(roll)), (e: Error) => setError(e.message))}
                   data-testid="death-save"
                 >
                   Roll a death saving throw

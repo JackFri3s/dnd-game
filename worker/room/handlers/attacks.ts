@@ -503,7 +503,7 @@ export const attacksRequests = {
     spendHeal();
     // What they really got back (no more than their maximum).
     const regained = Math.max(0, (hpOf(room, target)?.current ?? 0) - Math.max(0, before));
-    const detail = `${damageLine(rolls, bonus, total) || total}${regained < total ? ` (back to full: +${regained})` : ''}`;
+    const detail = `${damageLine(rolls, bonus, total) || total}${regained < total ? ` (no more than the maximum)` : ''}`;
     const roll = game.recordRoll(room, {
       id: crypto.randomUUID(), byId: me!.id, byName: healer?.name ?? me!.name,
       label: `${healer ? `${healer.name} → ` : ''}${target.name}: ${cleanTitle(msg.label) || 'Healing'}`,

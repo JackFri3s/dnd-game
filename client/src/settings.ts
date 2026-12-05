@@ -89,3 +89,14 @@ const NEXT_SIDE: Record<Exclude<PanelSide, 'auto'>, Exclude<PanelSide, 'auto'>> 
 export function nextPanelSide(current: Exclude<PanelSide, 'auto'>) {
   updateSettings({ panel: NEXT_SIDE[current] });
 }
+
+/** The Settings page, remembering the page it was opened from (a game) to go back to. */
+export function settingsLink() {
+  return `/settings?from=${encodeURIComponent(location.pathname + location.search)}`;
+}
+
+/** Where Settings' "Back" goes: the game it was opened from (only a page of this site), or null. */
+export function settingsBack(): string | null {
+  const from = new URLSearchParams(location.search).get('from');
+  return from && from.startsWith('/') && !from.startsWith('//') && !from.startsWith('/settings') ? from : null;
+}

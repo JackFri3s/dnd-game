@@ -5,7 +5,7 @@ import type { TrapKind } from '../../../shared/traps.ts';
 import { LAND_CHUNKS, chunkOf } from '../../../shared/places.ts';
 import type { Member, RoomState, Token, TokenKind } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
-import { nextPanelSide, usePanelSide } from '../settings.ts';
+import { nextPanelSide, settingsLink, usePanelSide } from '../settings.ts';
 import { SIDE_ICON } from '../seats.ts';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { MainScreenControls } from '../components/MainScreenControls.tsx';
@@ -174,7 +174,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             <button className="button" onClick={() => run(store.request('game:phase', { phase: 'lobby' }))} title="Shows the join screen on the Main Screen again">
               Back to the lobby
             </button>
-            <a className="button" href="/settings">Settings</a>
+            <a className="button" href={settingsLink()} data-testid="open-settings">Settings</a>
             <RealDiceToggle store={store} />
             <button className="button" onClick={() => openRulesHelp()} data-testid="open-rules-help">
               ⓘ Rules help

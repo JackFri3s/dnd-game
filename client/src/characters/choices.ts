@@ -93,13 +93,30 @@ export function neededChoices(c: Character, rules: RulesData): ChoiceNeed[] {
   return needs;
 }
 
-/** Whether every choice has been made. */
 /** The choices still to make, by the name they have on screen. */
 export function openChoices(c: Character, rules: RulesData): string[] {
   return neededChoices(c, rules)
     .filter((n) => !choiceMade(c, n))
     .map((n) => n.label);
 }
+
+/**
+ * The choices still to make, for a "Still to do" list: a choice of several things that is
+ * partly made says how many are left ("Weapon Mastery: weapons still to choose: 1").
+ */
+export function openChoiceItems(c: Character, rules: RulesData, prefix: string): { text: string; count?: number }[] {
+  return neededChoices(c, rules)
+    .filter((n) => !choiceMade(c, n))
+    .map((n) => {
+      if (n.kind === 'weaponMastery') {
+        const chosen = (c.choices?.weaponMasteries ?? []).filter((w) => n.options.includes(w)).length;
+        if (chosen > 0) return { text: `${prefix}Weapon Mastery, weapons still to choose:`, count: Math.min(n.count, n.options.length) - chosen };
+      }
+      return { text: `${prefix}${n.label}` };
+    });
+}
+
+/** Whether every choice has been made. */
 
 export function choicesComplete(c: Character, rules: RulesData): boolean {
   return openChoices(c, rules).length === 0;

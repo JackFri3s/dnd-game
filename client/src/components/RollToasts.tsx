@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { SEATS, type DiceRoll, type RoomState } from '../../../shared/protocol.ts';
 import { sound } from '../sound.ts';
 import { SIDE_ROTATION } from '../seats.ts';
-import { outcomeText } from './Combat.tsx';
+import { healedText, outcomeText } from './Combat.tsx';
 
 const SHOW_MS = 9000;
 
@@ -83,7 +83,7 @@ export function RollToasts({ state, flat }: { state: RoomState; flat?: boolean }
                 )}
                 {r.outcomes?.map((o, i) => (
                   <div key={i} className="outcome">
-                    {o.healed !== undefined ? <><strong>{o.target}</strong> regains {o.healed} HP</> : <><strong>{o.target}</strong>: {o.result === 'info' ? o.note : `${outcomeText(o.result)}${o.damage > 0 ? ` · ${o.damage} damage` : ''}${o.note ? ` (${o.note})` : ''}`}</>}
+                    {o.healed !== undefined ? healedText(o) : <><strong>{o.target}</strong>: {o.result === 'info' ? o.note : `${outcomeText(o.result)}${o.damage > 0 ? ` · ${o.damage} damage` : ''}${o.note ? ` (${o.note})` : ''}`}</>}
                     {o.detail && <div className="hint small">{o.detail}</div>}
                   </div>
                 ))}

@@ -40,7 +40,7 @@ export default async function (t) {
   // A potion at full health heals nothing, and says so.
   await p.getByTestId('card-Potion of Healing').click();
   await p.getByTestId('drink').click();
-  await p.getByTestId('attack-result').filter({ hasText: 'already at full health' }).waitFor();
+  await p.getByTestId('attack-result').filter({ hasText: 'already at full HP' }).waitFor();
 
   // Hurt, then drink the other potion.
   await dm.getByTestId('token-Ana').click();
@@ -48,7 +48,7 @@ export default async function (t) {
   await dm.getByRole('button', { name: 'Damage', exact: true }).click();
   await p.getByTestId('card-Potion of Healing').click();
   await p.getByTestId('drink').click();
-  await p.getByTestId('attack-result').filter({ hasText: /regained \d+ HP/ }).waitFor();
+  await p.getByTestId('attack-result').filter({ hasText: /Ana regains \d+ HP/ }).waitFor();
   check(!(await p.getByTestId('card-Potion of Healing').count()), 'the potion is used up');
 
   // Read the scroll of Cure Wounds on herself: it's gone afterwards.

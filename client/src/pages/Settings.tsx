@@ -1,7 +1,7 @@
 import { APP_VERSION } from '../errors.ts';
 import { AccountCard } from './SignIn.tsx';
 import { LANGS, getLang, setLang } from '../i18n.ts';
-import { useSettings, updateSettings, type DistanceUnit, type PanelSide, type Style, type Theme } from '../settings.ts';
+import { settingsBack, useSettings, updateSettings, type DistanceUnit, type PanelSide, type Style, type Theme } from '../settings.ts';
 
 const UNITS: { id: DistanceUnit; label: string; hint: string }[] = [
   { id: 'ft', label: 'Feet', hint: 'As in the rule books' },
@@ -27,10 +27,11 @@ const THEMES: { id: Theme; label: string }[] = [
 /** Settings for this device. */
 export function SettingsPage() {
   const settings = useSettings();
+  const back = settingsBack();
   return (
     <main className="page">
       <header className="page-header">
-        <a href="/" className="back">← Back</a>
+        <a href={back ?? '/'} className="back" data-testid="settings-back">{back ? '← Back to the game' : '← Back'}</a>
         <h1>Settings</h1>
       </header>
       <section className="card stack-sm" data-testid="language">
