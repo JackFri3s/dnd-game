@@ -11,11 +11,11 @@ import { addLog } from './world.ts';
 
 export const MAX_PLACES = 300;
 
+/** The next free place id (p1, p2…). */
 export function newPlaceId(room: StoredRoom) {
   for (let n = Object.keys(room.places).length + 1; ; n++) if (!room.places[`p${n}`]) return `p${n}`;
 }
 
-/** The level treasure is made for: the party's average level (or the place's). */
 /** The top-level place a place is in (the one with a pin on the regional map). */
 export function rootOf(room: StoredRoom, id: string) {
   let p = room.places[id];
@@ -23,6 +23,7 @@ export function rootOf(room: StoredRoom, id: string) {
   return p?.id ?? id;
 }
 
+/** The party moves to another place; monsters and NPCs stay behind in theirs. */
 export function goTo(game: Game, room: StoredRoom, destId: string) {
   if (destId === room.placeId) return;
   game.undoLog = [];
@@ -56,7 +57,6 @@ export function goTo(game: Game, room: StoredRoom, destId: string) {
   growLandNear(game, room, party);
 }
 
-/** The party moves to another place; monsters and NPCs stay behind in theirs. */
 /**
  * Travels on the regional map: the whole way, or up to an encounter (stopAt), which is
  * played on a stretch of road made for it; carrying on afterwards goes the rest of the way.

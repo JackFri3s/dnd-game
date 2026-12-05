@@ -1,5 +1,4 @@
 import { dist } from '../../../shared/geometry.ts';
-import { inParty } from '../../../shared/party.ts';
 import type { Npc } from '../../../shared/places.ts';
 import type { DiceRoll, Recap, Requests, StoredPlace, Token } from '../../../shared/protocol.ts';
 import { type Quest, makeQuest } from '../../../shared/quests.ts';
@@ -8,7 +7,7 @@ import { ATTITUDES, type Attitude, type Conversation, SOCIAL_DC, TALK_OPTIONS, t
 import { coinsText, roundGp } from '../../../shared/treasure.ts';
 import { cleanQuest, cleanText, requirePerson, requireRole } from '../clean.ts';
 import { checkBonus } from '../rules.ts';
-import { ownCharacter } from '../tokens.ts';
+import { ownCharacter, partyCharacterIds } from '../tokens.ts';
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
 import { addLog } from '../world.ts';
 import { d20Roll } from '../dice.ts';
@@ -128,7 +127,7 @@ export const storyRequests = {
               room.party ??= { gold: 0, items: [] };
               room.party.gold = roundGp(room.party.gold + q.gold);
             }
-            const players = [...new Set(Object.values(room.tokens).filter((t) => inParty(t) && t.characterId && room.characters[t.characterId]).map((t) => t.characterId!))];
+            const players = partyCharacterIds(room);
             if (q.xp && players.length) for (const id of players) room.characters[id].xp += q.xp;
             game.notify(room, `Quest done: ${q.title}!${q.gold ? ` ${coinsText(q.gold)} for the party's pot.` : ''}${q.xp && players.length ? ` ${q.xp} XP each.` : ''}`);
           }

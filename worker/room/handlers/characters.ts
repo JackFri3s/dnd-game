@@ -4,7 +4,6 @@ import { levelForXp } from '../../../shared/encounters.ts';
 import { dist } from '../../../shared/geometry.ts';
 import { DAMAGE_TYPES, checkHomebrew } from '../../../shared/homebrew.ts';
 import { MAX_ATTUNED, magicOf, withMagic } from '../../../shared/magic.ts';
-import { inParty } from '../../../shared/party.ts';
 import type { Character, DiceRoll, Requests } from '../../../shared/protocol.ts';
 import { makeRng } from '../../../shared/random.ts';
 import type { CharacterItem, RulesItem } from '../../../shared/rules.ts';
@@ -13,7 +12,7 @@ import { type Loot, addItems, canReach, coinsText, containersOf, lootText, rollC
 import { cleanItem, num, requireCampaign, requireDmOrOwner, requirePerson, requireRole, sanitizeCharacter, sanitizeHomebrew } from '../clean.ts';
 import { shopMoods } from '../places.ts';
 import { addCondition, checkBonus, deleteToken, hasCondition, heal, hpOf, isTurnOf, markUsed } from '../rules.ts';
-import { ownCharacter, partyLevel, syncCharacterToken, takeToken } from '../tokens.ts';
+import { ownCharacter, partyCharacterIds, partyLevel, syncCharacterToken, takeToken } from '../tokens.ts';
 import { type Ctx, GameError, type Handlers, type Msg } from '../types.ts';
 import { addLog } from '../world.ts';
 import { d20Roll } from '../dice.ts';
@@ -214,7 +213,7 @@ export const charactersRequests = {
     const { game, room, me } = ctx;
     requireRole(me, 'dm');
     const party = (room.party ??= { gold: 0, items: [] });
-    const takers = [...new Set(Object.values(room.tokens).filter((t) => inParty(t) && t.characterId && room.characters[t.characterId] && !(t.conditions ?? []).includes('dead')).map((t) => t.characterId!))];
+    const takers = partyCharacterIds(room, true);
     if (!takers.length || party.gold <= 0) throw new GameError('Nothing to share out.');
     const each = Math.floor((party.gold * 100) / takers.length) / 100;
     for (const id of takers) {

@@ -147,12 +147,23 @@ export function assertSeatFree(room: StoredRoom, seat: SeatId, clientId: string)
   if (takenSeats(room, clientId).has(seat)) throw new GameError('That seat is taken.');
 }
 
-/** The levels of the characters on the map. */
-export function partyLevels(room: StoredRoom) {
-  return Object.values(room.tokens).flatMap((t) => (inParty(t) && t.characterId && room.characters[t.characterId] ? [room.characters[t.characterId].level] : []));
+/** The party's tokens that stand for a character. */
+function partyTokens(room: StoredRoom) {
+  return Object.values(room.tokens).filter((t) => inParty(t) && t.characterId && room.characters[t.characterId]);
 }
 
+/** The characters in the party, each once (e.g. to share out gold or experience). */
+export function partyCharacterIds(room: StoredRoom, livingOnly = false) {
+  return [...new Set(partyTokens(room).filter((t) => !livingOnly || !hasCondition(t, 'dead')).map((t) => t.characterId!))];
+}
+
+/** The levels of the characters on the map. */
+export function partyLevels(room: StoredRoom) {
+  return partyTokens(room).map((t) => room.characters[t.characterId!].level);
+}
+
+/** The level treasure is made for: the party's average level (or the place's). */
 export function partyLevel(room: StoredRoom) {
-  const levels = Object.values(room.tokens).flatMap((t) => (inParty(t) && t.characterId && room.characters[t.characterId] ? [room.characters[t.characterId].level] : []));
+  const levels = partyLevels(room);
   return levels.length ? Math.round(levels.reduce((a, b) => a + b, 0) / levels.length) : (room.places[room.placeId]?.context.level ?? 1);
 }

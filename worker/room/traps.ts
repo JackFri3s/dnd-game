@@ -1,5 +1,5 @@
 import { dist } from '../../shared/geometry.ts';
-import { type Door, isHiddenDoor } from '../../shared/places.ts';
+import { type Door, type DoorState, isHiddenDoor } from '../../shared/places.ts';
 import type { StoredPlace, Token } from '../../shared/protocol.ts';
 import { TRAPS, type Trap, type TrapKind } from '../../shared/traps.ts';
 import { randomInt } from './dice.ts';
@@ -81,10 +81,15 @@ export function discover(game: Game, room: StoredRoom, token: Token, total: numb
   }
   for (const door of place.features) {
     if (door.t !== 'door' || !isHiddenDoor(place.doors, door) || dist(token, door) > reach + door.w / 2 || total < SECRET_DOOR_DC) continue;
-    place.doors = { ...(place.doors ?? {}), [door.id!]: { ...(place.doors?.[door.id!] ?? {}), secret: true, found: true } };
+    setDoor(place, door, { secret: true, found: true });
     found.push('a secret door');
     game.touchPlace(room, place.id); // the players' map changes: the wall has a door in it
   }
   if (found.length) game.notify(room, `${token.name} notices ${found.join(' and ')}.`);
   return found;
+}
+
+/** Changes how a door is (open, locked, found…), keeping the rest as it was. */
+export function setDoor(place: StoredPlace, door: Door, change: DoorState) {
+  place.doors = { ...(place.doors ?? {}), [door.id!]: { ...(place.doors?.[door.id!] ?? {}), ...change } };
 }
