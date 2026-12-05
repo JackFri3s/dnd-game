@@ -35,6 +35,8 @@ export interface StoredRoom {
   settings: CampaignSettings;
   party?: PartyStash;
   xpPending?: PendingXp | null;
+  /** Until when (real time, ms) Short Rests share the hour that already passed (not saved). */
+  shortRestUntil?: number;
   /** Players waiting for the DM to say yes to a Long Rest (not saved). */
   restAsks?: RestAsk[];
   quests?: Quest[];

@@ -8,6 +8,9 @@ import { type Ctx, GameError, type Handlers } from '../types.ts';
 import { addLog } from '../world.ts';
 import { passTime } from '../time.ts';
 
+/** How long after one Short Rest another still counts as the same rest (real time). */
+const SHARED_REST_MS = 10 * 60_000;
+
 /** A character by id, checked to be the asker's own (the DM may use any). */
 function myCharacter(ctx: Ctx, characterId: unknown): Character {
   const c = ctx.room.characters[String(characterId)];
@@ -72,8 +75,13 @@ export const restRequests = {
     const onlyWarlock = casters.length > 0 && casters.every((x) => x.classIndex === 'warlock');
     Object.assign(c, shortRest(c, sheet.trackers, onlyWarlock));
     game.notify(room, `${c.name} takes a Short Rest (1 hour).`);
-    // An hour goes by: spells and effects that run out end.
-    passTime(game, room, 60);
+    // An hour goes by: spells and effects that run out end. Characters resting together
+    // tap one after another: rests started within a few minutes share that one hour.
+    const now = Date.now();
+    if (!room.shortRestUntil || now > room.shortRestUntil) {
+      passTime(game, room, 60);
+      room.shortRestUntil = now + SHARED_REST_MS;
+    }
     return game.commit(room);
   },
 
@@ -142,7 +150,10 @@ export const restRequests = {
     if (rested.length) addLog(room, `${rested.join(', ')} had a Long Rest.`);
     game.notify(room, text);
     // Eight hours go by: spells and effects that run out end.
-    if (rested.length) passTime(game, room, 8 * 60);
+    if (rested.length) {
+      passTime(game, room, 8 * 60);
+      delete room.shortRestUntil;
+    }
     return game.commit(room);
   },
 
