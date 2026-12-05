@@ -562,7 +562,7 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
               ))}
             </div>
             <Field label="Weapons" value={armor.filter((p) => /weapon|sword|bow|crossbow|dagger|dart|sling|staff|club|mace|spear|axe|hammer|whip|scimitar|rapier/i.test(p)).join(', ') || '–'} />
-            <Field label="Tools" value={background?.tools.join(', ') || '–'} />
+            <Field label="Tools" value={d.tools.join(', ') || '–'} />
             <Field label="Languages" value={c.languages.join(', ') || '–'} />
           </section>
 

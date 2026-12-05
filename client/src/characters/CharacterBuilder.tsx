@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ABILITIES,
   ABILITY_NAMES,
@@ -22,6 +22,7 @@ import { CharacterSheet } from './CharacterSheet.tsx';
 import { expandEquipment } from './assemble.ts';
 import { RuleChoices } from './RuleChoices.tsx';
 import { choicesComplete, neededChoices } from './choices.ts';
+import { MissingList, type Missing } from './MissingList.tsx';
 
 type Method = 'roll' | 'array' | 'pointbuy';
 const STEPS = ['Class', 'Origin', 'Abilities', 'Skills', 'Options', 'Equipment', 'Spells', 'Details', 'Review'] as const;
@@ -63,6 +64,8 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
   const [choices, setChoices] = useState<Character['choices']>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const lineageRef = useRef<HTMLDivElement>(null);
 
   const cls = rules.classes.find((c) => c.index === classIndex);
   const background = rules.backgrounds.find((b) => b.index === backgroundIndex);
@@ -84,6 +87,7 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
           : a === plus1
             ? 1
             : 0;
+  const backgroundBonus = Object.fromEntries((background?.abilities ?? []).map((a) => [a, bonus(a)]).filter(([, v]) => v));
   const finalScores = Object.fromEntries(ABILITIES.map((a) => [a, Math.min(20, (base[a] ?? 0) + bonus(a))])) as Record<Ability, number>;
   const pointsSpent = ABILITIES.reduce((sum, a) => sum + POINT_BUY_COST[pointBuy[a]], 0);
   const abilitiesDone =
@@ -130,7 +134,8 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
         spells,
         hp: { max: hpMax, current: hpMax, temp: 0 },
         details,
-        choices,
+        // Kept with the character, so editing it later can change the background cleanly.
+        choices: { ...choices, ...(abilitiesDone ? { backgroundBonus } : {}) },
         createdWith: 'builder',
       },
       rules,
@@ -150,7 +155,46 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
     Review: true,
   };
 
+  // What's still missing on each step, said next to a greyed-out Next button.
+  const missing: Record<Step, Missing[]> = {
+    Class: cls ? [] : [{ text: 'Choose a class' }],
+    Origin: [
+      ...(background ? [] : [{ text: 'Choose a background' }]),
+      ...(species ? [] : [{ text: 'Choose a species' }]),
+      ...(species?.subspecies.length && !subspeciesIndex ? [{ text: 'Choose a lineage' }] : []),
+    ],
+    Abilities: [
+      ...(method === 'roll' && !rolled ? [{ text: 'Roll the dice for your scores' }] : []),
+      ...((method !== 'roll' || rolled) && ABILITIES.some((a) => base[a] === null) ? [{ text: 'Give a number to every ability' }] : []),
+      ...(method === 'pointbuy' && pointsSpent > POINT_BUY_BUDGET ? [{ text: 'Spend at most 27 points' }] : []),
+      ...(bonusMode === '2-1' && !(plus2 && plus1 && plus2 !== plus1) ? [{ text: 'Choose where your background’s +2 and +1 go' }] : []),
+    ],
+    Skills: skills.length < skillsNeeded ? [{ text: 'Skills still to choose:', count: skillsNeeded - skills.length }] : [],
+    Options: choicesComplete(character, rules) ? [] : [{ text: 'Some choices above are still open' }],
+    Equipment: [],
+    Spells: [
+      ...(cantrips.length < (level1?.cantrips ?? 0) ? [{ text: 'Cantrips still to choose:', count: (level1?.cantrips ?? 0) - cantrips.length }] : []),
+      ...(spells.length < (level1?.prepared ?? 0) ? [{ text: 'Spells still to choose:', count: (level1?.prepared ?? 0) - spells.length }] : []),
+    ],
+    Details: [
+      ...(name.trim() ? [] : [{ text: 'Give your character a name' }]),
+      ...(languages.length < 2 ? [{ text: 'Languages still to choose:', count: 2 - languages.length }] : []),
+    ],
+    Review: [],
+  };
+
   const index = steps.indexOf(step);
+  // Each step opens at its top (the Next button that opened it is at the bottom).
+  useEffect(() => {
+    const scroller = top.current?.closest('.overlay');
+    if (scroller) scroller.scrollTop = 0;
+    else window.scrollTo(0, 0);
+  }, [step]);
+  // Choosing a species with lineages: bring the lineage choice into view.
+  useEffect(() => {
+    if (species?.subspecies.length) lineageRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [species]);
+
   const next = () => setStep(steps[Math.min(steps.length - 1, index + 1)]);
   const back = () => (index === 0 ? onCancel() : setStep(steps[index - 1]));
 
@@ -186,7 +230,7 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
   };
 
   return (
-    <div className="builder" data-testid="builder">
+    <div className="builder" data-testid="builder" ref={top}>
       <header className="builder-head">
         <button className="text-button" onClick={back}>← {index === 0 ? 'Cancel' : 'Back'}</button>
         <span className="hint">
@@ -219,8 +263,9 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
               <button key={b.index} className={`choice ${backgroundIndex === b.index ? 'on' : ''}`} onClick={() => { setBackgroundIndex(b.index); setPlus2(''); setPlus1(''); setSkills([]); }}>
                 <strong>{b.name}</strong>
                 <span className="hint">
-                  Abilities: {b.abilities.map((a) => a.toUpperCase()).join(', ')} · Feat: {b.feat.name}
+                  Raises: {b.abilities.map((a) => ABILITY_NAMES[a]).join(', ')} · Feat: {b.feat.name}
                   {b.feat.note ? ` (${b.feat.note})` : ''} · Skills: {b.skills.map((s) => skillName(rules, s)).join(', ')}
+                  {b.tools.length ? ` · Tool: ${b.tools.join(', ')}` : ''}
                 </span>
               </button>
             ))}
@@ -228,27 +273,29 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
           <h3>Species</h3>
           <div className="choice-list">
             {rules.species.map((s) => (
-              <button key={s.index} className={`choice ${speciesIndex === s.index ? 'on' : ''}`} onClick={() => { setSpeciesIndex(s.index); setSubspeciesIndex(null); }}>
-                <strong>{s.name}</strong>
-                <span className="hint">
-                  {s.size} · speed {formatDistance(s.speed, unit)} · {s.traits.map((t) => rules.traits.find((x) => x.index === t)?.name ?? t).join(', ')}
-                </span>
-              </button>
+              <div key={s.index} className="stack-sm">
+                <button className={`choice ${speciesIndex === s.index ? 'on' : ''}`} onClick={() => { if (s.index !== speciesIndex) { setSpeciesIndex(s.index); setSubspeciesIndex(null); } }}>
+                  <strong>{s.name}</strong>
+                  <span className="hint">
+                    {s.size} · speed {formatDistance(s.speed, unit)} · {s.traits.map((t) => rules.traits.find((x) => x.index === t)?.name ?? t).join(', ')}
+                  </span>
+                </button>
+                {/* The lineage is chosen right under the species, where the player is looking. */}
+                {speciesIndex === s.index && s.subspecies.length > 0 && (
+                  <div className="lineage-pick" ref={lineageRef} role="radiogroup" aria-label="Lineage" data-testid="lineage">
+                    <span className="field-label">{s.subspecies[0].name.split(':')[0]}</span>
+                    <div className="pill-grid">
+                      {s.subspecies.map((x) => (
+                        <button key={x.index} role="radio" aria-checked={subspeciesIndex === x.index} className={`pill ${subspeciesIndex === x.index ? 'prof on' : ''}`} onClick={() => setSubspeciesIndex(x.index)}>
+                          {x.name.replace(/^.*?: /, '')}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             ))}
           </div>
-          {species && species.subspecies.length > 0 && (
-            <label>
-              {species.subspecies[0].name.split(':')[0]}
-              <select value={subspeciesIndex ?? ''} onChange={(e) => setSubspeciesIndex(e.target.value || null)} aria-label="Lineage">
-                <option value="">Choose…</option>
-                {species.subspecies.map((s) => (
-                  <option key={s.index} value={s.index}>
-                    {s.name.replace(/^.*?: /, '')}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
         </>
       )}
 
@@ -496,6 +543,7 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
       {step !== 'Review' && (
         <footer className="builder-foot">
           {error && <p className="error">{error}</p>}
+          {!canContinue[step] && <MissingList items={missing[step]} testId="next-why" />}
           <button className="button primary block" disabled={!canContinue[step]} onClick={next} data-testid="builder-next">
             Next
           </button>

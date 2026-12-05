@@ -88,14 +88,14 @@ export function multiclassNeeds(c: Character, rules: RulesData): MulticlassNeed[
   return out;
 }
 
-/** What's still to choose for classes taken by multiclassing, in plain words (empty: nothing). */
-export function multiclassMissing(c: Character, rules: RulesData): string[] {
+/** What's still to choose for classes taken by multiclassing (empty: nothing). */
+export function multiclassMissing(c: Character, rules: RulesData): { kind: 'skill' | 'instrument'; classIndex: string; className: string }[] {
   const picks = c.choices?.multiclassPicks ?? [];
-  const missing: string[] = [];
+  const missing: { kind: 'skill' | 'instrument'; classIndex: string; className: string }[] = [];
   for (const n of multiclassNeeds(c, rules)) {
     const mine = picks.find((p) => p.classIndex === n.classIndex);
-    if (n.skillOptions?.length && !(mine?.skill && n.skillOptions.includes(mine.skill))) missing.push(`Choose a skill from your ${n.className} training`);
-    if (n.toolOptions?.length && !(mine?.tool && n.toolOptions.includes(mine.tool))) missing.push(`Choose a musical instrument for your ${n.className} training`);
+    if (n.skillOptions?.length && !(mine?.skill && n.skillOptions.includes(mine.skill))) missing.push({ kind: 'skill', classIndex: n.classIndex, className: n.className });
+    if (n.toolOptions?.length && !(mine?.tool && n.toolOptions.includes(mine.tool))) missing.push({ kind: 'instrument', classIndex: n.classIndex, className: n.className });
   }
   return missing;
 }
