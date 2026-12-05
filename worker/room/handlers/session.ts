@@ -1,5 +1,5 @@
-import { CLOSE_KICKED, MAX_NAME_LENGTH, PLAYER_COLORS, type Requests, SEATS } from '../../../shared/protocol.ts';
-import { cleanTitle, num, requirePerson, requireRole } from '../clean.ts';
+import { CLOSE_KICKED, PLAYER_COLORS, type Requests, SEATS } from '../../../shared/protocol.ts';
+import { cleanName, cleanTitle, num, requirePerson, requireRole } from '../clean.ts';
 import { DICE, rollDice } from '../dice.ts';
 import { type Game, send } from '../game.ts';
 import { assertSeatFree, ensurePlayerToken, firstFreeSeat, parkTokensOf, seatParty } from '../tokens.ts';
@@ -8,7 +8,7 @@ import { addLog, worldOf } from '../world.ts';
 
 async function join(game: Game, room: StoredRoom, clientId: string, req: Requests['join']['args']): Promise<StoredMember> {
   if (req.role !== 'player' && req.role !== 'dm') throw new GameError('Invalid role.');
-  const name = typeof req.name === 'string' ? req.name.trim().slice(0, MAX_NAME_LENGTH) : '';
+  const name = cleanName(req.name);
   if (!name) throw new GameError('Please enter a name.');
 
   const existing = room.members[clientId];

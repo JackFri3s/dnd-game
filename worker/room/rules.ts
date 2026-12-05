@@ -5,7 +5,7 @@ import { xpForCr } from '../../shared/encounters.ts';
 import { type Point, dist } from '../../shared/geometry.ts';
 import { encumbrance } from '../../shared/magic.ts';
 import { type Combat, type DiceRoll, HOUSE_DEFAULTS, type SpellCast, type Token, type TurnUse } from '../../shared/protocol.ts';
-import { ABILITIES, type Ability, classLevels, mod } from '../../shared/rules.ts';
+import { ABILITIES, type Ability, classLevels, mod, profBonus } from '../../shared/rules.ts';
 import { attacksPerAction, castingCost, useAttack, useSpell } from '../../shared/turns.ts';
 import { num } from './clean.ts';
 import { randomInt } from './dice.ts';
@@ -244,7 +244,7 @@ export function rollInitiative(room: StoredRoom, t: Token, me: StoredMember, rol
 /** Proficiency bonus: a character's (by level), a monster's (by challenge rating). */
 export function profOf(room: StoredRoom, t: Token): number {
   const c = characterOf(room, t);
-  return c?.summary.prof ?? (c ? Math.ceil(c.level / 4) + 1 : (t.stats?.prof ?? 2));
+  return c?.summary.prof ?? (c ? profBonus(c.level) : (t.stats?.prof ?? 2));
 }
 
 /** Drops timings of conditions the creature no longer has. */

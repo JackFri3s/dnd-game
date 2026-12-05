@@ -1,9 +1,9 @@
 import { SKILLS } from '../../shared/checks.ts';
 import type { Point } from '../../shared/geometry.ts';
 import { DAMAGE_TYPES, type HomebrewKind, SCHOOLS, WEAPON_PROPERTIES } from '../../shared/homebrew.ts';
-import type { Npc, PlaceContext } from '../../shared/places.ts';
+import { BUILDING_TYPES, type Npc, type PlaceContext } from '../../shared/places.ts';
 import { type Character, MAX_NAME_LENGTH, type SoundSettings, type SpellCast, type StoredPlace, type TokenStats } from '../../shared/protocol.ts';
-import type { Quest, QuestStatus } from '../../shared/quests.ts';
+import { type Quest, type QuestStatus, STATUS_TEXT } from '../../shared/quests.ts';
 import { ABILITIES, type Ability, type CharacterItem } from '../../shared/rules.ts';
 import { roundGp } from '../../shared/treasure.ts';
 import { GameError, type StoredMember, type StoredRoom } from './types.ts';
@@ -291,7 +291,6 @@ export function sanitizeHomebrew(kind: HomebrewKind, raw: unknown): Record<strin
     };
   }
   if (kind === 'spells') {
-    const shapes = ['sphere', 'cone', 'cube', 'cylinder', 'emanation', 'line'] as const;
     return {
       ...base,
       level: int(e.level, 0, 9, 0),
@@ -305,7 +304,7 @@ export function sanitizeHomebrew(kind: HomebrewKind, raw: unknown): Record<strin
       damage: text(e.damage, 30),
       save: e.save ? ability(e.save) : '',
       attack: oneOf(e.attack, ['', 'melee', 'ranged'] as const, ''),
-      area: e.area ? { shape: oneOf(e.area.shape, shapes, 'sphere'), size: int(e.area.size, 0, 1000, 20) } : null,
+      area: e.area ? { shape: oneOf(e.area.shape, AREA_SHAPES, 'sphere'), size: int(e.area.size, 0, 1000, 20) } : null,
       description: text(e.description, 4000),
     };
   }
@@ -332,7 +331,11 @@ export function sanitizeHomebrew(kind: HomebrewKind, raw: unknown): Record<strin
   };
 }
 
-export const BUILDING_KINDS = ['house', 'inn', 'smithy', 'temple', 'shop', 'farm', 'hall', 'ruin', 'keep', 'mill', 'stable', 'tower'] as const;
+export const BUILDING_KINDS = BUILDING_TYPES.map((b) => b.type);
+
+export const AREA_SHAPES = ['sphere', 'cone', 'cube', 'cylinder', 'emanation', 'line'] as const;
+
+export const QUEST_STATUSES = Object.keys(STATUS_TEXT) as QuestStatus[];
 
 export function sanitizeContext(raw: unknown): PlaceContext {
   const c = (raw && typeof raw === 'object' ? raw : {}) as Partial<PlaceContext>;
@@ -483,7 +486,7 @@ export function cleanQuest(q: Quest, room: StoredRoom): Quest {
     reward: str(q.reward, 200),
     ...(Number(q.gold) > 0 ? { gold: Math.min(1_000_000, roundGp(Number(q.gold))) } : {}),
     ...(Number(q.xp) > 0 ? { xp: Math.min(1_000_000, Math.floor(Number(q.xp))) } : {}),
-    status: (['secret', 'offered', 'active', 'done', 'failed'] as QuestStatus[]).find((s) => s === q.status) ?? 'secret',
+    status: QUEST_STATUSES.find((s) => s === q.status) ?? 'secret',
     steps: (Array.isArray(q.steps) ? q.steps : []).slice(0, 20).map((s) => ({ text: str(s?.text, 200), done: !!s?.done })).filter((s) => s.text),
     ...(typeof q.placeId === 'string' && room.places[q.placeId] ? { placeId: q.placeId } : {}),
     ...(q.paid ? { paid: true } : {}),

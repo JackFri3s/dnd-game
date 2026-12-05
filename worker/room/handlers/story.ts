@@ -5,7 +5,7 @@ import { type Quest, makeQuest } from '../../../shared/quests.ts';
 import { makeRng } from '../../../shared/random.ts';
 import { ATTITUDES, type Attitude, type Conversation, SOCIAL_DC, TALK_OPTIONS, type TalkFacts, type TalkKind, afterCheck, factsFor, npcReply, playerLine } from '../../../shared/talk.ts';
 import { coinsText, roundGp } from '../../../shared/treasure.ts';
-import { cleanQuest, cleanText, requirePerson, requireRole } from '../clean.ts';
+import { QUEST_STATUSES, cleanQuest, cleanText, requirePerson, requireRole } from '../clean.ts';
 import { checkBonus } from '../rules.ts';
 import { ownCharacter, partyCharacterIds } from '../tokens.ts';
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
@@ -107,7 +107,7 @@ export const storyRequests = {
       step.done = !step.done;
     }
     if (msg.status) {
-      const to = (['secret', 'offered', 'active', 'done', 'failed'] as const).find((x) => x === msg.status);
+      const to = QUEST_STATUSES.find((x) => x === msg.status);
       if (!to) throw new GameError('Unknown.');
       // Players can only take on a quest they've been offered.
       if (me.role === 'player' && !(q.status === 'offered' && to === 'active')) throw new GameError('Only the Dungeon Master can do that.');
@@ -145,7 +145,7 @@ export const storyRequests = {
     if (dist(token, npcToken) > 8) throw new GameError(`Get closer to ${npcToken.name} to talk (within 40 ft).`);
     const option = TALK_OPTIONS.find((o) => o.kind === msg.kind) ?? (msg.kind === 'say' ? { kind: 'say' as TalkKind, label: 'Say' } : null);
     if (!option) throw new GameError('Unknown.');
-    const text = typeof msg.text === 'string' ? msg.text.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+    const text = cleanText(msg.text, 300);
     if (option.kind === 'say' && !text) throw new GameError('Say something first.');
     const place = room.places[room.placeId];
     const npc = npcFor(place, npcToken);
@@ -198,7 +198,7 @@ export const storyRequests = {
     requireRole(me, 'dm');
     const conv = room.talks?.[msg.key];
     if (!conv) throw new GameError('Conversation not found.');
-    const text = typeof msg.text === 'string' ? msg.text.replace(/\s+/g, ' ').trim().slice(0, 500) : '';
+    const text = cleanText(msg.text, 500);
     if (!text) throw new GameError('Write something first.');
     conv.lines = [...conv.lines, { from: 'npc' as const, who: conv.name, text, at: Date.now() }].slice(-80);
     conv.waiting = false;
@@ -234,7 +234,7 @@ export const storyRequests = {
   'log:add': async (ctx, msg) => {
     const { game, room, me } = ctx;
     requireRole(me, 'dm');
-    const text = typeof msg.text === 'string' ? msg.text.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+    const text = cleanText(msg.text, 300);
     if (!text) throw new GameError('Write something first.');
     addLog(room, text);
     return game.commit(room);
@@ -320,7 +320,7 @@ export const storyRequests = {
     const c = room.characters[msg.characterId];
     if (!c) throw new GameError('Character not found.');
     if (me.role === 'player' && c.ownerId !== me.id) throw new GameError('You can only write as your own character.');
-    const text = typeof msg.text === 'string' ? msg.text.replace(/\s+/g, ' ').trim().slice(0, 1000) : '';
+    const text = cleanText(msg.text, 1000);
     if (!text) throw new GameError('Write something first.');
     const messages = (room.messages ??= []);
     messages.push({ id: crypto.randomUUID(), characterId: c.id, fromDm: me.role === 'dm', text, at: Date.now() });

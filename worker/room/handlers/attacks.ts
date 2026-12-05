@@ -1,7 +1,7 @@
 import { type Cover, coverBonus, coverText } from '../../../shared/cover.ts';
 import { REVIVALS, SPELL_EFFECTS, SUMMONINGS } from '../../../shared/effects.ts';
 import { type Point, fromCaster, inRange } from '../../../shared/geometry.ts';
-import type { Area, Requests, RollOutcome, TimedEffect, Token } from '../../../shared/protocol.ts';
+import type { Area, Requests, RollOutcome, SpellCast, TimedEffect, Token } from '../../../shared/protocol.ts';
 import { castOf, cleanName, cleanTitle, num, requireDmOrOwner, requirePerson, sanitizeStats } from '../clean.ts';
 import { diceList } from '../dice.ts';
 import { AREA_FLARE_MS, type Game } from '../game.ts';
@@ -38,6 +38,11 @@ function clearAreaSoon(game: Game, room: StoredRoom, area: Area) {
   }, AREA_FLARE_MS);
 }
 
+/** The spell a request casts: as the screen sent it, or the request's own spell and slot level. */
+function castFrom(msg: { cast?: SpellCast; spell: string; slotLevel?: number }): SpellCast {
+  return castOf(msg.cast) ?? { spell: String(msg.spell ?? ''), slotLevel: Math.round(num(msg.slotLevel, 0, 9)) };
+}
+
 /** Attacks, saving throws, healing and spells. */
 export const attacksRequests = {
   'spell:effect': async (ctx, msg) => {
@@ -56,7 +61,7 @@ export const attacksRequests = {
     if (!targets.length) throw new GameError('Choose who it works on.');
     const far = targets.find((t) => t.id !== caster.id && !inRange(caster, t, fx.rangeFt));
     if (far) throw new GameError(`${far.name} is out of range.`);
-    planUse(room, me, caster, { cast: castOf(msg.cast) ?? { spell: key, slotLevel: Math.round(num(msg.slotLevel, 0, 9)) } })();
+    planUse(room, me, caster, { cast: castFrom(msg) })();
     // A new casting ends the caster's other concentration (all these spells need it).
     concentrate(room, caster, name);
     const outcomes: RollOutcome[] = [];
@@ -118,7 +123,7 @@ export const attacksRequests = {
     if (me.role === 'player' && caster.ownerId !== me.id) throw new GameError('You can only cast with your own character.');
     const monster = String(msg.monster ?? '');
     if (!spell.options.includes(monster)) throw new GameError('That creature can\'t be summoned with this spell.');
-    planUse(room, me, caster, { cast: castOf(msg.cast) ?? { spell: String(msg.spell), slotLevel: Math.round(num(msg.slotLevel, 0, 9)) } })();
+    planUse(room, me, caster, { cast: castFrom(msg) })();
     const count = Math.max(1, Math.min(spell.count(Math.round(num(msg.slotLevel, 0, 9))), Math.round(num(msg.count, 1, 20))));
     // A familiar or steed: a new one replaces the old.
     if (spell.single) {
@@ -163,11 +168,11 @@ export const attacksRequests = {
     if (spell.stabilize) {
       if (!hp || hp.current > 0 || hasCondition(target, 'dead')) throw new GameError(`${spell.name} only works on someone dying (at 0 HP, not dead).`);
       stabilize(room, target);
-      planUse(room, me, caster, { cast: castOf(msg.cast) ?? { spell: String(msg.spell), slotLevel: Math.round(num(msg.slotLevel, 0, 9)) } })();
+      planUse(room, me, caster, { cast: castFrom(msg) })();
       note = 'stable';
     } else {
       if (!hasCondition(target, 'dead')) throw new GameError(`${target.name} isn't dead.`);
-      planUse(room, me, caster, { cast: castOf(msg.cast) ?? { spell: String(msg.spell), slotLevel: Math.round(num(msg.slotLevel, 0, 9)) } })();
+      planUse(room, me, caster, { cast: castFrom(msg) })();
       target.conditions = (target.conditions ?? []).filter((x) => !['dead', 'unconscious', 'stable'].includes(x));
       if (hp) hp.current = spell.hp === 'max' ? hp.max : 1;
       if (c) c.deathSaves = { successes: 0, failures: 0 };

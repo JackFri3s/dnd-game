@@ -4,7 +4,7 @@ import type { Area, Requests, Token } from '../../../shared/protocol.ts';
 import { moveCostFt } from '../../../shared/terrain.ts';
 import { armed, crossesTrap } from '../../../shared/traps.ts';
 import { CELL, REGION } from '../../../shared/vision.ts';
-import { castOf, cleanName, cleanTitle, num, requirePerson, requireRole, sanitizeStats } from '../clean.ts';
+import { AREA_SHAPES, castOf, cleanName, cleanTitle, num, requirePerson, requireRole, sanitizeStats } from '../clean.ts';
 import type { Game } from '../game.ts';
 import { growLandNear } from '../places.ts';
 import { endConcentration, hasCondition, hpOf, planUse, releaseGrapple, removeFromCombat, speedOf } from '../rules.ts';
@@ -229,8 +229,7 @@ export const mapRequests = {
     const a = msg.area;
     const token = a?.tokenId ? room.tokens[a.tokenId] : undefined;
     if (me.role === 'player' && token?.ownerId !== me.id) throw new GameError('You can only cast from your own token.');
-    const shapes = ['sphere', 'cone', 'cube', 'cylinder', 'emanation', 'line'] as const;
-    if (!shapes.includes(a?.shape)) throw new GameError('Unknown area shape.');
+    if (!AREA_SHAPES.includes(a?.shape)) throw new GameError('Unknown area shape.');
     const areaCast = castOf(msg.cast);
     if (areaCast && token) planUse(room, me, token, { cast: areaCast })();
     const area: Area = {
