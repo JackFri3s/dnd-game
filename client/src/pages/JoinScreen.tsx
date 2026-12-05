@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SEATS, type Member, type RoomState, type SeatId } from '../../../shared/protocol.ts';
-import { clientId, loadSession, peekRoom, read, write } from '../socket.ts';
+import { clientId, loadSession, peekRoom, read, saveSession, write, type ApiError } from '../socket.ts';
 import { GameStore, useGame } from '../game.ts';
 import { seatNumber } from '../seats.ts';
 import { PlayerGame } from './PlayerGame.tsx';
@@ -25,16 +25,27 @@ const stores = { player: new GameStore('player'), dm: new GameStore('dm') };
 
 /** The page for players and the DM: join a game, then the lobby, then the game itself. */
 export function JoinScreen({ initialRole }: { initialRole: Role }) {
-  // If this device was already in a game, go back to it in the same role.
-  const [role, setRole] = useState<Role>(() =>
-    loadSession('dm') ? 'dm' : loadSession('player') ? 'player' : initialRole,
-  );
+  // The game this device was in last time (if any), and the game in the link (if any).
+  const [last] = useState(lastGame);
+  const [linkCode] = useState(() => new URLSearchParams(window.location.search).get('code')?.toUpperCase() || null);
+  // A code in the link wins: a new session's link must not land in last week's game.
+  const [resume, setResume] = useState(() => !!last && (!linkCode || linkCode === last.code));
+  // Same role as last time (a DM is usually the DM again).
+  const [role, setRole] = useState<Role>(() => last?.role ?? initialRole);
   const store = stores[role];
   const game = useGame(store);
 
   useEffect(() => {
-    store.resume();
-  }, [store]);
+    if (resume) store.resume();
+  }, [store, resume]);
+
+  /** Back to the game this device was in last time, instead of the one in the link. */
+  function goBack() {
+    if (!last) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    setRole(last.role);
+    setResume(true);
+  }
 
   /** Leave the game and come back to the join form in the other role. */
   async function switchRole(to: Role) {
@@ -78,13 +89,36 @@ export function JoinScreen({ initialRole }: { initialRole: Role }) {
           <DmLobby store={store} me={game.me!} state={game.state!} onSwitchRole={() => switchRole('player')} />
         )
       ) : (
-        <JoinForm store={store} role={role} onRoleChange={setRole} />
+        <JoinForm store={store} role={role} onRoleChange={setRole} oldGame={!resume && last && last.code !== linkCode ? last : null} onGoBack={goBack} />
       )}
     </main>
   );
 }
 
-function JoinForm({ store, role, onRoleChange }: { store: GameStore; role: Role; onRoleChange: (r: Role) => void }) {
+/** The game this device was in last time, and in which role. */
+function lastGame(): { role: Role; code: string } | null {
+  for (const role of ['dm', 'player'] as const) {
+    const code = loadSession(role)?.code;
+    if (code) return { role, code };
+  }
+  return null;
+}
+
+const NO_GAME = "There's no game with that code. Check the code on the Main Screen.";
+
+function JoinForm({
+  store,
+  role,
+  onRoleChange,
+  oldGame,
+  onGoBack,
+}: {
+  store: GameStore;
+  role: Role;
+  onRoleChange: (r: Role) => void;
+  oldGame: { role: Role; code: string } | null;
+  onGoBack: () => void;
+}) {
   const [code, setCode] = useState(
     () => new URLSearchParams(window.location.search).get('code')?.toUpperCase() ?? '',
   );
@@ -93,10 +127,15 @@ function JoinForm({ store, role, onRoleChange }: { store: GameStore; role: Role;
   const [preview, setPreview] = useState<RoomState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The code was looked up and there is no such game.
+  const [missing, setMissing] = useState(false);
+  // The name of the game this device was in before (to offer going back), if it still exists.
+  const [oldName, setOldName] = useState<string | null>(null);
 
   // Look up the game as soon as a full code is typed, to show free seats.
   useEffect(() => {
     setPreview(null);
+    setMissing(false);
     if (code.length !== 4) return;
     let cancelled = false;
     peekRoom(code).then(
@@ -105,12 +144,30 @@ function JoinForm({ store, role, onRoleChange }: { store: GameStore; role: Role;
         setPreview(s);
         setError(null);
       },
-      (e: Error) => !cancelled && setError(e.message),
+      (e: ApiError) => {
+        if (cancelled) return;
+        setMissing(e.status === 404);
+        setError(e.status === 404 ? NO_GAME : e.message);
+      },
     );
     return () => {
       cancelled = true;
     };
   }, [code]);
+
+  const oldCode = oldGame?.code;
+  useEffect(() => {
+    setOldName(null);
+    if (!oldCode) return;
+    let cancelled = false;
+    peekRoom(oldCode).then(
+      (s) => !cancelled && setOldName(s.campaign?.name ?? ''),
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [oldCode]);
 
   const dm = preview?.members.find((m) => m.role === 'dm' && !m.coDm);
   const dmTaken = !!dm && dm.id !== clientId;
@@ -121,14 +178,28 @@ function JoinForm({ store, role, onRoleChange }: { store: GameStore; role: Role;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    // Already known: don't try to connect to a game that isn't there.
+    if (missing) {
+      setError(NO_GAME);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       await store.join(code, { role, name, seat: role === 'player' ? seat : null, ...(role === 'dm' && dmTaken && coDmKey ? { coDmKey } : {}) });
       write('dnd.name', name.trim());
+      // This is the game now: a reload must not go back to an older one in the other role.
+      saveSession(null, role === 'dm' ? 'player' : 'dm');
     } catch (err) {
       setError((err as Error).message);
-      if (code.length === 4) peekRoom(code).then(setPreview, () => {});
+      // Look again: a game that isn't there says so instead of a connection error.
+      if (code.length === 4) {
+        await peekRoom(code).then(setPreview, (e: ApiError) => {
+          if (e.status !== 404) return;
+          setMissing(true);
+          setError(NO_GAME);
+        });
+      }
     } finally {
       setBusy(false);
     }
@@ -191,10 +262,15 @@ function JoinForm({ store, role, onRoleChange }: { store: GameStore; role: Role;
         </fieldset>
       )}
 
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" data-testid="join-error">{error}</p>}
       <button className="button primary block" disabled={busy || code.length !== 4 || !name.trim()}>
         {busy ? 'Joining…' : role === 'dm' ? (dmTaken ? 'Join as co-DM' : 'Join as Dungeon Master') : 'Join as player'}
       </button>
+      {oldGame && oldName !== null && (
+        <button type="button" className="text-button" onClick={onGoBack} data-testid="go-back-old-game">
+          Go back to {oldName ? <strong>{oldName}</strong> : 'your last game'} (game {oldGame.code}) instead
+        </button>
+      )}
     </form>
   );
 }

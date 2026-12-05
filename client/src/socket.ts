@@ -51,6 +51,9 @@ export function saveSession(session: SavedSession | null, role: Role) {
 }
 
 // ---- HTTP ----
+/** An error from the server, with its HTTP status (404: no such game). */
+export type ApiError = Error & { status?: number };
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
@@ -59,7 +62,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error('Could not reach the server. Check your connection.');
   }
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error ?? 'Something went wrong.');
+  if (!res.ok) throw Object.assign(new Error(body.error ?? 'Something went wrong.'), { status: res.status }) as ApiError;
   return body as T;
 }
 
