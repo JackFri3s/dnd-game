@@ -1,5 +1,5 @@
 // Treasure and money: the DM fills a chest, a player searches it; buying, selling and haggling
-// in a smithy; giving things to a friend and the party's gold pot; experience after a fight;
+// in a smithy (arrows come 20 for 1 gp and sell by the bundle); giving things to a friend and the party's gold pot; experience after a fight;
 // the encounter builder.
 import { centre, check, drag, startGame } from './helpers.mjs';
 
@@ -51,9 +51,16 @@ export default async function (t) {
   await p.getByTestId('shop').waitFor();
   await p.getByTestId('buy-dagger').click();
   await p.getByTestId('shop-coins').filter({ hasText: /^73 gp$/ }).waitFor();
+  await p.locator('[data-testid="shop"] li', { hasText: 'Arrows (20)' }).getByLabel('How many Arrows').fill('2');
+  await p.getByTestId('buy-arrows').click();
+  await p.getByTestId('shop-coins').filter({ hasText: /^71 gp$/ }).waitFor();
   await p.getByTestId('shop-sell-tab').click();
   await p.locator('[data-testid="shop"] li', { hasText: 'Garnet' }).getByRole('button', { name: 'Sell 1' }).click();
-  await p.getByTestId('shop-coins').filter({ hasText: /^173 gp$/ }).waitFor();
+  await p.getByTestId('shop-coins').filter({ hasText: /^171 gp$/ }).waitFor();
+  // Half price for a bundle of 20: 5 sp, and 20 arrows are left.
+  await p.locator('[data-testid="shop"] li', { hasText: '40 × Arrows' }).getByRole('button', { name: 'Sell a bundle' }).click();
+  await p.getByTestId('shop-coins').filter({ hasText: /^171 gp 5 sp$/ }).waitFor();
+  await p.locator('[data-testid="shop"] li', { hasText: '20 × Arrows' }).waitFor();
   await p.getByTestId('haggle').click();
   await p.getByTestId('haggle').waitFor({ state: 'detached' });
   check(/off|more|usual/.test(await p.getByTestId('shop').innerText()), 'the haggle result is shown');

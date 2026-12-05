@@ -1,5 +1,6 @@
 // Magic items: attuning a Ring of Protection raises AC, a +1 sword hits harder, a potion
-// heals, a spell scroll is read and used up; and the DM's house rules.
+// heals (and says so when there's nothing to heal), a spell scroll is read and used up, a
+// scroll typed in by name ("Scroll of Fire Bolt") can be read too; and the DM's house rules.
 import { aim, check, makeCharacter, startGame, tapToken } from './helpers.mjs';
 
 export default async function (t) {
@@ -9,6 +10,11 @@ export default async function (t) {
     hp: 40,
     abilities: { Strength: 16 },
     items: [['longsword', 'Longsword'], ['potion of healing', 'Potion of Healing'], ['ring of prot', 'Ring of Protection'], ['scroll, level 1', 'Spell Scroll, Level 1']],
+    extra: async () => {
+      await p.getByLabel('Potion of Healing quantity').fill('2');
+      await p.getByLabel('Add item').fill('Scroll of Fire Bolt');
+      await p.locator('.inline-form', { has: p.getByLabel('Add item') }).getByRole('button', { name: 'Add', exact: true }).click();
+    },
   });
 
   // The sheet: attune to the ring (+1 AC), make the sword +1, put Cure Wounds on the scroll.
@@ -28,13 +34,21 @@ export default async function (t) {
   // +1 longsword: STR +3, proficiency +2, magic +1.
   await p.getByTestId('card-Longsword').filter({ hasText: '+6' }).waitFor();
 
-  // Hurt, then drink the potion.
+  // The typed-in scroll is a real spell scroll now.
+  await p.getByTestId('card-scroll-Fire Bolt').waitFor();
+
+  // A potion at full health heals nothing, and says so.
+  await p.getByTestId('card-Potion of Healing').click();
+  await p.getByTestId('drink').click();
+  await p.getByTestId('attack-result').filter({ hasText: 'already at full health' }).waitFor();
+
+  // Hurt, then drink the other potion.
   await dm.getByTestId('token-Ana').click();
   await dm.getByLabel('HP amount').fill('30');
   await dm.getByRole('button', { name: 'Damage', exact: true }).click();
   await p.getByTestId('card-Potion of Healing').click();
   await p.getByTestId('drink').click();
-  await p.getByTestId('attack-result').filter({ hasText: /drinks a Potion of Healing/ }).waitFor();
+  await p.getByTestId('attack-result').filter({ hasText: /regained \d+ HP/ }).waitFor();
   check(!(await p.getByTestId('card-Potion of Healing').count()), 'the potion is used up');
 
   // Read the scroll of Cure Wounds on herself: it's gone afterwards.

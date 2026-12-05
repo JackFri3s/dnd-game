@@ -374,9 +374,10 @@ export const charactersRequests = {
       const dice = [{ count: Number(m[1]), sides: Number(m[2]) }];
       const rolls = (await game.askDice(room, me.id, `${token.name}: ${item.name}`, dice)).flat();
       total = rolls.reduce((a, b) => a + b, 0) + Number(m[3] ?? 0);
-      heal(room, target, total);
+      // Say what was really regained: nothing at full health, less than the roll when nearly there.
+      const regained = heal(room, target, total);
       groups.push({ sides: dice[0].sides, rolls, kept: rolls, total });
-      notes.push(`healed ${total} HP`);
+      notes.push(regained === 0 ? 'already at full health' : regained < total ? `regained ${regained} HP (rolled ${total})` : `regained ${regained} HP`);
     }
     const rounds = p.rounds;
     if (p.temp) {
