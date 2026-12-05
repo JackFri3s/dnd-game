@@ -100,6 +100,7 @@ code { font: 600 0.95em ui-monospace, SFMono-Regular, Menlo, monospace; letter-s
 .menu-item { display: flex; flex-direction: column; padding: 16px 4px; border-bottom: 1px solid var(--line); text-decoration: none; }
 .menu-item:hover strong { text-decoration: underline; }
 .menu-item span { color: var(--text-soft); font-size: 0.9rem; }
+.install-hint { margin-top: 24px; }
 
 /* ---------- Building blocks ---------- */
 .card { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }

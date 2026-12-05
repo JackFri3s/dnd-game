@@ -114,6 +114,9 @@ export default async function (t) {
   }
   await dm.getByTestId('tab-combat').click();
   await dm.getByRole('button', { name: 'End fight' }).click();
+  // No big "Roll for initiative!" right where "End fight" was tapped: a calm note first.
+  await dm.getByTestId('fight-over').waitFor();
+  check((await dm.getByTestId('start-combat').count()) === 0, 'no initiative button straight after a fight');
   await dm.getByTestId('xp-banner').filter({ hasText: '100 XP' }).click();
   await dm.getByTestId('award-xp').filter({ hasText: '50 XP each' }).click();
   await dm.getByTestId('xp-banner').waitFor({ state: 'detached' });

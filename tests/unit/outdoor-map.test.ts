@@ -8,6 +8,17 @@ import { knownRoofs, markExplored, roofedBuildings, seenRoofs, sightOf } from '.
 
 const ctx = (size: Place['context']['size']) => ({ level: 3, size, description: '', mood: '' }) as Place['context'];
 
+test('no two people (first names) or places in a village or town share a name', () => {
+  for (const kind of ['village', 'town'] as const)
+    for (let seed = 1; seed <= 12; seed++) {
+      const p = generatePlace(kind, seed, ctx('medium'));
+      const firsts = p.npcs.map((n) => n.name.split(' ')[0]);
+      assert.equal(new Set(firsts).size, firsts.length, `${kind} ${seed}: ${firsts.join(', ')}`);
+      const ways = p.entrances.map((e) => e.name);
+      assert.equal(new Set(ways).size, ways.length, `${kind} ${seed}: ${ways.join(', ')}`);
+    }
+});
+
 test('a made village, town or open land has no loose walls (everything is drawn already)', () => {
   for (const kind of ['village', 'town', 'land'] as const)
     for (const seed of [1, 2, 3, 42]) {

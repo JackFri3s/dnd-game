@@ -9,6 +9,9 @@ export default async function (t) {
   await table.locator('.place-cave').waitFor();
   await table.getByTestId('fog').waitFor();
   await p.getByTestId('fog').waitFor();
+  // Ana didn't choose a seat: her letters on the Main Screen face the bottom edge, not upside down.
+  const turn = await table.locator('[data-testid="token-Ana"] .token-label').getAttribute('transform');
+  check(turn === 'rotate(0)', `an unseated player's token should be upright, got ${turn}`);
 
   // Monsters deep in the cave: the DM sees them, the party doesn't.
   await dm.getByTestId('place-monsters').first().click();
@@ -17,9 +20,15 @@ export default async function (t) {
   check((await table.locator('.token.monster').count()) === 0, 'the Main Screen should not show monsters out of sight');
   check((await p.locator('.token.monster').count()) === 0, 'a phone should not show monsters out of sight');
 
+  // Pitch dark with no light: the DM and the Main Screen say why, until someone lights a torch.
+  await dm.getByTestId('dark-hint').waitFor();
+  await table.getByTestId('table-dark-hint').waitFor();
+
   // A torch: the player's token carries light.
   await p.getByTestId('torch').click();
   await p.getByTestId('torch').and(p.locator('[aria-pressed="true"]')).waitFor();
+  await dm.getByTestId('dark-hint').waitFor({ state: 'detached' });
+  await table.getByTestId('table-dark-hint').waitFor({ state: 'detached' });
 
   // Without fog, everyone sees everything.
   await dm.getByTestId('tab-world').click();
