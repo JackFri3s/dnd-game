@@ -72,9 +72,13 @@ export default async function (t) {
   await until(async () => (await dm.getByTestId('token-Ana').boundingBox())?.width > 30, "the DM's map shows Ana up close");
   await centre(dm.getByTestId('token-Ana'));
   const board = await dm.locator('.game-board').boundingBox();
-  await dm.mouse.move(board.x + board.width / 3, board.y + board.height / 2);
-  await dm.mouse.wheel(0, 500);
-  await until(async () => (await dm.getByTestId('token-Ana').boundingBox())?.width < 25, "the DM's map zooms out");
+  // (The map may still be settling on the party: scroll again until the zoom holds.)
+  await until(async () => {
+    if ((await dm.getByTestId('token-Ana').boundingBox())?.width < 25) return true;
+    await dm.mouse.move(board.x + board.width / 3, board.y + board.height / 2);
+    await dm.mouse.wheel(0, 500);
+    return false;
+  }, "the DM's map zooms out");
   await centre(dm.getByTestId('token-Ana'));
 
   // Ana goes to stand just outside a house (the DM moves her below the nearest ones
