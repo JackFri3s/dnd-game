@@ -18,6 +18,7 @@ export const DAY_NIGHT_MINUTES = 8 * 60;
  */
 export function passTime(game: Game | null, room: StoredRoom, minutes: number) {
   if (minutes <= 0) return;
+  room.clock = (room.clock ?? 0) + minutes;
   const rounds = minutesToRounds(minutes);
   const tokens = Object.values(room.tokens);
   const aged = ageEffects(tokens, room.areas, rounds);

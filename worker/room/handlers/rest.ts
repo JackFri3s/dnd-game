@@ -17,9 +17,9 @@ const SHARED_REST_MS = 10 * 60_000;
  */
 function restHour(game: Ctx['game'], room: Ctx['room']) {
   const now = Date.now();
-  if (room.shortRestUntil && now <= room.shortRestUntil) return;
+  if (room.shortRest && now <= room.shortRest.until) return room.shortRest;
   passTime(game, room, 60);
-  room.shortRestUntil = now + SHARED_REST_MS;
+  return (room.shortRest = { until: now + SHARED_REST_MS, by: [] });
 }
 
 /** A character by id, checked to be the asker's own (the DM may use any). */
@@ -82,13 +82,15 @@ export const restRequests = {
     if (token && hasCondition(token, 'dead')) throw new GameError(`${c.name} is dead.`);
     const problem = restProblem(c, characterInFight(room, c));
     if (problem) throw new GameError(problem);
+    // One Short Rest each: resting again in the same hour gives nothing back.
+    if (room.shortRest && Date.now() <= room.shortRest.until && room.shortRest.by.includes(c.id)) throw new GameError(`${c.name} has just had a Short Rest.`);
     const sheet = sheetOf(room, c);
     // Pact Magic slots come back on a Short Rest; with other spellcasting classes they're mixed in with the rest.
     const casters = sheet.levels.filter((x) => x.cls?.spellcasting);
     const onlyWarlock = casters.length > 0 && casters.every((x) => x.classIndex === 'warlock');
     Object.assign(c, shortRest(c, sheet.trackers, onlyWarlock));
     game.notify(room, `${c.name} takes a Short Rest (1 hour).`);
-    restHour(game, room);
+    restHour(game, room).by.push(c.id);
     return game.commit(room);
   },
 
@@ -124,6 +126,7 @@ export const restRequests = {
     const ids = [...new Set((Array.isArray(msg.characterIds) ? msg.characterIds : []).map(String))].filter((id) => room.characters[id]).slice(0, 30);
     if (!ids.length) throw new GameError('Choose who rests.');
     const rested: string[] = [];
+    const restedIds: string[] = [];
     const notes: string[] = [];
     for (const id of ids) {
       const c = room.characters[id];
@@ -141,6 +144,12 @@ export const restRequests = {
         } else notes.push(`${c.name} is dying and can't rest`);
         continue;
       }
+      // One Long Rest in 24 hours: the next can start 16 hours after the last one ended.
+      const last = room.longRests?.[id];
+      if (last !== undefined && (room.clock ?? 0) - last < 16 * 60) {
+        notes.push(`${c.name} already had a Long Rest today (let time pass first)`);
+        continue;
+      }
       Object.assign(c, longRest(c));
       if (token) {
         // A Long Rest lowers Exhaustion by 1; a Rage doesn't last 8 hours.
@@ -149,6 +158,7 @@ export const restRequests = {
         token.raging = false;
       }
       rested.push(c.name);
+      restedIds.push(id);
     }
     room.restAsks = (room.restAsks ?? []).filter((a) => !ids.includes(a.characterId));
     const text = [rested.length ? `${rested.join(', ')} finished a Long Rest (8 hours): all Hit Points, Hit Dice, spell slots and features are back.` : '', notes.length ? `${notes.join('; ')}.` : '']
@@ -159,7 +169,8 @@ export const restRequests = {
     // Eight hours go by: spells and effects that run out end.
     if (rested.length) {
       passTime(game, room, 8 * 60);
-      delete room.shortRestUntil;
+      delete room.shortRest;
+      room.longRests = { ...room.longRests, ...Object.fromEntries(restedIds.map((id) => [id, room.clock ?? 0])) };
     }
     return game.commit(room);
   },

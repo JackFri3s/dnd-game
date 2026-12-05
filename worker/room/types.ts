@@ -35,8 +35,8 @@ export interface StoredRoom {
   settings: CampaignSettings;
   party?: PartyStash;
   xpPending?: PendingXp | null;
-  /** Until when (real time, ms) Short Rests share the hour that already passed (not saved). */
-  shortRestUntil?: number;
+  /** The Short Rest under way: until when (real time, ms) others share its hour, and who has rested (not saved). */
+  shortRest?: { until: number; by: string[] };
   /** Players waiting for the DM to say yes to a Long Rest (not saved). */
   restAsks?: RestAsk[];
   quests?: Quest[];
@@ -49,6 +49,9 @@ export interface StoredRoom {
   /** Where each place sits on the regional map (miles), and a trip broken off for a fight. */
   pins?: Record<string, Point>;
   trip?: PendingTrip | null;
+  /** Game time that has passed (minutes), and when each character's last Long Rest ended. */
+  clock?: number;
+  longRests?: Record<string, number>;
   /** The handout on the Main Screen (not saved). */
   showing?: string | null;
 }

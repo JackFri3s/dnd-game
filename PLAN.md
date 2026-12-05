@@ -7,17 +7,26 @@ full test pass, in the order below.**
 In this order, each group tested, checked by a playtester and deployed before the next:
 1. **Game-night breakers** ✔: Main Screen follow, joining with a new code and players who leave,
    one Action/Bonus Action/Reaction per turn and death saves, map walls, roofs, fog and rain.
-2. **Code clean-up** (in progress): unused code, styles, files and translations removed;
+2. **Code clean-up** ✔: unused code, styles, files and translations removed;
    duplicates merged; the game server split into one file per area (`worker/room/`); smaller
    first downloads; reliable tests; docs up to date.
 3. **Rules corrections** (2024 rules, SRD 5.2.1): resting and hit dice, Second Wind, shop prices
    and weights, Weapon Mastery, Divine Order, the wizard's spellbook, Life Domain, species spells,
    skill lists and backgrounds, multiclassing, spell durations and concentration, when players
-   may level up and rest.
-4. **Confusing screens and Spanish**: what confused testers, and Spanish for all new text.
+   may level up and rest. ✔ (what's left is listed under "Later" below)
+4. **Confusing screens and Spanish**: what confused testers, and Spanish for all new text
+   (the "Choose: …" hints as whole sentences). From the rules playtest: Spirit Guardians aiming
+   (tapping your own token, the "hits your own side" warning), mastery boxes that do nothing
+   outside a fight, three near-identical off-hand cards, Sell greyed out for worn armour with
+   only a tooltip, weights in the shop, the builder's "Still to do" box covering the phone,
+   "1 more" for weapon masteries, the d20 of a death save shown on the player's phone, a lost
+   concentration save showing its numbers, Magic Missile saying "no slot" only after aiming.
 5. **Small problems from the re-check**: edges of the map on the Main Screen, labels during a
    fight, the default zoom, dying vs dead tokens, low walls and sight, initiative cards over the
    map, the DM's tab bar, rejoining after being removed, Dash/Disengage/Dodge using the Action.
+   Also: the Soldier's Gaming Set choice, the sheet header overlapping on phones in a game, DM
+   notices cut off on the left at 1400 px, roll cards piling up over tokens on the Main Screen,
+   the "prone" label placement, being over carrying capacity not slowing you down.
 6. **New look everywhere**: the dark, gold-trimmed fantasy style on every screen, in and out of
    the game (lighter vignette, the board full-screen, clearer layouts).
 7. **Art**: the two free Forgotten Adventures packs (top-down tokens, core mapmaking) are the
@@ -27,6 +36,13 @@ In this order, each group tested, checked by a playtester and deployed before th
 
 Later: monsters drawn with bodies and size, sprites for items and a grid inventory with the
 character's paper doll.
+
+Rules left for later: ammunition counted down by ranged attacks; Bard instruments and the Monk's
+tool at level 1; Eldritch Invocations and Metamagic choices; Circle of the Land spells; free
+casts tied to casting; advantage from traits like Fey Ancestry; features not yet automated
+(Reckless Attack, Cunning Action…); Breath Weapon lines; Warlock slots on a Short Rest when
+multiclassed; camping giving a Long Rest; Spirit Guardians when a creature enters; Hold Person's
+extra targets; Sleep immunities; the concentration question for summons.
 
 ## The overnight plan (done)
 

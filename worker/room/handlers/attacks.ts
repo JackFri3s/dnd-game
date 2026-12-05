@@ -6,7 +6,7 @@ import { IGNORES_COVER, LASTING, ONLY_ON, PULSING, PUSHES_FT, REVIVIFY_ROUNDS, S
 import { castOf, cleanName, cleanTitle, num, requireDmOrOwner, requirePerson, sanitizeStats } from '../clean.ts';
 import { diceList } from '../dice.ts';
 import { AREA_FLARE_MS, type Game } from '../game.ts';
-import { acOf, addCondition, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, isTurnOf, markUsed, planUse, profOf, pushAway, rollSave, saveMode, sheetOf, spellDcOf, spellInfo, stabilize, useUpMarks, weaponMasteryOf } from '../rules.ts';
+import { acOf, addCondition, isLightWeapon, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, isTurnOf, markUsed, planUse, profOf, pushAway, rollSave, saveMode, sheetOf, spellDcOf, spellInfo, stabilize, useUpMarks, weaponMasteryOf } from '../rules.ts';
 import { addToken, freeSpot, rollerOf } from '../tokens.ts';
 import { type Ctx, GameError, type Handlers, type StoredMember, type StoredRoom } from '../types.ts';
 import { usesLeft } from '../../../shared/rest.ts';
@@ -76,8 +76,8 @@ async function masteryEffect(
     const d = damage(room, target, m.mod, o.damageType, false);
     return { damage: d.dealt, note: `Graze: ${d.dealt} damage even on the miss` };
   }
-  // Nothing more happens to a creature that just went down.
-  if ((hpOf(room, target)?.current ?? 1) <= 0) return none;
+  // Nothing more happens to a creature that just went down (Cleave still moves on to the next).
+  if (m.mastery !== 'cleave' && (hpOf(room, target)?.current ?? 1) <= 0) return none;
   const mark = (t: Token, kind: 'sap' | 'slow' | 'vex', extra: { targetId?: string; ends?: number } = {}) => {
     t.marks = [...(t.marks ?? []).filter((x) => !(x.kind === kind && x.by === attacker.id && x.targetId === extra.targetId)), { kind, by: attacker.id, ...extra }];
   };
@@ -168,10 +168,18 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
       if (next && typeof next !== 'string') combat!.used[attacker.id] = next;
     };
   } else {
+    // The off-hand attack (two Light weapons) follows an attack with a Light weapon this turn.
+    const inFight = !!combat && combat.round > 0 && combat.order.some((e) => e.tokenId === attacker.id);
+    if (msg.bonusAction && !attackCast && player && inFight) {
+      if (msg.weapon && !isLightWeapon(msg.weapon)) throw new GameError('The off-hand attack needs a Light weapon.');
+      if (!combat!.used[attacker.id]?.light) throw new GameError('The off-hand attack comes after an attack with a Light weapon this turn.');
+    }
     const spend = planUse(room, me, attacker, attackCast ? { cast: attackCast } : { bonusAction: !!msg.bonusAction });
+    const light = !attackCast && !msg.bonusAction && isLightWeapon(msg.weapon);
     // Another attack: the chance to Cleave has passed.
     spendAttack = () => {
       spend();
+      if (light && combat?.used[attacker.id]) combat.used[attacker.id].light = true;
       if (combat?.used[attacker.id]?.cleaveFrom) delete combat.used[attacker.id].cleaveFrom;
     };
   }

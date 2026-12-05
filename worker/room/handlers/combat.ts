@@ -8,7 +8,7 @@ import { sameSide } from '../../../shared/spells.ts';
 import { cleanTitle, num, requireDmOrOwner, requirePerson, requireRole } from '../clean.ts';
 import type { Game } from '../game.ts';
 import { roundPassesOutside } from '../time.ts';
-import { addCondition, applyDamage, buffRoll, checkBonus, exhaustionPenalty, coverOf, damage, endConcentration, hasCondition, heal, hpOf, isTurnOf, markUsed, marksAtTurnEnd, marksAtTurnStart, monsterXp, planUse, profOf, pushAway, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
+import { addCondition, buffRoll, checkBonus, exhaustionPenalty, coverOf, damage, endConcentration, hasCondition, heal, hpOf, isTurnOf, markUsed, marksAtTurnEnd, marksAtTurnStart, monsterXp, planUse, profOf, pushAway, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
 import { addLog } from '../world.ts';
 import { rollerOf } from '../tokens.ts';
@@ -111,7 +111,16 @@ export const combatRequests = {
     if (!token) throw new GameError('Token not found.');
     requireDmOrOwner(me, token.ownerId);
     const change = Math.round(num(msg.change, -9999, 9999));
-    if (change < 0) applyDamage(room, token, -change, '');
+    if (change < 0) {
+      // Damage typed in by hand (traps, real dice) still asks for concentration saves and
+      // counts death save failures.
+      const { note } = damage(room, token, -change, '', false);
+      if (note) {
+        const text = `${token.name}: ${note}.`;
+        if (token.hidden) game.notifyRole(room, 'dm', text);
+        else game.notify(room, text);
+      }
+    }
     else if (change > 0) heal(room, token, change);
     if (msg.temp !== undefined) {
       const hp = hpOf(room, token);
@@ -165,6 +174,8 @@ export const combatRequests = {
     const ids = (Array.isArray(msg.tokenIds) ? msg.tokenIds : []).filter((id) => room.tokens[id] && !room.tokens[id].left);
     if (!ids.length) throw new GameError('Choose who is in the fight.');
     const surprised = (Array.isArray(msg.surprised) ? msg.surprised : []).filter((id) => ids.includes(id));
+    // A fight ends any Short Rest under way: resting afterwards is a new rest.
+    delete room.shortRest;
     room.combat = { round: 0, turn: 0, order: ids.map((tokenId) => ({ tokenId, init: null })), moved: {}, used: {}, ...(surprised.length ? { surprised } : {}) };
     // Monsters and NPCs roll straight away; players roll on their phones.
     for (const entry of room.combat.order) {

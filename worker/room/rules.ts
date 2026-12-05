@@ -113,6 +113,11 @@ export function spellInfo(room: StoredRoom, key: string): { index: string; name:
  * have chosen it for Weapon Mastery. With the ability modifier the attack uses (Topple's DC,
  * Graze's damage), the weapon's bonus and its reach. Null for anyone else.
  */
+/** Whether a rules weapon (item index) has the Light property. */
+export function isLightWeapon(index: unknown): boolean {
+  return typeof index === 'string' && !!ITEMS.find((r) => r.index === index)?.weapon?.properties.includes('Light');
+}
+
 export function weaponMasteryOf(room: StoredRoom, attacker: Token, weaponIndex: unknown) {
   const c = characterOf(room, attacker);
   const index = typeof weaponIndex === 'string' ? weaponIndex : '';

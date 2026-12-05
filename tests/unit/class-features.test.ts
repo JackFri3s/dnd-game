@@ -68,10 +68,11 @@ test('a mastered weapon shows its property on the attack', () => {
 
 test('Nick: the extra Light attack joins the Attack action once a turn', () => {
   assert.match(String(useNick({}, true)), /Attack first/);
-  const after = useNick({ action: true, attacks: 1 }, true);
-  assert.deepEqual(after, { action: true, attacks: 1, nick: true });
+  const after = useNick({ action: true, attacks: 1, light: true }, true);
+  assert.deepEqual(after, { action: true, attacks: 1, light: true, nick: true });
   assert.match(String(useNick(after as object, true)), /already used Nick/);
   assert.match(String(useNick({ attacks: 1 }, false)), /own turn/);
+  assert.match(String(useNick({ action: true, attacks: 1 }, true)), /Light weapon/);
 });
 
 test('Divine Order and Primal Order', () => {

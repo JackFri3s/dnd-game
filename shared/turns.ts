@@ -84,6 +84,7 @@ export function deathSaveProblem(o: { inFight: boolean; myTurn: boolean; use: Tu
 export function useNick(use: TurnUse, myTurn: boolean): TurnUse | string {
   if (!myTurn) return 'Nick works on your own turn, with your Attack action.';
   if (!use.attacks) return 'Attack first: Nick adds the extra Light weapon attack to your Attack action.';
+  if (!use.light) return 'The extra attack comes after an attack with a Light weapon this turn.';
   if (use.nick) return "You've already used Nick this turn (the next extra attack takes your Bonus Action).";
   return { ...use, nick: true };
 }
