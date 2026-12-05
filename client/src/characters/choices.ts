@@ -28,7 +28,7 @@ export function neededChoices(c: Character, rules: RulesData): ChoiceNeed[] {
   }
   const expertiseCount = 2 * count('expertise') + count('scholar');
   if (expertiseCount) {
-    const proficient = [...c.skills, ch.speciesSkill, ...(ch.skilled ?? [])].filter((x): x is string => !!x);
+    const proficient = [...c.skills, ch.speciesSkill, ...(ch.skilled ?? []), ...(ch.multiclassPicks ?? []).map((p) => p.skill)].filter((x): x is string => !!x);
     needs.push({ kind: 'expertise', label: `Expertise (${expertiseCount} skills you're proficient in)`, count: expertiseCount, options: [...new Set(proficient)] });
   }
   if (species?.traits.includes('keen-senses')) {

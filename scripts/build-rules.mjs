@@ -40,6 +40,14 @@ const [classes, levels, species, subspecies, backgrounds, feats, skills, spells,
 
 const skillIndex = (profIndex) => profIndex.replace(/^skill-/, '');
 
+// The source still has a few class skill lists from the 2014 rules; these are the lists
+// in SRD 5.2.1 (Fighters gained Persuasion, Wizards Nature; Rogues lost Performance).
+const SKILL_LISTS_2024 = {
+  fighter: ['acrobatics', 'animal-handling', 'athletics', 'history', 'insight', 'intimidation', 'persuasion', 'perception', 'survival'],
+  rogue: ['acrobatics', 'athletics', 'deception', 'insight', 'intimidation', 'investigation', 'perception', 'persuasion', 'sleight-of-hand', 'stealth'],
+  wizard: ['arcana', 'history', 'insight', 'investigation', 'medicine', 'nature', 'religion'],
+};
+
 /** "60 feet" -> 60, "Self" -> 0, "Touch" -> 5, "1 mile" -> 5280; null for "Sight", "Special", ... */
 function rangeFeet(range = '') {
   const r = range.toLowerCase();
@@ -155,7 +163,7 @@ const data = {
       saves: c.saving_throws.map((a) => a.index),
       skillChoice: {
         choose: skillChoice?.choose ?? 2,
-        from: (skillChoice?.from.options ?? []).map((o) => skillIndex(o.item.index)),
+        from: SKILL_LISTS_2024[c.index] ?? (skillChoice?.from.options ?? []).map((o) => skillIndex(o.item.index)),
       },
       proficiencies: c.proficiencies.filter((p) => !p.index.startsWith('saving-throw')).map((p) => p.name),
       equipment: equipmentOptions(c.starting_equipment_options),

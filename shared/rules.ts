@@ -279,6 +279,10 @@ export interface CharacterChoices {
   magicInitiate?: { list: string; ability: Ability; cantrips: string[]; spell: string }[];
   lineageAbility?: Ability; // spellcasting ability for species spells
   size?: string; // species that let you choose Small or Medium
+  /** The background's ability increases as applied (+2/+1 or +1/+1/+1), so a change of background can undo them. */
+  backgroundBonus?: Partial<Record<Ability, number>>;
+  /** The skill or tool a class taken by multiclassing lets you choose (Bard, Ranger, Rogue). */
+  multiclassPicks?: { classIndex: string; skill?: string; tool?: string }[];
   levelUps?: { level: number; hp: number; asi?: Partial<Record<Ability, number>>; feat?: string }[];
 }
 
@@ -342,24 +346,59 @@ export const MULTICLASS_TRAINING: Record<string, string[]> = {
   wizard: [],
 };
 
+/** The musical instruments in the rules (a Bard's training). */
+export const MUSICAL_INSTRUMENTS = ['Bagpipes', 'Drum', 'Dulcimer', 'Flute', 'Horn', 'Lute', 'Lyre', 'Pan Flute', 'Shawm', 'Viol'];
+
+/**
+ * The skill and tool training a new class gives when you multiclass into it (2024 rules):
+ * a skill of your choice (from any skill, or from the class's own list), a set tool, or a
+ * tool you choose from a list. The other classes give no skill or tool.
+ */
+export const MULTICLASS_PICKS: Record<string, { skill?: 'any' | 'class'; tool?: string; toolChoice?: string[] }> = {
+  bard: { skill: 'any', toolChoice: MUSICAL_INSTRUMENTS },
+  ranger: { skill: 'class' },
+  rogue: { skill: 'class', tool: "Thieves' Tools" },
+};
+
+/** Tool proficiencies: from the background, the first class, and classes taken later. */
+export function toolProficiencies(c: Character, rules: RulesData): string[] {
+  const background = rules.backgrounds.find((b) => b.index === c.backgroundIndex);
+  const levels = classLevels(c);
+  const first = rules.classes.find((k) => k.index === c.classIndex);
+  // The first class's tools are listed with its training ("Tool: Thieves' Tools", "Herbalism Kit").
+  const firstTools = (first?.proficiencies ?? []).filter((p) => /^tool:|kit$|tools$|supplies$/i.test(p)).map((p) => p.replace(/^Tool: /, ''));
+  const later = levels.slice(1).flatMap((x) => {
+    const rule = MULTICLASS_PICKS[x.classIndex];
+    const picked = (c.choices?.multiclassPicks ?? []).find((p) => p.classIndex === x.classIndex)?.tool;
+    return [rule?.tool, rule?.toolChoice ? picked : undefined];
+  });
+  return [...new Set([...(background?.tools ?? []), ...firstTools, ...later].filter((t): t is string => !!t))];
+}
+
 const FULL_CASTERS = ['bard', 'cleric', 'druid', 'sorcerer', 'wizard'];
 const HALF_CASTERS = ['paladin', 'ranger'];
 
-/** Why a character can't take a level in a class (13 in the primary abilities of every class), or null. */
+/**
+ * Why a character can't take a level in a class, in plain words ("Needs Dexterity 13 and
+ * Wisdom 13"), or null. Multiclassing needs 13 in the main abilities of every class you have
+ * and of the new one.
+ */
 export function multiclassBlock(c: Character, rules: RulesData, classIndex: string): string | null {
   const need = (index: string) => {
     const cls = rules.classes.find((x) => x.index === index);
     if (!cls) return null;
     // Fighters need Strength or Dexterity; the others need all of theirs.
     const ok = index === 'fighter' ? cls.primary.some((a) => c.abilities[a] >= 13) : cls.primary.every((a) => c.abilities[a] >= 13);
-    return ok ? null : `${cls.name} needs ${cls.primary.map((a) => `${ABILITY_NAMES[a]} 13`).join(index === 'fighter' ? ' or ' : ' and ')}`;
+    return ok ? null : cls.primary.map((a) => `${ABILITY_NAMES[a]} 13`).join(index === 'fighter' ? ' or ' : ' and ');
   };
-  for (const cl of classLevels(c)) {
-    const why = need(cl.classIndex);
-    if (why) return `To multiclass, ${why.replace(' needs', ' (your class) needs')}.`;
-  }
   const why = need(classIndex);
-  return why ? `${why}.` : null;
+  if (why) return `Needs ${why}`;
+  for (const cl of classLevels(c)) {
+    const own = need(cl.classIndex);
+    const name = rules.classes.find((x) => x.index === cl.classIndex)?.name ?? cl.classIndex;
+    if (own) return `Needs ${own} (for your ${name} levels)`;
+  }
+  return null;
 }
 
 export function derive(c: Character, rules: RulesData) {
@@ -399,7 +438,9 @@ export function derive(c: Character, rules: RulesData) {
   ];
 
   // ---- skills (proficiency and expertise) ----
-  const proficient = new Set([...c.skills, ch.speciesSkill, ...(ch.skilled ?? [])].filter((x): x is string => !!x));
+  // Skills picked for a class taken later (multiclassing) count while the character has that class.
+  const multiclassSkills = (ch.multiclassPicks ?? []).filter((p) => levels.slice(1).some((x) => x.classIndex === p.classIndex)).map((p) => p.skill);
+  const proficient = new Set([...c.skills, ch.speciesSkill, ...(ch.skilled ?? []), ...multiclassSkills].filter((x): x is string => !!x));
   const expert = new Set(ch.expertise ?? []);
   const saves = Object.fromEntries(
     Object.keys(c.abilities).map((a) => [a, mods[a as Ability] + (cls?.saves.includes(a as Ability) ? prof : 0) + itemSaves]),
@@ -587,7 +628,7 @@ export function derive(c: Character, rules: RulesData) {
   return {
     cls, species, sub, prof, mods, saves, skills, ac, speedFt, initiative, passivePerception, spellcasting, bonusSpells, attacks,
     classLine, trackers, classNumbers, darkvision, resistances, size, feats, traitIds, armor, shield,
-    scores, magicItems, carried, capacity, attuned, maxAttuned: MAX_ATTUNED, levels, hitDice,
+    scores, magicItems, carried, capacity, attuned, maxAttuned: MAX_ATTUNED, levels, hitDice, tools: toolProficiencies(c, rules),
   };
 }
 
