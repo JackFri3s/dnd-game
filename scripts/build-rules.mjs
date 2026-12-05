@@ -193,8 +193,11 @@ const ITEM_FIXES = {
 /** Things sold in bundles: the price and weight are for this many (arrows: 20 for 1 gp). */
 const BUNDLES = { arrows: 20, bolts: 20, 'bullets-firearm': 10, 'bullets-sling': 20, needles: 50, 'spikes-iron': 10 };
 
-/** The 2024 rules have one "Oil" that comes in its own flask; the source lists an empty Flask beside it in every pack. */
-const DROPPED_ITEMS = ['flask'];
+/**
+ * Packs hold "flasks of Oil": the Oil comes in its own flask, but the source also lists as many
+ * empty Flasks beside it (7 Flask + 7 Oil). The empty Flask is still sold on its own.
+ */
+const NOT_IN_PACKS = ['flask'];
 
 /** How many of an item a pack really holds, where the source differs (one bag of Caltrops, not ten). */
 const PACK_COUNTS = { caltrops: 1 };
@@ -211,7 +214,7 @@ function fixItem(item) {
     item.contents = fix.contents
       ? fix.contents.map(([index, name, qty]) => ({ index, name, qty }))
       : item.contents
-          .filter((c) => !DROPPED_ITEMS.includes(c.index) && !(NOT_IN_PACK[item.index] ?? []).includes(c.index))
+          .filter((c) => !NOT_IN_PACKS.includes(c.index) && !(NOT_IN_PACK[item.index] ?? []).includes(c.index))
           .map((c) => (PACK_COUNTS[c.index] ? { ...c, qty: PACK_COUNTS[c.index] } : c));
   }
   return item;
@@ -322,7 +325,7 @@ const data = {
     if (e.cost) item.cost = `${e.cost.quantity} ${e.cost.unit}`;
     if (e.weight) item.weight = e.weight;
     return fixItem(item);
-  }).filter((i) => !DROPPED_ITEMS.includes(i.index)),
+  }),
   conditions: conditions.map((c) => ({ index: c.index, name: c.name, description: (c.description ?? (c.desc ?? []).join('\n')) || '' })),
   languages: languages.map((l) => l.name),
   alignments: alignments.filter((a) => a.index !== 'unaligned').map((a) => a.name),

@@ -115,7 +115,7 @@ const ART: [number, string[]][] = [
 const SUPPLIES: [string, string, number][] = [
   ['torch', 'Torch', 3], ['rations', 'Rations', 2], ['rope', 'Rope', 1], ['candle', 'Candle', 4], ['oil', 'Oil', 2],
   ['tinderbox', 'Tinderbox', 1], ['waterskin', 'Waterskin', 1], ['blanket', 'Blanket', 1], ['crowbar', 'Crowbar', 1],
-  ['chain', 'Chain', 1], ['spikes-iron', 'Spikes, Iron', 10], ['sack', 'Sack', 2], ['oil', 'Oil', 1], ['jug', 'Jug', 1],
+  ['chain', 'Chain', 1], ['spikes-iron', 'Spikes, Iron', 10], ['sack', 'Sack', 2], ['flask', 'Flask', 2], ['jug', 'Jug', 1],
   ['bucket', 'Bucket', 1], ['shovel', 'Shovel', 1], ['pot-iron', 'Pot, Iron', 1], ['hunting-trap', 'Hunting Trap', 1],
 ];
 const WEAPONS: [string, string, number][] = [

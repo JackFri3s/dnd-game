@@ -51,13 +51,17 @@ test('ammunition and iron spikes come in bundles', () => {
   assert.equal(itemWeight({ index: 'arrows', name: 'Arrows', qty: 1 }, items), 0.05);
 });
 
-test('one Oil, in its own flask: no separate Flask anywhere', () => {
-  assert.equal(items.find((i) => i.index === 'flask'), undefined);
+test('Oil comes in its own flask: packs list no empty Flasks beside it, but a Flask is still sold', () => {
+  assert.deepEqual([priceGp(item('flask').cost), item('flask').weight, item('flask').kind], [0.02, 1, 'gear']);
+  assert.ok(stockFor('general', items, 1).some((l) => l.index === 'flask'));
   for (const pack of items.filter((i) => i.kind === 'pack')) {
     assert.ok(!pack.contents?.some((c) => c.index === 'flask'), `${pack.name} has no empty flasks`);
   }
-  const explorer = item('explorers-pack');
-  assert.equal(explorer.contents?.find((c) => c.index === 'oil')?.qty, 2);
+  assert.equal(item('explorers-pack').contents?.find((c) => c.index === 'oil')?.qty, 2);
+  assert.equal(item('burglars-pack').contents?.find((c) => c.index === 'oil')?.qty, 7);
+  // A Flask in an old saved character weighs and sells again.
+  assert.equal(itemWeight({ index: 'flask', name: 'Flask', qty: 3 }, items), 3);
+  assert.equal(sellPrice({ index: 'flask', name: 'Flask', qty: 1 }, items), 0.01);
 });
 
 test('a pack weighs what is in it, counted once', () => {

@@ -59,16 +59,16 @@ const STOCK: Record<ShopKind, (string | [string, number, number?])[]> = {
   ],
   general: [
     'backpack', 'bedroll', 'blanket', 'candle', 'torch', 'tinderbox', 'rope', 'rations', 'waterskin', 'oil', 'lamp', 'lantern-hooded', 'lantern-bullseye', 'chain', 'crowbar', 'grappling-hook',
-    'hammer', 'piton', 'spikes-iron', 'tent', 'pole', 'ladder', 'shovel', 'bucket', 'basket', 'sack', 'pouch', 'quiver', 'case-crossbow-bolt', 'case-map-or-scroll', 'jug', 'bottle-glass',
+    'hammer', 'piton', 'spikes-iron', 'tent', 'pole', 'ladder', 'shovel', 'bucket', 'basket', 'sack', 'pouch', 'quiver', 'case-crossbow-bolt', 'case-map-or-scroll', 'flask', 'jug', 'bottle-glass',
     'bell', 'signal-whistle', 'string', 'mirror', 'paper', 'parchment', 'ink', 'ink-pen', 'book', 'map', 'chest', 'barrel', 'climbers-kit', 'healers-kit', 'hunting-trap', 'net', 'lock', 'manacles',
     'arrows', 'bolts', 'bullets-sling', 'component-pouch', 'clothes-travelers', 'dice', 'playing-cards',
     'burglars-pack', 'diplomat-pack', 'dungeoneer-pack', 'entertainers-pack', 'explorers-pack', 'priests-pack', 'scholars-pack',
     'carpenters-tools', 'cartographer-tools', 'cooks-utensils', 'leatherworkers-tools', 'masons-tools', 'thieves-tools', 'tinkers-tools', 'woodcarvers-tools', 'flute', 'drum', 'lute',
   ],
-  apothecary: [['potion-of-healing', 4], ['potion-of-greater-healing', 2, 5], ['potion-of-climbing', 1], 'antitoxin', 'healers-kit', 'herbalism-kit', 'acid', 'alchemists-fire', 'perfume', 'oil', 'vial', 'bottle-glass', 'alchemists-supplies', 'candle'],
+  apothecary: [['potion-of-healing', 4], ['potion-of-greater-healing', 2, 5], ['potion-of-climbing', 1], 'antitoxin', 'healers-kit', 'herbalism-kit', 'acid', 'alchemists-fire', 'perfume', 'oil', 'vial', 'flask', 'bottle-glass', 'alchemists-supplies', 'candle'],
   temple: [['potion-of-healing', 2], 'holy-water', 'healers-kit', 'amulet', 'emblem', 'reliquary', 'candle', 'robe', 'book', 'priests-pack', 'calligraphers-supplies'],
-  inn: ['rations', 'waterskin', 'torch', 'candle', 'oil', 'lamp', 'bedroll', 'blanket', 'jug', 'dice', 'playing-cards'],
-  food: ['rations', 'jug', 'sack', 'basket', 'waterskin', 'cooks-utensils'],
+  inn: ['rations', 'waterskin', 'torch', 'candle', 'oil', 'lamp', 'bedroll', 'blanket', 'jug', 'flask', 'dice', 'playing-cards'],
+  food: ['rations', 'jug', 'flask', 'sack', 'basket', 'waterskin', 'cooks-utensils'],
   tailor: ['clothes-fine', 'clothes-travelers', 'costume', 'robe', 'blanket', 'bedroll', 'pouch', 'backpack', 'sack', 'string', 'weavers-tools', 'cobblers-tools', 'leatherworkers-tools'],
 };
 
