@@ -370,5 +370,3 @@ export function markExplored(explored: Record<string, string>, sight: Sight, vie
 export function exploredBit(bits: Uint8Array, i: number) {
   return !!(bits[i >> 3] & (1 << (i & 7)));
 }
-
-export { pointInPoly };

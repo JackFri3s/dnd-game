@@ -57,7 +57,7 @@ const worn = (index: string, name: string, rarity: Rarity, bonus: MagicInfo['bon
   index, name, kind: 'other', ...(weight ? { weight } : {}), magic: { rarity, attune, worn: true, bonus, text },
 });
 
-export const MAGIC_ITEMS: MagicItem[] = [
+const MAGIC_ITEMS: MagicItem[] = [
   // ---- potions (2024: drinking one, or giving it to someone within 5 ft, is a Bonus Action) ----
   potion('potion-of-healing', 'Potion of Healing', 'common', '50 gp', { heal: '2d4+2' }, 'You regain 2d4 + 2 Hit Points when you drink this potion.'),
   potion('potion-of-greater-healing', 'Potion of Greater Healing', 'uncommon', '150 gp', { heal: '4d4+4' }, 'You regain 4d4 + 4 Hit Points when you drink this potion.'),
@@ -94,7 +94,7 @@ export const MAGIC_ITEMS: MagicItem[] = [
 ];
 
 /** Spell scrolls by level (the SRD lists them as gear; this says what's on them). */
-export const SCROLL_LEVEL: Record<string, number> = {
+const SCROLL_LEVEL: Record<string, number> = {
   'spell-scroll-cantrip': 0,
   'spell-scroll-level-1': 1,
   'spell-scroll-level-2': 2,

@@ -130,7 +130,7 @@ export function planTrip(seed: number, miles: number, pace: Pace, ground: Ground
   return { miles, hours: Math.round(hours * 10) / 10, days: day, nights: day - 1, encounters: out, arrive: { day, hour: Math.round((8 + lastHours) * 2) / 2 } };
 }
 
-export const hourText = (h: number) => `${String(Math.floor(h) % 24).padStart(2, '0')}:${h % 1 ? '30' : '00'}`;
+const hourText = (h: number) => `${String(Math.floor(h) % 24).padStart(2, '0')}:${h % 1 ? '30' : '00'}`;
 
 export function tripText(t: Trip) {
   const time = t.hours < 1 ? `${Math.round(t.hours * 60)} minutes` : t.days === 1 ? `${t.hours} hours` : `${t.days} days`;

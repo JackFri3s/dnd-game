@@ -10,7 +10,7 @@ export interface Point {
   y: number;
 }
 
-export const FEET_PER_UNIT = 5;
+const FEET_PER_UNIT = 5;
 /** A Medium creature takes a 5-foot space: its token is about one unit across. */
 export const TOKEN_RADIUS = 0.45;
 /** Tokens closer than this would overlap on the table. */

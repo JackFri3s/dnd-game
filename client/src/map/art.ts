@@ -9,7 +9,7 @@ import type { Point } from '../../../shared/geometry.ts';
 import { allWalls, looseWalls, type Feature, type FloorMaterial, type Place } from '../../../shared/places.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 
-export interface Layer {
+interface Layer {
   d: string;
   className: string;
   fill?: string;
@@ -480,7 +480,7 @@ function shadingImage(place: Place): string | undefined {
 // Interiors, caves and dungeons: ink on paper, with coloured floors
 // ---------------------------------------------------------------------------
 
-export const FLOOR_PATTERN: Record<FloorMaterial, string> = {
+const FLOOR_PATTERN: Record<FloorMaterial, string> = {
   wood: 'url(#mat-wood)',
   stone: 'url(#mat-stone)',
   flag: 'url(#mat-flag)',

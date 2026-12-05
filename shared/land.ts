@@ -18,12 +18,12 @@ export const CHUNK = 50;
 const CELL = 4;
 /** The land is this many chunks across (so it fits in a map of 2000 × 2000). */
 export const LAND_CHUNKS = 40;
-export const LAND_SIZE = CHUNK * LAND_CHUNKS;
+const LAND_SIZE = CHUNK * LAND_CHUNKS;
 const NODES = LAND_CHUNKS / CELL;
 /** The crossroads where the party starts (with a village). */
 const HOME = { i: 5, j: 5 };
 /** At most this many chunks are made in one land (to keep the map a sensible size). */
-export const MAX_CHUNKS = 160;
+const MAX_CHUNKS = 160;
 
 const VILLAGE_BOX = {
   small: { w: 110, h: 76 },
@@ -351,7 +351,7 @@ function chunkContent(seed: number, cx: number, cy: number, ctx: PlaceContext): 
 // Growing the land
 // ---------------------------------------------------------------------------
 
-export const chunkKey = (cx: number, cy: number) => `${cx},${cy}`;
+const chunkKey = (cx: number, cy: number) => `${cx},${cy}`;
 export const chunkOf = (p: Point) => ({ cx: Math.floor(p.x / CHUNK), cy: Math.floor(p.y / CHUNK) });
 
 /**

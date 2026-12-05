@@ -433,7 +433,7 @@ function DmLobby({
   );
 }
 
-export function MemberList({ dm, players }: { dm: Member | undefined; players: Member[] }) {
+function MemberList({ dm, players }: { dm: Member | undefined; players: Member[] }) {
   return (
     <ul className="list">
       <li>

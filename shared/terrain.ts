@@ -55,7 +55,7 @@ function featureTests(features: Feature[]) {
 }
 
 /** Areas on the map that make the ground difficult (by the spell's name). */
-export const isDifficultArea = (a: Pick<Area, 'label'>) => DIFFICULT_SPELLS.test(a.label);
+const isDifficultArea = (a: Pick<Area, 'label'>) => DIFFICULT_SPELLS.test(a.label);
 
 /** Whether a point is difficult terrain. */
 export function difficultAt(place: Pick<Place, 'features'> | null | undefined, areas: Area[] = []): Test {

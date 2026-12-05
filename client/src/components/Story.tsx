@@ -13,7 +13,7 @@ import { makeRng } from '../../../shared/random.ts';
 const ATTITUDE_TEXT: Record<Attitude, string> = { hostile: 'Hostile', indifferent: 'Indifferent', friendly: 'Friendly' };
 
 /** The conversation with the person a token stands for. */
-export function conversationFor(state: RoomState, t: Token): Conversation | undefined {
+function conversationFor(state: RoomState, t: Token): Conversation | undefined {
   return state.talks.find((c) => c.key === (t.npcId ?? `t:${t.id}`) || c.tokenId === t.id);
 }
 

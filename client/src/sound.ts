@@ -68,7 +68,7 @@ const CHORDS: Record<Exclude<Music, 'off'>, number[][]> = {
 
 const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 
-export class SoundEngine {
+class SoundEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private ambBus!: GainNode;

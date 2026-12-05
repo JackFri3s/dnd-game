@@ -9,7 +9,6 @@ import type { BuildingType, Entrance, Feature, FloorMaterial, Npc, Place, PlaceC
 import { blob, cutCorners, pointInPoly, r2, rect, simplify, traceOutlines } from './shapes.ts';
 import { hasUpstairs, makeBuilding, pickShape, shiftFeature, type MadeBuilding, type Shape } from './buildings.ts';
 import { generateLand } from './land.ts';
-export { pointInPoly };
 
 export type GeneratedPlace = Omit<Place, 'id' | 'parentId' | 'parentEntranceId'>;
 type Wall = number[]; // [x1, y1, x2, y2]

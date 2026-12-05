@@ -13,7 +13,7 @@ export type FogMode = 'mine' | 'party' | 'dm';
 const pts = (poly: Point[]) => poly.map((p) => `${p.x},${p.y}`).join(' ');
 
 /** The tokens whose eyes count for this screen. */
-export function viewersFor(state: RoomState, mode: FogMode, meId?: string): Token[] {
+function viewersFor(state: RoomState, mode: FogMode, meId?: string): Token[] {
   const party = state.tokens.filter((t) => t.kind === 'player');
   if (mode !== 'mine') return party;
   const mine = party.filter((t) => t.ownerId === meId);

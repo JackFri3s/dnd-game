@@ -18,9 +18,6 @@ export type MapData = Pick<Place, 'features' | 'walls' | 'entrances'>;
 const rot = (p: Point, a: number) => ({ x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) });
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** Features that can be picked and changed (labels, roads, rivers and cave floors can't). */
-export const EDITABLE = new Set<Feature['t']>(['building', 'furniture', 'tree', 'rock', 'column', 'rug', 'stall', 'door', 'window', 'puddle', 'stairs', 'debris', 'well', 'field', 'floor']);
-
 const polyOf = (f: Feature): Point[] | null => ('poly' in f ? f.poly : null);
 
 export function frameOf(f: Feature): Frame | null {
@@ -55,14 +52,14 @@ export function frameOf(f: Feature): Frame | null {
 }
 
 /** Maps a point from one frame to another (move, stretch and turn with the box). */
-export function mapPoint(p: Point, from: Frame, to: Frame): Point {
+function mapPoint(p: Point, from: Frame, to: Frame): Point {
   const local = rot({ x: p.x - from.x, y: p.y - from.y }, -from.a);
   const scaled = { x: from.w > 0.01 ? (local.x / from.w) * to.w : local.x, y: from.h > 0.01 ? (local.y / from.h) * to.h : local.y };
   const back = rot(scaled, to.a);
   return { x: back.x + to.x, y: back.y + to.y };
 }
 
-export function applyFrame(f: Feature, from: Frame, to: Frame): Feature {
+function applyFrame(f: Feature, from: Frame, to: Frame): Feature {
   if ('poly' in f) return { ...f, poly: f.poly.map((p) => mapPoint(p, from, to)) } as Feature;
   switch (f.t) {
     case 'furniture':
@@ -102,7 +99,7 @@ export function distToSegment(p: Point, a: Point, b: Point) {
 }
 
 /** Whether `at` is on a feature (with some slack for small things). */
-export function hits(f: Feature, at: Point, slack: number): boolean {
+function hits(f: Feature, at: Point, slack: number): boolean {
   const poly = polyOf(f);
   if (poly) return pointInPoly(at, poly) || poly.some((p, i) => distToSegment(at, p, poly[(i + 1) % poly.length]) < slack);
   const fr = frameOf(f);

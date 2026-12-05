@@ -24,14 +24,14 @@ export function useLocalHighlight() {
 export type LocalHighlight = ReturnType<typeof useLocalHighlight>;
 
 /** Spell slots a character can still use for a spell of `level` (1-9). */
-export function freeSlotLevels(character: Character | null, rules: RulesData | null, level: number): number[] {
+function freeSlotLevels(character: Character | null, rules: RulesData | null, level: number): number[] {
   if (!character || !rules || level < 1) return [];
   const slots = derive(character, rules).spellcasting?.slots ?? [];
   return slots.map((n, i) => (i + 1 >= level && n > (character.spellSlotsUsed[i] ?? 0) ? i + 1 : 0)).filter(Boolean);
 }
 
 /** Who is on the caster's side: an area over them is a warning. */
-export function isAlly(caster: Token, t: Token) {
+function isAlly(caster: Token, t: Token) {
   const playerSide = (x: Token) => x.kind === 'player' || !!x.ownerId;
   return playerSide(caster) ? playerSide(t) : t.kind === caster.kind && !playerSide(t);
 }
@@ -155,7 +155,7 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
 }
 
 /** Choose the spell slot to cast with (higher slots make many spells stronger). */
-export function SlotPicker({ levels, value, onChange }: { levels: number[]; value: number; onChange: (n: number) => void }) {
+function SlotPicker({ levels, value, onChange }: { levels: number[]; value: number; onChange: (n: number) => void }) {
   if (levels.length <= 1) return null;
   return (
     <label className="inline-label slot-picker">

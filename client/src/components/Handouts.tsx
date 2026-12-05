@@ -8,12 +8,12 @@ import { read, write } from '../socket.ts';
 // messages between the DM and one player.
 
 /** Where a handout's picture is served. */
-export function imageUrl(code: string, id: string) {
+function imageUrl(code: string, id: string) {
   return `/api/rooms/${code}/images/${id}`;
 }
 
 /** A picture made small enough to send: at most 1280 px across, as a JPEG under ~600 KB. */
-export async function shrinkImage(file: File): Promise<string> {
+async function shrinkImage(file: File): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -43,7 +43,7 @@ export async function shrinkImage(file: File): Promise<string> {
 }
 
 /** A handout as the players see it: a sheet of parchment with a title, a picture and words. */
-export function HandoutCard({ handout, code, big }: { handout: Handout; code: string; big?: boolean }) {
+function HandoutCard({ handout, code, big }: { handout: Handout; code: string; big?: boolean }) {
   return (
     <article className={`handout ${big ? 'big' : ''}`} data-testid={`handout-${handout.title}`}>
       <h3>{handout.title}</h3>

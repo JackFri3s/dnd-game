@@ -676,7 +676,7 @@ function SpeechBubbles({ tokens, bubbles }: { tokens: Token[]; bubbles: Record<s
 }
 
 /** The look of a spell's flare, from its name. */
-export function spellElement(name: string): 'fire' | 'cold' | 'storm' | 'poison' | 'dark' | 'light' | 'magic' {
+function spellElement(name: string): 'fire' | 'cold' | 'storm' | 'poison' | 'dark' | 'light' | 'magic' {
   const n = name.toLowerCase();
   if (/fire|flame|burn|scorch|inferno|meteor|heat|ember|incendiary/.test(n)) return 'fire';
   if (/cold|ice|frost|freez|sleet|snow|chill/.test(n)) return 'cold';

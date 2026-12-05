@@ -32,7 +32,7 @@ interface Obstacle {
 const TALL = new Set(['shelf', 'bookshelf', 'wardrobe', 'statue', 'cage', 'cupboard', 'pillar']);
 const TOO_SMALL = new Set(['chair', 'stool', 'rug', 'candle', 'brazier', 'campfire']);
 
-export const COVER_TEXT: Record<string, string> = {
+const COVER_TEXT: Record<string, string> = {
   '0': 'no cover',
   '2': 'half cover (+2 AC)',
   '5': 'three-quarters cover (+5 AC)',

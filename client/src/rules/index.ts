@@ -7,7 +7,7 @@ import { withMagic } from '../../../shared/magic.ts';
 let loading: Promise<RulesData> | null = null;
 let loaded: RulesData | null = null;
 
-export function loadRules(): Promise<RulesData> {
+function loadRules(): Promise<RulesData> {
   loading ??= import('./srd-2024.json').then((m) => {
     const data = m.default as unknown as RulesData;
     return (loaded = { ...data, items: withMagic(data.items) });

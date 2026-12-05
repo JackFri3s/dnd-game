@@ -1,7 +1,7 @@
 // Encounter difficulty and experience points (2024 rules: an XP budget per character).
 
 /** XP budget per character: [low, moderate, high], by character level 1–20. */
-export const XP_BUDGET: [number, number, number][] = [
+const XP_BUDGET: [number, number, number][] = [
   [50, 75, 100], [100, 150, 200], [150, 225, 400], [250, 375, 500], [500, 750, 1100],
   [600, 1000, 1400], [750, 1300, 1700], [1000, 1700, 2100], [1300, 2000, 2600], [1600, 2300, 3100],
   [1900, 2900, 4100], [2200, 3700, 4700], [2600, 4200, 5400], [2900, 4900, 6200], [3300, 5400, 7800],

@@ -27,7 +27,7 @@ interface Props {
 }
 
 /** Characters saved by older versions miss some fields: fill them in. */
-export function normalizeCharacter(c: Character): Character {
+function normalizeCharacter(c: Character): Character {
   const base = emptyCharacter();
   return {
     ...base,
