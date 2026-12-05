@@ -618,6 +618,9 @@ export function TokenStatus({ store, state, token, rules, dm }: { store: GameSto
   const [error, setError] = useState<string | null>(null);
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
   const conditions = token.conditions ?? [];
+  // A character at 0 HP who is still rolling death saves.
+  const character = token.characterId ? state.characters.find((c) => c.id === token.characterId) : undefined;
+  const dying = character && character.hp.current <= 0 && !conditions.includes('dead') && !conditions.includes('stable') ? character.deathSaves : null;
   const change = (sign: number) => {
     const n = Math.abs(parseInt(amount, 10));
     if (!n) return;
@@ -634,6 +637,17 @@ export function TokenStatus({ store, state, token, rules, dm }: { store: GameSto
           <input className="qty" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} placeholder="0" aria-label="HP amount" />
           <button className="button small" onClick={() => change(-1)}>Damage</button>
           <button className="button small" onClick={() => change(1)}>Heal</button>
+        </div>
+      )}
+      {dm && dying && (
+        <div className="row" data-testid="dm-dying">
+          <span className="grow">
+            <strong>Dying</strong> · {dying.successes}✓ {dying.failures}✗
+          </span>
+          {/* The DM can roll for anyone, in a fight or not (e.g. a player who isn't at the table). */}
+          <button className="button small important-red" onClick={() => run(store.request('combat:deathsave', { tokenId: token.id }))} data-testid="dm-death-save">
+            Roll a death save
+          </button>
         </div>
       )}
       <div className="row exhaustion">

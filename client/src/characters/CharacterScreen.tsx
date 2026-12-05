@@ -3,7 +3,8 @@ import type { Character } from '../../../shared/rules.ts';
 import type { DiceRoll } from '../../../shared/protocol.ts';
 import { useGame, type GameStore } from '../game.ts';
 import { useRules } from '../rules/index.ts';
-import { CharacterSheet } from './CharacterSheet.tsx';
+import { CharacterSheet, type RestActions } from './CharacterSheet.tsx';
+import { levelUpProblem } from '../../../shared/rest.ts';
 
 // Making, editing and levelling up a character happen rarely: they are downloaded when opened,
 // so the sheet itself comes up quickly.
@@ -73,6 +74,20 @@ export function CharacterScreen({
     const { roll } = await store.request('dice:roll', { label, groups, modifier });
     return roll;
   };
+
+  // Resting goes through the server: it rolls the Hit Dice, and a player's Long Rest waits for the DM.
+  const isDm = game.me?.role === 'dm';
+  const rest: RestActions | undefined = character
+    ? {
+        hitDie: (sides) => store.request('rest:hitdie', { characterId: character.id, sides }).then(({ roll }) => setLastRoll(roll)),
+        short: () => store.request('rest:short', { characterId: character.id }),
+        long: () => (isDm ? store.request('rest:long', { characterIds: [character.id] }) : store.request('rest:ask', { characterId: character.id })),
+        asked: !!game.state?.restAsks?.some((a) => a.characterId === character.id),
+        isDm,
+      }
+    : undefined;
+  // The DM can always change levels; players level up with the XP for it or when the DM says so.
+  const levelUpBlocked = character && !isDm ? levelUpProblem(character, game.state?.phase === 'playing') : null;
 
   async function retire() {
     if (!character) return;
@@ -177,6 +192,8 @@ export function CharacterScreen({
               onSave={save}
               onEdit={() => setMode('editor')}
               onLevelUp={() => setMode('levelup')}
+              levelUpBlocked={levelUpBlocked}
+              rest={rest}
               onRoll={
                 editable
                   ? (label, modifier, dice) => rollDice(label, dice?.length ? dice : [{ count: 1, sides: 20 }], modifier).then(setLastRoll, () => {})

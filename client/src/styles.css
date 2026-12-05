@@ -671,6 +671,8 @@ p.hint.small { font-size: 0.75rem; margin: 6px 0; }
 .action-card.range { border-left-color: var(--range); }
 .action-card.spell { border-left-color: var(--spell); }
 .action-card.rage { border-left-color: var(--range); }
+.action-card.heal { border-left-color: var(--ok); }
+.action-card:disabled { opacity: 0.55; }
 .action-card:hover { background: var(--surface); }
 .action-card.on { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--text); }
 .action-card.rage.on { background: var(--range); color: #fff; }
