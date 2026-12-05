@@ -144,11 +144,14 @@ export function tableCamera(state: RoomState, screen: { w: number; h: number }, 
 }
 
 /**
- * What the Main Screen shows, as far as the DM can tell: what it reported, or (before it
- * reports, or while it is away) what it would show at its size.
+ * What the Main Screen shows, as far as the DM can tell: where it was pointed, what it
+ * reported, or (before it reports, or while it is away) what it would show at its size.
  */
 export function shownView(state: RoomState): Camera {
   const tableHere = state.members.some((m) => m.role === 'table' && m.connected);
+  // Pointed by the DM, the Main Screen shows exactly that: no need to wait for its report
+  // (a dropped frame would otherwise jump back for a moment).
+  if (state.table.camera?.mode === 'directed') return tableCamera(state, { w: 0, h: 0 });
   if (state.table.shown && tableHere) return state.table.shown;
   const vp = state.table.viewport;
   return tableCamera(state, vp ?? { w: 0, h: 0 });
