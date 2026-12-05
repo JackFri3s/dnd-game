@@ -227,6 +227,90 @@ export function sightOf(
 }
 
 // ---------------------------------------------------------------------------
+// Roofs outdoors. A building's walls hide its inside, but standing outside you
+// still see the building: its roof shows wherever its outside is in view. (Only
+// for drawing the fog: what's inside stays hidden, `sees` is unchanged.)
+// ---------------------------------------------------------------------------
+
+type Building = Extract<Feature, { t: 'building' }>;
+
+/** Points just outside a building's walls, about one unit apart. */
+export function aroundBuilding(b: Building): Point[] {
+  const out: Point[] = [];
+  const along = (ring: Point[], c: Point) => {
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i];
+      const z = ring[(i + 1) % ring.length];
+      const n = Math.max(1, Math.round(Math.hypot(z.x - a.x, z.y - a.y)));
+      for (let k = 0; k < n; k++) {
+        const p = { x: a.x + ((z.x - a.x) * (k + 0.5)) / n, y: a.y + ((z.y - a.y) * (k + 0.5)) / n };
+        // Step outwards, away from the middle of the piece.
+        const d = Math.hypot(p.x - c.x, p.y - c.y) || 1;
+        out.push({ x: p.x + ((p.x - c.x) / d) * 0.45, y: p.y + ((p.y - c.y) / d) * 0.45 });
+      }
+    }
+  };
+  if (!b.parts?.length) {
+    const c = b.poly.reduce((s, p) => ({ x: s.x + p.x / b.poly.length, y: s.y + p.y / b.poly.length }), { x: 0, y: 0 });
+    along(b.poly, c);
+  } else
+    for (const part of b.parts) {
+      const c = { x: part.x, y: part.y };
+      if (part.round) {
+        const r = part.w / 2;
+        const n = Math.max(8, Math.round(r * 6));
+        along(Array.from({ length: n }, (_, k) => ({ x: c.x + Math.cos((k / n) * Math.PI * 2) * r, y: c.y + Math.sin((k / n) * Math.PI * 2) * r })), c);
+        continue;
+      }
+      const cos = Math.cos(part.a);
+      const sin = Math.sin(part.a);
+      const corners = [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ].map(([sx, sy]) => ({ x: c.x + ((sx * part.w) / 2) * cos - ((sy * part.h) / 2) * sin, y: c.y + ((sx * part.w) / 2) * sin + ((sy * part.h) / 2) * cos }));
+      along(corners, c);
+    }
+  // Points that fall inside another piece of the same building aren't outside.
+  return out.filter((p) => !inBuilding(b, p));
+}
+
+/** Buildings with roofs on an outdoor map (ruins have none). */
+export function roofedBuildings(place: Pick<Place, 'kind' | 'features'>): Building[] {
+  if (place.kind !== 'village' && place.kind !== 'land' && place.kind !== 'blank') return [];
+  return place.features.filter((f): f is Building => f.t === 'building' && !f.ruined);
+}
+
+/** The buildings whose roofs the viewers see now: some of the ground right outside them is in view. */
+export function seenRoofs(buildings: Building[], sight: Sight, viewers: Point[]): Building[] {
+  return buildings.filter((b) => {
+    const around = aroundBuilding(b);
+    // Far from everyone: skip without looking at each point.
+    if (!viewers.some((v) => around.some((p) => Math.hypot(p.x - v.x, p.y - v.y) <= MAX_SIGHT))) return false;
+    return around.some((p) => sight.sees(p));
+  });
+}
+
+/** The buildings whose roofs the party has seen before: ground right outside them is explored. */
+export function knownRoofs(buildings: Building[], explored: Record<string, string> | undefined): Building[] {
+  if (!explored) return [];
+  const regions = new Map<string, Uint8Array | null>();
+  const isExplored = (p: Point) => {
+    const cx = Math.floor(p.x / CELL);
+    const cy = Math.floor(p.y / CELL);
+    if (cx < 0 || cy < 0) return false;
+    const key = `${Math.floor(cx / REGION)},${Math.floor(cy / REGION)}`;
+    if (!regions.has(key)) regions.set(key, explored[key] ? fromB64(explored[key]) : null);
+    const bits = regions.get(key);
+    return !!bits && exploredBit(bits, (cy % REGION) * REGION + (cx % REGION));
+  };
+  // Explored cells are 2 units wide: the ones touching the wall count too.
+  const near = (p: Point) => [-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => isExplored({ x: p.x + dx * CELL, y: p.y + dy * CELL })));
+  return buildings.filter((b) => aroundBuilding(b).some(near));
+}
+
+// ---------------------------------------------------------------------------
 // Explored: what the party has seen before, in cells of 2 × 2 units,
 // kept in regions of 32 × 32 cells (base64 bitmaps).
 // ---------------------------------------------------------------------------

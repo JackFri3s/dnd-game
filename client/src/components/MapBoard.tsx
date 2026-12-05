@@ -1,4 +1,5 @@
 import { FogLayer, useSight, type FogMode } from './FogLayer.tsx';
+import { WeatherLayer } from './WeatherLayer.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SEATS, type Area, type Highlight, type RoomState, type Token } from '../../../shared/protocol.ts';
 import { coverText, type CoverLevel } from '../../../shared/cover.ts';
@@ -421,11 +422,13 @@ export function MapBoard({
   const transform = transformOf(camera);
   const px = 1 / camera.scale; // one screen pixel in map units, for line widths
   const layerBox = { left: -margin.x, top: -margin.y, width: size.w + margin.x * 2, height: size.h + margin.y * 2 };
+  // Weather outdoors, on the Main Screen and phones (not over the insides of buildings: see WeatherLayer).
+  const weather = fog && fog !== 'dm' && state.place && state.settings.weather !== 'clear' && !['cave', 'dungeon', 'building'].includes(state.place.kind) ? state.settings.weather : null;
 
   return (
     <div
       ref={boxRef}
-      className={`map-board ${onTapMap ? 'aiming' : ''} ${tool ? 'editing' : ''} ${fog && fog !== 'dm' && state.place && state.settings.weather !== 'clear' && !['cave', 'dungeon', 'building'].includes(state.place.kind) ? `weather-${state.settings.weather}` : ''}`}
+      className={`map-board ${onTapMap ? 'aiming' : ''} ${tool ? 'editing' : ''}`}
       onPointerDown={onBackgroundPointerDown}
       onPointerMove={onBackgroundPointerMove}
       onPointerUp={onBackgroundPointerUp}
@@ -628,6 +631,9 @@ export function MapBoard({
         )}
           </g>
         </svg>
+        {weather && state.place && (
+          <WeatherLayer weather={weather} place={state.place} openRoofs={openRoofs} transform={transform} layer={layerBox} screen={{ left: margin.x, top: margin.y, width: size.w, height: size.h }} />
+        )}
       </div>
     </div>
   );
