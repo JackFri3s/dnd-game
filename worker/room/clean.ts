@@ -1,5 +1,7 @@
+import srd from '../../client/src/rules/srd-2024.json' with { type: 'json' };
 import { SKILLS } from '../../shared/checks.ts';
 import type { Point } from '../../shared/geometry.ts';
+import { asSpellScroll } from '../../shared/magic.ts';
 import { DAMAGE_TYPES, type HomebrewKind, SCHOOLS, WEAPON_PROPERTIES } from '../../shared/homebrew.ts';
 import { BUILDING_TYPES, type Npc, type PlaceContext } from '../../shared/places.ts';
 import { type Character, MAX_NAME_LENGTH, type SoundSettings, type SpellCast, type StoredPlace, type TokenStats } from '../../shared/protocol.ts';
@@ -86,8 +88,16 @@ export function cleanHouse(h: Record<string, unknown>) {
   };
 }
 
+/** The rules' spells, to recognise scrolls typed in by name. */
+const SPELLS = (srd as unknown as { spells: { index: string; name: string; level: number }[] }).spells;
+
 /** An item from a device, cleaned up. */
 export function cleanItem(i: Partial<CharacterItem> | undefined): CharacterItem {
+  // "Scroll of Fire Bolt" typed by the DM becomes a spell scroll that can be read.
+  return asSpellScroll(cleanFields(i), SPELLS);
+}
+
+function cleanFields(i: Partial<CharacterItem> | undefined): CharacterItem {
   return {
     index: i?.index ? str(i.index) : null,
     name: str(i?.name, 80) || 'Item',

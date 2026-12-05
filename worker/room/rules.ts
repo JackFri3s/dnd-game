@@ -314,16 +314,19 @@ export function concentrate(room: StoredRoom, t: Token, spell: string, areaId?: 
   t.concentration = { spell, ...(areaId ? { areaId } : {}), ...(conditions?.length ? { conditions } : {}) };
 }
 
-export function heal(room: StoredRoom, t: Token, amount: number) {
+/** Restores hit points (up to the maximum); returns how many were actually regained. */
+export function heal(room: StoredRoom, t: Token, amount: number): number {
   const hp = hpOf(room, t);
-  if (!hp) return;
+  if (!hp) return 0;
   const wasDown = hp.current <= 0;
-  hp.current = Math.min(hp.max, Math.max(0, hp.current) + amount);
+  const before = Math.max(0, hp.current);
+  hp.current = Math.min(hp.max, before + amount);
   if (wasDown && hp.current > 0) {
     t.conditions = (t.conditions ?? []).filter((c) => c !== 'unconscious');
     const c = characterOf(room, t);
     if (c) c.deathSaves = { successes: 0, failures: 0 };
   }
+  return Math.max(0, hp.current - before);
 }
 
 export function rollInitiative(room: StoredRoom, t: Token, me: StoredMember, rolled?: number[], surprised = false): DiceRoll {
