@@ -2,7 +2,7 @@ import { generateFor, generatePlace } from '../../../shared/generate.ts';
 import { type GenerateKind, ensureDoorIds, insideDoor } from '../../../shared/places.ts';
 import type { PendingTrip, Requests, StoredPlace } from '../../../shared/protocol.ts';
 import { REGION as TRAVEL_REGION } from '../../../shared/travel.ts';
-import { BUILDING_KINDS, clampTo, cleanTitle, num, requireRole, roundNumbers, sanitizeContext, sanitizeFeatures, sanitizeNpcs } from '../clean.ts';
+import { BUILDING_KINDS, clampTo, cleanTitle, num, requirePerson, requireRole, roundNumbers, sanitizeContext, sanitizeFeatures, sanitizeNpcs } from '../clean.ts';
 import { MAX_PLACES, goTo, newPlaceId, rootOf, travel } from '../places.ts';
 import { addSurprises } from '../traps.ts';
 import { GameError, type Handlers } from '../types.ts';
@@ -102,7 +102,7 @@ export const worldRequests = {
 
   'place:enter': async (ctx, msg) => {
     const { game, room, me } = ctx;
-    if (!me || me.role === 'table') throw new GameError('Not allowed.');
+    requirePerson(me);
     const here = room.places[room.placeId];
     const entrance = here.entrances.find((e) => e.id === msg.entranceId && (me.role === 'dm' || !e.hidden));
     if (!entrance) throw new GameError('Entrance not found.');

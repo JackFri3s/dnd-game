@@ -1,5 +1,5 @@
 import { CLOSE_KICKED, MAX_NAME_LENGTH, PLAYER_COLORS, type Requests, SEATS } from '../../../shared/protocol.ts';
-import { cleanTitle, num, requireRole } from '../clean.ts';
+import { cleanTitle, num, requirePerson, requireRole } from '../clean.ts';
 import { DICE, rollDice } from '../dice.ts';
 import { type Game, send } from '../game.ts';
 import { assertSeatFree, ensurePlayerToken, firstFreeSeat, parkTokensOf, seatParty } from '../tokens.ts';
@@ -125,7 +125,7 @@ export const sessionRequests = {
 
   'member:dice': async (ctx, msg) => {
     const { game, room, me } = ctx;
-    if (!me || me.role === 'table') throw new GameError('Not allowed.');
+    requirePerson(me);
     me.physicalDice = !!msg.physical || undefined;
     await game.save();
     game.broadcast(room);
@@ -142,7 +142,7 @@ export const sessionRequests = {
 
   'dice:roll': async (ctx, msg) => {
     const { game, room, me } = ctx;
-    if (!me || me.role === 'table') throw new GameError('Not allowed.');
+    requirePerson(me);
     const groups = Array.isArray(msg.groups) ? msg.groups.slice(0, 10) : [];
     const asked = await game.askDice(room, me.id, cleanTitle(msg.label) || 'Roll', groups.map((g) => ({ sides: Number(g?.sides), count: Math.round(num(g?.count, 1, 20)) })).filter((g) => DICE.has(g.sides)));
     const roll = rollDice(msg, me, asked);

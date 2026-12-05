@@ -2,16 +2,16 @@ import { type Cover, coverBonus, coverText } from '../../../shared/cover.ts';
 import { REVIVALS, SPELL_EFFECTS, SUMMONINGS } from '../../../shared/effects.ts';
 import { type Point, fromCaster, inRange } from '../../../shared/geometry.ts';
 import type { Area, Requests, RollOutcome, TimedEffect, Token } from '../../../shared/protocol.ts';
-import { ABILITY_KEYS, castOf, cleanName, cleanTitle, num, sanitizeStats } from '../clean.ts';
+import { ABILITY_KEYS, castOf, cleanName, cleanTitle, num, requireDmOrOwner, requirePerson, sanitizeStats } from '../clean.ts';
 import { diceList } from '../dice.ts';
 import { AREA_FLARE_MS, type Game } from '../game.ts';
-import { acOf, addCondition, attackAdvantage, buffRoll, concentrate, coverOf, damage, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, planUse, removeFromCombat, rollSave, saveMode, spellDcOf, stabilize } from '../rules.ts';
-import { addToken, freeSpot } from '../tokens.ts';
+import { acOf, addCondition, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, markUsed, planUse, rollSave, saveMode, spellDcOf, stabilize } from '../rules.ts';
+import { addToken, freeSpot, rollerOf } from '../tokens.ts';
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
 
 /** Shield (a reaction): when a hit would miss against AC + 5, its caster may cast it. */
 async function offerShield(game: Game, room: StoredRoom, target: Token, attackTotal: number, ac: number): Promise<boolean> {
-  const c = target.characterId ? room.characters[target.characterId] : undefined;
+  const c = characterOf(room, target);
   if (!c || !target.ownerId || target.shielded || attackTotal >= ac + 5) return false;
   if (!c.spells.includes('shield')) return false;
   if (room.combat?.used[target.id]?.reaction) return false;
@@ -23,7 +23,7 @@ async function offerShield(game: Game, room: StoredRoom, target: Token, attackTo
   c.spellSlotsUsed[level] = (c.spellSlotsUsed[level] ?? 0) + 1;
   // It lasts until the start of its next turn (outside a fight: just this attack).
   if (room.combat) target.shielded = true;
-  if (room.combat) room.combat.used[target.id] = { ...(room.combat.used[target.id] ?? {}), reaction: true };
+  if (room.combat) markUsed(room.combat, target.id, { reaction: true });
   return true;
 }
 
@@ -42,7 +42,7 @@ export const attacksRequests = {
   'spell:effect': async (ctx, msg) => {
     const { game, room, me } = ctx;
     // Bless, Bane, Shield of Faith, Hunter's Mark…: they work on every roll until concentration ends.
-    if (!me || me.role === 'table') throw new GameError('Not allowed.');
+    requirePerson(me);
     const caster = room.tokens[msg.casterId];
     const key = String(msg.spell ?? '');
     const fx = SPELL_EFFECTS[key];
@@ -85,7 +85,7 @@ export const attacksRequests = {
   'combat:cast': async (ctx, msg) => {
     const { game, room, me } = ctx;
     // A spell with nothing to roll: it still takes its action, and its slot.
-    if (!me || me.role === 'table') throw new GameError('Not allowed.');
+    requirePerson(me);
     const token = room.tokens[msg.tokenId];
     const cast = castOf(msg.cast);
     if (!token || !cast) throw new GameError('Unknown spell.');
@@ -98,7 +98,7 @@ export const attacksRequests = {
     const { game, room, me } = ctx;
     const token = room.tokens[msg.tokenId];
     if (!token) throw new GameError('Token not found.');
-    if (me?.role !== 'dm' && !(me?.role === 'player' && token.ownerId === me.id)) throw new GameError('Not allowed.');
+    requireDmOrOwner(me, token.ownerId);
     const concCast = msg.spell ? castOf(msg.cast) : null;
     if (concCast) planUse(room, me, token, { cast: concCast })();
     const old = token.concentration;
@@ -110,7 +110,7 @@ export const attacksRequests = {
 
   'spell:summon': async (ctx, msg) => {
     const { game, room, me } = ctx;
-    if (!me || me.role === 'table') throw new GameError('Not allowed.');
+    requirePerson(me);
     const caster = room.tokens[msg.casterId];
     const spell = SUMMONINGS[String(msg.spell ?? '')];
     if (!caster || !spell) throw new GameError('Unknown spell.');
@@ -122,8 +122,7 @@ export const attacksRequests = {
     // A familiar or steed: a new one replaces the old.
     if (spell.single) {
       for (const t of Object.values(room.tokens)) if (t.summon?.by === caster.id && t.summon.spell === spell.name) {
-        delete room.tokens[t.id];
-        if (room.combat) removeFromCombat(room.combat, t.id);
+        deleteToken(room, t.id);
       }
     }
     const name = cleanName(msg.name) || 'Summon';
@@ -150,7 +149,7 @@ export const attacksRequests = {
 
   'spell:revive': async (ctx, msg) => {
     const { game, room, me } = ctx;
-    if (!me || me.role === 'table') throw new GameError('Not allowed.');
+    requirePerson(me);
     const caster = room.tokens[msg.casterId];
     const target = room.tokens[msg.targetId];
     const spell = REVIVALS[String(msg.spell ?? '')];
@@ -158,7 +157,7 @@ export const attacksRequests = {
     if (me.role === 'player' && caster.ownerId !== me.id) throw new GameError('You can only cast with your own character.');
     if (target.id !== caster.id && !inRange(caster, target, spell.rangeFt)) throw new GameError(`${target.name} is out of range.`);
     const hp = hpOf(room, target);
-    const c = target.characterId ? room.characters[target.characterId] : undefined;
+    const c = characterOf(room, target);
     let note: string;
     if (spell.stabilize) {
       if (!hp || hp.current > 0 || hasCondition(target, 'dead')) throw new GameError(`${spell.name} only works on someone dying (at 0 HP, not dead).`);
@@ -186,7 +185,7 @@ export const attacksRequests = {
     const target = room.tokens[msg.targetId];
     const healer = msg.healerId ? room.tokens[msg.healerId] : null;
     if (!target) throw new GameError('Token not found.');
-    if (me?.role !== 'dm' && !(me?.role === 'player' && healer?.ownerId === me.id)) throw new GameError('Not allowed.');
+    requireDmOrOwner(me, healer?.ownerId);
     if (hasCondition(target, 'dead')) throw new GameError(`${target.name} is dead: healing can't help, only magic like Revivify.`);
     const healCast = castOf(msg.cast);
     const spendHeal = healer && healCast ? planUse(room, me, healer, { cast: healCast }) : () => {};
@@ -210,7 +209,7 @@ export const attacksRequests = {
     const attacker = room.tokens[msg.attackerId];
     const target = room.tokens[msg.targetId];
     if (!attacker || !target) throw new GameError('Token not found.');
-    if (me?.role !== 'dm' && !(me?.role === 'player' && attacker.ownerId === me.id)) throw new GameError('You can only attack with your own character.');
+    requireDmOrOwner(me, attacker.ownerId, 'You can only attack with your own character.');
     const melee = !!msg.melee;
     // Cover from walls, furniture and creatures in the way (the DM can wave it).
     const cover: Cover = msg.ignoreCover && me?.role === 'dm' ? { level: 0, by: [] } : coverOf(room, attacker, target, [attacker.id]);
@@ -254,7 +253,7 @@ export const attacksRequests = {
     if (hit) {
       const combat = room.combat;
       const sneak = msg.sneakAttack && !(combat?.used[attacker.id]?.sneak) ? diceList([msg.sneakAttack]) : [];
-      if (sneak.length && combat) combat.used[attacker.id] = { ...(combat.used[attacker.id] ?? {}), sneak: true };
+      if (sneak.length && combat) markUsed(combat, attacker.id, { sneak: true });
       const parts = [
         { dice: diceList(msg.damage), bonus: Math.round(num(msg.damageBonus, -20, 50)), type: String(msg.damageType ?? '') },
         ...(Array.isArray(msg.extra) ? msg.extra.slice(0, 4) : []).map((x) => ({ dice: diceList([x]), bonus: 0, type: String(x?.type ?? '') })),
@@ -301,7 +300,7 @@ export const attacksRequests = {
 
   'combat:save': async (ctx, msg) => {
     const { game, room, me } = ctx;
-    if (!me || me.role === 'table') throw new GameError('Not allowed.');
+    requirePerson(me);
     const attacker = msg.attackerId ? room.tokens[msg.attackerId] : null;
     if (me.role === 'player' && attacker?.ownerId !== me.id) throw new GameError('You can only do this for your own character.');
     const ability = (ABILITY_KEYS as readonly string[]).includes(msg.ability) ? msg.ability : 'dex';
@@ -320,7 +319,7 @@ export const attacksRequests = {
       targets.map((target) => {
         const { mode, autoFail } = saveMode(room, target, ability);
         if (autoFail) return Promise.resolve([[1]]);
-        const roller = target.ownerId ?? Object.values(room.members).find((m) => m.role === 'dm')?.id ?? me.id;
+        const roller = rollerOf(room, target, me.id);
         return game.askDice(room, roller, `${target.name}: ${ability.toUpperCase()} saving throw against ${cleanTitle(msg.label) || 'an effect'}${mode ? ` (${mode === 'adv' ? 'advantage' : 'disadvantage'}: roll two d20)` : ''}`, [{ sides: 20, count: mode ? 2 : 1 }]);
       }),
     );

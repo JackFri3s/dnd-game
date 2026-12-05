@@ -2,8 +2,9 @@ import { type Point, freeSpotNear } from '../../shared/geometry.ts';
 import { inParty, tokenForCharacter, tokensOfLeaver } from '../../shared/party.ts';
 import { crossesWall } from '../../shared/places.ts';
 import { type Character, SEATS, type SeatId, type Token } from '../../shared/protocol.ts';
-import { hasCondition, removeFromCombat } from './rules.ts';
+import { characterOf, deleteToken, hasCondition, removeFromCombat } from './rules.ts';
 import { GameError, type StoredMember, type StoredRoom } from './types.ts';
+import { requirePerson } from './clean.ts';
 
 function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -63,8 +64,7 @@ export function takeToken(room: StoredRoom, token: Token, member: StoredMember) 
     if (t.ownerId !== member.id || t.kind !== 'player' || t.id === token.id) continue;
     // Another character's token waits out of sight for the DM; an empty one goes.
     if (t.characterId && room.characters[t.characterId]) Object.assign(t, { ownerId: null, left: true, hidden: true });
-    else delete room.tokens[t.id];
-    if (room.combat) removeFromCombat(room.combat, t.id);
+    else deleteToken(room, t.id);
   }
   Object.assign(token, { ownerId: member.id, color: member.color });
   if (token.left) {
@@ -113,13 +113,18 @@ export function syncCharacterToken(room: StoredRoom, c: Character) {
   Object.assign(token, { characterId: c.id, name: c.name, label: initials(c.name), speedFt: c.summary.speedFt });
 }
 
+/** Who rolls for a creature: its player, else the DM (else whoever asked). */
+export function rollerOf(room: StoredRoom, t: Token, fallbackId: string) {
+  return t.ownerId ?? Object.values(room.members).find((m) => m.role === 'dm')?.id ?? fallbackId;
+}
+
 /** A character's token and character, checked to be the asker's own (the DM may use any). */
 export function ownCharacter(room: StoredRoom, me: StoredMember | undefined, tokenId: string) {
-  if (!me || me.role === 'table') throw new GameError('Not allowed.');
+  requirePerson(me);
   const token = room.tokens[tokenId];
   if (!token) throw new GameError('Token not found.');
   if (me.role === 'player' && token.ownerId !== me.id) throw new GameError('You can only do this with your own character.');
-  const c = token.characterId ? room.characters[token.characterId] : undefined;
+  const c = characterOf(room, token);
   if (!c) throw new GameError('Only characters can do that.');
   return { token, c };
 }

@@ -3,9 +3,9 @@ import { dist } from '../../../shared/geometry.ts';
 import { type Door, doorState, isHiddenDoor } from '../../../shared/places.ts';
 import type { Requests } from '../../../shared/protocol.ts';
 import { TRAPS, TRAP_KINDS, type Trap, type TrapKind, armed } from '../../../shared/traps.ts';
-import { cleanTitle, num, requireRole, roundNumbers } from '../clean.ts';
-import { diceList } from '../dice.ts';
-import { checkBonus, exhaustionPenalty } from '../rules.ts';
+import { cleanTitle, num, requirePerson, requireRole, roundNumbers } from '../clean.ts';
+import { d20Roll, diceList } from '../dice.ts';
+import { checkBonus, exhaustionPenalty, isTurnOf, markUsed } from '../rules.ts';
 import { discover, springTrap } from '../traps.ts';
 import { GameError, type Handlers } from '../types.ts';
 
@@ -13,7 +13,7 @@ import { GameError, type Handlers } from '../types.ts';
 export const doorsRequests = {
   'door:toggle': async (ctx, msg) => {
     const { game, room, me } = ctx;
-    if (!me || me.role === 'table') throw new GameError('Not allowed.');
+    requirePerson(me);
     const place = room.places[room.placeId];
     const door = place.features.find((f): f is Door => f.t === 'door' && f.id === msg.doorId);
     if (!door) throw new GameError('Door not found.');
@@ -39,7 +39,7 @@ export const doorsRequests = {
   'door:force': async (ctx, msg) => {
     const { game, room, me } = ctx;
     // Force a stuck or locked door open (Athletics), or pick its lock (thieves' tools: Sleight of Hand).
-    if (!me || me.role === 'table') throw new GameError('Not allowed.');
+    requirePerson(me);
     const place = room.places[room.placeId];
     const door = place.features.find((f): f is Door => f.t === 'door' && f.id === msg.doorId);
     const token = room.tokens[msg.tokenId];
@@ -65,12 +65,7 @@ export const doorsRequests = {
     } else if (!pick) {
       game.notifyRole(room, 'dm', `${token.name} tried to force a door and made a lot of noise.`);
     }
-    const roll = game.recordRoll(room, {
-      id: crypto.randomUUID(), byId: me.id, byName: token.name,
-      label: `${token.name}: ${pick ? 'pick the lock' : 'force the door'} (${skillName(skill)}, DC ${dc})`,
-      groups: [{ sides: 20, rolls: [d20], kept: [d20], total: d20 }], modifier: bonus, total: d20 + bonus, at: Date.now(),
-      outcomes: [{ target: strength.name, result: success ? 'hit' : 'miss', damage: 0, note: success ? (pick ? 'the lock clicks open' : 'it bursts open') : pick ? 'the lock holds' : "it holds (and that was loud)" }],
-    });
+    const roll = game.recordRoll(room, d20Roll(me.id, token.name, `${token.name}: ${pick ? 'pick the lock' : 'force the door'} (${skillName(skill)}, DC ${dc})`, d20, bonus, { target: strength.name, result: success ? 'hit' : 'miss', damage: 0, note: success ? (pick ? 'the lock clicks open' : 'it bursts open') : pick ? 'the lock holds' : "it holds (and that was loud)" }));
     await game.commit(room);
     return { roll, success } satisfies Requests['door:force']['result'];
   },
@@ -78,7 +73,7 @@ export const doorsRequests = {
   'door:smash': async (ctx, msg) => {
     const { game, room, me } = ctx;
     // Attack a door: it has an AC and hit points; at 0 it breaks.
-    if (!me || me.role === 'table') throw new GameError('Not allowed.');
+    requirePerson(me);
     const place = room.places[room.placeId];
     const door = place.features.find((f): f is Door => f.t === 'door' && f.id === msg.doorId);
     const attacker = room.tokens[msg.attackerId];
@@ -104,12 +99,7 @@ export const doorsRequests = {
       note = broken ? 'the door breaks!' : dealt ? `${damage} of ${strength.hp} damage: it's splintering` : 'no effect';
       game.touchPlace(room, place.id, false);
     }
-    const roll = game.recordRoll(room, {
-      id: crypto.randomUUID(), byId: me.id, byName: attacker.name,
-      label: `${attacker.name} → ${strength.name}: ${cleanTitle(msg.label) || 'attack'} (AC ${strength.ac})`,
-      groups: [{ sides: 20, rolls: [d20], kept: [d20], total: d20 }], modifier: toHit, total: d20 + toHit, at: Date.now(),
-      outcomes: [{ target: strength.name, result: hit ? (d20 === 20 ? 'crit' : 'hit') : 'miss', damage: dealt, note }],
-    });
+    const roll = game.recordRoll(room, d20Roll(me.id, attacker.name, `${attacker.name} → ${strength.name}: ${cleanTitle(msg.label) || 'attack'} (AC ${strength.ac})`, d20, toHit, { target: strength.name, result: hit ? (d20 === 20 ? 'crit' : 'hit') : 'miss', damage: dealt, note }));
     await game.commit(room);
     return { roll } satisfies Requests['door:smash']['result'];
   },
@@ -117,30 +107,25 @@ export const doorsRequests = {
   'explore:search': async (ctx, msg) => {
     const { game, room, me } = ctx;
     // The Search action: a Wisdom (Perception) check to find hidden traps and secret doors within 15 ft.
-    if (!me || me.role === 'table') throw new GameError('Not allowed.');
+    requirePerson(me);
     const token = room.tokens[msg.tokenId];
     if (!token) throw new GameError('Token not found.');
     if (me.role === 'player' && token.ownerId !== me.id) throw new GameError('You can only search with your own character.');
     const combat = room.combat;
-    if (combat && combat.round > 0 && combat.order[combat.turn]?.tokenId === token.id) {
-      combat.used[token.id] = { ...(combat.used[token.id] ?? {}), action: true };
+    if (isTurnOf(combat, token.id)) {
+      markUsed(combat, token.id, { action: true });
     }
     const bonus = checkBonus(room, token, 'perception', 'wis');
     const [[d20]] = await game.askDice(room, token.ownerId ?? me.id, `${token.name}: search (Perception)`, [{ sides: 20, count: 1 }]);
     const found = discover(game, room, token, d20 + bonus, 3);
-    const roll = game.recordRoll(room, {
-      id: crypto.randomUUID(), byId: me.id, byName: token.name,
-      label: `${token.name}: search (Perception)`,
-      groups: [{ sides: 20, rolls: [d20], kept: [d20], total: d20 }], modifier: bonus, total: d20 + bonus, at: Date.now(),
-      outcomes: [{ target: 'Search', result: found.length ? 'hit' : 'miss', damage: 0, note: found.length ? `found ${found.join(', ')}` : 'nothing found nearby' }],
-    });
+    const roll = game.recordRoll(room, d20Roll(me.id, token.name, `${token.name}: search (Perception)`, d20, bonus, { target: 'Search', result: found.length ? 'hit' : 'miss', damage: 0, note: found.length ? `found ${found.join(', ')}` : 'nothing found nearby' }));
     await game.commit(room);
     return { roll, found } satisfies Requests['explore:search']['result'];
   },
 
   'trap:disarm': async (ctx, msg) => {
     const { game, room, me } = ctx;
-    if (!me || me.role === 'table') throw new GameError('Not allowed.');
+    requirePerson(me);
     const place = room.places[room.placeId];
     const trap = place.traps?.find((t) => t.id === msg.trapId);
     const token = room.tokens[msg.tokenId];
@@ -156,12 +141,7 @@ export const doorsRequests = {
     // Failing badly sets it off.
     const oops = total <= rules.disarmDc - 5;
     if (success) trap.disarmed = true;
-    const roll = game.recordRoll(room, {
-      id: crypto.randomUUID(), byId: me.id, byName: token.name,
-      label: `${token.name}: disarm the ${rules.name.toLowerCase()} (DC ${rules.disarmDc})`,
-      groups: [{ sides: 20, rolls: [d20], kept: [d20], total: d20 }], modifier: bonus, total, at: Date.now(),
-      outcomes: [{ target: rules.name, result: success ? 'hit' : 'miss', damage: 0, note: success ? 'disarmed' : oops ? 'it goes off!' : 'not this time' }],
-    });
+    const roll = game.recordRoll(room, d20Roll(me.id, token.name, `${token.name}: disarm the ${rules.name.toLowerCase()} (DC ${rules.disarmDc})`, d20, bonus, { target: rules.name, result: success ? 'hit' : 'miss', damage: 0, note: success ? 'disarmed' : oops ? 'it goes off!' : 'not this time' }));
     if (oops) springTrap(game, room, place, trap, token);
     game.touchPlace(room, place.id, false);
     await game.commit(room);

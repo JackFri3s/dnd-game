@@ -4,7 +4,7 @@ import type { Area, Requests, Token } from '../../../shared/protocol.ts';
 import { moveCostFt } from '../../../shared/terrain.ts';
 import { armed, crossesTrap } from '../../../shared/traps.ts';
 import { CELL, REGION } from '../../../shared/vision.ts';
-import { castOf, cleanName, cleanTitle, num, requireRole, sanitizeStats } from '../clean.ts';
+import { castOf, cleanName, cleanTitle, num, requirePerson, requireRole, sanitizeStats } from '../clean.ts';
 import type { Game } from '../game.ts';
 import { growLandNear } from '../places.ts';
 import { endConcentration, hasCondition, hpOf, planUse, releaseGrapple, removeFromCombat, speedOf } from '../rules.ts';
@@ -186,7 +186,7 @@ export const mapRequests = {
 
   'highlight:set': async (ctx, msg) => {
     const { game, room, me } = ctx;
-    if (!me || me.role === 'table') throw new GameError('Not allowed.');
+    requirePerson(me);
     const h = msg.highlight;
     if (h === null) {
       const current = room.highlight && room.tokens[room.highlight.tokenId];
@@ -225,7 +225,7 @@ export const mapRequests = {
 
   'area:add': async (ctx, msg) => {
     const { game, room, me } = ctx;
-    if (!me || me.role === 'table') throw new GameError('Not allowed.');
+    requirePerson(me);
     const a = msg.area;
     const token = a?.tokenId ? room.tokens[a.tokenId] : undefined;
     if (me.role === 'player' && token?.ownerId !== me.id) throw new GameError('You can only cast from your own token.');

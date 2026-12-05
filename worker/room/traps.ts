@@ -4,7 +4,7 @@ import type { StoredPlace, Token } from '../../shared/protocol.ts';
 import { TRAPS, type Trap, type TrapKind } from '../../shared/traps.ts';
 import { randomInt } from './dice.ts';
 import type { Game } from './game.ts';
-import { addCondition, checkBonus, damage, rollSave } from './rules.ts';
+import { addCondition, characterOf, checkBonus, damage, rollSave } from './rules.ts';
 import type { StoredRoom } from './types.ts';
 
 const SECRET_DOOR_DC = 15;
@@ -64,7 +64,7 @@ export function springTrap(game: Game, room: StoredRoom, place: StoredPlace, tra
 
 /** Passive Perception: walking by, a character may notice a trap or a secret door close by. */
 export function notice(game: Game, room: StoredRoom, token: Token) {
-  const c = token.characterId ? room.characters[token.characterId] : undefined;
+  const c = characterOf(room, token);
   const passive = c?.summary.passivePerception ?? 10 + checkBonus(room, token, 'perception', 'wis');
   discover(game, room, token, passive, 2);
 }

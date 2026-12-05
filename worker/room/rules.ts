@@ -24,13 +24,13 @@ export function coverOf(room: StoredRoom, from: Point, target: Token, except: st
 }
 
 export function darkvisionOf(room: StoredRoom, t: Token) {
-  const c = t.characterId ? room.characters[t.characterId] : undefined;
+  const c = characterOf(room, t);
   if (!c) return 0;
   return c.summary.darkvision ?? SPECIES_DARKVISION[c.speciesIndex] ?? 0;
 }
 
 export function speedOf(room: StoredRoom, t: Token) {
-  const c = t.characterId ? room.characters[t.characterId] : undefined;
+  const c = characterOf(room, t);
   const load = loadOf(room, t);
   const base = (c?.summary.speedFt ?? t.speedFt ?? 30) + (t.buffs ?? []).reduce((a, b) => a + (b.speed ?? 0), 0) - load.minus;
   const speed = Math.max(0, Math.floor((t.buffs ?? []).reduce((a, b) => a * (b.speedTimes ?? 1), base)));
@@ -39,7 +39,7 @@ export function speedOf(room: StoredRoom, t: Token) {
 
 /** What a character's load does under the table's encumbrance rule. */
 function loadOf(room: StoredRoom, t: Token) {
-  const c = t.characterId ? room.characters[t.characterId] : undefined;
+  const c = characterOf(room, t);
   const l = c?.summary.load;
   return l ? encumbrance(room.settings?.house?.encumbrance, l.carried, l.str, l.size) : encumbrance('off', 0, 10);
 }
@@ -51,7 +51,7 @@ export function house(room: StoredRoom) {
 
 /** A caster's spell save DC (characters: from their sheet; monsters: 8 + proficiency + their best mental ability). */
 export function spellDcOf(room: StoredRoom, t: Token): number {
-  const c = t.characterId ? room.characters[t.characterId] : undefined;
+  const c = characterOf(room, t);
   const mods = c?.summary.mods ?? t.stats?.mods;
   const best = Math.max(mods?.int ?? 0, mods?.wis ?? 0, mods?.cha ?? 0);
   return 8 + profOf(room, t) + best;
@@ -72,12 +72,12 @@ export function buffRoll(t: Token, what: 'attack' | 'save'): { total: number; no
 }
 
 export function acOf(room: StoredRoom, t: Token) {
-  const c = t.characterId ? room.characters[t.characterId] : undefined;
+  const c = characterOf(room, t);
   return (c?.summary.ac ?? t.stats?.ac ?? 10) + (t.shielded ? 5 : 0) + (t.buffs ?? []).reduce((a, b) => a + (b.ac ?? 0), 0);
 }
 
 export function saveOf(room: StoredRoom, t: Token, ability: (typeof ABILITY_KEYS)[number]) {
-  const c = t.characterId ? room.characters[t.characterId] : undefined;
+  const c = characterOf(room, t);
   return c?.summary.saves?.[ability] ?? t.stats?.saves?.[ability] ?? 0;
 }
 
@@ -92,7 +92,7 @@ const SPELLS = (srd as unknown as { spells: { index: string; level: number; cast
  */
 export function planUse(room: StoredRoom, me: StoredMember | undefined, token: Token, what: { bonusAction?: boolean } | { cast: SpellCast }): () => void {
   const player = me?.role === 'player';
-  const c = token.characterId ? room.characters[token.characterId] : undefined;
+  const c = characterOf(room, token);
   if (player && ((c && c.hp.current <= 0) || hasCondition(token, 'unconscious', 'dead'))) throw new GameError(`${token.name} is at 0 hit points and can't act.`);
   const combat = room.combat;
   const inFight = !!combat && combat.round > 0 && combat.order.some((e) => e.tokenId === token.id);
@@ -128,15 +128,20 @@ export function planUse(room: StoredRoom, me: StoredMember | undefined, token: T
   };
 }
 
+/** The character a token stands for, if any. */
+export function characterOf(room: StoredRoom, t: Token) {
+  return t.characterId ? room.characters[t.characterId] : undefined;
+}
+
 export function hpOf(room: StoredRoom, t: Token) {
-  const c = t.characterId ? room.characters[t.characterId] : undefined;
+  const c = characterOf(room, t);
   return c?.hp ?? t.stats?.hp ?? null;
 }
 
 /** A dying creature stops making death saves (it stays at 0 HP, unconscious). */
 export function stabilize(room: StoredRoom, t: Token) {
   addCondition(t, 'stable');
-  const c = t.characterId ? room.characters[t.characterId] : undefined;
+  const c = characterOf(room, t);
   if (c) c.deathSaves = { successes: 3, failures: 0 };
 }
 
@@ -146,7 +151,7 @@ export function addCondition(t: Token, c: string) {
 
 /** Applies damage (resistance halves, immunity stops, vulnerability doubles; temp HP first). */
 export function applyDamage(room: StoredRoom, t: Token, amount: number, type: string): { dealt: number; note: string } {
-  const c = t.characterId ? room.characters[t.characterId] : undefined;
+  const c = characterOf(room, t);
   const lower = type.toLowerCase();
   const has = (list: string[] | undefined) => !!lower && (list ?? []).some((x) => x.toLowerCase().includes(lower));
   let dealt = amount;
@@ -186,7 +191,7 @@ export function applyDamage(room: StoredRoom, t: Token, amount: number, type: st
 
 /** Damage plus what follows from it: concentration saves, and death save failures at 0 HP. */
 export function damage(room: StoredRoom, t: Token, amount: number, type: string, crit: boolean) {
-  const c = t.characterId ? room.characters[t.characterId] : undefined;
+  const c = characterOf(room, t);
   const wasDown = (c?.hp.current ?? t.stats?.hp.current ?? 1) <= 0;
   const dealt = applyDamage(room, t, amount, type);
   const notes = [dealt.note];
@@ -220,13 +225,13 @@ export function heal(room: StoredRoom, t: Token, amount: number) {
   hp.current = Math.min(hp.max, Math.max(0, hp.current) + amount);
   if (wasDown && hp.current > 0) {
     t.conditions = (t.conditions ?? []).filter((c) => c !== 'unconscious');
-    const c = t.characterId ? room.characters[t.characterId] : undefined;
+    const c = characterOf(room, t);
     if (c) c.deathSaves = { successes: 0, failures: 0 };
   }
 }
 
 export function rollInitiative(room: StoredRoom, t: Token, me: StoredMember, rolled?: number[], surprised = false): DiceRoll {
-  const c = t.characterId ? room.characters[t.characterId] : undefined;
+  const c = characterOf(room, t);
   const bonus = c?.summary.initiative ?? t.stats?.initiative ?? 0;
   const rolls = Array.from({ length: surprised ? 2 : 1 }, (_, i) => rolled?.[i] ?? randomInt(20));
   const d20 = Math.min(...rolls);
@@ -238,7 +243,7 @@ export function rollInitiative(room: StoredRoom, t: Token, me: StoredMember, rol
 
 /** Proficiency bonus: a character's (by level), a monster's (by challenge rating). */
 export function profOf(room: StoredRoom, t: Token): number {
-  const c = t.characterId ? room.characters[t.characterId] : undefined;
+  const c = characterOf(room, t);
   return c?.summary.prof ?? (c ? Math.ceil(c.level / 4) + 1 : (t.stats?.prof ?? 2));
 }
 
@@ -262,6 +267,22 @@ export function sortOrder(room: StoredRoom, combat: Combat) {
   if (combat.round > 0 && current) combat.turn = Math.max(0, combat.order.findIndex((e) => e.tokenId === current));
 }
 
+/** Whether it is this creature's turn in a fight that has begun. */
+export function isTurnOf(combat: Combat | null | undefined, tokenId: string): combat is Combat {
+  return isTurnOf(combat, tokenId);
+}
+
+/** Marks part of a creature's turn as used (its action, its reaction…). */
+export function markUsed(combat: Combat, tokenId: string, used: TurnUse) {
+  combat.used[tokenId] = { ...(combat.used[tokenId] ?? {}), ...used };
+}
+
+/** Takes a token off the map (and out of the fight). */
+export function deleteToken(room: StoredRoom, tokenId: string) {
+  delete room.tokens[tokenId];
+  if (room.combat) removeFromCombat(room.combat, tokenId);
+}
+
 export function removeFromCombat(combat: Combat, tokenId: string) {
   const i = combat.order.findIndex((e) => e.tokenId === tokenId);
   if (i < 0) return;
@@ -277,7 +298,7 @@ export function monsterXp(t: Token) {
 
 /** A creature's bonus for a check: a skill (by index) or a bare ability. */
 export function checkBonus(room: StoredRoom, t: Token, skill: string | null, ability: (typeof ABILITY_KEYS)[number]): number {
-  const c = t.characterId ? room.characters[t.characterId] : undefined;
+  const c = characterOf(room, t);
   const skills = c?.summary.skills ?? t.stats?.skills;
   const mods = c?.summary.mods ?? (c ? (Object.fromEntries(ABILITY_KEYS.map((a) => [a, Math.floor((c.abilities[a] - 10) / 2)])) as Record<string, number>) : t.stats?.mods);
   const base = mods?.[ability] ?? t.stats?.saves?.[ability] ?? 0;
@@ -358,8 +379,7 @@ export function endConcentration(room: StoredRoom, t: Token) {
   if (!conc) return;
   // Creatures summoned with that spell (Giant Insect) vanish.
   for (const s of Object.values(room.tokens)) if (s.summon?.by === t.id && s.summon.spell === conc.spell) {
-    delete room.tokens[s.id];
-    if (room.combat) removeFromCombat(room.combat, s.id);
+    deleteToken(room, s.id);
   }
   if (conc.areaId) room.areas = room.areas.filter((a) => a.id !== conc.areaId);
   // Its spell stops working on everyone.

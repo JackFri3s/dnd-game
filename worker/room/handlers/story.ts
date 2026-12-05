@@ -6,11 +6,12 @@ import { type Quest, makeQuest } from '../../../shared/quests.ts';
 import { makeRng } from '../../../shared/random.ts';
 import { ATTITUDES, type Attitude, type Conversation, SOCIAL_DC, TALK_OPTIONS, type TalkFacts, type TalkKind, afterCheck, factsFor, npcReply, playerLine } from '../../../shared/talk.ts';
 import { coinsText, roundGp } from '../../../shared/treasure.ts';
-import { cleanQuest, cleanText, requireRole } from '../clean.ts';
+import { cleanQuest, cleanText, requirePerson, requireRole } from '../clean.ts';
 import { checkBonus } from '../rules.ts';
 import { ownCharacter } from '../tokens.ts';
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
 import { addLog } from '../world.ts';
+import { d20Roll } from '../dice.ts';
 
 const MAX_MESSAGES = 400;
 
@@ -97,7 +98,7 @@ export const storyRequests = {
 
   'quest:update': async (ctx, msg) => {
     const { game, room, me } = ctx;
-    if (!me || me.role === 'table') throw new GameError('Not allowed.');
+    requirePerson(me);
     const q = (room.quests ?? []).find((x) => x.id === msg.questId);
     if (!q || (me.role === 'player' && q.status === 'secret')) throw new GameError('Quest not found.');
     if (msg.step !== undefined) {
@@ -166,11 +167,7 @@ export const storyRequests = {
       const after = afterCheck(option.kind, attitude, success);
       conv.attitude[c.id] = after;
       conv.lines[conv.lines.length - 1].check = { label: option.label, total, success };
-      roll = game.recordRoll(room, {
-        id: crypto.randomUUID(), byId: me!.id, byName: c.name, label,
-        groups: [{ sides: 20, rolls: [d20], kept: [d20], total: d20 }], modifier: bonus, total, at: Date.now(),
-        outcomes: [{ target: npc.name.split(' ')[0], result: 'info', damage: 0, note: success ? 'it works' : 'it doesn’t work' }],
-      });
+      roll = game.recordRoll(room, d20Roll(me!.id, c.name, label, d20, bonus, { target: npc.name.split(' ')[0], result: 'info', damage: 0, note: success ? 'it works' : 'it doesn’t work' }));
       if (after !== attitude) addLog(room, `${c.name} ${option.kind === 'persuade' ? 'won over' : option.kind === 'intimidate' ? 'frightened' : 'upset'} ${npc.name} (${place.name}).`);
     } else conv.attitude[c.id] = attitude;
     const auto = room.settings.voices === 'auto' && !conv.dmTook;
@@ -320,7 +317,7 @@ export const storyRequests = {
 
   'msg:send': async (ctx, msg) => {
     const { game, room, me } = ctx;
-    if (!me || me.role === 'table') throw new GameError('Not allowed.');
+    requirePerson(me);
     const c = room.characters[msg.characterId];
     if (!c) throw new GameError('Character not found.');
     if (me.role === 'player' && c.ownerId !== me.id) throw new GameError('You can only write as your own character.');

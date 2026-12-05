@@ -20,6 +20,16 @@ export function requireMainDm(me: StoredMember) {
   if (me.coDm) throw new GameError('Only the main Dungeon Master can do that.');
 }
 
+/** Anyone in the game except the Main Screen. */
+export function requirePerson(me: StoredMember | undefined): asserts me is StoredMember {
+  if (!me || me.role === 'table') throw new GameError('Not allowed.');
+}
+
+/** The DM may do it with anything; a player only with what is theirs. */
+export function requireDmOrOwner(me: StoredMember | undefined, ownerId: string | null | undefined, message = 'Not allowed.'): asserts me is StoredMember {
+  if (me?.role !== 'dm' && !(me?.role === 'player' && ownerId === me.id)) throw new GameError(message);
+}
+
 export function requireCampaign(room: StoredRoom) {
   if (!room.campaign) throw new GameError('No campaign is loaded.');
   return room.campaign;

@@ -1,4 +1,4 @@
-import type { DiceRoll } from '../../shared/protocol.ts';
+import type { DiceRoll, RollOutcome } from '../../shared/protocol.ts';
 import { cleanTitle, num } from './clean.ts';
 import { GameError, type StoredMember } from './types.ts';
 
@@ -45,4 +45,9 @@ export function diceList(raw: unknown): { count: number; sides: number }[] {
     .slice(0, 6)
     .map((g) => ({ count: Math.round(num(g?.count, 0, 40)), sides: Number(g?.sides) }))
     .filter((g) => g.count > 0 && DICE.has(g.sides));
+}
+
+/** One d20 plus a bonus, as kept in the roll history (checks, attacks on doors, death saves…). */
+export function d20Roll(byId: string, byName: string, label: string, d20: number, bonus: number, outcome: RollOutcome): DiceRoll {
+  return { id: crypto.randomUUID(), byId, byName, label, groups: [{ sides: 20, rolls: [d20], kept: [d20], total: d20 }], modifier: bonus, total: d20 + bonus, at: Date.now(), outcomes: [outcome] };
 }
