@@ -63,16 +63,23 @@ export default async function (t) {
 
   // Ana goes to stand just outside a house (the DM moves her below the nearest ones
   // until she's outside, next to one).
-  const houses = await dm.evaluate((at) => {
-    const all = [...document.querySelectorAll('[data-roof]')].map((r) => {
-      const b = r.getBoundingClientRect();
-      return { x: b.x + b.width / 2, y: b.y + b.height + 10, d: Math.hypot(b.x + b.width / 2 - at.x, b.y + b.height / 2 - at.y) };
-    });
-    return all.sort((a, b) => a.d - b.d).slice(0, 6);
-  }, await centre(dm.getByTestId('token-Ana')));
+  // (the nearest houses are looked up again each time, as the DM's map can move)
+  const tried = new Set();
   let next = null;
-  for (const spot of houses) {
+  for (let i = 0; i < 8 && !next; i++) {
     const from = await centre(dm.getByTestId('token-Ana'));
+    const spot = await dm.evaluate(({ at, skip }) => {
+      const all = [...document.querySelectorAll('[data-roof]')]
+        .filter((r) => !skip.includes(r.getAttribute('data-roof')))
+        .map((r) => {
+          const b = r.getBoundingClientRect();
+          return { id: r.getAttribute('data-roof'), x: b.x + b.width / 2, y: b.y + b.height + 10, d: Math.hypot(b.x + b.width / 2 - at.x, b.y + b.height / 2 - at.y) };
+        })
+        .filter((h) => h.x > 20 && h.y > 20 && h.x < innerWidth - 20 && h.y < innerHeight - 20);
+      return all.sort((p, q) => p.d - q.d)[0] ?? null;
+    }, { at: from, skip: [...tried] });
+    if (!spot) break;
+    tried.add(spot.id);
     await dm.mouse.move(from.x, from.y);
     await dm.mouse.down();
     await dm.mouse.move(spot.x, spot.y, { steps: 10 });
@@ -81,8 +88,7 @@ export default async function (t) {
     if ((await roofCount(table)) !== roofs) continue; // she ended up inside a building
     next = await roofNextTo(table);
     // (within about 15 ft of it)
-    if (next && next.gap < next.size * 3) break;
-    next = null;
+    if (!(next && next.gap < next.size * 3)) next = null;
   }
   check(!!next, 'Ana should be standing next to a house');
   const light = await brightness(table, next.at);
@@ -94,15 +100,27 @@ export default async function (t) {
   await dm.getByTestId('edit-map').click();
   await dm.getByTestId('tool-wall').click();
   await dm.waitForTimeout(600); // let the map settle before drawing
-  const tok = await centre(dm.getByTestId('token-Ana'));
-  await dm.mouse.move(tok.x - 60, tok.y + 25);
-  await dm.mouse.down();
-  await dm.mouse.move(tok.x + 60, tok.y + 25, { steps: 5 });
-  await dm.mouse.up();
-  await dm.locator('.v-lowwall').waitFor({ state: 'attached' });
+  // (a wall drawn along a fence or a house belongs to it, so try a little further off if so)
+  for (const dy of [25, 55, -90]) {
+    const tok = await centre(dm.getByTestId('token-Ana'));
+    // (kept on the visible map, clear of the side panel)
+    const free = await dm.evaluate(() => {
+      const b = document.querySelector('.game-board').getBoundingClientRect();
+      const side = [...document.querySelectorAll('.side-panel, aside')].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.left > b.left + 100);
+      return { left: b.left + 20, right: Math.min(b.right, ...side.map((r) => r.left)) - 20 };
+    });
+    const x0 = Math.max(free.left, Math.min(tok.x - 60, free.right - 120));
+    await dm.mouse.move(x0, tok.y + dy);
+    await dm.mouse.down();
+    await dm.mouse.move(x0 + 120, tok.y + dy, { steps: 5 });
+    await dm.mouse.up();
+    await dm.waitForTimeout(800);
+    if (await dm.locator('.v-lowwall').count()) break;
+  }
+  await dm.locator('.v-lowwall').first().waitFor({ state: 'attached' });
   await dm.getByTestId('edit-done').click();
-  await table.locator('.v-lowwall').waitFor({ state: 'attached' });
-  const wall = await table.locator('.v-lowwall').boundingBox();
+  await table.locator('.v-lowwall').first().waitFor({ state: 'attached' });
+  const wall = await table.locator('.v-lowwall').first().boundingBox();
   check(!!wall && Math.max(wall.width, wall.height) > 20, 'the wall should be drawn on the Main Screen');
 
   // Rain: everywhere while the party is outside; not inside the house they walk into.
