@@ -77,6 +77,11 @@ test('biggest group: the window with the most tokens, ties to the preferred one'
   assert.deepEqual(biggestGroup(ts, { w: 20, h: 20 }, 'c', true).map((t) => t.id), ['c']);
 });
 
+test('biggest group on a small view (miniatures at true scale): two close together beat the one who moved last', () => {
+  const ts = [token('a', 0, 0), token('b', 2, 0), token('c', 30, 0)];
+  assert.deepEqual(biggestGroup(ts, { w: 9, h: 8 }, 'c').map((t) => t.id), ['a', 'b']);
+});
+
 test('in a fight: whose turn it is with the nearest foe, or the whole fight when it fits', () => {
   const hero = token('hero', 50, 50);
   const orc = token('orc', 62, 50, { kind: 'monster', ownerId: null }); // 60 ft away: not "near"

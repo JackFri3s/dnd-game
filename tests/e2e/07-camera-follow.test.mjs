@@ -64,8 +64,12 @@ export default async function (t) {
   await dm.getByTestId('tab-table').click();
   await dm.getByTestId('mode-miniatures').click();
   await dm.getByTestId('calibrate').waitFor();
-  await table.waitForTimeout(1000);
-  check((await visible(table, 'Ana')) || (await visible(table, 'Bram')), 'with miniatures and a split party, a token is on the Main Screen');
+  let someone = false;
+  for (let i = 0; i < 12 && !someone; i++) {
+    await table.waitForTimeout(500); // (the Main Screen glides there)
+    someone = (await visible(table, 'Ana')) || (await visible(table, 'Bram'));
+  }
+  check(someone, 'with miniatures and a split party, a token is on the Main Screen');
   await dm.getByTestId('mode-digital').click();
   await dm.getByTestId('calibrate').waitFor({ state: 'detached' });
 

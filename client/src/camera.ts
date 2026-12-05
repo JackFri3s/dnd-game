@@ -78,8 +78,11 @@ const fitScale = (b: Box, screen: { w: number; h: number }) => Math.min(screen.w
  * (in a fight, whoever's turn it is is always on screen).
  */
 export function biggestGroup(tokens: Token[], view: { w: number; h: number }, prefer?: string | null, mustHavePrefer = false): Token[] {
-  const halfW = Math.max(0, view.w / 2 - PAD);
-  const halfH = Math.max(0, view.h / 2 - PAD);
+  // The margin kept around the group shrinks on a small view (real miniatures at true
+  // scale show only a few squares), so a group that fits on screen still counts as one.
+  const pad = Math.min(PAD, Math.min(view.w, view.h) / 6);
+  const halfW = Math.max(0, view.w / 2 - pad);
+  const halfH = Math.max(0, view.h / 2 - pad);
   let best: Token[] = [];
   let bestHasPrefer = false;
   // The best window has some token on its left edge and some token on its top edge: try them all.

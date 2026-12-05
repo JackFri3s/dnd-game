@@ -67,6 +67,10 @@ function randomCode() {
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
+    // The browser tests make many games from one address: on a local test server the
+    // limit on new games is much higher (never on the real site).
+    const testServer = (env as Env & { EMAIL_TEST_MODE?: string }).EMAIL_TEST_MODE === 'on' && /^(localhost|127\.0\.0\.1)$/.test(url.hostname);
+    const createCap = LIMITS.create.limit * (testServer ? 100 : 1);
 
     // A screen reports an error (shown in the Worker's logs, and kept in the error log).
     if (url.pathname === '/api/errors' && request.method === 'POST') {
@@ -138,7 +142,7 @@ export default {
 
     // Main Screen creates a new game.
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
-      if (!(await guard(env, request).hit('create', LIMITS.create.limit, LIMITS.create.windowMs))) return tooMany();
+      if (!(await guard(env, request).hit('create', createCap, LIMITS.create.windowMs))) return tooMany();
       const body = (await request.json().catch(() => null)) as { clientId?: unknown } | null;
       const clientId = body?.clientId;
       if (typeof clientId !== 'string' || !clientId || clientId.length > 100) {

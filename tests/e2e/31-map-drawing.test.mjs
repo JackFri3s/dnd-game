@@ -69,14 +69,22 @@ export default async function (t) {
   for (let i = 0; i < 8 && !next; i++) {
     const from = await centre(dm.getByTestId('token-Ana'));
     const spot = await dm.evaluate(({ at, skip }) => {
+      // The nearest house; the spot is just outside its real outline, straight below its middle.
       const all = [...document.querySelectorAll('[data-roof]')]
-        .filter((r) => !skip.includes(r.getAttribute('data-roof')))
+        .filter((r) => !skip.includes(r.getAttribute('data-roof')) && r.querySelector('.v-building-outline'))
         .map((r) => {
           const b = r.getBoundingClientRect();
-          return { id: r.getAttribute('data-roof'), x: b.x + b.width / 2, y: b.y + b.height + 10, d: Math.hypot(b.x + b.width / 2 - at.x, b.y + b.height / 2 - at.y) };
+          return { r, id: r.getAttribute('data-roof'), mx: b.x + b.width / 2, my: b.y + b.height / 2, bottom: b.y + b.height, d: Math.hypot(b.x + b.width / 2 - at.x, b.y + b.height / 2 - at.y) };
         })
-        .filter((h) => h.x > 20 && h.y > 20 && h.x < innerWidth - 20 && h.y < innerHeight - 20);
-      return all.sort((p, q) => p.d - q.d)[0] ?? null;
+        .filter((h) => h.mx > 40 && h.my > 40 && h.mx < innerWidth - 40 && h.my < innerHeight - 80)
+        .sort((p, q) => p.d - q.d);
+      const h = all[0];
+      if (!h) return null;
+      const outline = h.r.querySelector('.v-building-outline');
+      const m = outline.getScreenCTM().inverse();
+      let y = h.my;
+      while (y < h.bottom + 2 && outline.isPointInFill(new DOMPoint(h.mx, y).matrixTransform(m))) y += 2;
+      return { id: h.id, x: h.mx, y: Math.min(y + 14, innerHeight - 20) };
     }, { at: from, skip: [...tried] });
     if (!spot) break;
     tried.add(spot.id);
@@ -88,7 +96,8 @@ export default async function (t) {
     if ((await roofCount(table)) !== roofs) continue; // she ended up inside a building
     next = await roofNextTo(table);
     // (within about 15 ft of it)
-    if (!(next && next.gap < next.size * 3)) next = null;
+    const onScreen = next && next.at.x > 8 && next.at.y > 8 && next.at.x < 1272 && next.at.y < 792;
+    if (!(next && onScreen && next.gap < next.size * 3)) next = null;
   }
   check(!!next, 'Ana should be standing next to a house');
   const light = await brightness(table, next.at);

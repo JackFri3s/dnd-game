@@ -445,7 +445,7 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
           {!atZero && <>
           <div className="use-grid">
             {(['action', 'bonus', 'reaction'] as const).map((w) => (
-              <button key={w} className={`use-button ${u[w] ? 'used' : ''}`} onClick={() => toggle(w)} aria-pressed={!!u[w]}>
+              <button key={w} className={`use-button ${u[w] ? 'used' : ''}`} onClick={() => toggle(w)} aria-pressed={!!u[w]} disabled={!!u[w]} title={u[w] ? 'Used this turn (the DM can give it back)' : 'Mark as used'}>
                 {{ action: 'Action', bonus: 'Bonus', reaction: 'Reaction' }[w]}
                 <small>{w === 'action' && u.attacks && attacksLeft > 0 ? `${attacksLeft} attack${attacksLeft > 1 ? 's' : ''} left` : u[w] ? 'used' : 'ready'}</small>
               </button>

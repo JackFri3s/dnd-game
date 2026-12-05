@@ -1692,6 +1692,8 @@ export class GameRoom extends DurableObject<Env> {
         if (!combat || !token) throw new GameError('Not in a fight.');
         if (me?.role !== 'dm' && !(me?.role === 'player' && token.ownerId === me.id)) throw new GameError('Not allowed.');
         if (!['action', 'bonus', 'reaction', 'dash', 'disengage', 'dodge', 'sneak', 'slot'].includes(msg.what)) throw new GameError('Unknown.');
+        // Players can mark something used, but only the DM gives it back (fixing a mistake).
+        if (me.role !== 'dm' && !msg.value && ['action', 'bonus', 'reaction', 'slot'].includes(msg.what)) throw new GameError('Only the DM can give that back.');
         combat.used[token.id] = { ...(combat.used[token.id] ?? {}), [msg.what]: !!msg.value };
         // Giving the action back (the DM fixing a mistake) gives its attacks back too.
         if (msg.what === 'action' && !msg.value) delete combat.used[token.id].attacks;

@@ -317,7 +317,7 @@ export function PlayerGame({
           )}
           <CombatBar store={store} state={state} token={summon ?? myToken} />
           {!myToken ? (
-            <p className="hint">Your token will appear when the Dungeon Master starts the game.</p>
+            <p className="hint">{myCharacter ? 'Your token will appear when the Dungeon Master puts you on the map.' : "Your token will appear once you've made your character."}</p>
           ) : trap && !targeting.pending ? (
             <TrapBar store={store} token={myToken} trap={trap} onClose={() => setTrapId(null)} onResult={(r) => targeting.show(r)} />
           ) : stuckDoor && !targeting.pending ? (

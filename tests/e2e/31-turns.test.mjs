@@ -148,6 +148,7 @@ export default async function (t) {
   await ana.mouse.click(g.x, g.y);
   await ana.getByTestId('attack-result').waitFor();
   await ana.locator('.use-button', { hasText: 'Action' }).filter({ hasText: 'used' }).waitFor();
+  check(await ana.getByRole('button', { name: 'Action used' }).isDisabled(), 'a used action cannot be taken back by the player');
   await ana.getByTestId('attack-result').click();
   await ana.getByTestId('card-Mace').click();
   await ana.getByTestId('use-action').click();
