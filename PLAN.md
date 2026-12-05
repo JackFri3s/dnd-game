@@ -28,6 +28,10 @@ better step by step. Numbers in brackets are the items picked from the idea list
    - **Directed**: the DM chooses what it shows (a battle, an event, a reveal); it glides there smoothly;
    - **Automatic**: out of combat it frames the whole party, zooming out when they spread and in when they gather; in combat it moves to whoever's turn it is, with their targets in view; big moments (combat starting, a door opening on a dark hall) get a short camera move.
    What the DM points it at wins until they let go. The DM's own map stays free, with a frame showing what the table sees.
+   The party is the living players still in the game (those at the table first). When not everyone fits (a split party,
+   or miniatures at true size) it frames the biggest group, or whoever moved last; it stays inside the map; the DM can
+   zoom it closer or further and it keeps following. Only a real drag of the frame (not a tap) points it; the frame and
+   the top bar say which mode it is in, with one tap to follow again.
 3. **Miniatures mode, per campaign**: off (fully digital) = the Main Screen zooms freely and the automatic camera can zoom; on = true size (1 inch = 5 ft) for real miniatures, pan only, with the bank-card calibration. Off by default for new campaigns; can be changed any time.
 
 ## 1c. At the table ✔

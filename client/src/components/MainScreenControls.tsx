@@ -3,6 +3,7 @@ import type { RoomState } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
 import type { Camera } from './MapBoard.tsx';
 import { CalibrationControls } from './CalibrationControls.tsx';
+import { autoFocus, shownView } from '../camera.ts';
 import { AMBIENCES, MUSICS, SOUND_DEFAULTS, soundScene } from '../sound.ts';
 import type { SoundSettings } from '../../../shared/protocol.ts';
 
@@ -12,8 +13,16 @@ export function MainScreenControls({ store, state, dmCamera }: { store: GameStor
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
   const mode = state.table.camera?.mode ?? 'auto';
   const miniatures = !!state.settings?.miniatures;
-  const shown = state.table.shown ?? { ...state.view, scale: state.table.camera?.scale ?? 40 };
-  const zoom = (factor: number) => run(store.request('view:set', { x: shown.x, y: shown.y, scale: Math.round(shown.scale * factor) }));
+  const shown = shownView(state);
+  const followZoom = state.table.camera?.zoom ?? 1;
+  // Following: the zoom is a step closer or further than "the whole party", and it keeps following.
+  const zoom = (factor: number) =>
+    run(
+      mode === 'auto'
+        ? store.request('view:mode', { mode: 'auto', zoom: Math.round(followZoom * factor * 100) / 100 })
+        : store.request('view:set', { x: shown.x, y: shown.y, scale: Math.round(shown.scale * factor) }),
+    );
+  const nobody = mode === 'auto' && !autoFocus(state).length;
 
   return (
     <div className="stack-sm" data-testid="main-screen-controls">
@@ -28,21 +37,27 @@ export function MainScreenControls({ store, state, dmCamera }: { store: GameStor
       </div>
       <p className="hint">
         {mode === 'auto'
-          ? 'The Main Screen frames the whole party, and in a fight follows whoever’s turn it is. Point it somewhere yourself at any time; come back here to let it follow again.'
+          ? 'The Main Screen frames the whole party, and in a fight whoever’s turn it is with those around them. Zooming keeps it following. Dragging its frame on your map points it somewhere yourself.'
           : 'The Main Screen shows what you point it at. Drag the "Main Screen" frame on your map, or:'}
       </p>
+      {nobody && <p className="hint" data-testid="table-nobody">No characters on the map yet: the Main Screen stays where you pointed it.</p>}
       <div className="button-row">
         <button className="button" onClick={() => run(store.request('view:set', { x: dmCamera.x, y: dmCamera.y, scale: Math.round(dmCamera.scale) }))} data-testid="table-show-mine">
           Show what I'm looking at
         </button>
-        {mode === 'directed' && !miniatures && (
+        {!miniatures && (
           <>
-            <button className="button" onClick={() => zoom(1 / 1.25)} aria-label="Zoom the Main Screen out">
+            <button className="button" onClick={() => zoom(1 / 1.25)} aria-label="Zoom the Main Screen out" data-testid="table-zoom-out">
               − Zoom out
             </button>
-            <button className="button" onClick={() => zoom(1.25)} aria-label="Zoom the Main Screen in">
+            <button className="button" onClick={() => zoom(1.25)} aria-label="Zoom the Main Screen in" data-testid="table-zoom-in">
               + Zoom in
             </button>
+            {mode === 'auto' && followZoom !== 1 && (
+              <button className="text-button" onClick={() => run(store.request('view:mode', { mode: 'auto', zoom: 1 }))} data-testid="table-zoom-reset">
+                Usual zoom
+              </button>
+            )}
           </>
         )}
       </div>

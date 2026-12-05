@@ -21,6 +21,7 @@ import type { Entrance } from '../../../shared/places.ts';
 import { DoorLayer, EntranceMarkers, PlaceLayer, TrapLayer } from './PlaceLayer.tsx';
 import type { Trap } from '../../../shared/traps.ts';
 import { inBuilding, type Door } from '../../../shared/places.ts';
+import { shownView } from '../camera.ts';
 
 export interface Camera {
   x: number; // centre of the view, in map units (1 unit = 5 ft)
@@ -53,7 +54,7 @@ interface Props {
   /** Turn token labels to face the player sitting at the token owner's seat (Main Screen). */
   faceSeats?: boolean;
   /** DM only: show (and let them drag) the area the Main Screen is showing. */
-  tableFrame?: { onMove: (center: Point) => void };
+  tableFrame?: { onMove: (center: Point) => void; following?: boolean; onFollow?: () => void };
   /** Tapping the map (e.g. to aim a spell). */
   onTapMap?: (at: Point) => void;
   /** A spell area being aimed. */
@@ -186,14 +187,18 @@ export function MapBoard({
   }
   // A new camera from outside glides there (a short, smooth move); the end of a gesture is already there.
   const glide = useRef<{ to: Camera; frame: number } | null>(null);
+  const gliding = useRef(state.placeId);
   useLayoutEffect(() => {
+    // Another place: cut straight there (gliding across a map the party isn't on looks odd).
+    const newPlace = gliding.current !== state.placeId;
+    gliding.current = state.placeId;
     const same = (a: Camera, b: Camera) => a.x === b.x && a.y === b.y && a.scale === b.scale;
     if (!gesturing.current && !same(live.current, camera) && !(glide.current && same(glide.current.to, camera))) {
       if (glide.current) cancelAnimationFrame(glide.current.frame);
       glide.current = null;
       const from = live.current;
       const far = Math.hypot(from.x - camera.x, from.y - camera.y) > 80;
-      if (far || !size.w) {
+      if (far || newPlace || !size.w) {
         live.current = camera;
       } else {
         const to = camera;
@@ -387,7 +392,7 @@ export function MapBoard({
     const t = state.table;
     if (!tableFrame || !t.viewport) return null;
     // What the Main Screen really shows (it reports it), else what it was told to show.
-    const shown = t.shown ?? { ...state.view, scale: t.pxPerMm * t.hexMm };
+    const shown = shownView(state);
     const unitPx = shown.scale;
     const center = frameDrag ? { x: frameDrag.start.x + frameDrag.offset.x, y: frameDrag.start.y + frameDrag.offset.y } : shown;
     return { w: t.viewport.w / unitPx, h: t.viewport.h / unitPx, center };
@@ -566,25 +571,55 @@ export function MapBoard({
               e.stopPropagation();
               (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
               frameGrab.current = toMap(e.clientX, e.clientY);
-              setFrameDrag({ start: state.table.shown ?? state.view, offset: { x: 0, y: 0 } });
+              // Where the frame was when grabbed: while following, the Main Screen keeps reporting
+              // new views, and the frame must not jump under the finger.
+              setFrameDrag({ start: { x: tableArea.center.x, y: tableArea.center.y }, offset: { x: 0, y: 0 } });
             }}
             onPointerMove={(e) => {
               if (!frameGrab.current) return;
               const now = toMap(e.clientX, e.clientY);
-              setFrameDrag({ start: state.table.shown ?? state.view, offset: { x: now.x - frameGrab.current.x, y: now.y - frameGrab.current.y } });
+              const offset = { x: now.x - frameGrab.current.x, y: now.y - frameGrab.current.y };
+              setFrameDrag((d) => (d ? { ...d, offset } : d));
             }}
             onPointerUp={() => {
-              if (frameGrab.current && tableArea) tableFrame!.onMove(tableArea.center);
+              // Only a real drag points the Main Screen somewhere. A tap on the frame (easy to do
+              // while it sits on the party) must not quietly stop it following the party.
+              const dragged = frameDrag && Math.hypot(frameDrag.offset.x, frameDrag.offset.y) / px > 6;
+              if (frameGrab.current && tableArea && dragged) tableFrame!.onMove(tableArea.center);
+              frameGrab.current = null;
+              setFrameDrag(null);
+            }}
+            onPointerCancel={() => {
               frameGrab.current = null;
               setFrameDrag(null);
             }}
           >
             <rect className="frame" x={tableArea.center.x - tableArea.w / 2} y={tableArea.center.y - tableArea.h / 2} width={tableArea.w} height={tableArea.h} strokeWidth={4 * px} />
             {/* the handle: grab it to move what the Main Screen shows */}
-            <rect className="handle" x={tableArea.center.x - tableArea.w / 2} y={tableArea.center.y - tableArea.h / 2} width={190 * px} height={30 * px} rx={4 * px} />
-            <text className="handle-text" x={tableArea.center.x - tableArea.w / 2 + 10 * px} y={tableArea.center.y - tableArea.h / 2 + 20 * px} fontSize={13 * px}>
-              Main Screen · drag to move
+            <rect className="handle" x={tableArea.center.x - tableArea.w / 2} y={tableArea.center.y - tableArea.h / 2} width={200 * px} height={30 * px} rx={4 * px} data-testid="table-frame-handle" />
+            <text className="handle-text" x={tableArea.center.x - tableArea.w / 2 + 10 * px} y={tableArea.center.y - tableArea.h / 2 + 20 * px} fontSize={13 * px} data-testid="table-frame-label">
+              {tableFrame!.following ? 'Following the party' : 'Main Screen: you choose'}
             </text>
+            {/* Not following: one tap to follow the party again, right on the frame. */}
+            {!tableFrame!.following && tableFrame!.onFollow && (
+              <g
+                className="frame-follow"
+                role="button"
+                aria-label="Follow the party"
+                data-testid="frame-follow"
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerUp={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  tableFrame!.onFollow!();
+                }}
+              >
+                <rect x={tableArea.center.x - tableArea.w / 2 + 206 * px} y={tableArea.center.y - tableArea.h / 2} width={140 * px} height={30 * px} rx={4 * px} />
+                <text x={tableArea.center.x - tableArea.w / 2 + 216 * px} y={tableArea.center.y - tableArea.h / 2 + 20 * px} fontSize={13 * px}>
+                  ⟲ Follow the party
+                </text>
+              </g>
+            )}
           </g>
         )}
           </g>

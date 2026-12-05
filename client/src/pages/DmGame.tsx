@@ -8,6 +8,7 @@ import { nextPanelSide, usePanelSide } from '../settings.ts';
 import { SIDE_ICON } from '../seats.ts';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { MainScreenControls } from '../components/MainScreenControls.tsx';
+import { shownView } from '../camera.ts';
 import { RealDiceToggle } from '../components/RealDiceToggle.tsx';
 import { openRulesHelp } from '../components/RulesHelp.tsx';
 import { CampaignPanel } from '../components/CampaignPanel.tsx';
@@ -57,6 +58,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const selected = state.tokens.find((t) => t.id === selectedId) ?? null;
   const players = state.members.filter((m) => m.role === 'player');
   const table = state.members.find((m) => m.role === 'table');
+  const following = (state.table.camera?.mode ?? 'auto') === 'auto';
   const owner = selected?.ownerId ? state.members.find((m) => m.id === selected.ownerId) : null;
   const selectedCharacter = selected?.characterId ? (state.characters.find((c) => c.id === selected.characterId) ?? null) : null;
   const rules = useRules(state.homebrew);
@@ -130,10 +132,20 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           ↶ {undo[0] ? `Undo ${undo[0].label.length > 22 ? undo[0].label.slice(0, 21) + '…' : undo[0].label}` : 'Undo'}
         </button>
         <button className="button small" onClick={() => {
-            const shown = state.table.shown ?? state.view;
+            const shown = shownView(state);
             setCamera({ ...camera, x: shown.x, y: shown.y });
           }} title="Centre your map on what the Main Screen shows">
           ◎ Main Screen
+        </button>
+        {/* What the Main Screen does, one tap away (not only in the Main Screen tab). */}
+        <button
+          className={`button small ${following ? 'on' : ''}`}
+          aria-pressed={following}
+          onClick={() => run(store.request('view:mode', { mode: following ? 'directed' : 'auto' }))}
+          title={following ? 'The Main Screen follows the party. Tap to keep it where it is.' : 'The Main Screen shows what you point it at. Tap to follow the party.'}
+          data-testid="header-follow"
+        >
+          {following ? '⟲ Following' : '⟲ Follow the party'}
         </button>
         <button
           className={`button small ${state.table.curtain ? 'on' : ''}`}
@@ -191,7 +203,15 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             setSelectedId(t?.id ?? null);
             if (t) setPanel('token');
           }}
-          tableFrame={preview ? undefined : { onMove: (c) => run(store.request('view:set', { ...c, scale: state.table.shown?.scale })) }}
+          tableFrame={
+            preview
+              ? undefined
+              : {
+                  onMove: (c) => run(store.request('view:set', { ...c, scale: shownView(state).scale })),
+                  following: following,
+                  onFollow: () => run(store.request('view:mode', { mode: 'auto' })),
+                }
+          }
           onTapEntrance={
             preview || editing
               ? undefined

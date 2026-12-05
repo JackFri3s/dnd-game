@@ -13,8 +13,14 @@ const SHOW_MS = 9000;
 /** `flat`: one upright stack at the top (a player's own screen at home). */
 export function RollToasts({ state, flat }: { state: RoomState; flat?: boolean }) {
   const [now, setNow] = useState(Date.now());
-  const [since] = useState(() => Date.now() - 2000); // don't replay old rolls after a reload
-  const fresh = state.rolls.filter((r) => r.at > since && now - r.at < SHOW_MS);
+  // Rolls from before this screen appeared (a reload, or the lobby's character rolls when play
+  // starts) aren't shown again.
+  const [old] = useState(() => new Set(state.rolls.map((r) => r.id)));
+  // When this screen first saw each roll, by its own clock: a device whose clock is behind the
+  // server's would otherwise keep old cards up for a long time.
+  const seen = useRef(new Map<string, number>());
+  for (const r of state.rolls) if (!seen.current.has(r.id)) seen.current.set(r.id, Date.now());
+  const fresh = state.rolls.filter((r) => !old.has(r.id) && now - seen.current.get(r.id)! < SHOW_MS);
 
   useEffect(() => {
     if (!fresh.length) return;
