@@ -1,4 +1,5 @@
 import { spellsOn } from '../../../shared/spells.ts';
+import { mapText } from '../i18n.ts';
 import { FogLayer, useSight, type FogMode } from './FogLayer.tsx';
 import { WeatherLayer } from './WeatherLayer.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -671,7 +672,9 @@ export function MapBoard({
  * A creature's condition ("prone", "dying"…) on a small tag over the bottom of its own ring,
  * so it can't be read as belonging to a creature standing just below.
  */
-function ConditionTag({ text, rotation, dying }: { text: string; rotation: number; dying: boolean }) {
+function ConditionTag({ text: raw, rotation, dying }: { text: string; rotation: number; dying: boolean }) {
+  // The map isn't translated with the page: the label is translated here.
+  const text = raw.replace(/^[a-z]+/, (w) => mapText(w));
   const w = text.length * 0.1 + 0.16;
   return (
     <g transform={`rotate(${rotation}) translate(0 0.44)`} className={`condition-tag ${dying ? 'dying' : ''}`} pointerEvents="none">

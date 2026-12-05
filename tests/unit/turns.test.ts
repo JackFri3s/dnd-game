@@ -1,7 +1,7 @@
 // A turn's bookkeeping: Action, Bonus Action, Reaction, Extra Attack, one spell slot a turn, death saves.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { attacksPerAction, castingCost, deathSaveProblem, ONE_SLOT, useAttack, useMoveAction, useSpell } from '../../shared/turns.ts';
+import { attacksPerAction, castingCost, deathSaveProblem, ONE_SLOT, useAttack, undoMoveAction, useMoveAction, useSpell } from '../../shared/turns.ts';
 import type { TurnUse } from '../../shared/protocol.ts';
 
 const ok = (r: TurnUse | string): TurnUse => {
@@ -98,4 +98,14 @@ test('Dash, Disengage and Dodge take the Action; Cunning Action uses the Bonus A
   assert.equal(rogue.disengage, true);
   refused(useMoveAction(rogue, 'dash', { myTurn: true, cunningAction: true }));
   refused(useMoveAction({ action: true }, 'dodge', { myTurn: true, cunningAction: true }));
+});
+
+test('a Rogue Dashes with the Bonus Action first; switching Dash off gives back what it took', () => {
+  const rogue = ok(useMoveAction({}, 'dash', { myTurn: true, cunningAction: true }));
+  assert.equal(rogue.bonus, true);
+  assert.ok(!rogue.action, 'the Action is kept for attacking');
+  const back = undoMoveAction(rogue, 'dash');
+  assert.ok(!back.bonus && !back.dash);
+  const fighter = ok(useMoveAction({}, 'dodge', { myTurn: true }));
+  assert.ok(!undoMoveAction(fighter, 'dodge').action, 'the Action comes back');
 });

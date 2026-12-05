@@ -260,6 +260,7 @@ export interface TurnUse {
   deathSave?: boolean; // the death saving throw of this turn is rolled
   nick?: boolean; // Nick: the Light weapon's extra attack was part of the Attack action
   light?: boolean; // an Attack action attack this turn was made with a Light weapon (allows the off-hand attack)
+  paid?: { dash?: 'action' | 'bonus'; disengage?: 'action' | 'bonus'; dodge?: 'action' }; // what Dash/Disengage/Dodge took (given back if switched off)
   cleave?: boolean; // Cleave's extra attack is made (once per turn)
   cleaveFrom?: string; // Cleave: the creature just hit (the second must be within 5 ft of it)
 }

@@ -118,6 +118,14 @@ function translate(text: string, ctx: string | null = null): string | null {
   return lead + found + trail;
 }
 
+/**
+ * Text drawn on the map (an SVG, which the page translation leaves alone): "Stairs up",
+ * "dying". Returns the text in the chosen language.
+ */
+export function mapText(text: string): string {
+  return translate(text) ?? text;
+}
+
 /** Words that mean different things in different places ("Light" armour, the "Light" theme) get a context: `data-i18n="theme"` finds "theme|Light" first. */
 const contextOf = (el: Element) => el.closest('[data-i18n]')?.getAttribute('data-i18n') ?? null;
 

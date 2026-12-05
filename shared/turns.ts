@@ -100,13 +100,24 @@ export function useBonusAction(use: TurnUse, o: { myTurn: boolean }): TurnUse | 
 
 /**
  * Dash, Disengage or Dodge: each takes your Action. A Rogue's Cunning Action (level 2) lets them
- * Dash or Disengage with the Bonus Action instead, used once the Action is gone.
+ * Dash or Disengage with the Bonus Action instead (used first, so the Action is kept for attacking).
  * Returns what is used afterwards, or why it isn't allowed.
  */
 export function useMoveAction(use: TurnUse, what: 'dash' | 'disengage' | 'dodge', o: { myTurn: boolean; cunningAction?: boolean }): TurnUse | string {
   if (!o.myTurn) return 'You can do that on your own turn.';
   if (use[what]) return { ...use };
-  if (!use.action) return { ...use, action: true, [what]: true };
-  if (o.cunningAction && what !== 'dodge') return use.bonus ? NO_ACTION : { ...use, bonus: true, [what]: true };
+  // A Rogue keeps the Action for attacking: Cunning Action takes the Bonus Action first.
+  if (o.cunningAction && what !== 'dodge' && !use.bonus) return { ...use, bonus: true, [what]: true, paid: { ...use.paid, [what]: 'bonus' } };
+  if (!use.action) return { ...use, action: true, [what]: true, paid: { ...use.paid, [what]: 'action' } };
   return NO_ACTION;
+}
+
+/** Switching Dash, Disengage or Dodge back off (a mis-tap) gives back what it took this turn. */
+export function undoMoveAction(use: TurnUse, what: 'dash' | 'disengage' | 'dodge'): TurnUse {
+  if (!use[what]) return { ...use };
+  const paid = use.paid?.[what];
+  const next: TurnUse = { ...use, [what]: false, paid: { ...use.paid, [what]: undefined } };
+  if (paid === 'bonus') next.bonus = false;
+  if (paid === 'action' && !use.attacks) next.action = false;
+  return next;
 }

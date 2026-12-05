@@ -1,4 +1,5 @@
 import { memo, useMemo, type ReactNode } from 'react';
+import { mapText } from '../i18n.ts';
 import { TRAPS, type Trap } from '../../../shared/traps.ts';
 import { doorState, type Door, type DoorState, type Entrance, type Feature, type Place } from '../../../shared/places.ts';
 import { drawPlace, type Item } from '../map/art.ts';
@@ -402,7 +403,8 @@ export function EntranceMarkers({
 }
 
 /** An entrance's name under it, kept inside the map (a way out on the map's edge isn't cut off). */
-function EntranceName({ name, x, mapW, dy, fontSize }: { name: string; x: number; mapW: number; dy: number; fontSize: number }) {
+function EntranceName({ name: raw, x, mapW, dy, fontSize }: { name: string; x: number; mapW: number; dy: number; fontSize: number }) {
+  const name = mapText(raw);
   const half = (name.length * fontSize * 0.6) / 2; // about half the text's width
   const shift = Math.max(0, half + 0.1 - x) - Math.max(0, x + half + 0.1 - mapW);
   return (

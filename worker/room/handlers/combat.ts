@@ -3,7 +3,7 @@ import { MIN_TOKEN_GAP, areaGeometry, clampToBoard, dist, touchesArea } from '..
 import { blockedBy } from '../../../shared/places.ts';
 import type { DiceRoll, Requests, RollOutcome, TimedEffect, Token } from '../../../shared/protocol.ts';
 import { deathSaveOutcome } from '../../../shared/rest.ts';
-import { deathSaveProblem, useMoveAction } from '../../../shared/turns.ts';
+import { deathSaveProblem, undoMoveAction, useMoveAction } from '../../../shared/turns.ts';
 import { sameSide } from '../../../shared/spells.ts';
 import { cleanTitle, num, requireDmOrOwner, requirePerson, requireRole } from '../clean.ts';
 import type { Game } from '../game.ts';
@@ -118,7 +118,9 @@ export const combatRequests = {
       if (note) {
         // Notes can end in their own punctuation ("down!"): no full stop after those.
         const text = `${token.name}: ${note}${/[.!?]$/.test(note) ? '' : '.'}`;
-        if (token.hidden) game.notifyRole(room, 'dm', text);
+        // A monster may be out of the players' sight (in the dark, behind a wall): only the DM
+        // hears about it. Damage to a player's character is told to everyone.
+        if (token.hidden || token.kind !== 'player') game.notifyRole(room, 'dm', text);
         else game.notify(room, text);
       }
     }
@@ -294,6 +296,11 @@ export const combatRequests = {
       const next = useMoveAction(combat.used[token.id] ?? {}, what, { myTurn: isTurnOf(combat, token.id), cunningAction });
       if (typeof next === 'string' && me.role !== 'dm') throw new GameError(next);
       combat.used[token.id] = typeof next === 'string' ? { ...(combat.used[token.id] ?? {}), [what]: true } : next;
+      return game.commit(room);
+    }
+    if (what === 'dash' || what === 'disengage' || what === 'dodge') {
+      // Switched back off (a mis-tap): what it took this turn comes back.
+      combat.used[token.id] = undoMoveAction(combat.used[token.id] ?? {}, what);
       return game.commit(room);
     }
     combat.used[token.id] = { ...(combat.used[token.id] ?? {}), [msg.what]: !!msg.value };

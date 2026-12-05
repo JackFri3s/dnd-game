@@ -31,6 +31,9 @@ In this order, each group tested, checked by a playtester and deployed before th
    monsters added during play landing on the party, same-name labels ("GW" next to "G2"), the DM's
    map very zoomed out at 1400 px, "down!." double punctuation, "Undo Ended the fight", the
    "Way out" label cut off at the map's edge, a flaky camera-follow test under load.
+   Left from the small-problems playtest: the Main Screen frame's label cut off on the DM map,
+   small dots between words in entrance names, a house shadow drawn past the map's edge, monster
+   HP bars over low walls, initiative dice cards staying up into round 2.
 6. **New look everywhere**: the dark, gold-trimmed fantasy style on every screen, in and out of
    the game (lighter vignette, the board full-screen, clearer layouts).
 7. **Art**: the two free Forgotten Adventures packs (top-down tokens, core mapmaking) are the

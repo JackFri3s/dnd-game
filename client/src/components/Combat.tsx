@@ -599,7 +599,7 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
             <strong className="grow">
               {`Your turn · round ${combat.round}`} <HelpButton term="turn" label="your turn" />
             </strong>
-            {!atZero && <span className="hint">{formatDistance(left, unit)} left</span>}
+            {!atZero && <span className="hint">{`${formatDistance(left, unit)} left`}</span>}
           </div>
           {!atZero && loaded.note && <p className="hint" data-testid="load-note">{loaded.note}</p>}
           {/* At 0 HP there is nothing to do but the death save (shown with your hit points). */}
@@ -778,6 +778,11 @@ export function CombatPanel({ store, state, onSelect, onRoll }: { store: GameSto
               {hp && (
                 <span className={`hint ${hp.current === 0 ? 'down-text' : ''}`}>
                   {hp.current}/{hp.max} HP
+                  {(() => {
+                    // Dying (death saves) or dead/out: said in words, as on the Main Screen.
+                    const down = downState(t, state);
+                    return down === 'dying' ? ' · dying' : down === 'stable' ? ' · stable' : down === 'out' ? ' · dead' : '';
+                  })()}
                 </span>
               )}
               {e.init === null && (

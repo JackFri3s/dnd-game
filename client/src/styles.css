@@ -263,7 +263,8 @@ p.hint { margin: 2px 0 8px; }
 .table-corner .hint { margin: 0; font-size: 0.75rem; }
 /* Pitch dark with no light: say why the Main Screen is black, big enough to read across the table. */
 .table-dark-hint {
-  position: absolute; top: 24px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 48px); z-index: 5;
+  /* In the middle: initiative bars run along the screen's edges during a fight. */
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); max-width: calc(100% - 48px); z-index: 5;
   background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px;
   padding: 10px 18px; font-size: 1.4rem; text-align: center; pointer-events: none;
 }
