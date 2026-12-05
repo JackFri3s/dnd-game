@@ -97,9 +97,12 @@ export function biggestGroup(tokens: Token[], view: { w: number; h: number }, pr
   return best;
 }
 
+/** How far past the map's edge the view may go (map units), so a token right on the edge isn't cut in half. */
+const EDGE = 1.5;
+
 /** Keeps the view inside the map: no big empty margin when the party stands at an edge. */
 export function keepOnMap(c: Camera, screen: { w: number; h: number }, board: { w: number; h: number }): Camera {
-  const fit = (v: number, half: number, size: number) => (2 * half >= size ? size / 2 : Math.min(size - half, Math.max(half, v)));
+  const fit = (v: number, half: number, size: number) => (2 * half >= size + 2 * EDGE ? size / 2 : Math.min(size + EDGE - half, Math.max(half - EDGE, v)));
   return { ...c, x: fit(c.x, screen.w / c.scale / 2, board.w), y: fit(c.y, screen.h / c.scale / 2, board.h) };
 }
 
@@ -137,8 +140,7 @@ export function tableCamera(state: RoomState, screen: { w: number; h: number }, 
   const b = box(focus);
   // Rounded, so small steps of one token don't keep nudging the whole table.
   const r = (v: number) => Math.round(v * 2) / 2;
-  const centred = keepOnMap({ x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2, scale: Math.round(scale) }, screen, state.board);
-  return { x: r(centred.x), y: r(centred.y), scale: centred.scale };
+  return keepOnMap({ x: r((b.minX + b.maxX) / 2), y: r((b.minY + b.maxY) / 2), scale: Math.round(scale) }, screen, state.board);
 }
 
 /**
