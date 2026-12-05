@@ -15,6 +15,8 @@ https://dnd.chasingthemoon.org; `main` deploys automatically.
 - Typecheck: `npm run typecheck` · Unit tests: `npm run test:unit`
 - Browser tests: `npm run build`, start `npm run serve:test` (port 4173), then `BASE=http://localhost:4173 node tests/e2e/run.mjs [filter]`.
   Sign-in tests need `.dev.vars` with `EMAIL_TEST_MODE=on` **before** the build.
+  `WORKERS=2` runs tests side by side (as CI does), `REPEAT=5` runs each test 5 times to find flaky ones.
+  If local runs get slow, the local test data in `.wrangler/state` has grown: move it away and restart the server.
 - After changing `wrangler.jsonc` bindings: `npm run types`.
 
 ## Rules of the house
