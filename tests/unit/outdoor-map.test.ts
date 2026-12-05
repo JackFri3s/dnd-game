@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generatePlace } from '../../shared/generate.ts';
-import { looseWalls, type Place } from '../../shared/places.ts';
+import { looseWalls, type Feature, type Place } from '../../shared/places.ts';
+import { knownRoofs, markExplored, roofedBuildings, seenRoofs, sightOf } from '../../shared/vision.ts';
 
 const ctx = (size: Place['context']['size']) => ({ level: 3, size, description: '', mood: '' }) as Place['context'];
 
@@ -27,3 +28,38 @@ test('a wall drawn on an empty map is loose too', () => {
   const p = generatePlace('blank', 1, ctx('small'));
   assert.deepEqual(looseWalls({ walls: [[2, 2, 2, 8]], features: p.features }), [[2, 2, 2, 8]]);
 });
+
+// Roofs and the fog: standing outside a house, its roof is seen (its own walls don't hide
+// it), but what's inside stays hidden.
+const house: Feature = {
+  t: 'building',
+  id: 'h',
+  type: 'house',
+  poly: [{ x: 17, y: 18 }, { x: 23, y: 18 }, { x: 23, y: 22 }, { x: 17, y: 22 }],
+  parts: [{ x: 20, y: 20, w: 6, h: 4, a: 0 }],
+  walls: [[17, 18, 23, 18], [23, 18, 23, 22], [23, 22, 17, 22], [17, 22, 17, 18]],
+};
+const village = (walls: number[][] = []) => ({ kind: 'village' as const, walls, features: [house], doors: {} });
+const eyes = (x: number, y: number) => [{ x, y, darkvision: 0, light: 0 }];
+
+test('the roof of a house right next to the party is seen; its inside is not', () => {
+  const sight = sightOf(village(), eyes(20, 23.5), 'day', 'clear');
+  assert.deepEqual(seenRoofs(roofedBuildings(village()), sight, eyes(20, 23.5)).map((b) => b.id), ['h']);
+  assert.equal(sight.sees({ x: 20, y: 20 }), false, 'the inside stays hidden');
+});
+
+test('a roof hidden behind a wall is not seen', () => {
+  const p = village([[0, 26, 40, 26]]);
+  const sight = sightOf(p, eyes(20, 30), 'day', 'clear');
+  assert.deepEqual(seenRoofs(roofedBuildings(p), sight, eyes(20, 30)), []);
+});
+
+test('a roof is remembered once the ground beside it has been explored', () => {
+  const p = village();
+  assert.deepEqual(knownRoofs(roofedBuildings(p), {}), []);
+  const explored: Record<string, string> = {};
+  markExplored(explored, sightOf(p, eyes(20, 24), 'day', 'clear'), eyes(20, 24), 6);
+  assert.deepEqual(knownRoofs(roofedBuildings(p), explored).map((b) => b.id), ['h']);
+});
+
+test('indoors and in caves, roofs play no part', () => assert.deepEqual(roofedBuildings({ kind: 'cave', features: [house] }), []));
