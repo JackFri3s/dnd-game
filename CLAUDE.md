@@ -6,7 +6,7 @@ https://dnd.chasingthemoon.org; `main` deploys automatically.
 
 ## Layout
 - `shared/`: code used by both the server and the screens: rules, generators (`generate.ts`, `buildings.ts`, `land.ts`), travel, cover, vision, protocol types (`protocol.ts`).
-- `worker/`: Cloudflare Worker + Durable Objects. `room.ts` is the game (one big request switch); `campaign.ts` saves and images; `accounts.ts` email sign-in.
+- `worker/`: Cloudflare Worker + Durable Objects. `room/` is the game: `game-room.ts` (the Durable Object and the request table), `game.ts` (load, save, broadcast), `players.ts` (`forPlayers`), `clean.ts` (input checks), `rules.ts`, and `handlers/` (one file per area: session, table, map, doors, combat, attacks, characters, world, story, saves); `campaign.ts` saves and images; `accounts.ts` email sign-in.
 - `client/src/`: React 19. `pages/` (DmGame, PlayerGame, TableScreen…), `components/`, `map/art.ts` (map drawing), `styles.css`, `sound.ts`, `rules/` (SRD data).
 - `tests/unit` (node:test), `tests/e2e` (Playwright, several devices playing together).
 - `PLAN.md` (what's being built), `DESIGN.md` (decisions), `docs/ART.md`, `docs/UI.md`.
@@ -19,7 +19,7 @@ https://dnd.chasingthemoon.org; `main` deploys automatically.
 
 ## Rules of the house
 - Typecheck and all tests green before committing; deploy only commits whose CI run passed (`git push origin <sha>:main`).
-- The server decides; screens only ask. Every request is checked in `worker/room.ts` (role, ranges, sizes).
+- The server decides; screens only ask. Every request is checked in its handler in `worker/room/handlers/` (role, ranges, sizes; helpers in `clean.ts`).
 - Players must never receive DM secrets: anything new in the state goes through `forPlayers()`.
 - One WebSocket message is at most 1 MiB, one saved value at most 2 MB: keep maps and pictures small.
 - Generators are deterministic from a seed (previews must match what the server makes).

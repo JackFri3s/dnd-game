@@ -4,7 +4,7 @@ description: Keeps the game fast and light on phones and TV browsers: map drawin
 tools: Read, Grep, Glob, Edit, Bash
 ---
 Read CLAUDE.md first; it has the layout, commands and rules of this project. You measure first, then fix. Key places: `client/src/components/MapBoard.tsx` (pan/zoom, tiles),
-`client/src/map/art.ts`, the broadcast in `worker/room.ts`, generators in `shared/`.
+`client/src/map/art.ts`, the broadcast in `worker/room/game.ts`, generators in `shared/`.
 
 - Measure with numbers: generation ms, JSON KB of a place and of state messages, frame times (Playwright tracing or
   performance.now), Durable Object CPU per request.

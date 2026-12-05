@@ -19,5 +19,5 @@ The maps should look hand-made, like a game master's prepared map, and read well
 - Everything readable at TV distance and on a phone: clear silhouettes over fine detail.
 - Things must be drawn in layers that keep the map fast (paths joined per class, no per-object filters).
 - New feature types need: drawing (art.ts / PlaceLayer.tsx), CSS classes (`.v-*` painted, `.i-*` / `.fu-*` inked),
-  server checks (`sanitizeFeatures` in worker/room.ts) and, if solid, cover (`shared/cover.ts`).
+  server checks (`sanitizeFeatures` in worker/room/clean.ts) and, if solid, cover (`shared/cover.ts`).
 - Check work with screenshots (Playwright at deviceScaleFactor 1 for your own checks), on the DM map and the Main Screen.

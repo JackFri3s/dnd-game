@@ -4,7 +4,7 @@ description: Checks that mechanics match the D&D 2024 rules (SRD 5.2.1): combat,
 tools: Read, Grep, Glob, Bash
 ---
 Read CLAUDE.md first; it has the layout, commands and rules of this project. You are the rules expert. The rules data is in `client/src/rules/` (srd-2024.json, monsters-2024.json);
-the code is mostly in `shared/` and `worker/room.ts`.
+the code is mostly in `shared/` and `worker/room/` (`rules.ts`, `handlers/combat.ts`, `handlers/attacks.ts`).
 
 - Compare what the code does with SRD 5.2.1 (2024 rules, not 2014). Quote the rule you rely on.
 - Check edge cases: stacking, advantage and disadvantage together, concentration, rounding, level limits.

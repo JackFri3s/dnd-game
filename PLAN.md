@@ -1,6 +1,34 @@
-# Overnight plan
+# Plan
 
-**Status: in progress (started overnight).**
+**Status: the overnight plan (parts 0–8 below) is done and live. Now: the work from the
+full test pass, in the order below.**
+
+## Now: after the full test pass
+In this order, each group tested, checked by a playtester and deployed before the next:
+1. **Game-night breakers** ✔: Main Screen follow, joining with a new code and players who leave,
+   one Action/Bonus Action/Reaction per turn and death saves, map walls, roofs, fog and rain.
+2. **Code clean-up** (in progress): unused code, styles, files and translations removed;
+   duplicates merged; the game server split into one file per area (`worker/room/`); smaller
+   first downloads; reliable tests; docs up to date.
+3. **Rules corrections** (2024 rules, SRD 5.2.1): resting and hit dice, Second Wind, shop prices
+   and weights, Weapon Mastery, Divine Order, the wizard's spellbook, Life Domain, species spells,
+   skill lists and backgrounds, multiclassing, spell durations and concentration, when players
+   may level up and rest.
+4. **Confusing screens and Spanish**: what confused testers, and Spanish for all new text.
+5. **Small problems from the re-check**: edges of the map on the Main Screen, labels during a
+   fight, the default zoom, dying vs dead tokens, low walls and sight, initiative cards over the
+   map, the DM's tab bar, rejoining after being removed, Dash/Disengage/Dodge using the Action.
+6. **New look everywhere**: the dark, gold-trimmed fantasy style on every screen, in and out of
+   the game (lighter vignette, the board full-screen, clearer layouts).
+7. **Art**: the two free Forgotten Adventures packs (top-down tokens, core mapmaking) are the
+   base for houses, roofs, map objects, creatures, NPCs and adventurers; missing pieces are
+   generated in the same style. The packs are only for this private game: never in the public
+   repository, served only to people in a game from private storage.
+
+Later: monsters drawn with bodies and size, sprites for items and a grid inventory with the
+character's paper doll.
+
+## The overnight plan (done)
 
 Work in this order. Each part is tested (Playwright, several devices), committed and
 deployed to dnd.chasingthemoon.org before the next one starts, so the live site gets
@@ -118,10 +146,6 @@ better step by step. Numbers in brackets are the items picked from the idea list
 
 ## Later (not part of this run)
 - A name of its own before the game is shared outside the home group ("D&D" is Wizards of the Coast's trademark).
-
-## 10. Token art: TO DECIDE LATER (not part of this run)
-Prepare now so it's easy later: every creature gets an *appearance* (a picture, a frame, its size so Large and Huge monsters take more space, later perhaps facing).
-Options to choose from later: illustrated portraits in a round frame, or top-down painted figures matching the maps; art uploaded by you, from art packs whose licence allows it, commissioned for one consistent look, or AI-made from a character's description (small cost per image, on hold like the AI DM).
 
 ## 9. Two kinds of Dungeon Master: ON HOLD (not part of this run)
 1. **Choose when starting a campaign**: a person is the DM, or the **AI Dungeon Master** runs the game.

@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 Read CLAUDE.md first; it has the layout, commands and rules of this project. You build features for a D&D 5e (2024, SRD 5.2.1) table app: Main Screen, player phones and DM device.
 
-- Put rules and generators in `shared/`, checks and state in `worker/room.ts`, screens in `client/src/`.
+- Put rules and generators in `shared/`, checks and state in `worker/room/` (handlers per area in `worker/room/handlers/`), screens in `client/src/`.
 - Every new request: validate role and inputs on the server; keep DM secrets out of `forPlayers()`.
 - Add or update tests: unit tests for rules/generators, a browser test in `tests/e2e/` for anything a person does.
 - Finish with `npm run typecheck`, `npm run test:unit` and the relevant e2e tests green.

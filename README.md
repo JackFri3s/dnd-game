@@ -95,7 +95,7 @@ When testing on your own computer, a `.dev.vars` file with `EMAIL_TEST_MODE=on` 
 | Folder | What's in it |
 |---|---|
 | `client/` | The web app all screens use (React). |
-| `worker/` | The game server on Cloudflare: `index.ts` is the front door, `room.ts` is one game, `campaign.ts` stores campaigns and save points, `accounts.ts` the sign-in accounts (all Durable Objects). |
+| `worker/` | The game server on Cloudflare: `index.ts` is the front door, `room/` is one game (`game-room.ts` plus one handler file per area in `room/handlers/`), `campaign.ts` stores campaigns and save points, `accounts.ts` the sign-in accounts (all Durable Objects). |
 | `shared/` | Definitions used by both: the messages, rules, distances, and the place generators (`generate.ts`, `places.ts`, `random.ts`). |
 | `wrangler.jsonc` | Cloudflare settings. |
 
