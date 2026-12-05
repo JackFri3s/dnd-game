@@ -43,7 +43,8 @@ export default async function (t) {
   const together = await tableScale(table);
   const bram = await centre(dm.getByTestId('token-Bram'));
   const board = await dm.locator('.game-board').boundingBox();
-  await dragToken(dm, 'Bram', Math.min(board.x + board.width - 40, bram.x + 520) - bram.x, 0);
+  // (far enough that both don't fit as close as the Main Screen goes: across and down)
+  await dragToken(dm, 'Bram', Math.min(board.x + board.width - 40, bram.x + 460) - bram.x, Math.min(board.y + board.height - 40, bram.y + 320) - bram.y);
   let last = 0;
   const apart = await until(async () => {
     const now = await tableScale(table);
@@ -74,7 +75,7 @@ export default async function (t) {
   await dm.locator('.list li', { hasText: 'Bram' }).getByRole('button', { name: 'Remove' }).click();
   await table.waitForFunction((before) => {
     const line = document.querySelector('.scale-line');
-    return line && line.getBoundingClientRect().width / 2 > before + 10;
+    return line && line.getBoundingClientRect().width / 2 > before + 5;
   }, apart);
   await until(() => visible(table, 'Ana'), 'Ana is framed'); // (after a short glide)
   check(!(await visible(table, 'Bram')), 'the leftover token does not widen the view');

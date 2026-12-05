@@ -32,8 +32,9 @@ export default async function (t) {
   // Outside a fight Cleave does nothing: no ticked box, a plain note instead.
   await addMonster(dm, 'goblin war', 'Goblin Warrior');
   const unit = (await dm.getByTestId('token-Ana').boundingBox()).width / 0.94;
-  await dragNear(dm, 'Goblin Warrior', 'Ana', unit, 0);
+  // (Ben may stand on Ana's right: the goblin goes just below her, Ben to her left)
   await dragNear(dm, 'Ben', 'Ana', -unit, 0);
+  await dragNear(dm, 'Goblin Warrior', 'Ana', 0, unit);
   await ben.getByTestId('card-Greataxe').click();
   await ben.getByTestId('use-action').click();
   await ben.getByTestId('mastery-fight-only').filter({ hasText: 'Cleave (only in a fight)' }).waitFor();

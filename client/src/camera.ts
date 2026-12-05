@@ -121,9 +121,8 @@ export function tableCamera(state: RoomState, screen: { w: number; h: number }, 
   const cam = state.table.camera ?? { mode: 'auto', scale: 40 };
   const fixed = trueScale(state);
   const directed: Camera = { x: state.view.x, y: state.view.y, scale: miniatures ? fixed : cam.scale };
-  if (!screen.w || !screen.h) return directed;
-  // Pointed by the DM: there, but still inside the map.
-  if (cam.mode === 'directed') return keepOnMap(directed, screen, state.board);
+  // Pointed by the DM: exactly there (they see the frame on their map).
+  if (cam.mode === 'directed' || !screen.w || !screen.h) return directed;
   let focus = autoFocus(state);
   if (!focus.length) return directed;
   const combat = state.combat && state.combat.round > 0 ? state.combat : null;
@@ -160,7 +159,7 @@ export function shownView(state: RoomState): Camera {
   const tableHere = state.members.some((m) => m.role === 'table' && m.connected);
   // Pointed by the DM, the Main Screen shows exactly that: no need to wait for its report
   // (a dropped frame would otherwise jump back for a moment).
-  if (state.table.camera?.mode === 'directed') return tableCamera(state, state.table.viewport ?? { w: 0, h: 0 });
+  if (state.table.camera?.mode === 'directed') return tableCamera(state, { w: 0, h: 0 });
   if (state.table.shown && tableHere) return state.table.shown;
   const vp = state.table.viewport;
   return tableCamera(state, vp ?? { w: 0, h: 0 });

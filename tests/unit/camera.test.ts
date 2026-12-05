@@ -101,11 +101,6 @@ test('the view stays on the map at an edge', () => {
   const cam = tableCamera(s, screen);
   // No grey past the edge.
   assert.ok(cam.x - screen.w / cam.scale / 2 >= 0 && cam.y - screen.h / cam.scale / 2 >= 0);
-  // Pointed past the edge by the DM: still inside the map.
-  const d = room([token('a', 1, 1)], [member('a')], { view: { x: 0, y: 199 } } as Partial<RoomState>);
-  d.table.camera = { mode: 'directed', scale: 40 };
-  const dc = tableCamera(d, screen);
-  assert.ok(dc.x - screen.w / 80 >= 0 && dc.y + screen.h / 80 <= 200);
   // A small map: zoomed in until it fills the screen.
   const small = room([token('a', 5, 5), token('b', 6, 5)], [member('a'), member('b')], { board: { w: 30, h: 20 } } as Partial<RoomState>);
   const sc = tableCamera(small, screen);

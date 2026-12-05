@@ -68,6 +68,14 @@ export default async function (t) {
   await table.locator('.place-village').waitFor();
   await table.getByTestId('fog').waitFor();
   const roofs = await roofCount(table);
+  // The DM's map comes to Ana (close enough to tap tokens); the DM zooms out a little, to see the houses around her.
+  await until(async () => (await dm.getByTestId('token-Ana').boundingBox())?.width > 30, "the DM's map shows Ana up close");
+  await centre(dm.getByTestId('token-Ana'));
+  const board = await dm.locator('.game-board').boundingBox();
+  await dm.mouse.move(board.x + board.width / 3, board.y + board.height / 2);
+  await dm.mouse.wheel(0, 500);
+  await until(async () => (await dm.getByTestId('token-Ana').boundingBox())?.width < 25, "the DM's map zooms out");
+  await centre(dm.getByTestId('token-Ana'));
 
   // Ana goes to stand just outside a house (the DM moves her below the nearest ones
   // until she's outside, next to one).
@@ -121,6 +129,10 @@ export default async function (t) {
 
   // A wall the DM draws beside Ana, in the open: drawn on the DM's map and the Main Screen.
   check((await dm.locator('.v-lowwall').count()) === 0, 'no low walls before the DM draws one');
+  // (first the DM brings Ana to the middle of their map, so there's room around her)
+  const near = await centre(dm.getByTestId('token-Ana'));
+  const mid = await dm.locator('.game-board').boundingBox();
+  await drag(dm, { x: near.x - 50, y: near.y }, { x: mid.x + mid.width / 2 - 50, y: mid.y + mid.height / 2 }, 8);
   await dm.getByTestId('tab-world').click();
   await dm.getByTestId('edit-map').click();
   await dm.getByTestId('tool-wall').click();
