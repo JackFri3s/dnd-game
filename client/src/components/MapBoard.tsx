@@ -1,3 +1,4 @@
+import { spellsOn } from '../../../shared/spells.ts';
 import { FogLayer, useSight, type FogMode } from './FogLayer.tsx';
 import { WeatherLayer } from './WeatherLayer.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -501,7 +502,10 @@ export function MapBoard({
           const at = dragging ? drag.at : posOf(token);
           const rotation = faceSeats && token.kind === 'player' ? SIDE_ROTATION[seatSide(token.ownerId)] : 0;
           const selected = selectedTokenId === token.id;
-          const conditions = [...(token.conditions ?? []), ...(token.buffs ?? []).filter((b) => !b.mark).map((b) => b.spell)];
+          const conditions = token.conditions ?? [];
+          // Spells on it: just a small marker with how many (the names show when it's tapped).
+          const spells = spellsOn(token, state.tokens);
+          const shown = conditions.filter((c) => c !== 'unconscious');
           const down = conditions.includes('unconscious');
           const hp = token.stats?.hp;
           return (
@@ -525,10 +529,17 @@ export function MapBoard({
               {currentTokenId === token.id && <circle r={0.58} className="turn-ring" />}
               {inArea?.some((x) => x.id === token.id) && <circle r={0.64} className={`in-area-ring ${inArea.find((x) => x.id === token.id)!.ally ? 'ally' : ''}`} data-testid={`in-area-${token.name}`} />}
               {down && <path d="M-0.25,-0.25L0.25,0.25M0.25,-0.25L-0.25,0.25" className="down-cross" />}
-              {conditions.length > 0 && (
+              {shown.length > 0 && (
                 <text className="condition-label" transform={`rotate(${rotation})`} dy="0.78" fontSize={0.17}>
-                  {conditions.filter((c) => c !== 'unconscious').slice(0, 2).join(', ')}
+                  {shown[0]}{shown.length > 1 ? ` +${shown.length - 1}` : ''}
                 </text>
+              )}
+              {spells.length > 0 && (
+                <g transform={`translate(-0.42 -0.42) rotate(${rotation})`} className="spell-mark" data-testid={`spells-${token.name}`}>
+                  <title>{spells.map((x) => x.spell).join(', ')}</title>
+                  <circle r={0.17} />
+                  <text dy="0.35em" fontSize={0.19}>{spells.length > 1 ? `✦${spells.length}` : '✦'}</text>
+                </g>
               )}
               {coverMarks?.[token.id] ? (
                 <g transform={`translate(0.42 -0.42) rotate(${rotation})`} className={`cover-mark cover-${coverMarks[token.id]}`} data-testid={`cover-${token.name}`}>

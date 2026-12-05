@@ -225,6 +225,21 @@ function SightControls({ store, state, run }: { store: GameStore; state: RoomSta
           ))}
         </select>
       </div>
+      {!state.combat && (
+        <div className="button-row" data-testid="time-pass">
+          <span className="hint">Let time pass:</span>
+          {[
+            { minutes: 1, label: '1 minute' },
+            { minutes: 10, label: '10 minutes' },
+            { minutes: 60, label: '1 hour' },
+            { minutes: 480, label: '8 hours' },
+          ].map((x) => (
+            <button key={x.minutes} className="button small" onClick={() => run(store.request('time:pass', { minutes: x.minutes }))} title="Spells and effects that last that long end" data-testid={`time-pass-${x.minutes}`}>
+              {x.label}
+            </button>
+          ))}
+        </div>
+      )}
       {fog && (
         <div className="button-row">
           <button className="button small" onClick={() => run(store.request('fog:reset', { reveal: true }))} data-testid="fog-reveal" title="Players see the whole map as explored">

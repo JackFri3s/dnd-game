@@ -12,6 +12,7 @@ import { formatDistance, useSettings } from '../settings.ts';
 import type { AreaPreview } from './MapBoard.tsx';
 import { DAMAGE_TYPES } from '../../../shared/homebrew.ts';
 import { scrollNumbers } from '../../../shared/magic.ts';
+import { LASTING, PULSING, SPIRITUAL_WEAPON, TELEPORTS, attackRollsOf, concentrationQuestion, missileDarts, sameSide, spiritualWeaponDice } from '../../../shared/spells.ts';
 
 // ---------------------------------------------------------------------------
 // Highlights are private first: shown on your own screen, then (if you like) on the table.
@@ -31,10 +32,7 @@ function freeSlotLevels(character: Character | null, rules: RulesData | null, le
 }
 
 /** Who is on the caster's side: an area over them is a warning. */
-function isAlly(caster: Token, t: Token) {
-  const playerSide = (x: Token) => x.kind === 'player' || !!x.ownerId;
-  return playerSide(caster) ? playerSide(t) : t.kind === caster.kind && !playerSide(t);
-}
+const isAlly = (caster: Token, t: Token) => sameSide(caster, t);
 
 /** A spell or effect being aimed on the map. */
 export interface Aim {
@@ -123,7 +121,8 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
       let roll: DiceRoll | null = null;
       // Everyone (partly) inside the area makes the saving throw; damage and conditions are applied.
       if (aim.save) {
-        const targetIds = inside.map((x) => x.token.id);
+        const spares = !!aim.spell && PULSING.includes(aim.spell.index);
+        const targetIds = inside.filter((x) => !(spares && x.ally)).map((x) => x.token.id);
         const d = parseDamageText(damage);
         ({ roll } = await store.request('combat:save', {
           attackerId: aim.tokenId,
@@ -363,6 +362,17 @@ export function ActionPanel({
   }
   const isMelee = (w: (typeof weapons)[number]) => !w.normalFt || w.reachFt > 0;
 
+  // Spiritual Weapon on the map: on later turns it moves and strikes again as a Bonus Action.
+  const weaponToken = token.concentration?.spell === SPIRITUAL_WEAPON ? state.tokens.find((t) => t.summon?.by === token.id && t.summon.spell === SPIRITUAL_WEAPON) : undefined;
+  function strikeAgain() {
+    if (!weaponToken || !targeting) return;
+    const a = spellAbility('spiritual-weapon');
+    targeting.start({
+      kind: 'weapon', again: true, attackerId: token.id, label: SPIRITUAL_WEAPON, toHit: spellAttack('spiritual-weapon'), damageBonus: a && d ? d.mods[a] : 0,
+      dice: spiritualWeaponDice(weaponToken.summon?.slotLevel ?? 2), rangeFt: Math.round(dist(token, weaponToken) * 5) + 25,
+    });
+  }
+
   function attackWithWeapon(w: (typeof weapons)[number]) {
     if (!targeting) return;
     if (w.saveAbility && w.dc) {
@@ -388,6 +398,14 @@ export function ActionPanel({
 
   async function castSpell(s: RulesSpell) {
     const conc = s.concentration ? s.name : undefined;
+    // A new concentration spell ends the old one: ask first. (Moving Hunter's Mark from a fallen creature isn't a new casting.)
+    const markGone = (() => {
+      const m = token.buffs?.find((b) => b.spell === s.name && b.mark)?.mark;
+      const was = m && state.tokens.find((t) => t.id === m.targetId);
+      return !!m && token.concentration?.spell === s.name && (!was || ((was.characterId ? state.characters.find((c) => c.id === was.characterId)?.hp : was.stats?.hp)?.current ?? 1) <= 0);
+    })();
+    const question = conc && !markGone ? concentrationQuestion(token.concentration?.spell, s.name) : null;
+    if (question && !confirm(question)) return;
     const damage = spellDiceAt(s, slotLevel, character?.level ?? 1);
     const fromScroll = scroll;
     // The server checks the action the spell takes, and spends the slot (not for scrolls and rituals).
@@ -413,6 +431,22 @@ export function ActionPanel({
     const onCast = async () => {
       if (fromScroll) await useUpScroll(fromScroll.i);
     };
+    // Misty Step: tap where to appear.
+    if (TELEPORTS[s.index]) {
+      targeting.start({ kind: 'teleport', attackerId: token.id, label: s.name, rangeFt: TELEPORTS[s.index], cast, onDone: onCast });
+      return;
+    }
+    // Magic Missile: darts that always hit.
+    if (s.index === 'magic-missile') {
+      targeting.start({ kind: 'missile', attackerId: token.id, label: s.name, darts: missileDarts(slotLevel), rangeFt: s.rangeFt ?? 120, cast, onDone: onCast });
+      return;
+    }
+    // Spiritual Weapon: it appears within 60 ft next to a creature and strikes it.
+    if (s.index === 'spiritual-weapon') {
+      const a = spellAbility(s.index);
+      targeting.start({ kind: 'weapon', attackerId: token.id, label: s.name, toHit: spellAttack(s.index), damageBonus: a && d ? d.mods[a] : 0, dice: spiritualWeaponDice(slotLevel), rangeFt: (s.rangeFt ?? 60) + 5, cast, onDone: onCast });
+      return;
+    }
     const revival = REVIVALS[s.index];
     if (revival) {
       targeting.start({ kind: 'revive', attackerId: token.id, label: s.name, spell: s.index, text: `${revival.text}${revival.cost ? ` · uses ${revival.cost}` : ''}`, rangeFt: revival.rangeFt, cast, onDone: onCast });
@@ -427,7 +461,8 @@ export function ActionPanel({
     if (s.healing) {
       targeting.start({ kind: 'heal', attackerId: token.id, label: s.name, dice: spellDiceAt(s, slotLevel, character?.level ?? 1, 'healing'), bonus: spellAbility(s.index) && d ? d.mods[spellAbility(s.index)!] : 0, rangeFt: s.rangeFt ?? 5, cast, onDone: onCast });
     } else if (s.attack && s.damage) {
-      targeting.start({ kind: 'attack', attackerId: token.id, label: s.name, toHit: spellAttack(s.index), damage, rangeFt: s.rangeFt ?? 5, melee: s.attack === 'melee', concentration: conc, cast, onDone: onCast });
+      const rays = attackRollsOf(s.index, slotLevel, character?.level ?? 1);
+      targeting.start({ kind: 'attack', attackerId: token.id, label: s.name, toHit: spellAttack(s.index), damage, rangeFt: s.rangeFt ?? 5, melee: s.attack === 'melee', concentration: conc, cast, onDone: onCast, ...(rays > 1 ? { rays } : {}) });
     } else if (s.save) {
       targeting.start({
         kind: 'save', attackerId: token.id, label: s.name, ability: s.save, dc: spellDc(s.index), damage, half: halfOnSave(s.description), rangeFt: s.rangeFt ?? 5,
@@ -582,6 +617,13 @@ export function ActionPanel({
         <>
           <h4 className="section-label">Spells</h4>
           <div className="card-grid">
+            {weaponToken && targeting && (
+              <button className="action-card spell on" onClick={strikeAgain} data-testid="card-weapon-again">
+                <strong>{SPIRITUAL_WEAPON}</strong>
+                <span>move 20 ft and strike</span>
+                <span className="hint">bonus action</span>
+              </button>
+            )}
             {spells.map((s) => (
               <button
                 key={s.index}
@@ -708,5 +750,5 @@ export function ActionPanel({
 /** How long a spell's condition lasts, and whether the target repeats the save each turn. */
 function spellLasting(s: RulesSpell) {
   const rounds = durationRounds(s.duration);
-  return { ...(rounds ? { rounds } : {}), repeatSave: /repeats? the sav(e|ing throw) at the end of each of its turns/i.test(s.description) };
+  return { ...(rounds ? { rounds } : {}), repeatSave: !!LASTING[s.index]?.repeatSave || /repeats? the sav(e|ing throw) at the end of each of its turns/i.test(s.description) };
 }

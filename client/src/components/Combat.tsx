@@ -11,6 +11,8 @@ import { monsterSkills } from '../../../shared/checks.ts';
 import type { Door } from '../../../shared/places.ts';
 import { coverBetween, type CoverLevel } from '../../../shared/cover.ts';
 import { formatDistance, useSettings } from '../settings.ts';
+import { roundsText, spellsOn } from '../../../shared/spells.ts';
+import { SpellPills } from './Vitals.tsx';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -89,6 +91,8 @@ export type Pending = (
       bonusAction?: boolean; // an off-hand attack
       /** Monsters' Multiattack: several attacks in a row against the target. */
       sequence?: { label: string; toHit: number; damage: string; extra?: { count: number; sides: number; type: string }[] }[];
+      /** Eldritch Blast's beams, Scorching Ray's rays: one attack roll each, at the creatures tapped. */
+      rays?: number;
     }
   | { kind: 'save'; ability: Ability; dc: number; damage: string; half: boolean; condition?: string; lasting?: { rounds?: number; repeatSave?: boolean } }
   | { kind: 'heal'; dice: string; bonus: number }
@@ -96,6 +100,12 @@ export type Pending = (
   | { kind: 'revive'; spell: string; text: string }
   | { kind: 'buff'; spell: string; max: number; slotLevel: number; text: string }
   | { kind: 'potion'; item: number; resist?: string }
+  /** Magic Missile: tap a creature once for each dart. */
+  | { kind: 'missile'; darts: number }
+  /** Spiritual Weapon: cast it next to a creature and strike, or (again) move it and strike. */
+  | { kind: 'weapon'; toHit: number; damageBonus: number; dice: string; again?: boolean }
+  /** Misty Step: tap where to appear. */
+  | { kind: 'teleport' }
 ) & { attackerId: string; label: string; rangeFt: number; concentration?: string; onDone?: () => Promise<void>; cast?: SpellCast };
 
 export function useTargeting(store: GameStore, state: RoomState, highlight: LocalHighlight) {
@@ -138,6 +148,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
   /** Called with the point tapped on the map: picks the token there. */
   async function tap(at: Point) {
     if (!pending) return;
+    if (pending.kind === 'teleport') return teleport(at);
     const target = state.tokens.find((t) => dist(t, at) <= TOKEN_RADIUS + 0.1 && (t.id !== pending.attackerId || pending.kind === 'heal' || pending.kind === 'buff'));
     if (pending.kind === 'buff') {
       // Tap to pick (or unpick) up to `max` creatures, then Cast.
@@ -146,6 +157,16 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
       if (attacker && target.id !== attacker.id && !inRange(attacker, target, pending.rangeFt)) return setError(`${target.name} is out of range.`);
       setError(null);
       setPicked((p) => (p.includes(target.id) ? p.filter((x) => x !== target.id) : p.length < pending.max ? [...p, target.id] : p));
+      return;
+    }
+    // Darts and rays: each tap aims one more at that creature.
+    const many = pending.kind === 'missile' ? pending.darts : pending.kind === 'attack' && (pending.rays ?? 1) > 1 ? pending.rays! : 0;
+    if (many) {
+      if (!target) return setError('Tap the creatures to aim at.');
+      const attacker = state.tokens.find((t) => t.id === pending.attackerId);
+      if (attacker && !inRange(attacker, target, pending.rangeFt)) return setError(`${target.name} is out of range.`);
+      setError(null);
+      setPicked((p) => (p.length < many ? [...p, target.id] : p));
       return;
     }
     if (!target && pending.kind === 'attack') {
@@ -186,6 +207,10 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
           outcomes.push(...(last.outcomes ?? []).map((o) => ({ ...o, target: `${step.label} → ${o.target}` })));
         }
         roll = steps.length > 1 ? { ...last!, label: `${attacker?.name}: ${pending.label}`, outcomes } : last!;
+      } else if (pending.kind === 'weapon') {
+        ({ roll } = await store.request('spell:weapon', { casterId: pending.attackerId, targetId: target.id, toHit: pending.toHit, damageBonus: pending.damageBonus, ...(pending.cast && !pending.again ? { cast: pending.cast } : {}) }));
+      } else if (pending.kind === 'missile') {
+        return;
       } else if (pending.kind === 'revive') {
         const r = await store.request('spell:revive', { casterId: pending.attackerId, spell: pending.spell, targetId: target.id, ...(pending.cast ? { cast: pending.cast } : {}) });
         await pending.onDone?.();
@@ -279,6 +304,41 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     }
   }
 
+  /** Darts or rays aimed at the creatures picked: fire them all. */
+  async function fireMany() {
+    if (!pending || !picked.length) return;
+    try {
+      let roll: DiceRoll;
+      if (pending.kind === 'missile') ({ roll } = await store.request('spell:missile', { casterId: pending.attackerId, targetIds: picked, cast: pending.cast! }));
+      else if (pending.kind === 'attack') {
+        const d = parseDamageText(pending.damage);
+        ({ roll } = await store.request('combat:attack', {
+          attackerId: pending.attackerId, targetId: picked[0], moreTargetIds: picked.slice(1), label: pending.label, toHit: pending.toHit,
+          damage: d.dice, damageBonus: d.bonus, damageType: d.type, melee: !!pending.melee, advantage, ...(pending.cast ? { cast: pending.cast } : {}),
+        }));
+      } else return;
+      await pending.onDone?.();
+      setResult(roll);
+      cancel();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  /** Misty Step: appear at the spot tapped. */
+  async function teleport(at: Point) {
+    if (!pending || pending.kind !== 'teleport' || !pending.cast) return;
+    const caster = state.tokens.find((t) => t.id === pending.attackerId);
+    if (caster && dist(caster, at) * 5 > pending.rangeFt + 0.05) return setError(`That is more than ${pending.rangeFt} ft away.`);
+    try {
+      await store.request('combat:cast', { tokenId: pending.attackerId, cast: pending.cast, to: at });
+      await pending.onDone?.();
+      cancel();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
   async function castBuff() {
     if (!pending || pending.kind !== 'buff' || !picked.length) return;
     try {
@@ -291,7 +351,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     }
   }
 
-  return { pending, result, error, start, cancel, tap, tapDoor, picked, castBuff, advantage, setAdvantage, sneak, setSneak, coverMarks, show: setResult, clearResult: () => setResult(null) };
+  return { pending, result, error, start, cancel, tap, tapDoor, picked, castBuff, fireMany, advantage, setAdvantage, sneak, setSneak, coverMarks, show: setResult, clearResult: () => setResult(null) };
 }
 
 /** While choosing a target: what's being done, advantage, and Cancel. */
@@ -309,6 +369,12 @@ export function TargetBar({ targeting }: { targeting: ReturnType<typeof useTarge
               ? `DC ${pending.dc} ${pending.ability.toUpperCase()} save · ${pending.damage || pending.condition || 'no damage'}`
               : pending.kind === 'buff'
                 ? `${pending.text} · up to ${pending.max}`
+                : pending.kind === 'missile'
+                ? `${pending.darts} darts of 1d4 + 1 force · they always hit`
+                : pending.kind === 'weapon'
+                ? `${signed(pending.toHit)} to hit · ${pending.dice}${signed(pending.damageBonus)} force${pending.again ? ' · moves 20 ft, then strikes (a Bonus Action)' : ''}`
+                : pending.kind === 'teleport'
+                ? `teleport up to ${pending.rangeFt} ft`
                 : pending.kind === 'potion'
                 ? 'give it to someone within 5 ft (a Bonus Action)'
                 : pending.kind === 'revive'
@@ -319,8 +385,21 @@ export function TargetBar({ targeting }: { targeting: ReturnType<typeof useTarge
         </span>
       </div>
       <p className="hint">
-        {pending.kind === 'buff' ? `Tap who it works on (${targeting.picked.length} of ${pending.max} chosen).` : `Tap the target on the map${pending.kind === 'attack' ? ' (or a door, to break it down)' : ''}.`}
+        {pending.kind === 'buff'
+          ? `Tap who it works on (${targeting.picked.length} of ${pending.max} chosen).`
+          : pending.kind === 'missile'
+            ? `Tap a creature for each dart (${targeting.picked.length} of ${pending.darts} aimed; darts left over go to the last one).`
+            : pending.kind === 'attack' && (pending.rays ?? 1) > 1
+              ? `Tap a creature for each attack (${targeting.picked.length} of ${pending.rays} aimed; you can tap the same one again).`
+              : pending.kind === 'teleport'
+                ? 'Tap the spot where you appear.'
+                : `Tap the target on the map${pending.kind === 'attack' ? ' (or a door, to break it down)' : ''}.`}
       </p>
+      {(pending.kind === 'missile' || (pending.kind === 'attack' && (pending.rays ?? 1) > 1)) && (
+        <button className="button primary block" disabled={!targeting.picked.length} onClick={targeting.fireMany} data-testid="fire-many">
+          {pending.kind === 'missile' ? 'Fire the darts' : 'Make the attacks'} ({targeting.picked.length})
+        </button>
+      )}
       {pending.kind === 'buff' && (
         <button className="button primary block" disabled={!targeting.picked.length} onClick={targeting.castBuff} data-testid="cast-buff">
           Cast on {targeting.picked.length || '…'}
@@ -356,12 +435,17 @@ export function RollResult({ roll, onClose }: { roll: DiceRoll | null; onClose: 
       <div>
         <div className="hint">{roll.label}</div>
         {roll.outcomes?.map((o, i) => (
-          <div key={i}>
-            <strong>{o.target}</strong>: {o.result === 'info' ? o.note : <>
-            {outcomeText(o.result)}
-            {o.damage > 0 ? `, ${o.damage} damage` : ''}
-            {o.note ? ` (${o.note})` : ''}
-            </>}
+          <div key={i} data-testid="outcome">
+            {o.healed !== undefined ? (
+              <><strong>{o.target}</strong> regains {o.healed} HP</>
+            ) : (
+              <><strong>{o.target}</strong>: {o.result === 'info' ? o.note : <>
+              {outcomeText(o.result)}
+              {o.damage > 0 ? `, ${o.damage} damage` : ''}
+              {o.note ? ` (${o.note})` : ''}
+              </>}</>
+            )}
+            {o.detail && <div className="hint small roll-detail" data-testid="roll-detail">{o.detail}{o.result !== 'info' && o.healed === undefined ? `: ${outcomeText(o.result)}` : ''}</div>}
           </div>
         ))}
       </div>
@@ -635,6 +719,12 @@ export function TokenStatus({ store, state, token, rules, dm }: { store: GameSto
           <button className="button small" onClick={() => change(-1)}>Damage</button>
           <button className="button small" onClick={() => change(1)}>Heal</button>
         </div>
+      )}
+      {spellsOn(token, state.tokens).length > 0 && <SpellPills spells={spellsOn(token, state.tokens)} />}
+      {token.concentration && (
+        <p className="hint small" data-testid="token-concentration">
+          Concentrating on {token.concentration.spell}{token.concentration.rounds ? ` (${roundsText(token.concentration.rounds)} left)` : ''}
+        </p>
       )}
       <div className="row exhaustion">
         <span className="grow">Exhaustion {token.exhaustion ? <strong>level {token.exhaustion}</strong> : <span className="hint">none</span>}</span>

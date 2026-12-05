@@ -977,6 +977,10 @@ details.more[open] summary::before { content: '▾'; }
 @media (prefers-reduced-motion: reduce) { .weather { animation: none; } }
 
 /* Cover badges while aiming */
+.spell-mark circle { fill: #5b3f8f; stroke: #f4ead2; stroke-width: 0.03; }
+.spell-mark text { text-anchor: middle; fill: #fff; font-weight: 700; }
+.spell-pill.on { outline: 2px solid currentColor; }
+.roll-detail { font-variant-numeric: tabular-nums; }
 .cover-mark circle { fill: #f4ead2; stroke: #5b4628; stroke-width: 0.04; }
 .cover-mark text { text-anchor: middle; fill: #3a2c18; font-weight: 700; }
 .cover-mark.cover-5 circle { fill: #e9d58f; }

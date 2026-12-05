@@ -4,6 +4,7 @@ import type { Character } from '../../../shared/rules.ts';
 import type { GameStore } from '../game.ts';
 import { HelpButton } from './RulesHelp.tsx';
 import { combatInfo } from './Combat.tsx';
+import { roundsText, spellsOn } from '../../../shared/spells.ts';
 
 /** A character at 0 hit points: dying (rolling death saves), stable, or dead. */
 export function isDown(character: Character | null, token: Token | null) {
@@ -36,7 +37,9 @@ export function Vitals({ store, state, token, character }: { store: GameStore; s
   }, [notice]);
 
   const conditions = (token.conditions ?? []).filter((c) => c !== 'exhaustion');
-  const ac = character.summary.ac + (token.shielded ? 5 : 0) + (token.buffs ?? []).reduce((a, b) => a + (b.ac ?? 0), 0);
+  // The same spell twice (two Shields of Faith) counts once.
+  const ac = character.summary.ac + (token.shielded ? 5 : 0) + (token.buffs ?? []).filter((b, i, all) => all.findIndex((x) => x.spell === b.spell) === i).reduce((a, b) => a + (b.ac ?? 0), 0);
+  const spells = spellsOn(token, state.tokens);
   const pct = hp.max > 0 ? Math.max(0, Math.min(100, (hp.current / hp.max) * 100)) : 0;
   const dead = conditions.includes('dead');
   const stable = conditions.includes('stable');
@@ -67,6 +70,7 @@ export function Vitals({ store, state, token, character }: { store: GameStore; s
           {(token.exhaustion ?? 0) > 0 && <span className="pill small">exhaustion {token.exhaustion}</span>}
         </div>
       )}
+      {spells.length > 0 && <SpellPills spells={spells} />}
       {notice && (
         <div className={`hp-notice ${notice.kind}`} role="status" data-testid="hp-notice" onClick={() => setNotice(null)}>
           {notice.text}
@@ -107,6 +111,26 @@ export function Vitals({ store, state, token, character }: { store: GameStore; s
           )}
           {error && <p className="error">{error}</p>}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** The spells working on a creature, each once: tap one to see who cast it and how long it has left. */
+export function SpellPills({ spells }: { spells: ReturnType<typeof spellsOn> }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const shown = spells.find((x) => x.spell === open);
+  return (
+    <div className="vitals-conditions" data-testid="spells-on">
+      {spells.map((x) => (
+        <button key={x.spell} type="button" className={`pill small spell-pill ${open === x.spell ? 'on' : ''}`} onClick={() => setOpen(open === x.spell ? null : x.spell)}>
+          ✦ {x.spell}
+        </button>
+      ))}
+      {shown && (
+        <span className="hint small" data-testid="spell-detail">
+          {[shown.by ? `from ${shown.by}` : '', shown.rounds ? `${roundsText(shown.rounds)} left` : ''].filter(Boolean).join(' · ') || 'until it ends'}
+        </span>
       )}
     </div>
   );

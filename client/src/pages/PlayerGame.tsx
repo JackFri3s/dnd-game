@@ -1,3 +1,4 @@
+import { spellsOn } from '../../../shared/spells.ts';
 import { useEffect, useRef, useState } from 'react';
 import type { Entrance } from '../../../shared/places.ts';
 import type { Member, RoomState } from '../../../shared/protocol.ts';
@@ -41,6 +42,8 @@ export function PlayerGame({
   const myToken = myTokens.find((t) => myCharacter && t.characterId === myCharacter.id) ?? myTokens.find((t) => t.kind === 'player') ?? myTokens[0] ?? null;
   const [activeId, setActiveId] = useState<string | null>(null);
   const summon = activeId ? myTokens.find((t) => t.id === activeId && t.summon) ?? null : null;
+  const [peekId, setPeekId] = useState<string | null>(null);
+  const peek = peekId ? state.tokens.find((t) => t.id === peekId) ?? null : null;
   const [camera, setCamera] = useState<Camera>(() => {
     const at = myToken ? { x: myToken.x, y: myToken.y } : state.view;
     return { ...at, scale: 56 };
@@ -277,6 +280,8 @@ export function PlayerGame({
             selectedTokenId={summon?.id ?? myToken?.id}
             onSelectToken={(t) => {
               setActiveId(t && t.ownerId === me.id && t.summon ? t.id : null);
+              // Tap a creature with spells on it: what they are (the map only shows a marker).
+              setPeekId(t && t.id !== myToken?.id && spellsOn(t, state.tokens).length && !targeting.pending && !aimState.aim ? t.id : null);
               // Tap a person to talk to them.
               if (t && t.kind === 'npc' && !t.summon && !targeting.pending && !aimState.aim) setTalkTo(t.id);
               else setTalkTo(null);
@@ -314,6 +319,12 @@ export function PlayerGame({
             <p className="error" onClick={() => setError(null)}>
               {error}
             </p>
+          )}
+          {peek && (
+            <div className="row" data-testid="token-spells">
+              <span className="grow"><strong>{peek.name}</strong>: {spellsOn(peek, state.tokens).map((x) => `${x.spell}${x.by ? ` (from ${x.by})` : ''}`).join(', ')}</span>
+              <button className="icon-btn" onClick={() => setPeekId(null)} aria-label="Close">✕</button>
+            </div>
           )}
           <CombatBar store={store} state={state} token={summon ?? myToken} />
           {!myToken ? (

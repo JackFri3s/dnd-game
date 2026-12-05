@@ -83,7 +83,8 @@ export function RollToasts({ state, flat }: { state: RoomState; flat?: boolean }
                 )}
                 {r.outcomes?.map((o, i) => (
                   <div key={i} className="outcome">
-                    <strong>{o.target}</strong>: {o.result === 'info' ? o.note : `${outcomeText(o.result)}${o.damage > 0 ? ` · ${o.damage} damage` : ''}${o.note ? ` (${o.note})` : ''}`}
+                    {o.healed !== undefined ? <><strong>{o.target}</strong> regains {o.healed} HP</> : <><strong>{o.target}</strong>: {o.result === 'info' ? o.note : `${outcomeText(o.result)}${o.damage > 0 ? ` · ${o.damage} damage` : ''}${o.note ? ` (${o.note})` : ''}`}</>}
+                    {o.detail && <div className="hint small">{o.detail}</div>}
                   </div>
                 ))}
                 </Tumble>
