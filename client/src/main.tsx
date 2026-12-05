@@ -17,6 +17,24 @@ applyTheme();
 watchErrors();
 void startTranslation();
 
+// After a new version goes live, a part of the old one may no longer be there to download:
+// reload once into the new version (the game carries on where it was).
+const MISSING_PART = /dynamically imported module|Importing a module script failed|Failed to fetch dynamically/i;
+function reloadIntoNewVersion(): boolean {
+  try {
+    const last = Number(sessionStorage.getItem('dnd.reloaded') ?? 0);
+    if (Date.now() - last < 30_000) return false; // just did: don't loop
+    sessionStorage.setItem('dnd.reloaded', String(Date.now()));
+  } catch {
+    // no storage: still reload once for this page
+  }
+  location.reload();
+  return true;
+}
+window.addEventListener('vite:preloadError', (e) => {
+  if (reloadIntoNewVersion()) e.preventDefault();
+});
+
 /** If a screen crashes: report it, and offer a reload instead of a blank page. */
 class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -24,6 +42,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
     return { failed: true };
   }
   componentDidCatch(error: unknown, info: { componentStack?: string | null }) {
+    if (MISSING_PART.test(String((error as Error)?.message ?? error)) && reloadIntoNewVersion()) return;
     reportError(error, (info.componentStack ?? '').split('\n').slice(0, 4).join(' ').trim());
   }
   render() {

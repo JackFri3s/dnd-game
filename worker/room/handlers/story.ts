@@ -267,7 +267,7 @@ export const storyRequests = {
       }
       if (old) await game.campaignStub(room.campaign.key).deleteImage(old);
     }
-    game.commit(room);
+    await game.commit(room);
     return { id: h.id };
   },
 

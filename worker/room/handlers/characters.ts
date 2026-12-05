@@ -417,7 +417,7 @@ export const charactersRequests = {
     if (!['species', 'classes', 'spells', 'items'].includes(kind)) throw new GameError('Unknown kind of content.');
     const list = room.homebrew[kind] as { id: string; byId: string }[];
     const existing = list.find((x) => x.id === msg.entry?.id);
-    if (existing && me.role !== 'dm' && existing.byId !== me.id) throw new GameError('Only the Dungeon Master or its maker can change game.');
+    if (existing && me.role !== 'dm' && existing.byId !== me.id) throw new GameError('Only the Dungeon Master or its maker can change this.');
     const entry = sanitizeHomebrew(kind, msg.entry);
     const problem = checkHomebrew(kind, entry);
     if (problem) throw new GameError(problem);
@@ -434,7 +434,7 @@ export const charactersRequests = {
     const list = (room.homebrew[msg.kind] ?? []) as { id: string; byId: string }[];
     const entry = list.find((x) => x.id === msg.entryId);
     if (!entry) return null;
-    if (me?.role !== 'dm' && entry.byId !== me?.id) throw new GameError('Only the Dungeon Master or its maker can delete game.');
+    if (me?.role !== 'dm' && entry.byId !== me?.id) throw new GameError('Only the Dungeon Master or its maker can delete this.');
     (room.homebrew[msg.kind] as unknown[]) = list.filter((x) => x.id !== entry.id);
     return game.commit(room);
   },

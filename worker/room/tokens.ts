@@ -63,8 +63,10 @@ export function takeToken(room: StoredRoom, token: Token, member: StoredMember) 
   for (const t of Object.values(room.tokens)) {
     if (t.ownerId !== member.id || t.kind !== 'player' || t.id === token.id) continue;
     // Another character's token waits out of sight for the DM; an empty one goes.
-    if (t.characterId && room.characters[t.characterId]) Object.assign(t, { ownerId: null, left: true, hidden: true });
-    else deleteToken(room, t.id);
+    if (t.characterId && room.characters[t.characterId]) {
+      Object.assign(t, { ownerId: null, left: true, hidden: true });
+      if (room.combat) removeFromCombat(room.combat, t.id);
+    } else deleteToken(room, t.id);
   }
   Object.assign(token, { ownerId: member.id, color: member.color });
   if (token.left) {

@@ -168,7 +168,7 @@ export const mapRequests = {
     if (typeof msg.npcId === 'string' && room.places[room.placeId].npcs.some((n) => n.id === msg.npcId)) token.npcId = msg.npcId;
     // While preparing, what the DM puts down stays hidden until revealed.
     if (room.table.prep) token.hidden = true;
-    game.commit(room);
+    await game.commit(room);
     return { tokenId: token.id };
   },
 
@@ -255,7 +255,7 @@ export const mapRequests = {
     const { game, room, me } = ctx;
     const area = room.areas.find((x) => x.id === msg.areaId);
     if (!area) return null;
-    if (me?.role !== 'dm' && area.placedBy !== me?.id) throw new GameError('Only the Dungeon Master or the caster can remove game.');
+    if (me?.role !== 'dm' && area.placedBy !== me?.id) throw new GameError('Only the Dungeon Master or the caster can remove this.');
     room.areas = room.areas.filter((x) => x.id !== area.id);
     for (const t of Object.values(room.tokens)) if (t.concentration?.areaId === area.id) endConcentration(room, t);
     return game.commit(room);
