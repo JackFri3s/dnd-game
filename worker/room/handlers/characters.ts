@@ -12,6 +12,7 @@ import { type Loot, addItems, canReach, coinsText, containersOf, lootText, rollC
 import { cleanItem, num, requireCampaign, requireDmOrOwner, requirePerson, requireRole, sanitizeCharacter, sanitizeHomebrew } from '../clean.ts';
 import { shopMoods } from '../places.ts';
 import { addCondition, checkBonus, deleteToken, hasCondition, heal, hpOf, isTurnOf, markUsed } from '../rules.ts';
+import { claimCheck, sameName } from '../../../shared/party.ts';
 import { ownCharacter, partyCharacterIds, partyLevel, syncCharacterToken, takeToken } from '../tokens.ts';
 import { type Ctx, GameError, type Handlers, type Msg } from '../types.ts';
 import { addLog } from '../world.ts';
@@ -328,6 +329,34 @@ export const charactersRequests = {
     else if (token) token.ownerId = null;
     else if (target && room.phase === 'playing') syncCharacterToken(room, c);
     return game.commit(room);
+  },
+
+  'character:claim': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    requireRole(me, 'player');
+    const c = room.characters[String(msg.characterId)];
+    if (!c) throw new GameError('Character not found.');
+    const owner = c.ownerId ? room.members[c.ownerId] : undefined;
+    const alreadyPlaying = Object.values(room.characters).some((x) => x.ownerId === me!.id);
+    const check = claimCheck(c, me!, owner && { name: owner.name, connected: game.isConnected(owner.id) }, alreadyPlaying);
+    if ('error' in check) throw new GameError(check.error);
+    if (check.result === 'ask') {
+      game.notifyRole(room, 'dm', `${me!.name} asks to play ${c.name}. If that's right, give it to them in the Characters list.`);
+      return { claimed: false } satisfies Requests['character:claim']['result'];
+    }
+    c.ownerId = me!.id;
+    // Their old phone's place at the table (same player, not connected) is freed, and anything
+    // it still controlled (the character's token, summoned creatures) comes to the new phone.
+    if (owner && owner.role === 'player' && sameName(owner.name, me!.name)) {
+      for (const t of Object.values(room.tokens)) if (t.ownerId === owner.id) Object.assign(t, { ownerId: me!.id, color: me!.color });
+      delete room.members[owner.id];
+    }
+    const token = Object.values(room.tokens).find((t) => t.characterId === c.id);
+    if (token) takeToken(room, token, me!);
+    else if (room.phase === 'playing') syncCharacterToken(room, c);
+    game.notifyRole(room, 'dm', `${me!.name} is back on a new device and plays ${c.name} again.`);
+    await game.commit(room);
+    return { claimed: true } satisfies Requests['character:claim']['result'];
   },
 
   'character:retire': async (ctx, msg) => {

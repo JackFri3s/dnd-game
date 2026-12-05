@@ -107,3 +107,20 @@ export function setMulticlassPick(c: Character, classIndex: string, patch: { ski
   const mine = picks.find((p) => p.classIndex === classIndex) ?? { classIndex };
   return { ...ch, multiclassPicks: [...picks.filter((p) => p.classIndex !== classIndex), { ...mine, ...patch }] };
 }
+
+/** Hit dice in the order they were gained: the first class's level 1 die, then the rest. */
+function hitDiceOf(c: Character, rules: RulesData): number[] {
+  return classLevels(c).flatMap((x) => Array.from({ length: x.level }, () => rules.classes.find((k) => k.index === x.classIndex)?.hitDie ?? 8));
+}
+
+/** Average hit points for all of a character's classes (level 1: full die; then the average roll), without species bonuses. */
+export function averageHpFor(c: Character, rules: RulesData, conMod: number): number {
+  const [first = 8, ...rest] = hitDiceOf(c, rules);
+  return Math.max(1, first + conMod + rest.reduce((a, d) => a + Math.max(1, Math.floor(d / 2) + 1 + conMod), 0));
+}
+
+/** The most hit points a character's classes can give (every die rolled its highest), without species bonuses. */
+export function maxHpFor(c: Character, rules: RulesData, conMod: number): number {
+  const [first = 8, ...rest] = hitDiceOf(c, rules);
+  return Math.max(1, first + conMod + rest.reduce((a, d) => a + Math.max(1, d + conMod), 0));
+}

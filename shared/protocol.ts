@@ -652,6 +652,8 @@ export interface Requests {
   'character:save': { args: { character: Character }; result: { id: string } };
   'character:delete': { args: { characterId: string }; result: null };
   'character:assign': { args: { characterId: string; memberId: string | null }; result: null }; // DM
+  /** A player back on a new phone takes their own character (or, if that can't be told, the DM is asked). */
+  'character:claim': { args: { characterId: string }; result: { claimed: boolean } };
   // ---- custom content (anyone can add; the DM or the maker can change or delete) ----
   'homebrew:save': { args: { kind: HomebrewKind; entry: Record<string, unknown> }; result: { entryId: string } };
   'homebrew:delete': { args: { kind: HomebrewKind; entryId: string }; result: null };
