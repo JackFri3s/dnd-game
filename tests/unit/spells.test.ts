@@ -110,3 +110,8 @@ test('the numbers on the result card', () => {
   assert.equal(damageLine([4, 2], 3, 9), '4 + 2 + 3 = 9');
   assert.equal(damageLine([6], 0, 6), '6');
 });
+
+test('Hex lasts longer with higher slots: 1 hour, 4 hours at level 2, 8 at 3–4, 24 at 5+', () => {
+  const hex = { index: 'hex', duration: 'Up to 1 hour', level: 1 };
+  assert.deepEqual([1, 2, 3, 4, 5].map((l) => spellRounds(hex, l)! / 600), [1, 4, 8, 8, 24]);
+});

@@ -154,6 +154,8 @@ const levelRows = (cls) =>
  * `weight: null` means the table shows no weight ("—").
  */
 const ITEM_FIXES = {
+  // Armor
+  'hide-armor': { armor: { category: 'medium' } },
   // Weapons
   dart: { cost: '5 cp' },
   javelin: { cost: '5 sp' },
@@ -222,6 +224,7 @@ function fixItem(item) {
   if (fix.weight === null) delete item.weight;
   else if (fix.weight !== undefined) item.weight = fix.weight;
   if (fix.weapon) item.weapon = { ...item.weapon, ...fix.weapon };
+  if (fix.armor) item.armor = { ...item.armor, ...fix.armor };
   if (BUNDLES[item.index]) item.bundle = BUNDLES[item.index];
   if (item.contents) {
     item.contents = fix.contents
@@ -251,7 +254,8 @@ const data = {
         choose: skillChoice?.choose ?? 2,
         from: SKILL_LISTS_2024[c.index] ?? (skillChoice?.from.options ?? []).map((o) => skillIndex(o.item.index)),
       },
-      proficiencies: c.proficiencies.filter((p) => !p.index.startsWith('saving-throw')).map((p) => p.name),
+      // The 2014 Rogue list had Longswords; the 2024 Rogue has Finesse or Light Martial weapons only.
+      proficiencies: c.proficiencies.filter((p) => !p.index.startsWith('saving-throw') && !(c.index === 'rogue' && p.index === 'longswords')).map((p) => p.name),
       equipment: equipmentOptions(c.starting_equipment_options),
       spellcasting: c.spellcasting?.spellcasting_ability?.index ?? null,
       subclasses: c.subclasses.map((s) => ({ index: s.index, name: s.name })),

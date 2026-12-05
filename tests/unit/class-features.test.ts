@@ -131,7 +131,8 @@ test('Jack of All Trades, Improved Critical, Draconic Resilience, Danger Sense',
   const bard = derive(make({ classIndex: 'bard', level: 2, skills: ['performance'] }), rules);
   // Not proficient in Athletics: Strength +3 and half of +2.
   assert.equal(bard.skills.find((s) => s.index === 'athletics')!.bonus, 3 + 1);
-  assert.equal(bard.initiative, 2 + 1);
+  // Initiative uses no skill: Jack of All Trades (2024) doesn't add to it.
+  assert.equal(bard.initiative, 2);
   assert.equal(critRange([{ classIndex: 'fighter', subclassIndex: 'champion', level: 3 }]), 19);
   assert.equal(critRange([{ classIndex: 'fighter', subclassIndex: 'champion', level: 2 }]), 20);
   const sorc = make({ classIndex: 'sorcerer', subclassIndex: 'draconic-sorcery', level: 4, abilities: { str: 8, dex: 14, con: 14, int: 10, wis: 10, cha: 16 } });
@@ -158,4 +159,14 @@ test('species spells: High Elf, Wood Elf, gnomes and Tieflings', () => {
   const elf = derive(make({ classIndex: 'fighter', speciesIndex: 'elf', subspeciesIndex: 'elven-lineage-high-elf', level: 3 }), rules);
   assert.ok(elf.trackers.some((t) => t.key === 'lineage-detect-magic'));
   assert.deepEqual(derive(make({ classIndex: 'fighter', speciesIndex: 'gnome', subspeciesIndex: 'gnomish-lineage-rock-gnome' }), rules).saveAdvantage, ['int', 'wis', 'cha']);
+});
+
+test('weapon training: no Longswords for Rogues, none from multiclassing into Rogue or Monk', () => {
+  const item = (index: string) => rules.items.find((r) => r.index === index)!;
+  const rogue = weaponProficiency(make({ classIndex: 'rogue', level: 1 }), rules);
+  assert.equal(rogue(item('longsword')), false);
+  assert.equal(rogue(item('rapier')), true);
+  const wizardRogue = weaponProficiency(make({ classIndex: 'wizard', level: 2, multiclass: [{ classIndex: 'rogue', subclassIndex: null, level: 1 }] }), rules);
+  assert.equal(wizardRogue(item('rapier')), false);
+  assert.equal(item('hide-armor').armor?.category, 'medium');
 });

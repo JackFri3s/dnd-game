@@ -8,7 +8,7 @@ import { sameSide } from '../../../shared/spells.ts';
 import { cleanTitle, num, requireDmOrOwner, requirePerson, requireRole } from '../clean.ts';
 import type { Game } from '../game.ts';
 import { roundPassesOutside } from '../time.ts';
-import { addCondition, applyDamage, buffRoll, checkBonus, coverOf, damage, endConcentration, hasCondition, heal, hpOf, isTurnOf, markUsed, marksAtTurnEnd, marksAtTurnStart, monsterXp, planUse, profOf, pushAway, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
+import { addCondition, applyDamage, buffRoll, checkBonus, exhaustionPenalty, coverOf, damage, endConcentration, hasCondition, heal, hpOf, isTurnOf, markUsed, marksAtTurnEnd, marksAtTurnStart, monsterXp, planUse, profOf, pushAway, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
 import { addLog } from '../world.ts';
 import { rollerOf } from '../tokens.ts';
@@ -461,9 +461,10 @@ export const combatRequests = {
     if (problem && me?.role === 'player') throw new GameError(problem);
     if (onTurn) markUsed(fight!, token.id, { deathSave: true });
     const [[d20]] = await game.askDice(room, me!.id, `${token.name}: Death saving throw`, [{ sides: 20, count: 1 }]);
-    // A death saving throw is a saving throw: Bless adds its d4 (Bane takes one off).
+    // A death saving throw is a saving throw: Bless adds its d4 (Bane takes one off), and
+    // Exhaustion takes 2 per level off.
     const buff = buffRoll(token, 'save');
-    const out = deathSaveOutcome(d20, buff.total, c.deathSaves);
+    const out = deathSaveOutcome(d20, buff.total - exhaustionPenalty(token), c.deathSaves);
     c.deathSaves = out.saves;
     let note = out.note + (buff.notes.length ? ` (${buff.notes.join(', ')})` : '');
     if (out.revived) {

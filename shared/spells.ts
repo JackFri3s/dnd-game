@@ -76,11 +76,14 @@ export function sameSide(a: Pick<Token, 'kind' | 'ownerId'>, b: Pick<Token, 'kin
 
 /**
  * How long a spell lasts, in rounds (1 minute = 10): from its duration ("up to 1 hour"), and
- * for Hunter's Mark the longer durations of higher slots. null: until dispelled, or instant.
+ * for Hunter's Mark and Hex the longer durations of higher slots. null: until dispelled, or instant.
  */
 export function spellRounds(spell: { index?: string; duration: string; level?: number }, slotLevel = 0): number | null {
   if (spell.index === 'hunters-mark' && slotLevel >= 5) return 24 * 60 * ROUNDS_PER_MINUTE;
   if (spell.index === 'hunters-mark' && slotLevel >= 3) return 8 * 60 * ROUNDS_PER_MINUTE;
+  if (spell.index === 'hex' && slotLevel >= 5) return 24 * 60 * ROUNDS_PER_MINUTE;
+  if (spell.index === 'hex' && slotLevel >= 3) return 8 * 60 * ROUNDS_PER_MINUTE;
+  if (spell.index === 'hex' && slotLevel >= 2) return 4 * 60 * ROUNDS_PER_MINUTE;
   if (/instantaneous/i.test(spell.duration)) return null;
   return durationRounds(spell.duration);
 }

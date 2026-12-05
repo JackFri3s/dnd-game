@@ -514,8 +514,8 @@ export function derive(c: Character, rules: RulesData) {
   for (const m of magicItems) speedFt = Math.max(speedFt + (m.bonus.speedFt ?? 0), m.bonus.minSpeedFt ?? 0);
   speedFt = c.overrides?.speed ?? speedFt;
 
-  // Initiative is a Dexterity check, so Jack of All Trades counts.
-  const initiative = mods.dex + (feats.includes('alert') ? prof : jack);
+  // Initiative uses no skill, so Jack of All Trades (2024) doesn't add to it.
+  const initiative = mods.dex + (feats.includes('alert') ? prof : 0);
   const passivePerception = 10 + (skills.find((s) => s.index === 'perception')?.bonus ?? mods.wis);
 
   // ---- spellcasting ----
@@ -745,7 +745,8 @@ export function trainingOf(c: Character, rules: RulesData): string[] {
 /** Whether a character is proficient with a weapon (class training, Monk and Rogue weapons). */
 export function weaponProficiency(c: Character, rules: RulesData): (r: RulesItem) => boolean {
   const profNames = trainingOf(c, rules).map((p) => p.toLowerCase());
-  const has = (index: string) => classLevels(c).some((x) => x.classIndex === index);
+  // Monk and Rogue weapon training comes only with the first class: multiclassing into them doesn't give it.
+  const has = (index: string) => c.classIndex === index;
   return (r: RulesItem) =>
     (r.weapon?.category === 'simple' && profNames.includes('simple weapons')) ||
     (r.weapon?.category === 'martial' && profNames.includes('martial weapons')) ||

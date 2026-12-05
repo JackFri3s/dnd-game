@@ -11,6 +11,17 @@ import { passTime } from '../time.ts';
 /** How long after one Short Rest another still counts as the same rest (real time). */
 const SHARED_REST_MS = 10 * 60_000;
 
+/**
+ * A Short Rest is an hour: spells and effects that run out end. Characters resting together
+ * tap one after another (Short Rest, Hit Dice): what starts within a few minutes shares that hour.
+ */
+function restHour(game: Ctx['game'], room: Ctx['room']) {
+  const now = Date.now();
+  if (room.shortRestUntil && now <= room.shortRestUntil) return;
+  passTime(game, room, 60);
+  room.shortRestUntil = now + SHARED_REST_MS;
+}
+
 /** A character by id, checked to be the asker's own (the DM may use any). */
 function myCharacter(ctx: Ctx, characterId: unknown): Character {
   const c = ctx.room.characters[String(characterId)];
@@ -57,6 +68,8 @@ export const restRequests = {
     c.hp.current = Math.min(c.hp.max, c.hp.current + healed);
     c.hitDiceSpent = spent.hitDiceSpent;
     c.hitDiceSpentBy = spent.hitDiceSpentBy;
+    // Hit Dice are spent during a Short Rest, so its hour goes by.
+    restHour(game, room);
     const roll = game.recordRoll(room, healingRoll(me.id, c.name, label, sides, rolled, con, c.hp.current - before, c.name));
     await game.commit(room);
     return { roll } satisfies Requests['rest:hitdie']['result'];
@@ -75,13 +88,7 @@ export const restRequests = {
     const onlyWarlock = casters.length > 0 && casters.every((x) => x.classIndex === 'warlock');
     Object.assign(c, shortRest(c, sheet.trackers, onlyWarlock));
     game.notify(room, `${c.name} takes a Short Rest (1 hour).`);
-    // An hour goes by: spells and effects that run out end. Characters resting together
-    // tap one after another: rests started within a few minutes share that one hour.
-    const now = Date.now();
-    if (!room.shortRestUntil || now > room.shortRestUntil) {
-      passTime(game, room, 60);
-      room.shortRestUntil = now + SHARED_REST_MS;
-    }
+    restHour(game, room);
     return game.commit(room);
   },
 

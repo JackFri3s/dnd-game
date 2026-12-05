@@ -129,7 +129,7 @@ type AttackMsg = Pick<Requests['combat:attack']['args'], 'label' | 'toHit' | 'da
  * normally uses (its action, or the spell's casting); `from` is where it comes from, if not
  * the attacker (a Spiritual Weapon).
  */
-async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackMsg, opts: { spend?: () => void; from?: Token } = {}): Promise<{ roll: DiceRoll; cleaveFrom?: string }> {
+async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackMsg, opts: { spend?: () => void; from?: Token; spellBeam?: boolean } = {}): Promise<{ roll: DiceRoll; cleaveFrom?: string }> {
   const { game, room, me } = ctx;
   const melee = !!msg.melee;
   const from = opts.from ?? attacker;
@@ -201,7 +201,8 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
   let ac = acOf(room, target) + coverBonus(cover);
   // Improved Critical (Champion): weapon attacks are critical on 19 too.
   const attackerChar = characterOf(room, attacker);
-  const critMin = !attackCast && !opts.from && attackerChar ? critRange(classLevels(attackerChar)) : 20;
+  // Improved Critical is for weapons and Unarmed Strikes: not spells (nor their later beams).
+  const critMin = !attackCast && !opts.spellBeam && !opts.from && attackerChar ? critRange(classLevels(attackerChar)) : 20;
   let hit = d20 >= critMin || (d20 !== 1 && rollTotal >= ac);
   // Reactions: Shield can turn a hit into a miss.
   let shieldNote = '';
@@ -523,7 +524,7 @@ export const attacksRequests = {
     }
     // The later ones are part of the same casting (no new action or slot).
     const all = [first];
-    for (const t of more) all.push((await attackWith(ctx, attacker, t!, { ...msg, cast: undefined }, { spend: () => {} })).roll);
+    for (const t of more) all.push((await attackWith(ctx, attacker, t!, { ...msg, cast: undefined }, { spend: () => {}, spellBeam: true })).roll);
     await game.commit(room);
     const roll: DiceRoll = { ...first, label: `${attacker.name}: ${cleanTitle(msg.label) || 'attack'} (${all.length} attacks)`, outcomes: all.flatMap((r) => r.outcomes ?? []) };
     return { roll } satisfies Requests['combat:attack']['result'];
