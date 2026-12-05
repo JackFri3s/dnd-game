@@ -1,4 +1,4 @@
-import type { Ability, RulesItem } from './rules.ts';
+import type { Ability, CharacterItem, RulesItem } from './rules.ts';
 
 // Magic items from the SRD 5.2.1 (CC-BY-4.0): potions, spell scrolls and the most common
 // permanent items, with what they do worked out for the sheet and the server.
@@ -135,6 +135,35 @@ export function magicOf(index: string | null | undefined): MagicInfo | undefined
   const level = SCROLL_LEVEL[index];
   if (level !== undefined) return { rarity: 'common', scrollLevel: level, text: '' };
   return MAGIC_ITEMS.find((m) => m.index === index)?.magic;
+}
+
+/**
+ * The spell named in a scroll's name as someone might type it: "Scroll of Fire Bolt",
+ * "Spell Scroll (Cure Wounds)", "Spell scroll: Bless", "Fireball scroll". Null if it
+ * doesn't look like a scroll.
+ */
+export function scrollSpellName(name: string): string | null {
+  const s = name.trim().replace(/\s+/g, ' ');
+  const m =
+    /^(?:spell )?scroll of (.+)$/i.exec(s) ??
+    /^spell scroll ?[(:,\-–—] ?(.+?)\)?$/i.exec(s) ??
+    /^(.+?) (?:spell )?scroll$/i.exec(s);
+  if (!m) return null;
+  // "Spell Scroll (Level 1: Cure Wounds)": the level is worked out from the spell.
+  return m[1].replace(/^(?:level \d|cantrip)\s*[:,\-–—]?\s*/i, '').replace(/^the /i, '').trim() || null;
+}
+
+/**
+ * A scroll typed in by hand (loot, rewards, a sheet) as a proper spell scroll, so it can be
+ * read like one bought or found: the spell is matched by name, the level comes from it.
+ * Anything else comes back unchanged.
+ */
+export function asSpellScroll(item: CharacterItem, spells: { index: string; name: string; level: number }[]): CharacterItem {
+  if (item.spell || (item.index && SCROLL_LEVEL[item.index] === undefined)) return item;
+  const wanted = scrollSpellName(item.name)?.toLowerCase();
+  const spell = wanted ? spells.find((x) => x.name.toLowerCase() === wanted) : undefined;
+  if (!spell) return item;
+  return { ...item, index: spell.level ? `spell-scroll-level-${spell.level}` : 'spell-scroll-cantrip', spell: spell.index };
 }
 
 export const MAX_ATTUNED = 3;

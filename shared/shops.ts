@@ -79,6 +79,8 @@ export interface StockLine {
   price: number;
   /** How many are left (null: plenty). */
   left: number | null;
+  /** How many pieces come for the price (20 arrows); 1 for most things. */
+  bundle: number;
 }
 
 /** A shop's goods: those in the rules with a price, for a party of this level. */
@@ -90,7 +92,7 @@ export function stockFor(kind: ShopKind, items: RulesItem[], level: number, sold
     const item = items.find((i) => i.index === index);
     const price = priceGp(item?.cost);
     if (!item || !price) continue;
-    out.push({ index, name: item.name, price, left: limit === null ? null : Math.max(0, limit - (sold[index] ?? 0)) });
+    out.push({ index, name: item.name, price, left: limit === null ? null : Math.max(0, limit - (sold[index] ?? 0)), bundle: item.bundle ?? 1 });
   }
   return out;
 }
@@ -98,10 +100,29 @@ export function stockFor(kind: ShopKind, items: RulesItem[], level: number, sold
 /** A price after a deal (−0.1 = 10% off). */
 export const withDeal = (price: number, deal = 0) => roundGp(Math.max(0.01, price * (1 + deal)));
 
-/** What a shop pays for an item: half its price; gems and art objects their full value. */
+/** How many pieces are bought or sold together: 20 arrows, 10 iron spikes; 1 for most things. */
+export function bundleOf(item: Pick<CharacterItem, 'index'>, items: RulesItem[]): number {
+  return (item.index ? items.find((i) => i.index === item.index)?.bundle : undefined) ?? 1;
+}
+
+/**
+ * What you get for buying `qty` of a rules item: bundles come as single pieces (1 × Arrows
+ * is 20 arrows), and a pack comes unpacked, so its contents can be used and weighed.
+ */
+export function boughtItems(item: RulesItem, qty: number): CharacterItem[] {
+  if (item.kind === 'pack' && item.contents?.length) return item.contents.map((c) => ({ index: c.index, name: c.name, qty: c.qty * qty }));
+  return [{ index: item.index, name: item.name, qty: qty * (item.bundle ?? 1) }];
+}
+
+/**
+ * What a shop pays for an item (for a whole bundle, see bundleOf): half its price; gems and
+ * art objects their full value. A pack's name on a sheet is worth nothing: its contents are
+ * listed (and sold) separately.
+ */
 export function sellPrice(item: CharacterItem, items: RulesItem[], deal = 0): number {
   if (item.value) return roundGp(item.value);
   const rules = item.index ? items.find((i) => i.index === item.index) : undefined;
+  if (rules?.kind === 'pack') return 0;
   const base = priceGp(rules?.cost);
   // A good deal when buying also means a slightly better price when selling.
   return base ? roundGp((base / 2) * (1 - deal / 2)) : 0;

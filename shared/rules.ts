@@ -81,8 +81,11 @@ export interface RulesItem {
   armor?: { base: number; dex: boolean; maxDex?: number; category: 'light' | 'medium' | 'heavy' };
   weapon?: { category?: 'simple' | 'martial'; damage: string; type: string; properties: string[]; range?: { normal: number; long?: number }; ranged: boolean };
   contents?: ItemRef[];
+  /** Price and weight are for the whole bundle (as in the rules' tables). */
   cost?: string;
   weight?: number;
+  /** Sold in bundles of this many (arrows: 20 for 1 gp); a character's count is single pieces. */
+  bundle?: number;
   /** Magic items (see shared/magic.ts). */
   magic?: MagicInfo;
 }
@@ -682,8 +685,7 @@ export function derive(c: Character, rules: RulesData) {
   const saveAdvantage: Ability[] = [...(traitIds.includes('gnomish-cunning') ? (['int', 'wis', 'cha'] as Ability[]) : []), ...(levelIn('barbarian') >= 2 ? (['dex'] as Ability[]) : [])];
 
   // ---- what they carry ----
-  const weightOf = (i: CharacterItem) => (i.index ? rules.items.find((r) => r.index === i.index)?.weight ?? 0 : 0) * i.qty;
-  const carried = Math.round((c.items.reduce((a, i) => a + weightOf(i), 0) + c.gold / 50) * 10) / 10;
+  const carried = carriedWeight(c.items, c.gold, rules.items);
   const capacity = 15 * scores.str * (size === 'Tiny' ? 0.5 : size === 'Large' ? 2 : 1);
   const attuned = c.items.filter((i) => i.attuned).length;
   const classLine = [levels.length > 1 ? levels.map((x) => `${x.cls?.name ?? x.classIndex} ${x.level}`).join(' / ') : `${cls?.name ?? c.classIndex} ${c.level}`, '·', species?.name ?? c.speciesIndex].join(' ');
@@ -694,6 +696,22 @@ export function derive(c: Character, rules: RulesData) {
     classLine, trackers, classNumbers, darkvision, resistances, size, feats, traitIds, armor, shield,
     scores, magicItems, carried, capacity, attuned, maxAttuned: MAX_ATTUNED, levels, hitDice, tools: toolProficiencies(c, rules), saveAdvantage,
   };
+}
+
+/**
+ * What carried things weigh, in pounds. Bundles (20 arrows) are weighed per piece. A pack
+ * itself weighs nothing: its contents are listed beside it, and the pack's weight in the
+ * rules is just those contents added up.
+ */
+export function itemWeight(item: CharacterItem, items: RulesItem[]): number {
+  const r = item.index ? items.find((x) => x.index === item.index) : undefined;
+  if (!r || r.kind === 'pack') return 0;
+  return ((r.weight ?? 0) / (r.bundle ?? 1)) * item.qty;
+}
+
+/** Everything a character carries, coins included (50 coins weigh a pound), to a tenth of a pound. */
+export function carriedWeight(list: CharacterItem[], gold: number, items: RulesItem[]): number {
+  return Math.round((list.reduce((a, i) => a + itemWeight(i, items), 0) + gold / 50) * 10) / 10;
 }
 
 /**

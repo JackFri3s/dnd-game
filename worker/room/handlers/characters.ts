@@ -6,9 +6,9 @@ import { DAMAGE_TYPES, checkHomebrew } from '../../../shared/homebrew.ts';
 import { MAX_ATTUNED, magicOf, withMagic } from '../../../shared/magic.ts';
 import type { Character, DiceRoll, Requests } from '../../../shared/protocol.ts';
 import { makeRng } from '../../../shared/random.ts';
-import type { CharacterItem, RulesItem } from '../../../shared/rules.ts';
+import { type CharacterItem, type RulesItem, carriedWeight } from '../../../shared/rules.ts';
 import { levelUpProblem } from '../../../shared/rest.ts';
-import { haggleResult, isOpen, sellPrice, shopAt, stockFor, withDeal } from '../../../shared/shops.ts';
+import { boughtItems, bundleOf, haggleResult, isOpen, sellPrice, shopAt, stockFor, withDeal } from '../../../shared/shops.ts';
 import { type Loot, addItems, canReach, coinsText, containersOf, lootText, rollCarried, rollLoot, roundGp } from '../../../shared/treasure.ts';
 import { cleanItem, num, requireCampaign, requireDmOrOwner, requirePerson, requireRole, sanitizeCharacter, sanitizeHomebrew } from '../clean.ts';
 import { shopMoods } from '../places.ts';
@@ -25,8 +25,7 @@ const ITEMS: RulesItem[] = withMagic((srd as unknown as { items: RulesItem[] }).
 /** After items or coins change on the server: what the character carries now. */
 function reweigh(c: Character) {
   if (!c.summary?.load) return;
-  const weight = c.items.reduce((a, i) => a + (i.index ? (ITEMS.find((r) => r.index === i.index)?.weight ?? 0) : 0) * i.qty, 0) + c.gold / 50;
-  c.summary.load = { ...c.summary.load, carried: Math.round(weight * 10) / 10 };
+  c.summary.load = { ...c.summary.load, carried: carriedWeight(c.items, c.gold, ITEMS) };
 }
 
 /** Moves `qty` of item `at` from one list to another (stacking); returns what moved. */
@@ -65,11 +64,13 @@ async function trade(ctx: Ctx, msg: Msg<'shop:buy' | 'shop:sell' | 'shop:haggle'
     const paid = roundGp(withDeal(line.price, deal) * qty);
     if (c.gold + 1e-9 < paid) throw new GameError(`That costs ${coinsText(paid)}, and ${c.name} has ${coinsText(c.gold)}.`);
     c.gold = roundGp(c.gold - paid);
-    addItems(c.items, [{ index: line.index, name: line.name, qty }]);
+    // Bundles come as single pieces (40 arrows for 2 × Arrows) and packs unpacked.
+    addItems(c.items, boughtItems(ITEMS.find((i) => i.index === line.index)!, qty));
     if (line.left !== null) here.sold[line.index] = (here.sold[line.index] ?? 0) + qty;
     reweigh(c);
     save();
-    game.notifyRole(room, 'dm', `${c.name} bought ${qty > 1 ? `${qty} × ` : ''}${line.name} at ${shop.name} for ${coinsText(paid)}.`);
+    const what = line.bundle > 1 ? `${qty * line.bundle} ${line.name}` : `${qty > 1 ? `${qty} × ` : ''}${line.name}`;
+    game.notifyRole(room, 'dm', `${c.name} bought ${what} at ${shop.name} for ${coinsText(paid)}.`);
     await game.commit(room);
     return { paid } satisfies Requests['shop:buy']['result'];
   }
@@ -77,10 +78,14 @@ async function trade(ctx: Ctx, msg: Msg<'shop:buy' | 'shop:sell' | 'shop:haggle'
     const item = c.items[Math.floor(Number(msg.item))];
     if (!item) throw new GameError('Item not found.');
     if (item.equipped || item.attuned) throw new GameError(`Take off the ${item.name} first.`);
+    // The price is for a whole bundle (20 arrows); `qty` counts bundles, and a last, smaller
+    // bundle sells for its share.
     const each = sellPrice(item, ITEMS, deal);
     if (!each) throw new GameError(`Nobody here wants to buy the ${item.name}.`);
-    const qty = Math.min(item.qty, Math.max(1, Math.floor(Number(msg.qty) || 1)));
-    const got = roundGp(each * qty);
+    const bundle = bundleOf(item, ITEMS);
+    const qty = Math.min(item.qty, Math.max(1, Math.floor(Number(msg.qty) || 1)) * bundle);
+    const got = roundGp((each * qty) / bundle);
+    if (got <= 0) throw new GameError(`That's too little of the ${item.name} to be worth a copper.`);
     item.qty -= qty;
     if (item.qty <= 0) c.items.splice(c.items.indexOf(item), 1);
     c.gold = roundGp(c.gold + got);
@@ -417,9 +422,10 @@ export const charactersRequests = {
       const dice = [{ count: Number(m[1]), sides: Number(m[2]) }];
       const rolls = (await game.askDice(room, me.id, `${token.name}: ${item.name}`, dice)).flat();
       total = rolls.reduce((a, b) => a + b, 0) + Number(m[3] ?? 0);
-      heal(room, target, total);
+      // Say what was really regained: nothing at full health, less than the roll when nearly there.
+      const regained = heal(room, target, total);
       groups.push({ sides: dice[0].sides, rolls, kept: rolls, total });
-      notes.push(`healed ${total} HP`);
+      notes.push(regained === 0 ? 'already at full health' : regained < total ? `regained ${regained} HP (rolled ${total})` : `regained ${regained} HP`);
     }
     const rounds = p.rounds;
     if (p.temp) {
