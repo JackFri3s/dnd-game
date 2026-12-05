@@ -148,6 +148,8 @@ export interface Token {
   npcId?: string;
   /** Gone home for the night (daily life): back in the morning. */
   away?: boolean;
+  /** A player token whose player left the game: parked out of sight until they come back. */
+  left?: boolean;
   /** The spell this creature is concentrating on, and what ends with it. */
   concentration?: { spell: string; areaId?: string; conditions?: { tokenId: string; condition: string }[] };
 }

@@ -513,7 +513,9 @@ export function CombatPanel({ store, state, onSelect, onRoll }: { store: GameSto
   const monsters = useMonsters();
   const [error, setError] = useState<string | null>(null);
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
-  const [chosen, setChosen] = useState<string[]>(() => state.tokens.map((t) => t.id));
+  // Not the tokens parked because their player left the game.
+  const fighters = state.tokens.filter((t) => !t.left);
+  const [chosen, setChosen] = useState<string[]>(() => fighters.map((t) => t.id));
   const [surprised, setSurprised] = useState<string[]>([]);
 
   if (!combat) {
@@ -521,7 +523,7 @@ export function CombatPanel({ store, state, onSelect, onRoll }: { store: GameSto
       <div className="stack-sm" data-testid="combat-panel">
         <p className="hint">Who is in the fight? Monsters and NPCs roll initiative at once; players roll on their phones.</p>
         <div className="pill-grid">
-          {state.tokens.map((t) => (
+          {fighters.map((t) => (
             <button key={t.id} className={`pill ${chosen.includes(t.id) ? 'prof on' : ''}`} onClick={() => setChosen(chosen.includes(t.id) ? chosen.filter((x) => x !== t.id) : [...chosen, t.id])}>
               {t.name}
             </button>
@@ -531,7 +533,7 @@ export function CombatPanel({ store, state, onSelect, onRoll }: { store: GameSto
           Caught off guard? Surprised creatures roll initiative with disadvantage. <HelpButton term="surprise" />
         </p>
         <div className="pill-grid" data-testid="surprised">
-          {state.tokens
+          {fighters
             .filter((t) => chosen.includes(t.id))
             .map((t) => (
               <button key={t.id} className={`pill ${surprised.includes(t.id) ? 'on' : ''}`} onClick={() => setSurprised(surprised.includes(t.id) ? surprised.filter((x) => x !== t.id) : [...surprised, t.id])}>
