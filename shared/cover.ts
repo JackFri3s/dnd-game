@@ -1,5 +1,5 @@
 import { TOKEN_RADIUS, type Point } from './geometry.ts';
-import type { DoorState, Feature, Place } from './places.ts';
+import { lowWalls, type DoorState, type Feature, type Place, type PlaceKind } from './places.ts';
 import { sightBlockers } from './vision.ts';
 import { pointInPoly, rect } from './shapes.ts';
 
@@ -174,7 +174,7 @@ export interface Body {
  * `others` are creatures that might be in the way.
  */
 export function coverBetween(
-  place: Pick<Place, 'walls' | 'features' | 'doors'> | null | undefined,
+  place: (Pick<Place, 'walls' | 'features' | 'doors'> & { kind?: PlaceKind }) | null | undefined,
   doors: Record<string, DoorState> | undefined,
   from: Point,
   target: Point,
@@ -199,6 +199,10 @@ export function coverBetween(
     .map((s) => ({ shape: { k: 'seg', s }, level: 'wall', name: 'a wall', box: [0, 0, 0, 0] }));
   const things: Obstacle[] = [
     ...featureObstacles(place.features).filter((o) => inBox(o.box)),
+    // Low walls outdoors: seen over, but half cover.
+    ...[...lowWalls(place)]
+      .map((s): Obstacle => ({ shape: { k: 'seg', s }, level: 2, name: 'a low wall', box: [Math.min(s[0], s[2]), Math.min(s[1], s[3]), Math.max(s[0], s[2]), Math.max(s[1], s[3])] }))
+      .filter((o) => inBox(o.box)),
     ...others
       .filter((o) => o.x >= minX && o.x <= maxX && o.y >= minY && o.y <= maxY)
       .map((o): Obstacle => ({ shape: { k: 'circle', x: o.x, y: o.y, r: TOKEN_RADIUS * 0.9 }, level: 2, name: o.name, box: [0, 0, 0, 0] })),

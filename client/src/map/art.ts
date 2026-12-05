@@ -287,7 +287,7 @@ function villageDrawing(place: Place): Drawing {
 
 /**
  * Walls the DM drew outdoors, as low dry-stone walls: a soft shadow, a dark outline,
- * grey stone on top and the joints between stones. They stop movement and sight, so
+ * grey stone on top and the joints between stones. They stop movement (one sees over them), so
  * they must be seen.
  */
 function lowWalls(place: Place): Layer[] {

@@ -324,6 +324,28 @@ export function looseWalls(place: Pick<Place, 'walls' | 'features'>): number[][]
   return loose;
 }
 
+const lowCache = new WeakMap<number[][], { features: Feature[]; low: Set<number[]> }>();
+
+/**
+ * Outdoors, the walls one can see over: the DM's low stone walls, and the walls along
+ * wooden fences and wells. They still stop movement and give half cover, but don't
+ * block sight. (Indoors every wall is a full wall.)
+ */
+export function lowWalls(place: Pick<Place, 'walls' | 'features'> & { kind?: PlaceKind }): Set<number[]> {
+  if (place.kind !== 'village' && place.kind !== 'land' && place.kind !== 'blank') return new Set();
+  const cached = lowCache.get(place.walls);
+  if (cached && cached.features === place.features) return cached.low;
+  const low = new Set(looseWalls(place));
+  const fences = place.features.filter((f): f is Extract<Feature, { t: 'fence' }> => f.t === 'fence' && !f.stone);
+  const wells = place.features.filter((f): f is Extract<Feature, { t: 'well' }> => f.t === 'well');
+  for (const w of place.walls) {
+    const m = { x: (w[0] + w[2]) / 2, y: (w[1] + w[3]) / 2 };
+    if (fences.some((f) => distToLine(f.pts, m) < 0.45) || wells.some((f) => Math.abs(Math.hypot(m.x - f.x, m.y - f.y) - 0.85) < 0.45)) low.add(w);
+  }
+  lowCache.set(place.walls, { features: place.features, low });
+  return low;
+}
+
 /** Distance from p to a polyline. */
 function distToLine(pts: Point[], p: Point) {
   let best = Infinity;

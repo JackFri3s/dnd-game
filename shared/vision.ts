@@ -6,7 +6,7 @@
 // party can't see) and on every screen (to draw the fog).
 
 import type { Point } from './geometry.ts';
-import { allWalls, doorLine, doorState, inBuilding, type DoorState, type Feature, type Place } from './places.ts';
+import { allWalls, doorLine, doorState, inBuilding, lowWalls, type DoorState, type Feature, type Place, type PlaceKind } from './places.ts';
 
 export type TimeOfDay = 'day' | 'night';
 export type Weather = 'clear' | 'rain' | 'fog' | 'snow';
@@ -40,15 +40,16 @@ export interface LightSource {
 
 const blockCache = new WeakMap<Feature[], { doors: string; walls: Seg[]; segs: Seg[] }>();
 
-/** Walls (with windows cut out of them) and closed doors. */
-export function sightBlockers(place: Pick<Place, 'walls' | 'features' | 'doors'>, doors?: Record<string, DoorState>): Seg[] {
+/** Walls (with windows cut out of them, and not the low walls one sees over outdoors) and closed doors. */
+export function sightBlockers(place: Pick<Place, 'walls' | 'features' | 'doors'> & { kind?: PlaceKind }, doors?: Record<string, DoorState>): Seg[] {
   const states = doors ?? place.doors;
   const key = JSON.stringify(states ?? {});
   const cached = blockCache.get(place.features);
   if (cached && cached.doors === key && cached.walls === place.walls) return cached.segs;
   const windows = place.features.filter((f): f is Extract<Feature, { t: 'window' }> => f.t === 'window');
   const out: Seg[] = [];
-  for (const w of allWalls(place)) out.push(...cutWindows(w, windows));
+  const low = lowWalls(place);
+  for (const w of allWalls(place)) if (!low.has(w)) out.push(...cutWindows(w, windows));
   for (const f of place.features) if (f.t === 'door' && !doorState(states, f).open) out.push(doorLine(f));
   blockCache.set(place.features, { doors: key, walls: place.walls, segs: out });
   return out;

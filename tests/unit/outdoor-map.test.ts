@@ -4,7 +4,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generatePlace } from '../../shared/generate.ts';
 import { looseWalls, type Feature, type Place } from '../../shared/places.ts';
-import { knownRoofs, markExplored, roofedBuildings, seenRoofs, sightOf } from '../../shared/vision.ts';
+import { knownRoofs, markExplored, roofedBuildings, seenRoofs, sightBlockers, sightOf } from '../../shared/vision.ts';
+import { coverBetween } from '../../shared/cover.ts';
+
+test('low walls outdoors: seen over (half cover), but a full wall indoors', () => {
+  const blank = generatePlace('blank', 1, ctx('small'));
+  const outside = { ...blank, walls: [[5, 2, 5, 8]] };
+  assert.equal(sightBlockers(outside).length, 0, 'a low wall outdoors does not block sight');
+  assert.equal(coverBetween(outside, undefined, { x: 2, y: 5 }, { x: 5.6, y: 5 }).level, 2, 'right behind it: half cover');
+  const inside = { ...outside, kind: 'cave' as const, features: [...outside.features] };
+  assert.equal(sightBlockers(inside).length, 1, 'indoors a wall is a wall');
+});
 
 const ctx = (size: Place['context']['size']) => ({ level: 3, size, description: '', mood: '' }) as Place['context'];
 
@@ -60,7 +70,8 @@ test('the roof of a house right next to the party is seen; its inside is not', (
 });
 
 test('a roof hidden behind a wall is not seen', () => {
-  const p = village([[0, 26, 40, 26]]);
+  // (a town wall: a low wall drawn by the DM is seen over)
+  const p = { ...village([[0, 26, 40, 26]]), features: [house, { t: 'fence', stone: true, pts: [{ x: 0, y: 26 }, { x: 40, y: 26 }] } as Feature] };
   const sight = sightOf(p, eyes(20, 30), 'day', 'clear');
   assert.deepEqual(seenRoofs(roofedBuildings(p), sight, eyes(20, 30)), []);
 });
