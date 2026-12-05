@@ -3763,17 +3763,20 @@ function takeToken(room: StoredRoom, token: Token, member: StoredMember) {
 }
 
 /** Someone left or was removed: their character's token is parked out of sight, an empty one goes. */
-function parkTokensOf(room: StoredRoom, memberId: string) {
+function parkTokensOf(room: StoredRoom, memberId: string, keepEmpty = false) {
   const { park, remove } = tokensOfLeaver(Object.values(room.tokens), memberId, (id) => !!room.characters[id]);
-  for (const id of remove) delete room.tokens[id];
-  for (const id of park) Object.assign(room.tokens[id], { left: true, hidden: true });
+  for (const id of keepEmpty ? [] : remove) delete room.tokens[id];
+  for (const id of keepEmpty ? [...park, ...remove] : park) Object.assign(room.tokens[id], { left: true, hidden: true });
   for (const id of [...park, ...remove]) if (room.combat) removeFromCombat(room.combat, id);
 }
 
-/** A new session (or a campaign opened): tokens of players who aren't in this game are parked. */
+/**
+ * A new session (or a campaign opened): tokens of players who aren't in this game are parked.
+ * Even empty ones are kept (out of sight): they come from a save, and the DM may still want them.
+ */
 function parkAbsentPlayers(room: StoredRoom) {
-  const owners = new Set(Object.values(room.tokens).flatMap((t) => (t.kind === 'player' && t.ownerId && room.members[t.ownerId]?.role !== 'player' ? [t.ownerId] : [])));
-  for (const id of owners) parkTokensOf(room, id);
+  const owners = new Set(Object.values(room.tokens).flatMap((t) => (t.kind === 'player' && t.ownerId && !t.left && room.members[t.ownerId]?.role !== 'player' ? [t.ownerId] : [])));
+  for (const id of owners) parkTokensOf(room, id, true);
 }
 
 /** Puts every player in the game on the map (those with a character), and parks the absent ones. */
