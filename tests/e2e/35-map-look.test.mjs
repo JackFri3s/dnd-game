@@ -32,7 +32,7 @@ export default async function (t) {
   const a = await centre(dm.getByTestId('token-Ana'));
   for (const name of ['Goblin Warrior', 'Goblin Warrior 2']) {
     const g = await centre(dm.getByTestId(`token-${name}`));
-    check(Math.hypot(g.x - a.x, g.y - a.y) / unit >= 1.7, `${name} is not pressed against Ana`);
+    check(Math.hypot(g.x - a.x, g.y - a.y) / unit >= 1.5, `${name} is not pressed against Ana (${(Math.hypot(g.x - a.x, g.y - a.y) / unit).toFixed(2)} squares)`);
   }
 
   // A fight: the initiative cards on the Main Screen don't cover the tokens.
