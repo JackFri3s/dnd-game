@@ -12,6 +12,7 @@ import { formatDistance, useSettings } from '../settings.ts';
 import type { AreaPreview } from './MapBoard.tsx';
 import { DAMAGE_TYPES } from '../../../shared/homebrew.ts';
 import { scrollNumbers } from '../../../shared/magic.ts';
+import { MASTERY_TEXT } from '../../../shared/mastery.ts';
 
 // ---------------------------------------------------------------------------
 // Highlights are private first: shown on your own screen, then (if you like) on the table.
@@ -287,7 +288,14 @@ export function ActionPanel({
   // Two light weapons: an extra off-hand attack as a Bonus Action.
   const lights = d ? d.attacks.filter((a) => a.light) : [];
   const twoLights = lights.length >= 2 || (!!character && lights.some((a) => (character.items.find((i) => i.name === a.name)?.qty ?? 1) >= 2));
-  const weapons = d ? [...d.attacks, ...(twoLights ? lights.map((a) => ({ ...a, name: `${a.name} (off-hand)`, damage: a.offhand ?? a.damage, bonusAction: true })) : [])] : [];
+  // A Light weapon with the Nick mastery can make that attack part of the Attack action instead.
+  const offhands = twoLights
+    ? lights.flatMap((a) => [
+        ...(a.mastery === 'nick' ? [{ ...a, name: `${a.name} (off-hand, Nick)`, damage: a.offhand ?? a.damage, nick: true }] : []),
+        { ...a, name: `${a.name} (off-hand)`, damage: a.offhand ?? a.damage, bonusAction: true },
+      ])
+    : [];
+  const weapons = d ? [...d.attacks, ...offhands] : [];
   const spells =
     character && rules
       ? [...new Set([...character.cantrips, ...character.spells, ...(d?.bonusSpells ?? []).map((b) => b.index)])]
@@ -383,6 +391,9 @@ export function ActionPanel({
       melee: isMelee(w),
       sneak: d?.classNumbers.find((n) => n.label === 'Sneak Attack')?.value,
       ...('bonusAction' in w ? { bonusAction: true } : {}),
+      ...('nick' in w ? { nick: true } : {}),
+      ...(w.weapon ? { weapon: w.weapon } : {}),
+      ...(w.mastery ? { mastery: w.mastery, ...(w.cleaveDamage ? { cleaveDamage: w.cleaveDamage } : {}) } : {}),
     });
   }
 
@@ -571,7 +582,10 @@ export function ActionPanel({
                 <span>
                   {w.save ? w.save : signed(w.toHit)} · {w.damage}
                 </span>
-                <span className="hint">{w.longFt ? `${fmt(w.normalFt!)}/${fmt(w.longFt)}` : fmt(w.reachFt)}</span>
+                <span className="hint">
+                  {w.longFt ? `${fmt(w.normalFt!)}/${fmt(w.longFt)}` : fmt(w.reachFt)}
+                  {w.mastery ? ` · ${MASTERY_TEXT[w.mastery].name}` : ''}
+                </span>
               </button>
             ))}
           </div>

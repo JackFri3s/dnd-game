@@ -11,6 +11,7 @@ import { monsterSkills } from '../../../shared/checks.ts';
 import type { Door } from '../../../shared/places.ts';
 import { coverBetween, type CoverLevel } from '../../../shared/cover.ts';
 import { formatDistance, useSettings } from '../settings.ts';
+import { MASTERY_TEXT, type Mastery } from '../../../shared/mastery.ts';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -70,6 +71,7 @@ export function monsterStats(m: RulesMonster): TokenStats {
     cr: m.cr,
     xp: m.xp,
     creature: m.type,
+    size: m.size,
   };
 }
 
@@ -87,6 +89,12 @@ export type Pending = (
       melee?: boolean;
       sneak?: string; // rogues: "2d6"
       bonusAction?: boolean; // an off-hand attack
+      /** Weapon Mastery: the rules weapon and its property (when mastered). */
+      weapon?: string;
+      mastery?: Mastery;
+      cleaveDamage?: string; // Cleave's second attack: no ability modifier
+      cleave?: boolean; // this is Cleave's second attack
+      nick?: boolean; // the Light weapon's extra attack as part of the Attack action
       /** Monsters' Multiattack: several attacks in a row against the target. */
       sequence?: { label: string; toHit: number; damage: string; extra?: { count: number; sides: number; type: string }[] }[];
     }
@@ -104,6 +112,8 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
   const [error, setError] = useState<string | null>(null);
   const [advantage, setAdvantage] = useState<Advantage>(null);
   const [sneak, setSneak] = useState(false);
+  /** Use the weapon's mastery property (Push and Topple are a choice). */
+  const [useMastery, setUseMastery] = useState(true);
   /** Spells on several creatures (Bless): the ones picked so far. */
   const [picked, setPicked] = useState<string[]>([]);
 
@@ -118,6 +128,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     setPicked([]);
     setAdvantage(null);
     setSneak(false);
+    setUseMastery(true);
     setPending(p);
     // The range shows on this screen only.
     highlight.setLocal({
@@ -163,11 +174,12 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
       if (pending.kind === 'attack') {
         const steps = pending.sequence ?? [{ label: pending.label, toHit: pending.toHit, damage: pending.damage, extra: pending.extra }];
         let last: DiceRoll | null = null;
+        let cleaveFrom: string | undefined;
         const outcomes = [];
         for (const [i, step] of steps.entries()) {
           const d = parseDamageText(step.damage);
           const sneakDice = sneak && pending.sneak ? parseDamageText(pending.sneak).dice[0] : undefined;
-          ({ roll: last } = await store.request('combat:attack', {
+          ({ roll: last, cleaveFrom } = await store.request('combat:attack', {
             attackerId: pending.attackerId,
             targetId: target.id,
             label: step.label,
@@ -182,10 +194,20 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
             ...(pending.concentration ? { concentration: pending.concentration } : {}),
             ...(pending.cast && i === 0 ? { cast: pending.cast } : {}),
             ...(pending.bonusAction ? { bonusAction: true } : {}),
+            ...(pending.weapon ? { weapon: pending.weapon, mastery: useMastery } : {}),
+            ...(pending.cleave ? { cleave: true } : {}),
+            ...(pending.nick ? { nick: true } : {}),
           }));
           outcomes.push(...(last.outcomes ?? []).map((o) => ({ ...o, target: `${step.label} → ${o.target}` })));
         }
         roll = steps.length > 1 ? { ...last!, label: `${attacker?.name}: ${pending.label}`, outcomes } : last!;
+        // Cleave: the hit allows a second attack on a creature next to the first.
+        if (cleaveFrom && pending.mastery === 'cleave' && !pending.cleave) {
+          await pending.onDone?.();
+          setResult(roll);
+          start({ ...pending, label: `${pending.label}: Cleave`, damage: pending.cleaveDamage ?? pending.damage, cleave: true, sneak: undefined, onDone: undefined });
+          return;
+        }
       } else if (pending.kind === 'revive') {
         const r = await store.request('spell:revive', { casterId: pending.attackerId, spell: pending.spell, targetId: target.id, ...(pending.cast ? { cast: pending.cast } : {}) });
         await pending.onDone?.();
@@ -291,7 +313,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     }
   }
 
-  return { pending, result, error, start, cancel, tap, tapDoor, picked, castBuff, advantage, setAdvantage, sneak, setSneak, coverMarks, show: setResult, clearResult: () => setResult(null) };
+  return { pending, result, error, start, cancel, tap, tapDoor, picked, castBuff, advantage, setAdvantage, sneak, setSneak, useMastery, setUseMastery, coverMarks, show: setResult, clearResult: () => setResult(null) };
 }
 
 /** While choosing a target: what's being done, advantage, and Cancel. */
@@ -334,6 +356,12 @@ export function TargetBar({ targeting }: { targeting: ReturnType<typeof useTarge
             </button>
           ))}
         </div>
+      )}
+      {pending.kind === 'attack' && pending.cleave && <p className="hint" data-testid="cleave-hint">Cleave: tap a second creature within 5 ft of the first one (or Cancel).</p>}
+      {pending.kind === 'attack' && pending.mastery && !pending.cleave && pending.mastery !== 'nick' && (
+        <label className="check" title={MASTERY_TEXT[pending.mastery].text}>
+          <input type="checkbox" checked={targeting.useMastery} onChange={(e) => targeting.setUseMastery(e.target.checked)} data-testid="use-mastery" /> Weapon Mastery: {MASTERY_TEXT[pending.mastery].name} ({MASTERY_TEXT[pending.mastery].text})
+        </label>
       )}
       {pending.kind === 'attack' && pending.sneak && (
         <label className="check">
@@ -414,7 +442,9 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
   const myTurn = !!token && current?.id === token.id;
   const u = token ? used(token) : {};
   const ch = token?.characterId ? state.characters.find((c) => c.id === token.characterId) : undefined;
-  const speed = (ch?.summary.speedFt ?? token?.speedFt ?? 30) * (u.dash ? 2 : 1);
+  // Slow (weapon mastery): 10 ft less until the attacker's next turn.
+  const slowed = token?.marks?.some((m) => m.kind === 'slow') ? 10 : 0;
+  const speed = Math.max(0, (ch?.summary.speedFt ?? token?.speedFt ?? 30) - slowed) * (u.dash ? 2 : 1);
   const left = token ? Math.max(0, speed - movedFt(token)) : 0;
   const toggle = (what: 'action' | 'bonus' | 'reaction' | 'dash' | 'disengage' | 'dodge') => token && run(store.request('combat:use', { tokenId: token.id, what, value: !u[what] }));
   const atZero = !!ch && ch.hp.current <= 0;
