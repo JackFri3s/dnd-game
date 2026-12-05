@@ -253,7 +253,7 @@ function JoinForm({
       {role === 'dm' && dmTaken && (
         <div className="stack-sm" data-testid="co-dm">
           <p className="hint">
-            {dm!.name} is already the Dungeon Master. You can join as <strong>co-DM</strong> (with the same powers) with the campaign key {dm!.name} finds in the Campaign tab.
+            {dm!.name} is already the Dungeon Master. You can join as <strong>co-DM</strong> (with the same powers) with the campaign key: {dm!.name} finds it in the Campaign tab, under “More”.
           </p>
           <label>
             Campaign key

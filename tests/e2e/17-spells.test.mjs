@@ -26,7 +26,9 @@ export default async function (t) {
   await p.getByTestId('card-Mace').click();
   await aim(p);
   await tapToken(p, 'Goblin Warrior');
-  await p.getByTestId('attack-result').filter({ hasText: /Bless [+-]\d/ }).waitFor();
+  await p.getByTestId('attack-result').filter({ hasText: /[+−] Bless \d/ }).waitFor();
+  const card = await p.getByTestId('attack-result').filter({ hasText: /[+−] Bless \d/ }).first().innerText();
+  check(card.match(/Bless/g).length === 1, `Bless should show once on the result, got "${card}"`);
   const detail = await p.getByTestId('roll-detail').first().innerText();
   check(/^d20 \d+.* = \d+ vs AC \d+.*: (hit|miss|critical hit!)$/.test(detail), `the dice and total should show, got "${detail}"`);
   await p.getByTestId('attack-result').click();

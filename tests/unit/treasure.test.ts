@@ -36,6 +36,12 @@ test('items stack', () => {
   assert.deepEqual(list.map((i) => [i.name, i.qty]), [['Torch', 5], ['Dagger', 1]]);
 });
 
+test('new loot can go to the top of a list', () => {
+  const list = [{ index: 'rope', name: 'Rope', qty: 1 }, { index: 'torch', name: 'Torch', qty: 2 }];
+  addItems(list, [{ index: 'garnet', name: 'Garnet', qty: 1 }, { index: 'torch', name: 'Torch', qty: 1 }], true);
+  assert.deepEqual(list.map((i) => [i.name, i.qty]), [['Garnet', 1], ['Torch', 3], ['Rope', 1]]);
+});
+
 test('shops: what they sell, prices and haggling', () => {
   assert.equal(shopKindOf('smithy', 'Hal’s Smithy'), 'smith');
   assert.equal(shopKindOf('shop', 'Mara’s Apothecary'), 'apothecary');

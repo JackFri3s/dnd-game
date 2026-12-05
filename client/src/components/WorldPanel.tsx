@@ -281,9 +281,13 @@ function HereTab({
 }) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
-  // Big maps (open land) have many ways in and people: the ones near the party first.
+  // Big maps (open land) have many ways in and people: the ones near the party first. The
+  // order is fixed when the place (or "show all") changes, not each time the party moves,
+  // so the list doesn't reshuffle under the DM's finger after "Walk in".
   const party = state.tokens.filter((t) => t.kind === 'player');
-  const centre = party.length ? { x: party.reduce((a, t) => a + t.x, 0) / party.length, y: party.reduce((a, t) => a + t.y, 0) / party.length } : state.view;
+  const partyCentre = party.length ? { x: party.reduce((a, t) => a + t.x, 0) / party.length, y: party.reduce((a, t) => a + t.y, 0) / party.length } : state.view;
+  const [centre, setCentre] = useState(partyCentre);
+  useEffect(() => setCentre(partyCentre), [place.id, showAll]); // eslint-disable-line react-hooks/exhaustive-deps
   const far = (p: { x: number; y: number }) => Math.hypot(p.x - centre.x, p.y - centre.y);
   const LIST = 12;
   const ways = place.entrances.length > LIST ? [...place.entrances].sort((a, b) => far(a) - far(b)) : place.entrances;
@@ -295,7 +299,14 @@ function HereTab({
   const update = (args: Omit<Requests['place:update']['args'], 'placeId'>) => run(store.request('place:update', { placeId: place.id, ...args }));
 
   const makeInside = (e: Entrance) => onPreview(makePreview({ kind: 'blank', seed: newSeed(), context: { ...place.context, level: partyLevel }, entranceId: e.id }, place));
-  const goThrough = (e: Entrance) => run(store.request('place:enter', { entranceId: e.id })).then((ok) => ok && onSelectEntrance(null));
+  const goThrough = (e: Entrance) =>
+    run(store.request('place:enter', { entranceId: e.id })).then((ok) => {
+      if (!ok) return;
+      // A building on this map: the party is inside it now, so look there (and keep the
+      // panel as it is, so it doesn't jump). Elsewhere a new place opens.
+      if (e.embedded) onFocus(insideDoor(place, e));
+      else onSelectEntrance(null);
+    });
 
   async function putOnMap(npc: Npc) {
     const door = place.entrances.find((e) => e.id === npc.entranceId);
@@ -457,7 +468,7 @@ function HereTab({
       <button
         className="button block"
         disabled={busy}
-        onClick={() => update({ npcs: [...place.npcs, randomNpc(newSeed(), NPC_ROLES[Math.floor(Math.random() * NPC_ROLES.length)], place.context)] })}
+        onClick={() => update({ npcs: [...place.npcs, randomNpc(newSeed(), NPC_ROLES[Math.floor(Math.random() * NPC_ROLES.length)], place.context, place.npcs)] })}
         data-testid="add-npc"
       >
         + Add a person

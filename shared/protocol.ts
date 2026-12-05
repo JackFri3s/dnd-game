@@ -39,6 +39,8 @@ export interface Member {
   role: Role;
   name: string;
   seat: SeatId | null; // players only
+  /** The seat was given (the player didn't choose one): their text faces the bottom edge. */
+  autoSeat?: boolean;
   color: string; // players only
   connected: boolean;
   /** Rolls their own real dice and types in the results. */

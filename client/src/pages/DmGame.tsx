@@ -10,6 +10,7 @@ import { SIDE_ICON } from '../seats.ts';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { MainScreenControls } from '../components/MainScreenControls.tsx';
 import { shownView } from '../camera.ts';
+import { DarkHint } from '../components/DarkHint.tsx';
 import { RealDiceToggle } from '../components/RealDiceToggle.tsx';
 import { openRulesHelp } from '../components/RulesHelp.tsx';
 import { HouseRulesPanel } from '../components/HouseRules.tsx';
@@ -295,6 +296,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           </p>
         )}
         <RestAsks store={store} state={state} />
+        {!preview && <DarkHint store={store} state={state} />}
         {state.xpPending && !(panel === 'party' && partyTab === 'loot') && (
           <button
             className="button block xp-banner"

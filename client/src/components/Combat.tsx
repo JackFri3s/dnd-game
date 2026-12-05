@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { MonsterHelper } from './MonsterHelper.tsx';
 import { HelpButton, openRulesHelp } from './RulesHelp.tsx';
 import type { Advantage, DiceRoll, RoomState, SpellCast, Token, TokenStats } from '../../../shared/protocol.ts';
@@ -674,6 +674,31 @@ export function CombatPanel({ store, state, onSelect, onRoll }: { store: GameSto
   const fighters = state.tokens.filter((t) => !t.left);
   const [chosen, setChosen] = useState<string[]>(() => fighters.map((t) => t.id));
   const [surprised, setSurprised] = useState<string[]>([]);
+  // Right after a fight ends, a calm note instead of the big "Roll for initiative!" button
+  // (which would sit right where "End fight" was tapped).
+  const [over, setOver] = useState(false);
+  const fighting = !!combat;
+  const wasFighting = useRef(fighting);
+  useEffect(() => {
+    if (wasFighting.current && !fighting) {
+      setOver(true);
+      setChosen(state.tokens.filter((t) => !t.left).map((t) => t.id));
+      setSurprised([]);
+    }
+    wasFighting.current = fighting;
+  }, [fighting]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!combat && over) {
+    return (
+      <div className="empty-state" data-testid="fight-over">
+        <strong>The fight is over</strong>
+        <p className="hint">When the next fight starts, choose who is in it here.</p>
+        <button className="button" onClick={() => setOver(false)} data-testid="new-fight">
+          Set up another fight
+        </button>
+      </div>
+    );
+  }
 
   if (!combat) {
     return (

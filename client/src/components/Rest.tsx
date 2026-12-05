@@ -14,30 +14,37 @@ function partyIds(state: RoomState) {
 export function RestAsks({ store, state }: { store: GameStore; state: RoomState }) {
   const [error, setError] = useState<string | null>(null);
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
-  if (!state.restAsks?.length) return null;
+  const asks = state.restAsks ?? [];
+  if (!asks.length) return null;
+  // Several players asking: one question for the DM, not one card (and one "whole party") each.
+  const askers = asks.map((a) => a.characterId);
+  const names = listOf(asks.map((a) => a.name));
   return (
     <div className="stack-sm rest-asks">
-      {state.restAsks.map((a) => (
-        <div key={a.characterId} className="box rest-ask" data-testid="rest-ask">
-          <p>
-            <strong>{a.name}</strong> would like a Long Rest (8 hours).
-          </p>
-          <div className="row-buttons">
-            <button className="button small primary" onClick={() => run(store.request('rest:long', { characterIds: [...new Set([a.characterId, ...partyIds(state)])] }))} data-testid="rest-party">
-              The whole party rests
-            </button>
-            <button className="button small" onClick={() => run(store.request('rest:long', { characterIds: [a.characterId] }))} data-testid="rest-one">
-              Only {a.name}
-            </button>
-            <button className="text-button" onClick={() => run(store.request('rest:decline', { characterId: a.characterId }))} data-testid="rest-decline">
-              Not now
-            </button>
-          </div>
+      <div className="box rest-ask" data-testid="rest-ask">
+        <p>
+          <strong>{names}</strong> would like a Long Rest (8 hours).
+        </p>
+        <div className="row-buttons">
+          <button className="button small primary" onClick={() => run(store.request('rest:long', { characterIds: [...new Set([...askers, ...partyIds(state)])] }))} data-testid="rest-party">
+            The whole party rests
+          </button>
+          <button className="button small" onClick={() => run(store.request('rest:long', { characterIds: askers }))} data-testid="rest-one">
+            Only {names}
+          </button>
+          <button className="text-button" onClick={() => run(Promise.all(askers.map((id) => store.request('rest:decline', { characterId: id }))))} data-testid="rest-decline">
+            Not now
+          </button>
         </div>
-      ))}
+      </div>
       {error && <p className="error">{error}</p>}
     </div>
   );
+}
+
+/** "Ana", "Ana and Ben", "Ana, Ben and Cat". */
+function listOf(names: string[]) {
+  return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
 /** The DM gives the party a Long Rest (e.g. they camp for the night). */

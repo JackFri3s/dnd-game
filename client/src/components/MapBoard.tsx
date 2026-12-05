@@ -2,7 +2,7 @@ import { spellsOn } from '../../../shared/spells.ts';
 import { FogLayer, useSight, type FogMode } from './FogLayer.tsx';
 import { WeatherLayer } from './WeatherLayer.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { SEATS, type Area, type Highlight, type RoomState, type Token } from '../../../shared/protocol.ts';
+import { type Area, type Highlight, type RoomState, type Token } from '../../../shared/protocol.ts';
 import { coverText, type CoverLevel } from '../../../shared/cover.ts';
 import { moveCostFt } from '../../../shared/terrain.ts';
 import {
@@ -16,7 +16,7 @@ import {
   toUnits,
   type Point,
 } from '../../../shared/geometry.ts';
-import { SIDE_ROTATION } from '../seats.ts';
+import { SIDE_ROTATION, facingSide } from '../seats.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 import type { Entrance } from '../../../shared/places.ts';
 import { DoorLayer, EntranceMarkers, PlaceLayer, TrapLayer } from './PlaceLayer.tsx';
@@ -272,7 +272,27 @@ export function MapBoard({
 
   // ---- spell areas, and the one being aimed ----
   const areaShapes = useMemo(
-    () => state.areas.map((a) => ({ area: a, d: geometryPath(areaGeometry({ shape: a.shape, sizeFt: a.sizeFt, widthFt: a.widthFt }, a.origin, a.target, a.rangeFt)) })),
+    () => {
+      // Each spell's name sits on the top edge of its area, not on the caster's token, and
+      // names that would land on the same spot stack instead of piling up.
+      const labels: Point[] = [];
+      return state.areas.map((a) => {
+        const g = areaGeometry({ shape: a.shape, sizeFt: a.sizeFt, widthFt: a.widthFt }, a.origin, a.target, a.rangeFt);
+        // Circles and squares: above the top edge. Cones and lines: beyond their far end.
+        const far = (p: Point) => Math.hypot(p.x - a.origin.x, p.y - a.origin.y);
+        const reach = a.shape === 'cone' || a.shape === 'line';
+        const top =
+          g.kind === 'circle'
+            ? { x: g.cx, y: g.cy - g.r }
+            : reach
+              ? g.points.reduce((best, p) => (far(p) > far(best) ? p : best), g.points[0])
+              : g.points.reduce((best, p) => (p.y < best.y ? p : best), g.points[0]);
+        const label = { x: top.x, y: top.y - 0.12 };
+        while (labels.some((l) => Math.abs(l.x - label.x) < 2 && Math.abs(l.y - label.y) < 0.4)) label.y -= 0.42;
+        labels.push(label);
+        return { area: a, d: geometryPath(g), label };
+      });
+    },
     [state.areas],
   );
   const previewPath = areaPreview
@@ -402,10 +422,7 @@ export function MapBoard({
     return { w: t.viewport.w / unitPx, h: t.viewport.h / unitPx, center };
   })();
 
-  const seatSide = (ownerId: string | null) => {
-    const seat = state.members.find((m) => m.id === ownerId)?.seat;
-    return SEATS.find((s) => s.id === seat)?.side ?? 'bottom';
-  };
+  const seatSide = (ownerId: string | null) => facingSide(state.members.find((m) => m.id === ownerId));
 
   // Buildings someone from the party is in: their roofs come off.
   const openRoofs = useMemo(() => {
@@ -561,12 +578,11 @@ export function MapBoard({
         })}
         {bubbles && <SpeechBubbles tokens={state.tokens} bubbles={bubbles} />}
 
-        {areaShapes.map(({ area }) => {
-          const at = area.shape === 'emanation' || area.shape === 'cone' || area.shape === 'line' ? area.origin : area.target;
+        {areaShapes.map(({ area, label: at }) => {
           const caster = state.tokens.find((t) => t.id === area.tokenId);
           const rot = faceSeats && caster?.kind === 'player' ? SIDE_ROTATION[seatSide(caster.ownerId)] : 0;
           return (
-            <text key={area.id} className="area-label" x={at.x} y={at.y} transform={`rotate(${rot} ${at.x} ${at.y})`} fontSize={0.34} dy="-0.62">
+            <text key={area.id} className="area-label" x={at.x} y={at.y} transform={`rotate(${rot} ${at.x} ${at.y})`} fontSize={0.34}>
               {area.label}
             </text>
           );
@@ -669,12 +685,16 @@ function SpeechBubbles({ tokens, bubbles }: { tokens: Token[]; bubbles: Record<s
         const fs = 0.3;
         const w = Math.max(...lines.map((l) => l.length)) * fs * 0.52 + 0.4;
         const h = lines.length * fs * 1.25 + 0.3;
+        // Above the speaker, unless that hides someone standing there: then below.
+        const hidden = (top: number) => tokens.filter((o) => o.id !== t.id && Math.abs(o.x - t.x) < w / 2 + 0.4 && o.y > top - 0.4 && o.y < top + h + 0.4).length;
+        const below = hidden(t.y - 0.6 - h) > hidden(t.y + 0.6);
+        const top = below ? 0 : -h;
         return (
-          <g key={id} transform={`translate(${t.x} ${t.y - 0.6})`} data-testid={`bubble-${t.name}`}>
-            <rect x={-w / 2} y={-h} width={w} height={h} rx={0.18} className="bubble-box" />
-            <path d={`M-0.15,-0.01 L0,0.2 L0.15,-0.01Z`} className="bubble-box" />
+          <g key={id} transform={`translate(${t.x} ${below ? t.y + 0.6 : t.y - 0.6})`} data-testid={`bubble-${t.name}`}>
+            <rect x={-w / 2} y={top} width={w} height={h} rx={0.18} className="bubble-box" />
+            <path d={below ? `M-0.15,0.01 L0,-0.2 L0.15,0.01Z` : `M-0.15,-0.01 L0,0.2 L0.15,-0.01Z`} className="bubble-box" />
             {lines.map((l, i) => (
-              <text key={i} x={0} y={-h + 0.15 + fs * 1.25 * (i + 0.8)} fontSize={fs} textAnchor="middle" className="bubble-text">
+              <text key={i} x={0} y={top + 0.15 + fs * 1.25 * (i + 0.8)} fontSize={fs} textAnchor="middle" className="bubble-text">
                 {l}
               </text>
             ))}

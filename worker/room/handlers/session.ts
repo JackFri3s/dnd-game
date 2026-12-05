@@ -27,7 +27,7 @@ async function join(game: Game, room: StoredRoom, clientId: string, req: Request
     const allowed = existing?.role === 'dm' || given === key || (await game.dmIndex(clientId).list()).includes(key);
     if (!allowed) {
       throw new GameError(
-        given ? 'That is not the key of the campaign in this game.' : `${otherDm.name} is already the Dungeon Master. To help as co-DM, enter the campaign key (${otherDm.name} finds it in the Campaign tab).`,
+        given ? 'That is not the key of the campaign in this game.' : `${otherDm.name} is already the Dungeon Master. To help as co-DM, enter the campaign key (${otherDm.name} finds it in the Campaign tab, under “More”).`,
       );
     }
     await game.dmIndex(clientId).add(key); // shared: the campaign is now on the co-DM's device too
@@ -38,9 +38,10 @@ async function join(game: Game, room: StoredRoom, clientId: string, req: Request
   if (!existing && players.length >= SEATS.length) throw new GameError('This game is full.');
   const seat = req.seat ?? existing?.seat ?? firstFreeSeat(room, clientId);
   if (seat) assertSeatFree(room, seat, clientId);
+  const autoSeat = !req.seat && (existing ? !!existing.autoSeat || !existing.seat : true);
   const used = new Set(players.map((p) => p.color));
   const color = existing?.color ?? PLAYER_COLORS.find((c) => !used.has(c)) ?? PLAYER_COLORS[0];
-  const member: StoredMember = { id: clientId, role: 'player', name, seat, color };
+  const member: StoredMember = { id: clientId, role: 'player', name, seat, color, ...(autoSeat && seat ? { autoSeat: true } : {}) };
   room.members[clientId] = member;
   // Their character's token (if any) keeps the character's name; it comes back if it was parked.
   if (room.phase === 'playing') ensurePlayerToken(room, member);
@@ -83,6 +84,7 @@ export const sessionRequests = {
     if (me?.role !== 'player') throw new GameError('Only players have seats.');
     assertSeatFree(room, msg.seat, clientId);
     me.seat = msg.seat;
+    delete me.autoSeat;
     await game.save();
     game.broadcast(room);
     return null;

@@ -9,7 +9,7 @@ import { AREA_SHAPES, castOf, cleanName, cleanTitle, num, requirePerson, require
 import type { Game } from '../game.ts';
 import { growLandNear } from '../places.ts';
 import { endConcentration, hasCondition, hpOf, planUse, releaseGrapple, removeFromCombat, speedOf } from '../rules.ts';
-import { addToken, freeSpot, takeToken } from '../tokens.ts';
+import { addToken, freeSpot, roomySpot, takeToken } from '../tokens.ts';
 import { notice, springTrap } from '../traps.ts';
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
 
@@ -159,9 +159,21 @@ export const mapRequests = {
     const { game, room, me } = ctx;
     requireRole(me, 'dm');
     const kind = msg.kind === 'npc' || msg.kind === 'monster' ? msg.kind : 'monster';
-    const name = cleanName(msg.name) || (kind === 'npc' ? 'NPC' : 'Monster');
+    let name = cleanName(msg.name) || (kind === 'npc' ? 'NPC' : 'Monster');
+    // Two tokens with one name can't be told apart: a person gets their full name, others a number.
+    const names = new Set(Object.values(room.tokens).map((t) => t.name));
+    if (names.has(name)) {
+      const npc = kind === 'npc' && typeof msg.npcId === 'string' ? room.places[room.placeId].npcs.find((n) => n.id === msg.npcId) : undefined;
+      const full = npc && cleanName(npc.name);
+      if (full && !names.has(full)) name = full;
+      else {
+        let n = 2;
+        while (names.has(`${name} ${n}`)) n++;
+        name = `${name} ${n}`;
+      }
+    }
     const wanted = msg.x !== undefined && msg.y !== undefined ? { x: num(msg.x, 0, room.board.w), y: num(msg.y, 0, room.board.h) } : room.view;
-    const hex = freeSpot(room, wanted);
+    const hex = kind === 'npc' ? roomySpot(room, wanted) : freeSpot(room, wanted);
     const token = addToken(room, {
       name,
       kind,

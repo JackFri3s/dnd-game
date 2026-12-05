@@ -48,10 +48,15 @@ export default async function (t) {
   await ana.getByTestId('hit-dice-left').filter({ hasText: '1' }).waitFor();
   await until(async () => Number(await ana.getByTestId('hp').locator('strong').innerText()) > before, 'the Hit Die heals');
 
-  // A Long Rest: the player asks, the DM says yes for the whole party.
+  // A Long Rest: both players ask, the DM gets one question and says yes for the whole party.
   await ana.getByTestId('long-rest').click();
   await ana.getByTestId('long-rest-asked').waitFor();
-  await dm.getByTestId('rest-ask').filter({ hasText: 'Ana' }).waitFor();
+  await ben.getByTestId('open-character').click();
+  await ben.getByTestId('long-rest').click();
+  await ben.getByTestId('long-rest-asked').waitFor();
+  await ben.getByText('← Close').first().click();
+  await dm.getByTestId('rest-ask').filter({ hasText: 'Ana and Ben would like a Long Rest' }).waitFor();
+  check((await dm.getByTestId('rest-party').count()) === 1, 'one "whole party rests" button for two asks');
   await dm.getByTestId('rest-party').click();
   await dm.getByTestId('rest-ask').waitFor({ state: 'detached' });
   await ana.getByTestId('hit-dice-left').filter({ hasText: '2' }).waitFor();

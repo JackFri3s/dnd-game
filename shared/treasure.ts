@@ -253,10 +253,21 @@ export function lootText(loot: Pick<Loot, 'gold' | 'items'>): string {
 }
 
 /** Adds items to a list, stacking the same plain items. */
-export function addItems(list: CharacterItem[], add: CharacterItem[]) {
+/**
+ * Puts items in a list, stacking the same ones. `newFirst`: what came in goes to the top
+ * (new loot in the party's bag, where people look), in the order given.
+ */
+export function addItems(list: CharacterItem[], add: CharacterItem[], newFirst = false) {
+  let top = 0;
   for (const it of add) {
     const same = list.find((x) => x.index === it.index && x.name === it.name && !x.equipped && !x.attuned && !x.plus && !x.spell && !it.spell && !x.chargesUsed);
     if (same) same.qty += it.qty;
-    else list.push({ ...it });
+    const entry = same ?? { ...it };
+    if (!newFirst) {
+      if (!same) list.push(entry);
+      continue;
+    }
+    if (same) list.splice(list.indexOf(same), 1);
+    list.splice(Math.min(top++, list.length), 0, entry);
   }
 }
