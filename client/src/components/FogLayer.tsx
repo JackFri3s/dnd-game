@@ -2,7 +2,8 @@ import { memo, useMemo } from 'react';
 import type { Point } from '../../../shared/geometry.ts';
 import type { Place } from '../../../shared/places.ts';
 import type { RoomState, Token } from '../../../shared/protocol.ts';
-import { CELL, REGION, alwaysDark, fromB64, exploredBit, lightsOf, sightBlockers, sightOf, visibility, type Sight, type Viewer } from '../../../shared/vision.ts';
+import { inBuilding, type Feature } from '../../../shared/places.ts';
+import { CELL, REGION, alwaysDark, fromB64, exploredBit, knownRoofs, lightsOf, roofedBuildings, seenRoofs, sightBlockers, sightOf, visibility, type Sight, type Viewer } from '../../../shared/vision.ts';
 
 // Fog of war: what the viewers can't see now is darkened; what nobody has seen yet
 // is dark. Light, darkvision, walls, closed doors and windows all count.
@@ -32,26 +33,100 @@ export function useSight(state: RoomState, mode: FogMode, meId?: string): { sigh
   );
 }
 
-/** Explored regions as small images: black where explored (smoothed when scaled up, for soft edges). */
+/** How many image pixels per explored cell: enough for a smooth, round edge when stretched. */
+const SMOOTH = 4;
+
+/**
+ * Explored regions as small images: black where explored. Each is drawn bigger than its
+ * cells and blurred (looking into the regions around it, so there are no seams), so the
+ * edge of what the party has seen is soft instead of stepped in squares.
+ */
 function useExploredImages(explored: Record<string, string> | undefined) {
   return useMemo(() => {
     if (!explored || typeof document === 'undefined') return [];
+    const decoded = new Map<string, Uint8Array>();
+    for (const [key, data] of Object.entries(explored)) decoded.set(key, fromB64(data));
+    const cellSet = (cx: number, cy: number) => {
+      const bits = decoded.get(`${Math.floor(cx / REGION)},${Math.floor(cy / REGION)}`);
+      const i = (((cy % REGION) + REGION) % REGION) * REGION + (((cx % REGION) + REGION) % REGION);
+      return !!bits && exploredBit(bits, i);
+    };
     const out: { x: number; y: number; href: string }[] = [];
-    for (const [key, data] of Object.entries(explored)) {
+    for (const key of decoded.keys()) {
       const [rx, ry] = key.split(',').map(Number);
-      const bits = fromB64(data);
+      const alpha = smoothCells(rx * REGION, ry * REGION, cellSet);
+      const size = REGION * SMOOTH;
       const canvas = document.createElement('canvas');
-      canvas.width = REGION;
-      canvas.height = REGION;
+      canvas.width = size;
+      canvas.height = size;
       const ctx = canvas.getContext('2d');
       if (!ctx) continue;
-      const img = ctx.createImageData(REGION, REGION);
-      for (let i = 0; i < REGION * REGION; i++) if (exploredBit(bits, i)) img.data[i * 4 + 3] = 255;
+      const img = ctx.createImageData(size, size);
+      for (let i = 0; i < size * size; i++) img.data[i * 4 + 3] = alpha[i];
       ctx.putImageData(img, 0, 0);
       out.push({ x: rx * REGION * CELL, y: ry * REGION * CELL, href: canvas.toDataURL() });
     }
     return out;
   }, [explored]);
+}
+
+/**
+ * One region's explored cells as a soft picture (SMOOTH pixels per cell, 0-255): the
+ * cells are blown up, with two cells of the neighbours around them, then box-blurred
+ * three times (close to a gentle Gaussian blur, about half a cell wide).
+ */
+function smoothCells(cx0: number, cy0: number, isSet: (cx: number, cy: number) => boolean): Uint8ClampedArray {
+  const PAD = 2;
+  const n = (REGION + PAD * 2) * SMOOTH;
+  let a = new Float32Array(n * n);
+  for (let cy = -PAD; cy < REGION + PAD; cy++)
+    for (let cx = -PAD; cx < REGION + PAD; cx++) {
+      if (!isSet(cx0 + cx, cy0 + cy)) continue;
+      for (let y = 0; y < SMOOTH; y++) {
+        const row = ((cy + PAD) * SMOOTH + y) * n;
+        a.fill(1, row + (cx + PAD) * SMOOTH, row + (cx + PAD + 1) * SMOOTH);
+      }
+    }
+  const R = 2;
+  let b = new Float32Array(n * n);
+  for (let pass = 0; pass < 3; pass++)
+    for (const step of [1, n]) {
+      // A running sum along each row (step 1) or column (step n).
+      for (let line = 0; line < n; line++) {
+        const start = step === 1 ? line * n : line;
+        const at = (k: number) => a[start + Math.min(n - 1, Math.max(0, k)) * step];
+        let sum = 0;
+        for (let k = -R; k <= R; k++) sum += at(k);
+        for (let k = 0; k < n; k++) {
+          b[start + k * step] = sum / (2 * R + 1);
+          sum += at(k + R + 1) - at(k - R);
+        }
+      }
+      [a, b] = [b, a];
+    }
+  const size = REGION * SMOOTH;
+  const out = new Uint8ClampedArray(size * size);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) out[y * size + x] = Math.round(a[(y + PAD * SMOOTH) * n + x + PAD * SMOOTH] * 255);
+  return out;
+}
+
+type Building = Extract<Feature, { t: 'building' }>;
+
+/** A building's outline, filled (black, for the fog's masks). */
+function BuildingShape({ b, fill = '#000' }: { b: Building; fill?: string }) {
+  if (!b.parts?.length) return <polygon points={pts(b.poly)} fill={fill} />;
+  return (
+    <>
+      {b.parts.map((p, i) =>
+        p.round ? (
+          <circle key={i} cx={p.x} cy={p.y} r={p.w / 2 + 0.1} fill={fill} />
+        ) : (
+          <rect key={i} x={p.x - p.w / 2 - 0.1} y={p.y - p.h / 2 - 0.1} width={p.w + 0.2} height={p.h + 0.2} transform={`rotate(${(p.a * 180) / Math.PI} ${p.x} ${p.y})`} fill={fill} />
+        ),
+      )}
+    </>
+  );
 }
 
 /** Where it's dark (before lights and darkvision), as shapes. */
@@ -66,6 +141,17 @@ export const FogLayer = memo(function FogLayer({ state, mode, meId, sight }: { s
   const images = useExploredImages(state.explored);
   const night = state.settings.time === 'night';
   const dark = useMemo(() => darkShapes(place, night), [place, night]);
+  // Outdoors, roofs show where the ground right outside them is seen; buildings someone
+  // from the party is in have their roof off (their inside is fogged like anywhere else).
+  const partyAt = JSON.stringify(state.tokens.filter((t) => t.kind === 'player').map((t) => [t.x, t.y]));
+  const { roofs, open } = useMemo(() => {
+    const party = state.tokens.filter((t) => t.kind === 'player');
+    const all = roofedBuildings(place);
+    const isOpen = (b: Building) => party.some((t) => inBuilding(b, t));
+    return { roofs: all.filter((b) => !isOpen(b)), open: all.filter(isOpen) };
+  }, [place, partyAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const seen = useMemo(() => (sight ? seenRoofs(roofs, sight.sight, sight.viewers) : []), [roofs, sight]);
+  const known = useMemo(() => knownRoofs(roofs, state.explored), [roofs, state.explored]);
   const lights = useMemo(() => {
     if (!sight) return [];
     const segs = sightBlockers({ ...place, doors: state.doors }, state.doors);
@@ -93,11 +179,14 @@ export const FogLayer = memo(function FogLayer({ state, mode, meId, sight }: { s
           ))}
         </g>
       ))}
+      {seen.map((b, i) => (
+        <BuildingShape key={b.id ?? i} b={b} />
+      ))}
     </g>
   );
 
   return (
-    <g className={`fog ${dm ? 'fog-dm' : ''}`} pointerEvents="none" data-testid="fog">
+    <g className={`fog ${dm ? 'fog-dm' : ''} ${range !== null ? 'fog-outside' : ''}`} pointerEvents="none" data-testid="fog">
       <defs>
         {sight.sight.polys.map((poly, i) => (
           <clipPath key={i} id={`${id}-v${i}`}>
@@ -127,6 +216,13 @@ export const FogLayer = memo(function FogLayer({ state, mode, meId, sight }: { s
         </mask>
         <mask id={`${id}-unexplored`} maskUnits="userSpaceOnUse" {...box}>
           <rect {...box} fill="#fff" />
+          {/* Outdoors, the land as far as one can see is known (only dimmed where it's
+              hidden now, e.g. behind a house), except inside buildings the party is in. */}
+          {range !== null && sight.viewers.map((v, i) => <circle key={i} cx={v.x} cy={v.y} r={range} fill="#000" />)}
+          {range !== null && open.map((b, i) => <BuildingShape key={b.id ?? i} b={b} fill="#fff" />)}
+          {known.map((b, i) => (
+            <BuildingShape key={b.id ?? i} b={b} />
+          ))}
           {images.map((im) => (
             <image key={`${im.x},${im.y}`} href={im.href} x={im.x} y={im.y} width={REGION * CELL} height={REGION * CELL} preserveAspectRatio="none" />
           ))}
