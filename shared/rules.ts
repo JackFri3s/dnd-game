@@ -79,8 +79,11 @@ export interface RulesItem {
   armor?: { base: number; dex: boolean; maxDex?: number; category: 'light' | 'medium' | 'heavy' };
   weapon?: { category?: 'simple' | 'martial'; damage: string; type: string; properties: string[]; range?: { normal: number; long?: number }; ranged: boolean };
   contents?: ItemRef[];
+  /** Price and weight are for the whole bundle (as in the rules' tables). */
   cost?: string;
   weight?: number;
+  /** Sold in bundles of this many (arrows: 20 for 1 gp); a character's count is single pieces. */
+  bundle?: number;
   /** Magic items (see shared/magic.ts). */
   magic?: MagicInfo;
 }

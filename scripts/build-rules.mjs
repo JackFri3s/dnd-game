@@ -139,6 +139,84 @@ const levelRows = (cls) =>
       return row;
     });
 
+// ---- equipment: corrections to the source, checked against the SRD 5.2.1 tables ----
+
+/**
+ * Prices and weights the source has wrong (many are left over from the 2014 rules).
+ * `weight: null` means the table shows no weight ("—").
+ */
+const ITEM_FIXES = {
+  // Weapons
+  dart: { cost: '5 cp' },
+  javelin: { cost: '5 sp' },
+  mace: { weight: 4 },
+  spear: { cost: '1 gp', weight: 3 },
+  pike: { weight: 18 },
+  'hand-crossbow': { cost: '75 gp', weight: 3 },
+  longbow: { cost: '50 gp' },
+  // Armour
+  'chain-shirt': { weight: 20 },
+  // Adventuring gear
+  'alchemists-fire': { cost: '50 gp' },
+  antitoxin: { weight: null },
+  basket: { cost: '4 sp' },
+  bedroll: { cost: '1 gp', weight: 7 },
+  bell: { weight: null },
+  blanket: { cost: '5 sp' },
+  caltrops: { cost: '1 gp' },
+  chain: { weight: 10 },
+  chest: { cost: '5 gp', weight: 25 },
+  'climbers-kit': { weight: 12 },
+  'clothes-fine': { weight: 6 },
+  'clothes-travelers': { cost: '2 gp' },
+  'component-pouch': { cost: '25 gp', weight: 2 },
+  parchment: { cost: '1 sp' },
+  robe: { weight: 4 },
+  sack: { weight: 0.5 },
+  'spikes-iron': { weight: 5 },
+  spellbook: { cost: '25 gp' },
+  // Tools
+  'poisoners-kit': { cost: '50 gp' },
+  viol: { weight: 1 },
+  // Packs: the table's weight is everything inside (the contents are listed separately).
+  'burglars-pack': { weight: 42 },
+  'diplomat-pack': { weight: 39 },
+  'entertainers-pack': {
+    weight: 58.5,
+    contents: [
+      ['backpack', 'Backpack', 1], ['bedroll', 'Bedroll', 1], ['bell', 'Bell', 1], ['lantern-bullseye', 'Lantern, Bullseye', 1], ['costume', 'Costume', 3],
+      ['mirror', 'Mirror', 1], ['oil', 'Oil', 8], ['rations', 'Rations', 9], ['tinderbox', 'Tinderbox', 1], ['waterskin', 'Waterskin', 1],
+    ],
+  },
+};
+
+/** Things sold in bundles: the price and weight are for this many (arrows: 20 for 1 gp). */
+const BUNDLES = { arrows: 20, bolts: 20, 'bullets-firearm': 10, 'bullets-sling': 20, needles: 50, 'spikes-iron': 10 };
+
+/** The 2024 rules have one "Oil" that comes in its own flask; the source lists an empty Flask beside it in every pack. */
+const DROPPED_ITEMS = ['flask'];
+
+/** How many of an item a pack really holds, where the source differs (one bag of Caltrops, not ten). */
+const PACK_COUNTS = { caltrops: 1 };
+/** Things a pack doesn't hold in the 2024 rules (a Blanket isn't in the Scholar's Pack). */
+const NOT_IN_PACK = { 'scholars-pack': ['blanket'] };
+
+function fixItem(item) {
+  const fix = ITEM_FIXES[item.index] ?? {};
+  if (fix.cost) item.cost = fix.cost;
+  if (fix.weight === null) delete item.weight;
+  else if (fix.weight !== undefined) item.weight = fix.weight;
+  if (BUNDLES[item.index]) item.bundle = BUNDLES[item.index];
+  if (item.contents) {
+    item.contents = fix.contents
+      ? fix.contents.map(([index, name, qty]) => ({ index, name, qty }))
+      : item.contents
+          .filter((c) => !DROPPED_ITEMS.includes(c.index) && !(NOT_IN_PACK[item.index] ?? []).includes(c.index))
+          .map((c) => (PACK_COUNTS[c.index] ? { ...c, qty: PACK_COUNTS[c.index] } : c));
+  }
+  return item;
+}
+
 const data = {
   source:
     'This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode. Data prepared by the 5e-database project (MIT).',
@@ -243,8 +321,8 @@ const data = {
     else if (cats.includes('adventuring-gear')) item.kind = 'gear';
     if (e.cost) item.cost = `${e.cost.quantity} ${e.cost.unit}`;
     if (e.weight) item.weight = e.weight;
-    return item;
-  }),
+    return fixItem(item);
+  }).filter((i) => !DROPPED_ITEMS.includes(i.index)),
   conditions: conditions.map((c) => ({ index: c.index, name: c.name, description: (c.description ?? (c.desc ?? []).join('\n')) || '' })),
   languages: languages.map((l) => l.name),
   alignments: alignments.filter((a) => a.index !== 'unaligned').map((a) => a.name),
