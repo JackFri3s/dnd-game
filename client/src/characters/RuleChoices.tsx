@@ -396,6 +396,27 @@ export function RuleChoices({
                     </select>
                   </label>
                 );
+              case "backgroundTool":
+                return (
+                  <label key={i}>
+                    {n.label}
+                    <select
+                      value={ch.backgroundTool ?? ""}
+                      onChange={(e) =>
+                        set({ backgroundTool: e.target.value || undefined })
+                      }
+                      aria-label="Gaming Set"
+                      data-testid="background-tool"
+                    >
+                      <option value="">Choose…</option>
+                      {n.options.map((o) => (
+                        <option key={o} value={o}>
+                          {o}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                );
               case "loreSkills": {
                 const chosen = ch.loreSkills ?? [];
                 return (

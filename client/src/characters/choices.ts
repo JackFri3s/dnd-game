@@ -1,4 +1,4 @@
-import { allFeats, classChoiceLevels, classLevels, spellbookNeed, weaponProficiency, type Ability, type Character, type CharacterChoices, type RulesData } from '../../../shared/rules.ts';
+import { BACKGROUND_TOOL_CHOICE, allFeats, classChoiceLevels, classLevels, spellbookNeed, weaponProficiency, type Ability, type Character, type CharacterChoices, type RulesData } from '../../../shared/rules.ts';
 import { masteryCount, masteryOptions } from '../../../shared/mastery.ts';
 import { ORDERS } from '../../../shared/features.ts';
 
@@ -17,7 +17,8 @@ export type ChoiceNeed =
   | { kind: 'spellbook'; label: string; count: number; options: string[] }
   | { kind: 'highElfCantrip'; label: string; options: string[] }
   | { kind: 'primalKnowledge'; label: string; options: string[] }
-  | { kind: 'loreSkills'; label: string; count: number };
+  | { kind: 'loreSkills'; label: string; count: number }
+  | { kind: 'backgroundTool'; label: string; options: string[] };
 
 const SPELL_LISTS = ['cleric', 'druid', 'wizard'];
 export const MAGIC_INITIATE_LISTS = SPELL_LISTS;
@@ -88,6 +89,9 @@ export function neededChoices(c: Character, rules: RulesData): ChoiceNeed[] {
     const barbarian = rules.classes.find((k) => k.index === 'barbarian');
     needs.push({ kind: 'primalKnowledge', label: 'Primal Knowledge: one more Barbarian skill', options: (barbarian?.skillChoice.from ?? []).filter((s) => !c.skills.includes(s) || s === ch.primalKnowledge) });
   }
+  // Soldier: one kind of Gaming Set.
+  const tools = BACKGROUND_TOOL_CHOICE[c.backgroundIndex];
+  if (tools) needs.push({ kind: 'backgroundTool', label: `${background?.name ?? 'Background'}: one kind of Gaming Set`, options: tools });
   // College of Lore (Bard 3): three skills of your choice.
   if (levels.some((x) => x.subclassIndex === 'college-of-lore' && x.level >= 3)) needs.push({ kind: 'loreSkills', label: 'Bonus Proficiencies: three skills', count: 3 });
   return needs;
@@ -156,6 +160,8 @@ function choiceMade(c: Character, n: ReturnType<typeof neededChoices>[number]): 
         return !!ch.primalKnowledge;
       case 'loreSkills':
         return (ch.loreSkills ?? []).length === n.count;
+      case 'backgroundTool':
+        return !!ch.backgroundTool && n.options.includes(ch.backgroundTool);
     }
   })(n);
 }
@@ -213,6 +219,7 @@ export function autoChoices(c: Character, rules: RulesData): CharacterChoices {
         ch.spellbook = [...chosen, ...sample(n.options.filter((o) => !chosen.includes(o)), n.count)].slice(0, n.count);
       }
       if (n.kind === 'primalKnowledge' && !ch.primalKnowledge) ch.primalKnowledge = pick(n.options);
+      if (n.kind === 'backgroundTool' && !(ch.backgroundTool && n.options.includes(ch.backgroundTool))) ch.backgroundTool = pick(n.options);
       if (n.kind === 'loreSkills' && !(ch.loreSkills ?? []).length) {
         ch.loreSkills = sample(rules.skills.map((s) => s.index).filter((s) => !c.skills.includes(s) && s !== ch.speciesSkill), 3);
       }

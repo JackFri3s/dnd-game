@@ -43,6 +43,7 @@ export function switchBackground(c: Character, rules: RulesData, index: string):
   const choices = { ...(c.choices ?? {}) };
   const abilities = swapAbilityBonus(c.abilities, choices.backgroundBonus, undefined);
   delete choices.backgroundBonus;
+  delete choices.backgroundTool; // the new background may offer other tools (or none)
   return {
     ...c,
     backgroundIndex: index,

@@ -122,7 +122,11 @@ export default async function (t) {
   await bo.getByLabel('Name', { exact: true }).fill('Bo');
   await bo.getByLabel('Class', { exact: true }).selectOption('wizard');
   await bo.getByLabel('Species', { exact: true }).selectOption('dwarf');
+  // A Soldier chooses one kind of Gaming Set; another background doesn't ask.
+  await bo.getByLabel('Background', { exact: true }).selectOption('soldier');
+  await bo.getByTestId('background-tool').selectOption('Dragonchess');
   await bo.getByLabel('Background', { exact: true }).selectOption('sage');
+  await bo.getByTestId('background-tool').waitFor({ state: 'detached' });
   await bo.getByTestId('background-gives').waitFor();
   for (const s of ['Arcana', 'History']) check(await bo.locator('.pill.on', { hasText: s }).count() === 1, `${s} from the Sage background`);
   await bo.getByLabel('Plus 2').selectOption('int');
