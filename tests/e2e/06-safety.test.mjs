@@ -2,6 +2,13 @@
 // and nightly backups that open as a copy.
 import { addMonster, check, startGame, until } from './helpers.mjs';
 
+/**
+ * Runs the nightly backup job on the local test server, as the scheduler would. (This is
+ * the local server's own way in; the Local Explorer's "scheduled" call answers "ok" without
+ * running the job's backups here.)
+ */
+const nightlyJob = (t) => fetch(t.base + '/cdn-cgi/handler/scheduled?cron=' + encodeURIComponent('17 3 * * *')).then((r) => r.ok);
+
 export default async function (t) {
   const { table, dm } = await startGame(t, { players: ['Ana'] });
 
@@ -41,19 +48,16 @@ export default async function (t) {
   check(others === 404, 'other visitors are not affected');
 
   // The nightly backup runs, and a backup opens as a copy of the campaign.
-  const ran = await dm.evaluate(() =>
-    fetch('/cdn-cgi/local/explorer/api/local/scheduled?worker=dnd', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cron: '17 3 * * *' }) }).then((r) => r.json()),
-  );
-  check(ran.success, 'the nightly job should run');
-  // The job carries on after it was started, through every campaign on the test server,
-  // and the list is read when the Campaign tab opens: open it again until ours is there.
+  check(await nightlyJob(t), 'the nightly job should run');
+  // The job carries on after it answered, and the list is read when the Campaign tab
+  // opens: open it again until ours is there.
   const open = dm.getByTestId('nightly-backups').getByRole('button', { name: 'Open as a copy' }).first();
   await until(async () => {
     await dm.getByTestId('tab-party').click();
     await dm.getByTestId('tab-campaign').click();
     await dm.getByTestId('nightly-backups').getByText('Loading…').waitFor({ state: 'detached' });
     return (await open.count()) > 0;
-  }, 'a nightly backup of the campaign should be listed', { timeout: 60000, every: 500 });
+  }, 'a nightly backup of the campaign should be listed', { timeout: 30000, every: 500 });
   await dm.locator('details.more summary').first().click();
   await open.click();
   await dm.getByTestId('campaign-name').filter({ hasText: '(backup' }).waitFor();
