@@ -107,7 +107,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
       : state;
 
   function kick(p: Member) {
-    if (!confirm(`Remove ${p.name} from the game? Their token stays on the map.`)) return;
+    if (!confirm(`Remove ${p.name} from the game? Their character waits out of sight until it is played again.`)) return;
     run(store.request('dm:kick', { memberId: p.id }));
   }
 

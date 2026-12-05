@@ -194,14 +194,15 @@ export class GameConnection {
     ws.onclose = (e) => {
       if (this.ws !== ws) return;
       this.ws = null;
-      for (const p of this.pending.values()) p.reject(new Error('Connection lost.'));
-      this.pending.clear();
-      this.handlers.onStatus('closed');
       const end: EndReason | null =
         e.code === CLOSE_KICKED ? 'kicked' : e.code === CLOSE_REPLACED ? 'replaced' : e.code === CLOSE_NO_ROOM ? 'no-room' : null;
+      const message =
+        end === 'no-room' ? (e.reason || 'No game found with this code.') : end === 'kicked' ? 'You were removed from the game.' : end ? 'Opened somewhere else.' : 'Connection lost.';
+      // Requests still waiting get the real reason (e.g. no such game), not a vague one.
+      for (const p of this.pending.values()) p.reject(new Error(message));
+      this.pending.clear();
+      this.handlers.onStatus('closed');
       if (end) {
-        const message =
-          end === 'no-room' ? (e.reason || 'No game found with this code.') : end === 'kicked' ? 'You were removed from the game.' : 'Opened somewhere else.';
         for (const w of this.waiters.splice(0)) w.reject(new Error(message));
         this.close();
         this.handlers.onEnd(end);

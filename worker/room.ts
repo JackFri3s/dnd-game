@@ -311,17 +311,19 @@ export class GameRoom extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     const clientId = new URL(request.url).searchParams.get('clientId') ?? '';
     const { 0: client, 1: server } = new WebSocketPair();
+    if (!clientId || clientId.length > 100 || !(await this.load())) {
+      // Not kept by the game (there is none): a plain accept, so the device really gets
+      // this close (a hibernating socket closed this early was never told, and waited forever).
+      server.accept();
+      server.close(CLOSE_NO_ROOM, 'No game found with this code.');
+      return new Response(null, { status: 101, webSocket: client });
+    }
     // Hibernation API: the game can sleep between messages without dropping connections.
     this.ctx.acceptWebSocket(server, [clientId]);
     server.serializeAttachment({ clientId } satisfies Attachment);
-
-    if (!clientId || clientId.length > 100 || !(await this.load())) {
-      server.close(CLOSE_NO_ROOM, 'No game found with this code.');
-    } else {
-      // The same device opened the game again (e.g. a second tab): the old one stops.
-      for (const old of this.ctx.getWebSockets(clientId)) {
-        if (old !== server) old.close(CLOSE_REPLACED, 'Opened on another tab or device.');
-      }
+    // The same device opened the game again (e.g. a second tab): the old one stops.
+    for (const old of this.ctx.getWebSockets(clientId)) {
+      if (old !== server) old.close(CLOSE_REPLACED, 'Opened on another tab or device.');
     }
     return new Response(null, { status: 101, webSocket: client });
   }
