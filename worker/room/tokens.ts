@@ -1,0 +1,153 @@
+import { type Point, freeSpotNear } from '../../shared/geometry.ts';
+import { inParty, tokenForCharacter, tokensOfLeaver } from '../../shared/party.ts';
+import { crossesWall } from '../../shared/places.ts';
+import { type Character, SEATS, type SeatId, type Token } from '../../shared/protocol.ts';
+import { hasCondition, removeFromCombat } from './rules.ts';
+import { GameError, type StoredMember, type StoredRoom } from './types.ts';
+
+function initials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const letters = words.length > 1 ? words[0][0] + words[1][0] : name.trim().slice(0, 2);
+  return letters.toUpperCase() || '?';
+}
+
+/** The nearest spot to `start` where a token fits. */
+export function freeSpot(room: StoredRoom, start: Point, exceptId?: string) {
+  // Not on the other side of a wall from where it was wanted.
+  const place = room.places[room.placeId];
+  return freeSpotNear(start, Object.values(room.tokens).filter((t) => t.id !== exceptId), room.board, (p) => crossesWall(place, start, p));
+}
+
+export function addToken(
+  room: StoredRoom,
+  t: Pick<Token, 'name' | 'kind' | 'color' | 'ownerId' | 'x' | 'y'>,
+): Token {
+  const id = `t${room.nextTokenId++}`;
+  const token: Token = { id, label: initials(t.name), speedFt: 30, ...t };
+  room.tokens[id] = token;
+  return token;
+}
+
+/**
+ * Puts a player's character on the map. No character yet: no token (so nobody without a
+ * character rolls initiative, travels or gets attacked). Their character's token is reused
+ * if it is already there, even parked or held by another device of theirs.
+ */
+export function ensurePlayerToken(room: StoredRoom, member: StoredMember) {
+  const character = Object.values(room.characters).find((c) => c.ownerId === member.id);
+  if (!character) {
+    // An empty token from an older version of the game goes.
+    for (const t of Object.values(room.tokens)) if (t.ownerId === member.id && t.kind === 'player' && !t.characterId) delete room.tokens[t.id];
+    return;
+  }
+  const mine = tokenForCharacter(Object.values(room.tokens), character.id, member.id);
+  if (mine) {
+    takeToken(room, mine, member);
+    if (!mine.characterId) Object.assign(mine, { characterId: character.id, name: character.name, label: initials(character.name), speedFt: character.summary.speedFt });
+    return;
+  }
+  const token = addToken(room, {
+    name: character.name,
+    kind: 'player',
+    color: member.color,
+    ownerId: member.id,
+    // Join the party where it is (or where the table is looking).
+    ...freeSpot(room, partyCentre(room) ?? room.view),
+  });
+  Object.assign(token, { characterId: character.id, speedFt: character.summary.speedFt });
+}
+
+/** A player takes over a token: any other player token of theirs goes, and a parked one comes back. */
+export function takeToken(room: StoredRoom, token: Token, member: StoredMember) {
+  for (const t of Object.values(room.tokens)) {
+    if (t.ownerId !== member.id || t.kind !== 'player' || t.id === token.id) continue;
+    // Another character's token waits out of sight for the DM; an empty one goes.
+    if (t.characterId && room.characters[t.characterId]) Object.assign(t, { ownerId: null, left: true, hidden: true });
+    else delete room.tokens[t.id];
+    if (room.combat) removeFromCombat(room.combat, t.id);
+  }
+  Object.assign(token, { ownerId: member.id, color: member.color });
+  if (token.left) {
+    delete token.left;
+    delete token.hidden;
+  }
+}
+
+/** Someone left or was removed: their character's token is parked out of sight, an empty one goes. */
+export function parkTokensOf(room: StoredRoom, memberId: string, keepEmpty = false) {
+  const { park, remove } = tokensOfLeaver(Object.values(room.tokens), memberId, (id) => !!room.characters[id]);
+  for (const id of keepEmpty ? [] : remove) delete room.tokens[id];
+  for (const id of keepEmpty ? [...park, ...remove] : park) Object.assign(room.tokens[id], { left: true, hidden: true });
+  for (const id of [...park, ...remove]) if (room.combat) removeFromCombat(room.combat, id);
+}
+
+/**
+ * A new session (or a campaign opened): tokens of players who aren't in this game are parked.
+ * Even empty ones are kept (out of sight): they come from a save, and the DM may still want them.
+ */
+function parkAbsentPlayers(room: StoredRoom) {
+  const owners = new Set(Object.values(room.tokens).flatMap((t) => (t.kind === 'player' && t.ownerId && !t.left && room.members[t.ownerId]?.role !== 'player' ? [t.ownerId] : [])));
+  for (const id of owners) parkTokensOf(room, id, true);
+}
+
+/** Puts every player in the game on the map (those with a character), and parks the absent ones. */
+export function seatParty(room: StoredRoom) {
+  parkAbsentPlayers(room);
+  for (const m of Object.values(room.members)) if (m.role === 'player') ensurePlayerToken(room, m);
+}
+
+/** Where the party is: the middle of the players' tokens (the living ones). */
+function partyCentre(room: StoredRoom): Point | null {
+  const party = Object.values(room.tokens).filter((t) => inParty(t) && t.ownerId && room.members[t.ownerId] && !hasCondition(t, 'dead'));
+  if (!party.length) return null;
+  return { x: party.reduce((a, t) => a + t.x, 0) / party.length, y: party.reduce((a, t) => a + t.y, 0) / party.length };
+}
+
+/** Keeps the token of a character in step with it: name, initials, speed. */
+export function syncCharacterToken(room: StoredRoom, c: Character) {
+  // A player who just made their character (during the game) joins the party now.
+  const owner = c.ownerId ? room.members[c.ownerId] : undefined;
+  if (owner?.role === 'player' && room.phase === 'playing') ensurePlayerToken(room, owner);
+  const token = Object.values(room.tokens).find((t) => t.characterId === c.id) ?? (c.ownerId ? tokenForCharacter(Object.values(room.tokens), c.id, c.ownerId) : undefined);
+  if (!token) return;
+  Object.assign(token, { characterId: c.id, name: c.name, label: initials(c.name), speedFt: c.summary.speedFt });
+}
+
+/** A character's token and character, checked to be the asker's own (the DM may use any). */
+export function ownCharacter(room: StoredRoom, me: StoredMember | undefined, tokenId: string) {
+  if (!me || me.role === 'table') throw new GameError('Not allowed.');
+  const token = room.tokens[tokenId];
+  if (!token) throw new GameError('Token not found.');
+  if (me.role === 'player' && token.ownerId !== me.id) throw new GameError('You can only do this with your own character.');
+  const c = token.characterId ? room.characters[token.characterId] : undefined;
+  if (!c) throw new GameError('Only characters can do that.');
+  return { token, c };
+}
+
+function takenSeats(room: StoredRoom, exceptId: string) {
+  return new Set(
+    Object.values(room.members)
+      .filter((m) => m.role === 'player' && m.id !== exceptId && m.seat)
+      .map((m) => m.seat!),
+  );
+}
+
+export function firstFreeSeat(room: StoredRoom, clientId: string): SeatId | null {
+  const taken = takenSeats(room, clientId);
+  return SEATS.find((s) => !taken.has(s.id))?.id ?? null;
+}
+
+export function assertSeatFree(room: StoredRoom, seat: SeatId, clientId: string) {
+  if (!SEATS.some((s) => s.id === seat)) throw new GameError('Unknown seat.');
+  if (takenSeats(room, clientId).has(seat)) throw new GameError('That seat is taken.');
+}
+
+/** The levels of the characters on the map. */
+export function partyLevels(room: StoredRoom) {
+  return Object.values(room.tokens).flatMap((t) => (inParty(t) && t.characterId && room.characters[t.characterId] ? [room.characters[t.characterId].level] : []));
+}
+
+export function partyLevel(room: StoredRoom) {
+  const levels = Object.values(room.tokens).flatMap((t) => (inParty(t) && t.characterId && room.characters[t.characterId] ? [room.characters[t.characterId].level] : []));
+  return levels.length ? Math.round(levels.reduce((a, b) => a + b, 0) / levels.length) : (room.places[room.placeId]?.context.level ?? 1);
+}

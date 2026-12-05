@@ -1,0 +1,370 @@
+import { publicPlace, summarize } from '../../shared/places.ts';
+import type { CampaignSummary, DiceRoll, Member, RoomState, ServerMessage, StoredPlace, World } from '../../shared/protocol.ts';
+import { markExplored, sightOf, type Sight, type Viewer } from '../../shared/vision.ts';
+import { randomInt } from './dice.ts';
+import { forPlayers, fullState, personal } from './players.ts';
+import { darkvisionOf } from './rules.ts';
+import { seatParty } from './tokens.ts';
+import { GameError, type Attachment, type StoredMember, type StoredRoom } from './types.ts';
+import { restoreUndo, undoEntry, type UndoEntry, type UndoSnapshot } from './undo.ts';
+import { applyWorld, emptyWorld, newCampaignKey, withDefaults, worldOf } from './world.ts';
+
+/** A game nobody has connected to for this long is deleted. */
+const INACTIVE_GAME_TTL_MS = 180 * 24 * 60 * 60 * 1000; // ~6 months
+
+/** How long an instant spell's area stays on the map after it is resolved (it flares, then goes). */
+export const AREA_FLARE_MS = 4000;
+
+export function send(ws: WebSocket, msg: ServerMessage) {
+  try {
+    ws.send(JSON.stringify(msg));
+  } catch {
+    // socket already closed
+  }
+}
+
+/**
+ * What the request handlers work with: the game's state, its storage, the connected
+ * devices and the campaign it is saved to. The Durable Object (GameRoom) owns one.
+ */
+export class Game {
+  room: StoredRoom | null | undefined; // undefined = not loaded from storage yet
+  /** Places saved since the last save (each place is stored under its own key), and places deleted. */
+  private changedPlaces = new Set<string>();
+  private removedPlaces = new Set<string>();
+  /** The party's sight, worked out again only when something it depends on changes. */
+  lastSight = '';
+  private sight: Sight | null = null;
+  /** Rolls and questions waiting for someone to answer on their device. */
+  asks = new Map<string, { memberId: string; resolve: (values: unknown[] | null) => void }>();
+  /** The DM's recent changes, newest last (kept while the game is running). */
+  undoLog: UndoEntry[] = [];
+
+  constructor(
+    private ctx: DurableObjectState,
+    private env: Env,
+  ) {}
+
+  // ---------- storage ----------
+
+  async load(): Promise<StoredRoom | null> {
+    if (this.room === undefined) {
+      const stored = await this.ctx.storage.get<StoredRoom>('room');
+      if (stored) {
+        const places = await this.ctx.storage.list<StoredPlace>({ prefix: 'place:' });
+        stored.places = Object.fromEntries([...places.values()].map((p) => [p.id, p]));
+        const before = new Set(Object.keys(stored.places));
+        this.room = withDefaults(stored);
+        // Places made by the migration of an older game still need saving.
+        for (const id of Object.keys(this.room.places)) if (!before.has(id)) this.changedPlaces.add(id);
+      } else this.room = null;
+    }
+    return this.room;
+  }
+
+  /** A brand new game: everything in it is saved. */
+  async create(room: StoredRoom) {
+    this.room = room;
+    for (const id of Object.keys(room.places)) this.changedPlaces.add(id);
+    await this.save();
+  }
+
+  async save() {
+    const room = this.room;
+    if (!room) return;
+    const { places, ...rest } = room;
+    const entries: Record<string, unknown> = { room: { ...rest, places: {} } };
+    for (const id of this.changedPlaces) if (places[id]) entries[`place:${id}`] = places[id];
+    const keys = Object.keys(entries);
+    for (let i = 0; i < keys.length; i += 100) await this.ctx.storage.put(Object.fromEntries(keys.slice(i, i + 100).map((k) => [k, entries[k]])));
+    if (this.removedPlaces.size) await this.ctx.storage.delete([...this.removedPlaces].map((id) => `place:${id}`));
+    this.changedPlaces.clear();
+    this.removedPlaces.clear();
+    await this.scheduleCleanup();
+  }
+
+  async scheduleCleanup() {
+    await this.ctx.storage.setAlarm(Date.now() + INACTIVE_GAME_TTL_MS);
+  }
+
+  /** Marks a place for saving; `resend` (default) also sends the map to every screen again. */
+  touchPlace(room: StoredRoom, id: string, resend = true) {
+    this.changedPlaces.add(id);
+    if (resend && id === room.placeId) room.placeRev++;
+  }
+
+  /** Deletes a place (from the game, its storage and the campaign). */
+  forgetPlace(room: StoredRoom, id: string) {
+    delete room.places[id];
+    this.removedPlaces.add(id);
+    this.changedPlaces.delete(id);
+  }
+
+  /** A whole new world was loaded (campaign opened, save point restored...): every place is saved again. */
+  replacedWorld(room: StoredRoom, oldIds: string[]) {
+    this.undoLog = [];
+    this.sendUndo(room);
+    for (const id of oldIds) if (!room.places[id]) this.removedPlaces.add(id);
+    for (const id of Object.keys(room.places)) this.changedPlaces.add(id);
+  }
+
+  /** Saves the game (and its campaign) and sends the new state to everyone. */
+  async commit(room: StoredRoom, except?: WebSocket): Promise<null> {
+    // Instant areas that have had their moment (in case the timer didn't run).
+    if (room.areas.some((a) => a.done && Date.now() - a.done > AREA_FLARE_MS)) room.areas = room.areas.filter((a) => !a.done || Date.now() - a.done <= AREA_FLARE_MS);
+    if (room.campaign) {
+      const changed = [...this.changedPlaces].map((id) => room.places[id]).filter(Boolean);
+      const saved = await this.campaignStub(room.campaign.key).saveWorld(room.code, { ...worldOf(room), places: {} }, changed, [...this.removedPlaces]);
+      if (!saved) {
+        // The campaign was opened in another game since: this game must stop using it.
+        const name = room.campaign.name;
+        room.campaign = null;
+        room.phase = 'lobby';
+        const oldIds = Object.keys(room.places);
+        applyWorld(room, emptyWorld());
+        this.replacedWorld(room, oldIds);
+        this.notify(room, `"${name}" was opened in another game, so it was closed here.`);
+      }
+    }
+    await this.save();
+    this.broadcast(room, except);
+    return null;
+  }
+
+  // ---------- campaigns ----------
+
+  campaignStub(key: string) {
+    return this.env.CAMPAIGN.get(this.env.CAMPAIGN.idFromName(key));
+  }
+
+  dmIndex(clientId: string) {
+    return this.env.DM_INDEX.get(this.env.DM_INDEX.idFromName(`dm:${clientId}`));
+  }
+
+  backups(key: string) {
+    return this.env.BACKUPS.get(this.env.BACKUPS.idFromName(key));
+  }
+
+  async createCampaign(name: string, world: World): Promise<CampaignSummary> {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const key = newCampaignKey();
+      const stub = this.campaignStub(key);
+      if (await stub.create(key, name, world)) {
+        await this.registerForBackups(key);
+        return (await stub.summary())!;
+      }
+    }
+    throw new GameError('Could not create a campaign. Please try again.');
+  }
+
+  /** Campaigns are backed up every night (see worker/index.ts). */
+  private async registerForBackups(key: string) {
+    try {
+      await this.env.OPS.get(this.env.OPS.idFromName('ops')).register(key);
+    } catch (err) {
+      console.error('could not register campaign for backups', err);
+    }
+  }
+
+  /** Opens a campaign in this game: its world replaces what's on the board. */
+  async loadCampaign(room: StoredRoom, key: string) {
+    const opened = await this.campaignStub(key).open(room.code);
+    if (!opened) throw new GameError('No campaign found with that key.');
+    await this.registerForBackups(key);
+    room.campaign = { key, name: opened.summary.name };
+    const oldIds = Object.keys(room.places);
+    applyWorld(room, opened.world);
+    this.replacedWorld(room, oldIds);
+    if (room.phase === 'playing') seatParty(room);
+    await this.commit(room);
+  }
+
+  // ---------- devices ----------
+
+  sockets(clientId?: string) {
+    return this.ctx.getWebSockets(clientId);
+  }
+
+  isConnected(clientId: string, except?: WebSocket) {
+    return this.ctx.getWebSockets(clientId).some((s) => s !== except && s.readyState === WebSocket.OPEN);
+  }
+
+  toMember(m: StoredMember, except?: WebSocket): Member {
+    return { ...m, connected: this.isConnected(m.id, except) };
+  }
+
+  /** Sends a message to every connected device of a member for whom `to` is true. */
+  sendTo(room: StoredRoom, to: (member: StoredMember) => boolean, msg: ServerMessage) {
+    for (const s of this.ctx.getWebSockets()) {
+      const { clientId } = s.deserializeAttachment() as Attachment;
+      const member = room.members[clientId];
+      if (member && to(member)) send(s, msg);
+    }
+  }
+
+  notify(room: StoredRoom, text: string) {
+    this.sendTo(room, () => true, { type: 'notice', text });
+  }
+
+  notifyRole(room: StoredRoom, role: Member['role'], text: string) {
+    this.sendTo(room, (m) => m.role === role, { type: 'notice', text });
+  }
+
+  notifyMember(room: StoredRoom, memberId: string, text: string) {
+    this.sendTo(room, (m) => m.id === memberId, { type: 'notice', text });
+  }
+
+  /** Keeps a roll in the game's roll history and shows it on every screen. */
+  recordRoll(room: StoredRoom, roll: DiceRoll, initiativeEntry?: { init: number | null }): DiceRoll {
+    if (initiativeEntry) initiativeEntry.init = roll.total;
+    room.rolls = [roll, ...room.rolls].slice(0, 20);
+    this.sendTo(room, () => true, { type: 'dice', roll });
+    return roll;
+  }
+
+  /**
+   * The dice for a roll: rolled by the server, or, when this person rolls real dice,
+   * asked from their device (they type in the numbers, or let the screen roll).
+   * After two minutes without an answer the server rolls.
+   */
+  async askDice(room: StoredRoom, memberId: string, label: string, groups: { sides: number; count: number }[]): Promise<number[][]> {
+    const member = room.members[memberId];
+    if (!groups.length || !member?.physicalDice || !this.isConnected(memberId)) return groups.map((g) => Array.from({ length: g.count }, () => randomInt(g.sides)));
+    const answer = await this.ask(memberId, 120_000, { label, groups });
+    // Each value must be a real result of that die; anything missing is rolled by the server.
+    return groups.map((g, gi) => {
+      const given = Array.isArray(answer?.[gi]) ? (answer![gi] as unknown[]) : [];
+      return Array.from({ length: g.count }, (_, i) => {
+        const v = Number(given[i]);
+        return Number.isInteger(v) && v >= 1 && v <= g.sides ? v : randomInt(g.sides);
+      });
+    });
+  }
+
+  /** Asks a player whether to react (e.g. cast Shield); null if they say no, aren't there or don't answer in time. */
+  async askChoice(memberId: string, label: string, choices: { id: string; label: string }[]): Promise<string | null> {
+    if (!this.isConnected(memberId)) return null;
+    const answer = await this.ask(memberId, 20_000, { label, groups: [], choices });
+    const picked = typeof answer?.[0] === 'string' ? answer[0] : null;
+    return picked && choices.some((c) => c.id === picked) ? picked : null;
+  }
+
+  /** Asks someone's devices and waits for the answer (null after `timeoutMs`). */
+  private async ask(memberId: string, timeoutMs: number, question: { label: string; groups: { sides: number; count: number }[]; choices?: { id: string; label: string }[] }) {
+    const askId = crypto.randomUUID();
+    const answer = await new Promise<unknown[] | null>((resolve) => {
+      const timer = setTimeout(() => resolve(null), timeoutMs);
+      this.asks.set(askId, {
+        memberId,
+        resolve: (v) => {
+          clearTimeout(timer);
+          resolve(v);
+        },
+      });
+      for (const s of this.ctx.getWebSockets(memberId)) send(s, { type: 'dice:ask', askId, ...question });
+    });
+    this.asks.delete(askId);
+    for (const s of this.ctx.getWebSockets(memberId)) send(s, { type: 'dice:done', askId });
+    return answer;
+  }
+
+  // ---------- the DM's undo log ----------
+
+  recordUndo(room: StoredRoom, before: UndoSnapshot) {
+    if (room.placeId !== before.placeId) {
+      // The party moved to another place: older changes can't be undone safely any more.
+      this.undoLog = [];
+      this.sendUndo(room);
+      return;
+    }
+    const entry = undoEntry(room, before);
+    if (!entry) return;
+    this.undoLog = [...this.undoLog.slice(-19), entry];
+    this.sendUndo(room);
+  }
+
+  async applyUndo(room: StoredRoom) {
+    const entry = this.undoLog.pop();
+    if (!entry) throw new GameError('Nothing to undo.');
+    const placeId = restoreUndo(room, entry);
+    if (placeId) this.touchPlace(room, placeId);
+    await this.commit(room);
+    this.sendUndo(room);
+    return entry.label;
+  }
+
+  /** Tells the DM's devices what they can undo. */
+  private sendUndo(room: StoredRoom) {
+    const items = this.undoLog.map((e) => ({ label: e.label, at: e.at })).reverse();
+    this.sendTo(room, (m) => m.role === 'dm', { type: 'undo', items });
+  }
+
+  // ---------- sending the state ----------
+
+  partySight(room: StoredRoom): Sight | null {
+    if (!room.settings.fog) return null;
+    const place = room.places[room.placeId];
+    if (!place) return null;
+    const party = Object.values(room.tokens).filter((t) => t.kind === 'player' && !t.hidden);
+    const viewers: Viewer[] = party.map((t) => ({ x: t.x, y: t.y, darkvision: darkvisionOf(room, t), light: t.light ?? 0 }));
+    const carried = Object.values(room.tokens).filter((t) => t.kind !== 'player' && t.light && !t.hidden);
+    const key = JSON.stringify([room.placeId, room.placeRev, viewers, carried.map((t) => [t.x, t.y, t.light]), place.doors ?? {}, room.settings.time, room.settings.weather]);
+    if (key === this.lastSight && this.sight) return this.sight;
+    this.lastSight = key;
+    this.sight = sightOf(place, viewers, room.settings.time, room.settings.weather, place.doors, carried);
+    // What the party sees now stays explored.
+    place.explored ??= {};
+    if (markExplored(place.explored, this.sight, viewers, this.sight.range ?? 60)) {
+      room.exploredRev = (room.exploredRev ?? 0) + 1;
+      this.touchPlace(room, place.id, false);
+    }
+    return this.sight;
+  }
+
+  /** The game as the DM sees it, with who is connected right now. */
+  state(room: StoredRoom, except?: WebSocket): RoomState {
+    return fullState(room, Object.values(room.members).map((m) => this.toMember(m, except)));
+  }
+
+  /**
+   * Sends the latest game state to every connected device (except a closing one).
+   * The map of the current place is only sent to devices that don't have this version yet,
+   * and players and the Main Screen get it without the DM's secrets.
+   */
+  broadcast(room: StoredRoom, except?: WebSocket) {
+    const sight = this.partySight(room);
+    const forDm = { ...this.state(room, except), places: Object.values(room.places).map(summarize), travel: { pins: room.pins ?? {}, trip: room.trip ?? null } };
+    // Players and the Main Screen don't get what's hidden from them (or what the party can't see).
+    const base = forPlayers(forDm, room, sight);
+    const { parked: _, explored, ...current } = room.places[room.placeId];
+    const exploredRev = room.exploredRev ?? 0;
+    const cache = new Map<string, string>();
+    const message = (dm: boolean, withPlace: boolean, withExplored: boolean, player?: string) => {
+      const key = `${dm}-${withPlace}-${withExplored}-${player ?? ''}`;
+      if (!cache.has(key)) {
+        const state: RoomState = {
+          ...(dm ? forDm : base),
+          ...(player ? personal(room, player) : {}),
+          ...(withPlace ? { place: dm ? current : publicPlace(current) } : {}),
+          ...(withExplored ? { explored: explored ?? {} } : {}),
+        };
+        cache.set(key, JSON.stringify({ type: 'room:state', state } satisfies ServerMessage));
+      }
+      return cache.get(key)!;
+    };
+    for (const s of this.ctx.getWebSockets()) {
+      if (s === except) continue;
+      const att = s.deserializeAttachment() as Attachment;
+      const member = room.members[att.clientId];
+      if (!member) continue; // only devices that joined see the game
+      const withPlace = att.placeRev !== room.placeRev;
+      const withExplored = withPlace || att.exploredRev !== exploredRev;
+      try {
+        s.send(message(member.role === 'dm', withPlace, withExplored, member.role === 'player' ? member.id : undefined));
+        if (withPlace || withExplored) s.serializeAttachment({ ...att, placeRev: room.placeRev, exploredRev } satisfies Attachment);
+      } catch {
+        // socket already closed
+      }
+    }
+  }
+}

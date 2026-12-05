@@ -1,5 +1,5 @@
 import { CODE_LENGTH, CODE_LETTERS } from '../shared/protocol.ts';
-export { GameRoom } from './room.ts';
+export { GameRoom } from './room/game-room.ts';
 export { Campaign, DmIndex } from './campaign.ts';
 export { Guard, Ops, Backups } from './ops.ts';
 export { Account } from './accounts.ts';

@@ -1,0 +1,97 @@
+import type { Member, RoomState } from '../../shared/protocol.ts';
+import type { Sight } from '../../shared/vision.ts';
+import { shopMoods } from './places.ts';
+import { darkvisionOf } from './rules.ts';
+import type { StoredRoom } from './types.ts';
+
+const MAX_MESSAGES_SHOWN = 100;
+
+/** Everything about the game as the DM sees it (before what's kept from players is taken out). */
+export function fullState(room: StoredRoom, members: Member[]): RoomState {
+  const place = room.places[room.placeId];
+  return {
+    code: room.code,
+    members,
+    phase: room.phase,
+    campaign: room.campaign && { name: room.campaign.name },
+    table: room.table,
+    view: room.view,
+    board: room.board,
+    tokens: Object.values(room.tokens),
+    highlight: room.highlight,
+    characters: Object.values(room.characters),
+    rolls: room.rolls,
+    areas: room.areas,
+    homebrew: room.homebrew,
+    combat: room.combat,
+    placeId: room.placeId,
+    placeRev: room.placeRev,
+    places: [],
+    settings: room.settings,
+    doors: place?.doors ?? {},
+    traps: place?.traps ?? [],
+    darkvision: Object.fromEntries(Object.values(room.tokens).flatMap((t) => (t.kind === 'player' && darkvisionOf(room, t) ? [[t.id, darkvisionOf(room, t)]] : []))),
+    searched: Object.entries(place?.loot ?? {}).filter(([, l]) => l.searchedBy).map(([k]) => k),
+    loot: place?.loot ?? {},
+    party: room.party ?? { gold: 0, items: [] },
+    xpPending: room.xpPending ?? null,
+    deals: Object.fromEntries(Object.entries(place?.shops ?? {}).map(([k, v]) => [k, v.deals ?? {}])),
+    sold: Object.fromEntries(Object.entries(place?.shops ?? {}).map(([k, v]) => [k, v.sold ?? {}])),
+    moods: shopMoods(room),
+    quests: room.quests ?? [],
+    talks: Object.values(room.talks ?? {}).filter((t) => t.placeId === room.placeId),
+    recap: room.recap ?? null,
+    log: (room.log ?? []).slice(-40),
+    handouts: room.handouts ?? [],
+    showing: (room.showing && room.handouts?.find((h) => h.id === room.showing)) || null,
+    messages: (room.messages ?? []).slice(-MAX_MESSAGES_SHOWN),
+  };
+}
+
+/** The game as players and the Main Screen get it: hidden tokens (and what gives them away) left out. */
+/** What only one player sees: the handouts given to their character, and their messages with the DM. */
+export function personal(room: StoredRoom, memberId: string): Pick<RoomState, 'handouts' | 'messages'> {
+  const mine = new Set(Object.values(room.characters).filter((c) => c.ownerId === memberId).map((c) => c.id));
+  if (!mine.size) return { handouts: [], messages: [] };
+  return {
+    handouts: (room.handouts ?? [])
+      .filter((h) => Object.keys(h.given).some((id) => mine.has(id)))
+      .map((h) => ({ ...h, given: Object.fromEntries(Object.entries(h.given).filter(([id]) => mine.has(id))) })),
+    messages: (room.messages ?? []).filter((m) => mine.has(m.characterId)).slice(-MAX_MESSAGES_SHOWN),
+  };
+}
+
+export function forPlayers(full: RoomState, room: StoredRoom, sight: Sight | null): RoomState {
+  // What the DM put in containers stays secret until they're searched; so do quests not
+  // given yet, how people feel about the characters, and the DM's log.
+  const { loot: _, log: __, travel: ___, ...rest } = full;
+  const state: RoomState = {
+    ...rest,
+    handouts: [],
+    messages: [],
+    quests: full.quests.filter((q) => q.status !== 'secret'),
+    talks: full.talks.map((t) => ({ ...t, attitude: {} })),
+  };
+  // Hidden by the DM, or out of the party's sight.
+  const hidden = new Set(Object.values(room.tokens).filter((t) => t.hidden || (sight && t.kind !== 'player' && !sight.sees(t))).map((t) => t.id));
+  // Players learn a door is locked by trying it.
+  const doors = Object.fromEntries(Object.entries(state.doors).map(([id, d]) => [id, { open: d.open, ...(d.broken ? { broken: true } : {}) }]));
+  const traps = (state.traps ?? []).filter((t) => t.found || t.sprung);
+  if (!hidden.size) return { ...state, places: [], doors, traps };
+  let combat = state.combat;
+  if (combat) {
+    const current = combat.order[combat.turn]?.tokenId;
+    const order = combat.order.filter((o) => !hidden.has(o.tokenId));
+    combat = { ...combat, order, turn: order.findIndex((o) => o.tokenId === current) };
+  }
+  return {
+    ...state,
+    places: [],
+    tokens: state.tokens.filter((t) => !hidden.has(t.id)),
+    areas: state.areas.filter((a) => !a.tokenId || !hidden.has(a.tokenId)),
+    highlight: state.highlight && hidden.has(state.highlight.tokenId) ? null : state.highlight,
+    combat,
+    doors,
+    traps,
+  };
+}

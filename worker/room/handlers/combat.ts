@@ -1,0 +1,444 @@
+import { skillName } from '../../../shared/checks.ts';
+import { MIN_TOKEN_GAP, clampToBoard, dist } from '../../../shared/geometry.ts';
+import { blockedBy } from '../../../shared/places.ts';
+import type { DiceRoll, Requests, RollOutcome, TimedEffect, Token } from '../../../shared/protocol.ts';
+import { deathSaveProblem } from '../../../shared/turns.ts';
+import { ABILITY_KEYS, cleanTitle, num, requireRole } from '../clean.ts';
+import type { Game } from '../game.ts';
+import { addCondition, applyDamage, checkBonus, coverOf, hasCondition, heal, hpOf, monsterXp, planUse, profOf, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
+import { GameError, type Handlers, type StoredRoom } from '../types.ts';
+import { addLog } from '../world.ts';
+
+/** End of a creature's turn: timed conditions count down; "save ends" effects get a new save. */
+function endOfTurn(game: Game, room: StoredRoom, t: Token) {
+  // Its lasting areas (Grease) run down; instant ones still showing go.
+  room.areas = room.areas
+    .map((a) => (a.tokenId === t.id && a.rounds !== undefined ? { ...a, rounds: a.rounds - 1 } : a))
+    .filter((a) => !(a.rounds !== undefined && a.rounds <= 0) && !a.done);
+  // Potion effects run out.
+  if (t.buffs?.some((b) => b.rounds !== undefined)) {
+    t.buffs = t.buffs.map((b) => (b.rounds !== undefined ? { ...b, rounds: b.rounds - 1 } : b)).filter((b) => b.rounds === undefined || b.rounds > 0);
+    if (!t.buffs.length) delete t.buffs;
+  }
+  tidyTimed(t);
+  if (!t.timed) return;
+  const keep: TimedEffect[] = [];
+  for (const e of t.timed) {
+    let ends = false;
+    if (e.save) {
+      const r = rollSave(room, t, e.save.ability);
+      ends = r.total >= e.save.dc && !r.autoFail;
+      game.recordRoll(room, {
+        id: crypto.randomUUID(), byId: t.ownerId ?? 'dm', byName: t.name,
+        label: `${t.name}: ${e.save.ability.toUpperCase()} save against ${e.label} (end of turn, DC ${e.save.dc})`,
+        groups: [], modifier: 0, total: r.total, at: Date.now(),
+        outcomes: [{ target: t.name, result: ends ? 'saved' : 'failed', damage: 0, note: ends ? `no longer ${e.condition}` : `still ${e.condition}` }],
+      });
+    }
+    if (!ends && e.rounds !== undefined) {
+      e.rounds -= 1;
+      ends = e.rounds <= 0;
+    }
+    if (ends) t.conditions = (t.conditions ?? []).filter((c) => c !== e.condition);
+    else keep.push(e);
+  }
+  t.timed = keep.length ? keep : undefined;
+  if (!t.timed) delete t.timed;
+}
+
+/** Fights: turns, hit points, conditions and actions other than attacks. */
+export const combatRequests = {
+  'token:hp': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    const token = room.tokens[msg.tokenId];
+    if (!token) throw new GameError('Token not found.');
+    if (me?.role !== 'dm' && !(me?.role === 'player' && token.ownerId === me.id)) throw new GameError('Not allowed.');
+    const change = Math.round(num(msg.change, -9999, 9999));
+    if (change < 0) applyDamage(room, token, -change, '');
+    else if (change > 0) heal(room, token, change);
+    if (msg.temp !== undefined) {
+      const hp = hpOf(room, token);
+      if (hp) hp.temp = Math.max(hp.temp, Math.round(num(msg.temp, 0, 999)));
+    }
+    return game.commit(room);
+  },
+
+  'token:conditions': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    const token = room.tokens[msg.tokenId];
+    if (!token) throw new GameError('Token not found.');
+    if (me?.role !== 'dm' && !(me?.role === 'player' && token.ownerId === me.id)) throw new GameError('Not allowed.');
+    token.conditions = (Array.isArray(msg.conditions) ? msg.conditions : []).filter((c) => typeof c === 'string').slice(0, 20).map((c) => c.slice(0, 30));
+    tidyTimed(token);
+    return game.commit(room);
+  },
+
+  'monster:legendary': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    requireRole(me, 'dm');
+    const token = room.tokens[msg.tokenId];
+    if (!token) throw new GameError('Token not found.');
+    const prev = token.legendary ?? { actions: 0, resist: 0 };
+    token.legendary = {
+      actions: msg.actions === undefined ? prev.actions : Math.round(num(msg.actions, 0, 5)),
+      resist: msg.resist === undefined ? prev.resist : Math.round(num(msg.resist, 0, 5)),
+    };
+    return game.commit(room);
+  },
+
+  'token:timed': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    requireRole(me, 'dm');
+    const token = room.tokens[msg.tokenId];
+    if (!token) throw new GameError('Token not found.');
+    const condition = String(msg.condition ?? '').slice(0, 30);
+    if (!token.conditions?.includes(condition)) throw new GameError('It doesn\'t have that condition.');
+    const others = (token.timed ?? []).filter((e) => e.condition !== condition);
+    const old = token.timed?.find((e) => e.condition === condition);
+    const rounds = msg.rounds ? Math.round(num(msg.rounds, 1, 14400)) : undefined;
+    token.timed = rounds || old?.save ? [...others, { condition, label: old?.label ?? condition, ...(rounds ? { rounds } : {}), ...(old?.save ? { save: old.save } : {}) }] : others;
+    if (!token.timed.length) delete token.timed;
+    return game.commit(room);
+  },
+
+  'combat:start': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    requireRole(me, 'dm');
+    // Not a parked token (its player left the game).
+    const ids = (Array.isArray(msg.tokenIds) ? msg.tokenIds : []).filter((id) => room.tokens[id] && !room.tokens[id].left);
+    if (!ids.length) throw new GameError('Choose who is in the fight.');
+    const surprised = (Array.isArray(msg.surprised) ? msg.surprised : []).filter((id) => ids.includes(id));
+    room.combat = { round: 0, turn: 0, order: ids.map((tokenId) => ({ tokenId, init: null })), moved: {}, used: {}, ...(surprised.length ? { surprised } : {}) };
+    // Monsters and NPCs roll straight away; players roll on their phones.
+    for (const entry of room.combat.order) {
+      const t = room.tokens[entry.tokenId];
+      if (t.kind !== 'player') game.recordRoll(room, rollInitiative(room, t, me!, undefined, surprised.includes(t.id)), entry);
+    }
+    return game.commit(room);
+  },
+
+  'combat:initiative': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    const combat = room.combat;
+    const entry = combat?.order.find((e) => e.tokenId === msg.tokenId);
+    const token = room.tokens[msg.tokenId];
+    if (!combat || !entry || !token) throw new GameError('Not in this fight.');
+    if (me?.role !== 'dm' && !(me?.role === 'player' && token.ownerId === me.id)) throw new GameError('Not allowed.');
+    if (msg.value !== undefined) entry.init = Math.round(num(msg.value, -10, 50));
+    else {
+      // Surprised: disadvantage (roll two d20, the lower counts).
+      const surprised = !!combat.surprised?.includes(token.id);
+      const [d20s] = await game.askDice(room, me!.id, `${token.name}: Initiative${surprised ? ' (surprised: roll two d20, the lower counts)' : ''}`, [{ sides: 20, count: surprised ? 2 : 1 }]);
+      game.recordRoll(room, rollInitiative(room, token, me!, d20s, surprised), entry);
+    }
+    if (combat.round > 0) sortOrder(room, combat);
+    await game.commit(room);
+    return { init: entry.init! } satisfies Requests['combat:initiative']['result'];
+  },
+
+  'combat:begin': async (ctx) => {
+    const { game, room, me } = ctx;
+    requireRole(me, 'dm');
+    const combat = room.combat;
+    if (!combat) throw new GameError('No fight to begin.');
+    for (const entry of combat.order) {
+      if (entry.init === null) game.recordRoll(room, rollInitiative(room, room.tokens[entry.tokenId], me!, undefined, !!combat.surprised?.includes(entry.tokenId)), entry);
+    }
+    sortOrder(room, combat);
+    Object.assign(combat, { round: 1, turn: 0, moved: {}, used: {} });
+    return game.commit(room);
+  },
+
+  'combat:next': async (ctx) => {
+    const { game, room, me } = ctx;
+    const combat = room.combat;
+    if (!combat || combat.round === 0) throw new GameError('The fight has not begun.');
+    const current = room.tokens[combat.order[combat.turn]?.tokenId];
+    if (me?.role !== 'dm' && !(me?.role === 'player' && current?.ownerId === me.id)) throw new GameError("It's not your turn.");
+    // The end of its turn: effects run down, and it repeats saves against what holds it.
+    if (current) endOfTurn(game, room, current);
+    // Next in line; defeated monsters and NPCs are skipped (players at 0 HP still roll death saves).
+    for (let i = 0; i < combat.order.length; i++) {
+      combat.turn += 1;
+      if (combat.turn >= combat.order.length) {
+        combat.turn = 0;
+        combat.round += 1;
+      }
+      const t = room.tokens[combat.order[combat.turn].tokenId];
+      if (t && !(t.kind !== 'player' && (t.conditions ?? []).includes('unconscious'))) break;
+    }
+    const next = combat.order[combat.turn]?.tokenId;
+    if (next) {
+      delete combat.moved[next];
+      delete combat.used[next];
+      // Legendary actions come back at the start of the monster's turn.
+      const nt = room.tokens[next];
+      if (nt?.legendary) nt.legendary.actions = 0;
+      if (nt) delete nt.shielded;
+      // Help and Ready last until your next turn.
+      if (combat.readied) delete combat.readied[next];
+      if (combat.helped) for (const [k, v] of Object.entries(combat.helped)) if (v === next) delete combat.helped[k];
+    }
+    return game.commit(room);
+  },
+
+  'combat:end': async (ctx) => {
+    const { game, room, me } = ctx;
+    requireRole(me, 'dm');
+    // Experience for the monsters beaten, for the DM to share out.
+    const beaten = [...(room.combat?.defeated ?? [])];
+    for (const o of room.combat?.order ?? []) {
+      const t = room.tokens[o.tokenId];
+      if (t && t.kind === 'monster' && !t.summon && !t.characterId && (hpOf(room, t)?.current ?? 1) <= 0 && !beaten.some((b) => b.id === t.id)) beaten.push({ id: t.id, name: t.name, xp: monsterXp(t) });
+    }
+    const total = beaten.reduce((a, b) => a + b.xp, 0);
+    if (total > 0) room.xpPending = { total: total + (room.xpPending?.total ?? 0), from: [...(room.xpPending?.from ?? []), ...beaten.map((b) => b.name)].slice(0, 60) };
+    if (room.combat) addLog(room, beaten.length ? `A fight in ${room.places[room.placeId].name}: ${beaten.map((b) => b.name).join(', ')} beaten.` : `A fight in ${room.places[room.placeId].name}.`);
+    room.combat = null;
+    for (const t of Object.values(room.tokens)) delete t.shielded;
+    return game.commit(room);
+  },
+
+  'combat:use': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    const combat = room.combat;
+    const token = room.tokens[msg.tokenId];
+    if (!combat || !token) throw new GameError('Not in a fight.');
+    if (me?.role !== 'dm' && !(me?.role === 'player' && token.ownerId === me.id)) throw new GameError('Not allowed.');
+    if (!['action', 'bonus', 'reaction', 'dash', 'disengage', 'dodge', 'sneak', 'slot'].includes(msg.what)) throw new GameError('Unknown.');
+    // Players can mark something used, but only the DM gives it back (fixing a mistake).
+    if (me.role !== 'dm' && !msg.value && ['action', 'bonus', 'reaction', 'slot'].includes(msg.what)) throw new GameError('Only the DM can give that back.');
+    combat.used[token.id] = { ...(combat.used[token.id] ?? {}), [msg.what]: !!msg.value };
+    // Giving the action back (the DM fixing a mistake) gives its attacks back too.
+    if (msg.what === 'action' && !msg.value) delete combat.used[token.id].attacks;
+    return game.commit(room);
+  },
+
+  'combat:act': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    if (!me || me.role === 'table') throw new GameError('Not allowed.');
+    const token = room.tokens[msg.tokenId];
+    if (!token) throw new GameError('Token not found.');
+    if (me.role === 'player' && token.ownerId !== me.id) throw new GameError('You can only act with your own character.');
+    const target = msg.targetId ? room.tokens[msg.targetId] : undefined;
+    const combat = room.combat;
+    const myTurn = !!combat && combat.round > 0 && combat.order[combat.turn]?.tokenId === token.id;
+    // Grapple and Shove are Unarmed Strikes: they count as attacks of the Attack action.
+    // The others take the whole action (a player whose action is gone is told so).
+    const strike = msg.what === 'grapple' || msg.what === 'shove';
+    const spendStrike = strike ? planUse(room, me, token, {}) : () => {};
+    if (!strike && myTurn && me.role === 'player' && msg.what !== 'release' && msg.what !== 'readied' && combat!.used[token.id]?.action) {
+      throw new GameError("You've already used your action this turn.");
+    }
+    const useAction = () => {
+      if (strike) spendStrike();
+      else if (myTurn) combat!.used[token.id] = { ...(combat!.used[token.id] ?? {}), action: true };
+    };
+    const check = async (label: string, skill: string | null, ability: (typeof ABILITY_KEYS)[number], who: Token = token) => {
+      const bonus = checkBonus(room, who, skill, ability);
+      const [[d20]] = await game.askDice(room, who.ownerId ?? Object.values(room.members).find((m) => m.role === 'dm')?.id ?? me.id, `${who.name}: ${label}`, [{ sides: 20, count: 1 }]);
+      return { d20, bonus, total: d20 + bonus };
+    };
+    const record = (label: string, r: { d20: number; bonus: number; total: number }, outcome: RollOutcome) =>
+      game.recordRoll(room, {
+        id: crypto.randomUUID(), byId: me.id, byName: token.name, label,
+        groups: [{ sides: 20, rolls: [r.d20], kept: [r.d20], total: r.d20 }], modifier: r.bonus, total: r.total, at: Date.now(), outcomes: [outcome],
+      });
+    let roll: DiceRoll | null = null;
+
+    switch (msg.what) {
+      case 'stabilize': {
+        // Wisdom (Medicine) DC 10 on a dying creature within 5 ft.
+        const hp = target ? hpOf(room, target) : null;
+        if (!target || !hp || hp.current > 0 || hasCondition(target, 'dead', 'stable')) throw new GameError('Choose someone who is dying (at 0 HP).');
+        if (dist(token, target) > 1.9) throw new GameError(`${target.name} has to be within 5 ft.`);
+        const r = await check('stabilize (Medicine)', 'medicine', 'wis');
+        const ok = r.total >= 10;
+        if (ok) stabilize(room, target);
+        useAction();
+        roll = record(`${token.name}: stabilize ${target.name} (Medicine, DC 10)`, r, { target: target.name, result: ok ? 'hit' : 'miss', damage: 0, note: ok ? 'stable' : 'still dying' });
+        break;
+      }
+      case 'help': {
+        // The next attack roll by an ally against this enemy has advantage.
+        if (!target || target.id === token.id) throw new GameError('Choose the enemy to help against.');
+        if (dist(token, target) > 1.6) throw new GameError(`${target.name} has to be within 5 ft of ${token.name}.`);
+        if (!combat) throw new GameError('Help counts in a fight (outside one, just roll with advantage).');
+        combat.helped = { ...(combat.helped ?? {}), [target.id]: token.id };
+        useAction();
+        game.notify(room, `${token.name} helps: the next attack on ${target.name} has advantage.`);
+        break;
+      }
+      case 'hide': {
+        // Only out of sight: every enemy's view blocked by three-quarters or total cover.
+        const enemies = Object.values(room.tokens).filter((t) => t.id !== token.id && (token.kind === 'player' ? t.kind === 'monster' : t.kind === 'player') && !t.hidden && !hasCondition(t, 'unconscious', 'dead', 'blinded'));
+        const seer = enemies.find((e) => {
+          const c = coverOf(room, e, token, [e.id]);
+          return c.level !== 'total' && c.level !== 5;
+        });
+        if (seer) throw new GameError(`${seer.name} can see you: get behind something solid first.`);
+        const r = await check('hide (Stealth)', 'stealth', 'dex');
+        const success = r.total >= 15;
+        if (success) {
+          addCondition(token, 'invisible');
+          token.stealth = r.total;
+        }
+        useAction();
+        roll = record(`${token.name}: hide (Stealth, DC 15)`, r, { target: 'Hide', result: success ? 'hit' : 'miss', damage: 0, note: success ? `hidden (found with Perception ${r.total})` : 'not hidden' });
+        break;
+      }
+      case 'grapple':
+      case 'shove': {
+        // An Unarmed Strike option: the target saves (Strength or Dexterity, its choice) against 8 + Strength + proficiency.
+        if (!target || target.id === token.id) throw new GameError('Choose who to grab.');
+        if (dist(token, target) > 1.6) throw new GameError(`${target.name} is out of reach (5 ft).`);
+        const dc = 8 + checkBonus(room, token, null, 'str') + profOf(room, token);
+        const ability = saveOf(room, target, 'str') >= saveOf(room, target, 'dex') ? 'str' : 'dex';
+        const { mode, autoFail } = saveMode(room, target, ability);
+        const [dice] = autoFail ? [[1]] : await game.askDice(room, target.ownerId ?? Object.values(room.members).find((m) => m.role === 'dm')?.id ?? me.id, `${target.name}: ${ability.toUpperCase()} save against ${msg.what === 'grapple' ? 'a grapple' : 'a shove'}`, [{ sides: 20, count: mode ? 2 : 1 }]);
+        const r = rollSave(room, target, ability, dice);
+        const resisted = r.total >= dc && !r.autoFail;
+        let note = resisted ? 'resists' : '';
+        if (!resisted && msg.what === 'grapple') {
+          addCondition(target, 'grappled');
+          target.grappledBy = { id: token.id, dc };
+          note = 'grappled';
+        } else if (!resisted && msg.shove === 'prone') {
+          addCondition(target, 'prone');
+          note = 'knocked prone';
+        } else if (!resisted) {
+          // Pushed 5 ft straight away (not through walls or into someone).
+          const dx = target.x - token.x;
+          const dy = target.y - token.y;
+          const len = Math.hypot(dx, dy) || 1;
+          const to = clampToBoard({ x: target.x + dx / len, y: target.y + dy / len }, room.board);
+          const free = !blockedBy(room.places[room.placeId], target, to) && !Object.values(room.tokens).some((t) => t.id !== target.id && dist(t, to) < MIN_TOKEN_GAP);
+          if (free) {
+            target.x = to.x;
+            target.y = to.y;
+            note = 'pushed 5 ft';
+          } else note = "can't be pushed: something is in the way";
+        }
+        useAction();
+        const d20 = r.autoFail ? 1 : (mode === 'adv' ? Math.max(...dice) : mode === 'dis' ? Math.min(...dice) : dice[0]);
+        roll = game.recordRoll(room, {
+          id: crypto.randomUUID(), byId: me.id, byName: token.name,
+          label: `${token.name} → ${target.name}: ${msg.what === 'grapple' ? 'grapple' : 'shove'} (DC ${dc} ${ability.toUpperCase()} save)`,
+          groups: [{ sides: 20, rolls: dice, kept: [d20], total: d20 }], modifier: r.total - d20, total: r.total, at: Date.now(),
+          outcomes: [{ target: target.name, result: resisted ? 'saved' : 'failed', damage: 0, note }],
+        });
+        break;
+      }
+      case 'escape': {
+        if (!token.grappledBy) throw new GameError(`${token.name} isn't grappled.`);
+        const dc = token.grappledBy.dc;
+        const athletics = checkBonus(room, token, 'athletics', 'str');
+        const acrobatics = checkBonus(room, token, 'acrobatics', 'dex');
+        const skill = athletics >= acrobatics ? 'athletics' : 'acrobatics';
+        const r = await check(`escape the grapple (${skillName(skill)})`, skill, skill === 'athletics' ? 'str' : 'dex');
+        const success = r.total >= dc;
+        if (success) releaseGrapple(token);
+        useAction();
+        roll = record(`${token.name}: escape the grapple (${skillName(skill)}, DC ${dc})`, r, { target: 'Escape', result: success ? 'hit' : 'miss', damage: 0, note: success ? 'breaks free' : 'still held' });
+        break;
+      }
+      case 'release': {
+        // Let go of everyone this creature holds.
+        for (const t of Object.values(room.tokens)) if (t.grappledBy?.id === token.id) releaseGrapple(t);
+        break;
+      }
+      case 'ready': {
+        if (!combat) throw new GameError('Ready is for fights.');
+        const text = cleanTitle(msg.text) || 'an action';
+        combat.readied = { ...(combat.readied ?? {}), [token.id]: text };
+        useAction();
+        game.notify(room, `${token.name} readies: ${text}.`);
+        break;
+      }
+      case 'readied': {
+        // The trigger happened: the readied action goes off, using the reaction.
+        if (!combat?.readied?.[token.id]) throw new GameError('Nothing readied.');
+        const text = combat.readied[token.id];
+        delete combat.readied[token.id];
+        combat.used[token.id] = { ...(combat.used[token.id] ?? {}), reaction: true };
+        game.notify(room, `${token.name} acts: ${text}.`);
+        break;
+      }
+      default:
+        throw new GameError('Unknown action.');
+    }
+    await game.commit(room);
+    return { roll } satisfies Requests['combat:act']['result'];
+  },
+
+  'combat:rage': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    const token = room.tokens[msg.tokenId];
+    if (!token) throw new GameError('Token not found.');
+    if (me?.role !== 'dm' && !(me?.role === 'player' && token.ownerId === me.id)) throw new GameError('Not allowed.');
+    token.raging = !!msg.on;
+    return game.commit(room);
+  },
+
+  'token:exhaustion': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    const token = room.tokens[msg.tokenId];
+    if (!token) throw new GameError('Token not found.');
+    if (me?.role !== 'dm' && !(me?.role === 'player' && token.ownerId === me.id)) throw new GameError('Not allowed.');
+    token.exhaustion = Math.round(num(msg.level, 0, 6));
+    token.conditions = (token.conditions ?? []).filter((c) => c !== 'exhaustion');
+    if (token.exhaustion > 0) addCondition(token, 'exhaustion');
+    if (token.exhaustion >= 6) addCondition(token, 'dead');
+    return game.commit(room);
+  },
+
+  'combat:deathsave': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    const token = room.tokens[msg.tokenId];
+    const c = token?.characterId ? room.characters[token.characterId] : undefined;
+    if (!token || !c) throw new GameError('Only characters roll death saves.');
+    if (me?.role !== 'dm' && !(me?.role === 'player' && token.ownerId === me.id)) throw new GameError('Not allowed.');
+    if (c.hp.current > 0) throw new GameError('Only at 0 hit points.');
+    if (hasCondition(token, 'dead', 'stable')) throw new GameError(hasCondition(token, 'dead') ? `${token.name} is dead.` : `${token.name} is stable: no more death saves.`);
+    // In a fight: one death save, on your own turn (the DM can roll for anyone).
+    const fight = room.combat;
+    const inFight = !!fight && fight.round > 0 && fight.order.some((e) => e.tokenId === token.id);
+    const onTurn = inFight && fight!.order[fight!.turn]?.tokenId === token.id;
+    const problem = deathSaveProblem({ inFight, myTurn: onTurn, use: fight?.used[token.id] ?? {} });
+    if (problem && me?.role === 'player') throw new GameError(problem);
+    if (onTurn) fight!.used[token.id] = { ...(fight!.used[token.id] ?? {}), deathSave: true };
+    const [[d20]] = await game.askDice(room, me!.id, `${token.name}: Death saving throw`, [{ sides: 20, count: 1 }]);
+    let note: string;
+    if (d20 === 20) {
+      c.hp.current = 1;
+      c.deathSaves = { successes: 0, failures: 0 };
+      token.conditions = (token.conditions ?? []).filter((x) => x !== 'unconscious' && x !== 'stable');
+      note = 'natural 20: back up with 1 HP!';
+    } else if (d20 === 1) {
+      c.deathSaves.failures = Math.min(3, c.deathSaves.failures + 2);
+      note = 'natural 1: two failures';
+    } else if (d20 >= 10) {
+      c.deathSaves.successes = Math.min(3, c.deathSaves.successes + 1);
+      note = 'success';
+    } else {
+      c.deathSaves.failures = Math.min(3, c.deathSaves.failures + 1);
+      note = 'failure';
+    }
+    if (c.deathSaves.successes >= 3) {
+      addCondition(token, 'stable');
+      note += ' · stable';
+    }
+    if (c.deathSaves.failures >= 3) {
+      addLog(room, `${c.name} died.`);
+      addCondition(token, 'dead');
+      note += ' · dead';
+    }
+    const roll = game.recordRoll(room, {
+      id: crypto.randomUUID(), byId: token.ownerId ?? me!.id, byName: token.name, label: `${token.name}: Death saving throw`,
+      groups: [{ sides: 20, rolls: [d20], kept: [d20], total: d20 }], modifier: 0, total: d20, at: Date.now(),
+      outcomes: [{ target: token.name, result: d20 >= 10 ? 'saved' : 'failed', damage: 0, note: `${note} (${c.deathSaves.successes}✓ ${c.deathSaves.failures}✗)` }],
+    });
+    await game.commit(room);
+    return { roll } satisfies Requests['combat:deathsave']['result'];
+  },
+} satisfies Handlers;

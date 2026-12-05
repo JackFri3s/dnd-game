@@ -1,0 +1,148 @@
+import { DurableObject } from 'cloudflare:workers';
+import { CLOSE_NO_ROOM, CLOSE_REPLACED, type ClientMessage, type RoomState } from '../../shared/protocol.ts';
+import { Game, send } from './game.ts';
+import { attacksRequests } from './handlers/attacks.ts';
+import { charactersRequests } from './handlers/characters.ts';
+import { combatRequests } from './handlers/combat.ts';
+import { doorsRequests } from './handlers/doors.ts';
+import { mapRequests } from './handlers/map.ts';
+import { savesRequests } from './handlers/saves.ts';
+import { sessionRequests } from './handlers/session.ts';
+import { storyRequests } from './handlers/story.ts';
+import { tableRequests } from './handlers/table.ts';
+import { worldRequests } from './handlers/world.ts';
+import { forPlayers } from './players.ts';
+import { GameError, type AllHandlers, type Attachment, type Ctx } from './types.ts';
+import { UNDOABLE, undoSnapshot } from './undo.ts';
+import { withDefaults } from './world.ts';
+
+/** Every request a device can make, and the function that handles it. */
+const HANDLERS: AllHandlers = {
+  ...sessionRequests,
+  ...tableRequests,
+  ...mapRequests,
+  ...doorsRequests,
+  ...combatRequests,
+  ...attacksRequests,
+  ...charactersRequests,
+  ...worldRequests,
+  ...storyRequests,
+  ...savesRequests,
+};
+
+/**
+ * One game. Every device in the game holds a WebSocket to the same GameRoom,
+ * which keeps the game's state and saves it in its own storage, so a game
+ * survives restarts and can be resumed later.
+ */
+export class GameRoom extends DurableObject<Env> {
+  private game = new Game(this.ctx, this.env);
+
+  // ---------- called by the Worker ----------
+
+  /** Creates the game. Returns false if this code is already used. */
+  async init(code: string, tableId: string): Promise<boolean> {
+    if (await this.game.load()) return false;
+    await this.game.create(
+      withDefaults({
+        code,
+        tableId,
+        createdAt: Date.now(),
+        members: {
+          [tableId]: { id: tableId, role: 'table', name: 'Main Screen', seat: null, color: '' },
+        },
+      }),
+    );
+    return true;
+  }
+
+  /** Whether this game exists (used to stop people guessing codes). */
+  async exists(): Promise<boolean> {
+    return !!(await this.game.load());
+  }
+
+  async getState(): Promise<RoomState | null> {
+    const room = await this.game.load();
+    return room ? forPlayers(this.game.state(room), room, this.game.partySight(room)) : null;
+  }
+
+  /** A handout's picture, for /api/rooms/:code/images/:id. */
+  async image(id: string): Promise<string | null> {
+    const room = await this.game.load();
+    if (!room?.campaign || !room.handouts?.some((h) => h.image === id)) return null;
+    return this.game.campaignStub(room.campaign.key).getImage(id);
+  }
+
+  /** WebSocket connections arrive here. */
+  async fetch(request: Request): Promise<Response> {
+    const clientId = new URL(request.url).searchParams.get('clientId') ?? '';
+    const { 0: client, 1: server } = new WebSocketPair();
+    if (!clientId || clientId.length > 100 || !(await this.game.load())) {
+      // Not kept by the game (there is none): a plain accept, so the device really gets
+      // this close (a hibernating socket closed this early was never told, and waited forever).
+      server.accept();
+      server.close(CLOSE_NO_ROOM, 'No game found with this code.');
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    // Hibernation API: the game can sleep between messages without dropping connections.
+    this.ctx.acceptWebSocket(server, [clientId]);
+    server.serializeAttachment({ clientId } satisfies Attachment);
+    // The same device opened the game again (e.g. a second tab): the old one stops.
+    for (const old of this.ctx.getWebSockets(clientId)) {
+      if (old !== server) old.close(CLOSE_REPLACED, 'Opened on another tab or device.');
+    }
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  // ---------- WebSocket events ----------
+
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    let msg: ClientMessage;
+    try {
+      msg = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw));
+    } catch {
+      return;
+    }
+    if (typeof msg?.id !== 'number') return;
+    const { clientId } = ws.deserializeAttachment() as Attachment;
+    try {
+      // The DM's changes can be undone: remember what they changed.
+      const room = await this.game.load();
+      const before = room && room.members[clientId]?.role === 'dm' && UNDOABLE.has(msg.type) ? undoSnapshot(room, msg) : null;
+      const data = await this.handle(ws, clientId, msg);
+      if (before && this.game.room) this.game.recordUndo(this.game.room, before);
+      send(ws, { type: 'reply', id: msg.id, ok: true, data });
+    } catch (err) {
+      if (!(err instanceof GameError)) console.error(err);
+      const error = err instanceof GameError ? err.message : 'Something went wrong on the server.';
+      send(ws, { type: 'reply', id: msg.id, ok: false, error });
+    }
+  }
+
+  async webSocketClose(ws: WebSocket) {
+    const room = await this.game.load();
+    if (room) this.game.broadcast(room, ws);
+  }
+
+  async webSocketError(ws: WebSocket) {
+    await this.webSocketClose(ws);
+  }
+
+  async alarm() {
+    if (this.ctx.getWebSockets().length > 0) {
+      await this.game.scheduleCleanup();
+      return;
+    }
+    await this.ctx.storage.deleteAll();
+    this.game.room = null;
+  }
+
+  /** Checks who is asking and hands the request to its handler (see handlers/). */
+  private async handle(ws: WebSocket, clientId: string, msg: ClientMessage): Promise<unknown> {
+    const room = await this.game.load();
+    if (!room) throw new GameError('This game no longer exists.');
+    if (!Object.hasOwn(HANDLERS, msg.type)) throw new GameError('Unknown request.');
+    const ctx: Ctx = { game: this.game, room, me: room.members[clientId], clientId, ws };
+    return (HANDLERS[msg.type] as (ctx: Ctx, msg: ClientMessage) => Promise<unknown>)(ctx, msg);
+  }
+}

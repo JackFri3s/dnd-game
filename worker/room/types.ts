@@ -1,0 +1,75 @@
+import type { Point } from '../../shared/geometry.ts';
+import type { Homebrew } from '../../shared/homebrew.ts';
+import type { Area, CampaignSettings, Character, ClientMessage, Combat, DiceRoll, Handout, Highlight, LogEntry, Member, Message, PartyStash, PendingTrip, PendingXp, Phase, Recap, RequestName, StoredPlace, TableSettings, Token } from '../../shared/protocol.ts';
+import type { Quest } from '../../shared/quests.ts';
+import type { Conversation } from '../../shared/talk.ts';
+import type { Game } from './game.ts';
+
+export type StoredMember = Omit<Member, 'connected'>;
+
+export interface StoredRoom {
+  code: string;
+  tableId: string; // device id of the Main Screen that created the game
+  members: Record<string, StoredMember>;
+  createdAt: number;
+  phase: Phase;
+  table: TableSettings;
+  view: { x: number; y: number };
+  board: { w: number; h: number };
+  tokens: Record<string, Token>;
+  highlight: Highlight | null;
+  nextTokenId: number;
+  /** The campaign loaded in this game; its world is saved to it after every change. */
+  campaign: { key: string; name: string } | null;
+  characters: Record<string, Character>;
+  rolls: DiceRoll[];
+  areas: Area[];
+  homebrew: Homebrew;
+  combat: Combat | null;
+  places: Record<string, StoredPlace>;
+  placeId: string;
+  /** Goes up whenever the current place changes, so devices know to fetch it again. */
+  placeRev: number;
+  /** Goes up whenever the party explores more of the current place. */
+  exploredRev?: number;
+  settings: CampaignSettings;
+  party?: PartyStash;
+  xpPending?: PendingXp | null;
+  quests?: Quest[];
+  talks?: Record<string, Conversation>;
+  log?: LogEntry[];
+  /** The recap while the DM shows it (not saved). */
+  recap?: Recap | null;
+  handouts?: Handout[];
+  messages?: Message[];
+  /** Where each place sits on the regional map (miles), and a trip broken off for a fight. */
+  pins?: Record<string, Point>;
+  trip?: PendingTrip | null;
+  /** The handout on the Main Screen (not saved). */
+  showing?: string | null;
+}
+
+export interface Attachment {
+  clientId: string;
+  placeRev?: number; // the version of the current place this device has
+  exploredRev?: number; // and of what the party has explored there
+}
+
+/** Mistakes caused by the user (shown to them as a friendly message). */
+export class GameError extends Error {}
+
+/** What every request handler gets: the game, its state and who is asking. */
+export interface Ctx {
+  game: Game;
+  room: StoredRoom;
+  me: StoredMember | undefined;
+  clientId: string;
+  ws: WebSocket;
+}
+
+export type Msg<K extends RequestName> = Extract<ClientMessage, { type: K }>;
+type Handler<K extends RequestName> = (ctx: Ctx, msg: Msg<K>) => Promise<unknown>;
+/** Handlers for some of the requests (each file has those of one area). */
+export type Handlers = { [K in RequestName]?: Handler<K> };
+/** A handler for every request. */
+export type AllHandlers = { [K in RequestName]: Handler<K> };
