@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { type EncumbranceRule, speedWithLoad } from '../../../shared/magic.ts';
 import { coinsText } from '../../../shared/treasure.ts';
 import { XP_FOR_LEVEL, levelForXp } from '../../../shared/encounters.ts';
 import {
@@ -39,6 +40,8 @@ interface Props {
   rest?: RestActions;
   /** Roll dice through the game (shown on the Main Screen). */
   onRoll?: (label: string, modifier: number, dice?: { count: number; sides: number }[]) => void;
+  /** In a game: the table's encumbrance rule, which can lower the Speed shown. */
+  encumbrance?: EncumbranceRule;
 }
 
 /** Characters saved by older versions miss some fields: fill them in. */
@@ -68,7 +71,7 @@ function parseDamage(text: string) {
  * top, then defences, then abilities with their saves and skills, attacks,
  * spells and features. Everything is worked out from the rules.
  */
-export function CharacterSheet({ character, rules, editable, onSave, onEdit, onLevelUp, levelUpBlocked, rest, onRoll }: Props) {
+export function CharacterSheet({ character, rules, editable, onSave, onEdit, onLevelUp, levelUpBlocked, rest, onRoll, encumbrance }: Props) {
   const c = normalizeCharacter(character);
   const { unit } = useSettings();
   const d = derive(c, rules);
@@ -246,7 +249,7 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
           <span className="field-label">Heroic inspiration</span>
         </button>
         <Stat label="Initiative" value={signed(d.initiative)} onClick={onRoll && (() => roll('Initiative', d.initiative))} />
-        <Stat label="Speed" value={formatDistance(d.speedFt, unit)} />
+        <Stat label="Speed" value={formatDistance(speedWithLoad(d.speedFt, encumbrance, { carried: d.carried, str: d.scores.str, size: d.size }).speed, unit)} />
         <Stat label="Size" value={d.size.split(' ')[0]} />
         <Stat label="Passive perception" value={d.passivePerception} />
       </section>

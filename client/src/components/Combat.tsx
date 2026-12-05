@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { speedWithLoad } from '../../../shared/magic.ts';
 import { MonsterHelper } from './MonsterHelper.tsx';
 import { HelpButton, openRulesHelp } from './RulesHelp.tsx';
 import type { Advantage, DiceRoll, RoomState, SpellCast, Token, TokenStats } from '../../../shared/protocol.ts';
@@ -570,7 +571,9 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
   const ch = token?.characterId ? state.characters.find((c) => c.id === token.characterId) : undefined;
   // Slow (weapon mastery): 10 ft less until the attacker's next turn.
   const slowed = token?.marks?.some((m) => m.kind === 'slow') ? 10 : 0;
-  const speed = Math.max(0, (ch?.summary.speedFt ?? token?.speedFt ?? 30) - slowed) * (u.dash ? 2 : 1);
+  // What the character carries (the table's encumbrance rule) and Exhaustion count too, as on the server.
+  const loaded = speedWithLoad(Math.max(0, (ch?.summary.speedFt ?? token?.speedFt ?? 30) - slowed), state.settings.house?.encumbrance, ch?.summary.load);
+  const speed = Math.max(0, loaded.speed - 5 * (token?.exhaustion ?? 0)) * (u.dash ? 2 : 1);
   const left = token ? Math.max(0, speed - movedFt(token)) : 0;
   const toggle = (what: 'action' | 'bonus' | 'reaction' | 'dash' | 'disengage' | 'dodge') => token && run(store.request('combat:use', { tokenId: token.id, what, value: !u[what] }));
   const atZero = !!ch && ch.hp.current <= 0;
@@ -597,6 +600,7 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
             </strong>
             {!atZero && <span className="hint">{formatDistance(left, unit)} left</span>}
           </div>
+          {!atZero && loaded.note && <p className="hint" data-testid="load-note">{loaded.note}</p>}
           {/* At 0 HP there is nothing to do but the death save (shown with your hit points). */}
           {!atZero && <>
           <div className="use-grid" data-i18n="turn">

@@ -231,6 +231,7 @@ export function CharacterScreen({
               onEdit={() => setMode('editor')}
               onLevelUp={() => setMode('levelup')}
               levelUpBlocked={levelUpBlocked}
+              encumbrance={game.state?.settings.house?.encumbrance}
               rest={rest}
               onRoll={
                 editable
