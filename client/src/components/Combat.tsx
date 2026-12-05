@@ -439,16 +439,16 @@ export function TargetBar({ targeting }: { targeting: ReturnType<typeof useTarge
       )}
       {pending.kind === 'attack' && pending.cleave && <p className="hint" data-testid="cleave-hint">Cleave: tap a second creature within 5 ft of the first one (or Cancel).</p>}
       {pending.kind === 'attack' && pending.mastery && !pending.cleave && FIGHT_ONLY.includes(pending.mastery) && !targeting.inFight && (
-        <p className="hint" data-testid="mastery-fight-only">Weapon Mastery: {MASTERY_TEXT[pending.mastery].name} (only in a fight)</p>
+        <p className="hint" data-testid="mastery-fight-only">{`Weapon Mastery: ${MASTERY_TEXT[pending.mastery].name} (only in a fight)`}</p>
       )}
       {pending.kind === 'attack' && pending.mastery && !pending.cleave && pending.mastery !== 'nick' && (targeting.inFight || !FIGHT_ONLY.includes(pending.mastery)) && (
         <label className="check" title={MASTERY_TEXT[pending.mastery].text}>
-          <input type="checkbox" checked={targeting.useMastery} onChange={(e) => targeting.setUseMastery(e.target.checked)} data-testid="use-mastery" /> Weapon Mastery: {MASTERY_TEXT[pending.mastery].name} ({MASTERY_TEXT[pending.mastery].text})
+          <input type="checkbox" checked={targeting.useMastery} onChange={(e) => targeting.setUseMastery(e.target.checked)} data-testid="use-mastery" /> {`Weapon Mastery: ${MASTERY_TEXT[pending.mastery].name}`} ({MASTERY_TEXT[pending.mastery].text})
         </label>
       )}
       {pending.kind === 'attack' && pending.sneak && (
         <label className="check">
-          <input type="checkbox" checked={targeting.sneak} onChange={(e) => targeting.setSneak(e.target.checked)} /> Add Sneak Attack ({pending.sneak}, once per turn)
+          <input type="checkbox" checked={targeting.sneak} onChange={(e) => targeting.setSneak(e.target.checked)} /> {`Add Sneak Attack (${pending.sneak}, once per turn)`}
         </label>
       )}
       <p className="hint small">Conditions (prone, blinded, poisoned…) add advantage or disadvantage by themselves. Cover shows on the targets: ½ half (+2 AC), ¾ three-quarters (+5 AC), ✕ total (can't be targeted).</p>
@@ -499,9 +499,9 @@ export function RollResult({ roll, onClose }: { roll: DiceRoll | null; onClose: 
 export function healedText(o: { target: string; healed?: number; note?: string }) {
   const note = o.note ? ` (${o.note})` : '';
   return o.healed ? (
-    <><strong>{o.target}</strong> regains {o.healed} HP{note}</>
+    <><strong>{o.target}</strong>{` regains ${o.healed} HP${note}`}</>
   ) : (
-    <><strong>{o.target}</strong> is already at full HP{note}</>
+    <><strong>{o.target}</strong>{` is already at full HP${note}`}</>
   );
 }
 
@@ -593,13 +593,13 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
         <>
           <div className="row">
             <strong className="grow">
-              Your turn · round {combat.round} <HelpButton term="turn" label="your turn" />
+              {`Your turn · round ${combat.round}`} <HelpButton term="turn" label="your turn" />
             </strong>
             {!atZero && <span className="hint">{formatDistance(left, unit)} left</span>}
           </div>
           {/* At 0 HP there is nothing to do but the death save (shown with your hit points). */}
           {!atZero && <>
-          <div className="use-grid">
+          <div className="use-grid" data-i18n="turn">
             {(['action', 'bonus', 'reaction'] as const).map((w) => (
               <button key={w} className={`use-button ${u[w] ? 'used' : ''}`} onClick={() => toggle(w)} aria-pressed={!!u[w]} disabled={!!u[w]} title={u[w] ? 'Used this turn (the DM can give it back)' : 'Mark as used'}>
                 {{ action: 'Action', bonus: 'Bonus', reaction: 'Reaction' }[w]}
@@ -823,7 +823,7 @@ export function TokenStatus({ store, state, token, rules, dm }: { store: GameSto
       {spellsOn(token, state.tokens).length > 0 && <SpellPills spells={spellsOn(token, state.tokens)} />}
       {token.concentration && (
         <p className="hint small" data-testid="token-concentration">
-          Concentrating on {token.concentration.spell}{token.concentration.rounds ? ` (${roundsText(token.concentration.rounds)} left)` : ''}
+          Concentrating on <span translate="no">{token.concentration.spell}</span>{token.concentration.rounds ? ` (${roundsText(token.concentration.rounds)} left)` : ''}
         </p>
       )}
       {dm && dying && (
