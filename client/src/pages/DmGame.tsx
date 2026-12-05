@@ -263,6 +263,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           currentTokenId={current?.id ?? null}
           showHp
           areaPreview={aimState.preview}
+          inArea={aimState.inside.map((x) => ({ id: x.token.id, ally: x.ally }))}
           coverMarks={targeting.coverMarks}
           localHighlight={preview ? null : highlight.local}
           bubbles={preview ? undefined : bubbles}

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MonsterHelper } from './MonsterHelper.tsx';
 import { HelpButton, openRulesHelp } from './RulesHelp.tsx';
-import type { Advantage, DiceRoll, RoomState, Token, TokenStats } from '../../../shared/protocol.ts';
+import type { Advantage, DiceRoll, RoomState, SpellCast, Token, TokenStats } from '../../../shared/protocol.ts';
 import type { LocalHighlight } from './Actions.tsx';
-import { ABILITIES, ABILITY_NAMES, mod, type Ability, type RulesData, type RulesMonster } from '../../../shared/rules.ts';
+import { ABILITIES, ABILITY_NAMES, classLevels, mod, type Ability, type RulesData, type RulesMonster } from '../../../shared/rules.ts';
+import { attacksPerAction } from '../../../shared/turns.ts';
 import { TOKEN_RADIUS, dist, inRange, type Point } from '../../../shared/geometry.ts';
 import type { GameStore } from '../game.ts';
 import { monsterSkills } from '../../../shared/checks.ts';
@@ -85,6 +86,7 @@ export type Pending = (
       longFt?: number;
       melee?: boolean;
       sneak?: string; // rogues: "2d6"
+      bonusAction?: boolean; // an off-hand attack
       /** Monsters' Multiattack: several attacks in a row against the target. */
       sequence?: { label: string; toHit: number; damage: string; extra?: { count: number; sides: number; type: string }[] }[];
     }
@@ -94,7 +96,7 @@ export type Pending = (
   | { kind: 'revive'; spell: string; text: string }
   | { kind: 'buff'; spell: string; max: number; slotLevel: number; text: string }
   | { kind: 'potion'; item: number; resist?: string }
-) & { attackerId: string; label: string; rangeFt: number; concentration?: string; onDone?: () => Promise<void> };
+) & { attackerId: string; label: string; rangeFt: number; concentration?: string; onDone?: () => Promise<void>; cast?: SpellCast };
 
 export function useTargeting(store: GameStore, state: RoomState, highlight: LocalHighlight) {
   const [pending, setPending] = useState<Pending | null>(null);
@@ -162,7 +164,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
         const steps = pending.sequence ?? [{ label: pending.label, toHit: pending.toHit, damage: pending.damage, extra: pending.extra }];
         let last: DiceRoll | null = null;
         const outcomes = [];
-        for (const step of steps) {
+        for (const [i, step] of steps.entries()) {
           const d = parseDamageText(step.damage);
           const sneakDice = sneak && pending.sneak ? parseDamageText(pending.sneak).dice[0] : undefined;
           ({ roll: last } = await store.request('combat:attack', {
@@ -178,12 +180,14 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
             ...(step.extra ? { extra: step.extra } : {}),
             ...(sneakDice ? { sneakAttack: sneakDice } : {}),
             ...(pending.concentration ? { concentration: pending.concentration } : {}),
+            ...(pending.cast && i === 0 ? { cast: pending.cast } : {}),
+            ...(pending.bonusAction ? { bonusAction: true } : {}),
           }));
           outcomes.push(...(last.outcomes ?? []).map((o) => ({ ...o, target: `${step.label} → ${o.target}` })));
         }
         roll = steps.length > 1 ? { ...last!, label: `${attacker?.name}: ${pending.label}`, outcomes } : last!;
       } else if (pending.kind === 'revive') {
-        const r = await store.request('spell:revive', { casterId: pending.attackerId, spell: pending.spell, targetId: target.id });
+        const r = await store.request('spell:revive', { casterId: pending.attackerId, spell: pending.spell, targetId: target.id, ...(pending.cast ? { cast: pending.cast } : {}) });
         await pending.onDone?.();
         if (r.roll) setResult(r.roll);
         cancel();
@@ -213,6 +217,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
           half: pending.half,
           ...(pending.condition ? { condition: pending.condition, ...(pending.lasting ? { lasting: pending.lasting } : {}) } : {}),
           ...(pending.concentration ? { concentration: pending.concentration } : {}),
+          ...(pending.cast ? { cast: pending.cast } : {}),
         }));
       } else {
         ({ roll } = await store.request('combat:heal', {
@@ -221,6 +226,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
           label: pending.label,
           dice: parseDamageText(pending.dice).dice,
           bonus: pending.bonus,
+          ...(pending.cast ? { cast: pending.cast } : {}),
         }));
       }
       await pending.onDone?.();
@@ -276,7 +282,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
   async function castBuff() {
     if (!pending || pending.kind !== 'buff' || !picked.length) return;
     try {
-      const { roll } = await store.request('spell:effect', { casterId: pending.attackerId, spell: pending.spell, targetIds: picked, slotLevel: pending.slotLevel });
+      const { roll } = await store.request('spell:effect', { casterId: pending.attackerId, spell: pending.spell, targetIds: picked, slotLevel: pending.slotLevel, ...(pending.cast ? { cast: pending.cast } : {}) });
       await pending.onDone?.();
       if (roll) setResult(roll);
       cancel();
@@ -411,7 +417,9 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
   const speed = (ch?.summary.speedFt ?? token?.speedFt ?? 30) * (u.dash ? 2 : 1);
   const left = token ? Math.max(0, speed - movedFt(token)) : 0;
   const toggle = (what: 'action' | 'bonus' | 'reaction' | 'dash' | 'disengage' | 'dodge') => token && run(store.request('combat:use', { tokenId: token.id, what, value: !u[what] }));
-  const atZero = !!ch && ch.hp.current <= 0 && !(token?.conditions ?? []).includes('dead');
+  const atZero = !!ch && ch.hp.current <= 0;
+  // Extra Attack: the attacks still to make with this turn's Attack action.
+  const attacksLeft = ch ? attacksPerAction(classLevels(ch)) - (u.attacks ?? 0) : 0;
 
   return (
     <div className={`combat-bar ${myTurn ? 'my-turn' : ''}`} data-testid="combat-bar">
@@ -431,23 +439,15 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
             <strong className="grow">
               Your turn · round {combat.round} <HelpButton term="turn" label="your turn" />
             </strong>
-            <span className="hint">{formatDistance(left, unit)} left</span>
+            {!atZero && <span className="hint">{formatDistance(left, unit)} left</span>}
           </div>
-          {atZero && (
-            <div className="death-prompt">
-              <span className="grow">
-                You're at 0 HP: roll a death saving throw. <HelpButton term="death-saves" label="a death saving throw" />
-              </span>
-              <button className="button small primary important-red" onClick={() => token && run(store.request('combat:deathsave', { tokenId: token.id }))} data-testid="death-save">
-                Death save
-              </button>
-            </div>
-          )}
+          {/* At 0 HP there is nothing to do but the death save (shown with your hit points). */}
+          {!atZero && <>
           <div className="use-grid">
             {(['action', 'bonus', 'reaction'] as const).map((w) => (
               <button key={w} className={`use-button ${u[w] ? 'used' : ''}`} onClick={() => toggle(w)} aria-pressed={!!u[w]}>
                 {{ action: 'Action', bonus: 'Bonus', reaction: 'Reaction' }[w]}
-                <small>{u[w] ? 'used' : 'ready'}</small>
+                <small>{w === 'action' && u.attacks && attacksLeft > 0 ? `${attacksLeft} attack${attacksLeft > 1 ? 's' : ''} left` : u[w] ? 'used' : 'ready'}</small>
               </button>
             ))}
           </div>
@@ -458,6 +458,7 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
               </button>
             ))}
           </div>
+          </>}
           <button className="button primary block" onClick={() => run(store.request('combat:next', {}))} data-testid="end-turn">
             End turn
           </button>

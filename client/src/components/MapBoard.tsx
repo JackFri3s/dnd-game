@@ -84,6 +84,8 @@ interface Props {
   meId?: string;
   /** While aiming: the cover each possible target has from the attacker. */
   coverMarks?: Record<string, CoverLevel> | null;
+  /** While aiming an area: the creatures inside it (allies get a warning ring). */
+  inArea?: { id: string; ally: boolean }[];
   /** Tapping a trap (players: one they found; the DM: any). */
   onTapTrap?: (trap: Trap) => void;
   /** What people just said, by token: shown as speech bubbles. */
@@ -129,6 +131,7 @@ export function MapBoard({
   fog,
   meId,
   coverMarks,
+  inArea,
   onTapTrap,
   bubbles,
   selectedTrapId,
@@ -482,7 +485,7 @@ export function MapBoard({
         {areaShapes.map(({ area, d }) =>
           Date.now() - area.at < 4000 ? <path key={`fx-${area.id}`} className={`area-fx fx-${spellElement(area.label)}`} d={d} strokeWidth={6 * px} data-testid="spell-effect" /> : null,
         )}
-        {previewPath && <path className="area preview" d={previewPath} strokeWidth={2 * px} data-testid="area-preview" />}
+        {previewPath && <path className="area preview" d={previewPath} strokeWidth={3 * px} data-testid="area-preview" />}
         {state.place && <DoorLayer place={state.place} doors={state.doors ?? {}} selectedId={selectedDoorId} showLocks={showLocks} onTap={onTapMap || tool ? undefined : onTapDoor} />}
         {state.place && state.traps?.length ? <TrapLayer traps={state.traps} dm={!!showLocks} selectedId={selectedTrapId} onTap={onTapMap || tool ? undefined : onTapTrap} /> : null}
         {state.place && <EntranceMarkers place={state.place} scale={camera.scale} selectedId={selectedEntranceId} onTap={onTapMap ? undefined : onTapEntrance} />}
@@ -518,6 +521,7 @@ export function MapBoard({
               </text>
               {token.kind === 'monster' && <circle r={0.36} className="token-monster-mark" />}
               {currentTokenId === token.id && <circle r={0.58} className="turn-ring" />}
+              {inArea?.some((x) => x.id === token.id) && <circle r={0.64} className={`in-area-ring ${inArea.find((x) => x.id === token.id)!.ally ? 'ally' : ''}`} data-testid={`in-area-${token.name}`} />}
               {down && <path d="M-0.25,-0.25L0.25,0.25M0.25,-0.25L-0.25,0.25" className="down-cross" />}
               {conditions.length > 0 && (
                 <text className="condition-label" transform={`rotate(${rotation})`} dy="0.78" fontSize={0.17}>
