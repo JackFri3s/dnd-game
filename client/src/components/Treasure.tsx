@@ -9,6 +9,7 @@ import { makeRng } from '../../../shared/random.ts';
 import { freeSpotNear } from '../../../shared/geometry.ts';
 import { hpOfToken, monsterStats, useMonsters } from './Combat.tsx';
 import { inParty } from '../../../shared/party.ts';
+import { asSpellScroll } from '../../../shared/magic.ts';
 
 // Treasure and money on the screens: searching, shops, the party's things, experience,
 // and the DM's encounter builder.
@@ -306,19 +307,24 @@ function PartyStashList({ store, state, takeAs, onError }: { store: GameStore; s
 // The DM: the party's loot, experience, and what's in a container
 // ---------------------------------------------------------------------------
 
-/** "2 Torch, Garnet (100 gp), Potion of Healing" → items (matched to the rules by name). */
+/**
+ * "2 Torch, Garnet (100 gp), Potion of Healing, Scroll of Fire Bolt" → items (matched to the
+ * rules by name; scrolls by their spell; packs unpacked, as a shop hands them over).
+ */
 function parseItems(text: string, rules: RulesData | null): CharacterItem[] {
   return text
-    .split(/[,\n]/)
+    .split(/[\n]|,(?![^(]*\))/)
     .map((s) => s.trim())
     .filter(Boolean)
-    .map((s) => {
+    .flatMap((s) => {
       const m = s.match(/^(\d+)\s*[x×]?\s+(.+)$/i);
-      const qty = m ? Number(m[1]) : 1;
+      const qty = Math.max(1, Math.min(999, m ? Number(m[1]) : 1));
       const name = (m ? m[2] : s).trim();
       const value = name.match(/\(([\d,]+)\s*gp\)/i);
       const rule = rules?.items.find((r) => r.name.toLowerCase() === name.toLowerCase() || r.name.toLowerCase() === name.toLowerCase().replace(/s$/, ''));
-      return { index: rule?.index ?? null, name: rule?.name ?? name, qty: Math.max(1, Math.min(999, qty)), ...(value && !rule ? { value: Number(value[1].replace(/,/g, '')) } : {}) };
+      if (rule?.kind === 'pack' && rule.contents?.length) return rule.contents.map((c) => ({ index: c.index, name: c.name, qty: c.qty * qty }));
+      const item: CharacterItem = { index: rule?.index ?? null, name: rule?.name ?? name, qty, ...(value && !rule ? { value: Number(value[1].replace(/,/g, '')) } : {}) };
+      return [rules ? asSpellScroll(item, rules.spells) : item];
     });
 }
 const itemsText = (items: CharacterItem[]) => items.map((i) => (i.qty > 1 ? `${i.qty} ${i.name}` : i.name)).join(', ');

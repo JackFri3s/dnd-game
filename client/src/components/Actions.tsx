@@ -11,7 +11,7 @@ import type { GameStore } from '../game.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 import type { AreaPreview } from './MapBoard.tsx';
 import { DAMAGE_TYPES } from '../../../shared/homebrew.ts';
-import { scrollNumbers } from '../../../shared/magic.ts';
+import { asSpellScroll, scrollNumbers } from '../../../shared/magic.ts';
 
 // ---------------------------------------------------------------------------
 // Highlights are private first: shown on your own screen, then (if you like) on the table.
@@ -294,9 +294,14 @@ export function ActionPanel({
           .map((id) => rules.spells.find((s) => s.index === id))
           .filter((s): s is RulesSpell => !!s)
       : [];
-  // Potions and spell scrolls in the pack.
+  // Potions and spell scrolls in the pack (a scroll typed in by name, "Scroll of Fire Bolt", counts too).
   const packItems = character && rules
-    ? character.items.map((it, i) => ({ it, i, magic: it.index ? rules.items.find((r) => r.index === it.index)?.magic : undefined })).filter((x) => x.it.qty > 0)
+    ? character.items
+        .map((raw, i) => {
+          const it = asSpellScroll(raw, rules.spells);
+          return { it, i, magic: it.index ? rules.items.find((r) => r.index === it.index)?.magic : undefined };
+        })
+        .filter((x) => x.it.qty > 0)
     : [];
   const potions = packItems.filter((x) => x.magic?.potion);
   const scrolls = packItems
