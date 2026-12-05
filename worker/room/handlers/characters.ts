@@ -11,7 +11,7 @@ import { haggleResult, isOpen, sellPrice, shopAt, stockFor, withDeal } from '../
 import { type Loot, addItems, canReach, coinsText, containersOf, lootText, rollCarried, rollLoot, roundGp } from '../../../shared/treasure.ts';
 import { cleanItem, num, requireCampaign, requireDmOrOwner, requirePerson, requireRole, sanitizeCharacter, sanitizeHomebrew } from '../clean.ts';
 import { shopMoods } from '../places.ts';
-import { addCondition, checkBonus, deleteToken, hasCondition, heal, hpOf, isTurnOf, markUsed } from '../rules.ts';
+import { addCondition, checkBonus, deleteToken, hasCondition, heal, hpOf, isTurnOf, markUsed, planUse } from '../rules.ts';
 import { ownCharacter, partyCharacterIds, partyLevel, syncCharacterToken, takeToken } from '../tokens.ts';
 import { type Ctx, GameError, type Handlers, type Msg } from '../types.ts';
 import { addLog } from '../world.ts';
@@ -358,8 +358,8 @@ export const charactersRequests = {
     const target = msg.targetId ? room.tokens[msg.targetId] : token;
     if (!target) throw new GameError('Token not found.');
     if (target.id !== token.id && dist(token, target) > 1 + 0.9) throw new GameError(`${target.name} is too far away: get within 5 feet to give it.`);
-    const combat = room.combat;
-    if (combat && combat.used[token.id]?.bonus) throw new GameError('You already used your Bonus Action this turn.');
+    // In a fight it takes your Bonus Action, on your own turn (2024 rules).
+    const markBonus = planUse(room, me, token, { takes: 'bonus' });
     const notes: string[] = [];
     let total = 0;
     const groups: DiceRoll['groups'] = [];
@@ -398,7 +398,7 @@ export const charactersRequests = {
     if (!notes.length) notes.push(magicOf(item.index)?.text ?? 'it works');
     item.qty -= 1;
     if (item.qty <= 0) c.items.splice(at, 1);
-    if (combat) markUsed(combat, token.id, { bonus: true });
+    markBonus();
     const roll = game.recordRoll(room, {
       id: crypto.randomUUID(), byId: me.id, byName: token.name,
       label: target.id === token.id ? `${token.name} drinks a ${item.name}` : `${token.name} gives ${target.name} a ${item.name}`,

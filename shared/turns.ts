@@ -75,3 +75,12 @@ export function deathSaveProblem(o: { inFight: boolean; myTurn: boolean; use: Tu
   if (o.use.deathSave) return "You've already rolled your death save this turn.";
   return null;
 }
+
+/**
+ * Something that takes a Bonus Action, like drinking a potion or Second Wind: only on your own
+ * turn, and once a turn. Returns what is used afterwards, or why it isn't allowed.
+ */
+export function useBonusAction(use: TurnUse, o: { myTurn: boolean }): TurnUse | string {
+  if (!o.myTurn) return 'A Bonus Action is taken on your own turn.';
+  return use.bonus ? NO_BONUS : { ...use, bonus: true };
+}
