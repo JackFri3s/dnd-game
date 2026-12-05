@@ -174,6 +174,12 @@ The SRD covers the core mechanics, combat, conditions, spells, many monsters, eq
 
 **Built (step 6):** initiative (monsters automatically, players on their phones, DM can edit), turn order on the Main Screen, per-turn movement limit and action economy toggles, attacks and saving throws rolled by the server with damage, criticals, resistances, immunities and vulnerabilities applied, area spells hitting everyone inside, conditions, 0 HP = down, SRD monster stat blocks with attack buttons for the DM.
 
+**Time and durations:** there is no calendar; what has a duration keeps the rounds it has left
+(1 minute = 10 rounds): concentration, spells and potions on creatures, timed conditions, lasting
+areas. In a fight they count down turn by turn; outside one, `passTime()` (`worker/room/time.ts`)
+counts them down when time moves on: travel, day turning to night (counted as 8 hours), and the
+DM's "Let time pass" buttons. Rests should call it too.
+
 ## 9. Saving: exact restore
 
 - **Campaign vs game:** a *campaign* is the saved world (maps, tokens, characters, ...). A *game* is one evening's connection (the 4-letter code on the Main Screen). The DM opens a campaign in a game; every change is written to the campaign immediately. A campaign can only be open in one game at a time.

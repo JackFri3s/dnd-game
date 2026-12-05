@@ -80,7 +80,7 @@ export default async function (t) {
   await ana.getByTestId('card-Healing Word').click();
   await aim(ana);
   await tapToken(ana, 'Ana');
-  await ana.getByTestId('attack-result').filter({ hasText: 'healed' }).waitFor();
+  await ana.getByTestId('attack-result').filter({ hasText: /Ana regains \d+ HP/ }).waitFor();
   await ana.getByTestId('hp-notice').filter({ hasText: 'healed' }).waitFor();
   await ana.locator('.use-button', { hasText: 'Bonus' }).filter({ hasText: 'used' }).waitFor();
   await ana.getByTestId('attack-result').click();

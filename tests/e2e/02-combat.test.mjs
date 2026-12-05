@@ -11,7 +11,7 @@ export default async function (t) {
   const [p] = phones;
 
   // Monsters from the rules.
-  for (const [query, name] of [['goblin boss', 'Goblin Boss'], ['goblin war', 'Goblin Warrior']]) {
+  for (const [query, name] of [['goblin boss', 'Goblin Boss'], ['goblin war', 'Goblin Warrior'], ['bandit', 'Bandit']]) {
     await addMonster(dm, query, name);
     await table.getByTestId(`token-${name}`).waitFor();
   }
@@ -28,11 +28,13 @@ export default async function (t) {
   await p.getByTestId('attack-result').waitFor({ state: 'detached' });
   await dm.locator('.conditions .pill', { hasText: 'Poisoned' }).click();
 
-  // Hold Person with a level 3 slot: concentration.
+  // Hold Person with a level 3 slot: concentration. Only on Humanoids (goblins are Fey).
   await p.getByTestId('card-Hold Person').click();
   await p.getByLabel('Spell slot level').selectOption('3');
   await aim(p);
   await tapToken(p, 'Goblin Warrior');
+  await p.locator('.error', { hasText: 'only works on Humanoids' }).waitFor();
+  await tapToken(p, 'Bandit');
   await p.locator('.concentration-row').waitFor();
 
   // The Goblin Boss's Multiattack.

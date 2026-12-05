@@ -1110,5 +1110,17 @@
 "✎ Edit the map": "✎ Editar el mapa",
 "✨ Make one up": "✨ Inventar uno",
 "🎲 Roll": "🎲 Tirar",
-"🛒 Buy": "🛒 Comprar"
+"🛒 Buy": "🛒 Comprar",
+"Let time pass:": "Dejar pasar el tiempo:",
+"1 minute": "1 minuto",
+"1 hour": "1 hora",
+"8 hours": "8 horas",
+"move 20 ft and strike": "moverla 20 pies y golpear",
+"bonus action": "acción adicional",
+"Fire the darts": "Lanzar los dardos",
+"Make the attacks": "Hacer los ataques",
+"Tap the spot where you appear.": "Toca el lugar donde apareces.",
+"regains": "recupera",
+"until it ends": "hasta que termine",
+"Spells and effects that last that long end": "Terminan los conjuros y efectos que duran eso"
 }
