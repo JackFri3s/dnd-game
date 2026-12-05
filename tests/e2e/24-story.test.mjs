@@ -1,22 +1,11 @@
 // The story: a player talks to someone (the DM answers, then people speak for themselves),
 // a quest is made up, offered when asked about work, taken on and finished; speech bubbles on
 // the Main Screen; the "last time on…" recap.
-import { centre, check, startGame } from './helpers.mjs';
+import { check, startGame, tapToken } from './helpers.mjs';
 
 export default async function (t) {
-  const { table, dm, phones } = await startGame(t, { players: ['Ana'], start: false });
+  const { table, dm, phones } = await startGame(t, { players: ['Ana'], characters: [{ cls: 'bard', hp: 10 }] });
   const [p] = phones;
-  await p.getByTestId('create-character').click();
-  await p.getByTestId('choose-editor').click();
-  await p.getByLabel('Name', { exact: true }).fill('Ana');
-  await p.getByLabel('Class', { exact: true }).selectOption('bard');
-  await p.getByLabel('Level', { exact: true }).fill('1');
-  await p.getByLabel('Species', { exact: true }).selectOption('human');
-  await p.getByLabel('Max HP').fill('10');
-  await p.getByTestId('save-character').click();
-  await p.getByTestId('my-character').waitFor();
-  await dm.getByTestId('start-campaign').click();
-  await p.getByTestId('player-game').waitFor();
 
   // A person, put on the map near the party.
   await dm.getByTestId('tab-world').click();
@@ -39,8 +28,7 @@ export default async function (t) {
   await p.getByText('← Back to the map').click();
 
   // The DM speaks for people: Ana says hello, the DM answers with a ready-made line.
-  const tok = await centre(p.getByTestId(`token-${first}`));
-  await p.mouse.click(tok.x, tok.y);
+  await tapToken(p, first);
   await p.getByTestId('talk-bar').waitFor();
   await p.getByTestId('talk-greet').click();
   await p.getByTestId('talk-bar').getByText('The Dungeon Master is answering').waitFor();
@@ -53,7 +41,7 @@ export default async function (t) {
 
   // People speak for themselves: asking about work offers the quest.
   await dm.getByTestId('voices-auto').click();
-  await p.waitForTimeout(300);
+  await dm.locator('[data-testid="voices-auto"].on').waitFor(); // (the server has it)
   await p.getByTestId('talk-work').click();
   await p.locator('.talk-line.npc').nth(1).waitFor();
   await p.getByTestId('open-quests').click();

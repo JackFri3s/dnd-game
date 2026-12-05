@@ -1,24 +1,15 @@
 // Magic items: attuning a Ring of Protection raises AC, a +1 sword hits harder, a potion
 // heals, a spell scroll is read and used up; and the DM's house rules.
-import { centre, check, startGame } from './helpers.mjs';
+import { aim, check, makeCharacter, startGame, tapToken } from './helpers.mjs';
 
 export default async function (t) {
   const { dm, phones } = await startGame(t, { players: ['Ana'], start: false });
   const [p] = phones;
-  await p.getByTestId('create-character').click();
-  await p.getByTestId('choose-editor').click();
-  await p.getByLabel('Name', { exact: true }).fill('Ana');
-  await p.getByLabel('Class', { exact: true }).selectOption('fighter');
-  await p.getByLabel('Level', { exact: true }).fill('1');
-  await p.getByLabel('Species', { exact: true }).selectOption('human');
-  await p.getByLabel('Strength', { exact: true }).fill('16');
-  await p.getByLabel('Max HP').fill('40');
-  for (const [query, name] of [['longsword', 'Longsword'], ['potion of healing', 'Potion of Healing'], ['ring of prot', 'Ring of Protection'], ['scroll, level 1', 'Spell Scroll, Level 1']]) {
-    await p.getByLabel('Add item').fill(query);
-    await p.getByRole('button', { name: `+ ${name}`, exact: true }).click();
-  }
-  await p.getByTestId('save-character').click();
-  await p.getByTestId('my-character').waitFor();
+  await makeCharacter(p, 'Ana', {
+    hp: 40,
+    abilities: { Strength: 16 },
+    items: [['longsword', 'Longsword'], ['potion of healing', 'Potion of Healing'], ['ring of prot', 'Ring of Protection'], ['scroll, level 1', 'Spell Scroll, Level 1']],
+  });
 
   // The sheet: attune to the ring (+1 AC), make the sword +1, put Cure Wounds on the scroll.
   await p.getByRole('button', { name: 'Open', exact: true }).click();
@@ -48,10 +39,8 @@ export default async function (t) {
 
   // Read the scroll of Cure Wounds on herself: it's gone afterwards.
   await p.getByTestId('card-scroll-Cure Wounds').click();
-  await p.getByTestId('use-action').click();
-  await p.waitForTimeout(300);
-  const a = await centre(p.getByTestId('token-Ana'));
-  await p.mouse.click(a.x, a.y);
+  await aim(p);
+  await tapToken(p, 'Ana');
   await p.getByTestId('card-scroll-Cure Wounds').waitFor({ state: 'detached' });
 
   // House rules: the DM switches crits to "max" and flanking on.

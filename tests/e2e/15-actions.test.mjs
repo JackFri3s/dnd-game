@@ -1,24 +1,15 @@
 // Other actions: Hide (refused in plain sight), Grapple, Shove, Help, Ready, and surprise.
-import { centre, check, startGame } from './helpers.mjs';
+import { addMonster, check, dragNear, nextTurn, nextTurnUntil, startGame, tapToken, toTurnOf } from './helpers.mjs';
 
 export default async function (t) {
   const { table, dm, phones } = await startGame(t, { players: ['Ana'] });
   const [ana] = phones;
 
   // A goblin right next to Ana.
-  await dm.getByTestId('tab-add').click();
-  await dm.getByLabel('Search monsters').fill('goblin war');
-  await dm.locator('.list li').filter({ has: dm.locator('strong', { hasText: /^Goblin Warrior$/ }) }).getByRole('button', { name: /^Add/ }).click();
+  await addMonster(dm, 'goblin war', 'Goblin Warrior');
   await table.getByTestId('token-Goblin Warrior').waitFor();
-  const box = await dm.getByTestId('token-Ana').boundingBox();
-  const unit = box.width / 0.94;
-  const a = await centre(dm.getByTestId('token-Ana'));
-  const g = await centre(dm.getByTestId('token-Goblin Warrior'));
-  await dm.mouse.move(g.x, g.y);
-  await dm.mouse.down();
-  await dm.mouse.move(a.x + unit, a.y, { steps: 6 });
-  await dm.mouse.up();
-  await ana.waitForTimeout(500);
+  const unit = (await dm.getByTestId('token-Ana').boundingBox()).width / 0.94;
+  await dragNear(dm, 'Goblin Warrior', 'Ana', unit, 0);
 
   // Hiding in plain sight doesn't work.
   await ana.getByTestId('action-hide').click();
@@ -27,8 +18,7 @@ export default async function (t) {
   // Grapple: the goblin saves or is grappled.
   await ana.getByTestId('action-grapple').click();
   await ana.getByTestId('target-bar').waitFor();
-  let gob = await centre(ana.getByTestId('token-Goblin Warrior'));
-  await ana.mouse.click(gob.x, gob.y);
+  await tapToken(ana, 'Goblin Warrior');
   await ana.getByTestId('attack-result').filter({ hasText: 'grapple' }).waitFor();
   await ana.getByTestId('attack-result').click();
   await ana.getByTestId('attack-result').waitFor({ state: 'detached' });
@@ -36,8 +26,7 @@ export default async function (t) {
   // Shove it prone.
   await ana.getByTestId('action-trip').click();
   await ana.getByTestId('target-bar').waitFor();
-  gob = await centre(ana.getByTestId('token-Goblin Warrior'));
-  await ana.mouse.click(gob.x, gob.y);
+  await tapToken(ana, 'Goblin Warrior');
   await ana.getByTestId('attack-result').filter({ hasText: 'shove' }).waitFor();
   await ana.getByTestId('attack-result').click();
 
@@ -50,32 +39,20 @@ export default async function (t) {
   await dm.getByTestId('begin-combat').click();
 
   // Ana's turn: Help against the goblin (that takes her action).
-  const toAnasTurn = async () => {
-    await dm.getByTestId('tab-combat').click();
-    for (let i = 0; i < 4 && !(await ana.getByTestId('end-turn').count()); i++) {
-      await dm.getByTestId('next-turn').click();
-      await ana.waitForTimeout(500);
-    }
-    await ana.getByTestId('end-turn').waitFor();
-  };
-  await toAnasTurn();
+  await toTurnOf(dm, ana);
   await ana.getByTestId('action-help').click();
-  gob = await centre(ana.getByTestId('token-Goblin Warrior'));
-  await ana.mouse.click(gob.x, gob.y);
+  await ana.getByTestId('target-bar').waitFor();
+  await tapToken(ana, 'Goblin Warrior');
   await dm.locator('p.status', { hasText: 'helps' }).waitFor();
 
   // On the goblin's turn the monster helper suggests attacking Ana, and does it in one tap.
-  await dm.getByTestId('tab-combat').click();
-  for (let i = 0; i < 3 && !(await dm.getByTestId('monster-helper').count()); i++) {
-    await dm.getByTestId('next-turn').click();
-    await dm.waitForTimeout(400);
-  }
+  await nextTurnUntil(dm, async () => (await dm.getByTestId('monster-helper').count()) > 0, "it should become the goblin's turn", 3);
   await dm.getByTestId('monster-helper').filter({ hasText: 'Ana' }).waitFor();
   await dm.getByTestId('helper-do').click();
   await dm.getByTestId('attack-result').filter({ hasText: 'Ana' }).waitFor();
 
   // Ana's next turn: Ready an action (it takes her action for the turn) and use it.
-  await toAnasTurn();
+  await toTurnOf(dm, ana);
   await ana.getByTestId('action-ready').click();
   await ana.getByLabel("What you're waiting for").fill('When it moves, I hit it');
   await ana.getByTestId('ready-confirm').click();
@@ -89,19 +66,13 @@ export default async function (t) {
   await dm.locator('.conditions .pill', { hasText: 'Blinded' }).click();
   await dm.getByLabel('How long blinded lasts').selectOption('1');
   await dm.locator('.conditions .pill.condition-on', { hasText: '1 rd' }).waitFor();
-  for (let i = 0; i < 2; i++) {
-    await dm.getByTestId('tab-combat').click();
-    await dm.getByTestId('next-turn').click();
-    await dm.waitForTimeout(400);
-  }
+  for (let i = 0; i < 2; i++) await nextTurn(dm);
   await dm.getByTestId('token-Goblin Warrior').click();
   await dm.locator('.conditions .pill', { hasText: 'Blinded' }).waitFor();
   check((await dm.locator('.conditions .pill.condition-on', { hasText: 'Blinded' }).count()) === 0, 'blinded wore off after a round');
 
   // A legendary monster: three legendary actions a round, and Legendary Resistance.
-  await dm.getByTestId('tab-add').click();
-  await dm.getByLabel('Search monsters').fill('adult red');
-  await dm.locator('.list li').filter({ has: dm.locator('strong', { hasText: /^Adult Red Dragon$/ }) }).getByRole('button', { name: /^Add/ }).click();
+  await addMonster(dm, 'adult red', 'Adult Red Dragon');
   await dm.getByTestId('token-Adult Red Dragon').click();
   await dm.getByTestId('legendary-actions').waitFor();
   await dm.getByTestId('legendary-Pounce').click();

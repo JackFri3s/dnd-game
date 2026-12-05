@@ -1,14 +1,6 @@
 // Following the party on the Main Screen: a tap on its frame keeps following, a drag points it,
 // one tap follows again; a leftover token doesn't widen the view; miniatures with a split party.
-import { centre, check, startGame } from './helpers.mjs';
-
-/** Whether a token is inside the visible part of a page. */
-async function visible(page, name) {
-  if (!(await page.getByTestId(`token-${name}`).count())) return false;
-  const box = await page.getByTestId(`token-${name}`).boundingBox();
-  const vp = page.viewportSize();
-  return !!box && box.x > 0 && box.y > 0 && box.x + box.width < vp.width && box.y + box.height < vp.height;
-}
+import { centre, check, drag, dragToken, quietFor, startGame, until, visible } from './helpers.mjs';
 
 /** How many pixels 5 feet is on the Main Screen (its scale bar shows 10 feet). */
 const tableScale = async (table) => (await table.locator('.scale-line').boundingBox()).width / 2;
@@ -25,16 +17,13 @@ export default async function (t) {
 
   // A tap on the frame's handle, without moving: still following.
   await dm.getByTestId('table-frame-handle').click();
-  await dm.waitForTimeout(800);
+  await quietFor(dm, 800);
   check(await following(dm), 'a tap on the frame must not stop following');
   check((await label(dm).textContent()).includes('Following the party'), 'the frame still says following');
 
   // A real drag points the Main Screen: "you choose".
   const h = await centre(dm.getByTestId('table-frame-handle'));
-  await dm.mouse.move(h.x, h.y);
-  await dm.mouse.down();
-  await dm.mouse.move(h.x + 250, h.y + 150, { steps: 10 });
-  await dm.mouse.up();
+  await drag(dm, h, { x: h.x + 250, y: h.y + 150 }, 10);
   await dm.locator('[data-testid="table-frame-label"]', { hasText: 'Main Screen: you choose' }).waitFor();
   check(!(await following(dm)), 'the top bar shows it no longer follows');
 
@@ -50,26 +39,25 @@ export default async function (t) {
   await dm.locator('[data-testid="table-frame-label"]', { hasText: 'Following the party' }).waitFor();
 
   // Bram walks off (the DM drags his token far away).
+  // (the Main Screen zooms out to keep both in view: wait until it has, and is still)
+  const together = await tableScale(table);
   const bram = await centre(dm.getByTestId('token-Bram'));
   const board = await dm.locator('.game-board').boundingBox();
-  await dm.mouse.move(bram.x, bram.y);
-  await dm.mouse.down();
-  const to = { x: Math.min(board.x + board.width - 40, bram.x + 520), y: bram.y };
-  await dm.mouse.move(to.x, to.y, { steps: 12 });
-  await dm.mouse.up();
-  await table.waitForTimeout(1200);
-  const apart = await tableScale(table);
+  await dragToken(dm, 'Bram', Math.min(board.x + board.width - 40, bram.x + 520) - bram.x, 0);
+  let last = 0;
+  const apart = await until(async () => {
+    const now = await tableScale(table);
+    const settled = now < together - 1 && Math.abs(now - last) < 0.1;
+    last = now;
+    return settled && now;
+  }, 'the Main Screen zooms out to keep the split party in view', { every: 200 });
 
   // Real miniatures, party split: someone is always on the Main Screen.
   await dm.getByTestId('tab-table').click();
   await dm.getByTestId('mode-miniatures').click();
   await dm.getByTestId('calibrate').waitFor();
-  let someone = false;
-  for (let i = 0; i < 12 && !someone; i++) {
-    await table.waitForTimeout(500); // (the Main Screen glides there)
-    someone = (await visible(table, 'Ana')) || (await visible(table, 'Bram'));
-  }
-  check(someone, 'with miniatures and a split party, a token is on the Main Screen');
+  // (the Main Screen glides there)
+  await until(async () => (await visible(table, 'Ana')) || (await visible(table, 'Bram')), 'with miniatures and a split party, a token is on the Main Screen');
   await dm.getByTestId('mode-digital').click();
   await dm.getByTestId('calibrate').waitFor({ state: 'detached' });
 
@@ -88,7 +76,6 @@ export default async function (t) {
     const line = document.querySelector('.scale-line');
     return line && line.getBoundingClientRect().width / 2 > before + 10;
   }, apart);
-  await table.waitForTimeout(800); // the short glide there
-  check(await visible(table, 'Ana'), 'Ana is framed');
+  await until(() => visible(table, 'Ana'), 'Ana is framed'); // (after a short glide)
   check(!(await visible(table, 'Bram')), 'the leftover token does not widen the view');
 }

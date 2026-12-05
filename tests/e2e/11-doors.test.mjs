@@ -1,5 +1,5 @@
 // Doors: closed doors stop players; players open doors next to them; the DM locks doors.
-import { centre, check, makePlace, startGame } from './helpers.mjs';
+import { centre, check, drag, makePlace, startGame, until } from './helpers.mjs';
 
 /** The door nearest to something on that page (a token, the way out). */
 async function nearestDoor(page, testId) {
@@ -20,7 +20,7 @@ export default async function (t) {
   const [ana] = phones;
   await makePlace(dm, { kind: 'Building' });
   await table.locator('.place-building').waitFor();
-  await ana.waitForTimeout(600);
+  await ana.locator('.place-building').waitFor();
 
   // The front door: the one by the way out.
   const doorId = await nearestDoor(ana, 'entrance-Outside');
@@ -31,12 +31,7 @@ export default async function (t) {
   const tok = await centre(ana.getByTestId('token-Ana'));
   const d = await centre(door);
   const out = { x: tok.x + (d.x - tok.x) * 2.2, y: tok.y + (d.y - tok.y) * 2.2 };
-  const walkOut = async () => {
-    await ana.mouse.move(tok.x, tok.y);
-    await ana.mouse.down();
-    await ana.mouse.move(out.x, out.y, { steps: 6 });
-    await ana.mouse.up();
-  };
+  const walkOut = () => drag(ana, tok, out, 6);
   await walkOut();
   await ana.locator('.error', { hasText: 'A closed door is in the way.' }).waitFor();
 
@@ -45,9 +40,10 @@ export default async function (t) {
   await table.locator(`[data-testid="${doorId}"].open`).waitFor();
   const before = await centre(dm.getByTestId('token-Ana'));
   await walkOut();
-  await dm.waitForTimeout(600);
-  const after = await centre(dm.getByTestId('token-Ana'));
-  check(Math.hypot(after.x - before.x, after.y - before.y) > 10, 'Ana walks out through the open door');
+  await until(async () => {
+    const after = await centre(dm.getByTestId('token-Ana'));
+    return Math.hypot(after.x - before.x, after.y - before.y) > 10;
+  }, 'Ana walks out through the open door');
 
   // The DM closes and locks it; Ana can't open it.
   await dm.getByTestId(doorId).dispatchEvent('pointerdown');

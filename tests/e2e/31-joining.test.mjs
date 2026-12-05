@@ -1,13 +1,7 @@
 // Joining: a late joiner without a character has no token (no initiative, no travel);
 // a player back on another phone gets their character's token, not a second one; a wrong
 // code says there's no such game; next session's link wins over the game a device was in.
-import { check, device, phone, startGame } from './helpers.mjs';
-
-async function join(t, page, code, name) {
-  await page.goto(t.base + '/join?code=' + code);
-  await page.getByLabel('Your name').fill(name);
-  await page.getByRole('button', { name: 'Join as player' }).click();
-}
+import { check, device, joinAsPlayer, mainScreen, phone, quietFor, startGame } from './helpers.mjs';
 
 export default async function (t) {
   const { table, dm, phones, code } = await startGame(t, { players: ['Ana'] });
@@ -16,9 +10,9 @@ export default async function (t) {
 
   // A late joiner with no character yet: no token, and not offered for a fight.
   const cid = await device(t, phone());
-  await join(t, cid, code, 'Cid');
+  await joinAsPlayer(t, cid, code, 'Cid');
   await cid.getByTestId('player-game').waitFor();
-  await dm.waitForTimeout(500);
+  await quietFor(dm);
   check((await table.getByTestId('token-Cid').count()) === 0, 'no token on the Main Screen for a player without a character');
   check((await dm.getByTestId('token-Cid').count()) === 0, 'no token on the DM map for a player without a character');
   await dm.getByTestId('tab-combat').click();
@@ -33,9 +27,9 @@ export default async function (t) {
   // ...and comes back on another phone: no second token; the DM hands her the character
   // and she gets its token back.
   const ana2 = await device(t, phone());
-  await join(t, ana2, code, 'Ana');
+  await joinAsPlayer(t, ana2, code, 'Ana');
   await ana2.getByTestId('player-game').waitFor();
-  await dm.waitForTimeout(500);
+  await quietFor(dm);
   check((await table.getByTestId('token-Ana').count()) === 0, 'no new token for Ana before she has her character');
   check((await dm.getByTestId('token-Ana').count()) === 1, 'only the parked token on the DM map');
   await dm.getByTestId('tab-party').click();
@@ -43,7 +37,7 @@ export default async function (t) {
   await dm.getByLabel('Who plays Ana').selectOption({ label: 'Ana' });
   await table.getByTestId('token-Ana').waitFor();
   await ana2.getByTestId('token-Ana').waitFor();
-  await dm.waitForTimeout(300);
+  await quietFor(dm, 300);
   check((await dm.getByTestId('token-Ana').count()) === 1, 'still one Ana token');
   check((await table.getByTestId('token-Ana').count()) === 1, 'one Ana token on the Main Screen');
   // The DM sees who plays it, and where they sit.
@@ -58,15 +52,14 @@ export default async function (t) {
   await lost.getByTestId('join-error').filter({ hasText: "There's no game with that code" }).waitFor();
   await lost.getByLabel('Your name').fill('Lost');
   await lost.getByRole('button', { name: 'Join as player' }).click();
-  await lost.waitForTimeout(1000);
+  // (it must not turn into a connection error a moment later)
+  await quietFor(lost, 1000);
   const said = await lost.getByTestId('join-error').innerText();
   check(said.includes("There's no game with that code"), `wrong code message: ${said}`);
 
   // Next session: a new game on a new Main Screen. The DM's device, still in the old game,
   // opens the new link and lands in the new game (going back is only offered).
-  const table2 = await device(t, { viewport: { width: 1280, height: 800 } });
-  await table2.goto(t.base + '/table');
-  const code2 = (await table2.getByTestId('room-code').textContent()).trim();
+  const { code: code2 } = await mainScreen(t);
   await dm.goto(t.base + '/join?code=' + code2);
   await dm.getByTestId('go-back-old-game').filter({ hasText: 'Test campaign' }).waitFor();
   check((await dm.locator('.code-input').inputValue()) === code2, 'the code from the link is filled in');

@@ -29,10 +29,17 @@ jobs:
           npm run serve:test > preview.log 2>&1 &
           for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:4173/ && exit 0; sleep 1; done
           cat preview.log; exit 1
+      # Two tests at a time: each plays its own game, and the suite takes about half as long.
       - run: npm run test:e2e
-      - name: Keep screenshots of failures
+        env:
+          WORKERS: 2
+      - name: Keep screenshots of failures and the server's log
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: test-output
-          path: tests/e2e/output/
+          path: |
+            tests/e2e/output/
+            preview.log
+          if-no-files-found: ignore
+          retention-days: 14
