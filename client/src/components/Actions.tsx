@@ -8,7 +8,7 @@ import { areaGeometry, describeArea, dist, fromCaster, inRange, touchesArea, typ
 import { derive, signed, spellDiceAt, durationRounds, withSummary, type Ability, type AreaShape, type Character, type RulesData, type RulesSpell } from '../../../shared/rules.ts';
 import { parseDamageText, type useTargeting } from './Combat.tsx';
 import type { GameStore } from '../game.ts';
-import { formatDistance, useSettings } from '../settings.ts';
+import { formatDistance, formatRange, useSettings } from '../settings.ts';
 import type { AreaPreview } from './MapBoard.tsx';
 import { DAMAGE_TYPES } from '../../../shared/homebrew.ts';
 import { asSpellScroll, scrollNumbers } from '../../../shared/magic.ts';
@@ -186,7 +186,7 @@ export function AimBar({ aimState, character, rules, onRoll }: { aimState: Retur
   return (
     <div className="action-bar spell" data-testid="aim-bar">
       <div className="action-bar-title">
-        <strong>{aim.label}</strong>
+        <strong translate={aim.spell ? 'no' : undefined}>{aim.label}</strong>
         <span className="hint">
           {describeArea(aim.spec, (ft) => formatDistance(ft, unit))}
           {damage ? ` · ${damage}` : ''}
@@ -221,7 +221,7 @@ export function AimBar({ aimState, character, rules, onRoll }: { aimState: Retur
       <div className="button-row">
         <button className="button" onClick={aimState.cancel}>Cancel</button>
         <button className="button primary important" disabled={!preview} onClick={() => aimState.cast(character).then((r) => r && onRoll?.(r))} data-testid="cast">
-          Cast {aim.label}
+          Cast <span translate={aim.spell ? 'no' : undefined}>{aim.label}</span>
         </button>
       </div>
     </div>
@@ -513,7 +513,7 @@ export function ActionPanel({
       {selected && (
         <div className={`action-bar ${selected.kind === 'spell' || selected.kind === 'scroll' || selected.kind === 'potion' ? 'spell' : selected.kind === 'move' ? 'move' : 'range'}`} data-testid="action-bar">
           <div className="action-bar-title">
-            <strong>
+            <strong translate={spell ? 'no' : undefined}>
               {selected.kind === 'move' ? `Movement ${fmt(token.speedFt)}` : weapon ? weapon.name : potion ? potion.it.name : spell ? `${spell.name}${scroll ? ' (scroll)' : ''}` : `Range ${fmt((selected as { feet: number }).feet)}`}
             </strong>
             <span className="hint">
@@ -521,7 +521,7 @@ export function ActionPanel({
               {spell &&
                 [
                   spell.level ? `level ${spell.level}` : 'cantrip',
-                  spell.range,
+                  formatRange(spell.range, unit),
                   spellDiceAt(spell, slotLevel, character?.level ?? 1) || spellDiceAt(spell, slotLevel, character?.level ?? 1, 'healing'),
                   spell.save ? `DC ${spellDc(spell.index)} ${spell.save.toUpperCase()}` : spell.attack ? `+${spellAttack(spell.index)} to hit` : '',
                   spell.concentration ? 'concentration' : '',
@@ -673,7 +673,7 @@ export function ActionPanel({
                 onClick={() => select({ kind: 'spell', index: s.index }, s.rangeFt ? { tokenId: token.id, kind: 'spell', feet: s.rangeFt, label: s.name } : null)}
                 data-testid={`card-${s.name}`}
               >
-                <strong>{s.name}</strong>
+                <strong translate="no">{s.name}</strong>
                 <span>
                   {s.area
                     ? describeArea({ shape: s.area.shape, sizeFt: s.area.size, widthFt: s.area.width }, fmt)
@@ -717,7 +717,7 @@ export function ActionPanel({
                 onClick={() => select({ kind: 'scroll', item: x.i }, x.spell.rangeFt ? { tokenId: token.id, kind: 'spell', feet: x.spell.rangeFt, label: x.spell.name } : null)}
                 data-testid={`card-scroll-${x.spell.name}`}
               >
-                <strong>{x.spell.name}</strong>
+                <strong translate="no">{x.spell.name}</strong>
                 <span>scroll · DC {scrollNumbers(x.spell.level).dc}</span>
                 <span className="hint">{x.it.qty > 1 ? `${x.it.qty} left · ` : ''}{x.spell.level ? `level ${x.spell.level}` : 'cantrip'}</span>
               </button>
@@ -762,7 +762,7 @@ export function ActionPanel({
           {token.concentration && (
             <div className="row concentration-row">
               <span className="grow">
-                Concentrating on <strong>{token.concentration.spell}</strong> <HelpButton term="concentration" />
+                Concentrating on <strong translate="no">{token.concentration.spell}</strong> <HelpButton term="concentration" />
               </span>
               <button className="button small" onClick={() => run(store.request('combat:concentrate', { tokenId: token.id, spell: null }))}>
                 Stop

@@ -187,7 +187,7 @@ export function LevelUp({
             const on = chosen.includes(s.index);
             return (
               <button key={s.index} className={`pill ${on ? 'prof on' : ''}`} disabled={!on && chosen.length >= max} onClick={() => setChosen(on ? chosen.filter((x) => x !== s.index) : [...chosen, s.index])}>
-                {s.name}
+                <span translate="no">{s.name}</span>
                 {s.level > 0 && <span className="hint"> L{s.level}</span>}
               </button>
             );
@@ -201,9 +201,7 @@ export function LevelUp({
       <header className="builder-head">
         <button className="text-button" onClick={onCancel}>← Cancel</button>
       </header>
-      <h2>
-        {c.name}: level {c.level} → {level}
-      </h2>
+      <h2>{`${c.name}: level ${c.level} → ${level}`}</h2>
       {/* Every class with its level, before and after (not just the first class). */}
       <p className="hint" data-testid="level-classes">
         {classText(current)} → <strong>{classText(classLevels(next))}</strong>
@@ -225,7 +223,7 @@ export function LevelUp({
         >
           {current.map((x) => (
             <option key={x.classIndex} value={x.classIndex}>
-              {rules.classes.find((k) => k.index === x.classIndex)?.name ?? x.classIndex} (level {x.level} → {x.level + 1})
+              {`${rules.classes.find((k) => k.index === x.classIndex)?.name ?? x.classIndex} (level ${x.level} → ${x.level + 1})`}
             </option>
           ))}
           {rules.classes
@@ -234,7 +232,7 @@ export function LevelUp({
               const why = multiclassBlock(c, rules, k.index);
               return (
                 <option key={k.index} value={k.index} disabled={!!why} title={why ?? ''}>
-                  New: {k.name}{why ? ` · ${why}` : ''}
+                  {`New: ${k.name}${why ? ` · ${why}` : ''}`}
                 </option>
               );
             })}
@@ -245,7 +243,7 @@ export function LevelUp({
       {newClassNeed && (newClassNeed.skillOptions || newClassNeed.toolOptions || newClassNeed.tool) && (
         <fieldset data-testid="multiclass-training">
           <legend>Training from your new class</legend>
-          {newClassNeed.tool && <p className="hint">You can use {newClassNeed.tool}.</p>}
+          {newClassNeed.tool && <p className="hint">{`You can use ${newClassNeed.tool}.`}</p>}
           {newClassNeed.skillOptions && (
             <>
               <p className="hint">Choose one skill:</p>
@@ -276,16 +274,15 @@ export function LevelUp({
         <legend>Hit points</legend>
         <div className="segmented">
           <button className={hpMode === 'average' ? 'on' : ''} onClick={() => setHpMode('average')}>
-            Take the average ({average})
+            {`Take the average (${average})`}
           </button>
           <button className={hpMode === 'roll' ? 'on' : ''} onClick={rollHp} data-testid="roll-hp">
             {hpRoll !== null ? `Rolled ${hpRoll} (roll again)` : `Roll 1d${hitDie}`}
           </button>
         </div>
         <p>
-          You gain <strong data-testid="hp-gain">{hpGain}</strong> hit points ({hpMode === 'roll' && hpRoll !== null ? `rolled ${hpRoll}` : `average ${average}`} {conMod >= 0 ? '+' : '−'} {Math.abs(conMod)} Constitution
-          {dwarf ? ' + 1 Dwarven Toughness' : ''}
-          {draconic ? ` + ${draconic} Draconic Resilience` : ''}): {c.hp.max} → {c.hp.max + hpGain}.
+          You gain <strong data-testid="hp-gain">{hpGain}</strong>
+          {` hit points (${hpMode === 'roll' && hpRoll !== null ? `rolled ${hpRoll}` : `average ${average}`} ${conMod >= 0 ? '+' : '−'} ${Math.abs(conMod)} Constitution${dwarf ? ' + 1 Dwarven Toughness' : ''}${draconic ? ` + ${draconic} Draconic Resilience` : ''}): ${c.hp.max} → ${c.hp.max + hpGain}.`}
         </p>
       </fieldset>
 
@@ -322,7 +319,7 @@ export function LevelUp({
           </div>
           {improve === 'asi' ? (
             <>
-              <p className="hint">Add 2 points: +2 to one ability or +1 to two ({asiTotal}/2). Maximum 20.</p>
+              <p className="hint">{`Add 2 points: +2 to one ability or +1 to two (${asiTotal}/2). Maximum 20.`}</p>
               <div className="ability-table">
                 {ABILITIES.map((a) => (
                   <div key={a} className="ability-line">
@@ -391,7 +388,7 @@ export function LevelUp({
       {newSpells > 0 && target === 'wizard' && <p className="hint">Add two spells to your spellbook below (Other choices) to prepare them.</p>}
       {row?.slots && row.slots.some((n, i) => n !== (oldRow?.slots?.[i] ?? 0)) && (
         <p className="hint">
-          Spell slots now: {row.slots.map((n, i) => (n ? `level ${i + 1}: ${n}` : '')).filter(Boolean).join(', ')}.
+          {`Spell slots now: ${row.slots.map((n, i) => (n ? `level ${i + 1}: ${n}` : '')).filter(Boolean).join(' · ')}.`}
         </p>
       )}
 

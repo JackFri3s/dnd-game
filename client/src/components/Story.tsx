@@ -126,7 +126,7 @@ export function QuestLog({ store, state, onClose }: { store: GameStore; state: R
                     <strong className="grow">{q.title}</strong>
                     <span className="hint">{STATUS_TEXT[q.status]}</span>
                   </div>
-                  <span className="hint">From {q.giver}{q.reward ? ` · reward: ${q.reward}` : ''}</span>
+                  <span className="hint">{`From ${q.giver}${q.reward ? ` · reward: ${q.reward}` : ''}`}</span>
                   <p>{q.text}</p>
                   {q.steps.length > 0 && (
                     <ul className="list compact">
@@ -255,12 +255,7 @@ function DmQuests({ store, state }: { store: GameStore; state: RoomState }) {
               ))}
             </select>
           </div>
-          <span className="hint">
-            From {q.giver || 'someone'}
-            {q.reward ? ` · ${q.reward}` : ''}
-            {q.gold ? ` · pays ${q.gold} gp` : ''}
-            {q.xp ? ` · ${q.xp} XP each` : ''}
-          </span>
+          <span className="hint">{`From ${q.giver || 'someone'}${q.reward ? ` · ${q.reward}` : ''}${q.gold ? ` · pays ${q.gold} gp` : ''}${q.xp ? ` · ${q.xp} XP each` : ''}`}</span>
           <p>{q.text}</p>
           {q.steps.map((s, i) => (
             <label key={i} className="check">
@@ -353,7 +348,7 @@ function DmConversation({ store, state, conv }: { store: GameStore; state: RoomS
       </form>
       {state.settings.voices === 'auto' && (
         <label className="check">
-          <input type="checkbox" checked={!!conv.dmTook} onChange={(e) => run(store.request('talk:take', { key: conv.key, on: e.target.checked }))} data-testid="talk-take" /> I answer for {conv.name.split(' ')[0]} myself
+          <input type="checkbox" checked={!!conv.dmTook} onChange={(e) => run(store.request('talk:take', { key: conv.key, on: e.target.checked }))} data-testid="talk-take" /> {`I answer for ${conv.name.split(' ')[0]} myself`}
         </label>
       )}
       {error && <p className="error">{error}</p>}

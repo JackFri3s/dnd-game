@@ -120,12 +120,12 @@ export function RuleChoices({
                     </select>
                   </label>
                 </div>
-                <div className="label">Two cantrips ({mi.cantrips.length}/2)</div>
+                <div className="label">{`Two cantrips (${mi.cantrips.length}/2)`}</div>
                 <div className="pill-grid">
                   {spells.filter((s) => s.level === 0).map((s) => {
                     const on = mi.cantrips.includes(s.index);
                     return (
-                      <button key={s.index} className={`pill ${on ? 'prof on' : ''}`} disabled={!on && mi.cantrips.length >= 2} onClick={() => update({ cantrips: toggleIn(mi.cantrips, s.index, 2) })}>
+                      <button key={s.index} translate="no" className={`pill ${on ? 'prof on' : ''}`} disabled={!on && mi.cantrips.length >= 2} onClick={() => update({ cantrips: toggleIn(mi.cantrips, s.index, 2) })}>
                         {s.name}
                       </button>
                     );
@@ -134,7 +134,7 @@ export function RuleChoices({
                 <div className="label">One level 1 spell</div>
                 <div className="pill-grid">
                   {spells.filter((s) => s.level === 1).map((s) => (
-                    <button key={s.index} className={`pill ${mi.spell === s.index ? 'prof on' : ''}`} onClick={() => update({ spell: s.index })}>
+                    <button key={s.index} translate="no" className={`pill ${mi.spell === s.index ? 'prof on' : ''}`} onClick={() => update({ spell: s.index })}>
                       {s.name}
                     </button>
                   ))}
@@ -212,7 +212,7 @@ export function RuleChoices({
                     const on = chosen.includes(x);
                     return (
                       <button key={x} className={`pill ${on ? 'prof on' : ''}`} disabled={!on && chosen.length >= n.count} onClick={() => set({ spellbook: toggleIn(chosen, x, n.count) })}>
-                        {s?.name ?? x}
+                        <span translate="no">{s?.name ?? x}</span>
                         <span className="hint"> L{s?.level}</span>
                       </button>
                     );
@@ -225,7 +225,7 @@ export function RuleChoices({
             return (
               <label key={i}>
                 {n.label}
-                <select value={ch.highElfCantrip ?? 'prestidigitation'} onChange={(e) => set({ highElfCantrip: e.target.value === 'prestidigitation' ? undefined : e.target.value })} aria-label="High Elf cantrip">
+                <select translate="no" value={ch.highElfCantrip ?? 'prestidigitation'} onChange={(e) => set({ highElfCantrip: e.target.value === 'prestidigitation' ? undefined : e.target.value })} aria-label="High Elf cantrip">
                   {n.options.map((o) => (
                     <option key={o} value={o}>{rules.spells.find((s) => s.index === o)?.name ?? o}</option>
                   ))}
