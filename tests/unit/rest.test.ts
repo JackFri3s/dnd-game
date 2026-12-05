@@ -79,6 +79,20 @@ test('Second Wind: uses per the Fighter table, 1d10 + Fighter level, one back on
   assert.equal(rested.hitDiceSpent, 0);
 });
 
+test('Rage, Channel Divinity and Wild Shape: one use back on a Short Rest, all on a Long Rest; Focus and Action Surge all on a Short Rest', () => {
+  const tracker = (classIndex: string, level: number, key: string) => derive(make({ classIndex, level }), rules).trackers.find((t) => t.key === key);
+  for (const [cls, key] of [['barbarian', 'rage'], ['cleric', 'channel-divinity'], ['paladin', 'channel-divinity'], ['druid', 'wild-shape']]) {
+    const t = tracker(cls, 5, key);
+    assert.ok(t, `${cls} has ${key}`);
+    assert.equal(t.recharge, 'long', key);
+    assert.equal(t.shortRegain, 1, key);
+  }
+  assert.equal(tracker('monk', 5, 'focus')?.recharge, 'short');
+  assert.equal(tracker('fighter', 2, 'action-surge')?.recharge, 'short');
+  assert.equal(tracker('sorcerer', 5, 'sorcery')?.recharge, 'long');
+  assert.equal(tracker('sorcerer', 5, 'sorcery')?.shortRegain, undefined);
+});
+
 test('a Short Rest gives a lone Warlock their Pact Magic slots, not a Wizard', () => {
   const warlock = make({ classIndex: 'warlock', spellSlotsUsed: [1, 0, 0, 0, 0, 0, 0, 0, 0] });
   assert.equal(shortRest(warlock, [], true).spellSlotsUsed[0], 0);
