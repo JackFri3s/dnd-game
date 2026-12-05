@@ -5,13 +5,44 @@ import { SIDE_ROTATION, facingSide } from '../seats.ts';
 import { healedText, outcomeText } from './Combat.tsx';
 
 const SHOW_MS = 9000;
+const INITIATIVE_MS = 4000;
 
 /**
  * On the Main Screen: recent dice rolls, shown at the edge where the roller sits
  * and turned to face them (the DM's rolls appear at the bottom).
  */
-/** `flat`: one upright stack at the top (a player's own screen at home). */
-export function RollToasts({ state, flat }: { state: RoomState; flat?: boolean }) {
+/** Where a stack of cards may sit along its edge (fractions of the screen), best first. */
+const SPOTS: Record<string, number[]> = { top: [0.5, 0.2, 0.8], bottom: [0.5, 0.8], left: [0.5, 0.3], right: [0.5, 0.3, 0.7] };
+const CARD_W = 340;
+const CARD_H = 150; // about; a card with outcomes is taller
+const TOKEN_PAD = 50; // about a token's radius on the Main Screen
+
+/**
+ * Where along its edge a stack of cards hides the fewest tokens (the middle if it's all the
+ * same), as a style for the stack. `avoid`: the tokens' places on the screen, in pixels.
+ */
+function stackSpot(side: string, cards: number, avoid: { x: number; y: number }[], screen: { w: number; h: number }) {
+  const along = side === 'top' || side === 'bottom';
+  // The cards' box, across the edge and along it (the side stacks are turned a quarter).
+  const deep = CARD_H * cards + 8 * (cards - 1);
+  const edge = 64; // where the stacks sit (see .roll-top and friends)
+  let best: { at: number; hidden: number } | null = null;
+  for (const f of SPOTS[side] ?? [0.5]) {
+    const box = along
+      ? { x0: f * screen.w - CARD_W / 2, x1: f * screen.w + CARD_W / 2, y0: side === 'top' ? edge : screen.h - edge - deep, y1: side === 'top' ? edge + deep : screen.h - edge }
+      : { y0: f * screen.h - CARD_W / 2, y1: f * screen.h + CARD_W / 2, x0: side === 'left' ? 130 - deep / 2 : screen.w - 130 - deep / 2, x1: side === 'left' ? 130 + deep / 2 : screen.w - 130 + deep / 2 };
+    const hidden = avoid.filter((p) => p.x > box.x0 - TOKEN_PAD && p.x < box.x1 + TOKEN_PAD && p.y > box.y0 - TOKEN_PAD && p.y < box.y1 + TOKEN_PAD).length;
+    if (!best || hidden < best.hidden) best = { at: f, hidden };
+  }
+  const at = `${(best?.at ?? 0.5) * 100}%`;
+  return along ? { left: at } : { top: at };
+}
+
+/**
+ * `flat`: one upright stack at the top (a player's own screen at home).
+ * `avoid` (Main Screen): where the tokens are on the screen, so the cards don't cover them.
+ */
+export function RollToasts({ state, flat, avoid }: { state: RoomState; flat?: boolean; avoid?: { points: { x: number; y: number }[]; screen: { w: number; h: number } } }) {
   const [now, setNow] = useState(Date.now());
   // Rolls from before this screen appeared (a reload, or the lobby's character rolls when play
   // starts) aren't shown again.
@@ -20,7 +51,9 @@ export function RollToasts({ state, flat }: { state: RoomState; flat?: boolean }
   // server's would otherwise keep old cards up for a long time.
   const seen = useRef(new Map<string, number>());
   for (const r of state.rolls) if (!seen.current.has(r.id)) seen.current.set(r.id, Date.now());
-  const fresh = state.rolls.filter((r) => !old.has(r.id) && now - seen.current.get(r.id)! < SHOW_MS);
+  // Initiative stays up only briefly: the initiative bar shows it from then on.
+  const showFor = (r: DiceRoll) => (/initiative/i.test(r.label) ? INITIATIVE_MS : SHOW_MS);
+  const fresh = state.rolls.filter((r) => !old.has(r.id) && now - seen.current.get(r.id)! < showFor(r));
 
   useEffect(() => {
     if (!fresh.length) return;
@@ -50,7 +83,7 @@ export function RollToasts({ state, flat }: { state: RoomState; flat?: boolean }
   return (
     <div className="roll-layer">
       {[...bySide].map(([side, rolls]) => (
-        <div key={side} className={`roll-stack roll-${side}`}>
+        <div key={side} className={`roll-stack roll-${side}`} style={avoid ? stackSpot(side, Math.min(2, rolls.length), avoid.points, avoid.screen) : undefined}>
           <div className="roll-stack-inner" style={{ transform: `rotate(${flat ? 0 : SIDE_ROTATION[side as keyof typeof SIDE_ROTATION]}deg)` }}>
             {rolls.slice(0, 2).map((r) => (
               <div

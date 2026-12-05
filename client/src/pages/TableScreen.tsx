@@ -219,6 +219,8 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
   }
   const camera = tableCamera(state, screen, { lastMovedId: lastMoved.current });
   const scale = camera.scale;
+  // Where the tokens are on this screen: dice cards keep out of their way.
+  const tokenSpots = state.tokens.filter((t) => !t.hidden).map((t) => ({ x: (t.x - camera.x) * scale + screen.w / 2, y: (t.y - camera.y) * scale + screen.h / 2 }));
   // Leaving the map (lobby, calibration): the DM's frame shouldn't keep showing this view.
   useEffect(() => () => void store.request('table:viewport', { w: window.innerWidth, h: window.innerHeight, shown: null }).catch(() => {}), []);
   // Tell the game what the table shows, for the frame on the DM's map.
@@ -245,7 +247,7 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
       />
       <InitiativeBar state={state} />
       <RecapOverlay state={state} />
-      <RollToasts state={state} />
+      <RollToasts state={state} avoid={{ points: tokenSpots, screen }} />
       <TableHandout state={state} />
       {isTooDark(state) && (
         <div className="table-dark-hint" data-testid="table-dark-hint">

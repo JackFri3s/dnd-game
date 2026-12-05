@@ -386,11 +386,7 @@ export function EntranceMarkers({
           <text className="entrance-icon" dy="0.36em" fontSize={r * 1.1}>
             {ICON[e.kind]}
           </text>
-          {showNames && (
-            <text className="entrance-name" dy={r + 0.45} fontSize={Math.max(0.42, 10 / scale)}>
-              {e.name}
-            </text>
-          )}
+          {showNames && <EntranceName name={e.name} x={e.x} mapW={place.size.w} dy={r + 0.45} fontSize={Math.max(0.42, 10 / scale)} />}
         </g>
       ))}
       {place.encounters?.map((m, i) => (
@@ -402,6 +398,17 @@ export function EntranceMarkers({
         </g>
       ))}
     </g>
+  );
+}
+
+/** An entrance's name under it, kept inside the map (a way out on the map's edge isn't cut off). */
+function EntranceName({ name, x, mapW, dy, fontSize }: { name: string; x: number; mapW: number; dy: number; fontSize: number }) {
+  const half = (name.length * fontSize * 0.6) / 2; // about half the text's width
+  const shift = Math.max(0, half + 0.1 - x) - Math.max(0, x + half + 0.1 - mapW);
+  return (
+    <text className="entrance-name" x={shift} dy={dy} fontSize={fontSize}>
+      {name}
+    </text>
   );
 }
 
