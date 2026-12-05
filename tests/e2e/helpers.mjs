@@ -47,11 +47,26 @@ export async function startGame(t, { campaign = 'Test campaign', players = ['Ana
     phones.push(p);
   }
   if (start) {
+    // A player is on the map only once they have a character: give each a simple one.
+    for (const [i, p] of phones.entries()) await makeCharacter(p, players[i]);
     await dm.getByTestId('start-campaign').click();
     await dm.getByTestId('dm-game').waitFor();
     for (const p of phones) await p.getByTestId('player-game').waitFor();
   }
   return { table, dm, phones, code };
+}
+
+/** A player enters a simple character by hand in the lobby (a level 1 human fighter). */
+export async function makeCharacter(p, name, { cls = 'fighter', level = 1, hp = 12 } = {}) {
+  await p.getByTestId('create-character').click();
+  await p.getByTestId('choose-editor').click();
+  await p.getByLabel('Name', { exact: true }).fill(name);
+  await p.getByLabel('Class', { exact: true }).selectOption(cls);
+  await p.getByLabel('Level', { exact: true }).fill(String(level));
+  await p.getByLabel('Species', { exact: true }).selectOption('human');
+  await p.getByLabel('Max HP').fill(String(hp));
+  await p.getByTestId('save-character').click();
+  await p.getByTestId('my-character').waitFor();
 }
 
 /** Centre of an element on the page. */
