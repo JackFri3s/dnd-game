@@ -5,6 +5,7 @@ import type { Trap } from './traps.ts';
 import type { LandState } from './land.ts';
 import type { Point } from './geometry.ts';
 import type { Loot } from './treasure.ts';
+import { pointInPoly } from './shapes.ts';
 
 export type PlaceKind = 'blank' | 'village' | 'building' | 'cave' | 'dungeon' | 'land';
 export type BuildingType = 'house' | 'inn' | 'smithy' | 'temple' | 'shop' | 'farm' | 'hall' | 'ruin' | 'keep' | 'mill' | 'stable' | 'tower';
@@ -276,6 +277,57 @@ export function allWalls(place: Pick<Place, 'walls' | 'features'>): number[][] {
     wallCache.set(features, built);
   }
   return built.length ? [...place.walls, ...built] : place.walls;
+}
+
+const looseCache = new WeakMap<number[][], { features: Feature[]; loose: number[][] }>();
+
+/**
+ * Walls of an outdoor map that nothing drawn stands on: the ones the DM drew with the
+ * Wall tool. (A village's other walls trace its rocks, fences, towers and well, which
+ * are drawn already.) Outdoors these are drawn as low stone walls, so what stops a
+ * player can be seen.
+ */
+export function looseWalls(place: Pick<Place, 'walls' | 'features'>): number[][] {
+  const cached = looseCache.get(place.walls);
+  if (cached && cached.features === place.features) return cached.loose;
+  // Outlines of the solid things, with a box around each to skip far ones quickly.
+  const shapes: { lines: Point[][]; inside: (p: Point) => boolean; x0: number; y0: number; x1: number; y1: number }[] = [];
+  const ring = (x: number, y: number, r: number) => Array.from({ length: 13 }, (_, k) => ({ x: x + Math.cos((k / 12) * Math.PI * 2) * r, y: y + Math.sin((k / 12) * Math.PI * 2) * r }));
+  const add = (lines: Point[][], inside: (p: Point) => boolean = () => false) => {
+    const all = lines.flat();
+    if (!all.length) return;
+    const xs = all.map((p) => p.x);
+    const ys = all.map((p) => p.y);
+    shapes.push({ lines, inside, x0: Math.min(...xs) - 1, y0: Math.min(...ys) - 1, x1: Math.max(...xs) + 1, y1: Math.max(...ys) + 1 });
+  };
+  for (const f of place.features) {
+    if (f.t === 'rock') add([[...f.poly, f.poly[0]]], (p) => pointInPoly(p, f.poly));
+    else if (f.t === 'fence') add([f.pts]);
+    else if (f.t === 'tower' || f.t === 'column') add([ring(f.x, f.y, f.r)], (p) => Math.hypot(p.x - f.x, p.y - f.y) <= f.r);
+    else if (f.t === 'well') add([ring(f.x, f.y, 0.85)], (p) => Math.hypot(p.x - f.x, p.y - f.y) <= 0.85);
+    else if (f.t === 'building') add([[...f.poly, f.poly[0]]], (p) => inBuilding(f, p) || pointInPoly(p, f.poly));
+  }
+  const loose = place.walls.filter(([x1, y1, x2, y2]) => {
+    // A wall belongs to a shape when its middle lies on (or in) it.
+    const m = { x: (x1 + x2) / 2, y: (y1 + y2) / 2 };
+    return !shapes.some((s) => m.x >= s.x0 && m.x <= s.x1 && m.y >= s.y0 && m.y <= s.y1 && (s.inside(m) || s.lines.some((l) => distToLine(l, m) < 0.45)));
+  });
+  looseCache.set(place.walls, { features: place.features, loose });
+  return loose;
+}
+
+/** Distance from p to a polyline. */
+function distToLine(pts: Point[], p: Point) {
+  let best = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const vx = b.x - a.x;
+    const vy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / (vx * vx + vy * vy || 1)));
+    best = Math.min(best, Math.hypot(p.x - (a.x + t * vx), p.y - (a.y + t * vy)));
+  }
+  return best;
 }
 
 /** Whether moving from a to b crosses a wall or a closed door. */

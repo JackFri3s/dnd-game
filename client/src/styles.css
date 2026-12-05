@@ -787,6 +787,11 @@ details.more[open] summary::before { content: '▾'; }
 .v-townwall { fill: none; stroke: #2a1f17; stroke-width: 1.9; stroke-linejoin: round; }
 .v-townwall-top { fill: none; stroke: #9c968a; stroke-width: 1.55; stroke-linejoin: round; }
 .v-townwall-crenel { fill: none; stroke: #6f6a60; stroke-width: 0.45; stroke-dasharray: 0.5 0.4; }
+/* Walls the DM drew outdoors: low dry-stone walls */
+.v-lowwall-shadow { fill: none; stroke: #1b2a14; stroke-opacity: 0.28; stroke-width: 0.6; stroke-linecap: round; }
+.v-lowwall { fill: none; stroke: #2a1f17; stroke-width: 0.6; stroke-linecap: round; stroke-linejoin: round; }
+.v-lowwall-top { fill: none; stroke: #a9a395; stroke-width: 0.4; stroke-linecap: round; stroke-linejoin: round; }
+.v-lowwall-stones { fill: none; stroke: #6f6a60; stroke-width: 0.4; stroke-dasharray: 0.06 0.38; }
 .v-tower { fill: #9c968a; stroke: #2a1f17; stroke-width: 0.16; }
 .v-tower-top { fill: #7d776c; stroke: #5a554c; stroke-width: 0.12; stroke-dasharray: 0.35 0.3; }
 .v-item-shadow { fill: #000; opacity: 0.2; }

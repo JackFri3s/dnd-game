@@ -6,7 +6,7 @@
 
 import { CHUNK } from '../../../shared/land.ts';
 import type { Point } from '../../../shared/geometry.ts';
-import { allWalls, type Feature, type FloorMaterial, type Place } from '../../../shared/places.ts';
+import { allWalls, looseWalls, type Feature, type FloorMaterial, type Place } from '../../../shared/places.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 
 export interface Layer {
@@ -289,9 +289,28 @@ function villageDrawing(place: Place): Drawing {
     towerTops += circleD(t.x, t.y, t.r * 0.62);
   }
   layers.push({ d: towers, className: 'v-tower' }, { d: towerTops, className: 'v-tower-top' });
+  layers.push(...lowWalls(place));
   for (const l of by('label')) if (!l.bid) top.push({ k: 'label', f: l, big: true });
 
   return { layers, items, roofs, top, shading: shadingImage(place) };
+}
+
+/**
+ * Walls the DM drew outdoors, as low dry-stone walls: a soft shadow, a dark outline,
+ * grey stone on top and the joints between stones. They stop movement and sight, so
+ * they must be seen.
+ */
+function lowWalls(place: Place): Layer[] {
+  const walls = looseWalls(place);
+  if (!walls.length) return [];
+  const off = { x: -LIGHT.x * 0.3, y: -LIGHT.y * 0.3 };
+  const d = wallsD(walls);
+  return [
+    { d: wallsD(walls.map(([x1, y1, x2, y2]) => [x1 + off.x, y1 + off.y, x2 + off.x, y2 + off.y])), className: 'v-lowwall-shadow' },
+    { d, className: 'v-lowwall' },
+    { d, className: 'v-lowwall-top' },
+    { d, className: 'v-lowwall-stones' },
+  ];
 }
 
 type Building = Extract<Feature, { t: 'building' }>;
@@ -621,7 +640,7 @@ const cache = new WeakMap<Place, Drawing>();
 export function drawPlace(place: Place): Drawing {
   let drawing = cache.get(place);
   if (!drawing) {
-    drawing = place.kind === 'village' || place.kind === 'land' ? villageDrawing(place) : place.kind === 'blank' ? { layers: [], items: [] } : insideDrawing(place);
+    drawing = place.kind === 'village' || place.kind === 'land' ? villageDrawing(place) : place.kind === 'blank' ? { layers: lowWalls(place), items: [] } : insideDrawing(place);
     cache.set(place, drawing);
   }
   return drawing;
