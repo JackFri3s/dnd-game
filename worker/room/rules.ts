@@ -269,7 +269,7 @@ export function sortOrder(room: StoredRoom, combat: Combat) {
 
 /** Whether it is this creature's turn in a fight that has begun. */
 export function isTurnOf(combat: Combat | null | undefined, tokenId: string): combat is Combat {
-  return isTurnOf(combat, tokenId);
+  return !!combat && combat.round > 0 && combat.order[combat.turn]?.tokenId === tokenId;
 }
 
 /** Marks part of a creature's turn as used (its action, its reaction…). */
