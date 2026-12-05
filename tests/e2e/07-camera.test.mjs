@@ -1,19 +1,12 @@
 // Who looks where: the Main Screen follows the party or what the DM points at;
 // miniatures mode; phones follow their own character.
-import { centre, check, startGame } from './helpers.mjs';
-
-/** Whether a token is inside the visible part of a page. */
-async function visible(page, name) {
-  const box = await page.getByTestId(`token-${name}`).boundingBox();
-  const vp = page.viewportSize();
-  return !!box && box.x > 0 && box.y > 0 && box.x + box.width < vp.width && box.y + box.height < vp.height;
-}
+import { centre, check, drag, startGame, until, visible } from './helpers.mjs';
 
 export default async function (t) {
   const { table, dm, phones } = await startGame(t, { players: ['Ana', 'Bram'] });
   const [ana] = phones;
   await table.getByTestId('token-Ana').waitFor();
-  check((await visible(table, 'Ana')) && (await visible(table, 'Bram')), 'the Main Screen should frame the whole party');
+  await until(async () => (await visible(table, 'Ana')) && (await visible(table, 'Bram')), 'the Main Screen should frame the whole party');
 
   // The DM looks far away and shows that on the Main Screen.
   const board = await dm.locator('.game-board').boundingBox();
@@ -43,17 +36,15 @@ export default async function (t) {
   await dm.getByTestId('calibrate').waitFor({ state: 'detached' });
 
   // A phone follows its own character: looking around, then "Find me".
-  await ana.waitForTimeout(500);
   const before = await centre(ana.getByTestId('token-Ana'));
   const pb = await ana.locator('.game-board').boundingBox();
-  await ana.mouse.move(pb.x + 40, pb.y + 60);
-  await ana.mouse.down();
-  await ana.mouse.move(pb.x + 300, pb.y + 300, { steps: 8 });
-  await ana.mouse.up();
+  await drag(ana, { x: pb.x + 40, y: pb.y + 60 }, { x: pb.x + 300, y: pb.y + 300 });
   const moved = await centre(ana.getByTestId('token-Ana'));
   check(Math.hypot(moved.x - before.x, moved.y - before.y) > 100, 'looking around moves the view');
   await ana.getByRole('button', { name: 'Find me' }).click();
-  await ana.waitForTimeout(700);
-  const back = await centre(ana.getByTestId('token-Ana'));
-  check(Math.hypot(back.x - before.x, back.y - before.y) < 6, 'Find me brings the character back to the middle');
+  // (it glides back)
+  await until(async () => {
+    const back = await centre(ana.getByTestId('token-Ana'));
+    return Math.hypot(back.x - before.x, back.y - before.y) < 6;
+  }, 'Find me brings the character back to the middle');
 }

@@ -1,6 +1,6 @@
 // The DM's map editor: draw, select, move, turn, undo and remove a building; add a
 // tree; in a building, draw a room, cut a door, add a bed, draw a wall that stops a player.
-import { centre, check, makePlace, startGame } from './helpers.mjs';
+import { centre, check, drag, makePlace, startGame } from './helpers.mjs';
 
 const count = (page) => page.evaluate(() => document.querySelectorAll('.roof').length);
 
@@ -74,19 +74,13 @@ export default async function (t) {
 
   // A wall next to the player stops them.
   await dm.getByTestId('tool-wall').click();
+  const walls = await table.evaluate(() => [...document.querySelectorAll('.i-wall')].map((e) => e.getAttribute('d')).join());
   const tok = await centre(dm.getByTestId('token-Ana'));
-  await dm.mouse.move(tok.x + 30, tok.y - 60);
-  await dm.mouse.down();
-  await dm.mouse.move(tok.x + 30, tok.y + 60, { steps: 5 });
-  await dm.mouse.up();
-  await dm.waitForTimeout(500);
+  await drag(dm, { x: tok.x + 30, y: tok.y - 60 }, { x: tok.x + 30, y: tok.y + 60 }, 5);
   await dm.getByTestId('edit-done').click();
-  // (the new wall has to reach the player's phone first)
-  await p.waitForTimeout(1000);
+  // (the new wall reaches the Main Screen; the phone gets the same update)
+  await table.waitForFunction((before) => ([...document.querySelectorAll('.i-wall')].map((e) => e.getAttribute('d')).join()) !== before, walls);
   const pt = await centre(p.getByTestId('token-Ana'));
-  await p.mouse.move(pt.x, pt.y);
-  await p.mouse.down();
-  await p.mouse.move(pt.x + 170, pt.y, { steps: 8 });
-  await p.mouse.up();
+  await drag(p, pt, { x: pt.x + 170, y: pt.y });
   await p.locator('.error', { hasText: /(wall|door|is) in the way/ }).waitFor();
 }
