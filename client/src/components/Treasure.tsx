@@ -3,7 +3,7 @@ import type { Character, CharacterItem, RulesData, RulesMonster } from '../../..
 import type { DiceRoll, RoomState, Token } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
 import { canReach, coinsText, containersOf, lootText, rollLoot, type Container } from '../../../shared/treasure.ts';
-import { SHOP_LABEL, isOpen, sellPrice, shopAt, stockFor, withDeal, type Shop } from '../../../shared/shops.ts';
+import { SHOP_LABEL, bundleOf, isOpen, sellPrice, shopAt, stockFor, withDeal, type Shop } from '../../../shared/shops.ts';
 import { DIFFICULTY_TEXT, difficultyOf, partyBudget, shareXp } from '../../../shared/encounters.ts';
 import { makeRng } from '../../../shared/random.ts';
 import { freeSpotNear } from '../../../shared/geometry.ts';
@@ -137,13 +137,14 @@ export function ShopScreen({ store, state, token, character, rules, onClose, onR
                     <li key={l.index}>
                       <span className="grow">
                         {l.name}
+                        {l.bundle > 1 && ` (${l.bundle})`}
                         <span className="hint"> · {coinsText(each)}{l.left !== null ? ` · ${l.left} left` : ''}</span>
                       </span>
                       <input className="qty" type="number" min={1} max={l.left ?? 100} value={n} onChange={(e) => setQty({ ...qty, [l.index]: Math.max(1, Math.min(100, Number(e.target.value) || 1)) })} aria-label={`How many ${l.name}`} />
                       <button
                         className="button small"
                         disabled={l.left === 0 || each * n > character.gold + 1e-9}
-                        onClick={() => run(store.request('shop:buy', { tokenId: token.id, index: l.index, qty: n }), `Bought ${n > 1 ? `${n} × ` : ''}${l.name}.`)}
+                        onClick={() => run(store.request('shop:buy', { tokenId: token.id, index: l.index, qty: n }), `Bought ${l.bundle > 1 ? `${n * l.bundle} ` : n > 1 ? `${n} × ` : ''}${l.name}.`)}
                         data-testid={`buy-${l.index}`}
                       >
                         Buy
@@ -157,21 +158,26 @@ export function ShopScreen({ store, state, token, character, rules, onClose, onR
                 {character.items.length === 0 && <li className="hint">Nothing to sell.</li>}
                 {character.items.map((it, i) => {
                   const each = rules ? sellPrice(it, rules.items, deal) : 0;
+                  // Arrows and the like sell by the bundle (a smaller last one for its share).
+                  const bundle = rules ? bundleOf(it, rules.items) : 1;
+                  const selling = Math.min(it.qty, bundle);
+                  const got = Math.round((each * selling * 100) / bundle) / 100;
+                  const pack = rules?.items.find((r) => r.index === it.index)?.kind === 'pack';
                   return (
                     <li key={i}>
                       <span className="grow">
                         {it.qty > 1 ? `${it.qty} × ` : ''}
                         {it.name}
-                        <span className="hint"> · {each ? `${coinsText(each)} each` : 'not wanted'}</span>
+                        <span className="hint"> · {pack ? 'sell what’s in it instead' : !each ? 'not wanted' : bundle > 1 ? `${coinsText(each)} for ${bundle}` : `${coinsText(each)} each`}</span>
                       </span>
                       <button
                         className="button small"
-                        disabled={!each || it.equipped || it.attuned}
+                        disabled={!got || it.equipped || it.attuned}
                         title={it.equipped || it.attuned ? 'Take it off first' : undefined}
-                        onClick={() => run(store.request('shop:sell', { tokenId: token.id, item: i, qty: 1 }), `Sold ${it.name} for ${coinsText(each)}.`)}
+                        onClick={() => run(store.request('shop:sell', { tokenId: token.id, item: i, qty: 1 }), `Sold ${selling > 1 ? `${selling} ` : ''}${it.name} for ${coinsText(got)}.`)}
                         data-testid={`sell-${i}`}
                       >
-                        Sell 1
+                        {bundle > 1 ? 'Sell a bundle' : 'Sell 1'}
                       </button>
                     </li>
                   );
