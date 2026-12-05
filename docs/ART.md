@@ -6,6 +6,8 @@ The maps should look hand-made, like a game master's prepared map, and read well
 - **Painted** (villages, towns, open land; `villageDrawing` in `client/src/map/art.ts`): soft greens
   (`.v-grass` #9cbf84), pale sandy roads, patchwork fields, round bumpy tree crowns in two greens with a
   light highlight, roofs in sections with ridges, valleys and shading. Dark brown-black outlines (#2a1f17).
+  Walls the DM draws outdoors (`looseWalls`) are low grey dry-stone walls (`.v-lowwall*`): anything that
+  blocks movement must be visible.
 - **Inked** (building interiors, caves, dungeons; `insideDrawing`): paper background, bold ink walls,
   patterned floors (wood, flagstone, tile, earth, cave), simple top-down furniture (`PlaceLayer.tsx`).
 - The UI around the map can use **parchment** (`data-style='parchment'`): warm paper (#f3ead7), serif display font.
