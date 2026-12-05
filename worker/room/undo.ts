@@ -30,35 +30,35 @@ export interface UndoEntry {
   place?: UndoSnapshot['place'];
 }
 
-/** A short description of a DM action, e.g. "Moved Goblin 2". */
+/** A short description of a DM action that reads after "Undo:", e.g. "move of Goblin 2". */
 function undoLabel(room: StoredRoom, msg: ClientMessage): string {
   const m = msg as unknown as Record<string, unknown>;
   const name = (id: unknown) => (typeof id === 'string' ? (room.tokens[id]?.name ?? 'a token') : 'a token');
   switch (msg.type) {
-    case 'token:move': return `Moved ${name(m.tokenId)}`;
-    case 'token:add': return `Added ${cleanName(m.name) || 'a token'}`;
-    case 'token:remove': return `Removed ${name(m.tokenId)}`;
-    case 'token:hp': return Number(m.change) < 0 ? `Damage to ${name(m.tokenId)}` : `Hit points of ${name(m.tokenId)}`;
-    case 'token:conditions': return `Conditions of ${name(m.tokenId)}`;
+    case 'token:move': return `move of ${name(m.tokenId)}`;
+    case 'token:add': return `adding ${cleanName(m.name) || 'a token'}`;
+    case 'token:remove': return `removing ${name(m.tokenId)}`;
+    case 'token:hp': return Number(m.change) < 0 ? `damage to ${name(m.tokenId)}` : `hit points of ${name(m.tokenId)}`;
+    case 'token:conditions': return `conditions of ${name(m.tokenId)}`;
     case 'token:exhaustion': return `Exhaustion of ${name(m.tokenId)}`;
-    case 'token:assign': return `Player of ${name(m.tokenId)}`;
-    case 'combat:attack': return `${name(m.attackerId)} attacked ${name(m.targetId)}`;
+    case 'token:assign': return `player of ${name(m.tokenId)}`;
+    case 'combat:attack': return `attack on ${name(m.targetId)}`;
     case 'combat:save': return `${cleanTitle(m.label) || 'Saving throw'}`;
-    case 'combat:heal': return `Healed ${name(m.targetId)}`;
-    case 'combat:start': return 'Started a fight';
-    case 'combat:begin': return 'Began round 1';
-    case 'combat:next': return 'Next turn';
-    case 'combat:end': return 'Ended the fight';
-    case 'xp:award': return 'Gave experience';
+    case 'combat:heal': return `healing of ${name(m.targetId)}`;
+    case 'combat:start': return 'start of the fight';
+    case 'combat:begin': return 'start of round 1';
+    case 'combat:next': return 'next turn';
+    case 'combat:end': return 'end of the fight';
+    case 'xp:award': return 'experience given';
     case 'rest:long': return 'Long Rest';
-    case 'character:grant-level': return 'Level up allowed';
-    case 'combat:deathsave': return `Death save of ${name(m.tokenId)}`;
+    case 'character:grant-level': return 'level up allowed';
+    case 'combat:deathsave': return `death save of ${name(m.tokenId)}`;
     case 'combat:initiative': return `Initiative of ${name(m.tokenId)}`;
-    case 'area:add': return `Placed ${cleanTitle((m.area as { label?: unknown })?.label) || 'an area'}`;
-    case 'area:remove': return 'Removed an area';
-    case 'place:map': return 'Edited the map';
-    case 'character:save': return 'Changed a character';
-    default: return 'Change';
+    case 'area:add': return `placing ${cleanTitle((m.area as { label?: unknown })?.label) || 'an area'}`;
+    case 'area:remove': return 'removing an area';
+    case 'place:map': return 'map changes';
+    case 'character:save': return 'character changes';
+    default: return 'last change';
   }
 }
 

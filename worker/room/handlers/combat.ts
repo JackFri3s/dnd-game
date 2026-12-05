@@ -116,7 +116,8 @@ export const combatRequests = {
       // counts death save failures.
       const { note } = damage(room, token, -change, '', false);
       if (note) {
-        const text = `${token.name}: ${note}.`;
+        // Notes can end in their own punctuation ("down!"): no full stop after those.
+        const text = `${token.name}: ${note}${/[.!?]$/.test(note) ? '' : '.'}`;
         if (token.hidden) game.notifyRole(room, 'dm', text);
         else game.notify(room, text);
       }
