@@ -94,6 +94,8 @@ export default async function (t) {
   await dm.getByTestId('start-combat').click();
   await ben.getByTestId('roll-initiative').click();
   await dm.getByTestId('begin-combat').click();
+  // Wait until Ben's phone knows the fight has begun (a new turn clears old errors).
+  await until(async () => !(await ben.getByTestId('combat-bar').innerText()).includes('Roll for initiative'), "Ben's phone should see the fight begin");
   await nextTurnUntil(dm, async () => (await ben.getByTestId('end-turn').count()) === 0, "it should be someone else's turn");
   await ben.getByTestId('card-Potion of Healing').click();
   await ben.getByTestId('drink').click();
