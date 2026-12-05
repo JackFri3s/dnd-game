@@ -104,15 +104,15 @@ export function openChoices(c: Character, rules: RulesData): string[] {
  * The choices still to make, for a "Still to do" list: a choice of several things that is
  * partly made says how many are left ("Weapon Mastery: weapons still to choose: 1").
  */
-export function openChoiceItems(c: Character, rules: RulesData, prefix: string): { text: string; count?: number }[] {
+export function openChoiceItems(c: Character, rules: RulesData, prefix: string): { text: string; count?: number; target?: string }[] {
   return neededChoices(c, rules)
     .filter((n) => !choiceMade(c, n))
     .map((n) => {
       if (n.kind === 'weaponMastery') {
         const chosen = (c.choices?.weaponMasteries ?? []).filter((w) => n.options.includes(w)).length;
-        if (chosen > 0) return { text: `${prefix}Weapon Mastery, weapons still to choose:`, count: Math.min(n.count, n.options.length) - chosen };
+        if (chosen > 0) return { text: `${prefix}Weapon Mastery, weapons still to choose:`, count: Math.min(n.count, n.options.length) - chosen, target: n.label };
       }
-      return { text: `${prefix}${n.label}` };
+      return { text: `${prefix}${n.label}`, target: n.label };
     });
 }
 

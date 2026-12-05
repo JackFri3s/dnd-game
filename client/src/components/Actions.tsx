@@ -3,6 +3,7 @@ import { REVIVALS, SPELL_EFFECTS, SUMMONINGS } from '../../../shared/effects.ts'
 import { SummonPicker } from './SummonPicker.tsx';
 import { OtherActions } from './OtherActions.tsx';
 import { HelpButton } from './RulesHelp.tsx';
+import { useSight } from './FogLayer.tsx';
 import type { Area, DiceRoll, Highlight, RoomState, SpellCast, Token } from '../../../shared/protocol.ts';
 import { areaGeometry, describeArea, dist, fromCaster, inRange, touchesArea, type AreaSpec, type Point } from '../../../shared/geometry.ts';
 import { derive, signed, spellDiceAt, durationRounds, withSummary, type Ability, type AreaShape, type Character, type RulesData, type RulesSpell } from '../../../shared/rules.ts';
@@ -60,6 +61,8 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
   const [aim, setAim] = useState<Aim | null>(null);
   const [error, setError] = useState<string | null>(null);
   const token = aim ? state.tokens.find((t) => t.id === aim.tokenId) : undefined;
+  // What the caster's player can see (the DM, aiming a monster, sees everything).
+  const sight = useSight(state, 'mine', token?.ownerId ?? undefined);
 
   const preview: AreaPreview | null =
     aim && token && aim.target
@@ -77,8 +80,13 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
 
   // Who the area covers right now (the caster is left out of shapes that start from them).
   const geometry = aim && preview ? areaGeometry(aim.spec, preview.origin, preview.target, aim.rangeFt) : null;
+  // Only creatures the caster's player can see are named (not ones hidden in the dark), and not
+  // the dead.
+  const seen = (t: Token) => t.kind === 'player' || !token?.ownerId || !sight || sight.sight.sees(t);
   const covered = geometry && aim && token
-    ? state.tokens.filter((t) => touchesArea(geometry, t) && (t.id !== aim.tokenId || !fromCaster(aim.spec, aim.rangeFt))).map((t) => ({ token: t, ally: isAlly(token, t) }))
+    ? state.tokens
+        .filter((t) => touchesArea(geometry, t) && (t.id !== aim.tokenId || !fromCaster(aim.spec, aim.rangeFt)) && seen(t) && !t.conditions?.includes('dead'))
+        .map((t) => ({ token: t, ally: isAlly(token, t) }))
     : [];
   // Spells that only hurt enemies (Spirit Guardians) leave the caster's side out: no warning.
   const spares = !!aim?.spell && PULSING.includes(aim.spell.index);

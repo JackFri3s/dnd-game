@@ -109,11 +109,13 @@ export function PlayerGame({
     if (following && myToken) setCamera((c) => (c.x === myToken.x && c.y === myToken.y ? c : { ...c, x: myToken.x, y: myToken.y }));
   }, [following, myToken?.x, myToken?.y]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A movement or range circle bigger than the map on this phone: zoom out until it fits
-  // (and back in when it closes), so the whole circle can be seen.
+  // A movement circle bigger than the map on this phone: zoom out until it fits (and back in
+  // when it closes), so you can see how far you can go. Range circles (a 120 ft spell) keep
+  // the zoom you chose.
   const boardRef = useRef<HTMLDivElement>(null);
   const zoomedFrom = useRef<number | null>(null);
-  const shownCircle = highlight.local ?? (state.highlight && myTokens.some((t) => t.id === state.highlight!.tokenId) ? state.highlight : null);
+  const anyCircle = highlight.local ?? (state.highlight && myTokens.some((t) => t.id === state.highlight!.tokenId) ? state.highlight : null);
+  const shownCircle = anyCircle?.kind === 'move' ? anyCircle : null;
   const circleKey = shownCircle ? `${shownCircle.tokenId}:${shownCircle.kind}:${shownCircle.feet}` : '';
   useEffect(() => {
     if (!shownCircle) {

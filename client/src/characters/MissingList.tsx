@@ -4,6 +4,16 @@ import { useLayoutEffect, useRef, useState } from 'react';
 export interface Missing {
   text: string;
   count?: number;
+  /** The choice this is about (its `data-choice` on the page): tapping the item goes there. */
+  target?: string;
+}
+
+/** Scrolls to a choice on the page and puts the focus in it. */
+function goTo(target: string) {
+  const el = [...document.querySelectorAll<HTMLElement>('[data-choice]')].find((x) => x.dataset.choice === target);
+  if (!el) return;
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  el.querySelector<HTMLElement>('select, input, button')?.focus({ preventScroll: true });
 }
 
 /**
@@ -59,7 +69,15 @@ export function MissingList({ items, testId, compact = false }: { items: Missing
       )}
       <ul>
         {items.map((m) => (
-          <li key={m.text}>{entry(m)}</li>
+          <li key={m.text}>
+            {m.target ? (
+              <button type="button" className="link" onClick={() => goTo(m.target!)}>
+                {entry(m)}
+              </button>
+            ) : (
+              entry(m)
+            )}
+          </li>
         ))}
       </ul>
     </div>
