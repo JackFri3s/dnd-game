@@ -12,6 +12,18 @@ function initials(name: string): string {
   return letters.toUpperCase() || '?';
 }
 
+/**
+ * The letters on a token: its initials, unless another token already shows those (Ana the
+ * fighter and Ana the baker): then its first letter and a number, so they can be told apart.
+ */
+export function labelFor(room: StoredRoom, name: string, exceptId?: string): string {
+  const used = new Set(Object.values(room.tokens).filter((t) => t.id !== exceptId).map((t) => t.label));
+  const base = initials(name);
+  if (!used.has(base)) return base;
+  for (let n = 2; n < 100; n++) if (!used.has(`${base[0]}${n}`)) return `${base[0]}${n}`;
+  return base;
+}
+
 /** The nearest spot to `start` where a token fits. */
 export function freeSpot(room: StoredRoom, start: Point, exceptId?: string) {
   // Not on the other side of a wall from where it was wanted.
@@ -19,12 +31,26 @@ export function freeSpot(room: StoredRoom, start: Point, exceptId?: string) {
   return freeSpotNear(start, Object.values(room.tokens).filter((t) => t.id !== exceptId), room.board, (p) => crossesWall(place, start, p));
 }
 
+/**
+ * A spot for someone joining the scene (an NPC put on the map): near `start`, but not
+ * pressed against the party, so neither the token nor its speech bubble hides them.
+ * Falls back to the nearest free spot when there's no room (a tiny room).
+ */
+export function roomySpot(room: StoredRoom, start: Point) {
+  const place = room.places[room.placeId];
+  const party = Object.values(room.tokens).filter((t) => t.kind === 'player');
+  const crowded = (p: Point) => party.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < 1.9);
+  const spot = freeSpotNear(start, Object.values(room.tokens), room.board, (p) => crossesWall(place, start, p) || crowded(p));
+  const squeezed = Object.values(room.tokens).some((t) => Math.hypot(t.x - spot.x, t.y - spot.y) < 0.9);
+  return squeezed || crowded(spot) || crossesWall(place, start, spot) ? freeSpot(room, start) : spot;
+}
+
 export function addToken(
   room: StoredRoom,
   t: Pick<Token, 'name' | 'kind' | 'color' | 'ownerId' | 'x' | 'y'>,
 ): Token {
   const id = `t${room.nextTokenId++}`;
-  const token: Token = { id, label: initials(t.name), speedFt: 30, ...t };
+  const token: Token = { id, label: labelFor(room, t.name), speedFt: 30, ...t };
   room.tokens[id] = token;
   return token;
 }
@@ -44,7 +70,7 @@ export function ensurePlayerToken(room: StoredRoom, member: StoredMember) {
   const mine = tokenForCharacter(Object.values(room.tokens), character.id, member.id);
   if (mine) {
     takeToken(room, mine, member);
-    if (!mine.characterId) Object.assign(mine, { characterId: character.id, name: character.name, label: initials(character.name), speedFt: character.summary.speedFt });
+    if (!mine.characterId) Object.assign(mine, { characterId: character.id, name: character.name, label: labelFor(room, character.name, mine.id), speedFt: character.summary.speedFt });
     return;
   }
   const token = addToken(room, {
@@ -112,7 +138,7 @@ export function syncCharacterToken(room: StoredRoom, c: Character) {
   if (owner?.role === 'player' && room.phase === 'playing') ensurePlayerToken(room, owner);
   const token = Object.values(room.tokens).find((t) => t.characterId === c.id) ?? (c.ownerId ? tokenForCharacter(Object.values(room.tokens), c.id, c.ownerId) : undefined);
   if (!token) return;
-  Object.assign(token, { characterId: c.id, name: c.name, label: initials(c.name), speedFt: c.summary.speedFt });
+  Object.assign(token, { characterId: c.id, name: c.name, label: labelFor(room, c.name, token.id), speedFt: c.summary.speedFt });
 }
 
 /** Who rolls for a creature: its player, else the DM (else whoever asked). */

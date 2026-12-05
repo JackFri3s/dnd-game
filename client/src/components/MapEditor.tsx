@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Point } from '../../../shared/geometry.ts';
-import { BUILDING_TYPES, type BuildingType, type Entrance, type Feature, type FloorMaterial, type Place, type Roof } from '../../../shared/places.ts';
+import { BUILDING_TYPES, inBuilding, type BuildingType, type Entrance, type Feature, type FloorMaterial, type Place, type Roof } from '../../../shared/places.ts';
 import type { GameStore } from '../game.ts';
 import type { MapTool } from './MapBoard.tsx';
 import { RUG_COLORS, makeBuilding, type Shape } from '../../../shared/buildings.ts';
@@ -36,6 +36,26 @@ const MATERIALS: { material: FloorMaterial; label: string }[] = [
 function nextWing(b: Extract<Feature, { t: 'building' }>): Shape | null {
   const shape = b.spec?.shape ?? (b.parts && b.parts.length > 1 ? (b.parts.length > 2 ? 'U' : b.parts[1].round ? 'tower' : 'L') : 'rect');
   return shape === 'rect' ? 'L' : shape === 'L' || shape === 'T' ? 'U' : null;
+}
+
+/**
+ * Whether a new building's footprint runs into a building already on the map (walls
+ * touching is fine: points half a unit inside its edges are checked).
+ */
+function overlapsBuilding(footprint: Point[][], features: Feature[], except?: string): boolean {
+  const others = features.filter((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building' && (!except || f.id !== except));
+  if (!others.length) return false;
+  for (const poly of footprint) {
+    const xs = poly.map((q) => q.x);
+    const ys = poly.map((q) => q.y);
+    for (let x = Math.min(...xs) + 0.25; x < Math.max(...xs); x += 0.5) {
+      for (let y = Math.min(...ys) + 0.25; y < Math.max(...ys); y += 0.5) {
+        const p = { x, y };
+        if (pointIn(p, poly) && others.some((b) => inBuilding(b, p))) return true;
+      }
+    }
+  }
+  return false;
 }
 
 const pointIn = (p: Point, poly: Point[]) => {
@@ -330,6 +350,10 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
                 roof,
                 ruined: building === 'ruin',
               });
+              if (overlapsBuilding(made.footprint, current.features)) {
+                setError('There is already a building there. Draw it on open ground, or erase the old one first.');
+                return;
+              }
               // Trees where the building now stands are cut down.
               const cut = (f: Feature) => f.t === 'tree' && made.footprint.some((fp) => {
                 const xs = fp.map((q) => q.x);
@@ -411,6 +435,10 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
       ...(b.label ? { label: b.label } : {}), ...(b.ruined ? { ruined: true } : {}),
       cellar: !!down, upstairs: !!ups, seed,
     });
+    if (overlapsBuilding(made.footprint, current.features, bid)) {
+      setError('No room for another wing: it would run into the building behind.');
+      return;
+    }
     const features = current.features.filter((f) => f !== b && f.bid !== bid && !(f.t === 'tree' && made.footprint.some((fp) => pointIn({ x: f.x, y: f.y }, fp))));
     const at = features.length;
     commit({

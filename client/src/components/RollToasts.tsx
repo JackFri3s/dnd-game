@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { SEATS, type DiceRoll, type RoomState } from '../../../shared/protocol.ts';
+import { type DiceRoll, type RoomState } from '../../../shared/protocol.ts';
 import { sound } from '../sound.ts';
-import { SIDE_ROTATION } from '../seats.ts';
+import { SIDE_ROTATION, facingSide } from '../seats.ts';
 import { outcomeText } from './Combat.tsx';
 
 const SHOW_MS = 9000;
@@ -43,8 +43,7 @@ export function RollToasts({ state, flat }: { state: RoomState; flat?: boolean }
   // Group by side of the table so several rolls stack neatly.
   const bySide = new Map<string, typeof fresh>();
   for (const r of fresh) {
-    const seat = state.members.find((m) => m.id === r.byId)?.seat;
-    const side = flat ? 'top' : SEATS.find((s) => s.id === seat)?.side ?? 'bottom';
+    const side = flat ? 'top' : facingSide(state.members.find((m) => m.id === r.byId));
     bySide.set(side, [...(bySide.get(side) ?? []), r]);
   }
 

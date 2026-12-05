@@ -29,7 +29,7 @@ function reweigh(c: Character) {
 }
 
 /** Moves `qty` of item `at` from one list to another (stacking); returns what moved. */
-function moveItem(from: CharacterItem[], at: number | undefined, qty: number | undefined, to: CharacterItem[]): CharacterItem | null {
+function moveItem(from: CharacterItem[], at: number | undefined, qty: number | undefined, to: CharacterItem[], newFirst = false): CharacterItem | null {
   if (at === undefined) return null;
   const item = from[Math.floor(Number(at))];
   if (!item) throw new GameError('Item not found.');
@@ -39,7 +39,7 @@ function moveItem(from: CharacterItem[], at: number | undefined, qty: number | u
   delete moved.attuned;
   item.qty -= n;
   if (item.qty <= 0) from.splice(from.indexOf(item), 1);
-  addItems(to, [moved]);
+  addItems(to, [moved], newFirst);
   return moved;
 }
 
@@ -121,7 +121,7 @@ async function moveToFromParty(ctx: Ctx, msg: Msg<'party:put' | 'party:take'>) {
     from.gold = roundGp(from.gold - gold);
     to.gold = roundGp(to.gold + gold);
   }
-  moveItem(from.items, msg.item, msg.qty, to.items);
+  moveItem(from.items, msg.item, msg.qty, to.items, true);
   reweigh(c);
   return game.commit(room);
 }
@@ -188,7 +188,7 @@ export const charactersRequests = {
       found.items.push(...tucked.items.map((i) => ({ ...i })));
     }
     c.gold = roundGp(c.gold + found.gold);
-    addItems(c.items, found.items);
+    addItems(c.items, found.items, true);
     reweigh(c);
     const roll = game.recordRoll(room, d20Roll(me!.id, c.name, `${c.name}: search ${what} (Investigation)`, d20, bonus, { target: what, result: 'info', damage: 0, note: `found ${lootText(found)}${tucked && total >= 15 ? ' (some of it well hidden)' : ''}` }));
     if (found.gold || found.items.length) addLog(room, `${c.name} found ${lootText(found)} (${what}).`);
@@ -228,7 +228,7 @@ export const charactersRequests = {
     const items = (Array.isArray(msg.items) ? msg.items : []).slice(0, 30).map(cleanItem).filter((i) => i.qty > 0);
     if (!gold && !items.length) throw new GameError('Nothing to add.');
     party.gold = roundGp(party.gold + gold);
-    addItems(party.items, items);
+    addItems(party.items, items, true);
     game.notify(room, `The party gets ${lootText({ gold, items })}.`);
     return game.commit(room);
   },

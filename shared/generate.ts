@@ -187,11 +187,25 @@ export class Occupancy {
   }
 }
 
-export function makeNpc(rng: Rng, role: string, flavour: Flavour, entranceId?: string): Npc {
+/**
+ * A name nobody in `others` has, first name or surname (tokens show first names, houses
+ * are named after surnames). Gives up after a few tries rather than loop forever.
+ */
+function freshName(rng: Rng, others: { name: string }[]): string {
+  const firsts = new Set(others.map((o) => o.name.split(' ')[0]));
+  const lasts = new Set(others.map((o) => o.name.split(' ')[1]));
+  let name = personName(rng);
+  // Both names new if that's easy; in a big town at least a new first name.
+  for (let i = 0; i < 24 && (firsts.has(name.split(' ')[0]) || (i < 12 && lasts.has(name.split(' ')[1]))); i++) name = personName(rng);
+  return name;
+}
+
+/** `others`: the people already in the place, so no two share a name. */
+export function makeNpc(rng: Rng, role: string, flavour: Flavour, entranceId?: string, others: { name: string }[] = []): Npc {
   const personality = flavour.dark && rng.chance(0.5) ? rng.pick(['frightened of the dark', 'nervous, keeps looking over their shoulder', 'grieving someone recently lost', 'suspicious of strangers']) : rng.pick(PERSONALITY);
   return {
     id: `n${Math.floor(rng() * 1e9).toString(36)}`,
-    name: personName(rng),
+    name: freshName(rng, others),
     role,
     personality,
     look: rng.pick(LOOK),
@@ -482,8 +496,10 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     }
     features.push(made.building, ...made.inside);
     const id = `e${entrances.length}`;
-    const owner = ROLE[type] && (type !== 'farm' || farms++ < 3) ? makeNpc(rng, ROLE[type]!, f, id) : null;
-    const entranceName =
+    const owner = ROLE[type] && (type !== 'farm' || farms++ < 3) ? makeNpc(rng, ROLE[type]!, f, id, npcs) : null;
+    // Houses and farms are named after families who don't live elsewhere in the village.
+    const families = [...npcs, ...entrances.map((e) => ({ name: ` ${e.name.split(' ')[0]}` }))];
+    const named =
       label ??
       (type === 'smithy'
         ? `${owner?.name.split(' ')[0]}'s Smithy`
@@ -500,10 +516,13 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
             : type === 'tower'
               ? 'Watchtower'
             : type === 'farm'
-              ? `${(owner?.name ?? personName(rng)).split(' ')[1]} Farm`
+              ? `${(owner?.name ?? freshName(rng, families)).split(' ')[1]} Farm`
               : type === 'ruin'
                 ? 'Burned-out house'
-                : `${personName(rng).split(' ')[1]} house`);
+                : `${freshName(rng, families).split(' ')[1]} house`);
+    // No two places in the village with the same name (a second watchtower is the east one).
+    const taken = new Set(entrances.map((e) => e.name));
+    const entranceName = taken.has(named) ? (['East', 'West', 'North', 'South', 'Old', 'New'].map((w) => `${w} ${named}`).find((n) => !taken.has(n)) ?? `${named} ${count}`) : named;
     // The building is part of the village: no separate map behind its door.
     entrances.push({ id, name: entranceName, kind: 'building', building: type, x: made.door.outside.x, y: made.door.outside.y, targetId: null, embedded: true, bid: made.building.id });
     if (made.upstairs) entrances.push({ id: `u${count}`, name: `${entranceName}: upstairs`, kind: 'up', x: made.upstairs.x, y: made.upstairs.y, targetId: null, bid: made.building.id });
@@ -744,7 +763,7 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   // ---- villagers without a building of their own ----
   const extra = f.dark ? rng.int(1, 2) : rng.int(2, 4);
   const roles = ['guard', 'farmhand', 'hunter', 'child who knows everything', 'old storyteller', 'traveller passing through', ...(river ? ['fisher', 'ferry keeper'] : []), ...(f.mining ? ['miner'] : [])];
-  for (let i = 0; i < extra; i++) npcs.push(makeNpc(rng, rng.pick(roles), f));
+  for (let i = 0; i < extra; i++) npcs.push(makeNpc(rng, rng.pick(roles), f, undefined, npcs));
 
   features.push({ t: 'label', x: w / 2, y: 4, text: villageName });
   const startAt = walker(roads[0].pts).at(4).p;
@@ -1223,9 +1242,9 @@ export function generateFor(entrance: Entrance, parent: Pick<Place, 'kind' | 'co
 }
 
 /** One more villager, for the DM's "add a person" button. */
-export function randomNpc(seed: number, role: string, ctx: PlaceContext): Npc {
+export function randomNpc(seed: number, role: string, ctx: PlaceContext, others: { name: string }[] = []): Npc {
   const rng = makeRng(seed);
-  return makeNpc(rng, role, readContext(ctx, rng));
+  return makeNpc(rng, role, readContext(ctx, rng), undefined, others);
 }
 
 export const NPC_ROLES = ['villager', 'guard', 'farmer', 'merchant', 'priest', 'hunter', 'traveller', 'child', 'old storyteller', 'thief', 'noble', 'healer', 'bard', 'miner', 'fisher'];

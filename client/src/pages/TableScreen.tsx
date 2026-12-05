@@ -14,6 +14,7 @@ import { useFullscreen, useWakeLock } from '../wakeLock.ts';
 import { RecapOverlay, useBubbles } from '../components/Story.tsx';
 import { TableHandout } from '../components/Handouts.tsx';
 import { SoundButton } from '../components/SoundButton.tsx';
+import { isTooDark } from '../components/DarkHint.tsx';
 
 const store = new GameStore('table');
 let starting = false; // guards against starting two games at once
@@ -246,6 +247,11 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
       <RecapOverlay state={state} />
       <RollToasts state={state} />
       <TableHandout state={state} />
+      {isTooDark(state) && (
+        <div className="table-dark-hint" data-testid="table-dark-hint">
+          It's too dark to see. Light a torch with 🔥 on your phone.
+        </div>
+      )}
       {(state.table.curtain || state.table.prep) && <WaitingScene state={state} />}
       <div className="table-corner">
         <SoundButton state={state} className="icon-btn" />

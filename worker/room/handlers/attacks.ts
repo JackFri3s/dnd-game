@@ -227,7 +227,6 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
   const notes: string[] = adv.reasons.length ? [`${adv.mode === 'adv' ? 'advantage' : adv.mode === 'dis' ? 'disadvantage' : 'cancelled out'}: ${adv.reasons.join(', ')}`] : [];
   if (cover.level) notes.push(`${coverText(cover.level)} from ${cover.by.join(', ')}`);
   if (shieldNote) notes.push(shieldNote);
-  notes.push(...blessed.notes);
   if (hit) {
     const sneak = msg.sneakAttack && !(combat?.used[attacker.id]?.sneak) ? diceList([msg.sneakAttack]) : [];
     if (sneak.length && combat) markUsed(combat, attacker.id, { sneak: true });
