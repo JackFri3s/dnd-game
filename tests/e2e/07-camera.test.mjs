@@ -10,10 +10,7 @@ export default async function (t) {
 
   // The DM looks far away and shows that on the Main Screen.
   const board = await dm.locator('.game-board').boundingBox();
-  await dm.mouse.move(board.x + 100, board.y + board.height - 100);
-  await dm.mouse.down();
-  await dm.mouse.move(board.x + board.width - 100, board.y + 100, { steps: 10 });
-  await dm.mouse.up();
+  await drag(dm, { x: board.x + 100, y: board.y + board.height - 100 }, { x: board.x + board.width - 100, y: board.y + 100 }, 10);
   await dm.getByTestId('tab-table').click();
   await dm.getByTestId('table-show-mine').click();
   await table.waitForFunction(() => {

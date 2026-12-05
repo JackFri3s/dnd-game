@@ -1,6 +1,6 @@
 // Following the party on the Main Screen: a tap on its frame keeps following, a drag points it,
 // one tap follows again; a leftover token doesn't widen the view; miniatures with a split party.
-import { centre, check, dragToken, quietFor, startGame, until, visible } from './helpers.mjs';
+import { centre, check, drag, dragToken, quietFor, startGame, until, visible } from './helpers.mjs';
 
 /** How many pixels 5 feet is on the Main Screen (its scale bar shows 10 feet). */
 const tableScale = async (table) => (await table.locator('.scale-line').boundingBox()).width / 2;
@@ -23,10 +23,7 @@ export default async function (t) {
 
   // A real drag points the Main Screen: "you choose".
   const h = await centre(dm.getByTestId('table-frame-handle'));
-  await dm.mouse.move(h.x, h.y);
-  await dm.mouse.down();
-  await dm.mouse.move(h.x + 250, h.y + 150, { steps: 10 });
-  await dm.mouse.up();
+  await drag(dm, h, { x: h.x + 250, y: h.y + 150 }, 10);
   await dm.locator('[data-testid="table-frame-label"]', { hasText: 'Main Screen: you choose' }).waitFor();
   check(!(await following(dm)), 'the top bar shows it no longer follows');
 

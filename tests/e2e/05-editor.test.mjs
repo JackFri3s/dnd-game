@@ -16,10 +16,7 @@ export default async function (t) {
   const cx = b.x + b.width / 2;
   const cy = b.y + b.height / 2;
   await dm.getByTestId('tool-draw').click();
-  await dm.mouse.move(cx + 120, cy + 40);
-  await dm.mouse.down();
-  await dm.mouse.move(cx + 260, cy + 150, { steps: 6 });
-  await dm.mouse.up();
+  await drag(dm, { x: cx + 120, y: cy + 40 }, { x: cx + 260, y: cy + 150 }, 6);
   await table.waitForFunction((n) => document.querySelectorAll('.roof').length === n, before + 1);
 
   await dm.getByTestId('tool-select').click();
@@ -36,14 +33,8 @@ export default async function (t) {
   await table.waitForFunction((n) => [...document.querySelectorAll('.roof path')].reduce((m, e) => m + (e.getAttribute('d') ?? '').length, 0) === n, plain);
   await dm.mouse.click(cx + 190, cy + 95);
   await dm.getByTestId('edit-selected').locator('strong', { hasText: /^House$/ }).waitFor();
-  await dm.mouse.move(cx + 190, cy + 95);
-  await dm.mouse.down();
-  await dm.mouse.move(cx + 230, cy + 140, { steps: 6 });
-  await dm.mouse.up();
-  await dm.mouse.move(cx + 230, cy + 85 - 26);
-  await dm.mouse.down();
-  await dm.mouse.move(cx + 310, cy + 105, { steps: 8 });
-  await dm.mouse.up();
+  await drag(dm, { x: cx + 190, y: cy + 95 }, { x: cx + 230, y: cy + 140 }, 6);
+  await drag(dm, { x: cx + 230, y: cy + 85 - 26 }, { x: cx + 310, y: cy + 105 }, 8);
   await dm.getByTestId('edit-undo').click();
   await dm.mouse.click(cx + 230, cy + 140);
   await dm.getByTestId('edit-delete').click();
@@ -61,10 +52,7 @@ export default async function (t) {
   check((await dm.getByTestId('tool-draw').textContent()) === 'Room', 'inside, the drawing tool makes rooms');
   const floors = await table.locator('.i-floor').count();
   await dm.getByTestId('tool-draw').click();
-  await dm.mouse.move(b.x + b.width - 260, cy - 120);
-  await dm.mouse.down();
-  await dm.mouse.move(b.x + b.width - 60, cy + 60, { steps: 6 });
-  await dm.mouse.up();
+  await drag(dm, { x: b.x + b.width - 260, y: cy - 120 }, { x: b.x + b.width - 60, y: cy + 60 }, 6);
   await table.waitForFunction((n) => document.querySelectorAll('.i-floor').length === n, floors + 1);
   const beds = await table.locator('.fu-bed').count();
   await dm.getByTestId('tool-add').click();

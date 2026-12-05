@@ -1,6 +1,6 @@
 // Traps: the DM puts down a hidden pit; players don't see it until Ana walks into it
 // (it goes off); the DM can set it again; Ana can Search and try to disarm it.
-import { centre, check, makePlace, startGame } from './helpers.mjs';
+import { centre, check, drag, makePlace, startGame } from './helpers.mjs';
 
 export default async function (t) {
   const { table, dm, phones } = await startGame(t, { players: ['Ana'] });
@@ -24,10 +24,7 @@ export default async function (t) {
   const aBox = await ana.getByTestId('token-Ana').boundingBox();
   const aUnit = aBox.width / 0.94;
   const a = await centre(ana.getByTestId('token-Ana'));
-  await ana.mouse.move(a.x, a.y);
-  await ana.mouse.down();
-  await ana.mouse.move(a.x + aUnit * 6, a.y, { steps: 8 });
-  await ana.mouse.up();
+  await drag(ana, a, { x: a.x + aUnit * 6, y: a.y }, 8);
   await table.locator('[data-testid="trap-pit"].sprung').waitFor();
   await ana.locator('[data-testid="trap-pit"].sprung').waitFor();
   await dm.getByTestId('trap-card').filter({ hasText: 'sprung' }).waitFor();

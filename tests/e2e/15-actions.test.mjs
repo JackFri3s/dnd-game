@@ -72,9 +72,7 @@ export default async function (t) {
   check((await dm.locator('.conditions .pill.condition-on', { hasText: 'Blinded' }).count()) === 0, 'blinded wore off after a round');
 
   // A legendary monster: three legendary actions a round, and Legendary Resistance.
-  await dm.getByTestId('tab-add').click();
-  await dm.getByLabel('Search monsters').fill('adult red');
-  await dm.locator('.list li').filter({ has: dm.locator('strong', { hasText: /^Adult Red Dragon$/ }) }).getByRole('button', { name: /^Add/ }).click();
+  await addMonster(dm, 'adult red', 'Adult Red Dragon');
   await dm.getByTestId('token-Adult Red Dragon').click();
   await dm.getByTestId('legendary-actions').waitFor();
   await dm.getByTestId('legendary-Pounce').click();
