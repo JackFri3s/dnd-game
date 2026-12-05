@@ -21,7 +21,7 @@ const KIND_LABEL: Record<PlaceKind, string> = { land: 'Open land', village: 'Vil
 const ENTRANCE_LABEL: Record<Entrance['kind'], string> = { building: 'Door', cave: 'Cave', deeper: 'Stairs down', up: 'Stairs up', exit: 'Way out' };
 
 /** Makes a preview: exactly what the server will make from the same arguments. */
-export function makePreview(args: Requests['place:generate']['args'], here: Place | undefined): PlacePreview {
+function makePreview(args: Requests['place:generate']['args'], here: Place | undefined): PlacePreview {
   const entrance = args.entranceId ? here?.entrances.find((e) => e.id === args.entranceId) : undefined;
   const made = entrance && here ? generateFor(entrance, here, args.seed, args.context) : generatePlace(args.kind, args.seed, args.context, args.name || undefined, args.building);
   return { args, place: { ...made, ...(args.name && entrance ? { name: args.name } : {}), id: 'preview', parentId: here && entrance ? here.id : null, parentEntranceId: entrance?.id ?? null } };

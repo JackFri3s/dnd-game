@@ -1,6 +1,7 @@
 import { TOKEN_RADIUS, type Point } from './geometry.ts';
 import type { DoorState, Feature, Place } from './places.ts';
 import { sightBlockers } from './vision.ts';
+import { pointInPoly, rect } from './shapes.ts';
 
 // Cover (2024 rules): an obstacle between the attacker and the target.
 //   Half cover (+2 AC and DEX saves): a low wall, a table, a narrow tree trunk, a creature.
@@ -32,7 +33,7 @@ interface Obstacle {
 const TALL = new Set(['shelf', 'bookshelf', 'wardrobe', 'statue', 'cage', 'cupboard', 'pillar']);
 const TOO_SMALL = new Set(['chair', 'stool', 'rug', 'candle', 'brazier', 'campfire']);
 
-export const COVER_TEXT: Record<string, string> = {
+const COVER_TEXT: Record<string, string> = {
   '0': 'no cover',
   '2': 'half cover (+2 AC)',
   '5': 'three-quarters cover (+5 AC)',
@@ -46,17 +47,6 @@ const boxOf = (pts: Point[]): Obstacle['box'] => [
   Math.max(...pts.map((p) => p.x)),
   Math.max(...pts.map((p) => p.y)),
 ];
-
-function rectPts(x: number, y: number, w: number, h: number, a: number): Point[] {
-  const c = Math.cos(a);
-  const s = Math.sin(a);
-  return [
-    [-w / 2, -h / 2],
-    [w / 2, -h / 2],
-    [w / 2, h / 2],
-    [-w / 2, h / 2],
-  ].map(([dx, dy]) => ({ x: x + dx * c - dy * s, y: y + dx * s + dy * c }));
-}
 
 function featureObstacle(f: Feature): Obstacle | null {
   const poly = (pts: Point[], level: Obstacle['level'], name: string): Obstacle => ({ shape: { k: 'poly', pts }, level, name, box: boxOf(pts) });
@@ -75,9 +65,9 @@ function featureObstacle(f: Feature): Obstacle | null {
     }
     case 'furniture':
       if (TOO_SMALL.has(f.kind)) return null;
-      return poly(rectPts(f.x, f.y, f.w, f.h, f.a), TALL.has(f.kind) ? 5 : 2, `a ${f.kind}`);
+      return poly(rect(f.x, f.y, f.w, f.h, f.a), TALL.has(f.kind) ? 5 : 2, `a ${f.kind}`);
     case 'stall':
-      return poly(rectPts(f.x, f.y, f.w, f.h, f.a), 2, 'a market stall');
+      return poly(rect(f.x, f.y, f.w, f.h, f.a), 2, 'a market stall');
     case 'tree':
       // The trunk, not the leaves: old big trees are thick enough to hide behind.
       return circle(f.x, f.y, Math.max(0.35, f.r * 0.3), f.r >= 2.4 ? 5 : 2, f.r >= 2.4 ? 'a thick tree trunk' : 'a tree');
@@ -136,16 +126,6 @@ function segCircle(a: Point, b: Point, c: { x: number; y: number; r: number }) {
   return Math.hypot(a.x + dx * t - c.x, a.y + dy * t - c.y) < c.r;
 }
 
-function inPoly(p: Point, pts: Point[]) {
-  let inside = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const a = pts[i];
-    const b = pts[j];
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
-  }
-  return inside;
-}
-
 function crosses(shape: Shape, a: Point, b: Point): boolean {
   if (shape.k === 'seg') return segsCross(a.x, a.y, b.x, b.y, shape.s[0], shape.s[1], shape.s[2], shape.s[3]);
   if (shape.k === 'circle') return segCircle(a, b, shape);
@@ -168,7 +148,7 @@ function distTo(shape: Shape, p: Point): number {
   };
   if (shape.k === 'seg') return toSeg(shape.s[0], shape.s[1], shape.s[2], shape.s[3]);
   if (shape.k === 'circle') return Math.max(0, Math.hypot(p.x - shape.x, p.y - shape.y) - shape.r);
-  if (inPoly(p, shape.pts)) return 0;
+  if (pointInPoly(p, shape.pts)) return 0;
   let best = Infinity;
   const pts = shape.pts;
   for (let i = 0; i < pts.length; i++) {

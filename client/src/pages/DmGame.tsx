@@ -1,7 +1,7 @@
 import { useDmUnread } from '../components/Handouts.tsx';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { TrapKind } from '../../../shared/traps.ts';
-import { LAND_CHUNKS, chunkOf } from '../../../shared/land.ts';
+import { LAND_CHUNKS, chunkOf } from '../../../shared/places.ts';
 import type { Member, RoomState, Token, TokenKind } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
 import { nextPanelSide, usePanelSide } from '../settings.ts';
@@ -11,19 +11,23 @@ import { MainScreenControls } from '../components/MainScreenControls.tsx';
 import { shownView } from '../camera.ts';
 import { RealDiceToggle } from '../components/RealDiceToggle.tsx';
 import { openRulesHelp } from '../components/RulesHelp.tsx';
-import { CampaignPanel } from '../components/CampaignPanel.tsx';
 import { HouseRulesPanel } from '../components/HouseRules.tsx';
 import { ActionPanel, AimBar, useAim, useLocalHighlight } from '../components/Actions.tsx';
 import { CombatPanel, MonsterBlock, MonsterPicker, RollResult, TargetBar, TokenStatus, combatInfo, useMonsters, useTargeting } from '../components/Combat.tsx';
 import { useRules } from '../rules/index.ts';
 import { CharacterList } from '../characters/CharacterList.tsx';
-import { HomebrewPanel } from '../characters/HomebrewPanel.tsx';
 import { seatNumber } from '../seats.ts';
-import { WorldPanel, type PlacePreview } from '../components/WorldPanel.tsx';
+import type { PlacePreview } from '../components/WorldPanel.tsx';
 import { MapEditorPanel, useMapEditor } from '../components/MapEditor.tsx';
 import { EncounterBuilder, LootBar, NearbyBar, PartyLootPanel, ShopScreen } from '../components/Treasure.tsx';
 import { containerNear, type Container } from '../../../shared/treasure.ts';
 import { StoryPanel, useBubbles } from '../components/Story.tsx';
+
+// The World tab (map generators, travel), saving and custom content are downloaded when first opened.
+const WorldPanel = lazy(() => import('../components/WorldPanel.tsx').then((m) => ({ default: m.WorldPanel })));
+const CampaignPanel = lazy(() => import('../components/CampaignPanel.tsx').then((m) => ({ default: m.CampaignPanel })));
+const HomebrewPanel = lazy(() => import('../characters/HomebrewPanel.tsx').then((m) => ({ default: m.HomebrewPanel })));
+const loading = <p className="hint">Loading…</p>;
 
 const TOKEN_SHADES = ['#1a1a1a', '#4d4d4d', '#808080', '#b3b3b3'];
 type Panel = 'token' | 'combat' | 'add' | 'world' | 'story' | 'party' | 'campaign' | 'table';
@@ -440,6 +444,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           </div>
         )}
         {panel === 'world' && (
+          <Suspense fallback={loading}>
           <WorldPanel
             store={store}
             state={state}
@@ -456,6 +461,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             placingTrap={placingTrap}
             onPlaceTrap={setPlacingTrap}
           />
+          </Suspense>
         )}
 
         {panel === 'party' && (
@@ -480,8 +486,10 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
               <button className={campaignTab === 'house' ? 'on' : ''} onClick={() => setCampaignTab('house')} data-testid="tab-house-rules">House rules</button>
             </div>
             {campaignTab === 'house' && <HouseRulesPanel store={store} state={state} />}
-            {campaignTab === 'saves' && <CampaignPanel store={store} state={state} />}
-            {campaignTab === 'custom' && (rules ? <HomebrewPanel store={store} homebrew={state.homebrew} rules={rules} myId="" isDm /> : <p className="hint">Loading the rules…</p>)}
+            <Suspense fallback={loading}>
+              {campaignTab === 'saves' && <CampaignPanel store={store} state={state} />}
+              {campaignTab === 'custom' && (rules ? <HomebrewPanel store={store} homebrew={state.homebrew} rules={rules} myId="" isDm /> : <p className="hint">Loading the rules…</p>)}
+            </Suspense>
           </>
         )}
 

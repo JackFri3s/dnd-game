@@ -85,8 +85,8 @@ export function choicesComplete(c: Character, rules: RulesData): boolean {
   });
 }
 
-const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
-function sample<T>(list: T[], n: number): T[] {
+export const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
+export function sample<T>(list: T[], n: number): T[] {
   const copy = [...list];
   const out: T[] = [];
   while (out.length < n && copy.length) out.push(copy.splice(Math.floor(Math.random() * copy.length), 1)[0]);

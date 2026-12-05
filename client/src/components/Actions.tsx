@@ -5,7 +5,7 @@ import { OtherActions } from './OtherActions.tsx';
 import { HelpButton } from './RulesHelp.tsx';
 import type { Area, DiceRoll, Highlight, RoomState, SpellCast, Token } from '../../../shared/protocol.ts';
 import { areaGeometry, describeArea, dist, fromCaster, inRange, touchesArea, type AreaSpec, type Point } from '../../../shared/geometry.ts';
-import { derive, spellDiceAt, durationRounds, withSummary, type Ability, type AreaShape, type Character, type RulesData, type RulesSpell } from '../../../shared/rules.ts';
+import { derive, signed, spellDiceAt, durationRounds, withSummary, type Ability, type AreaShape, type Character, type RulesData, type RulesSpell } from '../../../shared/rules.ts';
 import { parseDamageText, type useTargeting } from './Combat.tsx';
 import type { GameStore } from '../game.ts';
 import { formatDistance, useSettings } from '../settings.ts';
@@ -24,14 +24,14 @@ export function useLocalHighlight() {
 export type LocalHighlight = ReturnType<typeof useLocalHighlight>;
 
 /** Spell slots a character can still use for a spell of `level` (1-9). */
-export function freeSlotLevels(character: Character | null, rules: RulesData | null, level: number): number[] {
+function freeSlotLevels(character: Character | null, rules: RulesData | null, level: number): number[] {
   if (!character || !rules || level < 1) return [];
   const slots = derive(character, rules).spellcasting?.slots ?? [];
   return slots.map((n, i) => (i + 1 >= level && n > (character.spellSlotsUsed[i] ?? 0) ? i + 1 : 0)).filter(Boolean);
 }
 
 /** Who is on the caster's side: an area over them is a warning. */
-export function isAlly(caster: Token, t: Token) {
+function isAlly(caster: Token, t: Token) {
   const playerSide = (x: Token) => x.kind === 'player' || !!x.ownerId;
   return playerSide(caster) ? playerSide(t) : t.kind === caster.kind && !playerSide(t);
 }
@@ -155,7 +155,7 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
 }
 
 /** Choose the spell slot to cast with (higher slots make many spells stronger). */
-export function SlotPicker({ levels, value, onChange }: { levels: number[]; value: number; onChange: (n: number) => void }) {
+function SlotPicker({ levels, value, onChange }: { levels: number[]; value: number; onChange: (n: number) => void }) {
   if (levels.length <= 1) return null;
   return (
     <label className="inline-label slot-picker">
@@ -377,7 +377,7 @@ export function ActionPanel({
       attackerId: token.id,
       label: w.name,
       toHit: w.toHit,
-      damage: rage ? `${parsed.dice.map((x) => `${x.count}d${x.sides}`).join('+')}${parsed.bonus + rage >= 0 ? '+' : ''}${parsed.bonus + rage} ${parsed.type}` : w.damage,
+      damage: rage ? `${parsed.dice.map((x) => `${x.count}d${x.sides}`).join('+')}${signed(parsed.bonus + rage)} ${parsed.type}` : w.damage,
       rangeFt: w.normalFt ?? w.reachFt,
       longFt: w.longFt,
       melee: isMelee(w),
@@ -456,7 +456,7 @@ export function ActionPanel({
               {selected.kind === 'move' ? `Movement ${fmt(token.speedFt)}` : weapon ? weapon.name : potion ? potion.it.name : spell ? `${spell.name}${scroll ? ' (scroll)' : ''}` : `Range ${fmt((selected as { feet: number }).feet)}`}
             </strong>
             <span className="hint">
-              {weapon && `${weapon.save ?? `${weapon.toHit >= 0 ? '+' : ''}${weapon.toHit} to hit`} · ${weapon.damage} · ${weapon.range}`}
+              {weapon && `${weapon.save ?? `${signed(weapon.toHit)} to hit`} · ${weapon.damage} · ${weapon.range}`}
               {spell &&
                 [
                   spell.level ? `level ${spell.level}` : 'cantrip',
@@ -569,7 +569,7 @@ export function ActionPanel({
               >
                 <strong>{w.name}</strong>
                 <span>
-                  {w.save ? w.save : `${w.toHit >= 0 ? '+' : ''}${w.toHit}`} · {w.damage}
+                  {w.save ? w.save : signed(w.toHit)} · {w.damage}
                 </span>
                 <span className="hint">{w.longFt ? `${fmt(w.normalFt!)}/${fmt(w.longFt)}` : fmt(w.reachFt)}</span>
               </button>

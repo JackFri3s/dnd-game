@@ -1,24 +1,31 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { SEATS, type Member, type RoomState, type SeatId } from '../../../shared/protocol.ts';
 import { clientId, loadSession, peekRoom, read, saveSession, write, type ApiError } from '../socket.ts';
 import { GameStore, useGame } from '../game.ts';
 import { seatNumber } from '../seats.ts';
-import { PlayerGame } from './PlayerGame.tsx';
-import { DmGame } from './DmGame.tsx';
 import { DiceAskDialog } from '../components/DiceAsk.tsx';
 import { useWakeLock } from '../wakeLock.ts';
-import { RulesHelpHost } from '../components/RulesHelp.tsx';
+import { CalibrationControls } from '../components/CalibrationControls.tsx';
+import { CharacterList } from '../characters/CharacterList.tsx';
+import { useRules } from '../rules/index.ts';
+
+// The game screens and the bigger panels are downloaded when they are first needed, so the
+// join form opens quickly on a phone. The lobby fetches its game screen while people wait.
+const loadPlayerGame = () => import('./PlayerGame.tsx');
+const loadDmGame = () => import('./DmGame.tsx');
+const PlayerGame = lazy(() => loadPlayerGame().then((m) => ({ default: m.PlayerGame })));
+const DmGame = lazy(() => loadDmGame().then((m) => ({ default: m.DmGame })));
+const RulesHelpHost = lazy(() => import('../components/RulesHelp.tsx').then((m) => ({ default: m.RulesHelpHost })));
+const CampaignPanel = lazy(() => import('../components/CampaignPanel.tsx').then((m) => ({ default: m.CampaignPanel })));
+const CharacterScreen = lazy(() => import('../characters/CharacterScreen.tsx').then((m) => ({ default: m.CharacterScreen })));
+const HomebrewPanel = lazy(() => import('../characters/HomebrewPanel.tsx').then((m) => ({ default: m.HomebrewPanel })));
+
+const loading = <p className="hint">Loading…</p>;
 
 function KeepAwake({ active }: { active: boolean }) {
   useWakeLock(active);
   return null;
 }
-import { CalibrationControls } from '../components/CalibrationControls.tsx';
-import { CampaignPanel } from '../components/CampaignPanel.tsx';
-import { CharacterScreen } from '../characters/CharacterScreen.tsx';
-import { CharacterList } from '../characters/CharacterList.tsx';
-import { HomebrewPanel } from '../characters/HomebrewPanel.tsx';
-import { useRules } from '../rules/index.ts';
 
 type Role = 'player' | 'dm';
 const stores = { player: new GameStore('player'), dm: new GameStore('dm') };
@@ -73,7 +80,12 @@ export function JoinScreen({ initialRole }: { initialRole: Role }) {
       )}
       {inGame && playing && <DiceAskDialog store={store} asks={game.asks} />}
       <KeepAwake active={!!(inGame && playing)} />
-      {inGame && <RulesHelpHost homebrew={game.state?.homebrew} />}
+      {inGame && (
+        <Suspense fallback={null}>
+          <RulesHelpHost homebrew={game.state?.homebrew} />
+        </Suspense>
+      )}
+      <Suspense fallback={loading}>
       {game.ended === 'replaced' ? (
         <button className="button primary block" onClick={() => store.open(game.code!)}>Use this device instead</button>
       ) : inGame ? (
@@ -91,6 +103,7 @@ export function JoinScreen({ initialRole }: { initialRole: Role }) {
       ) : (
         <JoinForm store={store} role={role} onRoleChange={setRole} oldGame={!resume && last && last.code !== linkCode ? last : null} onGoBack={goBack} />
       )}
+      </Suspense>
     </main>
   );
 }
@@ -293,6 +306,10 @@ function PlayerLobby({
   const dm = state.members.find((m) => m.role === 'dm' && !m.coDm) ?? state.members.find((m) => m.role === 'dm');
   const others = state.members.filter((m) => m.role === 'player' && m.id !== me.id);
 
+  useEffect(() => {
+    void loadPlayerGame();
+  }, []);
+
   function changeSeat(seat: SeatId) {
     store.request('seat:change', { seat }).then(() => setError(null), (e: Error) => setError(e.message));
   }
@@ -326,7 +343,11 @@ function PlayerLobby({
           <p className="hint">You can create your character once the Dungeon Master has chosen the campaign.</p>
         )}
       </div>
-      {showCharacter && <CharacterScreen store={store} character={myCharacter} editable onClose={() => setShowCharacter(false)} />}
+      {showCharacter && (
+        <Suspense fallback={loading}>
+          <CharacterScreen store={store} character={myCharacter} editable onClose={() => setShowCharacter(false)} />
+        </Suspense>
+      )}
       <fieldset>
         <legend>Your seat</legend>
         <SeatPicker value={me.seat} taken={taken} onChange={changeSeat} />
@@ -362,6 +383,10 @@ function DmLobby({
   const table = state.members.find((m) => m.role === 'table');
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
 
+  useEffect(() => {
+    void loadDmGame();
+  }, []);
+
   function kick(p: Member) {
     if (!confirm(`Remove ${p.name} from the game?`)) return;
     run(store.request('dm:kick', { memberId: p.id }));
@@ -379,7 +404,9 @@ function DmLobby({
 
       <div className="card">
         <h3 className="step-title"><span className="step-num">1</span> Campaign</h3>
-        <CampaignPanel store={store} state={state} />
+        <Suspense fallback={loading}>
+          <CampaignPanel store={store} state={state} />
+        </Suspense>
       </div>
 
       {state.campaign && (
@@ -433,7 +460,7 @@ function DmLobby({
   );
 }
 
-export function MemberList({ dm, players }: { dm: Member | undefined; players: Member[] }) {
+function MemberList({ dm, players }: { dm: Member | undefined; players: Member[] }) {
   return (
     <ul className="list">
       <li>
@@ -495,5 +522,9 @@ function CustomContentCard({ store, state }: { store: GameStore; state: RoomStat
 function CustomContentInner({ store, state }: { store: GameStore; state: RoomState }) {
   const rules = useRules(state.homebrew);
   if (!rules) return <p className="hint">Loading the rules…</p>;
-  return <HomebrewPanel store={store} homebrew={state.homebrew} rules={rules} myId="" isDm />;
+  return (
+    <Suspense fallback={loading}>
+      <HomebrewPanel store={store} homebrew={state.homebrew} rules={rules} myId="" isDm />
+    </Suspense>
+  );
 }

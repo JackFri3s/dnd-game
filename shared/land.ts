@@ -6,24 +6,20 @@
 // and ruins.
 
 import type { Point } from './geometry.ts';
-import type { Entrance, Feature, Npc, Place, PlaceContext } from './places.ts';
+import { CHUNK, LAND_CHUNKS, chunkOf, type Entrance, type Feature, type Npc, type Place, type PlaceContext } from './places.ts';
 import { makeNoise, makeRng, placeName } from './random.ts';
 import { blob, pointInPoly, r2 } from './shapes.ts';
 import { makeBuilding, pickShape, shiftFeature } from './buildings.ts';
 import { chaikin, distToPolyline, generateVillage, makeNpc, readContext, toEdge, walker, wobblyPath, type GeneratedPlace } from './generate.ts';
 
-/** Size of a chunk, in map units (1 = 5 ft). */
-export const CHUNK = 50;
 /** Crossroads are this many chunks apart. */
 const CELL = 4;
-/** The land is this many chunks across (so it fits in a map of 2000 × 2000). */
-export const LAND_CHUNKS = 40;
-export const LAND_SIZE = CHUNK * LAND_CHUNKS;
+const LAND_SIZE = CHUNK * LAND_CHUNKS;
 const NODES = LAND_CHUNKS / CELL;
 /** The crossroads where the party starts (with a village). */
 const HOME = { i: 5, j: 5 };
 /** At most this many chunks are made in one land (to keep the map a sensible size). */
-export const MAX_CHUNKS = 160;
+const MAX_CHUNKS = 160;
 
 const VILLAGE_BOX = {
   small: { w: 110, h: 76 },
@@ -351,8 +347,7 @@ function chunkContent(seed: number, cx: number, cy: number, ctx: PlaceContext): 
 // Growing the land
 // ---------------------------------------------------------------------------
 
-export const chunkKey = (cx: number, cy: number) => `${cx},${cy}`;
-export const chunkOf = (p: Point) => ({ cx: Math.floor(p.x / CHUNK), cy: Math.floor(p.y / CHUNK) });
+const chunkKey = (cx: number, cy: number) => `${cx},${cy}`;
 
 /**
  * Makes the chunks within `radius` chunks of each point (and the roads and villages

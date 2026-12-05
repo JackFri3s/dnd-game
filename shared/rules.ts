@@ -372,7 +372,6 @@ export function derive(c: Character, rules: RulesData) {
   const levelIn = (index: string) => levels.find((x) => x.classIndex === index)?.level ?? 0;
   const has = (index: string) => levelIn(index) > 0;
   const rowOf = (x: (typeof levels)[number]) => x.cls?.levels.find((l) => l.level === x.level);
-  const row = rowOf(levels[0]);
   const num = (k: string) => levels.map((x) => rowOf(x)?.numbers?.[k]).find((v) => v !== undefined);
   const prof = profBonus(c.level);
   // Magic items that work right now (worn, attuned), and what they add.

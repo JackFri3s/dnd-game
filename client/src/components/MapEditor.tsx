@@ -3,9 +3,9 @@ import type { Point } from '../../../shared/geometry.ts';
 import { BUILDING_TYPES, type BuildingType, type Entrance, type Feature, type FloorMaterial, type Place, type Roof } from '../../../shared/places.ts';
 import type { GameStore } from '../game.ts';
 import type { MapTool } from './MapBoard.tsx';
-import { makeBuilding, type Shape } from '../../../shared/buildings.ts';
+import { RUG_COLORS, makeBuilding, type Shape } from '../../../shared/buildings.ts';
 import { makeRng } from '../../../shared/random.ts';
-import { cutDoor, edgesOf, frameOf, nearestWall, newEntranceId, pick, pickGrouped, rectPoly, removeFeature, snapToWalls, transformFeature, type Frame, type MapData } from '../map/edit.ts';
+import { cutDoor, edgesOf, frameOf, nearestWall, newEntranceId, pick, pickGrouped, rectPoly, removeFeature, rot, snapToWalls, transformFeature, type Frame, type MapData } from '../map/edit.ts';
 
 type ToolKind = 'select' | 'draw' | 'wall' | 'door' | 'add' | 'entrance' | 'erase';
 
@@ -48,7 +48,6 @@ const pointIn = (p: Point, poly: Point[]) => {
   return inside;
 };
 
-const RUG_COLORS = ['#8b3a3a', '#3a5a8b', '#6b4f2a', '#4f6b3a', '#7a4a7a'];
 
 /** Things the DM can put down, per kind of map. */
 const OUTDOOR_ITEMS: Record<string, (at: Point) => Feature> = {
@@ -122,7 +121,6 @@ function wallsFor(f: Feature): number[][] {
   return [];
 }
 
-const rot = (p: Point, a: number) => ({ x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) });
 const corners = (f: Frame) => [
   { x: -f.w / 2, y: -f.h / 2 },
   { x: f.w / 2, y: -f.h / 2 },

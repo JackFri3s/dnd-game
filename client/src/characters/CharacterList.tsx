@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import type { RoomState } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
-import { CharacterScreen } from './CharacterScreen.tsx';
+
+// Downloaded when the DM first opens a character.
+const CharacterScreen = lazy(() => import('./CharacterScreen.tsx').then((m) => ({ default: m.CharacterScreen })));
 
 /** The DM's list of every character in the campaign: open, hand to a player, or make a new one. */
 export function CharacterList({ store, state }: { store: GameStore; state: RoomState }) {
@@ -43,7 +45,9 @@ export function CharacterList({ store, state }: { store: GameStore; state: RoomS
       {error && <p className="error">{error}</p>}
       <button className="button block" onClick={() => setOpen('new')}>New pre-made character</button>
       {open && (open === 'new' || opened) && (
-        <CharacterScreen store={store} character={opened} editable onClose={() => setOpen(null)} />
+        <Suspense fallback={<p className="hint">Loading…</p>}>
+          <CharacterScreen store={store} character={opened} editable onClose={() => setOpen(null)} />
+        </Suspense>
       )}
     </div>
   );

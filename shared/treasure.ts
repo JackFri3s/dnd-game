@@ -31,7 +31,7 @@ export const roundGp = (gp: number) => Math.round(gp * 100) / 100;
 // ---------------------------------------------------------------------------
 
 /** Furniture that can hold something, and what it's called. */
-export const CONTAINERS: Record<string, string> = {
+const CONTAINERS: Record<string, string> = {
   chest: 'chest',
   barrel: 'barrel',
   crate: 'crate',
@@ -43,7 +43,6 @@ export const CONTAINERS: Record<string, string> = {
   workbench: 'workbench',
   counter: 'counter',
 };
-export type ContainerKind = keyof typeof CONTAINERS;
 
 export interface Container {
   key: string;
@@ -56,7 +55,7 @@ export interface Container {
 }
 
 /** A piece of furniture's key: the same every time the map is loaded. */
-export const containerKey = (f: { kind: string; x: number; y: number }) => `${f.kind}@${f.x.toFixed(1)},${f.y.toFixed(1)}`;
+const containerKey = (f: { kind: string; x: number; y: number }) => `${f.kind}@${f.x.toFixed(1)},${f.y.toFixed(1)}`;
 
 /** Every searchable thing in a place. */
 export function containersOf(place: Pick<Place, 'features'>): Container[] {

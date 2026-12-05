@@ -4,12 +4,12 @@
 // Decoration (hatching, contour lines, roof planks...) is worked out here from
 // the place's seed, so every screen draws exactly the same map.
 
-import { CHUNK } from '../../../shared/land.ts';
 import type { Point } from '../../../shared/geometry.ts';
-import { allWalls, looseWalls, type Feature, type FloorMaterial, type Place } from '../../../shared/places.ts';
+import { CHUNK, allWalls, looseWalls, type Feature, type FloorMaterial, type Place } from '../../../shared/places.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
+import { rect } from '../../../shared/shapes.ts';
 
-export interface Layer {
+interface Layer {
   d: string;
   className: string;
   fill?: string;
@@ -54,16 +54,6 @@ const norm = (v: Point) => {
   return { x: v.x / l, y: v.y / l };
 };
 const centroid = (pts: Point[]) => pts.reduce((a, p) => ({ x: a.x + p.x / pts.length, y: a.y + p.y / pts.length }), { x: 0, y: 0 });
-const rectPts = (cx: number, cy: number, w: number, h: number, a: number): Point[] => {
-  const c = Math.cos(a);
-  const s = Math.sin(a);
-  return [
-    [-w / 2, -h / 2],
-    [w / 2, -h / 2],
-    [w / 2, h / 2],
-    [-w / 2, h / 2],
-  ].map(([x, y]) => ({ x: cx + x * c - y * s, y: cy + x * s + y * c }));
-};
 
 /** A tree crown: a circle with a bumpy edge. */
 function crown(cx: number, cy: number, r: number, bumps: number, rot: number) {
@@ -324,7 +314,7 @@ function partsOf(b: Building): Part[] {
   return [{ x: c.x, y: c.y, w: len(sub(p1, p0)), h: len(sub(p2, p1)), a: Math.atan2(p1.y - p0.y, p1.x - p0.x) }];
 }
 
-const partCorners = (p: Part) => rectPts(p.x, p.y, p.w, p.h, p.a);
+const partCorners = (p: Part) => rect(p.x, p.y, p.w, p.h, p.a);
 
 /** The outline of a piece as a path (moved by `off`). */
 function partD(p: Part, off: Point = { x: 0, y: 0 }) {
@@ -480,7 +470,7 @@ function shadingImage(place: Place): string | undefined {
 // Interiors, caves and dungeons: ink on paper, with coloured floors
 // ---------------------------------------------------------------------------
 
-export const FLOOR_PATTERN: Record<FloorMaterial, string> = {
+const FLOOR_PATTERN: Record<FloorMaterial, string> = {
   wood: 'url(#mat-wood)',
   stone: 'url(#mat-stone)',
   flag: 'url(#mat-flag)',
@@ -530,7 +520,7 @@ function drawInside(features: Feature[], walls: number[][], rng: () => number, c
   for (const s of by('stairs')) {
     const depth = s.h;
     const width = s.w;
-    layers.push({ d: polyD(rectPts(s.x, s.y, depth, width, s.a)), className: 'i-stairs' });
+    layers.push({ d: polyD(rect(s.x, s.y, depth, width, s.a)), className: 'i-stairs' });
     const dir = { x: Math.cos(s.a), y: Math.sin(s.a) };
     const across = { x: -dir.y, y: dir.x };
     let steps = '';
@@ -564,8 +554,8 @@ function drawInside(features: Feature[], walls: number[][], rng: () => number, c
       columnShadow += circleD(c.x + 0.15, c.y + 0.2, c.r);
       columns += circleD(c.x, c.y, c.r);
     } else {
-      columnShadow += polyD(rectPts(c.x + 0.15, c.y + 0.2, c.r * 2, c.r * 2, 0));
-      columns += polyD(rectPts(c.x, c.y, c.r * 2, c.r * 2, 0));
+      columnShadow += polyD(rect(c.x + 0.15, c.y + 0.2, c.r * 2, c.r * 2, 0));
+      columns += polyD(rect(c.x, c.y, c.r * 2, c.r * 2, 0));
     }
   }
   layers.push({ d: columnShadow, className: 'i-column-shadow' }, { d: columns, className: 'i-column' });
@@ -575,7 +565,7 @@ function drawInside(features: Feature[], walls: number[][], rng: () => number, c
 
   // Windows sit in the walls (doors are drawn live: they open and close).
   let windows = '';
-  for (const wi of by('window')) windows += polyD(rectPts(wi.x, wi.y, wi.w, 0.2, wi.a));
+  for (const wi of by('window')) windows += polyD(rect(wi.x, wi.y, wi.w, 0.2, wi.a));
   layers.push({ d: windows, className: 'i-window' });
 
   for (const l of by('label')) if (l.bid || !features.some((f) => f.t === 'building')) items.push({ k: 'label', f: l, big: false });

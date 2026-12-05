@@ -14,7 +14,7 @@ import { inParty } from '../../../shared/party.ts';
 // and the DM's encounter builder.
 
 /** The party's level, as the server works it out (the average of the characters on the map). */
-export function partyLevelOf(state: RoomState) {
+function partyLevelOf(state: RoomState) {
   const levels = state.tokens.flatMap((t) => (inParty(t) && t.characterId ? (state.characters.find((c) => c.id === t.characterId)?.level ?? []) : []));
   return levels.length ? Math.round(levels.reduce((a, b) => a + b, 0) / levels.length) : (state.place?.context.level ?? 1);
 }
@@ -26,7 +26,7 @@ function partyCharacters(state: RoomState) {
 }
 
 /** What a character standing here could search, and the shop they're in. */
-export function useNearby(state: RoomState, token: Token | null) {
+function useNearby(state: RoomState, token: Token | null) {
   const place = state.place;
   const all = useMemo(() => (place ? containersOf(place) : []), [place]);
   if (!token || !place) return { boxes: [] as Container[], bodies: [] as Token[], shop: null as Shop | null };
@@ -301,7 +301,7 @@ function PartyStashList({ store, state, takeAs, onError }: { store: GameStore; s
 // ---------------------------------------------------------------------------
 
 /** "2 Torch, Garnet (100 gp), Potion of Healing" → items (matched to the rules by name). */
-export function parseItems(text: string, rules: RulesData | null): CharacterItem[] {
+function parseItems(text: string, rules: RulesData | null): CharacterItem[] {
   return text
     .split(/[,\n]/)
     .map((s) => s.trim())
@@ -348,7 +348,7 @@ export function PartyLootPanel({ store, state, rules }: { store: GameStore; stat
   );
 }
 
-export function XpPanel({ store, state }: { store: GameStore; state: RoomState }) {
+function XpPanel({ store, state }: { store: GameStore; state: RoomState }) {
   const party = partyCharacters(state);
   const [picked, setPicked] = useState<string[] | null>(null);
   const [manual, setManual] = useState('');

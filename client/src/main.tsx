@@ -1,14 +1,17 @@
-import { Component, StrictMode, type ReactNode } from 'react';
+import { Component, StrictMode, Suspense, lazy, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { Home } from './pages/Home.tsx';
-import { TableScreen } from './pages/TableScreen.tsx';
-import { JoinScreen } from './pages/JoinScreen.tsx';
-import { SettingsPage } from './pages/Settings.tsx';
-import { SignInPage } from './pages/SignIn.tsx';
 import { applyTheme } from './settings.ts';
 import { reportError, watchErrors } from './errors.ts';
 import { startTranslation } from './i18n.ts';
+
+// Each page is downloaded only when it is opened: a phone joining a game never loads the
+// Main Screen, and the Main Screen never loads the DM's tools.
+const TableScreen = lazy(() => import('./pages/TableScreen.tsx').then((m) => ({ default: m.TableScreen })));
+const JoinScreen = lazy(() => import('./pages/JoinScreen.tsx').then((m) => ({ default: m.JoinScreen })));
+const SettingsPage = lazy(() => import('./pages/Settings.tsx').then((m) => ({ default: m.SettingsPage })));
+const SignInPage = lazy(() => import('./pages/SignIn.tsx').then((m) => ({ default: m.SignInPage })));
 
 applyTheme();
 watchErrors();
@@ -50,7 +53,9 @@ function App() {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <App />
+      <Suspense fallback={<p className="hint center">Loading…</p>}>
+        <App />
+      </Suspense>
     </ErrorBoundary>
   </StrictMode>,
 );

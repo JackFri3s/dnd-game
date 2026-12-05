@@ -7,7 +7,6 @@
 
 import type { Point } from './geometry.ts';
 import { allWalls, doorLine, doorState, inBuilding, type DoorState, type Feature, type Place } from './places.ts';
-import { pointInPoly } from './shapes.ts';
 
 export type TimeOfDay = 'day' | 'night';
 export type Weather = 'clear' | 'rain' | 'fog' | 'snow';
@@ -370,5 +369,3 @@ export function markExplored(explored: Record<string, string>, sight: Sight, vie
 export function exploredBit(bits: Uint8Array, i: number) {
   return !!(bits[i >> 3] & (1 << (i & 7)));
 }
-
-export { pointInPoly };

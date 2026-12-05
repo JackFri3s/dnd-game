@@ -37,7 +37,7 @@ const ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];
 const SKIP = 'svg, textarea, input, script, style, [translate="no"], [contenteditable], .talk-line, .log-text, .handout-text, .message-text';
 
 /** The translation of a piece of text, keeping the spaces around it (null: none). */
-export function translate(text: string): string | null {
+function translate(text: string): string | null {
   if (!dict) return null;
   const core = text.trim();
   if (!core) return null;

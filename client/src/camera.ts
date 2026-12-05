@@ -5,15 +5,15 @@ import type { RoomState, Token } from '../../shared/protocol.ts';
 import type { Camera } from './components/MapBoard.tsx';
 
 const PAD = 4; // map units around what's framed
-export const MIN_AUTO_SCALE = 18;
-export const MAX_AUTO_SCALE = 90;
+const MIN_AUTO_SCALE = 18;
+const MAX_AUTO_SCALE = 90;
 /** In a fight, the whole fight is shown if it fits at least this big (pixels per 5 ft). */
 const READABLE_SCALE = 36;
 /** Combatants this close to the creature whose turn it is (map units: 40 ft) are framed with it. */
 const ENGAGED = 8;
 
 /** True size on the table (pixels per 5 ft) from the calibration. */
-export const trueScale = (state: RoomState) => state.table.pxPerMm * state.table.hexMm;
+const trueScale = (state: RoomState) => state.table.pxPerMm * state.table.hexMm;
 
 const dead = (t: Token) => (t.conditions ?? []).includes('dead');
 

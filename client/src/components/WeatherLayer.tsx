@@ -21,7 +21,7 @@ function buildingSvg(b: Building): string {
  * picture: opaque where weather is drawn, see-through over those buildings. A picture
  * rather than an SVG mask, because the weather is an animated HTML layer.
  */
-export function weatherMask(buildings: Building[], width: number, height: number, transform: string): string {
+function weatherMask(buildings: Building[], width: number, height: number, transform: string): string {
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(width)}" height="${Math.round(height)}">` +
     `<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${Math.round(width)}" height="${Math.round(height)}">` +

@@ -1,15 +1,17 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import type { Character } from '../../../shared/rules.ts';
 import type { DiceRoll } from '../../../shared/protocol.ts';
 import { useGame, type GameStore } from '../game.ts';
-import { HomebrewPanel } from './HomebrewPanel.tsx';
 import { useRules } from '../rules/index.ts';
 import { CharacterSheet } from './CharacterSheet.tsx';
-import { CharacterBuilder } from './CharacterBuilder.tsx';
-import { CharacterEditor } from './CharacterEditor.tsx';
-import { QuickRoll } from './QuickRoll.tsx';
-import { LevelUp } from './LevelUp.tsx';
-import { readPdfFields, sheetFromFields } from './importPdf.ts';
+
+// Making, editing and levelling up a character happen rarely: they are downloaded when opened,
+// so the sheet itself comes up quickly.
+const HomebrewPanel = lazy(() => import('./HomebrewPanel.tsx').then((m) => ({ default: m.HomebrewPanel })));
+const CharacterBuilder = lazy(() => import('./CharacterBuilder.tsx').then((m) => ({ default: m.CharacterBuilder })));
+const CharacterEditor = lazy(() => import('./CharacterEditor.tsx').then((m) => ({ default: m.CharacterEditor })));
+const QuickRoll = lazy(() => import('./QuickRoll.tsx').then((m) => ({ default: m.QuickRoll })));
+const LevelUp = lazy(() => import('./LevelUp.tsx').then((m) => ({ default: m.LevelUp })));
 
 type Mode = 'sheet' | 'choose' | 'builder' | 'editor' | 'quick' | 'levelup' | 'homebrew';
 
@@ -40,6 +42,7 @@ export function CharacterScreen({
     if (!file || !rules) return;
     setImportError(null);
     try {
+      const { readPdfFields, sheetFromFields } = await import('./importPdf.ts');
       const fields = await readPdfFields(file);
       if (!Object.keys(fields).length) {
         setImportError('This PDF has no filled-in form fields (it may be a scan or a printed sheet). Enter the character by hand instead.');
@@ -98,6 +101,7 @@ export function CharacterScreen({
             </button>
           </header>
         )}
+        <Suspense fallback={<p className="hint">Loading…</p>}>
         {!rules ? (
           <p className="hint">Loading the rules…</p>
         ) : mode === 'choose' ? (
@@ -198,6 +202,7 @@ export function CharacterScreen({
             )}
           </>
         ) : null}
+        </Suspense>
       </div>
     </div>
   );
