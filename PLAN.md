@@ -27,6 +27,10 @@ In this order, each group tested, checked by a playtester and deployed before th
    Also: the Soldier's Gaming Set choice, the sheet header overlapping on phones in a game, DM
    notices cut off on the left at 1400 px, roll cards piling up over tokens on the Main Screen,
    the "prone" label placement, being over carrying capacity not slowing you down.
+   From the screens playtest: an attuned item's sell reason not shown in an inn ("no lo quieren"),
+   monsters added during play landing on the party, same-name labels ("GW" next to "G2"), the DM's
+   map very zoomed out at 1400 px, "down!." double punctuation, "Undo Ended the fight", the
+   "Way out" label cut off at the map's edge, a flaky camera-follow test under load.
 6. **New look everywhere**: the dark, gold-trimmed fantasy style on every screen, in and out of
    the game (lighter vignette, the board full-screen, clearer layouts).
 7. **Art**: the two free Forgotten Adventures packs (top-down tokens, core mapmaking) are the
