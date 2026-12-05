@@ -121,7 +121,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
 
   return (
     <div className={`game-layout panel-${side}`} data-testid="dm-game">
-      <header className="game-bar">
+      <header className="game-bar dm-bar">
         <div className="grow title-block">
           <strong>{state.campaign?.name ?? 'Dungeon Master'}</strong>
           <span className="hint">

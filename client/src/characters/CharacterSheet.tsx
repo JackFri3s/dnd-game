@@ -144,12 +144,13 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
                   Level up
                 </button>
               )}
-              {onLevelUp && c.level < 20 && levelUpBlocked && (
-                <span className="hint" data-testid="level-up-blocked">{levelUpBlocked}</span>
-              )}
             </div>
           )}
         </div>
+        {/* On its own line: squeezed in beside the level and XP it pushed the header out of shape on phones. */}
+        {editable && onLevelUp && c.level < 20 && levelUpBlocked && (
+          <p className="hint level-up-blocked" data-testid="level-up-blocked">{levelUpBlocked}</p>
+        )}
         <div className="field-grid">
           <Field label="Background" value={background?.name ?? '–'} />
           <Field label="Class" value={d.levels.length > 1 ? d.levels.map((x) => `${x.cls?.name ?? x.classIndex} ${x.level}`).join(' / ') : d.cls?.name ?? c.classIndex} />

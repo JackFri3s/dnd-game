@@ -395,7 +395,7 @@ textarea:focus { outline: 2px solid var(--text); outline-offset: -1px; }
 .sheet-header .row.top { align-items: flex-start; gap: 10px; flex-wrap: wrap; }
 .sheet-header .row.top > .grow { flex: 1 1 220px; min-width: 0; }
 .sheet-header .head-buttons { margin-left: auto; max-width: 60%; }
-.sheet-header .head-buttons .hint { text-align: right; }
+.sheet-header .level-up-blocked { margin: 6px 0 0; }
 .char-name { font-family: var(--font-display); font-size: 1.6rem; margin: 0; line-height: 1.2; }
 .level-xp { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .circle { width: 40px; height: 40px; border: 2px solid var(--text); border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 1.1rem; }
@@ -664,7 +664,7 @@ label.check input { width: auto; margin: 0; }
 .selected-head .hint { margin: 0; }
 
 /* Tab bar: a row of clear buttons */
-.tab-bar { display: flex; gap: 4px; overflow-x: auto; padding: 3px; margin: -2px 0 12px; background: var(--surface-2); border-radius: 10px; scrollbar-width: none; }
+.tab-bar { display: flex; flex-wrap: wrap; gap: 4px; overflow-x: auto; padding: 3px; margin: -2px 0 12px; background: var(--surface-2); border-radius: 10px; scrollbar-width: none; }
 .tab-bar button { position: relative; flex: 1 0 auto; border: 0; border-radius: 8px; background: none; color: var(--text-soft); padding: 8px 10px; font-weight: 600; font-size: 0.85rem; white-space: nowrap; }
 .tab-bar button.on { background: var(--bg); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
 .tab-dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--range); }
@@ -1124,6 +1124,10 @@ strong.warn { color: var(--danger, #a33); }
   .game-bar .icon-btn { width: 40px; height: 40px; order: 3; margin-top: 6px; }
   .game-bar .icon-btn.menu-btn { order: 1; margin-top: 0; }
   .game-bar::after { content: ''; flex-basis: 100%; height: 0; order: 2; }
+  /* The DM's header: the campaign name with the two icons on top, the buttons on the line below. */
+  .dm-bar .title-block { flex: 1 1 0; }
+  .dm-bar .icon-btn { order: 1; margin-top: 0; }
+  .dm-bar .button.small { order: 3; flex: 1 1 auto; margin-top: 6px; }
 }
 /* Fingers need about 40 px: small buttons, pills, chips and the little ⓘ grow on touch screens. */
 @media (max-width: 600px), (pointer: coarse) {
