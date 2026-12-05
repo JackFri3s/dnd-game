@@ -63,12 +63,15 @@ export default async function (t) {
   for (const s of ['Acrobatics', 'Athletics', 'Perception', 'Persuasion']) await skills.filter({ hasText: s }).click();
   await next.click();
 
-  // Options: a Rogue's Expertise.
+  // Options: a Rogue's Expertise and Weapon Mastery; the hint names what's still open.
   await p.getByRole('heading', { name: 'Options' }).waitFor();
-  check((await why.innerText()).includes('Some choices above are still open'), 'it says choices are open');
+  check((await why.innerText()).includes('Choose: Expertise'), `it names the open choices: ${await why.innerText()}`);
   const expertise = p.locator('fieldset', { hasText: 'Expertise' }).locator('.pill');
   await expertise.nth(0).click();
   await expertise.nth(1).click();
+  const mastery = p.getByTestId('weapon-mastery').locator('.pill');
+  await mastery.filter({ hasText: 'Dagger' }).click();
+  await mastery.filter({ hasText: 'Shortsword' }).click();
   await next.click();
   await p.getByRole('heading', { name: 'Equipment' }).waitFor();
   await next.click();

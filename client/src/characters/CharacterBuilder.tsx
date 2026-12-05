@@ -21,7 +21,7 @@ import { formatDistance, useSettings } from '../settings.ts';
 import { CharacterSheet } from './CharacterSheet.tsx';
 import { expandEquipment } from './assemble.ts';
 import { RuleChoices } from './RuleChoices.tsx';
-import { choicesComplete, neededChoices } from './choices.ts';
+import { choicesComplete, neededChoices, openChoices } from './choices.ts';
 import { MissingList, type Missing } from './MissingList.tsx';
 import { orderCantrips } from '../../../shared/features.ts';
 
@@ -174,7 +174,7 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
       ...(bonusMode === '2-1' && !(plus2 && plus1 && plus2 !== plus1) ? [{ text: 'Choose where your background’s +2 and +1 go' }] : []),
     ],
     Skills: skills.length < skillsNeeded ? [{ text: 'Skills still to choose:', count: skillsNeeded - skills.length }] : [],
-    Options: choicesComplete(character, rules) ? [] : [{ text: 'Some choices above are still open' }],
+    Options: openChoices(character, rules).map((label) => ({ text: `Choose: ${label}` })),
     Equipment: [],
     Spells: [
       ...(cantrips.length < (level1?.cantrips ?? 0) ? [{ text: 'Cantrips still to choose:', count: (level1?.cantrips ?? 0) - cantrips.length }] : []),

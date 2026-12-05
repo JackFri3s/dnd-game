@@ -94,9 +94,20 @@ export function neededChoices(c: Character, rules: RulesData): ChoiceNeed[] {
 }
 
 /** Whether every choice has been made. */
+/** The choices still to make, by the name they have on screen. */
+export function openChoices(c: Character, rules: RulesData): string[] {
+  return neededChoices(c, rules)
+    .filter((n) => !choiceMade(c, n))
+    .map((n) => n.label);
+}
+
 export function choicesComplete(c: Character, rules: RulesData): boolean {
+  return openChoices(c, rules).length === 0;
+}
+
+function choiceMade(c: Character, n: ReturnType<typeof neededChoices>[number]): boolean {
   const ch = c.choices ?? {};
-  return neededChoices(c, rules).every((n) => {
+  return ((n) => {
     switch (n.kind) {
       case 'fightingStyle':
         return !!ch.fightingStyle;
@@ -129,7 +140,7 @@ export function choicesComplete(c: Character, rules: RulesData): boolean {
       case 'loreSkills':
         return (ch.loreSkills ?? []).length === n.count;
     }
-  });
+  })(n);
 }
 
 export const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)];

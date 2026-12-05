@@ -15,7 +15,7 @@ import {
 import type { DiceRoll } from '../../../shared/protocol.ts';
 import { multiclassMissing, multiclassNeeds, setMulticlassPick } from '../../../shared/creation.ts';
 import { RuleChoices } from './RuleChoices.tsx';
-import { choicesComplete } from './choices.ts';
+import { openChoices } from './choices.ts';
 import { MissingList, type Missing } from './MissingList.tsx';
 
 /**
@@ -150,7 +150,7 @@ export function LevelUp({
     ...(cantrips.length < cantripsWanted ? [{ text: 'Cantrips still to choose:', count: cantripsWanted - cantrips.length }] : []),
     ...(spells.length < newSpells ? [{ text: 'Spells still to choose:', count: newSpells - spells.length }] : []),
     ...multiclassMissing(next, rules).map((m) => ({ text: m.kind === 'skill' ? 'Choose a skill for your new class' : 'Choose a musical instrument for your new class' })),
-    ...(choicesComplete(next, rules) ? [] : [{ text: 'Make the choices under “Other choices”' }]),
+    ...openChoices(next, rules).map((label) => ({ text: `Choose under “Other choices”: ${label}` })),
   ];
   const ready = missing.length === 0;
 
