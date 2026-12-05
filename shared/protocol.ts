@@ -154,6 +154,21 @@ export interface Token {
   left?: boolean;
   /** The spell this creature is concentrating on, and what ends with it. */
   concentration?: { spell: string; areaId?: string; conditions?: { tokenId: string; condition: string }[]; rounds?: number };
+  /** Weapon mastery effects on it (Sap, Slow) or held by it (Vex), see MasteryMark. */
+  marks?: MasteryMark[];
+}
+
+/**
+ * What a weapon's mastery property left behind, until it is used up or runs out:
+ * Sap (disadvantage on its next attack roll) and Slow (10 ft less speed) last until the start
+ * of the attacker's next turn; Vex (advantage on the attacker's next attack against
+ * `targetId`) lasts until the end of the attacker's next turn (`ends`: its turn ends to go).
+ */
+export interface MasteryMark {
+  kind: 'sap' | 'slow' | 'vex';
+  by: string; // the attacker's token id
+  targetId?: string;
+  ends?: number;
 }
 
 export interface TimedEffect {
@@ -188,12 +203,21 @@ export interface TokenStats {
   cr?: number;
   xp?: number;
   creature?: string;
+  /** Size (Tiny … Gargantuan): Push only moves Large or smaller creatures. */
+  size?: string;
 }
 
 /** What the party keeps together: shared loot and a gold pot. */
 export interface PartyStash {
   gold: number;
   items: CharacterItem[];
+}
+
+/** A player asking the DM for a Long Rest for their character (the DM rests them, or the whole party). */
+export interface RestAsk {
+  characterId: string;
+  name: string;
+  at: number;
 }
 
 /** XP waiting to be shared after a fight (the DM decides). */
@@ -232,6 +256,9 @@ export interface TurnUse {
   attacks?: number; // attacks made with this turn's Attack action (Extra Attack allows more)
   slot?: boolean; // a spell slot was expended to cast a spell this turn (only one a turn)
   deathSave?: boolean; // the death saving throw of this turn is rolled
+  nick?: boolean; // Nick: the Light weapon's extra attack was part of the Attack action
+  cleave?: boolean; // Cleave's extra attack is made (once per turn)
+  cleaveFrom?: string; // Cleave: the creature just hit (the second must be within 5 ft of it)
 }
 /** A spell being cast: the server checks the action it takes and spends the slot. */
 export interface SpellCast {
@@ -442,6 +469,8 @@ export interface RoomState {
   loot?: Record<string, Loot>;
   party: PartyStash;
   xpPending: PendingXp | null;
+  /** Players waiting for the DM to say yes to a Long Rest. */
+  restAsks: RestAsk[];
   /** Haggled deals at the shops here: shop key → character id → −0.1 (10% off)… */
   deals?: Record<string, Record<string, number>>;
   /** Limited goods sold at the shops here: shop key → item index → how many. */
@@ -601,6 +630,20 @@ export interface Requests {
   'combat:use': { args: { tokenId: string; what: TurnUseKey; value: boolean }; result: null };
   'combat:rage': { args: { tokenId: string; on: boolean }; result: null };
   'combat:deathsave': { args: { tokenId: string }; result: { roll: DiceRoll } };
+  /** Fighter's Second Wind: a Bonus Action to regain 1d10 + Fighter level HP (uses per the Fighter table). */
+  'combat:second-wind': { args: { tokenId: string }; result: { roll: DiceRoll } };
+  // ---- resting and recovery ----
+  /** Spend one Hit Die of this size during a Short Rest: roll it, plus the CON modifier, in HP back. */
+  'rest:hitdie': { args: { characterId: string; sides: number }; result: { roll: DiceRoll } };
+  /** A Short Rest (1 hour) for one character: features that recharge come back. Not in a fight. */
+  'rest:short': { args: { characterId: string }; result: null };
+  /** A player asks the DM for a Long Rest. */
+  'rest:ask': { args: { characterId: string }; result: null };
+  /** DM: these characters finish a Long Rest (8 hours, at most one in 24 hours). */
+  'rest:long': { args: { characterIds: string[] }; result: null };
+  'rest:decline': { args: { characterId: string }; result: null }; // DM: not now
+  /** DM: let a character level up without the XP (milestone levelling), or take it back. */
+  'character:grant-level': { args: { characterId: string; on: boolean }; result: null };
   /** Drink or give a potion, or read a spell scroll (it's used up). Potions: a Bonus Action. */
   /** Revivify, Raise Dead…, and Spare the Dying. */
   /** Find Familiar, Animate Dead…: creatures that appear next to the caster, controlled by its player. */
@@ -641,8 +684,13 @@ export interface Requests {
       cast?: SpellCast; // a spell attack (Fire Bolt): its action and slot instead of the Attack action
       /** Eldritch Blast's beams, Scorching Ray's rays: the targets of the attacks after the first. */
       moreTargetIds?: string[];
+      weapon?: string; // the rules weapon (item index): its mastery property if the attacker has mastered it
+      mastery?: boolean; // use the mastery property (Push and Topple are a choice); default yes
+      cleave?: boolean; // Cleave's extra attack against a second creature
+      nick?: boolean; // Nick: a Light weapon's extra attack as part of the Attack action
     };
-    result: { roll: DiceRoll };
+    /** cleaveFrom: the hit allows Cleave's extra attack (on a creature within 5 ft of this one). */
+    result: { roll: DiceRoll; cleaveFrom?: string };
   };
   /** A saving throw for one or more targets; damage on a failure (half on a success if `half`). */
   'combat:save': {
@@ -656,6 +704,7 @@ export interface Requests {
       damageBonus: number;
       damageType: string;
       half: boolean;
+      breath?: boolean; // Dragonborn Breath Weapon: the server works out DC and damage, and counts the use
       condition?: string; // given on a failed save (e.g. "paralyzed")
       concentration?: string; // the spell needs concentration (conditions end with it)
       areaId?: string;
@@ -675,6 +724,8 @@ export interface Requests {
   'character:save': { args: { character: Character }; result: { id: string } };
   'character:delete': { args: { characterId: string }; result: null };
   'character:assign': { args: { characterId: string; memberId: string | null }; result: null }; // DM
+  /** A player back on a new phone takes their own character (or, if that can't be told, the DM is asked). */
+  'character:claim': { args: { characterId: string }; result: { claimed: boolean } };
   // ---- custom content (anyone can add; the DM or the maker can change or delete) ----
   'homebrew:save': { args: { kind: HomebrewKind; entry: Record<string, unknown> }; result: { entryId: string } };
   'homebrew:delete': { args: { kind: HomebrewKind; entryId: string }; result: null };

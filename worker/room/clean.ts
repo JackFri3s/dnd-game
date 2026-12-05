@@ -146,6 +146,10 @@ export function sanitizeCharacter(raw: unknown): Character {
     xp: int(c.xp, 0, 10_000_000, 0),
     inspiration: !!c.inspiration,
     hitDiceSpent: int(c.hitDiceSpent, 0, 20, 0),
+    ...(c.hitDiceSpentBy && typeof c.hitDiceSpentBy === 'object'
+      ? { hitDiceSpentBy: Object.fromEntries(Object.entries(c.hitDiceSpentBy).filter(([k]) => ['6', '8', '10', '12'].includes(k)).map(([k, v]) => [k, int(v, 0, 20, 0)])) }
+      : {}),
+    ...(c.levelGranted ? { levelGranted: int(c.levelGranted, 2, 20, 2) } : {}),
     deathSaves: { successes: int(c.deathSaves?.successes, 0, 3, 0), failures: int(c.deathSaves?.failures, 0, 3, 0) },
     autoUsed: Object.fromEntries(
       Object.entries(c.autoUsed && typeof c.autoUsed === 'object' ? c.autoUsed : {})
@@ -189,6 +193,7 @@ export function sanitizeCharacter(raw: unknown): Character {
       ...(c.summary?.load ? { load: { carried: int(c.summary.load.carried, 0, 100_000, 0), str: int(c.summary.load.str, 1, 30, 10), size: str(c.summary.load.size, 12) || 'Medium' } } : {}),
       ...(Array.isArray(c.summary?.slots) ? { slots: Array.from({ length: 9 }, (_, i) => int(c.summary?.slots?.[i], 0, 9, 0)) } : {}),
       ...(c.summary?.mods ? { mods: Object.fromEntries(ABILITIES.map((a) => [a, int(c.summary?.mods?.[a], -10, 15, 0)])) as Record<Ability, number> } : {}),
+      ...(Array.isArray(c.summary?.saveAdvantage) ? { saveAdvantage: ABILITIES.filter((a) => c.summary.saveAdvantage!.includes(a)) } : {}),
     },
     createdWith: c.createdWith === 'manual' ? 'manual' : 'builder',
     updatedAt: 0,
@@ -209,6 +214,26 @@ function sanitizeChoices(raw: unknown): Character['choices'] {
   if (strs(c.skilled, 3)) out.skilled = strs(c.skilled, 3);
   if (ability(c.lineageAbility)) out.lineageAbility = ability(c.lineageAbility);
   if (str(c.size)) out.size = str(c.size);
+  // The background's increase: +2 and +1, or +1 to three abilities (which three is up to the sheet).
+  if (c.backgroundBonus && typeof c.backgroundBonus === 'object') {
+    const bonus = Object.fromEntries(Object.entries(c.backgroundBonus).filter(([k, v]) => ability(k) && (v === 1 || v === 2)));
+    const values = Object.values(bonus).sort().join();
+    if (values === '1,2' || values === '1,1,1') out.backgroundBonus = bonus;
+  }
+  if (Array.isArray(c.multiclassPicks)) {
+    out.multiclassPicks = c.multiclassPicks.slice(0, 11).filter((p) => typeof p?.classIndex === 'string').map((p) => ({
+      classIndex: str(p.classIndex)!,
+      ...(str(p.skill) ? { skill: str(p.skill) } : {}),
+      ...(str(p.tool) ? { tool: str(p.tool) } : {}),
+    }));
+  }
+  if (strs(c.weaponMasteries, 6)) out.weaponMasteries = strs(c.weaponMasteries, 6);
+  if (c.divineOrder === 'protector' || c.divineOrder === 'thaumaturge') out.divineOrder = c.divineOrder;
+  if (c.primalOrder === 'magician' || c.primalOrder === 'warden') out.primalOrder = c.primalOrder;
+  if (strs(c.spellbook, 100)) out.spellbook = strs(c.spellbook, 100);
+  if (str(c.highElfCantrip)) out.highElfCantrip = str(c.highElfCantrip);
+  if (str(c.primalKnowledge)) out.primalKnowledge = str(c.primalKnowledge);
+  if (strs(c.loreSkills, 3)) out.loreSkills = strs(c.loreSkills, 3);
   if (Array.isArray(c.magicInitiate)) {
     out.magicInitiate = c.magicInitiate.slice(0, 3).map((m) => ({
       list: str(m?.list) ?? 'wizard',
@@ -246,6 +271,7 @@ export function sanitizeStats(raw: TokenStats): TokenStats {
     ...(Number.isFinite(Number(raw?.cr)) ? { cr: Math.min(30, Math.max(0, Number(raw.cr))) } : {}),
     ...(raw?.xp ? { xp: int(raw.xp, 0, 1_000_000, 0) } : {}),
     ...(typeof raw?.creature === 'string' ? { creature: raw.creature.slice(0, 40) } : {}),
+    ...(typeof raw?.size === 'string' ? { size: raw.size.slice(0, 12) } : {}),
   };
 }
 

@@ -2,12 +2,13 @@ import { skillName } from '../../../shared/checks.ts';
 import { MIN_TOKEN_GAP, areaGeometry, clampToBoard, dist, touchesArea } from '../../../shared/geometry.ts';
 import { blockedBy } from '../../../shared/places.ts';
 import type { DiceRoll, Requests, RollOutcome, TimedEffect, Token } from '../../../shared/protocol.ts';
+import { deathSaveOutcome } from '../../../shared/rest.ts';
 import { deathSaveProblem } from '../../../shared/turns.ts';
 import { sameSide } from '../../../shared/spells.ts';
 import { cleanTitle, num, requireDmOrOwner, requirePerson, requireRole } from '../clean.ts';
 import type { Game } from '../game.ts';
 import { roundPassesOutside } from '../time.ts';
-import { addCondition, applyDamage, damage, endConcentration, checkBonus, coverOf, hasCondition, heal, hpOf, isTurnOf, markUsed, monsterXp, planUse, profOf, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
+import { addCondition, applyDamage, buffRoll, checkBonus, coverOf, damage, endConcentration, hasCondition, heal, hpOf, isTurnOf, markUsed, marksAtTurnEnd, marksAtTurnStart, monsterXp, planUse, profOf, pushAway, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
 import { addLog } from '../world.ts';
 import { rollerOf } from '../tokens.ts';
@@ -32,6 +33,7 @@ function endOfTurn(game: Game, room: StoredRoom, t: Token) {
       endConcentration(room, t);
     }
   }
+  marksAtTurnEnd(t);
   // Its lasting areas (Grease) run down; instant ones still showing go.
   room.areas = room.areas
     .map((a) => (a.tokenId === t.id && a.rounds !== undefined ? { ...a, rounds: a.rounds - 1 } : a))
@@ -233,6 +235,8 @@ export const combatRequests = {
       const nt = room.tokens[next];
       if (nt?.legendary) nt.legendary.actions = 0;
       if (nt) delete nt.shielded;
+      // The Sap and Slow it caused wear off.
+      marksAtTurnStart(room, next);
       // Help and Ready last until your next turn.
       if (combat.readied) delete combat.readied[next];
       if (combat.helped) for (const [k, v] of Object.entries(combat.helped)) if (v === next) delete combat.helped[k];
@@ -253,7 +257,10 @@ export const combatRequests = {
     if (total > 0) room.xpPending = { total: total + (room.xpPending?.total ?? 0), from: [...(room.xpPending?.from ?? []), ...beaten.map((b) => b.name)].slice(0, 60) };
     if (room.combat) addLog(room, beaten.length ? `A fight in ${room.places[room.placeId].name}: ${beaten.map((b) => b.name).join(', ')} beaten.` : `A fight in ${room.places[room.placeId].name}.`);
     room.combat = null;
-    for (const t of Object.values(room.tokens)) delete t.shielded;
+    for (const t of Object.values(room.tokens)) {
+      delete t.shielded;
+      delete t.marks;
+    }
     return game.commit(room);
   },
 
@@ -363,16 +370,7 @@ export const combatRequests = {
           note = 'knocked prone';
         } else if (!resisted) {
           // Pushed 5 ft straight away (not through walls or into someone).
-          const dx = target.x - token.x;
-          const dy = target.y - token.y;
-          const len = Math.hypot(dx, dy) || 1;
-          const to = clampToBoard({ x: target.x + dx / len, y: target.y + dy / len }, room.board);
-          const free = !blockedBy(room.places[room.placeId], target, to) && !Object.values(room.tokens).some((t) => t.id !== target.id && dist(t, to) < MIN_TOKEN_GAP);
-          if (free) {
-            target.x = to.x;
-            target.y = to.y;
-            note = 'pushed 5 ft';
-          } else note = "can't be pushed: something is in the way";
+          note = pushAway(room, token, target, 1) ? 'pushed 5 ft' : "can't be pushed: something is in the way";
         }
         useAction();
         const d20 = r.autoFail ? 1 : (mode === 'adv' ? Math.max(...dice) : mode === 'dis' ? Math.min(...dice) : dice[0]);
@@ -463,32 +461,25 @@ export const combatRequests = {
     if (problem && me?.role === 'player') throw new GameError(problem);
     if (onTurn) markUsed(fight!, token.id, { deathSave: true });
     const [[d20]] = await game.askDice(room, me!.id, `${token.name}: Death saving throw`, [{ sides: 20, count: 1 }]);
-    let note: string;
-    if (d20 === 20) {
+    // A death saving throw is a saving throw: Bless adds its d4 (Bane takes one off).
+    const buff = buffRoll(token, 'save');
+    const out = deathSaveOutcome(d20, buff.total, c.deathSaves);
+    c.deathSaves = out.saves;
+    let note = out.note + (buff.notes.length ? ` (${buff.notes.join(', ')})` : '');
+    if (out.revived) {
       c.hp.current = 1;
-      c.deathSaves = { successes: 0, failures: 0 };
       token.conditions = (token.conditions ?? []).filter((x) => x !== 'unconscious' && x !== 'stable');
-      note = 'natural 20: back up with 1 HP!';
-    } else if (d20 === 1) {
-      c.deathSaves.failures = Math.min(3, c.deathSaves.failures + 2);
-      note = 'natural 1: two failures';
-    } else if (d20 >= 10) {
-      c.deathSaves.successes = Math.min(3, c.deathSaves.successes + 1);
-      note = 'success';
-    } else {
-      c.deathSaves.failures = Math.min(3, c.deathSaves.failures + 1);
-      note = 'failure';
     }
-    if (c.deathSaves.successes >= 3) {
+    if (out.stable) {
       addCondition(token, 'stable');
       note += ' · stable';
     }
-    if (c.deathSaves.failures >= 3) {
+    if (out.dead) {
       addLog(room, `${c.name} died.`);
       addCondition(token, 'dead');
       note += ' · dead';
     }
-    const roll = game.recordRoll(room, d20Roll(token.ownerId ?? me!.id, token.name, `${token.name}: Death saving throw`, d20, 0, { target: token.name, result: d20 >= 10 ? 'saved' : 'failed', damage: 0, note: `${note} (${c.deathSaves.successes}✓ ${c.deathSaves.failures}✗)` }));
+    const roll = game.recordRoll(room, d20Roll(token.ownerId ?? me!.id, token.name, `${token.name}: Death saving throw`, d20, buff.total, { target: token.name, result: out.saved ? 'saved' : 'failed', damage: 0, note: `${note} (${c.deathSaves.successes}✓ ${c.deathSaves.failures}✗)` }));
     await game.commit(room);
     return { roll } satisfies Requests['combat:deathsave']['result'];
   },

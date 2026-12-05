@@ -126,7 +126,7 @@ export function PlayerGame({
     <div className={`game-layout panel-${side}`} data-testid="player-game">
       <header className="game-bar">
         <span className="badge-dot big" style={{ background: me.color }} />
-        <strong className="grow">{myCharacter?.name ?? me.name}</strong>
+        <strong className="grow bar-name" data-testid="bar-name">{myCharacter?.name ?? me.name}</strong>
         <button className="button small" onClick={() => setShowCharacter(true)} data-testid="open-character">
           {myCharacter ? 'Sheet' : 'Create character'}
         </button>
@@ -183,7 +183,7 @@ export function PlayerGame({
         >
           ◎
         </button>
-        <button className={`icon-btn ${menu ? 'on' : ''}`} onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Menu">
+        <button className={`icon-btn menu-btn ${menu ? 'on' : ''}`} onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Menu">
           ☰
         </button>
       </header>

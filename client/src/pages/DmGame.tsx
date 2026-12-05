@@ -1,4 +1,5 @@
 import { useDmUnread } from '../components/Handouts.tsx';
+import { RestAsks } from '../components/Rest.tsx';
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { TrapKind } from '../../../shared/traps.ts';
 import { LAND_CHUNKS, chunkOf } from '../../../shared/places.ts';
@@ -293,6 +294,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             {error}
           </p>
         )}
+        <RestAsks store={store} state={state} />
         {state.xpPending && !(panel === 'party' && partyTab === 'loot') && (
           <button
             className="button block xp-banner"

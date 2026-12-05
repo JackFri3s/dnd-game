@@ -1,6 +1,6 @@
 import type { Point } from '../../shared/geometry.ts';
 import type { Homebrew } from '../../shared/homebrew.ts';
-import type { Area, CampaignSettings, Character, ClientMessage, Combat, DiceRoll, Handout, Highlight, LogEntry, Member, Message, PartyStash, PendingTrip, PendingXp, Phase, Recap, RequestName, StoredPlace, TableSettings, Token } from '../../shared/protocol.ts';
+import type { Area, CampaignSettings, Character, ClientMessage, Combat, DiceRoll, Handout, Highlight, LogEntry, Member, Message, PartyStash, PendingTrip, PendingXp, Phase, Recap, RestAsk, RequestName, StoredPlace, TableSettings, Token } from '../../shared/protocol.ts';
 import type { Quest } from '../../shared/quests.ts';
 import type { Conversation } from '../../shared/talk.ts';
 import type { Game } from './game.ts';
@@ -35,6 +35,8 @@ export interface StoredRoom {
   settings: CampaignSettings;
   party?: PartyStash;
   xpPending?: PendingXp | null;
+  /** Players waiting for the DM to say yes to a Long Rest (not saved). */
+  restAsks?: RestAsk[];
   quests?: Quest[];
   talks?: Record<string, Conversation>;
   log?: LogEntry[];

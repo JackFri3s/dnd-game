@@ -13,8 +13,10 @@ import {
   type RulesData,
 } from '../../../shared/rules.ts';
 import type { DiceRoll } from '../../../shared/protocol.ts';
+import { multiclassMissing, multiclassNeeds, setMulticlassPick } from '../../../shared/creation.ts';
 import { RuleChoices } from './RuleChoices.tsx';
-import { choicesComplete } from './choices.ts';
+import { openChoices } from './choices.ts';
+import { MissingList, type Missing } from './MissingList.tsx';
 
 /**
  * Levelling up, step by step: hit points (roll or average), new features,
@@ -56,7 +58,13 @@ export function LevelUp({
   const [boonAbility, setBoonAbility] = useState<Ability | ''>('');
   const [cantrips, setCantrips] = useState<string[]>([]);
   const [spells, setSpells] = useState<string[]>([]);
-  const [choices, setChoices] = useState(c.choices ?? {});
+  // Wizards made before spellbooks were kept: their prepared spells start the book.
+  const [choices, setChoices] = useState(() => {
+    const ch = c.choices ?? {};
+    if (!current.some((x) => x.classIndex === 'wizard') || ch.spellbook?.length) return ch;
+    const wizardSpells = c.spells.filter((s) => rules.spells.find((r) => r.index === s)?.classes.includes('wizard'));
+    return wizardSpells.length ? { ...ch, spellbook: wizardSpells } : ch;
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -70,7 +78,9 @@ export function LevelUp({
   }
 
   const average = Math.floor(hitDie / 2) + 1;
-  const hpGain = Math.max(1, (hpMode === 'roll' && hpRoll !== null ? hpRoll : average) + conMod) + dwarf;
+  // Draconic Resilience: +3 hit points at Sorcerer 3, +1 for each Sorcerer level after.
+  const draconic = target === 'sorcerer' && (subclass || mine?.subclassIndex) === 'draconic-sorcery' ? (classLevel === 3 ? 3 : classLevel > 3 ? 1 : 0) : 0;
+  const hpGain = Math.max(1, (hpMode === 'roll' && hpRoll !== null ? hpRoll : average) + conMod) + dwarf + draconic;
   const isAsi = levels.asi.includes(classLevel);
   const isBoon = levels.epicBoon.includes(classLevel);
   const isSubclass = levels.subclass.includes(classLevel) && !mine?.subclassIndex;
@@ -103,6 +113,8 @@ export function LevelUp({
     : mine
       ? (c.multiclass ?? []).map((x) => (x.classIndex === target ? { ...x, level: classLevel, subclassIndex: subclass || x.subclassIndex } : x))
       : [...(c.multiclass ?? []), { classIndex: target, subclassIndex: subclass || null, level: 1 }];
+  // Skill and tool picks only for the classes the character will really have (not one looked at and left).
+  const takenLater = new Set((multiclass ?? []).map((x) => x.classIndex));
   const next: Character = {
     ...c,
     level,
@@ -112,17 +124,35 @@ export function LevelUp({
     hp: { ...c.hp, max: c.hp.max + hpGain, current: c.hp.current + hpGain },
     cantrips: [...c.cantrips, ...cantrips],
     spells: [...c.spells, ...spells],
-    choices: { ...choices, levelUps: [...(choices.levelUps ?? []), levelUpRecord] },
+    choices: {
+      ...choices,
+      ...(choices.multiclassPicks ? { multiclassPicks: choices.multiclassPicks.filter((p) => takenLater.has(p.classIndex)) } : {}),
+      levelUps: [...(choices.levelUps ?? []), levelUpRecord],
+    },
   };
+  // A new class's skill and tool (Bard, Ranger, Rogue).
+  const newClassNeed = !mine ? multiclassNeeds(next, rules).find((n) => n.classIndex === target) : undefined;
+  const pick = (next.choices.multiclassPicks ?? []).find((p) => p.classIndex === target);
+  const skillName = (i: string) => rules.skills.find((s) => s.index === i)?.name ?? i;
+  // (the level-up record stays out of the stored choices: it's added from the form each time)
+  const choosePick = (patch: { skill?: string; tool?: string }) => setChoices({ ...setMulticlassPick(next, target, patch), levelUps: choices.levelUps });
+  const classText = (list: { classIndex: string; level: number }[]) => list.map((x) => `${rules.classes.find((k) => k.index === x.classIndex)?.name ?? x.classIndex} ${x.level}`).join(' / ');
 
-  const ready =
-    (hpMode === 'average' || hpRoll !== null) &&
-    (!isSubclass || !!subclass) &&
-    (!isAsi || (improve === 'asi' ? asiTotal === 2 : !!feat)) &&
-    (!isBoon || (!!feat && !!boonAbility)) &&
-    cantrips.length === Math.min(newCantrips, classSpells.filter((s) => s.level === 0).length) &&
-    spells.length === newSpells &&
-    choicesComplete(next, rules);
+  // What's still missing, said next to the greyed-out Confirm button.
+  const cantripsWanted = Math.min(newCantrips, classSpells.filter((s) => s.level === 0).length);
+  const missing: Missing[] = [
+    ...(hpMode === 'roll' && hpRoll === null ? [{ text: 'Roll for hit points, or take the average' }] : []),
+    ...(isSubclass && !subclass ? [{ text: 'Choose your subclass' }] : []),
+    ...(isAsi && improve === 'asi' && asiTotal !== 2 ? [{ text: 'Ability points still to add:', count: 2 - asiTotal }] : []),
+    ...(isAsi && improve === 'feat' && !feat ? [{ text: 'Choose a feat' }] : []),
+    ...(isBoon && !feat ? [{ text: 'Choose an Epic Boon' }] : []),
+    ...(isBoon && !boonAbility ? [{ text: 'Choose the ability that gets +1' }] : []),
+    ...(cantrips.length < cantripsWanted ? [{ text: 'Cantrips still to choose:', count: cantripsWanted - cantrips.length }] : []),
+    ...(spells.length < newSpells ? [{ text: 'Spells still to choose:', count: newSpells - spells.length }] : []),
+    ...multiclassMissing(next, rules).map((m) => ({ text: m.kind === 'skill' ? 'Choose a skill for your new class' : 'Choose a musical instrument for your new class' })),
+    ...openChoices(next, rules).map((label) => ({ text: `Choose under “Other choices”: ${label}` })),
+  ];
+  const ready = missing.length === 0;
 
   async function rollHp() {
     try {
@@ -174,6 +204,10 @@ export function LevelUp({
       <h2>
         {c.name}: level {c.level} → {level}
       </h2>
+      {/* Every class with its level, before and after (not just the first class). */}
+      <p className="hint" data-testid="level-classes">
+        {classText(current)} → <strong>{classText(classLevels(next))}</strong>
+      </p>
 
       <fieldset>
         <legend>Which class?</legend>
@@ -200,13 +234,43 @@ export function LevelUp({
               const why = multiclassBlock(c, rules, k.index);
               return (
                 <option key={k.index} value={k.index} disabled={!!why} title={why ?? ''}>
-                  New: {k.name}{why ? ' (needs 13s)' : ''}
+                  New: {k.name}{why ? ` · ${why}` : ''}
                 </option>
               );
             })}
         </select>
         {!mine && <p className="hint">Multiclassing: you get the new class’s level 1 features, its hit die, and some of its training (not its saving throws).</p>}
       </fieldset>
+
+      {newClassNeed && (newClassNeed.skillOptions || newClassNeed.toolOptions || newClassNeed.tool) && (
+        <fieldset data-testid="multiclass-training">
+          <legend>Training from your new class</legend>
+          {newClassNeed.tool && <p className="hint">You can use {newClassNeed.tool}.</p>}
+          {newClassNeed.skillOptions && (
+            <>
+              <p className="hint">Choose one skill:</p>
+              <div className="pill-grid">
+                {newClassNeed.skillOptions.map((s) => (
+                  <button key={s} className={`pill ${pick?.skill === s ? 'prof on' : ''}`} aria-pressed={pick?.skill === s} onClick={() => choosePick({ skill: s })}>
+                    {skillName(s)}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {newClassNeed.toolOptions && (
+            <label>
+              A musical instrument you can play
+              <select value={pick?.tool ?? ''} onChange={(e) => choosePick({ tool: e.target.value || undefined })}>
+                <option value="">Choose…</option>
+                {newClassNeed.toolOptions.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+            </label>
+          )}
+        </fieldset>
+      )}
 
       <fieldset>
         <legend>Hit points</legend>
@@ -220,7 +284,8 @@ export function LevelUp({
         </div>
         <p>
           You gain <strong data-testid="hp-gain">{hpGain}</strong> hit points ({hpMode === 'roll' && hpRoll !== null ? `rolled ${hpRoll}` : `average ${average}`} {conMod >= 0 ? '+' : '−'} {Math.abs(conMod)} Constitution
-          {dwarf ? ' + 1 Dwarven Toughness' : ''}): {c.hp.max} → {c.hp.max + hpGain}.
+          {dwarf ? ' + 1 Dwarven Toughness' : ''}
+          {draconic ? ` + ${draconic} Draconic Resilience` : ''}): {c.hp.max} → {c.hp.max + hpGain}.
         </p>
       </fieldset>
 
@@ -316,7 +381,14 @@ export function LevelUp({
 
       {newCantrips > 0 && spellPicker('New cantrips', classSpells.filter((s) => s.level === 0), cantrips, newCantrips, setCantrips)}
       {newSpells > 0 &&
-        spellPicker(`New prepared spells (up to level ${maxSpellLevel})`, classSpells.filter((s) => s.level >= 1 && s.level <= maxSpellLevel), spells, newSpells, setSpells)}
+        spellPicker(
+          target === 'wizard' ? `New prepared spells from your spellbook (up to level ${maxSpellLevel})` : `New prepared spells (up to level ${maxSpellLevel})`,
+          classSpells.filter((s) => s.level >= 1 && s.level <= maxSpellLevel && (target !== 'wizard' || (next.choices.spellbook ?? []).includes(s.index))),
+          spells,
+          newSpells,
+          setSpells,
+        )}
+      {newSpells > 0 && target === 'wizard' && <p className="hint">Add two spells to your spellbook below (Other choices) to prepare them.</p>}
       {row?.slots && row.slots.some((n, i) => n !== (oldRow?.slots?.[i] ?? 0)) && (
         <p className="hint">
           Spell slots now: {row.slots.map((n, i) => (n ? `level ${i + 1}: ${n}` : '')).filter(Boolean).join(', ')}.
@@ -329,6 +401,7 @@ export function LevelUp({
       </fieldset>
 
       {error && <p className="error">{error}</p>}
+      {!ready && <MissingList items={missing} testId="level-up-missing" />}
       <button className="button primary block" disabled={!ready || busy} onClick={confirm} data-testid="confirm-level-up">
         {busy ? 'Saving…' : `Become level ${level}`}
       </button>

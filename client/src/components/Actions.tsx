@@ -13,6 +13,7 @@ import type { AreaPreview } from './MapBoard.tsx';
 import { DAMAGE_TYPES } from '../../../shared/homebrew.ts';
 import { scrollNumbers } from '../../../shared/magic.ts';
 import { LASTING, PULSING, SPIRITUAL_WEAPON, TELEPORTS, attackRollsOf, concentrationQuestion, missileDarts, sameSide, spiritualWeaponDice } from '../../../shared/spells.ts';
+import { MASTERY_TEXT } from '../../../shared/mastery.ts';
 
 // ---------------------------------------------------------------------------
 // Highlights are private first: shown on your own screen, then (if you like) on the table.
@@ -50,6 +51,8 @@ export interface Aim {
   via?: SpellCast['via'];
   /** Afterwards (a scroll is used up). */
   onCast?: () => Promise<void>;
+  /** A Dragonborn's Breath Weapon: the server works out its numbers and counts the use. */
+  breath?: boolean;
 }
 
 /** Everything a page needs to aim and cast an area. */
@@ -134,6 +137,7 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
           damageBonus: d.bonus,
           damageType: d.type,
           half: aim.save.half,
+          ...(aim.breath ? { breath: true } : {}),
           ...(aim.save.condition ? { condition: aim.save.condition, ...(aim.spell ? { lasting: spellLasting(aim.spell) } : {}) } : {}),
           areaId,
           ...(aim.spell?.concentration ? { concentration: aim.label } : {}),
@@ -286,7 +290,14 @@ export function ActionPanel({
   // Two light weapons: an extra off-hand attack as a Bonus Action.
   const lights = d ? d.attacks.filter((a) => a.light) : [];
   const twoLights = lights.length >= 2 || (!!character && lights.some((a) => (character.items.find((i) => i.name === a.name)?.qty ?? 1) >= 2));
-  const weapons = d ? [...d.attacks, ...(twoLights ? lights.map((a) => ({ ...a, name: `${a.name} (off-hand)`, damage: a.offhand ?? a.damage, bonusAction: true })) : [])] : [];
+  // A Light weapon with the Nick mastery can make that attack part of the Attack action instead.
+  const offhands = twoLights
+    ? lights.flatMap((a) => [
+        ...(a.mastery === 'nick' ? [{ ...a, name: `${a.name} (off-hand, Nick)`, damage: a.offhand ?? a.damage, nick: true }] : []),
+        { ...a, name: `${a.name} (off-hand)`, damage: a.offhand ?? a.damage, bonusAction: true },
+      ])
+    : [];
+  const weapons = d ? [...d.attacks, ...offhands] : [];
   const spells =
     character && rules
       ? [...new Set([...character.cantrips, ...character.spells, ...(d?.bonusSpells ?? []).map((b) => b.index)])]
@@ -318,6 +329,13 @@ export function ActionPanel({
   const sameAsShared = !!shared && !!highlight.local && shared.kind === highlight.local.kind && shared.feet === highlight.local.feet && shared.label === highlight.local.label;
   const areas = state.areas.filter((a) => canRemoveArea(a));
   const rageNumber = d?.classNumbers.find((n) => n.label === 'Rage damage');
+  // Limited uses left (Second Wind, Breath Weapon), from the rules and what's been used.
+  const left = (key: string) => {
+    const t = d?.trackers.find((x) => x.key === key);
+    return t ? { left: Math.max(0, t.max - (character?.autoUsed?.[key] ?? 0)), max: t.max } : null;
+  };
+  const secondWind = left('second-wind');
+  const breathUses = left('breath-weapon');
 
   /** Select a card: show its range here (not on the table yet). */
   function select(sel: Selected, h: Highlight | null) {
@@ -376,7 +394,7 @@ export function ActionPanel({
   function attackWithWeapon(w: (typeof weapons)[number]) {
     if (!targeting) return;
     if (w.saveAbility && w.dc) {
-      aimState.start({ label: w.name, spec: { shape: 'cone', sizeFt: 15 }, rangeFt: 0, tokenId: token.id, spellLevel: 0, save: { ability: w.saveAbility, dc: w.dc, damage: w.damage, half: true } });
+      aimState.start({ label: w.name, spec: { shape: 'cone', sizeFt: 15 }, rangeFt: 0, tokenId: token.id, spellLevel: 0, save: { ability: w.saveAbility, dc: w.dc, damage: w.damage, half: true }, ...(w.name === 'Breath Weapon' ? { breath: true } : {}) });
       return;
     }
     // Raging: Strength melee attacks deal extra damage.
@@ -393,6 +411,9 @@ export function ActionPanel({
       melee: isMelee(w),
       sneak: d?.classNumbers.find((n) => n.label === 'Sneak Attack')?.value,
       ...('bonusAction' in w ? { bonusAction: true } : {}),
+      ...('nick' in w ? { nick: true } : {}),
+      ...(w.weapon ? { weapon: w.weapon } : {}),
+      ...(w.mastery ? { mastery: w.mastery, ...(w.cleaveDamage ? { cleaveDamage: w.cleaveDamage } : {}) } : {}),
     });
   }
 
@@ -589,6 +610,18 @@ export function ActionPanel({
             <span>{token.raging ? 'tap to end' : `${rageNumber?.value} damage, resist B/P/S`}</span>
           </button>
         )}
+        {secondWind && (
+          <button
+            className="action-card heal"
+            disabled={secondWind.left <= 0}
+            onClick={() => store.request('combat:second-wind', { tokenId: token.id }).then((r) => { setError(null); targeting?.show(r.roll); }, (e: Error) => setError(e.message))}
+            data-testid="card-second-wind"
+          >
+            <strong>Second Wind</strong>
+            <span>1d10 + {d?.levels.find((x) => x.classIndex === 'fighter')?.level ?? 1} HP</span>
+            <span className="hint">{secondWind.left}/{secondWind.max} left · bonus action</span>
+          </button>
+        )}
       </div>
 
       {weapons.length > 0 && (
@@ -606,7 +639,11 @@ export function ActionPanel({
                 <span>
                   {w.save ? w.save : signed(w.toHit)} · {w.damage}
                 </span>
-                <span className="hint">{w.longFt ? `${fmt(w.normalFt!)}/${fmt(w.longFt)}` : fmt(w.reachFt)}</span>
+                <span className="hint">
+                  {w.longFt ? `${fmt(w.normalFt!)}/${fmt(w.longFt)}` : fmt(w.reachFt)}
+                  {w.mastery ? ` · ${MASTERY_TEXT[w.mastery].name}` : ''}
+                  {w.name === 'Breath Weapon' && breathUses ? ` · ${breathUses.left}/${breathUses.max} left` : ''}
+                </span>
               </button>
             ))}
           </div>

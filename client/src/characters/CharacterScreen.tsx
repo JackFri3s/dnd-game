@@ -3,7 +3,8 @@ import type { Character } from '../../../shared/rules.ts';
 import type { DiceRoll } from '../../../shared/protocol.ts';
 import { useGame, type GameStore } from '../game.ts';
 import { useRules } from '../rules/index.ts';
-import { CharacterSheet } from './CharacterSheet.tsx';
+import { CharacterSheet, type RestActions } from './CharacterSheet.tsx';
+import { levelUpProblem } from '../../../shared/rest.ts';
 
 // Making, editing and levelling up a character happen rarely: they are downloaded when opened,
 // so the sheet itself comes up quickly.
@@ -37,6 +38,24 @@ export function CharacterScreen({
   // A character read from a PDF sheet, opened in the editor to check.
   const [imported, setImported] = useState<{ character: Character; notes: string[] } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [claimNote, setClaimNote] = useState<string | null>(null);
+  // Back on a new phone: characters whose player isn't connected can be taken back.
+  const state = game.state;
+  const claimable =
+    game.me?.role === 'player' && state && !state.characters.some((x) => x.ownerId === game.me?.id)
+      ? state.characters.filter((x) => !state.members.some((m) => m.id === x.ownerId && m.connected))
+      : [];
+
+  async function claim(c: Character) {
+    setClaimNote(null);
+    try {
+      const { claimed } = await store.request('character:claim', { characterId: c.id });
+      if (claimed) onClose();
+      else setClaimNote('The Dungeon Master has been asked to give you this character.');
+    } catch (e) {
+      setClaimNote((e as Error).message);
+    }
+  }
 
   async function importPdf(file: File | undefined) {
     if (!file || !rules) return;
@@ -74,6 +93,20 @@ export function CharacterScreen({
     return roll;
   };
 
+  // Resting goes through the server: it rolls the Hit Dice, and a player's Long Rest waits for the DM.
+  const isDm = game.me?.role === 'dm';
+  const rest: RestActions | undefined = character
+    ? {
+        hitDie: (sides) => store.request('rest:hitdie', { characterId: character.id, sides }).then(({ roll }) => setLastRoll(roll)),
+        short: () => store.request('rest:short', { characterId: character.id }),
+        long: () => (isDm ? store.request('rest:long', { characterIds: [character.id] }) : store.request('rest:ask', { characterId: character.id })),
+        asked: !!game.state?.restAsks?.some((a) => a.characterId === character.id),
+        isDm,
+      }
+    : undefined;
+  // The DM can always change levels; players level up with the XP for it or when the DM says so.
+  const levelUpBlocked = character && !isDm ? levelUpProblem(character, game.state?.phase === 'playing') : null;
+
   async function retire() {
     if (!character) return;
     const dead = character.deathSaves.failures >= 3;
@@ -110,6 +143,26 @@ export function CharacterScreen({
               <button className="text-button" onClick={onClose}>← Back</button>
             </header>
             <h2>New character</h2>
+            {claimable.length > 0 && (
+              <fieldset className="claim" data-testid="claim-list">
+                <legend>Played here before, on another phone?</legend>
+                <p className="hint">Take your character back. If your name doesn’t match, the Dungeon Master is asked.</p>
+                <ul className="list compact">
+                  {claimable.map((x) => (
+                    <li key={x.id}>
+                      <div className="grow">
+                        <strong>{x.name}</strong>
+                        <div className="hint">{x.summary.classLine}</div>
+                      </div>
+                      <button className="button small" onClick={() => claim(x)} data-testid={`claim-${x.name}`}>
+                        This is mine
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {claimNote && <p className="hint" role="status" data-testid="claim-note">{claimNote}</p>}
+              </fieldset>
+            )}
             <button className="choice" onClick={() => setMode('quick')} data-testid="choose-quick">
               <strong>Roll me a character</strong>
               <span className="hint">A few questions (or none), real dice, and a ready level-1 character. Keep it or roll again.</span>
@@ -177,6 +230,8 @@ export function CharacterScreen({
               onSave={save}
               onEdit={() => setMode('editor')}
               onLevelUp={() => setMode('levelup')}
+              levelUpBlocked={levelUpBlocked}
+              rest={rest}
               onRoll={
                 editable
                   ? (label, modifier, dice) => rollDice(label, dice?.length ? dice : [{ count: 1, sides: 20 }], modifier).then(setLastRoll, () => {})

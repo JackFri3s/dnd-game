@@ -2,17 +2,18 @@ import { useState } from 'react';
 import {
   ABILITIES,
   ABILITY_NAMES,
-  averageHp,
+  classLevels,
   derive,
   emptyCharacter,
-  maxPossibleHp,
   bonusHp,
   mod,
   signed,
   withSummary,
+  type Ability,
   type Character,
   type RulesData,
 } from '../../../shared/rules.ts';
+import { averageHpFor, backgroundBonusValid, bonusText, maxHpFor, multiclassNeeds, setMulticlassPick, swapAbilityBonus, switchBackground, type AbilityBonus } from '../../../shared/creation.ts';
 import { randomName } from '../rules/index.ts';
 import { RuleChoices } from './RuleChoices.tsx';
 
@@ -39,16 +40,37 @@ export function CharacterEditor({ rules, initial, onSave, onCancel, onDelete }: 
   const [itemQuery, setItemQuery] = useState('');
   const [spellQuery, setSpellQuery] = useState('');
   const set = (patch: Partial<Character>) => setC((prev) => ({ ...prev, ...patch }));
+  // The background's +2/+1 (or +1/+1/+1). A character copied from paper usually has it in its
+  // scores already; a new one gets it added here.
+  const [bonusMode, setBonusMode] = useState<'included' | '2-1' | '1-1-1'>(() => {
+    const b = initial?.choices?.backgroundBonus;
+    if (b) return Object.keys(b).length === 3 ? '1-1-1' : '2-1';
+    return initial ? 'included' : '2-1';
+  });
+  const recorded = c.choices?.backgroundBonus;
+  const [plus2, setPlus2] = useState<Ability | ''>(() => (ABILITIES.find((a) => recorded?.[a] === 2) ?? ''));
+  const [plus1, setPlus1] = useState<Ability | ''>(() => (ABILITIES.find((a) => recorded?.[a] === 1) ?? ''));
+  /** Puts a background bonus on the scores (taking off the one before), or forgets it when the scores already include it. */
+  const applyBonus = (bonus: AbilityBonus | undefined, keepScores = false) =>
+    setC((prev) => {
+      const choices = { ...(prev.choices ?? {}) };
+      const abilities = keepScores ? prev.abilities : swapAbilityBonus(prev.abilities, choices.backgroundBonus, bonus);
+      if (bonus) choices.backgroundBonus = bonus;
+      else delete choices.backgroundBonus;
+      return { ...prev, abilities, choices };
+    });
 
   const cls = rules.classes.find((x) => x.index === c.classIndex);
   const species = rules.species.find((x) => x.index === c.speciesIndex);
+  const background = rules.backgrounds.find((b) => b.index === c.backgroundIndex);
+  const skillName = (i: string) => rules.skills.find((s) => s.index === i)?.name ?? i;
   const d = c.classIndex ? derive(c, rules) : null;
   const conMod = mod(c.abilities.con);
 
   // ---- warnings: things that probably aren't right (but are allowed) ----
   const warnings: string[] = [];
   if (cls) {
-    const most = maxPossibleHp(cls.hitDie, c.level, conMod) + bonusHp(c);
+    const most = maxHpFor(c, rules, conMod) + bonusHp(c);
     if (c.hp.max > most) warnings.push(`${c.hp.max} hit points is more than a level ${c.level} ${cls.name} can have (at most ${most}).`);
     const expectedSkills = cls.skillChoice.choose + (rules.backgrounds.find((b) => b.index === c.backgroundIndex)?.skills.length ?? 2);
     if (c.skills.length > expectedSkills + 2) warnings.push(`${c.skills.length} skill proficiencies is more than usual (about ${expectedSkills}).`);
@@ -58,6 +80,8 @@ export function CharacterEditor({ rules, initial, onSave, onCancel, onDelete }: 
     if (!cls.spellcasting && c.spells.length + c.cantrips.length > 0) warnings.push(`${cls.name}s don't cast spells (unless a feat or species gives them some).`);
   }
   for (const a of ABILITIES) if (c.abilities[a] > 20) warnings.push(`${ABILITY_NAMES[a]} ${c.abilities[a]} is above the normal maximum of 20.`);
+  if (background && bonusMode !== 'included' && !recorded) warnings.push(`Choose where the ${background.name} background's ability increase goes (or say it's already in your scores).`);
+  const multiNeeds = multiclassNeeds(c, rules);
 
   async function save() {
     if (!c.name.trim()) return setError('Give your character a name.');
@@ -132,7 +156,7 @@ export function CharacterEditor({ rules, initial, onSave, onCancel, onDelete }: 
         )}
         <label>
           Background
-          <select value={c.backgroundIndex} onChange={(e) => set({ backgroundIndex: e.target.value })}>
+          <select value={c.backgroundIndex} onChange={(e) => { setC((prev) => switchBackground(prev, rules, e.target.value)); setPlus2(''); setPlus1(''); }} aria-label="Background">
             <option value="">Other / not listed</option>
             {rules.backgrounds.map((x) => (
               <option key={x.index} value={x.index}>{x.name}</option>
@@ -176,6 +200,7 @@ export function CharacterEditor({ rules, initial, onSave, onCancel, onDelete }: 
                 </select>
               )}
               <button className="text-button" onClick={() => set({ multiclass: (c.multiclass ?? []).filter((_, j) => j !== i) })}>Remove</button>
+              <MulticlassPicks c={c} rules={rules} classIndex={m.classIndex} needs={multiNeeds} skillName={skillName} onChange={(choices) => set({ choices })} />
             </div>
           );
         })}
@@ -189,8 +214,7 @@ export function CharacterEditor({ rules, initial, onSave, onCancel, onDelete }: 
         </button>
         {(c.multiclass ?? []).length > 0 && (
           <p className="hint">
-            Level {c.level} in all: {cls?.name ?? 'first class'} {Math.max(1, c.level - (c.multiclass ?? []).reduce((a, m) => a + m.level, 0))}
-            {(c.multiclass ?? []).map((m) => ` / ${rules.classes.find((x) => x.index === m.classIndex)?.name} ${m.level}`).join('')}.
+            Level {c.level} in all: {classLevels(c).map((x) => `${rules.classes.find((k) => k.index === x.classIndex)?.name ?? 'first class'} ${x.level}`).join(' / ')}.
           </p>
         )}
       </div>
@@ -204,6 +228,62 @@ export function CharacterEditor({ rules, initial, onSave, onCancel, onDelete }: 
           </label>
         ))}
       </div>
+
+      {background && (
+        <fieldset data-testid="background-bonus">
+          <legend>Background bonus ({background.name})</legend>
+          <div className="segmented">
+            <button className={bonusMode === '2-1' ? 'on' : ''} onClick={() => { setBonusMode('2-1'); if (recorded && Object.keys(recorded).length === 3) applyBonus(undefined); }}>+2 and +1</button>
+            <button className={bonusMode === '1-1-1' ? 'on' : ''} onClick={() => { setBonusMode('1-1-1'); applyBonus(Object.fromEntries(background.abilities.map((a) => [a, 1]))); }}>+1 to all three</button>
+            <button className={bonusMode === 'included' ? 'on' : ''} onClick={() => { setBonusMode('included'); applyBonus(undefined, true); }}>Already in my scores</button>
+          </div>
+          {bonusMode === '2-1' && (
+            <div className="row">
+              <label className="grow">
+                +2 to
+                <select
+                  value={plus2}
+                  onChange={(e) => {
+                    const a = e.target.value as Ability | '';
+                    setPlus2(a);
+                    const other = plus1 === a ? '' : plus1;
+                    if (other !== plus1) setPlus1('');
+                    const bonus = a && other ? { [a]: 2, [other]: 1 } : undefined;
+                    applyBonus(bonus && backgroundBonusValid(bonus, background) ? bonus : undefined);
+                  }}
+                  aria-label="Plus 2"
+                >
+                  <option value="">Choose…</option>
+                  {background.abilities.map((a) => (
+                    <option key={a} value={a}>{ABILITY_NAMES[a]}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="grow">
+                +1 to
+                <select
+                  value={plus1}
+                  onChange={(e) => {
+                    const a = e.target.value as Ability | '';
+                    setPlus1(a);
+                    const bonus = a && plus2 ? { [plus2]: 2, [a]: 1 } : undefined;
+                    applyBonus(bonus && backgroundBonusValid(bonus, background) ? bonus : undefined);
+                  }}
+                  aria-label="Plus 1"
+                >
+                  <option value="">Choose…</option>
+                  {background.abilities.filter((a) => a !== plus2).map((a) => (
+                    <option key={a} value={a}>{ABILITY_NAMES[a]}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+          <p className="hint">
+            {recorded ? <>Added to your scores: {bonusText(recorded)}.</> : bonusMode === 'included' ? 'Your scores above already include it.' : 'Choose, and it is added to your scores.'}
+          </p>
+        </fieldset>
+      )}
 
       <h3>Hit points and defence</h3>
       <div className="grid-3">
@@ -234,14 +314,20 @@ export function CharacterEditor({ rules, initial, onSave, onCancel, onDelete }: 
       </div>
       {cls && (
         <p className="hint">
-          Average for a level {c.level} {cls.name}: {averageHp(cls.hitDie, c.level, conMod) + bonusHp(c)} HP.{' '}
-          <button className="text-button" onClick={() => { const hp = averageHp(cls.hitDie, c.level, conMod) + bonusHp(c); set({ hp: { ...c.hp, max: hp, current: hp } }); }}>
+          Average at level {c.level}: {averageHpFor(c, rules, conMod) + bonusHp(c)} HP.{' '}
+          <button className="text-button" onClick={() => { const hp = averageHpFor(c, rules, conMod) + bonusHp(c); set({ hp: { ...c.hp, max: hp, current: hp } }); }}>
             Use average
           </button>
         </p>
       )}
 
       <h3>Skill proficiencies</h3>
+      {background && (
+        <p className="hint" data-testid="background-gives">
+          From your background: {background.skills.map(skillName).join(', ')}
+          {background.tools.length ? `; tool: ${background.tools.join(', ')}` : ''}; feat: {background.feat.name}.
+        </p>
+      )}
       <div className="pill-grid">
         {rules.skills.map((s) => {
           const on = c.skills.includes(s.index);
@@ -382,5 +468,48 @@ export function CharacterEditor({ rules, initial, onSave, onCancel, onDelete }: 
         </button>
       )}
     </div>
+  );
+}
+
+/** The skill (and instrument) a class taken by multiclassing lets the character choose. */
+function MulticlassPicks({
+  c,
+  rules,
+  classIndex,
+  needs,
+  skillName,
+  onChange,
+}: {
+  c: Character;
+  rules: RulesData;
+  classIndex: string;
+  needs: ReturnType<typeof multiclassNeeds>;
+  skillName: (i: string) => string;
+  onChange: (choices: Character['choices']) => void;
+}) {
+  const need = needs.find((n) => n.classIndex === classIndex);
+  if (!need) return null;
+  const pick = (c.choices?.multiclassPicks ?? []).find((p) => p.classIndex === classIndex);
+  const cls = rules.classes.find((k) => k.index === classIndex);
+  return (
+    <>
+      {need.skillOptions && (
+        <select value={pick?.skill ?? ''} onChange={(e) => onChange(setMulticlassPick(c, classIndex, { skill: e.target.value || undefined }))} aria-label={`Skill from ${cls?.name ?? 'that class'}`}>
+          <option value="">Skill…</option>
+          {[...new Set([...(pick?.skill ? [pick.skill] : []), ...need.skillOptions])].map((s) => (
+            <option key={s} value={s}>{skillName(s)}</option>
+          ))}
+        </select>
+      )}
+      {need.toolOptions && (
+        <select value={pick?.tool ?? ''} onChange={(e) => onChange(setMulticlassPick(c, classIndex, { tool: e.target.value || undefined }))} aria-label={`Instrument from ${cls?.name ?? 'that class'}`}>
+          <option value="">Instrument…</option>
+          {need.toolOptions.map((t) => (
+            <option key={t} value={t}>{t}</option>
+          ))}
+        </select>
+      )}
+      {need.tool && <span className="hint">+ {need.tool}</span>}
+    </>
   );
 }

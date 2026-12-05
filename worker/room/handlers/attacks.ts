@@ -1,16 +1,43 @@
 import { type Cover, coverBonus, coverText } from '../../../shared/cover.ts';
 import { REVIVALS, SPELL_EFFECTS, SUMMONINGS } from '../../../shared/effects.ts';
 import { type Point, MIN_TOKEN_GAP, clampToBoard, dist, fromCaster, inRange, onBoard, toUnits } from '../../../shared/geometry.ts';
-import { blockedBy } from '../../../shared/places.ts';
 import type { Area, DiceRoll, Requests, RollOutcome, SpellCast, TimedEffect, Token } from '../../../shared/protocol.ts';
 import { IGNORES_COVER, LASTING, ONLY_ON, PULSING, PUSHES_FT, REVIVIFY_ROUNDS, SAVE_MEANS, SPIRITUAL_WEAPON, SPIRITUAL_WEAPON_MOVE_FT, TELEPORTS, attackRollsOf, damageLine, missileDarts, rollLine, sameSide, spellRounds, spiritualWeaponDice } from '../../../shared/spells.ts';
 import { castOf, cleanName, cleanTitle, num, requireDmOrOwner, requirePerson, sanitizeStats } from '../clean.ts';
 import { diceList } from '../dice.ts';
 import { AREA_FLARE_MS, type Game } from '../game.ts';
-import { acOf, addCondition, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, isTurnOf, markUsed, planUse, rollSave, saveMode, spellDcOf, spellInfo, stabilize } from '../rules.ts';
+import { acOf, addCondition, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, isTurnOf, markUsed, planUse, profOf, pushAway, rollSave, saveMode, sheetOf, spellDcOf, spellInfo, stabilize, useUpMarks, weaponMasteryOf } from '../rules.ts';
 import { addToken, freeSpot, rollerOf } from '../tokens.ts';
-import { type Ctx, GameError, type Handlers, type StoredRoom } from '../types.ts';
-import { ABILITIES } from '../../../shared/rules.ts';
+import { type Ctx, GameError, type Handlers, type StoredMember, type StoredRoom } from '../types.ts';
+import { usesLeft } from '../../../shared/rest.ts';
+import { ABILITIES, classLevels } from '../../../shared/rules.ts';
+import { critRange, discipleOfLife } from '../../../shared/features.ts';
+import { useNick } from '../../../shared/turns.ts';
+
+/**
+ * Dragonborn Breath Weapon: it replaces one attack of the Attack action, and can be used
+ * Proficiency Bonus times per Long Rest. Returns its DC and damage (worked out from the
+ * character), and a function that counts the use once the request has gone through.
+ */
+function planBreath(room: StoredRoom, me: StoredMember, attacker: Token) {
+  const c = characterOf(room, attacker);
+  if (!c) throw new GameError('Only characters have a Breath Weapon.');
+  const sheet = sheetOf(room, c);
+  const b = sheet.attacks.find((a) => a.name === 'Breath Weapon');
+  const m = b?.damage.match(/^(\d+)d(\d+)\s*(\w*)/);
+  if (!b?.dc || !m) throw new GameError(`${c.name} has no Breath Weapon.`);
+  if (usesLeft(sheet.trackers, c.autoUsed, 'breath-weapon') <= 0 && me.role === 'player') throw new GameError('No Breath Weapon uses left: they come back after a Long Rest.');
+  const markAttack = planUse(room, me, attacker, {});
+  return {
+    dc: b.dc,
+    dice: [{ count: Number(m[1]), sides: Number(m[2]) }],
+    type: m[3] ? m[3][0].toUpperCase() + m[3].slice(1) : '',
+    mark() {
+      markAttack();
+      c.autoUsed = { ...c.autoUsed, 'breath-weapon': (c.autoUsed?.['breath-weapon'] ?? 0) + 1 };
+    },
+  };
+}
 
 /** Shield (a reaction): when a hit would miss against AC + 5 (or Magic Missile is aimed at it), its caster may cast it. */
 async function offerShield(game: Game, room: StoredRoom, target: Token, question: string): Promise<boolean> {
@@ -30,6 +57,69 @@ async function offerShield(game: Game, room: StoredRoom, target: Token, question
   return true;
 }
 
+/**
+ * A weapon's mastery property, after an attack roll: Sap, Slow and Vex leave a mark until the
+ * attacker's next turn, Topple asks for a Constitution save, Push moves the target, Cleave
+ * allows a second attack, Graze deals damage on a miss. Returns extra damage and a note.
+ */
+async function masteryEffect(
+  game: Game,
+  room: StoredRoom,
+  myId: string,
+  o: { attacker: Token; target: Token; hit: boolean; dealt: number; melee: boolean; myTurn: boolean; mastery: NonNullable<ReturnType<typeof weaponMasteryOf>>; damageType: string; cleaving: boolean },
+): Promise<{ damage: number; note: string; cleaveFrom?: string }> {
+  const { attacker, target, mastery: m } = o;
+  const combat = room.combat;
+  const none = { damage: 0, note: '' };
+  if (!o.hit) {
+    if (m.mastery !== 'graze' || m.mod <= 0 || hasCondition(target, 'dead')) return none;
+    const d = damage(room, target, m.mod, o.damageType, false);
+    return { damage: d.dealt, note: `Graze: ${d.dealt} damage even on the miss` };
+  }
+  // Nothing more happens to a creature that just went down.
+  if ((hpOf(room, target)?.current ?? 1) <= 0) return none;
+  const mark = (t: Token, kind: 'sap' | 'slow' | 'vex', extra: { targetId?: string; ends?: number } = {}) => {
+    t.marks = [...(t.marks ?? []).filter((x) => !(x.kind === kind && x.by === attacker.id && x.targetId === extra.targetId)), { kind, by: attacker.id, ...extra }];
+  };
+  switch (m.mastery) {
+    case 'sap':
+      if (!combat) return none;
+      mark(target, 'sap');
+      return { damage: 0, note: `Sap: ${target.name} has disadvantage on its next attack roll` };
+    case 'slow':
+      if (!combat || o.dealt <= 0) return none;
+      mark(target, 'slow');
+      return { damage: 0, note: `Slow: ${target.name}'s speed is 10 ft lower until ${attacker.name}'s next turn` };
+    case 'vex':
+      if (!combat || o.dealt <= 0) return none;
+      // Until the end of the attacker's next turn: two turn ends if it's their turn now.
+      mark(attacker, 'vex', { targetId: target.id, ends: o.myTurn ? 2 : 1 });
+      return { damage: 0, note: `Vex: ${attacker.name} has advantage on the next attack against ${target.name}` };
+    case 'topple': {
+      const dc = 8 + m.mod + profOf(room, attacker);
+      const { mode, autoFail } = saveMode(room, target, 'con');
+      const [dice] = autoFail ? [[1]] : await game.askDice(room, rollerOf(room, target, myId), `${target.name}: CON save against Topple (DC ${dc})`, [{ sides: 20, count: mode ? 2 : 1 }]);
+      const r = rollSave(room, target, 'con', dice);
+      const falls = r.autoFail || r.total < dc;
+      if (falls) addCondition(target, 'prone');
+      return { damage: 0, note: `Topple: CON save ${r.total} against DC ${dc}, ${falls ? `${target.name} falls prone` : 'stays standing'}` };
+    }
+    case 'push': {
+      const size = target.stats?.size ?? characterOf(room, target)?.summary.load?.size ?? 'Medium';
+      if (size === 'Huge' || size === 'Gargantuan') return { damage: 0, note: `Push: ${target.name} is too big to push` };
+      const ft = pushAway(room, attacker, target, 2);
+      return { damage: 0, note: ft ? `Push: ${target.name} is pushed ${ft} ft away` : `Push: something is in the way, ${target.name} isn't moved` };
+    }
+    case 'cleave': {
+      if (!combat || !o.myTurn || !o.melee || o.cleaving || combat.used[attacker.id]?.cleave) return none;
+      combat.used[attacker.id] = { ...(combat.used[attacker.id] ?? {}), cleaveFrom: target.id };
+      return { damage: 0, note: `Cleave: ${attacker.name} can attack another creature within 5 ft of ${target.name}`, cleaveFrom: target.id };
+    }
+    default:
+      return none; // Nick works when the attack is made
+  }
+}
+
 type AttackMsg = Pick<Requests['combat:attack']['args'], 'label' | 'toHit' | 'damage' | 'damageBonus' | 'damageType'> & Partial<Requests['combat:attack']['args']>;
 
 /**
@@ -39,7 +129,7 @@ type AttackMsg = Pick<Requests['combat:attack']['args'], 'label' | 'toHit' | 'da
  * normally uses (its action, or the spell's casting); `from` is where it comes from, if not
  * the attacker (a Spiritual Weapon).
  */
-async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackMsg, opts: { spend?: () => void; from?: Token } = {}): Promise<DiceRoll> {
+async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackMsg, opts: { spend?: () => void; from?: Token } = {}): Promise<{ roll: DiceRoll; cleaveFrom?: string }> {
   const { game, room, me } = ctx;
   const melee = !!msg.melee;
   const from = opts.from ?? attacker;
@@ -47,12 +137,50 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
   const cover: Cover = msg.ignoreCover && me?.role === 'dm' ? { level: 0, by: [] } : coverOf(room, from, target, [attacker.id, from.id]);
   if (cover.level === 'total') throw new GameError(`${target.name} is behind ${cover.by[0] ?? 'something solid'} (total cover): you can't aim at it from there.`);
   const attackCast = castOf(msg.cast);
-  const spendAttack = opts.spend ?? planUse(room, me, attacker, attackCast ? { cast: attackCast } : { bonusAction: !!msg.bonusAction });
+  const combat = room.combat;
+  const myTurn = isTurnOf(combat, attacker.id);
+  const player = me?.role === 'player';
+  // Weapon Mastery: the weapon's property, if the attacker carries it and has mastered it.
+  const mastery = attackCast || opts.from ? null : weaponMasteryOf(room, attacker, msg.weapon);
+  const useMastery = !!mastery && msg.mastery !== false;
+  let spendAttack: () => void;
+  if (opts.spend) spendAttack = opts.spend;
+  else if (msg.cleave) {
+    // Cleave: right after a hit with the weapon, a second creature within 5 ft of the first.
+    const use = combat?.used[attacker.id] ?? {};
+    const first = use.cleaveFrom ? room.tokens[use.cleaveFrom] : undefined;
+    if (mastery?.mastery !== 'cleave') throw new GameError('Cleave needs a weapon with the Cleave mastery that you have mastered.');
+    if (!combat || !myTurn || !first || use.cleave) throw new GameError('Cleave comes right after a hit with that weapon, once per turn.');
+    if (target.id === first.id || target.id === attacker.id) throw new GameError('Cleave: choose another creature.');
+    if (!inRange(first, target, 5)) throw new GameError(`${target.name} has to be within 5 ft of ${first.name}.`);
+    if (!inRange(attacker, target, mastery.reachFt)) throw new GameError(`${target.name} is out of reach.`);
+    spendAttack = () => {
+      combat.used[attacker.id] = { ...combat.used[attacker.id], cleave: true };
+      delete combat.used[attacker.id].cleaveFrom;
+    };
+  } else if (msg.nick) {
+    // Nick: a Light weapon's extra attack as part of the Attack action.
+    if (mastery?.mastery !== 'nick') throw new GameError('Nick needs a weapon with the Nick mastery that you have mastered.');
+    const inFight = !!combat && combat.round > 0 && combat.order.some((e) => e.tokenId === attacker.id);
+    const next = inFight ? useNick(combat.used[attacker.id] ?? {}, myTurn) : null;
+    if (typeof next === 'string' && player) throw new GameError(next);
+    spendAttack = () => {
+      if (next && typeof next !== 'string') combat!.used[attacker.id] = next;
+    };
+  } else {
+    const spend = planUse(room, me, attacker, attackCast ? { cast: attackCast } : { bonusAction: !!msg.bonusAction });
+    // Another attack: the chance to Cleave has passed.
+    spendAttack = () => {
+      spend();
+      if (combat?.used[attacker.id]?.cleaveFrom) delete combat.used[attacker.id].cleaveFrom;
+    };
+  }
   // Help: an ally distracted the target (used up by this attack).
   const helper = room.combat?.helped?.[target.id];
   const helped = !!helper && helper !== attacker.id;
   if (helped) delete room.combat!.helped![target.id];
   const adv = attackAdvantage(room, attacker, target, melee, msg.advantage ?? null, helped ? [`helped by ${room.tokens[helper!]?.name ?? 'an ally'}`] : []);
+  useUpMarks(attacker, target);
   // Guiding Bolt's glow helps one attack roll only.
   if (target.buffs?.some((b) => b.exposed)) {
     target.buffs = target.buffs.filter((b) => !b.exposed);
@@ -71,16 +199,19 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
   const blessed = buffRoll(attacker, 'attack');
   const rollTotal = d20 + toHit + blessed.total;
   let ac = acOf(room, target) + coverBonus(cover);
-  let hit = d20 === 20 || (d20 !== 1 && rollTotal >= ac);
+  // Improved Critical (Champion): weapon attacks are critical on 19 too.
+  const attackerChar = characterOf(room, attacker);
+  const critMin = !attackCast && !opts.from && attackerChar ? critRange(classLevels(attackerChar)) : 20;
+  let hit = d20 >= critMin || (d20 !== 1 && rollTotal >= ac);
   // Reactions: Shield can turn a hit into a miss.
   let shieldNote = '';
-  if (hit && d20 !== 20 && rollTotal < ac + 5 && (await offerShield(game, room, target, `${target.name} is hit (${rollTotal} against AC ${ac}). Cast Shield? +5 AC until your next turn, so this attack misses. Uses your reaction and a level`))) {
+  if (hit && d20 < critMin && rollTotal < ac + 5 && (await offerShield(game, room, target, `${target.name} is hit (${rollTotal} against AC ${ac}). Cast Shield? +5 AC until your next turn, so this attack misses. Uses your reaction and a level`))) {
     ac += 5;
     hit = false;
     shieldNote = `${target.name} casts Shield`;
   }
   // Hits on a paralyzed or unconscious creature from within 5 ft are critical.
-  const crit = hit && (d20 === 20 || (melee && hasCondition(target, 'paralyzed', 'unconscious')));
+  const crit = hit && (d20 >= critMin || (melee && hasCondition(target, 'paralyzed', 'unconscious')));
   const outcome: RollOutcome = { target: target.name, result: crit ? 'crit' : hit ? 'hit' : 'miss', damage: 0 };
   const details = [rollLine({ d20, ...(adv.mode ? { both: [d1, d2] as [number, number] } : {}), bonus: toHit, extras: blessed.notes, total: rollTotal, against: `AC ${ac}` })];
   const groups = [{ sides: 20, rolls: adv.mode ? [d1, d2] : [d1], kept: [d20], total: d20 }];
@@ -89,7 +220,6 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
   if (shieldNote) notes.push(shieldNote);
   notes.push(...blessed.notes);
   if (hit) {
-    const combat = room.combat;
     const sneak = msg.sneakAttack && !(combat?.used[attacker.id]?.sneak) ? diceList([msg.sneakAttack]) : [];
     if (sneak.length && combat) markUsed(combat, attacker.id, { sneak: true });
     const parts = [
@@ -133,6 +263,14 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
       notes.push('the next attack roll against it has advantage');
     }
   }
+  // Weapon Mastery: what the property does after the roll.
+  let cleaveFrom: string | undefined;
+  if (useMastery && mastery) {
+    const r = await masteryEffect(game, room, me!.id, { attacker, target, hit, dealt: outcome.damage, melee, myTurn, mastery, damageType: String(msg.damageType ?? ''), cleaving: !!msg.cleave });
+    outcome.damage += r.damage;
+    if (r.note) notes.push(r.note);
+    cleaveFrom = r.cleaveFrom;
+  }
   if (wasHidden) {
     delete attacker.stealth;
     attacker.conditions = (attacker.conditions ?? []).filter((c) => c !== 'invisible');
@@ -140,11 +278,12 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
   }
   if (notes.length) outcome.note = [...new Set(notes)].join(', ');
   outcome.detail = details.join(' · ');
-  return game.recordRoll(room, {
+  const roll = game.recordRoll(room, {
     id: crypto.randomUUID(), byId: me!.id, byName: attacker.name,
     label: `${attacker.name} → ${target.name}: ${cleanTitle(msg.label) || 'attack'} (AC ${ac})`,
     groups, modifier: toHit + blessed.total, total: rollTotal, at: Date.now(), outcomes: [outcome],
   });
+  return { roll, ...(cleaveFrom ? { cleaveFrom } : {}) };
 }
 
 /** An instant area is marked done and taken off the map a few seconds later (after its flare). */
@@ -345,7 +484,10 @@ export const attacksRequests = {
     const spendHeal = healer && healCast ? planUse(room, me, healer, { cast: healCast }) : () => {};
     const dice = diceList(msg.dice);
     const rolls = (await game.askDice(room, me!.id, `${healer?.name ?? me!.name}: ${cleanTitle(msg.label) || 'Healing'}`, dice)).flat();
-    const bonus = Math.round(num(msg.bonus, -10, 50));
+    // Disciple of Life (Life Domain): a spell cast with a slot heals 2 + the slot's level more.
+    const healerChar = healer ? characterOf(room, healer) : undefined;
+    const disciple = healerChar && healCast && !healCast.via ? discipleOfLife(classLevels(healerChar), healCast.slotLevel) : 0;
+    const bonus = Math.round(num(msg.bonus, -10, 50)) + disciple;
     const total = Math.max(0, rolls.reduce((a, b) => a + b, 0) + bonus);
     const before = hpOf(room, target)?.current ?? 0;
     heal(room, target, total);
@@ -357,7 +499,7 @@ export const attacksRequests = {
       id: crypto.randomUUID(), byId: me!.id, byName: healer?.name ?? me!.name,
       label: `${healer ? `${healer.name} → ` : ''}${target.name}: ${cleanTitle(msg.label) || 'Healing'}`,
       groups: dice.length ? [{ sides: dice[0].sides, rolls, kept: rolls, total }] : [], modifier: 0, total, at: Date.now(),
-      outcomes: [{ target: target.name, result: 'info', damage: 0, healed: regained, detail }],
+      outcomes: [{ target: target.name, result: 'info', damage: 0, healed: regained, detail, ...(disciple ? { note: `Disciple of Life +${disciple}` } : {}) }],
     });
     await game.commit(room);
     return { roll } satisfies Requests['combat:heal']['result'];
@@ -374,14 +516,14 @@ export const attacksRequests = {
     const rolls = cast ? attackRollsOf(cast.spell, cast.slotLevel, characterOf(room, attacker)?.level ?? 1) : 1;
     const more = (Array.isArray(msg.moreTargetIds) ? msg.moreTargetIds : []).slice(0, rolls - 1).map((id) => room.tokens[id]);
     if (more.some((t) => !t)) throw new GameError('Token not found.');
-    const first = await attackWith(ctx, attacker, target, msg);
+    const { roll: first, cleaveFrom } = await attackWith(ctx, attacker, target, msg);
     if (!more.length) {
       await game.commit(room);
-      return { roll: first } satisfies Requests['combat:attack']['result'];
+      return { roll: first, ...(cleaveFrom ? { cleaveFrom } : {}) } satisfies Requests['combat:attack']['result'];
     }
     // The later ones are part of the same casting (no new action or slot).
     const all = [first];
-    for (const t of more) all.push(await attackWith(ctx, attacker, t!, { ...msg, cast: undefined }, { spend: () => {} }));
+    for (const t of more) all.push((await attackWith(ctx, attacker, t!, { ...msg, cast: undefined }, { spend: () => {} })).roll);
     await game.commit(room);
     const roll: DiceRoll = { ...first, label: `${attacker.name}: ${cleanTitle(msg.label) || 'attack'} (${all.length} attacks)`, outcomes: all.flatMap((r) => r.outcomes ?? []) };
     return { roll } satisfies Requests['combat:attack']['result'];
@@ -426,7 +568,7 @@ export const attacksRequests = {
     const spot = freeSpot(room, { x: target.x + (from.x - target.x) / d, y: target.y + (from.y - target.y) / d }, weapon!.id);
     weapon!.x = spot.x;
     weapon!.y = spot.y;
-    const roll = await attackWith(ctx, caster, target, {
+    const { roll } = await attackWith(ctx, caster, target, {
       label: SPIRITUAL_WEAPON, toHit: msg.toHit, melee: true, damageType: 'force',
       damage: [{ count: Number(spiritualWeaponDice(slotLevel).split('d')[0]), sides: 8 }], damageBonus: msg.damageBonus,
     }, { spend, from: weapon! });
@@ -485,8 +627,10 @@ export const attacksRequests = {
     requirePerson(me);
     const attacker = msg.attackerId ? room.tokens[msg.attackerId] : null;
     if (me.role === 'player' && attacker?.ownerId !== me.id) throw new GameError('You can only do this for your own character.');
-    const ability = (ABILITIES as string[]).includes(msg.ability) ? msg.ability : 'dex';
-    const dc = Math.round(num(msg.dc, 1, 40));
+    // A Breath Weapon's numbers come from the character, not from the device.
+    const breath = msg.breath && attacker ? planBreath(room, me, attacker) : null;
+    const ability = breath ? 'dex' : (ABILITIES as string[]).includes(msg.ability) ? msg.ability : 'dex';
+    const dc = breath ? breath.dc : Math.round(num(msg.dc, 1, 40));
     const saveCast = castOf(msg.cast);
     // Which spell this is (from the casting, or the area's name), for what the rules say about it.
     const spell = spellInfo(room, saveCast?.spell ?? cleanTitle(msg.label))?.index ?? '';
@@ -497,9 +641,12 @@ export const attacksRequests = {
       if (wrong) throw new GameError(`${only.text} ${wrong.name} isn't one.`);
     }
     if (saveCast && attacker) planUse(room, me, attacker, { cast: saveCast })();
-    const dice = diceList(msg.damage);
+    breath?.mark();
+    const dice = breath ? breath.dice : diceList(msg.damage);
+    const damageType = breath ? breath.type : String(msg.damageType ?? '');
+    const half = breath ? true : !!msg.half;
     const damageRolls = dice.length ? (await game.askDice(room, me.id, `${attacker?.name ?? me.name}: ${cleanTitle(msg.label) || 'damage'}`, dice)).flat() : [];
-    const damageBonus = Math.round(num(msg.damageBonus, -20, 50));
+    const damageBonus = breath ? 0 : Math.round(num(msg.damageBonus, -20, 50));
     const total = Math.max(0, damageRolls.reduce((a, b) => a + b, 0) + damageBonus);
     const condition = typeof msg.condition === 'string' ? msg.condition.slice(0, 30) : '';
     const applied: { tokenId: string; condition: string }[] = [];
@@ -523,8 +670,8 @@ export const attacksRequests = {
       const cover = coverCounts && origin && !r.autoFail ? coverOf(room, origin, target, attacker ? [attacker.id] : []) : null;
       if (cover?.level && cover.level !== 'total') r.total += cover.level;
       const saved = (r.total >= dc && !r.autoFail) || cover?.level === 'total';
-      const amount = saved ? (msg.half ? Math.floor(total / 2) : 0) : total;
-      const dealt = amount > 0 ? damage(room, target, amount, String(msg.damageType ?? ''), false) : { dealt: 0, note: '' };
+      const amount = saved ? (half ? Math.floor(total / 2) : 0) : total;
+      const dealt = amount > 0 ? damage(room, target, amount, damageType, false) : { dealt: 0, note: '' };
       if (!saved && condition) {
         addCondition(target, condition);
         applied.push({ tokenId: target.id, condition });
@@ -539,7 +686,7 @@ export const attacksRequests = {
         }
       }
       // Thunderwave: pushed away from the caster.
-      const pushed = !saved && attacker && PUSHES_FT[spell] ? pushAway(room, attacker, target, PUSHES_FT[spell]) : 0;
+      const pushed = !saved && attacker && PUSHES_FT[spell] ? pushAway(room, attacker, target, toUnits(PUSHES_FT[spell])) : 0;
       const means = SAVE_MEANS[spell]?.[saved ? 'saved' : 'failed'];
       outcomes.push({
         target: target.name,
@@ -554,7 +701,7 @@ export const attacksRequests = {
     }
     if (attacker && msg.concentration) concentrate(room, attacker, cleanTitle(msg.concentration), msg.areaId ? String(msg.areaId) : undefined, applied);
     // Spirit Guardians: the area keeps hurting enemies who end their turn in it, and moves with its caster.
-    if (area && attacker && PULSING.includes(spell)) area.pulse = { ability, dc, damage: dice, damageType: String(msg.damageType ?? '').slice(0, 20), half: !!msg.half };
+    if (area && attacker && PULSING.includes(spell)) area.pulse = { ability, dc, damage: dice, damageType: damageType.slice(0, 20), half };
     // An instant area (Burning Hands) has done its work: it flares on the screens, then goes.
     if (area && !msg.concentration && !area.rounds) clearAreaSoon(game, room, area);
     const rollRecord = game.recordRoll(room, {
@@ -567,20 +714,3 @@ export const attacksRequests = {
     return { roll: rollRecord } satisfies Requests['combat:save']['result'];
   },
 } satisfies Handlers;
-
-/** Pushes a creature straight away from `from`, up to `feet`, stopping at walls and others. Returns the feet it moved. */
-function pushAway(room: StoredRoom, from: Point, t: Token, feet: number): number {
-  const d = dist(from, t) || 1;
-  const place = room.places[room.placeId];
-  let moved = 0;
-  // Five feet at a time, so a wall or a creature in the way stops it there.
-  for (let ft = 5; ft <= feet; ft += 5) {
-    const to = clampToBoard({ x: t.x + ((t.x - from.x) / d) * toUnits(5), y: t.y + ((t.y - from.y) / d) * toUnits(5) }, room.board);
-    if (blockedBy(place, t, to) || Object.values(room.tokens).some((o) => o.id !== t.id && dist(o, to) < MIN_TOKEN_GAP)) break;
-    t.x = to.x;
-    t.y = to.y;
-    moved = ft;
-  }
-  return moved;
-}
-
