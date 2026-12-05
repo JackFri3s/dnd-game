@@ -3,13 +3,14 @@ import { MIN_TOKEN_GAP, clampToBoard, dist } from '../../../shared/geometry.ts';
 import { blockedBy } from '../../../shared/places.ts';
 import type { DiceRoll, Requests, RollOutcome, TimedEffect, Token } from '../../../shared/protocol.ts';
 import { deathSaveProblem } from '../../../shared/turns.ts';
-import { ABILITY_KEYS, cleanTitle, num, requireDmOrOwner, requirePerson, requireRole } from '../clean.ts';
+import { cleanTitle, num, requireDmOrOwner, requirePerson, requireRole } from '../clean.ts';
 import type { Game } from '../game.ts';
 import { addCondition, applyDamage, checkBonus, coverOf, hasCondition, heal, hpOf, isTurnOf, markUsed, monsterXp, planUse, profOf, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
 import { addLog } from '../world.ts';
 import { rollerOf } from '../tokens.ts';
 import { d20Roll } from '../dice.ts';
+import type { Ability } from '../../../shared/rules.ts';
 
 /** End of a creature's turn: timed conditions count down; "save ends" effects get a new save. */
 function endOfTurn(game: Game, room: StoredRoom, t: Token) {
@@ -236,7 +237,7 @@ export const combatRequests = {
       if (strike) spendStrike();
       else if (myTurn) markUsed(combat!, token.id, { action: true });
     };
-    const check = async (label: string, skill: string | null, ability: (typeof ABILITY_KEYS)[number], who: Token = token) => {
+    const check = async (label: string, skill: string | null, ability: Ability, who: Token = token) => {
       const bonus = checkBonus(room, who, skill, ability);
       const [[d20]] = await game.askDice(room, rollerOf(room, who, me.id), `${who.name}: ${label}`, [{ sides: 20, count: 1 }]);
       return { d20, bonus, total: d20 + bonus };

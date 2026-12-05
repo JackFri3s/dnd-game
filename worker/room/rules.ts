@@ -5,9 +5,9 @@ import { xpForCr } from '../../shared/encounters.ts';
 import { type Point, dist } from '../../shared/geometry.ts';
 import { encumbrance } from '../../shared/magic.ts';
 import { type Combat, type DiceRoll, HOUSE_DEFAULTS, type SpellCast, type Token, type TurnUse } from '../../shared/protocol.ts';
-import { classLevels } from '../../shared/rules.ts';
+import { ABILITIES, type Ability, classLevels, mod } from '../../shared/rules.ts';
 import { attacksPerAction, castingCost, useAttack, useSpell } from '../../shared/turns.ts';
-import { ABILITY_KEYS, num } from './clean.ts';
+import { num } from './clean.ts';
 import { randomInt } from './dice.ts';
 import { GameError, type StoredMember, type StoredRoom } from './types.ts';
 
@@ -76,7 +76,7 @@ export function acOf(room: StoredRoom, t: Token) {
   return (c?.summary.ac ?? t.stats?.ac ?? 10) + (t.shielded ? 5 : 0) + (t.buffs ?? []).reduce((a, b) => a + (b.ac ?? 0), 0);
 }
 
-export function saveOf(room: StoredRoom, t: Token, ability: (typeof ABILITY_KEYS)[number]) {
+export function saveOf(room: StoredRoom, t: Token, ability: Ability) {
   const c = characterOf(room, t);
   return c?.summary.saves?.[ability] ?? t.stats?.saves?.[ability] ?? 0;
 }
@@ -297,10 +297,10 @@ export function monsterXp(t: Token) {
 }
 
 /** A creature's bonus for a check: a skill (by index) or a bare ability. */
-export function checkBonus(room: StoredRoom, t: Token, skill: string | null, ability: (typeof ABILITY_KEYS)[number]): number {
+export function checkBonus(room: StoredRoom, t: Token, skill: string | null, ability: Ability): number {
   const c = characterOf(room, t);
   const skills = c?.summary.skills ?? t.stats?.skills;
-  const mods = c?.summary.mods ?? (c ? (Object.fromEntries(ABILITY_KEYS.map((a) => [a, Math.floor((c.abilities[a] - 10) / 2)])) as Record<string, number>) : t.stats?.mods);
+  const mods = c?.summary.mods ?? (c ? (Object.fromEntries(ABILITIES.map((a) => [a, mod(c.abilities[a])])) as Record<string, number>) : t.stats?.mods);
   const base = mods?.[ability] ?? t.stats?.saves?.[ability] ?? 0;
   return (skill ? (skills?.[skill] ?? base) : base) - exhaustionPenalty(t);
 }
@@ -358,14 +358,14 @@ function flankingAlly(room: StoredRoom, attacker: Token, target: Token): Token |
 }
 
 /** Paralyzed etc. fail STR/DEX saves; Restrained has disadvantage on DEX; Dodging gives advantage on DEX. */
-export function saveMode(room: StoredRoom, t: Token, ability: (typeof ABILITY_KEYS)[number]) {
+export function saveMode(room: StoredRoom, t: Token, ability: Ability) {
   const autoFail = (ability === 'str' || ability === 'dex') && hasCondition(t, 'paralyzed', 'stunned', 'unconscious', 'petrified');
   const mode: 'adv' | 'dis' | null = ability === 'dex' && hasCondition(t, 'restrained') ? 'dis' : room.combat?.used[t.id]?.dodge && ability === 'dex' ? 'adv' : null;
   return { autoFail, mode };
 }
 
 /** A saving throw with its conditions (the d20s can come from real dice). */
-export function rollSave(room: StoredRoom, t: Token, ability: (typeof ABILITY_KEYS)[number], rolled?: number[]) {
+export function rollSave(room: StoredRoom, t: Token, ability: Ability, rolled?: number[]) {
   const { autoFail, mode } = saveMode(room, t, ability);
   const d1 = rolled?.[0] ?? randomInt(20);
   const d2 = mode ? (rolled?.[1] ?? randomInt(20)) : d1;

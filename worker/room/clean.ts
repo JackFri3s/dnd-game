@@ -4,10 +4,16 @@ import { DAMAGE_TYPES, type HomebrewKind, SCHOOLS, WEAPON_PROPERTIES } from '../
 import type { Npc, PlaceContext } from '../../shared/places.ts';
 import { type Character, MAX_NAME_LENGTH, type SoundSettings, type SpellCast, type StoredPlace, type TokenStats } from '../../shared/protocol.ts';
 import type { Quest, QuestStatus } from '../../shared/quests.ts';
-import type { CharacterItem } from '../../shared/rules.ts';
+import { ABILITIES, type Ability, type CharacterItem } from '../../shared/rules.ts';
 import { roundGp } from '../../shared/treasure.ts';
 import { GameError, type StoredMember, type StoredRoom } from './types.ts';
 import { KEY_LENGTH } from './world.ts';
+
+/** A string from a device, cut to `max` characters ('' if it isn't one). */
+const str = (v: unknown, max = 60) => (typeof v === 'string' ? v.slice(0, max) : '');
+
+/** A whole number from a device, kept between `min` and `max` (`dflt` if it isn't a number). */
+const int = (v: unknown, min: number, max: number, dflt = min) => (Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Math.round(Number(v)))) : dflt);
 
 export function requireRole(me: StoredMember | undefined, ...roles: StoredMember['role'][]) {
   if (!me || !roles.includes(me.role)) {
@@ -82,18 +88,16 @@ export function cleanHouse(h: Record<string, unknown>) {
 
 /** An item from a device, cleaned up. */
 export function cleanItem(i: Partial<CharacterItem> | undefined): CharacterItem {
-  const str = (v: unknown, max = 60) => (typeof v === 'string' ? v.slice(0, max) : '');
-  const n = (v: unknown, min: number, max: number, dflt = min) => (Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Math.round(Number(v)))) : dflt);
   return {
     index: i?.index ? str(i.index) : null,
     name: str(i?.name, 80) || 'Item',
-    qty: n(i?.qty, 0, 9999, 1),
+    qty: int(i?.qty, 0, 9999, 1),
     ...(i?.equipped ? { equipped: true } : {}),
     ...(i?.attuned ? { attuned: true } : {}),
-    ...(i?.plus ? { plus: n(i.plus, 0, 3, 0) } : {}),
+    ...(i?.plus ? { plus: int(i.plus, 0, 3, 0) } : {}),
     ...(i?.spell ? { spell: str(i.spell) } : {}),
-    ...(i?.chargesUsed ? { chargesUsed: n(i.chargesUsed, 0, 50, 0) } : {}),
-    ...(i?.value ? { value: n(i.value, 0, 1_000_000, 0) } : {}),
+    ...(i?.chargesUsed ? { chargesUsed: int(i.chargesUsed, 0, 50, 0) } : {}),
+    ...(i?.value ? { value: int(i.value, 0, 1_000_000, 0) } : {}),
   };
 }
 
@@ -102,31 +106,27 @@ function cleanSkills(raw: unknown): Record<string, number> {
   return Object.fromEntries(Object.keys(SKILLS).filter((k) => Number.isFinite(Number(src[k]))).map((k) => [k, Math.max(-10, Math.min(30, Math.round(Number(src[k]))))]));
 }
 
-export const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
-
 /** Checks a character sent by a device, keeping only known fields with sensible values. */
 export function sanitizeCharacter(raw: unknown): Character {
   const c = raw as Character;
   if (!c || typeof c !== 'object') throw new GameError('Invalid character.');
   if (JSON.stringify(c).length > 100_000) throw new GameError('This character is too large to save.');
-  const str = (v: unknown, max = 60) => (typeof v === 'string' ? v.slice(0, max) : '');
   const strs = (v: unknown, max = 100) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, max).map((x) => x.slice(0, 80)) : []);
-  const n = (v: unknown, min: number, max: number, dflt = min) => (Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Math.round(Number(v)))) : dflt);
   const name = str(c.name).trim();
   if (!name) throw new GameError('Your character needs a name.');
   const abilities = {} as Character['abilities'];
-  for (const a of ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const) abilities[a] = n(c.abilities?.[a], 1, 30, 10);
-  const maxHp = n(c.hp?.max, 1, 999, 1);
+  for (const a of ABILITIES) abilities[a] = int(c.abilities?.[a], 1, 30, 10);
+  const maxHp = int(c.hp?.max, 1, 999, 1);
   return {
     id: str(c.id, 40),
     ownerId: null,
     name,
-    level: n(c.level, 1, 20, 1),
+    level: int(c.level, 1, 20, 1),
     classIndex: str(c.classIndex),
     subclassIndex: c.subclassIndex ? str(c.subclassIndex) : null,
     ...(Array.isArray(c.multiclass) && c.multiclass.length
       ? {
-          multiclass: c.multiclass.slice(0, 11).map((m) => ({ classIndex: str(m?.classIndex), subclassIndex: m?.subclassIndex ? str(m.subclassIndex) : null, level: n(m?.level, 1, 19, 1) })).filter((m) => m.classIndex),
+          multiclass: c.multiclass.slice(0, 11).map((m) => ({ classIndex: str(m?.classIndex), subclassIndex: m?.subclassIndex ? str(m.subclassIndex) : null, level: int(m?.level, 1, 19, 1) })).filter((m) => m.classIndex),
         }
       : {}),
     speciesIndex: str(c.speciesIndex),
@@ -142,15 +142,15 @@ export function sanitizeCharacter(raw: unknown): Character {
     gold: Number.isFinite(Number(c.gold)) ? Math.min(10_000_000, Math.max(0, roundGp(Number(c.gold)))) : 0,
     cantrips: strs(c.cantrips, 40),
     spells: strs(c.spells, 100),
-    hp: { max: maxHp, current: n(c.hp?.current, -999, 999, maxHp), temp: n(c.hp?.temp, 0, 999, 0) },
-    xp: n(c.xp, 0, 10_000_000, 0),
+    hp: { max: maxHp, current: int(c.hp?.current, -999, 999, maxHp), temp: int(c.hp?.temp, 0, 999, 0) },
+    xp: int(c.xp, 0, 10_000_000, 0),
     inspiration: !!c.inspiration,
-    hitDiceSpent: n(c.hitDiceSpent, 0, 20, 0),
-    deathSaves: { successes: n(c.deathSaves?.successes, 0, 3, 0), failures: n(c.deathSaves?.failures, 0, 3, 0) },
+    hitDiceSpent: int(c.hitDiceSpent, 0, 20, 0),
+    deathSaves: { successes: int(c.deathSaves?.successes, 0, 3, 0), failures: int(c.deathSaves?.failures, 0, 3, 0) },
     autoUsed: Object.fromEntries(
       Object.entries(c.autoUsed && typeof c.autoUsed === 'object' ? c.autoUsed : {})
         .slice(0, 40)
-        .map(([k, v]) => [str(k, 40), n(v, 0, 500, 0)]),
+        .map(([k, v]) => [str(k, 40), int(v, 0, 500, 0)]),
     ),
     choices: sanitizeChoices(c.choices),
     customFeatures: (Array.isArray(c.customFeatures) ? c.customFeatures : []).slice(0, 40).map((f) => ({
@@ -159,13 +159,13 @@ export function sanitizeCharacter(raw: unknown): Character {
     })),
     trackers: (Array.isArray(c.trackers) ? c.trackers : []).slice(0, 30).map((t) => ({
       name: str(t?.name, 60) || 'Feature',
-      max: n(t?.max, 1, 99, 1),
-      used: n(t?.used, 0, 99, 0),
+      max: int(t?.max, 1, 99, 1),
+      used: int(t?.used, 0, 99, 0),
     })),
-    spellSlotsUsed: Array.from({ length: 9 }, (_, i) => n(c.spellSlotsUsed?.[i], 0, 9, 0)),
+    spellSlotsUsed: Array.from({ length: 9 }, (_, i) => int(c.spellSlotsUsed?.[i], 0, 9, 0)),
     overrides: {
-      ...(c.overrides?.ac !== undefined ? { ac: n(c.overrides.ac, 0, 40) } : {}),
-      ...(c.overrides?.speed !== undefined ? { speed: n(c.overrides.speed, 0, 300) } : {}),
+      ...(c.overrides?.ac !== undefined ? { ac: int(c.overrides.ac, 0, 40) } : {}),
+      ...(c.overrides?.speed !== undefined ? { speed: int(c.overrides.speed, 0, 300) } : {}),
     },
     details: {
       appearance: str(c.details?.appearance, 2000),
@@ -176,19 +176,19 @@ export function sanitizeCharacter(raw: unknown): Character {
       backstory: str(c.details?.backstory, 10000),
     },
     summary: {
-      saves: Object.fromEntries(ABILITY_KEYS.map((a) => [a, n(c.summary?.saves?.[a], -10, 30, 0)])) as Record<(typeof ABILITY_KEYS)[number], number>,
+      saves: Object.fromEntries(ABILITIES.map((a) => [a, int(c.summary?.saves?.[a], -10, 30, 0)])) as Record<Ability, number>,
       resistances: (Array.isArray(c.summary?.resistances) ? c.summary.resistances : []).filter((r) => typeof r === 'string').slice(0, 15).map((r) => r.slice(0, 20)),
-      ac: n(c.summary?.ac, 0, 40, 10),
-      speedFt: n(c.summary?.speedFt, 0, 300, 30),
-      initiative: n(c.summary?.initiative, -10, 30, 0),
-      passivePerception: n(c.summary?.passivePerception, 0, 40, 10),
+      ac: int(c.summary?.ac, 0, 40, 10),
+      speedFt: int(c.summary?.speedFt, 0, 300, 30),
+      initiative: int(c.summary?.initiative, -10, 30, 0),
+      passivePerception: int(c.summary?.passivePerception, 0, 40, 10),
       classLine: str(c.summary?.classLine, 120),
-      darkvision: n(c.summary?.darkvision, 0, 300, 0),
+      darkvision: int(c.summary?.darkvision, 0, 300, 0),
       ...(c.summary?.skills ? { skills: cleanSkills(c.summary.skills) } : {}),
-      ...(c.summary?.prof ? { prof: n(c.summary.prof, 2, 6, 2) } : {}),
-      ...(c.summary?.load ? { load: { carried: n(c.summary.load.carried, 0, 100_000, 0), str: n(c.summary.load.str, 1, 30, 10), size: str(c.summary.load.size, 12) || 'Medium' } } : {}),
-      ...(Array.isArray(c.summary?.slots) ? { slots: Array.from({ length: 9 }, (_, i) => n(c.summary?.slots?.[i], 0, 9, 0)) } : {}),
-      ...(c.summary?.mods ? { mods: Object.fromEntries(ABILITY_KEYS.map((a) => [a, n(c.summary?.mods?.[a], -10, 15, 0)])) as Record<(typeof ABILITY_KEYS)[number], number> } : {}),
+      ...(c.summary?.prof ? { prof: int(c.summary.prof, 2, 6, 2) } : {}),
+      ...(c.summary?.load ? { load: { carried: int(c.summary.load.carried, 0, 100_000, 0), str: int(c.summary.load.str, 1, 30, 10), size: str(c.summary.load.size, 12) || 'Medium' } } : {}),
+      ...(Array.isArray(c.summary?.slots) ? { slots: Array.from({ length: 9 }, (_, i) => int(c.summary?.slots?.[i], 0, 9, 0)) } : {}),
+      ...(c.summary?.mods ? { mods: Object.fromEntries(ABILITIES.map((a) => [a, int(c.summary?.mods?.[a], -10, 15, 0)])) as Record<Ability, number> } : {}),
     },
     createdWith: c.createdWith === 'manual' ? 'manual' : 'builder',
     updatedAt: 0,
@@ -200,7 +200,7 @@ function sanitizeChoices(raw: unknown): Character['choices'] {
   const c = (raw && typeof raw === 'object' ? raw : {}) as Character['choices'];
   const str = (v: unknown) => (typeof v === 'string' ? v.slice(0, 60) : undefined);
   const strs = (v: unknown, max: number) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, max).map((x) => x.slice(0, 60)) : undefined);
-  const ability = (v: unknown) => (ABILITY_KEYS as readonly string[]).includes(v as string) ? (v as (typeof ABILITY_KEYS)[number]) : undefined;
+  const ability = (v: unknown) => (ABILITIES as readonly string[]).includes(v as string) ? (v as Ability) : undefined;
   const out: Character['choices'] = {};
   if (str(c.fightingStyle)) out.fightingStyle = str(c.fightingStyle);
   if (strs(c.expertise, 12)) out.expertise = strs(c.expertise, 12);
@@ -229,23 +229,22 @@ function sanitizeChoices(raw: unknown): Character['choices'] {
 }
 
 export function sanitizeStats(raw: TokenStats): TokenStats {
-  const n = (v: unknown, min: number, max: number, d: number) => (Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Math.round(Number(v)))) : d);
   const list = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 15).map((x) => x.slice(0, 40)) : []);
-  const max = n(raw?.hp?.max, 1, 9999, 1);
+  const max = int(raw?.hp?.max, 1, 9999, 1);
   return {
-    hp: { max, current: n(raw?.hp?.current, 0, 9999, max), temp: n(raw?.hp?.temp, 0, 999, 0) },
-    ac: n(raw?.ac, 0, 40, 10),
-    saves: Object.fromEntries(ABILITY_KEYS.map((a) => [a, n(raw?.saves?.[a], -10, 30, 0)])) as TokenStats['saves'],
-    initiative: n(raw?.initiative, -10, 30, 0),
+    hp: { max, current: int(raw?.hp?.current, 0, 9999, max), temp: int(raw?.hp?.temp, 0, 999, 0) },
+    ac: int(raw?.ac, 0, 40, 10),
+    saves: Object.fromEntries(ABILITIES.map((a) => [a, int(raw?.saves?.[a], -10, 30, 0)])) as TokenStats['saves'],
+    initiative: int(raw?.initiative, -10, 30, 0),
     resistances: list(raw?.resistances),
     immunities: list(raw?.immunities),
     vulnerabilities: list(raw?.vulnerabilities),
     ...(typeof raw?.monster === 'string' ? { monster: raw.monster.slice(0, 60) } : {}),
-    ...(raw?.mods ? { mods: Object.fromEntries(ABILITY_KEYS.map((a) => [a, n(raw.mods?.[a], -10, 15, 0)])) as TokenStats['saves'] } : {}),
+    ...(raw?.mods ? { mods: Object.fromEntries(ABILITIES.map((a) => [a, int(raw.mods?.[a], -10, 15, 0)])) as TokenStats['saves'] } : {}),
     ...(raw?.skills ? { skills: cleanSkills(raw.skills) } : {}),
-    ...(raw?.prof ? { prof: n(raw.prof, 2, 9, 2) } : {}),
+    ...(raw?.prof ? { prof: int(raw.prof, 2, 9, 2) } : {}),
     ...(Number.isFinite(Number(raw?.cr)) ? { cr: Math.min(30, Math.max(0, Number(raw.cr))) } : {}),
-    ...(raw?.xp ? { xp: n(raw.xp, 0, 1_000_000, 0) } : {}),
+    ...(raw?.xp ? { xp: int(raw.xp, 0, 1_000_000, 0) } : {}),
     ...(typeof raw?.creature === 'string' ? { creature: raw.creature.slice(0, 40) } : {}),
   };
 }
@@ -254,19 +253,18 @@ export function sanitizeStats(raw: TokenStats): TokenStats {
 export function sanitizeHomebrew(kind: HomebrewKind, raw: unknown): Record<string, unknown> {
   const e = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   if (JSON.stringify(e).length > 30_000) throw new GameError('This is too large to save.');
-  const str = (v: unknown, max = 60) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
-  const n = (v: unknown, min: number, max: number, d = min) => (Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Math.round(Number(v)))) : d);
+  const text = (v: unknown, max = 60) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   const oneOf = <T extends string>(v: unknown, list: readonly T[], d: T): T => (list.includes(v as T) ? (v as T) : d);
-  const ability = (v: unknown) => oneOf(v, ABILITY_KEYS, 'str');
+  const ability = (v: unknown) => oneOf(v, ABILITIES, 'str');
   const texts = (v: unknown, max: number) =>
-    (Array.isArray(v) ? v : []).slice(0, max).map((t) => ({ name: str(t?.name, 80) || 'Trait', description: str(t?.description, 3000) }));
-  const base = { id: str(e.id, 40), name: str(e.name), by: '', byId: '' };
+    (Array.isArray(v) ? v : []).slice(0, max).map((t) => ({ name: text(t?.name, 80) || 'Trait', description: text(t?.description, 3000) }));
+  const base = { id: text(e.id, 40), name: text(e.name), by: '', byId: '' };
   if (kind === 'species') {
     return {
       ...base,
       size: oneOf(e.size, ['Small', 'Medium'] as const, 'Medium'),
-      speed: n(e.speed, 0, 100, 30),
-      darkvision: n(e.darkvision, 0, 200, 0),
+      speed: int(e.speed, 0, 100, 30),
+      darkvision: int(e.darkvision, 0, 200, 0),
       resistances: (Array.isArray(e.resistances) ? e.resistances : []).filter((r: unknown) => DAMAGE_TYPES.includes(r as string)).slice(0, 5),
       traits: texts(e.traits, 10),
     };
@@ -274,20 +272,20 @@ export function sanitizeHomebrew(kind: HomebrewKind, raw: unknown): Record<strin
   if (kind === 'classes') {
     return {
       ...base,
-      hitDie: n(e.hitDie, 4, 20, 8),
+      hitDie: int(e.hitDie, 4, 20, 8),
       primary: ability(e.primary),
       saves: (Array.isArray(e.saves) ? e.saves : []).slice(0, 2).map(ability),
-      skillCount: n(e.skillCount, 0, 10, 2),
+      skillCount: int(e.skillCount, 0, 10, 2),
       skills: (Array.isArray(e.skills) ? e.skills : []).filter((s: unknown) => typeof s === 'string').slice(0, 18).map((s: string) => s.slice(0, 40)),
       armor: (Array.isArray(e.armor) ? e.armor : []).filter((a: unknown) => ['Light', 'Medium', 'Heavy', 'Shields'].includes(a as string)),
       weapons: (Array.isArray(e.weapons) ? e.weapons : []).filter((w: unknown) => ['Simple', 'Martial'].includes(w as string)),
       caster: oneOf(e.caster, ['none', 'full', 'half', 'pact'] as const, 'none'),
       spellAbility: ability(e.spellAbility ?? 'int'),
-      spellList: str(e.spellList, 40) || 'wizard',
+      spellList: text(e.spellList, 40) || 'wizard',
       features: (Array.isArray(e.features) ? e.features : []).slice(0, 60).map((f: { level?: unknown; name?: unknown; description?: unknown }) => ({
-        level: n(f?.level, 1, 20, 1),
-        name: str(f?.name, 80) || 'Feature',
-        description: str(f?.description, 3000),
+        level: int(f?.level, 1, 20, 1),
+        name: text(f?.name, 80) || 'Feature',
+        description: text(f?.description, 3000),
       })),
       subclasses: (Array.isArray(e.subclasses) ? e.subclasses : []).filter((s: unknown) => typeof s === 'string').slice(0, 6).map((s: string) => s.slice(0, 60)),
     };
@@ -296,19 +294,19 @@ export function sanitizeHomebrew(kind: HomebrewKind, raw: unknown): Record<strin
     const shapes = ['sphere', 'cone', 'cube', 'cylinder', 'emanation', 'line'] as const;
     return {
       ...base,
-      level: n(e.level, 0, 9, 0),
+      level: int(e.level, 0, 9, 0),
       school: oneOf(e.school, SCHOOLS, 'Evocation'),
       classes: (Array.isArray(e.classes) ? e.classes : []).filter((c: unknown) => typeof c === 'string').slice(0, 20).map((c: string) => c.slice(0, 40)),
-      castingTime: str(e.castingTime, 40) || 'Action',
-      rangeFt: n(e.rangeFt, 0, 10_000, 60),
-      duration: str(e.duration, 40) || 'Instantaneous',
+      castingTime: text(e.castingTime, 40) || 'Action',
+      rangeFt: int(e.rangeFt, 0, 10_000, 60),
+      duration: text(e.duration, 40) || 'Instantaneous',
       concentration: !!e.concentration,
       ritual: !!e.ritual,
-      damage: str(e.damage, 30),
+      damage: text(e.damage, 30),
       save: e.save ? ability(e.save) : '',
       attack: oneOf(e.attack, ['', 'melee', 'ranged'] as const, ''),
-      area: e.area ? { shape: oneOf(e.area.shape, shapes, 'sphere'), size: n(e.area.size, 0, 1000, 20) } : null,
-      description: str(e.description, 4000),
+      area: e.area ? { shape: oneOf(e.area.shape, shapes, 'sphere'), size: int(e.area.size, 0, 1000, 20) } : null,
+      description: text(e.description, 4000),
     };
   }
   const kinds = ['weapon', 'armor', 'shield', 'gear'] as const;
@@ -316,21 +314,21 @@ export function sanitizeHomebrew(kind: HomebrewKind, raw: unknown): Record<strin
   return {
     ...base,
     kind: itemKind,
-    description: str(e.description, 2000),
+    description: text(e.description, 2000),
     ...(itemKind === 'weapon'
       ? {
           weapon: {
             category: oneOf(e.weapon?.category, ['simple', 'martial'] as const, 'simple'),
-            damage: str(e.weapon?.damage, 10),
+            damage: text(e.weapon?.damage, 10),
             type: oneOf(e.weapon?.type, DAMAGE_TYPES, 'Slashing'),
             properties: (Array.isArray(e.weapon?.properties) ? e.weapon.properties : []).filter((p: unknown) => WEAPON_PROPERTIES.includes(p as string)),
             ranged: !!e.weapon?.ranged,
-            ...(e.weapon?.normal ? { normal: n(e.weapon.normal, 5, 600, 80) } : {}),
-            ...(e.weapon?.long ? { long: n(e.weapon.long, 5, 1000, 320) } : {}),
+            ...(e.weapon?.normal ? { normal: int(e.weapon.normal, 5, 600, 80) } : {}),
+            ...(e.weapon?.long ? { long: int(e.weapon.long, 5, 1000, 320) } : {}),
           },
         }
       : {}),
-    ...(itemKind === 'armor' ? { armor: { category: oneOf(e.armor?.category, ['light', 'medium', 'heavy'] as const, 'light'), base: n(e.armor?.base, 0, 30, 11) } } : {}),
+    ...(itemKind === 'armor' ? { armor: { category: oneOf(e.armor?.category, ['light', 'medium', 'heavy'] as const, 'light'), base: int(e.armor?.base, 0, 30, 11) } } : {}),
   };
 }
 
@@ -347,7 +345,6 @@ export function sanitizeContext(raw: unknown): PlaceContext {
 }
 
 export function sanitizeNpcs(raw: unknown): Npc[] {
-  const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
   return (Array.isArray(raw) ? raw : []).slice(0, 80).map((n, i) => ({
     id: str(n?.id, 40) || `n${Date.now().toString(36)}${i}`,
     name: str(n?.name, 60) || 'Someone',
@@ -377,7 +374,6 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
     return v.map(pt);
   };
   const color = (v: unknown) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : '#888888');
-  const text = (v: unknown, max = 60) => (typeof v === 'string' ? v.slice(0, max) : '');
   const one = <T,>(v: unknown, options: readonly T[], fallback: T) => options.find((o) => o === v) ?? fallback;
   const out: StoredPlace['features'] = [];
   for (const f of list as Record<string, unknown>[]) {
@@ -400,7 +396,7 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
         out.push({ t: 'puddle', poly: pts(f.poly, 3), kind: one(f.kind, ['water', 'mud', 'blood'] as const, 'water') });
         break;
       case 'floor':
-        out.push({ t: 'floor', poly: pts(f.poly, 3), ...(f.room ? { room: text(f.room) } : {}), material: one(f.material, ['wood', 'stone', 'flag', 'earth', 'tile', 'cave'] as const, 'wood') });
+        out.push({ t: 'floor', poly: pts(f.poly, 3), ...(f.room ? { room: str(f.room) } : {}), material: one(f.material, ['wood', 'stone', 'flag', 'earth', 'tile', 'cave'] as const, 'wood') });
         break;
       case 'building': {
         const parts = Array.isArray(f.parts)
@@ -415,7 +411,7 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
           type: one(f.type, BUILDING_KINDS, 'house'),
           roof: one(f.roof, ['wood', 'slate', 'thatch'] as const, 'wood'),
           ...(f.ruined ? { ruined: true } : {}),
-          ...(f.label ? { label: text(f.label) } : {}),
+          ...(f.label ? { label: str(f.label) } : {}),
           ...(typeof f.id === 'string' ? { id: f.id.slice(0, 20) } : {}),
           ...(parts?.length ? { parts } : {}),
           ...(bwalls ? { walls: bwalls } : {}),
@@ -439,7 +435,7 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
         out.push({ t: f.t, x: n(f.x, bound.w), y: n(f.y, bound.h), w: size(f.w), h: size(f.h), a: angle(f.a), color: color(f.color) });
         break;
       case 'furniture':
-        out.push({ t: 'furniture', kind: text(f.kind, 30) || 'table', x: n(f.x, bound.w), y: n(f.y, bound.h), w: size(f.w), h: size(f.h), a: angle(f.a) });
+        out.push({ t: 'furniture', kind: str(f.kind, 30) || 'table', x: n(f.x, bound.w), y: n(f.y, bound.h), w: size(f.w), h: size(f.h), a: angle(f.a) });
         break;
       case 'stairs':
         out.push({ t: 'stairs', x: n(f.x, bound.w), y: n(f.y, bound.h), w: size(f.w), h: size(f.h), a: angle(f.a) });
@@ -454,7 +450,7 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
         if (typeof f.d === 'string' && f.d.length < 400000 && /^[MLZHVQAmlzhvqa0-9.,\- ]*$/.test(f.d)) out.push({ t: 'cells', d: f.d, material: one(f.material, ['wood', 'stone', 'flag', 'earth', 'tile', 'cave'] as const, 'cave') });
         break;
       case 'label':
-        out.push({ t: 'label', x: n(f.x, bound.w), y: n(f.y, bound.h), text: text(f.text) });
+        out.push({ t: 'label', x: n(f.x, bound.w), y: n(f.y, bound.h), text: str(f.text) });
         break;
     }
     // Things that belong to a building keep saying so.
@@ -477,7 +473,6 @@ export function castOf(x: unknown): SpellCast | null {
 
 /** A quest from a device, cleaned up. */
 export function cleanQuest(q: Quest, room: StoredRoom): Quest {
-  const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
   const giverId = typeof q.giverId === 'string' && Object.values(room.places).some((p) => p.npcs.some((n) => n.id === q.giverId)) ? q.giverId : undefined;
   return {
     id: str(q.id, 12),

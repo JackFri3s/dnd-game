@@ -2,12 +2,13 @@ import { type Cover, coverBonus, coverText } from '../../../shared/cover.ts';
 import { REVIVALS, SPELL_EFFECTS, SUMMONINGS } from '../../../shared/effects.ts';
 import { type Point, fromCaster, inRange } from '../../../shared/geometry.ts';
 import type { Area, Requests, RollOutcome, TimedEffect, Token } from '../../../shared/protocol.ts';
-import { ABILITY_KEYS, castOf, cleanName, cleanTitle, num, requireDmOrOwner, requirePerson, sanitizeStats } from '../clean.ts';
+import { castOf, cleanName, cleanTitle, num, requireDmOrOwner, requirePerson, sanitizeStats } from '../clean.ts';
 import { diceList } from '../dice.ts';
 import { AREA_FLARE_MS, type Game } from '../game.ts';
 import { acOf, addCondition, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, markUsed, planUse, rollSave, saveMode, spellDcOf, stabilize } from '../rules.ts';
 import { addToken, freeSpot, rollerOf } from '../tokens.ts';
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
+import { ABILITIES } from '../../../shared/rules.ts';
 
 /** Shield (a reaction): when a hit would miss against AC + 5, its caster may cast it. */
 async function offerShield(game: Game, room: StoredRoom, target: Token, attackTotal: number, ac: number): Promise<boolean> {
@@ -303,7 +304,7 @@ export const attacksRequests = {
     requirePerson(me);
     const attacker = msg.attackerId ? room.tokens[msg.attackerId] : null;
     if (me.role === 'player' && attacker?.ownerId !== me.id) throw new GameError('You can only do this for your own character.');
-    const ability = (ABILITY_KEYS as readonly string[]).includes(msg.ability) ? msg.ability : 'dex';
+    const ability = (ABILITIES as string[]).includes(msg.ability) ? msg.ability : 'dex';
     const dc = Math.round(num(msg.dc, 1, 40));
     const saveCast = castOf(msg.cast);
     if (saveCast && attacker) planUse(room, me, attacker, { cast: saveCast })();
