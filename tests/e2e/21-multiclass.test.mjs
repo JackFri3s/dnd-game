@@ -1,21 +1,10 @@
 // Multiclassing: a fighter takes a level of wizard when levelling up.
-import { check, startGame } from './helpers.mjs';
+import { check, makeCharacter, startGame } from './helpers.mjs';
 
 export default async function (t) {
   const { phones } = await startGame(t, { players: ['Ana'], start: false });
   const [p] = phones;
-  await p.getByTestId('create-character').click();
-  await p.getByTestId('choose-editor').click();
-  await p.getByLabel('Name', { exact: true }).fill('Ana');
-  await p.getByLabel('Class', { exact: true }).selectOption('fighter');
-  await p.getByLabel('Level', { exact: true }).fill('2');
-  await p.getByLabel('Species', { exact: true }).selectOption('dwarf');
-  await p.getByLabel('Strength', { exact: true }).fill('15');
-  await p.getByLabel('Intelligence', { exact: true }).fill('14');
-  await p.getByLabel('Wisdom', { exact: true }).fill('10');
-  await p.getByLabel('Max HP').fill('20');
-  await p.getByTestId('save-character').click();
-  await p.getByTestId('my-character').waitFor();
+  await makeCharacter(p, 'Ana', { level: 2, species: 'dwarf', hp: 20, abilities: { Strength: 15, Intelligence: 14, Wisdom: 10 } });
   await p.getByRole('button', { name: 'Open', exact: true }).click();
 
   await p.getByTestId('level-up-button').click();

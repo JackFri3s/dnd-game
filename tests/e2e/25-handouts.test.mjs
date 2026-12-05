@@ -1,24 +1,13 @@
 // At the table: handouts (a letter with a picture shown on the Main Screen, a map given to one
 // player), private messages between the DM and a player, sound settings, and playing from home.
-import { check, startGame } from './helpers.mjs';
+import { check, quietFor, startGame } from './helpers.mjs';
 
 // A tiny picture: 2×2 red pixels (PNG).
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==', 'base64');
 
 export default async function (t) {
-  const { table, dm, phones } = await startGame(t, { players: ['Ana'], start: false });
+  const { table, dm, phones } = await startGame(t, { players: ['Ana'], characters: [{ cls: 'rogue', hp: 10 }] });
   const [p] = phones;
-  await p.getByTestId('create-character').click();
-  await p.getByTestId('choose-editor').click();
-  await p.getByLabel('Name', { exact: true }).fill('Ana');
-  await p.getByLabel('Class', { exact: true }).selectOption('rogue');
-  await p.getByLabel('Level', { exact: true }).fill('1');
-  await p.getByLabel('Species', { exact: true }).selectOption('human');
-  await p.getByLabel('Max HP').fill('10');
-  await p.getByTestId('save-character').click();
-  await p.getByTestId('my-character').waitFor();
-  await dm.getByTestId('start-campaign').click();
-  await p.getByTestId('player-game').waitFor();
 
   // A letter with a picture, shown on the Main Screen.
   await dm.getByTestId('tab-story').click();
@@ -35,7 +24,7 @@ export default async function (t) {
   await img.waitFor();
   await table.waitForFunction(() => document.querySelector('[data-testid="table-handout"] img')?.naturalWidth > 0);
   // Seen on the Main Screen: it doesn't pop up on the phone, but it's kept there.
-  await p.waitForTimeout(500);
+  await quietFor(p);
   check((await p.getByTestId('handout-popup').count()) === 0, 'no pop-up for what the Main Screen shows');
   await p.getByRole('button', { name: 'Menu' }).click();
   await p.getByTestId('open-handouts').click();

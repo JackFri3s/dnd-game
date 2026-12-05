@@ -131,7 +131,8 @@ export async function makeCharacter(p, name, { cls = 'fighter', level = 1, hp = 
   }
   for (const [query, spell] of spells) {
     await p.getByLabel('Add spell').fill(query);
-    await p.locator('.chip').filter({ hasText: new RegExp(`^\\+ ${spell}`) }).click();
+    // (the chip reads "+ Name L1" or "+ Name cantrip")
+    await p.locator('.chip').filter({ hasText: new RegExp(`^\\+ ${spell} (L\\d|cantrip)$`) }).click();
   }
   await extra?.();
   await p.getByTestId('save-character').click();
@@ -161,6 +162,16 @@ export async function centre(locator) {
     return still >= 2 && box;
   }, 'the element should be on screen and stop moving', { every: 60 });
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+}
+
+/**
+ * Waits for whichever happens first, e.g. whichFirst({ ask: locatorA.waitFor(), done: locatorB.waitFor() }),
+ * and returns its name. The others are left to time out quietly.
+ */
+export function whichFirst(waits) {
+  const named = Object.entries(waits).map(([name, p]) => p.then(() => name));
+  for (const p of named) p.catch(() => {});
+  return Promise.race(named);
 }
 
 /** Taps the middle of a token (once the map is still). */

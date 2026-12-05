@@ -6,7 +6,7 @@ export default async function (t) {
   const { table, dm, phones } = await startGame(t, { players: ['Ana'] });
   const [ana] = phones;
   await makePlace(dm, { kind: 'Empty map' });
-  await dm.waitForTimeout(800);
+  await dm.getByTestId('traps-section').waitFor();
 
   // The DM puts a hidden pit just to Ana's right.
   await dm.getByTestId('traps-section').locator('summary').click();

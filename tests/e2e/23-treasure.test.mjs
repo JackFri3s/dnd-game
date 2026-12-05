@@ -1,20 +1,7 @@
 // Treasure and money: the DM fills a chest, a player searches it; buying, selling and haggling
 // in a smithy; giving things to a friend and the party's gold pot; experience after a fight;
 // the encounter builder.
-import { centre, check, startGame } from './helpers.mjs';
-
-async function makeCharacter(p, name, cls, gold) {
-  await p.getByTestId('create-character').click();
-  await p.getByTestId('choose-editor').click();
-  await p.getByLabel('Name', { exact: true }).fill(name);
-  await p.getByLabel('Class', { exact: true }).selectOption(cls);
-  await p.getByLabel('Level', { exact: true }).fill('1');
-  await p.getByLabel('Species', { exact: true }).selectOption('human');
-  await p.getByLabel('Max HP').fill('12');
-  await p.getByLabel('Gold', { exact: true }).fill(String(gold));
-  await p.getByTestId('save-character').click();
-  await p.getByTestId('my-character').waitFor();
-}
+import { centre, check, drag, startGame } from './helpers.mjs';
 
 const coins = async (p) => {
   await p.getByTestId('open-character').click();
@@ -24,13 +11,8 @@ const coins = async (p) => {
 };
 
 export default async function (t) {
-  const { table, dm, phones } = await startGame(t, { players: ['Ana', 'Ben'], start: false });
+  const { table, dm, phones } = await startGame(t, { players: ['Ana', 'Ben'], characters: [{ cls: 'rogue', gold: 50 }, { gold: 5 }] });
   const [p, q] = phones;
-  await makeCharacter(p, 'Ana', 'rogue', 50);
-  await makeCharacter(q, 'Ben', 'fighter', 5);
-  await dm.getByTestId('start-campaign').click();
-  await p.getByTestId('player-game').waitFor();
-  await q.getByTestId('player-game').waitFor();
 
   // The DM puts a chest next to Ana and a smithy around her.
   await dm.getByTestId('token-Ana').waitFor();
@@ -42,11 +24,9 @@ export default async function (t) {
   await dm.mouse.click(a.x + 40, a.y);
   await dm.getByTestId('tool-draw').click();
   await dm.getByLabel('Kind of building').selectOption('smithy');
-  await dm.mouse.move(a.x - 120, a.y - 90);
-  await dm.mouse.down();
-  await dm.mouse.move(a.x + 120, a.y + 90, { steps: 6 });
-  await dm.mouse.up();
-  await dm.waitForTimeout(500);
+  await drag(dm, { x: a.x - 120, y: a.y - 90 }, { x: a.x + 120, y: a.y + 90 }, 6);
+  // (drawn and sent: the editor can undo it now; later requests reach the server after it)
+  await dm.locator('[data-testid="edit-undo"]:not([disabled])').waitFor();
   await dm.getByTestId('edit-done').click();
 
   // The DM decides what's in the chest.
@@ -123,7 +103,7 @@ export default async function (t) {
     await dm.getByTestId(`token-${g}`).click();
     await dm.getByLabel('HP amount').fill('50');
     await dm.getByRole('button', { name: 'Damage', exact: true }).click();
-    await dm.waitForTimeout(300);
+    await dm.locator(`[data-testid="token-${g}"].down`).waitFor();
   }
   await dm.getByTestId('tab-combat').click();
   await dm.getByRole('button', { name: 'End fight' }).click();
