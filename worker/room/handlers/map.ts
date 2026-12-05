@@ -173,7 +173,8 @@ export const mapRequests = {
       }
     }
     const wanted = msg.x !== undefined && msg.y !== undefined ? { x: num(msg.x, 0, room.board.w), y: num(msg.y, 0, room.board.h) } : room.view;
-    const hex = kind === 'npc' ? roomySpot(room, wanted) : freeSpot(room, wanted);
+    // Put by the party (no spot given), or an NPC: a little apart from the party. A spot the DM chose: as close to it as fits.
+    const hex = kind === 'npc' || msg.x === undefined || msg.y === undefined ? roomySpot(room, wanted) : freeSpot(room, wanted);
     const token = addToken(room, {
       name,
       kind,

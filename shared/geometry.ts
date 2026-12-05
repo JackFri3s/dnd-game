@@ -44,16 +44,19 @@ export function inRange(from: Point, target: Point, rangeFt: number) {
   return edgeDistanceFt(from, target) <= rangeFt + 0.01;
 }
 
-/** The nearest free spot to `start` where a token fits without overlapping others. */
-export function freeSpotNear(start: Point, taken: Point[], board: BoardSize, avoid?: (p: Point) => boolean): Point {
+/**
+ * The nearest free spot to `start` where a token fits without overlapping others.
+ * `step`: how far apart the rings searched are (map units); finer finds spots closer to `start`.
+ */
+export function freeSpotNear(start: Point, taken: Point[], board: BoardSize, avoid?: (p: Point) => boolean, step = 1): Point {
   const ok = (p: Point) => onBoard(p, board) && taken.every((t) => dist(t, p) >= MIN_TOKEN_GAP + 0.05) && !avoid?.(p);
   const s = clampToBoard(start, board);
   if (ok(s)) return s;
-  for (let ring = 1; ring < 40; ring++) {
+  for (let ring = 1; ring < 40 / step; ring++) {
     const steps = ring * 6;
     for (let i = 0; i < steps; i++) {
       const a = (i / steps) * Math.PI * 2;
-      const p = clampToBoard({ x: s.x + Math.cos(a) * ring, y: s.y + Math.sin(a) * ring }, board);
+      const p = clampToBoard({ x: s.x + Math.cos(a) * ring * step, y: s.y + Math.sin(a) * ring * step }, board);
       if (ok(p)) return p;
     }
   }

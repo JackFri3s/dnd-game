@@ -14,13 +14,14 @@ function initials(name: string): string {
 
 /**
  * The letters on a token: its initials, unless another token already shows those (Ana the
- * fighter and Ana the baker): then its first letter and a number, so they can be told apart.
+ * fighter and Ana the baker): then the same letters and a number, so they can be told apart.
  */
 export function labelFor(room: StoredRoom, name: string, exceptId?: string): string {
   const used = new Set(Object.values(room.tokens).filter((t) => t.id !== exceptId).map((t) => t.label));
   const base = initials(name);
   if (!used.has(base)) return base;
-  for (let n = 2; n < 100; n++) if (!used.has(`${base[0]}${n}`)) return `${base[0]}${n}`;
+  // (all the letters: two Goblin Warriors read "GW" and "GW2", plainly the same kind)
+  for (let n = 2; n < 100; n++) if (!used.has(`${base}${n}`)) return `${base}${n}`;
   return base;
 }
 
@@ -32,15 +33,19 @@ export function freeSpot(room: StoredRoom, start: Point, exceptId?: string) {
 }
 
 /**
- * A spot for someone joining the scene (an NPC put on the map): near `start`, but not
- * pressed against the party, so neither the token nor its speech bubble hides them.
+ * A spot for someone joining the scene (an NPC or a monster put on the map): near `start`,
+ * but not pressed against the party (so neither the token nor its speech bubble hides them)
+ * nor on a way in or out (its marker would be hidden).
  * Falls back to the nearest free spot when there's no room (a tiny room).
  */
 export function roomySpot(room: StoredRoom, start: Point) {
   const place = room.places[room.placeId];
-  const party = Object.values(room.tokens).filter((t) => t.kind === 'player');
-  const crowded = (p: Point) => party.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < 1.9);
-  const spot = freeSpotNear(start, Object.values(room.tokens), room.board, (p) => crossesWall(place, start, p) || crowded(p));
+  const party = Object.values(room.tokens).filter((t) => t.kind === 'player' && !t.hidden);
+  const ways = (place?.entrances ?? []).filter((e) => !e.embedded);
+  // A small gap from the party (searched in fine steps, so it stays small: next to one
+  // person, a creature placed is still within 5 feet of them).
+  const crowded = (p: Point) => party.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < 1.8) || ways.some((e) => Math.hypot(e.x - p.x, e.y - p.y) < 1.3);
+  const spot = freeSpotNear(start, Object.values(room.tokens), room.board, (p) => crossesWall(place, start, p) || crowded(p), 0.45);
   const squeezed = Object.values(room.tokens).some((t) => Math.hypot(t.x - spot.x, t.y - spot.y) < 0.9);
   return squeezed || crowded(spot) || crossesWall(place, start, spot) ? freeSpot(room, start) : spot;
 }

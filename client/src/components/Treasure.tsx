@@ -6,7 +6,6 @@ import { canReach, coinsText, containersOf, lootText, rollLoot, type Container }
 import { SHOP_LABEL, bundleOf, isOpen, sellPrice, shopAt, stockFor, withDeal, type Shop } from '../../../shared/shops.ts';
 import { DIFFICULTY_TEXT, difficultyOf, partyBudget, shareXp } from '../../../shared/encounters.ts';
 import { makeRng } from '../../../shared/random.ts';
-import { freeSpotNear } from '../../../shared/geometry.ts';
 import { hpOfToken, monsterStats, useMonsters } from './Combat.tsx';
 import { inParty } from '../../../shared/party.ts';
 import { asSpellScroll } from '../../../shared/magic.ts';
@@ -491,13 +490,11 @@ export function EncounterBuilder({ store, state, onAdded }: { store: GameStore; 
 
   async function place() {
     try {
-      const taken = state.tokens.map((t) => ({ x: t.x, y: t.y }));
       let last = '';
       for (const { m, count } of picks) {
         for (let i = 1; i <= count; i++) {
-          const spot = freeSpotNear(state.view, taken, state.board);
-          taken.push(spot);
-          const { tokenId } = await store.request('token:add', { name: count > 1 ? `${m.name} ${i}` : m.name, kind: 'monster', color: '#4d4d4d', x: spot.x, y: spot.y, stats: monsterStats(m), speedFt: m.speed.walk ?? 30 });
+          // (the server puts them by the party, a little apart from it)
+          const { tokenId } = await store.request('token:add', { name: count > 1 ? `${m.name} ${i}` : m.name, kind: 'monster', color: '#4d4d4d', stats: monsterStats(m), speedFt: m.speed.walk ?? 30 });
           if (hidden) await store.request('token:hidden', { tokenId, hidden: true });
           last = tokenId;
         }
