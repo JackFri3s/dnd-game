@@ -99,6 +99,8 @@ export default async function (t) {
   check(await p.getByTestId('confirm-level-up').isDisabled(), 'Confirm waits for the choices');
   check((await p.getByTestId('level-up-missing').innerText()).includes('Other choices'), 'it says what is missing');
   await p.locator('fieldset', { hasText: 'Other choices' }).getByRole('button', { name: /^Archery/ }).click();
+  // Fighter 1 raises Weapon Mastery from the Rogue's 2 to 3: one more weapon.
+  await p.getByTestId('weapon-mastery').getByRole('button', { name: /^Longsword/ }).click();
   await p.getByTestId('level-up-missing').waitFor({ state: 'detached' });
   check((await p.getByTestId('level-classes').innerText()).includes('Rogue 1 / Fighter 1'), 'every class is shown');
   await p.getByTestId('confirm-level-up').click();
