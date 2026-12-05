@@ -1,19 +1,30 @@
 import { skillName } from '../../../shared/checks.ts';
-import { MIN_TOKEN_GAP, clampToBoard, dist } from '../../../shared/geometry.ts';
+import { MIN_TOKEN_GAP, areaGeometry, clampToBoard, dist, touchesArea } from '../../../shared/geometry.ts';
 import { blockedBy } from '../../../shared/places.ts';
 import type { DiceRoll, Requests, RollOutcome, TimedEffect, Token } from '../../../shared/protocol.ts';
 import { deathSaveProblem } from '../../../shared/turns.ts';
 import { cleanTitle, num, requireDmOrOwner, requirePerson, requireRole } from '../clean.ts';
 import type { Game } from '../game.ts';
-import { addCondition, applyDamage, checkBonus, coverOf, hasCondition, heal, hpOf, isTurnOf, markUsed, monsterXp, planUse, profOf, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
+import { roundPassesOutside } from '../time.ts';
+import { addCondition, applyDamage, damage, endConcentration, checkBonus, coverOf, hasCondition, heal, hpOf, isTurnOf, markUsed, monsterXp, planUse, profOf, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
 import { addLog } from '../world.ts';
 import { rollerOf } from '../tokens.ts';
-import { d20Roll } from '../dice.ts';
+import { d20Roll, randomInt } from '../dice.ts';
 import type { Ability } from '../../../shared/rules.ts';
 
 /** End of a creature's turn: timed conditions count down; "save ends" effects get a new save. */
 function endOfTurn(game: Game, room: StoredRoom, t: Token) {
+  // Spirit Guardians and the like: ending a turn inside hurts.
+  pulseAreas(game, room, t);
+  // Its concentration runs down (a minute is 10 rounds).
+  if (t.concentration?.rounds !== undefined) {
+    t.concentration.rounds -= 1;
+    if (t.concentration.rounds <= 0) {
+      game.notify(room, `${t.name}'s ${t.concentration.spell} ends (its time is up).`);
+      endConcentration(room, t);
+    }
+  }
   // Its lasting areas (Grease) run down; instant ones still showing go.
   room.areas = room.areas
     .map((a) => (a.tokenId === t.id && a.rounds !== undefined ? { ...a, rounds: a.rounds - 1 } : a))
@@ -43,10 +54,43 @@ function endOfTurn(game: Game, room: StoredRoom, t: Token) {
       ends = e.rounds <= 0;
     }
     if (ends) t.conditions = (t.conditions ?? []).filter((c) => c !== e.condition);
-    else keep.push(e);
+    else if (e.then && e.save) {
+      // Sleep: failing the second save turns Incapacitated into Unconscious, for as long as the spell lasts.
+      t.conditions = [...new Set([...(t.conditions ?? []).filter((c) => c !== e.condition), e.then])];
+      for (const o of Object.values(room.tokens)) {
+        const held = o.concentration?.conditions?.find((x) => x.tokenId === t.id && x.condition === e.condition);
+        if (held) held.condition = e.then;
+      }
+      keep.push({ condition: e.then, label: e.label, ...(e.rounds !== undefined ? { rounds: e.rounds } : {}), ...(e.endsOnDamage ? { endsOnDamage: true } : {}) });
+    } else keep.push(e);
   }
   t.timed = keep.length ? keep : undefined;
   if (!t.timed) delete t.timed;
+}
+
+/**
+ * Areas that hurt whoever ends a turn inside them (Spirit Guardians): the creature makes the
+ * saving throw and takes the damage (half on a success). The caster and those it spared don't.
+ */
+function pulseAreas(game: Game, room: StoredRoom, t: Token) {
+  for (const a of room.areas) {
+    if (!a.pulse || a.tokenId === t.id || a.pulse.spare.includes(t.id) || hasCondition(t, 'dead')) continue;
+    const geometry = areaGeometry({ shape: a.shape, sizeFt: a.sizeFt, widthFt: a.widthFt }, a.origin, a.target, a.rangeFt);
+    if (!touchesArea(geometry, t)) continue;
+    const p = a.pulse;
+    const r = rollSave(room, t, p.ability);
+    const saved = r.total >= p.dc && !r.autoFail;
+    const rolls = p.damage.flatMap((d) => Array.from({ length: d.count }, () => randomInt(d.sides)));
+    const total = rolls.reduce((x, y) => x + y, 0);
+    const amount = saved ? (p.half ? Math.floor(total / 2) : 0) : total;
+    const dealt = amount > 0 ? damage(room, t, amount, p.damageType, false) : { dealt: 0, note: '' };
+    game.recordRoll(room, {
+      id: crypto.randomUUID(), byId: room.tokens[a.tokenId ?? '']?.ownerId ?? 'dm', byName: room.tokens[a.tokenId ?? '']?.name ?? a.label,
+      label: `${t.name} ends its turn in ${a.label} (DC ${p.dc} ${p.ability.toUpperCase()})`,
+      groups: p.damage.length ? [{ sides: p.damage[0].sides, rolls, kept: rolls, total }] : [], modifier: 0, total, at: Date.now(),
+      outcomes: [{ target: t.name, result: saved ? 'saved' : 'failed', damage: dealt.dealt, detail: `save ${r.total} vs DC ${p.dc}`, ...(dealt.note ? { note: dealt.note } : {}) }],
+    });
+  }
 }
 
 /** Fights: turns, hit points, conditions and actions other than attacks. */
@@ -166,6 +210,8 @@ export const combatRequests = {
       if (combat.turn >= combat.order.length) {
         combat.turn = 0;
         combat.round += 1;
+        // Those not in the fight: their spells run down by the round too.
+        roundPassesOutside(room);
       }
       const t = room.tokens[combat.order[combat.turn].tokenId];
       if (t && !(t.kind !== 'player' && (t.conditions ?? []).includes('unconscious'))) break;

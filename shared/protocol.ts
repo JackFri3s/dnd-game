@@ -120,7 +120,7 @@ export interface Token {
   speedFt: number;
   characterId?: string; // the character this token stands for
   /** A creature someone summoned (Find Familiar…): who, and with which spell. */
-  summon?: { by: string; spell: string };
+  summon?: { by: string; spell: string; slotLevel?: number };
   /** Monsters and NPCs: their own numbers (player tokens use their character). */
   stats?: TokenStats;
   conditions?: string[]; // condition indexes, e.g. "prone", "poisoned"
@@ -134,6 +134,8 @@ export interface Token {
   timed?: TimedEffect[];
   /** Spells working on it (Bless, Shield of Faith, Hunter's Mark on the caster…). */
   buffs?: Buff[];
+  /** Rounds since it died (for Revivify, which works within a minute). */
+  deadFor?: number;
   /** Shield: +5 AC until the start of its next turn. */
   shielded?: boolean;
   /** Legendary monsters: legendary actions used this round, Legendary Resistances used today. */
@@ -151,7 +153,7 @@ export interface Token {
   /** A player token whose player left the game: parked out of sight until they come back. */
   left?: boolean;
   /** The spell this creature is concentrating on, and what ends with it. */
-  concentration?: { spell: string; areaId?: string; conditions?: { tokenId: string; condition: string }[] };
+  concentration?: { spell: string; areaId?: string; conditions?: { tokenId: string; condition: string }[]; rounds?: number };
 }
 
 export interface TimedEffect {
@@ -162,6 +164,10 @@ export interface TimedEffect {
   rounds?: number;
   /** Repeats the save at the end of each of its turns; a success ends it. */
   save?: { ability: Ability; dc: number };
+  /** Failing that save turns it into this condition instead (Sleep: Incapacitated, then Unconscious). */
+  then?: string;
+  /** Taking damage ends it (Sleep). */
+  endsOnDamage?: boolean;
 }
 
 export interface TokenStats {
@@ -245,6 +251,10 @@ export interface RollOutcome {
   result: 'hit' | 'crit' | 'miss' | 'saved' | 'failed' | 'info';
   damage: number;
   note?: string; // e.g. "resisted", "down!"
+  /** The numbers behind it, e.g. "d20 14 + 5 = 19 vs AC 15". */
+  detail?: string;
+  /** Healing: the hit points the target regained ("Ana regains 5 HP"). */
+  healed?: number;
 }
 
 /** A movement or range area shown around a token on every screen. */
@@ -273,6 +283,11 @@ export interface Area {
   rounds?: number;
   /** When an instant area (Burning Hands) was resolved: it is cleared away a moment later. */
   done?: number;
+  /**
+   * Areas that hurt whoever ends its turn inside (Spirit Guardians): the saving throw and its
+   * damage. The caster's own side is spared. An emanation moves with its caster.
+   */
+  pulse?: { ability: Ability; dc: number; damage: { count: number; sides: number }[]; damageType: string; half: boolean };
 }
 
 /** A place as saved: while the party is elsewhere, its monsters, NPCs and spell areas wait in `parked`. */
@@ -597,8 +612,14 @@ export interface Requests {
   'combat:heal': { args: { healerId: string | null; targetId: string; label: string; dice: { count: number; sides: number }[]; bonus: number; cast?: SpellCast }; result: { roll: DiceRoll } };
   /** Start (or, with spell null, drop) concentration; a new spell ends the old one. */
   'combat:concentrate': { args: { tokenId: string; spell: string | null; areaId?: string; cast?: SpellCast }; result: null };
-  /** A spell with nothing to roll (Light, Mage Armor…): uses its action and slot. */
-  'combat:cast': { args: { tokenId: string; cast: SpellCast }; result: null };
+  /** Spiritual Weapon: cast it next to a creature and attack (cast), or move it and attack again (a Bonus Action). */
+  'spell:weapon': { args: { casterId: string; targetId: string; toHit: number; damageBonus: number; cast?: SpellCast }; result: { roll: DiceRoll } };
+  /** Magic Missile: darts that always hit, shared out between creatures (target ids, one per dart). */
+  'spell:missile': { args: { casterId: string; targetIds: string[]; cast: SpellCast }; result: { roll: DiceRoll } };
+  /** DM: time passes (minutes): spells, conditions and areas with a duration run down and end. */
+  'time:pass': { args: { minutes: number }; result: null };
+  /** A spell with nothing to roll (Light, Mage Armor…): uses its action and slot. Misty Step: `to`, where it teleports. */
+  'combat:cast': { args: { tokenId: string; cast: SpellCast; to?: { x: number; y: number } }; result: null };
   'token:exhaustion': { args: { tokenId: string; level: number }; result: null };
   /** An attack roll against a target's AC; on a hit the damage is rolled and applied. */
   'combat:attack': {
@@ -618,6 +639,8 @@ export interface Requests {
       ignoreCover?: boolean; // the DM says cover doesn't count this time
       bonusAction?: boolean; // an off-hand attack (Light weapons)
       cast?: SpellCast; // a spell attack (Fire Bolt): its action and slot instead of the Attack action
+      /** Eldritch Blast's beams, Scorching Ray's rays: the targets of the attacks after the first. */
+      moreTargetIds?: string[];
     };
     result: { roll: DiceRoll };
   };

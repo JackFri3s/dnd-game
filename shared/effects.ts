@@ -21,6 +21,11 @@ export interface Buff {
   resist?: string;
   /** Rounds left (potions: no concentration, it just runs out). */
   rounds?: number;
+  /**
+   * Guiding Bolt: the next attack roll against it has Advantage, until the end of the caster's
+   * next turn (the caster's turn ends still to come).
+   */
+  exposed?: number;
 }
 
 export interface SpellEffect {

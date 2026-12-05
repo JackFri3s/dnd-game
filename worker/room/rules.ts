@@ -7,6 +7,7 @@ import { encumbrance } from '../../shared/magic.ts';
 import { type Combat, type DiceRoll, HOUSE_DEFAULTS, type SpellCast, type Token, type TurnUse } from '../../shared/protocol.ts';
 import { ABILITIES, type Ability, classLevels, mod, profBonus } from '../../shared/rules.ts';
 import { attacksPerAction, castingCost, useAttack, useSpell } from '../../shared/turns.ts';
+import { SPIRITUAL_WEAPON, spellRounds } from '../../shared/spells.ts';
 import { num } from './clean.ts';
 import { randomInt } from './dice.ts';
 import { GameError, type StoredMember, type StoredRoom } from './types.ts';
@@ -18,7 +19,7 @@ const SPECIES_DARKVISION: Record<string, number> = { dragonborn: 60, dwarf: 120,
 export function coverOf(room: StoredRoom, from: Point, target: Token, except: string[]): Cover {
   const place = room.places[room.placeId];
   const others = Object.values(room.tokens)
-    .filter((t) => t.id !== target.id && !except.includes(t.id))
+    .filter((t) => t.id !== target.id && !except.includes(t.id) && t.summon?.spell !== SPIRITUAL_WEAPON)
     .map((t) => ({ id: t.id, x: t.x, y: t.y, name: t.name }));
   return coverBetween(place, place?.doors, from, target, others);
 }
@@ -32,8 +33,8 @@ export function darkvisionOf(room: StoredRoom, t: Token) {
 export function speedOf(room: StoredRoom, t: Token) {
   const c = characterOf(room, t);
   const load = loadOf(room, t);
-  const base = (c?.summary.speedFt ?? t.speedFt ?? 30) + (t.buffs ?? []).reduce((a, b) => a + (b.speed ?? 0), 0) - load.minus;
-  const speed = Math.max(0, Math.floor((t.buffs ?? []).reduce((a, b) => a * (b.speedTimes ?? 1), base)));
+  const base = (c?.summary.speedFt ?? t.speedFt ?? 30) + buffsOf(t).reduce((a, b) => a + (b.speed ?? 0), 0) - load.minus;
+  const speed = Math.max(0, Math.floor(buffsOf(t).reduce((a, b) => a * (b.speedTimes ?? 1), base)));
   return load.speed === null ? speed : Math.min(speed, load.speed);
 }
 
@@ -57,11 +58,20 @@ export function spellDcOf(room: StoredRoom, t: Token): number {
   return 8 + profOf(room, t) + best;
 }
 
+/**
+ * The spells working on a creature, each spell once: the effects of the same spell cast more
+ * than once (two clerics' Bless) don't add up.
+ */
+export function buffsOf(t: Token) {
+  const seen = new Set<string>();
+  return (t.buffs ?? []).filter((b) => !seen.has(b.spell) && !!seen.add(b.spell));
+}
+
 /** Rolls the dice its spells add (Bless +1d4, Bane −1d4) to an attack roll or a save. */
 export function buffRoll(t: Token, what: 'attack' | 'save'): { total: number; notes: string[] } {
   let total = 0;
   const notes: string[] = [];
-  for (const b of t.buffs ?? []) {
+  for (const b of buffsOf(t)) {
     const dice = b[what];
     if (!dice) continue;
     const v = rollBuffDice(dice, randomInt);
@@ -73,7 +83,7 @@ export function buffRoll(t: Token, what: 'attack' | 'save'): { total: number; no
 
 export function acOf(room: StoredRoom, t: Token) {
   const c = characterOf(room, t);
-  return (c?.summary.ac ?? t.stats?.ac ?? 10) + (t.shielded ? 5 : 0) + (t.buffs ?? []).reduce((a, b) => a + (b.ac ?? 0), 0);
+  return (c?.summary.ac ?? t.stats?.ac ?? 10) + (t.shielded ? 5 : 0) + buffsOf(t).reduce((a, b) => a + (b.ac ?? 0), 0);
 }
 
 export function saveOf(room: StoredRoom, t: Token, ability: Ability) {
@@ -82,7 +92,13 @@ export function saveOf(room: StoredRoom, t: Token, ability: Ability) {
 }
 
 /** The rules' spells: casting times and levels, for the action a spell takes. */
-const SPELLS = (srd as unknown as { spells: { index: string; level: number; castingTime: string }[] }).spells;
+const SPELLS = (srd as unknown as { spells: { index: string; name: string; level: number; castingTime: string; duration: string; concentration: boolean }[] }).spells;
+
+/** A spell from the rules or the table's own (homebrew), by index or by name. */
+export function spellInfo(room: StoredRoom, key: string): { index: string; name: string; level: number; castingTime: string; duration: string; concentration: boolean } | undefined {
+  const hb = room.homebrew.spells.find((s) => `hb-${s.id}` === key || s.name === key);
+  return SPELLS.find((s) => s.index === key || s.name === key) ?? (hb ? { index: `hb-${hb.id}`, name: hb.name, level: hb.level, castingTime: hb.castingTime, duration: hb.duration, concentration: hb.concentration } : undefined);
+}
 
 /**
  * What an attack or a spell uses on this turn (Action, Bonus Action, Reaction, the one spell
@@ -146,6 +162,8 @@ export function stabilize(room: StoredRoom, t: Token) {
 }
 
 export function addCondition(t: Token, c: string) {
+  // Revivify works only within a minute of dying: count from now.
+  if (c === 'dead' && !t.conditions?.includes('dead')) t.deadFor = 0;
   t.conditions = [...new Set([...(t.conditions ?? []), c])];
 }
 
@@ -201,6 +219,15 @@ export function damage(room: StoredRoom, t: Token, amount: number, type: string,
     notes.push(`death save failure${crit ? 's' : ''}`);
     if (c.deathSaves.failures >= 3) addCondition(t, 'dead');
   }
+  // Sleep ends when the sleeper takes damage.
+  if (dealt.dealt > 0 && t.timed?.some((e) => e.endsOnDamage)) {
+    const woken = t.timed.filter((e) => e.endsOnDamage);
+    const stillDown = (hpOf(room, t)?.current ?? 1) <= 0;
+    t.conditions = (t.conditions ?? []).filter((c) => !woken.some((e) => e.condition === c) || (c === 'unconscious' && stillDown));
+    t.timed = t.timed.filter((e) => !e.endsOnDamage);
+    if (!t.timed.length) delete t.timed;
+    if (!stillDown) notes.push(`wakes up from ${woken[0].label}`);
+  }
   if (t.concentration && dealt.dealt > 0) {
     const hp = hpOf(room, t);
     const dc = Math.min(30, Math.max(10, Math.floor(dealt.dealt / 2)));
@@ -213,9 +240,15 @@ export function damage(room: StoredRoom, t: Token, amount: number, type: string,
   return { dealt: dealt.dealt, note: notes.filter(Boolean).join(', ') };
 }
 
-export function concentrate(room: StoredRoom, t: Token, spell: string, areaId?: string, conditions?: { tokenId: string; condition: string }[]) {
+/**
+ * Starts concentrating on a spell (ending the one before). It lasts the spell's duration
+ * ("up to 1 minute" = 10 rounds), counted down as time passes; `rounds` overrides it.
+ */
+export function concentrate(room: StoredRoom, t: Token, spell: string, areaId?: string, conditions?: { tokenId: string; condition: string }[], rounds?: number | null) {
   if (t.concentration) endConcentration(room, t);
-  t.concentration = { spell, ...(areaId ? { areaId } : {}), ...(conditions?.length ? { conditions } : {}) };
+  const info = spellInfo(room, spell);
+  const left = rounds ?? (info ? spellRounds(info) : null);
+  t.concentration = { spell, ...(areaId ? { areaId } : {}), ...(conditions?.length ? { conditions } : {}), ...(left ? { rounds: left } : {}) };
 }
 
 export function heal(room: StoredRoom, t: Token, amount: number) {
@@ -329,6 +362,7 @@ export function attackAdvantage(room: StoredRoom, attacker: Token, target: Token
   if (hasCondition(target, 'paralyzed', 'stunned', 'unconscious', 'petrified', 'restrained')) adv.push(`target ${(target.conditions ?? []).find((c) => ['paralyzed', 'stunned', 'unconscious', 'petrified', 'restrained'].includes(c))}`);
   if (hasCondition(target, 'prone')) (melee ? adv : dis).push(melee ? 'target prone' : 'target prone (ranged)');
   if (hasCondition(target, 'invisible')) dis.push('target invisible');
+  if (target.buffs?.some((b) => b.exposed)) adv.push(`${target.buffs.find((b) => b.exposed)!.spell} glow`);
   if (room.combat?.used[target.id]?.dodge) dis.push('target dodging');
   if (loadOf(room, attacker).heavy && room.settings?.house?.encumbrance === 'variant') dis.push('heavily encumbered');
   if (melee && house(room).flanking) {
@@ -370,7 +404,9 @@ export function rollSave(room: StoredRoom, t: Token, ability: Ability, rolled?: 
   const d1 = rolled?.[0] ?? randomInt(20);
   const d2 = mode ? (rolled?.[1] ?? randomInt(20)) : d1;
   const d20 = mode === 'adv' ? Math.max(d1, d2) : mode === 'dis' ? Math.min(d1, d2) : d1;
-  return { total: d20 + saveOf(room, t, ability) - exhaustionPenalty(t) + buffRoll(t, 'save').total, autoFail, mode };
+  const bonus = saveOf(room, t, ability) - exhaustionPenalty(t);
+  const buff = buffRoll(t, 'save');
+  return { total: d20 + bonus + buff.total, autoFail, mode, d20, bonus, buffNotes: buff.notes };
 }
 
 /** Ends a creature's concentration: its spell area disappears and the conditions it caused end. */
