@@ -51,7 +51,8 @@ export default async function (t) {
   check(await nightlyJob(t), 'the nightly job should run');
   // The job carries on after it answered, and the list is read when the Campaign tab
   // opens: open it again until ours is there.
-  const open = dm.getByTestId('nightly-backups').getByRole('button', { name: 'Open as a copy' }).first();
+  // (a CSS locator: the list sits in the closed "More" section, which role queries skip)
+  const open = dm.getByTestId('nightly-backups').locator('button', { hasText: 'Open as a copy' }).first();
   await until(async () => {
     await dm.getByTestId('tab-party').click();
     await dm.getByTestId('tab-campaign').click();
