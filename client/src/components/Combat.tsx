@@ -3,7 +3,7 @@ import { MonsterHelper } from './MonsterHelper.tsx';
 import { HelpButton, openRulesHelp } from './RulesHelp.tsx';
 import type { Advantage, DiceRoll, RoomState, SpellCast, Token, TokenStats } from '../../../shared/protocol.ts';
 import type { LocalHighlight } from './Actions.tsx';
-import { ABILITIES, ABILITY_NAMES, classLevels, mod, type Ability, type RulesData, type RulesMonster } from '../../../shared/rules.ts';
+import { ABILITIES, ABILITY_NAMES, classLevels, mod, signed, type Ability, type RulesData, type RulesMonster } from '../../../shared/rules.ts';
 import { attacksPerAction } from '../../../shared/turns.ts';
 import { TOKEN_RADIUS, dist, inRange, type Point } from '../../../shared/geometry.ts';
 import type { GameStore } from '../game.ts';
@@ -304,7 +304,7 @@ export function TargetBar({ targeting }: { targeting: ReturnType<typeof useTarge
         <strong>{pending.label}</strong>
         <span className="hint">
           {pending.kind === 'attack'
-            ? `${pending.toHit >= 0 ? '+' : ''}${pending.toHit} to hit · ${pending.damage}${pending.sequence ? ` · ${pending.sequence.length} attacks` : ''}`
+            ? `${signed(pending.toHit)} to hit · ${pending.damage}${pending.sequence ? ` · ${pending.sequence.length} attacks` : ''}`
             : pending.kind === 'save'
               ? `DC ${pending.dc} ${pending.ability.toUpperCase()} save · ${pending.damage || pending.condition || 'no damage'}`
               : pending.kind === 'buff'
@@ -719,8 +719,7 @@ export function MonsterBlock({ store, monster, token, targeting }: { store: Game
       <div className="monster-abilities">
         {ABILITIES.map((a) => (
           <span key={a}>
-            <span className="field-label">{a}</span> {monster.abilities[a]} ({mod(monster.abilities[a]) >= 0 ? '+' : ''}
-            {mod(monster.abilities[a])})
+            <span className="field-label">{a}</span> {monster.abilities[a]} ({signed(mod(monster.abilities[a]))})
           </span>
         ))}
       </div>
