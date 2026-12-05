@@ -181,13 +181,15 @@ export function ShopScreen({ store, state, token, character, rules, onClose, onR
                   const selling = Math.min(it.qty, bundle);
                   const got = Math.round((each * selling * 100) / bundle) / 100;
                   const pack = rules?.items.find((r) => r.index === it.index)?.kind === 'pack';
+                  // Worn or attuned: that is what stops the sale first, so say so (not just "not wanted").
+                  const wornOrAttuned = !!(it.equipped || it.attuned);
                   return (
                     <li key={i}>
                       <span className="grow">
                         {it.qty > 1 ? `${it.qty} × ` : ''}
                         {it.name}
-                        <span className="hint"> · {pack ? 'sell what’s in it instead' : !each ? 'not wanted' : bundle > 1 ? `${coinsText(each)} for ${bundle}` : `${coinsText(each)} each`}{rules ? lb(itemWeight(it, rules.items)) : ''}</span>
-                        {(it.equipped || it.attuned) && !!got && (
+                        <span className="hint"> · {pack ? 'sell what’s in it instead' : !each ? (wornOrAttuned ? 'can’t sell it yet' : 'not wanted') : bundle > 1 ? `${coinsText(each)} for ${bundle}` : `${coinsText(each)} each`}{rules ? lb(itemWeight(it, rules.items)) : ''}</span>
+                        {wornOrAttuned && !pack && (
                           <span className="hint block" data-testid={`sell-why-${i}`}>{it.attuned ? 'You’re attuned to it: end that first (tap “Attuned” on your sheet).' : 'You’re wearing it: take it off first (tap “Worn” on your sheet).'}</span>
                         )}
                       </span>

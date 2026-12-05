@@ -77,7 +77,8 @@ async function trade(ctx: Ctx, msg: Msg<'shop:buy' | 'shop:sell' | 'shop:haggle'
   if (msg.type === 'shop:sell') {
     const item = c.items[Math.floor(Number(msg.item))];
     if (!item) throw new GameError('Item not found.');
-    if (item.equipped || item.attuned) throw new GameError(`Take off the ${item.name} first.`);
+    if (item.attuned) throw new GameError(`You’re attuned to the ${item.name}: end that first.`);
+    if (item.equipped) throw new GameError(`Take off the ${item.name} first.`);
     // The price is for a whole bundle (20 arrows); `qty` counts bundles, and a last, smaller
     // bundle sells for its share.
     const each = sellPrice(item, ITEMS, deal);

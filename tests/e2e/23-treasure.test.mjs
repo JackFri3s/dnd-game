@@ -11,7 +11,7 @@ const coins = async (p) => {
 };
 
 export default async function (t) {
-  const { table, dm, phones } = await startGame(t, { players: ['Ana', 'Ben'], characters: [{ cls: 'rogue', gold: 50 }, { gold: 5 }] });
+  const { table, dm, phones } = await startGame(t, { players: ['Ana', 'Ben'], characters: [{ cls: 'rogue', gold: 50, items: [['ring of prot', 'Ring of Protection']] }, { gold: 5 }] });
   const [p, q] = phones;
 
   // The DM puts a chest next to Ana and a smithy around her.
@@ -46,6 +46,12 @@ export default async function (t) {
   await p.getByTestId('search-chest').waitFor({ state: 'detached' });
   check((await coins(p)) === '75 gp', 'Ana has 50 + 25 gp');
 
+  // Ana attunes to her ring (the shop says why it can't be sold).
+  await p.getByTestId('open-character').click();
+  await p.getByTestId('item-Ring of Protection').getByRole('button', { name: 'Attune' }).click();
+  await p.getByTestId('item-Ring of Protection').getByRole('button', { name: 'Attuned' }).waitFor();
+  await p.getByText('← Close').first().click();
+
   // The smithy: buy a dagger, sell the garnet, haggle.
   await p.getByTestId('open-shop').click();
   await p.getByTestId('shop').waitFor();
@@ -61,6 +67,7 @@ export default async function (t) {
   await p.getByTestId('shop-sell-tab').click();
   // "Bought …" was about the other list: it goes.
   await p.getByTestId('shop-said').waitFor({ state: 'detached' });
+  await p.locator('[data-testid="shop"] li', { hasText: 'Ring of Protection' }).getByText('You’re attuned to it: end that first').waitFor();
   await p.locator('[data-testid="shop"] li', { hasText: 'Garnet' }).getByRole('button', { name: 'Sell 1' }).click();
   await p.getByTestId('shop-coins').filter({ hasText: /^171 gp$/ }).waitFor();
   // Half price for a bundle of 20: 5 sp, and 20 arrows are left.
