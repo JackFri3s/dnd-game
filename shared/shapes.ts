@@ -26,6 +26,14 @@ export function pointInPoly(p: Point, poly: Point[]) {
   return inside;
 }
 
+/** Shortest distance from p to the segment a-b. */
+export function distToSegment(p: Point, a: Point, b: Point) {
+  const vx = b.x - a.x;
+  const vy = b.y - a.y;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / (vx * vx + vy * vy || 1)));
+  return Math.hypot(p.x - (a.x + t * vx), p.y - (a.y + t * vy));
+}
+
 /** A rough blob (puddles, rock outcrops). */
 export function blob(rng: Rng, c: Point, r: number, n = 9): Point[] {
   return Array.from({ length: n }, (_, i) => {

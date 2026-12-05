@@ -188,7 +188,7 @@ const FURNITURE: Record<string, [string, number, number, boolean?][]> = {
   "lord's chamber": [['bed', 1.6, 2.2, true], ['desk', 1.6, 0.9], ['chest', 1, 0.6, true]],
 };
 
-const RUG_COLORS = ['#8b3a3a', '#3a5a8b', '#6b4f2a', '#4f6b3a', '#7a4a7a'];
+export const RUG_COLORS = ['#8b3a3a', '#3a5a8b', '#6b4f2a', '#4f6b3a', '#7a4a7a'];
 
 /** Which shape suits a kind of building (some variety, more for richer places). */
 export function pickShape(rng: Rng, type: BuildingType): Shape {

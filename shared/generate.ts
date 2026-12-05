@@ -3,10 +3,10 @@
 // units (1 = 5 ft), gridless. The generators only make the data; how it looks is
 // up to the map renderer (client/src/map/).
 
-import type { Point } from './geometry.ts';
+import { dist, type Point } from './geometry.ts';
 import { LOOK, PERSONALITY, SECRET, innName, makeNoise, makeRng, personName, placeName, type Rng } from './random.ts';
 import type { BuildingType, Entrance, Feature, FloorMaterial, Npc, Place, PlaceContext, PlaceKind, Roof, GenerateKind } from './places.ts';
-import { blob, cutCorners, pointInPoly, r2, rect, simplify, traceOutlines } from './shapes.ts';
+import { blob, cutCorners, distToSegment, pointInPoly, r2, rect, simplify, traceOutlines } from './shapes.ts';
 import { hasUpstairs, makeBuilding, pickShape, shiftFeature, type MadeBuilding, type Shape } from './buildings.ts';
 import { generateLand } from './land.ts';
 
@@ -48,16 +48,8 @@ export function readContext(ctx: PlaceContext, rng: Rng): Flavour {
 // ---------------------------------------------------------------------------
 
 const edges = (poly: Point[]): Wall[] => poly.map((p, i) => [p.x, p.y, poly[(i + 1) % poly.length].x, poly[(i + 1) % poly.length].y]);
-const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const boxOf = (pts: Point[], pad: number) => [Math.min(...pts.map((p) => p.x)) - pad, Math.min(...pts.map((p) => p.y)) - pad, Math.max(...pts.map((p) => p.x)) + pad, Math.max(...pts.map((p) => p.y)) + pad];
 const overlaps = (a: number[], b: number[]) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
-
-function distToSegment(p: Point, a: Point, b: Point) {
-  const vx = b.x - a.x;
-  const vy = b.y - a.y;
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / (vx * vx + vy * vy || 1)));
-  return Math.hypot(p.x - (a.x + t * vx), p.y - (a.y + t * vy));
-}
 
 export function distToPolyline(p: Point, pts: Point[]) {
   let best = Infinity;

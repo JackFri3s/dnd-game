@@ -1,6 +1,7 @@
 import { areaGeometry, touchesArea, type Point } from './geometry.ts';
 import type { Feature, Place } from './places.ts';
 import type { Area } from './protocol.ts';
+import { pointInPoly } from './shapes.ts';
 
 // Difficult terrain: every foot of movement through it costs an extra foot.
 // Rubble, mud, wading through a river (not on a bridge), and spells that make the
@@ -18,16 +19,6 @@ function distToSeg(p: Point, a: Point, b: Point) {
   return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y);
 }
 
-function inPoly(p: Point, pts: Point[]) {
-  let inside = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const a = pts[i];
-    const b = pts[j];
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
-  }
-  return inside;
-}
-
 const cache = new WeakMap<Feature[], { tests: { box: number[]; test: Test }[]; bridges: Test[] }>();
 function featureTests(features: Feature[]) {
   let out = cache.get(features);
@@ -39,7 +30,7 @@ function featureTests(features: Feature[]) {
     else if (f.t === 'puddle' && f.kind === 'mud') {
       const xs = f.poly.map((q) => q.x);
       const ys = f.poly.map((q) => q.y);
-      tests.push({ box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], test: (p) => inPoly(p, f.poly) });
+      tests.push({ box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], test: (p) => pointInPoly(p, f.poly) });
     } else if (f.t === 'water') {
       for (let i = 1; i < f.pts.length; i++) {
         const a = f.pts[i - 1];

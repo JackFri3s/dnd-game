@@ -2,7 +2,8 @@
 // rotating them. Everything editable is seen as a box (centre, width, height,
 // angle), so one set of handles works for buildings, furniture, trees and rocks.
 
-import type { Point } from '../../../shared/geometry.ts';
+import { dist, type Point } from '../../../shared/geometry.ts';
+import { distToSegment, pointInPoly } from '../../../shared/shapes.ts';
 import type { Entrance, Feature, Place } from '../../../shared/places.ts';
 
 export interface Frame {
@@ -15,8 +16,7 @@ export interface Frame {
 
 export type MapData = Pick<Place, 'features' | 'walls' | 'entrances'>;
 
-const rot = (p: Point, a: number) => ({ x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) });
-const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+export const rot = (p: Point, a: number) => ({ x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) });
 
 const polyOf = (f: Feature): Point[] | null => ('poly' in f ? f.poly : null);
 
@@ -79,23 +79,6 @@ function applyFrame(f: Feature, from: Frame, to: Frame): Feature {
     default:
       return f;
   }
-}
-
-function pointInPoly(p: Point, poly: Point[]) {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i];
-    const b = poly[j];
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
-  }
-  return inside;
-}
-
-export function distToSegment(p: Point, a: Point, b: Point) {
-  const vx = b.x - a.x;
-  const vy = b.y - a.y;
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / (vx * vx + vy * vy || 1)));
-  return Math.hypot(p.x - (a.x + t * vx), p.y - (a.y + t * vy));
 }
 
 /** Whether `at` is on a feature (with some slack for small things). */

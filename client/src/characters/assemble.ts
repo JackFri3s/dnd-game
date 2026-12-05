@@ -11,7 +11,7 @@ import {
   type RulesData,
 } from '../../../shared/rules.ts';
 import { STANDARD_LANGUAGES, randomName } from '../rules/index.ts';
-import { autoChoices } from './choices.ts';
+import { autoChoices, pick, sample } from './choices.ts';
 
 /** Starting gear as inventory: packs are listed with their contents; the first armour and shield are worn. */
 export function expandEquipment(rules: RulesData, options: (EquipmentOption | undefined)[]): { items: CharacterItem[]; gold: number } {
@@ -33,14 +33,6 @@ export function expandEquipment(rules: RulesData, options: (EquipmentOption | un
   if (armor >= 0) items[armor].equipped = true;
   if (shield >= 0) items[shield].equipped = true;
   return { items, gold };
-}
-
-const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
-function sample<T>(list: T[], n: number): T[] {
-  const copy = [...list];
-  const out: T[] = [];
-  while (out.length < n && copy.length) out.push(copy.splice(Math.floor(Math.random() * copy.length), 1)[0]);
-  return out;
 }
 
 /**
