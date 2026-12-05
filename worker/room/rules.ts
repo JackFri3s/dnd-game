@@ -5,10 +5,12 @@ import { xpForCr } from '../../shared/encounters.ts';
 import { MIN_TOKEN_GAP, type Point, clampToBoard, dist } from '../../shared/geometry.ts';
 import { encumbrance } from '../../shared/magic.ts';
 import { type Combat, type DiceRoll, HOUSE_DEFAULTS, type SpellCast, type Token, type TurnUse } from '../../shared/protocol.ts';
-import { ABILITIES, type Ability, type RulesItem, classLevels, mod, profBonus } from '../../shared/rules.ts';
+import { mergeHomebrew } from '../../shared/homebrew.ts';
+import { withMagic } from '../../shared/magic.ts';
+import { ABILITIES, type Ability, type Character, type RulesData, type RulesItem, classLevels, derive, mod, profBonus } from '../../shared/rules.ts';
 import { MASTERY_TEXT, WEAPON_MASTERY, type Mastery, masteredWeapons, weaponAbility } from '../../shared/mastery.ts';
 import { blockedBy } from '../../shared/places.ts';
-import { attacksPerAction, castingCost, useAttack, useSpell } from '../../shared/turns.ts';
+import { attacksPerAction, castingCost, useAttack, useBonusAction, useSpell } from '../../shared/turns.ts';
 import { num } from './clean.ts';
 import { randomInt } from './dice.ts';
 import { GameError, type StoredMember, type StoredRoom } from './types.ts';
@@ -158,12 +160,12 @@ export function useUpMarks(attacker: Token, target: Token) {
 }
 
 /**
- * What an attack or a spell uses on this turn (Action, Bonus Action, Reaction, the one spell
- * slot a turn), checked before anything is rolled. Players are held to it; the DM may always
+ * What an attack, a spell or a Bonus Action (a potion, Second Wind) uses on this turn (Action,
+ * Bonus Action, Reaction, the one spell slot a turn), checked before anything is rolled. Players are held to it; the DM may always
  * act (and can fix things with the toggles). Spell slots are spent here too. Returns a
  * function that marks it all used, called once the request has gone through.
  */
-export function planUse(room: StoredRoom, me: StoredMember | undefined, token: Token, what: { bonusAction?: boolean } | { cast: SpellCast }): () => void {
+export function planUse(room: StoredRoom, me: StoredMember | undefined, token: Token, what: { bonusAction?: boolean } | { cast: SpellCast } | { takes: 'bonus' }): () => void {
   const player = me?.role === 'player';
   const c = characterOf(room, token);
   if (player && ((c && c.hp.current <= 0) || hasCondition(token, 'unconscious', 'dead'))) throw new GameError(`${token.name} is at 0 hit points and can't act.`);
@@ -186,6 +188,8 @@ export function planUse(room: StoredRoom, me: StoredMember | undefined, token: T
       slotLevel = 0;
     }
     if (inFight) next = useSpell(next, { myTurn, cost: castingCost(spell?.castingTime), slot: slotLevel > 0 });
+  } else if ('takes' in what) {
+    if (inFight) next = useBonusAction(next, { myTurn });
   } else if (inFight) {
     // Extra Attack counts for characters; monsters' Multiattack is run by the DM (or the summoner), so it isn't limited.
     const perAction = c ? attacksPerAction(classLevels(c)) : 99;
@@ -199,6 +203,25 @@ export function planUse(room: StoredRoom, me: StoredMember | undefined, token: T
       c.spellSlotsUsed[slotLevel - 1] += 1;
     }
   };
+}
+
+/** The rules as the character screens have them (magic items added), for working out a sheet on the server. */
+const RULES: RulesData = { ...(srd as unknown as RulesData), items: withMagic((srd as unknown as RulesData).items) };
+
+/**
+ * A character's sheet worked out from the rules (with the campaign's custom content), as on
+ * the character screen: limited-use features, Hit Dice, Breath Weapon… so the server can check
+ * uses instead of trusting what a device says.
+ */
+export function sheetOf(room: StoredRoom, c: Character) {
+  return derive(c, mergeHomebrew(RULES, room.homebrew));
+}
+
+/** Whether a character is in a fight that has begun (no resting then). */
+export function characterInFight(room: StoredRoom, c: Character) {
+  const combat = room.combat;
+  if (!combat || combat.round <= 0) return false;
+  return combat.order.some((e) => room.tokens[e.tokenId]?.characterId === c.id);
 }
 
 /** The character a token stands for, if any. */

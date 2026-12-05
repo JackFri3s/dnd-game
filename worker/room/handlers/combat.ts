@@ -1,10 +1,11 @@
 import { skillName } from '../../../shared/checks.ts';
 import { dist } from '../../../shared/geometry.ts';
 import type { DiceRoll, Requests, RollOutcome, TimedEffect, Token } from '../../../shared/protocol.ts';
+import { deathSaveOutcome } from '../../../shared/rest.ts';
 import { deathSaveProblem } from '../../../shared/turns.ts';
 import { cleanTitle, num, requireDmOrOwner, requirePerson, requireRole } from '../clean.ts';
 import type { Game } from '../game.ts';
-import { addCondition, applyDamage, checkBonus, coverOf, hasCondition, heal, hpOf, isTurnOf, markUsed, marksAtTurnEnd, marksAtTurnStart, monsterXp, planUse, profOf, pushAway, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
+import { addCondition, applyDamage, buffRoll, checkBonus, coverOf, hasCondition, heal, hpOf, isTurnOf, markUsed, marksAtTurnEnd, marksAtTurnStart, monsterXp, planUse, profOf, pushAway, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
 import { addLog } from '../world.ts';
 import { rollerOf } from '../tokens.ts';
@@ -404,32 +405,25 @@ export const combatRequests = {
     if (problem && me?.role === 'player') throw new GameError(problem);
     if (onTurn) markUsed(fight!, token.id, { deathSave: true });
     const [[d20]] = await game.askDice(room, me!.id, `${token.name}: Death saving throw`, [{ sides: 20, count: 1 }]);
-    let note: string;
-    if (d20 === 20) {
+    // A death saving throw is a saving throw: Bless adds its d4 (Bane takes one off).
+    const buff = buffRoll(token, 'save');
+    const out = deathSaveOutcome(d20, buff.total, c.deathSaves);
+    c.deathSaves = out.saves;
+    let note = out.note + (buff.notes.length ? ` (${buff.notes.join(', ')})` : '');
+    if (out.revived) {
       c.hp.current = 1;
-      c.deathSaves = { successes: 0, failures: 0 };
       token.conditions = (token.conditions ?? []).filter((x) => x !== 'unconscious' && x !== 'stable');
-      note = 'natural 20: back up with 1 HP!';
-    } else if (d20 === 1) {
-      c.deathSaves.failures = Math.min(3, c.deathSaves.failures + 2);
-      note = 'natural 1: two failures';
-    } else if (d20 >= 10) {
-      c.deathSaves.successes = Math.min(3, c.deathSaves.successes + 1);
-      note = 'success';
-    } else {
-      c.deathSaves.failures = Math.min(3, c.deathSaves.failures + 1);
-      note = 'failure';
     }
-    if (c.deathSaves.successes >= 3) {
+    if (out.stable) {
       addCondition(token, 'stable');
       note += ' · stable';
     }
-    if (c.deathSaves.failures >= 3) {
+    if (out.dead) {
       addLog(room, `${c.name} died.`);
       addCondition(token, 'dead');
       note += ' · dead';
     }
-    const roll = game.recordRoll(room, d20Roll(token.ownerId ?? me!.id, token.name, `${token.name}: Death saving throw`, d20, 0, { target: token.name, result: d20 >= 10 ? 'saved' : 'failed', damage: 0, note: `${note} (${c.deathSaves.successes}✓ ${c.deathSaves.failures}✗)` }));
+    const roll = game.recordRoll(room, d20Roll(token.ownerId ?? me!.id, token.name, `${token.name}: Death saving throw`, d20, buff.total, { target: token.name, result: out.saved ? 'saved' : 'failed', damage: 0, note: `${note} (${c.deathSaves.successes}✓ ${c.deathSaves.failures}✗)` }));
     await game.commit(room);
     return { roll } satisfies Requests['combat:deathsave']['result'];
   },

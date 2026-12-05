@@ -6,6 +6,7 @@ import { charactersRequests } from './handlers/characters.ts';
 import { combatRequests } from './handlers/combat.ts';
 import { doorsRequests } from './handlers/doors.ts';
 import { mapRequests } from './handlers/map.ts';
+import { restRequests } from './handlers/rest.ts';
 import { savesRequests } from './handlers/saves.ts';
 import { sessionRequests } from './handlers/session.ts';
 import { storyRequests } from './handlers/story.ts';
@@ -25,6 +26,7 @@ const HANDLERS: AllHandlers = {
   ...combatRequests,
   ...attacksRequests,
   ...charactersRequests,
+  ...restRequests,
   ...worldRequests,
   ...storyRequests,
   ...savesRequests,

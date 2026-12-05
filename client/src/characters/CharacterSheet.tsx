@@ -14,6 +14,18 @@ import {
   MULTICLASS_TRAINING,
 } from '../../../shared/rules.ts';
 import { formatDistance, useSettings } from '../settings.ts';
+import { hitDicePools } from '../../../shared/rest.ts';
+
+/** Resting in a game: the server rolls the Hit Dice and decides (a Long Rest needs the DM's yes). */
+export interface RestActions {
+  hitDie: (sides: number) => Promise<unknown>;
+  short: () => Promise<unknown>;
+  /** A player asks the DM; the DM rests the character straight away. */
+  long: () => Promise<unknown>;
+  /** The player has asked for a Long Rest and waits for the DM. */
+  asked: boolean;
+  isDm: boolean;
+}
 
 interface Props {
   character: Character;
@@ -22,6 +34,9 @@ interface Props {
   onSave: (c: Character) => Promise<unknown>;
   onEdit: () => void;
   onLevelUp?: () => void;
+  /** Why levelling up isn't possible yet (the DM grants it, or enough XP). */
+  levelUpBlocked?: string | null;
+  rest?: RestActions;
   /** Roll dice through the game (shown on the Main Screen). */
   onRoll?: (label: string, modifier: number, dice?: { count: number; sides: number }[]) => void;
 }
@@ -53,13 +68,15 @@ function parseDamage(text: string) {
  * top, then defences, then abilities with their saves and skills, attacks,
  * spells and features. Everything is worked out from the rules.
  */
-export function CharacterSheet({ character, rules, editable, onSave, onEdit, onLevelUp, onRoll }: Props) {
+export function CharacterSheet({ character, rules, editable, onSave, onEdit, onLevelUp, levelUpBlocked, rest, onRoll }: Props) {
   const c = normalizeCharacter(character);
   const { unit } = useSettings();
   const d = derive(c, rules);
   const [amount, setAmount] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [newTracker, setNewTracker] = useState({ name: '', max: '1' });
+  const [restError, setRestError] = useState<string | null>(null);
+  const restRun = (p: Promise<unknown>) => p.then(() => setRestError(null), (e: Error) => setRestError(e.message));
   const save = (next: Character) => (editable ? onSave(withSummary(next, rules)) : Promise.resolve());
   const roll = (label: string, mod: number, dice?: { count: number; sides: number }[]) => onRoll?.(`${c.name}: ${label}`, mod, dice);
   const toggle = (key: string) => setOpen(open === key ? null : key);
@@ -85,29 +102,6 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
     setAmount('');
   }
 
-  // ---- rests ----
-  function rest(kind: 'short' | 'long') {
-    const autoUsed = { ...c.autoUsed };
-    for (const t of d.trackers) if (kind === 'long' || t.recharge === 'short') autoUsed[t.key] = 0;
-    const trackers = kind === 'long' ? c.trackers.map((t) => ({ ...t, used: 0 })) : c.trackers;
-    if (kind === 'short') {
-      // Warlocks get their Pact Magic slots back on a short rest.
-      const spellSlotsUsed = c.classIndex === 'warlock' && d.levels.length === 1 ? c.spellSlotsUsed.map(() => 0) : c.spellSlotsUsed;
-      save({ ...c, autoUsed, trackers, spellSlotsUsed });
-      return;
-    }
-    // Long rest: all hit points, hit dice, spell slots and uses come back.
-    save({
-      ...c,
-      autoUsed,
-      trackers,
-      spellSlotsUsed: c.spellSlotsUsed.map(() => 0),
-      hitDiceSpent: 0,
-      hp: { ...c.hp, current: c.hp.max, temp: 0 },
-      deathSaves: { successes: 0, failures: 0 },
-    });
-  }
-
   // ---- table of weapons and damaging spells ----
   const spellRows = [...new Set([...c.cantrips, ...c.spells, ...d.bonusSpells.map((b) => b.index)])]
     .map((id) => rules.spells.find((s) => s.index === id))
@@ -118,7 +112,7 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
   const features = d.levels.flatMap((x) =>
     rules.features.filter((f) => f.class === x.classIndex && f.level <= x.level && !/subclass$/.test(f.index) && (!f.subclass || f.subclass === x.subclassIndex)),
   );
-  const bigDie = Math.max(...d.hitDice.map((h) => h.sides));
+  const pools = hitDicePools(d.hitDice, c);
   const feats = d.feats.map((f) => rules.feats.find((x) => x.index === f)).filter((f): f is NonNullable<typeof f> => !!f);
   const firstSentence = (text: string) => text.split(/(?<=\.)\s/)[0];
 
@@ -145,10 +139,13 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
               <button className="icon-button" onClick={onEdit} aria-label="Edit character" title="Edit">
                 ✎
               </button>
-              {onLevelUp && c.level < 20 && (
+              {onLevelUp && c.level < 20 && !levelUpBlocked && (
                 <button className="button small" onClick={onLevelUp} data-testid="level-up-button">
                   Level up
                 </button>
+              )}
+              {onLevelUp && c.level < 20 && levelUpBlocked && (
+                <span className="hint" data-testid="level-up-blocked">{levelUpBlocked}</span>
               )}
             </div>
           )}
@@ -194,24 +191,26 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
           </div>
         </section>
         <section className="box">
-          <div className="field-label center">Hit dice</div>
-          <div className="kv"><span>Available</span><strong>{Math.max(0, c.level - c.hitDiceSpent)}</strong></div>
-          <div className="kv"><span>Spent</span><strong>{c.hitDiceSpent}</strong></div>
+          <div className="field-label center">Hit Point Dice</div>
+          <div className="kv"><span>Available</span><strong data-testid="hit-dice-left">{Math.max(0, c.level - c.hitDiceSpent)}</strong></div>
           <div className="kv"><span>Max</span><strong>{d.hitDice.map((h) => `${h.count}d${h.sides}`).join(' + ')}</strong></div>
-          {editable && (
-            <div className="row-buttons">
-              <button
-                className="text-button"
-                disabled={c.hitDiceSpent >= c.level}
-                onClick={() => {
-                  roll('Hit die', d.mods.con, [{ count: 1, sides: bigDie }]);
-                  save({ ...c, hitDiceSpent: c.hitDiceSpent + 1 });
-                }}
-              >
-                Spend one (roll)
-              </button>
-              {c.hitDiceSpent > 0 && <button className="text-button" onClick={() => save({ ...c, hitDiceSpent: 0 })}>Long rest</button>}
-            </div>
+          {editable && rest && (
+            <>
+              <p className="hint small">In a Short Rest: spend a die to get back its roll + your Constitution modifier in HP.</p>
+              <div className="row-buttons">
+                {pools.map((p) => (
+                  <button
+                    key={p.sides}
+                    className="button small"
+                    disabled={p.spent >= p.total || c.hp.current >= c.hp.max}
+                    onClick={() => restRun(rest.hitDie(p.sides))}
+                    data-testid={`spend-d${p.sides}`}
+                  >
+                    Spend a d{p.sides} ({p.total - p.spent} left)
+                  </button>
+                ))}
+              </div>
+            </>
           )}
         </section>
         <section className="box">
@@ -384,7 +383,7 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
               return (
                 <div key={t.key} className="tracker" data-testid={`tracker-${t.key}`}>
                   <span className="grow">
-                    {t.name} <span className="hint">· {t.recharge} rest</span>
+                    {t.name} <span className="hint">· {t.shortRegain ? `one back on a short rest, all on a long rest` : `${t.recharge} rest`}</span>
                   </span>
                   {t.max <= 10 ? (
                     <span className="diamonds">
@@ -438,10 +437,20 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
                 <button className="button small">Add</button>
               </form>
             )}
-            {editable && (
-              <div className="row-buttons rests">
-                <button className="button small" onClick={() => rest('short')} data-testid="short-rest">Short rest</button>
-                <button className="button small" onClick={() => rest('long')} data-testid="long-rest">Long rest</button>
+            {editable && rest && (
+              <div className="stack-sm rests">
+                <div className="row-buttons">
+                  <button className="button small" onClick={() => restRun(rest.short())} data-testid="short-rest">Short Rest (1 hour)</button>
+                  {rest.asked ? (
+                    <span className="hint" data-testid="long-rest-asked">Waiting for the DM to say yes to a Long Rest…</span>
+                  ) : (
+                    <button className="button small" onClick={() => restRun(rest.long())} data-testid="long-rest">
+                      {rest.isDm ? 'Long Rest (8 hours)' : 'Ask the DM for a Long Rest'}
+                    </button>
+                  )}
+                </div>
+                <p className="hint small">A Long Rest takes 8 hours, at most one a day: all HP, Hit Dice, spell slots and features come back.</p>
+                {restError && <p className="error" data-testid="rest-error">{restError}</p>}
               </div>
             )}
           </section>

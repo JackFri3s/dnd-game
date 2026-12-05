@@ -35,6 +35,7 @@ export function fullState(room: StoredRoom, members: Member[]): RoomState {
     loot: place?.loot ?? {},
     party: room.party ?? { gold: 0, items: [] },
     xpPending: room.xpPending ?? null,
+    restAsks: room.restAsks ?? [],
     deals: Object.fromEntries(Object.entries(place?.shops ?? {}).map(([k, v]) => [k, v.deals ?? {}])),
     sold: Object.fromEntries(Object.entries(place?.shops ?? {}).map(([k, v]) => [k, v.sold ?? {}])),
     moods: shopMoods(room),

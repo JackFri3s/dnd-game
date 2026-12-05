@@ -7,11 +7,12 @@ import { MAX_ATTUNED, magicOf, withMagic } from '../../../shared/magic.ts';
 import type { Character, DiceRoll, Requests } from '../../../shared/protocol.ts';
 import { makeRng } from '../../../shared/random.ts';
 import type { CharacterItem, RulesItem } from '../../../shared/rules.ts';
+import { levelUpProblem } from '../../../shared/rest.ts';
 import { haggleResult, isOpen, sellPrice, shopAt, stockFor, withDeal } from '../../../shared/shops.ts';
 import { type Loot, addItems, canReach, coinsText, containersOf, lootText, rollCarried, rollLoot, roundGp } from '../../../shared/treasure.ts';
 import { cleanItem, num, requireCampaign, requireDmOrOwner, requirePerson, requireRole, sanitizeCharacter, sanitizeHomebrew } from '../clean.ts';
 import { shopMoods } from '../places.ts';
-import { addCondition, checkBonus, deleteToken, hasCondition, heal, hpOf, isTurnOf, markUsed } from '../rules.ts';
+import { addCondition, checkBonus, deleteToken, hasCondition, heal, hpOf, isTurnOf, markUsed, planUse } from '../rules.ts';
 import { claimCheck, sameName } from '../../../shared/party.ts';
 import { ownCharacter, partyCharacterIds, partyLevel, syncCharacterToken, takeToken } from '../tokens.ts';
 import { type Ctx, GameError, type Handlers, type Msg } from '../types.ts';
@@ -118,6 +119,23 @@ async function moveToFromParty(ctx: Ctx, msg: Msg<'party:put' | 'party:take'>) {
   moveItem(from.items, msg.item, msg.qty, to.items);
   reweigh(c);
   return game.commit(room);
+}
+
+/**
+ * What a player can't change on their own sheet once the game is on: experience and the DM's
+ * go-ahead for a level (they come from the DM), and Hit Dice (spent and got back through rests).
+ * A new level needs the XP for it or the DM's say-so (milestone levelling).
+ */
+function keepServerNumbers(incoming: Character, existing: Character, playing: boolean) {
+  if (existing.levelGranted) incoming.levelGranted = existing.levelGranted;
+  else delete incoming.levelGranted;
+  if (!playing) return;
+  incoming.xp = existing.xp;
+  incoming.hitDiceSpent = existing.hitDiceSpent;
+  if (existing.hitDiceSpentBy) incoming.hitDiceSpentBy = existing.hitDiceSpentBy;
+  else delete incoming.hitDiceSpentBy;
+  const allowed = Math.max(existing.level, levelForXp(existing.xp), existing.levelGranted ?? 0);
+  if (incoming.level > allowed) throw new GameError(levelUpProblem(existing, true) ?? 'You can’t level up yet.');
 }
 
 /** Characters, their things, the party's pot, experience, shops, loot and homebrew. */
@@ -282,6 +300,7 @@ export const charactersRequests = {
     if (me.role === 'player') {
       if (existing && existing.ownerId !== me.id) throw new GameError('You can only change your own character.');
       incoming.ownerId = me.id;
+      if (existing) keepServerNumbers(incoming, existing, room.phase === 'playing');
     } else {
       // The DM keeps the current player, or makes an unplayed (pre-made) character.
       incoming.ownerId = existing ? existing.ownerId : null;
@@ -387,8 +406,8 @@ export const charactersRequests = {
     const target = msg.targetId ? room.tokens[msg.targetId] : token;
     if (!target) throw new GameError('Token not found.');
     if (target.id !== token.id && dist(token, target) > 1 + 0.9) throw new GameError(`${target.name} is too far away: get within 5 feet to give it.`);
-    const combat = room.combat;
-    if (combat && combat.used[token.id]?.bonus) throw new GameError('You already used your Bonus Action this turn.');
+    // In a fight it takes your Bonus Action, on your own turn (2024 rules).
+    const markBonus = planUse(room, me, token, { takes: 'bonus' });
     const notes: string[] = [];
     let total = 0;
     const groups: DiceRoll['groups'] = [];
@@ -427,7 +446,7 @@ export const charactersRequests = {
     if (!notes.length) notes.push(magicOf(item.index)?.text ?? 'it works');
     item.qty -= 1;
     if (item.qty <= 0) c.items.splice(at, 1);
-    if (combat) markUsed(combat, token.id, { bonus: true });
+    markBonus();
     const roll = game.recordRoll(room, {
       id: crypto.randomUUID(), byId: me.id, byName: token.name,
       label: target.id === token.id ? `${token.name} drinks a ${item.name}` : `${token.name} gives ${target.name} a ${item.name}`,

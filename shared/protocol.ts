@@ -207,6 +207,13 @@ export interface PartyStash {
   items: CharacterItem[];
 }
 
+/** A player asking the DM for a Long Rest for their character (the DM rests them, or the whole party). */
+export interface RestAsk {
+  characterId: string;
+  name: string;
+  at: number;
+}
+
 /** XP waiting to be shared after a fight (the DM decides). */
 export interface PendingXp {
   total: number;
@@ -447,6 +454,8 @@ export interface RoomState {
   loot?: Record<string, Loot>;
   party: PartyStash;
   xpPending: PendingXp | null;
+  /** Players waiting for the DM to say yes to a Long Rest. */
+  restAsks: RestAsk[];
   /** Haggled deals at the shops here: shop key → character id → −0.1 (10% off)… */
   deals?: Record<string, Record<string, number>>;
   /** Limited goods sold at the shops here: shop key → item index → how many. */
@@ -606,6 +615,20 @@ export interface Requests {
   'combat:use': { args: { tokenId: string; what: TurnUseKey; value: boolean }; result: null };
   'combat:rage': { args: { tokenId: string; on: boolean }; result: null };
   'combat:deathsave': { args: { tokenId: string }; result: { roll: DiceRoll } };
+  /** Fighter's Second Wind: a Bonus Action to regain 1d10 + Fighter level HP (uses per the Fighter table). */
+  'combat:second-wind': { args: { tokenId: string }; result: { roll: DiceRoll } };
+  // ---- resting and recovery ----
+  /** Spend one Hit Die of this size during a Short Rest: roll it, plus the CON modifier, in HP back. */
+  'rest:hitdie': { args: { characterId: string; sides: number }; result: { roll: DiceRoll } };
+  /** A Short Rest (1 hour) for one character: features that recharge come back. Not in a fight. */
+  'rest:short': { args: { characterId: string }; result: null };
+  /** A player asks the DM for a Long Rest. */
+  'rest:ask': { args: { characterId: string }; result: null };
+  /** DM: these characters finish a Long Rest (8 hours, at most one in 24 hours). */
+  'rest:long': { args: { characterIds: string[] }; result: null };
+  'rest:decline': { args: { characterId: string }; result: null }; // DM: not now
+  /** DM: let a character level up without the XP (milestone levelling), or take it back. */
+  'character:grant-level': { args: { characterId: string; on: boolean }; result: null };
   /** Drink or give a potion, or read a spell scroll (it's used up). Potions: a Bonus Action. */
   /** Revivify, Raise Dead…, and Spare the Dying. */
   /** Find Familiar, Animate Dead…: creatures that appear next to the caster, controlled by its player. */
@@ -658,6 +681,7 @@ export interface Requests {
       damageBonus: number;
       damageType: string;
       half: boolean;
+      breath?: boolean; // Dragonborn Breath Weapon: the server works out DC and damage, and counts the use
       condition?: string; // given on a failed save (e.g. "paralyzed")
       concentration?: string; // the spell needs concentration (conditions end with it)
       areaId?: string;

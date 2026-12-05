@@ -5,12 +5,38 @@ import type { Area, Requests, RollOutcome, SpellCast, TimedEffect, Token } from 
 import { castOf, cleanName, cleanTitle, num, requireDmOrOwner, requirePerson, sanitizeStats } from '../clean.ts';
 import { diceList } from '../dice.ts';
 import { AREA_FLARE_MS, type Game } from '../game.ts';
-import { acOf, addCondition, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, isTurnOf, markUsed, planUse, profOf, pushAway, rollSave, saveMode, spellDcOf, stabilize, useUpMarks, weaponMasteryOf } from '../rules.ts';
+import { acOf, addCondition, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, isTurnOf, markUsed, planUse, profOf, pushAway, rollSave, saveMode, sheetOf, spellDcOf, stabilize, useUpMarks, weaponMasteryOf } from '../rules.ts';
 import { addToken, freeSpot, rollerOf } from '../tokens.ts';
-import { GameError, type Handlers, type StoredRoom } from '../types.ts';
+import { GameError, type Handlers, type StoredMember, type StoredRoom } from '../types.ts';
+import { usesLeft } from '../../../shared/rest.ts';
 import { ABILITIES, classLevels } from '../../../shared/rules.ts';
 import { critRange, discipleOfLife } from '../../../shared/features.ts';
 import { useNick } from '../../../shared/turns.ts';
+
+/**
+ * Dragonborn Breath Weapon: it replaces one attack of the Attack action, and can be used
+ * Proficiency Bonus times per Long Rest. Returns its DC and damage (worked out from the
+ * character), and a function that counts the use once the request has gone through.
+ */
+function planBreath(room: StoredRoom, me: StoredMember, attacker: Token) {
+  const c = characterOf(room, attacker);
+  if (!c) throw new GameError('Only characters have a Breath Weapon.');
+  const sheet = sheetOf(room, c);
+  const b = sheet.attacks.find((a) => a.name === 'Breath Weapon');
+  const m = b?.damage.match(/^(\d+)d(\d+)\s*(\w*)/);
+  if (!b?.dc || !m) throw new GameError(`${c.name} has no Breath Weapon.`);
+  if (usesLeft(sheet.trackers, c.autoUsed, 'breath-weapon') <= 0 && me.role === 'player') throw new GameError('No Breath Weapon uses left: they come back after a Long Rest.');
+  const markAttack = planUse(room, me, attacker, {});
+  return {
+    dc: b.dc,
+    dice: [{ count: Number(m[1]), sides: Number(m[2]) }],
+    type: m[3] ? m[3][0].toUpperCase() + m[3].slice(1) : '',
+    mark() {
+      markAttack();
+      c.autoUsed = { ...c.autoUsed, 'breath-weapon': (c.autoUsed?.['breath-weapon'] ?? 0) + 1 };
+    },
+  };
+}
 
 /** Shield (a reaction): when a hit would miss against AC + 5, its caster may cast it. */
 async function offerShield(game: Game, room: StoredRoom, target: Token, attackTotal: number, ac: number): Promise<boolean> {
@@ -424,13 +450,18 @@ export const attacksRequests = {
     requirePerson(me);
     const attacker = msg.attackerId ? room.tokens[msg.attackerId] : null;
     if (me.role === 'player' && attacker?.ownerId !== me.id) throw new GameError('You can only do this for your own character.');
-    const ability = (ABILITIES as string[]).includes(msg.ability) ? msg.ability : 'dex';
-    const dc = Math.round(num(msg.dc, 1, 40));
+    // A Breath Weapon's numbers come from the character, not from the device.
+    const breath = msg.breath && attacker ? planBreath(room, me, attacker) : null;
+    const ability = breath ? 'dex' : (ABILITIES as string[]).includes(msg.ability) ? msg.ability : 'dex';
+    const dc = breath ? breath.dc : Math.round(num(msg.dc, 1, 40));
     const saveCast = castOf(msg.cast);
     if (saveCast && attacker) planUse(room, me, attacker, { cast: saveCast })();
-    const dice = diceList(msg.damage);
+    breath?.mark();
+    const dice = breath ? breath.dice : diceList(msg.damage);
+    const damageType = breath ? breath.type : String(msg.damageType ?? '');
+    const half = breath ? true : !!msg.half;
     const damageRolls = dice.length ? (await game.askDice(room, me.id, `${attacker?.name ?? me.name}: ${cleanTitle(msg.label) || 'damage'}`, dice)).flat() : [];
-    const total = Math.max(0, damageRolls.reduce((a, b) => a + b, 0) + Math.round(num(msg.damageBonus, -20, 50)));
+    const total = Math.max(0, damageRolls.reduce((a, b) => a + b, 0) + (breath ? 0 : Math.round(num(msg.damageBonus, -20, 50))));
     const condition = typeof msg.condition === 'string' ? msg.condition.slice(0, 30) : '';
     const applied: { tokenId: string; condition: string }[] = [];
     const outcomes: RollOutcome[] = [];
@@ -452,8 +483,8 @@ export const attacksRequests = {
       const cover = ability === 'dex' && origin && !r.autoFail ? coverOf(room, origin, target, attacker ? [attacker.id] : []) : null;
       if (cover?.level && cover.level !== 'total') r.total += cover.level;
       const saved = (r.total >= dc && !r.autoFail) || cover?.level === 'total';
-      const amount = saved ? (msg.half ? Math.floor(total / 2) : 0) : total;
-      const dealt = amount > 0 ? damage(room, target, amount, String(msg.damageType ?? ''), false) : { dealt: 0, note: '' };
+      const amount = saved ? (half ? Math.floor(total / 2) : 0) : total;
+      const dealt = amount > 0 ? damage(room, target, amount, damageType, false) : { dealt: 0, note: '' };
       if (!saved && condition) {
         addCondition(target, condition);
         applied.push({ tokenId: target.id, condition });

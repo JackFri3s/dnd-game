@@ -7,6 +7,7 @@ export const UNDOABLE = new Set<string>([
   'token:move', 'token:add', 'token:remove', 'token:hp', 'token:conditions', 'token:exhaustion', 'token:assign',
   'combat:start', 'combat:begin', 'combat:next', 'combat:end', 'combat:use', 'combat:rage', 'combat:concentrate',
   'combat:attack', 'combat:save', 'combat:heal', 'combat:initiative', 'area:add', 'area:remove', 'place:map', 'character:save', 'xp:award',
+  'rest:long', 'character:grant-level', 'combat:deathsave',
 ]);
 
 export interface UndoSnapshot {
@@ -49,6 +50,9 @@ function undoLabel(room: StoredRoom, msg: ClientMessage): string {
     case 'combat:next': return 'Next turn';
     case 'combat:end': return 'Ended the fight';
     case 'xp:award': return 'Gave experience';
+    case 'rest:long': return 'Long Rest';
+    case 'character:grant-level': return 'Level up allowed';
+    case 'combat:deathsave': return `Death save of ${name(m.tokenId)}`;
     case 'combat:initiative': return `Initiative of ${name(m.tokenId)}`;
     case 'area:add': return `Placed ${cleanTitle((m.area as { label?: unknown })?.label) || 'an area'}`;
     case 'area:remove': return 'Removed an area';

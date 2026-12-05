@@ -234,6 +234,10 @@ export interface Character {
   xp: number;
   inspiration: boolean; // Heroic Inspiration
   hitDiceSpent: number;
+  /** Hit Dice spent by die size ("10" → 2 d10s spent), for characters with several sizes. Adds up to hitDiceSpent. */
+  hitDiceSpentBy?: Record<string, number>;
+  /** The DM's milestone levelling: the character may level up to this level without the XP. */
+  levelGranted?: number;
   deathSaves: { successes: number; failures: number };
   /** Limited-use features, e.g. "Second Wind 1/1" or "Rage 2/2". */
   trackers: { name: string; max: number; used: number }[];
@@ -308,6 +312,8 @@ export interface Tracker {
   name: string;
   max: number;
   recharge: 'short' | 'long';
+  /** Long-rest features that get some uses back on a Short Rest too (2024: Second Wind, Rage… one use). */
+  shortRegain?: number;
 }
 
 export const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8];
@@ -622,14 +628,15 @@ export function derive(c: Character, rules: RulesData) {
 
   // ---- limited-use features the rules give ----
   const trackers: Tracker[] = [];
-  const add = (key: string, name: string, max: number | undefined, recharge: Tracker['recharge']) => {
-    if (max && max > 0) trackers.push({ key, name, max, recharge });
+  const add = (key: string, name: string, max: number | undefined, recharge: Tracker['recharge'], shortRegain?: number) => {
+    if (max && max > 0) trackers.push({ key, name, max, recharge, ...(shortRegain ? { shortRegain } : {}) });
   };
-  add('rage', 'Rage', Number(num('rage_count') ?? 0), 'long');
-  add('second-wind', 'Second Wind', Number(num('second_wind_uses') ?? 0), 'long');
+  // 2024: Rage, Second Wind, Channel Divinity and Wild Shape get one use back on a Short Rest, all on a Long Rest.
+  add('rage', 'Rage', Number(num('rage_count') ?? 0), 'long', 1);
+  add('second-wind', 'Second Wind', Number(num('second_wind_uses') ?? 0), 'long', 1);
   if (levelIn('fighter') >= 2) add('action-surge', 'Action Surge', levelIn('fighter') >= 17 ? 2 : 1, 'short');
-  add('channel-divinity', 'Channel Divinity', Number(num('channel_divinity_charges') ?? 0), 'long');
-  add('wild-shape', 'Wild Shape', Number(num('wild_shape_uses') ?? 0), 'long');
+  add('channel-divinity', 'Channel Divinity', Number(num('channel_divinity_charges') ?? 0), 'long', 1);
+  add('wild-shape', 'Wild Shape', Number(num('wild_shape_uses') ?? 0), 'long', 1);
   add('focus', 'Focus Points', Number(num('focus_points') ?? 0), 'short');
   add('sorcery', 'Sorcery Points', Number(num('sorcery_points') ?? 0), 'long');
   if (has('bard')) add('bardic-inspiration', 'Bardic Inspiration', Math.max(1, mods.cha), levelIn('bard') >= 5 ? 'short' : 'long');

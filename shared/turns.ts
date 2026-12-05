@@ -87,3 +87,12 @@ export function useNick(use: TurnUse, myTurn: boolean): TurnUse | string {
   if (use.nick) return "You've already used Nick this turn (the next extra attack takes your Bonus Action).";
   return { ...use, nick: true };
 }
+
+/**
+ * Something that takes a Bonus Action, like drinking a potion or Second Wind: only on your own
+ * turn, and once a turn. Returns what is used afterwards, or why it isn't allowed.
+ */
+export function useBonusAction(use: TurnUse, o: { myTurn: boolean }): TurnUse | string {
+  if (!o.myTurn) return 'A Bonus Action is taken on your own turn.';
+  return use.bonus ? NO_BONUS : { ...use, bonus: true };
+}
