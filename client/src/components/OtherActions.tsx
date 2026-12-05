@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { DiceRoll, RoomState, Token } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
 import type { useTargeting } from './Combat.tsx';
-import { HelpButton } from './RulesHelp.tsx';
+import { HelpButton, openRulesHelp } from './RulesHelp.tsx';
 
 /** Things anyone can do besides attacking and casting: Search, Help, Hide, Grapple, Shove, Ready. */
 export function OtherActions({
@@ -140,10 +140,11 @@ export function OtherActions({
           </button>
         </div>
       )}
-      <p className="hint small">
-        Walking by, characters notice hidden things with their passive Perception. <HelpButton term="search" /> <HelpButton term="hide" /> <HelpButton term="help" />{' '}
-        <HelpButton term="grapple" /> <HelpButton term="shove" /> <HelpButton term="ready" />
-      </p>
+      <p className="hint small">Walking by, characters notice hidden things with their passive Perception.</p>
+      {/* One button for all the actions' explanations (six small ⓘ in a row were hard to tap). */}
+      <button className="text-button" onClick={() => openRulesHelp('group:Actions')} data-testid="actions-help">
+        ⓘ What these actions do
+      </button>
       {error && <p className="error">{error}</p>}
     </>
   );

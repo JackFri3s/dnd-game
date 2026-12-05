@@ -1081,7 +1081,6 @@ strong.warn { color: var(--danger, #a33); }
 .icon-btn.dot { position: relative; }
 .icon-btn.dot::after { content: ''; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger, #c0392b); }
 .handout-overlay .hint { color: #f4ead2; }
-@media (max-width: 430px) { .game-bar .icon-btn { width: 34px; height: 34px; } }
 .segmented.tight button { font-size: 0.8rem; padding-left: 2px; padding-right: 2px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Travel: the regional map */
@@ -1097,3 +1096,30 @@ strong.warn { color: var(--danger, #a33); }
 .travel-pin.to circle { fill: #8b3a2a; }
 .travel-party { font-size: 2.4px; fill: #fff; text-anchor: middle; pointer-events: none; }
 .travel-name { font-size: 2.4px; fill: #2a1f17; text-anchor: middle; font-family: var(--font-display, serif); paint-order: stroke; stroke: #efe3c4; stroke-width: 0.6px; pointer-events: none; }
+
+/* ================= Phones: room for the name, and buttons big enough to tap ================= */
+/* A narrow phone: the name, the sheet button and the menu on the first line, the other buttons
+   on a second line (with everything on one line the name was cut to a single letter). */
+@media (max-width: 430px) {
+  .game-bar { flex-wrap: wrap; overflow-x: visible; }
+  .game-bar .bar-name { min-width: 0; flex: 1 1 0; }
+  .game-bar .icon-btn { width: 40px; height: 40px; order: 3; margin-top: 6px; }
+  .game-bar .icon-btn.menu-btn { order: 1; margin-top: 0; }
+  .game-bar::after { content: ''; flex-basis: 100%; height: 0; order: 2; }
+}
+/* Fingers need about 40 px: small buttons, pills, chips and the little ⓘ grow on touch screens. */
+@media (max-width: 600px), (pointer: coarse) {
+  button.pill, button.chip, .button.small, .text-button, .icon-button, .segmented button, .stepper .button { min-height: 40px; }
+  .icon-button, .stepper .button { min-width: 40px; }
+  select, input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']) { min-height: 40px; }
+  /* The ⓘ stays small in the text, with a bigger invisible area to tap. */
+  .help-btn { display: inline-grid; place-items: center; min-width: 40px; min-height: 40px; margin: -12px -10px; }
+}
+
+/* What's still missing before a button can be used. */
+.missing { margin: 0 0 8px; padding: 8px 12px; border-left: 3px solid var(--primary); background: var(--surface); border-radius: 6px; font-size: 0.9rem; }
+.missing-title { font-weight: 600; }
+.missing ul { margin: 4px 0 0; padding-left: 18px; }
+/* The lineage, right under the chosen species. */
+.lineage-pick { margin: 0 0 6px 12px; padding-left: 10px; border-left: 2px solid var(--line-strong); }
+.multiclass .row { flex-wrap: wrap; }

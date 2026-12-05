@@ -37,6 +37,24 @@ export function CharacterScreen({
   // A character read from a PDF sheet, opened in the editor to check.
   const [imported, setImported] = useState<{ character: Character; notes: string[] } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [claimNote, setClaimNote] = useState<string | null>(null);
+  // Back on a new phone: characters whose player isn't connected can be taken back.
+  const state = game.state;
+  const claimable =
+    game.me?.role === 'player' && state && !state.characters.some((x) => x.ownerId === game.me?.id)
+      ? state.characters.filter((x) => !state.members.some((m) => m.id === x.ownerId && m.connected))
+      : [];
+
+  async function claim(c: Character) {
+    setClaimNote(null);
+    try {
+      const { claimed } = await store.request('character:claim', { characterId: c.id });
+      if (claimed) onClose();
+      else setClaimNote('The Dungeon Master has been asked to give you this character.');
+    } catch (e) {
+      setClaimNote((e as Error).message);
+    }
+  }
 
   async function importPdf(file: File | undefined) {
     if (!file || !rules) return;
@@ -110,6 +128,26 @@ export function CharacterScreen({
               <button className="text-button" onClick={onClose}>← Back</button>
             </header>
             <h2>New character</h2>
+            {claimable.length > 0 && (
+              <fieldset className="claim" data-testid="claim-list">
+                <legend>Played here before, on another phone?</legend>
+                <p className="hint">Take your character back. If your name doesn’t match, the Dungeon Master is asked.</p>
+                <ul className="list compact">
+                  {claimable.map((x) => (
+                    <li key={x.id}>
+                      <div className="grow">
+                        <strong>{x.name}</strong>
+                        <div className="hint">{x.summary.classLine}</div>
+                      </div>
+                      <button className="button small" onClick={() => claim(x)} data-testid={`claim-${x.name}`}>
+                        This is mine
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {claimNote && <p className="hint" role="status" data-testid="claim-note">{claimNote}</p>}
+              </fieldset>
+            )}
             <button className="choice" onClick={() => setMode('quick')} data-testid="choose-quick">
               <strong>Roll me a character</strong>
               <span className="hint">A few questions (or none), real dice, and a ready level-1 character. Keep it or roll again.</span>
