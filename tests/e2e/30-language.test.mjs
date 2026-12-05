@@ -13,7 +13,7 @@ export default async function (t) {
   check((await p.getByTestId('lang-en').innerText()).trim() === 'English', 'the language names are not translated');
   await p.goto(back);
   await p.getByTestId('player-game').waitFor();
-  await p.waitForFunction(() => /Alcance/.test(document.body.innerText) && /Empujar/.test(document.body.innerText), null, { timeout: 8000 });
+  await p.waitForFunction(() => /Movimiento/.test(document.body.innerText) && /Empujar/.test(document.body.innerText), null, { timeout: 8000 });
   check((await p.getByTestId('player-game').innerText()).includes('Ana'), 'the character name stays as it is');
   // The DM's device is still in English.
   check(/World/.test(await dm.getByTestId('tab-world').innerText()), 'the DM device stays in English');

@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import type { RoomState } from '../../../shared/protocol.ts';
 import type { Point } from '../../../shared/geometry.ts';
 import { newSeed } from '../../../shared/random.ts';
+import { inParty } from '../../../shared/party.ts';
 import { GROUNDS, PACES, REGION, defaultPin, milesBetween, planTrip, tripText, type Ground, type Pace } from '../../../shared/travel.ts';
 import type { GameStore } from '../game.ts';
 
@@ -30,7 +31,7 @@ export function TravelPanel({ store, state, run, busy }: { store: GameStore; sta
   const svg = useRef<SVGSVGElement>(null);
 
   const levels = state.tokens.flatMap((t) => {
-    const c = t.kind === 'player' && t.characterId ? state.characters.find((x) => x.id === t.characterId) : undefined;
+    const c = inParty(t) && t.characterId ? state.characters.find((x) => x.id === t.characterId) : undefined;
     return c ? [c.level] : [];
   });
   const dest = tops.find((p) => p.id === to && p.id !== here);

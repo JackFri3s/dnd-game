@@ -8,19 +8,20 @@ import { DIFFICULTY_TEXT, difficultyOf, partyBudget, shareXp } from '../../../sh
 import { makeRng } from '../../../shared/random.ts';
 import { freeSpotNear } from '../../../shared/geometry.ts';
 import { hpOfToken, monsterStats, useMonsters } from './Combat.tsx';
+import { inParty } from '../../../shared/party.ts';
 
 // Treasure and money on the screens: searching, shops, the party's things, experience,
 // and the DM's encounter builder.
 
 /** The party's level, as the server works it out (the average of the characters on the map). */
 export function partyLevelOf(state: RoomState) {
-  const levels = state.tokens.flatMap((t) => (t.kind === 'player' && t.characterId ? (state.characters.find((c) => c.id === t.characterId)?.level ?? []) : []));
+  const levels = state.tokens.flatMap((t) => (inParty(t) && t.characterId ? (state.characters.find((c) => c.id === t.characterId)?.level ?? []) : []));
   return levels.length ? Math.round(levels.reduce((a, b) => a + b, 0) / levels.length) : (state.place?.context.level ?? 1);
 }
 
 /** Characters playing now (with a token on the map). */
 function partyCharacters(state: RoomState) {
-  const ids = new Set(state.tokens.filter((t) => t.kind === 'player' && t.characterId).map((t) => t.characterId!));
+  const ids = new Set(state.tokens.filter((t) => inParty(t) && t.characterId).map((t) => t.characterId!));
   return state.characters.filter((c) => ids.has(c.id));
 }
 

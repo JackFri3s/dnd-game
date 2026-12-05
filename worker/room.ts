@@ -57,6 +57,7 @@ import { generateFor, generatePlace } from '../shared/generate.ts';
 import type { CampaignExport, SnapshotWorld } from './campaign.ts';
 import type { TimedEffect } from '../shared/protocol.ts';
 import { checkHomebrew, emptyHomebrew, DAMAGE_TYPES, WEAPON_PROPERTIES, SCHOOLS, type Homebrew, type HomebrewKind } from '../shared/homebrew.ts';
+import { inParty, tokenForCharacter, tokensOfLeaver } from '../shared/party.ts';
 import { MIN_TOKEN_GAP, clampToBoard, dist, freeSpotNear, fromHex, onBoard, type Point } from '../shared/geometry.ts';
 
 const MAX_PLACES = 300;
@@ -310,17 +311,19 @@ export class GameRoom extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     const clientId = new URL(request.url).searchParams.get('clientId') ?? '';
     const { 0: client, 1: server } = new WebSocketPair();
+    if (!clientId || clientId.length > 100 || !(await this.load())) {
+      // Not kept by the game (there is none): a plain accept, so the device really gets
+      // this close (a hibernating socket closed this early was never told, and waited forever).
+      server.accept();
+      server.close(CLOSE_NO_ROOM, 'No game found with this code.');
+      return new Response(null, { status: 101, webSocket: client });
+    }
     // Hibernation API: the game can sleep between messages without dropping connections.
     this.ctx.acceptWebSocket(server, [clientId]);
     server.serializeAttachment({ clientId } satisfies Attachment);
-
-    if (!clientId || clientId.length > 100 || !(await this.load())) {
-      server.close(CLOSE_NO_ROOM, 'No game found with this code.');
-    } else {
-      // The same device opened the game again (e.g. a second tab): the old one stops.
-      for (const old of this.ctx.getWebSockets(clientId)) {
-        if (old !== server) old.close(CLOSE_REPLACED, 'Opened on another tab or device.');
-      }
+    // The same device opened the game again (e.g. a second tab): the old one stops.
+    for (const old of this.ctx.getWebSockets(clientId)) {
+      if (old !== server) old.close(CLOSE_REPLACED, 'Opened on another tab or device.');
     }
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -393,8 +396,11 @@ export class GameRoom extends DurableObject<Env> {
 
       case 'leave': {
         // The Main Screen stays a member so it can come back; others are removed.
-        // Their token stays on the map (it belongs to the campaign); they get it back when they rejoin.
-        if (me && me.role !== 'table') delete room.members[clientId];
+        // Their character's token is parked out of sight (it belongs to the campaign); they get it back when they rejoin.
+        if (me && me.role !== 'table') {
+          delete room.members[clientId];
+          parkTokensOf(room, clientId);
+        }
         await this.commit(room, ws);
         return null;
       }
@@ -414,13 +420,13 @@ export class GameRoom extends DurableObject<Env> {
         // Players, and a co-DM (by the main DM).
         if (!target || !(target.role === 'player' || (target.role === 'dm' && target.coDm && !me.coDm))) throw new GameError('Player not found.');
         delete room.members[target.id];
-        await this.save();
+        parkTokensOf(room, target.id);
         for (const s of this.ctx.getWebSockets(target.id)) {
           send(s, { type: 'room:kicked' });
           s.close(CLOSE_KICKED, 'Removed by the Dungeon Master.');
         }
-        this.broadcast(room);
-        return null;
+        // The parked token is part of the campaign: save it there too.
+        return this.commit(room);
       }
 
       case 'game:phase': {
@@ -431,7 +437,7 @@ export class GameRoom extends DurableObject<Env> {
         room.phase = msg.phase;
         if (starting) addLog(room, `Session ${(room.log ?? []).filter((l) => l.session).length + 1}`, true);
         if (msg.phase === 'playing') {
-          for (const m of Object.values(room.members)) if (m.role === 'player') ensurePlayerToken(room, m);
+          seatParty(room);
         }
         await this.commit(room);
         if (starting) {
@@ -772,7 +778,7 @@ export class GameRoom extends DurableObject<Env> {
       case 'party:split': {
         requireRole(me, 'dm');
         const party = (room.party ??= { gold: 0, items: [] });
-        const takers = [...new Set(Object.values(room.tokens).filter((t) => t.kind === 'player' && t.characterId && room.characters[t.characterId] && !(t.conditions ?? []).includes('dead')).map((t) => t.characterId!))];
+        const takers = [...new Set(Object.values(room.tokens).filter((t) => inParty(t) && t.characterId && room.characters[t.characterId] && !(t.conditions ?? []).includes('dead')).map((t) => t.characterId!))];
         if (!takers.length || party.gold <= 0) throw new GameError('Nothing to share out.');
         const each = Math.floor((party.gold * 100) / takers.length) / 100;
         for (const id of takers) {
@@ -893,7 +899,7 @@ export class GameRoom extends DurableObject<Env> {
                   room.party ??= { gold: 0, items: [] };
                   room.party.gold = roundGp(room.party.gold + q.gold);
                 }
-                const players = [...new Set(Object.values(room.tokens).filter((t) => t.kind === 'player' && t.characterId && room.characters[t.characterId]).map((t) => t.characterId!))];
+                const players = [...new Set(Object.values(room.tokens).filter((t) => inParty(t) && t.characterId && room.characters[t.characterId]).map((t) => t.characterId!))];
                 if (q.xp && players.length) for (const id of players) room.characters[id].xp += q.xp;
                 this.notify(room, `Quest done: ${q.title}!${q.gold ? ` ${coinsText(q.gold)} for the party's pot.` : ''}${q.xp && players.length ? ` ${q.xp} XP each.` : ''}`);
               }
@@ -1423,11 +1429,8 @@ export class GameRoom extends DurableObject<Env> {
         const target = msg.memberId ? room.members[msg.memberId] : null;
         if (msg.memberId && target?.role !== 'player') throw new GameError('Player not found.');
         if (target) {
-          // The player's other (e.g. brand new, empty) token is removed: they take over this one.
-          for (const t of Object.values(room.tokens)) {
-            if (t.ownerId === target.id && t.id !== token.id) delete room.tokens[t.id];
-          }
-          Object.assign(token, { ownerId: target.id, color: target.color });
+          // They take over this one (their other player token is put away).
+          takeToken(room, token, target);
         } else {
           token.ownerId = null;
         }
@@ -1463,7 +1466,14 @@ export class GameRoom extends DurableObject<Env> {
         if (!c) throw new GameError('Character not found.');
         if (me?.role !== 'dm' && !(me?.role === 'player' && c.ownerId === me.id)) throw new GameError('Not allowed.');
         delete room.characters[c.id];
-        for (const t of Object.values(room.tokens)) if (t.characterId === c.id) delete t.characterId;
+        // A player token stands for a character: without it, it goes (others just forget it).
+        for (const t of Object.values(room.tokens)) {
+          if (t.characterId !== c.id) continue;
+          if (t.kind === 'player') {
+            delete room.tokens[t.id];
+            if (room.combat) removeFromCombat(room.combat, t.id);
+          } else delete t.characterId;
+        }
         return this.commit(room);
       }
 
@@ -1477,10 +1487,9 @@ export class GameRoom extends DurableObject<Env> {
         if (target) for (const other of Object.values(room.characters)) if (other.ownerId === target.id && other.id !== c.id) other.ownerId = null;
         c.ownerId = target?.id ?? null;
         const token = Object.values(room.tokens).find((t) => t.characterId === c.id);
-        if (token && target) {
-          for (const t of Object.values(room.tokens)) if (t.ownerId === target.id && t.id !== token.id) delete room.tokens[t.id];
-          Object.assign(token, { ownerId: target.id, color: target.color });
-        } else if (token) token.ownerId = null;
+        // E.g. a player back on another phone: they get the character's own token back, no second one.
+        if (token && target) takeToken(room, token, target);
+        else if (token) token.ownerId = null;
         else if (target && room.phase === 'playing') syncCharacterToken(room, c);
         return this.commit(room);
       }
@@ -1581,7 +1590,8 @@ export class GameRoom extends DurableObject<Env> {
 
       case 'combat:start': {
         requireRole(me, 'dm');
-        const ids = (Array.isArray(msg.tokenIds) ? msg.tokenIds : []).filter((id) => room.tokens[id]);
+        // Not a parked token (its player left the game).
+        const ids = (Array.isArray(msg.tokenIds) ? msg.tokenIds : []).filter((id) => room.tokens[id] && !room.tokens[id].left);
         if (!ids.length) throw new GameError('Choose who is in the fight.');
         const surprised = (Array.isArray(msg.surprised) ? msg.surprised : []).filter((id) => ids.includes(id));
         room.combat = { round: 0, turn: 0, order: ids.map((tokenId) => ({ tokenId, init: null })), moved: {}, used: {}, ...(surprised.length ? { surprised } : {}) };
@@ -2390,7 +2400,7 @@ export class GameRoom extends DurableObject<Env> {
         applyWorld(room, world);
         this.replacedWorld(room, oldIds);
         if (room.phase === 'playing') {
-          for (const m of Object.values(room.members)) if (m.role === 'player') ensurePlayerToken(room, m);
+          seatParty(room);
         }
         return this.commit(room);
       }
@@ -2676,9 +2686,7 @@ export class GameRoom extends DurableObject<Env> {
     const color = existing?.color ?? PLAYER_COLORS.find((c) => !used.has(c)) ?? PLAYER_COLORS[0];
     const member: StoredMember = { id: clientId, role: 'player', name, seat, color };
     room.members[clientId] = member;
-    for (const t of Object.values(room.tokens)) {
-      if (t.ownerId === clientId) Object.assign(t, { name, label: initials(name) });
-    }
+    // Their character's token (if any) keeps the character's name; it comes back if it was parked.
     if (room.phase === 'playing') ensurePlayerToken(room, member);
     return member;
   }
@@ -3149,7 +3157,7 @@ export class GameRoom extends DurableObject<Env> {
   private opportunityAlerts(room: StoredRoom, mover: Token, to: Point) {
     const reachUnits = 1 + 0.9; // 5 ft reach, edge to edge
     for (const other of Object.values(room.tokens)) {
-      if (other.id === mover.id || hasCondition(other, 'unconscious', 'dead', 'incapacitated', 'paralyzed', 'stunned')) continue;
+      if (other.id === mover.id || other.left || hasCondition(other, 'unconscious', 'dead', 'incapacitated', 'paralyzed', 'stunned')) continue;
       const enemies = (mover.kind === 'player') !== (other.kind === 'player') && other.kind !== 'npc' && mover.kind !== 'npc';
       if (!enemies || room.combat?.used[other.id]?.reaction) continue;
       if (dist(other, mover) <= reachUnits && dist(other, to) > reachUnits) {
@@ -3232,7 +3240,7 @@ export class GameRoom extends DurableObject<Env> {
     applyWorld(room, opened.world);
     this.replacedWorld(room, oldIds);
     if (room.phase === 'playing') {
-      for (const m of Object.values(room.members)) if (m.role === 'player') ensurePlayerToken(room, m);
+      seatParty(room);
     }
     await this.commit(room);
   }
@@ -3713,36 +3721,87 @@ function addToken(
   return token;
 }
 
+/**
+ * Puts a player's character on the map. No character yet: no token (so nobody without a
+ * character rolls initiative, travels or gets attacked). Their character's token is reused
+ * if it is already there, even parked or held by another device of theirs.
+ */
 function ensurePlayerToken(room: StoredRoom, member: StoredMember) {
-  if (Object.values(room.tokens).some((t) => t.ownerId === member.id && t.kind === 'player')) return;
   const character = Object.values(room.characters).find((c) => c.ownerId === member.id);
+  if (!character) {
+    // An empty token from an older version of the game goes.
+    for (const t of Object.values(room.tokens)) if (t.ownerId === member.id && t.kind === 'player' && !t.characterId) delete room.tokens[t.id];
+    return;
+  }
+  const mine = tokenForCharacter(Object.values(room.tokens), character.id, member.id);
+  if (mine) {
+    takeToken(room, mine, member);
+    if (!mine.characterId) Object.assign(mine, { characterId: character.id, name: character.name, label: initials(character.name), speedFt: character.summary.speedFt });
+    return;
+  }
   const token = addToken(room, {
-    name: character?.name || member.name,
+    name: character.name,
     kind: 'player',
     color: member.color,
     ownerId: member.id,
     // Join the party where it is (or where the table is looking).
     ...freeSpot(room, partyCentre(room) ?? room.view),
   });
-  if (character) Object.assign(token, { characterId: character.id, speedFt: character.summary.speedFt });
+  Object.assign(token, { characterId: character.id, speedFt: character.summary.speedFt });
+}
+
+/** A player takes over a token: any other player token of theirs goes, and a parked one comes back. */
+function takeToken(room: StoredRoom, token: Token, member: StoredMember) {
+  for (const t of Object.values(room.tokens)) {
+    if (t.ownerId !== member.id || t.kind !== 'player' || t.id === token.id) continue;
+    // Another character's token waits out of sight for the DM; an empty one goes.
+    if (t.characterId && room.characters[t.characterId]) Object.assign(t, { ownerId: null, left: true, hidden: true });
+    else delete room.tokens[t.id];
+    if (room.combat) removeFromCombat(room.combat, t.id);
+  }
+  Object.assign(token, { ownerId: member.id, color: member.color });
+  if (token.left) {
+    delete token.left;
+    delete token.hidden;
+  }
+}
+
+/** Someone left or was removed: their character's token is parked out of sight, an empty one goes. */
+function parkTokensOf(room: StoredRoom, memberId: string, keepEmpty = false) {
+  const { park, remove } = tokensOfLeaver(Object.values(room.tokens), memberId, (id) => !!room.characters[id]);
+  for (const id of keepEmpty ? [] : remove) delete room.tokens[id];
+  for (const id of keepEmpty ? [...park, ...remove] : park) Object.assign(room.tokens[id], { left: true, hidden: true });
+  for (const id of [...park, ...remove]) if (room.combat) removeFromCombat(room.combat, id);
+}
+
+/**
+ * A new session (or a campaign opened): tokens of players who aren't in this game are parked.
+ * Even empty ones are kept (out of sight): they come from a save, and the DM may still want them.
+ */
+function parkAbsentPlayers(room: StoredRoom) {
+  const owners = new Set(Object.values(room.tokens).flatMap((t) => (t.kind === 'player' && t.ownerId && !t.left && room.members[t.ownerId]?.role !== 'player' ? [t.ownerId] : [])));
+  for (const id of owners) parkTokensOf(room, id, true);
+}
+
+/** Puts every player in the game on the map (those with a character), and parks the absent ones. */
+function seatParty(room: StoredRoom) {
+  parkAbsentPlayers(room);
+  for (const m of Object.values(room.members)) if (m.role === 'player') ensurePlayerToken(room, m);
 }
 
 /** Where the party is: the middle of the players' tokens (the living ones). */
 function partyCentre(room: StoredRoom): Point | null {
-  const party = Object.values(room.tokens).filter((t) => t.kind === 'player' && t.ownerId && room.members[t.ownerId] && !hasCondition(t, 'dead'));
+  const party = Object.values(room.tokens).filter((t) => inParty(t) && t.ownerId && room.members[t.ownerId] && !hasCondition(t, 'dead'));
   if (!party.length) return null;
   return { x: party.reduce((a, t) => a + t.x, 0) / party.length, y: party.reduce((a, t) => a + t.y, 0) / party.length };
 }
 
 /** Keeps the token of a character in step with it: name, initials, speed. */
 function syncCharacterToken(room: StoredRoom, c: Character) {
-  let token =
-    Object.values(room.tokens).find((t) => t.characterId === c.id) ??
-    (c.ownerId ? Object.values(room.tokens).find((t) => t.ownerId === c.ownerId && t.kind === 'player') : undefined);
-  if (!token && c.ownerId && room.phase === 'playing' && room.members[c.ownerId]) {
-    ensurePlayerToken(room, room.members[c.ownerId]);
-    token = Object.values(room.tokens).find((t) => t.ownerId === c.ownerId && t.kind === 'player');
-  }
+  // A player who just made their character (during the game) joins the party now.
+  const owner = c.ownerId ? room.members[c.ownerId] : undefined;
+  if (owner?.role === 'player' && room.phase === 'playing') ensurePlayerToken(room, owner);
+  const token = Object.values(room.tokens).find((t) => t.characterId === c.id) ?? (c.ownerId ? tokenForCharacter(Object.values(room.tokens), c.id, c.ownerId) : undefined);
   if (!token) return;
   Object.assign(token, { characterId: c.id, name: c.name, label: initials(c.name), speedFt: c.summary.speedFt });
 }
@@ -4435,11 +4494,11 @@ function rootOf(room: StoredRoom, id: string) {
 
 /** The levels of the characters on the map. */
 function partyLevels(room: StoredRoom) {
-  return Object.values(room.tokens).flatMap((t) => (t.kind === 'player' && t.characterId && room.characters[t.characterId] ? [room.characters[t.characterId].level] : []));
+  return Object.values(room.tokens).flatMap((t) => (inParty(t) && t.characterId && room.characters[t.characterId] ? [room.characters[t.characterId].level] : []));
 }
 
 function partyLevel(room: StoredRoom) {
-  const levels = Object.values(room.tokens).flatMap((t) => (t.kind === 'player' && t.characterId && room.characters[t.characterId] ? [room.characters[t.characterId].level] : []));
+  const levels = Object.values(room.tokens).flatMap((t) => (inParty(t) && t.characterId && room.characters[t.characterId] ? [room.characters[t.characterId].level] : []));
   return levels.length ? Math.round(levels.reduce((a, b) => a + b, 0) / levels.length) : (room.places[room.placeId]?.context.level ?? 1);
 }
 

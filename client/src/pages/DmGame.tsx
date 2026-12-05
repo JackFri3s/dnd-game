@@ -2,7 +2,7 @@ import { useDmUnread } from '../components/Handouts.tsx';
 import { useEffect, useRef, useState } from 'react';
 import type { TrapKind } from '../../../shared/traps.ts';
 import { LAND_CHUNKS, chunkOf } from '../../../shared/land.ts';
-import type { Member, RoomState, TokenKind } from '../../../shared/protocol.ts';
+import type { Member, RoomState, Token, TokenKind } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
 import { nextPanelSide, usePanelSide } from '../settings.ts';
 import { SIDE_ICON } from '../seats.ts';
@@ -109,7 +109,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
       : state;
 
   function kick(p: Member) {
-    if (!confirm(`Remove ${p.name} from the game? Their token stays on the map.`)) return;
+    if (!confirm(`Remove ${p.name} from the game? Their character waits out of sight until it is played again.`)) return;
     run(store.request('dm:kick', { memberId: p.id }));
   }
 
@@ -308,7 +308,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
                 <span className="badge-dot big" style={{ background: selected.color }} />
                 <div className="grow">
                   <strong>{selected.name}</strong>
-                  <div className="hint">{selected.kind === 'player' ? (owner ? `played by ${owner.name}` : 'no player') : selected.stats?.monster ? `monster · AC ${selected.stats.ac}` : selected.kind}</div>
+                  <div className="hint" data-testid="selected-owner">{selected.kind === 'player' ? playerLine(selected, owner) : selected.stats?.monster ? `monster · AC ${selected.stats.ac}` : selected.kind}</div>
                 </div>
                 <button className="icon-btn" onClick={() => setSelectedId(null)} aria-label="Deselect">✕</button>
               </div>
@@ -521,6 +521,14 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
       </div>
     </div>
   );
+}
+
+/** Who plays a player token, with their seat, so two tokens with the same name can be told apart. */
+function playerLine(token: Token, owner: Member | null | undefined) {
+  if (token.left) return 'player left the game: waiting out of sight';
+  if (!owner) return 'no player';
+  const seat = seatNumber(owner.seat);
+  return `played by ${owner.name}${seat ? ` · seat ${seat}` : ''}${owner.connected ? '' : ' · away'}`;
 }
 
 function AddToken({ store, onAdded }: { store: GameStore; onAdded: (id: string) => void }) {
