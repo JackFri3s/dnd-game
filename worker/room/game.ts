@@ -333,7 +333,7 @@ export class Game {
    */
   broadcast(room: StoredRoom, except?: WebSocket) {
     const sight = this.partySight(room);
-    const forDm = { ...this.state(room, except), places: Object.values(room.places).map(summarize), travel: { pins: room.pins ?? {}, trip: room.trip ?? null } };
+    const forDm = { ...this.state(room, except), places: Object.values(room.places).map(summarize), travel: { pins: room.pins ?? {}, trip: room.trip ?? null }, keptOut: room.keptOut ?? [] };
     // Players and the Main Screen don't get what's hidden from them (or what the party can't see).
     const base = forPlayers(forDm, room, sight);
     const { parked: _, explored, ...current } = room.places[room.placeId];

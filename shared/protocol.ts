@@ -499,6 +499,8 @@ export interface RoomState {
   travel?: { pins: Record<string, { x: number; y: number }>; trip: PendingTrip | null };
   /** Private messages: all of them for the DM, your character's for a player. */
   messages: Message[];
+  /** DM only: players removed and kept out of this game until the DM lets them back in. */
+  keptOut?: { id: string; name: string }[];
 }
 
 /** Standard CSS pixels per mm (96 per inch): used until the Main Screen is calibrated. */
@@ -531,7 +533,8 @@ export interface Requests {
   rejoin: { args: Record<string, never>; result: { member: Member } };
   leave: { args: Record<string, never>; result: null };
   'seat:change': { args: { seat: SeatId }; result: null };
-  'dm:kick': { args: { memberId: string }; result: null };
+  'dm:kick': { args: { memberId: string; keepOut?: boolean }; result: null };
+  'dm:letBackIn': { args: { memberId: string }; result: null };
   // DM: start the campaign, or go back to the lobby (e.g. to show the join code again)
   'game:phase': { args: { phase: Phase }; result: null };
   // DM (or the Main Screen itself): calibration

@@ -65,7 +65,7 @@ export function personal(room: StoredRoom, memberId: string): Pick<RoomState, 'h
 export function forPlayers(full: RoomState, room: StoredRoom, sight: Sight | null): RoomState {
   // What the DM put in containers stays secret until they're searched; so do quests not
   // given yet, how people feel about the characters, and the DM's log.
-  const { loot: _, log: __, travel: ___, ...rest } = full;
+  const { loot: _, log: __, travel: ___, keptOut: ____, ...rest } = full;
   const state: RoomState = {
     ...rest,
     handouts: [],
