@@ -1,5 +1,6 @@
 import { ABILITY_NAMES, type Ability, type Character, type CharacterChoices, type RulesData } from '../../../shared/rules.ts';
 import { MAGIC_INITIATE_LISTS, neededChoices } from './choices.ts';
+import { MASTERY_TEXT, WEAPON_MASTERY } from '../../../shared/mastery.ts';
 
 /**
  * The choices the rules ask for (fighting style, expertise, species skill,
@@ -153,6 +154,116 @@ export function RuleChoices({
                 </select>
               </label>
             );
+          case 'weaponMastery': {
+            const chosen = (ch.weaponMasteries ?? []).filter((w) => n.options.includes(w));
+            return (
+              <fieldset key={i} data-testid="weapon-mastery">
+                <legend>
+                  {n.label} ({chosen.length}/{n.count})
+                </legend>
+                <p className="hint">You use the mastery property of these weapons in fights. After a Long Rest you can swap one.</p>
+                <div className="pill-grid">
+                  {n.options.map((w) => {
+                    const on = chosen.includes(w);
+                    const m = MASTERY_TEXT[WEAPON_MASTERY[w]];
+                    return (
+                      <button
+                        key={w}
+                        className={`pill ${on ? 'prof on' : ''}`}
+                        disabled={!on && chosen.length >= n.count}
+                        title={`${m.name}: ${m.text}`}
+                        onClick={() => set({ weaponMasteries: toggleIn(chosen, w, n.count) })}
+                      >
+                        {rules.items.find((r) => r.index === w)?.name ?? w} <span className="hint">· {m.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            );
+          }
+          case 'order': {
+            const value = ch[n.key];
+            return (
+              <fieldset key={i} data-testid={n.key}>
+                <legend>{n.label}</legend>
+                <div className="choice-list">
+                  {n.options.map((o) => (
+                    <button key={o.index} className={`choice ${value === o.index ? 'on' : ''}`} onClick={() => set({ [n.key]: o.index })}>
+                      <strong>{o.name}</strong>
+                      <span className="hint">{o.description}</span>
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            );
+          }
+          case 'spellbook': {
+            const chosen = (ch.spellbook ?? []).filter((x) => n.options.includes(x));
+            return (
+              <fieldset key={i} data-testid="spellbook">
+                <legend>
+                  {n.label} ({chosen.length}/{n.count})
+                </legend>
+                <p className="hint">The spells written in your spellbook. Each day you prepare some of them.</p>
+                <div className="pill-grid">
+                  {n.options.map((x) => {
+                    const s = rules.spells.find((r) => r.index === x);
+                    const on = chosen.includes(x);
+                    return (
+                      <button key={x} className={`pill ${on ? 'prof on' : ''}`} disabled={!on && chosen.length >= n.count} onClick={() => set({ spellbook: toggleIn(chosen, x, n.count) })}>
+                        {s?.name ?? x}
+                        <span className="hint"> L{s?.level}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            );
+          }
+          case 'highElfCantrip':
+            return (
+              <label key={i}>
+                {n.label}
+                <select value={ch.highElfCantrip ?? 'prestidigitation'} onChange={(e) => set({ highElfCantrip: e.target.value === 'prestidigitation' ? undefined : e.target.value })} aria-label="High Elf cantrip">
+                  {n.options.map((o) => (
+                    <option key={o} value={o}>{rules.spells.find((s) => s.index === o)?.name ?? o}</option>
+                  ))}
+                </select>
+              </label>
+            );
+          case 'primalKnowledge':
+            return (
+              <label key={i}>
+                {n.label}
+                <select value={ch.primalKnowledge ?? ''} onChange={(e) => set({ primalKnowledge: e.target.value || undefined })} aria-label="Primal Knowledge skill">
+                  <option value="">Choose…</option>
+                  {n.options.map((o) => (
+                    <option key={o} value={o}>{skillName(o)}</option>
+                  ))}
+                </select>
+              </label>
+            );
+          case 'loreSkills': {
+            const chosen = ch.loreSkills ?? [];
+            return (
+              <fieldset key={i}>
+                <legend>
+                  {n.label} ({chosen.length}/{n.count})
+                </legend>
+                <div className="pill-grid">
+                  {rules.skills.map((s) => {
+                    const on = chosen.includes(s.index);
+                    return (
+                      <button key={s.index} className={`pill ${on ? 'prof on' : ''}`} disabled={!on && chosen.length >= n.count} onClick={() => set({ loreSkills: toggleIn(chosen, s.index, n.count) })}>
+                        {s.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            );
+          }
           case 'size':
             return (
               <label key={i}>

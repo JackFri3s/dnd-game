@@ -56,7 +56,13 @@ export function LevelUp({
   const [boonAbility, setBoonAbility] = useState<Ability | ''>('');
   const [cantrips, setCantrips] = useState<string[]>([]);
   const [spells, setSpells] = useState<string[]>([]);
-  const [choices, setChoices] = useState(c.choices ?? {});
+  // Wizards made before spellbooks were kept: their prepared spells start the book.
+  const [choices, setChoices] = useState(() => {
+    const ch = c.choices ?? {};
+    if (!current.some((x) => x.classIndex === 'wizard') || ch.spellbook?.length) return ch;
+    const wizardSpells = c.spells.filter((s) => rules.spells.find((r) => r.index === s)?.classes.includes('wizard'));
+    return wizardSpells.length ? { ...ch, spellbook: wizardSpells } : ch;
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -70,7 +76,9 @@ export function LevelUp({
   }
 
   const average = Math.floor(hitDie / 2) + 1;
-  const hpGain = Math.max(1, (hpMode === 'roll' && hpRoll !== null ? hpRoll : average) + conMod) + dwarf;
+  // Draconic Resilience: +3 hit points at Sorcerer 3, +1 for each Sorcerer level after.
+  const draconic = target === 'sorcerer' && (subclass || mine?.subclassIndex) === 'draconic-sorcery' ? (classLevel === 3 ? 3 : classLevel > 3 ? 1 : 0) : 0;
+  const hpGain = Math.max(1, (hpMode === 'roll' && hpRoll !== null ? hpRoll : average) + conMod) + dwarf + draconic;
   const isAsi = levels.asi.includes(classLevel);
   const isBoon = levels.epicBoon.includes(classLevel);
   const isSubclass = levels.subclass.includes(classLevel) && !mine?.subclassIndex;
@@ -220,7 +228,8 @@ export function LevelUp({
         </div>
         <p>
           You gain <strong data-testid="hp-gain">{hpGain}</strong> hit points ({hpMode === 'roll' && hpRoll !== null ? `rolled ${hpRoll}` : `average ${average}`} {conMod >= 0 ? '+' : '−'} {Math.abs(conMod)} Constitution
-          {dwarf ? ' + 1 Dwarven Toughness' : ''}): {c.hp.max} → {c.hp.max + hpGain}.
+          {dwarf ? ' + 1 Dwarven Toughness' : ''}
+          {draconic ? ` + ${draconic} Draconic Resilience` : ''}): {c.hp.max} → {c.hp.max + hpGain}.
         </p>
       </fieldset>
 
@@ -316,7 +325,14 @@ export function LevelUp({
 
       {newCantrips > 0 && spellPicker('New cantrips', classSpells.filter((s) => s.level === 0), cantrips, newCantrips, setCantrips)}
       {newSpells > 0 &&
-        spellPicker(`New prepared spells (up to level ${maxSpellLevel})`, classSpells.filter((s) => s.level >= 1 && s.level <= maxSpellLevel), spells, newSpells, setSpells)}
+        spellPicker(
+          target === 'wizard' ? `New prepared spells from your spellbook (up to level ${maxSpellLevel})` : `New prepared spells (up to level ${maxSpellLevel})`,
+          classSpells.filter((s) => s.level >= 1 && s.level <= maxSpellLevel && (target !== 'wizard' || (next.choices.spellbook ?? []).includes(s.index))),
+          spells,
+          newSpells,
+          setSpells,
+        )}
+      {newSpells > 0 && target === 'wizard' && <p className="hint">Add two spells to your spellbook below (Other choices) to prepare them.</p>}
       {row?.slots && row.slots.some((n, i) => n !== (oldRow?.slots?.[i] ?? 0)) && (
         <p className="hint">
           Spell slots now: {row.slots.map((n, i) => (n ? `level ${i + 1}: ${n}` : '')).filter(Boolean).join(', ')}.

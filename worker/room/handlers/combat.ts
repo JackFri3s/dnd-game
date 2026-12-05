@@ -1,11 +1,10 @@
 import { skillName } from '../../../shared/checks.ts';
-import { MIN_TOKEN_GAP, clampToBoard, dist } from '../../../shared/geometry.ts';
-import { blockedBy } from '../../../shared/places.ts';
+import { dist } from '../../../shared/geometry.ts';
 import type { DiceRoll, Requests, RollOutcome, TimedEffect, Token } from '../../../shared/protocol.ts';
 import { deathSaveProblem } from '../../../shared/turns.ts';
 import { cleanTitle, num, requireDmOrOwner, requirePerson, requireRole } from '../clean.ts';
 import type { Game } from '../game.ts';
-import { addCondition, applyDamage, checkBonus, coverOf, hasCondition, heal, hpOf, isTurnOf, markUsed, monsterXp, planUse, profOf, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
+import { addCondition, applyDamage, checkBonus, coverOf, hasCondition, heal, hpOf, isTurnOf, markUsed, marksAtTurnEnd, marksAtTurnStart, monsterXp, planUse, profOf, pushAway, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
 import { addLog } from '../world.ts';
 import { rollerOf } from '../tokens.ts';
@@ -14,6 +13,7 @@ import type { Ability } from '../../../shared/rules.ts';
 
 /** End of a creature's turn: timed conditions count down; "save ends" effects get a new save. */
 function endOfTurn(game: Game, room: StoredRoom, t: Token) {
+  marksAtTurnEnd(t);
   // Its lasting areas (Grease) run down; instant ones still showing go.
   room.areas = room.areas
     .map((a) => (a.tokenId === t.id && a.rounds !== undefined ? { ...a, rounds: a.rounds - 1 } : a))
@@ -178,6 +178,8 @@ export const combatRequests = {
       const nt = room.tokens[next];
       if (nt?.legendary) nt.legendary.actions = 0;
       if (nt) delete nt.shielded;
+      // The Sap and Slow it caused wear off.
+      marksAtTurnStart(room, next);
       // Help and Ready last until your next turn.
       if (combat.readied) delete combat.readied[next];
       if (combat.helped) for (const [k, v] of Object.entries(combat.helped)) if (v === next) delete combat.helped[k];
@@ -198,7 +200,10 @@ export const combatRequests = {
     if (total > 0) room.xpPending = { total: total + (room.xpPending?.total ?? 0), from: [...(room.xpPending?.from ?? []), ...beaten.map((b) => b.name)].slice(0, 60) };
     if (room.combat) addLog(room, beaten.length ? `A fight in ${room.places[room.placeId].name}: ${beaten.map((b) => b.name).join(', ')} beaten.` : `A fight in ${room.places[room.placeId].name}.`);
     room.combat = null;
-    for (const t of Object.values(room.tokens)) delete t.shielded;
+    for (const t of Object.values(room.tokens)) {
+      delete t.shielded;
+      delete t.marks;
+    }
     return game.commit(room);
   },
 
@@ -308,16 +313,7 @@ export const combatRequests = {
           note = 'knocked prone';
         } else if (!resisted) {
           // Pushed 5 ft straight away (not through walls or into someone).
-          const dx = target.x - token.x;
-          const dy = target.y - token.y;
-          const len = Math.hypot(dx, dy) || 1;
-          const to = clampToBoard({ x: target.x + dx / len, y: target.y + dy / len }, room.board);
-          const free = !blockedBy(room.places[room.placeId], target, to) && !Object.values(room.tokens).some((t) => t.id !== target.id && dist(t, to) < MIN_TOKEN_GAP);
-          if (free) {
-            target.x = to.x;
-            target.y = to.y;
-            note = 'pushed 5 ft';
-          } else note = "can't be pushed: something is in the way";
+          note = pushAway(room, token, target, 1) ? 'pushed 5 ft' : "can't be pushed: something is in the way";
         }
         useAction();
         const d20 = r.autoFail ? 1 : (mode === 'adv' ? Math.max(...dice) : mode === 'dis' ? Math.min(...dice) : dice[0]);

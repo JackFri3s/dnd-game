@@ -1,4 +1,6 @@
-import { allFeats, classChoiceLevels, classLevels, type Ability, type Character, type CharacterChoices, type RulesData } from '../../../shared/rules.ts';
+import { allFeats, classChoiceLevels, classLevels, spellbookNeed, weaponProficiency, type Ability, type Character, type CharacterChoices, type RulesData } from '../../../shared/rules.ts';
+import { masteryCount, masteryOptions } from '../../../shared/mastery.ts';
+import { ORDERS } from '../../../shared/features.ts';
 
 /** Something the rules ask the player to choose, given the character as it is. */
 export type ChoiceNeed =
@@ -9,7 +11,13 @@ export type ChoiceNeed =
   | { kind: 'skilled'; label: string; count: number }
   | { kind: 'magicInitiate'; label: string; slot: number; list: string | null }
   | { kind: 'lineageAbility'; label: string }
-  | { kind: 'size'; label: string; options: string[] };
+  | { kind: 'size'; label: string; options: string[] }
+  | { kind: 'weaponMastery'; label: string; count: number; options: string[] }
+  | { kind: 'order'; key: 'divineOrder' | 'primalOrder'; label: string; options: readonly { index: string; name: string; description: string }[] }
+  | { kind: 'spellbook'; label: string; count: number; options: string[] }
+  | { kind: 'highElfCantrip'; label: string; options: string[] }
+  | { kind: 'primalKnowledge'; label: string; options: string[] }
+  | { kind: 'loreSkills'; label: string; count: number };
 
 const SPELL_LISTS = ['cleric', 'druid', 'wizard'];
 export const MAGIC_INITIATE_LISTS = SPELL_LISTS;
@@ -23,12 +31,29 @@ export function neededChoices(c: Character, rules: RulesData): ChoiceNeed[] {
   const count = (key: keyof ReturnType<typeof classChoiceLevels>) => perClass.reduce((a, x) => a + x.levels[key].filter((l) => l <= x.at).length, 0);
   const ch = c.choices ?? {};
 
+  const levels = classLevels(c);
+  const levelOf = (index: string) => levels.find((x) => x.classIndex === index)?.level ?? 0;
+  // Weapon Mastery: kinds of weapons (Barbarian, Fighter, Paladin, Ranger, Rogue).
+  const masteries = masteryCount(levels);
+  if (masteries > 0) {
+    needs.push({
+      kind: 'weaponMastery',
+      label: `Weapon Mastery: ${masteries} kinds of weapons`,
+      count: masteries,
+      options: masteryOptions(levels, rules.items, weaponProficiency(c, rules)),
+    });
+  }
+  if (levelOf('cleric')) needs.push({ kind: 'order', key: 'divineOrder', label: 'Divine Order', options: ORDERS.divineOrder });
+  if (levelOf('druid')) needs.push({ kind: 'order', key: 'primalOrder', label: 'Primal Order', options: ORDERS.primalOrder });
+  const book = spellbookNeed(c, rules);
+  if (book) needs.push({ kind: 'spellbook', label: `Spellbook: ${book.count} wizard spells`, count: book.count, options: book.options });
   if (count('fightingStyle') > 0) {
     needs.push({ kind: 'fightingStyle', label: 'Fighting Style', options: rules.feats.filter((f) => f.type === 'fighting-style') });
   }
-  const expertiseCount = 2 * count('expertise') + count('scholar');
+  // Deft Explorer (Ranger 2): Expertise in one skill.
+  const expertiseCount = 2 * count('expertise') + count('scholar') + count('deftExplorer');
   if (expertiseCount) {
-    const proficient = [...c.skills, ch.speciesSkill, ...(ch.skilled ?? [])].filter((x): x is string => !!x);
+    const proficient = [...c.skills, ch.speciesSkill, ...(ch.skilled ?? []), ch.primalKnowledge, ...(ch.loreSkills ?? [])].filter((x): x is string => !!x);
     needs.push({ kind: 'expertise', label: `Expertise (${expertiseCount} skills you're proficient in)`, count: expertiseCount, options: [...new Set(proficient)] });
   }
   if (species?.traits.includes('keen-senses')) {
@@ -55,6 +80,16 @@ export function neededChoices(c: Character, rules: RulesData): ChoiceNeed[] {
     needs.push({ kind: 'lineageAbility', label: 'Spellcasting ability for your species spells' });
   }
   if (species?.sizeOptions?.length) needs.push({ kind: 'size', label: 'Size', options: species.sizeOptions });
+  if (sub?.traits.includes('high-elf-cantrip-versatility')) {
+    needs.push({ kind: 'highElfCantrip', label: 'High Elf cantrip (you can change it after a Long Rest)', options: rules.spells.filter((s) => s.level === 0 && s.classes.includes('wizard')).map((s) => s.index) });
+  }
+  // Primal Knowledge (Barbarian 3): one more skill from the Barbarian list.
+  if (count('primalKnowledge') > 0) {
+    const barbarian = rules.classes.find((k) => k.index === 'barbarian');
+    needs.push({ kind: 'primalKnowledge', label: 'Primal Knowledge: one more Barbarian skill', options: (barbarian?.skillChoice.from ?? []).filter((s) => !c.skills.includes(s) || s === ch.primalKnowledge) });
+  }
+  // College of Lore (Bard 3): three skills of your choice.
+  if (levels.some((x) => x.subclassIndex === 'college-of-lore' && x.level >= 3)) needs.push({ kind: 'loreSkills', label: 'Bonus Proficiencies: three skills', count: 3 });
   return needs;
 }
 
@@ -81,6 +116,18 @@ export function choicesComplete(c: Character, rules: RulesData): boolean {
         return !!ch.lineageAbility;
       case 'size':
         return !!ch.size;
+      case 'weaponMastery':
+        return (ch.weaponMasteries ?? []).filter((w) => n.options.includes(w)).length >= Math.min(n.count, n.options.length);
+      case 'order':
+        return !!ch[n.key];
+      case 'spellbook':
+        return (ch.spellbook ?? []).filter((s) => n.options.includes(s)).length >= Math.min(n.count, n.options.length);
+      case 'highElfCantrip':
+        return true; // Prestidigitation unless another is chosen
+      case 'primalKnowledge':
+        return !!ch.primalKnowledge;
+      case 'loreSkills':
+        return (ch.loreSkills ?? []).length === n.count;
     }
   });
 }
@@ -122,6 +169,25 @@ export function autoChoices(c: Character, rules: RulesData): CharacterChoices {
       }
       if (n.kind === 'lineageAbility' && !ch.lineageAbility) ch.lineageAbility = bestMental;
       if (n.kind === 'size' && !ch.size) ch.size = 'Medium';
+      if (n.kind === 'weaponMastery' && (ch.weaponMasteries ?? []).length < n.count) {
+        // The weapons they carry first, then others they can use.
+        const carried = c.items.map((i) => i.index).filter((i): i is string => !!i && n.options.includes(i));
+        const chosen = [...new Set([...(ch.weaponMasteries ?? []), ...carried])];
+        ch.weaponMasteries = [...chosen, ...sample(n.options.filter((o) => !chosen.includes(o)), n.count)].slice(0, n.count);
+      }
+      if (n.kind === 'order' && !ch[n.key]) {
+        if (n.key === 'divineOrder') ch.divineOrder = c.abilities.str > c.abilities.wis ? 'protector' : 'thaumaturge';
+        else ch.primalOrder = c.abilities.str > c.abilities.wis ? 'warden' : 'magician';
+      }
+      if (n.kind === 'spellbook' && (ch.spellbook ?? []).length < n.count) {
+        // The prepared spells are in the book, and a few more.
+        const chosen = [...new Set([...(ch.spellbook ?? []), ...c.spells.filter((s) => n.options.includes(s))])];
+        ch.spellbook = [...chosen, ...sample(n.options.filter((o) => !chosen.includes(o)), n.count)].slice(0, n.count);
+      }
+      if (n.kind === 'primalKnowledge' && !ch.primalKnowledge) ch.primalKnowledge = pick(n.options);
+      if (n.kind === 'loreSkills' && !(ch.loreSkills ?? []).length) {
+        ch.loreSkills = sample(rules.skills.map((s) => s.index).filter((s) => !c.skills.includes(s) && s !== ch.speciesSkill), 3);
+      }
     }
     next = { ...next, choices: ch };
   }
