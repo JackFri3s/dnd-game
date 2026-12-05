@@ -281,7 +281,8 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
                 {speciesIndex === s.index && s.subspecies.length > 0 && (
                   <div className="lineage-pick" ref={lineageRef} role="radiogroup" aria-label="Lineage" data-testid="lineage">
                     <span className="field-label">{s.subspecies[0].name.split(':')[0]}</span>
-                    <div className="pill-grid">
+                    {/* Lineage names stay as they are, as on the sheet ("Elf (Drow)"). */}
+                    <div className="pill-grid" translate="no">
                       {s.subspecies.map((x) => (
                         <button key={x.index} role="radio" aria-checked={subspeciesIndex === x.index} className={`pill ${subspeciesIndex === x.index ? 'prof on' : ''}`} onClick={() => setSubspeciesIndex(x.index)}>
                           {x.name.replace(/^.*?: /, '')}

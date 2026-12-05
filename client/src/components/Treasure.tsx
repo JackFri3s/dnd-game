@@ -123,7 +123,7 @@ export function ShopScreen({ store, state, token, character, rules, onClose, onR
           <div className="kv" data-testid="shop-carrying">
             <span>Carrying</span>
             <strong className={load.carried > load.capacity ? 'warn' : ''}>
-              {load.carried} / {load.capacity} lb
+              {`${load.carried} / ${load.capacity} lb`}
             </strong>
           </div>
         )}

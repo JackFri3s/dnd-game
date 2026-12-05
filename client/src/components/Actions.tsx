@@ -559,7 +559,7 @@ export function ActionPanel({
           </div>
           {spell && spell.level > 0 && !scroll && !asRitual && <SlotPicker levels={slotLevels} value={slotLevel} onChange={setSlot} />}
           {spell && spell.level > 0 && !scroll && !asRitual && !dmTools && character && !slotLevels.length && (
-            <p className="hint" data-testid="no-slot">No level {spell.level} spell slot left (or higher){spell.ritual && !state.combat ? ': you can cast it as a ritual.' : '.'} A rest brings slots back.</p>
+            <p className="hint" data-testid="no-slot">{spell.ritual && !state.combat ? `No level ${spell.level} spell slot left (or higher): you can cast it as a ritual. A rest brings slots back.` : `No level ${spell.level} spell slot left (or higher). A rest brings slots back.`}</p>
           )}
           {spell && !scroll && spell.ritual && spell.level > 0 && (
             <label className="inline-label" title={state.combat ? 'Not during a fight: a ritual takes 10 minutes longer.' : ''}>

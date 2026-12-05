@@ -122,7 +122,7 @@ export function SettingsPage() {
         </div>
       </section>
       <AccountCard />
-      <p className="hint">Settings are saved on this device only. · Version {APP_VERSION}</p>
+      <p className="hint">Settings are saved on this device only. · Version <span translate="no">{APP_VERSION}</span></p>
     </main>
   );
 }

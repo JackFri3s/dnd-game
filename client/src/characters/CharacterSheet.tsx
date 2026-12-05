@@ -650,7 +650,7 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
             <div className="kv" data-testid="carrying">
               <span>Carrying</span>
               <strong className={d.carried > d.capacity ? 'warn' : ''}>
-                {d.carried} / {d.capacity} lb
+                {`${d.carried} / ${d.capacity} lb`}
               </strong>
             </div>
             {d.magicItems.length > 0 || d.attuned > 0 ? (
@@ -716,12 +716,22 @@ function Expandable({
   preview?: string;
   children: React.ReactNode;
 }) {
+  const { unit } = useSettings();
+  // "Darkvision (60 ft.)": the name stays as it is, the range is shown in the chosen unit.
+  const range = /^(.*?)\s*\((\d+) ft\.?\)$/.exec(title);
   return (
     <div className={`expandable ${open ? 'open' : ''}`}>
       <button className="expandable-head" onClick={onToggle} aria-expanded={open}>
         <span className="grow">
           {/* Names from the rules (and people's own) stay as they are. */}
-          <strong translate="no">{title}</strong>
+          {range ? (
+            <strong>
+              <span translate="no">{range[1]}</span>
+              {` (${formatDistance(Number(range[2]), unit)})`}
+            </strong>
+          ) : (
+            <strong translate="no">{title}</strong>
+          )}
           {!open && preview && <span className="hint"> — {preview}</span>}
         </span>
         <span className="hint">{meta}</span>

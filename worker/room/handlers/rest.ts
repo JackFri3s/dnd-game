@@ -161,7 +161,11 @@ export const restRequests = {
       restedIds.push(id);
     }
     room.restAsks = (room.restAsks ?? []).filter((a) => !ids.includes(a.characterId));
-    const text = [rested.length ? `${rested.join(', ')} finished a Long Rest (8 hours): all Hit Points, Hit Dice, spell slots and features are back.` : '', notes.length ? `${notes.join('; ')}.` : '']
+    // One person or several: whole sentences of their own (translations need both).
+    const who = rested.length < 2 ? (rested[0] ?? '') : `${rested.slice(0, -1).join(', ')} and ${rested[rested.length - 1]}`;
+    const back = 'all Hit Points, Hit Dice, spell slots and features are back.';
+    const done = !rested.length ? '' : rested.length === 1 ? `${who} finished a Long Rest (8 hours): ${back}` : `${who} all finished a Long Rest (8 hours): ${back}`;
+    const text = [done, notes.length ? `${notes.join('; ')}.` : '']
       .filter(Boolean)
       .join(' ');
     if (rested.length) addLog(room, `${rested.join(', ')} had a Long Rest.`);

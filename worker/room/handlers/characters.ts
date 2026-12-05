@@ -285,8 +285,11 @@ export const charactersRequests = {
       if (levelForXp(c.xp) > c.level) ready.push(c.name);
     }
     room.xpPending = null;
-    if (ready.length) addLog(room, `${ready.join(' and ')} reached a new level.`);
-    game.notify(room, `${amount} XP each for ${ids.map((id) => room.characters[id].name).join(', ')}.${ready.length ? ` ${ready.join(' and ')} can level up!` : ''}`);
+    // "Ana", "Ana and Ben", "Ana, Ben and Cy": one name or several are whole sentences of their own (translations need both).
+    const who = ready.length < 2 ? (ready[0] ?? '') : `${ready.slice(0, -1).join(', ')} and ${ready[ready.length - 1]}`;
+    if (ready.length) addLog(room, `${who} reached a new level.`);
+    const each = `${amount} XP each for ${ids.map((id) => room.characters[id].name).join(', ')}.`;
+    game.notify(room, !ready.length ? each : ready.length === 1 ? `${each} ${who} can level up!` : `${each} ${who} can all level up!`);
     return game.commit(room);
   },
 

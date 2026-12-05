@@ -67,7 +67,7 @@ export function Vitals({ store, state, token, character, onRoll }: { store: Game
           {conditions.map((c) => (
             <span key={c} className="pill small">{c}</span>
           ))}
-          {(token.exhaustion ?? 0) > 0 && <span className="pill small">exhaustion {token.exhaustion}</span>}
+          {(token.exhaustion ?? 0) > 0 && <span className="pill small">{`exhaustion ${token.exhaustion}`}</span>}
         </div>
       )}
       {spells.length > 0 && <SpellPills spells={spells} />}
