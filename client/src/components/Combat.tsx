@@ -3,7 +3,8 @@ import { MonsterHelper } from './MonsterHelper.tsx';
 import { HelpButton, openRulesHelp } from './RulesHelp.tsx';
 import type { Advantage, DiceRoll, RoomState, SpellCast, Token, TokenStats } from '../../../shared/protocol.ts';
 import type { LocalHighlight } from './Actions.tsx';
-import { ABILITIES, ABILITY_NAMES, mod, type Ability, type RulesData, type RulesMonster } from '../../../shared/rules.ts';
+import { ABILITIES, ABILITY_NAMES, classLevels, mod, type Ability, type RulesData, type RulesMonster } from '../../../shared/rules.ts';
+import { attacksPerAction } from '../../../shared/turns.ts';
 import { TOKEN_RADIUS, dist, inRange, type Point } from '../../../shared/geometry.ts';
 import type { GameStore } from '../game.ts';
 import { monsterSkills } from '../../../shared/checks.ts';
@@ -416,7 +417,9 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
   const speed = (ch?.summary.speedFt ?? token?.speedFt ?? 30) * (u.dash ? 2 : 1);
   const left = token ? Math.max(0, speed - movedFt(token)) : 0;
   const toggle = (what: 'action' | 'bonus' | 'reaction' | 'dash' | 'disengage' | 'dodge') => token && run(store.request('combat:use', { tokenId: token.id, what, value: !u[what] }));
-  const atZero = !!ch && ch.hp.current <= 0 && !(token?.conditions ?? []).includes('dead');
+  const atZero = !!ch && ch.hp.current <= 0;
+  // Extra Attack: the attacks still to make with this turn's Attack action.
+  const attacksLeft = ch ? attacksPerAction(classLevels(ch)) - (u.attacks ?? 0) : 0;
 
   return (
     <div className={`combat-bar ${myTurn ? 'my-turn' : ''}`} data-testid="combat-bar">
@@ -436,23 +439,15 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
             <strong className="grow">
               Your turn · round {combat.round} <HelpButton term="turn" label="your turn" />
             </strong>
-            <span className="hint">{formatDistance(left, unit)} left</span>
+            {!atZero && <span className="hint">{formatDistance(left, unit)} left</span>}
           </div>
-          {atZero && (
-            <div className="death-prompt">
-              <span className="grow">
-                You're at 0 HP: roll a death saving throw. <HelpButton term="death-saves" label="a death saving throw" />
-              </span>
-              <button className="button small primary important-red" onClick={() => token && run(store.request('combat:deathsave', { tokenId: token.id }))} data-testid="death-save">
-                Death save
-              </button>
-            </div>
-          )}
+          {/* At 0 HP there is nothing to do but the death save (shown with your hit points). */}
+          {!atZero && <>
           <div className="use-grid">
             {(['action', 'bonus', 'reaction'] as const).map((w) => (
               <button key={w} className={`use-button ${u[w] ? 'used' : ''}`} onClick={() => toggle(w)} aria-pressed={!!u[w]}>
                 {{ action: 'Action', bonus: 'Bonus', reaction: 'Reaction' }[w]}
-                <small>{u[w] ? 'used' : 'ready'}</small>
+                <small>{w === 'action' && u.attacks && attacksLeft > 0 ? `${attacksLeft} attack${attacksLeft > 1 ? 's' : ''} left` : u[w] ? 'used' : 'ready'}</small>
               </button>
             ))}
           </div>
@@ -463,6 +458,7 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
               </button>
             ))}
           </div>
+          </>}
           <button className="button primary block" onClick={() => run(store.request('combat:next', {}))} data-testid="end-turn">
             End turn
           </button>

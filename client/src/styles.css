@@ -290,7 +290,28 @@ p.hint { margin: 2px 0 8px; }
 .highlight.spell { fill: var(--spell); fill-opacity: 0.1; stroke: var(--spell); stroke-opacity: 0.2; }
 .highlight.far { fill-opacity: 0.07; stroke-dasharray: 0.2 0.15; }
 .area { fill: var(--spell); fill-opacity: 0.38; stroke: var(--spell); }
-.area.preview { fill-opacity: 0.25; stroke-dasharray: 0.12 0.08; }
+.area.preview { fill-opacity: 0.4; stroke-dasharray: 0.2 0.1; }
+.in-area-ring { fill: none; stroke: var(--spell); stroke-width: 0.1; pointer-events: none; }
+.in-area-ring.ally { stroke: #d97706; stroke-dasharray: 0.15 0.08; }
+.vitals { margin-bottom: 8px; }
+.vitals-row { display: flex; align-items: center; gap: 8px; }
+.vitals-hp { position: relative; flex: 1; height: 30px; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; background: var(--bg); }
+.vitals-bar { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--move) 45%, transparent); transition: width 0.4s; }
+.vitals-hp.low .vitals-bar { background: color-mix(in srgb, #dc2626 55%, transparent); }
+.vitals-hp-text { position: relative; display: block; line-height: 28px; padding: 0 10px; font-weight: 700; }
+.vitals-ac { font-weight: 700; white-space: nowrap; }
+.vitals-conditions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.vitals-conditions .pill { font-size: 0.75rem; padding: 3px 7px; }
+.hp-notice { margin-top: 6px; padding: 8px 10px; border-radius: 8px; font-weight: 700; text-align: center; animation: hp-pop 0.4s ease-out; }
+.hp-notice.hurt { background: #dc2626; color: #fff; }
+.hp-notice.healed { background: #15803d; color: #fff; }
+@keyframes hp-pop { from { transform: scale(0.9); opacity: 0; } to { transform: none; opacity: 1; } }
+.death-state { margin-top: 8px; padding: 8px 10px; border: 2px solid #dc2626; border-radius: 8px; display: grid; gap: 6px; }
+.death-marks { font-weight: 700; letter-spacing: 2px; }
+.death-marks .dim { opacity: 0.25; }
+.area-inside { margin: 6px 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 0.92rem; }
+.area-inside.warn { border-color: #d97706; }
+.area-inside .ally { color: #b45309; font-weight: 700; }
 .area-label { fill: var(--spell); font-family: Inter, system-ui, sans-serif; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: var(--board); stroke-width: 0.06; pointer-events: none; }
 .move-line { stroke: var(--path); stroke-linecap: round; stroke-dasharray: 0.15 0.12; pointer-events: none; }
 .move-line.over { stroke: var(--range); }

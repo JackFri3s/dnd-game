@@ -6,6 +6,7 @@ import { nextPanelSide, usePanelSide } from '../settings.ts';
 import { SIDE_ICON } from '../seats.ts';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { ActionPanel, AimBar, useAim, useLocalHighlight } from '../components/Actions.tsx';
+import { Vitals, isDown } from '../components/Vitals.tsx';
 import { CombatBar, MonsterBlock, RollResult, TargetBar, combatInfo, useMonsters, useTargeting } from '../components/Combat.tsx';
 import type { Token } from '../../../shared/protocol.ts';
 import { StuckDoorBar, TrapBar } from '../components/DoorActions.tsx';
@@ -79,6 +80,8 @@ export function PlayerGame({
   const [stuckDoor, setStuckDoor] = useState<string | null>(null);
   const [trapId, setTrapId] = useState<string | null>(null);
   const trap = trapId ? state.traps?.find((t) => t.id === trapId) : undefined;
+  // At 0 hit points: no moving, attacking or casting, only death saves.
+  const down = isDown(myCharacter, myToken);
 
   // The phone follows your own character. Looking around stops that for a moment;
   // "Find me" (or a few quiet seconds) brings it back.
@@ -260,7 +263,7 @@ export function PlayerGame({
               setTableView(false);
               lookAround(c);
             }}
-            canDrag={(t) => t.ownerId === me.id}
+            canDrag={(t) => t.ownerId === me.id && !(t.id === myToken?.id && down)}
             onMoveToken={(token, to) =>
               // the map needs the refusal too, to put the token back
               store.request('token:move', { tokenId: token.id, x: to.x, y: to.y }).then(
@@ -281,6 +284,7 @@ export function PlayerGame({
             bubbles={bubbles}
             onTapMap={aimState.aim ? aimState.tapMap : targeting.pending ? targeting.tap : undefined}
             areaPreview={aimState.preview}
+            inArea={aimState.inside.map((x) => ({ id: x.token.id, ally: x.ally }))}
             coverMarks={targeting.coverMarks}
             movedFt={movedFt}
             currentTokenId={current?.id ?? null}
@@ -310,6 +314,7 @@ export function PlayerGame({
               {error}
             </p>
           )}
+          {myToken && myCharacter && !summon && <Vitals store={store} state={state} token={myToken} character={myCharacter} />}
           <CombatBar store={store} state={state} token={summon ?? myToken} />
           {!myToken ? (
             <p className="hint">Your token will appear when the Dungeon Master starts the game.</p>
@@ -363,7 +368,7 @@ export function PlayerGame({
               </div>
               <SummonBlock store={store} token={summon} targeting={targeting} />
             </div>
-          ) : (
+          ) : down ? null : (
             <>
             {!state.combat && <NearbyBar store={store} state={state} token={myToken} onShop={() => setShowShop(true)} onRoll={targeting.show} />}
             <ActionPanel

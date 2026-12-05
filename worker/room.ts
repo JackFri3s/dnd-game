@@ -1266,6 +1266,8 @@ export class GameRoom extends DurableObject<Env> {
         if (!token) throw new GameError('Token not found.');
         if (!me) throw new GameError('You are not in this game.');
         if (me.role === 'player' && token.ownerId !== me.id) throw new GameError('You can only move your own token.');
+        // At 0 hit points a character is unconscious: it can't move (others can carry it: the DM moves it).
+        if (me.role === 'player' && (hpOf(room, token)?.current ?? 1) <= 0 && token.characterId) throw new GameError(`${token.name} is at 0 hit points and can't move.`);
         const to = { x: num(msg.x, -1e6, 1e6), y: num(msg.y, -1e6, 1e6) };
         if (!onBoard(to, room.board)) throw new GameError('That is off the map.');
         const spot = clampToBoard(to, room.board);
