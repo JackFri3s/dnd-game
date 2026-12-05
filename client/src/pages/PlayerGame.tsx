@@ -350,7 +350,7 @@ export function PlayerGame({
           ) : targeting.pending ? (
             <TargetBar targeting={targeting} />
           ) : aimState.aim ? (
-            <AimBar aimState={aimState} character={myCharacter} rules={rules} />
+            <AimBar aimState={aimState} character={myCharacter} rules={rules} onRoll={targeting.show} />
           ) : summon ? (
             <div className="stack-sm" data-testid="summon-controls">
               <div className="row">

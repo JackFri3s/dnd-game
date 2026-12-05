@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { SUMMONINGS } from '../../../shared/effects.ts';
-import type { Token } from '../../../shared/protocol.ts';
+import type { SpellCast, Token } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
 import { monsterStats, useMonsters } from './Combat.tsx';
 
@@ -11,6 +11,7 @@ export function SummonPicker({
   spell,
   slotLevel,
   concentration,
+  cast,
   onCast,
   onDone,
 }: {
@@ -20,6 +21,8 @@ export function SummonPicker({
   slotLevel: number;
   /** The spell's name, when it needs concentration (the creatures vanish when it ends). */
   concentration?: string;
+  /** The action and slot it uses (checked and spent by the server). */
+  cast: SpellCast;
   onCast: () => Promise<void>;
   onDone: () => void;
 }) {
@@ -33,7 +36,7 @@ export function SummonPicker({
   async function summon() {
     if (!m) return;
     try {
-      await store.request('spell:summon', { casterId: token.id, spell, slotLevel, monster: m.index, name: m.name, stats: monsterStats(m), speedFt: m.speed.walk ?? 30, count });
+      await store.request('spell:summon', { casterId: token.id, spell, slotLevel, monster: m.index, name: m.name, stats: monsterStats(m), speedFt: m.speed.walk ?? 30, count, cast });
       if (concentration) await store.request('combat:concentrate', { tokenId: token.id, spell: concentration });
       await onCast();
       onDone();

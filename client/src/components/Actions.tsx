@@ -3,7 +3,7 @@ import { REVIVALS, SPELL_EFFECTS, SUMMONINGS } from '../../../shared/effects.ts'
 import { SummonPicker } from './SummonPicker.tsx';
 import { OtherActions } from './OtherActions.tsx';
 import { HelpButton } from './RulesHelp.tsx';
-import type { Area, Highlight, RoomState, Token } from '../../../shared/protocol.ts';
+import type { Area, DiceRoll, Highlight, RoomState, SpellCast, Token } from '../../../shared/protocol.ts';
 import { areaGeometry, describeArea, dist, fromCaster, inRange, touchesArea, type AreaSpec, type Point } from '../../../shared/geometry.ts';
 import { derive, spellDiceAt, durationRounds, withSummary, type Ability, type AreaShape, type Character, type RulesData, type RulesSpell } from '../../../shared/rules.ts';
 import { parseDamageText, type useTargeting } from './Combat.tsx';
@@ -30,11 +30,10 @@ export function freeSlotLevels(character: Character | null, rules: RulesData | n
   return slots.map((n, i) => (i + 1 >= level && n > (character.spellSlotsUsed[i] ?? 0) ? i + 1 : 0)).filter(Boolean);
 }
 
-/** Marks one spell slot of `slotLevel` as used. */
-export async function spendSlot(store: GameStore, character: Character, rules: RulesData, slotLevel: number) {
-  const used = [...character.spellSlotsUsed];
-  used[slotLevel - 1] = (used[slotLevel - 1] ?? 0) + 1;
-  await store.request('character:save', { character: withSummary({ ...character, spellSlotsUsed: used }, rules) });
+/** Who is on the caster's side: an area over them is a warning. */
+export function isAlly(caster: Token, t: Token) {
+  const playerSide = (x: Token) => x.kind === 'player' || !!x.ownerId;
+  return playerSide(caster) ? playerSide(t) : t.kind === caster.kind && !playerSide(t);
 }
 
 /** A spell or effect being aimed on the map. */
@@ -49,7 +48,9 @@ export interface Aim {
   target: Point | null;
   /** Spells that ask for a saving throw: everyone in the area rolls when it's cast. */
   save?: { ability: Ability; dc: number; damage: string; half: boolean; condition?: string };
-  /** Instead of spending a slot (a scroll is used up, a ritual costs nothing). */
+  /** Read from a scroll or cast as a ritual: no slot. */
+  via?: SpellCast['via'];
+  /** Afterwards (a scroll is used up). */
   onCast?: () => Promise<void>;
 }
 
@@ -72,6 +73,12 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
           target: aim.target,
         }
       : null;
+
+  // Who the area covers right now (the caster is left out of shapes that start from them).
+  const geometry = aim && preview ? areaGeometry(aim.spec, preview.origin, preview.target, aim.rangeFt) : null;
+  const inside = geometry && aim && token
+    ? state.tokens.filter((t) => touchesArea(geometry, t) && (t.id !== aim.tokenId || !fromCaster(aim.spec, aim.rangeFt))).map((t) => ({ token: t, ally: isAlly(token, t) }))
+    : [];
 
   function tapMap(at: Point) {
     if (!aim || !token) return;
@@ -98,18 +105,27 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
     highlight.setLocal(null);
   }
 
-  async function cast(character: Character | null, rules: RulesData | null) {
-    if (!preview || !aim) return;
+  /** Casts the spell; returns the saving throws' result (who saved, the damage) for the caster to see. */
+  async function cast(character: Character | null): Promise<DiceRoll | null> {
+    if (!preview || !aim) return null;
     try {
-      const { areaId } = { areaId: (await store.request('area:add', { area: preview })).id };
+      // The server checks the action it takes and spends the slot.
+      const spellCast: SpellCast | undefined = aim.spell ? { spell: aim.spell.index, slotLevel: aim.spellLevel > 0 ? aim.slotLevel : 0, ...(aim.via ? { via: aim.via } : {}) } : undefined;
+      // An area stays on the map only while it lasts: concentration, or a duration (Grease).
+      // Instant ones are placed just for their saving throws, and cleared after.
+      const rounds = aim.spell && !aim.spell.concentration ? durationRounds(aim.spell.duration) : null;
+      const keep = !!aim.spell?.concentration || !!rounds || !!aim.save || !aim.spell;
+      let areaId: string | undefined;
+      if (keep) areaId = (await store.request('area:add', { area: { ...preview, ...(rounds ? { rounds } : {}) }, ...(spellCast ? { cast: spellCast } : {}) })).id;
+      else if (spellCast) await store.request('combat:cast', { tokenId: aim.tokenId, cast: spellCast });
       const charLevel = character?.level ?? 1;
       const damage = aim.spell ? spellDiceAt(aim.spell, aim.slotLevel, charLevel) : (aim.save?.damage ?? '');
+      let roll: DiceRoll | null = null;
       // Everyone (partly) inside the area makes the saving throw; damage and conditions are applied.
       if (aim.save) {
-        const g = areaGeometry(aim.spec, preview.origin, preview.target, aim.rangeFt);
-        const targetIds = state.tokens.filter((t) => touchesArea(g, t) && (t.id !== aim.tokenId || !fromCaster(aim.spec, aim.rangeFt))).map((t) => t.id);
+        const targetIds = inside.map((x) => x.token.id);
         const d = parseDamageText(damage);
-        await store.request('combat:save', {
+        ({ roll } = await store.request('combat:save', {
           attackerId: aim.tokenId,
           targetIds,
           label: aim.label,
@@ -120,22 +136,22 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
           damageType: d.type,
           half: aim.save.half,
           ...(aim.save.condition ? { condition: aim.save.condition, ...(aim.spell ? { lasting: spellLasting(aim.spell) } : {}) } : {}),
-          ...(aim.spell?.concentration ? { concentration: aim.label, areaId } : {}),
-        });
+          areaId,
+          ...(aim.spell?.concentration ? { concentration: aim.label } : {}),
+        }));
       } else if (aim.spell?.concentration) {
         await store.request('combat:concentrate', { tokenId: aim.tokenId, spell: aim.label, areaId });
       }
       if (aim.onCast) await aim.onCast();
-      else if (character && rules && aim.spellLevel > 0 && freeSlotLevels(character, rules, aim.slotLevel).includes(aim.slotLevel)) {
-        await spendSlot(store, character, rules, aim.slotLevel);
-      }
       cancel();
+      return roll;
     } catch (e) {
       setError((e as Error).message);
+      return null;
     }
   }
 
-  return { aim, preview, error, tapMap, start, cancel, cast, setSlotLevel: (n: number) => aim && setAim({ ...aim, slotLevel: n }) };
+  return { aim, preview, inside, error, tapMap, start, cancel, cast, setSlotLevel: (n: number) => aim && setAim({ ...aim, slotLevel: n }) };
 }
 
 /** Choose the spell slot to cast with (higher slots make many spells stronger). */
@@ -156,9 +172,10 @@ export function SlotPicker({ levels, value, onChange }: { levels: number[]; valu
 }
 
 /** The bar shown while aiming: what is being cast, the slot, and Cast / Cancel. */
-export function AimBar({ aimState, character, rules }: { aimState: ReturnType<typeof useAim>; character: Character | null; rules: RulesData | null }) {
+export function AimBar({ aimState, character, rules, onRoll }: { aimState: ReturnType<typeof useAim>; character: Character | null; rules: RulesData | null; onRoll?: (r: DiceRoll) => void }) {
   const { unit } = useSettings();
-  const { aim, preview, error } = aimState;
+  const { aim, preview, error, inside } = aimState;
+  const allies = inside.filter((x) => x.ally);
   if (!aim) return null;
   const self = fromCaster(aim.spec, aim.rangeFt);
   const levels = freeSlotLevels(character, rules, aim.spellLevel);
@@ -176,13 +193,31 @@ export function AimBar({ aimState, character, rules }: { aimState: ReturnType<ty
       </div>
       <p className="hint">
         {preview ? 'Tap somewhere else to move it, or cast it.' : self ? 'Tap the map to point it.' : `Tap a spot within ${aim.rangeFt === null ? 'range' : formatDistance(aim.rangeFt, unit)} to place it.`}
-        {aim.spellLevel > 0 && !levels.length ? ' No spell slots left: casting won’t use one.' : ''}
+        {aim.spellLevel > 0 && !aim.via && !levels.length ? ' No spell slots left of this level or higher.' : ''}
       </p>
+      {preview && (
+        <div className={`area-inside ${allies.length ? 'warn' : ''}`} data-testid="area-inside">
+          {inside.length ? (
+            <>
+              <strong>{inside.length === 1 ? '1 creature inside:' : `${inside.length} creatures inside:`}</strong>{' '}
+              {inside.map((x, i) => (
+                <span key={x.token.id} className={x.ally ? 'ally' : ''} data-testid={`inside-${x.token.name}`}>
+                  {i ? ', ' : ''}
+                  {x.ally ? `⚠ ${x.token.name} (your side)` : x.token.name}
+                </span>
+              ))}
+              {allies.length > 0 && <div className="hint">Careful: the spell hits your own side too.</div>}
+            </>
+          ) : (
+            'Nobody inside yet.'
+          )}
+        </div>
+      )}
       <SlotPicker levels={levels} value={aim.slotLevel} onChange={aimState.setSlotLevel} />
       {error && <p className="error">{error}</p>}
       <div className="button-row">
         <button className="button" onClick={aimState.cancel}>Cancel</button>
-        <button className="button primary important" disabled={!preview} onClick={() => aimState.cast(character, rules)} data-testid="cast">
+        <button className="button primary important" disabled={!preview} onClick={() => aimState.cast(character).then((r) => r && onRoll?.(r))} data-testid="cast">
           Cast {aim.label}
         </button>
       </div>
@@ -347,7 +382,7 @@ export function ActionPanel({
       longFt: w.longFt,
       melee: isMelee(w),
       sneak: d?.classNumbers.find((n) => n.label === 'Sneak Attack')?.value,
-      ...('bonusAction' in w && state.combat ? { onDone: async () => void (await store.request('combat:use', { tokenId: token.id, what: 'bonus', value: true })) } : {}),
+      ...('bonusAction' in w ? { bonusAction: true } : {}),
     });
   }
 
@@ -355,7 +390,8 @@ export function ActionPanel({
     const conc = s.concentration ? s.name : undefined;
     const damage = spellDiceAt(s, slotLevel, character?.level ?? 1);
     const fromScroll = scroll;
-    const custom = fromScroll ? () => useUpScroll(fromScroll.i) : asRitual ? async () => {} : undefined;
+    // The server checks the action the spell takes, and spends the slot (not for scrolls and rituals).
+    const cast: SpellCast = { spell: s.index, slotLevel: s.level ? slotLevel : 0, ...(fromScroll ? { via: 'scroll' as const } : asRitual ? { via: 'ritual' as const } : {}) };
     const spellDc = (index: string) => scrollDc?.dc ?? baseSpellDc(index);
     const spellAttack = (index: string) => scrollDc?.attack ?? baseSpellAttack(index);
     if (s.area) {
@@ -367,41 +403,46 @@ export function ActionPanel({
         spell: s,
         spellLevel: s.level,
         slotLevel,
-        ...(custom ? { onCast: custom } : {}),
+        ...(cast.via ? { via: cast.via } : {}),
+        ...(fromScroll ? { onCast: () => useUpScroll(fromScroll.i) } : {}),
         ...(s.save ? { save: { ability: s.save, dc: spellDc(s.index), damage: s.damage ?? '', half: halfOnSave(s.description), ...(s.condition ? { condition: s.condition } : {}) } } : {}),
       });
       return;
     }
     if (!targeting) return;
     const onCast = async () => {
-      if (custom) await custom();
-      else if (character && rules && s.level > 0 && slotLevels.includes(slotLevel)) await spendSlot(store, character, rules, slotLevel);
+      if (fromScroll) await useUpScroll(fromScroll.i);
     };
     const revival = REVIVALS[s.index];
     if (revival) {
-      targeting.start({ kind: 'revive', attackerId: token.id, label: s.name, spell: s.index, text: `${revival.text}${revival.cost ? ` · uses ${revival.cost}` : ''}`, rangeFt: revival.rangeFt, onDone: onCast });
+      targeting.start({ kind: 'revive', attackerId: token.id, label: s.name, spell: s.index, text: `${revival.text}${revival.cost ? ` · uses ${revival.cost}` : ''}`, rangeFt: revival.rangeFt, cast, onDone: onCast });
       return;
     }
     const fx = SPELL_EFFECTS[s.index];
     if (fx) {
       const extra = Math.max(0, slotLevel - s.level);
-      targeting.start({ kind: 'buff', attackerId: token.id, label: s.name, spell: s.index, max: fx.targets + (fx.perSlot ?? 0) * extra, slotLevel, text: fx.text, rangeFt: fx.rangeFt, onDone: onCast });
+      targeting.start({ kind: 'buff', attackerId: token.id, label: s.name, spell: s.index, max: fx.targets + (fx.perSlot ?? 0) * extra, slotLevel, text: fx.text, rangeFt: fx.rangeFt, cast, onDone: onCast });
       return;
     }
     if (s.healing) {
-      targeting.start({ kind: 'heal', attackerId: token.id, label: s.name, dice: spellDiceAt(s, slotLevel, character?.level ?? 1, 'healing'), bonus: spellAbility(s.index) && d ? d.mods[spellAbility(s.index)!] : 0, rangeFt: s.rangeFt ?? 5, onDone: onCast });
+      targeting.start({ kind: 'heal', attackerId: token.id, label: s.name, dice: spellDiceAt(s, slotLevel, character?.level ?? 1, 'healing'), bonus: spellAbility(s.index) && d ? d.mods[spellAbility(s.index)!] : 0, rangeFt: s.rangeFt ?? 5, cast, onDone: onCast });
     } else if (s.attack && s.damage) {
-      targeting.start({ kind: 'attack', attackerId: token.id, label: s.name, toHit: spellAttack(s.index), damage, rangeFt: s.rangeFt ?? 5, melee: s.attack === 'melee', concentration: conc, onDone: onCast });
+      targeting.start({ kind: 'attack', attackerId: token.id, label: s.name, toHit: spellAttack(s.index), damage, rangeFt: s.rangeFt ?? 5, melee: s.attack === 'melee', concentration: conc, cast, onDone: onCast });
     } else if (s.save) {
       targeting.start({
         kind: 'save', attackerId: token.id, label: s.name, ability: s.save, dc: spellDc(s.index), damage, half: halfOnSave(s.description), rangeFt: s.rangeFt ?? 5,
-        condition: s.condition, concentration: conc, onDone: onCast, ...(s.condition ? { lasting: spellLasting(s) } : {}),
+        condition: s.condition, concentration: conc, cast, onDone: onCast, ...(s.condition ? { lasting: spellLasting(s) } : {}),
       });
     } else {
-      // Spells without a roll: just mark concentration and the slot.
-      if (conc) await run(store.request('combat:concentrate', { tokenId: token.id, spell: conc }));
-      await onCast();
-      close();
+      // Spells without a roll: the action, the slot and concentration.
+      try {
+        if (conc) await store.request('combat:concentrate', { tokenId: token.id, spell: conc, cast });
+        else await store.request('combat:cast', { tokenId: token.id, cast });
+        await onCast();
+        close();
+      } catch (e) {
+        setError((e as Error).message);
+      }
     }
   }
 
@@ -445,9 +486,9 @@ export function ActionPanel({
               spell={spell.index}
               slotLevel={slotLevel}
               concentration={spell.concentration ? spell.name : undefined}
+              cast={{ spell: spell.index, slotLevel: spell.level ? slotLevel : 0, ...(scroll ? { via: 'scroll' as const } : asRitual ? { via: 'ritual' as const } : {}) }}
               onCast={async () => {
                 if (scroll) await useUpScroll(scroll.i);
-                else if (!asRitual && character && rules && spell.level > 0 && slotLevels.includes(slotLevel)) await spendSlot(store, character, rules, slotLevel);
               }}
               onDone={close}
             />

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MonsterHelper } from './MonsterHelper.tsx';
 import { HelpButton, openRulesHelp } from './RulesHelp.tsx';
-import type { Advantage, DiceRoll, RoomState, Token, TokenStats } from '../../../shared/protocol.ts';
+import type { Advantage, DiceRoll, RoomState, SpellCast, Token, TokenStats } from '../../../shared/protocol.ts';
 import type { LocalHighlight } from './Actions.tsx';
 import { ABILITIES, ABILITY_NAMES, mod, type Ability, type RulesData, type RulesMonster } from '../../../shared/rules.ts';
 import { TOKEN_RADIUS, dist, inRange, type Point } from '../../../shared/geometry.ts';
@@ -85,6 +85,7 @@ export type Pending = (
       longFt?: number;
       melee?: boolean;
       sneak?: string; // rogues: "2d6"
+      bonusAction?: boolean; // an off-hand attack
       /** Monsters' Multiattack: several attacks in a row against the target. */
       sequence?: { label: string; toHit: number; damage: string; extra?: { count: number; sides: number; type: string }[] }[];
     }
@@ -94,7 +95,7 @@ export type Pending = (
   | { kind: 'revive'; spell: string; text: string }
   | { kind: 'buff'; spell: string; max: number; slotLevel: number; text: string }
   | { kind: 'potion'; item: number; resist?: string }
-) & { attackerId: string; label: string; rangeFt: number; concentration?: string; onDone?: () => Promise<void> };
+) & { attackerId: string; label: string; rangeFt: number; concentration?: string; onDone?: () => Promise<void>; cast?: SpellCast };
 
 export function useTargeting(store: GameStore, state: RoomState, highlight: LocalHighlight) {
   const [pending, setPending] = useState<Pending | null>(null);
@@ -162,7 +163,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
         const steps = pending.sequence ?? [{ label: pending.label, toHit: pending.toHit, damage: pending.damage, extra: pending.extra }];
         let last: DiceRoll | null = null;
         const outcomes = [];
-        for (const step of steps) {
+        for (const [i, step] of steps.entries()) {
           const d = parseDamageText(step.damage);
           const sneakDice = sneak && pending.sneak ? parseDamageText(pending.sneak).dice[0] : undefined;
           ({ roll: last } = await store.request('combat:attack', {
@@ -178,12 +179,14 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
             ...(step.extra ? { extra: step.extra } : {}),
             ...(sneakDice ? { sneakAttack: sneakDice } : {}),
             ...(pending.concentration ? { concentration: pending.concentration } : {}),
+            ...(pending.cast && i === 0 ? { cast: pending.cast } : {}),
+            ...(pending.bonusAction ? { bonusAction: true } : {}),
           }));
           outcomes.push(...(last.outcomes ?? []).map((o) => ({ ...o, target: `${step.label} → ${o.target}` })));
         }
         roll = steps.length > 1 ? { ...last!, label: `${attacker?.name}: ${pending.label}`, outcomes } : last!;
       } else if (pending.kind === 'revive') {
-        const r = await store.request('spell:revive', { casterId: pending.attackerId, spell: pending.spell, targetId: target.id });
+        const r = await store.request('spell:revive', { casterId: pending.attackerId, spell: pending.spell, targetId: target.id, ...(pending.cast ? { cast: pending.cast } : {}) });
         await pending.onDone?.();
         if (r.roll) setResult(r.roll);
         cancel();
@@ -213,6 +216,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
           half: pending.half,
           ...(pending.condition ? { condition: pending.condition, ...(pending.lasting ? { lasting: pending.lasting } : {}) } : {}),
           ...(pending.concentration ? { concentration: pending.concentration } : {}),
+          ...(pending.cast ? { cast: pending.cast } : {}),
         }));
       } else {
         ({ roll } = await store.request('combat:heal', {
@@ -221,6 +225,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
           label: pending.label,
           dice: parseDamageText(pending.dice).dice,
           bonus: pending.bonus,
+          ...(pending.cast ? { cast: pending.cast } : {}),
         }));
       }
       await pending.onDone?.();
@@ -276,7 +281,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
   async function castBuff() {
     if (!pending || pending.kind !== 'buff' || !picked.length) return;
     try {
-      const { roll } = await store.request('spell:effect', { casterId: pending.attackerId, spell: pending.spell, targetIds: picked, slotLevel: pending.slotLevel });
+      const { roll } = await store.request('spell:effect', { casterId: pending.attackerId, spell: pending.spell, targetIds: picked, slotLevel: pending.slotLevel, ...(pending.cast ? { cast: pending.cast } : {}) });
       await pending.onDone?.();
       if (roll) setResult(roll);
       cancel();
