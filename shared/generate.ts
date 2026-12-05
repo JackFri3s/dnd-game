@@ -5,7 +5,7 @@
 
 import { dist, type Point } from './geometry.ts';
 import { LOOK, PERSONALITY, SECRET, innName, makeNoise, makeRng, personName, placeName, type Rng } from './random.ts';
-import type { BuildingType, Entrance, Feature, FloorMaterial, Npc, Place, PlaceContext, PlaceKind, Roof, GenerateKind } from './places.ts';
+import type { BuildingType, Entrance, Feature, Npc, Place, PlaceContext, Roof, GenerateKind } from './places.ts';
 import { blob, cutCorners, distToSegment, pointInPoly, r2, rect, simplify, traceOutlines } from './shapes.ts';
 import { hasUpstairs, makeBuilding, pickShape, shiftFeature, type MadeBuilding, type Shape } from './buildings.ts';
 import { generateLand } from './land.ts';

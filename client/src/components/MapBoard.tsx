@@ -12,7 +12,6 @@ import {
   dist,
   geometryPath,
   onBoard,
-  toFeet,
   toUnits,
   type Point,
 } from '../../../shared/geometry.ts';

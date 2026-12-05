@@ -2,7 +2,7 @@
 
 import type { Ability, AreaShape, Character } from './rules.ts';
 import type { Homebrew, HomebrewKind } from './homebrew.ts';
-import type { BuildingType, DoorState, Npc, Place, PlaceContext, PlaceKind, PlaceSummary, GenerateKind } from './places.ts';
+import type { BuildingType, DoorState, Npc, Place, PlaceContext, PlaceSummary, GenerateKind } from './places.ts';
 import type { Ground, Pace } from './travel.ts';
 import type { TimeOfDay, Weather } from './vision.ts';
 import type { Trap } from './traps.ts';

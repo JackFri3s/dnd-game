@@ -7,7 +7,6 @@
 
 import type { Point } from './geometry.ts';
 import { allWalls, doorLine, doorState, inBuilding, type DoorState, type Feature, type Place } from './places.ts';
-import { pointInPoly } from './shapes.ts';
 
 export type TimeOfDay = 'day' | 'night';
 export type Weather = 'clear' | 'rain' | 'fog' | 'snow';
