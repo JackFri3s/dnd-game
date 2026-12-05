@@ -3,6 +3,7 @@ import { MIN_TOKEN_GAP, areaGeometry, clampToBoard, dist, touchesArea } from '..
 import { blockedBy } from '../../../shared/places.ts';
 import type { DiceRoll, Requests, RollOutcome, TimedEffect, Token } from '../../../shared/protocol.ts';
 import { deathSaveProblem } from '../../../shared/turns.ts';
+import { sameSide } from '../../../shared/spells.ts';
 import { cleanTitle, num, requireDmOrOwner, requirePerson, requireRole } from '../clean.ts';
 import type { Game } from '../game.ts';
 import { roundPassesOutside } from '../time.ts';
@@ -17,6 +18,12 @@ import type { Ability } from '../../../shared/rules.ts';
 function endOfTurn(game: Game, room: StoredRoom, t: Token) {
   // Spirit Guardians and the like: ending a turn inside hurts.
   pulseAreas(game, room, t);
+  // Guiding Bolt's glow lasts until the end of the caster's next turn.
+  for (const o of Object.values(room.tokens)) {
+    if (!o.buffs?.some((b) => b.exposed && b.by === t.id)) continue;
+    o.buffs = o.buffs.map((b) => (b.exposed && b.by === t.id ? { ...b, exposed: b.exposed - 1 } : b)).filter((b) => b.exposed === undefined || b.exposed > 0);
+    if (!o.buffs.length) delete o.buffs;
+  }
   // Its concentration runs down (a minute is 10 rounds).
   if (t.concentration?.rounds !== undefined) {
     t.concentration.rounds -= 1;
@@ -70,11 +77,12 @@ function endOfTurn(game: Game, room: StoredRoom, t: Token) {
 
 /**
  * Areas that hurt whoever ends a turn inside them (Spirit Guardians): the creature makes the
- * saving throw and takes the damage (half on a success). The caster and those it spared don't.
+ * saving throw and takes the damage (half on a success). The caster's own side is spared.
  */
 function pulseAreas(game: Game, room: StoredRoom, t: Token) {
   for (const a of room.areas) {
-    if (!a.pulse || a.tokenId === t.id || a.pulse.spare.includes(t.id) || hasCondition(t, 'dead')) continue;
+    const caster = a.tokenId ? room.tokens[a.tokenId] : undefined;
+    if (!a.pulse || a.tokenId === t.id || (caster !== undefined && sameSide(caster, t)) || hasCondition(t, 'dead')) continue;
     const geometry = areaGeometry({ shape: a.shape, sizeFt: a.sizeFt, widthFt: a.widthFt }, a.origin, a.target, a.rangeFt);
     if (!touchesArea(geometry, t)) continue;
     const p = a.pulse;
@@ -212,6 +220,7 @@ export const combatRequests = {
         combat.round += 1;
         // Those not in the fight: their spells run down by the round too.
         roundPassesOutside(room);
+        for (const e of combat.order) { const d = room.tokens[e.tokenId]; if (d?.deadFor !== undefined) d.deadFor += 1; }
       }
       const t = room.tokens[combat.order[combat.turn].tokenId];
       if (t && !(t.kind !== 'player' && (t.conditions ?? []).includes('unconscious'))) break;

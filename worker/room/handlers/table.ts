@@ -1,5 +1,7 @@
 import { cleanHouse, cleanSound, num, requireRole } from '../clean.ts';
 import { dailyLife } from '../places.ts';
+import { DAY_NIGHT_MINUTES, passTime } from '../time.ts';
+import { GameError } from '../types.ts';
 import type { Handlers } from '../types.ts';
 
 /** The Main Screen: calibration, camera, curtain; and the table's settings. */
@@ -68,6 +70,7 @@ export const tableRequests = {
     const { game, room, me } = ctx;
     requireRole(me, 'dm');
     const s = msg.settings ?? {};
+    const before = room.settings.time;
     room.settings = {
       ...room.settings,
       ...(typeof s.miniatures === 'boolean' ? { miniatures: s.miniatures } : {}),
@@ -79,6 +82,17 @@ export const tableRequests = {
       ...(s.sound && typeof s.sound === 'object' ? { sound: cleanSound({ ...room.settings.sound, ...s.sound }) } : {}),
     };
     if (s.time === 'day' || s.time === 'night') dailyLife(room);
+    // Day turning to night (or back): hours go by, and spells with a duration run out.
+    if ((s.time === 'day' || s.time === 'night') && s.time !== before) passTime(game, room, DAY_NIGHT_MINUTES);
+    return game.commit(room);
+  },
+
+  'time:pass': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    requireRole(me, 'dm');
+    // Rounds count in a fight; letting minutes go by is for between fights.
+    if (room.combat) throw new GameError('End the fight before letting time pass.');
+    passTime(game, room, Math.round(num(msg.minutes, 1, 7 * 24 * 60)));
     return game.commit(room);
   },
 } satisfies Handlers;

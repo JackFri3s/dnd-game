@@ -1,3 +1,4 @@
+import { SPIRITUAL_WEAPON, sameSide } from '../../../shared/spells.ts';
 import { MIN_TOKEN_GAP, type Point, clampToBoard, dist, onBoard } from '../../../shared/geometry.ts';
 import { blockedBy } from '../../../shared/places.ts';
 import type { Area, Requests, Token } from '../../../shared/protocol.ts';
@@ -56,7 +57,8 @@ export const mapRequests = {
     const to = { x: num(msg.x, -1e6, 1e6), y: num(msg.y, -1e6, 1e6) };
     if (!onBoard(to, room.board)) throw new GameError('That is off the map.');
     const spot = clampToBoard(to, room.board);
-    const blocker = Object.values(room.tokens).find((t) => t.id !== token.id && dist(t, spot) < MIN_TOKEN_GAP);
+    // A Spiritual Weapon is a floating force, not a creature: it doesn't block the way.
+    const blocker = Object.values(room.tokens).find((t) => t.id !== token.id && t.summon?.spell !== SPIRITUAL_WEAPON && dist(t, spot) < MIN_TOKEN_GAP);
     if (blocker) throw new GameError(`${blocker.name} is in the way.`);
     // Walls block players (the DM can put tokens anywhere).
     const blocked = me.role === 'player' ? blockedBy(room.places[room.placeId], token, spot) : null;
@@ -76,7 +78,9 @@ export const mapRequests = {
           token.conditions = (token.conditions ?? []).filter((c) => c !== 'prone');
         }
         // Difficult terrain (rubble, mud, a river, Web…) costs double.
-        const cost = moveCostFt(room.places[room.placeId], room.areas, token, spot);
+        // Spirit Guardians halve an enemy's Speed inside: like difficult ground, moving there costs double.
+        const slowing = room.areas.map((a) => (a.pulse && a.tokenId && room.tokens[a.tokenId] && !sameSide(room.tokens[a.tokenId], token) && a.tokenId !== token.id ? { ...a, label: 'difficult' } : a));
+        const cost = moveCostFt(room.places[room.placeId], slowing, token, spot);
         // Dragging someone you grapple costs double too.
         const dragging = Object.values(room.tokens).some((t) => t.grappledBy?.id === token.id);
         const moved = (combat.moved[token.id] ?? 0) + cost.feet * (dragging ? 2 : 1);
@@ -103,6 +107,8 @@ export const mapRequests = {
     const end = trap && (trap.kind === 'pit' || trap.kind === 'spiked-pit') ? { x: trap.x, y: trap.y } : spot;
     token.x = end.x;
     token.y = end.y;
+    // An emanation (Spirit Guardians) goes wherever its caster goes.
+    room.areas = room.areas.map((a) => (a.tokenId === token.id && a.shape === 'emanation' && !a.done ? { ...a, origin: { x: end.x, y: end.y }, target: { x: end.x, y: end.y } } : a));
     if (token.grappledBy && (!room.tokens[token.grappledBy.id] || dist(token, room.tokens[token.grappledBy.id]) > 1.7)) releaseGrapple(token);
     if (trap) springTrap(game, room, place, trap, token);
     if (token.kind === 'player') {

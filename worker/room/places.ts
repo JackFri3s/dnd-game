@@ -8,6 +8,7 @@ import type { Game } from './game.ts';
 import { partyLevel, partyLevels } from './tokens.ts';
 import { GameError, type StoredRoom } from './types.ts';
 import { addLog } from './world.ts';
+import { passTime } from './time.ts';
 
 export const MAX_PLACES = 300;
 
@@ -81,12 +82,15 @@ export function travel(game: Game, room: StoredRoom, trip: PendingTrip, stopAt?:
     // Roadside stretches from earlier trips aren't kept.
     for (const p of Object.values(room.places)) if (p.roadside && p.id !== id && p.id !== room.placeId) removePlace(game, room, p.id);
     room.settings.time = e.when === 'night' ? 'night' : 'day';
+    // Time on the road (from 8 in the morning of day 1) runs down spells with a duration.
+    passTime(game, room, ((e.day - 1) * 24 + (e.when === 'morning' ? 2 : e.when === 'afternoon' ? 6 : 14)) * 60);
     goTo(game, room, id);
     room.trip = { ...trip, after: stopAt };
     addLog(room, `On the way to ${dest.name} (day ${e.day}, ${e.when === 'night' ? 'in the night' : `in the ${e.when}`}), the party met ${e.text}.`);
     return;
   }
   const hour = plan.arrive.hour;
+  passTime(game, room, Math.max(1, (plan.arrive.day - 1) * 24 + hour - 8) * 60);
   room.settings.time = hour >= 6 && hour < 20 ? 'day' : 'night';
   const left = room.placeId;
   goTo(game, room, trip.to);

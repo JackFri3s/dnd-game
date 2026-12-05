@@ -116,7 +116,8 @@ export function spellDiceAt(spell: RulesSpell, slotLevel: number, charLevel: num
   const m = base.match(/^(\d+)d(\d+)(.*)$/);
   if (!m) return base;
   let count = Number(m[1]);
-  if (spell.level === 0 && spell.cantripScales) count *= charLevel >= 17 ? 4 : charLevel >= 11 ? 3 : charLevel >= 5 ? 2 : 1;
+  // Eldritch Blast gets more beams (attack rolls) instead of more dice.
+  if (spell.level === 0 && spell.cantripScales && spell.index !== 'eldritch-blast') count *= charLevel >= 17 ? 4 : charLevel >= 11 ? 3 : charLevel >= 5 ? 2 : 1;
   if (spell.level > 0 && spell.upcast && slotLevel > spell.level && Number(m[2]) === spell.upcast.sides) count += spell.upcast.count * (slotLevel - spell.level);
   return `${count}d${m[2]}${m[3]}`;
 }
