@@ -64,8 +64,10 @@ export function WorldPanel({
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<'here' | 'new' | 'all' | 'travel'>('here');
   const place = state.place;
-  // Arriving somewhere new: show what's here.
-  useEffect(() => setTab('here'), [state.placeId]);
+  // Arriving somewhere new: show what's here (but a trip stopped on the road stays on Travel,
+  // where the DM carries on).
+  const paused = !!state.travel?.trip;
+  useEffect(() => setTab(paused ? 'travel' : 'here'), [state.placeId, paused]);
   const run = async (p: Promise<unknown>) => {
     setBusy(true);
     try {

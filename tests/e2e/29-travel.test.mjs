@@ -20,7 +20,9 @@ export default async function (t) {
   for (let i = 0; i < 60 && !(await dm.getByTestId('travel-fight-0').count()); i++) await dm.getByRole('button', { name: 'Roll the way again' }).click();
   await dm.getByTestId('travel-fight-0').click();
   await dm.getByTestId('travel-paused').waitFor();
+  // The Travel tab stays open on the road (with "Carry on"); what's here is one tap away.
   await dm.getByTestId('tab-world').click();
+  await dm.locator('.segmented button', { hasText: /^Here$/ }).click();
   check((await dm.getByTestId('place-name').innerText()).includes('On the road to ' + village), 'the party is on the road');
   await dm.getByTestId('place-monsters').first().click();
   await dm.locator('.token.monster').first().waitFor();
