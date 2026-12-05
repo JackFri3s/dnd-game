@@ -6,7 +6,8 @@ import type { Camera } from './components/MapBoard.tsx';
 
 const PAD = 4; // map units around what's framed
 const MIN_AUTO_SCALE = 18;
-const MAX_AUTO_SCALE = 90;
+// Not too close: a few creatures standing together still show the room around them.
+const MAX_AUTO_SCALE = 60;
 /** In a fight, the whole fight is shown if it fits at least this big (pixels per 5 ft). */
 const READABLE_SCALE = 36;
 /** Combatants this close to the creature whose turn it is (map units: 40 ft) are framed with it. */
@@ -100,12 +101,13 @@ export function biggestGroup(tokens: Token[], view: { w: number; h: number }, pr
   return best;
 }
 
-/** How far past the map's edge the view may go (map units), so a token right on the edge isn't cut in half. */
-const EDGE = 1.5;
-
-/** Keeps the view inside the map: no big empty margin when the party stands at an edge. */
+/**
+ * Keeps the view inside the map: no grey strip past its edge when the party stands there.
+ * (Tokens never stand closer to the edge than their own radius, so none is cut in half.)
+ * A map smaller than the screen is centred.
+ */
 export function keepOnMap(c: Camera, screen: { w: number; h: number }, board: { w: number; h: number }): Camera {
-  const fit = (v: number, half: number, size: number) => (2 * half >= size + 2 * EDGE ? size / 2 : Math.min(size + EDGE - half, Math.max(half - EDGE, v)));
+  const fit = (v: number, half: number, size: number) => (2 * half >= size ? size / 2 : Math.min(size - half, Math.max(half, v)));
   return { ...c, x: fit(c.x, screen.w / c.scale / 2, board.w), y: fit(c.y, screen.h / c.scale / 2, board.h) };
 }
 
@@ -119,7 +121,9 @@ export function tableCamera(state: RoomState, screen: { w: number; h: number }, 
   const cam = state.table.camera ?? { mode: 'auto', scale: 40 };
   const fixed = trueScale(state);
   const directed: Camera = { x: state.view.x, y: state.view.y, scale: miniatures ? fixed : cam.scale };
-  if (cam.mode === 'directed' || !screen.w || !screen.h) return directed;
+  if (!screen.w || !screen.h) return directed;
+  // Pointed by the DM: there, but still inside the map.
+  if (cam.mode === 'directed') return keepOnMap(directed, screen, state.board);
   let focus = autoFocus(state);
   if (!focus.length) return directed;
   const combat = state.combat && state.combat.round > 0 ? state.combat : null;
@@ -135,6 +139,8 @@ export function tableCamera(state: RoomState, screen: { w: number; h: number }, 
   const want = fitScale(box(focus), screen);
   let scale = miniatures ? fixed : Math.max(MIN_AUTO_SCALE, Math.min(MAX_AUTO_SCALE, want)) * zoom;
   scale = Math.max(4, Math.min(300, scale));
+  // Never so far out that the whole map is smaller than the screen (grey all round).
+  if (!miniatures) scale = Math.max(scale, Math.min(MAX_AUTO_SCALE, Math.ceil(Math.max(screen.w / state.board.w, screen.h / state.board.h))));
   // Doesn't fit even zoomed out as far as it goes: frame the biggest group that does.
   if (want < scale) {
     const group = biggestGroup(focus, { w: screen.w / scale, h: screen.h / scale }, currentId ?? hints.lastMovedId, !!currentId);
@@ -154,7 +160,7 @@ export function shownView(state: RoomState): Camera {
   const tableHere = state.members.some((m) => m.role === 'table' && m.connected);
   // Pointed by the DM, the Main Screen shows exactly that: no need to wait for its report
   // (a dropped frame would otherwise jump back for a moment).
-  if (state.table.camera?.mode === 'directed') return tableCamera(state, { w: 0, h: 0 });
+  if (state.table.camera?.mode === 'directed') return tableCamera(state, state.table.viewport ?? { w: 0, h: 0 });
   if (state.table.shown && tableHere) return state.table.shown;
   const vp = state.table.viewport;
   return tableCamera(state, vp ?? { w: 0, h: 0 });

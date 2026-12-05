@@ -23,6 +23,7 @@ import { DoorLayer, EntranceMarkers, PlaceLayer, TrapLayer } from './PlaceLayer.
 import type { Trap } from '../../../shared/traps.ts';
 import { inBuilding, type Door } from '../../../shared/places.ts';
 import { shownView } from '../camera.ts';
+import { downState } from '../down.ts';
 
 export interface Camera {
   x: number; // centre of the view, in map units (1 unit = 5 ft)
@@ -522,13 +523,15 @@ export function MapBoard({
           const conditions = token.conditions ?? [];
           // Spells on it: just a small marker with how many (the names show when it's tapped).
           const spells = spellsOn(token, state.tokens);
-          const shown = conditions.filter((c) => c !== 'unconscious');
-          const down = conditions.includes('unconscious');
+          const out = downState(token, state);
+          // Dying: a "dying" tag instead of the conditions (a dead or dropped creature gets a cross).
+          const shown = out === 'dying' ? ['dying'] : conditions.filter((c) => c !== 'unconscious');
+          const down = out === 'out';
           const hp = token.stats?.hp;
           return (
             <g
               key={token.id}
-              className={`token ${token.kind} ${token.hidden ? 'hidden-token' : ''} ${selected ? 'selected' : ''} ${dragging ? 'dragging' : ''} ${canDrag(token) ? 'draggable' : ''} ${currentTokenId === token.id ? 'current' : ''} ${down ? 'down' : ''}`}
+              className={`token ${token.kind} ${token.hidden ? 'hidden-token' : ''} ${selected ? 'selected' : ''} ${dragging ? 'dragging' : ''} ${canDrag(token) ? 'draggable' : ''} ${currentTokenId === token.id ? 'current' : ''} ${down ? 'down' : ''} ${out === 'dying' ? 'dying' : ''} ${out === 'stable' ? 'stable' : ''}`}
               transform={`translate(${at.x} ${at.y})`}
               onPointerDown={(e) => onTokenPointerDown(e, token)}
               onPointerMove={(e) => onTokenPointerMove(e, token)}
@@ -546,11 +549,8 @@ export function MapBoard({
               {currentTokenId === token.id && <circle r={0.58} className="turn-ring" />}
               {inArea?.some((x) => x.id === token.id) && <circle r={0.64} className={`in-area-ring ${inArea.find((x) => x.id === token.id)!.ally ? 'ally' : ''}`} data-testid={`in-area-${token.name}`} />}
               {down && <path d="M-0.25,-0.25L0.25,0.25M0.25,-0.25L-0.25,0.25" className="down-cross" />}
-              {shown.length > 0 && (
-                <text className="condition-label" transform={`rotate(${rotation})`} dy="0.78" fontSize={0.17}>
-                  {shown[0]}{shown.length > 1 ? ` +${shown.length - 1}` : ''}
-                </text>
-              )}
+              {out === 'dying' && <circle r={0.53} className="dying-ring" data-testid={`dying-${token.name}`} />}
+              {shown.length > 0 && <ConditionTag text={`${shown[0]}${shown.length > 1 ? ` +${shown.length - 1}` : ''}`} rotation={rotation} dying={out === 'dying'} />}
               {spells.length > 0 && (
                 <g transform={`translate(-0.42 -0.42) rotate(${rotation})`} className="spell-mark" data-testid={`spells-${token.name}`}>
                   <title>{spells.map((x) => x.spell).join(', ')}</title>
@@ -631,7 +631,8 @@ export function MapBoard({
             {/* the handle: grab it to move what the Main Screen shows */}
             <rect className="handle" x={tableArea.center.x - tableArea.w / 2} y={tableArea.center.y - tableArea.h / 2} width={200 * px} height={30 * px} rx={4 * px} data-testid="table-frame-handle" />
             <text className="handle-text" x={tableArea.center.x - tableArea.w / 2 + 10 * px} y={tableArea.center.y - tableArea.h / 2 + 20 * px} fontSize={13 * px} data-testid="table-frame-label">
-              {tableFrame!.following ? 'Following the party' : 'Main Screen: you choose'}
+              {/* In a fight it follows whoever's turn it is, not the party. */}
+              {tableFrame!.following ? (state.combat && state.combat.round > 0 ? 'Following the fight' : 'Following the party') : 'Main Screen: you choose'}
             </text>
             {/* Not following: one tap to follow the party again, right on the frame. */}
             {!tableFrame!.following && tableFrame!.onFollow && (
@@ -662,6 +663,22 @@ export function MapBoard({
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * A creature's condition ("prone", "dying"…) on a small tag over the bottom of its own ring,
+ * so it can't be read as belonging to a creature standing just below.
+ */
+function ConditionTag({ text, rotation, dying }: { text: string; rotation: number; dying: boolean }) {
+  const w = text.length * 0.1 + 0.16;
+  return (
+    <g transform={`rotate(${rotation}) translate(0 0.44)`} className={`condition-tag ${dying ? 'dying' : ''}`} pointerEvents="none">
+      <rect x={-w / 2} y={-0.12} width={w} height={0.24} rx={0.12} />
+      <text className="condition-label" dy="0.06" fontSize={0.17}>
+        {text}
+      </text>
+    </g>
   );
 }
 

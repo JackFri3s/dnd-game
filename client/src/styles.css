@@ -609,6 +609,14 @@ label.check input { width: auto; margin: 0; }
 @keyframes turn-spin { to { stroke-dashoffset: -2; } }
 .token.down .token-body, .token.down .token-ring { opacity: 0.35; }
 .down-cross { stroke: var(--range); stroke-width: 0.08; stroke-linecap: round; }
+.token.dying .token-body, .token.dying .token-ring, .token.stable .token-body, .token.stable .token-ring { opacity: 0.6; }
+.dying-ring { fill: none; stroke: var(--range); stroke-width: 0.06; stroke-dasharray: 0.06 0.06; animation: dying-pulse 1.6s ease-in-out infinite; pointer-events: none; }
+@keyframes dying-pulse { 50% { stroke-opacity: 0.25; } }
+.condition-tag rect { fill: var(--board); stroke: var(--line); stroke-width: 0.02; }
+.condition-tag.dying rect { fill: var(--range); stroke: none; }
+.condition-tag.dying .condition-label { fill: #fff; stroke: none; }
+.init-chip.dying { border-color: var(--range); color: var(--range); }
+.init-chip .dying-tag { font-size: 0.75em; font-weight: 700; text-transform: uppercase; }
 .condition-label { fill: var(--text); font-family: Inter, system-ui, sans-serif; font-weight: 600; text-anchor: middle; paint-order: stroke; stroke: var(--board); stroke-width: 0.04; pointer-events: none; }
 .hp-bar-bg { fill: var(--line-strong); }
 .hp-bar { fill: var(--move); }

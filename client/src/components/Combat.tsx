@@ -1,3 +1,4 @@
+import { downState } from '../down.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MonsterHelper } from './MonsterHelper.tsx';
 import { HelpButton, openRulesHelp } from './RulesHelp.tsx';
@@ -643,13 +644,18 @@ export function InitiativeBar({ state }: { state: RoomState }) {
   const bar = (
     <div className="initiative-bar" data-testid="initiative-bar">
       <span className="round">{combat.round === 0 ? 'Roll initiative' : `Round ${combat.round}`}</span>
-      {order.map((e) => (
-        <span key={e.tokenId} className={`init-chip ${current?.id === e.tokenId ? 'current' : ''} ${(e.token!.conditions ?? []).includes('unconscious') ? 'down' : ''}`}>
-          <span className="badge-dot" style={{ background: e.token!.color }} />
-          {e.token!.name}
-          <span className="init">{e.init ?? '–'}</span>
-        </span>
-      ))}
+      {order.map((e) => {
+        // Dying characters stand out; only the dead and dropped monsters are crossed out.
+        const out = downState(e.token!, state);
+        return (
+          <span key={e.tokenId} className={`init-chip ${current?.id === e.tokenId ? 'current' : ''} ${out === 'out' ? 'down' : ''} ${out === 'dying' ? 'dying' : ''}`}>
+            <span className="badge-dot" style={{ background: e.token!.color }} />
+            {e.token!.name}
+            {out === 'dying' && <span className="dying-tag">dying</span>}
+            <span className="init">{e.init ?? '–'}</span>
+          </span>
+        );
+      })}
     </div>
   );
   // Shown at the bottom and (upside down) at the top, for players on both sides of the table.

@@ -65,8 +65,8 @@ test('real miniatures, split party: frames a group, not the empty middle', () =>
 });
 
 test('fully digital, a party too wide to fit: someone is still on screen', () => {
-  const a = token('a', 0, 100);
-  const b = token('b', 199, 100);
+  const a = token('a', 0.5, 100); // tokens stand at least their radius from the edge
+  const b = token('b', 199.5, 100);
   const cam = tableCamera(room([a, b], [member('a'), member('b')]), screen);
   assert.ok(onScreen(cam, a) || onScreen(cam, b));
 });
@@ -99,8 +99,17 @@ test('in a fight: whose turn it is with the nearest foe, or the whole fight when
 test('the view stays on the map at an edge', () => {
   const s = room([token('a', 1, 1)], [member('a')]);
   const cam = tableCamera(s, screen);
-  // At most a token's width of grey past the edge.
-  assert.ok(cam.x - screen.w / cam.scale / 2 >= -1.5 && cam.y - screen.h / cam.scale / 2 >= -1.5);
+  // No grey past the edge.
+  assert.ok(cam.x - screen.w / cam.scale / 2 >= 0 && cam.y - screen.h / cam.scale / 2 >= 0);
+  // Pointed past the edge by the DM: still inside the map.
+  const d = room([token('a', 1, 1)], [member('a')], { view: { x: 0, y: 199 } } as Partial<RoomState>);
+  d.table.camera = { mode: 'directed', scale: 40 };
+  const dc = tableCamera(d, screen);
+  assert.ok(dc.x - screen.w / 80 >= 0 && dc.y + screen.h / 80 <= 200);
+  // A small map: zoomed in until it fills the screen.
+  const small = room([token('a', 5, 5), token('b', 6, 5)], [member('a'), member('b')], { board: { w: 30, h: 20 } } as Partial<RoomState>);
+  const sc = tableCamera(small, screen);
+  assert.ok(sc.scale * 30 >= screen.w && sc.scale * 20 >= screen.h);
   // A map smaller than the screen: centred on it.
   assert.deepEqual(keepOnMap({ x: 0, y: 0, scale: 10 }, screen, { w: 20, h: 20 }), { x: 10, y: 10, scale: 10 });
 });

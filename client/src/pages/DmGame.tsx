@@ -44,6 +44,9 @@ const PANELS: { id: Panel; label: string }[] = [
   { id: 'table', label: 'Main Screen' },
 ];
 
+/** Pixels per 5 ft at which the DM can comfortably tap a token. */
+const TAPPABLE_SCALE = 32;
+
 /** The DM's device during play: the whole map, every token, and the controls. */
 export function DmGame({ store, state, undo }: { store: GameStore; state: RoomState; undo: { label: string; at: number }[] }) {
   const [camera, setCamera] = useState<Camera>({ ...state.view, scale: 40 });
@@ -83,19 +86,28 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const bubbles = useBubbles(state);
   const dmUnread = useDmUnread(state);
 
-  // A new place: look at where the party arrives.
+  // A new place: look at where the party arrives, close enough that tokens can be tapped
+  // (a preview of the whole place zoomed far out).
   useEffect(() => {
-    setCamera((c) => ({ ...c, ...state.view }));
+    setCamera((c) => ({ ...c, ...state.view, scale: Math.max(c.scale, TAPPABLE_SCALE) }));
     setEntranceId(null);
   }, [state.placeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The latest view, for code that runs after an await (the party may have moved meanwhile).
   const viewRef = useRef(state.view);
   viewRef.current = state.view;
+  // The zoom before a preview, to come back to afterwards.
+  const zoomBeforePreview = useRef<number | null>(null);
   function showPreview(p: PlacePreview | null) {
     setPreview(p);
-    if (p) setCamera((c) => (p.place.land ? { ...c, ...p.place.start, scale: Math.min(c.scale, 10) } : { ...c, x: p.place.size.w / 2, y: p.place.size.h / 2, scale: Math.min(c.scale, 14) }));
-    else setCamera((c) => ({ ...c, ...viewRef.current }));
+    if (p) {
+      zoomBeforePreview.current ??= camera.scale;
+      setCamera((c) => (p.place.land ? { ...c, ...p.place.start, scale: Math.min(c.scale, 10) } : { ...c, x: p.place.size.w / 2, y: p.place.size.h / 2, scale: Math.min(c.scale, 14) }));
+    } else {
+      const scale = zoomBeforePreview.current;
+      zoomBeforePreview.current = null;
+      setCamera((c) => ({ ...c, ...viewRef.current, scale: scale ?? c.scale }));
+    }
   }
   // Open land: where the DM looks (and stays a moment), the land gets made.
   const land = state.place?.land;

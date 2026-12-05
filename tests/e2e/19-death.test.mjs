@@ -1,4 +1,4 @@
-// Death and coming back: massive damage kills, healing doesn't help the dead, Revivify does;
+// Dying looks different from dead. Death and coming back: massive damage kills, healing doesn't help the dead, Revivify does;
 // a player whose character died can make a new one.
 import { aim, check, dragNear, makeCharacter, startGame, tapToken, whichFirst } from './helpers.mjs';
 
@@ -8,6 +8,14 @@ export default async function (t) {
     characters: [{ cls: 'cleric', level: 5, hp: 20, abilities: { Wisdom: 16 }, spells: [['revivify', 'Revivify']] }, { hp: 20 }],
   });
   const [ana, ben] = phones;
+
+  // 25 damage to someone with 20 HP: down and dying, which looks different from dead (no cross).
+  await dm.getByTestId('token-Ben').click();
+  await dm.getByLabel('HP amount').fill('25');
+  await dm.getByRole('button', { name: 'Damage', exact: true }).click();
+  await dm.getByTestId('dying-Ben').waitFor({ state: 'attached' });
+  await dm.getByTestId('token-Ben').locator('.condition-label', { hasText: 'dying' }).waitFor({ state: 'attached' });
+  check((await dm.getByTestId('token-Ben').locator('.down-cross').count()) === 0, 'a dying character has no cross');
 
   // 45 damage to someone with 20 HP: 25 left over is more than their maximum.
   await dm.getByTestId('token-Ben').click();
