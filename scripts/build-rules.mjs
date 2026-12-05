@@ -154,6 +154,10 @@ const ITEM_FIXES = {
   pike: { weight: 18 },
   'hand-crossbow': { cost: '75 gp', weight: 3 },
   longbow: { cost: '50 gp' },
+  // Weapon damage, against the SRD 5.2.1 weapon table.
+  sling: { weapon: { type: 'Bludgeoning' } },
+  trident: { weapon: { damage: '1d8' } },
+  morningstar: { weapon: { range: { normal: 5 } } },
   // Armour
   'chain-shirt': { weight: 20 },
   // Adventuring gear
@@ -209,6 +213,7 @@ function fixItem(item) {
   if (fix.cost) item.cost = fix.cost;
   if (fix.weight === null) delete item.weight;
   else if (fix.weight !== undefined) item.weight = fix.weight;
+  if (fix.weapon) item.weapon = { ...item.weapon, ...fix.weapon };
   if (BUNDLES[item.index]) item.bundle = BUNDLES[item.index];
   if (item.contents) {
     item.contents = fix.contents

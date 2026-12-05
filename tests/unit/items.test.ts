@@ -32,6 +32,14 @@ test('prices and weights match the SRD 5.2.1 tables', () => {
   }
 });
 
+test('weapon damage matches the SRD 5.2.1 weapon table', () => {
+  const dmg = (index: string) => `${item(index).weapon?.damage} ${item(index).weapon?.type}`;
+  assert.equal(dmg('sling'), '1d4 Bludgeoning');
+  assert.equal(dmg('trident'), '1d8 Piercing');
+  assert.equal(dmg('morningstar'), '1d8 Piercing');
+  assert.deepEqual(item('war-pick').weapon?.properties, ['Versatile']);
+});
+
 test('ammunition and iron spikes come in bundles', () => {
   assert.equal(item('arrows').bundle, 20);
   assert.equal(item('bolts').bundle, 20);
