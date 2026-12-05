@@ -457,7 +457,9 @@ export class GameRoom extends DurableObject<Env> {
       case 'table:viewport': {
         requireRole(me, 'table');
         room.table.viewport = { w: num(msg.w, 100, 20000), h: num(msg.h, 100, 20000) };
-        if (msg.shown) room.table.shown = { x: num(msg.shown.x, -1e5, 1e5), y: num(msg.shown.y, -1e5, 1e5), scale: num(msg.shown.scale, 1, 1000) };
+        // null: the Main Screen left the map (lobby, calibration), so the DM's frame stops showing an old view.
+        if (msg.shown === null) room.table.shown = null;
+        else if (msg.shown) room.table.shown = { x: num(msg.shown.x, -1e5, 1e5), y: num(msg.shown.y, -1e5, 1e5), scale: num(msg.shown.scale, 1, 1000) };
         // Only the game's own record changes (not the campaign): no campaign save needed.
         await this.save();
         this.broadcast(room);
@@ -468,14 +470,16 @@ export class GameRoom extends DurableObject<Env> {
         requireRole(me, 'dm', 'table');
         room.view = { x: num(msg.x, 0, room.board.w), y: num(msg.y, 0, room.board.h) };
         if (me!.role === 'dm') {
-          room.table.camera = { mode: 'directed', scale: msg.scale !== undefined ? num(msg.scale, 4, 300) : (room.table.camera?.scale ?? 40) };
+          room.table.camera = { ...room.table.camera, mode: 'directed', scale: msg.scale !== undefined ? num(msg.scale, 4, 300) : (room.table.camera?.scale ?? 40) };
         }
         return this.commit(room);
       }
 
       case 'view:mode': {
         requireRole(me, 'dm');
-        room.table.camera = { mode: msg.mode === 'directed' ? 'directed' : 'auto', scale: room.table.camera?.scale ?? 40 };
+        // The follow zoom stays with follow mode, so pulling back doesn't mean leaving it.
+        const zoom = msg.zoom !== undefined ? num(msg.zoom, 0.25, 4) : room.table.camera?.zoom;
+        room.table.camera = { mode: msg.mode === 'directed' ? 'directed' : 'auto', scale: room.table.camera?.scale ?? 40, ...(zoom !== undefined && { zoom }) };
         return this.commit(room);
       }
 
@@ -3725,7 +3729,7 @@ function ensurePlayerToken(room: StoredRoom, member: StoredMember) {
 
 /** Where the party is: the middle of the players' tokens (the living ones). */
 function partyCentre(room: StoredRoom): Point | null {
-  const party = Object.values(room.tokens).filter((t) => t.kind === 'player' && t.ownerId && !hasCondition(t, 'dead'));
+  const party = Object.values(room.tokens).filter((t) => t.kind === 'player' && t.ownerId && room.members[t.ownerId] && !hasCondition(t, 'dead'));
   if (!party.length) return null;
   return { x: party.reduce((a, t) => a + t.x, 0) / party.length, y: party.reduce((a, t) => a + t.y, 0) / party.length };
 }

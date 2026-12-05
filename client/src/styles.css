@@ -313,6 +313,9 @@ p.hint { margin: 2px 0 8px; }
 .table-frame .frame { fill: none; stroke: var(--frame); pointer-events: stroke; }
 .table-frame .handle { fill: var(--frame); cursor: move; }
 .table-frame .handle-text { fill: var(--board); font-family: Inter, system-ui, sans-serif; font-weight: 600; pointer-events: none; }
+.table-frame .frame-follow { cursor: pointer; }
+.table-frame .frame-follow rect { fill: var(--bg); stroke: var(--frame); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.table-frame .frame-follow text { fill: var(--text); font-family: Inter, system-ui, sans-serif; font-weight: 600; pointer-events: none; }
 
 /* ---------- Characters ---------- */
 .character-card { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 12px 0; }
@@ -459,8 +462,11 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .roll-layer { position: absolute; inset: 0; pointer-events: none; z-index: 20; }
 .roll-stack { position: absolute; width: 0; height: 0; }
 .roll-stack-inner { position: absolute; translate: -50% -50%; display: flex; flex-direction: column; gap: 8px; align-items: center; }
-.roll-bottom { left: 50%; top: calc(100% - 150px); }
-.roll-top { left: 50%; top: 150px; }
+.roll-bottom { left: 50%; top: calc(100% - 64px); }
+.roll-top { left: 50%; top: 64px; }
+/* Top and bottom cards grow away from the edge, so however tall they get they stay clear of the initiative bars there. */
+.roll-bottom .roll-stack-inner { translate: -50% -100%; }
+.roll-top .roll-stack-inner { translate: -50% 0; }
 .roll-left { left: 130px; top: 50%; }
 .roll-right { left: calc(100% - 130px); top: 50%; }
 .roll-card { min-width: 220px; padding: 10px 18px; border-radius: 10px; background: var(--primary); color: var(--on-primary); text-align: center; box-shadow: 0 6px 24px rgb(0 0 0 / 0.25); animation: roll-in 0.25s ease-out; }

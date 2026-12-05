@@ -57,7 +57,7 @@ export interface TableSettings {
   calibrating: boolean; // the Main Screen is showing the calibration card right now
   viewport: { w: number; h: number } | null; // Main Screen size in CSS pixels
   /** How the Main Screen chooses what to show: following the party, or what the DM points at. */
-  camera?: { mode: 'auto' | 'directed'; scale: number };
+  camera?: { mode: 'auto' | 'directed'; scale: number; zoom?: number }; // zoom: closer (>1) or further (<1) while following
   /** What the Main Screen shows right now (it reports this), for the frame on the DM's map. */
   shown?: { x: number; y: number; scale: number } | null;
   /** The DM has drawn the curtain: the Main Screen shows a "please wait" scene. */
@@ -474,11 +474,11 @@ export interface Requests {
     result: null;
   };
   // Main Screen reports its size so the DM can see what it shows
-  'table:viewport': { args: { w: number; h: number; shown?: { x: number; y: number; scale: number } }; result: null };
+  'table:viewport': { args: { w: number; h: number; shown?: { x: number; y: number; scale: number } | null }; result: null };
   // DM: show this on the Main Screen (switches it to "directed"); scale only without miniatures
   'view:set': { args: { x: number; y: number; scale?: number }; result: null };
   // DM: the Main Screen follows the party by itself, or shows what the DM points at
-  'view:mode': { args: { mode: 'auto' | 'directed' }; result: null };
+  'view:mode': { args: { mode: 'auto' | 'directed'; zoom?: number }; result: null };
   'campaign:settings': { args: { settings: Partial<CampaignSettings> }; result: null }; // DM
   'table:curtain': { args: { on: boolean }; result: null }; // DM
   'game:prep': { args: { on: boolean }; result: null }; // DM: preparing mode

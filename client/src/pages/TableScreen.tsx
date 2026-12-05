@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { SEATS, type Member, type RoomState } from '../../../shared/protocol.ts';
 import { GameStore, useGame } from '../game.ts';
@@ -53,10 +53,12 @@ export function TableScreen() {
       .catch(() => setQr(null));
   }, [joinUrl]);
 
-  // Tell the game how big this screen is, so the DM can see what it shows.
+  // Tell the game how big this screen is, so the DM can see what it shows. During play the
+  // map board reports it (with what it shows), so a resize isn't sent twice.
   const joined = !!game.me && game.status === 'open';
+  const onMap = game.state?.phase === 'playing' && !game.state.table.calibrating;
   useEffect(() => {
-    if (!joined) return;
+    if (!joined || onMap) return;
     let timer: number | undefined;
     const report = () => {
       clearTimeout(timer);
@@ -70,7 +72,7 @@ export function TableScreen() {
       clearTimeout(timer);
       window.removeEventListener('resize', report);
     };
-  }, [joined]);
+  }, [joined, onMap]);
 
   // Calibration belongs to this screen: remember it here, and reuse it in every new game.
   const table = game.state?.table;
@@ -205,8 +207,19 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  const camera = tableCamera(state, screen);
+  // Which token moved last: when the party splits up and not everyone fits, the screen stays with them.
+  const positions = useRef(new Map<string, string>());
+  const lastMoved = useRef<string | null>(null);
+  for (const t of state.tokens) {
+    const at = `${t.x},${t.y}`;
+    const was = positions.current.get(t.id);
+    if (was !== undefined && was !== at) lastMoved.current = t.id;
+    positions.current.set(t.id, at);
+  }
+  const camera = tableCamera(state, screen, { lastMovedId: lastMoved.current });
   const scale = camera.scale;
+  // Leaving the map (lobby, calibration): the DM's frame shouldn't keep showing this view.
+  useEffect(() => () => void store.request('table:viewport', { w: window.innerWidth, h: window.innerHeight, shown: null }).catch(() => {}), []);
   // Tell the game what the table shows, for the frame on the DM's map.
   useEffect(() => {
     const shown = state.table.shown;
@@ -215,7 +228,7 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
       store.request('table:viewport', { w: screen.w, h: screen.h, shown: camera }).catch(() => {});
     }, 400);
     return () => clearTimeout(timer);
-  }, [camera.x, camera.y, camera.scale, screen.w, screen.h]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [camera.x, camera.y, camera.scale, screen.w, screen.h, !state.table.shown]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <main className="table-screen playing">
       <MapBoard
@@ -233,9 +246,9 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
       <RecapOverlay state={state} />
       <RollToasts state={state} />
       <TableHandout state={state} />
-      <SoundButton state={state} />
       {(state.table.curtain || state.table.prep) && <WaitingScene state={state} />}
       <div className="table-corner">
+        <SoundButton state={state} className="icon-btn" />
         {!connected && <span className="status warn">Reconnecting…</span>}
         <span>
           Join: <strong>{window.location.host}/join</strong> · code <strong>{code}</strong>
