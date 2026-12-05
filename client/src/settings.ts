@@ -66,6 +66,12 @@ export function formatDistance(feet: number, unit: DistanceUnit): string {
   return `${feet} ft`;
 }
 
+/** A range as the rules write it ("60 feet", "Touch", "1 mile") in the chosen unit; words stay as they are. */
+export function formatRange(range: string, unit: DistanceUnit): string {
+  const m = /^(\d+) (?:feet|foot|ft)$/.exec(range.trim());
+  return m ? formatDistance(Number(m[1]), unit) : range;
+}
+
 /** A physical size on the table (e.g. how long 5 ft is), metric or imperial to match the unit. */
 export function formatLength(mm: number, unit: DistanceUnit): string {
   return unit === 'm' ? `${+mm.toFixed(1)} mm` : `${+(mm / 25.4).toFixed(2)} in`;

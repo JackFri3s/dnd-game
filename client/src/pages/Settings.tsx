@@ -96,7 +96,7 @@ export function SettingsPage() {
             </button>
           ))}
         </div>
-        <div className="segmented" role="radiogroup" aria-label="Light or dark">
+        <div className="segmented" role="radiogroup" aria-label="Light or dark" data-i18n="theme" data-testid="theme">
           {THEMES.map((t) => (
             <button
               key={t.id}

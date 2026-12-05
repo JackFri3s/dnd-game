@@ -13,7 +13,7 @@ import {
   type RulesData,
   MULTICLASS_TRAINING,
 } from '../../../shared/rules.ts';
-import { formatDistance, useSettings } from '../settings.ts';
+import { formatDistance, formatRange, useSettings } from '../settings.ts';
 import { hitDicePools } from '../../../shared/rest.ts';
 
 /** Resting in a game: the server rolls the Hit Dice and decides (a Long Rest needs the DM's yes). */
@@ -206,7 +206,7 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
                     onClick={() => restRun(rest.hitDie(p.sides))}
                     data-testid={`spend-d${p.sides}`}
                   >
-                    Spend a d{p.sides} ({p.total - p.spent} left)
+                    {`Spend a d${p.sides} (${p.total - p.spent} left)`}
                   </button>
                 ))}
               </div>
@@ -334,7 +334,7 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
                 ))}
                 {spellRows.map((s) => (
                   <tr key={s.index}>
-                    <td>{s.name}</td>
+                    <td translate="no">{s.name}</td>
                     <td>
                       {s.attack && d.spellcasting ? (
                         <button className="roll-chip" onClick={() => roll(`${s.name} attack`, d.spellcasting!.attack)} disabled={!onRoll}>
@@ -468,8 +468,7 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
               )}
               {!d.spellcasting && d.bonusSpells.length > 0 && (
                 <p className="hint">
-                  Species and feat spells use {d.bonusSpells[0].ability.toUpperCase()}: save DC {8 + d.prof + d.mods[d.bonusSpells[0].ability]}, attack{' '}
-                  {signed(d.prof + d.mods[d.bonusSpells[0].ability])}.
+                  {`Species and feat spells use ${d.bonusSpells[0].ability.toUpperCase()}: save DC ${8 + d.prof + d.mods[d.bonusSpells[0].ability]}, attack ${signed(d.prof + d.mods[d.bonusSpells[0].ability])}.`}
                 </p>
               )}
               {d.spellcasting && d.spellcasting.slots.some((n) => n > 0) && (
@@ -520,7 +519,7 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
                     onToggle={() => toggle(s.index)}
                   >
                     <p className="hint">
-                      {s.castingTime} · {s.range} · {s.duration}
+                      {s.castingTime} · {formatRange(s.range, unit)} · {s.duration}
                       {s.concentration ? ' · concentration' : ''}
                     </p>
                     <p className="prose">{s.description}</p>
@@ -721,7 +720,8 @@ function Expandable({
     <div className={`expandable ${open ? 'open' : ''}`}>
       <button className="expandable-head" onClick={onToggle} aria-expanded={open}>
         <span className="grow">
-          <strong>{title}</strong>
+          {/* Names from the rules (and people's own) stay as they are. */}
+          <strong translate="no">{title}</strong>
           {!open && preview && <span className="hint"> — {preview}</span>}
         </span>
         <span className="hint">{meta}</span>
@@ -755,7 +755,7 @@ function SpellbookPrepare({ book, prepared, max, rules, onChange }: { book: stri
                 disabled={!on && inBook.length >= max}
                 onClick={() => onChange(on ? prepared.filter((p) => p !== x) : [...prepared, x])}
               >
-                {s?.name ?? x}
+                <span translate="no">{s?.name ?? x}</span>
                 <span className="hint"> L{s?.level}</span>
               </button>
             );

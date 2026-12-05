@@ -17,7 +17,7 @@ import {
 } from '../../../shared/rules.ts';
 import type { DiceRoll } from '../../../shared/protocol.ts';
 import { CLASS_BLURBS, STANDARD_LANGUAGES, randomName } from '../rules/index.ts';
-import { formatDistance, useSettings } from '../settings.ts';
+import { formatDistance, formatRange, useSettings } from '../settings.ts';
 import { CharacterSheet } from './CharacterSheet.tsx';
 import { expandEquipment } from './assemble.ts';
 import { RuleChoices } from './RuleChoices.tsx';
@@ -237,9 +237,7 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
     <div className="builder" data-testid="builder" ref={top}>
       <header className="builder-head">
         <button className="text-button" onClick={back}>← {index === 0 ? 'Cancel' : 'Back'}</button>
-        <span className="hint">
-          Step {index + 1} of {steps.length}
-        </span>
+        <span className="hint">{`Step ${index + 1} of ${steps.length}`}</span>
       </header>
       <h2>{step === 'Review' ? 'Your character' : step}</h2>
 
@@ -249,10 +247,7 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
             <button key={c.index} className={`choice ${classIndex === c.index ? 'on' : ''}`} onClick={() => setClassIndex(c.index)}>
               <strong>{c.name}</strong>
               <span>{CLASS_BLURBS[c.index]}</span>
-              <span className="hint">
-                Hit die d{c.hitDie} · main ability {c.primary.map((a) => ABILITY_NAMES[a]).join(' or ')}
-                {c.spellcasting ? ' · casts spells' : ''}
-              </span>
+              <span className="hint">{`Hit die d${c.hitDie} · main ability ${c.primary.map((a) => ABILITY_NAMES[a]).join(' or ')}${c.spellcasting ? ' · casts spells' : ''}`}</span>
             </button>
           ))}
         </div>
@@ -267,9 +262,7 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
               <button key={b.index} className={`choice ${backgroundIndex === b.index ? 'on' : ''}`} onClick={() => { setBackgroundIndex(b.index); setPlus2(''); setPlus1(''); setSkills([]); }}>
                 <strong>{b.name}</strong>
                 <span className="hint">
-                  Raises: {b.abilities.map((a) => ABILITY_NAMES[a]).join(', ')} · Feat: {b.feat.name}
-                  {b.feat.note ? ` (${b.feat.note})` : ''} · Skills: {b.skills.map((s) => skillName(rules, s)).join(', ')}
-                  {b.tools.length ? ` · Tool: ${b.tools.join(', ')}` : ''}
+                  {`Raises: ${b.abilities.map((a) => ABILITY_NAMES[a]).join(', ')} · Feat: ${b.feat.name}${b.feat.note ? ` (${b.feat.note})` : ''} · Skills: ${b.skills.map((s) => skillName(rules, s)).join(', ')}${b.tools.length ? ` · Tool: ${b.tools.join(', ')}` : ''}`}
                 </span>
               </button>
             ))}
@@ -281,7 +274,7 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
                 <button className={`choice ${speciesIndex === s.index ? 'on' : ''}`} onClick={() => { if (s.index !== speciesIndex) { setSpeciesIndex(s.index); setSubspeciesIndex(null); } }}>
                   <strong>{s.name}</strong>
                   <span className="hint">
-                    {s.size} · speed {formatDistance(s.speed, unit)} · {s.traits.map((t) => rules.traits.find((x) => x.index === t)?.name ?? t).join(', ')}
+                    {`${s.size} · speed ${formatDistance(s.speed, unit)} · ${s.traits.map((t) => rules.traits.find((x) => x.index === t)?.name ?? t).join(', ')}`}
                   </span>
                 </button>
                 {/* The lineage is chosen right under the species, where the player is looking. */}
@@ -355,10 +348,10 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
           {method === 'array' && <p className="hint">Give each of these numbers to one ability: 15, 14, 13, 12, 10, 8.</p>}
           {method === 'pointbuy' && (
             <p className="hint">
-              Spend up to {POINT_BUY_BUDGET} points (scores 8–15). Used: <strong>{pointsSpent}</strong> / {POINT_BUY_BUDGET}
+              {`Spend up to ${POINT_BUY_BUDGET} points (scores 8–15). Used:`} <strong>{pointsSpent}</strong> / {POINT_BUY_BUDGET}
             </p>
           )}
-          {cls && <p className="hint">Tip: a {cls.name}'s main ability is {cls.primary.map((a) => ABILITY_NAMES[a]).join(' or ')}.</p>}
+          {cls && <p className="hint">{`Tip: a ${cls.name}'s main ability is ${cls.primary.map((a) => ABILITY_NAMES[a]).join(' or ')}.`}</p>}
 
           {(method !== 'roll' || rolled) && (
             <div className="ability-table">
@@ -404,7 +397,7 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
 
           {background && (
             <fieldset>
-              <legend>Background bonus ({background.name})</legend>
+              <legend>{`Background bonus (${background.name})`}</legend>
               <div className="segmented">
                 <button className={bonusMode === '2-1' ? 'on' : ''} onClick={() => setBonusMode('2-1')}>+2 and +1</button>
                 <button className={bonusMode === '1-1-1' ? 'on' : ''} onClick={() => setBonusMode('1-1-1')}>+1 to all three</button>
@@ -439,7 +432,7 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
       {step === 'Skills' && (
         <>
           <p className="hint">
-            From your background: {bgSkills.map((s) => skillName(rules, s)).join(', ')}. Choose {skillsNeeded} more from your class ({skills.length}/{skillsNeeded}).
+            {`From your background: ${bgSkills.map((s) => skillName(rules, s)).join(', ')}. Choose ${skillsNeeded} more from your class (${skills.length}/${skillsNeeded}).`}
           </p>
           <div className="pill-grid">
             {skillChoices.map((s) => {
@@ -514,7 +507,7 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
             </select>
           </label>
           <fieldset>
-            <legend>Languages: Common plus two ({languages.length}/2)</legend>
+            <legend>{`Languages: Common plus two (${languages.length}/2)`}</legend>
             <div className="pill-grid">
               {STANDARD_LANGUAGES.map((l) => {
                 const on = languages.includes(l);
@@ -608,6 +601,7 @@ function SpellPicker({
   onChange: (v: string[]) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
+  const { unit } = useSettings();
   return (
     <fieldset>
       <legend>{title}</legend>
@@ -616,7 +610,7 @@ function SpellPicker({
         return (
           <div key={s.index} className={`spell-pick ${on ? 'on' : ''}`}>
             <div className="row">
-              <button className={`pill ${on ? 'prof on' : ''}`} disabled={!on && chosen.length >= max} onClick={() => onChange(on ? chosen.filter((x) => x !== s.index) : [...chosen, s.index])}>
+              <button className={`pill ${on ? 'prof on' : ''}`} disabled={!on && chosen.length >= max} onClick={() => onChange(on ? chosen.filter((x) => x !== s.index) : [...chosen, s.index])} translate="no">
                 {s.name}
               </button>
               <span className="hint grow">{s.school}</span>
@@ -626,7 +620,7 @@ function SpellPicker({
             </div>
             {open === s.index && (
               <p className="prose hint">
-                {s.castingTime} · {s.range} · {s.duration}. {s.description}
+                {s.castingTime} · {formatRange(s.range, unit)} · {s.duration}. {s.description}
               </p>
             )}
           </div>

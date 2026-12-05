@@ -11,10 +11,20 @@ export default async function (t) {
   await Promise.all([p.waitForEvent('load'), p.getByTestId('lang-es').click()]);
   await p.getByTestId('language').locator('h2', { hasText: 'Idioma' }).waitFor();
   check((await p.getByTestId('lang-en').innerText()).trim() === 'English', 'the language names are not translated');
+  // "Light" is the theme here ("Clara"), not the armour ("Ligera").
+  const theme = await p.getByTestId('theme').innerText();
+  check(/Clara/.test(theme) && /Oscura/.test(theme) && !/Ligera/.test(theme), `the Light theme reads "Clara", got "${theme}"`);
+  // Sentences with a part that changes are translated whole: "Settings are saved… · Version 1.2".
+  const page = await p.locator('main').innerText();
+  check(/Los ajustes solo se guardan en este dispositivo/.test(page) && /5 pies = 1\.5 m/.test(page), 'the Settings page is in Spanish');
   await p.goto(back);
   await p.getByTestId('player-game').waitFor();
   await p.waitForFunction(() => /Movimiento/.test(document.body.innerText) && /Empujar/.test(document.body.innerText), null, { timeout: 8000 });
   check((await p.getByTestId('player-game').innerText()).includes('Ana'), 'the character name stays as it is');
+  // Distances use one unit: "30 ft" becomes "30 pies", never left as "ft".
+  const game = await p.getByTestId('player-game').innerText();
+  const left = game.match(/.{0,40}\d+ ft\b.{0,20}/g);
+  check(!left, `no distance is left in "ft": ${left?.join(" | ")}`);
   // The DM's device is still in English.
   check(/World/.test(await dm.getByTestId('tab-world').innerText()), 'the DM device stays in English');
   // And back to English.

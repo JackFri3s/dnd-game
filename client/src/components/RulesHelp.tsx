@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { Homebrew } from '../../../shared/homebrew.ts';
 import { useRules } from '../rules/index.ts';
 import { GLOSSARY } from '../rules/glossary.ts';
+import { formatRange, useSettings } from '../settings.ts';
 
 // The rules help: a searchable list of terms, conditions and spells, with plain
 // explanations. Open it anywhere with openRulesHelp(), or a small ⓘ HelpButton.
@@ -58,6 +59,7 @@ function RulesText({ text }: { text: string }) {
 export function RulesHelpHost({ homebrew }: { homebrew?: Homebrew }) {
   const open = useOpen();
   const rules = useRules(homebrew);
+  const { unit } = useSettings();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -69,11 +71,12 @@ export function RulesHelpHost({ homebrew }: { homebrew?: Homebrew }) {
         id: `spell:${s.index}`,
         name: s.name,
         group: 'Spells',
-        text: `${s.level === 0 ? 'Cantrip' : `Level ${s.level}`} ${s.school}. Casting time: ${s.castingTime}. Range: ${s.range}. Duration: ${s.duration}${s.concentration ? ' (concentration)' : ''}.\n${s.description}`,
+        // The first line in pieces, so each can be translated.
+        text: `${s.level === 0 ? 'Cantrip' : `Level ${s.level}`} · ${s.school} · Casting time: ${s.castingTime} · Range: ${formatRange(s.range, unit)} · Duration: ${s.duration}${s.concentration ? ' (concentration)' : ''}\n${s.description}`,
       });
     }
     return out;
-  }, [rules]);
+  }, [rules, unit]);
 
   const [group, setGroup] = useState<string | null>(null);
   useEffect(() => {
@@ -121,7 +124,8 @@ export function RulesHelpHost({ homebrew }: { homebrew?: Homebrew }) {
         {entry ? (
           <article className="rules-entry" data-testid="rules-entry">
             <p className="hint">{entry.group}</p>
-            <h2>{entry.name}</h2>
+            {/* Spell names stay as in the rules (as everywhere else). */}
+            <h2 translate={entry.group === 'Spells' ? 'no' : undefined}>{entry.name}</h2>
             <RulesText text={entry.text} />
           </article>
         ) : (
@@ -134,7 +138,7 @@ export function RulesHelpHost({ homebrew }: { homebrew?: Homebrew }) {
                   {matches
                     .filter((e) => e.group === g)
                     .map((e) => (
-                      <button key={e.id} className="chip" onClick={() => setSelected(e.id)}>
+                      <button key={e.id} className="chip" onClick={() => setSelected(e.id)} translate={e.group === 'Spells' ? 'no' : undefined}>
                         {e.name}
                       </button>
                     ))}

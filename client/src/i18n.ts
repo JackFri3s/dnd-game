@@ -32,32 +32,99 @@ export function setLang(lang: Lang) {
 }
 
 let dict: Map<string, string> | null = null;
+/**
+ * Sentences with a part that changes, e.g. "Choose: {}" or "{n} ft": `{}` is any text, `{n}` a
+ * number, `{d}` dice ("2d6+3") or a number. In the translation, `{}`, `{n}` and `{d}` take the
+ * parts in order, `{1}`, `{2}`… by number
+ * (for a different word order). The parts are translated too, when the dictionary knows them.
+ */
+let patterns: { re: RegExp; to: string }[] = [];
 const ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];
 /** Parts of the page that are never translated: the map, people's own writing, names. */
 const SKIP = 'svg, textarea, input, script, style, [translate="no"], [contenteditable], .talk-line, .log-text, .handout-text, .message-text';
 
-/** The translation of a piece of text, keeping the spaces around it (null: none). */
-function translate(text: string): string | null {
-  if (!dict) return null;
-  const core = text.trim();
-  if (!core) return null;
-  let found = dict.get(core) ?? dict.get(core.replace(/\s+/g, ' '));
+const SLOTS = new Map([
+  ['{}', '(.*?)'],
+  ['{n}', '([−+-]?\\d+(?:[.,]\\d+)?)'],
+  // Dice or a number: "2d6+3", "1d8 + 1d6", "7".
+  ['{d}', '(\\d+(?:d\\d+)?(?:\\s*[+−-]\\s*\\d+(?:d\\d+)?)*)'],
+]);
+
+function makePatterns(data: Record<string, string>) {
+  const esc = (s: string) => s.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
+  const literal = (k: string) => k.replace(/\{[nd]?\}/g, '').length;
+  return Object.entries(data)
+    .filter(([k]) => /\{[nd]?\}/.test(k))
+    .sort((a, b) => literal(b[0]) - literal(a[0]))
+    .map(([k, to]) => ({
+      re: new RegExp('^' + k.split(/(\{[nd]?\})/).map((p) => SLOTS.get(p) ?? esc(p)).join('') + '$', 'u'),
+      to,
+    }));
+}
+
+/** A part of a longer text, translated if the dictionary knows it, keeping the spaces around it. */
+function part(x: string, depth: number): string {
+  const t = x.trim();
+  const found = t ? lookup(t, null, depth + 1) : undefined;
+  if (found === undefined) return x;
+  const at = x.indexOf(t);
+  return x.slice(0, at) + found + x.slice(at + t.length);
+}
+
+/** The translation of a trimmed piece of text (undefined: none). A context (see `data-i18n`) is tried first. */
+function lookup(core: string, ctx: string | null, depth: number): string | undefined {
+  if (!dict) return undefined;
+  let found = (ctx ? dict.get(`${ctx}|${core}`) : undefined) ?? dict.get(core) ?? dict.get(core.replace(/\s+/g, ' '));
   if (found === undefined) {
     // A label with a symbol before it or a count after it: "▢ Curtain", "All places (4)".
     const m = /^([^\p{L}]*?)(\p{L}[^()]*?)(\s*\(\d*\)?|:)?$/u.exec(core);
     const word = m && m[2] !== core ? dict.get(m[2]) : undefined;
     if (m && word !== undefined) found = m[1] + word + (m[3] ?? '');
   }
+  if (found !== undefined || depth > 3) return found;
+  // Pieces joined together: "level 1 · 60 ft · concentration".
+  // With `all`, only when the dictionary knows every piece (a list of words, not a sentence).
+  const joined = (sep: string, all = false) => {
+    if (!core.includes(sep)) return undefined;
+    const pieces = core.split(sep);
+    const done = pieces.map((x) => part(x, depth));
+    const changed = done.map((x, k) => x !== pieces[k]);
+    return (all ? changed.every(Boolean) : changed.some(Boolean)) ? done.join(sep) : undefined;
+  };
+  found = joined(' · ');
+  if (found !== undefined) return found;
+  // A sentence with a changing part.
+  for (const p of patterns) {
+    const m = p.re.exec(core);
+    if (!m) continue;
+    const parts = m.slice(1).map((x) => part(x, depth));
+    let i = 0;
+    const out = p.to.replace(/\{([nd]?|\d)\}/g, (_, k: string) => parts[/\d/.test(k) ? Number(k) - 1 : i++] ?? '');
+    if (out !== core) return out;
+  }
+  // A list of sentences ("A ends; B ends"), or of words ("Fire, Cold").
+  return joined('; ') ?? joined(', ', true);
+}
+
+/** The translation of a piece of text, keeping the spaces around it (null: none). */
+function translate(text: string, ctx: string | null = null): string | null {
+  if (!dict) return null;
+  const core = text.trim();
+  if (!core) return null;
+  const found = lookup(core, ctx, 0);
   if (found === undefined || found === core) return null;
   const lead = text.slice(0, text.length - text.trimStart().length);
   const trail = text.slice(text.trimEnd().length);
   return lead + found + trail;
 }
 
+/** Words that mean different things in different places ("Light" armour, the "Light" theme) get a context: `data-i18n="theme"` finds "theme|Light" first. */
+const contextOf = (el: Element) => el.closest('[data-i18n]')?.getAttribute('data-i18n') ?? null;
+
 function textNode(n: Text) {
   const parent = n.parentElement;
   if (!parent || parent.closest(SKIP)) return;
-  const t = translate(n.nodeValue ?? '');
+  const t = translate(n.nodeValue ?? '', contextOf(parent));
   if (t !== null) n.nodeValue = t;
 }
 
@@ -66,7 +133,7 @@ function element(el: Element) {
   for (const a of ATTRS) {
     const v = el.getAttribute(a);
     if (v) {
-      const t = translate(v);
+      const t = translate(v, contextOf(el));
       if (t !== null) el.setAttribute(a, t);
     }
   }
@@ -90,6 +157,7 @@ export async function startTranslation() {
   if (lang === 'en') return;
   const data = (await import('./i18n/es.json')).default as Record<string, string>;
   dict = new Map(Object.entries(data));
+  patterns = makePatterns(data);
   walk(document.body);
   new MutationObserver((changes) => {
     for (const c of changes) {
