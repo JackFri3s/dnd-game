@@ -13,6 +13,14 @@ export type BuildingType = 'house' | 'inn' | 'smithy' | 'temple' | 'shop' | 'far
 export type FloorMaterial = 'wood' | 'stone' | 'flag' | 'earth' | 'tile' | 'cave';
 export type Roof = 'wood' | 'slate' | 'thatch';
 
+// Open land is cut into square chunks (see land.ts). The sizes live here, away from the
+// land generator, so that drawing the map doesn't download the generators.
+/** Size of a chunk, in map units (1 = 5 ft). */
+export const CHUNK = 50;
+/** The land is this many chunks across (so it fits in a map of 2000 × 2000). */
+export const LAND_CHUNKS = 40;
+export const chunkOf = (p: Point) => ({ cx: Math.floor(p.x / CHUNK), cy: Math.floor(p.y / CHUNK) });
+
 /** A piece of a building: a rectangle (centre, size, angle) or, when round, a circle (diameter w). */
 export interface BuildingPart {
   x: number;

@@ -4,9 +4,8 @@
 // Decoration (hatching, contour lines, roof planks...) is worked out here from
 // the place's seed, so every screen draws exactly the same map.
 
-import { CHUNK } from '../../../shared/land.ts';
 import type { Point } from '../../../shared/geometry.ts';
-import { allWalls, looseWalls, type Feature, type FloorMaterial, type Place } from '../../../shared/places.ts';
+import { CHUNK, allWalls, looseWalls, type Feature, type FloorMaterial, type Place } from '../../../shared/places.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 import { rect } from '../../../shared/shapes.ts';
 
