@@ -1,7 +1,7 @@
 // Drawing outdoor maps: a wall the DM draws in a village can be seen on the Main Screen
 // and the DM's map; in daylight, the roof of a house right next to the party isn't
 // blacked out by the fog; rain doesn't fall inside the house the party walked into.
-import { centre, check, makePlace, startGame } from './helpers.mjs';
+import { centre, check, drag, makePlace, startGame, until } from './helpers.mjs';
 
 /** How bright a page is (0-255) in a small square around a point. */
 async function brightness(page, at) {
@@ -52,6 +52,14 @@ function roofNextTo(page) {
   });
 }
 
+/** Where the first roof and Ana are on a page, and how many roofs there are. */
+const mapSpot = (page) =>
+  page.evaluate(() => {
+    const r = document.querySelector('[data-roof]').getBoundingClientRect();
+    const t = document.querySelector('[data-testid="token-Ana"]').getBoundingClientRect();
+    return { roofs: document.querySelectorAll('[data-roof]').length, roof: { x: r.x, y: r.y }, ana: { x: t.x, y: t.y } };
+  });
+
 const roofCount = (page) => page.evaluate(() => document.querySelectorAll('[data-roof]').length);
 
 export default async function (t) {
@@ -88,11 +96,16 @@ export default async function (t) {
     }, { at: from, skip: [...tried] });
     if (!spot) break;
     tried.add(spot.id);
-    await dm.mouse.move(from.x, from.y);
-    await dm.mouse.down();
-    await dm.mouse.move(spot.x, spot.y, { steps: 10 });
-    await dm.mouse.up();
-    await table.waitForTimeout(1500);
+    const before = await mapSpot(table);
+    await drag(dm, from, spot, 10);
+    // (the Main Screen follows her: wait until its map has moved, or a roof lifted, and settled)
+    await table.waitForFunction((was) => {
+      const r = document.querySelector('[data-roof]')?.getBoundingClientRect();
+      const t = document.querySelector('[data-testid="token-Ana"]')?.getBoundingClientRect();
+      return !r || !t || document.querySelectorAll('[data-roof]').length !== was.roofs ||
+        Math.hypot(r.x - was.roof.x, r.y - was.roof.y) > 2 || Math.hypot(t.x - was.ana.x, t.y - was.ana.y) > 2;
+    }, before, { timeout: 5000 }).catch(() => {}); // (a refused move changes nothing)
+    await centre(table.locator('[data-roof]').first());
     if ((await roofCount(table)) !== roofs) continue; // she ended up inside a building
     next = await roofNextTo(table);
     // (within about 15 ft of it)
@@ -100,15 +113,17 @@ export default async function (t) {
     if (!(next && onScreen && next.gap < next.size * 3)) next = null;
   }
   check(!!next, 'Ana should be standing next to a house');
-  const light = await brightness(table, next.at);
-  check(light > 50, `the roof next to the party should be seen, not fogged black (brightness ${light.toFixed(0)})`);
+  // (the fog is drawn again around her new spot)
+  let light = 0;
+  await until(async () => (light = await brightness(table, next.at)) > 50, 'the roof next to the party should be seen, not fogged black', { timeout: 5000 }).catch((e) => {
+    throw new Error(`${e.message} (brightness ${light.toFixed(0)})`);
+  });
 
   // A wall the DM draws beside Ana, in the open: drawn on the DM's map and the Main Screen.
   check((await dm.locator('.v-lowwall').count()) === 0, 'no low walls before the DM draws one');
   await dm.getByTestId('tab-world').click();
   await dm.getByTestId('edit-map').click();
   await dm.getByTestId('tool-wall').click();
-  await dm.waitForTimeout(600); // let the map settle before drawing
   // (a wall drawn along a fence or a house belongs to it, so try a little further off if so)
   for (const dy of [25, 55, -90]) {
     const tok = await centre(dm.getByTestId('token-Ana'));
@@ -119,12 +134,9 @@ export default async function (t) {
       return { left: b.left + 20, right: Math.min(b.right, ...side.map((r) => r.left)) - 20 };
     });
     const x0 = Math.max(free.left, Math.min(tok.x - 60, free.right - 120));
-    await dm.mouse.move(x0, tok.y + dy);
-    await dm.mouse.down();
-    await dm.mouse.move(x0 + 120, tok.y + dy, { steps: 5 });
-    await dm.mouse.up();
-    await dm.waitForTimeout(800);
-    if (await dm.locator('.v-lowwall').count()) break;
+    await drag(dm, { x: x0, y: tok.y + dy }, { x: x0 + 120, y: tok.y + dy }, 5);
+    const drawn = await dm.locator('.v-lowwall').first().waitFor({ state: 'attached', timeout: 3000 }).then(() => true, () => false);
+    if (drawn) break;
   }
   await dm.locator('.v-lowwall').first().waitFor({ state: 'attached' });
   await dm.getByTestId('edit-done').click();

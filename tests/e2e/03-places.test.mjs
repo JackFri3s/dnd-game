@@ -1,7 +1,7 @@
 // Places: a village whose buildings you walk into (the roof lifts on the Main
 // Screen), the innkeeper inside, walls, a cave with monsters, a player asking
 // to leave, and the campaign remembering where the party is.
-import { centre, check, makePlace, startGame } from './helpers.mjs';
+import { centre, check, drag, makePlace, startGame } from './helpers.mjs';
 
 export default async function (t) {
   const { table, dm, phones } = await startGame(t, { players: ['Ana'] });
@@ -29,14 +29,10 @@ export default async function (t) {
   await dm.locator('.token.npc').first().waitFor();
 
   // Walls stop players: walking far in some direction from inside the inn hits one.
-  await p.waitForTimeout(500);
   let stopped = false;
   for (const [dx, dy] of [[-260, 0], [260, 0], [0, -260], [0, 260], [-420, -420], [420, 420], [-420, 420], [420, -420]]) {
     const tok = await centre(p.getByTestId('token-Ana'));
-    await p.mouse.move(tok.x, tok.y);
-    await p.mouse.down();
-    await p.mouse.move(tok.x + dx, tok.y + dy, { steps: 8 });
-    await p.mouse.up();
+    await drag(p, tok, { x: tok.x + dx, y: tok.y + dy });
     const err = p.locator('.error', { hasText: /A wall is in the way|A closed door is in the way/ });
     if (await err.waitFor({ timeout: 1500 }).then(() => true, () => false)) {
       const back = await centre(p.getByTestId('token-Ana'));
