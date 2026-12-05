@@ -93,6 +93,7 @@ export default async function (t) {
   await dm.getByTestId('tab-world').click();
   await dm.getByTestId('edit-map').click();
   await dm.getByTestId('tool-wall').click();
+  await dm.waitForTimeout(600); // let the map settle before drawing
   const tok = await centre(dm.getByTestId('token-Ana'));
   await dm.mouse.move(tok.x - 60, tok.y + 25);
   await dm.mouse.down();

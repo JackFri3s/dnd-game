@@ -4,6 +4,7 @@ import { centre, check, startGame } from './helpers.mjs';
 
 /** Whether a token is inside the visible part of a page. */
 async function visible(page, name) {
+  if (!(await page.getByTestId(`token-${name}`).count())) return false;
   const box = await page.getByTestId(`token-${name}`).boundingBox();
   const vp = page.viewportSize();
   return !!box && box.x > 0 && box.y > 0 && box.x + box.width < vp.width && box.y + box.height < vp.height;
@@ -75,7 +76,7 @@ export default async function (t) {
   await dm.getByTestId('table-zoom-reset').click();
   await dm.getByTestId('table-zoom-reset').waitFor({ state: 'detached' });
 
-  // Bram is removed from the game; his token stays where he left it, but no longer counts.
+  // Bram is removed from the game; his token is put away out of sight and no longer counts.
   await dm.getByTestId('tab-party').click();
   await dm.getByRole('button', { name: /^Players/ }).click();
   await dm.locator('.list li', { hasText: 'Bram' }).getByRole('button', { name: 'Remove' }).click();

@@ -49,18 +49,20 @@ export default async function (t) {
   await ana.getByTestId('roll-initiative').click();
   await dm.getByTestId('begin-combat').click();
 
-  // Help against the goblin, then Ready an action and use it.
+  // Ana's turn: Help against the goblin (that takes her action).
+  const toAnasTurn = async () => {
+    await dm.getByTestId('tab-combat').click();
+    for (let i = 0; i < 4 && !(await ana.getByTestId('end-turn').count()); i++) {
+      await dm.getByTestId('next-turn').click();
+      await ana.waitForTimeout(500);
+    }
+    await ana.getByTestId('end-turn').waitFor();
+  };
+  await toAnasTurn();
   await ana.getByTestId('action-help').click();
   gob = await centre(ana.getByTestId('token-Goblin Warrior'));
   await ana.mouse.click(gob.x, gob.y);
   await dm.locator('p.status', { hasText: 'helps' }).waitFor();
-  await ana.getByTestId('action-ready').click();
-  await ana.getByLabel("What you're waiting for").fill('When it moves, I hit it');
-  await ana.getByTestId('ready-confirm').click();
-  await ana.getByTestId('action-readied').click();
-  await dm.locator('p.status', { hasText: 'When it moves, I hit it' }).first().waitFor();
-  // The readied action is used up.
-  await ana.getByTestId('action-readied').waitFor({ state: 'detached' });
 
   // On the goblin's turn the monster helper suggests attacking Ana, and does it in one tap.
   await dm.getByTestId('tab-combat').click();
@@ -71,6 +73,16 @@ export default async function (t) {
   await dm.getByTestId('monster-helper').filter({ hasText: 'Ana' }).waitFor();
   await dm.getByTestId('helper-do').click();
   await dm.getByTestId('attack-result').filter({ hasText: 'Ana' }).waitFor();
+
+  // Ana's next turn: Ready an action (it takes her action for the turn) and use it.
+  await toAnasTurn();
+  await ana.getByTestId('action-ready').click();
+  await ana.getByLabel("What you're waiting for").fill('When it moves, I hit it');
+  await ana.getByTestId('ready-confirm').click();
+  await ana.getByTestId('action-readied').click();
+  await dm.locator('p.status', { hasText: 'When it moves, I hit it' }).first().waitFor();
+  // The readied action is used up.
+  await ana.getByTestId('action-readied').waitFor({ state: 'detached' });
 
   // A condition for 1 round wears off at the end of the goblin's turn.
   await dm.getByTestId('token-Goblin Warrior').click();
