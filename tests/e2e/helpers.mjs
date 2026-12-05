@@ -188,15 +188,17 @@ export async function drag(page, from, to, steps = 8) {
   await page.mouse.up();
 }
 
-/** Drags a token by (dx, dy) screen pixels, and waits until the map shows it there. */
+/** Drags a token by (dx, dy) screen pixels, and waits until the map shows it there (snapped to the grid). */
 export async function dragToken(page, name, dx, dy) {
   const token = page.getByTestId(`token-${name}`);
   const from = await centre(token);
-  await drag(page, from, { x: from.x + dx, y: from.y + dy }, 6);
+  const to = { x: from.x + dx, y: from.y + dy };
+  await drag(page, from, to, 6);
+  const size = (await token.boundingBox()).width;
   return until(async () => {
     const now = await centre(token);
-    return Math.hypot(now.x - from.x, now.y - from.y) > 5 && now;
-  }, `${name} should move`);
+    return Math.hypot(now.x - to.x, now.y - to.y) < size && now;
+  }, `${name} should be moved there`);
 }
 
 /** Drags one token next to another (dx, dy in screen pixels from it). */
