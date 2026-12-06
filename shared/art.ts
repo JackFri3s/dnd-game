@@ -1,0 +1,160 @@
+// Pictures from the art packs: what the game asks for and how the built art is described.
+//
+// The pictures themselves are never in the repository: scripts/art/ builds them into a few
+// atlases (big images holding many pictures) plus an index (this file's `ArtIndex`), which are
+// served only to people in a game (see docs/ART.md). Without them the map keeps its drawn shapes.
+//
+// Everything here is shared by the build scripts and the screens, so both agree on names.
+
+/** One picture inside an atlas. */
+export interface ArtSprite {
+  /** Which atlas (index into `ArtIndex.atlases`). */
+  a: number;
+  /** Where it is in the sharp (TV) atlas, in pixels; the light atlas is exactly half. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Its own pixels per 5 ft square in the sharp atlas (the index's `ppu`, less for very big creatures). */
+  u: number;
+  /** The space it stands for, in 5 ft squares (a Large token: 2 × 2; a bed: 1 × 2). */
+  fw: number;
+  fh: number;
+  /** The middle of that space inside the picture, in sharp-atlas pixels (tokens: weapons stick out). */
+  cx: number;
+  cy: number;
+}
+
+/** The art index: atlases, pictures, and which pictures can show each thing. */
+export interface ArtIndex {
+  version: 1;
+  /** Shown in the game whenever the art is used (the packs ask for it). */
+  credit: string;
+  /** Pixels per 5 ft square in the sharp atlases (the light ones have half). */
+  ppu: number;
+  /** Atlas file names, sharp ones; the light one of `x.webp` is `x.sd.webp`. */
+  atlases: string[];
+  sprites: ArtSprite[];
+  /** Thing key (see below) → the pictures it can use (variants), by sprite number. */
+  things: Record<string, number[]>;
+}
+
+/** Squares a creature of each size takes (Tiny and Small creatures still get one square). */
+export const SIZE_SQUARES: Record<string, number> = { Tiny: 1, Small: 1, Medium: 1, Large: 2, Huge: 3, Gargantuan: 4 };
+
+export const ART_CREDIT = 'Map art and tokens from Forgotten Adventures, www.forgotten-adventures.net';
+
+/** The light atlas file for a sharp one. */
+export const lightAtlas = (file: string) => file.replace(/\.webp$/, '.sd.webp');
+
+// ---------------------------------------------------------------------------
+// Thing keys: how the game names what it wants a picture for
+// ---------------------------------------------------------------------------
+
+/** Furniture kinds the generators and the editor place (see shared/buildings.ts, generate.ts). */
+export const FURNITURE_KINDS = [
+  'table', 'long table', 'counter', 'bar', 'workbench', 'desk', 'chair', 'bed', 'chest', 'barrel', 'millstone', 'urn',
+  'crate', 'sack', 'shelf', 'rack', 'hearth', 'oven', 'forge', 'anvil', 'altar', 'pew', 'throne', 'hay', 'stall',
+  'sarcophagus', 'bones', 'rubble',
+] as const;
+
+/** Map things outside furniture. */
+export const MAP_THINGS = ['tree', 'tree-small', 'rock', 'well', 'market-stall', 'column', 'statue', 'rug', 'debris'] as const;
+
+export const furnitureKey = (kind: string) => `furniture:${kind}`;
+export const monsterKey = (index: string) => `monster:${index}`;
+export const npcKey = (group: string) => `npc:${group}`;
+/** An adventurer: species and class, either may be '*' (any). */
+export const playerKey = (species: string, cls: string) => `player:${species}:${cls}`;
+
+/** Every map thing key (furniture and the rest). */
+export const mapThingKeys = () => [...MAP_THINGS, ...FURNITURE_KINDS.map(furnitureKey)];
+
+/** Groups of townsfolk with their own look, from the jobs the generators give people. */
+export const NPC_GROUPS: [group: string, role: RegExp][] = [
+  ['innkeeper', /innkeeper|barkeep|tavern|server/],
+  ['blacksmith', /smith/],
+  ['priest', /priest|acolyte|cleric|monk|nun/],
+  ['healer', /healer|herbalist|doctor/],
+  ['merchant', /merchant|trader|peddler|shop/],
+  ['noble', /noble|lord|lady|elder|mayor/],
+  ['guard', /guard|captain|soldier|watch/],
+  ['farmer', /farm|shepherd|miller/],
+  ['stablehand', /stable/],
+  ['hunter', /hunter|woodcutter|lumberjack|trapper/],
+  ['fisher', /fish|ferry/],
+  ['miner', /miner/],
+  ['bard', /bard|minstrel|singer/],
+  ['traveller', /travel|pilgrim|storyteller/],
+  ['thief', /thief|cutpurse|smuggler/],
+  ['child', /child|kid|orphan/],
+  ['villager', /./],
+];
+
+/** The look group for a person's job ("captain of the guard" → guard). */
+export function npcGroup(role: string): string {
+  const r = role.toLowerCase();
+  return NPC_GROUPS.find(([, re]) => re.test(r))?.[0] ?? 'villager';
+}
+
+// ---------------------------------------------------------------------------
+// Choosing a variant: the same on every screen
+// ---------------------------------------------------------------------------
+
+/** A 32-bit hash of a text and a number (FNV-1a, then mixed). */
+export function hashKey(text: string, seed = 0): number {
+  let h = (0x811c9dc5 ^ seed) >>> 0;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x45d9f3b) >>> 0;
+  h ^= h >>> 16;
+  return h >>> 0;
+}
+
+/**
+ * Which of `n` variants a thing uses: worked out from the map's seed and something that stays put
+ * (where the thing is, or a token's id), so every screen and every visit shows the same picture.
+ */
+export function pickVariant(n: number, seed: number, salt: string): number {
+  if (n <= 1) return 0;
+  return hashKey(salt, seed) % n;
+}
+
+/** Where a thing is, as a salt for `pickVariant` (rounded, so tiny float noise doesn't change it). */
+export const placeSalt = (x: number, y: number) => `${Math.round(x * 10)},${Math.round(y * 10)}`;
+
+// ---------------------------------------------------------------------------
+// Checking an index (it comes from storage: never trust its shape)
+// ---------------------------------------------------------------------------
+
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** The index if it has the right shape (bad sprites and links are dropped), else null. */
+export function parseArtIndex(data: unknown): ArtIndex | null {
+  if (!data || typeof data !== 'object') return null;
+  const d = data as Partial<ArtIndex>;
+  if (d.version !== 1 || !isNum(d.ppu) || d.ppu <= 0 || !Array.isArray(d.atlases) || !Array.isArray(d.sprites) || !d.things || typeof d.things !== 'object') return null;
+  // Atlas names are plain file names (they are put into URLs).
+  if (!d.atlases.every((a) => typeof a === 'string' && /^[\w.-]{1,80}\.webp$/.test(a))) return null;
+  const sprites = d.sprites.map((s) =>
+    s && isNum(s.a) && s.a >= 0 && s.a < d.atlases!.length && [s.x, s.y, s.w, s.h, s.u, s.fw, s.fh, s.cx, s.cy].every(isNum) && s.w > 0 && s.h > 0 && s.u > 0 && s.fw > 0 && s.fh > 0 ? s : null,
+  );
+  const things: Record<string, number[]> = {};
+  for (const [key, list] of Object.entries(d.things)) {
+    if (!Array.isArray(list)) continue;
+    const ok = list.filter((i) => Number.isInteger(i) && i >= 0 && i < sprites.length && sprites[i]);
+    if (ok.length) things[key] = ok;
+  }
+  return {
+    version: 1,
+    credit: typeof d.credit === 'string' ? d.credit.slice(0, 200) : ART_CREDIT,
+    ppu: d.ppu,
+    atlases: d.atlases,
+    // Bad sprites are kept as empty slots so the numbers in `things` still line up.
+    sprites: sprites.map((s) => s ?? { a: 0, x: 0, y: 0, w: 0, h: 0, u: 1, fw: 1, fh: 1, cx: 0, cy: 0 }),
+    things,
+  };
+}

@@ -2,7 +2,10 @@ import { memo, useMemo, type ReactNode } from 'react';
 import { mapText } from '../i18n.ts';
 import { TRAPS, type Trap } from '../../../shared/traps.ts';
 import { doorState, type Door, type DoorState, type Entrance, type Feature, type Place } from '../../../shared/places.ts';
-import { drawPlace, type Item } from '../map/art.ts';
+import { drawPlace, type Item, type Spot } from '../map/art.ts';
+import { furnitureKey, placeSalt } from '../../../shared/art.ts';
+import { hasArt, spriteFor, useArt, type LoadedArt } from '../art.ts';
+import { Sprite } from './ArtSprites.tsx';
 
 const ICON: Record<Entrance['kind'], string> = { building: '⌂', cave: '▲', deeper: '▼', up: '▲', exit: '↩' };
 const deg = (a: number) => (a * 180) / Math.PI;
@@ -15,6 +18,20 @@ export const PlaceLayer = memo(function PlaceLayer({ place, openRoofs = '', seeT
   const drawing = useMemo(() => drawPlace(place), [place]);
   const open = useMemo(() => new Set(openRoofs.split(',')), [openRoofs]);
   const { w, h } = place.size;
+  // With the art: pictures instead of the drawn shapes they replace, in the same place in the
+  // drawing order (the first of a group's layers). Without it, exactly the drawn map.
+  const art = useArt();
+  const pictured = useMemo(() => {
+    const groups = new Map<string, Spot[]>();
+    if (!art) return groups;
+    for (const spot of drawing.spots) {
+      if (!hasArt(art, spot.keys)) continue;
+      if (!groups.has(spot.group)) groups.set(spot.group, []);
+      groups.get(spot.group)!.push(spot);
+    }
+    return groups;
+  }, [art, drawing]);
+  const shown = new Set<string>();
   return (
     <g className={`place place-${place.kind}`} pointerEvents="none">
       <defs>
@@ -25,12 +42,17 @@ export const PlaceLayer = memo(function PlaceLayer({ place, openRoofs = '', seeT
       </defs>
       <g clipPath="url(#place-clip)">
         {place.kind !== 'village' && place.kind !== 'land' && place.kind !== 'blank' && <rect className="i-paper" x={0} y={0} width={w} height={h} />}
-        {drawing.layers.map((l, i) =>
-          l.d ? <path key={i} d={l.d} className={l.className} style={l.fill ? { fill: l.fill } : undefined} strokeWidth={l.width} /> : null,
-        )}
+        {drawing.layers.map((l, i) => {
+          if (art && l.art && pictured.has(l.art)) {
+            if (shown.has(l.art)) return null;
+            shown.add(l.art);
+            return <SpotPictures key={i} art={art} seed={place.seed} spots={pictured.get(l.art)!} />;
+          }
+          return l.d ? <path key={i} d={l.d} className={l.className} style={l.fill ? { fill: l.fill } : undefined} strokeWidth={l.width} /> : null;
+        })}
         {drawing.shading && <image href={drawing.shading} x={0} y={0} width={w} height={h} preserveAspectRatio="none" className="v-shading" />}
         {drawing.items.map((item, i) => (
-          <ItemView key={i} item={item} />
+          <ItemView key={i} item={item} art={art} seed={place.seed} />
         ))}
         {/* Roofs: lifted where someone is inside; the DM sees through them. */}
         {drawing.roofs?.map((r) =>
@@ -43,14 +65,49 @@ export const PlaceLayer = memo(function PlaceLayer({ place, openRoofs = '', seeT
           ),
         )}
         {drawing.top?.map((item, i) => (
-          <ItemView key={`t${i}`} item={item} />
+          <ItemView key={`t${i}`} item={item} art={null} seed={place.seed} />
         ))}
       </g>
     </g>
   );
 });
 
-function ItemView({ item }: { item: Item }) {
+/** Pictures for a group of spots (all the trees, all the wells…). */
+function SpotPictures({ art, seed, spots }: { art: LoadedArt; seed: number; spots: Spot[] }) {
+  return (
+    <g className="art-spots">
+      {spots.map((s, i) => {
+        const n = spriteFor(art, s.keys, seed, placeSalt(s.x, s.y));
+        if (n === null) return null;
+        const pic = <Sprite n={n} x={s.x - s.w / 2} y={s.y - s.h / 2} w={s.w} h={s.h} />;
+        return s.a ? (
+          <g key={i} transform={`rotate(${deg(s.a)} ${s.x} ${s.y})`}>
+            {pic}
+          </g>
+        ) : (
+          <g key={i}>{pic}</g>
+        );
+      })}
+    </g>
+  );
+}
+
+/** A picture filling a thing's box, turned with it (furniture, rugs). */
+function BoxPicture({ n, x, y, w, h, a }: { n: number; x: number; y: number; w: number; h: number; a: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${deg(a)})`}>
+      <Sprite n={n} x={-w / 2} y={-h / 2} w={w} h={h} />
+    </g>
+  );
+}
+
+function ItemView({ item, art, seed }: { item: Item; art: LoadedArt | null; seed: number }) {
+  // Furniture and rugs: a picture from the art when it has one.
+  if (art && (item.k === 'furniture' || item.k === 'rug')) {
+    const f = item.f;
+    const n = spriteFor(art, [item.k === 'rug' ? 'rug' : furnitureKey(item.f.kind)], seed, placeSalt(f.x, f.y));
+    if (n !== null) return <BoxPicture n={n} x={f.x} y={f.y} w={f.w} h={f.h} a={f.a} />;
+  }
   if (item.k === 'label') {
     const number = /^\d+$/.test(item.f.text);
     return item.big ? (

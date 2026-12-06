@@ -13,7 +13,10 @@
     "types": "wrangler types worker/worker-configuration.d.ts",
     "test:unit": "node --experimental-strip-types --no-warnings --test 'tests/unit/*.test.ts'",
     "test:e2e": "node tests/e2e/run.mjs",
-    "serve:test": "vite preview --port 4173 --strictPort"
+    "serve:test": "vite preview --port 4173 --strictPort",
+    "art:index": "node --experimental-strip-types --no-warnings scripts/art/index.ts",
+    "art:match": "node --experimental-strip-types --no-warnings scripts/art/match.ts",
+    "art:build": "node --experimental-strip-types --no-warnings scripts/art/build.ts"
   },
   "engines": {
     "node": ">=20"
@@ -32,6 +35,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.2.1",
     "playwright": "^1.63.0",
+    "sharp": "^0.35.5",
     "typescript": "^7.0.2",
     "vite": "^8.3.6",
     "wrangler": "^4.158.0"

@@ -5,6 +5,7 @@ export { Guard, Ops, Backups } from './ops.ts';
 export { Account } from './accounts.ts';
 import type { ErrorReport } from './ops.ts';
 import { accountId, normalEmail, sendSignInEmail } from './accounts.ts';
+import { ART_FILE, artBucket, artFile, isTicket } from './art.ts';
 
 // The Worker is the front door: it serves the game API and sends each
 // game's connections to that game's own GameRoom (a Durable Object).
@@ -14,6 +15,8 @@ const CODE = `[A-Za-z]{${CODE_LENGTH}}`;
 const ROOM_PATH = new RegExp(`^/api/rooms/(${CODE})$`);
 const WS_PATH = new RegExp(`^/ws/(${CODE})$`);
 const IMAGE_PATH = new RegExp(`^/api/rooms/(${CODE})/images/([0-9a-f-]{36})$`);
+const ART_PATH = /^\/api\/art\/([^/]+)$/;
+const CODE_ONLY = new RegExp(`^${CODE}$`);
 
 function room(env: Env, code: string) {
   return env.GAME_ROOM.get(env.GAME_ROOM.idFromName(code.toUpperCase()));
@@ -181,6 +184,23 @@ export default {
       const bytes = Uint8Array.from(atob(m[2]), (ch) => ch.charCodeAt(0));
       // A picture never changes (a new one gets a new id).
       return new Response(bytes, { headers: { 'content-type': m[1], 'cache-control': 'private, max-age=86400, immutable' } });
+    }
+
+    // The art from the packs (worker/art.ts): only with a pass from a game this device is in.
+    // The game's code and the pass come in headers, so one file has one address (and stays cached).
+    const art = url.pathname.match(ART_PATH);
+    if (art && request.method === 'GET') {
+      const bucket = artBucket(env);
+      if (!bucket || !ART_FILE.test(art[1])) return json({ error: 'Not found.' }, 404);
+      const code = request.headers.get('x-game') ?? '';
+      const ticket = request.headers.get('x-art-ticket');
+      const g = guard(env, request);
+      if (await g.over('miss', LIMITS.miss.limit, LIMITS.miss.windowMs)) return tooMany();
+      if (!CODE_ONLY.test(code) || !isTicket(ticket) || !(await room(env, code).artAllowed(ticket))) {
+        await g.hit('miss', LIMITS.miss.limit, LIMITS.miss.windowMs);
+        return json({ error: 'Not allowed.' }, 403);
+      }
+      return artFile(bucket, art[1]);
     }
 
     // A device connects to a game.

@@ -1,3 +1,4 @@
+import { npcGroup } from '../../../shared/art.ts';
 import { SPIRITUAL_WEAPON, sameSide } from '../../../shared/spells.ts';
 import { MIN_TOKEN_GAP, type Point, clampToBoard, dist, onBoard } from '../../../shared/geometry.ts';
 import { blockedBy } from '../../../shared/places.ts';
@@ -184,7 +185,12 @@ export const mapRequests = {
     });
     if (msg.stats) token.stats = sanitizeStats(msg.stats);
     if (msg.speedFt !== undefined) token.speedFt = num(msg.speedFt, 0, 300);
-    if (typeof msg.npcId === 'string' && room.places[room.placeId].npcs.some((n) => n.id === msg.npcId)) token.npcId = msg.npcId;
+    const person = typeof msg.npcId === 'string' ? room.places[room.placeId].npcs.find((n) => n.id === msg.npcId) : undefined;
+    if (person) {
+      token.npcId = person.id;
+      // Their job's look (an innkeeper, a guard…) for their picture; the job itself is no secret.
+      token.look = npcGroup(person.role);
+    }
     // While preparing, what the DM puts down stays hidden until revealed.
     if (room.table.prep) token.hidden = true;
     await game.commit(room);

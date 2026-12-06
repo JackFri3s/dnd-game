@@ -25,6 +25,8 @@ import type { Trap } from '../../../shared/traps.ts';
 import { inBuilding, type Door } from '../../../shared/places.ts';
 import { shownView } from '../camera.ts';
 import { downState } from '../down.ts';
+import { useArt } from '../art.ts';
+import { ArtDefs, TokenClips, TokenPicture, tokenSprite, tokenSquares } from './ArtSprites.tsx';
 
 export interface Camera {
   x: number; // centre of the view, in map units (1 unit = 5 ft)
@@ -99,6 +101,8 @@ interface Props {
    * centre is then the middle of the part that shows, not of the whole board.
    */
   inset?: { top?: number; right?: number; bottom?: number; left?: number };
+  /** Where the art's credit goes (the Main Screen's left corner has the game's name and code). */
+  creditRight?: boolean;
 }
 
 const MIN_SCALE = 8;
@@ -144,8 +148,10 @@ export function MapBoard({
   bubbles,
   selectedTrapId,
   inset,
+  creditRight,
 }: Props) {
   const sight = useSight(state, fog ?? 'dm', meId);
+  const art = useArt();
   // Players' screens show only the creatures their characters can see.
   const unseen = (t: Token) => !!sight && fog !== 'dm' && t.kind !== 'player' && !sight.sight.sees(t);
   // The DM's map marks the creatures the party can't see, and says why (players don't get them).
@@ -467,6 +473,8 @@ export function MapBoard({
       onPointerCancel={onBackgroundPointerUp}
       onWheel={onWheel}
     >
+      {/* The art's pictures, defined once for both layers (only when the art is loaded). */}
+      {art && <ArtDefs art={art} />}
       {/* The painted map: drawn once per camera position, then only moved. */}
       <div className="map-layer" style={layerBox} ref={(el) => void (layerRefs.current[0] = el)}>
         <svg width={layerBox.width} height={layerBox.height}>
@@ -497,6 +505,7 @@ export function MapBoard({
       <div className="map-layer live" style={layerBox} ref={(el) => void (layerRefs.current[1] = el)}>
         <svg width={layerBox.width} height={layerBox.height}>
           <g transform={transform}>
+        {art && <TokenClips />}
 
         {[highlight, local].map((h, i) =>
           h ? (
@@ -589,7 +598,9 @@ export function MapBoard({
           <line className={`move-line ${dragInfo.over || dragInfo.blocked ? 'over' : ''}`} x1={drag.from.x} y1={drag.from.y} x2={drag.at.x} y2={drag.at.y} strokeWidth={4 * px} />
         )}
 
-        {state.tokens.map((token) => {
+        {/* With pictures, big creatures go first: a Large picture spreads past its square, and
+            the creatures standing next to it are drawn over it instead of hidden under it. */}
+        {(art ? [...state.tokens].sort((a, b) => tokenSquares(b) - tokenSquares(a)) : state.tokens).map((token) => {
           if (unseen(token)) return null;
           const dragging = drag?.id === token.id;
           const at = dragging ? drag.at : posOf(token);
@@ -604,6 +615,8 @@ export function MapBoard({
           const down = out === 'out';
           const hp = token.stats?.hp;
           const why = unseenBy(token);
+          // A picture from the art, if it has one for this creature (else the coloured disc).
+          const pic = tokenSprite(art, token, state);
           return (
             <g
               key={token.id}
@@ -617,11 +630,28 @@ export function MapBoard({
             >
               {/* outer ring stays visible around a miniature's base */}
               <circle r={0.47} className="token-ring" stroke={token.color} />
-              <circle r={0.36} fill={token.color} className="token-body" />
-              <text transform={`rotate(${rotation})`} className="token-label" dy="0.35em">
-                {token.label}
-              </text>
-              {token.kind === 'monster' && <circle r={0.36} className="token-monster-mark" />}
+              {pic !== null && art ? (
+                <>
+                  <TokenPicture art={art} n={pic} squares={tokenSquares(token)} />
+                  {/* the ring again on top, so the owner's colour and the selection stay visible */}
+                  <circle r={0.47} className="token-ring token-ring-top" stroke={token.color} style={{ fill: 'none' }} />
+                  {/* the short name ("G2") on a small tag, so same-looking creatures can be told apart */}
+                  <g transform={`translate(0.34 0.3) rotate(${rotation})`} className="token-tag">
+                    <circle r={0.16} fill={token.color} />
+                    <text className="token-label" dy="0.35em" fontSize={0.17}>
+                      {token.label}
+                    </text>
+                  </g>
+                </>
+              ) : (
+                <>
+                  <circle r={0.36} fill={token.color} className="token-body" />
+                  <text transform={`rotate(${rotation})`} className="token-label" dy="0.35em">
+                    {token.label}
+                  </text>
+                  {token.kind === 'monster' && <circle r={0.36} className="token-monster-mark" />}
+                </>
+              )}
               {currentTokenId === token.id && <circle r={0.58} className="turn-ring" />}
               {inArea?.some((x) => x.id === token.id) && <circle r={0.64} className={`in-area-ring ${inArea.find((x) => x.id === token.id)!.ally ? 'ally' : ''}`} data-testid={`in-area-${token.name}`} />}
               {down && <path d="M-0.25,-0.25L0.25,0.25M0.25,-0.25L-0.25,0.25" className="down-cross" />}
@@ -688,6 +718,12 @@ export function MapBoard({
           <WeatherLayer weather={weather} place={state.place} openRoofs={openRoofs} transform={transform} layer={layerBox} screen={{ left: margin.x, top: margin.y, width: size.w, height: size.h }} />
         )}
       </div>
+      {/* The art packs ask for this credit wherever their pictures are shown. */}
+      {art && (
+        <div className="art-credit" style={creditRight ? { right: (inset?.right ?? 0) + 8, bottom: (inset?.bottom ?? 0) + 6, textAlign: 'right' } : { left: (inset?.left ?? 0) + 6, bottom: (inset?.bottom ?? 0) + 4 }} data-testid="art-credit">
+          {art.index.credit}
+        </div>
+      )}
     </div>
   );
 }

@@ -40,6 +40,9 @@ In this order, each group tested, checked by a playtester and deployed before th
    base for houses, roofs, map objects, creatures, NPCs and adventurers; missing pieces are
    generated in the same style. The packs are only for this private game: never in the public
    repository, served only to people in a game from private storage.
+   Status: the pipeline (`scripts/art/`), the art route and the pictures on the map are built and
+   tried locally; switched off until the private storage exists (steps in docs/ART.md). Missing
+   pieces: docs/ART-GAPS.md.
 
 Later: monsters drawn with bodies and size, sprites for items and a grid inventory with the
 character's paper doll.

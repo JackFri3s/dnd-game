@@ -1,3 +1,4 @@
+import { ART_TICKET_MS, artBucket, newTicket } from '../art.ts';
 import { publicPlace, summarize } from '../../shared/places.ts';
 import type { CampaignSummary, DiceRoll, Member, RoomState, ServerMessage, StoredPlace, World } from '../../shared/protocol.ts';
 import { markExplored, sightOf, type Sight, type Viewer } from '../../shared/vision.ts';
@@ -85,6 +86,30 @@ export class Game {
 
   async scheduleCleanup() {
     await this.ctx.storage.setAlarm(Date.now() + INACTIVE_GAME_TTL_MS);
+  }
+
+  // ---------- passes for the art (worker/art.ts) ----------
+
+  /** Whether this server has the art switched on (its storage is bound). */
+  get artOn() {
+    return !!artBucket(this.env);
+  }
+
+  /** A new pass for a member to download the art; their older or expired passes are dropped. */
+  async newArtTicket(memberId: string): Promise<string> {
+    const old = await this.ctx.storage.list<{ memberId: string; until: number }>({ prefix: 'art:' });
+    const drop = [...old].filter(([, t]) => t.memberId === memberId || t.until < Date.now()).map(([k]) => k);
+    if (drop.length) await this.ctx.storage.delete(drop);
+    const ticket = newTicket();
+    await this.ctx.storage.put(`art:${ticket}`, { memberId, until: Date.now() + ART_TICKET_MS });
+    return ticket;
+  }
+
+  /** Whether a pass is good: made here, not expired, and its member still in the game. */
+  async artTicketOk(ticket: string): Promise<boolean> {
+    const room = await this.load();
+    const t = await this.ctx.storage.get<{ memberId: string; until: number }>(`art:${ticket}`);
+    return !!room && !!t && t.until > Date.now() && !!room.members[t.memberId];
   }
 
   /** Marks a place for saving; `resend` (default) also sends the map to every screen again. */

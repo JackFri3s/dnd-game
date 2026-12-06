@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { getSettings } from './settings.ts';
+import { startArt, wantsSharp } from './art.ts';
 import type { Member, RequestName, Requests, Role, RoomState } from '../../shared/protocol.ts';
 import {
   GameConnection,
@@ -75,6 +76,7 @@ export class GameStore {
     saveSession({ code }, this.role);
     this.set({ me: member, notice: null });
     this.syncDice();
+    this.loadArt(code);
   }
 
   async leave() {
@@ -87,6 +89,11 @@ export class GameStore {
   request<K extends RequestName>(type: K, args: Requests[K]['args']) {
     if (!this.conn) return Promise.reject(new Error('Not in a game.'));
     return this.conn.request(type, args);
+  }
+
+  /** Loads the art from the packs, if the game has it (see art.ts): once, after joining. */
+  private loadArt(code: string) {
+    void startArt(() => this.request('art:ticket', {}), code, wantsSharp(this.role === 'table'));
   }
 
   /** Tells the game whether this device rolls real dice (see Settings). */
@@ -117,6 +124,7 @@ export class GameStore {
           ({ member }) => {
             this.set({ me: member, notice: null });
             this.syncDice();
+            this.loadArt(code);
           },
           (e: Error) => {
             if (conn !== this.conn) return;

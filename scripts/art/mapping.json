@@ -1,0 +1,3354 @@
+{
+ "version": 1,
+ "things": {
+  "tree": {
+   "files": [
+    "core:Woodlands/!Wilderness/Flora/Trees/Tree_Green_A1_6x6.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Tree_Green_A3_6x5.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Tree_Green_B1_5x5.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Tree_Green_B3_5x5.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Tree_Green_C1_5x5.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Tree_Green_C3_5x5.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Tree_Green_D1_5x5.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Tree_Green_D3_5x5.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 6
+  },
+  "tree-small": {
+   "files": [
+    "core:Woodlands/!Wilderness/Flora/Trees/Tree_Green_C6_3x3.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Tree_Green_C7_3x3.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Tree_Green_C8_3x3.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Tree_Green_D6_3x3.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Tree_Green_D7_3x3.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Tree_Green_D8_3x3.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 4
+  },
+  "rock": {
+   "files": [
+    "core:Mountain/!Wilderness/Decor/Rocks/Boulders/Boulder_Stone_Earthy_A10_3x3.webp",
+    "core:Mountain/!Wilderness/Decor/Rocks/Boulders/Boulder_Stone_Earthy_A3_3x3.webp",
+    "core:Mountain/!Wilderness/Decor/Rocks/Boulders/Boulder_Stone_Earthy_B16_2x2.webp",
+    "core:Mountain/!Wilderness/Decor/Rocks/Boulders/Boulder_Stone_Earthy_C12_2x2.webp",
+    "core:Mountain/!Wilderness/Decor/Rocks/Boulders/Boulder_Stone_Earthy_C22_2x2.webp",
+    "core:Mountain/!Wilderness/Decor/Rocks/Boulders/Boulder_Stone_Earthy_C31_2x2.webp",
+    "core:Mountain/!Wilderness/Decor/Rocks/Boulders/Boulder_Stone_Earthy_D15_3x3.webp",
+    "core:Mountain/!Wilderness/Decor/Rocks/Boulders/Boulder_Stone_Earthy_D5_2x2.webp",
+    "core:Woodlands/!Wilderness/Decor/Rocks/Boulders/Boulder_Stone_Mossy_C17_2x2.webp",
+    "core:Woodlands/!Wilderness/Decor/Rocks/Boulders/Boulder_Stone_Mossy_C26_2x2.webp",
+    "core:Woodlands/!Wilderness/Decor/Rocks/Boulders/Boulder_Stone_Mossy_C5_2x2.webp",
+    "core:Woodlands/!Wilderness/Decor/Rocks/Boulders/Boulder_Stone_Mossy_D20_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 6
+  },
+  "well": {
+   "files": [
+    "core:!Core_Settlements/Structures/Water_Structures/Wells/Well_Stone_Earthy_A_2x2.webp",
+    "core:!Core_Settlements/Structures/Water_Structures/Wells/Well_Stone_Earthy_D2_2x2.webp",
+    "core:!Core_Settlements/Structures/Water_Structures/Wells/Well_Stone_Redrock_D1_2x2.webp",
+    "core:!Core_Settlements/Structures/Water_Structures/Wells/Well_Stone_Sandstone_C2_2x2.webp",
+    "core:!Core_Settlements/Structures/Water_Structures/Wells/Well_Stone_Slate_C1_2x2.webp",
+    "core:!Core_Settlements/Structures/Water_Structures/Wells/Well_Stone_Volcanic_B_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3
+  },
+  "column": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Pillars/Stone/Pillar_Stone_Earthy_A1_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Pillars/Stone/Pillar_Stone_Earthy_K1_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Pillars/Stone/Pillar_Stone_Redrock_I1_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Pillars/Stone/Pillar_Stone_Sandstone_G1_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Pillars/Stone/Pillar_Stone_Slate_E1_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Pillars/Stone/Pillar_Stone_Volcanic_C1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3
+  },
+  "statue": {
+   "files": [
+    "core:!Core_Settlements/Structures/Statues/Statue_Marble_White_Hooded_Figure_Bowl_2x2.webp",
+    "core:!Core_Settlements/Structures/Statues/Statue_Marble_White_Hooded_Figure_Hands_Cupped_2x2.webp",
+    "core:!Core_Settlements/Structures/Statues/Statue_Marble_White_Hooded_Figure_Hands_Out_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3
+  },
+  "rug": {
+   "files": [
+    "core:!Core_Settlements/Decor/Rugs_and_Carpets/Rugs/Rectangle/Rectangle_Large/Rug_Rectangle_Large_DesignA_Blue_A1_4x3.webp",
+    "core:!Core_Settlements/Decor/Rugs_and_Carpets/Rugs/Rectangle/Rectangle_Large/Rug_Rectangle_Large_DesignB_Orange_A1_4x3.webp",
+    "core:!Core_Settlements/Decor/Rugs_and_Carpets/Rugs/Rectangle/Rectangle_Large/Rug_Rectangle_Large_DesignD_Orange_A1_4x3.webp",
+    "core:!Core_Settlements/Decor/Rugs_and_Carpets/Rugs/Rectangle/Rectangle_Large/Rug_Rectangle_Large_DesignE_Red_A1_4x3.webp",
+    "core:!Core_Settlements/Decor/Rugs_and_Carpets/Rugs/Rectangle/Rectangle_Large/Rug_Rectangle_Large_DesignG_Brown_A1_4x3.webp",
+    "core:!Core_Settlements/Decor/Rugs_and_Carpets/Rugs/Rectangle/Rectangle_Large/Rug_Rectangle_Large_DesignH_Navy_A1_4x3.webp",
+    "core:!Core_Settlements/Decor/Rugs_and_Carpets/Rugs/Rectangle/Rectangle_Medium/Rug_Rectangle_Medium_DesignA_Green_A1_2x2.webp",
+    "core:!Core_Settlements/Decor/Rugs_and_Carpets/Rugs/Rectangle/Rectangle_Medium/Rug_Rectangle_Medium_DesignC_Gray_A1_2x2.webp",
+    "core:!Core_Settlements/Decor/Rugs_and_Carpets/Rugs/Rectangle/Rectangle_Medium/Rug_Rectangle_Medium_DesignD_Purple_A1_2x2.webp",
+    "core:!Core_Settlements/Decor/Rugs_and_Carpets/Rugs/Rectangle/Rectangle_Medium/Rug_Rectangle_Medium_DesignF_Brown_A1_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1.4,
+   "keep": 6
+  },
+  "debris": {
+   "files": [
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Piles/Stone/Rubble_Pile_Stone_Earthy_A10_2x2.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Piles/Stone/Rubble_Pile_Stone_Earthy_A1_1x1.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Piles/Stone/Rubble_Pile_Stone_Earthy_A30_2x2.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Piles/Stone/Rubble_Pile_Stone_Earthy_A40_2x2.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Piles/Stone/Rubble_Pile_Stone_Earthy_A45_2x2.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Piles/Stone/Rubble_Pile_Stone_Earthy_A4_2x2.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Piles/Stone/Rubble_Pile_Stone_Earthy_A52_1x1.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Piles/Stone/Rubble_Pile_Stone_Earthy_A6_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 4
+  },
+  "furniture:table": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Ashen_Filled_A1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Ashen_Filled_B3_2x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Ashen_Filled_C3_2x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Ashen_Filled_D3_3x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_B3_2x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_C3_2x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_D3_3x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Light_Filled_B3_2x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Light_Filled_C3_2x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Light_Filled_D3_3x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Red_Filled_D1_3x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Walnut_Filled_C1_2x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Ashen_C_3x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Dark_D_2x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Light_D_2x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Red_D_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1.4,
+   "keep": 5
+  },
+  "furniture:long table": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Fancy/Filled/Table_Fancy_Rectangle_Wood_Red_Filled_A1_7x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Ashen_A_4x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Dark_A_4x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Light_A_4x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Red_A_4x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Walnut_A_4x2.webp"
+   ],
+   "as": "object",
+   "aspect": 3.5,
+   "keep": 3
+  },
+  "furniture:counter": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Ashen_A2_3x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Dark_A2_3x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Light_A2_3x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Red_A2_3x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Walnut_A2_3x1.webp"
+   ],
+   "as": "object",
+   "aspect": 3,
+   "keep": 3
+  },
+  "furniture:bar": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Ashen_A1_5x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Ashen_A2_3x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Dark_A1_5x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Dark_A2_3x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Light_A1_5x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Light_A2_3x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Red_A1_5x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Red_A2_3x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Walnut_A1_5x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Walnut_A2_3x1.webp"
+   ],
+   "as": "object",
+   "aspect": 4,
+   "keep": 3
+  },
+  "furniture:workbench": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Ashen_Filled_A1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Ashen_Filled_B1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_A1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_B1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Light_Filled_B1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Red_Filled_A1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Red_Filled_B1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Walnut_Filled_A1_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 2.4,
+   "keep": 3
+  },
+  "furniture:desk": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Tables/Desks/Desk_Rectangle_Wood_Ashen_A1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Desks/Desk_Rectangle_Wood_Ashen_D1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Desks/Desk_Rectangle_Wood_Dark_C2_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Desks/Desk_Rectangle_Wood_Light_C1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Desks/Desk_Rectangle_Wood_Red_B2_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Desks/Desk_Rectangle_Wood_Walnut_B1_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1.8,
+   "keep": 3
+  },
+  "furniture:chair": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Seating/Chairs/Chair_Wood_Ashen_A_1x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Chairs/Chair_Wood_Ashen_C_1x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Chairs/Chair_Wood_Dark_B_1x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Chairs/Chair_Wood_Dark_D_1x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Chairs/Chair_Wood_Light_C_1x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Chairs/Chair_Wood_Red_A_1x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Chairs/Chair_Wood_Red_D_1x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Chairs/Chair_Wood_Walnut_B_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 4
+  },
+  "furniture:bed": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Ashen_A10_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Ashen_A14_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Ashen_A19_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Ashen_A24_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Ashen_A29_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Ashen_A34_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Ashen_A6_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Dark_A12_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Dark_A17_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Dark_A21_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Dark_A26_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Dark_A4_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Dark_A9_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Light_A14_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Light_A19_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Light_A24_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Light_A28_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Light_A33_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Light_A38_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Red_A11_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Red_A16_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Red_A20_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Red_A25_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Red_A3_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Red_A8_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Walnut_A13_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Walnut_A18_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Walnut_A22_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Walnut_A27_2x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Arranged_Bedding/Arranged_Bed_Wood_Walnut_A5_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 0.6,
+   "keep": 5
+  },
+  "furniture:chest": {
+   "files": [
+    "core:!Core_Settlements/Decor/Storage/Chests/Chest_Wood_Ashen_A_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Chests/Chest_Wood_Ashen_C_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Chests/Chest_Wood_Dark_B_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Chests/Chest_Wood_Dark_D_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Chests/Chest_Wood_Light_C_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Chests/Chest_Wood_Red_A_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Chests/Chest_Wood_Red_D_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Chests/Chest_Wood_Walnut_B_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1.6,
+   "keep": 4
+  },
+  "furniture:barrel": {
+   "files": [
+    "core:!Core_Settlements/Decor/Storage/Barrels/Barrel_Wood_Ashen_A_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Barrels/Barrel_Wood_Ashen_B_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Barrels/Barrel_Wood_Dark_A_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Barrels/Barrel_Wood_Dark_C_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Barrels/Barrel_Wood_Light_B_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Barrels/Barrel_Wood_Red_A_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Barrels/Barrel_Wood_Red_C_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Barrels/Barrel_Wood_Walnut_B_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 4
+  },
+  "furniture:millstone": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Grain_Milling/Grain_Mill_Stone_Earthy_A1_2x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Grain_Milling/Grain_Mill_Stone_Redrock_A1_2x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Grain_Milling/Grain_Mill_Stone_Sandstone_A1_2x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Grain_Milling/Grain_Mill_Stone_Slate_A1_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 2
+  },
+  "furniture:urn": {
+   "files": [
+    "core:!Core_Settlements/Decor/Pottery/Urns/Urn_Clay_Brown_Closed_A1_1x1.webp",
+    "core:!Core_Settlements/Decor/Pottery/Urns/Urn_Clay_Red_Closed_A1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3
+  },
+  "furniture:crate": {
+   "files": [
+    "core:!Core_Settlements/Decor/Storage/Boxes_and_Crates/Crates/Crate_Wood_Ashen_A_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Boxes_and_Crates/Crates/Crate_Wood_Ashen_B_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Boxes_and_Crates/Crates/Crate_Wood_Dark_B_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Boxes_and_Crates/Crates/Crate_Wood_Light_A_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Boxes_and_Crates/Crates/Crate_Wood_Red_A_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Boxes_and_Crates/Crates/Crate_Wood_Red_B_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Boxes_and_Crates/Crates/Crate_Wood_Walnut_B_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Boxes_and_Crates/Crates/Filled/Crate_Wood_Ashen_Breads_A1_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Boxes_and_Crates/Crates/Filled/Crate_Wood_Light_Breads_A1_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Boxes_and_Crates/Crates/Filled/Crate_Wood_Red_Breads_A1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 5
+  },
+  "furniture:sack": {
+   "files": [
+    "core:!Core_Settlements/Decor/Storage/Sacks/Sack_Brown_A1_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Sacks/Sack_Brown_Open_Lemon_A1_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Sacks/Sack_Brown_Torn_Lemon_B1_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Sacks/Sack_Tan_Leaking_Grain_D1_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Sacks/Sack_Tan_Open_Soil_A1_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Sacks/Sack_Tan_Torn_Soil_A1_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Sacks/Sack_White_Open_Apples_Red_B1_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Sacks/Sack_White_Torn_Apples_Red_B1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1.15,
+   "keep": 4
+  },
+  "furniture:shelf": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Shelves/Bookshelves/Bookshelf_Wood_Ashen_A_2x1.webp",
+    "core:!Core_Settlements/Furniture/Shelves/Bookshelves/Bookshelf_Wood_Ashen_Scrolls_B1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Shelves/Bookshelves/Bookshelf_Wood_Dark_C_2x1.webp",
+    "core:!Core_Settlements/Furniture/Shelves/Bookshelves/Bookshelf_Wood_Light_C_2x1.webp",
+    "core:!Core_Settlements/Furniture/Shelves/Bookshelves/Bookshelf_Wood_Red_B_2x1.webp",
+    "core:!Core_Settlements/Furniture/Shelves/Bookshelves/Bookshelf_Wood_Walnut_B_2x1.webp",
+    "core:!Core_Settlements/Furniture/Shelves/Filled/Shelf_Wood_Ashen_Filled_A2_2x1.webp",
+    "core:!Core_Settlements/Furniture/Shelves/Filled/Shelf_Wood_Ashen_Filled_A6_2x1.webp",
+    "core:!Core_Settlements/Furniture/Shelves/Filled/Shelf_Wood_Dark_Filled_A3_2x1.webp",
+    "core:!Core_Settlements/Furniture/Shelves/Filled/Shelf_Wood_Light_Filled_A3_2x1.webp",
+    "core:!Core_Settlements/Furniture/Shelves/Filled/Shelf_Wood_Red_Filled_A4_2x1.webp",
+    "core:!Core_Settlements/Furniture/Shelves/Filled/Shelf_Wood_Walnut_Filled_A4_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 4,
+   "keep": 5
+  },
+  "furniture:rack": {
+   "files": [
+    "core:!Core_Settlements/Combat/Weapons/Weapon_Racks/Weapon_Rack_Metal_Gray_A1_1x2.webp",
+    "core:!Core_Settlements/Combat/Weapons/Weapon_Racks/Weapon_Rack_Metal_Rusty_A1_1x2.webp",
+    "core:!Core_Settlements/Combat/Weapons/Weapon_Racks/Weapon_Rack_Wood_Ashen_A2_1x2.webp",
+    "core:!Core_Settlements/Combat/Weapons/Weapon_Racks/Weapon_Rack_Wood_Dark_A2_1x2.webp",
+    "core:!Core_Settlements/Combat/Weapons/Weapon_Racks/Weapon_Rack_Wood_Light_A3_1x2.webp",
+    "core:!Core_Settlements/Combat/Weapons/Weapon_Racks/Weapon_Rack_Wood_Red_A3_1x2.webp"
+   ],
+   "as": "object",
+   "aspect": 4,
+   "keep": 3,
+   "turn": 1
+  },
+  "furniture:hearth": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Fireplaces/Fireplaces_Chimneyless/Fireplace_Chimneyless_Stone_Earthy_A1_Wood_Ashen_1x2.webp",
+    "core:!Core_Settlements/Structures/Building/Fireplaces/Fireplaces_Chimneyless/Fireplace_Chimneyless_Stone_Earthy_A1_Wood_Light_1x2.webp",
+    "core:!Core_Settlements/Structures/Building/Fireplaces/Fireplaces_Chimneyless/Fireplace_Chimneyless_Stone_Redrock_A1_Wood_Dark_1x2.webp",
+    "core:!Core_Settlements/Structures/Building/Fireplaces/Fireplaces_Chimneyless/Fireplace_Chimneyless_Stone_Sandstone_A1_Wood_Dark_1x2.webp",
+    "core:!Core_Settlements/Structures/Building/Fireplaces/Fireplaces_Chimneyless/Fireplace_Chimneyless_Stone_Slate_A1_Wood_Ashen_1x2.webp",
+    "core:!Core_Settlements/Structures/Building/Fireplaces/Fireplaces_Chimneyless/Fireplace_Chimneyless_Stone_Slate_A1_Wood_Light_1x2.webp"
+   ],
+   "as": "object",
+   "aspect": 2,
+   "keep": 3,
+   "turn": 1
+  },
+  "furniture:oven": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Cooking_Appliances/Oven_Brick_Earthy_A1_2x2.webp",
+    "core:!Core_Settlements/Furniture/Cooking_Appliances/Oven_Brick_Red_A2_2x2.webp",
+    "core:!Core_Settlements/Furniture/Cooking_Appliances/Oven_Brick_Sandstone_A1_2x2.webp",
+    "core:!Core_Settlements/Furniture/Cooking_Appliances/Oven_Brick_Slate_A2_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1.33,
+   "keep": 2
+  },
+  "furniture:forge": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Forges/Forge_Lit_Stone_Earthy_Large_SemiCircle_A1_3x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Forges/Forge_Lit_Stone_Earthy_Small_Square_A1_2x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Forges/Forge_Lit_Stone_Redrock_Small_SemiCircle_A1_2x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Forges/Forge_Lit_Stone_Sandstone_Small_SemiCircle_A1_2x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Forges/Forge_Lit_Stone_Slate_Large_Square_A1_3x3.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Forges/Forge_Lit_Stone_Volcanic_Large_SemiCircle_A1_3x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1.25,
+   "keep": 3
+  },
+  "furniture:anvil": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Smithing_Tools/Benchtop_Tools/Anvil_Metal_Gray_A1_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Smithing_Tools/Benchtop_Tools/Anvil_Metal_Rusty_A1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1.67,
+   "keep": 2,
+   "turn": 1
+  },
+  "furniture:altar": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Altars/Altar_Stone_Earthy_A_2x1.webp",
+    "core:!Core_Settlements/Furniture/Altars/Altar_Stone_Earthy_F_Runner_Purple_C_2x1.webp",
+    "core:!Core_Settlements/Furniture/Altars/Altar_Stone_Redrock_F_Runner_Blue_B_2x1.webp",
+    "core:!Core_Settlements/Furniture/Altars/Altar_Stone_Redrock_F_Runner_White_D_2x1.webp",
+    "core:!Core_Settlements/Furniture/Altars/Altar_Stone_Sandstone_F_Runner_Green_C_2x1.webp",
+    "core:!Core_Settlements/Furniture/Altars/Altar_Stone_Slate_F_Runner_Black_A_2x1.webp",
+    "core:!Core_Settlements/Furniture/Altars/Altar_Stone_Slate_F_Runner_Red_D_2x1.webp",
+    "core:!Core_Settlements/Furniture/Altars/Altar_Stone_Volcanic_F_Runner_Brown_B_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 2,
+   "keep": 4
+  },
+  "furniture:pew": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Seating/Benches/Pews/Pew_Wood_Ashen_A_2x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Benches/Pews/Pew_Wood_Dark_A_2x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Benches/Pews/Pew_Wood_Light_A_2x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Benches/Pews/Pew_Wood_Red_A_2x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Benches/Pews/Pew_Wood_Walnut_A_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 5,
+   "keep": 3
+  },
+  "furniture:throne": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Seating/Thrones/Throne_Leather_Blue_Metal_Bronze_A1_1x2.webp",
+    "core:!Core_Settlements/Furniture/Seating/Thrones/Throne_Leather_Blue_Wood_Dark_D1_1x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Thrones/Throne_Leather_Brown_Metal_Gold_C1_1x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Thrones/Throne_Leather_Brown_Wood_Red_B1_1x2.webp",
+    "core:!Core_Settlements/Furniture/Seating/Thrones/Throne_Leather_Green_Wood_Ashen_A1_1x2.webp",
+    "core:!Core_Settlements/Furniture/Seating/Thrones/Throne_Leather_Red_Metal_Bronze_A1_1x2.webp",
+    "core:!Core_Settlements/Furniture/Seating/Thrones/Throne_Leather_Red_Wood_Dark_D1_1x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Thrones/Throne_Leather_Tan_Metal_Gold_C1_1x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Thrones/Throne_Leather_Tan_Wood_Red_B1_1x2.webp",
+    "core:!Core_Settlements/Furniture/Seating/Thrones/Throne_Leather_White_Wood_Ashen_A1_1x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1.1,
+   "keep": 3
+  },
+  "furniture:hay": {
+   "files": [
+    "core:!Core_Settlements/Natural_Decor/Hay/Hay_Bale_01_A1_2x1.webp",
+    "core:!Core_Settlements/Natural_Decor/Hay/Hay_Bale_01_A4_2x1.webp",
+    "core:!Core_Settlements/Natural_Decor/Hay/Hay_Bale_02_A2_2x1.webp",
+    "core:!Core_Settlements/Natural_Decor/Hay/Hay_Bale_02_A6_2x1.webp",
+    "core:!Core_Settlements/Natural_Decor/Hay/Hay_Bale_03_A4_2x1.webp",
+    "core:!Core_Settlements/Natural_Decor/Hay/Hay_Bale_04_A1_2x1.webp",
+    "core:!Core_Settlements/Natural_Decor/Hay/Hay_Bale_04_A5_2x1.webp",
+    "core:!Core_Settlements/Natural_Decor/Hay/Hay_Bale_05_A3_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1.4,
+   "keep": 4
+  },
+  "furniture:stall": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Bedding/Hay_Bedding/Hay_Bedding_B_2x3.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Hay_Bedding/Hay_Bedding_C1_Brown_2x3.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Hay_Bedding/Hay_Bedding_C1_Red_2x3.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Hay_Bedding/Hay_Bedding_C1_Yellow_2x3.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Hay_Bedding/Hay_Bedding_C2_Green_2x3.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Hay_Bedding/Hay_Bedding_C2_Red_2x3.webp"
+   ],
+   "as": "object",
+   "aspect": 0.83,
+   "keep": 3
+  },
+  "furniture:sarcophagus": {
+   "files": [
+    "core:!Core_Settlements/Burial_and_Graves/Sarcophagi/Sarcophagus_Stone_Earthy_A1_2x3.webp",
+    "core:!Core_Settlements/Burial_and_Graves/Sarcophagi/Sarcophagus_Stone_Redrock_A1_2x3.webp",
+    "core:!Core_Settlements/Burial_and_Graves/Sarcophagi/Sarcophagus_Stone_Sandstone_A1_2x3.webp",
+    "core:!Core_Settlements/Burial_and_Graves/Sarcophagi/Sarcophagus_Stone_Slate_A1_2x3.webp",
+    "core:!Core_Settlements/Burial_and_Graves/Sarcophagi/Sarcophagus_Stone_Volcanic_A1_2x3.webp"
+   ],
+   "as": "object",
+   "aspect": 0.5,
+   "keep": 3
+  },
+  "furniture:bones": {
+   "files": [
+    "core:Horror/!Wilderness/Decor/Bones/Humanoid_Skeletons/Bones_White_Arranged_A1_2x2.webp",
+    "core:Horror/!Wilderness/Decor/Bones/Humanoid_Skeletons/Bones_White_Arranged_A2_2x2.webp",
+    "core:Horror/!Wilderness/Decor/Bones/Humanoid_Skeletons/Bones_White_Arranged_A3_2x2.webp",
+    "core:Horror/!Wilderness/Decor/Bones/Humanoid_Skeletons/Bones_White_Arranged_A4_2x2.webp",
+    "core:Horror/!Wilderness/Decor/Bones/Humanoid_Skeletons/Bones_White_Arranged_A5_2x2.webp",
+    "core:Horror/!Wilderness/Decor/Bones/Humanoid_Skeletons/Bones_White_Arranged_A6_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1.4,
+   "keep": 4
+  },
+  "furniture:rubble": {
+   "files": [
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Piles/Stone/Rubble_Pile_Stone_Earthy_A10_2x2.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Piles/Stone/Rubble_Pile_Stone_Earthy_A12_2x2.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Piles/Stone/Rubble_Pile_Stone_Earthy_A38_2x2.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Piles/Stone/Rubble_Pile_Stone_Earthy_A42_2x2.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Piles/Stone/Rubble_Pile_Stone_Earthy_A48_2x2.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Piles/Stone/Rubble_Pile_Stone_Earthy_A4_2x2.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Piles/Stone/Rubble_Pile_Stone_Earthy_A53_2x2.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Piles/Stone/Rubble_Pile_Stone_Earthy_A7_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1.25,
+   "keep": 4
+  },
+  "monster:aboleth": {
+   "files": [
+    "tokens:Creatures/Aberration/Aboleth_A1_Large_Scale200_Aberration_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:adult-black-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Black_Dragon/Adult_Black_Dragon_A1_Huge_Scale233_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:adult-blue-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Blue_Dragon/Adult_Blue_Dragon_A1_Huge_Scale233_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:adult-brass-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Brass_Dragon/Adult_Brass_Dragon_A1_Huge_Scale233_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:adult-bronze-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Bronze_Dragon/Adult_Bronze_Dragon_A1_Huge_Scale233_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:adult-copper-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Copper_Dragon/Adult_Copper_Dragon_A1_Huge_Scale233_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:adult-gold-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Gold_Dragon/Adult_Gold_Dragon_A1_Huge_Scale233_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:adult-green-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Green_Dragon/Adult_Green_Dragon_A1_Huge_Scale233_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:adult-red-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Red_Dragon/Adult_Red_Dragon_A1_Huge_Scale233_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:adult-silver-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Silver_Dragon/Adult_Silver_Dragon_A1_Huge_Scale233_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:adult-white-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_White_Dragon/Adult_White_Dragon_A1_Huge_Scale233_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:air-elemental": {
+   "files": [
+    "tokens:Creatures/Elemental/Air_A1_Large_Elemental_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:allosaurus": {
+   "files": [
+    "tokens:Creatures/Beast/Dinosaurs/Allosaurus_A1_Large_Scale300_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ancient-black-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Black_Dragon/Ancient_Black_Dragon_A1_Gargantuan_Dragon_38x33_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ancient-blue-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Blue_Dragon/Ancient_Blue_Dragon_A1_Gargantuan_Dragon_38x33_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ancient-brass-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Brass_Dragon/Adult_Brass_Dragon_A1_Huge_Scale233_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ancient-bronze-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Bronze_Dragon/Adult_Bronze_Dragon_A1_Huge_Scale233_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ancient-copper-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Copper_Dragon/Ancient_Copper_Dragon_A1_Gargantuan_Dragon_36x33_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ancient-gold-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Gold_Dragon/Adult_Gold_Dragon_A1_Huge_Scale233_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ancient-green-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Green_Dragon/Ancient_Green_Dragon_A1_Gargantuan_Dragon_38x33_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ancient-red-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Red_Dragon/Ancient_Red_Dragon_A1_Gargantuan_Dragon_38x33_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ancient-silver-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Silver_Dragon/Ancient_Silver_Dragon_Gargantuan_Dragon_36x33_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ancient-white-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_White_Dragon/Ancient_White_Dragon_A1_Gargantuan_Dragon_38x33_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:animated-armor": {
+   "files": [
+    "tokens:Creatures/Construct/Animated_Armor_A1_Medium_Construct_01.webp",
+    "tokens:Creatures/Construct/Animated_Armor_A3_Medium_Construct_01.webp",
+    "tokens:Creatures/Construct/Animated_Armor_A4_Medium_Construct_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:animated-flying-sword": {
+   "files": [
+    "tokens:Creatures/Construct/Flying_Sword_A1_Small_Construct_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:animated-rug-of-smothering": {
+   "files": [
+    "tokens:Creatures/Construct/Rug_of_Smothering_A1_Large_Construct_01.webp",
+    "tokens:Creatures/Construct/Rug_of_Smothering_B1_Large_Construct_01.webp",
+    "tokens:Creatures/Construct/Rug_of_Smothering_C2_Large_Scale150_Construct_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ankheg": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Ankheg_A1_Large_Scale135_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ankylosaurus": {
+   "files": [
+    "tokens:Creatures/Beast/Dinosaurs/Ankylosaurus_A1_Huge_Scale166_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ape": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Ape_A1_Medium_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:archmage": {
+   "files": [
+    "tokens:Adventurers/Humanoids/Humanoid_Archmage_A1_Magic_Lightning_01.webp",
+    "tokens:Adventurers/Humans/Human_Archmage_A1_Magic_Fire_Lightning_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:assassin": {
+   "files": [
+    "tokens:Adventurers/Humanoids/Humanoid_Assassin_A1_Dagger_Crossbow_01.webp",
+    "tokens:Adventurers/Humanoids/Humanoid_Assassin_A2_Dagger_Crossbow_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:awakened-shrub": {
+   "files": [
+    "tokens:Creatures/Plant/Awakened_Shrub_A1_Small_Plant_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:axe-beak": {
+   "files": [
+    "tokens:Creatures/Beast/Birds/Axe_Beak_A1_Large_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:azer-sentinel": {
+   "files": [
+    "tokens:Creatures/Elemental/Azer_Sentinel_A1_Medium_Elemental_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:baboon": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Baboon_A1_Small_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:badger": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Badger_A1_Tiny_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:balor": {
+   "files": [
+    "tokens:Creatures/Fiend/Balor_A1_Huge_Scale233_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:bandit": {
+   "files": [
+    "tokens:Adversaries/Bandits/Bandit_A1_Sword_Crossbow_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:bandit-captain": {
+   "files": [
+    "tokens:Adversaries/Bandits/Bandit_Captain_A1_Sword_Dagger_01.webp",
+    "tokens:Adversaries/Bandits/Bandit_Captain_A2_Sword_Dagger_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:barbed-devil": {
+   "files": [
+    "tokens:Creatures/Fiend/Barbed_Devil_A1_Medium_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:basilisk": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Basilisk_A1_Medium_Scale300_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:bat": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Bat_A1_Tiny_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:bearded-devil": {
+   "files": [
+    "tokens:Creatures/Fiend/Bearded_Devil_A1_Medium_Fiend_01.webp",
+    "tokens:Creatures/Fiend/Bearded_Devil_A2_Medium_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:behir": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Behir_A1_Huge_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:berserker": {
+   "files": [
+    "tokens:Adversaries/Raiders/Raider_Berserker_A1_Greataxe_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:black-bear": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Black_Bear_A1_Medium_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:black-dragon-wyrmling": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Black_Dragon/Wyrmling_Black_Dragon_A1_Medium_Scale300_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:black-pudding": {
+   "files": [
+    "tokens:Creatures/Ooze/Black_Pudding_A1_Large_Ooze_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:blink-dog": {
+   "files": [
+    "tokens:Creatures/Fey/Blink_Dog_A1_Medium_Fey_01.webp",
+    "tokens:Creatures/Fey/Blink_Dog_A2_Medium_Fey_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:blood-hawk": {
+   "files": [
+    "tokens:Creatures/Beast/Birds/Blood_Hawk_A1_Small_Scale300_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:blue-dragon-wyrmling": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Blue_Dragon/Wyrmling_Blue_Dragon_A1_Medium_Scale300_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:boar": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Boar_A1_Medium_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:bone-devil": {
+   "files": [
+    "tokens:Creatures/Fiend/Bone_Devil_A1_Large_Scale200_Fiend_01.webp",
+    "tokens:Creatures/Fiend/Bone_Devil_A2_Large_Scale200_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:brass-dragon-wyrmling": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Brass_Dragon/Wyrmling_Brass_Dragon_A1_Medium_Scale300_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:bronze-dragon-wyrmling": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Bronze_Dragon/Wyrmling_Bronze_Dragon_A1_Medium_Scale300_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:brown-bear": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Brown_Bear_A1_Large_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:bugbear-stalker": {
+   "files": [
+    "tokens:Adversaries/Goblinoids/Bugbears/Bugbear_Stalker_A1_Mace_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:bugbear-warrior": {
+   "files": [
+    "tokens:Adversaries/Goblinoids/Bugbears/Bugbear_Warrior_A1_Dual_Hammers_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:bulette": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Bulette_A1_Large_Scale120_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:camel": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Camel_A1_Large_Scale120_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:cat": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Cat_A1_Tiny_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:centaur-trooper": {
+   "files": [
+    "tokens:Creatures/Fey/Centaur_Trooper_A1_Large_Fey_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:chain-devil": {
+   "files": [
+    "tokens:Creatures/Fiend/Chain_Devil_A1_Medium_Scale300_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:chimera": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Chimera_A1_Large_Scale200_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:chuul": {
+   "files": [
+    "tokens:Creatures/Aberration/Chuul_A1_Large_Scale200_Aberration_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:clay-golem": {
+   "files": [
+    "tokens:Creatures/Construct/Clay_Golem_A1_Large_Construct_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:cloaker": {
+   "files": [
+    "tokens:Creatures/Aberration/Cloaker_A1_Large_Scale130_Aberration_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:cloud-giant": {
+   "files": [
+    "tokens:Creatures/Giant/Cloud_Giant_A1_Huge_Scale166_Giant_01.webp",
+    "tokens:Creatures/Giant/Cloud_Giant_B1_Huge_Scale166_Giant_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:cockatrice": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Cockatrice_A1_Small_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:commoner": {
+   "files": [
+    "tokens:NPCs/Commoners/Human/Human_Commoner_A_001A_01.webp",
+    "tokens:NPCs/Commoners/Human/Human_Commoner_F_001A_01.webp",
+    "tokens:NPCs/Commoners/Human/Human_Commoner_M_001A_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:constrictor-snake": {
+   "files": [
+    "tokens:Creatures/Beast/Reptiles/Constrictor_Snake_A1_Large_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:copper-dragon-wyrmling": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Copper_Dragon/Wyrmling_Copper_Dragon_A1_Medium_Scale300_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:couatl": {
+   "files": [
+    "tokens:Creatures/Celestial/Couatl_A1_Medium_Scale300_Celestial_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:crab": {
+   "files": [
+    "tokens:Creatures/Beast/Aquatic/Crab_A1_Tiny_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:crocodile": {
+   "files": [
+    "tokens:Creatures/Beast/Reptiles/Crocodile_A1_Large_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:cultist": {
+   "files": [
+    "tokens:Adversaries/Cultists/Cultist_Acolyte_A1_Dagger_01.webp",
+    "tokens:Adversaries/Cultists/Cultist_Robed_A2_Bowl_01.webp",
+    "tokens:Adversaries/Cultists/Cultist_Robed_A5_Unarmed_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:cultist-fanatic": {
+   "files": [
+    "tokens:Adversaries/Cultists/Cultist_Fanatic_A1_Dagger_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:darkmantle": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Darkmantle_A1_Small_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:death-dog": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Death_Dog_A1_Medium_Scale130_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:deer": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Deer_A1_Medium_Beast_01.webp",
+    "tokens:Creatures/Beast/Mammals/Deer_A2_Medium_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:deva": {
+   "files": [
+    "tokens:Adversaries/Celestials/Celestial_Deva_A1_Mace_Scale300_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:dire-wolf": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Dire_Wolf_A1_Large_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:djinni": {
+   "files": [
+    "tokens:Creatures/Elemental/Djinni_A1_Large_Elemental_01.webp",
+    "tokens:Creatures/Elemental/Djinni_B1_Large_Scale200_Elemental_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:doppelganger": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Doppelganger_A1_Medium_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:draft-horse": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Draft_Horse_A1_Large_Scale200_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:dretch": {
+   "files": [
+    "tokens:Creatures/Fiend/Dretch_A1_Small_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:drider": {
+   "files": [
+    "tokens:Adversaries/Elves/Drow/Drow_Drider_A1_Rapier_Large_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:druid": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Druid_A1_Staff_Magic_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/!Core_Druid_A2_Staff_01.webp",
+    "tokens:Adventurers/Humans/Human_Frost_Druid_A1_Staff_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:dryad": {
+   "files": [
+    "tokens:Creatures/Fey/Dryad_A1_Medium_Fey_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:dust-mephit": {
+   "files": [
+    "tokens:Creatures/Elemental/Mephit_Dust_A1_Small_Elemental_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:eagle": {
+   "files": [
+    "tokens:Creatures/Beast/Birds/Eagle_A1_Small_Scale300_Beast_01.webp",
+    "tokens:Creatures/Beast/Birds/Eagle_A2_Small_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:earth-elemental": {
+   "files": [
+    "tokens:Creatures/Elemental/Earth_Elemental_A1_Large_Elemental_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:efreeti": {
+   "files": [
+    "tokens:Creatures/Elemental/Efreeti_A1_Large_Elemental_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:elephant": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Elephant_A1_Huge_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:elk": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Elk_A1_Large_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:erinyes": {
+   "files": [
+    "tokens:Creatures/Fiend/Erinyes_A1_Medium_Scale300_Fiend_01.webp",
+    "tokens:Creatures/Fiend/Erinyes_A2_Medium_Scale300_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ettercap": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Ettercap_A1_Medium_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ettin": {
+   "files": [
+    "tokens:Creatures/Giant/Ettin_A1_Large_Giant_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:fire-elemental": {
+   "files": [
+    "tokens:Creatures/Elemental/Fire_Elemental_A1_Large_Elemental_01.webp",
+    "tokens:Creatures/Elemental/Fire_Elemental_A2_Large_Elemental_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:fire-giant": {
+   "files": [
+    "tokens:Creatures/Giant/Fire_Giant_A1_Huge_Scale133_Giant_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:flesh-golem": {
+   "files": [
+    "tokens:Creatures/Construct/Flesh_Golem_A1_Medium_Construct_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:flying-snake": {
+   "files": [
+    "tokens:Creatures/Beast/Reptiles/Flying_Snake_A1_Tiny_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:frog": {
+   "files": [
+    "tokens:Creatures/Beast/Amphibians/Frog_A1_Tiny_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:frost-giant": {
+   "files": [
+    "tokens:Creatures/Giant/Frost_Giant_A1_Huge_Scale133_Giant_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:gargoyle": {
+   "files": [
+    "tokens:Creatures/Elemental/Gargoyle_A1_Medium_Scale300_Elemental_01.webp",
+    "tokens:Creatures/Elemental/Gargoyle_A2_Medium_Elemental_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:gelatinous-cube": {
+   "files": [
+    "tokens:Creatures/Ooze/Gelatinous_Cube_A1_Large_Scale200_Ooze_01.webp",
+    "tokens:Creatures/Ooze/Gelatinous_Cube_A2_Large_Scale200_Ooze_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ghast": {
+   "files": [
+    "tokens:Creatures/Undead/Ghast_A1_Medium_Undead_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ghost": {
+   "files": [
+    "tokens:Creatures/Undead/Ghost_A1_Medium_Undead_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ghoul": {
+   "files": [
+    "tokens:Creatures/Undead/Ghoul_A1_Medium_Undead_01.webp",
+    "tokens:Creatures/Undead/Ghoul_A2_Medium_Undead_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-ape": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Giant_Ape_A1_Huge_Scale120_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-badger": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Giant_Badger_A1_Medium_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-bat": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Giant_Bat_A1_Large_Scale200_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-boar": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Giant_Boar_A1_Large_Scale140_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-centipede": {
+   "files": [
+    "tokens:Creatures/Beast/Insectoids/Giant_Centipede_A1_Small_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-constrictor-snake": {
+   "files": [
+    "tokens:Creatures/Beast/Reptiles/Giant_Constrictor_Snake_A1_Huge_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-crab": {
+   "files": [
+    "tokens:Creatures/Beast/Aquatic/Giant_Crab_A1_Medium_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-crocodile": {
+   "files": [
+    "tokens:Creatures/Beast/Reptiles/Giant_Crocodile_A1_Huge_Scale135_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-eagle": {
+   "files": [
+    "tokens:Creatures/Beast/Birds/Giant_Eagle_A1_Large_Scale275_Beast_01.webp",
+    "tokens:Creatures/Beast/Birds/Giant_Eagle_A2_Large_Scale275_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-elk": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Giant_Elk_A1_Huge_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-fire-beetle": {
+   "files": [
+    "tokens:Creatures/Beast/Insectoids/Giant_Fire_Beetle_A1_Small_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-frog": {
+   "files": [
+    "tokens:Creatures/Beast/Amphibians/Giant_Frog_A1_Medium_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-goat": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Giant_Goat_A1_Large_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-hyena": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Giant_Hyena_A1_Large_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-lizard": {
+   "files": [
+    "tokens:Creatures/Beast/Reptiles/Giant_Lizard_A1_Large_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-octopus": {
+   "files": [
+    "tokens:Creatures/Beast/Aquatic/Giant_Octopus_A1_Large_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-owl": {
+   "files": [
+    "tokens:Creatures/Beast/Birds/Giant_Owl_A1_Large_Scale280_Beast_01.webp",
+    "tokens:Creatures/Beast/Birds/Giant_Owl_A2_Large_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-rat": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Giant_Rat_A1_Small_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-scorpion": {
+   "files": [
+    "tokens:Creatures/Beast/Insectoids/Giant_Scorpion_A1_Large_Scale200_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-seahorse": {
+   "files": [
+    "tokens:Creatures/Beast/Aquatic/Giant_Seahorse_A1_Large_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-shark": {
+   "files": [
+    "tokens:Creatures/Beast/Aquatic/Giant_Shark_A1_Huge_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-spider": {
+   "files": [
+    "tokens:Creatures/Beast/Insectoids/Giant_Spider_A1_Large_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-toad": {
+   "files": [
+    "tokens:Creatures/Beast/Amphibians/Giant_Toad_A1_Large_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-venomous-snake": {
+   "files": [
+    "tokens:Creatures/Beast/Reptiles/Giant_Poisonous_Snake_A1_Medium_Beast_01.webp",
+    "tokens:Creatures/Beast/Reptiles/Giant_Poisonous_Snake_B1_Medium_Beast_01.webp",
+    "tokens:Creatures/Beast/Reptiles/Giant_Poisonous_Snake_C1_Medium_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-vulture": {
+   "files": [
+    "tokens:Creatures/Beast/Birds/Giant_Vulture_A1_Large_Scale280_Beast_01.webp",
+    "tokens:Creatures/Beast/Birds/Giant_Vulture_A2_Large_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-wasp": {
+   "files": [
+    "tokens:Creatures/Beast/Insectoids/Giant_Wasp_A1_Medium_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-weasel": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Giant_Weasel_A1_Medium_Scale300_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:giant-wolf-spider": {
+   "files": [
+    "tokens:Creatures/Beast/Insectoids/Giant_Wolf_Spider_A1_Medium_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:gibbering-mouther": {
+   "files": [
+    "tokens:Creatures/Aberration/Gibbering_Mouther_A1_Medium_Aberration_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:glabrezu": {
+   "files": [
+    "tokens:Creatures/Fiend/Glabrezu_A1_Large_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:gladiator": {
+   "files": [
+    "tokens:Adventurers/Humanoids/Humanoid_Gladiator_A1_Spear_Shield_Scale300_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:gnoll-warrior": {
+   "files": [
+    "tokens:Adversaries/Gnolls/Gnoll_Warrior_A1_Spear_Shield_Scale300_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:goat": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Goat_A1_Medium_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:goblin-boss": {
+   "files": [
+    "tokens:Adversaries/Goblinoids/Goblin_Barbarian_A1_Axe_01.webp",
+    "tokens:Adversaries/Goblinoids/Goblin_Fighter_B1_Greatsword_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:goblin-minion": {
+   "files": [
+    "tokens:Adversaries/Goblinoids/Goblin_Archer_A1_Bow_01.webp",
+    "tokens:Adversaries/Goblinoids/Goblin_Fighter_C1_Spear_01.webp",
+    "tokens:Adversaries/Goblinoids/Goblin_Fighter_F1_Sword_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:goblin-warrior": {
+   "files": [
+    "tokens:Adversaries/Goblinoids/Goblin_Fighter_A1_Dual_Swords_01.webp",
+    "tokens:Adversaries/Goblinoids/Goblin_Fighter_C1_Spear_01.webp",
+    "tokens:Adversaries/Goblinoids/Goblin_Fighter_E1_Mace_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:gold-dragon-wyrmling": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Gold_Dragon/Wyrmling_Gold_Dragon_A1_Medium_Scale300_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:gorgon": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Gorgon_A1_Large_Scale125_Monstrosity_01.webp",
+    "tokens:Creatures/Monstrosity/Gorgon_A2_Large_Scale125_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:gray-ooze": {
+   "files": [
+    "tokens:Creatures/Ooze/Gray_Ooze_A1_Medium_Ooze_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:green-dragon-wyrmling": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Green_Dragon/Wyrmling_Green_Dragon_A1_Medium_Scale300_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:green-hag": {
+   "files": [
+    "tokens:Creatures/Fey/Green_Hag_A1_Medium_Fey_01.webp",
+    "tokens:Creatures/Fey/Green_Hag_A2_Medium_Fey_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:grick": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Grick_A1_Medium_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:griffon": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Griffon_A1_Large_Scale275_Monstrosity_01.webp",
+    "tokens:Creatures/Monstrosity/Griffon_A2_Large_Scale275_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:grimlock": {
+   "files": [
+    "tokens:Creatures/Aberration/Grimlock_A1_Medium_Scale300_Aberration_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:guard": {
+   "files": [
+    "tokens:Adversaries/Guards/Guard_Fighter_A1_Sword_Shield_01.webp",
+    "tokens:Adversaries/Guards/Guard_Fighter_A2_Sword_Shield_01.webp",
+    "tokens:Adversaries/Guards/Guard_Spearman_A1_Spear_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:guard-captain": {
+   "files": [
+    "tokens:Adversaries/Guards/Guard_Patrolman_A1_Spear_Lantern_01.webp",
+    "tokens:Adversaries/Guards/Guard_Standard_Bearer_A1_Banner_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:guardian-naga": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Guardian_Naga_A1_Large_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:half-dragon": {
+   "files": [
+    "tokens:Adventurers/Dragonborn/Half_Red_Dragon_Veteran_A1_Dual_Swords_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:harpy": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Harpy_A1_Medium_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:hawk": {
+   "files": [
+    "tokens:Creatures/Beast/Birds/Hawk_A1_Tiny_Scale200_Beast_01.webp",
+    "tokens:Creatures/Beast/Birds/Hawk_A2_Tiny_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:hell-hound": {
+   "files": [
+    "tokens:Creatures/Fiend/Hell_Hound_A1_Medium_Scale130_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:hezrou": {
+   "files": [
+    "tokens:Creatures/Fiend/Hezrou_A1_Large_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:hill-giant": {
+   "files": [
+    "tokens:Creatures/Giant/Hill_Giant_A1_Huge_Scale133_Giant_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:hippogriff": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Hippogriff_A1_Large_Scale275_Monstrosity_01.webp",
+    "tokens:Creatures/Monstrosity/Hippogriff_A2_Large_Scale275_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:hippopotamus": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Hippopotamus_A1_Large_Scale125_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:hobgoblin-captain": {
+   "files": [
+    "tokens:Adversaries/Goblinoids/Hobgoblins/Hobgoblin_Captain_A1_Greatsword_Scale300_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:hobgoblin-warrior": {
+   "files": [
+    "tokens:Adversaries/Goblinoids/Hobgoblins/Hobgoblin_Warrior_A1_Sword_Shield_Bow_01.webp",
+    "tokens:Adversaries/Goblinoids/Hobgoblins/Hobgoblin_Warrior_A2_Sword_Shield_Javlins_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:homunculus": {
+   "files": [
+    "tokens:Creatures/Construct/Homunculus_A1_Tiny_Construct_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:horned-devil": {
+   "files": [
+    "tokens:Creatures/Fiend/Horned_Devil_A1_Large_Scale200_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:hunter-shark": {
+   "files": [
+    "tokens:Creatures/Beast/Aquatic/Hunter_Shark_A1_Large_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:hydra": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Hydra_A1_Huge_Scale166_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:hyena": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Hyena_A1_Medium_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ice-devil": {
+   "files": [
+    "tokens:Creatures/Fiend/Ice_Devil_A1_Large_Scale200_Fiend_01.webp",
+    "tokens:Creatures/Fiend/Ice_Devil_A2_Large_Scale200_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ice-mephit": {
+   "files": [
+    "tokens:Creatures/Elemental/Mephit_Ice_A1_Small_Elemental_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:imp": {
+   "files": [
+    "tokens:Creatures/Fiend/Imp_A1_Tiny_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:incubus": {
+   "files": [
+    "tokens:Creatures/Fiend/Incubus_A1_Medium_Scale300_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:invisible-stalker": {
+   "files": [
+    "tokens:Creatures/Elemental/Invisible_Stalker_A1_Medium_Elemental_01.webp",
+    "tokens:Creatures/Elemental/Invisible_Stalker_A2_Medium_Elemental_01.webp",
+    "tokens:Creatures/Elemental/Invisible_Stalker_A3_Medium_Elemental_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:iron-golem": {
+   "files": [
+    "tokens:Creatures/Construct/Iron_Golem_A1_Large_Construct_01.webp",
+    "tokens:Creatures/Construct/Iron_Golem_A2_Large_Construct_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:jackal": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Jackal_A1_Small_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:killer-whale": {
+   "files": [
+    "tokens:Creatures/Beast/Aquatic/Killer_Whale_A1_Huge_Scale120_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:knight": {
+   "files": [
+    "tokens:Adventurers/Humanoids/Humanoid_Knight_A1_Greatsword_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:kobold-warrior": {
+   "files": [
+    "tokens:Adversaries/Kobolds/Kobold_Dragonshield_A1_Spear_Shield_Dragon_01.webp",
+    "tokens:Adversaries/Kobolds/Kobold_Minion_A1_Knife_Sling_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:lamia": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Lamia_A1_Large_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:lemure": {
+   "files": [
+    "tokens:Creatures/Fiend/Lemure_A1_Medium_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:lich": {
+   "files": [
+    "tokens:Creatures/Undead/Lich_A1_Medium_Undead_01.webp",
+    "tokens:Creatures/Undead/Lich_A2_Medium_Undead_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:lion": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Lion_A1_Large_Scale135_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:lizard": {
+   "files": [
+    "tokens:Creatures/Beast/Reptiles/Lizard_A1_Tiny_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:mage": {
+   "files": [
+    "tokens:Adventurers/Humanoids/Humanoid_Mage_A1_Magic_Lightning_01.webp",
+    "tokens:Adventurers/Humanoids/Humanoid_Mage_A2_Magic_01.webp",
+    "tokens:Adventurers/Humanoids/Humanoid_Mage_A3_Magic_Fire_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:magma-mephit": {
+   "files": [
+    "tokens:Creatures/Elemental/Mephit_Magma_A1_Small_Elemental_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:magmin": {
+   "files": [
+    "tokens:Creatures/Elemental/Magmin_A1_Small_Elemental_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:mammoth": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Mammoth_A1_Huge_Scale145_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:manticore": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Manticore_A1_Large_Scale200_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:marilith": {
+   "files": [
+    "tokens:Creatures/Fiend/Marilith_A1_Large_Scale200_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:mastiff": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Mastiff_A1_Medium_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:medusa": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Medusa_A1_Medium_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:merfolk-skirmisher": {
+   "files": [
+    "tokens:Creatures/Elemental/Merfolk_Mermaid_A1_Medium_Elemental_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:merrow": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Merrow_A1_Large_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:mimic": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Gift_Mimic_A1_Medium_Monstrosity_01.webp",
+    "tokens:Creatures/Monstrosity/Gift_Mimic_A2_Medium_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:minotaur-of-baphomet": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Minotaur_A1_Large_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:minotaur-skeleton": {
+   "files": [
+    "tokens:Adversaries/Undead/Skeletons/Skeleton_Minotaur_A1_Greataxe_Large_Undead_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:mule": {
+   "files": [
+    "tokens:Creatures/Mounts/Mount_Mule_A1_Medium_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:mummy": {
+   "files": [
+    "tokens:Creatures/Undead/Mummy_A1_Medium_Undead_01.webp",
+    "tokens:Creatures/Undead/Mummy_A2_Medium_Undead_01.webp",
+    "tokens:Creatures/Undead/Mummy_A3_Medium_Undead_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:mummy-lord": {
+   "files": [
+    "tokens:Creatures/Undead/Mummy_Lord_A1_Medium_Undead_01.webp",
+    "tokens:Creatures/Undead/Mummy_Lord_A2_Medium_Undead_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:nalfeshnee": {
+   "files": [
+    "tokens:Creatures/Fiend/Nalfeshnee_A1_Large_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:night-hag": {
+   "files": [
+    "tokens:Creatures/Fiend/Night_Hag_A1_Medium_Fiend_01.webp",
+    "tokens:Creatures/Fiend/Night_Hag_A2_Medium_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:nightmare": {
+   "files": [
+    "tokens:Creatures/Fiend/Nightmare_A1_Large_Scale125_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:noble": {
+   "files": [
+    "tokens:NPCs/Nobles/Human_Noble_F_001A_01.webp",
+    "tokens:NPCs/Nobles/Human_Noble_F_003A_01.webp",
+    "tokens:NPCs/Nobles/Human_Noble_M_002A_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ochre-jelly": {
+   "files": [
+    "tokens:Creatures/Ooze/Ochre_Jelly_A1_Large_Ooze_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ogre": {
+   "files": [
+    "tokens:Creatures/Giant/Ogre_A1_Large_Giant_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:ogre-zombie": {
+   "files": [
+    "tokens:Creatures/Undead/Ogre_Zombie_A1_Large_Undead_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:oni": {
+   "files": [
+    "tokens:Creatures/Giant/Oni_A1_Large_Scale200_Giant_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:otyugh": {
+   "files": [
+    "tokens:Creatures/Aberration/Otyugh_A1_Large_Scale130_Aberration_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:owl": {
+   "files": [
+    "tokens:Creatures/Beast/Birds/Owl_A1_Tiny_Scale130_Beast_01.webp",
+    "tokens:Creatures/Beast/Birds/Owl_A2_Tiny_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:owlbear": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Owlbear_A1_Large_Scale130_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:panther": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Panther_A1_Large_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:pegasus": {
+   "files": [
+    "tokens:Creatures/Celestial/Pegasus_A1_Large_Scale270_Celestial_01.webp",
+    "tokens:Creatures/Celestial/Pegasus_A2_Large_Scale270_Celestial_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:phase-spider": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Phase_Spider_A1_Large_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:pirate": {
+   "files": [
+    "tokens:Adversaries/Pirates/Pirate_Brawler_A1_Staff_Scale300_01.webp",
+    "tokens:Adversaries/Pirates/Pirate_Cutthroat_A1_Dagger_01.webp",
+    "tokens:Adversaries/Pirates/Pirate_Deckhand_A2_Triple_Daggers_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:pirate-captain": {
+   "files": [
+    "tokens:Adversaries/Pirates/Pirate_Captain_A1_Sword_Crossbow_01.webp",
+    "tokens:Adversaries/Pirates/Pirate_Captain_B1_Sword_Crossbow_01.webp",
+    "tokens:Adversaries/Pirates/Pirate_Captain_B3_Sword_Pistol_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:pit-fiend": {
+   "files": [
+    "tokens:Creatures/Fiend/Pit_Fiend_A1_Large_Scale200_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:planetar": {
+   "files": [
+    "tokens:Adversaries/Celestials/Celestial_Planetar_A1_Greatsword_Large_Scale150_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:plesiosaurus": {
+   "files": [
+    "tokens:Creatures/Beast/Dinosaurs/Plesiosaurus_A1_Large_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:polar-bear": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Polar_Bear_A1_Large_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:pony": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Pony_A1_Medium_Scale300_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:priest": {
+   "files": [
+    "tokens:Adventurers/Humans/Human_Priest_A1_Mace_Magic_01.webp",
+    "tokens:Adventurers/Humans/Human_Priest_A2_Mace_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:priest-acolyte": {
+   "files": [
+    "tokens:Adventurers/Humanoids/Humanoid_Acolyte_A1_Mace_Tome_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:pseudodragon": {
+   "files": [
+    "tokens:Creatures/Dragon/Pseudodragon_A1_Tiny_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:purple-worm": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Purple_Worm_A1_Head_Gargantuan_Monstrosity_7x7_01.webp",
+    "tokens:Creatures/Monstrosity/Purple_Worm_A2_Head_Gargantuan_Monstrosity_7x7_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:quasit": {
+   "files": [
+    "tokens:Creatures/Fiend/Quasit_A1_Tiny_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:rakshasa": {
+   "files": [
+    "tokens:Creatures/Fiend/Rakshasa_A1_Medium_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:rat": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Rat_A1_Tiny_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:raven": {
+   "files": [
+    "tokens:Creatures/Beast/Birds/Raven_A1_Tiny_Beast_01.webp",
+    "tokens:Creatures/Beast/Birds/Raven_A2_Tiny_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:red-dragon-wyrmling": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Red_Dragon/Wyrmling_Red_Dragon_A1_Medium_Scale300_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:reef-shark": {
+   "files": [
+    "tokens:Creatures/Beast/Aquatic/Reef_Shark_A1_Medium_Scale140_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:remorhaz": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Remorhaz_A1_Huge_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:rhinoceros": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Rhinoceros_A1_Large_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:riding-horse": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Riding_Horse_A1_Large_Scale200_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:roc": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Roc_A1_Gargantuan_Monstrosity_30x18_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:roper": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Roper_A1_Large_Monstrosity_01.webp",
+    "tokens:Creatures/Monstrosity/Roper_A2_Large_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:rust-monster": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Rust_Monster_A1_Medium_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:saber-toothed-tiger": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Saber_Toothed_Tiger_A1_Large_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:sahuagin-warrior": {
+   "files": [
+    "tokens:Creatures/Fiend/Sahuagin_Warrior_A1_Medium_Scale300_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:salamander": {
+   "files": [
+    "tokens:Creatures/Elemental/Salamander_A1_Large_Scale150_Elemental_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:satyr": {
+   "files": [
+    "tokens:Creatures/Fey/Satyr_A1_Medium_Fey_01.webp",
+    "tokens:Creatures/Fey/Satyr_A2_Medium_Fey_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:scorpion": {
+   "files": [
+    "tokens:Creatures/Beast/Insectoids/Scorpion_A1_Tiny_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:scout": {
+   "files": [
+    "tokens:Adventurers/Elves/Elf_Scout_A1_Bow_Sword_01.webp",
+    "tokens:Adversaries/Bandits/Bandit_Archer_A1_Bow_01.webp",
+    "tokens:Adversaries/Guards/Guard_Archer_A2_Bow_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:sea-hag": {
+   "files": [
+    "tokens:Creatures/Fey/Sea_Hag_A1_Medium_Fey_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:seahorse": {
+   "files": [
+    "tokens:Creatures/Beast/Aquatic/Sea_Horse_A1_Tiny_Beast_01.webp",
+    "tokens:Creatures/Beast/Aquatic/Sea_Horse_Underwater_A2_Tiny_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:shadow": {
+   "files": [
+    "tokens:Creatures/Undead/Shadow_A1_Medium_Undead_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:shambling-mound": {
+   "files": [
+    "tokens:Creatures/Plant/Shambling_Mound_A1_Large_Plant_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:shield-guardian": {
+   "files": [
+    "tokens:Creatures/Construct/Shield_Guardian_A1_Large_Construct_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:shrieker-fungus": {
+   "files": [
+    "tokens:Creatures/Plant/Shrieker_A1_Medium_Plant_01.webp",
+    "tokens:Creatures/Plant/Shrieker_A2_Medium_Plant_01.webp",
+    "tokens:Creatures/Plant/Shrieker_B1_Medium_Scale125_Plant_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:silver-dragon-wyrmling": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Silver_Dragon/Wyrmling_Silver_Dragon_A1_Medium_Scale300_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:skeleton": {
+   "files": [
+    "tokens:Adversaries/Undead/Skeletons/Skeleton_A1_Unarmed_Undead_01.webp",
+    "tokens:Adversaries/Undead/Skeletons/Skeleton_A2_Unarmed_Undead_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:solar": {
+   "files": [
+    "tokens:Adversaries/Celestials/Celestial_Solar_A1_Sword_Bow_Large_Scale200_01.webp",
+    "tokens:Adversaries/Celestials/Celestial_Solar_A2_Sword_Large_Scale200_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:specter": {
+   "files": [
+    "tokens:Creatures/Undead/Specter_A1_Medium_Undead_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:spider": {
+   "files": [
+    "tokens:Creatures/Beast/Insectoids/Spider_A1_Tiny_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:spirit-naga": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Spirit_Naga_A1_Large_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:sprite": {
+   "files": [
+    "tokens:Creatures/Fey/Sprite_A1_Tiny_Fey_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:spy": {
+   "files": [
+    "tokens:Adventurers/Humanoids/Humanoid_Spy_A1_Sword_01.webp",
+    "tokens:Adventurers/Humanoids/Humanoid_Spy_A2_Unarmed_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:steam-mephit": {
+   "files": [
+    "tokens:Creatures/Elemental/Mephit_Steam_A1_Small_Elemental_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:stirge": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Stirge_A1_Tiny_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:stone-giant": {
+   "files": [
+    "tokens:Creatures/Giant/Stone_Giant_A1_Huge_Giant_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:stone-golem": {
+   "files": [
+    "tokens:Creatures/Construct/Stone_Golem_A1_Large_Construct_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:storm-giant": {
+   "files": [
+    "tokens:Creatures/Giant/Storm_Giant_A1_Huge_Scale166_Giant_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:succubus": {
+   "files": [
+    "tokens:Creatures/Fiend/Succubus_A1_Medium_Scale300_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:swarm-of-bats": {
+   "files": [
+    "tokens:Creatures/Beast/Swarms/Swarm_of_Bats_A1_Medium_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:swarm-of-crawling-claws": {
+   "files": [
+    "tokens:Adversaries/Undead/Zombies/Zombie_Crawling_Claw_A1_Tiny_Undead_01.webp",
+    "tokens:Adversaries/Undead/Zombies/Zombie_Swarm_of_Limbs_A1_Undead_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:swarm-of-insects": {
+   "files": [
+    "tokens:Creatures/Beast/Swarms/Insect_Swarm_Beetles_A1_Medium_Beast_01.webp",
+    "tokens:Creatures/Beast/Swarms/Insect_Swarm_Mix_A_A1_Medium_Beast_01.webp",
+    "tokens:Creatures/Beast/Swarms/Insect_Swarm_Mix_B_A1_Medium_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:swarm-of-rats": {
+   "files": [
+    "tokens:Creatures/Beast/Swarms/Swarm_of_Rats_A1_Medium_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:swarm-of-ravens": {
+   "files": [
+    "tokens:Creatures/Beast/Swarms/Swarm_of_Ravens_A1_Large_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:swarm-of-venomous-snakes": {
+   "files": [
+    "tokens:Creatures/Beast/Swarms/Swarm_of_Poisonous_Snakes_A1_Tiny_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:tarrasque": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Tarrasque_A1_Gargantuan_Monstrosity_14x33_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:tiger": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Tiger_A1_Large_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:tough": {
+   "files": [
+    "tokens:Adversaries/Bandits/Bandit_Brute_A1_Club_01.webp",
+    "tokens:Adversaries/Bandits/Bandit_Bully_A1_Club_01.webp",
+    "tokens:Adversaries/Bandits/Bandit_Thug_A1_Mace_Crossbow_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:tough-boss": {
+   "files": [
+    "tokens:Adversaries/Bandits/Bandit_Fighter_A1_Sword_Shield_01.webp",
+    "tokens:Adversaries/Bandits/Bandit_Ranger_A1_Dual_Axes_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:treant": {
+   "files": [
+    "tokens:Creatures/Plant/Treant_A1_Huge_Plant_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:triceratops": {
+   "files": [
+    "tokens:Creatures/Beast/Dinosaurs/Triceratops_A1_Huge_Scale140_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:troll": {
+   "files": [
+    "tokens:Creatures/Giant/Troll_A1_Large_Giant_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:troll-limb": {
+   "files": [
+    "tokens:Adversaries/Undead/Zombies/Zombie_Severed_Arm_A1_Undead_01.webp",
+    "tokens:Adversaries/Undead/Zombies/Zombie_Severed_Arm_B1_Undead_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:tyrannosaurus-rex": {
+   "files": [
+    "tokens:Creatures/Beast/Dinosaurs/Tyrannosaurus_Rex_A1_Huge_Scale233_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:unicorn": {
+   "files": [
+    "tokens:Creatures/Celestial/Unicorn_A1_Large_Scale130_Celestial_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:vampire-bat": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Bat_A1_Tiny_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:vampire-familiar": {
+   "files": [
+    "tokens:NPCs/Commoners/Human/Human_Commoner_F_010A_01.webp",
+    "tokens:NPCs/Commoners/Human/Human_Commoner_F_011A_01.webp",
+    "tokens:NPCs/Commoners/Human/Human_Commoner_M_010A_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:vampire-spawn": {
+   "files": [
+    "tokens:Adversaries/Undead/Vampires/Vampire_Spawn_A1_Unarmed_Undead_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:vampire-vampire": {
+   "files": [
+    "tokens:Adversaries/Undead/Vampires/Vampire_A1_Unarmed_Undead_01.webp",
+    "tokens:Adversaries/Undead/Vampires/Vampire_Lord_A1_Unarmed_Undead_01.webp",
+    "tokens:Adversaries/Undead/Vampires/Vampire_Lord_A2_Unarmed_Undead_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:venomous-snake": {
+   "files": [
+    "tokens:Creatures/Beast/Reptiles/Poisonous_Snake_A1_Tiny_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:violet-fungus": {
+   "files": [
+    "tokens:Creatures/Plant/Violet_Fungus_A1_Medium_Plant_01.webp",
+    "tokens:Creatures/Plant/Violet_Fungus_A2_Medium_Plant_01.webp",
+    "tokens:Creatures/Plant/Violet_Fungus_C1_Medium_Plant_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:vrock": {
+   "files": [
+    "tokens:Creatures/Fiend/Vrock_A1_Large_Scale200_Fiend_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:vulture": {
+   "files": [
+    "tokens:Creatures/Beast/Birds/Vulture_A1_Medium_Scale300_Beast_01.webp",
+    "tokens:Creatures/Beast/Birds/Vulture_A2_Medium_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:warhorse": {
+   "files": [
+    "tokens:Creatures/Mounts/Mount_Warhorse_A1_Large_Scale125_Beast_01.webp",
+    "tokens:Creatures/Mounts/Mount_Warhorse_A2_Large_Scale125_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:warhorse-skeleton": {
+   "files": [
+    "tokens:Creatures/Mounts/Mount_Warhorse_Skeleton_A1_Large_Scale125_Undead_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:warrior-infantry": {
+   "files": [
+    "tokens:Adversaries/Bandits/Bandit_Spearman_A1_Spear_01.webp",
+    "tokens:Adversaries/Guards/Guard_Spearman_A1_Spear_01.webp",
+    "tokens:Adversaries/Guards/Guard_Spearman_A2_Spear_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:warrior-veteran": {
+   "files": [
+    "tokens:Adventurers/Humanoids/Humanoid_Veteran_A1_Dual_Swords_Crossbow_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:water-elemental": {
+   "files": [
+    "tokens:Creatures/Elemental/Water_A1_Large_Elemental_01.webp",
+    "tokens:Creatures/Elemental/Water_A2_Large_Elemental_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:weasel": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Weasel_A1_Tiny_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:werebear-bear": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Brown_Bear_A1_Large_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:werebear-human": {
+   "files": [
+    "tokens:NPCs/Commoners/Human/Human_Commoner_M_009A_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:werebear-hybrid": {
+   "files": [
+    "tokens:Adversaries/Werecreatures/Werebear_A1_Axe_01.webp",
+    "tokens:Adversaries/Werecreatures/Werebear_A2_Unarmed_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:wereboar-boar": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Boar_A1_Medium_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:wereboar-human": {
+   "files": [
+    "tokens:NPCs/Commoners/HalfOrcs/HalfOrc_Commoner_F_001A_01.webp",
+    "tokens:NPCs/Commoners/HalfOrcs/HalfOrc_Commoner_M_001A_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:wereboar-hybrid": {
+   "files": [
+    "tokens:Adversaries/Werecreatures/Wereboar_A1_Hammer_01.webp",
+    "tokens:Adversaries/Werecreatures/Wereboar_A2_Unarmed_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:wererat-human": {
+   "files": [
+    "tokens:NPCs/Commoners/Human/Human_Commoner_M_007A_01.webp",
+    "tokens:NPCs/Commoners/Human/Human_Commoner_M_008A_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:wererat-hybrid": {
+   "files": [
+    "tokens:Adversaries/Werecreatures/Wererat_A1_Sword_01.webp",
+    "tokens:Adversaries/Werecreatures/Wererat_A2_Unarmed_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:wererat-rat": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Rat_A1_Tiny_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:weretiger-human": {
+   "files": [
+    "tokens:NPCs/Commoners/Human/Human_Commoner_F_005A_01.webp",
+    "tokens:NPCs/Commoners/Human/Human_Commoner_F_006A_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:weretiger-hybrid": {
+   "files": [
+    "tokens:Adversaries/Werecreatures/Weretiger_A1_Bow_Sword_01.webp",
+    "tokens:Adversaries/Werecreatures/Weretiger_A2_Unarmed_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:weretiger-tiger": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Tiger_A1_Large_Scale130_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:werewolf-human": {
+   "files": [
+    "tokens:NPCs/Commoners/Human/Human_Commoner_M_005A_01.webp",
+    "tokens:NPCs/Commoners/Human/Human_Commoner_M_006A_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:werewolf-hybrid": {
+   "files": [
+    "tokens:Adversaries/Werecreatures/Werewolf_A1_Unarmed_01.webp",
+    "tokens:Adversaries/Werecreatures/Werewolf_A2_Bloody_Unarmed_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:werewolf-wolf": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Wolf_A1_Medium_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:white-dragon-wyrmling": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_White_Dragon/Wyrmling_White_Dragon_A1_Medium_Scale300_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:wight": {
+   "files": [
+    "tokens:Creatures/Undead/Wight_A1_Medium_Undead_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:will-o-wisp": {
+   "files": [
+    "tokens:Creatures/Undead/Will_o_Wisp_A1_Tiny_Undead_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:winter-wolf": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Winter_Wolf_A1_Large_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:wolf": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Wolf_A1_Medium_Beast_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:worg": {
+   "files": [
+    "tokens:Creatures/Monstrosity/Worg_A1_Large_Scale200_Monstrosity_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:wraith": {
+   "files": [
+    "tokens:Creatures/Undead/Wraith_A1_Medium_Undead_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:wyvern": {
+   "files": [
+    "tokens:Creatures/Dragon/Wyvern_A1_Large_Scale200_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:xorn": {
+   "files": [
+    "tokens:Creatures/Elemental/Xorn_A1_Medium_Elemental_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:young-black-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Black_Dragon/Young_Black_Dragon_A1_Large_Scale200_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:young-blue-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Blue_Dragon/Young_Blue_Dragon_A1_Large_Scale200_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:young-brass-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Brass_Dragon/Young_Brass_Dragon_A1_Large_Scale200_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:young-bronze-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Bronze_Dragon/Young_Bronze_Dragon_A1_Large_Scale200_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:young-copper-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Copper_Dragon/Young_Copper_Dragon_A1_Large_Scale200_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:young-gold-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Gold_Dragon/Young_Gold_Dragon_A1_Large_Scale200_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:young-green-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Green_Dragon/Young_Green_Dragon_A1_Large_Scale200_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:young-red-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Red_Dragon/Young_Red_Dragon_A1_Large_Scale200_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:young-silver-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_Silver_Dragon/Young_Silver_Dragon_A1_Large_Scale200_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:young-white-dragon": {
+   "files": [
+    "tokens:Creatures/Dragon/5e_White_Dragon/Young_White_Dragon_A1_Large_Scale200_Dragon_01.webp"
+   ],
+   "as": "token"
+  },
+  "monster:zombie": {
+   "files": [
+    "tokens:Adversaries/Undead/Zombies/Zombie_Brute_Clothed_A2_Unarmed_Scale300_Undead_01.webp",
+    "tokens:Adversaries/Undead/Zombies/Zombie_Shambler_B3_Clothed_Unarmed_Undead_01.webp",
+    "tokens:Adversaries/Undead/Zombies/Zombie_Shambler_D2_Clothed_Unarmed_Undead_01.webp"
+   ],
+   "as": "token"
+  },
+  "npc:innkeeper": {
+   "files": [
+    "tokens:NPCs/Workers/Barkeep_Human_F_A1_01.webp",
+    "tokens:NPCs/Workers/Barkeep_Human_M_A1_01.webp",
+    "tokens:NPCs/Workers/Server_Human_F_A2_01.webp",
+    "tokens:NPCs/Workers/Server_Human_M_A1_01.webp"
+   ],
+   "as": "token"
+  },
+  "npc:blacksmith": {
+   "files": [
+    "tokens:NPCs/Workers/Blacksmith_Human_F_A1_01.webp",
+    "tokens:NPCs/Workers/Blacksmith_Human_M_A1_01.webp"
+   ],
+   "as": "token"
+  },
+  "npc:priest": {
+   "files": [
+    "tokens:NPCs/Workers/Priest_Human_A_A1_01.webp",
+    "tokens:NPCs/Workers/Priest_Human_M_A1_01.webp"
+   ],
+   "as": "token"
+  },
+  "npc:healer": {
+   "files": [
+    "tokens:Adventurers/Humans/Human_Herbalist_Spellcaster_A1_Wheelchair_Magic_01.webp",
+    "tokens:Adventurers/Humans/Human_Herbalist_Spellcaster_A2_Wheelchair_Unarmed_01.webp",
+    "tokens:NPCs/Workers/Plague_Doctor_Humanoid_A_A2_01.webp",
+    "tokens:NPCs/Workers/Plague_Doctor_Humanoid_A_A3_01.webp"
+   ],
+   "as": "token"
+  },
+  "npc:merchant": {
+   "files": [
+    "tokens:NPCs/Workers/Peddler_Human_A_A1_01.webp",
+    "tokens:NPCs/Workers/Peddler_Human_A_B1_01.webp"
+   ],
+   "as": "token"
+  },
+  "npc:noble": {
+   "files": [
+    "tokens:NPCs/Nobles/Human_Noble_A_001A_01.webp",
+    "tokens:NPCs/Nobles/Human_Noble_F_002A_01.webp",
+    "tokens:NPCs/Nobles/Human_Noble_F_003A_01.webp",
+    "tokens:NPCs/Nobles/Human_Noble_M_002A_01.webp"
+   ],
+   "as": "token"
+  },
+  "npc:guard": {
+   "files": [
+    "tokens:Adversaries/Guards/Guard_Fighter_A1_Sword_Shield_01.webp",
+    "tokens:Adversaries/Guards/Guard_Fighter_A2_Sword_Shield_01.webp",
+    "tokens:Adversaries/Guards/Guard_Fighter_B2_Club_01.webp",
+    "tokens:Adversaries/Guards/Guard_Spearman_A1_Spear_01.webp"
+   ],
+   "as": "token"
+  },
+  "npc:farmer": {
+   "files": [
+    "tokens:NPCs/Workers/Farmer_Human_A_A1_01.webp",
+    "tokens:NPCs/Workers/Worker_Human_F_A1_01.webp",
+    "tokens:NPCs/Workers/Worker_Human_M_A1_01.webp"
+   ],
+   "as": "token"
+  },
+  "npc:stablehand": {
+   "files": [
+    "tokens:NPCs/Workers/Stablehand_Human_M_A1_01.webp"
+   ],
+   "as": "token"
+  },
+  "npc:hunter": {
+   "files": [
+    "tokens:Adventurers/Humans/Human_Archer_A1_Bow_01.webp",
+    "tokens:NPCs/Workers/Lumberjack_Human_F_A1_01.webp",
+    "tokens:NPCs/Workers/Lumberjack_Human_M_A1_01.webp"
+   ],
+   "as": "token"
+  },
+  "npc:fisher": {
+   "files": [
+    "tokens:NPCs/Workers/Fisherman_Human_F_A1_01.webp",
+    "tokens:NPCs/Workers/Fisherman_Human_M_A1_01.webp"
+   ],
+   "as": "token"
+  },
+  "npc:miner": {
+   "files": [
+    "tokens:NPCs/Workers/Miner_Deep_Gnome_M_A1_01.webp",
+    "tokens:NPCs/Workers/Miner_Human_A_B1_01.webp"
+   ],
+   "as": "token"
+  },
+  "npc:bard": {
+   "files": [
+    "tokens:NPCs/Workers/Minstrel_Human_F_A1_01.webp",
+    "tokens:NPCs/Workers/Minstrel_Human_M_A1_01.webp"
+   ],
+   "as": "token"
+  },
+  "npc:traveller": {
+   "files": [
+    "tokens:NPCs/Workers/Traveler_Dwarf_F_A1_01.webp",
+    "tokens:NPCs/Workers/Traveler_Human_F_A1_01.webp",
+    "tokens:NPCs/Workers/Traveler_Human_M_A1_01.webp"
+   ],
+   "as": "token"
+  },
+  "npc:thief": {
+   "files": [
+    "tokens:Adversaries/Bandits/Bandit_Rogue_A1_Knife_01.webp",
+    "tokens:Adversaries/Bandits/Bandit_Rogue_A2_Torch_01.webp"
+   ],
+   "as": "token"
+  },
+  "npc:child": {
+   "files": [
+    "tokens:NPCs/Commoners/Elves/Children/Elf_Commoner_C_001A_01.webp",
+    "tokens:NPCs/Commoners/Elves/Children/Elf_Commoner_C_002A_01.webp",
+    "tokens:NPCs/Commoners/Human/Children/Human_Commoner_C_001A_01.webp",
+    "tokens:NPCs/Commoners/Human/Children/Human_Commoner_C_002A_01.webp"
+   ],
+   "as": "token"
+  },
+  "npc:villager": {
+   "files": [
+    "tokens:NPCs/Commoners/Dwarves/Dwarf_Commoner_F_001A_01.webp",
+    "tokens:NPCs/Commoners/Human/Human_Commoner_F_002A_01.webp",
+    "tokens:NPCs/Commoners/Human/Human_Commoner_F_010A_01.webp",
+    "tokens:NPCs/Commoners/Human/Human_Commoner_M_009A_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:dragonborn:barbarian": {
+   "files": [
+    "tokens:Adventurers/Dragonborn/Dragonborn_Barbarian_A1_Spear_Scale300_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:dragonborn:paladin": {
+   "files": [
+    "tokens:Adventurers/Dragonborn/Dragonborn_Paladin_A1_Sword_Shield_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:dragonborn:ranger": {
+   "files": [
+    "tokens:Adventurers/Dragonborn/Dragonborn_Ranger_A1_Bow_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:dragonborn:wizard": {
+   "files": [
+    "tokens:Adventurers/Dragonborn/Dragonborn_Wizard_A1_Staff_Magic_Frost_Scale300_01.webp",
+    "tokens:Adventurers/Dragonborn/Dragonborn_Wizard_B1_Scepter_Magic_Fire_Scale300_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:dragonborn:*": {
+   "files": [
+    "tokens:Adventurers/Dragonborn/Dragonborn_Barbarian_A1_Spear_Scale300_01.webp",
+    "tokens:Adventurers/Dragonborn/Dragonborn_Ranger_A1_Bow_01.webp",
+    "tokens:Adventurers/Dragonborn/Dragonborn_Wizard_A2_Staff_Scale300_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:dwarf:bard": {
+   "files": [
+    "tokens:Adventurers/Dwarves/Dwarf_Bard_A1_Dagger_Bagpipes_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:dwarf:cleric": {
+   "files": [
+    "tokens:Adventurers/Dwarves/Dwarf_Cleric_A1_Hammer_Shield_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:dwarf:fighter": {
+   "files": [
+    "tokens:Adventurers/Dwarves/Dwarf_Fighter_A1_Axe_01.webp",
+    "tokens:Adventurers/Dwarves/Dwarf_Fighter_B1_Sword_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:dwarf:monk": {
+   "files": [
+    "tokens:Adventurers/Dwarves/Dwarf_Pugilist_A1_Unarmed_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:dwarf:ranger": {
+   "files": [
+    "tokens:Adventurers/Dwarves/Dwarf_Ranger_A1_Bow_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:dwarf:rogue": {
+   "files": [
+    "tokens:Adventurers/Dwarves/Dwarf_Thief_Rogue_A1_Blackjack_01.webp",
+    "tokens:Adventurers/Dwarves/Dwarf_Thief_Rogue_A2_Dagger_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:dwarf:wizard": {
+   "files": [
+    "tokens:Adventurers/Dwarves/Dwarf_Wizard_A1_Orb_Magic_01.webp",
+    "tokens:Adventurers/Dwarves/Dwarf_Wizard_A2_Orb_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:dwarf:*": {
+   "files": [
+    "tokens:Adventurers/Dwarves/Dwarf_Bard_A1_Dagger_Bagpipes_01.webp",
+    "tokens:Adventurers/Dwarves/Dwarf_Fighter_B1_Sword_01.webp",
+    "tokens:Adventurers/Dwarves/Dwarf_Thief_Rogue_A1_Blackjack_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:elf:cleric": {
+   "files": [
+    "tokens:Adventurers/Elves/Elf_Cleric_A1_Mace_Shield_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:elf:druid": {
+   "files": [
+    "tokens:Adventurers/Elves/Elf_Spore_Druid_A1_Magic_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:elf:ranger": {
+   "files": [
+    "tokens:Adventurers/Elves/Elf_Scout_A1_Bow_Sword_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:elf:sorcerer": {
+   "files": [
+    "tokens:Adventurers/Elves/Elf_Fire_Sorcerer_A1_Magic_Fire_01.webp",
+    "tokens:Adventurers/Elves/Elf_Ice_Sorcerer_B1_Staff_Magic_Ice_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:elf:warlock": {
+   "files": [
+    "tokens:Adventurers/Elves/Elf_Archfey_Warlock_A1_Staff_Magic_01.webp",
+    "tokens:Adventurers/Elves/Elf_Feral_Warlock_A2_Unarmed_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:elf:wizard": {
+   "files": [
+    "tokens:Adventurers/Elves/Elf_Bladesinger_A1_Sword_Magic_01.webp",
+    "tokens:Adventurers/Elves/Elf_Bladesinger_A2_Sword_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:elf:*": {
+   "files": [
+    "tokens:Adventurers/Elves/Elf_Archfey_Warlock_A1_Staff_Magic_01.webp",
+    "tokens:Adventurers/Elves/Elf_Feral_Warlock_A1_Magic_01.webp",
+    "tokens:Adventurers/Elves/Elf_Necromancer_A1_Sword_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:gnome:barbarian": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Barbarian_A1_Greataxe_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Barbarian_A2_Maul_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:gnome:bard": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Bard_A1_Rapier_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Bard_A3_Rapier_Lute_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:gnome:cleric": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Cleric_A1_HolySymbol_Shield_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Cleric_A2_Mace_Shield_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:gnome:druid": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Druid_A1_Staff_Magic_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Druid_A3_Club_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:gnome:fighter": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Fighter_A1_Sword_Shield_01.webp",
+    "tokens:Adventurers/Smallfolk/Smallfolk_Fighter_A1_Crossbow_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:gnome:monk": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Monk_A1_Quarterstaff_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Monk_A2_Unarmed_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:gnome:paladin": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Paladin_A1_Sword_Shield_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Paladin_A2_Warhammer_Shield_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:gnome:ranger": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Ranger_A1_Bow_01.webp",
+    "tokens:Adventurers/Smallfolk/Smallfolk_Ranger_A1_Crossbow_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:gnome:rogue": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Rogue_A1_Dual_Daggers_01.webp",
+    "tokens:Adventurers/Smallfolk/Smallfolk_Rogue_A1_Dual_Daggers_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:gnome:sorcerer": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Sorcerer_A1_Magic_Fire_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Sorcerer_A2_Magic_Lightning_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:gnome:warlock": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Warlock_A1_Staff_Magic_Sword_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Warlock_A3_Staff_Magic_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:gnome:wizard": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Wizard_A1_Staff_Magic_Spellbook_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Wizard_A3_Staff_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:gnome:*": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Barbarian_A1_Greataxe_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Paladin_A2_Warhammer_Shield_01.webp",
+    "tokens:Adventurers/Smallfolk/Smallfolk_Bard_A1_Rapier_Lyre_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:goliath:fighter": {
+   "files": [
+    "tokens:Adventurers/Goliaths/Goliath_Fighter_A1_Greatsword_Scale300_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:goliath:*": {
+   "files": [
+    "tokens:Adventurers/Goliaths/Goliath_Fighter_A1_Greatsword_Scale300_01.webp",
+    "tokens:Adventurers/Goliaths/Goliath_Spellcaster_A1_Magic_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:halfling:barbarian": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Barbarian_A1_Greataxe_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Barbarian_A2_Maul_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:halfling:bard": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Bard_A1_Rapier_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Bard_A3_Rapier_Lute_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:halfling:cleric": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Cleric_A1_HolySymbol_Shield_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Cleric_A2_Mace_Shield_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:halfling:druid": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Druid_A1_Staff_Magic_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Druid_A3_Club_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:halfling:fighter": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Fighter_A1_Sword_Shield_01.webp",
+    "tokens:Adventurers/Smallfolk/Smallfolk_Fighter_A1_Crossbow_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:halfling:monk": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Monk_A1_Quarterstaff_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Monk_A2_Unarmed_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:halfling:paladin": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Paladin_A1_Sword_Shield_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Paladin_A2_Warhammer_Shield_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:halfling:ranger": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Ranger_A1_Bow_01.webp",
+    "tokens:Adventurers/Smallfolk/Smallfolk_Ranger_A1_Crossbow_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:halfling:rogue": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Rogue_A1_Dual_Daggers_01.webp",
+    "tokens:Adventurers/Smallfolk/Smallfolk_Rogue_A1_Dual_Daggers_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:halfling:sorcerer": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Sorcerer_A1_Magic_Fire_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Sorcerer_A2_Magic_Lightning_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:halfling:warlock": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Warlock_A1_Staff_Magic_Sword_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Warlock_A3_Staff_Magic_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:halfling:wizard": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Wizard_A1_Staff_Magic_Spellbook_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Wizard_A3_Staff_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:halfling:*": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Barbarian_A1_Greataxe_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Paladin_A2_Warhammer_Shield_01.webp",
+    "tokens:Adventurers/Smallfolk/Smallfolk_Bard_A1_Rapier_Lyre_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:human:barbarian": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Barbarian_A1_Greataxe_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/!Core_Barbarian_A2_Maul_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:human:bard": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Bard_A1_Rapier_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/!Core_Bard_A3_Rapier_Lute_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:human:cleric": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Cleric_A1_HolySymbol_Shield_01.webp",
+    "tokens:Adventurers/Humans/Human_Priest_A1_Mace_Magic_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:human:druid": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Druid_A1_Staff_Magic_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/!Core_Druid_A3_Club_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:human:fighter": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Fighter_A1_Sword_Shield_01.webp",
+    "tokens:Adventurers/Humans/Human_Fighter_A3_Unarmed_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:human:monk": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Monk_A1_Quarterstaff_01.webp",
+    "tokens:Adventurers/Humans/Human_Monk_A1_Unarmed_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:human:paladin": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Paladin_A1_Sword_Shield_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/!Core_Paladin_A2_Warhammer_Shield_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:human:ranger": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Ranger_A1_Bow_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/!Core_Ranger_A2_Dual_Swords_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:human:rogue": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Rogue_A1_Dual_Daggers_01.webp",
+    "tokens:Adventurers/Humans/Human_Rogue_A1_Dagger_Magic_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:human:sorcerer": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Sorcerer_A1_Magic_Fire_01.webp",
+    "tokens:Adventurers/Humans/Human_Sorcerer_A1_Staff_Tome_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:human:warlock": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Warlock_A1_Staff_Magic_Sword_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/!Core_Warlock_A4_Staff_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:human:wizard": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Wizard_A1_Staff_Magic_Spellbook_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/!Core_Wizard_A3_Staff_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:human:*": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Barbarian_A1_Greataxe_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/!Core_Sorcerer_A1_Magic_Fire_01.webp",
+    "tokens:Adventurers/Humans/Human_Fighter_B1_Spear_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:orc:barbarian": {
+   "files": [
+    "tokens:Adventurers/HalfOrcs/HalfOrc_Barbarian_A1_Greataxe_01.webp",
+    "tokens:Adventurers/HalfOrcs/HalfOrc_Barbarian_B1_Dual_Axes_Scale300_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:orc:cleric": {
+   "files": [
+    "tokens:Adventurers/HalfOrcs/HalfOrc_Cleric_A1_Mace_Shield_Scale300_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:orc:fighter": {
+   "files": [
+    "tokens:Adventurers/HalfOrcs/HalfOrc_Fighter_A1_Battleaxe_Scale300_01.webp",
+    "tokens:Adventurers/HalfOrcs/HalfOrc_Warrior_A1_Spear_Shield_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:orc:ranger": {
+   "files": [
+    "tokens:Adventurers/HalfOrcs/HalfOrc_Ranger_A1_Bow_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:orc:rogue": {
+   "files": [
+    "tokens:Adventurers/HalfOrcs/HalfOrc_Rogue_A1_Shortswords_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:orc:warlock": {
+   "files": [
+    "tokens:Adventurers/HalfOrcs/HalfOrc_Warlock_A1_Scepter_Magic_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:orc:*": {
+   "files": [
+    "tokens:Adventurers/HalfOrcs/HalfOrc_Barbarian_A1_Greataxe_01.webp",
+    "tokens:Adventurers/HalfOrcs/HalfOrc_Cleric_A1_Mace_Shield_Scale300_01.webp",
+    "tokens:Adventurers/HalfOrcs/HalfOrc_Rogue_A1_Shortswords_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:tiefling:barbarian": {
+   "files": [
+    "tokens:Adventurers/Tieflings/Tiefling_Barbarian_A1_Battleaxe_01.webp",
+    "tokens:Adventurers/Tieflings/Tiefling_Barbarian_B1_Greatsword_Magic_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:tiefling:bard": {
+   "files": [
+    "tokens:Adventurers/Tieflings/Tiefling_Bard_A1_Flute_Magic_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:tiefling:fighter": {
+   "files": [
+    "tokens:Adventurers/Tieflings/Tiefling_Fighter_A1_Axe_Shield_01.webp",
+    "tokens:Adventurers/Tieflings/Tiefling_Fighter_B1_Shield_Warpick_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:tiefling:rogue": {
+   "files": [
+    "tokens:Adventurers/Tieflings/Tiefling_Rogue_A1_Dual_Daggers_01.webp",
+    "tokens:Adventurers/Tieflings/Tiefling_Rogue_B1_Short_Sword_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:tiefling:wizard": {
+   "files": [
+    "tokens:Adventurers/Tieflings/Tiefling_Wizard_A1_Staff_01.webp",
+    "tokens:Adventurers/Tieflings/Tiefling_Wizard_B1_Wand_Magic_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:tiefling:*": {
+   "files": [
+    "tokens:Adventurers/Tieflings/Tiefling_Barbarian_A1_Battleaxe_01.webp",
+    "tokens:Adventurers/Tieflings/Tiefling_Bard_A1_Flute_Magic_01.webp",
+    "tokens:Adventurers/Tieflings/Tiefling_Rogue_B1_Short_Sword_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:*:barbarian": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Barbarian_A1_Greataxe_01.webp",
+    "tokens:Adventurers/Dragonborn/Dragonborn_Barbarian_A1_Spear_Scale300_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:*:bard": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Bard_A1_Rapier_01.webp",
+    "tokens:Adventurers/Beastfolk/Birdfolk_Bard_A1_Rapier_Lute_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:*:cleric": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Cleric_A1_HolySymbol_Shield_01.webp",
+    "tokens:Adventurers/Dwarves/Dwarf_Cleric_A1_Hammer_Shield_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:*:druid": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Druid_A1_Staff_Magic_01.webp",
+    "tokens:Adventurers/Beastfolk/Elephantfolk_Druid_A2_Staff_Scale300_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:*:fighter": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Fighter_A1_Sword_Shield_01.webp",
+    "tokens:Adventurers/HalfOrcs/HalfOrc_Warrior_A1_Spear_Shield_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:*:monk": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Monk_A1_Quarterstaff_01.webp",
+    "tokens:Adventurers/Beastfolk/Kitsune_Pugilist_A1_Unarmed_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:*:paladin": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Paladin_A1_Sword_Shield_01.webp",
+    "tokens:Adventurers/!Core_Adventurers/Smallfolk/!Core_Smallfolk_Paladin_A2_Warhammer_Shield_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:*:ranger": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Ranger_A1_Bow_01.webp",
+    "tokens:Adventurers/Dragonborn/Dragonborn_Ranger_A1_Bow_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:*:rogue": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Rogue_A1_Dual_Daggers_01.webp",
+    "tokens:Adventurers/Humanoids/Humanoid_Assassin_A2_Dagger_Crossbow_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:*:sorcerer": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Sorcerer_A1_Magic_Fire_01.webp",
+    "tokens:Adventurers/Elves/Elf_Fire_Sorcerer_A1_Magic_Fire_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:*:warlock": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Warlock_A1_Staff_Magic_Sword_01.webp",
+    "tokens:Adventurers/Elves/Elf_Feral_Warlock_A2_Unarmed_01.webp"
+   ],
+   "as": "token"
+  },
+  "player:*:wizard": {
+   "files": [
+    "tokens:Adventurers/!Core_Adventurers/!Core_Wizard_A1_Staff_Magic_Spellbook_01.webp",
+    "tokens:Adventurers/Elves/Elf_Necromancer_A1_Sword_01.webp"
+   ],
+   "as": "token"
+  }
+ }
+}

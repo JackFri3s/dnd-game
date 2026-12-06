@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { CLOSE_NO_ROOM, CLOSE_REPLACED, type ClientMessage, type RoomState } from '../../shared/protocol.ts';
 import { Game, send } from './game.ts';
+import { artRequests } from './handlers/art.ts';
 import { attacksRequests } from './handlers/attacks.ts';
 import { charactersRequests } from './handlers/characters.ts';
 import { combatRequests } from './handlers/combat.ts';
@@ -30,6 +31,7 @@ const HANDLERS: AllHandlers = {
   ...worldRequests,
   ...storyRequests,
   ...savesRequests,
+  ...artRequests,
 };
 
 /**
@@ -73,6 +75,11 @@ export class GameRoom extends DurableObject<Env> {
     const room = await this.game.load();
     if (!room?.campaign || !room.handouts?.some((h) => h.image === id)) return null;
     return this.game.campaignStub(room.campaign.key).getImage(id);
+  }
+
+  /** Whether a pass for the art files is good (for /api/art/<file>, see worker/art.ts). */
+  async artAllowed(ticket: string): Promise<boolean> {
+    return this.game.artTicketOk(ticket);
   }
 
   /** WebSocket connections arrive here. */

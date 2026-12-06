@@ -8,3 +8,6 @@ tests/e2e/output/
 
 # Working copies of helper agents
 .claude/worktrees/
+
+# Art built from the Forgotten Adventures packs: never committed (see docs/ART.md)
+art-build/

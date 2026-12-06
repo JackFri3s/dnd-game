@@ -241,6 +241,7 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
         canDrag={() => true}
         onMoveToken={(token, to) => store.request('token:move', { tokenId: token.id, x: to.x, y: to.y })}
         faceSeats
+        creditRight
         currentTokenId={combatInfo(state).current?.id ?? null}
         movedFt={combatInfo(state).movedFt}
         bubbles={bubbles}

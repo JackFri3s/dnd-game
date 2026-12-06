@@ -15,6 +15,25 @@ interface Layer {
   fill?: string;
   /** Stroke width in map units (roads, rivers). */
   width?: number;
+  /**
+   * Drawn shapes that a picture from the art packs replaces, when the art has one: this group's
+   * spots (see `Spot`) are drawn instead, where this layer would have been.
+   */
+  art?: string;
+}
+
+/** Where one thing goes that the art packs can show as a picture (a tree, a well…). */
+export interface Spot {
+  /** The layer group it belongs to (see `Layer.art`). */
+  group: string;
+  /** Art thing keys, best first (shared/art.ts). */
+  keys: string[];
+  /** Its box, centred on x, y, in map units, turned by `a` (radians). */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  a: number;
 }
 
 export interface Drawing {
@@ -28,6 +47,8 @@ export interface Drawing {
   roofs?: { id: string; layers: Layer[] }[];
   /** Drawn on top of everything (names). */
   top?: Item[];
+  /** Things that can be pictures from the art packs, instead of their layers (see `Layer.art`). */
+  spots: Spot[];
 }
 
 export type Item =
@@ -53,6 +74,13 @@ const norm = (v: Point) => {
   const l = len(v) || 1;
   return { x: v.x / l, y: v.y / l };
 };
+/** The box around a shape (centre and size). */
+function boxOf(pts: Point[]) {
+  const xs = pts.map((p) => p.x);
+  const ys = pts.map((p) => p.y);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
+}
 const centroid = (pts: Point[]) => pts.reduce((a, p) => ({ x: a.x + p.x / pts.length, y: a.y + p.y / pts.length }), { x: 0, y: 0 });
 
 /** A tree crown: a circle with a bumpy edge. */
@@ -207,13 +235,17 @@ function villageDrawing(place: Place): Drawing {
   layers.push({ d: shadows, className: 'v-shadow' });
 
   // Rocks.
-  for (const r of by('rock')) layers.push({ d: polyD(r.poly), className: 'v-rock' });
+  const spots: Spot[] = [];
+  for (const r of by('rock')) {
+    layers.push({ d: polyD(r.poly), className: 'v-rock', art: 'rock' });
+    spots.push({ group: 'rock', keys: ['rock'], ...boxOf(r.poly), a: 0 });
+  }
   let rockLight = '';
   for (const r of by('rock')) {
     const c = centroid(r.poly);
     rockLight += polyD(r.poly.map((p) => add(add(c, sub(p, c), 0.55), LIGHT, 0.25)));
   }
-  layers.push({ d: rockLight, className: 'v-rock-light' });
+  layers.push({ d: rockLight, className: 'v-rock-light', art: 'rock' });
 
   // Trees: one outline under all crowns (woods merge into one mass), crowns, light.
   const trees = by('tree');
@@ -227,14 +259,23 @@ function villageDrawing(place: Place): Drawing {
     outline += d;
     crowns[rng() < 0.35 ? 1 : 0] += d;
     light += crown(t.x + LIGHT.x * t.r * 0.25, t.y + LIGHT.y * t.r * 0.25, t.r * 0.55, Math.max(5, bumps - 2), rot + 0.4);
+    // A tree picture's crown fills its box, a little wider than the drawn crown's bumps.
+    const side = t.r * 2.2;
+    spots.push({ group: 'tree', keys: t.r < 1.1 ? ['tree-small', 'tree'] : ['tree'], x: t.x, y: t.y, w: side, h: side, a: 0 });
   }
-  layers.push({ d: outline, className: 'v-tree-outline' }, { d: crowns[0], className: 'v-tree' }, { d: crowns[1], className: 'v-tree v-tree-2' }, { d: light, className: 'v-tree-light' });
+  layers.push(
+    { d: outline, className: 'v-tree-outline', art: 'tree' },
+    { d: crowns[0], className: 'v-tree', art: 'tree' },
+    { d: crowns[1], className: 'v-tree v-tree-2', art: 'tree' },
+    { d: light, className: 'v-tree-light', art: 'tree' },
+  );
 
   // Insides of the buildings (under their roofs): floors, furniture, walls, windows.
   const insides = place.features.filter((f) => f.bid);
   const inner = drawInside(insides, buildings.flatMap((b) => b.walls ?? []), rng, 'wood');
   layers.push(...inner.layers);
   items.push(...inner.items);
+  spots.push(...inner.spots);
 
   // Roofs: one group per building, so a roof can be lifted when someone is inside.
   const roofs: { id: string; layers: Layer[] }[] = [];
@@ -260,8 +301,9 @@ function villageDrawing(place: Place): Drawing {
   for (const wl of by('well')) {
     wells += circleD(wl.x, wl.y, 0.75);
     wellWater += circleD(wl.x, wl.y, 0.42);
+    spots.push({ group: 'well', keys: ['well'], x: wl.x, y: wl.y, w: 1.7, h: 1.7, a: 0 });
   }
-  layers.push({ d: wells, className: 'v-well' }, { d: wellWater, className: 'v-well-water' });
+  layers.push({ d: wells, className: 'v-well', art: 'well' }, { d: wellWater, className: 'v-well-water', art: 'well' });
   for (const s of by('stall')) items.push({ k: 'stall', f: s });
   let fences = '';
   let stone = '';
@@ -282,7 +324,7 @@ function villageDrawing(place: Place): Drawing {
   layers.push(...lowWalls(place));
   for (const l of by('label')) if (!l.bid) top.push({ k: 'label', f: l, big: true });
 
-  return { layers, items, roofs, top, shading: shadingImage(place) };
+  return { layers, items, roofs, top, spots, shading: shadingImage(place) };
 }
 
 /**
@@ -487,16 +529,17 @@ function insideDrawing(place: Place): Drawing {
   layers.push({ d: wallsD(walls), className: 'i-halo' });
   layers.push({ d: hatching(place.size, walls, rng), className: 'i-hatch' });
   const inner = drawInside(place.features, walls, rng, place.kind === 'cave' ? 'cave' : 'flag');
-  return { layers: [...layers, ...inner.layers], items: inner.items };
+  return { layers: [...layers, ...inner.layers], items: inner.items, spots: inner.spots };
 }
 
 const wallsD = (walls: number[][]) => walls.map(([x1, y1, x2, y2]) => `M${n2(x1)},${n2(y1)}L${n2(x2)},${n2(y2)}`).join('');
 
 /** Floors, rugs, puddles, rubble, stairs, rocks, furniture, pillars, walls and windows. */
-function drawInside(features: Feature[], walls: number[][], rng: () => number, cellsMaterial: FloorMaterial): { layers: Layer[]; items: Item[] } {
+function drawInside(features: Feature[], walls: number[][], rng: () => number, cellsMaterial: FloorMaterial): { layers: Layer[]; items: Item[]; spots: Spot[] } {
   const by = <T extends Feature['t']>(t: T) => features.filter((f): f is Extract<Feature, { t: T }> => f.t === t);
   const layers: Layer[] = [];
   const items: Item[] = [];
+  const spots: Spot[] = [];
 
   for (const f of by('floor')) layers.push({ d: polyD(f.poly), className: 'i-floor', fill: FLOOR_PATTERN[f.material ?? 'wood'] });
   for (const f of by('cells')) layers.push({ d: f.d, className: 'i-floor i-cells', fill: FLOOR_PATTERN[f.material ?? cellsMaterial] });
@@ -513,8 +556,9 @@ function drawInside(features: Feature[], walls: number[][], rng: () => number, c
       const a = rng() * Math.PI;
       debris += polyD([0, 1, 2, 3, 4].map((k) => ({ x: c.x + Math.cos(a + k * 1.26) * s * (0.7 + rng() * 0.5), y: c.y + Math.sin(a + k * 1.26) * s * (0.7 + rng() * 0.5) })));
     }
+    spots.push({ group: 'debris', keys: ['debris'], x: d.x, y: d.y, w: d.r * 2.2, h: d.r * 2.2, a: 0 });
   }
-  layers.push({ d: debris, className: 'i-debris' });
+  layers.push({ d: debris, className: 'i-debris', art: 'debris' });
 
   // Stairs: steps across, darker as they go down (towards angle a).
   for (const s of by('stairs')) {
@@ -550,6 +594,9 @@ function drawInside(features: Feature[], walls: number[][], rng: () => number, c
   let columnShadow = '';
   let columns = '';
   for (const c of by('column')) {
+    // Round ones are statues (or a well's stone ring): a statue picture, else a pillar's.
+    const side = c.round ? c.r * 2.6 : c.r * 2.3;
+    spots.push({ group: 'column', keys: c.round ? ['statue', 'column'] : ['column'], x: c.x, y: c.y, w: side, h: side, a: 0 });
     if (c.round) {
       columnShadow += circleD(c.x + 0.15, c.y + 0.2, c.r);
       columns += circleD(c.x, c.y, c.r);
@@ -558,7 +605,7 @@ function drawInside(features: Feature[], walls: number[][], rng: () => number, c
       columns += polyD(rect(c.x, c.y, c.r * 2, c.r * 2, 0));
     }
   }
-  layers.push({ d: columnShadow, className: 'i-column-shadow' }, { d: columns, className: 'i-column' });
+  layers.push({ d: columnShadow, className: 'i-column-shadow', art: 'column' }, { d: columns, className: 'i-column', art: 'column' });
 
   // The walls themselves, in thick ink.
   layers.push({ d: wallsD(walls), className: 'i-wall' });
@@ -569,7 +616,7 @@ function drawInside(features: Feature[], walls: number[][], rng: () => number, c
   layers.push({ d: windows, className: 'i-window' });
 
   for (const l of by('label')) if (l.bid || !features.some((f) => f.t === 'building')) items.push({ k: 'label', f: l, big: false });
-  return { layers, items };
+  return { layers, items, spots };
 }
 
 /** A closed blob with rounded edges (puddles). */
@@ -630,7 +677,7 @@ const cache = new WeakMap<Place, Drawing>();
 export function drawPlace(place: Place): Drawing {
   let drawing = cache.get(place);
   if (!drawing) {
-    drawing = place.kind === 'village' || place.kind === 'land' ? villageDrawing(place) : place.kind === 'blank' ? { layers: lowWalls(place), items: [] } : insideDrawing(place);
+    drawing = place.kind === 'village' || place.kind === 'land' ? villageDrawing(place) : place.kind === 'blank' ? { layers: lowWalls(place), items: [], spots: [] } : insideDrawing(place);
     cache.set(place, drawing);
   }
   return drawing;

@@ -150,6 +150,8 @@ export interface Token {
   looted?: boolean;
   /** The person (NPC card) this token stands for. */
   npcId?: string;
+  /** People: the look that goes with their job (shared/art.ts `npcGroup`), for their picture. */
+  look?: string;
   /** Gone home for the night (daily life): back in the morning. */
   away?: boolean;
   /** A player token whose player left the game: parked out of sight until they come back. */
@@ -742,6 +744,8 @@ export interface Requests {
   // ---- spell and effect areas on the map ----
   'area:add': { args: { area: Omit<Area, 'id' | 'placedBy' | 'at' | 'done'>; cast?: SpellCast }; result: { id: string } };
   'area:remove': { args: { areaId: string }; result: null };
+  // ---- art from the packs: a pass for this device to download it (null: the art is switched off) ----
+  'art:ticket': { args: Record<string, never>; result: { ticket: string | null } };
   // ---- real dice: the server asks ("dice:ask") and the person answers with what they rolled ----
   'member:dice': { args: { physical: boolean }; result: null };
   'dice:answer': { args: { askId: string; values: number[][] | null; choice?: string }; result: null }; // null: let the server roll; choice: a reaction picked (or 'no')
