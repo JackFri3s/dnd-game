@@ -1537,3 +1537,5 @@ strong.warn { color: var(--danger, #a33); }
 [data-style='fantasy'] .step-num { background: var(--gold); color: var(--on-primary); }
 [data-style='fantasy'] input[type='file']::file-selector-button { background: linear-gradient(180deg, #2a2017, #1b140e); color: var(--text); border: 1px solid var(--gold-line); border-radius: 6px; padding: 4px 10px; font: inherit; }
 [data-style='fantasy'] .segmented small { font-family: Inter, system-ui, sans-serif; letter-spacing: 0; }
+/* (narrow screens: the corner card stays clear of the turn order along the bottom edge) */
+.table-corner { max-width: max(200px, min(330px, calc(50vw - 290px))); }
