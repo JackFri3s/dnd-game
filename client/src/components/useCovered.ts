@@ -5,8 +5,8 @@ const NONE: Covered = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /**
  * How much of each edge of the map the floating cards cover (pixels), so the map can centre
- * on the part that shows. A card wider than it is tall covers the top or bottom edge it is
- * nearest to; a taller one covers the left or right edge. Measured when anything changes size,
+ * on the part that shows. A card that reaches from the top edge to the bottom one is a column
+ * covering the left or right edge; any other covers the top or bottom edge it is nearest to. Measured when anything changes size,
  * never per frame.
  */
 export function useCovered(board: RefObject<HTMLElement | null>, cards: RefObject<HTMLElement | null>[]): Covered {
@@ -21,8 +21,10 @@ export function useCovered(board: RefObject<HTMLElement | null>, cards: RefObjec
         if (!el) continue;
         const r = el.getBoundingClientRect();
         if (!r.width || !r.height) continue;
-        if (r.width >= r.height) {
-          if (r.top + r.height / 2 < b.top + b.height / 2) next.top = Math.max(next.top, r.bottom - b.top);
+        const atTop = r.top - b.top < 48;
+        const atBottom = b.bottom - r.bottom < 48;
+        if (!(atTop && atBottom)) {
+          if (atTop || r.top + r.height / 2 < b.top + b.height / 2) next.top = Math.max(next.top, r.bottom - b.top);
           else next.bottom = Math.max(next.bottom, b.bottom - r.top);
         } else if (r.left + r.width / 2 > b.left + b.width / 2) next.right = Math.max(next.right, b.right - r.left);
         else next.left = Math.max(next.left, r.right - b.left);
