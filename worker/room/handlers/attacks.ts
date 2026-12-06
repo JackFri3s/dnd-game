@@ -1,6 +1,7 @@
 import { type Cover, coverBonus, coverText } from '../../../shared/cover.ts';
 import { REVIVALS, SPELL_EFFECTS, SUMMONINGS } from '../../../shared/effects.ts';
-import { type Point, MIN_TOKEN_GAP, clampToBoard, dist, fromCaster, inRange, onBoard, toUnits } from '../../../shared/geometry.ts';
+import { type Point, crowds, dist, fromCaster, inRange, onBoard, toUnits } from '../../../shared/geometry.ts';
+import { snapToSquare, spanOf, spanOfSize } from '../../../shared/grid.ts';
 import type { Area, DiceRoll, Requests, RollOutcome, SpellCast, TimedEffect, Token } from '../../../shared/protocol.ts';
 import { IGNORES_COVER, LASTING, ONLY_ON, PULSING, PUSHES_FT, REVIVIFY_ROUNDS, SAVE_MEANS, SPIRITUAL_WEAPON, SPIRITUAL_WEAPON_MOVE_FT, TELEPORTS, attackRollsOf, damageLine, missileDarts, rollLine, sameSide, spellRounds, spiritualWeaponDice } from '../../../shared/spells.ts';
 import { castOf, cleanName, cleanTitle, num, requireDmOrOwner, requirePerson, sanitizeStats } from '../clean.ts';
@@ -376,16 +377,19 @@ export const attacksRequests = {
     if (me.role === 'player' && token.ownerId !== me.id) throw new GameError('You can only cast with your own character.');
     // Misty Step: a teleport to a free spot within range (walls and movement don't matter).
     const reach = TELEPORTS[cast.spell];
-    const to = reach && msg.to ? { x: num(msg.to.x, -1e6, 1e6), y: num(msg.to.y, -1e6, 1e6) } : null;
-    if (reach && !to) throw new GameError('Choose where to appear.');
-    if (to) {
-      if (!onBoard(to, room.board)) throw new GameError('That is off the map.');
-      if (dist(token, to) > toUnits(reach) + 0.01) throw new GameError(`That is more than ${reach} ft away.`);
-      const blocker = Object.values(room.tokens).find((t) => t.id !== token.id && dist(t, to) < MIN_TOKEN_GAP);
+    const asked = reach && msg.to ? { x: num(msg.to.x, -1e6, 1e6), y: num(msg.to.y, -1e6, 1e6) } : null;
+    if (reach && !asked) throw new GameError('Choose where to appear.');
+    // It lands on squares, counted from where it stands like any range.
+    const span = spanOf(token) || 1;
+    const to = asked && snapToSquare(asked, span, room.board);
+    if (asked && to) {
+      if (!onBoard(asked, room.board)) throw new GameError('That is off the map.');
+      if (!inRange(token, { ...token, ...to }, reach)) throw new GameError(`That is more than ${reach} ft away.`);
+      const blocker = Object.values(room.tokens).find((t) => t.id !== token.id && !t.left && crowds(to, span, [t]));
       if (blocker) throw new GameError(`${blocker.name} is there.`);
     }
     planUse(room, me, token, { cast })();
-    if (to) Object.assign(token, clampToBoard(to, room.board));
+    if (to) Object.assign(token, to);
     // Shield cast by hand (a reaction): +5 AC until the start of its next turn.
     if (cast.spell === 'shield' && room.combat) token.shielded = true;
     return game.commit(room);
@@ -427,8 +431,10 @@ export const attacksRequests = {
     const name = cleanName(msg.name) || 'Summon';
     const added: Token[] = [];
     for (let i = 0; i < count; i++) {
-      const token = addToken(room, { name: count > 1 ? `${name} ${i + 1}` : name, kind: 'npc', color: caster.color, ownerId: caster.ownerId, ...freeSpot(room, caster) });
-      token.stats = sanitizeStats(msg.stats);
+      // Next to the caster, on as many squares as its size takes.
+      const stats = sanitizeStats(msg.stats);
+      const token = addToken(room, { name: count > 1 ? `${name} ${i + 1}` : name, kind: 'npc', color: caster.color, ownerId: caster.ownerId, ...freeSpot(room, caster, undefined, spanOfSize(stats.size)) });
+      token.stats = stats;
       token.speedFt = num(msg.speedFt, 0, 300);
       token.summon = { by: caster.id, spell: spell.name };
       if (caster.hidden) token.hidden = true;
@@ -573,7 +579,8 @@ export const attacksRequests = {
     // It moves next to the target, on the side it comes from.
     const from = weapon!.x === target.x && weapon!.y === target.y ? caster : weapon!;
     const d = dist(from, target) || 1;
-    const spot = freeSpot(room, { x: target.x + (from.x - target.x) / d, y: target.y + (from.y - target.y) / d }, weapon!.id);
+    const reachOut = (spanOf(target) || 1) / 2 + 0.5;
+    const spot = freeSpot(room, { x: target.x + ((from.x - target.x) / d) * reachOut, y: target.y + ((from.y - target.y) / d) * reachOut }, weapon!.id);
     weapon!.x = spot.x;
     weapon!.y = spot.y;
     const { roll } = await attackWith(ctx, caster, target, {

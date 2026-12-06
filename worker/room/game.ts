@@ -5,7 +5,7 @@ import { markExplored, sightOf, type Sight, type Viewer } from '../../shared/vis
 import { randomInt } from './dice.ts';
 import { forPlayers, fullState, personal } from './players.ts';
 import { darkvisionOf } from './rules.ts';
-import { seatParty } from './tokens.ts';
+import { seatParty, settleOnSquares } from './tokens.ts';
 import { GameError, type Attachment, type StoredMember, type StoredRoom } from './types.ts';
 import { restoreUndo, undoEntry, type UndoEntry, type UndoSnapshot } from './undo.ts';
 import { applyWorld, emptyWorld, newCampaignKey, withDefaults, worldOf } from './world.ts';
@@ -56,6 +56,8 @@ export class Game {
         stored.places = Object.fromEntries([...places.values()].map((p) => [p.id, p]));
         const before = new Set(Object.keys(stored.places));
         this.room = withDefaults(stored);
+        // Saved before the square grid: everyone steps onto the squares.
+        settleOnSquares(this.room);
         // Places made by the migration of an older game still need saving.
         for (const id of Object.keys(this.room.places)) if (!before.has(id)) this.changedPlaces.add(id);
       } else this.room = null;
@@ -135,6 +137,8 @@ export class Game {
 
   /** Saves the game (and its campaign) and sends the new state to everyone. */
   async commit(room: StoredRoom, except?: WebSocket): Promise<null> {
+    // Every creature stands on the squares (older saves, things put down before their size was known).
+    settleOnSquares(room);
     // Instant areas that have had their moment (in case the timer didn't run).
     if (room.areas.some((a) => a.done && Date.now() - a.done > AREA_FLARE_MS)) room.areas = room.areas.filter((a) => !a.done || Date.now() - a.done <= AREA_FLARE_MS);
     if (room.campaign) {

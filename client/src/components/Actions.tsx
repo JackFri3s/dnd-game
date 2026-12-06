@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useReveal } from './reveal.ts';
 import { REVIVALS, SPELL_EFFECTS, SUMMONINGS } from '../../../shared/effects.ts';
 import { SummonPicker } from './SummonPicker.tsx';
@@ -6,7 +6,8 @@ import { OtherActions } from './OtherActions.tsx';
 import { HelpButton } from './RulesHelp.tsx';
 import { useSight } from './FogLayer.tsx';
 import type { Area, DiceRoll, Highlight, RoomState, SpellCast, Token } from '../../../shared/protocol.ts';
-import { areaGeometry, describeArea, dist, fromCaster, inRange, touchesArea, type AreaSpec, type Point } from '../../../shared/geometry.ts';
+import { areaSquares, describeArea, dist, fromCaster, inAreaSquares, inRange, type AreaSpec, type Point } from '../../../shared/geometry.ts';
+import { spanOf, squaresText } from '../../../shared/grid.ts';
 import { derive, signed, spellDiceAt, durationRounds, withSummary, type Ability, type AreaShape, type Character, type RulesData, type RulesSpell } from '../../../shared/rules.ts';
 import { combatInfo, parseDamageText, type useTargeting } from './Combat.tsx';
 import type { GameStore } from '../game.ts';
@@ -80,13 +81,18 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
       : null;
 
   // Who the area covers right now (the caster is left out of shapes that start from them).
-  const geometry = aim && preview ? areaGeometry(aim.spec, preview.origin, preview.target, aim.rangeFt) : null;
+  // (the squares it covers: those at least half inside its shape)
+  const squares = useMemo(
+    () => (aim && preview && token ? areaSquares(aim.spec, preview.origin, preview.target, aim.rangeFt, spanOf(token) || 1) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [aim?.spec.shape, aim?.spec.sizeFt, aim?.spec.widthFt, aim?.rangeFt, preview?.origin.x, preview?.origin.y, preview?.target.x, preview?.target.y, token?.stats?.size],
+  );
   // Only creatures the caster's player can see are named (not ones hidden in the dark), and not
   // the dead.
   const seen = (t: Token) => t.kind === 'player' || !token?.ownerId || !sight || sight.sight.sees(t);
-  const covered = geometry && aim && token
+  const covered = squares && aim && token
     ? state.tokens
-        .filter((t) => touchesArea(geometry, t) && (t.id !== aim.tokenId || !fromCaster(aim.spec, aim.rangeFt)) && seen(t) && !t.conditions?.includes('dead'))
+        .filter((t) => inAreaSquares(squares, t) && (t.id !== aim.tokenId || !fromCaster(aim.spec, aim.rangeFt)) && seen(t) && !t.conditions?.includes('dead'))
         .map((t) => ({ token: t, ally: isAlly(token, t) }))
     : [];
   // Spells that only hurt enemies (Spirit Guardians) leave the caster's side out: no warning.
@@ -94,8 +100,11 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
   const inside = spares ? covered.filter((x) => !x.ally) : covered;
   const spared = spares ? covered.filter((x) => x.ally).map((x) => x.token) : [];
 
-  function tapMap(at: Point) {
+  function tapMap(tapped: Point) {
     if (!aim || !token) return;
+    // Spheres and cylinders are centred on a corner of squares (where four squares meet).
+    const round = aim.spec.shape === 'sphere' || aim.spec.shape === 'cylinder';
+    const at = round ? { x: Math.round(tapped.x), y: Math.round(tapped.y) } : tapped;
     const self = fromCaster(aim.spec, aim.rangeFt);
     if (!self && aim.rangeFt !== null && !inRange(token, at, aim.rangeFt) && dist(token, at) > 0.5) {
       setError('That is out of range.');
@@ -643,7 +652,10 @@ export function ActionPanel({
           data-testid="card-move"
         >
           <strong>Movement</strong>
-          <span>{fmt(speed)}</span>
+          {/* feet first, and the squares to count on the map */}
+          <span>
+            {fmt(speed)} · {squaresText(speed)}
+          </span>
         </button>
         {d?.classNumbers.some((n) => n.label === 'Rage damage') && (
           <button className={`action-card rage ${token.raging ? 'on' : ''}`} onClick={() => run(store.request('combat:rage', { tokenId: token.id, on: !token.raging }))}>

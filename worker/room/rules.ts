@@ -2,7 +2,8 @@ import srd from '../../client/src/rules/srd-2024.json';
 import { type Cover, coverBetween } from '../../shared/cover.ts';
 import { rollBuffDice } from '../../shared/effects.ts';
 import { xpForCr } from '../../shared/encounters.ts';
-import { MIN_TOKEN_GAP, type Point, clampToBoard, dist } from '../../shared/geometry.ts';
+import { type Point, crowds, inRange } from '../../shared/geometry.ts';
+import { snapToSquare, spanOf, stepBlocked } from '../../shared/grid.ts';
 import { encumbrance } from '../../shared/magic.ts';
 import { type Combat, type DiceRoll, HOUSE_DEFAULTS, type SpellCast, type Token, type TurnUse } from '../../shared/protocol.ts';
 import { mergeHomebrew } from '../../shared/homebrew.ts';
@@ -138,23 +139,32 @@ export function weaponMasteryOf(room: StoredRoom, attacker: Token, weaponIndex: 
 }
 
 /**
- * Pushes a creature straight away from a point, up to `units` (map units of 5 ft), stopping
- * before walls and other creatures. Returns how far it went, in feet.
+ * Pushes a creature away from a point, up to `units` squares (5 ft each), square by square in
+ * the nearest of the eight grid directions, stopping before walls and other creatures.
+ * Returns how far it went, in feet.
  */
 export function pushAway(room: StoredRoom, from: Point, target: Token, units: number): number {
   const dx = target.x - from.x;
   const dy = target.y - from.y;
   const len = Math.hypot(dx, dy) || 1;
-  for (let u = units; u >= 1; u--) {
-    const to = clampToBoard({ x: target.x + (dx / len) * u, y: target.y + (dy / len) * u }, room.board);
-    const free = !blockedBy(room.places[room.placeId], target, to) && !Object.values(room.tokens).some((t) => t.id !== target.id && dist(t, to) < MIN_TOKEN_GAP);
-    if (free) {
-      target.x = to.x;
-      target.y = to.y;
-      return u * 5;
-    }
+  // The nearest of the eight directions (straight or diagonal: both are 5 ft a square).
+  const sx = Math.abs(dx / len) > 0.383 ? Math.sign(dx) : 0;
+  const sy = Math.abs(dy / len) > 0.383 ? Math.sign(dy) : 0;
+  if (!sx && !sy) return 0;
+  const span = spanOf(target) || 1;
+  const place = room.places[room.placeId];
+  const others = Object.values(room.tokens).filter((t) => t.id !== target.id && !t.left && t.summon?.spell !== SPIRITUAL_WEAPON);
+  let at: Point = { x: target.x, y: target.y };
+  let squares = 0;
+  for (let u = 1; u <= Math.floor(units + 1e-6); u++) {
+    const next = snapToSquare({ x: at.x + sx, y: at.y + sy }, span, room.board);
+    if ((next.x === at.x && next.y === at.y) || stepBlocked(place, at, next) || crowds(next, span, others)) break;
+    at = next;
+    squares = u;
   }
-  return 0;
+  target.x = at.x;
+  target.y = at.y;
+  return squares * 5;
 }
 
 /** The start of a creature's turn: the Sap and Slow it caused wear off. */
@@ -484,15 +494,14 @@ export function attackAdvantage(room: StoredRoom, attacker: Token, target: Token
 
 /** Flanking (optional rule): an ally within 5 ft of the target, on the far side from the attacker. */
 function flankingAlly(room: StoredRoom, attacker: Token, target: Token): Token | undefined {
-  const reach = 1 + 0.9;
-  if (dist(attacker, target) > reach) return undefined;
+  if (!inRange(attacker, target, 5)) return undefined;
   const side = (t: Token) => (t.kind === 'player' ? 'party' : t.kind === 'npc' ? 'npc' : 'foe');
   const ax = attacker.x - target.x;
   const ay = attacker.y - target.y;
   return Object.values(room.tokens).find((o) => {
     if (o.id === attacker.id || o.id === target.id || side(o) !== side(attacker) || o.hidden) return false;
     if (hasCondition(o, 'incapacitated', 'unconscious', 'paralyzed', 'stunned', 'petrified', 'dead')) return false;
-    if (dist(o, target) > reach) return false;
+    if (!inRange(o, target, 5)) return false;
     const bx = o.x - target.x;
     const by = o.y - target.y;
     // Opposite sides: the angle between them, seen from the target, is at least 135°.

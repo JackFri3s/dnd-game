@@ -1,5 +1,5 @@
 import { skillName } from '../../../shared/checks.ts';
-import { MIN_TOKEN_GAP, areaGeometry, clampToBoard, dist, touchesArea } from '../../../shared/geometry.ts';
+import { inAreaSquares, inRange, squaresOfArea } from '../../../shared/geometry.ts';
 import { blockedBy } from '../../../shared/places.ts';
 import type { DiceRoll, Requests, RollOutcome, TimedEffect, Token } from '../../../shared/protocol.ts';
 import { deathSaveOutcome } from '../../../shared/rest.ts';
@@ -85,8 +85,8 @@ function pulseAreas(game: Game, room: StoredRoom, t: Token) {
   for (const a of room.areas) {
     const caster = a.tokenId ? room.tokens[a.tokenId] : undefined;
     if (!a.pulse || a.tokenId === t.id || (caster !== undefined && sameSide(caster, t)) || hasCondition(t, 'dead')) continue;
-    const geometry = areaGeometry({ shape: a.shape, sizeFt: a.sizeFt, widthFt: a.widthFt }, a.origin, a.target, a.rangeFt);
-    if (!touchesArea(geometry, t)) continue;
+    // Inside: on one of the squares the area covers.
+    if (!inAreaSquares(squaresOfArea(a, Object.values(room.tokens)), t)) continue;
     const p = a.pulse;
     const r = rollSave(room, t, p.ability);
     const saved = r.total >= p.dc && !r.autoFail;
@@ -343,7 +343,7 @@ export const combatRequests = {
         // Wisdom (Medicine) DC 10 on a dying creature within 5 ft.
         const hp = target ? hpOf(room, target) : null;
         if (!target || !hp || hp.current > 0 || hasCondition(target, 'dead', 'stable')) throw new GameError('Choose someone who is dying (at 0 HP).');
-        if (dist(token, target) > 1.9) throw new GameError(`${target.name} has to be within 5 ft.`);
+        if (!inRange(token, target, 5)) throw new GameError(`${target.name} has to be within 5 ft.`);
         const r = await check('stabilize (Medicine)', 'medicine', 'wis');
         const ok = r.total >= 10;
         if (ok) stabilize(room, target);
@@ -354,7 +354,7 @@ export const combatRequests = {
       case 'help': {
         // The next attack roll by an ally against this enemy has advantage.
         if (!target || target.id === token.id) throw new GameError('Choose the enemy to help against.');
-        if (dist(token, target) > 1.6) throw new GameError(`${target.name} has to be within 5 ft of ${token.name}.`);
+        if (!inRange(token, target, 5)) throw new GameError(`${target.name} has to be within 5 ft of ${token.name}.`);
         if (!combat) throw new GameError('Help counts in a fight (outside one, just roll with advantage).');
         combat.helped = { ...(combat.helped ?? {}), [target.id]: token.id };
         useAction();
@@ -383,7 +383,7 @@ export const combatRequests = {
       case 'shove': {
         // An Unarmed Strike option: the target saves (Strength or Dexterity, its choice) against 8 + Strength + proficiency.
         if (!target || target.id === token.id) throw new GameError('Choose who to grab.');
-        if (dist(token, target) > 1.6) throw new GameError(`${target.name} is out of reach (5 ft).`);
+        if (!inRange(token, target, 5)) throw new GameError(`${target.name} is out of reach (5 ft).`);
         const dc = 8 + checkBonus(room, token, null, 'str') + profOf(room, token);
         const ability = saveOf(room, target, 'str') >= saveOf(room, target, 'dex') ? 'str' : 'dex';
         const { mode, autoFail } = saveMode(room, target, ability);

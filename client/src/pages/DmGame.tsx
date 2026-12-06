@@ -180,6 +180,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
       <div className="game-board" ref={boardRef}>
         {preview && <div className="preview-banner">Preview of {preview.place.name}: only you can see it</div>}
         <MapBoard
+          moveAnywhere
           state={mapState}
           fog={preview || editing ? undefined : 'dm'}
           camera={camera}

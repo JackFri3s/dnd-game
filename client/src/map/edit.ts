@@ -51,6 +51,37 @@ export function frameOf(f: Feature): Frame | null {
   }
 }
 
+// ---- the square grid: what the DM draws and moves lines up with the 5 ft squares ----
+
+const QUARTER = Math.PI / 2;
+/** A point on the nearest corner of squares. */
+export const toCorner = (p: Point): Point => ({ x: Math.round(p.x), y: Math.round(p.y) });
+
+/**
+ * Lines a box up with the squares: turned in quarter turns, things a square or bigger with
+ * their edges on grid lines, smaller things in the middle of a square, and doors and windows
+ * on the line between two squares.
+ */
+export function snapFrame(f: Frame, kind?: Feature['t']): Frame {
+  const a = Math.round(f.a / QUARTER) * QUARTER;
+  const sideways = Math.abs(Math.sin(a)) > 0.5;
+  const ex = sideways ? f.h : f.w;
+  const ey = sideways ? f.w : f.h;
+  if (kind === 'door' || kind === 'window') {
+    // Along the wall: the middle of a square's side (or of two); across it: on the grid line.
+    const along = (v: number, w: number) => (Math.round(w) % 2 === 0 ? Math.round(v) : Math.floor(v) + 0.5);
+    return sideways ? { ...f, a, x: Math.round(f.x), y: along(f.y, f.w) } : { ...f, a, x: along(f.x, f.w), y: Math.round(f.y) };
+  }
+  const axis = (v: number, e: number) => (e >= 0.95 ? Math.round(v - e / 2) + e / 2 : Math.floor(v) + 0.5);
+  return { ...f, a, x: axis(f.x, ex), y: axis(f.y, ey) };
+}
+
+/** A new thing put on the map, lined up with the squares. */
+export function snapFeature(f: Feature): Feature {
+  const from = frameOf(f);
+  return from ? applyFrame(f, from, snapFrame(from, f.t)) : f;
+}
+
 /** Maps a point from one frame to another (move, stretch and turn with the box). */
 function mapPoint(p: Point, from: Frame, to: Frame): Point {
   const local = rot({ x: p.x - from.x, y: p.y - from.y }, -from.a);
@@ -240,25 +271,6 @@ export function cutDoor(data: MapData, index: number, at: Point, width = 1.2): M
     walls: [...data.walls.slice(0, index), ...pieces, ...data.walls.slice(index + 1)],
     features: [...data.features, { t: 'door', x: p.x, y: p.y, a: Math.atan2(y2 - y1, x2 - x1), w: Math.min(width, len) }],
   };
-}
-
-/** Snaps a point to the nearest wall end (so new walls join up neatly). */
-export function snapToWalls(walls: number[][], p: Point, within: number): Point {
-  let best = p;
-  let bestD = within;
-  for (const [x1, y1, x2, y2] of walls) {
-    for (const q of [
-      { x: x1, y: y1 },
-      { x: x2, y: y2 },
-    ]) {
-      const d = dist(p, q);
-      if (d < bestD) {
-        bestD = d;
-        best = q;
-      }
-    }
-  }
-  return best;
 }
 
 export const rectPoly = (a: Point, b: Point): Point[] => [
