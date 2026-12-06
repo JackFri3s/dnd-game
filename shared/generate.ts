@@ -1,13 +1,14 @@
 // Procedural generators: villages, building interiors, dungeons and caves.
 // Everything comes from a seed (same seed + same context = same place), in map
-// units (1 = 5 ft), gridless. The generators only make the data; how it looks is
-// up to the map renderer (client/src/map/).
+// units (1 = 5 ft = one square of the grid): buildings, rooms, walls, doors, furniture,
+// fields and town walls are laid out on whole squares. The generators only make the
+// data; how it looks is up to the map renderer (client/src/map/).
 
 import { dist, type Point } from './geometry.ts';
 import { LOOK, PERSONALITY, SECRET, innName, makeNoise, makeRng, personName, placeName, type Rng } from './random.ts';
 import type { BuildingType, Entrance, Feature, Npc, Place, PlaceContext, Roof, GenerateKind } from './places.ts';
-import { blob, cutCorners, distToSegment, pointInPoly, r2, rect, simplify, traceOutlines } from './shapes.ts';
-import { hasUpstairs, makeBuilding, pickShape, shiftFeature, type MadeBuilding, type Shape } from './buildings.ts';
+import { blob, corners, cutCorners, distToSegment, onGrid, onSquare, pointInPoly, r2, rect, rockOn, simplify, traceOutlines, unitSteps } from './shapes.ts';
+import { axisDir, buildingFrame, hasUpstairs, makeBuilding, pickShape, quarter, shiftFeature, type MadeBuilding, type Shape } from './buildings.ts';
 import { generateLand } from './land.ts';
 
 export type GeneratedPlace = Omit<Place, 'id' | 'parentId' | 'parentEntranceId'>;
@@ -227,17 +228,17 @@ const ROLE: Partial<Record<BuildingType, string>> = {
   tower: 'guard',
 };
 
-/** Footprint in the village (along the road × depth). */
+/** Footprint in the village (along the road × depth), in squares (1 square = 5 ft). */
 const BIG: Partial<Record<BuildingType, [number, number]>> = {
-  inn: [11, 8.5],
-  smithy: [8, 6.5],
-  temple: [7.5, 13],
-  shop: [7.5, 6],
+  inn: [12, 9],
+  smithy: [8, 7],
+  temple: [8, 13],
+  shop: [8, 6],
   hall: [11, 9],
   keep: [14, 12],
   mill: [7, 7],
-  stable: [10, 6.5],
-  tower: [4.5, 4.5],
+  stable: [10, 7],
+  tower: [5, 5],
 };
 
 // ---------------------------------------------------------------------------
@@ -246,9 +247,9 @@ const BIG: Partial<Record<BuildingType, [number, number]>> = {
 
 const TOWN = {
   // Capped so a town stays well under what one message can carry (the editor sends the whole map).
-  small: { w: 190, h: 140, R: 32, max: 50 },
-  medium: { w: 240, h: 175, R: 42, max: 72 },
-  large: { w: 300, h: 215, R: 54, max: 85 },
+  small: { w: 190, h: 140, R: 32, max: 55 },
+  medium: { w: 240, h: 175, R: 42, max: 85 },
+  large: { w: 300, h: 215, R: 54, max: 100 },
 };
 
 const VILLAGE = {
@@ -284,8 +285,14 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   const npcs: Npc[] = [];
   const clampIn = (p: Point, m: number) => ({ x: Math.min(w - m, Math.max(m, p.x)), y: Math.min(h - m, Math.max(m, p.y)) });
 
-  // ---- roads: a main road through the village, branches, and lanes ----
-  const roads: { pts: Point[]; w: number }[] = [];
+  // Where a town wall or a palisade goes: round the middle, on grid lines, in steps.
+  const ring = town ? wallRing(c, R * 1.4, R * 1.25, Math.max(5, Math.round(R * 0.3)), w, h, 3) : f.walled ? wallRing(c, R * 1.45, R * 1.3, Math.max(4, Math.round(R * 0.25)), w, h, 2) : [];
+  const ringLine = ring.length ? [...ring, ring[0]] : [];
+  const insideRing = (p: Point, m: number) => pointInPoly(p, ring) && distToPolyline(p, ringLine) > m;
+
+  // ---- roads: a main road through the village, branches, and lanes (whole squares wide) ----
+  type Way = { pts: Point[]; w: number; lane?: boolean };
+  const roads: Way[] = [];
   const ways = land?.roads ?? [];
   const mainA = ways.length ? ways[0] + Math.PI : rng.range(-0.4, 0.4);
   const mainB = ways.length > 1 ? ways[1] : mainA + Math.PI;
@@ -302,7 +309,7 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     for (let tries = 0; tries < 30 && !usedAngles.every((u) => angleDiff(a, u) > 0.75); tries++) a = rng.range(0, Math.PI * 2);
     usedAngles.push(a);
     const end = !land && rng.chance(0.7) ? toEdge(c, a, w, h) : clampIn({ x: c.x + Math.cos(a) * R * rng.range(1.8, 2.6), y: c.y + Math.sin(a) * R * rng.range(1.8, 2.6) }, 4);
-    roads.push({ pts: chaikin(wobblyPath(rng, c, end, 4, 8), 3), w: 2.3 });
+    roads.push({ pts: chaikin(wobblyPath(rng, c, end, 4, 8), 3), w: 2 });
   }
   const laneTarget = (town ? { small: 14, medium: 22, large: 32 } : { small: 4, medium: 8, large: 13 })[ctx.size];
   for (let tries = 0, lanes = 0; lanes < laneTarget && tries < 80; tries++) {
@@ -314,28 +321,31 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     const a = s.dir + (rng.chance(0.5) ? 1 : -1) * (Math.PI / 2 + rng.range(-0.45, 0.45));
     const len = rng.range(R * 0.6, R * 1.3);
     const end = clampIn({ x: s.p.x + Math.cos(a) * len, y: s.p.y + Math.sin(a) * len }, 3);
-    roads.push({ pts: chaikin(wobblyPath(rng, s.p, end, 2.5, 5), 3), w: 1.6 });
+    roads.push({ pts: chaikin(wobblyPath(rng, s.p, end, 2.5, 5), 3), w: town ? 1 : 2, lane: true });
     lanes++;
   }
 
   // Towns: lanes stay inside the wall (only roads get gates), and one runs round just inside
   // it (in pieces, so it can stop at a river).
   if (town) {
-    const q = (p: Point) => Math.hypot((p.x - c.x) / (R * 1.4), (p.y - c.y) / (R * 1.25));
     for (let i = roads.length - 1; i >= 0; i--) {
       const r = roads[i];
-      if (r.w >= 2) continue;
-      const k = r.pts.findIndex((p) => q(p) > 0.9);
+      if (!r.lane) continue;
+      const k = r.pts.findIndex((p) => !insideRing(p, 5));
       if (k < 0) continue;
       if (k < 4) roads.splice(i, 1);
       else r.pts = r.pts.slice(0, k);
     }
-    for (let k = 0; k < 6; k++) {
-      const pts = Array.from({ length: 9 }, (_, i) => {
-        const a = ((k + 0.06 + (i / 8) * 0.88) / 6) * Math.PI * 2;
-        return clampIn({ x: c.x + Math.cos(a) * R * 1.17, y: c.y + Math.sin(a) * R * 1.03 }, 4);
-      });
-      roads.push({ pts: chaikin(pts, 2), w: 1.8 });
+    const inner = insetRing(ring, 5, w, h);
+    if (inner.length) {
+      const steps = unitSteps(inner);
+      const n = steps.length;
+      for (let k = 0; k < 6; k++) {
+        const from = Math.floor((k / 6) * n + n * 0.01);
+        const to = Math.floor(((k + 1) / 6) * n - n * 0.01);
+        const pts = corners(Array.from({ length: to - from + 1 }, (_, i) => steps[(from + i) % n]));
+        roads.push({ pts: densify(pts, 2), w: 2, lane: true });
+      }
     }
   }
 
@@ -353,14 +363,14 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   if (river) {
     for (let i = roads.length - 1; i >= 0; i--) {
       const r = roads[i];
-      if (r.w >= 2) continue;
+      if (!r.lane) continue;
       const k = r.pts.findIndex((p, j) => j < r.pts.length - 1 && distToPolyline(p, river!) < riverW / 2 + 1.5);
       if (k < 0) continue;
       if (k < 4) roads.splice(i, 1);
       else r.pts = r.pts.slice(0, k);
     }
   }
-  for (const r of roads) features.push({ t: 'road', pts: r.pts, w: r.w });
+  for (const r of roads) features.push({ t: 'road', pts: r.pts.map((p) => ({ x: r2(p.x), y: r2(p.y) })), w: r.w });
   if (river) {
     for (const r of roads) {
       for (let i = 0; i < r.pts.length - 1; i++) {
@@ -369,7 +379,7 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
           if (!x) continue;
           const dir = Math.atan2(r.pts[i + 1].y - r.pts[i].y, r.pts[i + 1].x - r.pts[i].x);
           const half = riverW / 2 + 1.6;
-          features.push({ t: 'bridge', a: { x: x.x - Math.cos(dir) * half, y: x.y - Math.sin(dir) * half }, b: { x: x.x + Math.cos(dir) * half, y: x.y + Math.sin(dir) * half }, w: r.w + 0.8 });
+          features.push({ t: 'bridge', a: { x: x.x - Math.cos(dir) * half, y: x.y - Math.sin(dir) * half }, b: { x: x.x + Math.cos(dir) * half, y: x.y + Math.sin(dir) * half }, w: r.w + 1 });
         }
       }
     }
@@ -385,32 +395,53 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   });
   features.push({ t: 'square', poly: square });
   grid.markPoly(square, 4, 0.5);
-  const wellAt = { x: c.x + rng.range(-1.5, 1.5), y: c.y + rng.range(-1.5, 1.5) };
+  const wellAt = onSquare({ x: c.x + rng.range(-1.5, 1.5), y: c.y + rng.range(-1.5, 1.5) });
   features.push({ t: 'well', x: wellAt.x, y: wellAt.y });
-  walls.push(...edges(rect(wellAt.x, wellAt.y, 1.2, 1.2, 0)));
+  walls.push(...edges(rect(wellAt.x, wellAt.y, 1, 1, 0)));
   if (f.market) {
+    // Stalls two squares by two, turned to face round the square.
     const colors = ['#b5523b', '#3f6fa0', '#c9a23a', '#5d8a4e', '#8b4f8f'];
+    const stalls: Point[] = [];
     for (let i = 0; i < (town ? rng.int(10, 16) : rng.int(4, 8)); i++) {
       const a = rng.range(0, Math.PI * 2);
-      const at = { x: c.x + Math.cos(a) * sqR * 0.6, y: c.y + Math.sin(a) * sqR * 0.5 };
-      if (dist(at, wellAt) < 2.5) continue;
-      features.push({ t: 'stall', x: at.x, y: at.y, w: 2.2, h: 1.6, a: a + Math.PI / 2, color: rng.pick(colors) });
+      const at = { x: Math.round(c.x + Math.cos(a) * sqR * 0.6), y: Math.round(c.y + Math.sin(a) * sqR * 0.5) };
+      const color = rng.pick(colors);
+      if (Math.abs(at.x - wellAt.x) < 2.5 && Math.abs(at.y - wellAt.y) < 2.5) continue;
+      if (stalls.some((s) => Math.abs(s.x - at.x) < 2 && Math.abs(s.y - at.y) < 2)) continue;
+      stalls.push(at);
+      features.push({ t: 'stall', x: at.x, y: at.y, w: 2, h: 2, a: quarter(a + Math.PI / 2), color });
     }
   }
 
-  // ---- towns: where the wall goes (its gates are where roads and the river go through), and docks ----
-  const ring: Point[] = town
-    ? Array.from({ length: 96 }, (_, i) => {
-        const a = (i / 96) * Math.PI * 2;
-        return clampIn({ x: c.x + Math.cos(a) * R * 1.4, y: c.y + Math.sin(a) * R * 1.25 }, 3);
-      })
-    : [];
-  const ringLine = ring.length ? [...ring, ring[0]] : [];
+  // Whether a short stretch a-b crosses one of `ways` or comes within `margin` of its side
+  // (each way in pieces with a box round it, so only the pieces nearby are looked at).
+  const pieceCache = new Map<{ pts: Point[]; w: number }[], { pts: Point[]; w: number; box: number[] }[]>();
+  const crossing = (list: { pts: Point[]; w: number }[], a: Point, b: Point, margin: number) => {
+    let pieces = pieceCache.get(list);
+    if (!pieces) {
+      pieces = list.flatMap((r) => {
+        const out: { pts: Point[]; w: number; box: number[] }[] = [];
+        for (let i = 0; i < r.pts.length - 1; i += 6) {
+          const pts = r.pts.slice(i, i + 7);
+          out.push({ pts, w: r.w, box: boxOf(pts, r.w / 2 + 2) });
+        }
+        return out;
+      });
+      pieceCache.set(list, pieces);
+    }
+    const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const box = [Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y)];
+    return pieces.some((r) => overlaps(r.box, box) && (r.pts.some((p, j) => j < r.pts.length - 1 && !!segmentIntersection(a, b, p, r.pts[j + 1])) || (margin > 0 && distToPolyline(m, r.pts) < r.w / 2 + margin)));
+  };
+  // ---- towns: gates are where roads and the river go through the wall; docks ----
   const gates: Point[] = [];
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i];
-    const b = ring[(i + 1) % ring.length];
-    if (roads.some((r) => r.pts.some((p, j) => j < r.pts.length - 1 && segmentIntersection(a, b, p, r.pts[j + 1])))) gates.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  if (town) {
+    const steps = unitSteps(ring);
+    for (let i = 0; i < steps.length; i++) {
+      const a = steps[i];
+      const b = steps[(i + 1) % steps.length];
+      if (crossing(roads, a, b, 0)) gates.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    }
   }
   const piers: Point[][] = [];
   if (town && river) {
@@ -425,13 +456,13 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
       const b = { x: s.p.x + nx * riverW * 0.05, y: s.p.y + ny * riverW * 0.05 };
       if (piers.some((q) => dist(q[0], a) < 7) || roads.some((r) => distToPolyline(a, r.pts) < r.w / 2 + 2.5)) continue;
       piers.push([a, b]);
-      features.push({ t: 'bridge', a, b, w: 1.8 });
+      features.push({ t: 'bridge', a, b, w: 2 });
     }
     if (piers.length) features.push({ t: 'label', x: piers[0][0].x, y: piers[0][0].y + 3, text: 'The Docks' });
   }
-  if (ringLine.length) grid.markLine(ringLine, 1.8, 1);
+  if (ringLine.length) grid.markLine(ringLine, 2.5, 1);
 
-  // ---- buildings along the roads (with their insides: walk straight in) ----
+  // ---- buildings along the roads, square to the grid (with their insides: walk straight in) ----
   type Placed = { poly: Point[]; c: Point; r: number };
   const placed: Placed[] = [];
   const bucket = new Map<string, Placed[]>();
@@ -453,6 +484,7 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     }
     return out;
   });
+  const ringBand = Math.max(5, Math.round(R * 0.3));
   const fits = (polys: Point[][]) =>
     polys.every((poly) => {
       if (poly.some((p) => p.x < 2 || p.y < 2 || p.x > w - 2 || p.y > h - 2)) return false;
@@ -464,7 +496,7 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
       if (roadBoxes.some((r) => overlaps(r.box, box) && probes.some((p) => distToPolyline(p, r.pts) < r.w / 2 + 0.25))) return false;
       if (river && probes.some((p) => distToPolyline(p, river!) < riverW / 2 + 1.2)) return false;
       if (probes.some((p) => pointInPoly(p, square))) return false;
-      if (ringLine.length && Math.abs(dist(cc, c) - R * 1.32) < rad + R * 0.2 && probes.some((p) => distToPolyline(p, ringLine) < 1.8)) return false;
+      if (ringLine.length && Math.abs(Math.hypot((cc.x - c.x) / 1.4, (cc.y - c.y) / 1.25) - R) < rad + ringBand * 1.5 && probes.some((p) => distToPolyline(p, ringLine) < 2.2)) return false;
       if (piers.some((q) => probes.some((p) => distToPolyline(p, q) < 1.4))) return false;
       return true;
     });
@@ -474,12 +506,16 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   let farms = 0;
   let count = 0;
   const tryAt = (s: { p: Point; dir: number }, side: number, roadW: number, W: number, D: number, type: BuildingType) => {
-    const u = { x: Math.cos(s.dir), y: Math.sin(s.dir) };
-    const n = { x: -Math.sin(s.dir) * side, y: Math.cos(s.dir) * side };
-    const setback = roadW / 2 + 0.5 + rng.range(0, 0.8);
+    // The front faces the road, turned to the nearest quarter; a building at an angle to the
+    // road stands back a little more, so its near corner keeps off it.
+    const away = { x: -Math.sin(s.dir) * side, y: Math.cos(s.dir) * side };
+    const n = axisDir(Math.atan2(away.y, away.x));
+    const u = { x: n.y, y: -n.x };
+    const cos = Math.max(0.7, Math.abs(away.x * n.x + away.y * n.y));
+    const setback = roadW / 2 + 0.5 + rng.range(0, 0.8) + (W / 2) * (Math.sqrt(1 - cos * cos) / cos);
     const cc = { x: s.p.x + n.x * (setback + D / 2), y: s.p.y + n.y * (setback + D / 2) };
     // A quick check of the main part before working out the whole building.
-    if (!fits([rect(cc.x, cc.y, W, D, s.dir)])) return false;
+    if (!fits([buildingFrame(cc, u, n, W, D).main])) return false;
     const ruined = type === 'ruin' || (f.ruined && rng.chance(0.2));
     const label = type === 'keep' ? `${villageName} Keep` : type === 'inn' ? innName(rng) : type === 'temple' ? `${town ? 'Temple' : 'Shrine'} of ${rng.pick(['the Dawn', 'the Harvest', 'Saint ' + personName(rng).split(' ')[0], 'the Quiet Moon', 'the Old Oak'])}` : undefined;
     const cellar = (type === 'inn' || type === 'hall' || type === 'temple' || type === 'ruin') && rng.chance(0.55);
@@ -564,71 +600,83 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     : ['inn', 'smithy', ...(f.holy || rng.chance(0.65) ? (['temple'] as const) : []), ...(f.market ? (['shop', 'shop', 'shop'] as const) : (['shop', 'shop'] as const)), ...(ctx.size !== 'small' ? (['hall'] as const) : [])];
   const byCentre = [...spots].sort((a, b) => dist(a.p, c) - dist(b.p, c));
   for (const type of important) {
-    const [bw, bd] = BIG[type]!.map((v) => v * (town && type === 'temple' ? 1.35 : 1) * rng.range(0.92, 1.1));
+    const [bw, bd] = BIG[type]!.map((v) => Math.round(v * (town && type === 'temple' ? 1.35 : 1) * rng.range(0.92, 1.1)));
     for (const s of spotsFor(type).slice(0, town ? 2500 : 400)) if (tryAt(s, s.side, s.w, bw, bd, type)) break;
   }
-  // Then houses along every road: dense in the middle, farms further out.
-  for (const r of roads) {
-    const walk = walker(r.pts);
-    for (const side of [1, -1]) {
-      for (let d = 1.5; d < walk.length - 2 && count < max; ) {
-        const s = walk.at(d);
-        const dc = dist(s.p, c);
-        const density = town ? (dc < R * 1.3 ? 0.99 : dc < R * 1.9 ? 0.22 : 0.05) : dc < R ? 0.97 : dc < R * 2 ? 0.97 - ((dc - R) / R) * 0.8 : f.farming ? 0.12 : 0.05;
-        if (!rng.chance(f.dark ? density * 0.8 : density)) {
-          d += 2;
-          continue;
+  // Then houses along every road: dense in the middle, farms further out (towns: inside the
+  // wall first, then outside it).
+  for (const pass of town ? ['in', 'out'] : ['all']) {
+    for (const r of roads) {
+      const walk = walker(r.pts);
+      for (const side of [1, -1]) {
+        for (let d = 1.5; d < walk.length - 2 && count < max; ) {
+          const s = walk.at(d);
+          const dc = dist(s.p, c);
+          if ((pass === 'in' && dc >= R * 1.3) || (pass === 'out' && dc < R * 1.3)) {
+            d += 2;
+            continue;
+          }
+          const density = town ? (dc < R * 1.3 ? 0.99 : dc < R * 1.9 ? 0.22 : 0.05) : dc < R ? 0.97 : dc < R * 2 ? 0.97 - ((dc - R) / R) * 0.8 : f.farming ? 0.12 : 0.05;
+          if (!rng.chance(f.dark ? density * 0.8 : density)) {
+            d += 2;
+            continue;
+          }
+          const farm = dc > R * 1.4 && f.farming && rng.chance(0.45);
+          const type: BuildingType = farm ? 'farm' : f.ruined && rng.chance(0.3) ? 'ruin' : 'house';
+          // In towns: big houses near the keep, small ones packed together on the far side.
+          const rich = town && dist(s.p, keepAt) < R * 0.6;
+          const poor = town && dist(s.p, keepAt) > R * 1.5;
+          const bw = rng.int(...((farm ? [8, 10] : rich ? [8, 11] : poor ? [4, 6] : [5, 8]) as [number, number]));
+          const bd = rng.int(...((farm ? [6, 7] : rich ? [6, 8] : poor ? [4, 5] : [5, 6]) as [number, number]));
+          d += tryAt(s, side, r.w, bw, bd, type) ? bw + (town && dc < R * 1.3 ? rng.range(0.2, 0.9) : rng.range(0.8, 2)) : 1;
         }
-        const farm = dc > R * 1.4 && f.farming && rng.chance(0.45);
-        const type: BuildingType = farm ? 'farm' : f.ruined && rng.chance(0.3) ? 'ruin' : 'house';
-        // In towns: big houses near the keep, small ones packed together on the far side.
-        const rich = town && dist(s.p, keepAt) < R * 0.6;
-        const poor = town && dist(s.p, keepAt) > R * 1.5;
-        const bw = farm ? rng.range(8, 10) : rich ? rng.range(8, 11) : poor ? rng.range(5, 6.5) : rng.range(6, 8.5);
-        const bd = farm ? rng.range(5.5, 6.5) : rich ? rng.range(6, 8) : poor ? rng.range(4.5, 5.5) : rng.range(4.8, 6.2);
-        d += tryAt(s, side, r.w, bw, bd, type) ? bw + (town && dc < R * 1.3 ? rng.range(0.2, 0.9) : rng.range(0.8, 2)) : 1;
       }
     }
   }
 
-  // ---- a palisade around walled villages (gates where roads go through) ----
-  if (f.walled) {
-    const line: Point[] = town
-      ? ring
-      : Array.from({ length: 72 }, (_, i) => {
-          const a = (i / 72) * Math.PI * 2;
-          return clampIn({ x: c.x + Math.cos(a) * R * 1.45, y: c.y + Math.sin(a) * R * 1.3 }, 2);
-        });
-    let run: Point[] = [];
-    const tower = (p: Point) => {
-      const r = 1.5;
-      features.push({ t: 'tower', x: r2(p.x), y: r2(p.y), r });
-      walls.push(...edges(Array.from({ length: 8 }, (_, k) => ({ x: p.x + Math.cos((k / 8) * Math.PI * 2) * r, y: p.y + Math.sin((k / 8) * Math.PI * 2) * r }))));
-    };
-    const flush = () => {
-      if (run.length > 1) {
-        features.push({ t: 'fence', pts: run, ...(town ? { stone: true } : {}) });
-        for (let i = 0; i < run.length - 1; i++) walls.push([run[i].x, run[i].y, run[i + 1].x, run[i + 1].y]);
-        // Towers beside the gates and along the wall.
-        if (town) run.forEach((p, k) => (k === 1 || k === run.length - 2 || (k > 3 && k < run.length - 4 && k % 8 === 0)) && run.length > 3 && tower(p));
+  // ---- a palisade (towns: a stone wall with towers) on grid lines, gates where roads and the river go through ----
+  if (ring.length) {
+    const steps = unitSteps(ring);
+    const n = steps.length;
+    const ways = [...roads, ...(river ? [{ pts: river, w: riverW + 1 }] : [])];
+    const gate = steps.map((a, i) => crossing(ways, a, steps[(i + 1) % n], 1));
+    // Start just after a gate, so no run wraps round the start.
+    const start = gate.findIndex((g, i) => g && !gate[(i + 1) % n]);
+    const runs: Point[][] = [];
+    if (start < 0) {
+      if (!gate.some(Boolean)) runs.push([...steps, steps[0]]);
+    } else {
+      let run: Point[] = [];
+      for (let k = 1; k <= n; k++) {
+        const i = (start + k) % n; // step i runs from steps[i] to steps[i + 1]
+        if (gate[i]) {
+          if (run.length > 1) runs.push(run);
+          run = [];
+        } else {
+          if (!run.length) run.push(steps[i]);
+          run.push(steps[(i + 1) % n]);
+        }
       }
-      run = [];
-    };
-    for (let i = 0; i < line.length; i++) {
-      const a = line[i];
-      const b = line[(i + 1) % line.length];
-      const gate =
-        [...roads.map((r) => r.pts), ...(river ? [river] : [])].some((pts) => pts.some((p, j) => j < pts.length - 1 && segmentIntersection(a, b, p, pts[j + 1]))) ||
-        (!!river && (distToPolyline(a, river) < riverW / 2 + 0.6 || distToPolyline(b, river) < riverW / 2 + 0.6));
-      if (gate) {
-        run.push(a);
-        flush();
-      } else {
-        if (!run.length) run.push(a);
-        run.push(b);
-      }
+      if (run.length > 1) runs.push(run);
     }
-    flush();
+    const tower = (p: Point) => {
+      features.push({ t: 'tower', x: p.x, y: p.y, r: 2 });
+      const { x, y } = p;
+      walls.push(...edges([{ x: x - 2, y: y - 1 }, { x: x - 1, y: y - 2 }, { x: x + 1, y: y - 2 }, { x: x + 2, y: y - 1 }, { x: x + 2, y: y + 1 }, { x: x + 1, y: y + 2 }, { x: x - 1, y: y + 2 }, { x: x - 2, y: y + 1 }]));
+    };
+    for (const pts of runs) {
+      const line = corners(pts);
+      features.push({ t: 'fence', pts: line, ...(town ? { stone: true } : {}) });
+      for (let i = 0; i < line.length - 1; i++) walls.push([line[i].x, line[i].y, line[i + 1].x, line[i + 1].y]);
+      if (!town || pts.length < 7) continue;
+      // Towers beside the gates, at the corners and along long stretches.
+      const at: number[] = [2, pts.length - 3];
+      for (let k = 3; k < pts.length - 3; k++) {
+        const corner = (pts[k + 1].x - pts[k].x) * (pts[k].y - pts[k - 1].y) !== (pts[k + 1].y - pts[k].y) * (pts[k].x - pts[k - 1].x);
+        if ((corner || k - at[at.length - 1] >= 16) && at.every((j) => Math.abs(j - k) >= 6)) at.push(k);
+      }
+      for (const k of at) tower(pts[k]);
+    }
   }
 
   // ---- towns: the wards ----
@@ -657,40 +705,29 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     }
   }
 
-  // ---- fields in patchworks on the outskirts ----
+  // ---- fields in patchworks on the outskirts, square to the grid ----
   if (f.farming || rng.chance(0.6)) {
     const blocks = { small: 4, medium: 7, large: 11 }[ctx.size];
     for (let b = 0; b < blocks; b++) {
       const a = rng.range(0, Math.PI * 2);
-      const at = { x: c.x + Math.cos(a) * R * rng.range(town ? 1.7 : 1.1, town ? 2.4 : 1.9), y: c.y + Math.sin(a) * R * rng.range(town ? 1.7 : 1.1, town ? 2.4 : 1.9) };
+      const at = { x: Math.round(c.x + Math.cos(a) * R * rng.range(town ? 1.7 : 1.1, town ? 2.4 : 1.9)), y: Math.round(c.y + Math.sin(a) * R * rng.range(town ? 1.7 : 1.1, town ? 2.4 : 1.9)) };
       if (at.x < 8 || at.y < 8 || at.x > w - 8 || at.y > h - 8) continue;
-      // Line the fields up with the nearest road.
-      let o = rng.range(0, Math.PI);
-      let best = Infinity;
-      for (const r of roads)
-        for (let i = 0; i < r.pts.length - 1; i++) {
-          const d = distToSegment(at, r.pts[i], r.pts[i + 1]);
-          if (d < best) {
-            best = d;
-            o = Math.atan2(r.pts[i + 1].y - r.pts[i].y, r.pts[i + 1].x - r.pts[i].x);
-          }
-        }
-      const cw = rng.range(7, 12);
-      const ch = rng.range(5, 9);
-      const gap = rng.range(1, 1.7);
-      const u = { x: Math.cos(o), y: Math.sin(o) };
-      const v = { x: -Math.sin(o), y: Math.cos(o) };
+      const cw = rng.int(7, 12);
+      const ch = rng.int(5, 9);
+      const gap = rng.int(1, 2);
       for (let i = -3; i <= 3; i++)
         for (let j = -2; j <= 2; j++) {
           if (rng.chance(0.12)) continue;
-          const fc = { x: at.x + u.x * i * (cw + gap) + v.x * j * (ch + gap), y: at.y + u.y * i * (cw + gap) + v.y * j * (ch + gap) };
+          const fx = at.x + i * (cw + gap) - Math.floor(cw / 2);
+          const fy = at.y + j * (ch + gap) - Math.floor(ch / 2);
+          const fc = { x: fx + cw / 2, y: fy + ch / 2 };
           if (dist(fc, c) < R * (town ? 1.6 : 1.05)) continue;
-          const poly = rect(fc.x, fc.y, cw, ch, o).map((p) => ({ x: p.x + rng.range(-0.7, 0.7), y: p.y + rng.range(-0.7, 0.7) }));
+          const poly = [{ x: fx, y: fy }, { x: fx + cw, y: fy }, { x: fx + cw, y: fy + ch }, { x: fx, y: fy + ch }];
           const probes = [...poly, fc, ...poly.map((p, k) => ({ x: (p.x + poly[(k + 1) % 4].x) / 2, y: (p.y + poly[(k + 1) % 4].y) / 2 }))];
-          if (probes.some((p) => p.x < 1.5 || p.y < 1.5 || p.x > w - 1.5 || p.y > h - 1.5)) continue;
+          if (probes.some((p) => p.x < 1 || p.y < 1 || p.x > w - 1 || p.y > h - 1)) continue;
           if (!grid.free(probes)) continue;
           const roll = rng();
-          features.push({ t: 'field', poly, a: o + (rng.chance(0.5) ? 0 : Math.PI / 2) + rng.range(-0.08, 0.08), crop: roll < 0.6 ? 'soil' : roll < 0.85 ? 'green' : 'gold' });
+          features.push({ t: 'field', poly, a: rng.chance(0.5) ? 0 : Math.PI / 2, crop: roll < 0.6 ? 'soil' : roll < 0.85 ? 'green' : 'gold' });
           grid.markPoly(poly, 5);
           // Hedgerows along some field edges.
           if (rng.chance(0.18)) {
@@ -702,7 +739,7 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
             const md = dist(fc, mid) || 1;
             const nx = (fc.x - mid.x) / md;
             const ny = (fc.y - mid.y) / md;
-            for (let s = 0.8; s < len; s += 1.5) gardenTrees.push({ x: p.x + ((q.x - p.x) * s) / len - nx * 1.1, y: p.y + ((q.y - p.y) * s) / len - ny * 1.1 });
+            for (let s = 0.5; s < len; s += 1) gardenTrees.push({ x: p.x + ((q.x - p.x) * s) / len - nx * 0.5, y: p.y + ((q.y - p.y) * s) / len - ny * 0.5 });
           }
         }
     }
@@ -711,14 +748,14 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   // ---- a cave or an old mine in a corner, among rocks ----
   if (!land && (f.mining || rng.chance(0.5))) {
     for (let tries = 0; tries < 20; tries++) {
-      const corner = { x: rng.chance(0.5) ? rng.range(7, 16) : rng.range(w - 16, w - 7), y: rng.chance(0.5) ? rng.range(7, 14) : rng.range(h - 14, h - 7) };
+      const corner = onSquare({ x: rng.chance(0.5) ? rng.range(7, 16) : rng.range(w - 16, w - 7), y: rng.chance(0.5) ? rng.range(7, 14) : rng.range(h - 14, h - 7) });
       if (!grid.free([corner, { x: corner.x + 4, y: corner.y }, { x: corner.x - 4, y: corner.y }, { x: corner.x, y: corner.y + 4 }, { x: corner.x, y: corner.y - 4 }])) continue;
-      const rock = blob(rng, corner, rng.range(4, 5.5), 11);
+      const rock = rockOn(rng, corner, rng.chance(0.5) ? 9 : 11, 11);
       features.push({ t: 'rock', poly: rock });
       walls.push(...edges(rock));
       grid.markPoly(rock, 6, 1);
       for (let k = 0; k < 3; k++) {
-        const small = blob(rng, { x: corner.x + rng.range(-7, 7), y: corner.y + rng.range(-7, 7) }, rng.range(1, 2), 7);
+        const small = rockOn(rng, { x: corner.x + rng.range(-7, 7), y: corner.y + rng.range(-7, 7) }, rng.chance(0.5) ? 1 : 3, 7);
         if (grid.free(small)) {
           features.push({ t: 'rock', poly: small });
           walls.push(...edges(small));
@@ -726,16 +763,23 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
         }
       }
       const towardsCentre = Math.atan2(c.y - corner.y, c.x - corner.x);
-      entrances.push({ id: 'cave', name: f.mining ? 'Old mine' : 'Cave mouth', kind: 'cave', x: corner.x + Math.cos(towardsCentre) * 6, y: corner.y + Math.sin(towardsCentre) * 6, targetId: null });
+      const mouth = onSquare({ x: corner.x + Math.cos(towardsCentre) * 6.5, y: corner.y + Math.sin(towardsCentre) * 6.5 });
+      entrances.push({ id: 'cave', name: f.mining ? 'Old mine' : 'Cave mouth', kind: 'cave', x: mouth.x, y: mouth.y, targetId: null });
       break;
     }
   }
 
-  // ---- trees: woods towards the edges, a few on their own, and in gardens ----
+  // ---- trees: woods towards the edges, a few on their own, and in gardens (on whole squares) ----
   const trees: Feature[] = [];
-  const tryTree = (p: Point, r: number) => {
+  const treeAt = new Set<string>();
+  const tryTree = (p0: Point, r0: number) => {
+    const { x, y, r } = onGrid(p0, r0);
+    const key = `${x},${y}`;
+    if (treeAt.has(key)) return;
+    const p = { x, y };
     if (!grid.free([p, { x: p.x + r * 0.6, y: p.y }, { x: p.x - r * 0.6, y: p.y }, { x: p.x, y: p.y + r * 0.6 }, { x: p.x, y: p.y - r * 0.6 }])) return;
-    trees.push({ t: 'tree', x: p.x, y: p.y, r });
+    treeAt.add(key);
+    trees.push({ t: 'tree', x, y, r });
   };
   for (const g of gardenTrees) tryTree(g, rng.range(0.9, 1.4));
   const woods = f.ruined ? 0.5 : 0.56;
@@ -753,7 +797,7 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   // A few boulders.
   for (let i = 0; i < rng.int(2, 6); i++) {
     const p = { x: rng.range(5, w - 5), y: rng.range(5, h - 5) };
-    const poly = blob(rng, p, rng.range(0.6, 1.2), 6);
+    const poly = rockOn(rng, p, rng.chance(0.6) ? 1 : 3, 6);
     if (dist(p, c) > R && grid.free(poly)) {
       features.push({ t: 'rock', poly });
       walls.push(...edges(poly));
@@ -777,9 +821,69 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     walls,
     entrances,
     npcs,
-    start: clampIn(startAt, 2.5),
+    start: onSquare(clampIn(startAt, 2.5)),
     context: ctx,
   };
+}
+
+/**
+ * A wall round a village on grid lines: blocks of `B` squares whose middles are inside an
+ * ellipse (radii rx, ry round c), traced round, so it goes in straight stretches and steps.
+ * Kept `m` squares inside the map.
+ */
+function wallRing(c: Point, rx: number, ry: number, B: number, w: number, h: number, m: number): Point[] {
+  const ox = Math.round(c.x - Math.floor(rx / B + 1) * B);
+  const oy = Math.round(c.y - Math.floor(ry / B + 1) * B);
+  const GW = Math.ceil((2 * rx) / B) + 3;
+  const GH = Math.ceil((2 * ry) / B) + 3;
+  const inside = (i: number, j: number) => {
+    if (i < 0 || j < 0 || i >= GW || j >= GH) return false;
+    const x = ox + (i + 0.5) * B;
+    const y = oy + (j + 0.5) * B;
+    return ((x - c.x) / rx) ** 2 + ((y - c.y) / ry) ** 2 <= 1;
+  };
+  const loops = traceOutlines(GW, GH, inside).map((l) => l.map((p) => ({ x: Math.min(w - m, Math.max(m, ox + p.x * B)), y: Math.min(h - m, Math.max(m, oy + p.y * B)) })));
+  const best = loops.sort((a, b) => b.length - a.length)[0] ?? [];
+  // Clamping into the map can leave points on top of each other: drop them, and corners no longer turning.
+  const pts = best.filter((p, i) => p.x !== best[(i + 1) % best.length].x || p.y !== best[(i + 1) % best.length].y);
+  return pts.filter((p, i) => {
+    const a = pts[(i + pts.length - 1) % pts.length];
+    const b = pts[(i + 1) % pts.length];
+    return (b.x - p.x) * (p.y - a.y) !== (b.y - p.y) * (p.x - a.x);
+  });
+}
+
+/** The squares inside a wall ring, at least `d` squares in, traced round (where the lane round the inside of a town wall runs). */
+function insetRing(ring: Point[], d: number, w: number, h: number): Point[] {
+  if (!ring.length) return [];
+  const line = [...ring, ring[0]];
+  const xs = ring.map((p) => p.x);
+  const ys = ring.map((p) => p.y);
+  const x0 = Math.max(0, Math.min(...xs));
+  const y0 = Math.max(0, Math.min(...ys));
+  const GW = Math.min(w, Math.max(...xs)) - x0;
+  const GH = Math.min(h, Math.max(...ys)) - y0;
+  const ok = new Uint8Array(GW * GH);
+  for (let j = 0; j < GH; j++)
+    for (let i = 0; i < GW; i++) {
+      const p = { x: x0 + i + 0.5, y: y0 + j + 0.5 };
+      ok[j * GW + i] = pointInPoly(p, ring) && distToPolyline(p, line) >= d ? 1 : 0;
+    }
+  const loops = traceOutlines(GW, GH, (i, j) => i >= 0 && j >= 0 && i < GW && j < GH && ok[j * GW + i] === 1);
+  const best = loops.sort((a, b) => b.length - a.length)[0] ?? [];
+  return best.map((p) => ({ x: p.x + x0, y: p.y + y0 }));
+}
+
+/** Points along a polyline at most `step` apart. */
+function densify(pts: Point[], step: number): Point[] {
+  const out: Point[] = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    const n = Math.max(1, Math.ceil(dist(a, b) / step));
+    for (let k = 1; k <= n; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -788,14 +892,14 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
 
 export function generateBuilding(seed: number, type: BuildingType, name: string, ctx: PlaceContext): GeneratedPlace {
   const rng = makeRng(seed);
-  const [W, D] = (BIG[type] ?? (type === 'farm' ? [9, 6] : [7.5, 5.8])).map((v) => v * rng.range(0.95, 1.1));
+  const [W, D] = (BIG[type] ?? (type === 'farm' ? [9, 6] : [7, 6])).map((v) => Math.round(v * rng.range(0.95, 1.1)));
   const cellar = (type === 'inn' || type === 'hall' || type === 'ruin' || type === 'temple' || type === 'house') && rng.chance(type === 'house' ? 0.25 : 0.6);
   // Made around (0, 0) with its front at the bottom, then moved into the map.
   const upstairs = type !== 'ruin' && hasUpstairs(type, W, D);
   const made = makeBuilding(rng, { id: 'b1', type, c: { x: 0, y: 0 }, u: { x: 1, y: 0 }, n: { x: 0, y: -1 }, W, D, shape: pickShape(rng, type), roof: 'wood', ruined: type === 'ruin', cellar, upstairs, seed: rng.int(1, 1e9) });
   const { size, move, features } = placeAlone(made);
   const out = move(made.door.outside);
-  const entrances: Entrance[] = [{ id: 'exit', name: 'Outside', kind: 'exit', x: out.x, y: out.y + 0.3, targetId: null }];
+  const entrances: Entrance[] = [{ id: 'exit', name: 'Outside', kind: 'exit', x: out.x, y: out.y, targetId: null }];
   if (made.upstairs) entrances.push({ id: 'up', name: 'Stairs up', kind: 'up', ...move(made.upstairs), targetId: null, bid: 'b1' });
   if (made.cellar) entrances.push({ id: 'cellar', name: type === 'temple' ? 'Crypt stairs' : 'Cellar trapdoor', kind: 'deeper', ...move(made.cellar), targetId: null, hidden: true });
   return {
@@ -854,7 +958,7 @@ export function generateUpperFloor(seed: number, building: Extract<Feature, { t:
     walls: [],
     entrances: [{ id: 'exit', name: 'Stairs down', kind: 'exit', x: down.x, y: down.y, targetId: null }],
     npcs: [],
-    start: { x: r2(down.x - 1.2), y: r2(down.y) },
+    start: { x: r2(down.x - 1), y: r2(down.y) },
     context: ctx,
   };
 }
@@ -889,6 +993,7 @@ const CAVE_MONSTERS: { mood: string; list: [string, number][] }[] = [
 export function generateCave(seed: number, name: string, ctx: PlaceContext): GeneratedPlace {
   const rng = makeRng(seed);
   const f = readContext(ctx, rng);
+  // One cell is one square of the grid.
   const W = ctx.size === 'small' ? 40 : ctx.size === 'large' ? 70 : 54;
   const H = Math.round(W * 0.68);
   let grid = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => x === 0 || y === 0 || x === W - 1 || y === H - 1 || rng() < 0.46));
@@ -903,6 +1008,11 @@ export function generateCave(seed: number, name: string, ctx: PlaceContext): Gen
       }),
     );
   }
+  // Floor only where two squares by two fit: every passage is at least two squares wide, so
+  // after rounding the rock off it still lets a creature through.
+  const rock = (x: number, y: number) => grid[y]?.[x] ?? true;
+  const roomy = (x: number, y: number) => !rock(x, y) && !rock(x + 1, y) && !rock(x, y + 1) && !rock(x + 1, y + 1);
+  grid = grid.map((row, y) => row.map((_, x) => !(roomy(x, y) || roomy(x - 1, y) || roomy(x, y - 1) || roomy(x - 1, y - 1))));
   // Keep only the biggest open area.
   const region = new Int32Array(W * H).fill(-1);
   let best = { id: -1, size: 0 };
@@ -919,7 +1029,7 @@ export function generateCave(seed: number, name: string, ctx: PlaceContext): Gen
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const nx = cx + dx;
           const ny = cy + dy;
-          if (!grid[ny]?.[nx] && region[ny * W + nx] < 0) {
+          if (grid[ny]?.[nx] === false && region[ny * W + nx] < 0) {
             region[ny * W + nx] = id;
             stack.push([nx, ny]);
           }
@@ -930,19 +1040,19 @@ export function generateCave(seed: number, name: string, ctx: PlaceContext): Gen
     }
   const open = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && region[y * W + x] === best.id && !grid[y][x];
 
-  // The entrance: carve a tunnel from the left edge to the nearest open cell.
+  // The entrance: a tunnel two squares wide from the left edge to the nearest open square.
   const my = Math.floor(H / 2);
   let ex = 1;
-  while (ex < W - 1 && !open(ex, my)) ex++;
-  for (let x = 0; x < ex; x++) {
+  while (ex < W - 1 && !open(ex, my) && !open(ex, my + 1)) ex++;
+  for (let x = 0; x <= ex; x++) {
     for (const yy of [my, my + 1]) {
       grid[yy][x] = false;
       region[yy * W + x] = best.id;
     }
   }
 
-  // Trace the outline of the open area, then round off the cell corners so it
-  // reads as natural rock. The same outline is drawn and used as the walls.
+  // Trace the outline of the open area, then round off the square corners so it reads as
+  // natural rock. The same outline is drawn and used as the walls.
   const loops = traceOutlines(W, H, open).map((l) => simplify(cutCorners(cutCorners(cutCorners(l, 0.5), 0.25), 0.12), 0.05));
   const walls: Wall[] = [];
   for (const l of loops) {
@@ -955,7 +1065,7 @@ export function generateCave(seed: number, name: string, ctx: PlaceContext): Gen
     }
   }
   const features: Feature[] = [{ t: 'cells', d: loopsToPath(loops), material: 'cave' }];
-  // Roomy spots: open cells away from the walls.
+  // Roomy spots: open squares with open squares all round them.
   const cells: Point[] = [];
   for (let y = 2; y < H - 2; y++)
     for (let x = 2; x < W - 2; x++) {
@@ -963,31 +1073,33 @@ export function generateCave(seed: number, name: string, ctx: PlaceContext): Gen
       for (let dy = -1; dy <= 1 && ok; dy++) for (let dx = -1; dx <= 1 && ok; dx++) ok = open(x + dx, y + dy);
       if (ok) cells.push({ x: x + 0.5, y: y + 0.5 });
     }
-  const entry = { x: 1, y: my + 1 };
+  const entry = { x: 0.5, y: my + 0.5 };
   const far = cells.reduce((a, b) => (dist(b, entry) > dist(a, entry) ? b : a), cells[0] ?? entry);
+  const used = new Set<string>([`${far.x},${far.y}`]);
   const pick = () => (cells.length ? cells[rng.int(0, cells.length - 1)] : entry);
-  // Rocks and stalagmites (which block movement), rubble, and pools of water.
+  // Stalagmites (one square each; they block movement), rubble, and pools of water.
   for (let i = 0; i < Math.round(cells.length / 70); i++) {
     const c = pick();
-    if (dist(c, entry) < 4) continue;
-    const poly = blob(rng, c, rng.range(0.35, 0.7), 6);
+    if (dist(c, entry) < 4 || used.has(`${c.x},${c.y}`)) continue;
+    used.add(`${c.x},${c.y}`);
+    const poly = rockOn(rng, c, 1, 6);
     features.push({ t: 'rock', poly });
-    walls.push(...edges(poly).map((e) => e.map(r2)));
+    walls.push(...edges(poly));
   }
   for (let i = 0; i < Math.round(cells.length / 45); i++) {
     const c = pick();
-    features.push({ t: 'debris', x: c.x + rng.range(-0.4, 0.4), y: c.y + rng.range(-0.4, 0.4), r: rng.range(0.25, 0.6) });
+    features.push({ t: 'debris', x: c.x, y: c.y, r: r2(rng.range(0.25, 0.5)) });
   }
   for (let i = 0; i < rng.int(1, 4); i++) {
     const c = pick();
     if (dist(c, entry) < 5) continue;
-    features.push({ t: 'puddle', poly: blob(rng, c, rng.range(0.9, 2), 10), kind: 'water' });
+    features.push({ t: 'puddle', poly: blob(rng, c, rng.range(0.9, 2), 10).map((p) => ({ x: r2(p.x), y: r2(p.y) })), kind: 'water' });
   }
 
   // Encounters suited to the party's level and the mood.
   const table = CAVE_MONSTERS.find((m) => (f.dark && m.mood === 'haunted') || (f.holy && m.mood === 'cult'))?.list ?? CAVE_MONSTERS[0].list;
   const groups = ctx.size === 'small' ? 1 : ctx.size === 'large' ? 3 : 2;
-  const encounters = pickEncounters(rng, table, ctx.level, groups, cells.filter((c) => dist(c, entry) > W / 3));
+  const encounters = pickEncounters(rng, table, ctx.level, groups, cells.filter((c) => dist(c, entry) > W / 3 && !used.has(`${c.x},${c.y}`)));
 
   return {
     name,
@@ -998,11 +1110,11 @@ export function generateCave(seed: number, name: string, ctx: PlaceContext): Gen
     features,
     walls,
     entrances: [
-      { id: 'exit', name: 'Way out', kind: 'exit', x: 0.6, y: my + 1, targetId: null },
+      { id: 'exit', name: 'Way out', kind: 'exit', x: entry.x, y: entry.y, targetId: null },
       { id: 'deeper', name: 'Tunnel deeper', kind: 'deeper', x: far.x, y: far.y, targetId: null },
     ],
     npcs: [],
-    start: { x: 2, y: my + 1 },
+    start: { x: 2.5, y: my + 0.5 },
     context: ctx,
     encounters,
   };
@@ -1022,60 +1134,49 @@ const DUNGEON_MONSTERS: Record<DungeonTheme, [string, number][]> = {
 
 export function generateDungeon(seed: number, name: string, ctx: PlaceContext, theme: DungeonTheme = 'dungeon'): GeneratedPlace {
   const rng = makeRng(seed);
+  // Everything in whole squares: rooms, corridors one or two squares wide, round rooms as
+  // stepped circles.
   type Box = { x: number; y: number; w: number; h: number; round?: boolean };
+  type Corridor = Box & { horizontal: boolean };
   const target = theme === 'cellar' ? rng.int(3, 5) : ctx.size === 'small' ? 5 : ctx.size === 'large' ? 12 : 8;
   const rooms: Box[] = [{ x: 0, y: 0, w: rng.int(6, 8), h: rng.int(6, 8) }];
-  const corridors: (Box & { horizontal: boolean })[] = [];
+  const corridors: Corridor[] = [];
   const overlaps = (a: Box, b: Box, m: number) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
+  /** Where along a side of `len` squares a corridor `cw` wide meets it: at least a square from the corners (round rooms: the middle). */
+  const offset = (len: number, cw: number, round?: boolean) => (round || len - cw - 1 < 1 ? Math.floor((len - cw) / 2) : rng.int(1, len - cw - 1));
   for (let tries = 0; tries < 500 && rooms.length < target; tries++) {
     const fromIndex = rng.int(0, rooms.length - 1);
     const from = rooms[fromIndex];
     const side = rng.int(0, 3);
     const len = rng.int(2, 6);
-    const cw = 2;
     const round = rng.chance(0.3);
-    const rw = round ? rng.pick([6, 7, 8]) : rng.int(4, 9);
+    const cw = round || from.round || rng.chance(0.6) ? 2 : 1;
+    const rw = round ? rng.pick([6, 8]) : rng.int(4, 9);
     const rh = round ? rw : rng.int(4, 9);
-    // Where the corridor leaves the room (centred on round rooms).
-    const slideX = from.round ? 0 : rng.int(-Math.floor(from.w / 2 - 1.5), Math.floor(from.w / 2 - 1.5));
-    const slideY = from.round ? 0 : rng.int(-Math.floor(from.h / 2 - 1.5), Math.floor(from.h / 2 - 1.5));
-    const cx = from.x + from.w / 2 + slideX;
-    const cy = from.y + from.h / 2 + slideY;
-    const off = round ? 0 : rng.int(-Math.floor(rh / 2 - 1.5), Math.floor(rh / 2 - 1.5));
-    const offX = round ? 0 : rng.int(-Math.floor(rw / 2 - 1.5), Math.floor(rw / 2 - 1.5));
+    const horizontal = side < 2;
+    const at = horizontal ? from.y + offset(from.h, cw, from.round) : from.x + offset(from.w, cw, from.round);
+    const back = horizontal ? offset(rh, cw, round) : offset(rw, cw, round);
     let corr: Box;
     let room: Box;
     if (side === 0) {
-      corr = { x: from.x + from.w, y: cy - cw / 2, w: len, h: cw };
-      room = { x: corr.x + len, y: cy - rh / 2 + off, w: rw, h: rh };
+      corr = { x: from.x + from.w, y: at, w: len, h: cw };
+      room = { x: corr.x + len, y: at - back, w: rw, h: rh };
     } else if (side === 1) {
-      corr = { x: from.x - len, y: cy - cw / 2, w: len, h: cw };
-      room = { x: corr.x - rw, y: cy - rh / 2 + off, w: rw, h: rh };
+      corr = { x: from.x - len, y: at, w: len, h: cw };
+      room = { x: corr.x - rw, y: at - back, w: rw, h: rh };
     } else if (side === 2) {
-      corr = { x: cx - cw / 2, y: from.y + from.h, w: cw, h: len };
-      room = { x: cx - rw / 2 + offX, y: corr.y + len, w: rw, h: rh };
+      corr = { x: at, y: from.y + from.h, w: cw, h: len };
+      room = { x: at - back, y: corr.y + len, w: rw, h: rh };
     } else {
-      corr = { x: cx - cw / 2, y: from.y - len, w: cw, h: len };
-      room = { x: cx - rw / 2 + offX, y: corr.y - rh, w: rw, h: rh };
+      corr = { x: at, y: from.y - len, w: cw, h: len };
+      room = { x: at - back, y: corr.y - rh, w: rw, h: rh };
     }
-    room.round = round;
-    // Corridors into round rooms must meet them in the middle of a side.
-    if (from.round && (side < 2 ? Math.abs(cy - (from.y + from.h / 2)) > 0.01 : Math.abs(cx - (from.x + from.w / 2)) > 0.01)) continue;
+    if (round) room.round = true;
     if (rooms.some((r) => overlaps(r, room, 1))) continue;
     if (rooms.some((r, i) => i !== fromIndex && overlaps(r, corr, 0.5))) continue;
     if (corridors.some((c) => overlaps(c, corr, 0.5) || overlaps(c, room, 0.5))) continue;
     rooms.push(room);
-    corridors.push({ ...corr, horizontal: side < 2 });
-  }
-  // Round rooms reach their corridors by the extra bit of floor the corridor gets.
-  for (const c of corridors) {
-    if (c.horizontal) {
-      c.x -= 0.6;
-      c.w += 1.2;
-    } else {
-      c.y -= 0.6;
-      c.h += 1.2;
-    }
+    corridors.push({ ...corr, horizontal });
   }
   // Move everything so the map starts at (3, 3).
   const all: Box[] = [...rooms, ...corridors];
@@ -1085,98 +1186,134 @@ export function generateDungeon(seed: number, name: string, ctx: PlaceContext, t
     b.x -= minX;
     b.y -= minY;
   }
-  const W = Math.ceil(Math.max(...all.map((b) => b.x + b.w)) + 3);
-  const H = Math.ceil(Math.max(...all.map((b) => b.y + b.h)) + 3);
+  const W = Math.max(...all.map((b) => b.x + b.w)) + 3;
+  const H = Math.max(...all.map((b) => b.y + b.h)) + 3;
 
-  // Rasterise at half a unit, then trace the outline (round rooms come out round).
-  const RES = 0.5;
-  const GW = Math.ceil(W / RES);
-  const GH = Math.ceil(H / RES);
-  const cellsOpen = new Uint8Array(GW * GH);
-  for (let gy = 0; gy < GH; gy++)
-    for (let gx = 0; gx < GW; gx++) {
-      const p = { x: (gx + 0.5) * RES, y: (gy + 0.5) * RES };
-      const inside = all.some((b) => (b.round ? Math.hypot(p.x - (b.x + b.w / 2), p.y - (b.y + b.h / 2)) < b.w / 2 : p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h));
-      if (inside) cellsOpen[gy * GW + gx] = 1;
-    }
-  const open = (x: number, y: number) => x >= 0 && y >= 0 && x < GW && y < GH && cellsOpen[y * GW + x] === 1;
-  const loops = traceOutlines(GW, GH, open).map((l) => simplify(cutCorners(l.map((p) => ({ x: p.x * RES, y: p.y * RES })), 0, RES), 0.02));
+  // Which squares are floor, then the outline round them (on grid lines).
+  const inRoom = (b: Box, x: number, y: number) =>
+    b.round ? Math.hypot(x + 0.5 - (b.x + b.w / 2), y + 0.5 - (b.y + b.h / 2)) < b.w / 2 : x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
+  const floor = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (all.some((b) => inRoom(b, x, y))) floor[y * W + x] = 1;
+  const open = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && floor[y * W + x] === 1;
+  const loops = traceOutlines(W, H, open);
   const walls: Wall[] = [];
-  for (const l of loops) for (let i = 0; i < l.length; i++) walls.push([r2(l[i].x), r2(l[i].y), r2(l[(i + 1) % l.length].x), r2(l[(i + 1) % l.length].y)]);
+  for (const l of loops) for (let i = 0; i < l.length; i++) walls.push([l[i].x, l[i].y, l[(i + 1) % l.length].x, l[(i + 1) % l.length].y]);
   const features: Feature[] = [{ t: 'cells', d: loopsToPath(loops), material: theme === 'cellar' ? 'stone' : 'flag' }];
 
-  // Doors where corridors meet square rooms.
+  // Squares kept free: in the mouths of corridors (and later stairs, pillars, furniture).
+  const taken = new Set<string>();
+  const take = (x: number, y: number) => taken.add(`${x},${y}`);
+  const free = (x: number, y: number) => open(x, y) && !taken.has(`${x},${y}`);
+  const mouths = (c: Corridor, end: 'from' | 'to') => {
+    const out: [number, number][] = [];
+    for (let k = 0; k < (c.horizontal ? c.h : c.w); k++) {
+      if (c.horizontal) out.push([end === 'from' ? c.x - 1 : c.x + c.w, c.y + k]);
+      else out.push([c.x + k, end === 'from' ? c.y - 1 : c.y + c.h]);
+    }
+    return out;
+  };
+  for (const c of corridors) for (const end of ['from', 'to'] as const) for (const [x, y] of mouths(c, end)) take(x, y);
+
+  // Doors where corridors meet rooms, as wide as the corridor (two squares: double doors).
   for (const c of corridors) {
     if (!rng.chance(0.55)) continue;
     const atStart = rng.chance(0.5);
-    const d = c.horizontal ? { x: atStart ? c.x + 0.6 : c.x + c.w - 0.6, y: c.y + c.h / 2, a: Math.PI / 2 } : { x: c.x + c.w / 2, y: atStart ? c.y + 0.6 : c.y + c.h - 0.6, a: 0 };
-    const p = { x: d.x, y: d.y };
-    if (rooms.some((r) => r.round && Math.hypot(p.x - (r.x + r.w / 2), p.y - (r.y + r.h / 2)) < r.w / 2 + 1)) continue;
-    features.push({ t: 'door', x: d.x, y: d.y, a: d.a, w: 2, ...(rng.chance(0.3) ? { open: true } : {}) });
+    const d = c.horizontal ? { x: atStart ? c.x : c.x + c.w, y: c.y + c.h / 2, a: Math.PI / 2, w: c.h } : { x: c.x + c.w / 2, y: atStart ? c.y : c.y + c.h, a: 0, w: c.w };
+    features.push({ t: 'door', ...d, ...(rng.chance(0.3) ? { open: true } : {}) });
   }
 
-  // Decoration per room.
+  // Stairs: two squares by two against a wall, as near the middle of the side as they fit.
+  const stairsIn = (r: Box, sides: number[]) => {
+    for (const side of sides) {
+      const along = side < 2 ? r.w : r.h;
+      const ks = Array.from({ length: Math.max(0, along - 1) }, (_, k) => k).sort((a, b) => Math.abs(a + 1 - along / 2) - Math.abs(b + 1 - along / 2));
+      for (const k of ks) {
+        // The squares nearest the side (round rooms: the first row that's all floor).
+        for (let inset = 0; inset < 3; inset++) {
+          const X = side < 2 ? r.x + k : side === 2 ? r.x + inset : r.x + r.w - 2 - inset;
+          const Y = side < 2 ? (side === 0 ? r.y + inset : r.y + r.h - 2 - inset) : r.y + k;
+          const sq: [number, number][] = [[X, Y], [X + 1, Y], [X, Y + 1], [X + 1, Y + 1]];
+          if (!sq.every(([x, y]) => free(x, y))) continue;
+          // Keep a square free in front, towards the middle of the room.
+          const front: [number, number][] = side === 0 ? [[X, Y + 2], [X + 1, Y + 2]] : side === 1 ? [[X, Y - 1], [X + 1, Y - 1]] : side === 2 ? [[X + 2, Y], [X + 2, Y + 1]] : [[X - 1, Y], [X - 1, Y + 1]];
+          if (!front.every(([x, y]) => free(x, y))) continue;
+          for (const [x, y] of [...sq, ...front]) take(x, y);
+          return { x: X + 1, y: Y + 1, a: [-Math.PI / 2, Math.PI / 2, Math.PI, 0][side], foot: { x: front[0][0] + 0.5, y: front[0][1] + 0.5 } };
+        }
+      }
+    }
+    return null;
+  };
+  // Up (the way out) in the first room; down in the furthest one.
+  const first = rooms[0];
   const centres = rooms.map((r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 }));
+  const up = stairsIn(first, [0, 1, 2, 3]) ?? { x: first.x + 1, y: first.y + 1, a: -Math.PI / 2, foot: { x: first.x + 0.5, y: first.y + 2.5 } };
+  features.push({ t: 'stairs', x: up.x, y: up.y, w: 2, h: 2, a: up.a });
+  const lastIndex = rooms.reduce((bi, _, i) => (dist(centres[i], centres[0]) > dist(centres[bi], centres[0]) ? i : bi), 0);
+  const down = lastIndex > 0 && theme !== 'cellar' ? stairsIn(rooms[lastIndex], [1, 0, 3, 2]) : null;
+  if (down) features.push({ t: 'stairs', x: down.x, y: down.y, w: 2, h: 2, a: down.a });
+
+  // Decoration per room.
   const spots: Point[] = [];
+  const pillar = (x: number, y: number) => {
+    if (!free(x, y)) return;
+    take(x, y);
+    features.push({ t: 'column', x: x + 0.5, y: y + 0.5, r: 0.4 });
+    walls.push([x, y, x + 1, y], [x + 1, y, x + 1, y + 1], [x + 1, y + 1, x, y + 1], [x, y + 1, x, y]);
+  };
   rooms.forEach((r, i) => {
     const c = centres[i];
-    if (i > 0) spots.push(c);
-    if (r.round && r.w >= 7 && rng.chance(0.6)) {
-      const n = r.w >= 8 ? 8 : 6;
-      for (let k = 0; k < n; k++) {
-        const a = (k / n) * Math.PI * 2 + Math.PI / n;
-        const p = { x: c.x + Math.cos(a) * (r.w / 2 - 1.6), y: c.y + Math.sin(a) * (r.w / 2 - 1.6) };
-        features.push({ t: 'column', x: p.x, y: p.y, r: 0.35 });
-        walls.push(...edges(rect(p.x, p.y, 0.7, 0.7, 0)).map((e) => e.map(r2)));
+    if (i > 0) spots.push(onSquare(c));
+    if (r.round && r.w >= 8 && rng.chance(0.6)) {
+      // A ring of pillars.
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+        pillar(Math.floor(c.x + Math.cos(a) * (r.w / 2 - 1.6)), Math.floor(c.y + Math.sin(a) * (r.w / 2 - 1.6)));
       }
     } else if (r.round && rng.chance(0.5)) {
-      features.push({ t: 'column', x: c.x, y: c.y, r: 0.7, round: true }); // a statue or a well
-      const ring = Array.from({ length: 10 }, (_, k) => ({ x: c.x + Math.cos((k / 10) * Math.PI * 2) * 0.7, y: c.y + Math.sin((k / 10) * Math.PI * 2) * 0.7 }));
-      walls.push(...edges(ring).map((e) => e.map(r2)));
+      // A statue or a well in the middle, two squares by two.
+      const sq: [number, number][] = [[c.x - 1, c.y - 1], [c.x, c.y - 1], [c.x - 1, c.y], [c.x, c.y]];
+      if (sq.every(([x, y]) => free(x, y))) {
+        for (const [x, y] of sq) take(x, y);
+        features.push({ t: 'column', x: c.x, y: c.y, r: 1, round: true });
+        walls.push(...edges(rect(c.x, c.y, 2, 2, 0)));
+      }
     } else if (!r.round && r.w >= 7 && r.h >= 7 && rng.chance(0.4)) {
-      for (const dx of [-1, 1])
-        for (const dy of [-1, 1]) {
-          const p = { x: c.x + dx * (r.w / 2 - 2), y: c.y + dy * (r.h / 2 - 2) };
-          features.push({ t: 'column', x: p.x, y: p.y, r: 0.4 });
-          walls.push(...edges(rect(p.x, p.y, 0.8, 0.8, 0)).map((e) => e.map(r2)));
-        }
+      for (const x of [r.x + 2, r.x + r.w - 3]) for (const y of [r.y + 2, r.y + r.h - 3]) pillar(x, y);
     }
     if (!r.round) {
       const stuff: [string, number, number][] =
         theme === 'crypt'
-          ? [['sarcophagus', 1.2, 2.4], ['sarcophagus', 1.2, 2.4], ['urn', 0.6, 0.6]]
+          ? [['sarcophagus', 1, 2], ['sarcophagus', 1, 2], ['urn', 1, 1]]
           : theme === 'cellar'
-            ? [['barrel', 0.9, 0.9], ['barrel', 0.9, 0.9], ['crate', 1, 1], ['rack', 0.6, 2], ['sack', 0.8, 0.7]]
-            : [['crate', 1, 1], ['chest', 1, 0.6], ['table', 1.6, 1], ['bones', 1, 0.7]];
+            ? [['barrel', 1, 1], ['barrel', 1, 1], ['crate', 1, 1], ['rack', 1, 2], ['sack', 1, 1]]
+            : [['crate', 1, 1], ['chest', 1, 1], ['table', 2, 1], ['bones', 1, 1]];
       for (const [kind, fw, fh] of stuff) {
-        if (!rng.chance(0.6) || fh + 1 > r.h) continue;
+        if (!rng.chance(0.6) || fh + 2 > r.h) continue;
+        // Against the left or the right wall.
         const left = rng.chance(0.5);
-        const x = left ? r.x + fw / 2 + 0.3 : r.x + r.w - fw / 2 - 0.3;
-        const y = rng.range(r.y + fh / 2 + 0.4, r.y + r.h - fh / 2 - 0.4);
-        features.push({ t: 'furniture', kind, x, y, w: fw, h: fh, a: 0 });
+        const X = left ? r.x : r.x + r.w - fw;
+        const Y = rng.int(r.y + 1, r.y + r.h - fh - 1);
+        const sq: [number, number][] = [];
+        for (let y = Y; y < Y + fh; y++) for (let x = X; x < X + fw; x++) sq.push([x, y]);
+        if (!sq.every(([x, y]) => free(x, y))) continue;
+        for (const [x, y] of sq) take(x, y);
+        features.push({ t: 'furniture', kind, x: X + fw / 2, y: Y + fh / 2, w: fw, h: fh, a: 0 });
       }
     }
     if (rng.chance(0.4)) {
       // A puddle (or mud, or blood) seeping from a wall.
       const edge = { x: r.x + (rng.chance(0.5) ? 1 : r.w - 1), y: rng.range(r.y + 1, r.y + r.h - 1) };
-      features.push({ t: 'puddle', poly: blob(rng, edge, rng.range(0.8, 1.6), 10), kind: theme === 'crypt' && rng.chance(0.25) ? 'blood' : rng.chance(0.7) ? 'water' : 'mud' });
+      features.push({ t: 'puddle', poly: blob(rng, edge, rng.range(0.8, 1.6), 10).map((p) => ({ x: r2(p.x), y: r2(p.y) })), kind: theme === 'crypt' && rng.chance(0.25) ? 'blood' : rng.chance(0.7) ? 'water' : 'mud' });
     }
-    for (let k = 0; k < rng.int(0, 3); k++) features.push({ t: 'debris', x: rng.range(r.x + 0.8, r.x + r.w - 0.8), y: rng.range(r.y + 0.8, r.y + r.h - 0.8), r: rng.range(0.2, 0.45) });
+    for (let k = 0; k < rng.int(0, 3); k++) features.push({ t: 'debris', x: rng.int(r.x + 1, r.x + r.w - 2) + 0.5, y: rng.int(r.y + 1, r.y + r.h - 2) + 0.5, r: r2(rng.range(0.2, 0.45)) });
     features.push({ t: 'label', x: c.x, y: c.y, text: String(i + 1) });
   });
 
-  // Stairs up (the way out) in the first room; stairs down in the furthest one.
-  const first = rooms[0];
-  const up = { x: first.x + first.w / 2, y: first.y + 1.3 };
-  features.push({ t: 'stairs', x: up.x, y: up.y, w: 2, h: 2, a: -Math.PI / 2 });
-  const lastIndex = rooms.reduce((bi, _, i) => (dist(centres[i], centres[0]) > dist(centres[bi], centres[0]) ? i : bi), 0);
-  const last = rooms[lastIndex];
-  const down = { x: last.x + last.w / 2, y: last.round ? last.y + last.h / 2 + last.h / 4 : last.y + last.h - 1.3 };
-  if (lastIndex > 0 && theme !== 'cellar') features.push({ t: 'stairs', x: down.x, y: down.y, w: 2, h: 2, a: Math.PI / 2 });
-
-  const encounters = pickEncounters(rng, DUNGEON_MONSTERS[theme], ctx.level, Math.min(rooms.length - 1, theme === 'cellar' ? 1 : ctx.size === 'small' ? 2 : ctx.size === 'large' ? 4 : 3), spots);
-  const entrances: Entrance[] = [{ id: 'exit', name: 'Stairs up', kind: 'exit', x: up.x, y: up.y, targetId: null }];
-  if (lastIndex > 0 && theme !== 'cellar') entrances.push({ id: 'deeper', name: 'Stairs down', kind: 'deeper', x: down.x, y: down.y, targetId: null });
+  const exitAt = onSquare({ x: up.x - 0.5, y: up.y - 0.5 });
+  const encounters = pickEncounters(rng, DUNGEON_MONSTERS[theme], ctx.level, Math.min(rooms.length - 1, theme === 'cellar' ? 1 : ctx.size === 'small' ? 2 : ctx.size === 'large' ? 4 : 3), spots.filter((s) => !taken.has(`${s.x - 0.5},${s.y - 0.5}`)));
+  const entrances: Entrance[] = [{ id: 'exit', name: 'Stairs up', kind: 'exit', x: exitAt.x, y: exitAt.y, targetId: null }];
+  if (down) entrances.push({ id: 'deeper', name: 'Stairs down', kind: 'deeper', ...onSquare({ x: down.x - 0.5, y: down.y - 0.5 }), targetId: null });
   return {
     name,
     kind: 'dungeon',
@@ -1187,7 +1324,7 @@ export function generateDungeon(seed: number, name: string, ctx: PlaceContext, t
     walls,
     entrances,
     npcs: [],
-    start: { x: up.x, y: up.y + 2 },
+    start: up.foot,
     context: ctx,
     encounters,
   };
@@ -1200,7 +1337,7 @@ export function generateDungeon(seed: number, name: string, ctx: PlaceContext, t
 /** An empty map to draw on with tokens (like the plain board before step 7). */
 export function generateBlank(seed: number, name: string, ctx: PlaceContext): GeneratedPlace {
   const [w, h] = ctx.size === 'small' ? [40, 25] : ctx.size === 'large' ? [90, 60] : [60, 40];
-  return { name, kind: 'blank', seed, size: { w, h }, ground: 'paper', features: [], walls: [], entrances: [], npcs: [], start: { x: w / 2, y: h / 2 }, context: ctx };
+  return { name, kind: 'blank', seed, size: { w, h }, ground: 'paper', features: [], walls: [], entrances: [], npcs: [], start: { x: w / 2 + 0.5, y: h / 2 + 0.5 }, context: ctx };
 }
 
 /** A new place of its own (not behind an entrance). */

@@ -152,9 +152,35 @@ function ItemView({ item, art, seed }: { item: Item; art: LoadedArt | null; seed
   return <Furniture f={item.f} />;
 }
 
+/**
+ * Furniture fills whole squares (so pictures sized in squares fit); the drawn shapes of small
+ * pieces take only part of theirs: [share of the width, share of the depth, against the back].
+ */
+const DRAWN_SIZE: Record<string, [number, number, boolean?]> = {
+  chair: [0.6, 0.6],
+  chest: [0.85, 0.6, true],
+  shelf: [1, 0.5, true],
+  rack: [1, 0.5, true],
+  crate: [0.85, 0.85],
+  sack: [0.8, 0.7],
+  barrel: [0.9, 0.9],
+  anvil: [0.9, 0.6],
+  urn: [0.6, 0.6],
+  pew: [1, 0.6],
+  throne: [0.9, 0.9, true],
+  hearth: [1, 0.85, true],
+  oven: [1, 0.85, true],
+  counter: [1, 0.8, true],
+  bar: [1, 0.8, true],
+};
+
 /** One piece of furniture, drawn around its centre. */
 function Furniture({ f }: { f: Extract<Feature, { t: 'furniture' }> }) {
-  const { w, h } = f;
+  // (Older maps have their furniture at its own size: drawn as it is.)
+  const [kw, kh, back] = (Number.isInteger(f.w) && Number.isInteger(f.h) && DRAWN_SIZE[f.kind]) || [1, 1];
+  const w = f.w * kw;
+  const h = f.h * kh;
+  const dy = back ? -(f.h - h) / 2 : 0;
   const x0 = -w / 2;
   const y0 = -h / 2;
   const box = (cls: string, extra?: ReactNode, rx = 0.08) => (
@@ -365,7 +391,7 @@ function Furniture({ f }: { f: Extract<Feature, { t: 'furniture' }> }) {
       body = box('fu-wood', null);
   }
   return (
-    <g transform={`translate(${f.x} ${f.y}) rotate(${deg(f.a)})`} className={`fu fu-${f.kind.replace(/\s+/g, '-')}`}>
+    <g transform={`translate(${f.x} ${f.y}) rotate(${deg(f.a)})${dy ? ` translate(0 ${dy})` : ''}`} className={`fu fu-${f.kind.replace(/\s+/g, '-')}`}>
       {body}
     </g>
   );

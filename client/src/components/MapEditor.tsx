@@ -15,8 +15,8 @@ const SHAPES: { shape: Shape; label: string }[] = [
   { shape: 'T', label: 'T' },
   { shape: 'U', label: 'U around a yard' },
   { shape: 'cross', label: 'Cross' },
-  { shape: 'tower', label: 'With a round tower' },
-  { shape: 'apse', label: 'With a round end' },
+  { shape: 'tower', label: 'With a corner tower' },
+  { shape: 'apse', label: 'With a narrower end' },
 ];
 
 const ROOFS: { roof: Roof; label: string }[] = [

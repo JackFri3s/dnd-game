@@ -15,6 +15,9 @@ The maps should look hand-made, like a game master's prepared map, and read well
 ## Rules
 - **Light comes from the top left** (`LIGHT` in art.ts): lit faces lighter, shadows down and right.
 - Map units: 1 unit = 5 ft. Line widths are in map units (outlines about 0.12–0.2), so they scale with zoom.
+- Generated places are on the square grid (1 square = 1 unit): furniture, stairs, rugs and stalls fill whole
+  squares, turned in quarter turns, so a pack picture named `_2x1` fits its box exactly. The drawn shapes of small
+  pieces (chairs, chests, shelves, barrels…) take only part of their squares (`DRAWN_SIZE` in `PlaceLayer.tsx`).
 - Colours are muted and earthy; strong colour only for small accents (market awnings, rugs, blankets, water).
 - Everything readable at TV distance and on a phone: clear silhouettes over fine detail.
 - Things must be drawn in layers that keep the map fast (paths joined per class, no per-object filters).

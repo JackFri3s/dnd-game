@@ -8,8 +8,8 @@
 import type { Point } from './geometry.ts';
 import { CHUNK, LAND_CHUNKS, chunkOf, type Entrance, type Feature, type Npc, type Place, type PlaceContext } from './places.ts';
 import { makeNoise, makeRng, placeName } from './random.ts';
-import { blob, pointInPoly, r2 } from './shapes.ts';
-import { makeBuilding, pickShape, shiftFeature } from './buildings.ts';
+import { onGrid, onSquare, pointInPoly, r2, rockOn } from './shapes.ts';
+import { axisDir, makeBuilding, pickShape, shiftFeature } from './buildings.ts';
 import { chaikin, distToPolyline, generateVillage, makeNpc, readContext, toEdge, walker, wobblyPath, type GeneratedPlace } from './generate.ts';
 
 /** Crossroads are this many chunks apart. */
@@ -63,9 +63,10 @@ const edgesOf = (poly: Point[]): Wall[] => poly.map((p, i) => [r2(p.x), r2(p.y),
 
 function nodeAt(seed: number, i: number, j: number): Point {
   const home = i === HOME.i && j === HOME.j;
+  // On a grid corner, so the villages made round them land on whole squares.
   return {
-    x: (i + 0.5) * CELL * CHUNK + (home ? 0 : (hash(seed, i, j, 1) - 0.5) * 50),
-    y: (j + 0.5) * CELL * CHUNK + (home ? 0 : (hash(seed, i, j, 2) - 0.5) * 50),
+    x: Math.round((i + 0.5) * CELL * CHUNK + (home ? 0 : (hash(seed, i, j, 1) - 0.5) * 50)),
+    y: Math.round((j + 0.5) * CELL * CHUNK + (home ? 0 : (hash(seed, i, j, 2) - 0.5) * 50)),
   };
 }
 
@@ -197,11 +198,12 @@ function farmAlong(seed: number, road: Road, ctx: PlaceContext): (Content & { fo
     if (walk.length < 90) return null;
     const s = walk.at(walk.length * rng.range(0.35, 0.65));
     const side = rng.chance(0.5) ? 1 : -1;
-    const n = { x: -Math.sin(s.dir) * side, y: Math.cos(s.dir) * side };
-    const u = { x: Math.cos(s.dir), y: Math.sin(s.dir) };
-    const W = rng.range(8, 10);
-    const D = rng.range(5.5, 6.5);
-    const c = { x: s.p.x + n.x * (D / 2 + 3.5), y: s.p.y + n.y * (D / 2 + 3.5) };
+    // Square to the grid, its front turned to the road.
+    const n = axisDir(Math.atan2(Math.cos(s.dir) * side, -Math.sin(s.dir) * side));
+    const u = { x: n.y, y: -n.x };
+    const W = rng.int(8, 10);
+    const D = rng.int(6, 7);
+    const c = { x: s.p.x + n.x * (D / 2 + 3.5 + W / 2), y: s.p.y + n.y * (D / 2 + 3.5 + W / 2) };
     // The front door faces the road: "n" points away from it.
     const id = `f${road.key}`;
     const made = makeBuilding(rng, { id, type: 'farm', c, u, n, W, D, shape: pickShape(rng, 'farm'), roof: 'thatch' });
@@ -211,19 +213,23 @@ function farmAlong(seed: number, road: Road, ctx: PlaceContext): (Content & { fo
     const owner = makeNpc(rng, 'farmer', flavour, `${id}e`);
     out.entrances.push({ id: `${id}e`, name: `${owner.name.split(' ')[1]} Farm`, kind: 'building', building: 'farm', x: made.door.outside.x, y: made.door.outside.y, targetId: null, embedded: true, bid: id });
     out.npcs.push(owner);
-    // Fields behind the farmhouse.
+    // Fields behind the farmhouse, 11 × 9 squares with a square between them.
+    const front = made.building.poly[0];
     for (let k = 0; k < rng.int(2, 5); k++) {
-      const fc = { x: c.x + n.x * (D + 8 + (k % 2) * 11) + u.x * (Math.floor(k / 2) - 0.5) * 13, y: c.y + n.y * (D + 8 + (k % 2) * 11) + u.y * (Math.floor(k / 2) - 0.5) * 13 };
-      const a = s.dir;
+      const along = (Math.floor(k / 2) - 1) * 12 + Math.floor(W / 2) - 5;
+      const back = D + 4 + (k % 2) * 10;
+      const p0 = { x: front.x + u.x * along + n.x * back, y: front.y + u.y * along + n.y * back };
+      const p1 = { x: p0.x + u.x * 11 + n.x * 9, y: p0.y + u.y * 11 + n.y * 9 };
       const poly = [
-        { x: fc.x - u.x * 5.5 - n.x * 4.5, y: fc.y - u.y * 5.5 - n.y * 4.5 },
-        { x: fc.x + u.x * 5.5 - n.x * 4.5, y: fc.y + u.y * 5.5 - n.y * 4.5 },
-        { x: fc.x + u.x * 5.5 + n.x * 4.5, y: fc.y + u.y * 5.5 + n.y * 4.5 },
-        { x: fc.x - u.x * 5.5 + n.x * 4.5, y: fc.y - u.y * 5.5 + n.y * 4.5 },
-      ].map((p) => ({ x: r2(p.x + rng.range(-0.5, 0.5)), y: r2(p.y + rng.range(-0.5, 0.5)) }));
-      if (distToPolyline(fc, road.pts) < 9) continue;
+        { x: Math.min(p0.x, p1.x), y: Math.min(p0.y, p1.y) },
+        { x: Math.max(p0.x, p1.x), y: Math.min(p0.y, p1.y) },
+        { x: Math.max(p0.x, p1.x), y: Math.max(p0.y, p1.y) },
+        { x: Math.min(p0.x, p1.x), y: Math.max(p0.y, p1.y) },
+      ];
+      const fc = { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
+      if (poly.some((p) => distToPolyline(p, road.pts) < 4) || distToPolyline(fc, road.pts) < 9) continue;
       const roll = rng();
-      out.features.push({ t: 'field', poly, a: a + (rng.chance(0.5) ? 0 : Math.PI / 2), crop: roll < 0.55 ? 'soil' : roll < 0.85 ? 'green' : 'gold' });
+      out.features.push({ t: 'field', poly, a: rng.chance(0.5) ? 0 : Math.PI / 2, crop: roll < 0.55 ? 'soil' : roll < 0.85 ? 'green' : 'gold' });
       out.footprint.push(poly);
     }
     return out;
@@ -291,24 +297,25 @@ function chunkContent(seed: number, cx: number, cy: number, ctx: PlaceContext): 
   const roll = rng();
   if (roll < 0.08) {
     for (let tries = 0; tries < 10; tries++) {
-      const at = { x: rng.range(x0 + 10, x1 - 10), y: rng.range(y0 + 10, y1 - 10) };
+      const at = onSquare({ x: rng.range(x0 + 10, x1 - 10), y: rng.range(y0 + 10, y1 - 10) });
       if (!clear(at, 7)) continue;
-      const rock = blob(rng, at, rng.range(4, 5.5), 11).map((p) => ({ x: r2(p.x), y: r2(p.y) }));
+      const rock = rockOn(rng, at, rng.chance(0.5) ? 9 : 11, 11);
       out.features.push({ t: 'rock', poly: rock });
       out.walls.push(...edgesOf(rock));
       used.push(rock);
       const a = rng.range(0, Math.PI * 2);
-      out.entrances.push({ id: `k${cx}.${cy}`, name: rng.pick(CAVE_NAMES), kind: 'cave', x: r2(at.x + Math.cos(a) * 6.5), y: r2(at.y + Math.sin(a) * 6.5), targetId: null });
+      const mouth = onSquare({ x: at.x + Math.cos(a) * 7, y: at.y + Math.sin(a) * 7 });
+      out.entrances.push({ id: `k${cx}.${cy}`, name: rng.pick(CAVE_NAMES), kind: 'cave', x: mouth.x, y: mouth.y, targetId: null });
       break;
     }
   } else if (roll < 0.12) {
     for (let tries = 0; tries < 10; tries++) {
       const at = { x: rng.range(x0 + 12, x1 - 12), y: rng.range(y0 + 12, y1 - 12) };
       if (!clear(at, 9)) continue;
-      const a = rng.range(0, Math.PI * 2);
+      const u = axisDir(rng.int(0, 3) * (Math.PI / 2));
       const id = `r${cx}.${cy}`;
       const name = rng.pick(RUINS);
-      const made = makeBuilding(rng, { id, type: 'ruin', c: at, u: { x: Math.cos(a), y: Math.sin(a) }, n: { x: -Math.sin(a), y: Math.cos(a) }, W: rng.range(7, 10), D: rng.range(5, 7), shape: name === 'Old watchtower' ? 'tower' : pickShape(rng, 'ruin'), roof: 'slate', ruined: true, cellar: rng.chance(0.7) });
+      const made = makeBuilding(rng, { id, type: 'ruin', c: at, u, n: { x: -u.y, y: u.x }, W: rng.int(7, 10), D: rng.int(5, 7), shape: name === 'Old watchtower' ? 'tower' : pickShape(rng, 'ruin'), roof: 'slate', ruined: true, cellar: rng.chance(0.7) });
       out.features.push(made.building, ...made.inside);
       used.push(...made.footprint);
       out.entrances.push({ id: `${id}e`, name, kind: 'building', building: 'ruin', x: made.door.outside.x, y: made.door.outside.y, targetId: null, embedded: true, bid: id });
@@ -320,9 +327,9 @@ function chunkContent(seed: number, cx: number, cy: number, ctx: PlaceContext): 
   // A few boulders.
   for (let k = 0; k < rng.int(0, 3); k++) {
     const at = { x: rng.range(x0 + 3, x1 - 3), y: rng.range(y0 + 3, y1 - 3) };
-    const r = rng.range(0.7, 1.5);
+    const r = rng.chance(0.6) ? 0.5 : 1.5;
     if (!clear(at, r + 1)) continue;
-    const poly = blob(rng, at, r, 7).map((p) => ({ x: r2(p.x), y: r2(p.y) }));
+    const poly = rockOn(rng, at, r * 2, 7);
     out.features.push({ t: 'rock', poly });
     out.walls.push(...edgesOf(poly));
     used.push(poly);
@@ -336,9 +343,9 @@ function chunkContent(seed: number, cx: number, cy: number, ctx: PlaceContext): 
       const forest = noise(p.x, p.y, 60);
       const big = forest > 0.56;
       if (!big && !rng.chance(0.025)) continue;
-      const r = big ? rng.range(1.9, 2.9) : rng.range(1.1, 1.7);
-      if (!clear(p, r * 0.6)) continue;
-      out.features.push({ t: 'tree', x: r2(p.x), y: r2(p.y), r: r2(r) });
+      const t = onGrid(p, big ? rng.range(1.9, 2.9) : rng.range(1.1, 1.7));
+      if (!inChunk(t) || !clear(t, t.r * 0.6)) continue;
+      out.features.push({ t: 'tree', ...t });
     }
   return out;
 }

@@ -1,36 +1,44 @@
-// Buildings with real shapes and their insides: a main part with wings, a round tower
-// or a rounded chapel end; walls traced around the whole shape with a front doorway;
-// rooms in each part, doors between them, windows along the outside, and furniture.
-// Used for the buildings in villages (walk straight in) and for single-building places.
+// Buildings with real shapes and their insides: a main part with wings, a corner tower
+// or a chancel; walls traced around the whole shape with a front doorway; rooms in each
+// part, doors between them, windows along the outside, and furniture.
+// Everything is laid out on the square grid (1 square = 5 ft): outlines, walls, doors
+// (1 square wide, 2 for double doors), windows, stairs and furniture are whole squares,
+// turned only in quarter turns. Used for the buildings in villages (walk straight in) and
+// for single-building places.
 
 import type { Point } from './geometry.ts';
 import type { BuildingPart, BuildingType, Feature, FloorMaterial, Roof } from './places.ts';
 import { makeRng, type Rng } from './random.ts';
-import { cutCorners, r2, simplify, traceOutlines } from './shapes.ts';
+import { r2, traceOutlines } from './shapes.ts';
 
 export type Shape = 'rect' | 'L' | 'T' | 'U' | 'cross' | 'apse' | 'tower';
 
-/** A piece in the building's own frame: x along the front, y going back (front wall at y = -D/2). */
+/**
+ * A piece in the building's own frame, in whole squares: x along the front, y going back,
+ * (x, y) its corner nearest the front left. The main part is [0, W] × [0, D], its front wall at y = 0.
+ */
 interface LocalPart {
   x: number;
   y: number;
   w: number;
   h: number;
-  round?: boolean;
   rooms: string[];
-  /** Open to the main part (no wall between them): transepts, apses, towers. */
+  /** Open to the main part (no wall between them): transepts and chancels. */
   open?: boolean;
 }
 
 export interface BuildingSpec {
   id: string;
   type: BuildingType;
-  /** Centre of the main part, the direction along the front (u), and away from the street (n). */
+  /**
+   * Centre of the main part, the direction along the front (u), and away from the street (n).
+   * With u and n along the grid, the building lands on whole squares (the centre is moved to fit).
+   */
   c: Point;
   u: Point;
   n: Point;
-  W: number; // main part width (along the front)
-  D: number; // main part depth
+  W: number; // main part width (along the front), in whole squares
+  D: number; // main part depth, in whole squares
   shape: Shape;
   roof: Roof;
   label?: string;
@@ -67,7 +75,7 @@ const ROOMS: Record<BuildingType, string[]> = {
   house: ['main room', 'bedroom'],
   farm: ['main room', 'bedroom', 'barn'],
   smithy: ['forge', 'workshop', 'living room'],
-  temple: ['nave', 'vestry'],
+  temple: ['nave'],
   shop: ['shop floor', 'storeroom', 'living room'],
   hall: ['great hall', 'office', 'storeroom'],
   ruin: ['ruined room', 'collapsed room'],
@@ -151,42 +159,44 @@ const MATERIAL: Record<string, FloorMaterial> = {
   "lord's chamber": 'wood',
 };
 
-/** Furniture per room: kind, width, depth, and whether it stands against a wall. */
+/** Furniture per room: kind, width, depth (whole squares), and whether it stands against a wall. */
 const FURNITURE: Record<string, [string, number, number, boolean?][]> = {
-  'common room': [['bar', 4, 1, true], ['hearth', 2, 0.9, true], ['table', 2, 1.4], ['table', 2, 1.4], ['table', 2, 1.4], ['table', 1.6, 1.2], ['barrel', 0.9, 0.9, true], ['barrel', 0.9, 0.9, true]],
-  kitchen: [['oven', 1.6, 1.2, true], ['counter', 2.4, 0.8, true], ['table', 2, 1], ['barrel', 0.8, 0.8, true], ['sack', 0.8, 0.7, true]],
-  bedroom: [['bed', 1.2, 2, true], ['chest', 1, 0.6, true], ['bed', 1.2, 2, true]],
-  storeroom: [['crate', 1, 1, true], ['crate', 1, 1, true], ['barrel', 0.9, 0.9, true], ['barrel', 0.9, 0.9, true], ['shelf', 2, 0.6, true], ['sack', 0.8, 0.7, true]],
-  'main room': [['hearth', 1.6, 0.8, true], ['table', 1.6, 1.2], ['shelf', 1.6, 0.5, true], ['chest', 1, 0.6, true]],
-  barn: [['hay', 2, 1.4], ['hay', 2, 1.4], ['stall', 2, 2.4, true], ['stall', 2, 2.4, true], ['barrel', 0.9, 0.9, true]],
-  stable: [['stall', 2, 2.4, true], ['stall', 2, 2.4, true], ['hay', 2, 1.4]],
-  forge: [['forge', 2, 1.6, true], ['anvil', 1, 0.6], ['barrel', 0.8, 0.8, true], ['rack', 2, 0.5, true]],
-  workshop: [['workbench', 2.4, 1, true], ['rack', 2, 0.5, true], ['crate', 1, 1, true]],
-  'living room': [['table', 1.6, 1.2], ['bed', 1.2, 2, true], ['hearth', 1.4, 0.7, true]],
-  nave: [['altar', 2.4, 1.2, true]],
-  vestry: [['chest', 1, 0.6, true], ['shelf', 2, 0.5, true], ['desk', 1.6, 0.9]],
-  library: [['shelf', 2.4, 0.5, true], ['shelf', 2.4, 0.5, true], ['desk', 1.6, 0.9]],
-  'shop floor': [['counter', 3, 0.9], ['shelf', 2.4, 0.5, true], ['shelf', 2.4, 0.5, true], ['barrel', 0.8, 0.8, true]],
-  'great hall': [['long table', 5, 1.4], ['throne', 1.3, 1.2, true], ['hearth', 2, 1, true]],
-  office: [['desk', 1.8, 1], ['shelf', 2, 0.5, true], ['chest', 1, 0.6, true]],
-  'tower room': [['chest', 1, 0.6, true]],
-  landing: [['chest', 1, 0.6, true]],
-  'guest room': [['bed', 1.2, 2, true], ['chest', 1, 0.6, true], ['table', 1, 0.8, true]],
-  "innkeeper's room": [['bed', 1.4, 2, true], ['desk', 1.4, 0.8, true], ['chest', 1, 0.6, true]],
-  gallery: [['shelf', 2.4, 0.5, true], ['table', 2, 1.2]],
-  study: [['desk', 1.8, 1], ['shelf', 2.4, 0.5, true], ['chest', 1, 0.6, true]],
-  hayloft: [['hay', 2, 1.4], ['hay', 2, 1.4], ['sack', 0.8, 0.7, true]],
-  loft: [['chest', 1, 0.6, true], ['shelf', 2, 0.5, true]],
-  'ruined room': [['rubble', 2, 1.6], ['rubble', 1.5, 1.2], ['table', 1.6, 1.1]],
-  'collapsed room': [['rubble', 2.4, 2], ['rubble', 1.5, 1.2]],
-  'guard room': [['table', 1.6, 1.1], ['rack', 2, 0.5, true], ['chest', 1, 0.6, true], ['barrel', 0.8, 0.8, true]],
-  armoury: [['rack', 2.4, 0.5, true], ['rack', 2.4, 0.5, true], ['crate', 1, 1, true], ['anvil', 1, 0.6]],
-  barracks: [['bed', 1.1, 2, true], ['bed', 1.1, 2, true], ['bed', 1.1, 2, true], ['bed', 1.1, 2, true], ['chest', 1, 0.6, true]],
-  'mill floor': [['millstone', 2.4, 2.4], ['sack', 0.8, 0.7, true], ['sack', 0.8, 0.7, true], ['sack', 0.8, 0.7, true], ['barrel', 0.9, 0.9, true]],
-  'tack room': [['rack', 2, 0.5, true], ['chest', 1, 0.6, true], ['sack', 0.8, 0.7, true]],
-  lookout: [['chest', 1, 0.6, true]],
-  "lord's chamber": [['bed', 1.6, 2.2, true], ['desk', 1.6, 0.9], ['chest', 1, 0.6, true]],
+  'common room': [['bar', 3, 1, true], ['hearth', 2, 1, true], ['table', 2, 2], ['table', 2, 2], ['table', 2, 1], ['table', 2, 1], ['barrel', 1, 1, true], ['barrel', 1, 1, true]],
+  kitchen: [['oven', 2, 1, true], ['counter', 2, 1, true], ['table', 2, 1], ['barrel', 1, 1, true], ['sack', 1, 1, true]],
+  bedroom: [['bed', 1, 2, true], ['chest', 1, 1, true], ['bed', 1, 2, true]],
+  storeroom: [['crate', 1, 1, true], ['crate', 1, 1, true], ['barrel', 1, 1, true], ['barrel', 1, 1, true], ['shelf', 2, 1, true], ['sack', 1, 1, true]],
+  'main room': [['hearth', 2, 1, true], ['table', 2, 1], ['shelf', 2, 1, true], ['chest', 1, 1, true]],
+  barn: [['hay', 2, 1], ['hay', 2, 1], ['stall', 2, 3, true], ['stall', 2, 3, true], ['barrel', 1, 1, true]],
+  stable: [['stall', 2, 3, true], ['stall', 2, 3, true], ['stall', 2, 3, true], ['hay', 2, 1]],
+  forge: [['forge', 2, 2, true], ['anvil', 1, 1], ['barrel', 1, 1, true], ['rack', 2, 1, true]],
+  workshop: [['workbench', 2, 1, true], ['rack', 2, 1, true], ['crate', 1, 1, true]],
+  'living room': [['table', 2, 1], ['bed', 1, 2, true], ['hearth', 2, 1, true]],
+  vestry: [['chest', 1, 1, true], ['shelf', 2, 1, true], ['desk', 2, 1]],
+  library: [['shelf', 3, 1, true], ['shelf', 3, 1, true], ['desk', 2, 1]],
+  'shop floor': [['counter', 3, 1], ['shelf', 3, 1, true], ['shelf', 2, 1, true], ['barrel', 1, 1, true]],
+  'great hall': [['long table', 5, 2], ['throne', 1, 1, true], ['hearth', 2, 1, true]],
+  office: [['desk', 2, 1], ['shelf', 2, 1, true], ['chest', 1, 1, true]],
+  'tower room': [['chest', 1, 1, true]],
+  landing: [['chest', 1, 1, true]],
+  'guest room': [['bed', 1, 2, true], ['chest', 1, 1, true], ['table', 1, 1, true]],
+  "innkeeper's room": [['bed', 2, 2, true], ['desk', 2, 1, true], ['chest', 1, 1, true]],
+  gallery: [['shelf', 3, 1, true], ['table', 2, 1]],
+  study: [['desk', 2, 1], ['shelf', 2, 1, true], ['chest', 1, 1, true]],
+  hayloft: [['hay', 2, 1], ['hay', 2, 1], ['sack', 1, 1, true]],
+  loft: [['chest', 1, 1, true], ['shelf', 2, 1, true]],
+  'ruined room': [['rubble', 2, 2], ['rubble', 1, 1], ['table', 2, 1]],
+  'collapsed room': [['rubble', 2, 2], ['rubble', 1, 1]],
+  'guard room': [['table', 2, 1], ['rack', 2, 1, true], ['chest', 1, 1, true], ['barrel', 1, 1, true]],
+  armoury: [['rack', 2, 1, true], ['rack', 2, 1, true], ['crate', 1, 1, true], ['anvil', 1, 1]],
+  barracks: [['bed', 1, 2, true], ['bed', 1, 2, true], ['bed', 1, 2, true], ['bed', 1, 2, true], ['chest', 1, 1, true]],
+  'mill floor': [['millstone', 3, 3], ['sack', 1, 1, true], ['sack', 1, 1, true], ['sack', 1, 1, true], ['barrel', 1, 1, true]],
+  'tack room': [['rack', 2, 1, true], ['chest', 1, 1, true], ['sack', 1, 1, true]],
+  lookout: [['chest', 1, 1, true]],
+  "lord's chamber": [['bed', 2, 2, true], ['desk', 2, 1], ['chest', 1, 1, true]],
 };
+
+/** Rooms that get most of their part (the rest is split between the others). */
+const BIG_ROOMS = new Set(['common room', 'nave', 'great hall', 'shop floor', 'forge', 'mill floor', 'stable', 'main room']);
 
 export const RUG_COLORS = ['#8b3a3a', '#3a5a8b', '#6b4f2a', '#4f6b3a', '#7a4a7a'];
 
@@ -219,9 +229,9 @@ export function pickShape(rng: Rng, type: BuildingType): Shape {
   }
 }
 
-/** The pieces of a shape, in the building's own frame. */
-function partsFor(rng: Rng, spec: BuildingSpec): LocalPart[] {
-  const { W, D, type } = spec;
+/** The pieces of a shape, in the building's own frame (whole squares). Uses the same random numbers on every floor. */
+function partsFor(rng: Rng, spec: BuildingSpec, W: number, D: number): LocalPart[] {
+  const { type } = spec;
   const upper = spec.floor === 'upper';
   const names = (upper && UPPER_ROOMS[type]) || ROOMS[type];
   const extra = [...((upper && UPPER_WING_ROOMS[type]) || WING_ROOMS[type])];
@@ -230,42 +240,48 @@ function partsFor(rng: Rng, spec: BuildingSpec): LocalPart[] {
   const side = rng.chance(0.5) ? 1 : -1;
   switch (spec.shape) {
     case 'L': {
-      const ww = Math.max(3.5, W * rng.range(0.4, 0.55));
-      const wd = Math.max(3.5, D * rng.range(0.6, 0.9));
-      return [main, { x: side * (W / 2 - ww / 2), y: D / 2 + wd / 2, w: ww, h: wd, rooms: wingRooms() }];
+      const ww = Math.min(W, Math.max(3, Math.round(W * rng.range(0.4, 0.55))));
+      const wd = Math.max(3, Math.round(D * rng.range(0.6, 0.9)));
+      return [main, { x: side > 0 ? W - ww : 0, y: D, w: ww, h: wd, rooms: wingRooms() }];
     }
     case 'T': {
-      const ww = Math.max(3.5, W * rng.range(0.35, 0.5));
-      const wd = Math.max(3.5, D * rng.range(0.6, 0.9));
-      return [main, { x: 0, y: D / 2 + wd / 2, w: ww, h: wd, rooms: wingRooms() }];
+      let ww = Math.min(W, Math.max(3, Math.round(W * rng.range(0.35, 0.5))));
+      if ((W - ww) % 2) ww += ww < W ? 1 : -1;
+      const wd = Math.max(3, Math.round(D * rng.range(0.6, 0.9)));
+      return [main, { x: (W - ww) / 2, y: D, w: ww, h: wd, rooms: wingRooms() }];
     }
     case 'U': {
-      const ww = Math.max(3.5, W * 0.3);
-      const wd = Math.max(4, D * rng.range(0.7, 1));
-      return [main, { x: -(W / 2 - ww / 2), y: D / 2 + wd / 2, w: ww, h: wd, rooms: wingRooms() }, { x: W / 2 - ww / 2, y: D / 2 + wd / 2, w: ww, h: wd, rooms: wingRooms() }];
+      const ww = Math.min(Math.floor((W - 2) / 2), Math.max(3, Math.round(W * 0.3)));
+      const wd = Math.max(4, Math.round(D * rng.range(0.7, 1)));
+      if (ww < 2) return [main, { x: 0, y: D, w: W, h: wd, rooms: wingRooms() }];
+      return [main, { x: 0, y: D, w: ww, h: wd, rooms: wingRooms() }, { x: W - ww, y: D, w: ww, h: wd, rooms: wingRooms() }];
     }
     case 'cross': {
       // A long nave going back, and a transept across it.
-      const tw = W * rng.range(0.45, 0.6);
-      return [main, { x: 0, y: D * 0.15, w: W + tw * 2, h: W * 0.75, rooms: ['nave'], open: true }];
+      const tw = Math.max(2, Math.round(W * rng.range(0.45, 0.6)));
+      const th = Math.min(D, Math.max(3, Math.round(W * 0.75)));
+      const y = Math.max(0, Math.min(D - th, Math.round(D * 0.65 - th / 2)));
+      return [main, { x: -tw, y, w: W + tw * 2, h: th, rooms: ['nave'], open: true }];
     }
-    case 'apse':
-      return [main, { x: 0, y: D / 2, w: W * 0.85, h: W * 0.85, round: true, rooms: ['nave'], open: true }];
+    case 'apse': {
+      // A narrower chancel at the back, open to the nave.
+      let cw = Math.min(W, Math.max(3, Math.round(W * 0.6)));
+      if ((W - cw) % 2) cw += cw < W ? 1 : -1;
+      return [main, { x: (W - cw) / 2, y: D, w: cw, h: Math.max(3, Math.round(W * 0.45)), rooms: ['nave'], open: true }];
+    }
     case 'tower': {
-      const d = rng.range(3.6, 4.6);
-      return [main, { x: side * (W / 2), y: D / 2 - 0.5, w: d, h: d, round: true, rooms: ['tower room'], open: true }];
+      // A square tower at a back corner, standing out to the side and a little behind.
+      const d = rng.int(4, 5);
+      return [main, { x: side > 0 ? W : -d, y: D - d + 1, w: d, h: d, rooms: ['tower room'] }];
     }
     default:
       return [main];
   }
 }
 
-const inPart = (p: LocalPart, x: number, y: number) =>
-  p.round ? Math.hypot(x - p.x, y - p.y) < p.w / 2 : Math.abs(x - p.x) < p.w / 2 && Math.abs(y - p.y) < p.h / 2;
-
 type Box = { x: number; y: number; w: number; h: number };
 
-/** Splits a box into rooms (the first, biggest, touching the front where it can). */
+/** Splits a box into rooms on whole squares (none narrower than 3), sorted from the front. */
 function splitRooms(rng: Rng, box: Box, count: number): Box[] {
   const rooms: Box[] = [box];
   while (rooms.length < count) {
@@ -273,7 +289,7 @@ function splitRooms(rng: Rng, box: Box, count: number): Box[] {
     const r = rooms.shift()!;
     const vertical = r.w > r.h;
     const size = vertical ? r.w : r.h;
-    const a = Math.round(size * rng.range(0.35, 0.65) * 2) / 2;
+    const a = Math.round(size * rng.range(0.35, 0.65));
     if (a < 3 || size - a < 3) {
       rooms.push(r);
       break;
@@ -284,152 +300,396 @@ function splitRooms(rng: Rng, box: Box, count: number): Box[] {
   return rooms;
 }
 
+/** The rooms of a part: a big first room (on the right, or at the front) when it has one, the others in the rest. */
+function roomsOf(rng: Rng, box: Box, names: string[], big: boolean): Box[] {
+  if (!big || names.length < 2) return splitRooms(rng, box, names.length);
+  const along = box.w >= box.h;
+  const size = along ? box.w : box.h;
+  const a = Math.min(size - 3, Math.round(size * rng.range(0.55, 0.7)));
+  if (a < 3) return splitRooms(rng, box, names.length);
+  const first = along ? { ...box, x: box.x + box.w - a, w: a } : { ...box, h: a };
+  const rest = along ? { ...box, w: box.w - a } : { ...box, y: box.y + a, h: box.h - a };
+  return [first, ...splitRooms(rng, rest, names.length - 1)];
+}
+
+/** A unit vector along x or y, or null when `v` isn't one. */
+function axisOf(v: Point): Point | null {
+  const x = Math.round(v.x);
+  const y = Math.round(v.y);
+  return Math.abs(v.x - x) < 1e-6 && Math.abs(v.y - y) < 1e-6 && Math.abs(x) + Math.abs(y) === 1 ? { x: x || 0, y: y || 0 } : null;
+}
+
+/** The grid direction nearest to an angle (a quarter turn). */
+export function axisDir(a: number): Point {
+  const q = ((Math.round(a / (Math.PI / 2)) % 4) + 4) % 4;
+  return [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }][q];
+}
+
+/** An angle as a quarter turn: 0, π/2, π or -π/2. */
+export function quarter(a: number) {
+  const q = ((Math.round(a / (Math.PI / 2)) % 4) + 4) % 4;
+  return [0, Math.PI / 2, Math.PI, -Math.PI / 2][q];
+}
+
+/**
+ * Where a building's main part (W × D squares around `c`) goes. Square to the grid (u and n
+ * along x or y), its corners land on grid corners.
+ */
+export function buildingFrame(c: Point, u0: Point, n0: Point, W: number, D: number) {
+  const au = axisOf(u0);
+  const an = axisOf(n0);
+  const grid = !!(au && an);
+  const u = au && an ? au : u0;
+  const n = au && an ? an : n0;
+  let o = { x: c.x - (W / 2) * u.x - (D / 2) * n.x, y: c.y - (W / 2) * u.y - (D / 2) * n.y };
+  if (grid) o = { x: Math.round(o.x), y: Math.round(o.y) };
+  const toWorld = (p: Point): Point => ({ x: o.x + p.x * u.x + p.y * n.x, y: o.y + p.x * u.y + p.y * n.y });
+  const corners = (b: Box) => [toWorld({ x: b.x, y: b.y }), toWorld({ x: b.x + b.w, y: b.y }), toWorld({ x: b.x + b.w, y: b.y + b.h }), toWorld({ x: b.x, y: b.y + b.h })];
+  return { grid, u, n, toWorld, corners, centre: toWorld({ x: W / 2, y: D / 2 }), main: corners({ x: 0, y: 0, w: W, h: D }) };
+}
+
+/** The wall two boxes share, if they touch along a side: [x1, y1, x2, y2]. */
+function sharedEdge(a: Box, b: Box): number[] | null {
+  for (const [ya, yb] of [[a.y + a.h, b.y], [a.y, b.y + b.h]]) {
+    if (ya !== yb) continue;
+    const lo = Math.max(a.x, b.x);
+    const hi = Math.min(a.x + a.w, b.x + b.w);
+    if (hi - lo >= 1) return [lo, ya, hi, ya];
+  }
+  for (const [xa, xb] of [[a.x + a.w, b.x], [a.x, b.x + b.w]]) {
+    if (xa !== xb) continue;
+    const lo = Math.max(a.y, b.y);
+    const hi = Math.min(a.y + a.h, b.y + b.h);
+    if (hi - lo >= 1) return [xa, lo, xa, hi];
+  }
+  return null;
+}
+
+// What a square inside a building holds while it's being furnished.
+const FREE = 0;
+const SOLID = 1; // furniture, stairs, pillars: nothing else goes here and nobody walks through
+const CLEAR = 2; // in front of doors and stairs: kept free
+const SEAT = 3; // a chair: taken, but people get past
+
 export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
   const rng = spec.seed !== undefined ? makeRng(spec.seed) : shared;
   const upper = spec.floor === 'upper';
-  const { u, n, c, W, D, id } = spec;
-  const toWorld = (p: Point): Point => ({ x: c.x + p.x * u.x + p.y * n.x, y: c.y + p.x * u.y + p.y * n.y });
-  const dirWorld = (a: number) => {
-    const v = { x: Math.cos(a) * u.x + Math.sin(a) * n.x, y: Math.cos(a) * u.y + Math.sin(a) * n.y };
-    return Math.atan2(v.y, v.x);
-  };
-  const angleU = Math.atan2(u.y, u.x);
-  const parts = partsFor(rng, spec);
+  const W = Math.max(3, Math.round(spec.W));
+  const D = Math.max(3, Math.round(spec.D));
+  const { id } = spec;
+  const frame = buildingFrame(spec.c, spec.u, spec.n, W, D);
+  const { u, n, toWorld } = frame;
+  const turn = (a: number) => (frame.grid ? quarter(a) : a);
+  const dirWorld = (a: number) => turn(Math.atan2(Math.cos(a) * u.y + Math.sin(a) * n.y, Math.cos(a) * u.x + Math.sin(a) * n.x));
+  const angleU = turn(Math.atan2(u.y, u.x));
+  const parts = partsFor(rng, spec, W, D);
+  const main = parts[0];
   const inside: Feature[] = [];
   const localWalls: number[][] = [];
-  const doors: Point[] = []; // local
+  const doorsAt: Point[] = []; // local centres of doorways
   const innerEnds: Point[] = []; // local, where inside walls meet the outside
   const tag = <T extends Feature>(f: T): T => ({ ...f, bid: id });
-  const doorWidth = spec.type === 'inn' || spec.type === 'hall' || spec.type === 'temple' ? 1.6 : 1.2;
+  const doorWidth = spec.type === 'inn' || spec.type === 'hall' || spec.type === 'temple' || spec.type === 'keep' ? 2 : 1;
 
-  // ---- the outside walls: the outline of all pieces together ----
-  const RES = 0.25;
-  const minX = Math.min(...parts.map((p) => p.x - p.w / 2)) - 1;
-  const minY = Math.min(...parts.map((p) => p.y - p.h / 2)) - 1;
-  const maxX = Math.max(...parts.map((p) => p.x + p.w / 2)) + 1;
-  const maxY = Math.max(...parts.map((p) => p.y + p.h / 2)) + 1;
-  const GW = Math.ceil((maxX - minX) / RES);
-  const GH = Math.ceil((maxY - minY) / RES);
-  const open = (gx: number, gy: number) => gx >= 0 && gy >= 0 && gx < GW && gy < GH && parts.some((p) => inPart(p, minX + (gx + 0.5) * RES, minY + (gy + 0.5) * RES));
-  const loops = traceOutlines(GW, GH, open).map((l) => simplify(cutCorners(l.map((p) => ({ x: minX + p.x * RES, y: minY + p.y * RES })), 0, RES), 0.02));
-  // The front doorway, in the middle of the main part's front (upstairs: none).
-  const front = { x: 0, y: -D / 2 };
-  if (!upper) doors.push(front);
-  // Stairs up, in the main part's back corner (the cellar stairs use the other one);
-  // the floor above has its stairs down in the same spot.
-  const main0 = parts[0];
-  const stairs: Point | undefined = spec.upstairs || upper ? { x: main0.x + main0.w / 2 - 1.2, y: main0.y + main0.h / 2 - 1.5 } : undefined;
-  if (stairs) doors.push(stairs); // keeps furniture away
+  // ---- the squares it covers, and the outside walls around them ----
+  const x0 = Math.min(...parts.map((p) => p.x));
+  const y0 = Math.min(...parts.map((p) => p.y));
+  const x1 = Math.max(...parts.map((p) => p.x + p.w));
+  const y1 = Math.max(...parts.map((p) => p.y + p.h));
+  const GW = x1 - x0 + 2;
+  const covered = (X: number, Y: number) => parts.some((p) => X >= p.x && X < p.x + p.w && Y >= p.y && Y < p.y + p.h);
+  const loops = traceOutlines(x1 - x0, y1 - y0, (gx, gy) => covered(gx + x0, gy + y0)).map((l) => l.map((p) => ({ x: p.x + x0, y: p.y + y0 })));
+  const state = new Uint8Array(GW * (y1 - y0 + 2));
+  const cellAt = (X: number, Y: number) => (X < x0 - 1 || Y < y0 - 1 || X > x1 || Y > y1 ? SOLID : state[(Y - y0 + 1) * GW + (X - x0 + 1)]);
+  const mark = (X: number, Y: number, w: number, h: number, v: number) => {
+    for (let y = Y; y < Y + h; y++) for (let x = X; x < X + w; x++) if (x >= x0 - 1 && y >= y0 - 1 && x <= x1 && y <= y1) state[(y - y0 + 1) * GW + (x - x0 + 1)] = v;
+  };
+
+  // ---- stairs: up in the main part's back right corner (the floor above has its stairs down
+  // in the same squares), down to a cellar in the back part's back left corner ----
+  const stairs: Point | undefined = spec.upstairs || upper ? { x: W - 0.5, y: D - 1.5 } : undefined;
+  if (stairs) {
+    inside.push(tag({ t: 'stairs', x: W - 0.5, y: D - 1, w: 1, h: 2, a: upper ? Math.PI / 2 : -Math.PI / 2 }));
+    mark(W - 1, D - 2, 1, 2, SOLID);
+    mark(W - 1, D - 3, 1, 1, CLEAR);
+  }
+  let cellar: Point | undefined;
+  if (spec.cellar && !upper) {
+    const last = parts[parts.length - 1];
+    const back = parts.length > 1 && !last.open && last.rooms[0] !== 'tower room' ? last : main;
+    cellar = { x: back.x + 0.5, y: back.y + back.h - 1.5 };
+    inside.push(tag({ t: 'stairs', x: back.x + 0.5, y: back.y + back.h - 1, w: 1, h: 2, a: Math.PI / 2 }));
+    mark(back.x, back.y + back.h - 2, 1, 2, SOLID);
+    mark(back.x, back.y + back.h - 3, 1, 1, CLEAR);
+  }
+  const tower = parts.find((p) => p.rooms[0] === 'tower room');
+  if (tower) {
+    // A spiral stair in the tower's far corner.
+    const tx = tower.x < 0 ? tower.x : tower.x + tower.w - 2;
+    inside.push(tag({ t: 'stairs', x: tx + 1, y: tower.y + tower.h - 1, w: 2, h: 2, a: Math.PI / 2 }));
+    mark(tx, tower.y + tower.h - 2, 2, 2, SOLID);
+  }
+
+  // ---- rooms in each part, and the walls between them (each gets a door) ----
+  type Room = Box & { name: string; open?: boolean };
+  const rooms: Room[] = [];
+  const seams: number[][] = [];
+  parts.forEach((part, pi) => {
+    const box: Box = { x: part.x, y: part.y, w: part.w, h: part.h };
+    const boxes = part.open ? [box] : roomsOf(rng, box, part.rooms, pi === 0 && !upper && BIG_ROOMS.has(part.rooms[0]));
+    boxes.forEach((r, ri) => rooms.push({ ...r, name: part.rooms[ri] ?? part.rooms[part.rooms.length - 1], ...(part.open ? { open: true } : {}) }));
+    if (pi > 0 && !part.open) {
+      const e = sharedEdge(box, main);
+      if (e) seams.push(e);
+    }
+    if (part.open) return;
+    const seen = new Set<string>();
+    for (const r of boxes) {
+      for (const e of [
+        [r.x + r.w, r.y, r.x + r.w, r.y + r.h],
+        [r.x, r.y + r.h, r.x + r.w, r.y + r.h],
+      ]) {
+        const outer = (e[0] === box.x + box.w && e[2] === box.x + box.w) || (e[1] === box.y + box.h && e[3] === box.y + box.h);
+        const key = e.join(',');
+        if (outer || seen.has(key)) continue;
+        seen.add(key);
+        seams.push(e);
+      }
+    }
+  });
+
+  // The front doorway: as near the middle of the main part's front as it goes, clear of inside walls.
+  let frontX = 0;
+  if (!upper) {
+    const touching = seams.filter((e) => e[0] === e[2] && Math.min(e[1], e[3]) === 0).map((e) => e[0]);
+    const lo = W - doorWidth >= 2 ? 1 : 0;
+    const hi = W - doorWidth >= 2 ? W - doorWidth - 1 : W - doorWidth;
+    const ks = Array.from({ length: Math.max(0, hi - lo + 1) }, (_, i) => lo + i).sort((a, b) => Math.abs(a + doorWidth / 2 - W / 2) - Math.abs(b + doorWidth / 2 - W / 2));
+    const k = ks.find((k) => touching.every((x) => x <= k - 1 || x >= k + doorWidth + 1)) ?? ks.find((k) => touching.every((x) => x <= k || x >= k + doorWidth)) ?? lo;
+    frontX = k;
+    mark(k, 0, doorWidth, 1, CLEAR);
+    doorsAt.push({ x: k + doorWidth / 2, y: 0 });
+    inside.push(tag({ t: 'door', x: k + doorWidth / 2, y: 0, a: 0, w: doorWidth }));
+  }
   for (const l of loops) {
     for (let i = 0; i < l.length; i++) {
       const a = l[i];
       const b = l[(i + 1) % l.length];
-      const onFront = !upper && Math.abs(a.y - front.y) < 0.01 && Math.abs(b.y - front.y) < 0.01 && Math.min(a.x, b.x) < front.x - doorWidth / 2 && Math.max(a.x, b.x) > front.x + doorWidth / 2;
-      if (onFront) {
+      if (!upper && a.y === 0 && b.y === 0 && Math.min(a.x, b.x) <= frontX && Math.max(a.x, b.x) >= frontX + doorWidth) {
         const lo = Math.min(a.x, b.x);
         const hi = Math.max(a.x, b.x);
-        localWalls.push([lo, a.y, front.x - doorWidth / 2, a.y], [front.x + doorWidth / 2, a.y, hi, a.y]);
+        if (frontX > lo) localWalls.push([lo, 0, frontX, 0]);
+        if (hi > frontX + doorWidth) localWalls.push([frontX + doorWidth, 0, hi, 0]);
       } else localWalls.push([a.x, a.y, b.x, b.y]);
     }
   }
-  if (!upper) inside.push(tag({ t: 'door', x: front.x, y: front.y, a: 0, w: doorWidth }));
-  if (stairs) inside.push(tag({ t: 'stairs', x: stairs.x, y: stairs.y, w: 1.4, h: 2.2, a: upper ? Math.PI / 2 : -Math.PI / 2 }));
+  // A door in each inside wall, one square wide, away from where other walls meet it and from the stairs.
+  const ends = seams.flatMap((e) => [{ x: e[0], y: e[1] }, { x: e[2], y: e[3] }]);
+  for (const e of seams) {
+    const horizontal = e[1] === e[3];
+    const len = horizontal ? e[2] - e[0] : e[3] - e[1];
+    const at = (t: number) => (horizontal ? { x: e[0] + t + 0.5, y: e[1] } : { x: e[0], y: e[1] + t + 0.5 });
+    const sides = (t: number): [number, number][] => (horizontal ? [[e[0] + t, e[1] - 1], [e[0] + t, e[1]]] : [[e[0] - 1, e[1] + t], [e[0], e[1] + t]]);
+    const all = Array.from({ length: len }, (_, t) => t);
+    const ok = (t: number, strict: boolean) => {
+      if (sides(t).some(([x, y]) => cellAt(x, y) === SOLID)) return false;
+      const c = at(t);
+      return !strict || ends.every((p) => Math.hypot(p.x - c.x, p.y - c.y) >= 1.4);
+    };
+    const choices = all.filter((t) => ok(t, true));
+    const t = choices.length ? rng.pick(choices) : (all.filter((t) => ok(t, false))[0] ?? Math.floor(len / 2));
+    const c = at(t);
+    if (horizontal) localWalls.push(...[[e[0], e[1], e[0] + t, e[1]], [e[0] + t + 1, e[1], e[2], e[3]]].filter((w) => w[2] > w[0]));
+    else localWalls.push(...[[e[0], e[1], e[0], e[1] + t], [e[0], e[1] + t + 1, e[2], e[3]]].filter((w) => w[3] > w[1]));
+    for (const [x, y] of sides(t)) mark(x, y, 1, 1, CLEAR);
+    inside.push(tag({ t: 'door', x: c.x, y: c.y, a: horizontal ? 0 : Math.PI / 2, w: 1, ...(rng.chance(0.55) ? { open: true } : {}) }));
+    doorsAt.push(c);
+    innerEnds.push({ x: e[0], y: e[1] }, { x: e[2], y: e[3] });
+  }
 
-  // ---- rooms in each piece ----
-  const main = parts[0];
-  parts.forEach((part, pi) => {
-    if (part.round) {
-      const ring = Array.from({ length: 20 }, (_, k) => ({ x: part.x + Math.cos((k / 20) * Math.PI * 2) * part.w / 2, y: part.y + Math.sin((k / 20) * Math.PI * 2) * part.w / 2 }));
-      const room = part.rooms[0];
-      inside.push(tag({ t: 'floor', poly: ring, room, material: MATERIAL[room] ?? 'stone' }));
-      if (room === 'tower room') inside.push(tag({ t: 'stairs', x: part.x, y: part.y, w: 1.6, h: 1.6, a: Math.PI / 2 }));
-      if (room === 'nave' && spec.shape === 'apse') inside.push(tag({ t: 'furniture', kind: 'altar', x: part.x, y: part.y + part.w * 0.18, w: 2.4, h: 1.2, a: 0 }));
-      return;
+  // Which square sides have a wall (for furniture standing against one).
+  const wallSides = new Set<string>();
+  for (const [ax, ay, bx, by] of localWalls) {
+    if (ay === by) for (let x = Math.min(ax, bx); x < Math.max(ax, bx); x++) wallSides.add(`h${x},${ay}`);
+    else for (let y = Math.min(ay, by); y < Math.max(ay, by); y++) wallSides.add(`v${ax},${y}`);
+  }
+
+  /** Puts a piece in squares (X, Y, w × h as it stands), turned by a; false if they aren't free or it would cut the room off. */
+  const placeAt = (kind: string, X: number, Y: number, w: number, h: number, a: number, r: Box, fw: number, fh: number) => {
+    for (let y = Y; y < Y + h; y++) for (let x = X; x < X + w; x++) if (x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h || cellAt(x, y) !== FREE) return false;
+    const before = state.slice();
+    mark(X, Y, w, h, SOLID);
+    if (!passable(r)) {
+      state.set(before);
+      return false;
     }
-    const box: Box = { x: part.x - part.w / 2, y: part.y - part.h / 2, w: part.w, h: part.h };
-    const rooms = part.open ? [box] : splitRooms(rng, box, part.rooms.length);
-    // A wall (with a door) between a wing and the main part.
-    if (pi > 0 && !part.open) {
-      const y = main.y + main.h / 2;
-      const x1 = Math.max(box.x, main.x - main.w / 2);
-      const x2 = Math.min(box.x + box.w, main.x + main.w / 2);
-      if (x2 - x1 > 1.6 && Math.abs(box.y - y) < 0.01) {
-        const t = rng.range(0.3, 0.7);
-        const d = { x: x1 + (x2 - x1) * t, y };
-        localWalls.push([x1, y, d.x - 0.6, y], [d.x + 0.6, y, x2, y]);
-        inside.push(tag({ t: 'door', x: d.x, y, a: 0, w: 1.2, ...(rng.chance(0.6) ? { open: true } : {}) }));
-        doors.push(d);
-        innerEnds.push({ x: x1, y }, { x: x2, y });
+    inside.push(tag({ t: 'furniture', kind, x: X + w / 2, y: Y + h / 2, w: fw, h: fh, a }));
+    return true;
+  };
+
+  /** Whether everything kept clear in a room (doorways, the foot of the stairs) can still be reached. */
+  const passable = (r: Box) => {
+    const clear: [number, number][] = [];
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (cellAt(x, y) === CLEAR) clear.push([x, y]);
+    if (clear.length < 2) return true;
+    const seen = new Set([clear[0].join(',')]);
+    const todo = [clear[0]];
+    while (todo.length) {
+      const [x, y] = todo.pop()!;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx;
+        const ny = y + dy;
+        const k = `${nx},${ny}`;
+        if (nx < r.x || ny < r.y || nx >= r.x + r.w || ny >= r.y + r.h || seen.has(k) || cellAt(nx, ny) === SOLID) continue;
+        seen.add(k);
+        todo.push([nx, ny]);
       }
     }
-    // Walls between rooms, each with a doorway.
-    const seen = new Set<string>();
-    for (const r of rooms) {
-      for (const [ax, ay, bx, by] of [
-        [r.x + r.w, r.y, r.x + r.w, r.y + r.h],
-        [r.x, r.y + r.h, r.x + r.w, r.y + r.h],
-      ] as const) {
-        const outer = Math.abs(ax - (box.x + box.w)) < 0.01 && Math.abs(bx - (box.x + box.w)) < 0.01 ? true : Math.abs(ay - (box.y + box.h)) < 0.01 && Math.abs(by - (box.y + box.h)) < 0.01;
-        if (outer) continue;
-        const key = `${ax},${ay},${bx},${by}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        const len = Math.hypot(bx - ax, by - ay);
-        const t = rng.range(0.3, 0.7);
-        const gap = 0.6 / len;
-        localWalls.push([ax, ay, ax + (bx - ax) * (t - gap), ay + (by - ay) * (t - gap)], [ax + (bx - ax) * (t + gap), ay + (by - ay) * (t + gap), bx, by]);
-        const d = { x: ax + (bx - ax) * t, y: ay + (by - ay) * t };
-        inside.push(tag({ t: 'door', x: d.x, y: d.y, a: Math.atan2(by - ay, bx - ax), w: 1.2, ...(rng.chance(0.5) ? { open: true } : {}) }));
-        doors.push(d);
-        innerEnds.push({ x: ax, y: ay }, { x: bx, y: by });
+    return clear.every((c) => seen.has(c.join(',')));
+  };
+
+  /** Floor decoration, pillars, pews and furniture for one room. */
+  const furnish = (r: Room) => {
+    const room = r.name;
+    // Pillars in big halls (they block movement), in two lines along the room.
+    if ((room === 'nave' || room === 'great hall') && Math.min(r.w, r.h) >= 9 && Math.max(r.w, r.h) >= 7) {
+      const long = r.h >= r.w;
+      const len = long ? r.h : r.w;
+      for (let t = 2; t <= len - 3; t += 3) {
+        for (const s of [1, (long ? r.w : r.h) - 2]) {
+          const X = long ? r.x + s : r.x + t;
+          const Y = long ? r.y + t : r.y + s;
+          if (cellAt(X, Y) !== FREE) continue;
+          mark(X, Y, 1, 1, SOLID);
+          if (!passable(r)) {
+            mark(X, Y, 1, 1, FREE);
+            continue;
+          }
+          inside.push(tag({ t: 'column', x: X + 0.5, y: Y + 0.5, r: 0.4 }));
+          localWalls.push([X, Y, X + 1, Y], [X + 1, Y, X + 1, Y + 1], [X + 1, Y + 1, X, Y + 1], [X, Y + 1, X, Y]);
+        }
       }
     }
-    rooms.forEach((r, ri) => {
-      const room = part.rooms[ri] ?? part.rooms[part.rooms.length - 1];
-      furnish(rng, r, room, doors, inside, localWalls, tag);
-    });
-  });
+    if (room === 'nave') {
+      // The altar at the back, pews in rows facing it with an aisle down the middle.
+      const aw = Math.min(3, r.w - 2);
+      if (aw >= 2 && spec.shape !== 'apse') placeAt('altar', r.x + Math.floor((r.w - aw) / 2), r.y + r.h - 1, aw, 1, Math.PI, r, aw, 1);
+      const inset = Math.min(r.w, r.h) >= 9 ? 2 : 1;
+      const pw = Math.min(3, Math.floor((r.w - inset * 2 - 1) / 2));
+      if (pw >= 2) for (let Y = r.y + 2; Y <= r.y + r.h - 4; Y += 2) for (const X of [r.x + inset, r.x + r.w - inset - pw]) placeAt('pew', X, Y, pw, 1, Math.PI, r, pw, 1);
+    }
+    if (rng.chance(room.includes('bedroom') || room === 'main room' || room === 'great hall' || room === 'nave' ? 0.6 : 0.15) && r.w > 4 && r.h > 4) {
+      const w = Math.min(r.w - 2, rng.int(2, 4));
+      const h = Math.min(r.h - 2, rng.int(2, 3));
+      const X = rng.int(r.x + 1, r.x + r.w - w - 1);
+      const Y = rng.int(r.y + 1, r.y + r.h - h - 1);
+      const color = rng.pick(RUG_COLORS);
+      // Not under a pillar or the stairs.
+      let clear = true;
+      for (let y = Y; y < Y + h; y++) for (let x = X; x < X + w; x++) if (cellAt(x, y) === SOLID) clear = false;
+      if (clear) inside.push(tag({ t: 'rug', x: X + w / 2, y: Y + h / 2, w, h, a: 0, color }));
+    }
 
-  // ---- windows along the outside ----
+    /** Chairs round a table (a desk: one, in front), each facing it. */
+    const seats = (kind: string, X: number, Y: number, w: number, h: number, turned: boolean) => {
+      const spots: [number, number, number][] = [];
+      if (kind === 'desk') spots.push(turned ? [X + w, Y, Math.PI / 2] : [X, Y + h, Math.PI]);
+      else {
+        for (let x = X; x < X + w; x++) spots.push([x, Y - 1, 0], [x, Y + h, Math.PI]);
+        for (let y = Y; y < Y + h; y++) spots.push([X - 1, y, -Math.PI / 2], [X + w, y, Math.PI / 2]);
+      }
+      for (const [x, y, a] of spots) {
+        if (x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h || cellAt(x, y) !== FREE || !rng.chance(kind === 'desk' ? 0.9 : 0.6)) continue;
+        mark(x, y, 1, 1, SEAT);
+        inside.push(tag({ t: 'furniture', kind: 'chair', x: x + 0.5, y: y + 0.5, w: 1, h: 1, a }));
+      }
+    };
+
+    const place = (kind: string, fw: number, fh: number, atWall: boolean) => {
+      for (let tries = 0; tries < 30; tries++) {
+        if (atWall) {
+          // Its back to a wall: along the room's near, far, right or left side.
+          const side = rng.int(0, 3);
+          const along = side % 2 === 0 ? r.w : r.h;
+          if (fw > along || fh > (side % 2 === 0 ? r.h : r.w)) continue;
+          const s = rng.int(0, along - fw);
+          const run = Array.from({ length: fw }, (_, i) => i);
+          let spot: [number, number, number, number, number, string[]];
+          if (side === 0) spot = [r.x + s, r.y, fw, fh, 0, run.map((i) => `h${r.x + s + i},${r.y}`)];
+          else if (side === 2) spot = [r.x + s, r.y + r.h - fh, fw, fh, Math.PI, run.map((i) => `h${r.x + s + i},${r.y + r.h}`)];
+          else if (side === 1) spot = [r.x + r.w - fh, r.y + s, fh, fw, Math.PI / 2, run.map((i) => `v${r.x + r.w},${r.y + s + i}`)];
+          else spot = [r.x, r.y + s, fh, fw, -Math.PI / 2, run.map((i) => `v${r.x},${r.y + s + i}`)];
+          const [X, Y, w, h, a, back] = spot;
+          if (!back.every((k) => wallSides.has(k))) continue;
+          if (placeAt(kind, X, Y, w, h, a, r, fw, fh)) return true;
+        } else {
+          // Out in the room, a square from the walls; long pieces may stand either way.
+          const turned = fw !== fh && rng.chance(0.35);
+          const w = turned ? fh : fw;
+          const h = turned ? fw : fh;
+          if (w + 2 > r.w || h + 2 > r.h) {
+            if (turned) continue;
+            return false;
+          }
+          const X = rng.int(r.x + 1, r.x + r.w - w - 1);
+          const Y = rng.int(r.y + 1, r.y + r.h - h - 1);
+          if (!placeAt(kind, X, Y, w, h, turned ? Math.PI / 2 : 0, r, fw, fh)) continue;
+          if (kind === 'table' || kind === 'long table' || kind === 'desk') seats(kind, X, Y, w, h, turned);
+          return true;
+        }
+      }
+      return false;
+    };
+
+    for (const [kind, fw0, fh, atWall] of FURNITURE[room] ?? []) {
+      // Tables too long for the room are made a square or two shorter.
+      for (let fw = fw0; fw >= Math.max(1, fw0 - (kind.includes('table') ? 2 : 0)); fw--) if (place(kind, fw, fh, !!atWall)) break;
+    }
+  };
+
+  // ---- floors and furniture, room by room ----
+  for (const r of rooms) {
+    inside.push(tag({ t: 'floor', poly: [{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }], room: r.name, material: MATERIAL[r.name] ?? 'wood' }));
+    if (r.open) {
+      // A chancel: the altar against its back wall.
+      const aw = Math.min(3, r.w - 2);
+      if (r.y >= D && aw >= 2) placeAt('altar', r.x + Math.floor((r.w - aw) / 2), r.y + r.h - 1, aw, 1, Math.PI, r, aw, 1);
+      continue;
+    }
+    inside.push(tag({ t: 'label', x: r.x + r.w / 2, y: r.y + r.h / 2, text: r.name }));
+    furnish(r);
+  }
+
+  // ---- windows along the outside, one square wide, between the doors and inside walls ----
   if (spec.type !== 'ruin' && spec.type !== 'farm') {
     for (const l of loops) {
       for (let i = 0; i < l.length; i++) {
         const a = l[i];
         const b = l[(i + 1) % l.length];
-        const len = Math.hypot(b.x - a.x, b.y - a.y);
-        if (len < 2.6) continue;
-        for (let s = 1.6; s < len - 1.2; s += rng.range(3.2, 4.4)) {
-          const p = { x: a.x + ((b.x - a.x) * s) / len, y: a.y + ((b.y - a.y) * s) / len };
-          if (doors.some((d) => Math.hypot(d.x - p.x, d.y - p.y) < 1.8) || innerEnds.some((e) => Math.hypot(e.x - p.x, e.y - p.y) < 1)) continue;
-          inside.push(tag({ t: 'window', x: p.x, y: p.y, a: Math.atan2(b.y - a.y, b.x - a.x), w: 1 }));
+        const len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
+        if (len < 3) continue;
+        const dx = Math.sign(b.x - a.x);
+        const dy = Math.sign(b.y - a.y);
+        for (let s = 1.5; s <= len - 1.5; s += rng.int(3, 4)) {
+          const p = { x: a.x + dx * s, y: a.y + dy * s };
+          if (doorsAt.some((d) => Math.hypot(d.x - p.x, d.y - p.y) < 2) || innerEnds.some((e) => Math.hypot(e.x - p.x, e.y - p.y) < 1)) continue;
+          inside.push(tag({ t: 'window', x: p.x, y: p.y, a: dx ? 0 : Math.PI / 2, w: 1 }));
         }
       }
     }
   }
 
-  // ---- stairs down to a cellar ----
-  let cellar: Point | undefined;
-  if (spec.cellar && !upper) {
-    const back = parts.length > 1 && !parts[parts.length - 1].round ? parts[parts.length - 1] : main;
-    cellar = { x: back.x - back.w / 2 + 1.3, y: back.y + back.h / 2 - 1.4 };
-    inside.push(tag({ t: 'stairs', x: cellar.x, y: cellar.y, w: 1.6, h: 2, a: Math.PI / 2 }));
-  }
   if (spec.ruined) {
-    for (let i = 0; i < 6; i++) {
-      const p = { x: rng.range(-W / 2 + 1, W / 2 - 1), y: rng.range(-D / 2 + 1, D / 2 - 1) };
-      inside.push(tag({ t: 'debris', x: p.x, y: p.y, r: rng.range(0.3, 0.8) }));
-    }
+    for (let i = 0; i < 6; i++) inside.push(tag({ t: 'debris', x: rng.int(1, W - 2) + 0.5, y: rng.int(1, D - 2) + 0.5, r: rng.range(0.3, 0.8) }));
   }
 
   // ---- everything into the world ----
   const world = (f: Feature): Feature => {
     switch (f.t) {
       case 'floor':
-      case 'puddle':
         return { ...f, poly: f.poly.map(toWorld) };
       case 'door':
       case 'window':
-        return { ...f, ...toWorld(f), a: dirWorld(f.a) };
       case 'furniture':
       case 'rug':
       case 'stairs':
@@ -443,105 +703,35 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
     }
   };
   const worldParts: BuildingPart[] = parts.map((p) => {
-    const at = toWorld(p);
-    return { x: r2(at.x), y: r2(at.y), w: p.w, h: p.h, a: angleU, ...(p.round ? { round: true } : {}) };
+    const at = toWorld({ x: p.x + p.w / 2, y: p.y + p.h / 2 });
+    return { x: r2(at.x), y: r2(at.y), w: p.w, h: p.h, a: angleU };
   });
-  const corners = (p: LocalPart) =>
-    p.round
-      ? Array.from({ length: 12 }, (_, k) => toWorld({ x: p.x + Math.cos((k / 12) * Math.PI * 2) * p.w / 2, y: p.y + Math.sin((k / 12) * Math.PI * 2) * p.w / 2 }))
-      : [
-          { x: p.x - p.w / 2, y: p.y - p.h / 2 },
-          { x: p.x + p.w / 2, y: p.y - p.h / 2 },
-          { x: p.x + p.w / 2, y: p.y + p.h / 2 },
-          { x: p.x - p.w / 2, y: p.y + p.h / 2 },
-        ].map(toWorld);
-  const walls = localWalls.map(([x1, y1, x2, y2]) => {
-    const a = toWorld({ x: x1, y: y1 });
-    const b = toWorld({ x: x2, y: y2 });
+  const walls = localWalls.map(([ax, ay, bx, by]) => {
+    const a = toWorld({ x: ax, y: ay });
+    const b = toWorld({ x: bx, y: by });
     return [r2(a.x), r2(a.y), r2(b.x), r2(b.y)];
   });
   const building: Extract<Feature, { t: 'building' }> = {
     t: 'building',
     id,
-    poly: corners(main),
+    poly: frame.main,
     type: spec.type,
     roof: spec.roof,
     parts: worldParts,
     walls,
     ...(spec.label ? { label: spec.label } : {}),
     ...(spec.ruined ? { ruined: true } : {}),
-    ...(spec.seed !== undefined ? { spec: { seed: spec.seed, c, u, n, W, D, shape: spec.shape } } : {}),
+    ...(spec.seed !== undefined ? { spec: { seed: spec.seed, c: frame.centre, u, n, W, D, shape: spec.shape } } : {}),
   };
+  const fx = frontX + 0.5;
   return {
     building,
     inside: inside.map(world),
-    door: { at: toWorld(front), outside: toWorld({ x: 0, y: -D / 2 - 0.7 }), inside: toWorld({ x: 0, y: -D / 2 + 1.2 }) },
+    door: { at: toWorld({ x: frontX + doorWidth / 2, y: 0 }), outside: toWorld({ x: fx, y: -0.5 }), inside: toWorld({ x: fx, y: 0.5 }) },
     ...(cellar ? { cellar: toWorld(cellar) } : {}),
     ...(stairs ? { upstairs: toWorld(stairs) } : {}),
-    footprint: parts.map(corners),
+    footprint: parts.map((p) => frame.corners(p)),
   };
-}
-
-/** Floor, rug, pillars, pews and furniture for one room (in the building's own frame). */
-function furnish(rng: Rng, r: Box, room: string, doors: Point[], out: Feature[], walls: number[][], tag: <T extends Feature>(f: T) => T) {
-  out.push(tag({ t: 'floor', poly: [{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }], room, material: MATERIAL[room] ?? 'wood' }));
-  out.push(tag({ t: 'label', x: r.x + r.w / 2, y: r.y + r.h / 2, text: room }));
-  const taken: { x: number; y: number; r: number }[] = doors.map((d) => ({ ...d, r: 1.1 }));
-  const free = (x: number, y: number, rad: number) => !taken.some((p) => Math.hypot(p.x - x, p.y - y) < p.r + rad + 0.25);
-  // Pillars in big halls (they block movement).
-  if ((room === 'nave' || room === 'great hall') && r.w >= 7 && r.h >= 6) {
-    for (let x = r.x + 2; x <= r.x + r.w - 2; x += 3) {
-      for (const y of [r.y + 1.6, r.y + r.h - 1.6]) {
-        if (!free(x, y, 0.4)) continue;
-        out.push(tag({ t: 'column', x, y, r: 0.4 }));
-        walls.push([x - 0.4, y - 0.4, x + 0.4, y - 0.4], [x + 0.4, y - 0.4, x + 0.4, y + 0.4], [x + 0.4, y + 0.4, x - 0.4, y + 0.4], [x - 0.4, y + 0.4, x - 0.4, y - 0.4]);
-        taken.push({ x, y, r: 0.6 });
-      }
-    }
-  }
-  if (room === 'nave') {
-    for (let y = r.y + r.h - 2.2; y > r.y + 2.6; y -= 1.5) {
-      for (const x of [r.x + r.w * 0.28, r.x + r.w * 0.72]) {
-        if (free(x, y, 0.5)) {
-          out.push(tag({ t: 'furniture', kind: 'pew', x, y, w: Math.min(3, r.w * 0.32), h: 0.6, a: 0 }));
-          taken.push({ x, y, r: 0.9 });
-        }
-      }
-    }
-  }
-  if (rng.chance(room.includes('bedroom') || room === 'main room' || room === 'great hall' || room === 'nave' ? 0.6 : 0.15) && r.w > 4 && r.h > 4) {
-    out.push(tag({ t: 'rug', x: r.x + r.w / 2 + rng.range(-0.5, 0.5), y: r.y + r.h / 2 + rng.range(-0.5, 0.5), w: Math.min(r.w - 2.2, rng.range(2.4, 4)), h: Math.min(r.h - 2.2, rng.range(1.8, 3)), a: 0, color: rng.pick(RUG_COLORS) }));
-  }
-  for (const [kind, fw, fh, atWall] of FURNITURE[room] ?? []) {
-    for (let tries = 0; tries < 30; tries++) {
-      let x: number;
-      let y: number;
-      let a = 0;
-      if (atWall) {
-        const side = rng.int(0, 3);
-        if ((side % 2 === 0 ? fw + 0.6 > r.w : fw + 0.6 > r.h) || fh + 0.4 > (side % 2 === 0 ? r.h : r.w)) continue;
-        if (side === 0) [x, y, a] = [rng.range(r.x + fw / 2 + 0.3, r.x + r.w - fw / 2 - 0.3), r.y + fh / 2 + 0.2, 0];
-        else if (side === 2) [x, y, a] = [rng.range(r.x + fw / 2 + 0.3, r.x + r.w - fw / 2 - 0.3), r.y + r.h - fh / 2 - 0.2, Math.PI];
-        else if (side === 1) [x, y, a] = [r.x + r.w - fh / 2 - 0.2, rng.range(r.y + fw / 2 + 0.3, r.y + r.h - fw / 2 - 0.3), Math.PI / 2];
-        else [x, y, a] = [r.x + fh / 2 + 0.2, rng.range(r.y + fw / 2 + 0.3, r.y + r.h - fw / 2 - 0.3), -Math.PI / 2];
-      } else {
-        if (fw + 1.6 > r.w || fh + 1.6 > r.h) break;
-        x = rng.range(r.x + fw / 2 + 0.8, r.x + r.w - fw / 2 - 0.8);
-        y = rng.range(r.y + fh / 2 + 0.8, r.y + r.h - fh / 2 - 0.8);
-      }
-      const rad = Math.hypot(fw, fh) / 2;
-      if (!free(x, y, rad * 0.8)) continue;
-      taken.push({ x, y, r: rad });
-      out.push(tag({ t: 'furniture', kind, x, y, w: fw, h: fh, a }));
-      if (kind === 'table' || kind === 'long table' || kind === 'desk') {
-        const seats: Point[] = kind === 'desk' ? [{ x, y: y + fh / 2 + 0.4 }] : [{ x: x - fw / 2 - 0.4, y }, { x: x + fw / 2 + 0.4, y }, ...(fw > 1.8 ? [{ x: x - fw / 4, y: y - fh / 2 - 0.4 }, { x: x + fw / 4, y: y + fh / 2 + 0.4 }] : [{ x, y: y + fh / 2 + 0.4 }])];
-        for (const s of seats) {
-          if (s.x > r.x + 0.4 && s.x < r.x + r.w - 0.4 && s.y > r.y + 0.4 && s.y < r.y + r.h - 0.4 && rng.chance(0.85)) out.push(tag({ t: 'furniture', kind: 'chair', x: s.x, y: s.y, w: 0.55, h: 0.55, a: rng.range(-0.3, 0.3) }));
-        }
-      }
-      break;
-    }
-  }
 }
 
 /** Moves a feature by (dx, dy). */

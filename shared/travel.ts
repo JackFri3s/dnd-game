@@ -5,7 +5,7 @@
 import type { Point } from './geometry.ts';
 import type { PlaceContext } from './places.ts';
 import { makeNoise, makeRng } from './random.ts';
-import { blob, r2 } from './shapes.ts';
+import { onGrid, onSquare, r2, rockOn } from './shapes.ts';
 import { Occupancy, chaikin, distToPolyline, wobblyPath, type GeneratedPlace } from './generate.ts';
 import { partyBudget, xpForCr } from './encounters.ts';
 
@@ -147,12 +147,12 @@ export function generateRoadside(seed: number, name: string, ctx: PlaceContext, 
   const grid = new Occupancy(w, h);
   const road = chaikin(wobblyPath(rng, { x: -2, y: h * rng.range(0.35, 0.65) }, { x: w + 2, y: h * rng.range(0.35, 0.65) }, 5, 8), 3);
   grid.markLine(road, 3, 1);
-  const features: GeneratedPlace['features'] = [{ t: 'road', pts: road, w: 3 }];
+  const features: GeneratedPlace['features'] = [{ t: 'road', pts: road.map((p) => ({ x: r2(p.x), y: r2(p.y) })), w: 3 }];
   const walls: number[][] = [];
   // Rocks, then woods on both sides (thinner near the road).
   for (let i = 0; i < rng.int(3, 7); i++) {
-    const c = { x: rng.range(4, w - 4), y: rng.range(4, h - 4) };
-    const poly = blob(rng, c, rng.range(0.8, 2), 7);
+    const c = onSquare({ x: rng.range(4, w - 4), y: rng.range(4, h - 4) });
+    const poly = rockOn(rng, c, rng.chance(0.5) ? 1 : 3, 7);
     if (!grid.free(poly) || distToPolyline(c, road) < 5) continue;
     features.push({ t: 'rock', poly });
     for (let k = 0; k < poly.length; k++) walls.push([r2(poly[k].x), r2(poly[k].y), r2(poly[(k + 1) % poly.length].x), r2(poly[(k + 1) % poly.length].y)]);
@@ -161,14 +161,15 @@ export function generateRoadside(seed: number, name: string, ctx: PlaceContext, 
   const forest = ctx.description && /plain|field|meadow|open|grass/i.test(ctx.description) ? 0.68 : 0.5;
   for (let y = 1.5; y < h - 1; y += 2.6)
     for (let x = 1.5; x < w - 1; x += 2.6) {
-      const p = { x: x + rng.range(-1, 1), y: y + rng.range(-1, 1) };
+      const t = onGrid({ x: x + rng.range(-1, 1), y: y + rng.range(-1, 1) }, rng.range(1.2, 2.2));
+      const p = { x: t.x, y: t.y };
+      const r = t.r;
       const d = distToPolyline(p, road);
       const thick = noise(p.x, p.y, 22) + Math.min(0.25, d / 60);
-      const r = rng.range(1.2, 2.2);
       if (d < r + 2.5 || !(thick > forest || rng.chance(0.04))) continue;
       const probe = [p, { x: p.x + r * 0.6, y: p.y }, { x: p.x - r * 0.6, y: p.y }, { x: p.x, y: p.y + r * 0.6 }, { x: p.x, y: p.y - r * 0.6 }];
       if (!grid.free(probe)) continue;
-      features.push({ t: 'tree', x: r2(p.x), y: r2(p.y), r: r2(r) });
+      features.push({ t: 'tree', x: p.x, y: p.y, r });
       grid.markPoly(probe, 7);
     }
   const along = (x: number) => road.reduce((best, p) => (Math.abs(p.x - x) < Math.abs(best.x - x) ? p : best), road[0]);
@@ -184,8 +185,8 @@ export function generateRoadside(seed: number, name: string, ctx: PlaceContext, 
     walls,
     entrances: [],
     npcs: [],
-    start: { x: r2(start.x), y: r2(start.y) },
+    start: onSquare(start),
     context: ctx,
-    ...(meet ? { encounters: [{ monster: meet.monster, count: meet.count, x: r2(ahead.x), y: r2(ahead.y) }] } : {}),
+    ...(meet ? { encounters: [{ monster: meet.monster, count: meet.count, ...onSquare(ahead) }] } : {}),
   };
 }
