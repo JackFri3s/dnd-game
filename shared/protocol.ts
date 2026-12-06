@@ -72,6 +72,8 @@ export interface TableSettings {
 export interface CampaignSettings {
   /** Real miniatures on the Main Screen: it stays at true size (5 ft = 1 inch) and only pans. */
   miniatures: boolean;
+  /** Faint lines of the 5 ft squares on every map (on unless the DM hides them). */
+  grid?: boolean;
   /** Fog of war: players see only what their characters can see. */
   fog: boolean;
   time: TimeOfDay;

@@ -8,7 +8,8 @@ import type { Advantage, DiceRoll, RoomState, SpellCast, Token, TokenStats } fro
 import type { LocalHighlight } from './Actions.tsx';
 import { ABILITIES, ABILITY_NAMES, classLevels, mod, signed, type Ability, type RulesData, type RulesMonster } from '../../../shared/rules.ts';
 import { attacksPerAction } from '../../../shared/turns.ts';
-import { TOKEN_RADIUS, dist, inRange, type Point } from '../../../shared/geometry.ts';
+import { dist, inRange, type Point } from '../../../shared/geometry.ts';
+import { snapToSquare, spanOf, standsAt } from '../../../shared/grid.ts';
 import type { GameStore } from '../game.ts';
 import { monsterSkills } from '../../../shared/checks.ts';
 import type { Door } from '../../../shared/places.ts';
@@ -163,7 +164,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
   async function tap(at: Point) {
     if (!pending) return;
     if (pending.kind === 'teleport') return teleport(at);
-    const target = state.tokens.find((t) => dist(t, at) <= TOKEN_RADIUS + 0.1 && (t.id !== pending.attackerId || pending.kind === 'heal' || pending.kind === 'buff'));
+    const target = state.tokens.find((t) => standsAt(t, at) && (t.id !== pending.attackerId || pending.kind === 'heal' || pending.kind === 'buff'));
     if (pending.kind === 'buff') {
       // Tap to pick (or unpick) up to `max` creatures, then Cast.
       if (!target) return setError('Tap the creatures it works on.');
@@ -354,7 +355,9 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
   async function teleport(at: Point) {
     if (!pending || pending.kind !== 'teleport' || !pending.cast) return;
     const caster = state.tokens.find((t) => t.id === pending.attackerId);
-    if (caster && dist(caster, at) * 5 > pending.rangeFt + 0.05) return setError(`That is more than ${pending.rangeFt} ft away.`);
+    // On squares, counted like any range (the server checks the same).
+    const spot = caster ? snapToSquare(at, spanOf(caster) || 1, state.board) : at;
+    if (caster && !inRange(caster, { ...caster, ...spot }, pending.rangeFt)) return setError(`That is more than ${pending.rangeFt} ft away.`);
     try {
       await store.request('combat:cast', { tokenId: pending.attackerId, cast: pending.cast, to: at });
       await pending.onDone?.();

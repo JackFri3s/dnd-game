@@ -325,6 +325,16 @@ p.hint { margin: 2px 0 8px; }
 .area-label { fill: var(--spell); font-family: Inter, system-ui, sans-serif; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: var(--board); stroke-width: 0.06; pointer-events: none; }
 .move-line { stroke: var(--path); stroke-linecap: round; stroke-dasharray: 0.15 0.12; pointer-events: none; }
 .move-line.over { stroke: var(--range); }
+/* The squares a dragged token passes, and the squares of a spell area (its true shape faintly over them). */
+.move-path { pointer-events: none; }
+.move-squares { fill: var(--path); fill-opacity: 0.18; }
+.move-path.over .move-squares { fill: var(--range); }
+.area-shape { fill: none; stroke: var(--spell); stroke-opacity: 0.55; stroke-dasharray: 0.12 0.1; pointer-events: none; }
+/* The 5 ft squares: thin lines in the text colour, kept faint so they don't fight the map's art. */
+.board-grid { pointer-events: none; }
+.grid-line { stroke: var(--text); stroke-opacity: 0.13; }
+[data-style='parchment'] .grid-line { stroke: #4a2f12; stroke-opacity: 0.16; }
+[data-style='fantasy'] .grid-line { stroke: #2b1d0e; stroke-opacity: 0.17; }
 .map-board.aiming { cursor: crosshair; }
 .scale-bar { display: inline-flex; align-items: center; gap: 6px; }
 .scale-line { display: inline-block; height: 6px; border: 2px solid var(--text); border-top: 0; }

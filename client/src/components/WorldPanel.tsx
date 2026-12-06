@@ -208,6 +208,14 @@ function SightControls({ store, state, run }: { store: GameStore; state: RoomSta
           <span className="hint"> · players see only what their characters can see</span>
         </span>
       </label>
+      {/* Saved with the campaign: every screen shows (or hides) the squares. */}
+      <label className="check-row">
+        <input type="checkbox" checked={state.settings.grid !== false} onChange={() => set({ grid: state.settings.grid === false })} data-testid="grid-toggle" />
+        <span>
+          <strong>Show the grid</strong>
+          <span className="hint"> · faint lines for the 5 ft squares, on every screen</span>
+        </span>
+      </label>
       <div className="button-row">
         <div className="segmented small" role="group" aria-label="Time of day">
           <button className={time === 'day' ? 'on' : ''} onClick={() => set({ time: 'day' })} data-testid="time-day">

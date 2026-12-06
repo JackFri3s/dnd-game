@@ -5,18 +5,17 @@ import { WeatherLayer } from './WeatherLayer.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { type Area, type Highlight, type RoomState, type Token } from '../../../shared/protocol.ts';
 import { coverText, type CoverLevel } from '../../../shared/cover.ts';
-import { moveCostFt } from '../../../shared/terrain.ts';
 import {
-  MIN_TOKEN_GAP,
-  TOKEN_RADIUS,
-  areaGeometry,
   clampToBoard,
   dist,
+  geometryOfArea,
   geometryPath,
   onBoard,
-  toUnits,
+  squaresOfArea,
   type Point,
 } from '../../../shared/geometry.ts';
+import { cellsOf, snapToSquare, spanOf, squaresCovered, squaresPath, squaresText } from '../../../shared/grid.ts';
+import { planMove, reachable, type MoveWorld } from '../../../shared/movement.ts';
 import { SIDE_ROTATION, facingSide } from '../seats.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 import type { Entrance } from '../../../shared/places.ts';
@@ -103,6 +102,8 @@ interface Props {
   inset?: { top?: number; right?: number; bottom?: number; left?: number };
   /** Where the art's credit goes (the Main Screen's left corner has the game's name and code). */
   creditRight?: boolean;
+  /** The DM: dragged tokens go through walls and creatures (the path still counts the squares). */
+  moveAnywhere?: boolean;
 }
 
 const MIN_SCALE = 8;
@@ -116,7 +117,7 @@ const STAINS = `data:image/svg+xml;utf8,${encodeURIComponent(
 )}`;
 const MAX_SCALE = 220;
 
-/** Draws the (gridless) map with its tokens. Used on the Main Screen, phones and the DM device. */
+/** Draws the map (on its 5 ft squares) with its tokens. Used on the Main Screen, phones and the DM device. */
 export function MapBoard({
   state,
   camera,
@@ -149,6 +150,7 @@ export function MapBoard({
   selectedTrapId,
   inset,
   creditRight,
+  moveAnywhere,
 }: Props) {
   const sight = useSight(state, fog ?? 'dm', meId);
   const art = useArt();
@@ -277,28 +279,45 @@ export function MapBoard({
   };
   const posOf = (t: Token): Point => pending[t.id] ?? t;
 
-  // ---- movement / range highlights: circles around the token ----
-  const circlesFor = (h: Highlight | null | undefined) => {
+  // ---- movement and range highlights, in squares ----
+  // What a move needs to know: the map with its doors as they are now, spell areas, creatures.
+  const moveWorld: MoveWorld = useMemo(
+    () => ({ board: state.board, place: state.place ? { ...state.place, doors: state.doors ?? {} } : null, areas: state.areas, tokens: state.tokens }),
+    [state.board, state.place, state.doors, state.areas, state.tokens],
+  );
+  const squaresFor = (h: Highlight | null | undefined) => {
     const t = h && state.tokens.find((x) => x.id === h.tokenId);
     if (!h || !t) return null;
     const at = posOf(t);
-    if (h.kind === 'move') return { kind: h.kind, at, near: toUnits(Math.max(0, h.feet - (movedFt?.(t) ?? 0))), far: 0 };
-    // Ranges count from the edge of the creature's space.
-    return { kind: h.kind, at, near: TOKEN_RADIUS + toUnits(h.feet), far: h.longFeet ? TOKEN_RADIUS + toUnits(h.longFeet) : 0 };
+    const span = spanOf(t) || 1;
+    if (h.kind === 'move') {
+      // The squares it can still reach this turn: walls, closed doors and creatures in the way,
+      // difficult ground costing double.
+      const left = Math.max(0, h.feet - (movedFt?.(t) ?? 0));
+      const spots = reachable(moveWorld, { ...t, ...at }, left).map((r) => r.at);
+      return { kind: h.kind, near: squaresPath(squaresCovered(spots, span)), far: '' };
+    }
+    // A range counts squares from the creature's space (diagonals too): a square around it.
+    const me = cellsOf(at, span);
+    const ring = (feet: number) => {
+      const n = Math.floor(feet / 5 + 1e-6);
+      return `M${me.x0 - n},${me.y0 - n}H${me.x1 + n}V${me.y1 + n}H${me.x0 - n}Z`;
+    };
+    return { kind: h.kind, near: ring(h.feet), far: h.longFeet ? ring(h.longFeet) : '' };
   };
-  const highlight = circlesFor(state.highlight);
+  const highlight = useMemo(() => squaresFor(state.highlight), [state.highlight, moveWorld, pending, movedFt]); // eslint-disable-line react-hooks/exhaustive-deps
   const sameAsShared =
     !!localHighlight && !!state.highlight && localHighlight.tokenId === state.highlight.tokenId && localHighlight.kind === state.highlight.kind && localHighlight.feet === state.highlight.feet;
-  const local = sameAsShared ? null : circlesFor(localHighlight);
+  const local = useMemo(() => (sameAsShared ? null : squaresFor(localHighlight)), [sameAsShared, localHighlight, moveWorld, pending, movedFt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ---- spell areas, and the one being aimed ----
+  // ---- spell areas (the squares they cover), and the one being aimed ----
   const areaShapes = useMemo(
     () => {
       // Each spell's name sits on the top edge of its area, not on the caster's token, and
       // names that would land on the same spot stack instead of piling up.
       const labels: Point[] = [];
       return state.areas.map((a) => {
-        const g = areaGeometry({ shape: a.shape, sizeFt: a.sizeFt, widthFt: a.widthFt }, a.origin, a.target, a.rangeFt);
+        const g = geometryOfArea(a, state.tokens);
         // Circles and squares: above the top edge. Cones and lines: beyond their far end.
         const far = (p: Point) => Math.hypot(p.x - a.origin.x, p.y - a.origin.y);
         const reach = a.shape === 'cone' || a.shape === 'line';
@@ -311,26 +330,30 @@ export function MapBoard({
         const label = { x: top.x, y: top.y - 0.12 };
         while (labels.some((l) => Math.abs(l.x - label.x) < 2 && Math.abs(l.y - label.y) < 0.4)) label.y -= 0.42;
         labels.push(label);
-        return { area: a, d: geometryPath(g), label };
+        return { area: a, d: squaresPath(squaresOfArea(a, state.tokens)), shape: geometryPath(g), label };
       });
     },
-    [state.areas],
+    [state.areas, state.tokens],
   );
-  const previewPath = areaPreview
-    ? geometryPath(areaGeometry({ shape: areaPreview.shape, sizeFt: areaPreview.sizeFt, widthFt: areaPreview.widthFt }, areaPreview.origin, areaPreview.target, areaPreview.rangeFt))
-    : '';
+  const preview = useMemo(
+    () => (areaPreview ? { d: squaresPath(squaresOfArea(areaPreview, state.tokens)), shape: geometryPath(geometryOfArea(areaPreview, state.tokens)) } : null),
+    [areaPreview, state.tokens],
+  );
 
-  // ---- the line and distance while dragging a token ----
+  // ---- the path and distance while dragging a token: square by square ----
   const dragToken = drag ? state.tokens.find((t) => t.id === drag.id) : null;
-  const dragInfo = (() => {
-    if (!drag || !dragToken) return null;
+  const dragSpan = dragToken ? spanOf(dragToken) || 1 : 1;
+  const dragEnd = drag ? snapToSquare(drag.at, dragSpan, state.board) : null;
+  const dragKey = drag && dragEnd ? `${drag.id}:${dragEnd.x},${dragEnd.y}` : '';
+  const dragInfo = useMemo(() => {
+    if (!drag || !dragToken || !dragEnd) return null;
+    const plan = planMove(moveWorld, { ...dragToken, ...drag.from }, dragEnd, !!moveAnywhere);
+    if ('error' in plan) return { ft: 0, over: false, blocked: true, why: plan.error, steps: [drag.from, dragEnd], difficult: false };
     // Difficult terrain costs double.
-    const cost = moveCostFt(state.place, state.areas, drag.from, drag.at);
-    const ft = cost.feet;
+    const ft = plan.route.squares * 5;
     const limit = dragToken.speedFt - (movedFt?.(dragToken) ?? 0);
-    const blocked = state.tokens.some((t) => t.id !== dragToken.id && dist(posOf(t), drag.at) < MIN_TOKEN_GAP);
-    return { ft, over: ft > limit + 0.5, blocked, difficult: cost.difficult };
-  })();
+    return { ft, over: ft > limit + 0.5, blocked: false, why: '', steps: plan.route.steps, difficult: plan.route.squares > plan.route.steps.length - 1 };
+  }, [dragKey, moveWorld]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- panning & zooming (phones and DM) ----
   function onBackgroundPointerDown(e: React.PointerEvent) {
@@ -418,11 +441,16 @@ export function MapBoard({
   }
   function onTokenPointerUp(e: React.PointerEvent, token: Token) {
     if (drag?.id !== token.id) return;
-    const to = clampToBoard(toMap(e.clientX, e.clientY), state.board);
-    const blocked = dragInfo?.blocked;
+    const raw = toMap(e.clientX, e.clientY);
+    // It lands on squares (the server lines it up the same way).
+    const to = snapToSquare(clampToBoard(raw, state.board), spanOf(token) || 1, state.board);
+    // Someone standing there: not even asked. Walls and doors: the server says why (shown to the player).
+    const blocked = dragInfo?.blocked && /is in the way\.$/.test(dragInfo.why) && !/^A /.test(dragInfo.why);
+    const noWay = dragInfo?.blocked && !blocked;
     setDrag(null);
-    if (dist(to, posOf(token)) < 0.1 || !onBoard(to, state.board) || blocked) return;
-    setPending((p) => ({ ...p, [token.id]: to }));
+    if (dist(to, posOf(token)) < 0.01 || !onBoard(raw, state.board) || blocked) return;
+    // (shown there right away, unless it has no way there: then it stays while the server answers)
+    if (!noWay) setPending((p) => ({ ...p, [token.id]: to }));
     onMoveToken(token, to).catch(() =>
       setPending((p) => {
         const next = { ...p };
@@ -487,6 +515,10 @@ export function MapBoard({
           <pattern id="board-stains" patternUnits="userSpaceOnUse" width={24} height={24}>
             <image href={STAINS} width={24} height={24} />
           </pattern>
+          {/* The squares (5 ft each): one faint pattern for the whole board, drawn with the map, not per frame. */}
+          <pattern id="board-grid" patternUnits="userSpaceOnUse" width={1} height={1}>
+            <path className="grid-line" d="M1,0V1H0" fill="none" strokeWidth={1 / paintedCam.scale} />
+          </pattern>
           {/* A soft darkening towards the map's edges (Parchment and Fantasy): light, so the edges stay readable. */}
           <radialGradient id="board-vignette" cx="50%" cy="50%" r="70%">
             <stop offset="72%" stopColor="rgb(110,75,30)" stopOpacity={0} />
@@ -498,6 +530,10 @@ export function MapBoard({
         <rect className="board-tex" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-stains)" />
         <rect className="board-tex" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-grain)" />
         <rect className="board-vignette" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-vignette)" />
+        {/* Over the ground, under the tokens (they're on the layer above); hidden when zoomed far out. */}
+        {state.settings.grid !== false && paintedCam.scale >= 10 && (
+          <rect className="board-grid" x={0} y={0} width={Math.floor(state.board.w)} height={Math.floor(state.board.h)} fill="url(#board-grid)" data-testid="grid" />
+        )}
           </g>
         </svg>
       </div>
@@ -510,12 +546,10 @@ export function MapBoard({
         {[highlight, local].map((h, i) =>
           h ? (
             <g key={i} className={i === 1 ? 'local-highlight' : ''}>
-              {h.far > h.near && <circle className={`highlight ${h.kind} far`} cx={h.at.x} cy={h.at.y} r={h.far} strokeWidth={1.5 * px} />}
-              <circle
+              {h.far && <path className={`highlight ${h.kind} far`} d={h.far} strokeWidth={1.5 * px} />}
+              <path
                 className={`highlight ${h.kind}`}
-                cx={h.at.x}
-                cy={h.at.y}
-                r={Math.max(h.near, 0.01)}
+                d={h.near || 'M0,0Z'}
                 strokeWidth={2 * px}
                 strokeDasharray={i === 1 ? `${8 * px} ${6 * px}` : undefined}
                 data-testid={i === 1 ? 'local-highlight' : 'highlight'}
@@ -523,14 +557,23 @@ export function MapBoard({
             </g>
           ) : null,
         )}
-        {areaShapes.map(({ area, d }) => (
-          <path key={area.id} className="area" d={d} strokeWidth={1.5 * px} data-testid={`area-${area.label}`} />
+        {/* Spell areas: the squares they cover, with the spell's true shape drawn faintly over them. */}
+        {areaShapes.map(({ area, d, shape }) => (
+          <g key={area.id}>
+            <path className="area" d={d} strokeWidth={1.5 * px} data-testid={`area-${area.label}`} />
+            <path className="area-shape" d={shape} strokeWidth={1.5 * px} />
+          </g>
         ))}
         {/* A spell just cast flares up in its colour (fire, cold, lightning…). */}
         {areaShapes.map(({ area, d }) =>
           Date.now() - area.at < 4000 ? <path key={`fx-${area.id}`} className={`area-fx fx-${spellElement(area.label)}`} d={d} strokeWidth={6 * px} data-testid="spell-effect" /> : null,
         )}
-        {previewPath && <path className="area preview" d={previewPath} strokeWidth={3 * px} data-testid="area-preview" />}
+        {preview && (
+          <>
+            <path className="area preview" d={preview.d || 'M0,0Z'} strokeWidth={3 * px} data-testid="area-preview" />
+            <path className="area-shape" d={preview.shape} strokeWidth={1.5 * px} />
+          </>
+        )}
         {state.place && <DoorLayer place={state.place} doors={state.doors ?? {}} selectedId={selectedDoorId} showLocks={showLocks} onTap={onTapMap || tool ? undefined : onTapDoor} />}
         {state.place && state.traps?.length ? <TrapLayer traps={state.traps} dm={!!showLocks} selectedId={selectedTrapId} onTap={onTapMap || tool ? undefined : onTapTrap} /> : null}
         {state.place && <EntranceMarkers place={state.place} scale={camera.scale} selectedId={selectedEntranceId} onTap={onTapMap ? undefined : onTapEntrance} />}
@@ -594,8 +637,12 @@ export function MapBoard({
             )}
           </g>
         )}
+        {/* The way it goes, square by square: each square it passes, and a line through them. */}
         {drag && dragInfo && (
-          <line className={`move-line ${dragInfo.over || dragInfo.blocked ? 'over' : ''}`} x1={drag.from.x} y1={drag.from.y} x2={drag.at.x} y2={drag.at.y} strokeWidth={4 * px} />
+          <g className={`move-path ${dragInfo.over || dragInfo.blocked ? 'over' : ''}`} data-testid="move-path">
+            <path className="move-squares" d={squaresPath(squaresCovered(dragInfo.steps.slice(1), dragSpan))} />
+            <polyline className={`move-line ${dragInfo.over || dragInfo.blocked ? 'over' : ''}`} points={dragInfo.steps.map((p) => `${p.x},${p.y}`).join(' ')} strokeWidth={4 * px} fill="none" />
+          </g>
         )}
 
         {/* With pictures, big creatures go first: a Large picture spreads past its square, and
@@ -603,7 +650,7 @@ export function MapBoard({
         {(art ? [...state.tokens].sort((a, b) => tokenSquares(b) - tokenSquares(a)) : state.tokens).map((token) => {
           if (unseen(token)) return null;
           const dragging = drag?.id === token.id;
-          const at = dragging ? drag.at : posOf(token);
+          const at = dragging && dragEnd ? dragEnd : posOf(token);
           const rotation = faceSeats && token.kind === 'player' ? SIDE_ROTATION[seatSide(token.ownerId)] : 0;
           const selected = selectedTokenId === token.id;
           const conditions = token.conditions ?? [];
@@ -621,7 +668,7 @@ export function MapBoard({
             <g
               key={token.id}
               className={`token ${token.kind} ${token.hidden ? 'hidden-token' : ''} ${selected ? 'selected' : ''} ${dragging ? 'dragging' : ''} ${canDrag(token) ? 'draggable' : ''} ${currentTokenId === token.id ? 'current' : ''} ${down ? 'down' : ''} ${out === 'dying' ? 'dying' : ''} ${out === 'stable' ? 'stable' : ''}`}
-              transform={`translate(${at.x} ${at.y})`}
+              transform={`translate(${at.x} ${at.y})${spanOf(token) && spanOf(token) !== 1 ? ` scale(${spanOf(token)})` : ''}`}
               onPointerDown={(e) => onTokenPointerDown(e, token)}
               onPointerMove={(e) => onTokenPointerMove(e, token)}
               onPointerUp={(e) => onTokenPointerUp(e, token)}
@@ -632,7 +679,8 @@ export function MapBoard({
               <circle r={0.47} className="token-ring" stroke={token.color} />
               {pic !== null && art ? (
                 <>
-                  <TokenPicture art={art} n={pic} squares={tokenSquares(token)} />
+                  {/* (drawn one square across: the token is scaled to its size as a whole) */}
+                  <TokenPicture art={art} n={pic} squares={1} />
                   {/* the ring again on top, so the owner's colour and the selection stay visible */}
                   <circle r={0.47} className="token-ring token-ring-top" stroke={token.color} style={{ fill: 'none' }} />
                   {/* the short name ("G2") on a small tag, so same-looking creatures can be told apart */}
@@ -703,14 +751,22 @@ export function MapBoard({
           );
         })}
         {state.place && fog && <FogLayer state={state} mode={fog} meId={meId} sight={sight} />}
-        {drag && dragInfo && (
-          <g transform={`translate(${drag.at.x} ${drag.at.y - 0.8})`}>
-            <rect className={`distance-tag ${dragInfo.over || dragInfo.blocked ? 'over' : ''}`} x={dragInfo.difficult ? -2 : -1.3} y={-0.24} width={dragInfo.difficult ? 4 : 2.6} height={0.44} rx={0.22} />
-            <text className="distance-text" dy="0.02" fontSize={0.26}>
-              {dragInfo.blocked ? 'Someone is there' : `${formatDistance(Math.round(dragInfo.ft), unit)}${dragInfo.difficult ? ' · rough ground' : ''}${dragInfo.over ? ' · over speed' : ''}`}
-            </text>
-          </g>
-        )}
+        {drag && dragInfo && dragEnd && (() => {
+          // "30 ft · 6 squares": feet first (or metres), the squares to count on the map.
+          // (the map isn't translated with the page: each part is translated here)
+          const text = dragInfo.blocked
+            ? mapText(dragInfo.why.startsWith('A ') || dragInfo.why.startsWith('There') ? 'No way through' : 'Someone is there')
+            : [formatDistance(Math.round(dragInfo.ft), unit), squaresText(dragInfo.ft), dragInfo.difficult ? 'rough ground' : '', dragInfo.over ? 'over speed' : ''].filter(Boolean).map(mapText).join(' · ');
+          const w = text.length * 0.15 + 0.5;
+          return (
+            <g transform={`translate(${dragEnd.x} ${dragEnd.y - dragSpan / 2 - 0.35})`} data-testid="move-distance">
+              <rect className={`distance-tag ${dragInfo.over || dragInfo.blocked ? 'over' : ''}`} x={-w / 2} y={-0.24} width={w} height={0.44} rx={0.22} />
+              <text className="distance-text" dy="0.02" fontSize={0.26}>
+                {text}
+              </text>
+            </g>
+          );
+        })()}
         {tool?.overlay?.(px)}
           </g>
         </svg>

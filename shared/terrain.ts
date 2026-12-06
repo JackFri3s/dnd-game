@@ -1,4 +1,5 @@
-import { areaGeometry, touchesArea, type Point } from './geometry.ts';
+import { squaresOfArea, type Point } from './geometry.ts';
+import type { Spot } from './grid.ts';
 import type { Feature, Place } from './places.ts';
 import type { Area } from './protocol.ts';
 import { pointInPoly } from './shapes.ts';
@@ -48,27 +49,22 @@ function featureTests(features: Feature[]) {
 /** Areas on the map that make the ground difficult (by the spell's name). */
 const isDifficultArea = (a: Pick<Area, 'label'>) => DIFFICULT_SPELLS.test(a.label);
 
-/** Whether a point is difficult terrain. */
-export function difficultAt(place: Pick<Place, 'features'> | null | undefined, areas: Area[] = []): Test {
+/**
+ * Whether a point is difficult terrain. Spell areas count by their squares (`tokens`: who
+ * is on the map, for the size of the caster of an area around it).
+ */
+export function difficultAt(place: Pick<Place, 'features'> | null | undefined, areas: Area[] = [], tokens: (Spot & { id: string })[] = []): Test {
   const { tests, bridges } = place ? featureTests(place.features) : { tests: [], bridges: [] };
-  const shapes = areas.filter(isDifficultArea).map((a) => areaGeometry({ shape: a.shape, sizeFt: a.sizeFt, widthFt: a.widthFt }, a.origin, a.target, a.rangeFt));
+  const squares = areas.filter(isDifficultArea).map((a) => squaresOfArea(a, tokens));
   return (p) => {
-    if (shapes.some((g) => touchesArea(g, p))) return true;
+    if (squares.length && squares.some((s) => s.has(`${Math.floor(p.x)},${Math.floor(p.y)}`))) return true;
     if (!tests.some((t) => p.x >= t.box[0] && p.x <= t.box[2] && p.y >= t.box[1] && p.y <= t.box[3] && t.test(p))) return false;
     return !bridges.some((b) => b(p));
   };
 }
 
-/** What a straight move costs in feet (difficult terrain counts double). */
-export function moveCostFt(place: Pick<Place, 'features'> | null | undefined, areas: Area[], a: Point, b: Point): { feet: number; difficult: boolean } {
-  const len = Math.hypot(b.x - a.x, b.y - a.y);
-  const steps = Math.max(1, Math.ceil(len / 0.25));
-  const hard = difficultAt(place, areas);
-  let rough = 0;
-  for (let i = 0; i < steps; i++) {
-    const t = (i + 0.5) / steps;
-    if (hard({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })) rough++;
-  }
-  const roughLen = (rough / steps) * len;
-  return { feet: (len + roughLen) * 5, difficult: rough > 0 };
+/** Whether the square around a point is difficult terrain: tested at the square's centre. */
+export function difficultSquare(place: Pick<Place, 'features'> | null | undefined, areas: Area[] = [], tokens: (Spot & { id: string })[] = []): Test {
+  const hard = difficultAt(place, areas, tokens);
+  return (p) => hard({ x: Math.floor(p.x) + 0.5, y: Math.floor(p.y) + 0.5 });
 }

@@ -1,7 +1,8 @@
 import { doorStrength, skillName } from '../../../shared/checks.ts';
 import { dist } from '../../../shared/geometry.ts';
+import { spanOf } from '../../../shared/grid.ts';
 import { type Door, doorState, isHiddenDoor } from '../../../shared/places.ts';
-import type { Requests, StoredPlace } from '../../../shared/protocol.ts';
+import type { Requests, StoredPlace, Token } from '../../../shared/protocol.ts';
 import { TRAPS, TRAP_KINDS, type Trap, type TrapKind, armed } from '../../../shared/traps.ts';
 import { cleanTitle, num, requirePerson, requireRole, roundNumbers } from '../clean.ts';
 import { d20Roll, diceList } from '../dice.ts';
@@ -33,7 +34,9 @@ export const doorsRequests = {
         game.notifyRole(room, 'dm', `${mine[0]?.name ?? me.name} tried a locked door.`);
         throw new GameError("It's locked.");
       }
-      if (state.open && Object.values(room.tokens).some((t) => dist(t, door) < 0.55)) throw new GameError('Someone is standing in the doorway.');
+      // Doors are on the lines between squares; on older maps one can stand right in a doorway.
+      const inDoorway = (t: Token) => Math.abs(t.x - door.x) < (spanOf(t) || 1) / 2 - 0.05 && Math.abs(t.y - door.y) < (spanOf(t) || 1) / 2 - 0.05;
+      if (state.open && Object.values(room.tokens).some(inDoorway)) throw new GameError('Someone is standing in the doorway.');
     }
     setDoor(place, door, { open: !state.open });
     game.touchPlace(room, place.id, false);

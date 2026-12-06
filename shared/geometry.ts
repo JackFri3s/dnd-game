@@ -1,9 +1,10 @@
-// Gridless map geometry. Positions are free points in map units:
-// 1 unit = 5 feet = 1 inch on a calibrated Main Screen (by default).
-// Ranges follow the classic gridless rules: measured from the edge of a
-// creature's space, spell areas are true shapes (circle, cone, line, square).
+// Map geometry on the square grid (see grid.ts). Positions are map units:
+// 1 unit = 1 square = 5 feet = 1 inch on a calibrated Main Screen (by default).
+// Creatures stand on squares; ranges count squares (diagonals too); spell areas cover the
+// squares that lie at least half inside their shape.
 
 import type { AreaShape } from './rules.ts';
+import { type Box, type Spot, boxOf, cellsOf, feetBetween, overlaps, snapToSquare, spanOf, squaresUnder } from './grid.ts';
 
 export interface Point {
   x: number;
@@ -11,10 +12,8 @@ export interface Point {
 }
 
 const FEET_PER_UNIT = 5;
-/** A Medium creature takes a 5-foot space: its token is about one unit across. */
+/** A Medium creature takes one square: its token is drawn a little under one unit across. */
 export const TOKEN_RADIUS = 0.45;
-/** Tokens closer than this would overlap on the table. */
-export const MIN_TOKEN_GAP = 0.85;
 
 export interface BoardSize {
   w: number; // map units
@@ -25,6 +24,7 @@ export const toUnits = (feet: number) => feet / FEET_PER_UNIT;
 export const toFeet = (units: number) => units * FEET_PER_UNIT;
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
+/** Keeps a point (a view, a spot) on the board. */
 export function clampToBoard(p: Point, board: BoardSize): Point {
   return {
     x: Math.min(board.w - TOKEN_RADIUS, Math.max(TOKEN_RADIUS, p.x)),
@@ -34,30 +34,41 @@ export function clampToBoard(p: Point, board: BoardSize): Point {
 
 export const onBoard = (p: Point, board: BoardSize) => p.x >= 0 && p.y >= 0 && p.x <= board.w && p.y <= board.h;
 
-/** Feet between the edges of two creatures' spaces (0 when they touch). */
-export function edgeDistanceFt(a: Point, b: Point) {
-  return Math.max(0, toFeet(dist(a, b) - 2 * TOKEN_RADIUS));
+/** Feet between two creatures (or a creature and a point), counting squares: next to each other is 5 ft. */
+export const edgeDistanceFt = (a: Spot, b: Spot) => feetBetween(a, b);
+
+/** Whether `target` is within `rangeFt` of `from`, counted in squares like on a battle map. */
+export function inRange(from: Spot, target: Spot, rangeFt: number) {
+  return feetBetween(from, target) <= rangeFt + 0.01;
 }
 
-/** Whether `target` is within `rangeFt` of `from` (edge to edge, like on the table). */
-export function inRange(from: Point, target: Point, rangeFt: number) {
-  return edgeDistanceFt(from, target) <= rangeFt + 0.01;
+/** Whether a creature of `span` squares standing at `p` would share ground with any of `taken`. */
+export function crowds(p: Point, span: number, taken: Spot[]): boolean {
+  const box = boxOf(p, span);
+  return taken.some((t) => overlaps(box, boxOf(t, spanOf(t) || 1)));
 }
 
 /**
- * The nearest free spot to `start` where a token fits without overlapping others.
- * `step`: how far apart the rings searched are (map units); finer finds spots closer to `start`.
+ * The nearest free spot to `start` where a creature `span` squares across fits, lined up with
+ * the squares and not on anyone's space. Searched ring by ring of squares around `start`.
  */
-export function freeSpotNear(start: Point, taken: Point[], board: BoardSize, avoid?: (p: Point) => boolean, step = 1): Point {
-  const ok = (p: Point) => onBoard(p, board) && taken.every((t) => dist(t, p) >= MIN_TOKEN_GAP + 0.05) && !avoid?.(p);
-  const s = clampToBoard(start, board);
+export function freeSpotNear(start: Point, taken: Spot[], board: BoardSize, avoid?: (p: Point) => boolean, span = 1): Point {
+  const ok = (p: Point) => !crowds(p, span, taken) && !avoid?.(p);
+  const s = snapToSquare(start, span, board);
   if (ok(s)) return s;
-  for (let ring = 1; ring < 40 / step; ring++) {
-    const steps = ring * 6;
-    for (let i = 0; i < steps; i++) {
-      const a = (i / steps) * Math.PI * 2;
-      const p = clampToBoard({ x: s.x + Math.cos(a) * ring * step, y: s.y + Math.sin(a) * ring * step }, board);
-      if (ok(p)) return p;
+  const step = span < 1 ? 0.5 : 1;
+  for (let ring = 1; ring < 40; ring++) {
+    const spots: Point[] = [];
+    for (let i = -ring; i <= ring; i++) {
+      spots.push({ x: s.x + i * step, y: s.y - ring * step }, { x: s.x + i * step, y: s.y + ring * step });
+      if (Math.abs(i) < ring) spots.push({ x: s.x - ring * step, y: s.y + i * step }, { x: s.x + ring * step, y: s.y + i * step });
+    }
+    // Nearest to where it was wanted first.
+    spots.sort((a, b) => dist(a, start) - dist(b, start));
+    for (const p of spots) {
+      const q = snapToSquare(p, span, board);
+      if (Math.abs(q.x - p.x) > 1e-6 || Math.abs(q.y - p.y) > 1e-6) continue; // off the board
+      if (ok(q)) return q;
     }
   }
   return s;
@@ -82,37 +93,65 @@ export type AreaGeometry =
   | { kind: 'circle'; cx: number; cy: number; r: number }
   | { kind: 'polygon'; points: Point[] };
 
-/**
- * The shape an area covers on the map. `origin` is the caster's position,
- * `target` the point aimed at (the centre for spheres, the direction for cones and lines).
- */
-export function areaGeometry(spec: AreaSpec, origin: Point, target: Point, rangeFt: number | null): AreaGeometry {
-  const size = toUnits(spec.sizeFt);
-  if (spec.shape === 'sphere' || spec.shape === 'cylinder') return { kind: 'circle', cx: target.x, cy: target.y, r: size };
-  if (spec.shape === 'emanation') return { kind: 'circle', cx: origin.x, cy: origin.y, r: size + TOKEN_RADIUS };
+const rectPoints = (b: Box): Point[] => [
+  { x: b.x0, y: b.y0 },
+  { x: b.x1, y: b.y0 },
+  { x: b.x1, y: b.y1 },
+  { x: b.x0, y: b.y1 },
+];
 
-  let dx = target.x - origin.x;
-  let dy = target.y - origin.y;
+/**
+ * The shape an area covers on the grid. `origin` is the caster's position (`span`: the
+ * caster's squares across), `target` the point aimed at (the centre for spheres, the
+ * direction for cones and lines). Lined up with the squares: spheres and cylinders centred on
+ * a corner of squares, cubes along grid lines, cones and lines starting at a corner or the
+ * middle of a side of the caster's space.
+ */
+export function areaGeometry(spec: AreaSpec, origin: Point, target: Point, rangeFt: number | null, span = 1): AreaGeometry {
+  const size = toUnits(spec.sizeFt);
+  if (spec.shape === 'sphere' || spec.shape === 'cylinder') return { kind: 'circle', cx: Math.round(target.x), cy: Math.round(target.y), r: size };
+  const me = cellsOf(snapToSquare(origin, span), span);
+  if (spec.shape === 'emanation') {
+    const n = Math.round(size);
+    return { kind: 'polygon', points: rectPoints({ x0: me.x0 - n, y0: me.y0 - n, x1: me.x1 + n, y1: me.y1 + n }) };
+  }
+  const s = Math.max(1, Math.round(size));
+  if (spec.shape === 'cube' && !fromCaster(spec, rangeFt)) {
+    // Centred on the aimed point, its sides on grid lines.
+    const x0 = Math.round(target.x - s / 2);
+    const y0 = Math.round(target.y - s / 2);
+    return { kind: 'polygon', points: rectPoints({ x0, y0, x1: x0 + s, y1: y0 + s }) };
+  }
+  const c = { x: (me.x0 + me.x1) / 2, y: (me.y0 + me.y1) / 2 };
+  let dx = target.x - c.x;
+  let dy = target.y - c.y;
   const len = Math.hypot(dx, dy) || 1;
   dx /= len;
   dy /= len;
+  if (spec.shape === 'cube') {
+    // From the caster: against one side of its space, or against a corner when aimed at one.
+    const sx = Math.abs(dx) > 0.383 ? Math.sign(dx) : 0;
+    const sy = Math.abs(dy) > 0.383 ? Math.sign(dy) : 0;
+    const x0 = sx > 0 ? me.x1 : sx < 0 ? me.x0 - s : Math.round(c.x - s / 2);
+    const y0 = sy > 0 ? me.y1 : sy < 0 ? me.y0 - s : Math.round(c.y - s / 2);
+    return { kind: 'polygon', points: rectPoints({ x0, y0, x1: x0 + s, y1: y0 + s }) };
+  }
+  // Cones and lines start on the edge of the caster's space: at a corner or the middle of a side.
+  const half = (me.x1 - me.x0) / 2;
+  const reach = half / Math.max(Math.abs(dx), Math.abs(dy));
+  const edge = {
+    x: Math.min(me.x1, Math.max(me.x0, Math.round((c.x + dx * reach) * 2) / 2)),
+    y: Math.min(me.y1, Math.max(me.y0, Math.round((c.y + dy * reach) * 2) / 2)),
+  };
   const px = -dy; // perpendicular
   const py = dx;
-  const at = (along: number, across: number, from: Point): Point => ({ x: from.x + dx * along + px * across, y: from.y + dy * along + py * across });
-
-  if (spec.shape === 'cube' && !fromCaster(spec, rangeFt)) {
-    // Centred on the aimed point, turned to face the caster.
-    const h = size / 2;
-    return { kind: 'polygon', points: [at(-h, -h, target), at(h, -h, target), at(h, h, target), at(-h, h, target)] };
-  }
-  // Starts at the edge of the caster's space.
-  const edge = at(TOKEN_RADIUS, 0, origin);
+  const at = (along: number, across: number): Point => ({ x: edge.x + dx * along + px * across, y: edge.y + dy * along + py * across });
   if (spec.shape === 'cone') {
-    // A cone is as wide at its end as it is long.
-    return { kind: 'polygon', points: [edge, at(size, -size / 2, edge), at(size, size / 2, edge)] };
+    // "A Cone's width at any point along its length is equal to that point's distance from the point of origin."
+    return { kind: 'polygon', points: [edge, at(size, -size / 2), at(size, size / 2)] };
   }
-  const half = spec.shape === 'line' ? toUnits(spec.widthFt ?? 5) / 2 : size / 2;
-  return { kind: 'polygon', points: [at(0, -half, edge), at(size, -half, edge), at(size, half, edge), at(0, half, edge)] };
+  const w = toUnits(spec.widthFt ?? 5) / 2;
+  return { kind: 'polygon', points: [at(0, -w), at(size, -w), at(size, w), at(0, w)] };
 }
 
 /** SVG path data for an area shape. */
@@ -123,29 +162,74 @@ export function geometryPath(g: AreaGeometry): string {
   return `M${g.points.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join('L')}Z`;
 }
 
-/** Whether a creature at `p` is (at least partly) inside the area. */
-export function touchesArea(g: AreaGeometry, p: Point): boolean {
-  if (g.kind === 'circle') return dist(p, { x: g.cx, y: g.cy }) <= g.r + TOKEN_RADIUS;
-  // Inside the polygon, or closer to an edge than the token's radius.
+function insideShape(g: AreaGeometry, x: number, y: number): boolean {
+  if (g.kind === 'circle') return (x - g.cx) ** 2 + (y - g.cy) ** 2 <= g.r * g.r + 1e-9;
   let inside = false;
   const pts = g.points;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
     const a = pts[i];
     const b = pts[j];
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
   }
-  if (inside) return true;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    if (segmentDistance(p, pts[i], pts[j]) <= TOKEN_RADIUS) return true;
-  }
-  return false;
+  return inside;
 }
 
-function segmentDistance(p: Point, a: Point, b: Point) {
-  const vx = b.x - a.x;
-  const vy = b.y - a.y;
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / (vx * vx + vy * vy || 1)));
-  return Math.hypot(p.x - (a.x + t * vx), p.y - (a.y + t * vy));
+/** How many squares across an area may be before it is too big to count square by square. */
+const MAX_AREA_SIDE = 240;
+
+/**
+ * The squares an area affects ("x,y" of each square's top-left corner): those at least half
+ * inside its shape (measured on 16 points spread over each square). Cubes lie along grid
+ * lines, so their squares are exact. An emanation is every square within its distance of the
+ * caster's space, counted like a range, without the caster's own squares ("An Emanation's
+ * origin (creature or object) isn't included in the area of effect").
+ */
+export function areaSquares(spec: AreaSpec, origin: Point, target: Point, rangeFt: number | null, span = 1): Set<string> {
+  const out = new Set<string>();
+  const g = areaGeometry(spec, origin, target, rangeFt, span);
+  let box: Box;
+  if (g.kind === 'circle') box = { x0: Math.floor(g.cx - g.r), y0: Math.floor(g.cy - g.r), x1: Math.ceil(g.cx + g.r), y1: Math.ceil(g.cy + g.r) };
+  else {
+    const xs = g.points.map((p) => p.x);
+    const ys = g.points.map((p) => p.y);
+    box = { x0: Math.floor(Math.min(...xs) + 1e-6), y0: Math.floor(Math.min(...ys) + 1e-6), x1: Math.ceil(Math.max(...xs) - 1e-6), y1: Math.ceil(Math.max(...ys) - 1e-6) };
+  }
+  if (box.x1 - box.x0 > MAX_AREA_SIDE || box.y1 - box.y0 > MAX_AREA_SIDE) return out;
+  if (spec.shape === 'emanation' || spec.shape === 'cube') {
+    const me = spec.shape === 'emanation' ? cellsOf(snapToSquare(origin, span), span) : null;
+    for (let y = box.y0; y < box.y1; y++)
+      for (let x = box.x0; x < box.x1; x++) {
+        if (me && x >= me.x0 && x < me.x1 && y >= me.y0 && y < me.y1) continue;
+        out.add(`${x},${y}`);
+      }
+    return out;
+  }
+  for (let y = box.y0; y < box.y1; y++)
+    for (let x = box.x0; x < box.x1; x++) {
+      let n = 0;
+      for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) if (insideShape(g, x + (i + 0.5) / 4, y + (j + 0.5) / 4)) n++;
+      if (n >= 8) out.add(`${x},${y}`);
+    }
+  return out;
+}
+
+/** Whether a creature (or a point) is in an area: any square of its space is one the area affects. */
+export function inAreaSquares(squares: Set<string>, p: Spot): boolean {
+  return squaresUnder(p).some((c) => squares.has(`${c.x},${c.y}`));
+}
+
+type AreaLike = { shape: AreaShape; sizeFt: number; widthFt?: number; rangeFt: number | null; origin: Point; target: Point; tokenId?: string | null };
+
+/** The squares of an area on the map (the caster's size counts for emanations, cones and lines). */
+export function squaresOfArea(a: AreaLike, tokens: (Spot & { id: string })[] = []): Set<string> {
+  const caster = a.tokenId ? tokens.find((t) => t.id === a.tokenId) : undefined;
+  return areaSquares({ shape: a.shape, sizeFt: a.sizeFt, widthFt: a.widthFt }, a.origin, a.target, a.rangeFt, caster ? spanOf(caster) || 1 : 1);
+}
+
+/** The shape of an area on the map, lined up with the squares like `squaresOfArea`. */
+export function geometryOfArea(a: AreaLike, tokens: (Spot & { id: string })[] = []): AreaGeometry {
+  const caster = a.tokenId ? tokens.find((t) => t.id === a.tokenId) : undefined;
+  return areaGeometry({ shape: a.shape, sizeFt: a.sizeFt, widthFt: a.widthFt }, a.origin, a.target, a.rangeFt, caster ? spanOf(caster) || 1 : 1);
 }
 
 /** "20 ft radius", "15 ft cone", "100 ft line". */

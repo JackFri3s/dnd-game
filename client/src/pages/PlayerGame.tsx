@@ -1,5 +1,5 @@
 import { spellsOn } from '../../../shared/spells.ts';
-import { TOKEN_RADIUS, toUnits } from '../../../shared/geometry.ts';
+import { toUnits } from '../../../shared/geometry.ts';
 import { useEffect, useRef, useState } from 'react';
 import type { Entrance } from '../../../shared/places.ts';
 import type { Member, RoomState } from '../../../shared/protocol.ts';
@@ -148,7 +148,8 @@ export function PlayerGame({
     const t = state.tokens.find((x) => x.id === shownCircle.tokenId);
     const box = boardRef.current?.getBoundingClientRect();
     if (!t || !box) return;
-    const radius = (shownCircle.kind === 'move' ? 0 : TOKEN_RADIUS) + toUnits(shownCircle.feet);
+    // (the squares it can reach lie within this many squares of it, diagonals too)
+    const radius = 0.5 + toUnits(shownCircle.feet);
     const room = Math.min(box.width - covered.left - covered.right, box.height - covered.top - covered.bottom) / 2 - 12;
     setCamera((c) => {
       if (radius * c.scale <= room) return { ...c, x: t.x, y: t.y };

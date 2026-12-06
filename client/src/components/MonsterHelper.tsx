@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { MIN_TOKEN_GAP, dist, freeSpotNear, inRange, toUnits, type Point } from '../../../shared/geometry.ts';
-import { crossesWall } from '../../../shared/places.ts';
+import { dist, inRange, type Point } from '../../../shared/geometry.ts';
+import { squaresBetween } from '../../../shared/grid.ts';
+import { reachable } from '../../../shared/movement.ts';
 import type { DiceRoll, RoomState, Token } from '../../../shared/protocol.ts';
 import type { RulesMonster } from '../../../shared/rules.ts';
 import type { GameStore } from '../game.ts';
@@ -60,27 +61,28 @@ function planFor(state: RoomState, me: Token, monster: RulesMonster): Plan | nul
   const here = best(me);
   if (here) return { target, attack: here.list, name: here.name, moveTo: null, moveFt: 0, short: false, blocked: false };
 
-  // Close in: melee if it can get there, otherwise as close as it can.
-  const reachFt = Math.max(5, ...(melee.length ? melee : ranged).map((s) => s.rangeFt));
-  const d = dist(me, target);
-  const stopAt = melee.length ? toUnits(Math.min(reachFt, 5)) * 0.95 + 0.05 : toUnits(reachFt) * 0.9;
-  const need = Math.max(0, d - stopAt);
-  const go = Math.min(need, toUnits(left));
-  const dir = { x: (target.x - me.x) / d, y: (target.y - me.y) / d };
-  const raw = { x: me.x + dir.x * go, y: me.y + dir.y * go };
-  const taken = state.tokens.filter((t) => t.id !== me.id).map((t) => ({ x: t.x, y: t.y }));
-  const spot = state.place ? freeSpotNear(raw, taken, state.place.size, (p) => !!place && crossesWall(place, me, p)) : raw;
-  const blocked = !!place && crossesWall(place, me, raw);
-  const after = best(spot);
+  // Close in, square by square around walls and creatures: the cheapest square from which it
+  // can attack, otherwise the square nearest its target.
+  const world = { board: state.board, place: place ?? null, areas: state.areas, tokens: state.tokens };
+  const spots = reachable(world, me, left).filter((r) => r.squares > 0);
+  const at = (p: Point) => ({ ...me, x: p.x, y: p.y });
+  const ready = spots.filter((r) => best(at(r.at))).sort((a, b) => a.squares - b.squares || dist(a.at, target) - dist(b.at, target))[0];
+  const now = squaresBetween(me, target);
+  const closer = spots
+    .filter((r) => squaresBetween(at(r.at), target) < now)
+    .sort((a, b) => squaresBetween(at(a.at), target) - squaresBetween(at(b.at), target) || a.squares - b.squares)[0];
+  const go = ready ?? closer;
+  const after = go ? best(at(go.at)) : null;
   const plan = after ?? { list: melee.length ? (sequence.length > 1 ? sequence : [melee[0]]) : [ranged[0]], name: melee.length ? (sequence.length > 1 ? 'Multiattack' : melee[0].label) : ranged[0].label };
   return {
     target,
     attack: plan.list,
     name: plan.name,
-    moveTo: dist(spot, me) > 0.2 && dist(spot, target) >= MIN_TOKEN_GAP ? spot : null,
-    moveFt: Math.round((dist(spot, me) * 5) / 5) * 5,
+    moveTo: go ? go.at : null,
+    moveFt: go ? go.squares * 5 : 0,
     short: !after,
-    blocked,
+    // Nowhere nearer to go: walls (or others) are in the way.
+    blocked: !go && left >= 5,
   };
 }
 

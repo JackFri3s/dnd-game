@@ -1,4 +1,5 @@
 import { type Point, freeSpotNear } from '../../shared/geometry.ts';
+import { onSquares, spanOf } from '../../shared/grid.ts';
 import { inParty, tokenForCharacter, tokensOfLeaver } from '../../shared/party.ts';
 import { crossesWall } from '../../shared/places.ts';
 import { type Character, SEATS, type SeatId, type Token } from '../../shared/protocol.ts';
@@ -25,11 +26,28 @@ export function labelFor(room: StoredRoom, name: string, exceptId?: string): str
   return base;
 }
 
-/** The nearest spot to `start` where a token fits. */
-export function freeSpot(room: StoredRoom, start: Point, exceptId?: string) {
+/** The nearest free square(s) to `start` where a creature `span` squares across fits. */
+export function freeSpot(room: StoredRoom, start: Point, exceptId?: string, span = 1) {
   // Not on the other side of a wall from where it was wanted.
   const place = room.places[room.placeId];
-  return freeSpotNear(start, Object.values(room.tokens).filter((t) => t.id !== exceptId), room.board, (p) => crossesWall(place, start, p));
+  return freeSpotNear(start, Object.values(room.tokens).filter((t) => t.id !== exceptId && !t.left), room.board, (p) => crossesWall(place, start, p), span);
+}
+
+/**
+ * Puts every creature that isn't lined up with the squares (saved before the grid, put down
+ * by something that didn't know its size yet, or grown bigger) on the nearest free squares.
+ * Called before every save, so the server always has the last word on where things stand.
+ */
+export function settleOnSquares(room: StoredRoom) {
+  const loose = new Set(Object.values(room.tokens).filter((t) => !onSquares(t, spanOf(t) || 1)));
+  if (!loose.size) return;
+  const place = room.places[room.placeId];
+  for (const t of [...loose]) {
+    loose.delete(t);
+    const others = Object.values(room.tokens).filter((o) => o.id !== t.id && !o.left && !loose.has(o));
+    const from = { x: t.x, y: t.y };
+    Object.assign(t, freeSpotNear(from, others, room.board, (p) => crossesWall(place, from, p), spanOf(t) || 1));
+  }
 }
 
 /**
@@ -38,16 +56,20 @@ export function freeSpot(room: StoredRoom, start: Point, exceptId?: string) {
  * nor on a way in or out (its marker would be hidden).
  * Falls back to the nearest free spot when there's no room (a tiny room).
  */
-export function roomySpot(room: StoredRoom, start: Point) {
+export function roomySpot(room: StoredRoom, start: Point, span = 1) {
   const place = room.places[room.placeId];
   const party = Object.values(room.tokens).filter((t) => t.kind === 'player' && !t.hidden);
   const ways = (place?.entrances ?? []).filter((e) => !e.embedded);
-  // A small gap from the party (searched in fine steps, so it stays small: next to one
-  // person, a creature placed is still within 5 feet of them).
-  const crowded = (p: Point) => party.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < 1.8) || ways.some((e) => Math.hypot(e.x - p.x, e.y - p.y) < 1.3);
-  const spot = freeSpotNear(start, Object.values(room.tokens), room.board, (p) => crossesWall(place, start, p) || crowded(p), 0.45);
-  const squeezed = Object.values(room.tokens).some((t) => Math.hypot(t.x - spot.x, t.y - spot.y) < 0.9);
-  return squeezed || crowded(spot) || crossesWall(place, start, spot) ? freeSpot(room, start) : spot;
+  // Not side by side with anyone in the party: a square on the diagonal is fine (a creature
+  // put there is still within 5 feet of them, and ground shows between the two tokens).
+  const beside = (t: Point, p: Point) => {
+    const gx = Math.abs(t.x - p.x) - (span + 1) / 2;
+    const gy = Math.abs(t.y - p.y) - (span + 1) / 2;
+    return gx < 0.01 && gy < 0.01 && (gx < -0.99 || gy < -0.99);
+  };
+  const crowded = (p: Point) => party.some((t) => beside(t, p)) || ways.some((e) => Math.hypot(e.x - p.x, e.y - p.y) < 1.3);
+  const spot = freeSpotNear(start, Object.values(room.tokens).filter((t) => !t.left), room.board, (p) => crossesWall(place, start, p) || crowded(p), span);
+  return crowded(spot) || crossesWall(place, start, spot) ? freeSpot(room, start, undefined, span) : spot;
 }
 
 export function addToken(

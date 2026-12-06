@@ -5,7 +5,7 @@ import type { GameStore } from '../game.ts';
 import type { MapTool } from './MapBoard.tsx';
 import { RUG_COLORS, makeBuilding, type Shape } from '../../../shared/buildings.ts';
 import { makeRng } from '../../../shared/random.ts';
-import { cutDoor, edgesOf, frameOf, nearestWall, newEntranceId, pick, pickGrouped, rectPoly, removeFeature, rot, snapToWalls, transformFeature, type Frame, type MapData } from '../map/edit.ts';
+import { cutDoor, edgesOf, frameOf, nearestWall, newEntranceId, pick, pickGrouped, rectPoly, removeFeature, rot, snapFeature, snapFrame, toCorner, transformFeature, type Frame, type MapData } from '../map/edit.ts';
 
 type ToolKind = 'select' | 'draw' | 'wall' | 'door' | 'add' | 'entrance' | 'erase';
 
@@ -246,7 +246,8 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
             return true;
           }
           if (tool === 'draw' || tool === 'wall') {
-            const start = tool === 'wall' ? snapToWalls(data.walls, at, slack) : at;
+            // On the grid: rooms, buildings and walls start on a corner of squares.
+            const start = toCorner(at);
             drag.current = { mode: tool === 'draw' ? 'rect' : 'wall', start, at: start };
             setDragView(drag.current);
             return true;
@@ -254,12 +255,15 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
           if (tool === 'door') {
             const wall = nearestWall(data.walls, at, slack * 1.5);
             if (wall === null) return false;
-            commit(cutDoor(data, wall, at, outdoor ? 1 : 1.2));
+            // One square wide, on the side of a square (walls along grid lines).
+            const [x1, y1, x2, y2] = data.walls[wall];
+            const spot = Math.abs(y1 - y2) < 0.01 ? { x: Math.floor(at.x) + 0.5, y: y1 } : Math.abs(x1 - x2) < 0.01 ? { x: x1, y: Math.floor(at.y) + 0.5 } : at;
+            commit(cutDoor(data, wall, spot, 1));
             return true;
           }
           if (tool === 'add') {
             const make = items[item] ?? Object.values(items)[0];
-            const f = make(at);
+            const f = snapFeature(make(at));
             commit({ ...data, features: [...data.features, f], walls: [...data.walls, ...wallsFor(f)] });
             setSelected(data.features.length);
             setTool('select');
@@ -267,7 +271,7 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
           }
           if (tool === 'entrance') {
             const kind = ENTRANCES.find((e) => e.kind === entranceKind)!;
-            commit({ ...data, entrances: [...data.entrances, { id: newEntranceId(data.entrances), name: kind.name, kind: entranceKind, ...(entranceKind === 'building' ? { building: 'house' as const } : {}), x: at.x, y: at.y, targetId: null }] });
+            commit({ ...data, entrances: [...data.entrances, { id: newEntranceId(data.entrances), name: kind.name, kind: entranceKind, ...(entranceKind === 'building' ? { building: 'house' as const } : {}), x: Math.floor(at.x) + 0.5, y: Math.floor(at.y) + 0.5, targetId: null }] });
             return true;
           }
           if (tool === 'erase') {
@@ -295,26 +299,31 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
           const d = drag.current;
           if (!d) return;
           if (d.mode === 'rect' || d.mode === 'wall') {
-            drag.current = { ...d, at: d.mode === 'wall' ? snapToWalls(current.walls, at, slack) : at };
+            // To a corner of squares; a wall runs straight along a grid line.
+            const c = toCorner(at);
+            const end = d.mode === 'wall' ? (Math.abs(c.x - d.start.x) >= Math.abs(c.y - d.start.y) ? { x: c.x, y: d.start.y } : { x: d.start.x, y: c.y }) : c;
+            drag.current = { ...d, at: end };
             setDragView(drag.current);
             return;
           }
           const t = d as Exclude<Drag, { mode: 'rect' | 'wall' }>;
           const f = t.frame;
           let next: Frame;
+          const kind = current.features[t.index].t;
           if (t.mode === 'move') {
-            next = { ...f, x: f.x + at.x - t.start.x, y: f.y + at.y - t.start.y };
+            // Whole squares at a time.
+            next = snapFrame({ ...f, x: f.x + at.x - t.start.x, y: f.y + at.y - t.start.y }, kind);
           } else if (t.mode === 'rotate') {
             const turn = Math.atan2(at.y - f.y, at.x - f.x) - Math.atan2(t.start.y - f.y, t.start.x - f.x);
-            const step = Math.PI / 12; // snaps to 15°
-            next = { ...f, a: Math.round((f.a + turn) / step) * step };
+            // Quarter turns, so it stays on the squares.
+            next = snapFrame({ ...f, a: f.a + turn }, kind);
           } else {
             const opposite = corners(f)[((t as Extract<Drag, { mode: 'corner' }>).corner + 2) % 4];
-            const local = rot({ x: at.x - opposite.x, y: at.y - opposite.y }, -f.a);
-            const kind = current.features[t.index].t;
+            // The corner dragged goes to a corner of squares.
+            const local = rot({ x: Math.round(at.x) - opposite.x, y: Math.round(at.y) - opposite.y }, -f.a);
             const round = kind === 'tree' || kind === 'column' || kind === 'debris';
-            let w = Math.max(0.3, Math.abs(local.x));
-            let h = Math.max(0.3, Math.abs(local.y));
+            let w = Math.max(1, Math.abs(local.x));
+            let h = Math.max(1, Math.abs(local.y));
             if (round) w = h = Math.max(w, h);
             const half = rot({ x: (Math.sign(local.x) * w) / 2, y: (Math.sign(local.y) * h) / 2 }, f.a);
             next = { x: opposite.x + half.x, y: opposite.y + half.y, w, h, a: f.a };
@@ -328,7 +337,7 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
           if (!d) return;
           if (d.mode === 'rect') {
             const a = d.start;
-            const b = at;
+            const b = toCorner(at);
             if (Math.abs(a.x - b.x) < 1 || Math.abs(a.y - b.y) < 1) return;
             const poly = rectPoly(a, b);
             if (outdoor) {
@@ -344,8 +353,8 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
                 c: { x: (poly[0].x + poly[2].x) / 2, y: (poly[0].y + poly[2].y) / 2 },
                 u: { x: 1, y: 0 },
                 n: { x: 0, y: -1 },
-                W: Math.max(3, poly[2].x - poly[0].x),
-                D: Math.max(3, poly[2].y - poly[0].y),
+                W: Math.max(3, Math.round(poly[2].x - poly[0].x)),
+                D: Math.max(3, Math.round(poly[2].y - poly[0].y)),
                 shape,
                 roof,
                 ruined: building === 'ruin',
@@ -499,10 +508,10 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
 export type MapEditorState = ReturnType<typeof useMapEditor>;
 
 const TOOLS: { tool: ToolKind; label: string; outdoor?: string; hint: string; hintIndoor?: string }[] = [
-  { tool: 'select', label: 'Select', hint: 'Tap something to select it. Drag it to move it, drag a corner to resize it, drag the round handle to turn it.' },
+  { tool: 'select', label: 'Select', hint: 'Tap something to select it. Drag it to move it, drag a corner to resize it, drag the round handle to turn it. Everything snaps to the 5 ft squares.' },
   { tool: 'draw', label: 'Building', outdoor: 'Building', hint: 'Drag on the map to draw a building. It gets rooms, furniture and a front door at the bottom; the party can walk in.', hintIndoor: 'Drag on the map to draw a room: a floor with walls around it. Use Door to cut doorways.' },
-  { tool: 'wall', label: 'Wall', hint: 'Drag to draw a wall. Ends snap to other walls. Walls stop players walking through.' },
-  { tool: 'door', label: 'Door', hint: 'Tap a wall to cut a doorway with a door in it.' },
+  { tool: 'wall', label: 'Wall', hint: 'Drag to draw a wall along the grid lines. Walls stop players walking through.' },
+  { tool: 'door', label: 'Door', hint: 'Tap a wall to cut a doorway with a door in it, one square wide.' },
   { tool: 'add', label: 'Add', hint: 'Choose a thing, then tap the map to put it down.' },
   { tool: 'entrance', label: 'Way in', hint: 'Tap the map to add a way into another place (a door, cave, stairs).' },
   { tool: 'erase', label: 'Erase', hint: 'Tap something to remove it: furniture, trees, buildings, walls or ways in.' },

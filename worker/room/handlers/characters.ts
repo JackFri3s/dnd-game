@@ -1,7 +1,7 @@
 import srd from '../../../client/src/rules/srd-2024.json';
 import { SPELL_EFFECTS } from '../../../shared/effects.ts';
 import { levelForXp } from '../../../shared/encounters.ts';
-import { dist } from '../../../shared/geometry.ts';
+import { inRange } from '../../../shared/geometry.ts';
 import { DAMAGE_TYPES, checkHomebrew } from '../../../shared/homebrew.ts';
 import { MAX_ATTUNED, magicOf, withMagic } from '../../../shared/magic.ts';
 import type { Character, DiceRoll, Requests } from '../../../shared/protocol.ts';
@@ -160,7 +160,7 @@ export const charactersRequests = {
       const body = room.tokens[msg.bodyId];
       if (!body || body.kind === 'player' || (body.hidden && me!.role !== 'dm')) throw new GameError('Not found.');
       if ((hpOf(room, body)?.current ?? 1) > 0) throw new GameError(`${body.name} isn't down.`);
-      if (dist(token, body) > 1.6) throw new GameError(`Get next to ${body.name} first.`);
+      if (!inRange(token, body, 5)) throw new GameError(`Get next to ${body.name} first.`);
       if (body.looted) throw new GameError(`${body.name} has already been searched.`);
       body.looted = true;
       loot = rollCarried(rng, body.stats?.cr ?? 0.5, body.stats?.creature);
@@ -414,7 +414,7 @@ export const charactersRequests = {
     if (!item || item.qty < 1 || !p) throw new GameError('That isn\'t a potion.');
     const target = msg.targetId ? room.tokens[msg.targetId] : token;
     if (!target) throw new GameError('Token not found.');
-    if (target.id !== token.id && dist(token, target) > 1 + 0.9) throw new GameError(`${target.name} is too far away: get within 5 feet to give it.`);
+    if (target.id !== token.id && !inRange(token, target, 5)) throw new GameError(`${target.name} is too far away: get within 5 feet to give it.`);
     // In a fight it takes your Bonus Action, on your own turn (2024 rules).
     const markBonus = planUse(room, me, token, { takes: 'bonus' });
     const notes: string[] = [];

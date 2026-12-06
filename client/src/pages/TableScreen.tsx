@@ -235,6 +235,7 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
   return (
     <main className="table-screen playing">
       <MapBoard
+        moveAnywhere
         state={state}
         fog="party"
         camera={camera}

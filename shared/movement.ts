@@ -1,0 +1,89 @@
+// Moving a creature across the squares: what is in its way, what is slow going, and the
+// cheapest way there. Used by the server to check a move, and by the screens to show the
+// squares a creature can reach and the path while it is dragged (the same answer on both).
+
+import { type BoardSize, type Point, inRange } from './geometry.ts';
+import { type MoveRules, type Obstacle, type Route, boxOf, findRoute, freeToStop, obstacleFor, reachableSpots, snapToSquare, spanOf } from './grid.ts';
+import { blockedBy, type Place } from './places.ts';
+import type { Area, Token } from './protocol.ts';
+import { SPIRITUAL_WEAPON, sameSide } from './spells.ts';
+import { difficultSquare } from './terrain.ts';
+
+/** What a move needs to know about the map. */
+export interface MoveWorld {
+  board: BoardSize;
+  /** The place, with its doors as they are now. */
+  place?: Pick<Place, 'walls' | 'features' | 'doors'> | null;
+  areas: Area[];
+  tokens: Token[];
+}
+
+const OUT = ['incapacitated', 'unconscious', 'paralyzed', 'stunned', 'petrified', 'dead'];
+
+/** Who stands in the way of a creature (a Spiritual Weapon floats: it is no creature). */
+export function othersFor(w: MoveWorld, mover: Token): (Obstacle & { token: Token })[] {
+  const span = spanOf(mover);
+  return w.tokens
+    .filter((t) => t.id !== mover.id && !t.left && t.summon?.spell !== SPIRITUAL_WEAPON)
+    .map((t) => {
+      const s = spanOf(t);
+      const incapacitated = (t.conditions ?? []).some((c) => OUT.includes(c));
+      return { token: t, box: boxOf(t, s), ...obstacleFor(span, { span: s, ally: sameSide(mover, t), incapacitated }) };
+    });
+}
+
+/**
+ * The rules of the way for one creature. `dm`: the Dungeon Master moves things anywhere
+ * (through walls and creatures); the squares still cost what they cost.
+ */
+export function moveRulesFor(w: MoveWorld, mover: Token, dm = false): MoveRules {
+  // Spirit Guardians halve an enemy's Speed inside: like difficult ground, moving there costs double.
+  const slowing = w.areas.map((a) => {
+    const caster = a.tokenId ? w.tokens.find((t) => t.id === a.tokenId) : undefined;
+    return a.pulse && caster && !sameSide(caster, mover) && a.tokenId !== mover.id ? { ...a, label: 'difficult' } : a;
+  });
+  const others = othersFor(w, mover).map((o) => (dm ? { ...o, pass: true } : o));
+  return {
+    board: w.board,
+    ...(dm || !w.place ? {} : { place: w.place }),
+    difficult: difficultSquare(w.place, slowing, w.tokens),
+    others,
+  };
+}
+
+export type MovePlan = { route: Route; to: Point } | { error: string; to: Point };
+
+/**
+ * The cheapest way for `mover` to `to` (snapped to the squares), or why it can't go there.
+ * Doesn't count the creature's speed: the caller compares `route.squares` with what's left.
+ */
+export function planMove(w: MoveWorld, mover: Token, to: Point, dm = false): MovePlan {
+  const span = spanOf(mover) || 1;
+  const end = snapToSquare(to, span, w.board);
+  const rules = moveRulesFor(w, mover, dm);
+  const others = othersFor(w, mover);
+  if (!freeToStop(end, span, others)) {
+    const who = others.find((o) => !freeToStop(end, span, [o]))!.token;
+    // (a hidden creature isn't named: the Main Screen and players must not learn of it)
+    return { error: `${who.hidden ? 'Someone' : who.name} is in the way.`, to: end };
+  }
+  const route = findRoute(rules, mover, end, span);
+  if (route) return { route, to: end };
+  const straight = dm ? null : blockedBy(w.place ?? undefined, mover, end);
+  return { error: straight === 'door' ? 'A closed door is in the way.' : straight === 'wall' ? 'A wall is in the way.' : 'There is no way through from here.', to: end };
+}
+
+/** The spots a creature can still reach this turn (`feet` of movement left). */
+export function reachable(w: MoveWorld, mover: Token, feet: number, dm = false) {
+  return reachableSpots(moveRulesFor(w, mover, dm), mover, spanOf(mover) || 1, Math.floor(feet / 5 + 1e-6));
+}
+
+/**
+ * Whether a creature walking these steps (its centre at each square) leaves `foe`'s reach on
+ * the way: square by square, so going round a foe and away counts, and walking along beside
+ * it doesn't. ("You can make an Opportunity Attack when a creature that you can see leaves your reach.")
+ */
+export function leavesReach(foe: Token, mover: Token, steps: Point[], reachFt = 5): boolean {
+  const at = (p: Point) => ({ ...mover, x: p.x, y: p.y });
+  return steps.some((p, i) => i > 0 && inRange(foe, at(steps[i - 1]), reachFt) && !inRange(foe, at(p), reachFt));
+}

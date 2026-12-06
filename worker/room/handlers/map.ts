@@ -1,10 +1,11 @@
 import { npcGroup } from '../../../shared/art.ts';
-import { SPIRITUAL_WEAPON, sameSide } from '../../../shared/spells.ts';
-import { MIN_TOKEN_GAP, type Point, clampToBoard, dist, onBoard } from '../../../shared/geometry.ts';
+import { SPIRITUAL_WEAPON } from '../../../shared/spells.ts';
+import { type Point, crowds, dist, inRange, onBoard } from '../../../shared/geometry.ts';
+import { snapToSquare, spanOf, spanOfSize } from '../../../shared/grid.ts';
+import { leavesReach, planMove } from '../../../shared/movement.ts';
 import { blockedBy } from '../../../shared/places.ts';
 import type { Area, Requests, Token } from '../../../shared/protocol.ts';
-import { moveCostFt } from '../../../shared/terrain.ts';
-import { armed, crossesTrap } from '../../../shared/traps.ts';
+import { type Trap, armed, crossesTrap } from '../../../shared/traps.ts';
 import { CELL, REGION } from '../../../shared/vision.ts';
 import { AREA_SHAPES, castOf, cleanName, cleanTitle, num, requirePerson, requireRole, sanitizeStats } from '../clean.ts';
 import type { Game } from '../game.ts';
@@ -14,14 +15,17 @@ import { addToken, freeSpot, roomySpot, takeToken } from '../tokens.ts';
 import { notice, springTrap } from '../traps.ts';
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
 
-/** Someone left an enemy's reach without Disengaging: tell whoever controls the enemy. */
-function opportunityAlerts(game: Game, room: StoredRoom, mover: Token, to: Point) {
-  const reachUnits = 1 + 0.9; // 5 ft reach, edge to edge
+/**
+ * Someone left an enemy's reach without Disengaging: tell whoever controls the enemy. The way
+ * is checked square by square, so walking past a foe (in and out of its reach) counts too.
+ */
+function opportunityAlerts(game: Game, room: StoredRoom, mover: Token, steps: Point[]) {
   for (const other of Object.values(room.tokens)) {
     if (other.id === mover.id || other.left || hasCondition(other, 'unconscious', 'dead', 'incapacitated', 'paralyzed', 'stunned')) continue;
     const enemies = (mover.kind === 'player') !== (other.kind === 'player') && other.kind !== 'npc' && mover.kind !== 'npc';
     if (!enemies || room.combat?.used[other.id]?.reaction) continue;
-    if (dist(other, mover) <= reachUnits && dist(other, to) > reachUnits) {
+    // 5 ft reach: the squares next to it, diagonals too.
+    if (leavesReach(other, mover, steps)) {
       const text = `${mover.name} left ${other.name}'s reach: ${other.name} can make an opportunity attack (uses its reaction).`;
       const controllers = other.ownerId ? [other.ownerId] : Object.values(room.members).filter((m) => m.role === 'dm').map((m) => m.id);
       game.sendTo(room, (m) => controllers.includes(m.id), { type: 'notice', text });
@@ -57,13 +61,13 @@ export const mapRequests = {
     if (me.role === 'player' && (hpOf(room, token)?.current ?? 1) <= 0 && token.characterId) throw new GameError(`${token.name} is at 0 hit points and can't move.`);
     const to = { x: num(msg.x, -1e6, 1e6), y: num(msg.y, -1e6, 1e6) };
     if (!onBoard(to, room.board)) throw new GameError('That is off the map.');
-    const spot = clampToBoard(to, room.board);
-    // A Spiritual Weapon is a floating force, not a creature: it doesn't block the way.
-    const blocker = Object.values(room.tokens).find((t) => t.id !== token.id && t.summon?.spell !== SPIRITUAL_WEAPON && dist(t, spot) < MIN_TOKEN_GAP);
-    if (blocker) throw new GameError(`${blocker.name} is in the way.`);
-    // Walls block players (the DM can put tokens anywhere).
-    const blocked = me.role === 'player' ? blockedBy(room.places[room.placeId], token, spot) : null;
-    if (blocked) throw new GameError(blocked === 'door' ? 'A closed door is in the way.' : 'A wall is in the way.');
+    // Square by square: the cheapest way there (walls and closed doors stop players; the DM
+    // can put tokens anywhere), and where it ends, lined up with the squares.
+    const place = room.places[room.placeId];
+    const plan = planMove({ board: room.board, place, areas: room.areas, tokens: Object.values(room.tokens) }, token, to, me.role !== 'player');
+    if ('error' in plan) throw new GameError(plan.error);
+    const { route } = plan;
+    const spot = plan.to;
     // In combat, movement is counted per turn; players may only move on their own turn.
     const combat = room.combat;
     if (combat && combat.round > 0) {
@@ -74,43 +78,49 @@ export const mapRequests = {
           throw new GameError(`${token.name} can't move right now (${(token.conditions ?? []).join(', ')}).`);
         }
         // Standing up from Prone costs half your speed.
-        if (hasCondition(token, 'prone')) {
-          combat.moved[token.id] = (combat.moved[token.id] ?? 0) + Math.floor(speedOf(room, token) / 2);
-          token.conditions = (token.conditions ?? []).filter((c) => c !== 'prone');
-        }
-        // Difficult terrain (rubble, mud, a river, Web…) costs double.
-        // Spirit Guardians halve an enemy's Speed inside: like difficult ground, moving there costs double.
-        const slowing = room.areas.map((a) => (a.pulse && a.tokenId && room.tokens[a.tokenId] && !sameSide(room.tokens[a.tokenId], token) && a.tokenId !== token.id ? { ...a, label: 'difficult' } : a));
-        const cost = moveCostFt(room.places[room.placeId], slowing, token, spot);
+        const prone = hasCondition(token, 'prone');
+        const before = (combat.moved[token.id] ?? 0) + (prone ? Math.floor(speedOf(room, token) / 2) : 0);
+        // 5 ft a square, diagonals too; difficult terrain (and Spirit Guardians) cost double.
         // Dragging someone you grapple costs double too.
         const dragging = Object.values(room.tokens).some((t) => t.grappledBy?.id === token.id);
-        const moved = (combat.moved[token.id] ?? 0) + cost.feet * (dragging ? 2 : 1);
+        const moved = before + route.squares * 5 * (dragging ? 2 : 1);
         const limit = Math.max(0, speedOf(room, token) - 5 * (token.exhaustion ?? 0)) * (combat.used[token.id]?.dash ? 2 : 1);
         if (me.role === 'player' && moved > limit + 0.5) {
-          throw new GameError(`Only ${Math.max(0, Math.floor(limit - (combat.moved[token.id] ?? 0)))} ft of movement left this turn${cost.difficult ? ' (difficult terrain costs double)' : ''}.`);
+          const rough = route.squares > route.steps.length - 1;
+          throw new GameError(`Only ${Math.max(0, Math.floor(limit - before))} ft of movement left this turn${rough ? ' (difficult terrain costs double)' : ''}.`);
         }
+        if (prone) token.conditions = (token.conditions ?? []).filter((c) => c !== 'prone');
         combat.moved[token.id] = moved;
       }
     }
-    if (combat && combat.round > 0 && !combat.used[token.id]?.disengage) opportunityAlerts(game, room, token, spot);
+    // Walking into a trap sets it off (a pit stops you in it): the first one on the way.
+    let trap: Trap | undefined;
+    let steps = route.steps;
+    if (token.kind === 'player') {
+      for (let i = 1; i < steps.length && !trap; i++) {
+        trap = (place.traps ?? []).filter((t) => armed(t) && crossesTrap(t, steps[i - 1], steps[i])).sort((a, b) => dist(steps[i - 1], a) - dist(steps[i - 1], b))[0];
+        if (trap && (trap.kind === 'pit' || trap.kind === 'spiked-pit')) steps = steps.slice(0, i + 1);
+      }
+    }
+    const pit = trap && (trap.kind === 'pit' || trap.kind === 'spiked-pit');
+    const end = pit ? freeSpot(room, { x: trap!.x, y: trap!.y }, token.id, spanOf(token) || 1) : spot;
+    if (combat && combat.round > 0 && !combat.used[token.id]?.disengage) opportunityAlerts(game, room, token, [...steps.slice(0, -1), end]);
     // A grappler drags whoever it holds along; anyone else moving apart breaks the hold.
     for (const held of Object.values(room.tokens)) {
       if (held.grappledBy?.id !== token.id) continue;
-      const to = clampToBoard({ x: held.x + spot.x - token.x, y: held.y + spot.y - token.y }, room.board);
-      if (!blockedBy(room.places[room.placeId], held, to) && !Object.values(room.tokens).some((t) => t.id !== held.id && t.id !== token.id && dist(t, to) < MIN_TOKEN_GAP)) {
+      const span = spanOf(held) || 1;
+      const to = snapToSquare({ x: held.x + end.x - token.x, y: held.y + end.y - token.y }, span, room.board);
+      const others = Object.values(room.tokens).filter((t) => t.id !== held.id && t.id !== token.id && !t.left && t.summon?.spell !== SPIRITUAL_WEAPON);
+      if (!blockedBy(place, held, to) && !crowds(to, span, [...others, { ...token, ...end }])) {
         held.x = to.x;
         held.y = to.y;
       } else releaseGrapple(held);
     }
-    // Walking into a trap sets it off (a pit stops you where it is).
-    const place = room.places[room.placeId];
-    const trap = token.kind === 'player' ? (place.traps ?? []).filter((t) => armed(t) && crossesTrap(t, token, spot)).sort((a, b) => dist(token, a) - dist(token, b))[0] : undefined;
-    const end = trap && (trap.kind === 'pit' || trap.kind === 'spiked-pit') ? { x: trap.x, y: trap.y } : spot;
     token.x = end.x;
     token.y = end.y;
     // An emanation (Spirit Guardians) goes wherever its caster goes.
     room.areas = room.areas.map((a) => (a.tokenId === token.id && a.shape === 'emanation' && !a.done ? { ...a, origin: { x: end.x, y: end.y }, target: { x: end.x, y: end.y } } : a));
-    if (token.grappledBy && (!room.tokens[token.grappledBy.id] || dist(token, room.tokens[token.grappledBy.id]) > 1.7)) releaseGrapple(token);
+    if (token.grappledBy && (!room.tokens[token.grappledBy.id] || !inRange(room.tokens[token.grappledBy.id], token, 5))) releaseGrapple(token);
     if (trap) springTrap(game, room, place, trap, token);
     if (token.kind === 'player') {
       notice(game, room, token);
@@ -175,7 +185,10 @@ export const mapRequests = {
     }
     const wanted = msg.x !== undefined && msg.y !== undefined ? { x: num(msg.x, 0, room.board.w), y: num(msg.y, 0, room.board.h) } : room.view;
     // Put by the party (no spot given), or an NPC: a little apart from the party. A spot the DM chose: as close to it as fits.
-    const hex = kind === 'npc' || msg.x === undefined || msg.y === undefined ? roomySpot(room, wanted) : freeSpot(room, wanted);
+    // Its size decides how many squares it takes (a Large ogre: 2 × 2).
+    const stats = msg.stats ? sanitizeStats(msg.stats) : undefined;
+    const span = spanOfSize(stats?.size);
+    const hex = kind === 'npc' || msg.x === undefined || msg.y === undefined ? roomySpot(room, wanted, span) : freeSpot(room, wanted, undefined, span);
     const token = addToken(room, {
       name,
       kind,
@@ -183,7 +196,7 @@ export const mapRequests = {
       ownerId: null,
       ...hex,
     });
-    if (msg.stats) token.stats = sanitizeStats(msg.stats);
+    if (stats) token.stats = stats;
     if (msg.speedFt !== undefined) token.speedFt = num(msg.speedFt, 0, 300);
     const person = typeof msg.npcId === 'string' ? room.places[room.placeId].npcs.find((n) => n.id === msg.npcId) : undefined;
     if (person) {

@@ -75,6 +75,7 @@ export const tableRequests = {
       ...room.settings,
       ...(typeof s.miniatures === 'boolean' ? { miniatures: s.miniatures } : {}),
       ...(typeof s.fog === 'boolean' ? { fog: s.fog } : {}),
+      ...(typeof s.grid === 'boolean' ? { grid: s.grid } : {}),
       ...(s.time === 'day' || s.time === 'night' ? { time: s.time } : {}),
       ...((['clear', 'rain', 'fog', 'snow'] as const).find((w) => w === s.weather) ? { weather: s.weather } : {}),
       ...(s.house && typeof s.house === 'object' ? { house: cleanHouse({ ...room.settings.house, ...s.house }) } : {}),

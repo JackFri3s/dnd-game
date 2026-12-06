@@ -67,15 +67,29 @@ export default async function (t) {
   await dm.mouse.click(corner.x - 90, corner.y - 40);
   await table.waitForFunction((n) => document.querySelectorAll('.fu-bed').length === n, beds + 1);
 
-  // A wall next to the player stops them.
+  // Walls stop the player: a box of four walls beside them (drawn along the grid lines, each
+  // end on a corner of squares) can't be walked into, there being no way round.
   await dm.getByTestId('tool-wall').click();
   const walls = await table.evaluate(() => [...document.querySelectorAll('.i-wall')].map((e) => e.getAttribute('d')).join());
   const tok = await centre(dm.getByTestId('token-Ana'));
-  await drag(dm, { x: tok.x + 30, y: tok.y - 60 }, { x: tok.x + 30, y: tok.y + 60 }, 5);
+  const square = (await dm.getByTestId('token-Ana').locator('.token-ring').first().boundingBox()).width / 0.94; // DM pixels per square
+  // Ana stands in the middle of a square: 1.5 and 3.5 squares off are corners of squares.
+  const box = [
+    { x: tok.x + 1.5 * square, y: tok.y - 1.5 * square },
+    { x: tok.x + 3.5 * square, y: tok.y - 1.5 * square },
+    { x: tok.x + 3.5 * square, y: tok.y + 1.5 * square },
+    { x: tok.x + 1.5 * square, y: tok.y + 1.5 * square },
+  ];
+  for (let i = 0; i < 4; i++) {
+    const before = await dm.evaluate(() => [...document.querySelectorAll('.i-wall')].map((e) => e.getAttribute('d')).join());
+    await drag(dm, box[i], box[(i + 1) % 4], 5);
+    await dm.waitForFunction((was) => [...document.querySelectorAll('.i-wall')].map((e) => e.getAttribute('d')).join() !== was, before);
+  }
   await dm.getByTestId('edit-done').click();
-  // (the new wall reaches the Main Screen; the phone gets the same update)
+  // (the new walls reach the Main Screen; the phone gets the same update)
   await table.waitForFunction((before) => ([...document.querySelectorAll('.i-wall')].map((e) => e.getAttribute('d')).join()) !== before, walls);
   const pt = await centre(p.getByTestId('token-Ana'));
-  await drag(p, pt, { x: pt.x + 170, y: pt.y });
+  const phoneSquare = (await p.getByTestId('token-Ana').locator('.token-ring').first().boundingBox()).width / 0.94;
+  await drag(p, pt, { x: pt.x + 2 * phoneSquare, y: pt.y });
   await p.locator('.error', { hasText: /(wall|door|is) in the way/ }).waitFor();
 }
