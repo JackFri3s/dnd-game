@@ -1170,3 +1170,148 @@ strong.warn { color: var(--danger, #a33); }
 .lineage-pick { margin: 0 0 6px 12px; padding-left: 10px; border-left: 2px solid var(--line-strong); scroll-margin-bottom: 140px; }
 .multiclass .row { flex-wrap: wrap; }
 .hint.block { display: block; }
+
+/* ================= Fantasy style: dark wood and leather, gold trim, a serif for titles =================
+   Dark only (the light/dark setting doesn't apply). Movement stays green, attack ranges red and
+   spells purple, a little brighter so they read on the dark. */
+:root[data-style='fantasy'] {
+  --bg: #17110c;
+  --surface: #211912;
+  --surface-2: #2c2118;
+  --text: #f0e4c8;
+  --text-soft: #b7a383;
+  --line: #3b2e21;
+  --line-strong: #6a5233;
+  --gold: #d6b36a;
+  --gold-bright: #f3d999;
+  --gold-line: rgb(214 179 106 / 0.5);
+  --glow: 0 0 0 1px rgb(243 217 153 / 0.55), 0 0 16px rgb(240 196 110 / 0.35);
+  --primary: #d6b36a;
+  --on-primary: #21160b;
+  --danger: #e2735f;
+  --ok: #7cc36d;
+  --board-outside: #0d0a07;
+  --board: #2a221a;
+  --frame: #d6b36a;
+  --move: #3fbf6a;
+  --range: #e5533d;
+  --spell: #a77bff;
+  --path: #5b9cf0;
+  --crit: #3fbf6a;
+  --fumble: #e5533d;
+  --font-display: Cinzel, Georgia, 'Times New Roman', serif;
+  --grain-dark: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.95 0 0 0 0 0.82 0 0 0 0 0.6 0 0 0 0.07 0'/></filter><rect width='220' height='220' filter='url(%23g)'/></svg>");
+  --card-bg: linear-gradient(180deg, rgb(255 236 200 / 0.035), rgb(0 0 0 / 0.12)), var(--grain-dark), #1a130d;
+  --card-shadow: inset 0 1px 0 rgb(255 230 180 / 0.06), 0 8px 26px rgb(0 0 0 / 0.45);
+  color-scheme: dark;
+}
+[data-style='fantasy'] body {
+  background-color: #120d09;
+  background-image: var(--grain-dark),
+    radial-gradient(ellipse at 50% -10%, rgb(214 179 106 / 0.13), transparent 60%),
+    radial-gradient(ellipse at 50% 120%, rgb(120 40 20 / 0.18), transparent 60%);
+  background-attachment: fixed;
+}
+[data-style='fantasy'] h1, [data-style='fantasy'] h2, [data-style='fantasy'] .title, [data-style='fantasy'] .char-name { color: var(--gold-bright); letter-spacing: 0.04em; font-weight: 700; }
+[data-style='fantasy'] h3, [data-style='fantasy'] .section-label, [data-style='fantasy'] .field-label { color: var(--gold); font-family: var(--font-display); letter-spacing: 0.1em; }
+[data-style='fantasy'] .title { letter-spacing: 0.12em; text-shadow: 0 0 24px rgb(240 196 110 / 0.35); }
+[data-style='fantasy'] a { color: var(--gold-bright); }
+
+/* Cards and boxes: dark grain, a thin gold line */
+[data-style='fantasy'] .card,
+[data-style='fantasy'] .box,
+[data-style='fantasy'] .character-card,
+[data-style='fantasy'] .combat-bar,
+[data-style='fantasy'] .action-bar,
+[data-style='fantasy'] .recap-card,
+[data-style='fantasy'] .empty-state {
+  background: var(--card-bg);
+  border-color: var(--gold-line);
+  box-shadow: var(--card-shadow);
+}
+[data-style='fantasy'] .card { border-radius: 14px; }
+[data-style='fantasy'] .empty-state { border-style: dashed; }
+[data-style='fantasy'] .stat, [data-style='fantasy'] .choice, [data-style='fantasy'] .action-card, [data-style='fantasy'] .use-button, [data-style='fantasy'] .rolled-set, [data-style='fantasy'] .score-box, [data-style='fantasy'] .small-box {
+  background: linear-gradient(180deg, rgb(255 236 200 / 0.04), transparent), #1d1610;
+  border-color: var(--line-strong);
+}
+[data-style='fantasy'] .overlay { background: var(--grain-dark), #140f0a; }
+[data-style='fantasy'] .circle, [data-style='fantasy'] .mod-circle { border-color: var(--gold); background: #1d1610; }
+[data-style='fantasy'] .diamond { border-color: var(--gold); }
+[data-style='fantasy'] .tick.on .diamond, [data-style='fantasy'] .diamond.on { background: var(--gold); }
+[data-style='fantasy'] .diamond.spell-slot { border-color: var(--spell); }
+[data-style='fantasy'] .diamond.spell-slot.on { background: var(--spell); }
+[data-style='fantasy'] .prof-dot { border-color: var(--gold); }
+[data-style='fantasy'] .prof-dot.on { background: var(--gold); }
+
+/* Buttons: dark with gold trim; the main one gold; danger red */
+[data-style='fantasy'] .button, [data-style='fantasy'] .text-button, [data-style='fantasy'] .icon-btn, [data-style='fantasy'] .icon-button, [data-style='fantasy'] details.more summary, [data-style='fantasy'] .back, [data-style='fantasy'] .section-toggle {
+  background: linear-gradient(180deg, #2a2017, #1b140e);
+  border-color: var(--gold-line);
+  color: var(--text);
+}
+[data-style='fantasy'] .button, [data-style='fantasy'] .back, [data-style='fantasy'] .use-button, [data-style='fantasy'] .segmented button, [data-style='fantasy'] .tab-bar button {
+  font-family: var(--font-display); font-weight: 600; letter-spacing: 0.03em;
+}
+[data-style='fantasy'] .button:hover:not(:disabled), [data-style='fantasy'] .text-button:hover:not(:disabled), [data-style='fantasy'] .icon-btn:hover, [data-style='fantasy'] .back:hover {
+  background: linear-gradient(180deg, #33271c, #221911); border-color: var(--gold); color: var(--gold-bright);
+}
+[data-style='fantasy'] .button.primary, [data-style='fantasy'] .tool-grid .button.on {
+  background: linear-gradient(180deg, #f2d898 0%, #d6b36a 55%, #b38a43 100%);
+  border-color: #f3d999; color: var(--on-primary); font-weight: 700;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), 0 2px 10px rgb(0 0 0 / 0.35);
+}
+[data-style='fantasy'] .button.primary:hover:not(:disabled) { background: linear-gradient(180deg, #f8e2ad 0%, #e0bf78 55%, #bf9550 100%); color: var(--on-primary); opacity: 1; box-shadow: var(--glow); }
+[data-style='fantasy'] .button.important-red, [data-style='fantasy'] .button.primary.important-red {
+  background: linear-gradient(180deg, #b23a26, #7e2215); border-color: #e0715b; color: #fff3e6;
+}
+[data-style='fantasy'] .button.important { background: linear-gradient(180deg, #8d63e6, #5f3cb0); border-color: #b897ff; color: #fff; }
+[data-style='fantasy'] .button.danger { color: #f08a75; border-color: rgb(226 115 95 / 0.55); }
+[data-style='fantasy'] .button.danger:hover:not(:disabled) { background: linear-gradient(180deg, #4a1c13, #2e110b); color: #ffb3a3; border-color: #e2735f; }
+[data-style='fantasy'] .button.on, [data-style='fantasy'] .icon-btn.on {
+  background: linear-gradient(180deg, rgb(214 179 106 / 0.28), rgb(214 179 106 / 0.12));
+  border-color: var(--gold-bright); color: var(--gold-bright); box-shadow: var(--glow);
+}
+[data-style='fantasy'] .link, [data-style='fantasy'] .help-btn { color: var(--gold-bright); }
+
+/* Choices: the chosen one glows */
+[data-style='fantasy'] .segmented, [data-style='fantasy'] .tab-bar { background: #0f0b07; border: 1px solid var(--line); }
+[data-style='fantasy'] .segmented button.on, [data-style='fantasy'] .tab-bar button.on {
+  background: linear-gradient(180deg, rgb(214 179 106 / 0.3), rgb(214 179 106 / 0.12));
+  color: var(--gold-bright); box-shadow: inset 0 0 0 1px rgb(243 217 153 / 0.6), 0 0 12px rgb(240 196 110 / 0.25);
+}
+[data-style='fantasy'] .segmented button.on small { color: var(--text); }
+[data-style='fantasy'] .choice.on, [data-style='fantasy'] .action-card.on { border-color: var(--gold-bright); box-shadow: var(--glow); background: linear-gradient(180deg, rgb(214 179 106 / 0.16), rgb(214 179 106 / 0.05)), #1d1610; }
+[data-style='fantasy'] .chip, [data-style='fantasy'] .pill, [data-style='fantasy'] .roll-chip { background: #1d1610; border-color: var(--line-strong); color: var(--text); }
+[data-style='fantasy'] .chip.on, [data-style='fantasy'] .pill.on { background: linear-gradient(180deg, #e9cb87, #c49a52); border-color: var(--gold-bright); color: var(--on-primary); }
+[data-style='fantasy'] .pill.prof { border-color: var(--gold); }
+[data-style='fantasy'] .swatch.on { outline-color: var(--gold-bright); }
+[data-style='fantasy'] .seat-pick.selected { background: var(--gold); border-color: var(--gold-bright); box-shadow: var(--glow); }
+
+/* Fields */
+[data-style='fantasy'] input, [data-style='fantasy'] select, [data-style='fantasy'] textarea { background: #0f0b07; border-color: var(--line-strong); color: var(--text); }
+[data-style='fantasy'] input:focus, [data-style='fantasy'] select:focus, [data-style='fantasy'] textarea:focus { outline: 1px solid var(--gold-bright); box-shadow: 0 0 10px rgb(240 196 110 / 0.3); }
+[data-style='fantasy'] fieldset { border-color: var(--line-strong); }
+
+/* Dice, toasts and results: dark cards with a gold edge and a gold number */
+[data-style='fantasy'] .roll-card, [data-style='fantasy'] .roll-toast, [data-style='fantasy'] .status.toast {
+  background: var(--card-bg); color: var(--text); border: 1px solid var(--gold-line); box-shadow: var(--card-shadow);
+}
+[data-style='fantasy'] .roll-total strong, [data-style='fantasy'] .roll-toast strong { color: var(--gold-bright); font-family: var(--font-display); }
+[data-style='fantasy'] .roll-card.crit { box-shadow: 0 0 0 2px var(--crit), 0 0 22px rgb(63 191 106 / 0.45); }
+[data-style='fantasy'] .roll-card.fumble { box-shadow: 0 0 0 2px var(--fumble), 0 0 22px rgb(229 83 61 / 0.45); }
+[data-style='fantasy'] .die polygon { fill: #241a12; stroke: var(--gold); }
+[data-style='fantasy'] .die text { fill: var(--gold-bright); }
+
+/* The map: the same painted places; the vignette darkens the edges a little */
+[data-style='fantasy'] .board-vignette { display: inline; }
+[data-style='fantasy'] .token.selected .token-ring { stroke: var(--gold-bright); }
+[data-style='fantasy'] .table-frame .handle-text { fill: #21160b; }
+[data-style='fantasy'] .init-chip.current { background: linear-gradient(180deg, #e9cb87, #c49a52); border-color: var(--gold-bright); color: var(--on-primary); box-shadow: var(--glow); }
+[data-style='fantasy'] .current-row { background: linear-gradient(90deg, rgb(214 179 106 / 0.2), rgb(214 179 106 / 0.04)); box-shadow: inset 2px 0 0 var(--gold-bright); }
+[data-style='fantasy'] .combat-bar.my-turn { border-color: var(--gold-bright); box-shadow: var(--glow), var(--card-shadow); }
+[data-style='fantasy'] .use-button.option.on { background: linear-gradient(180deg, rgb(91 156 240 / 0.5), rgb(91 156 240 / 0.25)); border-color: var(--path); color: #fff; }
+[data-style='fantasy'] .vitals-hp { background: #0f0b07; border-color: var(--line-strong); }
+[data-style='fantasy'] .vitals-bar { background: linear-gradient(180deg, #5fd27f, #2f9a52); }
+[data-style='fantasy'] .vitals-hp.low .vitals-bar { background: linear-gradient(180deg, #ef6a52, #a8301f); }
+[data-style='fantasy'] .handout { box-shadow: 0 0 0 1px var(--gold-line), 0 10px 30px rgb(0 0 0 / 0.5); }

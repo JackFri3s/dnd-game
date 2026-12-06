@@ -8,6 +8,7 @@ const UNITS: { id: DistanceUnit; label: string; hint: string }[] = [
   { id: 'm', label: 'Metres', hint: '5 ft = 1.5 m' },
 ];
 const STYLES: { id: Style; label: string; hint: string }[] = [
+  { id: 'fantasy', label: 'Fantasy', hint: 'Dark, with gold trim' },
   { id: 'minimal', label: 'Minimal', hint: 'Clean black, white and grey' },
   { id: 'parchment', label: 'Parchment', hint: 'Fantasy, aged paper and ink' },
 ];
@@ -15,7 +16,6 @@ const PANELS: { id: PanelSide; label: string }[] = [
   { id: 'auto', label: 'Automatic' },
   { id: 'bottom', label: 'Bottom' },
   { id: 'right', label: 'Right' },
-  { id: 'top', label: 'Top' },
   { id: 'left', label: 'Left' },
 ];
 const THEMES: { id: Theme; label: string }[] = [
@@ -89,7 +89,8 @@ export function SettingsPage() {
               role="radio"
               aria-checked={settings.style === s.id}
               className={settings.style === s.id ? 'on' : ''}
-              onClick={() => updateSettings({ style: s.id })}
+              onClick={() => updateSettings({ style: s.id, styleChosen: true })}
+              data-testid={`style-${s.id}`}
             >
               {s.label}
               <small>{s.hint}</small>
@@ -103,12 +104,14 @@ export function SettingsPage() {
               role="radio"
               aria-checked={settings.theme === t.id}
               className={settings.theme === t.id ? 'on' : ''}
+              disabled={settings.style === 'fantasy'}
               onClick={() => updateSettings({ theme: t.id })}
             >
               {t.label}
             </button>
           ))}
         </div>
+        {settings.style === 'fantasy' && <p className="hint">Fantasy is always dark. Light or dark is for the other styles.</p>}
       </section>
       <section className="card">
         <h2>Controls during play</h2>

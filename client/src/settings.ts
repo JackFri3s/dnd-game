@@ -5,8 +5,8 @@ import { read, write } from './socket.ts';
 
 export type DistanceUnit = 'ft' | 'm';
 export type Theme = 'auto' | 'light' | 'dark';
-export type Style = 'minimal' | 'parchment';
-/** Where the controls sit during play, around the map. */
+export type Style = 'fantasy' | 'minimal' | 'parchment';
+/** Where the controls sit during play, around the map ('top' is from before: it means bottom now). */
 export type PanelSide = 'auto' | 'bottom' | 'right' | 'top' | 'left';
 
 export interface Settings {
@@ -16,15 +16,22 @@ export interface Settings {
   panel: PanelSide;
   /** Roll real dice and type in the results, or let the screen roll. */
   dice: 'screen' | 'real';
+  /** The style was picked in Settings (not just the default). */
+  styleChosen?: boolean;
 }
 
-const DEFAULTS: Settings = { unit: 'ft', theme: 'auto', style: 'minimal', panel: 'auto', dice: 'screen' };
+const DEFAULTS: Settings = { unit: 'ft', theme: 'auto', style: 'fantasy', panel: 'auto', dice: 'screen' };
 const listeners = new Set<() => void>();
 
 let current: Settings = (() => {
   try {
     const saved = { ...DEFAULTS, ...JSON.parse(read('dnd.settings') ?? '{}') };
     if (saved.unit !== 'ft' && saved.unit !== 'm') saved.unit = 'ft'; // "hexes" is gone with the grid
+    // Fantasy is the look for devices that never picked one. Before it existed, every saved
+    // setting carried "minimal" (the old default) whether chosen or not: only a pick made in
+    // Settings since then (styleChosen) or Parchment (never a default) counts as a choice.
+    if (!['fantasy', 'minimal', 'parchment'].includes(saved.style) || (saved.style === 'minimal' && !saved.styleChosen)) saved.style = 'fantasy';
+    if (saved.panel === 'top') saved.panel = 'bottom'; // the top of the screen is for your character now
     return saved;
   } catch {
     return DEFAULTS;
@@ -54,10 +61,13 @@ export function useSettings(): Settings {
 
 export function applyTheme() {
   const root = document.documentElement;
-  if (current.theme === 'auto') root.removeAttribute('data-theme');
-  else root.setAttribute('data-theme', current.theme);
-  if (current.style === 'parchment') root.setAttribute('data-style', 'parchment');
-  else root.removeAttribute('data-style');
+  // Fantasy is dark only: the light/dark choice doesn't apply to it.
+  const theme = current.style === 'fantasy' ? 'dark' : current.theme;
+  if (theme === 'auto') root.removeAttribute('data-theme');
+  else root.setAttribute('data-theme', theme);
+  if (current.style === 'minimal') root.removeAttribute('data-style');
+  else root.setAttribute('data-style', current.style);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', current.style === 'fantasy' ? '#120d09' : '#ffffff');
 }
 
 /** A rules distance (in feet, as 5e uses) shown in the chosen unit; 5 ft = 1.5 m as in the metric rules. */
@@ -86,10 +96,10 @@ export function usePanelSide(): Exclude<PanelSide, 'auto'> {
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  return panel === 'auto' ? (wide ? 'right' : 'bottom') : panel;
+  return panel === 'auto' ? (wide ? 'right' : 'bottom') : panel === 'top' ? 'bottom' : panel;
 }
 
-const NEXT_SIDE: Record<Exclude<PanelSide, 'auto'>, Exclude<PanelSide, 'auto'>> = { bottom: 'right', right: 'top', top: 'left', left: 'bottom' };
+const NEXT_SIDE: Record<Exclude<PanelSide, 'auto'>, Exclude<PanelSide, 'auto'>> = { bottom: 'right', right: 'left', top: 'right', left: 'bottom' };
 
 /** A small button that moves the controls to the next side of the map. */
 export function nextPanelSide(current: Exclude<PanelSide, 'auto'>) {

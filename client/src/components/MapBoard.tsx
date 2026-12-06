@@ -94,6 +94,11 @@ interface Props {
   /** What people just said, by token: shown as speech bubbles. */
   bubbles?: Record<string, string>;
   selectedTrapId?: string | null;
+  /**
+   * How much of each edge is covered by controls floating over the map (pixels): the camera's
+   * centre is then the middle of the part that shows, not of the whole board.
+   */
+  inset?: { top?: number; right?: number; bottom?: number; left?: number };
 }
 
 const MIN_SCALE = 8;
@@ -138,6 +143,7 @@ export function MapBoard({
   onTapTrap,
   bubbles,
   selectedTrapId,
+  inset,
 }: Props) {
   const sight = useSight(state, fog ?? 'dm', meId);
   // Players' screens show only the creatures their characters can see.
@@ -154,6 +160,11 @@ export function MapBoard({
   const wheelTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // The layers are drawn a bit bigger than the screen, so panning doesn't show empty edges.
   const margin = { x: Math.round(size.w * 0.25), y: Math.round(size.h * 0.25) };
+  // Where the camera's centre is on the board: the middle of what isn't covered.
+  const mid = {
+    x: Math.max(0, size.w + (inset?.left ?? 0) - (inset?.right ?? 0)) / 2,
+    y: Math.max(0, size.h + (inset?.top ?? 0) - (inset?.bottom ?? 0)) / 2,
+  };
   // A token being dragged: where it started and where the finger/mouse is now (map units).
   const [drag, setDrag] = useState<{ id: string; from: Point; at: Point } | null>(null);
   // Moves sent to the server but not yet confirmed, shown right away.
@@ -184,8 +195,8 @@ export function MapBoard({
       const el = layerRefs.current[i];
       if (!el) return;
       const k = now.scale / base.scale;
-      const cx = size.w / 2 + margin.x;
-      const cy = size.h / 2 + margin.y;
+      const cx = mid.x + margin.x;
+      const cy = mid.y + margin.y;
       const tx = (base.x - now.x) * now.scale + cx - k * cx;
       const ty = (base.y - now.y) * now.scale + cy - k * cy;
       el.style.transform = k === 1 && Math.abs(tx) < 0.01 && Math.abs(ty) < 0.01 ? '' : `translate(${tx}px, ${ty}px) scale(${k})`;
@@ -252,8 +263,8 @@ export function MapBoard({
     const rect = boxRef.current!.getBoundingClientRect();
     const c = live.current;
     return {
-      x: (clientX - rect.left - size.w / 2) / c.scale + c.x,
-      y: (clientY - rect.top - size.h / 2) / c.scale + c.y,
+      x: (clientX - rect.left - mid.x) / c.scale + c.x,
+      y: (clientY - rect.top - mid.y) / c.scale + c.y,
     };
   };
   const posOf = (t: Token): Point => pending[t.id] ?? t;
@@ -437,7 +448,7 @@ export function MapBoard({
       .sort()
       .join(',');
   }, [state.place, state.tokens, roofs]);
-  const transformOf = (c: Camera) => `translate(${size.w / 2 + margin.x} ${size.h / 2 + margin.y}) scale(${c.scale}) translate(${-c.x} ${-c.y})`;
+  const transformOf = (c: Camera) => `translate(${mid.x + margin.x} ${mid.y + margin.y}) scale(${c.scale}) translate(${-c.x} ${-c.y})`;
   const transform = transformOf(camera);
   const px = 1 / camera.scale; // one screen pixel in map units, for line widths
   const layerBox = { left: -margin.x, top: -margin.y, width: size.w + margin.x * 2, height: size.h + margin.y * 2 };
@@ -466,9 +477,10 @@ export function MapBoard({
           <pattern id="board-stains" patternUnits="userSpaceOnUse" width={24} height={24}>
             <image href={STAINS} width={24} height={24} />
           </pattern>
+          {/* A soft darkening towards the map's edges (Parchment and Fantasy): light, so the edges stay readable. */}
           <radialGradient id="board-vignette" cx="50%" cy="50%" r="70%">
-            <stop offset="70%" stopColor="rgb(110,75,30)" stopOpacity={0} />
-            <stop offset="100%" stopColor="rgb(110,75,30)" stopOpacity={0.28} />
+            <stop offset="72%" stopColor="rgb(110,75,30)" stopOpacity={0} />
+            <stop offset="100%" stopColor="rgb(110,75,30)" stopOpacity={0.18} />
           </radialGradient>
         </defs>
         <rect className="board-bg" x={0} y={0} width={state.board.w} height={state.board.h} rx={0.2} />
