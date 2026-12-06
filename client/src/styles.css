@@ -1539,3 +1539,23 @@ strong.warn { color: var(--danger, #a33); }
 [data-style='fantasy'] .segmented small { font-family: Inter, system-ui, sans-serif; letter-spacing: 0; }
 /* (narrow screens: the corner card stays clear of the turn order along the bottom edge) */
 .table-corner { max-width: max(200px, min(330px, calc(50vw - 290px))); }
+
+/* ---- Phone, your turn: a compact turn card, so the map keeps room ---- */
+.hero.game-bar { padding: 6px 10px; gap: 9px; }
+.hero .portrait { width: 44px; height: 44px; font-size: 1.15rem; }
+.hero-main { gap: 3px; }
+.hero-title .hero-slots { flex: none; align-self: center; }
+.combat-bar .use-chips { display: flex; gap: 6px; margin-top: 4px; }
+.combat-bar .use-chips .use-button {
+  position: relative; flex: 1 1 0; min-width: 0; height: 32px; min-height: 32px; flex-direction: row; align-items: center; justify-content: center; gap: 5px;
+  padding: 0 8px; border-radius: 999px; font-size: 0.74rem; white-space: nowrap; overflow: visible;
+}
+.combat-bar .use-chips .use-button small { font-size: 0.64rem; overflow: hidden; text-overflow: ellipsis; }
+/* (a finger-sized area to tap around each small chip) */
+.combat-bar .use-chips .use-button::after { content: ''; position: absolute; inset: -6px -3px; }
+.combat-bar .use-chips .use-button.used { text-decoration: line-through; }
+.turn-options-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 10px; }
+.turn-options-row .use-button { min-height: 44px; padding: 4px 2px; justify-content: center; font-size: 0.82rem; }
+.turn-options .error { margin: -4px 0 8px; }
+/* The actions card opens low (with the dock about 40% of the screen), scrolling inside */
+.player-layout.panel-bottom .game-controls { max-height: 28dvh; }

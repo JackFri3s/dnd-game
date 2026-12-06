@@ -9,7 +9,7 @@ import { SIDE_ICON } from '../seats.ts';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { ActionPanel, AimBar, useAim, useLocalHighlight } from '../components/Actions.tsx';
 import { Vitals, isDown } from '../components/Vitals.tsx';
-import { CombatBar, MonsterBlock, RollResult, TargetBar, combatInfo, useMonsters, useTargeting } from '../components/Combat.tsx';
+import { CombatBar, MonsterBlock, RollResult, TargetBar, TurnOptions, combatInfo, useMonsters, useTargeting } from '../components/Combat.tsx';
 import type { Token } from '../../../shared/protocol.ts';
 import { StuckDoorBar, TrapBar } from '../components/DoorActions.tsx';
 import { useRules } from '../rules/index.ts';
@@ -242,23 +242,23 @@ export function PlayerGame({
           <div className="hero-main">
             <div className="hero-title">
               <strong className="bar-name" data-testid="bar-name">{name}</strong>
+              {slots.length > 0 && (
+                <span className="hero-slots" title={slots.map((s) => `Level ${s.level}: ${s.left} of ${s.total}`).join(' · ')} aria-label="Spell slots left">
+                  {slots.map((s) => (
+                    <span key={s.level} className="hero-slot-group">
+                      {Array.from({ length: s.total }, (_, i) => (
+                        <span key={i} className={`hero-slot ${i < s.left ? 'on' : ''}`} />
+                      ))}
+                    </span>
+                  ))}
+                </span>
+              )}
               {myCharacter && <span className="hero-class">{myCharacter.summary.classLine}</span>}
             </div>
             {myToken && myCharacter ? (
               <Vitals store={store} state={state} token={myToken} character={myCharacter} onRoll={targeting.show} />
             ) : (
               <span className="hint">{myCharacter ? 'Waiting to be put on the map' : 'No character yet'}</span>
-            )}
-            {slots.length > 0 && (
-              <span className="hero-slots" title={slots.map((s) => `Level ${s.level}: ${s.left} of ${s.total}`).join(' · ')} aria-label="Spell slots left">
-                {slots.map((s) => (
-                  <span key={s.level} className="hero-slot-group">
-                    {Array.from({ length: s.total }, (_, i) => (
-                      <span key={i} className={`hero-slot ${i < s.left ? 'on' : ''}`} />
-                    ))}
-                  </span>
-                ))}
-              </span>
             )}
           </div>
         </header>
@@ -342,6 +342,7 @@ export function PlayerGame({
           </button>
           {!tucked && (
           <div className="sheet-body">
+          <TurnOptions store={store} state={state} token={summon ?? myToken} />
           {error && (
             <p className="error" onClick={() => setError(null)}>
               {error}

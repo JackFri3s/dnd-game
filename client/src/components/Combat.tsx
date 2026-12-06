@@ -576,7 +576,7 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
   const loaded = speedWithLoad(Math.max(0, (ch?.summary.speedFt ?? token?.speedFt ?? 30) - slowed), state.settings.house?.encumbrance, ch?.summary.load);
   const speed = Math.max(0, loaded.speed - 5 * (token?.exhaustion ?? 0)) * (u.dash ? 2 : 1);
   const left = token ? Math.max(0, speed - movedFt(token)) : 0;
-  const toggle = (what: 'action' | 'bonus' | 'reaction' | 'dash' | 'disengage' | 'dodge') => token && run(store.request('combat:use', { tokenId: token.id, what, value: !u[what] }));
+  const toggle = (what: 'action' | 'bonus' | 'reaction') => token && run(store.request('combat:use', { tokenId: token.id, what, value: !u[what] }));
   const atZero = !!ch && ch.hp.current <= 0;
   // Extra Attack: the attacks still to make with this turn's Attack action.
   const attacksLeft = ch ? attacksPerAction(classLevels(ch)) - (u.attacks ?? 0) : 0;
@@ -608,16 +608,13 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
           {!atZero && loaded.note && <p className="hint" data-testid="load-note">{loaded.note}</p>}
           {/* At 0 HP there is nothing to do but the death save (shown with your hit points). */}
           {!atZero && <>
-          <div className="use-grid" data-i18n="turn">
+          {/* What's left this turn, as small chips (Dash, Disengage and Dodge are with the actions). */}
+          <div className="use-chips" data-i18n="turn">
             {(['action', 'bonus', 'reaction'] as const).map((w) => (
               <button key={w} className={`use-button ${u[w] ? 'used' : ''}`} onClick={() => toggle(w)} aria-pressed={!!u[w]} disabled={!!u[w]} title={u[w] ? 'Used this turn (the DM can give it back)' : 'Mark as used'}>
                 {{ action: 'Action', bonus: 'Bonus', reaction: 'Reaction' }[w]}
-                <small>{w === 'action' && u.attacks && attacksLeft > 0 ? `${attacksLeft} attack${attacksLeft > 1 ? 's' : ''} left` : u[w] ? 'used' : 'ready'}</small>
-              </button>
-            ))}
-            {(['dash', 'disengage', 'dodge'] as const).map((w) => (
-              <button key={w} className={`use-button option ${u[w] ? 'on' : ''}`} onClick={() => toggle(w)} aria-pressed={!!u[w]} title={w === 'dash' ? 'Double movement' : w === 'disengage' ? 'No opportunity attacks' : 'Attacks against you have disadvantage'}>
-                {w[0].toUpperCase() + w.slice(1)}
+                {/* (ready: just the word; once used it's crossed out and says so) */}
+                {w === 'action' && u.attacks && attacksLeft > 0 ? <small>{`${attacksLeft} attack${attacksLeft > 1 ? 's' : ''} left`}</small> : u[w] ? <small>used</small> : null}
               </button>
             ))}
           </div>
@@ -631,6 +628,32 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
           {token && u.reaction ? <span className="hint">Reaction used</span> : null}
         </div>
       )}
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+
+/**
+ * Dash, Disengage and Dodge on your turn: a row at the top of the actions card (each takes
+ * your Action; the server says so when it's gone).
+ */
+export function TurnOptions({ store, state, token }: { store: GameStore; state: RoomState; token: Token | null }) {
+  const { combat, current, used } = combatInfo(state);
+  const [error, setError] = useState<string | null>(null);
+  const ch = token?.characterId ? state.characters.find((c) => c.id === token.characterId) : undefined;
+  if (!combat || combat.round === 0 || !token || current?.id !== token.id || (ch && ch.hp.current <= 0)) return null;
+  const u = used(token);
+  const toggle = (what: 'dash' | 'disengage' | 'dodge') =>
+    store.request('combat:use', { tokenId: token.id, what, value: !u[what] }).then(() => setError(null), (e: Error) => setError(e.message));
+  return (
+    <div className="turn-options" data-testid="turn-options">
+      <div className="turn-options-row">
+        {(['dash', 'disengage', 'dodge'] as const).map((w) => (
+          <button key={w} className={`use-button option ${u[w] ? 'on' : ''}`} onClick={() => toggle(w)} aria-pressed={!!u[w]} title={w === 'dash' ? 'Double movement' : w === 'disengage' ? 'No opportunity attacks' : 'Attacks against you have disadvantage'}>
+            {w[0].toUpperCase() + w.slice(1)}
+          </button>
+        ))}
+      </div>
       {error && <p className="error">{error}</p>}
     </div>
   );

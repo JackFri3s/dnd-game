@@ -105,9 +105,10 @@ export default async function (t) {
   await ana.locator('.error', { hasText: 'already used your action' }).waitFor();
   await ana.getByRole('button', { name: 'Cancel' }).first().click();
   // Dash takes the Action too: with it gone, no Dash.
-  await ana.getByTestId('combat-bar').getByRole('button', { name: 'Dash' }).click();
-  await ana.getByTestId('combat-bar').locator('.error', { hasText: 'already used your action' }).waitFor();
-  check((await ana.getByTestId('combat-bar').getByRole('button', { name: 'Dash' }).getAttribute('aria-pressed')) === 'false', 'Dash is not on');
+  // (Dash, Disengage and Dodge are at the top of the actions card)
+  await ana.getByTestId('turn-options').getByRole('button', { name: 'Dash' }).click();
+  await ana.getByTestId('turn-options').locator('.error', { hasText: 'already used your action' }).waitFor();
+  check((await ana.getByTestId('turn-options').getByRole('button', { name: 'Dash' }).getAttribute('aria-pressed')) === 'false', 'Dash is not on');
 
   // Down to 0 HP on her turn: no movement or attacks, only the death save, once.
   await dm.getByTestId('token-Ana').click();

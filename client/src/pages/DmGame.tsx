@@ -11,7 +11,7 @@ import { SIDE_ICON } from '../seats.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { MainScreenControls } from '../components/MainScreenControls.tsx';
-import { shownView } from '../camera.ts';
+import { keepOnMap, shownView } from '../camera.ts';
 import { DarkHint } from '../components/DarkHint.tsx';
 import { RealDiceToggle } from '../components/RealDiceToggle.tsx';
 import { openRulesHelp } from '../components/RulesHelp.tsx';
@@ -93,11 +93,38 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const editor = useMapEditor(store, state.place, camera.scale);
   const bubbles = useBubbles(state);
   const dmUnread = useDmUnread(state);
+  const boardRef = useRef<HTMLDivElement>(null);
+  /**
+   * A view the game picks for the DM (a new place, the Main Screen's view, a place in a list):
+   * kept on the map where the map is big enough, as on the Main Screen, so no empty strip past
+   * the village's edge. Dragging and zooming the map by hand stay free.
+   */
+  const onMap = (c: Camera): Camera => {
+    picked.current = true;
+    const box = boardRef.current?.getBoundingClientRect();
+    return box?.width ? keepOnMap(c, { w: box.width, h: box.height }, state.board) : c;
+  };
+  // Still the game's pick (not moved by hand): the panel folding or the window changing size keeps it on the map.
+  const picked = useRef(true);
+  const board = state.board;
+  useEffect(() => {
+    const el = boardRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      if (!picked.current || !el.clientWidth) return;
+      setCamera((c) => {
+        const next = keepOnMap(c, { w: el.clientWidth, h: el.clientHeight }, board);
+        return next.x === c.x && next.y === c.y ? c : next;
+      });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [board]);
 
   // A new place: look at where the party arrives, close enough that tokens can be tapped
   // (a preview of the whole place zoomed far out).
   useEffect(() => {
-    setCamera((c) => ({ ...c, ...state.view, scale: Math.max(c.scale, TAPPABLE_SCALE) }));
+    setCamera((c) => onMap({ ...c, ...state.view, scale: Math.max(c.scale, TAPPABLE_SCALE) }));
     setEntranceId(null);
   }, [state.placeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -109,12 +136,13 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   function showPreview(p: PlacePreview | null) {
     setPreview(p);
     if (p) {
+      picked.current = false; // (the preview is another map: nothing to keep it on)
       zoomBeforePreview.current ??= camera.scale;
       setCamera((c) => (p.place.land ? { ...c, ...p.place.start, scale: Math.min(c.scale, 10) } : { ...c, x: p.place.size.w / 2, y: p.place.size.h / 2, scale: Math.min(c.scale, 14) }));
     } else {
       const scale = zoomBeforePreview.current;
       zoomBeforePreview.current = null;
-      setCamera((c) => ({ ...c, ...viewRef.current, scale: scale ?? c.scale }));
+      setCamera((c) => onMap({ ...c, ...viewRef.current, scale: scale ?? c.scale }));
     }
   }
   // Open land: where the DM looks (and stays a moment), the land gets made.
@@ -148,13 +176,16 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           </button>
         ))}
       </nav>
-      <div className="game-board">
+      <div className="game-board" ref={boardRef}>
         {preview && <div className="preview-banner">Preview of {preview.place.name}: only you can see it</div>}
         <MapBoard
           state={mapState}
           fog={preview || editing ? undefined : 'dm'}
           camera={camera}
-          onCameraChange={setCamera}
+          onCameraChange={(c) => {
+            picked.current = false;
+            setCamera(c);
+          }}
           canDrag={() => !preview && !editing}
           tool={editing && !preview ? editor.mapTool : null}
           onMoveToken={(token, to) =>
@@ -258,7 +289,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             </button>
             <button className="button small" onClick={() => {
                 const shown = shownView(state);
-                setCamera({ ...camera, x: shown.x, y: shown.y });
+                setCamera(onMap({ ...camera, x: shown.x, y: shown.y }));
               }} title="Centre your map on what the Main Screen shows" aria-label="Centre on the Main Screen">
               <Icon name="target" size={16} />
               <span className="action-label">Main Screen</span>
@@ -485,7 +516,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             onPreview={showPreview}
             selectedEntranceId={entranceId}
             onSelectEntrance={setEntranceId}
-            onFocus={(at) => setCamera((c) => ({ ...c, x: at.x, y: at.y }))}
+            onFocus={(at) => setCamera((c) => onMap({ ...c, x: at.x, y: at.y }))}
             onEdit={() => setEditing(true)}
             selectedDoorId={doorId}
             onSelectDoor={setDoorId}
