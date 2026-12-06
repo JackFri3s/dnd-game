@@ -3,7 +3,7 @@ import type { Point } from '../../../shared/geometry.ts';
 import type { Place } from '../../../shared/places.ts';
 import type { RoomState, Token } from '../../../shared/protocol.ts';
 import { inBuilding, type Feature } from '../../../shared/places.ts';
-import { CELL, REGION, alwaysDark, fromB64, exploredBit, knownRoofs, lightsOf, roofedBuildings, seenRoofs, sightBlockers, sightOf, visibility, type Sight, type Viewer } from '../../../shared/vision.ts';
+import { CELL, REGION, alwaysDark, fromB64, exploredBit, knownRoofs, lightsOf, litAtNight, roofedBuildings, seenRoofs, sightBlockers, sightOf, visibility, type Sight, type Unseen, type Viewer } from '../../../shared/vision.ts';
 
 // Fog of war: what the viewers can't see now is darkened; what nobody has seen yet
 // is dark. Light, darkvision, walls, closed doors and windows all count.
@@ -31,6 +31,13 @@ export function useSight(state: RoomState, mode: FogMode, meId?: string): { sigh
     () => (on && place && viewers.length ? { sight: sightOf({ ...place, doors: state.doors }, viewers, state.settings.time, state.settings.weather, state.doors, carried), viewers } : null),
     [on, place, key], // eslint-disable-line react-hooks/exhaustive-deps
   );
+}
+
+/** For the DM: why the party can't see a creature (fog of war hides it from the players' screens). */
+export function unseenText(why: Unseen) {
+  if (why === 'wall') return "The party can't see it: a wall or closed door is in the way.";
+  if (why === 'dark') return "The party can't see it: it's dark there. A torch, a fire or Darkvision would show it.";
+  return "The party can't see it: it's too far away to make out (at night or in this weather).";
 }
 
 /** How many image pixels per explored cell: enough for a smooth, round edge when stretched. */
@@ -131,9 +138,14 @@ function BuildingShape({ b, fill = '#000' }: { b: Building; fill?: string }) {
 
 /** Where it's dark (before lights and darkvision), as shapes. */
 function darkShapes(place: Place, night: boolean) {
-  if (alwaysDark(place) || (night && place.kind === 'building')) return 'all';
+  if (alwaysDark(place)) return 'all';
   if (!night) return [];
-  return place.features.flatMap((f) => (f.t === 'building' && !f.ruined && f.parts?.length ? f.parts : []));
+  // (As darkness() in shared/vision.ts: inns, temples and keeps keep their lamps lit.)
+  if (place.kind === 'building') {
+    const main = place.features.find((f): f is Building => f.t === 'building');
+    return main && litAtNight(main) ? [] : 'all';
+  }
+  return place.features.flatMap((f) => (f.t === 'building' && !f.ruined && f.parts?.length && !litAtNight(f) ? f.parts : []));
 }
 
 export const FogLayer = memo(function FogLayer({ state, mode, meId, sight }: { state: RoomState; mode: FogMode; meId?: string; sight: { sight: Sight; viewers: Viewer[] } | null }) {
@@ -172,6 +184,15 @@ export const FogLayer = memo(function FogLayer({ state, mode, meId, sight }: { s
       {sight.viewers.map((v, i) => (
         <g key={i} clipPath={`url(#${id}-v${i})`}>
           {range === null ? <rect {...box} fill="#000" mask={`url(#${id}-ambient)`} /> : <circle cx={v.x} cy={v.y} r={range} fill="#000" mask={`url(#${id}-ambient)`} />}
+          {/* Inside a building the weather and the moonlight don't limit sight (as in sightOf). */}
+          {range !== null &&
+            open
+              .filter((b) => inBuilding(b, v))
+              .map((b, j) => (
+                <g key={`in${j}`} mask={`url(#${id}-ambient)`}>
+                  <BuildingShape b={b} />
+                </g>
+              ))}
           {v.darkvision > 0 && <circle cx={v.x} cy={v.y} r={v.darkvision / 5} fill="#000" />}
           <circle cx={v.x} cy={v.y} r={1.5} fill="#000" />
           {lights.map((l, j) => (

@@ -13,6 +13,7 @@ import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { MainScreenControls } from '../components/MainScreenControls.tsx';
 import { keepOnMap, shownView } from '../camera.ts';
 import { DarkHint } from '../components/DarkHint.tsx';
+import { unseenText, useSight } from '../components/FogLayer.tsx';
 import { RealDiceToggle } from '../components/RealDiceToggle.tsx';
 import { openRulesHelp } from '../components/RulesHelp.tsx';
 import { HouseRulesPanel } from '../components/HouseRules.tsx';
@@ -385,6 +386,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
                 </div>
                 <button className="icon-btn" onClick={() => setSelectedId(null)} aria-label="Deselect">✕</button>
               </div>
+              <UnseenNote state={state} token={selected} />
               <h4 className="section-label">Health and conditions</h4>
               <TokenStatus store={store} state={state} token={selected} rules={rules} dm />
               <h4 className="section-label">Actions</h4>
@@ -598,6 +600,17 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
       )}
     </div>
   );
+}
+
+/** With fog of war: the selected creature is kept off the players' screens, and why. */
+function UnseenNote({ state, token }: { state: RoomState; token: Token }) {
+  const sight = useSight(state, 'party');
+  const why = sight && token.kind !== 'player' && !token.hidden ? sight.sight.why(token) : null;
+  return why ? (
+    <p className="hint" data-testid="selected-unseen">
+      ⊘ {unseenText(why)}
+    </p>
+  ) : null;
 }
 
 /** Who plays a player token, with their seat, so two tokens with the same name can be told apart. */

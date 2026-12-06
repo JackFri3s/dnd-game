@@ -6,7 +6,7 @@
 // party can't see) and on every screen (to draw the fog).
 
 import type { Point } from './geometry.ts';
-import { allWalls, doorLine, doorState, inBuilding, lowWalls, type DoorState, type Feature, type Place, type PlaceKind } from './places.ts';
+import { allWalls, doorLine, doorState, inBuilding, lowWalls, type BuildingType, type DoorState, type Feature, type Place, type PlaceKind } from './places.ts';
 
 export type TimeOfDay = 'day' | 'night';
 export type Weather = 'clear' | 'rain' | 'fog' | 'snow';
@@ -156,19 +156,40 @@ export function lightsOf(place: Pick<Place, 'features'>, carried: { x: number; y
   return out;
 }
 
-/** Where it's dark (before lights and darkvision): building insides at night, everything underground. */
-export function darkness(place: Pick<Place, 'kind' | 'features'>, time: TimeOfDay): (p: Point) => boolean {
-  if (alwaysDark(place)) return () => true;
-  if (time === 'day') return () => false;
-  if (place.kind === 'building') return () => true;
+/**
+ * Buildings kept lit at night by lamps and candles: an inn's common room is open late,
+ * a temple's candles burn, a keep has its watch. (Houses, shops and the rest are dark
+ * at night but for their fires.)
+ */
+const LIT_AT_NIGHT = new Set<BuildingType>(['inn', 'temple', 'keep']);
+
+export function litAtNight(b: Pick<Extract<Feature, { t: 'building' }>, 'type' | 'ruined'>) {
+  return LIT_AT_NIGHT.has(b.type) && !b.ruined;
+}
+
+/** Whether a point is under a roof: inside one of the (unruined) buildings drawn on the map, or only the ones `which` picks. */
+export function underRoof(place: Pick<Place, 'features'>, which: (b: Extract<Feature, { t: 'building' }>) => boolean = () => true): (p: Point) => boolean {
   const buildings = place.features
-    .filter((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building' && !f.ruined && !!f.parts?.length)
+    .filter((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building' && !f.ruined && !!f.parts?.length && which(f))
     .map((b) => {
       const xs = b.poly.map((q) => q.x);
       const ys = b.poly.map((q) => q.y);
       return { b, x0: Math.min(...xs) - 3, x1: Math.max(...xs) + 3, y0: Math.min(...ys) - 3, y1: Math.max(...ys) + 3 };
     });
+  if (!buildings.length) return () => false;
   return (p) => buildings.some((e) => p.x >= e.x0 && p.x <= e.x1 && p.y >= e.y0 && p.y <= e.y1 && inBuilding(e.b, p));
+}
+
+/** Where it's dark (before lights and darkvision): building insides at night (but the lit ones), everything underground. */
+export function darkness(place: Pick<Place, 'kind' | 'features'>, time: TimeOfDay): (p: Point) => boolean {
+  if (alwaysDark(place)) return () => true;
+  if (time === 'day') return () => false;
+  if (place.kind === 'building') {
+    // A building's own map: the building is the first thing on it.
+    const main = place.features.find((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building');
+    return main && litAtNight(main) ? () => false : () => true;
+  }
+  return underRoof(place, (b) => !litAtNight(b));
 }
 
 /** How far a viewer can see in the open, with this weather and time of day. */
@@ -183,7 +204,14 @@ export interface Sight {
   range: number | null;
   /** Whether the point can be seen by anyone. */
   sees(p: Point): boolean;
+  /**
+   * Why nobody sees the point (null if someone does): a wall or closed door is in the
+   * way, it's dark there, or it's too far (in this weather, at night). For the DM.
+   */
+  why(p: Point): Unseen | null;
 }
+
+export type Unseen = 'wall' | 'dark' | 'far';
 
 /**
  * What a group of viewers sees, all things considered. `sees` answers for single
@@ -202,6 +230,8 @@ export function sightOf(
   const outdoor = place.kind === 'village' || place.kind === 'land' || place.kind === 'blank';
   const range = outdoor ? sightRange(time, weather) : MAX_SIGHT;
   const dark = darkness(place, time);
+  // Under a roof the weather and the moonlight don't limit sight: in a lit inn one sees across the room.
+  const indoors = outdoor ? underRoof(place) : () => true;
   const eyes = viewers.map((v) => {
     // Lit places can be seen from afar (a campfire at night), so walls as far as anyone can see count.
     return { v, reach: MAX_SIGHT, segs: near(segs, v, MAX_SIGHT + 1) };
@@ -211,17 +241,23 @@ export function sightOf(
     .map((l) => ({ ...l, segs: near(segs, l, l.r + 1) }));
   const polys = eyes.map((e) => visibility(e.v, e.segs, MAX_SIGHT));
   const lit = (p: Point) => lights.some((l) => Math.hypot(p.x - l.x, p.y - l.y) <= l.r && lineOfSight(l.segs, l, p));
+  const sees = (p: Point) =>
+    eyes.some(({ v, reach, segs: close }) => {
+      const d = Math.hypot(p.x - v.x, p.y - v.y);
+      if (d > reach || !lineOfSight(close, v, p)) return false;
+      if (d <= v.darkvision / 5 || d <= 1.5) return true;
+      if (!dark(p) && (d <= range || (indoors(v) && indoors(p)))) return true;
+      return lit(p);
+    });
   return {
     polys,
     range: outdoor ? range : null,
-    sees(p: Point) {
-      return eyes.some(({ v, reach, segs: close }) => {
-        const d = Math.hypot(p.x - v.x, p.y - v.y);
-        if (d > reach || !lineOfSight(close, v, p)) return false;
-        if (d <= v.darkvision / 5 || d <= 1.5) return true;
-        if (!dark(p) && (!outdoor || d <= range)) return true;
-        return lit(p);
-      });
+    sees,
+    why(p: Point) {
+      if (!viewers.length || sees(p)) return null;
+      const inView = eyes.some(({ v, reach, segs: close }) => Math.hypot(p.x - v.x, p.y - v.y) <= reach && lineOfSight(close, v, p));
+      if (!inView) return eyes.some(({ v, reach }) => Math.hypot(p.x - v.x, p.y - v.y) <= reach) ? 'wall' : 'far';
+      return dark(p) ? 'dark' : 'far';
     },
   };
 }

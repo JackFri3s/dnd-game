@@ -1,6 +1,6 @@
 import { spellsOn } from '../../../shared/spells.ts';
 import { mapText } from '../i18n.ts';
-import { FogLayer, useSight, type FogMode } from './FogLayer.tsx';
+import { FogLayer, unseenText, useSight, type FogMode } from './FogLayer.tsx';
 import { WeatherLayer } from './WeatherLayer.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { type Area, type Highlight, type RoomState, type Token } from '../../../shared/protocol.ts';
@@ -148,6 +148,8 @@ export function MapBoard({
   const sight = useSight(state, fog ?? 'dm', meId);
   // Players' screens show only the creatures their characters can see.
   const unseen = (t: Token) => !!sight && fog !== 'dm' && t.kind !== 'player' && !sight.sight.sees(t);
+  // The DM's map marks the creatures the party can't see, and says why (players don't get them).
+  const unseenBy = (t: Token) => (sight && fog === 'dm' && t.kind !== 'player' && !t.hidden ? sight.sight.why(t) : null);
   const toolPointer = useRef<number | null>(null);
   const { unit } = useSettings();
   const boxRef = useRef<HTMLDivElement>(null);
@@ -601,6 +603,7 @@ export function MapBoard({
           const shown = out === 'dying' ? ['dying'] : conditions.filter((c) => c !== 'unconscious');
           const down = out === 'out';
           const hp = token.stats?.hp;
+          const why = unseenBy(token);
           return (
             <g
               key={token.id}
@@ -640,6 +643,15 @@ export function MapBoard({
                   </text>
                 </g>
               ) : null}
+              {why && (
+                <g transform={`translate(0.42 0.42) rotate(${rotation})`} className="unseen-mark" data-testid={`unseen-${token.name}`} data-why={why}>
+                  <title>{unseenText(why)}</title>
+                  <circle r={0.2} />
+                  <text dy="0.35em" fontSize={0.22}>
+                    ⊘
+                  </text>
+                </g>
+              )}
               {showHp && hp && (
                 <g transform="translate(-0.4 -0.62)">
                   <rect className="hp-bar-bg" width={0.8} height={0.09} rx={0.04} />

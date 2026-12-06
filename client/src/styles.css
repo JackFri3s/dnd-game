@@ -1012,6 +1012,9 @@ details.more[open] summary::before { content: '▾'; }
 .cover-mark.cover-total circle { fill: #c9533f; }
 .cover-mark.cover-total text { fill: #fff; }
 .door.broken .door-leaf { opacity: 0.85; }
+/* On the DM's map: the party can't see this creature (fog of war). */
+.unseen-mark circle { fill: #2b2f3a; stroke: #f4ead2; stroke-width: 0.03; }
+.unseen-mark text { text-anchor: middle; fill: #f4ead2; font-weight: 700; }
 
 /* Traps and secret doors */
 .trap .trap-area { fill: rgba(200, 50, 30, 0.18); stroke: #b33a22; stroke-width: 0.06; stroke-dasharray: 0.15 0.1; }
