@@ -211,7 +211,7 @@ function farmAlong(seed: number, road: Road, ctx: PlaceContext): (Content & { fo
     out.features.push(made.building, ...made.inside);
     const flavour = readContext(ctx, rng);
     const owner = makeNpc(rng, 'farmer', flavour, `${id}e`);
-    out.entrances.push({ id: `${id}e`, name: `${owner.name.split(' ')[1]} Farm`, kind: 'building', building: 'farm', x: made.door.outside.x, y: made.door.outside.y, targetId: null, embedded: true, bid: id });
+    out.entrances.push({ id: `${id}e`, name: `${owner.name.split(' ')[1]} Farm`, kind: 'building', building: 'farm', x: made.door.front.x, y: made.door.front.y, targetId: null, embedded: true, bid: id });
     out.npcs.push(owner);
     // Fields behind the farmhouse, 11 × 9 squares with a square between them.
     const front = made.building.poly[0];
@@ -318,7 +318,7 @@ function chunkContent(seed: number, cx: number, cy: number, ctx: PlaceContext): 
       const made = makeBuilding(rng, { id, type: 'ruin', c: at, u, n: { x: -u.y, y: u.x }, W: rng.int(7, 10), D: rng.int(5, 7), shape: name === 'Old watchtower' ? 'tower' : pickShape(rng, 'ruin'), roof: 'slate', ruined: true, cellar: rng.chance(0.7) });
       out.features.push(made.building, ...made.inside);
       used.push(...made.footprint);
-      out.entrances.push({ id: `${id}e`, name, kind: 'building', building: 'ruin', x: made.door.outside.x, y: made.door.outside.y, targetId: null, embedded: true, bid: id });
+      out.entrances.push({ id: `${id}e`, name, kind: 'building', building: 'ruin', x: made.door.front.x, y: made.door.front.y, targetId: null, embedded: true, bid: id });
       if (made.cellar) out.entrances.push({ id: `${id}c`, name: `${name}: cellar`, kind: 'deeper', x: made.cellar.x, y: made.cellar.y, targetId: null, hidden: true, bid: id });
       break;
     }

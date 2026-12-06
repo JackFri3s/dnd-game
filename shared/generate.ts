@@ -485,6 +485,36 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     return out;
   });
   const ringBand = Math.max(5, Math.round(R * 0.3));
+  // Whether a line (a road's middle, the town wall) runs across an outline, even between the probes.
+  const cutsAcross = (poly: Point[], box: number[], line: Point[]) => {
+    for (let j = 0; j < line.length - 1; j++) {
+      const p = line[j];
+      const q = line[j + 1];
+      if (Math.max(p.x, q.x) < box[0] || Math.min(p.x, q.x) > box[2] || Math.max(p.y, q.y) < box[1] || Math.min(p.y, q.y) > box[3]) continue;
+      if (poly.some((a, i) => !!segmentIntersection(a, poly[(i + 1) % poly.length], p, q)) || pointInPoly(p, poly)) return true;
+    }
+    return false;
+  };
+  // The town wall in short pieces with their boxes, like the roads.
+  const ringPieces: { pts: Point[]; box: number[] }[] = [];
+  for (let i = 0; i < ringLine.length - 1; i += 8) {
+    const pts = ringLine.slice(i, i + 9);
+    ringPieces.push({ pts, box: boxOf(pts, 2.5) });
+  }
+  const nearRing = (poly: Point[]) => {
+    const own = boxOf(poly, 0);
+    const pieces = ringPieces.filter((r) => overlaps(r.box, own));
+    if (!pieces.length) return false;
+    const pts = alongEdges(poly);
+    return pieces.some((r) => cutsAcross(poly, own, r.pts) || pts.some((p) => distToPolyline(p, r.pts) < 2.2));
+  };
+  // Points every square round an outline.
+  const alongEdges = (poly: Point[]) =>
+    poly.flatMap((a, i) => {
+      const b = poly[(i + 1) % poly.length];
+      const n = Math.max(1, Math.ceil(dist(a, b)));
+      return Array.from({ length: n }, (_, k) => ({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n }));
+    });
   const fits = (polys: Point[][]) =>
     polys.every((poly) => {
       if (poly.some((p) => p.x < 2 || p.y < 2 || p.x > w - 2 || p.y > h - 2)) return false;
@@ -493,10 +523,11 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
       if (near(cc).some((b) => dist(b.c, cc) < b.r + rad + 0.5 && polysOverlap(b.poly, poly, 0.45))) return false;
       const probes = [...poly, cc, ...poly.map((p, i) => ({ x: (p.x + poly[(i + 1) % poly.length].x) / 2, y: (p.y + poly[(i + 1) % poly.length].y) / 2 }))];
       const box = boxOf(probes, 3);
-      if (roadBoxes.some((r) => overlaps(r.box, box) && probes.some((p) => distToPolyline(p, r.pts) < r.w / 2 + 0.25))) return false;
+      const own = boxOf(poly, 0);
+      if (roadBoxes.some((r) => overlaps(r.box, box) && (probes.some((p) => distToPolyline(p, r.pts) < r.w / 2 + 0.25) || cutsAcross(poly, own, r.pts)))) return false;
       if (river && probes.some((p) => distToPolyline(p, river!) < riverW / 2 + 1.2)) return false;
       if (probes.some((p) => pointInPoly(p, square))) return false;
-      if (ringLine.length && Math.abs(Math.hypot((cc.x - c.x) / 1.4, (cc.y - c.y) / 1.25) - R) < rad + ringBand * 1.5 && probes.some((p) => distToPolyline(p, ringLine) < 2.2)) return false;
+      if (ringLine.length && Math.abs(Math.hypot((cc.x - c.x) / 1.4, (cc.y - c.y) / 1.25) - R) < rad + ringBand * 1.5 && nearRing(poly)) return false;
       if (piers.some((q) => probes.some((p) => distToPolyline(p, q) < 1.4))) return false;
       return true;
     });
@@ -560,7 +591,7 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     const taken = new Set(entrances.map((e) => e.name));
     const entranceName = taken.has(named) ? (['East', 'West', 'North', 'South', 'Old', 'New'].map((w) => `${w} ${named}`).find((n) => !taken.has(n)) ?? `${named} ${count}`) : named;
     // The building is part of the village: no separate map behind its door.
-    entrances.push({ id, name: entranceName, kind: 'building', building: type, x: made.door.outside.x, y: made.door.outside.y, targetId: null, embedded: true, bid: made.building.id });
+    entrances.push({ id, name: entranceName, kind: 'building', building: type, x: made.door.front.x, y: made.door.front.y, targetId: null, embedded: true, bid: made.building.id });
     if (made.upstairs) entrances.push({ id: `u${count}`, name: `${entranceName}: upstairs`, kind: 'up', x: made.upstairs.x, y: made.upstairs.y, targetId: null, bid: made.building.id });
     if (made.cellar) entrances.push({ id: `c${count}`, name: `${entranceName}: ${type === 'temple' ? 'crypt' : 'cellar'}`, kind: 'deeper', x: made.cellar.x, y: made.cellar.y, targetId: null, hidden: true, bid: made.building.id });
     if (owner) npcs.push(owner);

@@ -60,8 +60,12 @@ export function hasUpstairs(type: BuildingType, W: number, D: number) {
 export interface MadeBuilding {
   building: Extract<Feature, { t: 'building' }>;
   inside: Feature[];
-  /** The front doorway: the middle of the door, and a spot just outside it. */
-  door: { at: Point; outside: Point; inside: Point };
+  /**
+   * The front doorway: the middle of the door, the squares just outside and just inside it,
+   * and the square in front of that (where the way in is marked on a village map, so the
+   * party walking in lands as far inside, all of them within the walls).
+   */
+  door: { at: Point; outside: Point; inside: Point; front: Point };
   /** Where stairs down to a cellar or crypt are, if it has them. */
   cellar?: Point;
   /** Where the stairs up are (on the floor above: the stairs down). */
@@ -727,7 +731,7 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
   return {
     building,
     inside: inside.map(world),
-    door: { at: toWorld({ x: frontX + doorWidth / 2, y: 0 }), outside: toWorld({ x: fx, y: -0.5 }), inside: toWorld({ x: fx, y: 0.5 }) },
+    door: { at: toWorld({ x: frontX + doorWidth / 2, y: 0 }), outside: toWorld({ x: fx, y: -0.5 }), inside: toWorld({ x: fx, y: 0.5 }), front: toWorld({ x: fx, y: -1.5 }) },
     ...(cellar ? { cellar: toWorld(cellar) } : {}),
     ...(stairs ? { upstairs: toWorld(stairs) } : {}),
     footprint: parts.map((p) => frame.corners(p)),

@@ -10,8 +10,9 @@ import { generateRoadside } from '../../shared/travel.ts';
 import { growLand } from '../../shared/land.ts';
 import { makeBuilding } from '../../shared/buildings.ts';
 import { makeRng } from '../../shared/random.ts';
-import { allWalls, inBuilding, insideDoor, looseWalls, type Feature, type Place } from '../../shared/places.ts';
+import { allWalls, ensureDoorIds, inBuilding, insideDoor, looseWalls, type Feature, type Place } from '../../shared/places.ts';
 import { drawPlace } from '../../client/src/map/art.ts';
+import { stepBlocked } from '../../shared/grid.ts';
 
 type Ctx = Place['context'];
 const ctx = (size: Ctx['size'], description = ''): Ctx => ({ description, mood: '', size, level: 3 });
@@ -22,7 +23,7 @@ const quarterTurn = (a: number) => whole(a / (Math.PI / 2));
 const upright = (a: number) => whole(a / Math.PI); // 0 or 180 degrees: not turned sideways
 
 /** The problems with a place's grid alignment (empty: all on the grid). */
-function offGrid(place: Pick<Place, 'features' | 'walls' | 'entrances' | 'start' | 'encounters' | 'kind'>): string[] {
+function offGrid(place: Pick<Place, 'features' | 'walls' | 'entrances' | 'start' | 'encounters' | 'kind'> & Partial<Pick<Place, 'size'>>): string[] {
   const bad: string[] = [];
   const say = (what: string, f: unknown) => bad.length < 12 && bad.push(`${what}: ${JSON.stringify(f).slice(0, 160)}`);
   const onLines = (w: number[]) => w.every(whole) && (w[0] === w[2] || w[1] === w[3]);
@@ -96,6 +97,7 @@ function offGrid(place: Pick<Place, 'features' | 'walls' | 'entrances' | 'start'
   }
   for (const e of place.entrances) if (!square(e)) say('entrance', e);
   if (!square(place.start)) say('start', place.start);
+  if (place.size && !(whole(place.size.w) && whole(place.size.h))) say('board size', place.size);
   for (const e of place.encounters ?? []) if (!square(e)) say('monsters', e);
   if (place.kind === 'dungeon') for (const w of place.walls) if (!onLines(w)) say('wall', w);
   return bad;
@@ -112,15 +114,22 @@ test('villages and towns of every size are on the grid', () => {
       }
 });
 
-test('walking into a building in a village: the door is on the grid, the party lands inside', () => {
-  for (const seed of seeds.slice(0, 4)) {
-    const v = generatePlace('village', seed, ctx('medium'));
-    for (const e of v.entrances.filter((x) => x.kind === 'building')) {
-      const b = v.features.find((f) => f.t === 'building' && f.id === e.bid) as Extract<Feature, { t: 'building' }>;
-      const at = insideDoor(v, e);
-      assert.ok(half(e.x) && half(e.y), `${e.name}: its outside spot is on a square centre`);
-      assert.ok(inBuilding(b, at), `${e.name}: ${JSON.stringify(at)}`);
-      assert.ok(!inBuilding(b, e), `${e.name}: its door is outside`);
+test('walking into a building in a village: from a square in front of the door to a square as far inside', () => {
+  for (const seed of seeds.slice(0, 6)) {
+    for (const v of [generatePlace('village', seed, ctx('medium')), generatePlace('town', seed, ctx('small'))]) {
+      const buildings = v.features.filter((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building');
+      for (const e of v.entrances.filter((x) => x.kind === 'building')) {
+        const b = buildings.find((f) => f.id === e.bid)!;
+        const at = insideDoor(v, e);
+        assert.ok(half(e.x) && half(e.y), `${e.name}: the way in is on a square centre`);
+        assert.ok(!buildings.some((o) => inBuilding(o, e)), `${e.name}: the way in is outside every building`);
+        assert.ok(half(at.x) && half(at.y) && inBuilding(b, at), `${e.name}: walking in lands on a square inside, ${JSON.stringify(at)}`);
+        // The party standing round that square (a step away) is inside too.
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const p = { x: at.x + dx, y: at.y + dy };
+          if (!stepBlocked(v, at, p)) assert.ok(inBuilding(b, p), `${e.name}: a step from where the party lands is still inside`);
+        }
+      }
     }
   }
 });
@@ -237,4 +246,77 @@ test('an old place from before the grid (turned buildings, round towers) still l
   // A building the DM draws turned keeps working (the editor decides how it's turned).
   const turned = makeBuilding(makeRng(3), { id: 'd1', type: 'house', c: { x: 20, y: 20 }, u, n, W: 7.4, D: 5.2, shape: 'L', roof: 'wood' });
   assert.ok(turned.inside.some((f) => f.t === 'door') && turned.building.walls!.length > 4);
+});
+
+/** The square centres that can be walked to from `from` (8 ways, walls and doors as they are). */
+function walkable(place: Place, from: { x: number; y: number }, limit: number) {
+  const seen = new Set([`${from.x},${from.y}`]);
+  const todo = [from];
+  const out: { x: number; y: number }[] = [];
+  while (todo.length && seen.size < limit) {
+    const a = todo.pop()!;
+    out.push(a);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const b = { x: a.x + dx, y: a.y + dy };
+      const k = `${b.x},${b.y}`;
+      if (seen.has(k) || stepBlocked(place, a, b)) continue;
+      seen.add(k);
+      todo.push(b);
+    }
+  }
+  return out;
+}
+
+test('with its doors closed a building has no way out; open, every door is walked through straight on', () => {
+  let checked = 0;
+  const doorsAll = (place: Place, open: boolean) =>
+    ({ ...place, doors: Object.fromEntries(place.features.flatMap((f) => (f.t === 'door' && f.id ? [[f.id, { open }]] : []))) }) as Place;
+  for (const seed of seeds.slice(0, 6)) {
+    const places = [generatePlace('village', seed, ctx('medium')), generatePlace('town', seed, ctx('small'))];
+    for (const type of ['house', 'inn', 'temple', 'keep', 'hall', 'tower', 'stable', 'mill'] as const) places.push(generatePlace('building', seed, ctx('medium'), 'X', type));
+    for (const place of places) {
+      ensureDoorIds(place.features); // as the server does
+      const closed = doorsAll(place, false);
+      const open = doorsAll(place, true);
+      for (const b of place.features) {
+        if (b.t !== 'building' || !b.walls?.length) continue;
+        const xs = b.poly.map((p) => p.x);
+        const ys = b.poly.map((p) => p.y);
+        let inside: { x: number; y: number } | null = null;
+        for (let y = Math.floor(Math.min(...ys)) + 0.5; y < Math.max(...ys) && !inside; y++)
+          for (let x = Math.floor(Math.min(...xs)) + 0.5; x < Math.max(...xs) && !inside; x++) if (inBuilding(b, { x, y })) inside = { x, y };
+        assert.ok(inside, `${place.kind} ${seed}: a square inside ${b.type}`);
+        const reach = walkable(closed, inside, 4000);
+        const out = reach.find((p) => !inBuilding(b, p));
+        assert.ok(!out, `${place.kind} ${seed}: out of a closed ${b.type} at ${JSON.stringify(out)}`);
+        checked++;
+        for (const d of place.features) {
+          if (d.t !== 'door' || d.bid !== b.id) continue;
+          // Straight through: from the square on one side of it to the one on the other.
+          const nx = -Math.sin(d.a);
+          const ny = Math.cos(d.a);
+          const off = d.w === 2 ? 0.5 : 0;
+          const cx = d.x + Math.cos(d.a) * off;
+          const cy = d.y + Math.sin(d.a) * off;
+          const a = { x: Math.round((cx + nx * 0.5) * 2) / 2, y: Math.round((cy + ny * 0.5) * 2) / 2 };
+          const c = { x: Math.round((cx - nx * 0.5) * 2) / 2, y: Math.round((cy - ny * 0.5) * 2) / 2 };
+          assert.ok(half(a.x) && half(a.y) && half(c.x) && half(c.y), `${place.kind} ${seed}: door ${JSON.stringify(d)} centred on a square side`);
+          assert.equal(stepBlocked(open, a, c), null, `${place.kind} ${seed}: through ${JSON.stringify(d)}`);
+          assert.equal(stepBlocked(closed, a, c), 'door', `${place.kind} ${seed}: shut ${JSON.stringify(d)}`);
+        }
+      }
+    }
+  }
+  assert.ok(checked >= 40, `checked ${checked} buildings`);
+});
+
+test('in caves and dungeons every way in or out and every group of monsters can be walked to from the start', () => {
+  for (const seed of seeds)
+    for (const [kind, size, description] of [['cave', 'small', ''], ['cave', 'large', ''], ['dungeon', 'medium', ''], ['dungeon', 'large', 'a haunted crypt']] as const) {
+      const place = generatePlace(kind, seed, ctx(size, description));
+      ensureDoorIds(place.features);
+      const open = { ...place, doors: Object.fromEntries(place.features.flatMap((f) => (f.t === 'door' && f.id ? [[f.id, { open: true }]] : []))) } as Place;
+      const reach = new Set(walkable(open, place.start, 1e6).map((p) => `${p.x},${p.y}`));
+      for (const p of [...place.entrances, ...(place.encounters ?? [])]) assert.ok(reach.has(`${p.x},${p.y}`), `${kind} ${size} ${seed}: ${JSON.stringify(p).slice(0, 80)} can't be reached`);
+    }
 });
