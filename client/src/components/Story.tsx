@@ -431,7 +431,7 @@ export function StoryPanel({ store, state }: { store: GameStore; state: RoomStat
   }, [waiting]);
   return (
     <>
-      <div className="segmented tight">
+      <div className="segmented sub-tabs">
         <button className={tab === 'quests' ? 'on' : ''} onClick={() => setTab('quests')} data-testid="story-quests">
           Quests{state.quests.length ? ` ${state.quests.length}` : ''}
         </button>

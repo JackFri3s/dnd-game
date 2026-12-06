@@ -29,7 +29,7 @@ export function SettingsPage() {
   const settings = useSettings();
   const back = settingsBack();
   return (
-    <main className="page">
+    <main className="page settings-page">
       <header className="page-header">
         <a href={back ?? '/'} className="back" data-testid="settings-back">{back ? '← Back to the game' : '← Back'}</a>
         <h1>Settings</h1>
@@ -97,26 +97,27 @@ export function SettingsPage() {
             </button>
           ))}
         </div>
-        <div className="segmented" role="radiogroup" aria-label="Light or dark" data-i18n="theme" data-testid="theme">
-          {THEMES.map((t) => (
-            <button
-              key={t.id}
-              role="radio"
-              aria-checked={settings.theme === t.id}
-              className={settings.theme === t.id ? 'on' : ''}
-              disabled={settings.style === 'fantasy'}
-              onClick={() => updateSettings({ theme: t.id })}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-        {settings.style === 'fantasy' && <p className="hint">Fantasy is always dark. Light or dark is for the other styles.</p>}
+        {/* Fantasy is always dark: light or dark is only for the other styles. */}
+        {settings.style !== 'fantasy' && (
+          <div className="segmented" role="radiogroup" aria-label="Light or dark" data-i18n="theme" data-testid="theme">
+            {THEMES.map((t) => (
+              <button
+                key={t.id}
+                role="radio"
+                aria-checked={settings.theme === t.id}
+                className={settings.theme === t.id ? 'on' : ''}
+                onClick={() => updateSettings({ theme: t.id })}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        )}
       </section>
       <section className="card">
         <h2>Controls during play</h2>
         <p className="hint">Where the buttons sit around the map. Automatic: at the side when the screen is wide, at the bottom when it's tall. You can also move them during play (in the menu on a phone).</p>
-        <div className="segmented" role="radiogroup" aria-label="Controls position">
+        <div className="segmented four" role="radiogroup" aria-label="Controls position">
           {PANELS.map((p) => (
             <button key={p.id} role="radio" aria-checked={settings.panel === p.id} className={settings.panel === p.id ? 'on' : ''} onClick={() => updateSettings({ panel: p.id })}>
               {p.label}

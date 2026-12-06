@@ -805,7 +805,7 @@
 "Secret": "Secreto",
 "See what the Main Screen shows": "Ver lo que muestra la Pantalla principal",
 "Select": "Seleccionar",
-"Selected": "Seleccionado",
+"Selected": "Selección",
 "Sell": "Vender",
 "Sell 1": "Vender 1",
 "Sell a bundle": "Vender un lote",
@@ -1506,7 +1506,7 @@
 "Only": "Solo",
 ": unconscious at 0 HP, but no longer dying. Healing wakes you up.": ": inconsciente con 0 PG, pero ya no te estás muriendo. Si te curan, despiertas.",
 "at 0 HP": "con 0 PG",
-"Roll a death saving throw": "Tirar salvación contra muerte",
+"Roll a death saving throw": "Tirar salvación de muerte",
 "Stable": "Estable",
 "The Main Screen needs one tap on its 🔈 button before it can play sound (browsers ask for that).": "La Pantalla principal necesita que toques una vez su botón 🔈 antes de poder sonar (lo exigen los navegadores).",
 "Make another place (New place) to travel between them.": "Crea otro lugar (Lugar nuevo) para viajar entre ellos.",
@@ -2063,5 +2063,8 @@
 "Centre on the Main Screen": "Centrar en la Pantalla principal",
 "Fold the panel away": "Plegar el panel",
 "Fold the panel away to see the whole map": "Plegar el panel para ver todo el mapa",
-"Messages with the DM (new)": "Mensajes con el DM (nuevos)"
+"Messages with the DM (new)": "Mensajes con el DM (nuevos)",
+"Main Screen on": "Pantalla principal encendida",
+"Main Screen off": "Pantalla principal apagada",
+"game {}": "partida {}"
 }

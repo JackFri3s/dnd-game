@@ -1,3 +1,4 @@
+import { clampToBoard } from '../../../shared/geometry.ts';
 import { generateFor, generatePlace } from '../../../shared/generate.ts';
 import { type GenerateKind, PLACE_KINDS, ensureDoorIds, insideDoor } from '../../../shared/places.ts';
 import type { PendingTrip, Requests, StoredPlace } from '../../../shared/protocol.ts';
@@ -122,6 +123,8 @@ export const worldRequests = {
         t.x = Math.round((inside.x + Math.cos(a) * ring) * 100) / 100;
         t.y = Math.round((inside.y + Math.sin(a) * ring) * 100) / 100;
       });
+      // The table looks at where the party now is: what the DM adds next lands there too.
+      room.view = clampToBoard(inside, room.board);
       return game.commit(room);
     }
     const target = entrance.kind === 'exit' ? (entrance.targetId ?? here.parentId) : entrance.targetId;

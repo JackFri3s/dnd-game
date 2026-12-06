@@ -122,6 +122,16 @@ export function PlayerGame({
   const bottomRef = useRef<HTMLDivElement>(null);
   // How much of the map the floating cards cover: the camera centres on the rest.
   const covered = useCovered(boardRef, [topRef, bottomRef]);
+  // The cards grew or shrank a good deal (a menu opened, the death saves showed up): look at
+  // your character again, in the middle of what's left of the map.
+  const lastCovered = useRef(covered);
+  useEffect(() => {
+    const was = lastCovered.current;
+    if (Math.abs(was.top - covered.top) + Math.abs(was.bottom - covered.bottom) + Math.abs(was.left - covered.left) + Math.abs(was.right - covered.right) < 24) return;
+    lastCovered.current = covered;
+    clearTimeout(followTimer.current);
+    setFollowing(true);
+  }, [covered]);
   const zoomedFrom = useRef<number | null>(null);
   const anyCircle = highlight.local ?? (state.highlight && myTokens.some((t) => t.id === state.highlight!.tokenId) ? state.highlight : null);
   const shownCircle = anyCircle?.kind === 'move' ? anyCircle : null;
@@ -241,7 +251,7 @@ export function PlayerGame({
           </span>
           <div className="hero-main">
             <div className="hero-title">
-              <strong className="bar-name" data-testid="bar-name">{name}</strong>
+              <strong className={`bar-name ${name.length > 24 ? "longer" : name.length > 16 ? "long" : ""}`} data-testid="bar-name">{name}</strong>
               {slots.length > 0 && (
                 <span className="hero-slots" title={slots.map((s) => `Level ${s.level}: ${s.left} of ${s.total}`).join(' · ')} aria-label="Spell slots left">
                   {slots.map((s) => (
@@ -266,7 +276,8 @@ export function PlayerGame({
       </div>
 
       {/* Round buttons on the map's edge: find yourself, light a torch, see the Main Screen. */}
-      <div className="hud map-buttons" style={side === 'right' ? { right: covered.right + 10, bottom: 12 } : side === 'left' ? { left: covered.left + 10, bottom: 12 } : { bottom: covered.bottom + 10 }}>
+      {/* (hidden when the cards leave too little map for them, e.g. the menu open on a short phone) */}
+      <div className={`hud map-buttons ${side === 'bottom' && window.innerHeight - covered.top - covered.bottom < 130 ? 'no-room' : ''}`} style={side === 'right' ? { right: covered.right + 10, bottom: 12 } : side === 'left' ? { left: covered.left + 10, bottom: 12 } : { bottom: covered.bottom + 10 }}>
         {home && (
           <button className={`round-btn ${tableView ? 'on' : ''}`} onClick={() => setTableView(!tableView)} aria-pressed={tableView} aria-label="See what the Main Screen shows" title="See what the Main Screen shows" data-testid="table-view">
             <Icon name="screen" />
@@ -466,7 +477,12 @@ export function PlayerGame({
         </nav>
       </div>
 
-      <RollResult roll={targeting.result} onClose={targeting.clearResult} />
+      <RollResult
+        roll={targeting.result}
+        onClose={targeting.clearResult}
+        fade
+        at={{ top: covered.top + 8, left: covered.left + (window.innerWidth - covered.left - covered.right) / 2, width: Math.min(520, window.innerWidth - covered.left - covered.right - 16) }}
+      />
       {state.table.prep && (
         <div className="waiting-scene on-phone" data-testid="prep-wait">
           <div className="waiting-inner">

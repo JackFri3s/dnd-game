@@ -272,8 +272,12 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
         <div className="hud dm-top">
           <div className="place-card">
             <strong className="place-card-title">{state.campaign?.name ?? 'Dungeon Master'}</strong>
-            <span className="hint">
-              {state.place?.name ? <>{state.place.name} · </> : null}game {state.code} · <span className={`dot ${table?.connected ? 'on' : 'off'}`} /> Main Screen {table?.connected ? 'on' : 'off'}
+            {state.place?.name && <span className="hint" translate="no">{state.place.name}</span>}
+            <span className="hint place-card-status">
+              <span>{`game ${state.code}`}</span>
+              <span>
+                <span className={`dot ${table?.connected ? 'on' : 'off'}`} /> {table?.connected ? 'Main Screen on' : 'Main Screen off'}
+              </span>
             </span>
           </div>
           <div className="dm-actions">
@@ -494,7 +498,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
         {panel === 'world' && (
           <div className="stack-sm treasure-tool">
             <button
-              className={`button ${treasureTool ? 'on' : ''}`}
+              className={`button wrap ${treasureTool ? 'on' : ''}`}
               aria-pressed={treasureTool}
               onClick={() => {
                 setTreasureTool(!treasureTool);

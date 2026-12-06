@@ -1,6 +1,6 @@
 // Towns: a bigger village map with a stone wall, gates and towers, a keep, a temple,
 // a market, stables, a mill and a watchtower; the party walks into the keep.
-import { check, makePlace, startGame } from './helpers.mjs';
+import { addMonster, check, makePlace, startGame } from './helpers.mjs';
 
 export default async function (t) {
   const { table, dm } = await startGame(t, { players: ['Ana'] });
@@ -17,4 +17,11 @@ export default async function (t) {
   const keep = dm.locator('.list li').filter({ hasText: / Keep · door/ });
   await keep.getByRole('button', { name: 'Walk in' }).click();
   await dm.locator('.list li').filter({ hasText: / Keep: upstairs · stairs up/ }).waitFor();
+
+  // A monster added now lands by the party inside the keep, not at the town gate where they arrived.
+  await addMonster(dm, 'goblin warrior', 'Goblin Warrior');
+  const ana = await dm.getByTestId('token-Ana').boundingBox();
+  const gob = await dm.getByTestId('token-Goblin Warrior').boundingBox();
+  const apart = Math.hypot(ana.x - gob.x, ana.y - gob.y) / ana.width;
+  check(apart < 6, `a new monster should appear by the party, it was ${apart.toFixed(1)} token widths away`);
 }

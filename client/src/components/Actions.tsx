@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useReveal } from './reveal.ts';
 import { REVIVALS, SPELL_EFFECTS, SUMMONINGS } from '../../../shared/effects.ts';
 import { SummonPicker } from './SummonPicker.tsx';
 import { OtherActions } from './OtherActions.tsx';
@@ -193,12 +194,15 @@ export function AimBar({ aimState, character, rules, onRoll }: { aimState: Retur
   const { unit } = useSettings();
   const { aim, preview, error, inside, spared } = aimState;
   const allies = inside.filter((x) => x.ally);
+  // Keep the Cast button in view in a short actions card (again once a spot is picked).
+  const barRef = useRef<HTMLDivElement>(null);
+  useReveal(barRef, aim ? `${aim.label}:${!!preview}` : null);
   if (!aim) return null;
   const self = fromCaster(aim.spec, aim.rangeFt);
   const levels = freeSlotLevels(character, rules, aim.spellLevel);
   const damage = aim.spell ? spellDiceAt(aim.spell, aim.slotLevel, character?.level ?? 1) : aim.save?.damage;
   return (
-    <div className="action-bar spell" data-testid="aim-bar">
+    <div className="action-bar spell" data-testid="aim-bar" ref={barRef}>
       <div className="action-bar-title">
         <strong translate={aim.spell ? 'no' : undefined}>{aim.label}</strong>
         <span className="hint">
@@ -294,6 +298,9 @@ export function ActionPanel({
 }) {
   const { unit } = useSettings();
   const [selected, setSelected] = useState<Selected | null>(null);
+  // A card picked further down a short actions card: scroll up to what it does and its button.
+  const barRef = useRef<HTMLDivElement>(null);
+  useReveal(barRef, selected);
   const [slot, setSlot] = useState<number | null>(null);
   const [ritual, setRitual] = useState(false);
   const [resist, setResist] = useState('');
@@ -536,7 +543,7 @@ export function ActionPanel({
     <div className="actions" data-testid="actions">
       {/* ---------- what's selected, and what to do with it ---------- */}
       {selected && (
-        <div className={`action-bar ${selected.kind === 'spell' || selected.kind === 'scroll' || selected.kind === 'potion' ? 'spell' : selected.kind === 'move' ? 'move' : 'range'}`} data-testid="action-bar">
+        <div ref={barRef} className={`action-bar ${selected.kind === 'spell' || selected.kind === 'scroll' || selected.kind === 'potion' ? 'spell' : selected.kind === 'move' ? 'move' : 'range'}`} data-testid="action-bar">
           <div className="action-bar-title">
             <strong translate={spell ? 'no' : undefined}>
               {selected.kind === 'move' ? `Movement ${fmt(speed)}` : weapon ? weapon.name : potion ? potion.it.name : spell ? `${spell.name}${scroll ? ' (scroll)' : ''}` : `Range ${fmt((selected as { feet: number }).feet)}`}

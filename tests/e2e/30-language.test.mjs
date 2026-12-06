@@ -11,9 +11,13 @@ export default async function (t) {
   await Promise.all([p.waitForEvent('load'), p.getByTestId('lang-es').click()]);
   await p.getByTestId('language').locator('h2', { hasText: 'Idioma' }).waitFor();
   check((await p.getByTestId('lang-en').innerText()).trim() === 'English', 'the language names are not translated');
+  // Fantasy is always dark: the light or dark choice only shows for the other styles.
+  check((await p.getByTestId('theme').count()) === 0, 'no light or dark choice under Fantasy');
+  await p.getByTestId('style-minimal').click();
   // "Light" is the theme here ("Clara"), not the armour ("Ligera").
   const theme = await p.getByTestId('theme').innerText();
   check(/Clara/.test(theme) && /Oscura/.test(theme) && !/Ligera/.test(theme), `the Light theme reads "Clara", got "${theme}"`);
+  await p.getByTestId('style-fantasy').click();
   // Sentences with a part that changes are translated whole: "Settings are saved… · Version 1.2".
   const page = await p.locator('main').innerText();
   check(/Los ajustes solo se guardan en este dispositivo/.test(page) && /5 pies = 1,5 m/.test(page), 'the Settings page is in Spanish');

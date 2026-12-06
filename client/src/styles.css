@@ -20,6 +20,8 @@
   /* Important things keep a colour in every style: movement, attack ranges, spells */
   --move: #1f9d55;
   --range: #d64532;
+  /* Red buttons with white text: a shade darker than the map's red, so the text reads (5:1). */
+  --range-fill: #c4402e;
   --spell: #7b4fd6;
   --path: #2f6fd6;
   --crit: #1f9d55;
@@ -511,7 +513,7 @@ body:has(.overlay) { overflow: hidden; }
 
 /* ---------- Important colours on buttons ---------- */
 .chip.move.on { background: var(--move); border-color: var(--move); color: #fff; }
-.chip.range.on { background: var(--range); border-color: var(--range); color: #fff; }
+.chip.range.on { background: var(--range-fill); border-color: var(--range-fill); color: #fff; }
 .chip.spell.on { background: var(--spell); border-color: var(--spell); color: #fff; }
 .chip.move { border-color: color-mix(in srgb, var(--move) 60%, var(--line-strong)); }
 .chip.range { border-color: color-mix(in srgb, var(--range) 50%, var(--line-strong)); }
@@ -625,7 +627,7 @@ label.check input { width: auto; margin: 0; }
 .combat-bar.my-turn { border-color: var(--range); box-shadow: inset 0 0 0 1px var(--range); }
 .combat-bar .chip-row { margin-top: 6px; }
 .chip.used { background: var(--surface-2); color: var(--text-soft); text-decoration: line-through; }
-.button.important-red { background: var(--range); border-color: var(--range); color: #fff; }
+.button.important-red { background: var(--range-fill); border-color: var(--range-fill); color: #fff; }
 .roll-toast.result { top: calc(64px + env(safe-area-inset-top)); bottom: auto; border-radius: 12px; max-width: min(92vw, 520px); font-size: 0.9rem; }
 .roll-toast.result .hint { color: inherit; opacity: 0.75; }
 .initiative-edge { position: absolute; left: 50%; translate: -50% 0; z-index: 15; pointer-events: none; }
@@ -634,14 +636,14 @@ label.check input { width: auto; margin: 0; }
 .initiative-bar { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line-strong); box-shadow: 0 2px 10px rgb(0 0 0 / 0.12); white-space: nowrap; font-size: 0.85rem; }
 .initiative-bar .round { font-weight: 700; margin-right: 4px; }
 .init-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); }
-.init-chip.current { border-color: var(--range); background: var(--range); color: #fff; font-weight: 600; }
+.init-chip.current { border-color: var(--range-fill); background: var(--range-fill); color: #fff; font-weight: 600; }
 .init-chip.down { opacity: 0.45; text-decoration: line-through; }
 .init-chip .init { opacity: 0.7; font-size: 0.8em; }
 .current-row { background: color-mix(in srgb, var(--range) 10%, transparent); }
 .down-text { color: var(--range); }
 .token-status { margin: 8px 0; }
 .conditions .pill { font-size: 0.75rem; padding: 3px 7px; }
-.condition-on { background: var(--range) !important; border-color: var(--range) !important; color: #fff !important; }
+.condition-on { background: var(--range-fill) !important; border-color: var(--range-fill) !important; color: #fff !important; }
 .monster-block { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
 .monster-abilities { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; font-size: 0.8rem; margin: 6px 0; }
 .monster-action { padding: 4px 0; border-bottom: 1px solid var(--line); }
@@ -696,7 +698,7 @@ p.hint.small { font-size: 0.75rem; margin: 6px 0; }
 .action-card:disabled { opacity: 0.55; }
 .action-card:hover { background: var(--surface); }
 .action-card.on { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--text); }
-.action-card.rage.on { background: var(--range); color: #fff; }
+.action-card.rage.on { background: var(--range-fill); color: #fff; }
 .action-card.rage.on span { color: #fff; }
 
 /* The bar for what's selected / being aimed / targeted */
@@ -755,7 +757,7 @@ p.hint.small { font-size: 0.75rem; margin: 6px 0; }
 [data-style='parchment'] .board-tex, [data-style='parchment'] .board-vignette { display: inline; }
 [data-style='parchment'] .action-card { border-color: var(--line-strong); }
 [data-style='parchment'] .tab-bar { background-color: var(--surface-2); background-image: var(--paper-grain); }
-.button.important-red:hover:not(:disabled) { background: var(--range); opacity: 0.88; }
+.button.important-red:hover:not(:disabled) { background: var(--range-fill); opacity: 0.92; }
 .button.important:hover:not(:disabled) { background: var(--spell); opacity: 0.88; }
 
 .step-title { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 0.85rem; }
@@ -1559,3 +1561,62 @@ strong.warn { color: var(--danger, #a33); }
 .turn-options .error { margin: -4px 0 8px; }
 /* The actions card opens low (with the dock about 40% of the screen), scrolling inside */
 .player-layout.panel-bottom .game-controls { max-height: 28dvh; }
+
+/* Phone: what a roll did sits over the open map under the turn card, then fades away. */
+.roll-toast.result.on-map { position: fixed; translate: -50% 0; max-height: 40dvh; overflow-y: auto; transition: opacity 0.6s ease; cursor: pointer; }
+.roll-toast.result.fading { opacity: 0; }
+
+/* Long names get a smaller font before they are cut off. */
+.hero-title .bar-name.long { font-size: 0.95rem; min-width: 140px; }
+.hero-title .bar-name.longer { font-size: 0.85rem; min-width: 150px; }
+/* Dying: the death save button and the ticks wrap instead of running out of the card. */
+.hero .vitals, .death-state, .death-state > * { min-width: 0; }
+.death-state .row { flex-wrap: wrap; row-gap: 2px; }
+.death-state .button { white-space: normal; line-height: 1.2; overflow-wrap: anywhere; }
+
+/* Segmented controls never run off the side: buttons wrap to a second row when they don't fit;
+   four choices in a narrow card sit two by two. */
+.segmented { flex-wrap: wrap; }
+.segmented > button { min-width: min-content; }
+.settings-page .card { container-type: inline-size; }
+@container (max-width: 440px) {
+  .segmented.four { display: grid; grid-template-columns: 1fr 1fr; }
+}
+
+/* Contrast: a pressed button over the map is solid, not see-through gold. */
+[data-style='fantasy'] .button.on, [data-style='fantasy'] .icon-btn.on {
+  background: linear-gradient(180deg, rgb(214 179 106 / 0.22), rgb(214 179 106 / 0.08)), #17110b;
+}
+/* Parchment: the small line on a chosen (red) choice is light too. */
+[data-style='parchment'] .segmented button.on small { color: var(--on-primary); }
+/* The Main Screen's corner: the scale and Full screen read from across the table. */
+.table-corner .row { font-size: 0.95rem; flex-wrap: wrap; row-gap: 6px; }
+.table-corner .text-button, .table-corner .scale-bar { white-space: nowrap; }
+.table-corner .text-button { font-size: 0.95rem; font-weight: 600; color: var(--text); }
+.table-corner .scale-bar { font-weight: 600; color: var(--text); }
+.table-corner .scale-line { height: 8px; border-width: 3px; }
+
+/* Sub-tabs (the DM's Story panel): each its own outlined button, wrapping to a second row
+   rather than running together. */
+.segmented.sub-tabs { gap: 4px; }
+.segmented.sub-tabs > button { flex: 1 1 auto; min-width: max-content; padding: 6px 10px; font-size: 0.85rem; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--line); }
+
+/* The DM's place card: the place, then the game code and whether the Main Screen is on,
+   which wrap onto two lines rather than being cut off. */
+.place-card-status { display: flex !important; flex-wrap: wrap; column-gap: 10px; white-space: normal !important; }
+.place-card-status > span { white-space: nowrap; }
+/* A long button label wraps onto a second line instead of running past its panel. */
+.button.wrap { white-space: normal; height: auto; min-height: 40px; line-height: 1.25; padding-top: 6px; padding-bottom: 6px; max-width: 100%; }
+/* Short phones: the actions card starts a little shorter, leaving more of the map. */
+@media (max-height: 760px) {
+  .player-layout.panel-bottom .game-controls { max-height: 24dvh; }
+}
+/* Rail labels: the display font sits a little tighter so long words (in Spanish) fit. */
+.rail-label { letter-spacing: 0 !important; max-width: 100%; }
+/* No room for the round map buttons between the cards: they wait until there is. */
+.hud.map-buttons.no-room { display: none; }
+/* Dying on a phone: a compact death save button. */
+.hero .death-state .button { font-size: 0.85rem; min-height: 40px; padding: 6px 10px; }
+@media (max-height: 760px) {
+  .player-layout.panel-bottom .game-menu { max-height: 40dvh; }
+}

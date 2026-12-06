@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { speedWithLoad } from '../../../shared/magic.ts';
 import { MonsterHelper } from './MonsterHelper.tsx';
 import { HelpButton, openRulesHelp } from './RulesHelp.tsx';
+import { useReveal } from './reveal.ts';
 import type { Advantage, DiceRoll, RoomState, SpellCast, Token, TokenStats } from '../../../shared/protocol.ts';
 import type { LocalHighlight } from './Actions.tsx';
 import { ABILITIES, ABILITY_NAMES, classLevels, mod, signed, type Ability, type RulesData, type RulesMonster } from '../../../shared/rules.ts';
@@ -382,9 +383,11 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
 /** While choosing a target: what's being done, advantage, and Cancel. */
 export function TargetBar({ targeting }: { targeting: ReturnType<typeof useTargeting> }) {
   const { pending, error } = targeting;
+  const barRef = useRef<HTMLDivElement>(null);
+  useReveal(barRef, pending ? `${pending.kind}:${pending.label}` : null);
   if (!pending) return null;
   return (
-    <div className={`action-bar ${pending.kind === 'attack' ? 'range' : 'spell'}`} data-testid="target-bar">
+    <div ref={barRef} className={`action-bar ${pending.kind === 'attack' ? 'range' : 'spell'}`} data-testid="target-bar">
       <div className="action-bar-title">
         <strong>{pending.label}</strong>
         <span className="hint">
@@ -465,12 +468,29 @@ export function TargetBar({ targeting }: { targeting: ReturnType<typeof useTarge
 /** Weapon masteries that only matter in a fight (turns, a second target nearby, the next attack). */
 const FIGHT_ONLY: string[] = ['cleave', 'vex', 'sap', 'slow'];
 
-export function RollResult({ roll, onClose }: { roll: DiceRoll | null; onClose: () => void }) {
+/**
+ * What a roll did. On a phone it sits over the open map just under the turn card (`at`) and fades
+ * on its own after a few seconds (`fade`), so it never hides End turn; a tap closes it sooner.
+ */
+export function RollResult({ roll, onClose, at, fade }: { roll: DiceRoll | null; onClose: () => void; at?: { top: number; left: number; width: number }; fade?: boolean }) {
+  const [fading, setFading] = useState(false);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    setFading(false);
+    if (!roll || !fade) return;
+    const start = setTimeout(() => setFading(true), 6000);
+    const end = setTimeout(() => close.current(), 6600);
+    return () => {
+      clearTimeout(start);
+      clearTimeout(end);
+    };
+  }, [roll, fade]);
   if (!roll) return null;
   // Every result says what was rolled: the outcomes' own lines, or else the dice and the total.
   const dice = !roll.outcomes?.some((o) => o.detail) ? diceLine(roll) : null;
   return (
-    <div className="roll-toast result" onClick={onClose} data-testid="attack-result">
+    <div className={`roll-toast result ${at ? 'on-map' : ''} ${fading ? 'fading' : ''}`} style={at ? { top: at.top, left: at.left, maxWidth: at.width } : undefined} onClick={onClose} data-testid="attack-result">
       <div>
         <div className="hint">{roll.label}</div>
         {roll.outcomes?.map((o, i) => (

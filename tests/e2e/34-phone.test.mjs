@@ -1,7 +1,8 @@
 // The player's phone: results show the dice and the total (a death save too); Spirit Guardians
 // goes around the caster without a tap and spares the caster's side; a spell with no slot
 // left says so before aiming; Cleave says it only works in a fight; one off-hand card per
-// weapon; Settings goes back to the game.
+// weapon; a card picked low in the actions card scrolls its use button into view; Settings
+// goes back to the game.
 import { addMonster, check, dragNear, makeCharacter, startGame, tapToken, until } from './helpers.mjs';
 
 export default async function (t) {
@@ -55,6 +56,18 @@ export default async function (t) {
   await ana.getByTestId('area-spared').filter({ hasText: 'Ben' }).waitFor();
   check(!/your own side too/.test(await ana.getByTestId('aim-bar').innerText()), 'no warning about allies it spares');
   await ana.getByRole('button', { name: 'Cancel' }).click();
+
+  // A card picked low down in the short actions card: the card scrolls back up so what it
+  // does, and the button to use it, are in view (no help from the test scrolling to it).
+  const card = ana.locator('.game-controls');
+  await card.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await ana.getByTestId('card-Guiding Bolt').dispatchEvent('click');
+  await until(async () => {
+    const use = await ana.getByTestId('use-action').boundingBox();
+    const box = await card.boundingBox();
+    const handle = await ana.getByTestId('sheet-toggle').boundingBox();
+    return use && use.y >= handle.y + handle.height - 1 && use.y + use.height <= box.y + box.height + 1;
+  }, 'the use button should be inside the visible actions card');
 
   // No slot left: Guiding Bolt says so before aiming.
   await ana.getByTestId('open-character').click();
