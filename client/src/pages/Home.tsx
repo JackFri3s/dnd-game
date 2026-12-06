@@ -22,22 +22,27 @@ export function Home() {
   const install = useInstall();
   return (
     <main className="page home">
-      <h1 className="title">dnd</h1>
-      <p className="subtitle">Play D&amp;D together at one table: a shared map on a TV, the players on their phones, the Dungeon Master on a tablet or laptop.</p>
-      <nav className="menu">
-        <a className="menu-item" href="/table">
-          <strong>Main Screen</strong>
-          <span>Use this device as the shared map everyone sees: a TV or monitor on or by the table.</span>
-        </a>
-        <a className="menu-item" href="/join">
-          <strong>Join a game</strong>
-          <span>As a player or as the Dungeon Master, with the code on the Main Screen.</span>
-        </a>
-        <a className="menu-item" href="/settings">
-          <strong>Settings</strong>
-          <span>Language, your account, feet or metres, and the look.</span>
-        </a>
-      </nav>
+      <section className="hero-card">
+        <svg className="crest" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+          <path d="M32 4 56 18v28L32 60 8 46V18z M32 4 20 26h24z M20 26 8 46 M44 26l12 20 M20 26l12 34 12-34 M8 18l12 8 M56 18l-12 8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+        </svg>
+        <h1 className="title">dnd</h1>
+        <p className="subtitle">Play D&amp;D together at one table: a shared map on a TV, the players on their phones, the Dungeon Master on a tablet or laptop.</p>
+        <nav className="menu">
+          <a className="menu-item main" href="/join">
+            <strong>Join a game</strong>
+            <span>As a player or as the Dungeon Master, with the code on the Main Screen.</span>
+          </a>
+          <a className="menu-item" href="/table">
+            <strong>Main Screen</strong>
+            <span>Use this device as the shared map everyone sees: a TV or monitor on or by the table.</span>
+          </a>
+          <a className="menu-item" href="/settings">
+            <strong>Settings</strong>
+            <span>Language, your account, feet or metres, and the look.</span>
+          </a>
+        </nav>
+      </section>
       {!install.standalone && (
         <section className="card stack-sm install-hint" data-testid="install-hint">
           <strong>Put it on your home screen</strong>

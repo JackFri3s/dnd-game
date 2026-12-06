@@ -280,7 +280,7 @@ function JoinForm({
       )}
 
       {error && <p className="error" data-testid="join-error">{error}</p>}
-      <button className="button primary block" disabled={busy || code.length !== 4 || !name.trim()}>
+      <button className="button primary block big" disabled={busy || code.length !== 4 || !name.trim()}>
         {busy ? 'Joining…' : role === 'dm' ? (dmTaken ? 'Join as co-DM' : 'Join as Dungeon Master') : 'Join as player'}
       </button>
       {oldGame && oldName !== null && (
