@@ -35,7 +35,8 @@ export default async function (t) {
   // A phone follows its own character: looking around, then "Find me".
   const before = await centre(ana.getByTestId('token-Ana'));
   const pb = await ana.locator('.game-board').boundingBox();
-  await drag(ana, { x: pb.x + 40, y: pb.y + 60 }, { x: pb.x + 300, y: pb.y + 300 });
+  // (from the open map between your character's card at the top and the actions card at the bottom)
+  await drag(ana, { x: pb.x + 40, y: pb.y + 200 }, { x: pb.x + 300, y: pb.y + 420 });
   const moved = await centre(ana.getByTestId('token-Ana'));
   check(Math.hypot(moved.x - before.x, moved.y - before.y) > 100, 'looking around moves the view');
   await ana.getByRole('button', { name: 'Find me' }).click();

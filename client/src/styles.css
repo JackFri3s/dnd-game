@@ -1315,3 +1315,184 @@ strong.warn { color: var(--danger, #a33); }
 [data-style='fantasy'] .vitals-bar { background: linear-gradient(180deg, #5fd27f, #2f9a52); }
 [data-style='fantasy'] .vitals-hp.low .vitals-bar { background: linear-gradient(180deg, #ef6a52, #a8301f); }
 [data-style='fantasy'] .handout { box-shadow: 0 0 0 1px var(--gold-line), 0 10px 30px rgb(0 0 0 / 0.5); }
+
+/* ================= Play: the map fills the screen, the controls float over it =================
+   Phones: your character on top, your actions in a card at the bottom (it can be tucked away),
+   and a dock of the things you open. DM: a slim rail of panels, the map, and one panel beside
+   it (it can be folded away); where we are and the everyday buttons float over the map. */
+.game-layout { position: relative; height: 100dvh; overflow: hidden; display: block; }
+.hud { position: absolute; z-index: 12; }
+.portrait {
+  flex: none; display: inline-grid; place-items: center; width: 52px; height: 52px; border-radius: 50%;
+  color: #fff; font: 700 1.35rem/1 var(--font-display); text-shadow: 0 1px 2px rgb(0 0 0 / 0.55);
+  border: 2px solid var(--bg); box-shadow: 0 0 0 2px var(--line-strong);
+}
+.portrait.small { width: 30px; height: 30px; font-size: 0.85rem; border-width: 1.5px; box-shadow: 0 0 0 1.5px var(--line-strong); }
+.portrait.tiny { width: 20px; height: 20px; font-size: 0.62rem; border-width: 1px; box-shadow: 0 0 0 1px var(--line-strong); }
+.icon { display: block; flex: none; }
+.float-card, .hero, .hud .combat-bar, .player-layout .game-controls, .dock, .hud.game-menu, .player-layout .game-menu, .place-card, .round-btn {
+  background: var(--bg); border: 1px solid var(--line-strong); box-shadow: 0 6px 22px rgb(0 0 0 / 0.22);
+}
+
+/* ---- the player's phone ---- */
+.player-layout .game-board { position: absolute; inset: 0; }
+.hud-top { top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.hud-top > * { pointer-events: auto; }
+.hero.game-bar { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 16px; overflow: visible; flex-wrap: nowrap; }
+.hero.game-bar::after { display: none; }
+.hero-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.hero-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.hero-title .bar-name { flex: 0 1 auto; min-width: 100px; font-family: var(--font-display); font-size: 1.1rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hero-class { flex: 1 1 0; min-width: 0; text-align: right; color: var(--text-soft); font-size: 0.78rem; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hero .vitals { position: static; margin: 0; padding: 0; background: none; }
+.hero .vitals-hp { height: 22px; border-radius: 999px; }
+.hero .vitals-hp-text { line-height: 20px; font-size: 0.82rem; }
+.hero .vitals-ac { font-size: 0.9rem; }
+.hero .hp-notice { padding: 4px 8px; margin-top: 4px; }
+.hero .death-state { margin-top: 6px; }
+.hero-slots { display: inline-flex; flex-wrap: wrap; gap: 10px; padding-left: 3px; }
+.hero-slot-group { display: inline-flex; gap: 5px; }
+.hero-slot { width: 9px; height: 9px; transform: rotate(45deg); border: 1.5px solid var(--spell); border-radius: 1px; }
+.hero-slot.on { background: var(--spell); }
+
+/* The turn pill */
+.hud .combat-bar { margin: 0; padding: 6px 8px; border-radius: 16px; }
+.turn-head { display: flex; align-items: center; gap: 8px; }
+.turn-title { flex: 1 1 auto; min-width: 0; font-family: var(--font-display); font-size: 0.92rem; line-height: 1.2; }
+.turn-feet { font-weight: 700; color: var(--move); white-space: nowrap; }
+.combat-bar .end-turn { flex: none; min-height: 44px; padding: 6px 14px; }
+.combat-bar .use-grid { grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 6px; }
+.combat-bar .use-button { min-height: 44px; padding: 3px 2px; justify-content: center; font-size: 0.76rem; line-height: 1.1; }
+.combat-bar .use-button small { font-size: 0.66rem; }
+.combat-bar .use-button.used { text-decoration: line-through; text-decoration-thickness: 1px; }
+@media (min-width: 560px) { .combat-bar .use-grid { grid-template-columns: repeat(6, 1fr); } }
+
+/* Round buttons on the map */
+.map-buttons { right: 10px; display: flex; flex-direction: column; gap: 8px; }
+.panel-left .map-buttons { right: auto; }
+.round-btn { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: var(--text); padding: 0; }
+.round-btn.on { color: var(--primary); border-color: var(--primary); }
+
+/* The actions card and the dock */
+.hud-bottom { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 6px; }
+.player-layout .game-controls { position: relative; max-height: 38dvh; overflow-y: auto; padding: 0 12px 10px; border-radius: 16px; overscroll-behavior: contain; }
+.player-layout .game-controls.tucked { padding-bottom: 0; }
+.sheet-handle {
+  position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: calc(100% + 24px); min-height: 44px; margin: 0 -12px 4px; padding: 4px 12px; border: 0; border-radius: 16px 16px 0 0;
+  background: var(--bg); color: var(--text-soft); font-size: 0.78rem;
+}
+.game-controls.tucked .sheet-handle { margin-bottom: 0; }
+.sheet-handle .grip { width: 36px; height: 4px; border-radius: 2px; background: var(--line-strong); }
+.sheet-handle-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player-layout .game-menu { max-height: 50dvh; overflow-y: auto; padding: 12px; border-radius: 16px; border-bottom: 1px solid var(--line-strong); }
+.dock { display: flex; gap: 2px; padding: 4px; border-radius: 18px; }
+.dock-btn {
+  position: relative; flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  border: 0; border-radius: 14px; background: none; color: var(--text-soft); font-size: 0.7rem; font-weight: 600; padding: 4px 2px;
+}
+.dock-btn span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dock-btn:hover, .dock-btn.on { color: var(--text); background: var(--surface-2); }
+.dock-btn.dot::after { content: ''; position: absolute; top: 6px; right: calc(50% - 16px); width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+
+/* Wide screens: the actions stand at the side instead */
+.player-layout.panel-right .hud-top, .player-layout.panel-left .hud-top { max-width: 560px; }
+.player-layout.panel-right .hud-top { right: calc(min(380px, 42vw) + 20px); }
+.player-layout.panel-left .hud-top { left: calc(min(380px, 42vw) + 20px); }
+.player-layout.panel-right .hud-bottom, .player-layout.panel-left .hud-bottom { top: max(8px, env(safe-area-inset-top)); width: min(380px, 42vw); }
+.player-layout.panel-right .hud-bottom { left: auto; }
+.player-layout.panel-left .hud-bottom { right: auto; }
+.player-layout.panel-right .game-controls, .player-layout.panel-left .game-controls, .player-layout.panel-right .game-menu, .player-layout.panel-left .game-menu { flex: 1 1 auto; max-height: none; min-height: 0; }
+.player-layout.panel-right .game-controls.tucked, .player-layout.panel-left .game-controls.tucked { flex: 0 0 auto; margin-top: auto; }
+
+/* Messages float just under your character */
+.page.join.in-play .status.toast { top: calc(max(8px, env(safe-area-inset-top)) + 96px); }
+
+/* ---- the DM ---- */
+.dm-layout { display: grid; grid-template-columns: auto minmax(0, 1fr) min(400px, 40vw); grid-template-rows: minmax(0, 1fr); grid-template-areas: 'rail board panel'; }
+.dm-layout.panel-left { grid-template-columns: auto min(400px, 40vw) minmax(0, 1fr); grid-template-areas: 'rail panel board'; }
+.dm-layout.panel-bottom { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: 'board' 'rail' 'panel'; }
+.dm-layout.panel-closed { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'rail board'; }
+.dm-layout.panel-closed.panel-bottom { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: 'board' 'rail'; }
+.dm-layout.panel-closed .dm-panel { display: none; }
+.dm-layout .game-board { grid-area: board; position: relative; min-width: 0; min-height: 0; container-type: inline-size; }
+.dm-rail {
+  grid-area: rail; display: flex; flex-direction: column; gap: 4px; width: 78px; padding: 8px 6px; padding-top: max(8px, env(safe-area-inset-top));
+  padding-left: max(6px, env(safe-area-inset-left)); background: var(--bg); border-right: 1px solid var(--line); overflow-y: auto; scrollbar-width: none;
+}
+.rail-btn {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 56px; padding: 7px 2px;
+  border: 1px solid transparent; border-radius: 12px; background: none; color: var(--text-soft); font-size: 0.68rem; font-weight: 600; line-height: 1.1; text-align: center;
+}
+.rail-btn:hover { color: var(--text); background: var(--surface); }
+.rail-btn.on { color: var(--text); background: var(--surface-2); border-color: var(--line-strong); }
+.rail-btn .tab-dot { top: 6px; right: 12px; }
+.dm-panel { grid-area: panel; min-height: 0; max-height: none; overflow-y: auto; padding: 12px 14px; padding-top: max(12px, env(safe-area-inset-top)); border-top: 0; border-left: 1px solid var(--line); }
+.dm-layout.panel-left .dm-panel { border-left: 0; border-right: 1px solid var(--line); }
+.panel-head { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.panel-head h2 { flex: 1; margin: 0; font-size: 1.15rem; }
+.panel-fold { width: 40px; height: 40px; }
+.dm-layout.panel-bottom .dm-rail { flex-direction: row; width: auto; padding: 4px 6px; border-right: 0; border-top: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; }
+.dm-layout.panel-bottom .rail-btn { flex: 1 0 62px; min-height: 48px; padding: 4px 2px; }
+.dm-layout.panel-bottom .dm-panel { max-height: 46dvh; border-left: 0; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+.dm-top { top: 10px; left: 10px; right: 10px; display: flex; align-items: flex-start; gap: 10px; pointer-events: none; }
+.dm-top > * { pointer-events: auto; }
+.place-card { flex: 0 1 auto; min-width: 0; max-width: 42%; display: flex; flex-direction: column; gap: 1px; padding: 7px 12px; border-radius: 12px; }
+.place-card-title { font-family: var(--font-display); font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.place-card .hint { display: block; font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.place-card .hint .dot { vertical-align: middle; }
+.dm-actions { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.dm-actions .button { min-height: 40px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.22); }
+.dm-actions .button:disabled { opacity: 0.6; }
+.dm-actions .icon-only { width: 40px; padding: 0; }
+.hud.dm-menu { top: 62px; right: 10px; max-width: min(440px, calc(100% - 20px)); padding: 10px; border-radius: 14px; }
+.dm-layout .preview-banner { top: 64px; }
+@container (max-width: 780px) {
+  .dm-actions .action-label { display: none; }
+  .dm-actions .button { width: 40px; padding: 0; }
+  .place-card { max-width: calc(100% - 260px); }
+}
+/* The fight, in the DM's panel: portraits and health bars */
+.init-list li { gap: 8px; }
+.init-hp { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.hp-meter { display: inline-block; width: 52px; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.hp-meter > span { display: block; height: 100%; background: var(--move); }
+.hp-meter.low > span { background: var(--range); }
+
+/* ---- the Main Screen ---- */
+.table-corner { gap: 4px; border-radius: 12px; padding: 8px 12px; box-shadow: 0 6px 22px rgb(0 0 0 / 0.22); }
+.table-corner-title { display: flex; flex-direction: column; line-height: 1.2; }
+.table-corner-title strong { font-family: var(--font-display); font-size: 1.05rem; }
+.table-corner .row { gap: 8px; }
+.initiative-bar { gap: 4px; padding: 5px 8px; }
+.init-chip { padding: 2px 8px 2px 3px; }
+
+/* ---- Fantasy: the floating cards get the gold trim and the grain ---- */
+[data-style='fantasy'] .hero, [data-style='fantasy'] .hud .combat-bar, [data-style='fantasy'] .player-layout .game-controls, [data-style='fantasy'] .dock,
+[data-style='fantasy'] .player-layout .game-menu, [data-style='fantasy'] .hud.game-menu, [data-style='fantasy'] .place-card, [data-style='fantasy'] .table-corner,
+[data-style='fantasy'] .initiative-bar, [data-style='fantasy'] .table-dark-hint {
+  background: var(--card-bg); border-color: var(--gold-line);
+  box-shadow: inset 0 0 0 3px rgb(0 0 0 / 0.25), inset 0 0 0 4px rgb(214 179 106 / 0.14), 0 8px 26px rgb(0 0 0 / 0.5);
+}
+[data-style='fantasy'] .sheet-handle { background: inherit; }
+[data-style='fantasy'] .portrait { border-color: #1a130d; box-shadow: 0 0 0 2px var(--gold), 0 0 12px rgb(240 196 110 / 0.25); }
+[data-style='fantasy'] .portrait.small, [data-style='fantasy'] .portrait.tiny { box-shadow: 0 0 0 1.5px var(--gold); }
+[data-style='fantasy'] .hero-title .bar-name { color: var(--gold-bright); letter-spacing: 0.05em; }
+[data-style='fantasy'] .turn-title { color: var(--gold-bright); }
+[data-style='fantasy'] .dock-btn, [data-style='fantasy'] .rail-btn { font-family: var(--font-display); letter-spacing: 0.03em; }
+[data-style='fantasy'] .dock-btn:hover, [data-style='fantasy'] .dock-btn.on, [data-style='fantasy'] .rail-btn:hover { color: var(--gold-bright); background: rgb(214 179 106 / 0.1); }
+[data-style='fantasy'] .rail-btn.on { color: var(--gold-bright); background: linear-gradient(180deg, rgb(214 179 106 / 0.22), rgb(214 179 106 / 0.08)); border-color: var(--gold-line); box-shadow: var(--glow); }
+[data-style='fantasy'] .dm-rail { background: var(--grain-dark), #110c08; border-color: var(--gold-line); }
+[data-style='fantasy'] .dm-panel { background: var(--grain-dark), #150f0a; border-color: var(--gold-line); }
+[data-style='fantasy'] .panel-head { border-bottom-color: var(--gold-line); }
+[data-style='fantasy'] .round-btn { background: radial-gradient(circle at 50% 35%, #2c2118, #150f0a); border-color: var(--gold-line); color: var(--gold); }
+[data-style='fantasy'] .round-btn.on { color: var(--gold-bright); border-color: var(--gold-bright); box-shadow: var(--glow); }
+[data-style='fantasy'] .dm-actions .button:not(.on) { background: linear-gradient(180deg, #241b13, #15100b); }
+/* The Main Screen: a thin gold frame around the map */
+[data-style='fantasy'] .table-screen.playing::after {
+  content: ''; position: absolute; inset: 0; z-index: 14; pointer-events: none;
+  border: 2px solid rgb(214 179 106 / 0.75); box-shadow: inset 0 0 0 5px rgb(10 7 4 / 0.55), inset 0 0 0 6px rgb(214 179 106 / 0.3);
+}
+[data-style='fantasy'] .waiting-scene { background: radial-gradient(ellipse at center, #33261a 0%, #110c08 75%); }
+[data-style='fantasy'] .waiting-scene .waiting-title { color: var(--gold-bright); text-shadow: 0 0 24px rgb(240 196 110 / 0.35); }
+.dm-layout .dm-panel { width: auto; }

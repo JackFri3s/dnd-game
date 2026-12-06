@@ -595,11 +595,15 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
         </div>
       ) : myTurn ? (
         <>
-          <div className="row">
-            <strong className="grow">
+          {/* The turn pill: whose turn, how far you can still move, and End turn within thumb reach. */}
+          <div className="turn-head">
+            <strong className="turn-title">
               {`Your turn · round ${combat.round}`} <HelpButton term="turn" label="your turn" />
             </strong>
-            {!atZero && <span className="hint">{`${formatDistance(left, unit)} left`}</span>}
+            {!atZero && <span className="turn-feet">{`${formatDistance(left, unit)} left`}</span>}
+            <button className="button primary small end-turn" onClick={() => run(store.request('combat:next', {}))} data-testid="end-turn">
+              End turn
+            </button>
           </div>
           {!atZero && loaded.note && <p className="hint" data-testid="load-note">{loaded.note}</p>}
           {/* At 0 HP there is nothing to do but the death save (shown with your hit points). */}
@@ -611,8 +615,6 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
                 <small>{w === 'action' && u.attacks && attacksLeft > 0 ? `${attacksLeft} attack${attacksLeft > 1 ? 's' : ''} left` : u[w] ? 'used' : 'ready'}</small>
               </button>
             ))}
-          </div>
-          <div className="use-grid">
             {(['dash', 'disengage', 'dodge'] as const).map((w) => (
               <button key={w} className={`use-button option ${u[w] ? 'on' : ''}`} onClick={() => toggle(w)} aria-pressed={!!u[w]} title={w === 'dash' ? 'Double movement' : w === 'disengage' ? 'No opportunity attacks' : 'Attacks against you have disadvantage'}>
                 {w[0].toUpperCase() + w.slice(1)}
@@ -620,9 +622,6 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
             ))}
           </div>
           </>}
-          <button className="button primary block" onClick={() => run(store.request('combat:next', {}))} data-testid="end-turn">
-            End turn
-          </button>
         </>
       ) : (
         <div className="row">
@@ -653,7 +652,7 @@ export function InitiativeBar({ state }: { state: RoomState }) {
         const out = downState(e.token!, state);
         return (
           <span key={e.tokenId} className={`init-chip ${current?.id === e.tokenId ? 'current' : ''} ${out === 'out' ? 'down' : ''} ${out === 'dying' ? 'dying' : ''}`}>
-            <span className="badge-dot" style={{ background: e.token!.color }} />
+            <span className="portrait tiny" style={{ background: e.token!.color }} aria-hidden="true">{e.token!.name.trim().charAt(0).toUpperCase()}</span>
             {e.token!.name}
             {out === 'dying' && <span className="dying-tag">dying</span>}
             <span className="init">{e.init ?? '–'}</span>
@@ -755,9 +754,9 @@ export function CombatPanel({ store, state, onSelect, onRoll }: { store: GameSto
             Next turn
           </button>
         )}
-        <button className="button small" onClick={() => confirm('End the fight?') && run(store.request('combat:end', {}))}>End fight</button>
+        <button className="button small danger" onClick={() => confirm('End the fight?') && run(store.request('combat:end', {}))}>End fight</button>
       </div>
-      <ul className="list compact">
+      <ul className="list compact init-list">
         {combat.order.map((e) => {
           const t = state.tokens.find((x) => x.id === e.tokenId);
           if (!t) return null;
@@ -772,11 +771,15 @@ export function CombatPanel({ store, state, onSelect, onRoll }: { store: GameSto
                 onChange={(ev) => ev.target.value !== '' && run(store.request('combat:initiative', { tokenId: t.id, value: Number(ev.target.value) }))}
                 aria-label={`Initiative for ${t.name}`}
               />
+              <span className="portrait small" style={{ background: t.color }} aria-hidden="true">{t.name.trim().charAt(0).toUpperCase()}</span>
               <button className="link grow" onClick={() => onSelect(t.id)}>
                 {t.name}
               </button>
               {hp && (
-                <span className={`hint ${hp.current === 0 ? 'down-text' : ''}`}>
+                <span className={`hint init-hp ${hp.current === 0 ? 'down-text' : ''}`}>
+                  <span className={`hp-meter ${hp.max && hp.current / hp.max <= 0.25 ? 'low' : ''}`} aria-hidden="true">
+                    <span style={{ width: `${hp.max ? Math.max(0, Math.min(100, (hp.current / hp.max) * 100)) : 0}%` }} />
+                  </span>
                   {hp.current}/{hp.max} HP
                   {(() => {
                     // Dying (death saves) or dead/out: said in words, as on the Main Screen.

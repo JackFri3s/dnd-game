@@ -8,6 +8,7 @@ import type { GameStore } from '../game.ts';
 import { KeptOutList, RemoveButtons } from '../components/KeepOut.tsx';
 import { nextPanelSide, settingsLink, usePanelSide } from '../settings.ts';
 import { SIDE_ICON } from '../seats.ts';
+import { Icon, type IconName } from '../components/Icon.tsx';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { MainScreenControls } from '../components/MainScreenControls.tsx';
 import { shownView } from '../camera.ts';
@@ -34,15 +35,15 @@ const loading = <p className="hint">Loading…</p>;
 
 const TOKEN_SHADES = ['#1a1a1a', '#4d4d4d', '#808080', '#b3b3b3'];
 type Panel = 'token' | 'combat' | 'add' | 'world' | 'story' | 'party' | 'campaign' | 'table';
-const PANELS: { id: Panel; label: string }[] = [
-  { id: 'token', label: 'Selected' },
-  { id: 'combat', label: 'Combat' },
-  { id: 'add', label: 'Add' },
-  { id: 'world', label: 'World' },
-  { id: 'story', label: 'Story' },
-  { id: 'party', label: 'Party' },
-  { id: 'campaign', label: 'Campaign' },
-  { id: 'table', label: 'Main Screen' },
+const PANELS: { id: Panel; label: string; icon: IconName }[] = [
+  { id: 'token', label: 'Selected', icon: 'pointer' },
+  { id: 'combat', label: 'Combat', icon: 'swords' },
+  { id: 'add', label: 'Add', icon: 'plus' },
+  { id: 'world', label: 'World', icon: 'castle' },
+  { id: 'story', label: 'Story', icon: 'book' },
+  { id: 'party', label: 'Party', icon: 'people' },
+  { id: 'campaign', label: 'Campaign', icon: 'bookmark' },
+  { id: 'table', label: 'Main Screen', icon: 'screen' },
 ];
 
 /** Pixels per 5 ft at which the DM can comfortably tap a token. */
@@ -52,7 +53,13 @@ const TAPPABLE_SCALE = 32;
 export function DmGame({ store, state, undo }: { store: GameStore; state: RoomState; undo: { label: string; at: number }[] }) {
   const [camera, setCamera] = useState<Camera>({ ...state.view, scale: 40 });
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [panel, setPanel] = useState<Panel>('add');
+  const [panel, choosePanel] = useState<Panel>('add');
+  // The side panel can be folded away to see the whole map; choosing a panel opens it again.
+  const [panelOpen, setPanelOpen] = useState(true);
+  const setPanel = (p: Panel) => {
+    choosePanel(p);
+    setPanelOpen(true);
+  };
   const [partyTab, setPartyTab] = useState<'characters' | 'players' | 'loot'>('characters');
   const [treasureTool, setTreasureTool] = useState(false);
   const [lootBox, setLootBox] = useState<Container | null>(null);
@@ -128,71 +135,19 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
       : state;
 
   return (
-    <div className={`game-layout panel-${side}`} data-testid="dm-game">
-      <header className="game-bar dm-bar">
-        <div className="grow title-block">
-          <strong>{state.campaign?.name ?? 'Dungeon Master'}</strong>
-          <span className="hint">
-            game {state.code} · <span className={`dot ${table?.connected ? 'on' : 'off'}`} /> Main Screen {table?.connected ? 'on' : 'off'}
-          </span>
-        </div>
-        <button
-          className="button small"
-          disabled={!undo.length}
-          onClick={() => run(store.request('dm:undo', {}))}
-          title={undo[0] ? `Undo: ${undo[0].label}` : 'Nothing to undo'}
-          data-testid="dm-undo"
-        >
-          ↶ {undo[0] ? `Undo: ${undo[0].label.length > 22 ? undo[0].label.slice(0, 21) + '…' : undo[0].label}` : 'Undo'}
-        </button>
-        <button className="button small" onClick={() => {
-            const shown = shownView(state);
-            setCamera({ ...camera, x: shown.x, y: shown.y });
-          }} title="Centre your map on what the Main Screen shows">
-          ◎ Main Screen
-        </button>
-        {/* What the Main Screen does, one tap away (not only in the Main Screen tab). */}
-        <button
-          className={`button small ${following ? 'on' : ''}`}
-          aria-pressed={following}
-          onClick={() => run(store.request('view:mode', { mode: following ? 'directed' : 'auto' }))}
-          title={following ? 'The Main Screen follows the party. Tap to keep it where it is.' : 'The Main Screen shows what you point it at. Tap to follow the party.'}
-          data-testid="header-follow"
-        >
-          {following ? '⟲ Following' : '⟲ Follow the party'}
-        </button>
-        <button
-          className={`button small ${state.table.curtain ? 'on' : ''}`}
-          onClick={() => run(store.request('table:curtain', { on: !state.table.curtain }))}
-          aria-pressed={!!state.table.curtain}
-          title="Hide the Main Screen behind a waiting scene"
-          data-testid="curtain-toggle"
-        >
-          {state.table.curtain ? '▣ Curtain is closed' : '▢ Curtain'}
-        </button>
-        <button className="icon-btn" onClick={() => nextPanelSide(side)} aria-label="Move the controls" title="Move the controls to another side">
-          {SIDE_ICON[side]}
-        </button>
-        <button className={`icon-btn ${menu ? 'on' : ''}`} onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Menu">
-          ☰
-        </button>
-      </header>
-      {menu && (
-        <div className="game-menu">
-          <div className="button-row">
-            <button className="button" onClick={() => run(store.request('game:phase', { phase: 'lobby' }))} title="Shows the join screen on the Main Screen again">
-              Back to the lobby
-            </button>
-            <a className="button" href={settingsLink()} data-testid="open-settings">Settings</a>
-            <RealDiceToggle store={store} />
-            <button className="button" onClick={() => openRulesHelp()} data-testid="open-rules-help">
-              ⓘ Rules help
-            </button>
-            <button className="button danger" onClick={() => store.leave()}>Leave game</button>
-          </div>
-        </div>
-      )}
-      <div className="game-body">
+    <div className={`game-layout dm-layout panel-${side} ${panelOpen || editing ? '' : 'panel-closed'}`} data-testid="dm-game">
+      {/* (still there while drawing the map, greyed out, so the map doesn't jump sideways) */}
+      <nav className="dm-rail" aria-label="Panels">
+        {PANELS.map((p) => (
+          <button key={p.id} className={`rail-btn ${panel === p.id && panelOpen && !editing ? 'on' : ''}`} disabled={editing} onClick={() => setPanel(p.id)} data-testid={`tab-${p.id}`}>
+            <Icon name={p.icon} />
+            <span className="rail-label">{p.label}</span>
+            {p.id === 'combat' && state.combat ? <span className="tab-dot" /> : null}
+            {p.id === 'party' && state.xpPending ? <span className="tab-dot" /> : null}
+            {p.id === 'story' && (state.talks.some((t) => t.waiting) || dmUnread) ? <span className="tab-dot" /> : null}
+          </button>
+        ))}
+      </nav>
       <div className="game-board">
         {preview && <div className="preview-banner">Preview of {preview.place.name}: only you can see it</div>}
         <MapBoard
@@ -282,22 +237,88 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           localHighlight={preview ? null : highlight.local}
           bubbles={preview ? undefined : bubbles}
         />
+        {/* Over the map: where we are (top left) and the few things the DM needs all the time (top right). */}
+        <div className="hud dm-top">
+          <div className="place-card">
+            <strong className="place-card-title">{state.campaign?.name ?? 'Dungeon Master'}</strong>
+            <span className="hint">
+              {state.place?.name ? <>{state.place.name} · </> : null}game {state.code} · <span className={`dot ${table?.connected ? 'on' : 'off'}`} /> Main Screen {table?.connected ? 'on' : 'off'}
+            </span>
+          </div>
+          <div className="dm-actions">
+            <button
+              className="button small"
+              disabled={!undo.length}
+              onClick={() => run(store.request('dm:undo', {}))}
+              title={undo[0] ? `Undo: ${undo[0].label}` : 'Nothing to undo'}
+              data-testid="dm-undo"
+            >
+              <Icon name="undo" size={16} />
+              <span className="action-label">{undo[0] ? `Undo: ${undo[0].label.length > 22 ? undo[0].label.slice(0, 21) + '…' : undo[0].label}` : 'Undo'}</span>
+            </button>
+            <button className="button small" onClick={() => {
+                const shown = shownView(state);
+                setCamera({ ...camera, x: shown.x, y: shown.y });
+              }} title="Centre your map on what the Main Screen shows" aria-label="Centre on the Main Screen">
+              <Icon name="target" size={16} />
+              <span className="action-label">Main Screen</span>
+            </button>
+            {/* What the Main Screen does, one tap away (not only in the Main Screen tab). */}
+            <button
+              className={`button small ${following ? 'on' : ''}`}
+              aria-pressed={following}
+              onClick={() => run(store.request('view:mode', { mode: following ? 'directed' : 'auto' }))}
+              title={following ? 'The Main Screen follows the party. Tap to keep it where it is.' : 'The Main Screen shows what you point it at. Tap to follow the party.'}
+              data-testid="header-follow"
+            >
+              <Icon name="follow" size={16} />
+              <span className="action-label">{following ? 'Following' : 'Follow the party'}</span>
+            </button>
+            <button
+              className={`button small ${state.table.curtain ? 'on' : ''}`}
+              onClick={() => run(store.request('table:curtain', { on: !state.table.curtain }))}
+              aria-pressed={!!state.table.curtain}
+              title="Hide the Main Screen behind a waiting scene"
+              data-testid="curtain-toggle"
+            >
+              <Icon name="curtain" size={16} />
+              <span className="action-label">{state.table.curtain ? 'Curtain is closed' : 'Curtain'}</span>
+            </button>
+            <button className={`button small icon-only ${menu ? 'on' : ''}`} onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Menu" title="Menu">
+              <Icon name="menu" size={16} />
+            </button>
+          </div>
+        </div>
+        {menu && (
+          <div className="hud game-menu dm-menu">
+            <div className="button-row">
+              <button className="button" onClick={() => run(store.request('game:phase', { phase: 'lobby' }))} title="Shows the join screen on the Main Screen again">
+                Back to the lobby
+              </button>
+              <a className="button" href={settingsLink()} data-testid="open-settings">Settings</a>
+              <RealDiceToggle store={store} />
+              <button className="button" onClick={() => openRulesHelp()} data-testid="open-rules-help">
+                ⓘ Rules help
+              </button>
+              <button className="button" onClick={() => nextPanelSide(side)} aria-label="Move the controls" title="Move the controls to another side">
+                {SIDE_ICON[side]} Move the controls
+              </button>
+              <button className="button danger" onClick={() => store.leave()}>Leave game</button>
+            </div>
+          </div>
+        )}
       </div>
-      <footer className="game-controls">
+      <aside className="game-controls dm-panel">
         {editing ? (
           <MapEditorPanel editor={editor} onDone={() => setEditing(false)} />
         ) : (
         <>
-        <nav className="tab-bar">
-          {PANELS.map((p) => (
-            <button key={p.id} className={panel === p.id ? 'on' : ''} onClick={() => setPanel(p.id)} data-testid={`tab-${p.id}`}>
-              {p.label}
-              {p.id === 'combat' && state.combat ? <span className="tab-dot" /> : null}
-              {p.id === 'party' && state.xpPending ? <span className="tab-dot" /> : null}
-              {p.id === 'story' && (state.talks.some((t) => t.waiting) || dmUnread) ? <span className="tab-dot" /> : null}
-            </button>
-          ))}
-        </nav>
+        <div className="panel-head">
+          <h2>{PANELS.find((p) => p.id === panel)?.label}</h2>
+          <button className="icon-btn panel-fold" onClick={() => setPanelOpen(false)} aria-label="Fold the panel away" title="Fold the panel away to see the whole map" data-testid="panel-fold">
+            <Icon name={side === 'left' ? 'chevronLeft' : side === 'bottom' ? 'chevronDown' : 'chevronRight'} size={18} />
+          </button>
+        </div>
         {error && (
           <p className="error" onClick={() => setError(null)}>
             {error}
@@ -322,7 +343,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           (selected ? (
             <div className="stack-sm">
               <div className="selected-head">
-                <span className="badge-dot big" style={{ background: selected.color }} />
+                <span className="portrait small" style={{ background: selected.color }} aria-hidden="true">{selected.name.trim().charAt(0).toUpperCase()}</span>
                 <div className="grow">
                   <strong>{selected.name}</strong>
                   <div className="hint" data-testid="selected-owner">{selected.kind === 'player' ? playerLine(selected, owner) : selected.stats?.monster ? `monster · AC ${selected.stats.ac}` : selected.kind}</div>
@@ -527,7 +548,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
         {panel === 'party' && partyTab === 'players' && <KeptOutList store={store} state={state} run={run} />}
         </>
         )}
-      </footer>
+      </aside>
       <RollResult roll={targeting.result} onClose={targeting.clearResult} />
       {shopFor && state.tokens.find((t) => t.id === shopFor) && state.characters.find((c) => c.id === state.tokens.find((t) => t.id === shopFor)!.characterId) && (
         <ShopScreen
@@ -540,7 +561,6 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           onRoll={targeting.show}
         />
       )}
-      </div>
     </div>
   );
 }

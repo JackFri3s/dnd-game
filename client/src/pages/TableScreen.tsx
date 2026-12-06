@@ -256,18 +256,25 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
       )}
       {(state.table.curtain || state.table.prep) && <WaitingScene state={state} />}
       <div className="table-corner">
-        <SoundButton state={state} className="icon-btn" />
+        {(state.campaign || state.place) && (
+          <span className="table-corner-title">
+            <strong>{state.place?.name ?? state.campaign!.name}</strong>
+            {state.place && state.campaign && <span className="hint">{state.campaign.name}</span>}
+          </span>
+        )}
         {!connected && <span className="status warn">Reconnecting…</span>}
         <span>
           Join: <strong>{window.location.host}/join</strong> · code <strong>{code}</strong>
         </span>
-        {state.campaign && <span>{state.campaign.name}</span>}
+        <span className="row">
+          <SoundButton state={state} className="icon-btn" />
         {fullscreen.supported && (
           <button className="text-button" onClick={fullscreen.toggle}>
             {fullscreen.on ? 'Leave full screen' : 'Full screen'}
           </button>
         )}
         <ScaleBar pxPer5ft={scale} />
+        </span>
         {state.settings?.miniatures && !state.table.calibrated && <span className="hint">Not calibrated: the DM can calibrate for miniatures.</span>}
       </div>
     </main>

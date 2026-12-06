@@ -22,6 +22,9 @@ import { QuestLog, RecapOverlay, TalkBar, useBubbles } from '../components/Story
 import { shopAt } from '../../../shared/shops.ts';
 import { HandoutPopup, PlayerHandouts, PlayerMessages, TableHandout, useNewHandout, useSeen } from '../components/Handouts.tsx';
 import { RollToasts } from '../components/RollToasts.tsx';
+import { Icon } from '../components/Icon.tsx';
+import { useCovered } from '../components/useCovered.ts';
+import type { Character } from '../../../shared/rules.ts';
 import { SoundButton } from '../components/SoundButton.tsx';
 import { read, write } from '../socket.ts';
 
@@ -51,6 +54,8 @@ export function PlayerGame({
   });
   const [menu, setMenu] = useState(false);
   const side = usePanelSide();
+  // The actions card can be tucked away to see more of the map.
+  const [tucked, setTucked] = useState(false);
   const [showCharacter, setShowCharacter] = useState(false);
   const [showShop, setShowShop] = useState(false);
   const [showBag, setShowBag] = useState(false);
@@ -113,6 +118,10 @@ export function PlayerGame({
   // when it closes), so you can see how far you can go. Range circles (a 120 ft spell) keep
   // the zoom you chose.
   const boardRef = useRef<HTMLDivElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+  // How much of the map the floating cards cover: the camera centres on the rest.
+  const covered = useCovered(boardRef, [topRef, bottomRef]);
   const zoomedFrom = useRef<number | null>(null);
   const anyCircle = highlight.local ?? (state.highlight && myTokens.some((t) => t.id === state.highlight!.tokenId) ? state.highlight : null);
   const shownCircle = anyCircle?.kind === 'move' ? anyCircle : null;
@@ -130,7 +139,7 @@ export function PlayerGame({
     const box = boardRef.current?.getBoundingClientRect();
     if (!t || !box) return;
     const radius = (shownCircle.kind === 'move' ? 0 : TOKEN_RADIUS) + toUnits(shownCircle.feet);
-    const room = Math.min(box.width, box.height) / 2 - 12;
+    const room = Math.min(box.width - covered.left - covered.right, box.height - covered.top - covered.bottom) / 2 - 12;
     setCamera((c) => {
       if (radius * c.scale <= room) return { ...c, x: t.x, y: t.y };
       if (zoomedFrom.current === null) zoomedFrom.current = c.scale;
@@ -159,146 +168,19 @@ export function PlayerGame({
     setHome(!home);
   };
 
+  const color = myToken?.color ?? me.color;
+  const name = myCharacter?.name ?? me.name;
+  const slots = myCharacter ? slotsLeft(myCharacter) : [];
+
   return (
-    <div className={`game-layout panel-${side}`} data-testid="player-game">
-      <header className="game-bar">
-        <span className="badge-dot big" style={{ background: me.color }} />
-        <strong className="grow bar-name" data-testid="bar-name">{myCharacter?.name ?? me.name}</strong>
-        <button className="button small" onClick={() => setShowCharacter(true)} data-testid="open-character">
-          {myCharacter ? 'Sheet' : 'Create character'}
-        </button>
-        {myCharacter && (
-          <button className="icon-btn" onClick={() => setShowBag(true)} aria-label="Bag and party loot" title="Bag and party loot" data-testid="open-bag">
-            🎒
-          </button>
-        )}
-        <button className={`icon-btn ${newQuests ? 'on' : ''}`} onClick={() => setShowQuests(true)} aria-label="Quests" title="Quests" data-testid="open-quests">
-          📜
-        </button>
-        {myCharacter && (
-          <button
-            className={`icon-btn ${unreadMessages ? 'dot' : ''}`}
-            onClick={() => {
-              setShowMessages(true);
-              readMessages();
-            }}
-            aria-label={unreadMessages ? 'Messages with the DM (new)' : 'Messages with the DM'}
-            title="Private messages with the DM"
-            data-testid="open-messages"
-          >
-            ✉️
-          </button>
-        )}
-        {home && (
-          <>
-            {/* The sound button lives in the menu: the bar is full on a phone. */}
-            <button className={`icon-btn ${tableView ? 'on' : ''}`} onClick={() => setTableView(!tableView)} aria-pressed={tableView} aria-label="See what the Main Screen shows" title="See what the Main Screen shows" data-testid="table-view">
-              📺
-            </button>
-          </>
-        )}
-        {myToken && (
-          <button
-            className={`icon-btn ${myToken.light ? 'on' : ''}`}
-            onClick={() => store.request('token:light', { tokenId: myToken.id, light: myToken.light ? 0 : 20 }).catch(() => {})}
-            aria-label={myToken.light ? 'Put out the torch' : 'Light a torch'}
-            aria-pressed={!!myToken.light}
-            title={myToken.light ? 'Put out the torch' : 'Light a torch (20 ft bright light, 20 ft dim)'}
-            data-testid="torch"
-          >
-            🔥
-          </button>
-        )}
-        <button
-          className={`icon-btn ${following && !tableCamera ? 'on' : ''}`}
-          onClick={() => {
-            setTableView(false);
-            setFollowing(true);
-          }}
-          aria-label="Find me"
-          title="Follow my character"
-        >
-          ◎
-        </button>
-        <button className={`icon-btn menu-btn ${menu ? 'on' : ''}`} onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Menu">
-          ☰
-        </button>
-      </header>
-      {menu && (
-        <div className="game-menu">
-          <p className="hint">
-            {state.campaign?.name} · game {state.code} · DM: {dm?.name ?? 'none yet'}
-          </p>
-          <div className="button-row">
-            <a className="button" href={settingsLink()} data-testid="open-settings">Settings</a>
-            <RealDiceToggle store={store} />
-            <button className="button" onClick={() => {
-                setShowHandouts(true);
-                setMenu(false);
-              }}
-              data-testid="open-handouts"
-            >
-              Handouts ({state.handouts.length})
-            </button>
-            <button className="button" onClick={() => nextPanelSide(side)} aria-label="Move the controls" title="Move the controls to another side">
-              {SIDE_ICON[side]} Move the controls
-            </button>
-            {home && <SoundButton state={state} className="button" withText />}
-            <button className={`button ${home ? 'on' : ''}`} aria-pressed={home} onClick={switchHome} title="For someone who isn't at the table: see the Main Screen, its dice and handouts, and hear the sound" data-testid="home-toggle">
-              {home ? 'Playing from home: on' : 'Playing from home'}
-            </button>
-            <button className="button" onClick={() => openRulesHelp()} data-testid="open-rules-help">
-              ⓘ Rules help
-            </button>
-            {fullscreen.supported && (
-              <button className="button" onClick={fullscreen.toggle}>
-                {fullscreen.on ? 'Leave full screen' : 'Full screen'}
-              </button>
-            )}
-            {!dm && <button className="button" onClick={onSwitchRole}>Be the Dungeon Master</button>}
-            <button className="button danger" onClick={() => store.leave()}>Leave game</button>
-          </div>
-        </div>
-      )}
-      <RollResult roll={targeting.result} onClose={targeting.clearResult} />
-      {state.table.prep && (
-        <div className="waiting-scene on-phone" data-testid="prep-wait">
-          <div className="waiting-inner">
-            <p className="waiting-title">{state.campaign?.name}</p>
-            <p>The Dungeon Master is getting things ready. Your character sheet is still open in the menu.</p>
-            <button className="button" onClick={() => setShowCharacter(true)}>
-              {myCharacter ? 'Open my sheet' : 'Create character'}
-            </button>
-          </div>
-        </div>
-      )}
-      {showCharacter && <CharacterScreen store={store} character={myCharacter} editable onClose={() => setShowCharacter(false)} />}
-      {showShop && myToken && myCharacter && <ShopScreen store={store} state={state} token={myToken} character={myCharacter} rules={rules} onClose={() => setShowShop(false)} onRoll={targeting.show} />}
-      {showBag && myCharacter && <BagScreen store={store} state={state} character={myCharacter} onClose={() => setShowBag(false)} />}
-      {showQuests && <QuestLog store={store} state={state} onClose={() => setShowQuests(false)} />}
-      {showMessages && myCharacter && (
-        <PlayerMessages
-          store={store}
-          state={state}
-          character={myCharacter}
-          onClose={() => {
-            setShowMessages(false);
-            readMessages();
-          }}
-        />
-      )}
-      {showHandouts && <PlayerHandouts state={state} onClose={() => setShowHandouts(false)} />}
-      {newHandout && <HandoutPopup handout={newHandout} code={state.code} onClose={seenHandouts} />}
-      {home && <RollToasts state={state} flat />}
-      {home && state.showing && handoutClosed !== state.showing.id && <TableHandout state={state} onClose={() => setHandoutClosed(state.showing!.id)} />}
-      {state.recap && recapSeen !== state.recap.title + state.recap.lines.length && <RecapOverlay state={state} onClose={() => setRecapSeen(state.recap!.title + state.recap!.lines.length)} />}
-      <div className="game-body">
-        <div className="game-board" ref={boardRef}>
+    <div className={`game-layout player-layout panel-${side}`} data-testid="player-game">
+      <div className="game-board" ref={boardRef}>
           <MapBoard
             state={state}
             fog={tableCamera ? 'party' : 'mine'}
             meId={me.id}
             camera={tableCamera ?? camera}
+            inset={tableCamera ? undefined : covered}
             onCameraChange={(c) => {
               setTableView(false);
               lookAround(c);
@@ -349,9 +231,117 @@ export function PlayerGame({
               );
             }}
           />
+      </div>
+
+      {/* Your character, always in view: portrait, name, hit points and AC; then whose turn it is. */}
+      <div className="hud hud-top" ref={topRef}>
+        <header className="game-bar hero" data-testid="hero">
+          <span className="portrait" style={{ background: color }} aria-hidden="true">
+            {name.trim().charAt(0).toUpperCase()}
+          </span>
+          <div className="hero-main">
+            <div className="hero-title">
+              <strong className="bar-name" data-testid="bar-name">{name}</strong>
+              {myCharacter && <span className="hero-class">{myCharacter.summary.classLine}</span>}
+            </div>
+            {myToken && myCharacter ? (
+              <Vitals store={store} state={state} token={myToken} character={myCharacter} onRoll={targeting.show} />
+            ) : (
+              <span className="hint">{myCharacter ? 'Waiting to be put on the map' : 'No character yet'}</span>
+            )}
+            {slots.length > 0 && (
+              <span className="hero-slots" title={slots.map((s) => `Level ${s.level}: ${s.left} of ${s.total}`).join(' · ')} aria-label="Spell slots left">
+                {slots.map((s) => (
+                  <span key={s.level} className="hero-slot-group">
+                    {Array.from({ length: s.total }, (_, i) => (
+                      <span key={i} className={`hero-slot ${i < s.left ? 'on' : ''}`} />
+                    ))}
+                  </span>
+                ))}
+              </span>
+            )}
+          </div>
+        </header>
+        <CombatBar store={store} state={state} token={summon ?? myToken} />
+      </div>
+
+      {/* Round buttons on the map's edge: find yourself, light a torch, see the Main Screen. */}
+      <div className="hud map-buttons" style={side === 'right' ? { right: covered.right + 10, bottom: 12 } : side === 'left' ? { left: covered.left + 10, bottom: 12 } : { bottom: covered.bottom + 10 }}>
+        {home && (
+          <button className={`round-btn ${tableView ? 'on' : ''}`} onClick={() => setTableView(!tableView)} aria-pressed={tableView} aria-label="See what the Main Screen shows" title="See what the Main Screen shows" data-testid="table-view">
+            <Icon name="screen" />
+          </button>
+        )}
+        {myToken && (
+          <button
+            className={`round-btn ${myToken.light ? 'on' : ''}`}
+            onClick={() => store.request('token:light', { tokenId: myToken.id, light: myToken.light ? 0 : 20 }).catch(() => {})}
+            aria-label={myToken.light ? 'Put out the torch' : 'Light a torch'}
+            aria-pressed={!!myToken.light}
+            title={myToken.light ? 'Put out the torch' : 'Light a torch (20 ft bright light, 20 ft dim)'}
+            data-testid="torch"
+          >
+            <Icon name="flame" />
+          </button>
+        )}
+        <button
+          className={`round-btn ${following && !tableCamera ? 'on' : ''}`}
+          onClick={() => {
+            setTableView(false);
+            setFollowing(true);
+          }}
+          aria-label="Find me"
+          title="Follow my character"
+        >
+          <Icon name="target" />
+        </button>
+      </div>
+
+      <div className="hud hud-bottom" ref={bottomRef}>
+      {menu ? (
+        <div className="game-menu" data-testid="game-menu">
+          <p className="hint">
+            {state.campaign?.name} · game {state.code} · DM: {dm?.name ?? 'none yet'}
+          </p>
+          <div className="button-row">
+            <a className="button" href={settingsLink()} data-testid="open-settings">Settings</a>
+            <RealDiceToggle store={store} />
+            <button className="button" onClick={() => {
+                setShowHandouts(true);
+                setMenu(false);
+              }}
+              data-testid="open-handouts"
+            >
+              Handouts ({state.handouts.length})
+            </button>
+            <button className="button" onClick={() => nextPanelSide(side)} aria-label="Move the controls" title="Move the controls to another side">
+              {SIDE_ICON[side]} Move the controls
+            </button>
+            {home && <SoundButton state={state} className="button" withText />}
+            <button className={`button ${home ? 'on' : ''}`} aria-pressed={home} onClick={switchHome} title="For someone who isn't at the table: see the Main Screen, its dice and handouts, and hear the sound" data-testid="home-toggle">
+              {home ? 'Playing from home: on' : 'Playing from home'}
+            </button>
+            <button className="button" onClick={() => openRulesHelp()} data-testid="open-rules-help">
+              ⓘ Rules help
+            </button>
+            {fullscreen.supported && (
+              <button className="button" onClick={fullscreen.toggle}>
+                {fullscreen.on ? 'Leave full screen' : 'Full screen'}
+              </button>
+            )}
+            {!dm && <button className="button" onClick={onSwitchRole}>Be the Dungeon Master</button>}
+            <button className="button danger" onClick={() => store.leave()}>Leave game</button>
+          </div>
         </div>
-        <footer className="game-controls">
-          {myToken && myCharacter && !summon && <Vitals store={store} state={state} token={myToken} character={myCharacter} onRoll={targeting.show} />}
+      ) : (
+        <footer className={`game-controls ${tucked ? 'tucked' : ''}`}>
+          <button className="sheet-handle" onClick={() => setTucked(!tucked)} aria-expanded={!tucked} data-testid="sheet-toggle">
+            <span className="grip" aria-hidden="true" />
+            <span className="sheet-handle-text">{tucked ? 'Show your actions' : 'Hide, to see more of the map'}</span>
+            <Icon name={tucked ? 'chevronUp' : 'chevronDown'} size={16} />
+          </button>
+          {!tucked && (
+          <div className="sheet-body">
           {error && (
             <p className="error" onClick={() => setError(null)}>
               {error}
@@ -363,7 +353,6 @@ export function PlayerGame({
               <button className="icon-btn" onClick={() => setPeekId(null)} aria-label="Close">✕</button>
             </div>
           )}
-          <CombatBar store={store} state={state} token={summon ?? myToken} />
           {!myToken ? (
             <p className="hint">{myCharacter ? 'Your token will appear when the Dungeon Master puts you on the map.' : "Your token will appear once you've made your character."}</p>
           ) : trap && !targeting.pending ? (
@@ -416,7 +405,9 @@ export function PlayerGame({
               </div>
               <SummonBlock store={store} token={summon} targeting={targeting} />
             </div>
-          ) : down ? null : (
+          ) : down ? (
+            <p className="hint">At 0 hit points: your death saves are at the top of the screen.</p>
+          ) : (
             <>
             {!state.combat && <NearbyBar store={store} state={state} token={myToken} onShop={() => setShowShop(true)} onRoll={targeting.show} />}
             <ActionPanel
@@ -432,10 +423,90 @@ export function PlayerGame({
             />
             </>
           )}
+          </div>
+          )}
         </footer>
+      )}
+        {/* The things you open, one thumb away. */}
+        <nav className="dock" aria-label="Your things">
+          <button className="dock-btn" onClick={() => setShowCharacter(true)} data-testid="open-character">
+            <Icon name="sheet" />
+            <span>{myCharacter ? 'Sheet' : 'Create character'}</span>
+          </button>
+          {myCharacter && (
+            <button className="dock-btn" onClick={() => setShowBag(true)} title="Bag and party loot" data-testid="open-bag">
+              <Icon name="bag" />
+              <span>Bag</span>
+            </button>
+          )}
+          <button className={`dock-btn ${newQuests ? 'dot' : ''}`} onClick={() => setShowQuests(true)} title="Quests" data-testid="open-quests">
+            <Icon name="scroll" />
+            <span>Quests</span>
+          </button>
+          {myCharacter && (
+            <button
+              className={`dock-btn ${unreadMessages ? 'dot' : ''}`}
+              onClick={() => {
+                setShowMessages(true);
+                readMessages();
+              }}
+              aria-label={unreadMessages ? 'Messages with the DM (new)' : 'Messages with the DM'}
+              title="Private messages with the DM"
+              data-testid="open-messages"
+            >
+              <Icon name="letter" />
+              <span>Messages</span>
+            </button>
+          )}
+          <button className={`dock-btn menu-btn ${menu ? 'on' : ''}`} onClick={() => setMenu(!menu)} aria-expanded={menu} data-testid="menu">
+            <Icon name="menu" />
+            <span>Menu</span>
+          </button>
+        </nav>
       </div>
+
+      <RollResult roll={targeting.result} onClose={targeting.clearResult} />
+      {state.table.prep && (
+        <div className="waiting-scene on-phone" data-testid="prep-wait">
+          <div className="waiting-inner">
+            <p className="waiting-title">{state.campaign?.name}</p>
+            <p>The Dungeon Master is getting things ready. Your character sheet is still open in the menu.</p>
+            <button className="button" onClick={() => setShowCharacter(true)}>
+              {myCharacter ? 'Open my sheet' : 'Create character'}
+            </button>
+          </div>
+        </div>
+      )}
+      {showCharacter && <CharacterScreen store={store} character={myCharacter} editable onClose={() => setShowCharacter(false)} />}
+      {showShop && myToken && myCharacter && <ShopScreen store={store} state={state} token={myToken} character={myCharacter} rules={rules} onClose={() => setShowShop(false)} onRoll={targeting.show} />}
+      {showBag && myCharacter && <BagScreen store={store} state={state} character={myCharacter} onClose={() => setShowBag(false)} />}
+      {showQuests && <QuestLog store={store} state={state} onClose={() => setShowQuests(false)} />}
+      {showMessages && myCharacter && (
+        <PlayerMessages
+          store={store}
+          state={state}
+          character={myCharacter}
+          onClose={() => {
+            setShowMessages(false);
+            readMessages();
+          }}
+        />
+      )}
+      {showHandouts && <PlayerHandouts state={state} onClose={() => setShowHandouts(false)} />}
+      {newHandout && <HandoutPopup handout={newHandout} code={state.code} onClose={seenHandouts} />}
+      {home && <RollToasts state={state} flat />}
+      {home && state.showing && handoutClosed !== state.showing.id && <TableHandout state={state} onClose={() => setHandoutClosed(state.showing!.id)} />}
+      {state.recap && recapSeen !== state.recap.title + state.recap.lines.length && <RecapOverlay state={state} onClose={() => setRecapSeen(state.recap!.title + state.recap!.lines.length)} />}
     </div>
   );
+}
+
+/** Spell slots left per level (levels that have slots), for the little diamonds by your name. */
+function slotsLeft(c: Character): { level: number; total: number; left: number }[] {
+  return (c.summary.slots ?? [])
+    .map((total, i) => ({ level: i + 1, total, left: Math.max(0, total - (c.spellSlotsUsed[i] ?? 0)) }))
+    .filter((s) => s.total > 0)
+    .slice(0, 3);
 }
 
 /** A summoned creature's stat block, with its attacks (the monster data loads only when needed). */

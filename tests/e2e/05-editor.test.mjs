@@ -52,12 +52,19 @@ export default async function (t) {
   check((await dm.getByTestId('tool-draw').textContent()) === 'Room', 'inside, the drawing tool makes rooms');
   const floors = await table.locator('.i-floor').count();
   await dm.getByTestId('tool-draw').click();
-  await drag(dm, { x: b.x + b.width - 260, y: cy - 120 }, { x: b.x + b.width - 60, y: cy + 60 }, 6);
+  // (in the empty bottom right corner of the building's map, clear of its own rooms, once the
+  // tool is on and the new map has settled)
+  await dm.locator('[data-testid="tool-draw"].on').waitFor();
+  const mid = await centre(dm.locator('.i-paper'));
+  const paper = await dm.locator('.i-paper').boundingBox();
+  check(Math.abs(paper.x + paper.width / 2 - mid.x) < 1, 'the building map holds still');
+  const corner = { x: paper.x + paper.width - 30, y: paper.y + paper.height - 15 };
+  await drag(dm, { x: corner.x - 180, y: corner.y - 80 }, corner, 6);
   await table.waitForFunction((n) => document.querySelectorAll('.i-floor').length === n, floors + 1);
   const beds = await table.locator('.fu-bed').count();
   await dm.getByTestId('tool-add').click();
   await dm.getByRole('button', { name: 'Bed', exact: true }).click();
-  await dm.mouse.click(b.x + b.width - 160, cy - 30);
+  await dm.mouse.click(corner.x - 90, corner.y - 40);
   await table.waitForFunction((n) => document.querySelectorAll('.fu-bed').length === n, beds + 1);
 
   // A wall next to the player stops them.
