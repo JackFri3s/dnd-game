@@ -717,7 +717,25 @@ export function generateUnderground(seed: number, name: string | undefined, ctx:
       }
     }
     if (!pts.some((p) => p.rough)) return loop;
-    // Pushed out into the rock (never into the floor), by a smooth noise.
+    // Smoothed first: each rough point drawn towards its neighbours, but only through rock, so
+    // the steps of a slanting wall and blocky hollows round off without eating into the floor.
+    const rockAt = (x: number, y: number) => !open(Math.floor(x), Math.floor(y));
+    const orig = pts.map((p) => ({ x: p.x, y: p.y }));
+    for (let k = 0; k < 3; k++) {
+      pts = pts.map((p, i) => {
+        if (!p.rough) return p;
+        const a = pts[(i + pts.length - 1) % pts.length];
+        const b = pts[(i + 1) % pts.length];
+        for (const f of [0.5, 0.25]) {
+          const q = { x: p.x + ((a.x + b.x) / 2 - p.x) * f, y: p.y + ((a.y + b.y) / 2 - p.y) * f };
+          if (Math.hypot(q.x - orig[i].x, q.y - orig[i].y) > 0.75) continue;
+          if (!rockAt(q.x, q.y) && Math.hypot(q.x - orig[i].x, q.y - orig[i].y) > 0.02) continue;
+          return { ...q, rough: true };
+        }
+        return p;
+      });
+    }
+    // Then pushed out into the rock (never into the floor), by a smooth noise.
     pts = pts.map((p, i) => {
       if (!p.rough) return p;
       const a = pts[(i + pts.length - 1) % pts.length];
@@ -728,8 +746,12 @@ export function generateUnderground(seed: number, name: string | undefined, ctx:
       const l = Math.hypot(n.x, n.y);
       n = l < 0.01 ? n1 : { x: n.x / l, y: n.y / l };
       const room = 0.42 + (deepRock({ x: p.x + n.x * 1.5, y: p.y + n.y * 1.5 }, 2) ? 0.45 : 0) + (deepRock({ x: p.x + n.x * 2.5, y: p.y + n.y * 2.5 }, 3) ? 0.45 : 0);
-      const j = 0.05 + (noise(p.x * 1.3, p.y * 1.3, 3) * 0.7 + noise(p.x * 3.1 + 40, p.y * 3.1, 1) * 0.3) * room;
-      return { x: p.x + n.x * j, y: p.y + n.y * j, rough: true };
+      const j = 0.05 + (noise(p.x * 1.3, p.y * 1.3, 3) * 0.65 + noise(p.x * 3.1 + 40, p.y * 3.1, 1) * 0.35) * room + noise(p.x * 6.7 + 9, p.y * 6.7, 5) * 0.18;
+      for (const f of [1, 0.5, 0.25]) {
+        const q = { x: p.x + n.x * j * f, y: p.y + n.y * j * f };
+        if (rockAt(q.x, q.y)) return { ...q, rough: true };
+      }
+      return p;
     });
     // Rounded off (rough points only).
     for (let k = 0; k < 2; k++) {
@@ -1400,6 +1422,68 @@ export function generateUnderground(seed: number, name: string | undefined, ctx:
       features.push({ t: 'debris', x: r2(p.x + rng.range(-0.2, 0.2)), y: r2(p.y + rng.range(-0.2, 0.2)), r: r2(rng.range(0.2, 0.4)) });
     }
   if (kind === 'ice' || kind === 'cave' || kind === 'underdark') for (let k = 0; k < Math.round(W * H / 400); k++) rock(...cellXY(rng.int(0, W * H - 1)), 1);
+
+  // Small things lying about (none of them in the way): bones, broken planks, sacks and junk,
+  // torches on the walls where someone lives, cobwebs in the corners of old stone, puddles.
+  const LITTER: Partial<Record<UndergroundKind, string[]>> = {
+    dungeon: ['bones', 'planks', 'sack', 'junk', 'bones'],
+    crypt: ['bones', 'bones', 'urn', 'junk'],
+    mine: ['planks', 'planks', 'sack', 'tools', 'ore'],
+    cave: ['bones'],
+    temple: ['bones', 'candles', 'junk', 'sack'],
+    hideout: ['sack', 'planks', 'junk', 'bones'],
+    ruin: ['planks', 'planks', 'bones', 'junk'],
+    sewer: ['junk', 'junk', 'bones', 'planks'],
+    warren: ['bones', 'bones', 'junk', 'planks', 'sack'],
+    lair: ['bones', 'bones', 'weapons', 'shield'],
+    underdark: ['mushroom', 'mushroom', 'bones'],
+    lava: ['bones'],
+    ice: ['bones'],
+    cellar: ['sack', 'planks', 'junk'],
+  };
+  const lit = ['dungeon', 'temple', 'hideout', 'warren', 'mine', 'cellar'].includes(kind);
+  const webs = ['dungeon', 'crypt', 'ruin', 'temple', 'cellar', 'sewer'].includes(kind);
+  const wet = ['cave', 'sewer', 'ruin', 'underdark', 'mine', 'dungeon', 'crypt'].includes(kind);
+  for (const r of order) {
+    const litter = LITTER[kind] ?? ['bones', 'junk'];
+    // (Fewer in caves no one lives in.)
+    scatter(r, litter, st.natural && !lit ? Math.round(r.cells.length / 80) : Math.max(1, Math.round(r.cells.length / 14)), true);
+    const sides = againstWall(r);
+    if (lit && (r.built || kind !== 'dungeon')) {
+      let n = 0;
+      for (const s of sides) {
+        if (n >= Math.min(2, 1 + Math.floor(r.cells.length / 30))) break;
+        if (!free(s.x, s.y)) continue;
+        features.push({ t: 'furniture', kind: 'sconce', x: s.x + 0.5, y: s.y + 0.5, w: 1, h: 1, a: FACING[s.side] });
+        used[at(s.x, s.y)] = 1;
+        n++;
+      }
+    }
+    if (webs) {
+      let n = 0;
+      for (const s of sides) {
+        if (n >= 2) break;
+        const next = (s.side + 1) % 4;
+        const [dx, dy] = DIRS[next];
+        if (open(s.x + dx, s.y + dy) || !free(s.x, s.y) || !rng.chance(0.6)) continue;
+        features.push({ t: 'furniture', kind: 'cobweb', x: s.x + 0.5, y: s.y + 0.5, w: 1, h: 1, a: FACING[next] });
+        used[at(s.x, s.y)] = 1;
+        n++;
+      }
+    }
+    if (wet && rng.chance(kind === 'sewer' || kind === 'cave' || kind === 'ruin' ? 0.7 : 0.35)) {
+      const c = rng.pick(r.cells);
+      const [x, y] = cellXY(c);
+      if (free(x, y)) pool({ x: x + 0.5 + rng.range(-0.3, 0.3), y: y + 0.5 + rng.range(-0.3, 0.3) }, rng.range(0.7, 1.1), 'water');
+    }
+  }
+  // Loose rubble in the tunnels and passages too (small: not hard going).
+  for (let k = 0; k < Math.round((W * H) / 160); k++) {
+    const c = rng.int(0, W * H - 1);
+    if (!mat[c] || owner[c] >= 0 || used[c] || clear[c] || solid[c]) continue;
+    const p = centreOf(c);
+    features.push({ t: 'debris', x: r2(p.x + rng.range(-0.25, 0.25)), y: r2(p.y + rng.range(-0.25, 0.25)), r: r2(rng.range(0.15, 0.32)) });
+  }
 
   // Room numbers (the DM's notes).
   order.forEach((r, k) => {

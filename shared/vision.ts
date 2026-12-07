@@ -147,7 +147,7 @@ export function alwaysDark(place: Pick<Place, 'kind'>) {
 }
 
 /** Furniture that gives light: fires and candles. Radius in map units (bright + dim). */
-const FURNITURE_LIGHT: Record<string, number> = { hearth: 8, forge: 8, oven: 4, altar: 3, brazier: 8, campfire: 8 };
+const FURNITURE_LIGHT: Record<string, number> = { hearth: 8, forge: 8, oven: 4, altar: 3, brazier: 8, campfire: 8, sconce: 8 };
 
 export function lightsOf(place: Pick<Place, 'features'>, carried: { x: number; y: number; light?: number }[]): LightSource[] {
   const out: LightSource[] = [];
