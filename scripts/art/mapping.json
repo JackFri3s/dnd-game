@@ -226,6 +226,104 @@
     "saturation": 0.7
    }
   },
+  "tree-pine": {
+   "files": [
+    "core:Mountain/!Wilderness/Flora/Trees/Fir_Tree_Green_Large_A1_4x4.webp",
+    "core:Mountain/!Wilderness/Flora/Trees/Fir_Tree_Green_Large_A2_4x4.webp",
+    "core:Mountain/!Wilderness/Flora/Trees/Fir_Tree_Green_Large_A3_4x4.webp",
+    "core:Mountain/!Wilderness/Flora/Trees/Fir_Tree_Green_Large_A4_4x4.webp",
+    "core:Mountain/!Wilderness/Flora/Trees/Fir_Tree_Green_Large_A5_4x4.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 4,
+   "tone": {
+    "brightness": 0.78,
+    "saturation": 0.85
+   }
+  },
+  "tree-dead": {
+   "files": [
+    "core:Woodlands/!Wilderness/Flora/Trees/Bare_Trees/Bare_Tree_Dark_A10_8x9.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Bare_Trees/Bare_Tree_Dark_A1_8x9.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Bare_Trees/Bare_Tree_Dark_A3_9x8.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Bare_Trees/Bare_Tree_Dark_A5_9x8.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Bare_Trees/Bare_Tree_Dark_A6_8x8.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Bare_Trees/Bare_Tree_Dark_A8_10x11.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 4,
+   "tone": {
+    "brightness": 0.7,
+    "saturation": 0.8
+   }
+  },
+  "tree-charred": {
+   "files": [
+    "core:Woodlands/!Wilderness/Flora/Trees/Bare_Trees/Bare_Tree_Ashen_A10_8x9.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Bare_Trees/Bare_Tree_Ashen_A2_11x10.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Bare_Trees/Bare_Tree_Ashen_A4_8x9.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Bare_Trees/Bare_Tree_Ashen_A6_8x8.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Bare_Trees/Bare_Tree_Ashen_A8_10x11.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3,
+   "tone": {
+    "brightness": 0.55,
+    "saturation": 0.5
+   }
+  },
+  "tree-palm": {
+   "files": [
+    "core:Jungle/!Wilderness/Flora/Trees/Palm_Trees/Palm_Tree_Green1_A1_5x5.webp",
+    "core:Jungle/!Wilderness/Flora/Trees/Palm_Trees/Palm_Tree_Green1_A2_5x5.webp",
+    "core:Jungle/!Wilderness/Flora/Trees/Palm_Trees/Palm_Tree_Green1_A3_5x5.webp",
+    "core:Jungle/!Wilderness/Flora/Trees/Palm_Trees/Palm_Tree_Green1_A4_5x5.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3,
+   "tone": {
+    "brightness": 0.78,
+    "saturation": 0.85
+   }
+  },
+  "tree-fey": {
+   "files": [
+    "core:Feywilds/!Wilderness/Flora/Trees/Tree_Multicolor2_A1_6x6.webp",
+    "core:Feywilds/!Wilderness/Flora/Trees/Tree_Multicolor2_A3_6x5.webp",
+    "core:Feywilds/!Wilderness/Flora/Trees/Tree_Multicolor2_A5_6x6.webp",
+    "core:Feywilds/!Wilderness/Flora/Trees/Tree_Multicolor2_B1_5x5.webp",
+    "core:Feywilds/!Wilderness/Flora/Trees/Tree_Multicolor2_B3_5x5.webp",
+    "core:Feywilds/!Wilderness/Flora/Trees/Tree_Multicolor2_B4_5x5.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 4,
+   "tone": {
+    "brightness": 0.85,
+    "saturation": 0.9
+   }
+  },
+  "mushroom-giant": {
+   "files": [
+    "core:Underdark/!Wilderness/Flora/Mushrooms/Large/Underdark_Mushroom_Blue_H10_4x4.webp",
+    "core:Underdark/!Wilderness/Flora/Mushrooms/Large/Underdark_Mushroom_Blue_H11_4x4.webp",
+    "core:Underdark/!Wilderness/Flora/Mushrooms/Large/Underdark_Mushroom_Blue_H12_4x4.webp",
+    "core:Underdark/!Wilderness/Flora/Mushrooms/Large/Underdark_Mushroom_Purple_H10_4x4.webp",
+    "core:Underdark/!Wilderness/Flora/Mushrooms/Large/Underdark_Mushroom_Purple_H11_4x4.webp",
+    "core:Underdark/!Wilderness/Flora/Mushrooms/Large/Underdark_Mushroom_Purple_H12_4x4.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 4,
+   "tone": {
+    "brightness": 0.85,
+    "saturation": 0.9
+   }
+  },
   "post-wood": {
    "files": [
     "core:!Core_Settlements/Structures/Building/Pillars/Wood/Pillar_Wood_Walnut_A1_1x1.webp",

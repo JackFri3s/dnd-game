@@ -176,6 +176,9 @@ function villageDrawing(place: Place): Drawing {
   // The ground's colours by biome, mottled (painted maps).
   const ground = groundImage(place);
   if (ground) layers.push({ d: '', className: 'v-ground', image: ground, when: 'plain' });
+  // With the pack's pictures: the grass picture, tinted towards the biome's colours.
+  const tint = groundImage(place, true);
+  if (tint) layers.push({ d: '', className: 'v-ground-tint', image: tint, when: 'tex' });
 
   // Contour lines, from the same kind of noise as the shading.
   const step = 2;
@@ -284,7 +287,7 @@ function villageDrawing(place: Place): Drawing {
   layers.push(...porchLayers(place));
   layers.push({ d: '', className: '', slot: 'decor', when: 'tex' });
   // Small plants and stones (painted maps; with textures the decor above).
-  layers.push(...decorLayers(place).map((l): Layer => ({ ...l, when: 'plain' })));
+  layers.push(...decorLayers(place, 'ground').map((l): Layer => ({ ...l, when: 'plain' })), ...decorLayers(place, 'patches'));
 
   // Rocks.
   const spots: Spot[] = [];

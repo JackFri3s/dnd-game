@@ -14,6 +14,7 @@ import { CHUNK, looseWalls, type Feature, type Place } from '../../../shared/pla
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 import { furnitureKey } from '../../../shared/art.ts';
 import { outerDoors, type OuterDoor, type Spot } from './art.ts';
+import { texTint } from './biome-art.ts';
 
 export interface Ground {
   /** Where the dirt shows (white, with alpha), as a picture covering the whole place. */
@@ -359,6 +360,7 @@ function makeGround(place: Place): Ground {
   const reach = Math.min(w, h) * 0.5;
   const n14 = coarseNoise(noise, 14, w, h, 1.5);
   const n11 = coarseNoise(noise, 11, w + 900, h, 1.2);
+  const tint = texTint(place);
   const shade = toImage(cw, ch, (i, px) => {
     const x = i % cw;
     const y = Math.floor(i / cw);
@@ -366,12 +368,14 @@ function makeGround(place: Place): Ground {
     const uy = y / res;
     if (made && !made.has(`${Math.floor(ux / CHUNK)},${Math.floor(uy / CHUNK)}`)) return;
     // Darker, richer grass in broad patches and towards the map's edges.
-    const patches = Math.max(0, 0.62 - n14(ux, uy)) * 0.9;
+    // (Less on snow, sand or ash: their colours are laid over the grass picture.)
+    const bare = tint(ux, uy);
+    const patches = Math.max(0, 0.62 - n14(ux, uy)) * 0.9 * (1 - bare);
     const edge = place.land ? 0 : Math.max(0, Math.min(1, 1 - Math.min(ux, uy, w - ux, h - uy) / reach)) * 0.25;
     const g = Math.min(1, patches + edge + foot[i] * 0.7) * (1 - dirt[i] * 0.5);
     const s = cast[i] * 0.74;
     // Sunlit, drier patches of grass where nothing shades it.
-    const sun = Math.max(0, n11(ux + 900, uy) - 0.58) * 1.6 * (1 - g) * (1 - s) * (1 - dirt[i]);
+    const sun = Math.max(0, n11(ux + 900, uy) - 0.58) * 1.6 * (1 - g) * (1 - s) * (1 - dirt[i]) * (1 - bare);
     if (sun > g * 0.55 && sun > s) {
       px[i * 4] = 150;
       px[i * 4 + 1] = 146;
@@ -403,7 +407,7 @@ function makeGround(place: Place): Ground {
     const fi = Math.min(cw * ch - 1, Math.floor(y * res) * cw + Math.floor(x * res));
     const m = Math.max(0, Math.min(1, (n10(x + 1300, y) - 0.5) * 3.2 + foot[fi] * 0.5));
     px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = 255;
-    px[i * 4 + 3] = Math.round(m * 255);
+    px[i * 4 + 3] = Math.round(m * (1 - tint(x, y)) * 255);
   });
 
   return { dirt: dirtUrl, shade, meadow, decor: decorOf(place, dirt, res, cw, parts, doors, paths) };

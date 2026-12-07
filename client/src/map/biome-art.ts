@@ -87,15 +87,56 @@ export const biomeOfPlace = (place: Pick<Place, 'context'>, x: number, y: number
  * The ground as a small picture stretched over the map (the browser smooths it): the biome's
  * colours, drifting with the land, mottled into damp and dry patches and worn ground.
  */
-export function groundImage(place: Place): { href: string; x: number; y: number; w: number; h: number } | null {
-  if (groundCache.has(place)) return groundCache.get(place)!;
+export function groundImage(place: Place, overTexture = false): { href: string; x: number; y: number; w: number; h: number } | null {
+  const cache = overTexture ? tintCache : groundCache;
+  if (cache.has(place)) return cache.get(place)!;
   let out: { href: string; x: number; y: number; w: number; h: number } | null = null;
-  if (typeof document !== 'undefined') out = makeGround(place);
-  groundCache.set(place, out);
+  if (typeof document !== 'undefined' && (!overTexture || hasTint(place))) out = makeGround(place, overTexture);
+  cache.set(place, out);
   return out;
 }
 
-function makeGround(place: Place) {
+/** Over the pack's grass picture, how strongly each biome's colours cover it (green country: not at all). */
+const TEX_TINT: Record<Biome, number> = {
+  woodland: 0, grassland: 0.3, coast: 0.45, swamp: 0.5, mountain: 0.6, snow: 0.86, desert: 0.84, jungle: 0.3, volcanic: 0.8, feywild: 0.4, underdark: 0.86,
+};
+const tintCache = new WeakMap<Place, { href: string; x: number; y: number; w: number; h: number } | null>();
+function hasTint(place: Place) {
+  const b = place.context.biome;
+  if (!b) return false;
+  // Open land drifts into other biomes, so it may need a tint even in woodland.
+  return place.kind === 'land' || TEX_TINT[b] > 0;
+}
+
+/**
+ * How much the biome's colours cover the grass picture at a point (0 in green country): the
+ * textured ground's dark-green shade is weakened by this, so snow and sand aren't stained green.
+ */
+export function texTint(place: Place): (x: number, y: number) => number {
+  const b = place.context.biome;
+  if (!b || !hasTint(place)) return () => 0;
+  if (place.kind !== 'land') return () => TEX_TINT[b];
+  const G = 16;
+  const gw = Math.ceil(place.size.w / G) + 2;
+  const gh = Math.ceil(place.size.h / G) + 2;
+  const grid = new Float32Array(gw * gh).fill(-1);
+  const at = (i: number, j: number) => {
+    const k = j * gw + i;
+    if (grid[k] < 0) grid[k] = TEX_TINT[biomeAt(place.seed, place.context, i * G, j * G)];
+    return grid[k];
+  };
+  return (x, y) => {
+    const gx = Math.max(0, Math.min(gw - 2, x / G));
+    const gy = Math.max(0, Math.min(gh - 2, y / G));
+    const i = Math.floor(gx);
+    const j = Math.floor(gy);
+    const fx = gx - i;
+    const fy = gy - j;
+    return (at(i, j) * (1 - fx) + at(i + 1, j) * fx) * (1 - fy) + (at(i, j + 1) * (1 - fx) + at(i + 1, j + 1) * fx) * fy;
+  };
+}
+
+function makeGround(place: Place, overTexture: boolean) {
   const { w, h } = place.size;
   const res = place.land ? 2 : 1;
   // Only where there's land (open land: the chunks made so far), in a box round them.
@@ -125,16 +166,17 @@ function makeGround(place: Place) {
   const G = 8;
   const gw = Math.ceil((bx1 - bx0) / G) + 2;
   const gh = Math.ceil((by1 - by0) / G) + 2;
-  const pal = new Float32Array(gw * gh * 15);
+  const pal = new Float32Array(gw * gh * 16);
   const uniform = !place.context.biome || place.kind !== 'land';
   const one = GROUND[uniform ? (place.context.biome ?? 'woodland') : 'woodland'];
   for (let j = 0; j < gh; j++)
     for (let i = 0; i < gw; i++) {
       const x = bx0 + i * G;
       const y = by0 + j * G;
-      const o = (j * gw + i) * 15;
+      const o = (j * gw + i) * 16;
       if (uniform) {
         for (let k = 0; k < 5; k++) for (let c = 0; c < 3; c++) pal[o + k * 3 + c] = one[k][c];
+        pal[o + 15] = TEX_TINT[place.context.biome ?? 'woodland'];
         continue;
       }
       if (made && !made.has(`${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`) && !made.has(`${Math.floor((x - G) / CHUNK)},${Math.floor((y - G) / CHUNK)}`)) continue;
@@ -143,6 +185,7 @@ function makeGround(place: Place) {
       for (const b of samples) {
         const p = GROUND[b];
         for (let k = 0; k < 5; k++) for (let c = 0; c < 3; c++) pal[o + k * 3 + c] += p[k][c] / samples.length;
+        pal[o + 15] += TEX_TINT[b] / samples.length;
       }
     }
   const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -167,13 +210,15 @@ function makeGround(place: Place) {
       const worn = clamp((n3 - 0.63) * 7) * 0.85;
       const accent = clamp((n2v - 0.62) * 5) * 0.6;
       const grain = 1 + (n2v - 0.5) * 0.16;
+      const lerp = (o: number) => {
+        const a = mix(pal[(j0 * gw + i0) * 16 + o], pal[(j0 * gw + i0 + 1) * 16 + o], fx);
+        const b = mix(pal[((j0 + 1) * gw + i0) * 16 + o], pal[((j0 + 1) * gw + i0 + 1) * 16 + o], fx);
+        return mix(a, b, fy);
+      };
+      const alpha = overTexture ? lerp(15) : 1;
+      if (alpha < 0.01) continue;
       for (let c = 0; c < 3; c++) {
-        const at = (k: number) => {
-          const o = k * 3 + c;
-          const a = mix(pal[(j0 * gw + i0) * 15 + o], pal[(j0 * gw + i0 + 1) * 15 + o], fx);
-          const b = mix(pal[((j0 + 1) * gw + i0) * 15 + o], pal[((j0 + 1) * gw + i0 + 1) * 15 + o], fx);
-          return mix(a, b, fy);
-        };
+        const at = (k: number) => lerp(k * 3 + c);
         let v = at(0);
         v = mix(v, at(1), damp);
         v = mix(v, at(2), dry);
@@ -185,7 +230,7 @@ function makeGround(place: Place) {
       img.data[i] = col[0];
       img.data[i + 1] = col[1];
       img.data[i + 2] = col[2];
-      img.data[i + 3] = 255;
+      img.data[i + 3] = Math.round(alpha * 255);
     }
   ctx.putImageData(img, 0, 0);
   return { href: canvas.toDataURL(), x: bx0, y: by0, w: cw * res, h: ch * res };
@@ -486,8 +531,8 @@ export const TREE_ART: Record<TreeKind, string[]> = {
   jungle: ['tree-jungle', 'tree'],
   mushroom: ['mushroom-giant'],
   fey: ['tree-fey', 'tree'],
-  cactus: ['cactus'],
-  crystal: ['crystal'],
+  cactus: [],
+  crystal: [],
 };
 
 /**
@@ -544,6 +589,8 @@ export function treeLayers(place: Place, shadowOff: Point): { layers: Layer[]; s
   for (const t of trees) {
     const kind = t.kind ?? 'leafy';
     const side = t.r * 2.2;
+    // (The packs have no cactus or crystal pictures: those stay painted.)
+    if (kind === 'cactus' || kind === 'crystal') continue;
     spots.push({ group: 'tree', keys: kind === 'leafy' ? (t.r < 1.1 ? ['tree-small', 'tree'] : ['tree']) : TREE_ART[kind], x: t.x, y: t.y, w: side, h: side, a: 0 });
   }
   // Leafy kinds: one outline under all crowns (woods merge into one mass), crowns, light.
@@ -665,7 +712,7 @@ export function treeLayers(place: Place, shadowOff: Point): { layers: Layer[]; s
           ribs += lineD({ x: t.x, y: t.y }, { x: t.x + Math.cos(a) * t.r * 0.5, y: t.y + Math.sin(a) * t.r * 0.5 });
         }
       }
-      layers.push({ d: body, className: 'b-cactus', art: 'tree' }, { d: ribs, className: 'b-cactus-ribs', art: 'tree' });
+      layers.push({ d: body, className: 'b-cactus' }, { d: ribs, className: 'b-cactus-ribs' });
     } else if (kind === 'crystal') {
       // Clusters of shards, lit on one face.
       let shards = '';
@@ -681,7 +728,7 @@ export function treeLayers(place: Place, shadowOff: Point): { layers: Layer[]; s
           lit += polyD([c, pts[0], pts[1], pts[2]]);
         }
       }
-      layers.push({ d: shards, className: 'b-crystal', art: 'tree' }, { d: lit, className: 'b-crystal-lit', art: 'tree' });
+      layers.push({ d: shards, className: 'b-crystal' }, { d: lit, className: 'b-crystal-lit' });
     }
   }
   return { layers, spots, shadows };
@@ -721,8 +768,12 @@ function pickDecor(r: () => number, b: Biome): Decor {
   return list[0][0];
 }
 
-/** Small plants and stones over the ground (drawing only: they never block anything). */
-export function decorLayers(place: Place): Layer[] {
+/**
+ * Small plants and stones over the ground (drawing only: they never block anything): 'ground' for
+ * the open ground (painted maps; the pack's pictures do that otherwise), 'patches' for reeds,
+ * lilies, scree stones and thicket bushes in their patches (always).
+ */
+export function decorLayers(place: Place, part: 'ground' | 'patches'): Layer[] {
   const noise = makeNoise(place.seed + 41);
   const { busy } = busyGrid(place);
   const d: Record<string, string> = {};
@@ -730,7 +781,7 @@ export function decorLayers(place: Place): Layer[] {
   const hard = place.features.filter((f): f is Patch => f.t === 'patch' && (f.kind === 'marsh' || f.kind === 'thicket' || f.kind === 'scree' || f.kind === 'water'));
   const inPatch = (p: Point, k: PatchKind) => hard.some((f) => f.kind === k && pointInPoly(p, f.poly));
   const S = 2;
-  for (const area of areasOf(place)) {
+  for (const area of part === 'ground' ? areasOf(place) : []) {
     const r = makeRng(Math.floor(hashOf(place.seed, area.x, area.y, 91) * 2 ** 31));
     const b0 = biomeAt(place.seed, place.context, area.x + area.w / 2, area.y + area.h / 2);
     for (let y = area.y + S / 2; y < area.y + area.h; y += S)
@@ -755,7 +806,7 @@ export function decorLayers(place: Place): Layer[] {
   }
   // Lily pads on ponds and marsh pools; stones on scree.
   const r = makeRng(place.seed ^ 0x11e5);
-  for (const f of place.features) {
+  for (const f of part === 'patches' ? place.features : []) {
     if (f.t !== 'patch') continue;
     if (f.kind === 'water' || f.kind === 'marsh') {
       const c = centroid(f.poly);
