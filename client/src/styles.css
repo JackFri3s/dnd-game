@@ -851,6 +851,122 @@ details.more[open] summary::before { content: '▾'; }
 .ink-thin { stroke: #2a1f17; stroke-width: 0.05; }
 .stripe { stroke: #f4efe2; stroke-width: 0.18; opacity: 0.8; }
 
+/* Biomes on painted maps (client/src/map/biome-art.ts): patches of ground, ridges, trees of every
+   kind, small plants. Paths with a stroke width set in the layer (`width`) are bands. */
+.b-soft { stroke-linejoin: round; }
+.b-sand-rim { fill: none; stroke: #ddcb98; stroke-opacity: 0.45; }
+.b-sand { fill: #e2d1a0; }
+.b-dirt-rim { fill: none; stroke: #a78f66; stroke-opacity: 0.3; }
+.b-dirt { fill: #b19a6e; fill-opacity: 0.72; }
+.b-moss-rim { fill: none; stroke: #5f8a45; stroke-opacity: 0.25; }
+.b-moss { fill: #648f46; fill-opacity: 0.5; }
+.b-ash-rim { fill: none; stroke: #3d3836; stroke-opacity: 0.3; }
+.b-ash { fill: #3f3a38; fill-opacity: 0.7; }
+.b-snow-rim { fill: none; stroke: #f2f5f8; stroke-opacity: 0.5; }
+.b-snow { fill: #f4f7fa; fill-opacity: 0.9; }
+.b-glow-rim { fill: none; stroke: #c4f5d6; stroke-opacity: 0.25; }
+.b-glow { fill: #c9f7dc; fill-opacity: 0.38; }
+.b-sea-foam { fill: none; stroke: #eef3ec; stroke-linejoin: round; }
+.b-sea { fill: #5b9cae; }
+.b-sea-deep { fill: #3a7590; }
+.b-waves { fill: none; stroke: #a9d3dc; stroke-width: 0.1; opacity: 0.6; stroke-linecap: round; }
+.b-marsh-rim { fill: none; stroke: #4f6140; stroke-opacity: 0.5; stroke-linejoin: round; }
+.b-marsh { fill: #66784c; fill-opacity: 0.85; }
+.b-marsh-pool { fill: #3f5f58; fill-opacity: 0.85; stroke: #2e3f33; stroke-width: 0.1; }
+.b-mud-rim { fill: none; stroke: #5a4632; stroke-opacity: 0.7; stroke-linejoin: round; }
+.b-mud { fill: #79623f; }
+.b-mud-wet { fill: #5f4c33; fill-opacity: 0.7; }
+.b-thicket-rim { fill: none; stroke: #2f4a26; stroke-opacity: 0.5; stroke-linejoin: round; }
+.b-thicket { fill: #3e5c30; }
+.b-scree-rim { fill: none; stroke: #a69e8b; stroke-opacity: 0.4; stroke-linejoin: round; }
+.b-scree { fill: #b3ab98; fill-opacity: 0.85; }
+.b-dune-shade { fill: #c29f63; }
+.b-dune { fill: #dfc287; }
+.b-dune-light { fill: #f0dca8; fill-opacity: 0.7; }
+.b-ripples { fill: none; stroke: #b08d55; stroke-width: 0.07; opacity: 0.55; stroke-linecap: round; }
+.b-pond-bank { fill: none; stroke: #6d5b3e; stroke-linejoin: round; }
+.b-pond { fill: #4a8ea3; stroke: #2c4d5c; stroke-width: 0.14; }
+.b-pond-light { fill: #8cc6d2; fill-opacity: 0.35; }
+.b-ice-rim { fill: none; stroke: #9bbccb; stroke-linejoin: round; }
+.b-ice { fill: #cde5ee; stroke: #6f97a8; stroke-width: 0.1; }
+.b-ice-light { fill: #f2fafc; fill-opacity: 0.6; }
+.b-ice-cracks { fill: none; stroke: #7fa6b8; stroke-width: 0.06; stroke-linejoin: round; }
+.b-drift-shade { fill: #b9c6d4; }
+.b-drift { fill: #fbfcfd; stroke: #dde5ee; stroke-width: 0.1; }
+.b-lava-crust { fill: none; stroke: #1c1311; stroke-linejoin: round; }
+.b-lava { fill: #c9401c; }
+.b-lava-heart { fill: #f39a2e; fill-opacity: 0.85; }
+.b-lava-cracks { fill: none; stroke: #521a0e; stroke-width: 0.12; stroke-linejoin: round; stroke-linecap: round; }
+.b-pit-cracks { fill: none; stroke: #3a2c20; stroke-width: 0.09; stroke-linecap: round; stroke-linejoin: round; opacity: 0.8; }
+.b-pit-rim { fill: none; stroke: #4e3c2b; stroke-linejoin: round; }
+.b-pit { fill: #1d1510; stroke: #120c09; stroke-width: 0.12; }
+.b-pit-deep { fill: #050403; }
+.b-cliff-shadow { fill: #1b2614; opacity: 0.22; }
+.b-ridge-face { fill: #5e4d3a; stroke: #3d3024; stroke-width: 0.08; stroke-linejoin: round; }
+.b-cliff-face { fill: #8b8579; stroke: #3d3a33; stroke-width: 0.1; stroke-linejoin: round; }
+.b-cliff-marks { fill: none; stroke: #2f261d; stroke-width: 0.07; opacity: 0.6; stroke-linecap: round; }
+.b-cliff-lit { fill: none; stroke: #e2dcc0; stroke-width: 0.12; opacity: 0.55; stroke-linecap: round; stroke-linejoin: round; }
+.b-cliff-edge { fill: none; stroke: #241a12; stroke-width: 0.2; stroke-linecap: round; stroke-linejoin: round; }
+/* Trees by kind (leafy ones use .v-tree*, coloured here) */
+.b-tree-birch { fill: #5f8a4c; }
+.b-tree-birch-2 { fill: #6c9452; }
+.b-tree-birch-light { fill: #9cb978; }
+.b-tree-jungle { fill: #2f7a3e; }
+.b-tree-jungle-2 { fill: #3f8f45; }
+.b-tree-jungle-light { fill: #78b85c; }
+.b-tree-jungle-outline { stroke: #10301a; }
+.b-tree-fey { fill: #5c8f8a; }
+.b-tree-fey-2 { fill: #9a76a6; }
+.b-tree-fey-light { fill: #e2b8e0; }
+.b-tree-willow { fill: #7f9a6c; }
+.b-tree-willow-light { fill: #b2c497; }
+.b-willow-strands { fill: none; stroke: #4e6a45; stroke-width: 0.07; opacity: 0.8; }
+.b-tree-pine { fill: #33594a; }
+.b-tree-pine-upper { fill: #406e58; }
+.b-tree-pine-top { fill: #5f8d6e; }
+.b-tree-pine-outline, .b-tree-snowy-outline { stroke: #1a3126; stroke-width: 0.2; }
+.b-tree-snowy { fill: #3a5a50; }
+.b-tree-snowy-upper { fill: #4a6c5d; }
+.b-tree-snowy-top { fill: #f3f7fa; }
+.b-tree-dead-branches { fill: none; stroke: #5a4835; stroke-width: 0.16; stroke-linecap: round; stroke-linejoin: round; }
+.b-tree-dead-trunk { fill: #4a3a2b; stroke: #2a1f17; stroke-width: 0.08; }
+.b-tree-charred-branches { fill: none; stroke: #1c1816; stroke-width: 0.18; stroke-linecap: round; stroke-linejoin: round; }
+.b-tree-charred-trunk { fill: #141110; }
+.b-palm { fill: #5f9a4a; stroke: #1f3a1f; stroke-width: 0.08; stroke-linejoin: round; }
+.b-palm-ribs { fill: none; stroke: #2f5a2a; stroke-width: 0.06; }
+.b-palm-heart { fill: #6b4f30; }
+.b-mush-rim { stroke: #2a1f17; stroke-width: 0.12; }
+.b-mush-wild-rim { fill: #e8dcc0; }
+.b-mush-wild { fill: #a8452f; }
+.b-mush-fey-rim { fill: #b89ab8; }
+.b-mush-fey { fill: #b45a9e; }
+.b-mush-deep-rim { fill: #2b3a4a; }
+.b-mush-deep { fill: #4f7fa3; }
+.b-mush-spots { fill: #f6efe0; opacity: 0.85; }
+.b-cactus { fill: #5e8a4c; stroke: #233a1d; stroke-width: 0.08; }
+.b-cactus-ribs { fill: none; stroke: #3d6331; stroke-width: 0.05; }
+.b-crystal { fill: #7fb6d8; stroke: #1f3550; stroke-width: 0.08; stroke-linejoin: round; }
+.b-crystal-lit { fill: #d9f1ff; opacity: 0.55; }
+/* Small plants and stones */
+.b-d-tuft { fill: none; stroke: #4a7238; stroke-width: 0.06; stroke-linecap: round; opacity: 0.65; }
+.b-d-reeds { fill: none; stroke: #4f5f2a; stroke-width: 0.09; stroke-linecap: round; }
+.b-d-fern { fill: #4c7d3e; stroke: #2a4a25; stroke-width: 0.04; }
+.b-d-leaves { fill: #3f8a43; stroke: #1d4422; stroke-width: 0.05; }
+.b-d-bush-outline { fill: none; stroke: #22381f; stroke-width: 0.22; stroke-linejoin: round; }
+.b-d-bush { fill: #4b7338; }
+.b-d-bush-light { fill: #7da35e; opacity: 0.6; }
+.b-d-flowers { fill: #f1e2a0; stroke: #8f6f3a; stroke-width: 0.03; }
+.b-d-glowflowers { fill: #f3b6f0; stroke: #fff; stroke-width: 0.03; }
+.b-d-pebbles { fill: #a39c8c; stroke: #5a554c; stroke-width: 0.03; }
+.b-d-stones { fill: #9a9384; stroke: #48443c; stroke-width: 0.05; stroke-linejoin: round; }
+.b-d-shrooms { fill: #c9b9a0; stroke: #5d4630; stroke-width: 0.04; }
+.b-d-scrub { fill: none; stroke: #8a7a4f; stroke-width: 0.06; stroke-linecap: round; }
+.b-d-twigs { fill: none; stroke: #5d4a36; stroke-width: 0.08; stroke-linecap: round; stroke-linejoin: round; }
+.b-d-cactus { fill: #6b9452; stroke: #2f4a25; stroke-width: 0.05; }
+.b-d-shards { fill: #9cc8e8; stroke: #2f4f70; stroke-width: 0.04; stroke-linejoin: round; }
+.b-d-crack { fill: none; stroke: #e5602a; stroke-width: 0.08; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
+.b-d-lily { fill: #6a9a4a; stroke: #2f5228; stroke-width: 0.04; }
+
 /* Textured maps (the art packs' textures, `.place.tex`): dark, moody, like a painted battlemap.
    Walls: a dark outline under a band of planks or stone, square posts at the joins. */
 .w-outline { fill: none; stroke: #140f0b; stroke-linecap: square; stroke-linejoin: miter; }
@@ -1679,3 +1795,37 @@ strong.warn { color: var(--danger, #a33); }
 @media (max-height: 760px) {
   .player-layout.panel-bottom .game-menu { max-height: 40dvh; }
 }
+/* Roads by biome (painted maps): trodden snow, sand tracks, ash, dark stone. */
+.biome-snow .v-road { stroke: #d9d6cc; }
+.biome-snow .v-road-edge { stroke: #b8b4a8; }
+.biome-desert .v-road { stroke: #c9a66c; }
+.biome-desert .v-road-edge { stroke: #b08e57; }
+.biome-volcanic .v-road { stroke: #8a7f75; }
+.biome-volcanic .v-road-edge { stroke: #2f2a28; }
+.biome-underdark .v-road { stroke: #6d6672; }
+.biome-underdark .v-road-edge { stroke: #2c2930; }
+.biome-swamp .v-road { stroke: #b5a57c; }
+.biome-swamp .v-road-edge { stroke: #7a6a48; }
+.biome-jungle .v-road { stroke: #b49a68; }
+.biome-jungle .v-road-edge { stroke: #6f5d3b; }
+/* Things out in the land: tents, fires, carts, wrecks, graves (shared/sites.ts) */
+.fu-tent { stroke: #2a1f17; stroke-width: 0.06; stroke-linejoin: round; }
+.fu-tent-dark { filter: brightness(0.8); }
+.fu-tent-door { fill: #2a1f17; fill-opacity: 0.55; stroke: #2a1f17; stroke-width: 0.04; }
+.fu-firewood { stroke: #5a3d24; stroke-width: 0.12; stroke-linecap: round; }
+.fu-log { fill: #7a5634; stroke: #2a1f17; stroke-width: 0.05; }
+.fu-log-end { fill: #c49a66; stroke: #2a1f17; stroke-width: 0.04; }
+.fu-leanto { fill: #8a6a42; stroke: #2a1f17; stroke-width: 0.06; }
+.fu-shaft { fill: none; stroke: #5a3d24; stroke-width: 0.1; stroke-linecap: round; }
+.fu-weapons line { stroke: #9a9a9a; stroke-width: 0.08; stroke-linecap: round; }
+.fu-weapons .fu-hilt { stroke: #5a3d24; stroke-width: 0.14; }
+.fu-mush { fill: #b4462f; stroke: #2a1f17; stroke-width: 0.03; }
+.biome-feywild .fu-mush { fill: #d25aa8; }
+.biome-underdark .fu-mush { fill: #4f8fb8; }
+.fu-mush-spot { fill: #f6efe0; }
+.fu-hull { fill: #7a5a3a; stroke: #2a1f17; stroke-width: 0.08; }
+.fu-mound { fill: #7b6448; stroke: #4d3b29; stroke-width: 0.04; }
+.fu-rib { fill: none; stroke: #e9e1cc; stroke-width: 0.22; stroke-linecap: round; }
+/* Dark biomes: fainter contour lines */
+.biome-volcanic .v-contour, .biome-underdark .v-contour { opacity: 0.12; }
+.biome-snow .v-contour, .biome-desert .v-contour { opacity: 0.3; }

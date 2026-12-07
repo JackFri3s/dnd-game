@@ -131,13 +131,14 @@ export const PlaceLayer = memo(function PlaceLayer({
       shown.add(l.art);
       return <SpotPictures key={i} art={art} seed={place.seed} spots={visible.get(l.art)!} />;
     }
+    if (l.image) return <image key={i} className={l.className} href={l.image.href} x={l.image.x} y={l.image.y} width={l.image.w} height={l.image.h} preserveAspectRatio="none" />;
     if (!l.d) return null;
     const paint = tex && l.tex && tex.tex[l.tex] ? `url(#${patternId(l.tex, texDeg(l.tex, l.rot))})` : null;
     const style = paint ? (l.width ? { stroke: paint } : { fill: paint }) : l.fill ? { fill: l.fill } : undefined;
     return <path key={i} d={l.d} className={l.className} style={style} strokeWidth={l.width} />;
   };
   return (
-    <g className={`place place-${place.kind} ${tex ? 'tex' : ''}`} pointerEvents="none">
+    <g className={`place place-${place.kind} ${tex ? 'tex' : ''} biome-${place.context?.biome ?? 'woodland'}`} pointerEvents="none">
       <defs>
         <clipPath id="place-clip">
           <rect x={0} y={0} width={w} height={h} />
@@ -506,6 +507,146 @@ function Furniture({ f }: { f: Extract<Feature, { t: 'furniture' }> }) {
           })}
         </g>
       );
+      break;
+    // Things out in the land (camps, wrecks, battlefields; see shared/sites.ts).
+    case 'tent': {
+      const cloth = pick(['#d8ccb0', '#a8483a', '#6f7f4a', '#8a6a48', '#c9b98a']);
+      body = (
+        <>
+          <rect x={x0 + 0.15} y={y0 + 0.2} width={w} height={h} rx={0.1} className="fu-shadow" />
+          {/* (two slopes of canvas from the ridge: the lit one and the one in shade) */}
+          <path d={`M${x0 + 0.1},${y0 + 0.15}L${x0 + w - 0.1},${y0 + 0.15}L${x0 + w},0L${x0},0Z`} fill={cloth} className="fu-tent" />
+          <path d={`M${x0},0L${x0 + w},0L${x0 + w - 0.1},${y0 + h - 0.15}L${x0 + 0.1},${y0 + h - 0.15}Z`} fill={cloth} className="fu-tent fu-tent-dark" />
+          <line x1={x0} x2={x0 + w} y1={0} y2={0} className="fu-ink" />
+          <path d={`M${-0.3},${y0 + h - 0.1}L0,0L${0.3},${y0 + h - 0.1}`} className="fu-tent-door" />
+        </>
+      );
+      break;
+    }
+    case 'campfire':
+      body = (
+        <>
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+            <circle key={i} cx={Math.cos((i * Math.PI) / 4) * 0.42} cy={Math.sin((i * Math.PI) / 4) * 0.42} r={0.1} className="fu-stone" />
+          ))}
+          <circle r={0.33} className="fu-coals" />
+          <path d="M-0.28,-0.12L0.28,0.12M-0.12,0.28L0.12,-0.28" className="fu-firewood" />
+          <circle r={0.2} className="fu-fire" />
+          <circle r={0.09} className="fu-fire-core" />
+        </>
+      );
+      break;
+    case 'bedroll':
+      body = (
+        <>
+          <rect x={-w * 0.3} y={y0 + 0.1} width={w * 0.6} height={h - 0.2} rx={0.18} fill={pick(['#7a3f35', '#46607a', '#6d6a3a', '#5b4a6e'])} className="ink-thin" />
+          <rect x={-w * 0.22} y={y0 + 0.18} width={w * 0.44} height={0.3} rx={0.1} className="fu-pillow" />
+        </>
+      );
+      break;
+    case 'log':
+      body = (
+        <>
+          <rect x={x0 + 0.1} y={-0.22} width={w - 0.2} height={0.44} rx={0.2} className="fu-log" />
+          <circle cx={x0 + w - 0.25} cy={0} r={0.18} className="fu-log-end" />
+        </>
+      );
+      break;
+    case 'lean-to':
+      body = (
+        <>
+          <rect x={x0 + 0.15} y={y0 + 0.2} width={w} height={h} className="fu-shadow" />
+          <rect x={x0} y={y0} width={w} height={h * 0.8} className="fu-leanto" />
+          {[0.15, 0.32, 0.5, 0.68, 0.85].map((k) => (
+            <line key={k} x1={x0 + w * k} x2={x0 + w * k} y1={y0} y2={y0 + h * 0.8} className="fu-grain" />
+          ))}
+          <line x1={x0} x2={x0 + w} y1={y0 + h * 0.8} y2={y0 + h * 0.8} className="fu-ink" />
+        </>
+      );
+      break;
+    case 'cart':
+      body = (
+        <>
+          <rect x={x0 + 0.15} y={y0 + 0.2} width={w} height={h} rx={0.1} className="fu-shadow" />
+          {[-1, 1].map((sx) => [-0.22, 0.22].map((k) => <rect key={`${sx}${k}`} x={sx * w * 0.44 - 0.1} y={h * k - 0.4} width={0.2} height={0.8} rx={0.06} className="fu-iron" />))}
+          <rect x={-w * 0.38} y={y0 + 0.2} width={w * 0.76} height={h * 0.7} className="fu-wood" />
+          {[0.3, 0.5, 0.7].map((k) => (
+            <line key={k} x1={-w * 0.38} x2={w * 0.38} y1={y0 + 0.2 + h * 0.7 * k} y2={y0 + 0.2 + h * 0.7 * k} className="fu-grain" />
+          ))}
+          <path d={`M${-w * 0.2},${y0 + 0.2 + h * 0.7}L${-0.1},${y0 + h}M${w * 0.2},${y0 + 0.2 + h * 0.7}L${0.1},${y0 + h}`} className="fu-shaft" />
+        </>
+      );
+      break;
+    case 'banner':
+      body = (
+        <>
+          <path d="M0,0L0.55,-0.2L0.45,0.1L0.7,0.35L0,0.3Z" fill={pick(['#8b2f2f', '#2f4f8b', '#7a6a2a', '#3f6b3a'])} className="ink-thin" />
+          <circle r={0.09} className="fu-wood-dark" />
+        </>
+      );
+      break;
+    case 'weapons':
+      body = (
+        <g className="fu-weapons">
+          <line x1={-0.4} y1={-0.3} x2={0.4} y2={0.3} />
+          <line x1={-0.35} y1={0.35} x2={0.3} y2={-0.3} />
+          <line x1={-0.15} y1={-0.05} x2={-0.05} y2={-0.15} className="fu-hilt" />
+        </g>
+      );
+      break;
+    case 'mushrooms':
+      body = (
+        <>
+          {[
+            [-0.2, -0.1, 0.17],
+            [0.18, 0.05, 0.13],
+            [-0.02, 0.24, 0.1],
+          ].map(([cx, cy, r]) => (
+            <g key={cx}>
+              <circle cx={cx} cy={cy} r={r} className="fu-mush" />
+              <circle cx={cx - r * 0.3} cy={cy - r * 0.3} r={r * 0.25} className="fu-mush-spot" />
+            </g>
+          ))}
+        </>
+      );
+      break;
+    case 'hull': {
+      // A boat on its side: pointed bow and stern, planks, a broken hole.
+      const hw = w / 2;
+      const hh = h / 2;
+      const outline = `M0,${-hh}Q${hw},${-hh * 0.5} ${hw},0Q${hw},${hh * 0.6} 0,${hh}Q${-hw},${hh * 0.6} ${-hw},0Q${-hw},${-hh * 0.5} 0,${-hh}Z`;
+      body = (
+        <>
+          <path d={outline} transform="translate(0.25 0.3)" className="fu-shadow" />
+          <path d={outline} className="fu-hull" />
+          {[-0.5, -0.2, 0.1, 0.4].map((k) => (
+            <path key={k} d={`M${hw * k * 1.6},${-hh * 0.85}Q${hw * k * 2},0 ${hw * k * 1.6},${hh * 0.85}`} className="fu-grain" />
+          ))}
+          <path d={`M${hw * 0.3},${-hh * 0.2}L${hw * 0.7},${-hh * 0.05}L${hw * 0.5},${hh * 0.2}L${hw * 0.15},${hh * 0.1}Z`} className="fu-dark" />
+          <line x1={0} y1={-hh} x2={0} y2={hh} className="fu-ink" />
+        </>
+      );
+      break;
+    }
+    case 'grave':
+      body = (
+        <>
+          <ellipse cx={0} cy={0.25} rx={w * 0.32} ry={h * 0.32} className="fu-mound" />
+          <rect x={-w * 0.3} y={y0 + 0.1} width={w * 0.6} height={0.3} rx={0.12} className="fu-stone-light" />
+        </>
+      );
+      break;
+    case 'firewood':
+      body = (
+        <>
+          {[-0.22, 0, 0.22].map((k) => (
+            <rect key={k} x={-0.38} y={k - 0.1} width={0.76} height={0.2} rx={0.09} className="fu-log" />
+          ))}
+        </>
+      );
+      break;
+    case 'rib':
+      body = <path d={`M${x0 + 0.2},${y0 + 0.2}Q${-x0},0 ${x0 + 0.2},${-y0 - 0.2}`} className="fu-rib" />;
       break;
     default:
       body = box('fu-wood', null);
