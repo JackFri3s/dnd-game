@@ -426,11 +426,11 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
       case 'road':
       case 'water':
       case 'fence':
-        out.push({ t: f.t, pts: pts(f.pts, 2), ...(f.t === 'fence' ? (f.stone ? { stone: true } : {}) : { w: size(f.w) }) } as StoredPlace['features'][number]);
+        out.push({ t: f.t, pts: pts(f.pts, 2), ...(f.t === 'fence' ? (f.stone ? { stone: true } : {}) : { w: size(f.w) }), ...(f.t === 'road' && f.paved ? { paved: true } : {}) } as StoredPlace['features'][number]);
         break;
       case 'square':
       case 'rock':
-        out.push({ t: f.t, poly: pts(f.poly, 3) });
+        out.push({ t: f.t, poly: pts(f.poly, 3), ...(f.t === 'square' && f.paved ? { paved: true } : {}) });
         break;
       case 'field':
         out.push({ t: 'field', poly: pts(f.poly, 3), a: angle(f.a), crop: one(f.crop, ['soil', 'green', 'gold'] as const, 'soil') });
@@ -452,7 +452,9 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
           t: 'building',
           poly: pts(f.poly, 3),
           type: one(f.type, BUILDING_KINDS, 'house'),
-          roof: one(f.roof, ['wood', 'slate', 'thatch'] as const, 'wood'),
+          roof: one(f.roof, ['wood', 'slate', 'thatch', 'tile', 'flat', 'reed'] as const, 'wood'),
+          ...(f.mat ? { mat: one(f.mat, ['wood', 'stone', 'adobe', 'log', 'plaster'] as const, 'wood') } : {}),
+          ...(f.stilts ? { stilts: true } : {}),
           ...(f.ruined ? { ruined: true } : {}),
           ...(f.label ? { label: str(f.label) } : {}),
           ...(typeof f.id === 'string' ? { id: f.id.slice(0, 20) } : {}),

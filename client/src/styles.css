@@ -848,6 +848,64 @@ details.more[open] summary::before { content: '▾'; }
 .v-tower { fill: #9c968a; stroke: #2a1f17; stroke-width: 0.16; }
 .v-tower-top { fill: #7d776c; stroke: #5a554c; stroke-width: 0.12; stroke-dasharray: 0.35 0.3; }
 .v-item-shadow { fill: #000; opacity: 0.2; }
+/* Settlements: cobbles, more roofs, stilts, fallen-in roofs */
+.v-paved-edge { stroke: #6f6a5f; }
+.v-road.v-paved { stroke: url(#mat-cobble); }
+.v-square.v-paved { fill: url(#mat-cobble); stroke: #6f6a5f; stroke-width: 0.25; }
+.v-roof-tile.shade-0 { fill: #c4744f; }
+.v-roof-tile.shade-1 { fill: #a65a3b; }
+.v-roof-tile.shade-2 { fill: #7f412b; }
+.v-roof-reed.shade-0 { fill: #b9b27a; }
+.v-roof-reed.shade-1 { fill: #9a9461; }
+.v-roof-reed.shade-2 { fill: #77714a; }
+.v-roof-flat.shade-0 { fill: #d6bf98; }
+.v-roof-tex-tile { fill: #8a4a32; }
+.v-roof-tex-reed { fill: #7d7850; }
+.v-roof-tex-flat { fill: #b59d78; }
+.v-parapet { fill: none; stroke: #8f7a5a; stroke-width: 0.3; stroke-linejoin: round; }
+.v-hatch { fill: #6e5a42; stroke: #2a1f17; stroke-width: 0.06; }
+.v-stilt { fill: #4a3626; stroke: #1d140d; stroke-width: 0.06; }
+.v-rafters { fill: none; stroke: #4a3423; stroke-width: 0.14; stroke-linecap: round; }
+/* Things outside (map/props.ts) */
+.p { stroke: none; }
+.p-shadow { fill: #000; opacity: 0.22; }
+.p-glow { fill: #ffcf6b; opacity: 0.16; }
+.p-deck { fill: #b48a5c; stroke: #2a1f17; stroke-width: 0.12; }
+.p-canvas { fill: #e2d6b8; stroke: #3d3326; stroke-width: 0.08; }
+.p-canvas-dark { fill: #bfb293; stroke: #3d3326; stroke-width: 0.08; }
+.p-wood { fill: #8c6440; stroke: #2a1f17; stroke-width: 0.07; }
+.p-wood-light { fill: #b98d5e; stroke: #2a1f17; stroke-width: 0.07; }
+.p-hay { fill: #d9be6c; stroke: #6f5a2a; stroke-width: 0.07; }
+.p-sack { fill: #cbb48a; stroke: #4d3f2c; stroke-width: 0.06; }
+.p-clay { fill: #b5674a; stroke: #3d2418; stroke-width: 0.06; }
+.p-stone { fill: #a39d90; stroke: #3d3a33; stroke-width: 0.05; }
+.p-metal { fill: #6d7177; stroke: #1f1f22; stroke-width: 0.06; }
+.p-coal { fill: #2b2724; }
+.p-water { fill: #4f8aa0; }
+.p-straw { fill: #d6c07a; stroke: #5d4b25; stroke-width: 0.06; }
+.p-cloth-a { fill: #e8e2d4; stroke: #6b6250; stroke-width: 0.03; }
+.p-cloth-b { fill: #6f8fb5; stroke: #36475c; stroke-width: 0.03; }
+.p-cloth-c { fill: #b35a4a; stroke: #5a2b22; stroke-width: 0.03; }
+.p-bedroll { fill: #7b5a43; stroke: #33241a; stroke-width: 0.06; }
+.p-leaf { fill: #4f7a42; }
+.p-flower-a { fill: #e0574f; }
+.p-flower-b { fill: #f0cf4a; }
+.p-produce-a { fill: #c93c2f; }
+.p-produce-b { fill: #6fa03d; }
+.p-produce-c { fill: #e28b2f; }
+.p-paper { fill: #efe6cf; }
+.p-fire { fill: #f08a2c; }
+.p-flame { fill: #ffe27a; }
+.p-line { fill: none; stroke: #2a1f17; stroke-width: 0.05; opacity: 0.8; stroke-linecap: round; }
+.p-rope { fill: none; stroke: #6b5a3e; stroke-width: 0.06; stroke-linecap: round; }
+.p-net { fill: none; stroke: #5d5a4a; stroke-width: 0.035; }
+.p-hoop { fill: none; stroke: #2a1f17; stroke-width: 0.05; }
+.p-ring { fill: none; stroke: #b33a2e; stroke-width: 0.09; }
+.place.tex .p-wood { fill: #5e4330; stroke: #120c08; }
+.place.tex .p-wood-light { fill: #7d5d3f; stroke: #120c08; }
+.place.tex .p-canvas { fill: #b6ab90; }
+.place.tex .p-canvas-dark { fill: #948a72; }
+.place.tex .p-glow { opacity: 0.22; }
 .ink-thin { stroke: #2a1f17; stroke-width: 0.05; }
 .stripe { stroke: #f4efe2; stroke-width: 0.18; opacity: 0.8; }
 

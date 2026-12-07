@@ -8,6 +8,7 @@ import type { Point } from '../../../shared/geometry.ts';
 import { CHUNK, allWalls, inBuilding, looseWalls, type Feature, type FloorMaterial, type Place } from '../../../shared/places.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 import { rect } from '../../../shared/shapes.ts';
+import { propDrawing } from './props.ts';
 
 export interface Layer {
   d: string;
@@ -231,15 +232,19 @@ function villageDrawing(place: Place): Drawing {
   // Rivers: a sandy shore, the banks, the water, and light on the water.
   for (const f of by('water')) {
     const d = polyD(f.pts, false);
-    layers.push({ d, className: 'v-shore', width: f.w + 3.5, when: 'plain' }, { d, className: 'v-bank', width: f.w + 0.6 }, { d, className: 'v-water', width: f.w, tex: 'ground:water' });
+    // (the sea has a broad beach)
+    layers.push({ d, className: 'v-shore', width: f.w + (f.w > 12 ? 7 : 3.5), when: 'plain' }, { d, className: 'v-bank', width: f.w + 0.6 }, { d, className: 'v-water', width: f.w, tex: 'ground:water' });
     layers.push({ d: polyD(offsetLine(f.pts, f.w * 0.22), false) + polyD(offsetLine(f.pts, -f.w * 0.28), false), className: 'v-water-light' });
   }
 
   // Roads: edges first, then the surfaces, so crossings join up (with textures: the dirt above).
   const roads = by('road');
-  layers.push(...roads.map((r): Layer => ({ d: polyD(r.pts, false), className: 'v-road-edge', width: r.w + 0.5, when: 'plain' })));
-  layers.push(...roads.map((r): Layer => ({ d: polyD(r.pts, false), className: 'v-road', width: r.w, when: 'plain' })));
-  for (const s of by('square')) layers.push({ d: polyD(s.poly), className: 'v-square', when: 'plain' });
+  layers.push(...roads.map((r): Layer => ({ d: polyD(r.pts, false), className: r.paved ? 'v-road-edge v-paved-edge' : 'v-road-edge', width: r.w + 0.5, when: r.paved ? undefined : 'plain' })));
+  layers.push(...roads.filter((r) => !r.paved).map((r): Layer => ({ d: polyD(r.pts, false), className: 'v-road', width: r.w, when: 'plain' })));
+  for (const s of by('square')) if (!s.paved) layers.push({ d: polyD(s.poly), className: 'v-square', when: 'plain' });
+  // Cobbled streets and squares (cities, market squares, castle yards): in both looks.
+  for (const s of by('square')) if (s.paved) layers.push({ d: polyD(s.poly), className: 'v-square v-paved', tex: 'ground:cobble' });
+  layers.push(...roads.filter((r) => r.paved).map((r): Layer => ({ d: polyD(r.pts, false), className: 'v-road v-paved', width: r.w, tex: 'ground:cobble' })));
 
   // Bridges: a deck of planks with railings.
   for (const b of by('bridge')) {
@@ -268,8 +273,26 @@ function villageDrawing(place: Place): Drawing {
   layers.push(...porchLayers(place));
   layers.push({ d: '', className: '', slot: 'decor', when: 'tex' });
 
-  // Rocks.
+  // Things outside: barrels, carts, tents, campfires, stalls' goods, a market stage…
   const spots: Spot[] = [];
+  const outside = propDrawing(by('furniture').filter((f) => !f.bid));
+  layers.push(...outside.layers);
+  spots.push(...outside.spots);
+  // Fallen stones and beams outside (abandoned villages).
+  let rubble = '';
+  for (const d of by('debris')) {
+    if (d.bid) continue;
+    for (let i = 0; i < 4; i++) {
+      const c = { x: d.x + (rng() - 0.5) * d.r * 1.6, y: d.y + (rng() - 0.5) * d.r * 1.6 };
+      const sz = d.r * (0.25 + rng() * 0.3);
+      const a = rng() * Math.PI;
+      rubble += polyD([0, 1, 2, 3, 4].map((k) => ({ x: c.x + Math.cos(a + k * 1.26) * sz * (0.7 + rng() * 0.5), y: c.y + Math.sin(a + k * 1.26) * sz * (0.7 + rng() * 0.5) })));
+    }
+    spots.push({ group: 'debris-out', keys: ['debris'], x: d.x, y: d.y, w: d.r * 2.2, h: d.r * 2.2, a: 0 });
+  }
+  if (rubble) layers.push({ d: rubble, className: 'i-debris', art: 'debris-out' });
+
+  // Rocks.
   for (const r of by('rock')) {
     layers.push({ d: polyD(r.poly), className: 'v-rock', art: 'rock' });
     spots.push({ group: 'rock', keys: ['rock'], ...boxOf(r.poly), a: 0 });
@@ -307,8 +330,10 @@ function villageDrawing(place: Place): Drawing {
   // Insides of the buildings (under their roofs): floors, furniture, walls, windows.
   const insides = place.features.filter((f) => f.bid);
   // Stone buildings get stone walls; the rest are timber.
-  const stoneWalls = buildings.filter((b) => STONE_BUILDINGS.has(b.type)).flatMap((b) => b.walls ?? []);
-  const woodWalls = buildings.filter((b) => !STONE_BUILDINGS.has(b.type)).flatMap((b) => b.walls ?? []);
+  // (or as built: stone, mud brick or plaster walls are drawn as stone, logs as timber)
+  const stoneBuilt = (b: Building) => (b.mat ? b.mat === 'stone' || b.mat === 'adobe' || b.mat === 'plaster' : STONE_BUILDINGS.has(b.type));
+  const stoneWalls = buildings.filter(stoneBuilt).flatMap((b) => b.walls ?? []);
+  const woodWalls = buildings.filter((b) => !stoneBuilt(b)).flatMap((b) => b.walls ?? []);
   const inner = drawInside(insides, [...woodWalls, ...stoneWalls], rng, 'wood', [
     { walls: woodWalls, mat: 'wood' },
     { walls: stoneWalls, mat: 'stone' },
@@ -321,10 +346,14 @@ function villageDrawing(place: Place): Drawing {
   const roofs: { id: string; layers: Layer[] }[] = [];
   const top: Item[] = [];
   let ruins = '';
+  let stilts = '';
+  const broken: Layer[] = [];
   buildings.forEach((b, i) => {
+    if (b.stilts) for (const part of partsOf(b)) if (!part.round) for (const q of partCorners(part)) stilts += circleD(q.x + (q.x > part.x ? 0.25 : -0.25), q.y + (q.y > part.y ? 0.25 : -0.25), 0.22);
     if (b.ruined) {
-      // Ruins have no roof left.
+      // Ruins have no roof left, or only part of one (abandoned villages: a roof fallen in).
       for (const part of partsOf(b)) ruins += partD(part);
+      if (b.roof && b.type !== 'ruin') broken.push(...brokenRoof(b, rng));
       return;
     }
     roofs.push({ id: b.id ?? `old${i}`, layers: roofOf(b) });
@@ -334,6 +363,8 @@ function villageDrawing(place: Place): Drawing {
     }
   });
   layers.push({ d: ruins, className: 'v-ruin' });
+  layers.push(...broken);
+  if (stilts) layers.splice(layers.findIndex((l) => l.slot === 'shade') + 1, 0, { d: stilts, className: 'v-stilt' });
 
   // Wells and fences (doors are drawn live: they open and close).
   let wells = '';
@@ -443,9 +474,43 @@ function partD(p: Part, off: Point = { x: 0, y: 0 }) {
   return p.round ? circleD(p.x + off.x, p.y + off.y, p.w / 2) : polyD(partCorners(p).map((q) => add(q, off)));
 }
 
+/**
+ * What's left of a fallen-in roof: one end of the main part's roof up to a ragged edge, with
+ * rafters sticking out over the hole.
+ */
+function brokenRoof(b: Building, rng: () => number): Layer[] {
+  const part = [...partsOf(b)].filter((q) => !q.round).sort((x, y) => y.w * y.h - x.w * x.h)[0];
+  if (!part) return [];
+  const corners = partCorners(part);
+  const [p0, p1, p2, p3] = len(sub(corners[1], corners[0])) >= len(sub(corners[2], corners[1])) ? corners : [corners[1], corners[2], corners[3], corners[0]];
+  // Kept: from the p0-p3 end to a ragged line part-way along.
+  const t = 0.35 + rng() * 0.3;
+  const along = sub(p1, p0);
+  const n = 6;
+  const ragged: Point[] = [];
+  for (let k = 0; k <= n; k++) {
+    const s = k / n;
+    const base = add(p0, sub(p3, p0), s);
+    ragged.push(add(base, along, t + (k === 0 || k === n ? 0 : (rng() - 0.5) * 0.25)));
+  }
+  const kept = [p0, ...ragged, p3];
+  const roof = b.roof ?? 'wood';
+  let rafters = '';
+  for (let k = 1; k < n; k += 2) rafters += lineD(ragged[k], add(ragged[k], along, 0.12 + rng() * 0.15));
+  const deg = Math.round((Math.atan2(along.y, along.x) * 180) / Math.PI);
+  return [
+    { d: polyD(kept), className: `v-roof v-roof-${roof} shade-1`, when: 'plain' },
+    { d: polyD(kept), className: `v-roof-tex v-roof-tex-${roof}`, tex: `roof:${roof}`, rot: (deg * Math.PI) / 180, when: 'tex' },
+    { d: polyD(kept), className: 'v-roof-shade shade-1', when: 'tex' },
+    { d: polyD(kept), className: 'v-building-outline' },
+    { d: rafters, className: 'v-rafters' },
+  ];
+}
+
 /** A building's roof: hipped roofs on its rectangles, cones on its round pieces, lit from the top left. */
 function roofOf(b: Building): Layer[] {
   const roof = b.roof ?? 'wood';
+  if (roof === 'flat') return flatRoofOf(b);
   const shades = ['', '', ''];
   // With textures: each face covered with shingles, slate or thatch whose rows run along its eave
   // (faces grouped by the way they face, one pattern each).
@@ -503,7 +568,7 @@ function roofOf(b: Building): Layer[] {
       const inward = norm(sub(c, eaveMid));
       const eave = sub(facet[1], facet[0]);
       const el = len(eave);
-      for (let t = 0.3; t < el - 0.15; t += roof === 'slate' ? 0.55 : 0.36) {
+      for (let t = 0.3; t < el - 0.15; t += roof === 'slate' || roof === 'tile' ? 0.5 : 0.36) {
         const e = add(facet[0], eave, t / el);
         const seg = clipToConvex(e, add(e, inward, W / 2), facet);
         if (seg) lines += lineD(seg[0], seg[1]);
@@ -513,13 +578,41 @@ function roofOf(b: Building): Layer[] {
   }
   return ([
     ...shades.map((d, shade): Layer => ({ d, className: `v-roof v-roof-${roof} shade-${shade}`, when: 'plain' })),
-    ...[...faces].map(([deg, d]): Layer => ({ d, className: 'v-roof-tex', tex: `roof:${roof}`, rot: (deg * Math.PI) / 180, when: 'tex' })),
+    ...[...faces].map(([deg, d]): Layer => ({ d, className: `v-roof-tex v-roof-tex-${roof}`, tex: `roof:${roof}`, rot: (deg * Math.PI) / 180, when: 'tex' })),
     // (light and shade over the textures: lit faces lighter, the far ones darker)
     ...shades.map((d, shade): Layer => ({ d, className: `v-roof-shade shade-${shade}`, when: 'tex' })),
     { d: lines, className: 'v-roof-lines', when: 'plain' },
     { d: ridges, className: 'v-ridge' },
     { d: outline, className: 'v-building-outline' },
   ] as Layer[]).filter((l) => l.d);
+}
+
+/**
+ * A flat roof (mud brick, desert towns): the roof itself, a low parapet round its edge, and a
+ * hatch or two. Lit evenly; each piece a little higher or lower than the next.
+ */
+function flatRoofOf(b: Building): Layer[] {
+  let top = '';
+  let parapet = '';
+  let hatch = '';
+  let outline = '';
+  for (const part of [...partsOf(b)].reverse()) {
+    outline += partD(part);
+    top += partD(part);
+    if (part.round) {
+      parapet += circleD(part.x, part.y, part.w / 2 - 0.3);
+      continue;
+    }
+    parapet += polyD(rect(part.x, part.y, Math.max(0.2, part.w - 0.6), Math.max(0.2, part.h - 0.6), part.a));
+    if (part.w * part.h > 20) hatch += polyD(rect(part.x + Math.cos(part.a) * part.w * 0.2, part.y + Math.sin(part.a) * part.w * 0.2, 0.9, 0.9, part.a));
+  }
+  return [
+    { d: top, className: 'v-roof v-roof-flat shade-0', when: 'plain' },
+    { d: top, className: 'v-roof-tex v-roof-tex-flat', tex: 'roof:flat', rot: partsOf(b)[0]?.a ?? 0, when: 'tex' },
+    { d: parapet, className: 'v-parapet' },
+    { d: hatch, className: 'v-hatch' },
+    { d: outline, className: 'v-building-outline' },
+  ].filter((l) => l.d) as Layer[];
 }
 
 /** The part of segment a→b inside a convex polygon. */

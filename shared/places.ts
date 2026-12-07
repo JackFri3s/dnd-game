@@ -12,7 +12,9 @@ export type PlaceKind = 'blank' | 'village' | 'building' | 'cave' | 'dungeon' | 
 export type BuildingType = 'house' | 'inn' | 'smithy' | 'temple' | 'shop' | 'farm' | 'hall' | 'ruin' | 'keep' | 'mill' | 'stable' | 'tower';
 /** What a floor is made of (interiors, caves and dungeons). */
 export type FloorMaterial = 'wood' | 'stone' | 'flag' | 'earth' | 'tile' | 'cave';
-export type Roof = 'wood' | 'slate' | 'thatch';
+export type Roof = 'wood' | 'slate' | 'thatch' | 'tile' | 'flat' | 'reed';
+/** What a building's outside walls are made of (missing: timber, or stone for temples, keeps, towers and halls). */
+export type WallMaterial = 'wood' | 'stone' | 'adobe' | 'log' | 'plaster';
 
 // Open land is cut into square chunks (see land.ts). The sizes live here, away from the
 // land generator, so that drawing the map doesn't download the generators.
@@ -39,8 +41,8 @@ export interface BuildingPart {
  * `bid` ties a thing to a building (its rooms, furniture, doors and windows move with it).
  */
 export type Feature = (
-  | { t: 'road'; pts: Point[]; w: number }
-  | { t: 'square'; poly: Point[] }
+  | { t: 'road'; pts: Point[]; w: number; paved?: boolean } // paved: cobbles (cities)
+  | { t: 'square'; poly: Point[]; paved?: boolean }
   | { t: 'field'; poly: Point[]; a?: number; crop?: 'soil' | 'green' | 'gold' } // a: furrow direction
   | { t: 'water'; pts: Point[]; w: number } // a river
   | { t: 'bridge'; a: Point; b: Point; w: number }
@@ -51,6 +53,10 @@ export type Feature = (
       ruined?: boolean;
       label?: string;
       roof?: Roof;
+      /** Its outside walls (missing: timber, or stone for temples, keeps, towers and halls). */
+      mat?: WallMaterial;
+      /** Raised on posts (swamps). */
+      stilts?: boolean;
       id?: string;
       /** The pieces it's made of (main part, wings, towers); older buildings have none. */
       parts?: BuildingPart[];
@@ -183,8 +189,30 @@ export interface PlaceSummary {
   roadside?: boolean;
 }
 
-/** What the DM can make: a town is a village map, bigger, walled, with a keep. */
-export type GenerateKind = PlaceKind | 'town';
+/**
+ * Kinds of settlement (all made as outdoor maps of kind 'village'): from a few farms to a
+ * capital, and a castle, a fort or a camp on their own.
+ */
+export type SettlementKind = 'hamlet' | 'village' | 'fishing' | 'ruins' | 'camp' | 'town' | 'city' | 'capital' | 'castle' | 'fort';
+
+export const SETTLEMENT_KINDS: { kind: SettlementKind; label: string; group: 'village' | 'town' }[] = [
+  { kind: 'hamlet', label: 'Hamlet (a few farms)', group: 'village' },
+  { kind: 'village', label: 'Village', group: 'village' },
+  { kind: 'fishing', label: 'Fishing village by the sea', group: 'village' },
+  { kind: 'ruins', label: 'Abandoned village', group: 'village' },
+  { kind: 'camp', label: 'Camp in the woods', group: 'village' },
+  { kind: 'town', label: 'Town', group: 'town' },
+  { kind: 'city', label: 'City', group: 'town' },
+  { kind: 'capital', label: 'Capital with a castle', group: 'town' },
+  { kind: 'castle', label: 'Castle', group: 'town' },
+  { kind: 'fort', label: 'Fort with a gatehouse', group: 'town' },
+];
+
+/** What the DM can make: a place of each kind, or one of the settlements. */
+export type GenerateKind = PlaceKind | SettlementKind;
+
+/** Every kind the DM can ask for. */
+export const GENERATE_KINDS: GenerateKind[] = ['land', 'village', 'building', 'cave', 'dungeon', 'blank', ...SETTLEMENT_KINDS.map((s) => s.kind).filter((k) => k !== 'village')];
 
 export const PLACE_KINDS: { kind: GenerateKind; label: string }[] = [
   { kind: 'land', label: 'Open land' },

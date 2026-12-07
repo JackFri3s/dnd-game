@@ -549,6 +549,10 @@ function FloorPatterns() {
         <rect width={2} height={2} className="m-earth" />
         <path d="M0.3,0.4h0.05M1.2,0.2h0.05M0.8,1.1h0.05M1.6,1.5h0.05M0.2,1.7h0.05M1.5,0.8h0.05" className="m-earth-dot" />
       </pattern>
+      <pattern id="mat-cobble" patternUnits="userSpaceOnUse" width={1.2} height={1.2}>
+        <rect width={1.2} height={1.2} className="m-cobble" />
+        <path d="M0.06,0.1h0.48v0.42h-0.48ZM0.66,0.06h0.46v0.48h-0.46ZM0.3,0.66h0.5v0.46h-0.5ZM0.9,0.68h0.3v0.42h-0.3ZM-0.1,0.68h0.32v0.42h-0.32Z" className="m-cobble-stone" />
+      </pattern>
       <pattern id="mat-cave" patternUnits="userSpaceOnUse" width={3} height={3}>
         <rect width={3} height={3} className="m-cave" />
         <path d="M0.4,0.6q0.3,-0.2 0.6,0M1.8,1.6q0.3,-0.2 0.6,0M0.9,2.4q0.3,-0.2 0.6,0M2.4,0.4h0.05M0.3,1.5h0.05M1.5,2.7h0.05" className="m-cave-line" />

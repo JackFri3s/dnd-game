@@ -1,6 +1,6 @@
 import { clampToBoard } from '../../../shared/geometry.ts';
 import { generateFor, generatePlace } from '../../../shared/generate.ts';
-import { type GenerateKind, PLACE_KINDS, ensureDoorIds, insideDoor } from '../../../shared/places.ts';
+import { type GenerateKind, GENERATE_KINDS, ensureDoorIds, insideDoor } from '../../../shared/places.ts';
 import type { PendingTrip, Requests, StoredPlace } from '../../../shared/protocol.ts';
 import { REGION as TRAVEL_REGION } from '../../../shared/travel.ts';
 import { BUILDING_KINDS, clampTo, cleanTitle, num, requirePerson, requireRole, roundNumbers, sanitizeContext, sanitizeFeatures, sanitizeNpcs } from '../clean.ts';
@@ -80,7 +80,7 @@ export const worldRequests = {
       entrance.targetId = id;
       game.touchPlace(room, here.id);
     } else {
-      const kind: GenerateKind = PLACE_KINDS.map((p) => p.kind).find((k) => k === msg.kind) ?? 'blank';
+      const kind: GenerateKind = GENERATE_KINDS.find((k) => k === msg.kind) ?? 'blank';
       const building = BUILDING_KINDS.find((b) => b === msg.building) ?? 'house';
       place = { ...generatePlace(kind, seed, context, name || undefined, building), id, parentId: null, parentEntranceId: null };
     }
