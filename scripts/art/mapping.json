@@ -207,8 +207,8 @@
    "aspect": 1,
    "keep": 4,
    "tone": {
-    "brightness": 0.75,
-    "saturation": 0.7
+    "brightness": 0.6,
+    "saturation": 0.6
    }
   },
   "stump": {

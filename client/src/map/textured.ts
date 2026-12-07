@@ -417,8 +417,8 @@ function decorOf(place: Place, dirt: Float32Array, res: number, cw: number, part
       else if (kind < 0.42) add(['tuft'], p, 1.1 * s, a);
       else if (kind < 0.66) add(['grass'], p, 0.7 * s, a);
       else if (kind < 0.78) add(['fern', 'tuft'], p, (near ? 1.5 : 1.25) * s, rng() * Math.PI * 2);
-      else if (kind < (near ? 0.93 : 0.86)) add(['bush', 'tuft'], p, 1.35 * s, rng() * Math.PI * 2);
-      else if (kind < 0.975) add(['flowers', 'tuft'], p, 0.8 * s, a);
+      else if (kind < (near ? 0.93 : 0.89)) add(['bush', 'tuft'], p, 1.35 * s, rng() * Math.PI * 2);
+      else if (kind < 0.95) add(['flowers', 'tuft'], p, 0.8 * s, a);
       else add(['stump', 'tuft'], p, 1.1 * s, rng() * Math.PI * 2);
     }
 

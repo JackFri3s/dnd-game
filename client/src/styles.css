@@ -335,6 +335,8 @@ p.hint { margin: 2px 0 8px; }
 .grid-line { stroke: var(--text); stroke-opacity: 0.13; }
 [data-style='parchment'] .grid-line { stroke: #4a2f12; stroke-opacity: 0.16; }
 [data-style='fantasy'] .grid-line { stroke: #2b1d0e; stroke-opacity: 0.17; }
+/* On the dark textured ground (art on): a faint light grid, as on the packs' battlemaps. */
+svg:has(.place.tex) .grid-line { stroke: #efe4c4; stroke-opacity: 0.13; }
 .map-board.aiming { cursor: crosshair; }
 .scale-bar { display: inline-flex; align-items: center; gap: 6px; }
 .scale-line { display: inline-block; height: 6px; border: 2px solid var(--text); border-top: 0; }
@@ -893,6 +895,9 @@ details.more[open] summary::before { content: '▾'; }
 .i-puddle-water { fill: #7fa7b8; fill-opacity: 0.55; stroke: #3d6474; }
 .i-puddle-mud { fill: #7d6a4f; fill-opacity: 0.5; stroke: #4d3f2c; }
 .i-puddle-blood { fill: #7a1f1f; fill-opacity: 0.55; stroke: #4a1010; }
+/* Textured: dark, still water and mud that sit in the stone instead of on it. */
+.place.tex .i-puddle-water { fill: #24414c; fill-opacity: 0.72; stroke: #0f1d22; }
+.place.tex .i-puddle-mud { fill: #3a2f22; fill-opacity: 0.7; stroke: #1d160f; }
 .i-debris { fill: #a39d90; stroke: #3d3a33; stroke-width: 0.04; }
 .i-rock { fill: #9a9486; stroke: #1f1b17; stroke-width: 0.1; stroke-linejoin: round; }
 .i-stairs { fill: #d9d4c8; stroke: #1f1b17; stroke-width: 0.08; }

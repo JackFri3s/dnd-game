@@ -41,7 +41,7 @@ export const PlaceLayer = memo(function PlaceLayer({ place, openRoofs = '', seeT
     if (!tex) return used;
     const look = (l: Layer) => {
       if (!l.tex || !tex.tex[l.tex] || l.when === 'plain') return;
-      const d = texDeg(l.rot);
+      const d = texDeg(l.tex, l.rot);
       used.set(patternId(l.tex, d), { key: l.tex, deg: d });
     };
     drawing.layers.forEach(look);
@@ -66,7 +66,7 @@ export const PlaceLayer = memo(function PlaceLayer({ place, openRoofs = '', seeT
       return <SpotPictures key={i} art={art} seed={place.seed} spots={pictured.get(l.art)!} />;
     }
     if (!l.d) return null;
-    const paint = tex && l.tex && tex.tex[l.tex] ? `url(#${patternId(l.tex, texDeg(l.rot))})` : null;
+    const paint = tex && l.tex && tex.tex[l.tex] ? `url(#${patternId(l.tex, texDeg(l.tex, l.rot))})` : null;
     const style = paint ? (l.width ? { stroke: paint } : { fill: paint }) : l.fill ? { fill: l.fill } : undefined;
     return <path key={i} d={l.d} className={l.className} style={style} strokeWidth={l.width} />;
   };
@@ -116,7 +116,13 @@ export const PlaceLayer = memo(function PlaceLayer({ place, openRoofs = '', seeT
 });
 
 /** A texture's turn in whole degrees (patterns are shared by everything laid the same way). */
-const texDeg = (rot?: number) => (((Math.round(deg(rot ?? 0)) % 360) + 360) % 360);
+// A texture's turn, in whole degrees: wall bands exactly (their courses must run along the wall),
+// floors, roofs and fields to 3 degrees (no one sees 1.5 degrees, and buildings at free angles
+// would otherwise each need their own patterns).
+const texDeg = (key: string, rot?: number) => {
+  const step = key.startsWith('wall:') ? 1 : 3;
+  return (((Math.round(deg(rot ?? 0) / step) * step) % 360) + 360) % 360;
+};
 const patternId = (key: string, d: number) => `tx-${key.replace(/[^a-z]/g, '-')}-${d}`;
 
 /** Pictures for a group of spots (all the trees, all the wells…). */

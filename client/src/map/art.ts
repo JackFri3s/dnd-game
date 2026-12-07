@@ -346,21 +346,35 @@ function villageDrawing(place: Place): Drawing {
   let stone = '';
   const fenceSegs: number[][] = [];
   const townSegs: number[][] = [];
+  // With textures, a garden's fence (one running along a field's edge) is a low dry-stone wall,
+  // as round the gardens of the packs' battlemaps.
+  const fieldList = by('field');
+  const onEdge = (p: Point, poly: Point[]) =>
+    poly.some((a, i) => {
+      const b = poly[(i + 1) % poly.length];
+      const vx = b.x - a.x;
+      const vy = b.y - a.y;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / (vx * vx + vy * vy || 1)));
+      return Math.hypot(p.x - a.x - t * vx, p.y - a.y - t * vy) < 0.08;
+    });
+  const walled = new Set<Extract<Feature, { t: 'field' }>>();
+  const fieldStone: number[][] = [];
   for (const f of by('fence')) {
     if (f.stone) stone += polyD(f.pts, false);
     else fences += polyD(f.pts, false);
-    for (let i = 0; i < f.pts.length - 1; i++) (f.stone ? townSegs : fenceSegs).push([f.pts[i].x, f.pts[i].y, f.pts[i + 1].x, f.pts[i + 1].y]);
+    const garden = f.stone ? undefined : fieldList.find((fl) => f.pts.every((p) => onEdge(p, fl.poly)));
+    if (garden) walled.add(garden);
+    for (let i = 0; i < f.pts.length - 1; i++) (f.stone ? townSegs : garden ? fieldStone : fenceSegs).push([f.pts[i].x, f.pts[i].y, f.pts[i + 1].x, f.pts[i + 1].y]);
   }
   layers.push({ d: fences, className: 'v-fence', when: 'plain' });
   // With textures: fields get a low dry-stone wall or a rail fence along their edges (some are
   // left open), with a gap for a gate. Only drawn: they don't stop anyone.
   const fieldRng = makeRng(place.seed ^ 0x3e1d);
   const fieldFence: number[][] = [];
-  const fieldStone: number[][] = [];
-  for (const f of by('field')) {
+  for (const f of fieldList) {
     const roll = fieldRng();
     const gate = Math.floor(fieldRng() * f.poly.length);
-    if (roll < 0.25 || f.poly.length < 3) continue;
+    if (roll < 0.25 || f.poly.length < 3 || walled.has(f)) continue;
     const out = roll < 0.65 ? fieldStone : fieldFence;
     f.poly.forEach((a, i) => {
       const b = f.poly[(i + 1) % f.poly.length];
@@ -767,7 +781,7 @@ function wallLayers(walls: number[][], mat: WallMat): Layer[] {
     ];
   }
   const bands = new Map<number, string>();
-  const posts = new Map<string, { x: number; y: number; a: number }>();
+  const posts = new Map<string, { x: number; y: number; a: number; dirs: number[] }>();
   for (const [x1, y1, x2, y2] of walls) {
     const L = Math.hypot(x2 - x1, y2 - y1);
     if (L < 0.01) continue;
@@ -780,7 +794,9 @@ function wallLayers(walls: number[][], mat: WallMat): Layer[] {
     bands.set(deg, (bands.get(deg) ?? '') + polyD(band));
     for (const p of [{ x: x1, y: y1 }, { x: x2, y: y2 }]) {
       const k = `${Math.round(p.x * 20)},${Math.round(p.y * 20)}`;
-      if (!posts.has(k)) posts.set(k, { ...p, a: Math.atan2(u.y, u.x) });
+      const post = posts.get(k) ?? { ...p, a: Math.atan2(u.y, u.x), dirs: [] };
+      post.dirs.push(Math.atan2(u.y, u.x));
+      posts.set(k, post);
     }
   }
   const out: Layer[] = [{ d, className: `w-outline w-${mat}`, width: t + 0.1, when: 'tex' }];
@@ -789,7 +805,14 @@ function wallLayers(walls: number[][], mat: WallMat): Layer[] {
   if (mat === 'wood' || mat === 'stone' || mat === 'fence' || mat === 'town') {
     const side = mat === 'fence' ? 0.3 : mat === 'town' ? 1.1 : t * 1.45;
     let postD = '';
-    for (const p of posts.values()) postD += polyD(rect(p.x, p.y, side, side, p.a));
+    for (const p of posts.values()) {
+      // Not where two pieces of a curved wall (bays, round ends) meet almost in line.
+      if (p.dirs.length === 2) {
+        const turn = Math.abs(((p.dirs[0] - p.dirs[1] + Math.PI / 2) % Math.PI + Math.PI) % Math.PI - Math.PI / 2);
+        if (turn < 0.45) continue;
+      }
+      postD += polyD(rect(p.x, p.y, side, side, p.a));
+    }
     out.push({ d: postD, className: `w-post w-post-${mat}`, tex: mat === 'stone' || mat === 'town' ? 'floor:flag' : 'wall:post', when: 'tex' });
   }
   return out;

@@ -103,7 +103,7 @@ export const MAP_RULES: Record<string, MapRule> = {
   grass: { cat: /^Woodlands\/!Wilderness\/Flora\/Plants\/Long_Grass$/, name: /^Long_Grass_Green_A([1-9]|1[0-2])_1x1$/, take: 6, keep: 4, aspect: 1, tone: { brightness: 0.85, saturation: 0.8 } },
   fern: { cat: /^Woodlands\/!Wilderness\/Flora\/Plants\/Ferns$/, name: /^Fern_(Green|Multicolor1)_A\d_2x2$/, take: 6, keep: 4, aspect: 1, tone: { brightness: 0.85, saturation: 0.8 } },
   bush: { cat: /^Woodlands\/!Wilderness\/Flora\/Bushes$/, name: /^Bush_Green_[A-F]1_\dx\d$/, take: 6, keep: 4, aspect: 1, tone: { brightness: 0.68, saturation: 0.75 } },
-  flowers: { cat: /^Woodlands\/!Wilderness\/Flora\/Flowers$/, name: /^Flowers?_(White|Yellow|Purple|Blue)_A1_1x1$/, take: 6, keep: 4, aspect: 1, tone: { brightness: 0.75, saturation: 0.7 } },
+  flowers: { cat: /^Woodlands\/!Wilderness\/Flora\/Flowers$/, name: /^Flowers?_(White|Yellow|Purple|Blue)_A1_1x1$/, take: 6, keep: 4, aspect: 1, tone: { brightness: 0.6, saturation: 0.6 } },
   stump: { cat: /^Woodlands\/!Wilderness\/Flora\/Trees\/Stumps$/, name: /^Stump_Dark_A[1-7]_\dx\d$/, take: 4, keep: 3, aspect: 1, tone: { brightness: 0.8 } },
   // Built things.
   'post-wood': { cat: c('Structures/Building/Pillars/Wood'), name: /^Pillar_Wood_Walnut_[AB]1_1x1$/, take: 2, keep: 2, aspect: 1 },
