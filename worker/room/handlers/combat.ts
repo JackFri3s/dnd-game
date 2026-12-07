@@ -12,6 +12,7 @@ import { addCondition, buffRoll, characterOf, checkBonus, exhaustionPenalty, cov
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
 import { addLog } from '../world.ts';
 import { rollerOf } from '../tokens.ts';
+import { requireSeen } from './attacks.ts';
 import { d20Roll, randomInt } from '../dice.ts';
 import { type Ability, classLevels } from '../../../shared/rules.ts';
 
@@ -316,6 +317,8 @@ export const combatRequests = {
     if (!token) throw new GameError('Token not found.');
     if (me.role === 'player' && token.ownerId !== me.id) throw new GameError('You can only act with your own character.');
     const target = msg.targetId ? room.tokens[msg.targetId] : undefined;
+    // (aimed at someone the player's screen doesn't show: nothing about them is given away)
+    if (msg.targetId) requireSeen(ctx, target);
     const combat = room.combat;
     const myTurn = isTurnOf(combat, token.id);
     // Grapple and Shove are Unarmed Strikes: they count as attacks of the Attack action.

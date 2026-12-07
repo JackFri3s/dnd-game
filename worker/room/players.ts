@@ -1,4 +1,4 @@
-import type { Member, RoomState } from '../../shared/protocol.ts';
+import type { Member, RoomState, Token } from '../../shared/protocol.ts';
 import type { Sight } from '../../shared/vision.ts';
 import { shopMoods } from './places.ts';
 import { darkvisionOf } from './rules.ts';
@@ -62,6 +62,11 @@ export function personal(room: StoredRoom, memberId: string): Pick<RoomState, 'h
   };
 }
 
+/** Whether the players see a creature: the same test as forPlayers (what their screens get). */
+export function playersSee(sight: Sight | null, t: Token): boolean {
+  return !t.hidden && (!sight || t.kind === 'player' || sight.sees(t));
+}
+
 export function forPlayers(full: RoomState, room: StoredRoom, sight: Sight | null): RoomState {
   // What the DM put in containers stays secret until they're searched; so do quests not
   // given yet, how people feel about the characters, and the DM's log.
@@ -74,7 +79,7 @@ export function forPlayers(full: RoomState, room: StoredRoom, sight: Sight | nul
     talks: full.talks.map((t) => ({ ...t, attitude: {} })),
   };
   // Hidden by the DM, or out of the party's sight.
-  const hidden = new Set(Object.values(room.tokens).filter((t) => t.hidden || (sight && t.kind !== 'player' && !sight.sees(t))).map((t) => t.id));
+  const hidden = new Set(Object.values(room.tokens).filter((t) => !playersSee(sight, t)).map((t) => t.id));
   // Players learn a door is locked by trying it.
   const doors = Object.fromEntries(Object.entries(state.doors).map(([id, d]) => [id, { open: d.open, ...(d.broken ? { broken: true } : {}) }]));
   const traps = (state.traps ?? []).filter((t) => t.found || t.sprung);

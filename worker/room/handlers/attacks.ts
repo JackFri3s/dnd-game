@@ -9,6 +9,7 @@ import { diceList } from '../dice.ts';
 import { AREA_FLARE_MS, type Game } from '../game.ts';
 import { acOf, addCondition, isLightWeapon, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, isTurnOf, markUsed, planUse, profOf, pushAway, rollSave, saveMode, sheetOf, spellDcOf, spellInfo, stabilize, useUpMarks, weaponMasteryOf } from '../rules.ts';
 import { addToken, freeSpot, rollerOf } from '../tokens.ts';
+import { playersSee } from '../players.ts';
 import { type Ctx, GameError, type Handlers, type StoredMember, type StoredRoom } from '../types.ts';
 import { usesLeft } from '../../../shared/rest.ts';
 import { ABILITIES, classLevels } from '../../../shared/rules.ts';
@@ -38,6 +39,19 @@ function planBreath(room: StoredRoom, me: StoredMember, attacker: Token) {
       c.autoUsed = { ...c.autoUsed, 'breath-weapon': (c.autoUsed?.['breath-weapon'] ?? 0) + 1 };
     },
   };
+}
+
+/** What a player is told when aiming at something they can't see (nothing about what's there). */
+export const UNSEEN = "You can't see anything there.";
+
+/**
+ * A player can only aim at a creature their screen shows: one out of the party's sight (in the
+ * dark, round a corner) or hidden by the DM isn't on it, and the answer mustn't give it away.
+ * (The 2024 rules let you attack a square you guess at, with Disadvantage; the screens have no
+ * way to aim at an empty-looking square, so that's left to the DM.)
+ */
+export function requireSeen(ctx: Ctx, t: Token | undefined): asserts t is Token {
+  if (ctx.me?.role === 'player' && (!t || !playersSee(ctx.game.partySight(ctx.room), t))) throw new GameError(UNSEEN);
 }
 
 /** Shield (a reaction): when a hit would miss against AC + 5 (or Magic Missile is aimed at it), its caster may cast it. */
@@ -132,6 +146,7 @@ type AttackMsg = Pick<Requests['combat:attack']['args'], 'label' | 'toHit' | 'da
  */
 async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackMsg, opts: { spend?: () => void; from?: Token; spellBeam?: boolean } = {}): Promise<{ roll: DiceRoll; cleaveFrom?: string }> {
   const { game, room, me } = ctx;
+  requireSeen(ctx, target);
   const melee = !!msg.melee;
   const from = opts.from ?? attacker;
   // Cover from walls, furniture and creatures in the way (the DM can wave it).
@@ -523,12 +538,15 @@ export const attacksRequests = {
     const { game, room, me } = ctx;
     const attacker = room.tokens[msg.attackerId];
     const target = room.tokens[msg.targetId];
-    if (!attacker || !target) throw new GameError('Token not found.');
+    if (!attacker) throw new GameError('Token not found.');
     requireDmOrOwner(me, attacker.ownerId, 'You can only attack with your own character.');
+    requireSeen(ctx, target);
+    if (!target) throw new GameError('Token not found.');
     const cast = castOf(msg.cast);
     // Eldritch Blast's beams and Scorching Ray's rays: one attack roll each, at one target or several.
     const rolls = cast ? attackRollsOf(cast.spell, cast.slotLevel, characterOf(room, attacker)?.level ?? 1) : 1;
     const more = (Array.isArray(msg.moreTargetIds) ? msg.moreTargetIds : []).slice(0, rolls - 1).map((id) => room.tokens[id]);
+    for (const t of more) requireSeen(ctx, t);
     if (more.some((t) => !t)) throw new GameError('Token not found.');
     const { roll: first, cleaveFrom } = await attackWith(ctx, attacker, target, msg);
     if (!more.length) {
@@ -551,8 +569,9 @@ export const attacksRequests = {
     requirePerson(me);
     const caster = room.tokens[msg.casterId];
     const target = room.tokens[msg.targetId];
-    if (!caster || !target) throw new GameError('Token not found.');
+    if (!caster) throw new GameError('Token not found.');
     if (me.role === 'player' && caster.ownerId !== me.id) throw new GameError('You can only cast with your own character.');
+    requireSeen(ctx, target);
     const cast = castOf(msg.cast);
     let weapon = Object.values(room.tokens).find((t) => t.summon?.by === caster.id && t.summon.spell === SPIRITUAL_WEAPON);
     let spend: () => void;
@@ -601,6 +620,8 @@ export const attacksRequests = {
     if (me.role === 'player' && caster.ownerId !== me.id) throw new GameError('You can only cast with your own character.');
     const darts = missileDarts(Math.max(1, cast.slotLevel));
     const aimed = (Array.isArray(msg.targetIds) ? msg.targetIds : []).slice(0, darts).map((id) => room.tokens[id]);
+    // ("a creature of your choice that you can see")
+    for (const t of aimed) requireSeen(ctx, t);
     if (!aimed.length || aimed.some((t) => !t)) throw new GameError('Choose who the darts strike.');
     // Darts not aimed go to the last creature chosen.
     const perDart = [...aimed, ...Array(darts - aimed.length).fill(aimed[aimed.length - 1])] as Token[];
