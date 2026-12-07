@@ -51,6 +51,8 @@ export interface StoredRoom {
   /** Where each place sits on the regional map (miles), and a trip broken off for a fight. */
   pins?: Record<string, Point>;
   trip?: PendingTrip | null;
+  /** The seed of the regional map (see regionSeed). */
+  region?: number;
   /** Game time that has passed (minutes), and when each character's last Long Rest ended. */
   clock?: number;
   longRests?: Record<string, number>;

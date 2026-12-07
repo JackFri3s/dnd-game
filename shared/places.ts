@@ -181,6 +181,8 @@ export interface PlaceSummary {
   kind: PlaceKind;
   parentId: string | null;
   roadside?: boolean;
+  /** A walled town (drawn bigger on the regional map). */
+  town?: boolean;
 }
 
 /** What the DM can make: a town is a village map, bigger, walled, with a keep. */
@@ -213,7 +215,14 @@ export const BUILDING_TYPES: { type: BuildingType; label: string }[] = [
 
 export const MOODS = ['peaceful', 'festive', 'busy', 'haunted', 'abandoned', 'war-torn', 'mysterious', 'dangerous'];
 
-export const summarize = (p: Place): PlaceSummary => ({ id: p.id, name: p.name, kind: p.kind, parentId: p.parentId, ...(p.roadside ? { roadside: true } : {}) });
+export const summarize = (p: Place): PlaceSummary => ({
+  id: p.id,
+  name: p.name,
+  kind: p.kind,
+  parentId: p.parentId,
+  ...(p.roadside ? { roadside: true } : {}),
+  ...(p.kind === 'village' && p.features.some((f) => f.t === 'fence' && f.stone) ? { town: true } : {}),
+});
 
 /** What players and the Main Screen may see of a place: no secrets, no hidden doors, no planned monsters. */
 export function publicPlace(p: Place): Place {

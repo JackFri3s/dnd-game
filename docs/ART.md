@@ -33,6 +33,28 @@ The maps should look hand-made, like a game master's prepared map, and read well
   server checks (`sanitizeFeatures` in worker/room/clean.ts) and, if solid, cover (`shared/cover.ts`).
 - Check work with screenshots (Playwright at deviceScaleFactor 1 for your own checks), on the DM map and the Main Screen.
 
+## The regional (travel) map
+A hand-drawn fantasy map of the whole country, made from one seed (`shared/region.ts`, drawn by
+`client/src/components/RegionMap.tsx`, classes `.rg-*`). In miles, 120 × 80.
+- **Seed**: the DM's choice ("Draw a new map", `travel:map`), else the campaign's first place's seed;
+  fixed in the saved game the first time a pin is moved.
+- **Look**: dark grey-teal sea, lighter near the coasts, with three inked lines following each coast
+  (the outer one dashed); land in muted biome colours (green woodland, yellow-green grassland, tan
+  desert, white snow, olive swamp, brown mountains…), softly blended and shaded by the slope with
+  light from the top left; a dark ink coast line with a pale glow. Rivers in blue-grey with an ink
+  edge, lakes the same. Mountains are little inked peaks (lit left face, shaded right face, hatching,
+  snow caps on the high and cold ones), hills inked mounds, forests clumps of round crowns or
+  pines, swamps dead trees and reeds, deserts dune strokes, a volcano with a red crater. Names of
+  the lands in big faded Cinzel capitals along gentle curves; seas in pale italics. A ribbon banner
+  with the land's name and the marks, a compass and a 10-mile scale.
+- **Places** on top: a castle for a walled town, a dot for a village, a cave mouth, a dungeon
+  tower, a tent for open land; names in Cinzel with a paper halo. They grow a little when the map
+  is drawn small. Roads (dashed brown) join the places along easy ground.
+- **Speed**: the sea and the land colours are two small pictures (240 × 160, stretched smoothly by
+  the browser); everything else is a few paths per class, the trees and peaks in rows from the back
+  so nearer ones overlap. Made once per seed (about 0.1 s on a laptop), after the tab opens.
+- `biomeAt(region, x, y)` says what country a spot lies in, for places that should match the map.
+
 ## Pictures from the art packs
 The two free Forgotten Adventures packs (mapmaking assets and top-down tokens) give pictures for
 trees, rocks, wells, columns, statues, rubble, furniture, monsters, townsfolk and adventurers.

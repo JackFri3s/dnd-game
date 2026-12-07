@@ -17,6 +17,12 @@ export function newPlaceId(room: StoredRoom) {
   for (let n = Object.keys(room.places).length + 1; ; n++) if (!room.places[`p${n}`]) return `p${n}`;
 }
 
+/**
+ * The seed of the regional map: the one the DM chose, else the first place's (so a campaign
+ * keeps its map). Fixed the first time the DM moves a pin, so deleting that place keeps it.
+ */
+export const regionSeed = (room: StoredRoom) => room.region ?? Object.values(room.places)[0]?.seed ?? 1;
+
 /** The top-level place a place is in (the one with a pin on the regional map). */
 export function rootOf(room: StoredRoom, id: string) {
   let p = room.places[id];

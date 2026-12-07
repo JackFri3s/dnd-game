@@ -102,6 +102,7 @@ export function worldOf(room: StoredRoom): World {
     messages: room.messages ?? [],
     pins: room.pins ?? {},
     trip: room.trip ?? null,
+    ...(room.region !== undefined ? { region: room.region } : {}),
     clock: room.clock ?? 0,
     longRests: room.longRests ?? {},
   };
@@ -133,6 +134,7 @@ export function applyWorld(room: StoredRoom, world: World) {
   room.showing = null;
   room.pins = Object.fromEntries(Object.entries(world.pins ?? {}).filter(([, p]) => p && Number.isFinite(p.x) && Number.isFinite(p.y)).map(([k, p]) => [k, { x: Number(p.x), y: Number(p.y) }]));
   room.trip = world.trip && typeof world.trip.to === 'string' ? world.trip : null;
+  room.region = Number.isInteger(world.region) && world.region! >= 0 && world.region! < 2 ** 31 ? world.region : undefined;
   room.clock = Number.isFinite(world.clock) ? Number(world.clock) : 0;
   room.longRests = world.longRests ?? {};
 }

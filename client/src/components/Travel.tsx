@@ -1,10 +1,12 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RoomState } from '../../../shared/protocol.ts';
 import type { Point } from '../../../shared/geometry.ts';
 import { newSeed } from '../../../shared/random.ts';
 import { inParty } from '../../../shared/party.ts';
 import { GROUNDS, PACES, REGION, defaultPin, milesBetween, planTrip, tripText, type Ground, type Pace } from '../../../shared/travel.ts';
 import type { GameStore } from '../game.ts';
+import { generateRegion, regionRoads, type Region } from '../../../shared/region.ts';
+import { PlaceMark, RegionArt, RegionBanner, RegionFrame, roadsPath } from './RegionMap.tsx';
 
 /**
  * The regional map (in miles): every top-level place is a pin the DM can drag. Pick where
@@ -27,8 +29,36 @@ export function TravelPanel({ store, state, run, busy }: { store: GameStore; sta
   const [ground, setGround] = useState<Ground>('road');
   const [encounters, setEncounters] = useState(true);
   const [seed, setSeed] = useState(newSeed);
+  const [big, setBig] = useState(false);
+  // Places' marks and names grow a little when the map is drawn small (a phone, the side panel).
+  const [k, setK] = useState(1);
+  const paused = !!state.travel?.trip;
+  useEffect(() => {
+    const el = svg.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      const w = el.getBoundingClientRect().width;
+      setK(w ? Math.round(Math.min(1.45, Math.max(1, 640 / w)) * 20) / 20 : 1);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [paused]);
   const [drag, setDrag] = useState<{ id: string; at: Point; moved: boolean } | null>(null);
   const svg = useRef<SVGSVGElement>(null);
+  // The map is made a moment after the tab opens (it takes a little while on a phone).
+  const regionSeed = state.travel?.region ?? 1;
+  const [region, setRegion] = useState<Region | null>(null);
+  useEffect(() => {
+    if (region?.seed === regionSeed) return;
+    const t = setTimeout(() => setRegion(generateRegion(regionSeed)), 0);
+    return () => clearTimeout(t);
+  }, [regionSeed, region?.seed]);
+  const pinKey = tops.map((p) => { const q = pinOf(p.id); return `${q.x},${q.y}`; }).join(';');
+  const roads = useMemo(
+    () => (region ? roadsPath(regionRoads(region, tops.map((p) => pinOf(p.id)))) : ''),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [region, pinKey],
+  );
 
   const levels = state.tokens.flatMap((t) => {
     const c = inParty(t) && t.characterId ? state.characters.find((x) => x.id === t.characterId) : undefined;
@@ -76,6 +106,7 @@ export function TravelPanel({ store, state, run, busy }: { store: GameStore; sta
   const b = dest ? pinOf(dest.id) : null;
   return (
     <div className="stack-sm" data-testid="travel">
+      <div className={`travel-frame${big ? ' big' : ''}`} onKeyDown={(e) => e.key === 'Escape' && setBig(false)}>
       <svg
         ref={svg}
         className="travel-map"
@@ -92,20 +123,14 @@ export function TravelPanel({ store, state, run, busy }: { store: GameStore; sta
         aria-label="Map of the region"
       >
         <rect x={0} y={0} width={REGION.w} height={REGION.h} className="travel-land" />
-        {Array.from({ length: REGION.w / 10 - 1 }, (_, i) => (
-          <line key={`x${i}`} x1={(i + 1) * 10} x2={(i + 1) * 10} y1={0} y2={REGION.h} className="travel-grid" />
-        ))}
-        {Array.from({ length: REGION.h / 10 - 1 }, (_, i) => (
-          <line key={`y${i}`} y1={(i + 1) * 10} y2={(i + 1) * 10} x1={0} x2={REGION.w} className="travel-grid" />
-        ))}
-        <g className="travel-scale">
-          <line x1={4} x2={14} y1={REGION.h - 4} y2={REGION.h - 4} />
-          <text x={9} y={REGION.h - 5.5}>10 miles</text>
-        </g>
+        {region && <RegionArt region={region} />}
+        {roads && <path d={roads} className="rg-road" />}
+        <RegionFrame />
+        {region && <RegionBanner name={region.name} pins={tops.map((p) => pinOf(p.id))} />}
         {b && (
           <>
             <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="travel-route" />
-            <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 1.5} className="travel-miles">
+            <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 1.5} className="travel-miles" style={{ fontSize: `${2.2 * k}px` }}>
               {plan?.miles} mi
             </text>
           </>
@@ -117,23 +142,45 @@ export function TravelPanel({ store, state, run, busy }: { store: GameStore; sta
             <g
               key={p.id}
               className={cls}
-              transform={`translate(${at.x} ${at.y})`}
+              transform={`translate(${at.x} ${at.y}) scale(${k})`}
               onPointerDown={(e) => {
                 (e.currentTarget.ownerSVGElement as SVGSVGElement).setPointerCapture?.(e.pointerId);
                 setDrag({ id: p.id, at: pinOf(p.id), moved: false });
               }}
               data-testid={`pin-${p.name}`}
             >
-              <circle r={p.id === here ? 2.2 : 1.6} />
-              {p.id === here && <text className="travel-party" dy="0.7">★</text>}
-              <text className="travel-name" y={-3}>
+              <circle r={3} className="travel-hit" />
+              {p.id === here && <circle r={2.7} className="travel-here-ring" />}
+              {p.id === to && <circle r={2.7} className="travel-to-ring" />}
+              <PlaceMark kind={p.town ? 'town' : p.kind} />
+              {p.id === here && (
+                <g transform="translate(1.9 -1.9)">
+                  <circle r={1.15} className="travel-party-badge" />
+                  <text className="travel-party" dy="0.55">★</text>
+                </g>
+              )}
+              <text className="travel-name" y={-2.6}>
                 {p.name}
               </text>
             </g>
           );
         })}
       </svg>
-      <p className="hint">Drag places to where they lie. Tap one to plan a trip there.</p>
+        {big && plan && dest && (
+          <p className="travel-big-plan">
+            <strong>{dest.name}</strong>: {tripText(plan)}
+          </p>
+        )}
+        <button className="button small travel-size" onClick={() => setBig(!big)} data-testid="travel-big">
+          {big ? 'Close' : 'Bigger map'}
+        </button>
+      </div>
+      <div className="row">
+        <p className="hint grow">Drag places to where they lie. Tap one to plan a trip there.</p>
+        <button className="text-button" disabled={busy} onClick={() => run(store.request('travel:map', { seed: newSeed() }))} data-testid="travel-new-map">
+          Draw a new map
+        </button>
+      </div>
 
       <div className="card stack-sm">
         <label className="inline-label">

@@ -4,7 +4,7 @@ import { type GenerateKind, PLACE_KINDS, ensureDoorIds, insideDoor } from '../..
 import type { PendingTrip, Requests, StoredPlace } from '../../../shared/protocol.ts';
 import { REGION as TRAVEL_REGION } from '../../../shared/travel.ts';
 import { BUILDING_KINDS, clampTo, cleanTitle, num, requirePerson, requireRole, roundNumbers, sanitizeContext, sanitizeFeatures, sanitizeNpcs } from '../clean.ts';
-import { MAX_PLACES, goTo, newPlaceId, rootOf, travel } from '../places.ts';
+import { MAX_PLACES, goTo, newPlaceId, regionSeed, rootOf, travel } from '../places.ts';
 import { addSurprises } from '../traps.ts';
 import { GameError, type Handlers } from '../types.ts';
 
@@ -14,7 +14,15 @@ export const worldRequests = {
     const { game, room, me } = ctx;
     requireRole(me, 'dm');
     if (!room.places[msg.placeId]) throw new GameError('Place not found.');
+    room.region = regionSeed(room);
     room.pins = { ...(room.pins ?? {}), [msg.placeId]: { x: Math.round(num(msg.x, 0, TRAVEL_REGION.w) * 10) / 10, y: Math.round(num(msg.y, 0, TRAVEL_REGION.h) * 10) / 10 } };
+    return game.commit(room);
+  },
+
+  'travel:map': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    requireRole(me, 'dm');
+    room.region = Math.floor(num(msg.seed, 0, 2 ** 31 - 1));
     return game.commit(room);
   },
 
