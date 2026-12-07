@@ -247,8 +247,44 @@ export function insideDoor(place: Pick<Place, 'features'>, e: Pick<Entrance, 'x'
   const vy = best.y - e.y;
   const len = Math.hypot(vx, vy) || 1;
   const step = Math.max(len, 0.9);
-  const p = { x: best.x + (vx / len) * step, y: best.y + (vy / len) * step };
-  return b && !inBuilding(b, p) ? { x: best.x + (vx / len) * 0.5, y: best.y + (vy / len) * 0.5 } : p;
+  const p0 = { x: best.x + (vx / len) * step, y: best.y + (vy / len) * step };
+  const p = b && !inBuilding(b, p0) ? { x: best.x + (vx / len) * 0.5, y: best.y + (vy / len) * 0.5 } : p0;
+  if (!b) return p;
+  // On the grid: the nearest square centre inside, with no wall between it and the doorway.
+  const door = best;
+  const walls = b.walls ?? [];
+  const blocked = (q: Point) =>
+    walls.some(([x1, y1, x2, y2]) => {
+      const den = (q.x - door.x) * (y2 - y1) - (q.y - door.y) * (x2 - x1);
+      if (Math.abs(den) < 1e-12) return false;
+      const t = ((x1 - door.x) * (y2 - y1) - (y1 - door.y) * (x2 - x1)) / den;
+      const u = ((x1 - door.x) * (q.y - door.y) - (y1 - door.y) * (q.x - door.x)) / den;
+      return t > 1e-6 && t <= 1 + 1e-9 && u >= -1e-9 && u <= 1 + 1e-9;
+    });
+  // Better a square clear of the walls and the door, so the rest of the party fits round it.
+  const lines = [...walls, ...(best && 'a' in best ? [doorLine(best as Door)] : [])];
+  const clearance = (q: Point) =>
+    Math.min(
+      9,
+      ...lines.map(([x1, y1, x2, y2]) => {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const t = Math.max(0, Math.min(1, ((q.x - x1) * dx + (q.y - y1) * dy) / (dx * dx + dy * dy || 1)));
+        return Math.hypot(q.x - x1 - dx * t, q.y - y1 - dy * t);
+      }),
+    );
+  let spot: Point | null = null;
+  let nearest = Infinity;
+  for (let j = -2; j <= 2; j++)
+    for (let i = -2; i <= 2; i++) {
+      const q = { x: Math.floor(p.x) + 0.5 + i, y: Math.floor(p.y) + 0.5 + j };
+      const d = Math.hypot(q.x - p.x, q.y - p.y) + (clearance(q) < 0.95 ? 3 : 0);
+      if (d < nearest && Math.hypot(q.x - door.x, q.y - door.y) > 0.6 && inBuilding(b, q) && !blocked(q)) {
+        nearest = d;
+        spot = q;
+      }
+    }
+  return spot ?? p;
 }
 
 /** Whether a point is inside a building (any of its pieces). */
