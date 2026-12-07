@@ -141,6 +141,9 @@ function wallsFor(f: Feature): number[][] {
   return [];
 }
 
+/** Whether an angle is a whole number of quarter turns (square to the grid). */
+const squareTurn = (a: number) => Math.abs(a - (Math.PI / 2) * Math.round(a / (Math.PI / 2))) < 0.01;
+
 const corners = (f: Frame) => [
   { x: -f.w / 2, y: -f.h / 2 },
   { x: f.w / 2, y: -f.h / 2 },
@@ -151,6 +154,17 @@ const corners = (f: Frame) => [
   return { x: r.x + f.x, y: r.y + f.y };
 });
 const dataOf = (p: Place): MapData => ({ features: p.features, walls: p.walls, entrances: p.entrances });
+/**
+ * A quick fingerprint of a map, to notice it was changed by something else (the land growing,
+ * a building made): what the server tidies (rounding, door ids) doesn't change it.
+ */
+const signature = (d: MapData) => `${d.features.length}/${d.walls.length}/${d.entrances.map((e) => e.id).join(' ')}`;
+
+/** Where a wall drawn from `start` ends: on a corner of squares, straight along a grid line. */
+function wallEnd(start: Point, at: Point): Point {
+  const c = toCorner(at);
+  return Math.abs(c.x - start.x) >= Math.abs(c.y - start.y) ? { x: c.x, y: start.y } : { x: start.x, y: c.y };
+}
 
 type Drag =
   | { mode: 'move' | 'rotate'; index: number; start: Point; frame: Frame; data: MapData }
@@ -177,40 +191,71 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
   const drag = useRef<Drag | null>(null);
   const [dragView, setDragView] = useState<Drag | null>(null);
 
-  // The game sent a new version of the place: it already has our changes in it.
-  useEffect(() => setPending(null), [place]);
+  // Our changes on their way to the server. Until every one is answered, `pending` (the map
+  // as it will be) is what we show and build on: a copy of the place sent in between (for
+  // something else) would be missing our latest change, and the next change made on it
+  // would wipe that change out again.
+  const inFlight = useRef(0);
+  // What the map looked like when we last heard back, to tell our changes from anyone else's.
+  const saved = useRef('');
+  useEffect(() => {
+    if (!place || inFlight.current) return;
+    setPending(null);
+    // Changed by something else (the map growing, a building made inside): the old steps
+    // would undo that too, so they're forgotten.
+    if (saved.current && saved.current !== signature(dataOf(place))) setHistory([]);
+    saved.current = signature(dataOf(place));
+  }, [place]);
   useEffect(() => {
     setHistory([]);
     setSelected(null);
+    saved.current = '';
   }, [place?.id]);
 
   const outdoor = place?.kind === 'village' || place?.kind === 'land' || place?.kind === 'blank';
   const items = outdoor ? OUTDOOR_ITEMS : INDOOR_ITEMS;
-  const current: MapData | null = live ?? pending ?? (place ? dataOf(place) : null);
+  // The map as the server has it (or will, once our changes arrive): what Undo goes back to.
+  const settled: MapData | null = pending ?? (place ? dataOf(place) : null);
+  const current: MapData | null = live ?? settled;
   const view = useMemo(() => (place && current ? { ...place, ...current } : place), [place, current]);
   const slack = 10 / scale;
 
-  function commit(next: MapData) {
-    if (!place || !current) return;
-    setHistory((h) => [...h.slice(-49), current]);
+  function send(next: MapData) {
+    if (!place) return;
+    const placeId = place.id;
     setPending(next);
     setLive(null);
-    store.request('place:map', { placeId: place.id, ...next }).then(
-      () => setError(null),
+    inFlight.current++;
+    store.request('place:map', { placeId, ...next }).then(
+      () => {
+        setError(null);
+        if (--inFlight.current === 0) {
+          // The new map came before the answer: show it as the server has it.
+          saved.current = signature(next);
+          setPending(null);
+        }
+      },
       (e: Error) => {
         setError(e.message);
-        setPending(null);
+        if (--inFlight.current === 0) setPending(null);
       },
     );
+  }
+
+  function commit(next: MapData) {
+    // (never the half-way copy of a drag: that's the change itself)
+    if (!settled) return;
+    const before = settled;
+    setHistory((h) => [...h.slice(-49), before]);
+    send(next);
   }
 
   function undo() {
     const prev = history[history.length - 1];
     if (!prev || !place) return;
     setHistory((h) => h.slice(0, -1));
-    setPending(prev);
     setSelected(null);
-    store.request('place:map', { placeId: place.id, ...prev }).catch((e: Error) => setError(e.message));
+    send(prev);
   }
 
   const selectedFeature = selected !== null ? current?.features[selected] : undefined;
@@ -300,8 +345,7 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
           if (!d) return;
           if (d.mode === 'rect' || d.mode === 'wall') {
             // To a corner of squares; a wall runs straight along a grid line.
-            const c = toCorner(at);
-            const end = d.mode === 'wall' ? (Math.abs(c.x - d.start.x) >= Math.abs(c.y - d.start.y) ? { x: c.x, y: d.start.y } : { x: d.start.x, y: c.y }) : c;
+            const end = d.mode === 'wall' ? wallEnd(d.start, at) : toCorner(at);
             drag.current = { ...d, at: end };
             setDragView(drag.current);
             return;
@@ -310,13 +354,22 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
           const f = t.frame;
           let next: Frame;
           const kind = current.features[t.index].t;
+          const askew = !squareTurn(f.a);
           if (t.mode === 'move') {
-            // Whole squares at a time.
-            next = snapFrame({ ...f, x: f.x + at.x - t.start.x, y: f.y + at.y - t.start.y }, kind);
+            if (askew) {
+              // Furniture in a building that stands at an angle: whole squares along the
+              // building's own lines, keeping its angle (it stays lined up with the room).
+              const d = rot({ x: at.x - t.start.x, y: at.y - t.start.y }, -f.a);
+              const step = rot({ x: Math.round(d.x), y: Math.round(d.y) }, f.a);
+              next = { ...f, x: f.x + step.x, y: f.y + step.y };
+            } else {
+              // Whole squares at a time.
+              next = snapFrame({ ...f, x: f.x + at.x - t.start.x, y: f.y + at.y - t.start.y }, kind);
+            }
           } else if (t.mode === 'rotate') {
             const turn = Math.atan2(at.y - f.y, at.x - f.x) - Math.atan2(t.start.y - f.y, t.start.x - f.x);
-            // Quarter turns, so it stays on the squares.
-            next = snapFrame({ ...f, a: f.a + turn }, kind);
+            // Quarter turns, so it stays on the squares (its own, in a building at an angle).
+            next = askew ? { ...f, a: f.a + Math.round(turn / (Math.PI / 2)) * (Math.PI / 2) } : snapFrame({ ...f, a: f.a + turn }, kind);
           } else {
             const opposite = corners(f)[((t as Extract<Drag, { mode: 'corner' }>).corner + 2) % 4];
             // The corner dragged goes to a corner of squares.
@@ -380,8 +433,10 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
             return;
           }
           if (d.mode === 'wall') {
-            if (Math.hypot(d.at.x - d.start.x, d.at.y - d.start.y) < 0.5) return;
-            commit({ ...current, walls: [...current.walls, [d.start.x, d.start.y, d.at.x, d.at.y]] });
+            // Where the pointer let go (a quick drag may not have reported moving at all).
+            const end = wallEnd(d.start, at);
+            if (Math.hypot(end.x - d.start.x, end.y - d.start.y) < 0.5) return;
+            commit({ ...current, walls: [...current.walls, [d.start.x, d.start.y, end.x, end.y]] });
             return;
           }
           if (live) commit(live);
@@ -635,6 +690,7 @@ export function MapEditorPanel({ editor, onDone }: { editor: MapEditorState; onD
               <label className="row check-row">
                 <input type="checkbox" checked={!!f.ruined} onChange={(e) => editor.changeSelected({ ruined: e.target.checked || undefined })} /> Ruined
               </label>
+              <p className="hint" data-testid="edit-inside-hint">Tap again to pick the furniture inside.</p>
               {f.id && nextWing(f) && (
                 <button className="button" onClick={editor.addWing} data-testid="add-wing">
                   Add a wing

@@ -12,6 +12,7 @@ export default async function (t) {
   const before = await count(table);
 
   await dm.getByTestId('edit-map').click();
+  check(await dm.getByTestId('edit-undo').isDisabled(), 'nothing to undo yet');
   const b = await dm.locator('.game-board').boundingBox();
   const cx = b.x + b.width / 2;
   const cy = b.y + b.height / 2;
@@ -66,6 +67,23 @@ export default async function (t) {
   await dm.getByRole('button', { name: 'Bed', exact: true }).click();
   await dm.mouse.click(corner.x - 90, corner.y - 40);
   await table.waitForFunction((n) => document.querySelectorAll('.fu-bed').length === n, beds + 1);
+
+  // Two walls drawn one straight after the other both reach the Main Screen; Undo takes
+  // them away again one at a time (back to the map as it was, not to a half-drawn copy).
+  await dm.getByTestId('tool-wall').click();
+  const tableWalls = () => table.evaluate(() => [...document.querySelectorAll('.i-wall')].map((e) => e.getAttribute('d')).join());
+  const w0 = await tableWalls();
+  await drag(dm, { x: corner.x - 170, y: corner.y - 60 }, { x: corner.x - 100, y: corner.y - 60 }, 4);
+  await drag(dm, { x: corner.x - 170, y: corner.y - 30 }, { x: corner.x - 100, y: corner.y - 30 }, 4);
+  // (both walls: the path has two more segments, each "M…L…")
+  const segs = (d) => (d.match(/M/g) ?? []).length;
+  await table.waitForFunction((n) => ([...document.querySelectorAll('.i-wall')].map((e) => e.getAttribute('d')).join().match(/M/g) ?? []).length >= n + 2, segs(w0));
+  const w2 = await tableWalls();
+  await dm.getByTestId('edit-undo').click();
+  await table.waitForFunction((was) => [...document.querySelectorAll('.i-wall')].map((e) => e.getAttribute('d')).join() !== was, w2);
+  check((await tableWalls()) !== w0, 'one Undo takes away only the last wall');
+  await dm.getByTestId('edit-undo').click();
+  await table.waitForFunction((was) => [...document.querySelectorAll('.i-wall')].map((e) => e.getAttribute('d')).join() === was, w0);
 
   // Walls stop the player: a box of four walls beside them (drawn along the grid lines, each
   // end on a corner of squares) can't be walked into, there being no way round.
