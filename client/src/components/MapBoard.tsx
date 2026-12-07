@@ -19,7 +19,7 @@ import { planMove, reachable, type MoveWorld } from '../../../shared/movement.ts
 import { SIDE_ROTATION, facingSide } from '../seats.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 import type { Entrance } from '../../../shared/places.ts';
-import { DoorLayer, EntranceMarkers, PlaceLayer, TrapLayer, placeView } from './PlaceLayer.tsx';
+import { DoorLayer, EntranceMarkers, EntranceNames, PlaceLayer, TrapLayer, placeView } from './PlaceLayer.tsx';
 import type { Trap } from '../../../shared/traps.ts';
 import { inBuilding, type Door } from '../../../shared/places.ts';
 import { shownView } from '../camera.ts';
@@ -352,7 +352,10 @@ export function MapBoard({
     // Difficult terrain costs double.
     const ft = plan.route.squares * 5;
     const limit = dragToken.speedFt - (movedFt?.(dragToken) ?? 0);
-    return { ft, over: ft > limit + 0.5, blocked: false, why: '', steps: plan.route.steps, difficult: plan.route.squares > plan.route.steps.length - 1 };
+    // Speed only counts in a fight, on that creature's own turn.
+    const turn = state.combat?.order[state.combat.turn]?.tokenId;
+    const counts = !!state.combat && state.combat.round > 0 && turn === dragToken.id;
+    return { ft, over: counts && ft > limit + 0.5, blocked: false, why: '', steps: plan.route.steps, difficult: plan.route.squares > plan.route.steps.length - 1 };
   }, [dragKey, moveWorld]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- panning & zooming (phones and DM) ----
@@ -750,6 +753,7 @@ export function MapBoard({
             </g>
           );
         })}
+        {state.place && <EntranceNames place={state.place} scale={camera.scale} tokens={state.tokens} />}
         {bubbles && <SpeechBubbles tokens={state.tokens} bubbles={bubbles} />}
 
         {areaShapes.map(({ area, label: at }) => {
@@ -766,7 +770,7 @@ export function MapBoard({
           // "30 ft · 6 squares": feet first (or metres), the squares to count on the map.
           // (the map isn't translated with the page: each part is translated here)
           const text = dragInfo.blocked
-            ? mapText(dragInfo.why.startsWith('A ') || dragInfo.why.startsWith('There') ? 'No way through' : 'Someone is there')
+            ? mapText(/closed door/.test(dragInfo.why) ? 'Open the door first (tap it)' : dragInfo.why.startsWith('A ') || dragInfo.why.startsWith('There') ? 'No way through' : 'Someone is there')
             : [formatDistance(Math.round(dragInfo.ft), unit), squaresText(dragInfo.ft), dragInfo.difficult ? 'rough ground' : '', dragInfo.over ? 'over speed' : ''].filter(Boolean).map(mapText).join(' · ');
           const w = text.length * 0.15 + 0.5;
           return (

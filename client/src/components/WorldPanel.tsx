@@ -20,6 +20,27 @@ export interface PlacePreview {
 const KIND_LABEL: Record<PlaceKind, string> = { land: 'Open land', village: 'Village', building: 'Building', cave: 'Cave', dungeon: 'Dungeon', blank: 'Empty map' };
 const ENTRANCE_LABEL: Record<Entrance['kind'], string> = { building: 'Door', cave: 'Cave', deeper: 'Stairs down', up: 'Stairs up', exit: 'Way out' };
 
+/**
+ * The rows of the list of ways in and out: a building's stairs up and cellar go just under its
+ * front door (`under`), rather than as rows of their own that read almost the same.
+ */
+function wayRows(all: Entrance[], shown: Entrance[]): { e: Entrance; under?: Entrance }[] {
+  const doorOf = (bid: string) => all.find((d) => d.kind === 'building' && d.bid === bid);
+  const rows: { e: Entrance; under?: Entrance }[] = [];
+  for (const e of shown) {
+    if (e.kind !== 'building' && e.bid && doorOf(e.bid)) continue; // listed with its building
+    rows.push({ e });
+    if (e.kind === 'building' && e.bid) for (const x of all) if (x.bid === e.bid && x.kind !== 'building') rows.push({ e: x, under: e });
+  }
+  return rows;
+}
+
+/** "The Wet Dog: upstairs" under The Wet Dog: just "Upstairs". */
+function partName(e: Entrance, door: Entrance) {
+  const rest = e.name.startsWith(`${door.name}: `) ? e.name.slice(door.name.length + 2) : e.name;
+  return rest[0].toUpperCase() + rest.slice(1);
+}
+
 /** Makes a preview: exactly what the server will make from the same arguments. */
 function makePreview(args: Requests['place:generate']['args'], here: Place | undefined): PlacePreview {
   const entrance = args.entranceId ? here?.entrances.find((e) => e.id === args.entranceId) : undefined;
@@ -426,8 +447,8 @@ function HereTab({
         <p className="hint">No doors or caves on this map.</p>
       ) : (
         <ul className="list compact">
-          {(showAll ? ways : ways.slice(0, LIST)).map((e) => (
-            <li key={e.id}>
+          {wayRows(place.entrances, showAll ? ways : ways.slice(0, LIST)).map(({ e, under }) => (
+            <li key={e.id} className={under ? 'sub-way' : undefined}>
               <button
                 className="text-button grow"
                 onClick={() => {
@@ -435,7 +456,7 @@ function HereTab({
                   onFocus(e);
                 }}
               >
-                {e.name}
+                {under ? `↳ ${partName(e, under)}` : e.name}
                 <span className="hint">
                   {' '}
                   · {ENTRANCE_LABEL[e.kind].toLowerCase()}

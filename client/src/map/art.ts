@@ -72,7 +72,7 @@ export type Item =
   | { k: 'rug'; f: Extract<Feature, { t: 'rug' }> }
   | { k: 'stall'; f: Extract<Feature, { t: 'stall' }> }
   | { k: 'label'; f: Extract<Feature, { t: 'label' }>; big: boolean }
-  | { k: 'buildingLabel'; x: number; y: number; text: string };
+  | { k: 'buildingLabel'; x: number; y: number; text: string; id: string };
 
 // ---------------------------------------------------------------------------
 // Path helpers
@@ -330,7 +330,7 @@ function villageDrawing(place: Place): Drawing {
     roofs.push({ id: b.id ?? `old${i}`, layers: roofOf(b) });
     if (b.label) {
       const c = centroid(b.poly);
-      top.push({ k: 'buildingLabel', x: c.x, y: c.y, text: b.label });
+      top.push({ k: 'buildingLabel', x: c.x, y: c.y, text: b.label, id: b.id ?? `old${i}` });
     }
   });
   layers.push({ d: ruins, className: 'v-ruin' });

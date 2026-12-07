@@ -147,6 +147,9 @@ button:disabled { cursor: default; opacity: 0.4; }
 .list li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .list li:last-child { border-bottom: 0; }
 .list.compact li { padding: 6px 0; }
+/* A building's stairs up and cellar, under its front door in the list of ways in and out. */
+.list.compact li.sub-way { padding: 2px 0 6px 18px; font-size: 0.92em; }
+.list li:has(+ li.sub-way) { border-bottom: 0; }
 .inline-form { display: flex; gap: 8px; margin-bottom: 10px; }
 .inline-form input { margin: 0; }
 .inline-label { display: flex; align-items: center; gap: 10px; margin: 0; }
@@ -333,10 +336,11 @@ p.hint { margin: 2px 0 8px; }
 /* The 5 ft squares: thin lines in the text colour, kept faint so they don't fight the map's art. */
 .board-grid { pointer-events: none; }
 .grid-line { stroke: var(--text); stroke-opacity: 0.13; }
-[data-style='parchment'] .grid-line { stroke: #4a2f12; stroke-opacity: 0.16; }
+/* (darker on Parchment: it has to show on the pale roads too) */
+[data-style='parchment'] .grid-line { stroke: #3a230b; stroke-opacity: 0.24; }
 [data-style='fantasy'] .grid-line { stroke: #2b1d0e; stroke-opacity: 0.17; }
 /* On the dark textured ground (art on): a faint light grid, as on the packs' battlemaps. */
-svg:has(.place.tex) .grid-line { stroke: #efe4c4; stroke-opacity: 0.13; }
+svg:has(.place.tex) .grid-line { stroke: #efe4c4; stroke-opacity: 0.2; }
 .map-board.aiming { cursor: crosshair; }
 .scale-bar { display: inline-flex; align-items: center; gap: 6px; }
 .scale-line { display: inline-block; height: 6px; border: 2px solid var(--text); border-top: 0; }
@@ -965,7 +969,7 @@ details.more[open] summary::before { content: '▾'; }
 .place-label { fill: #2a1f17; text-anchor: middle; font-family: var(--font-display); font-weight: 700; paint-order: stroke; stroke: rgb(255 255 255 / 0.7); stroke-width: 0.12; }
 .place-label.pl-title { letter-spacing: 0.15em; stroke-width: 0.35; font-family: Cinzel, Georgia, serif; }
 .place-label.pl-room { fill: #6b6458; stroke: #ebe7dd; stroke-width: 0.06; letter-spacing: 0.08em; }
-.place-label.pl-small { fill: #fff8e8; stroke: #2a1f17; stroke-width: 0.12; font-weight: 600; }
+.place-label.pl-small { fill: #fff8e8; stroke: #2a1f17; stroke-width: 0.09; font-weight: 600; }
 .entrance .entrance-dot { fill: var(--bg); stroke: var(--path); stroke-width: 0.1; }
 .entrance.selected .entrance-dot { fill: var(--path); }
 .entrance.selected .entrance-icon { fill: #fff; }
@@ -1016,6 +1020,7 @@ details.more[open] summary::before { content: '▾'; }
 .table-corner button { pointer-events: auto; }
 /* Doors: drawn live, so they can open and close */
 .door-hit { fill: transparent; }
+.door > :not(.door-hit) { pointer-events: none; }
 .door .door-leaf { fill: #9a6b40; stroke: #1f1b17; stroke-width: 0.07; }
 .doors.outside .door .door-leaf { fill: #5a3c25; }
 .door .door-swing { fill: none; stroke: #1f1b17; stroke-width: 0.04; stroke-dasharray: 0.12 0.1; opacity: 0.6; }

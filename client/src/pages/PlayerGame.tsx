@@ -1,6 +1,6 @@
 import { spellsOn } from '../../../shared/spells.ts';
 import { toUnits } from '../../../shared/geometry.ts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Entrance } from '../../../shared/places.ts';
 import type { Member, RoomState } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
@@ -121,7 +121,10 @@ export function PlayerGame({
   const topRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   // How much of the map the floating cards cover: the camera centres on the rest.
-  const covered = useCovered(boardRef, [topRef, bottomRef]);
+  const cards = useCovered(boardRef, [topRef, bottomRef]);
+  // The round buttons (find me, torch…) stand on the map's edge: the camera keeps clear of
+  // them too, so the creatures it centres on aren't under them.
+  const covered = useMemo(() => (side === 'left' ? { ...cards, left: cards.left + 60 } : { ...cards, right: cards.right + 60 }), [cards, side]);
   // The cards grew or shrank a good deal (a menu opened, the death saves showed up): look at
   // your character again, in the middle of what's left of the map.
   const lastCovered = useRef(covered);
@@ -179,6 +182,8 @@ export function PlayerGame({
     setHome(!home);
   };
 
+  // Aiming a spell or an attack: its Cast and Cancel stay in sight even with the actions tucked away.
+  const aiming = !!(aimState.aim || targeting.pending);
   const color = myToken?.color ?? me.color;
   const name = myCharacter?.name ?? me.name;
   const slots = myCharacter ? slotsLeft(myCharacter) : [];
@@ -278,7 +283,7 @@ export function PlayerGame({
 
       {/* Round buttons on the map's edge: find yourself, light a torch, see the Main Screen. */}
       {/* (hidden when the cards leave too little map for them, e.g. the menu open on a short phone) */}
-      <div className={`hud map-buttons ${side === 'bottom' && window.innerHeight - covered.top - covered.bottom < 130 ? 'no-room' : ''}`} style={side === 'right' ? { right: covered.right + 10, bottom: 12 } : side === 'left' ? { left: covered.left + 10, bottom: 12 } : { bottom: covered.bottom + 10 }}>
+      <div className={`hud map-buttons ${side === 'bottom' && window.innerHeight - cards.top - cards.bottom < 130 ? 'no-room' : ''}`} style={side === 'right' ? { right: cards.right + 10, bottom: 12 } : side === 'left' ? { left: cards.left + 10, bottom: 12 } : { bottom: cards.bottom + 10 }}>
         {home && (
           <button className={`round-btn ${tableView ? 'on' : ''}`} onClick={() => setTableView(!tableView)} aria-pressed={tableView} aria-label="See what the Main Screen shows" title="See what the Main Screen shows" data-testid="table-view">
             <Icon name="screen" />
@@ -346,15 +351,15 @@ export function PlayerGame({
           </div>
         </div>
       ) : (
-        <footer className={`game-controls ${tucked ? 'tucked' : ''}`}>
+        <footer className={`game-controls ${tucked && !aiming ? 'tucked' : ''}`}>
           <button className="sheet-handle" onClick={() => setTucked(!tucked)} aria-expanded={!tucked} data-testid="sheet-toggle">
             <span className="grip" aria-hidden="true" />
             <span className="sheet-handle-text">{tucked ? 'Show your actions' : 'Hide, to see more of the map'}</span>
             <Icon name={tucked ? 'chevronUp' : 'chevronDown'} size={16} />
           </button>
-          {!tucked && (
+          {(!tucked || aiming) && (
           <div className="sheet-body">
-          <TurnOptions store={store} state={state} token={summon ?? myToken} />
+          {!tucked && <TurnOptions store={store} state={state} token={summon ?? myToken} />}
           {error && (
             <p className="error" onClick={() => setError(null)}>
               {error}
@@ -482,7 +487,7 @@ export function PlayerGame({
         roll={targeting.result}
         onClose={targeting.clearResult}
         fade
-        at={{ top: covered.top + 8, left: covered.left + (window.innerWidth - covered.left - covered.right) / 2, width: Math.min(520, window.innerWidth - covered.left - covered.right - 16) }}
+        at={{ top: cards.top + 8, left: cards.left + (window.innerWidth - cards.left - cards.right) / 2, width: Math.min(520, window.innerWidth - cards.left - cards.right - 16) }}
       />
       {state.table.prep && (
         <div className="waiting-scene on-phone" data-testid="prep-wait">

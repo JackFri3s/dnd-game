@@ -69,6 +69,11 @@ export function planMove(w: MoveWorld, mover: Token, to: Point, dm = false): Mov
   }
   const route = findRoute(rules, mover, end, span);
   if (route) return { route, to: end };
+  // Shut doors on the way (not only on the straight line): with them open, could it go?
+  if (!dm && w.place?.features.some((f) => f.t === 'door' && f.id)) {
+    const open = Object.fromEntries(w.place.features.flatMap((f) => (f.t === 'door' && f.id ? [[f.id, { open: true }]] : [])));
+    if (findRoute(moveRulesFor({ ...w, place: { ...w.place, doors: open } }, mover, dm), mover, end, span)) return { error: 'A closed door is in the way.', to: end };
+  }
   const straight = dm ? null : blockedBy(w.place ?? undefined, mover, end);
   return { error: straight === 'door' ? 'A closed door is in the way.' : straight === 'wall' ? 'A wall is in the way.' : 'There is no way through from here.', to: end };
 }

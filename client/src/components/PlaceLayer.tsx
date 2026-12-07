@@ -1,5 +1,6 @@
 import { memo, useMemo, type ReactNode } from 'react';
 import { mapText } from '../i18n.ts';
+import type { Point } from '../../../shared/geometry.ts';
 import { TRAPS, type Trap } from '../../../shared/traps.ts';
 import { doorState, inBuilding, type Door, type DoorState, type Entrance, type Feature, type Place } from '../../../shared/places.ts';
 import { drawPlace, type Item, type Layer, type Spot } from '../map/art.ts';
@@ -178,9 +179,10 @@ export const PlaceLayer = memo(function PlaceLayer({
             </g>
           ),
         )}
-        {drawing.top?.map((item, i) => (
-          <ItemView key={`t${i}`} item={item} art={null} seed={place.seed} />
-        ))}
+        {/* (a building's name goes with its roof: not over the party inside) */}
+        {drawing.top?.map((item, i) =>
+          item.k === 'buildingLabel' && open.has(item.id) ? null : <ItemView key={`t${i}`} item={item} art={null} seed={place.seed} />,
+        )}
       </g>
     </g>
   );
@@ -242,7 +244,7 @@ function ItemView({ item, art, seed }: { item: Item; art: LoadedArt | null; seed
   }
   if (item.k === 'buildingLabel') {
     return (
-      <text className="place-label pl-small" x={item.x} y={item.y} fontSize={0.6} dy="0.2">
+      <text className="place-label pl-small" x={item.x} y={item.y} fontSize={0.42} dy="0.15">
         {item.text}
       </text>
     );
@@ -571,7 +573,6 @@ export function EntranceMarkers({
 }) {
   // Markers keep a tappable size on screen, but get small when zoomed far out.
   const r = Math.max(0.4, Math.min(1.2, 9 / scale));
-  const showNames = scale > 14;
   return (
     <g className="entrances">
       {place.entrances.filter((e) => !e.embedded).map((e) => (
@@ -590,7 +591,6 @@ export function EntranceMarkers({
           <text className="entrance-icon" dy="0.36em" fontSize={r * 1.1}>
             {ICON[e.kind]}
           </text>
-          {showNames && <EntranceName name={e.name} x={e.x} mapW={place.size.w} dy={r + 0.45} fontSize={Math.max(0.42, 10 / scale)} />}
         </g>
       ))}
       {place.encounters?.map((m, i) => (
@@ -605,15 +605,28 @@ export function EntranceMarkers({
   );
 }
 
-/** An entrance's name under it, kept inside the map (a way out on the map's edge isn't cut off). */
-function EntranceName({ name: raw, x, mapW, dy, fontSize }: { name: string; x: number; mapW: number; dy: number; fontSize: number }) {
-  const name = mapText(raw);
-  const half = (name.length * fontSize * 0.6) / 2; // about half the text's width
-  const shift = Math.max(0, half + 0.1 - x) - Math.max(0, x + half + 0.1 - mapW);
+/**
+ * The entrances' names, drawn over the creatures (after them): under each marker, or over it
+ * when someone stands just below, so a name is never hidden under a token.
+ */
+export function EntranceNames({ place, scale, tokens }: { place: Place; scale: number; tokens: Point[] }) {
+  if (scale <= 14) return null;
+  const r = Math.max(0.4, Math.min(1.2, 9 / scale));
+  const fontSize = Math.max(0.42, 10 / scale);
   return (
-    <text className="entrance-name" x={shift} dy={dy} fontSize={fontSize}>
-      {name}
-    </text>
+    <g className="entrance-names">
+      {place.entrances.filter((e) => !e.embedded).map((e) => {
+        const name = mapText(e.name);
+        const half = (name.length * fontSize * 0.6) / 2; // about half the text's width
+        const shift = Math.max(0, half + 0.1 - e.x) - Math.max(0, e.x + half + 0.1 - place.size.w);
+        const below = tokens.some((t) => Math.abs(t.x - (e.x + shift)) < half + 0.45 && t.y - e.y > 0.2 && t.y - e.y < r + 0.45 + fontSize + 0.45);
+        return (
+          <text key={e.id} className="entrance-name" x={e.x + shift} y={e.y} dy={below ? -(r + 0.2) : r + 0.45} fontSize={fontSize}>
+            {name}
+          </text>
+        );
+      })}
+    </g>
   );
 }
 
@@ -691,8 +704,10 @@ export function DoorLayer({
             }}
             data-testid={`door-${d.id}`}
           >
-            {/* a wider invisible area, easier to tap */}
-            <rect className="door-hit" x={-d.w / 2 - 0.2} y={-0.7} width={d.w + 0.4} height={1.4} />
+            {/* The place to tap: the doorway and a little either side of the wall, no more (the
+                pictures and an open leaf don't catch taps, so someone standing by the door can
+                still be picked). */}
+            <rect className="door-hit" x={-d.w / 2} y={-0.4} width={d.w} height={0.8} />
             {broken ? (
               <>
                 {/* splinters left in the doorway */}

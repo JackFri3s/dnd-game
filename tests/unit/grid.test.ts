@@ -112,6 +112,20 @@ test('a move may not end on someone else; the path and its cost come with a good
   if ('route' in good) assert.equal(good.route.squares, 3);
 });
 
+test('a closed door anywhere on the only way through is named, even off the straight line', () => {
+  // A wall across the board at x = 5 with one door in it, near the top.
+  const me = token('me', 2.5, 8.5, { kind: 'player' });
+  const door: Feature = { t: 'door', x: 5, y: 1.5, a: Math.PI / 2, w: 1, id: 'd1' };
+  const place = walls([[5, 0, 5, 1], [5, 2, 5, 20]], [door]);
+  const shut = planMove({ board: open.board, place, areas: [], tokens: [me] }, me, { x: 8.5, y: 8.5 });
+  assert.ok('error' in shut && /closed door/.test(shut.error), JSON.stringify(shut));
+  const opened = planMove({ board: open.board, place: { ...place, doors: { d1: { open: true } } }, areas: [], tokens: [me] }, me, { x: 8.5, y: 8.5 });
+  assert.ok('route' in opened);
+  // No door at all: just no way through.
+  const sealed = planMove({ board: open.board, place: walls([[5, 0, 5, 20]]), areas: [], tokens: [me] }, me, { x: 8.5, y: 8.5 });
+  assert.ok('error' in sealed && !/door/.test(sealed.error));
+});
+
 // ---- ranges and reach ----
 
 test('reach: the 8 squares around a creature are within 5 ft, diagonals included', () => {
