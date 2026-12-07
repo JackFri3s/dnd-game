@@ -13,6 +13,18 @@ export type BuildingType = 'house' | 'inn' | 'smithy' | 'temple' | 'shop' | 'far
 /** What a floor is made of (interiors, caves and dungeons). */
 export type FloorMaterial = 'wood' | 'stone' | 'flag' | 'earth' | 'tile' | 'cave';
 export type Roof = 'wood' | 'slate' | 'thatch';
+/** Kinds of tree (and tree-sized growths) out in the land; see shared/biome-land.ts. */
+export type TreeKind = 'leafy' | 'pine' | 'birch' | 'dead' | 'palm' | 'willow' | 'snowy' | 'jungle' | 'mushroom' | 'charred' | 'fey' | 'cactus' | 'crystal';
+/**
+ * Patches of ground: 'dirt' worn ground, 'moss', 'sand', 'ash', 'snow' and 'glow'
+ * only look different; 'water', 'sea' (and 'deep' sea), 'marsh', 'mud', 'thicket', 'scree', 'dune', 'ice', 'drift' and 'lava'
+ * are difficult terrain (wading, swimming, climbing); a 'pit' (sinkhole, chasm) has walls round its edge.
+ */
+export type PatchKind = 'dirt' | 'moss' | 'sand' | 'ash' | 'snow' | 'glow' | 'water' | 'sea' | 'deep' | 'marsh' | 'mud' | 'thicket' | 'scree' | 'dune' | 'ice' | 'drift' | 'lava' | 'pit';
+export const PATCH_KINDS: PatchKind[] = ['dirt', 'moss', 'sand', 'ash', 'snow', 'glow', 'water', 'sea', 'deep', 'marsh', 'mud', 'thicket', 'scree', 'dune', 'ice', 'drift', 'lava', 'pit'];
+export const TREE_KINDS: TreeKind[] = ['leafy', 'pine', 'birch', 'dead', 'palm', 'willow', 'snowy', 'jungle', 'mushroom', 'charred', 'fey', 'cactus', 'crystal'];
+/** Patches that are difficult terrain. */
+export const HARD_PATCHES = new Set<PatchKind>(['water', 'sea', 'deep', 'marsh', 'mud', 'thicket', 'scree', 'dune', 'ice', 'drift', 'lava']);
 
 // Open land is cut into square chunks (see land.ts). The sizes live here, away from the
 // land generator, so that drawing the map doesn't download the generators.
@@ -59,7 +71,9 @@ export type Feature = (
       /** How it was made, so its upper floor can be made later with the same shape. */
       spec?: { seed: number; c: Point; u: Point; n: Point; W: number; D: number; shape: string };
     }
-  | { t: 'tree'; x: number; y: number; r: number }
+  | { t: 'tree'; x: number; y: number; r: number; kind?: TreeKind } // no kind: a leafy tree
+  | { t: 'patch'; poly: Point[]; kind: PatchKind } // ground that looks (or moves) different: woods, water, marsh, scree...
+  | { t: 'cliff'; pts: Point[]; high?: boolean } // a ridge's edge (climbing it is hard going), high: a cliff (blocks); the high side is on the left
   | { t: 'rock'; poly: Point[] }
   | { t: 'fence'; pts: Point[]; stone?: boolean } // stone: a town wall
   | { t: 'tower'; x: number; y: number; r: number } // a round tower on a town wall
@@ -350,6 +364,8 @@ export function looseWalls(place: Pick<Place, 'walls' | 'features'>): number[][]
   for (const f of place.features) {
     if (f.t === 'rock') add([[...f.poly, f.poly[0]]], (p) => pointInPoly(p, f.poly));
     else if (f.t === 'fence') add([f.pts]);
+    else if (f.t === 'cliff') add([f.pts]);
+    else if (f.t === 'patch' && f.kind === 'pit') add([[...f.poly, f.poly[0]]], (p) => pointInPoly(p, f.poly));
     else if (f.t === 'tower' || f.t === 'column') add([ring(f.x, f.y, f.r)], (p) => Math.hypot(p.x - f.x, p.y - f.y) <= f.r);
     else if (f.t === 'well') add([ring(f.x, f.y, 0.85)], (p) => Math.hypot(p.x - f.x, p.y - f.y) <= 0.85);
     else if (f.t === 'building') add([[...f.poly, f.poly[0]]], (p) => inBuilding(f, p) || pointInPoly(p, f.poly));
@@ -377,9 +393,13 @@ export function lowWalls(place: Pick<Place, 'walls' | 'features'> & { kind?: Pla
   const low = new Set(looseWalls(place));
   const fences = place.features.filter((f): f is Extract<Feature, { t: 'fence' }> => f.t === 'fence' && !f.stone);
   const wells = place.features.filter((f): f is Extract<Feature, { t: 'well' }> => f.t === 'well');
+  // (cliff edges and the rims of pits: one sees across them)
+  const edges = place.features.flatMap((f) => (f.t === 'cliff' ? [f.pts] : f.t === 'patch' && f.kind === 'pit' ? [[...f.poly, f.poly[0]]] : []));
+  const boxes = edges.map((pts) => [Math.min(...pts.map((p) => p.x)) - 1, Math.min(...pts.map((p) => p.y)) - 1, Math.max(...pts.map((p) => p.x)) + 1, Math.max(...pts.map((p) => p.y)) + 1]);
   for (const w of place.walls) {
     const m = { x: (w[0] + w[2]) / 2, y: (w[1] + w[3]) / 2 };
     if (fences.some((f) => distToLine(f.pts, m) < 0.45) || wells.some((f) => Math.abs(Math.hypot(m.x - f.x, m.y - f.y) - 0.85) < 0.45)) low.add(w);
+    else if (edges.some((pts, i) => m.x >= boxes[i][0] && m.x <= boxes[i][2] && m.y >= boxes[i][1] && m.y <= boxes[i][3] && distToLine(pts, m) < 0.45)) low.add(w);
   }
   lowCache.set(place.walls, { features: place.features, low });
   return low;

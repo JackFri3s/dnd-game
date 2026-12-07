@@ -12,6 +12,7 @@ import type { BuildingType, Entrance, Feature, Npc, Place, PlaceContext, Roof, G
 import { blob, cutCorners, distToSegment, onSquare, pointInPoly, r2, rect, rockOn, simplify, traceOutlines } from './shapes.ts';
 import { buildingFrame, hasUpstairs, makeBuilding, pickShape, shiftFeature, type MadeBuilding, type Shape } from './buildings.ts';
 import { generateLand } from './land.ts';
+import { NATURE, pickTree, villagePatches } from './biome-land.ts';
 
 export type GeneratedPlace = Omit<Place, 'id' | 'parentId' | 'parentEntranceId'>;
 type Wall = number[]; // [x1, y1, x2, y2]
@@ -935,13 +936,25 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   }
 
   // ---- trees: woods towards the edges, a few on their own, and in gardens ----
+  // (in a biome: its trees, and its ground round about: pools and marsh, dunes, drifts...)
+  const biome = ctx.biome;
+  const wild = biome ? makeRng(seed ^ 0xb10e) : null;
+  if (biome && wild)
+    for (const patch of villagePatches(wild, biome, w, h, (poly) => grid.free(poly) && !poly.some((q) => dist(q, c) < R))) {
+      features.push(patch);
+      if (patch.t === 'patch') grid.markPoly(patch.poly, 5);
+    }
   const trees: Feature[] = [];
-  const tryTree = (p: Point, r: number) => {
+  const tryTree = (p: Point, r: number, garden = false) => {
     if (!grid.free([p, { x: p.x + r * 0.6, y: p.y }, { x: p.x - r * 0.6, y: p.y }, { x: p.x, y: p.y + r * 0.6 }, { x: p.x, y: p.y - r * 0.6 }])) return;
-    trees.push({ t: 'tree', x: r2(p.x), y: r2(p.y), r: r2(r) });
+    // (gardens: fruit trees, or the biome's own where those grow)
+    const picked = biome && wild ? pickTree(wild, biome) : 'leafy';
+    const kind = garden && ['dead', 'charred', 'cactus', 'crystal', 'mushroom'].includes(picked) ? (picked === 'cactus' ? 'palm' : 'leafy') : picked;
+    const size = kind === 'cactus' || kind === 'crystal' ? r * 0.45 : r;
+    trees.push({ t: 'tree', x: r2(p.x), y: r2(p.y), r: r2(size), ...(kind === 'leafy' ? {} : { kind }) });
   };
-  for (const g of gardenTrees) tryTree(g, rng.range(0.9, 1.4));
-  const woods = f.ruined ? 0.5 : 0.56;
+  for (const g of gardenTrees) tryTree(g, rng.range(0.9, 1.4), true);
+  const woods = biome ? NATURE[biome].woods + (f.ruined ? -0.06 : 0) : f.ruined ? 0.5 : 0.56;
   const step = land ? 4.2 : 2.5;
   for (let y = step * 0.6; y < h - 1; y += step)
     for (let x = step * 0.6; x < w - 1; x += step) {

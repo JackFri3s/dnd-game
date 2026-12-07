@@ -1,11 +1,12 @@
 import { squaresOfArea, type Point } from './geometry.ts';
 import type { Spot } from './grid.ts';
-import type { Feature, Place } from './places.ts';
+import { HARD_PATCHES, type Feature, type Place } from './places.ts';
 import type { Area } from './protocol.ts';
 import { pointInPoly } from './shapes.ts';
 
 // Difficult terrain: every foot of movement through it costs an extra foot.
-// Rubble, mud, wading through a river (not on a bridge), and spells that make the
+// Rubble, mud, wading through a river (not on a bridge), marsh, thickets, scree, deep sand,
+// ice and snowdrifts, swimming, climbing a ridge, and spells that make the
 // ground hard going (Web, Spike Growth, Entangle, Grease…).
 
 const DIFFICULT_SPELLS = /spike growth|web|entangle|grease|plant growth|sleet storm|black tentacles|evard|wall of thorns|difficult|rubble|undergrowth|ice storm/i;
@@ -20,11 +21,15 @@ function distToSeg(p: Point, a: Point, b: Point) {
   return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y);
 }
 
-const cache = new WeakMap<Feature[], { tests: { box: number[]; test: Test }[]; bridges: Test[] }>();
+type BoxTest = { box: number[]; test: Test };
+/** Tests filed by 16-square cells of the map (open land has thousands). */
+const CELL = 16;
+const cache = new WeakMap<Feature[], { tests: Map<number, BoxTest[]>; bridges: Test[] }>();
+const cellKey = (i: number, j: number) => i * 65536 + j;
 function featureTests(features: Feature[]) {
   let out = cache.get(features);
   if (out) return out;
-  const tests: { box: number[]; test: Test }[] = [];
+  const tests: BoxTest[] = [];
   const bridges: Test[] = [];
   for (const f of features) {
     if (f.t === 'debris') tests.push({ box: [f.x - f.r, f.y - f.r, f.x + f.r, f.y + f.r], test: (p) => Math.hypot(p.x - f.x, p.y - f.y) < f.r });
@@ -32,6 +37,17 @@ function featureTests(features: Feature[]) {
       const xs = f.poly.map((q) => q.x);
       const ys = f.poly.map((q) => q.y);
       tests.push({ box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], test: (p) => pointInPoly(p, f.poly) });
+    } else if (f.t === 'patch' && HARD_PATCHES.has(f.kind)) {
+      const xs = f.poly.map((q) => q.x);
+      const ys = f.poly.map((q) => q.y);
+      tests.push({ box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], test: (p) => pointInPoly(p, f.poly) });
+    } else if (f.t === 'cliff' && !f.high) {
+      // Climbing a ridge: the squares along its edge.
+      for (let i = 1; i < f.pts.length; i++) {
+        const a = f.pts[i - 1];
+        const b = f.pts[i];
+        tests.push({ box: [Math.min(a.x, b.x) - 0.7, Math.min(a.y, b.y) - 0.7, Math.max(a.x, b.x) + 0.7, Math.max(a.y, b.y) + 0.7], test: (p) => distToSeg(p, a, b) < 0.7 });
+      }
     } else if (f.t === 'water') {
       for (let i = 1; i < f.pts.length; i++) {
         const a = f.pts[i - 1];
@@ -41,7 +57,16 @@ function featureTests(features: Feature[]) {
       }
     } else if (f.t === 'bridge') bridges.push((p) => distToSeg(p, f.a, f.b) < f.w / 2 + 0.2);
   }
-  out = { tests, bridges };
+  const cells = new Map<number, BoxTest[]>();
+  for (const t of tests)
+    for (let i = Math.floor(t.box[0] / CELL); i <= Math.floor(t.box[2] / CELL); i++)
+      for (let j = Math.floor(t.box[1] / CELL); j <= Math.floor(t.box[3] / CELL); j++) {
+        const k = cellKey(i, j);
+        const list = cells.get(k);
+        if (list) list.push(t);
+        else cells.set(k, [t]);
+      }
+  out = { tests: cells, bridges };
   cache.set(features, out);
   return out;
 }
@@ -54,11 +79,12 @@ const isDifficultArea = (a: Pick<Area, 'label'>) => DIFFICULT_SPELLS.test(a.labe
  * is on the map, for the size of the caster of an area around it).
  */
 export function difficultAt(place: Pick<Place, 'features'> | null | undefined, areas: Area[] = [], tokens: (Spot & { id: string })[] = []): Test {
-  const { tests, bridges } = place ? featureTests(place.features) : { tests: [], bridges: [] };
+  const { tests, bridges } = place ? featureTests(place.features) : { tests: new Map<number, BoxTest[]>(), bridges: [] };
   const squares = areas.filter(isDifficultArea).map((a) => squaresOfArea(a, tokens));
   return (p) => {
     if (squares.length && squares.some((s) => s.has(`${Math.floor(p.x)},${Math.floor(p.y)}`))) return true;
-    if (!tests.some((t) => p.x >= t.box[0] && p.x <= t.box[2] && p.y >= t.box[1] && p.y <= t.box[3] && t.test(p))) return false;
+    const here = tests.get(cellKey(Math.floor(p.x / CELL), Math.floor(p.y / CELL)));
+    if (!here?.some((t) => p.x >= t.box[0] && p.x <= t.box[2] && p.y >= t.box[1] && p.y <= t.box[3] && t.test(p))) return false;
     return !bridges.some((b) => b(p));
   };
 }

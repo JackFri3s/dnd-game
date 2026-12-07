@@ -126,7 +126,7 @@ function hits(f: Feature, at: Point, slack: number): boolean {
 /** The feature under `at`: small things before big ones, the top one first. */
 export function pick(features: Feature[], at: Point, slack: number): number | null {
   // Top to bottom, as they're drawn.
-  const order: Feature['t'][][] = [['door', 'window'], ['column', 'furniture', 'stall', 'well'], ['building'], ['tree', 'rock'], ['stairs', 'debris', 'puddle', 'rug'], ['floor', 'field']];
+  const order: Feature['t'][][] = [['door', 'window'], ['column', 'furniture', 'stall', 'well'], ['building'], ['tree', 'rock'], ['stairs', 'debris', 'puddle', 'rug'], ['floor', 'field', 'patch']];
   for (const group of order) {
     for (let i = features.length - 1; i >= 0; i--) {
       const f = features[i];
@@ -244,7 +244,7 @@ export function removeFeature(data: MapData, index: number): MapData {
   }
   if (f.t !== 'building') {
     // Columns and rocks also have little walls around them.
-    const box = f.t === 'column' || f.t === 'rock' ? frameOf(f) : null;
+    const box = f.t === 'column' || f.t === 'rock' || (f.t === 'patch' && f.kind === 'pit') ? frameOf(f) : null;
     const walls = box ? data.walls.filter(([x1, y1, x2, y2]) => !(dist({ x: x1, y: y1 }, box) < box.w && dist({ x: x2, y: y2 }, box) < box.w)) : data.walls;
     return { ...data, walls, features: data.features.filter((_, i) => i !== index) };
   }
