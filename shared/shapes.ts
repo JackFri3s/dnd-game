@@ -124,40 +124,12 @@ export const r2 = (n: number) => Math.round(n * 100) / 100;
 /** The centre of the square a point is in. */
 export const onSquare = (p: Point): Point => ({ x: Math.floor(p.x) + 0.5, y: Math.floor(p.y) + 0.5 });
 
-/**
- * A round thing (a tree, a tower) as whole squares: its size (diameter) in squares, centred
- * on a square when the size is odd, on a grid corner when it's even, so it covers whole squares.
- */
-export function onGrid(p: Point, r: number, max = 6): { x: number; y: number; r: number } {
-  const d = Math.max(1, Math.min(max, Math.round(r * 2)));
-  const at = (v: number) => (d % 2 ? Math.floor(v) + 0.5 : Math.round(v));
-  return { x: at(p.x), y: at(p.y), r: d / 2 };
-}
-
-/** A rock: a rough outline inside a square of `d` squares (d odd), centred on the square `c` is in. */
+/** A rock: a rough outline about `d` squares across round `c`. */
 export function rockOn(rng: Rng, c: Point, d: number, n = 9): Point[] {
-  const at = onSquare(c);
-  const size = Math.max(1, d % 2 ? d : d + 1);
+  const size = Math.max(1, d);
   return Array.from({ length: n }, (_, i) => {
     const a = (i / n) * Math.PI * 2;
     const rad = (size / 2) * rng.range(0.7, 0.98);
-    return { x: r2(at.x + Math.cos(a) * rad), y: r2(at.y + Math.sin(a) * rad) };
+    return { x: r2(c.x + Math.cos(a) * rad), y: r2(c.y + Math.sin(a) * rad) };
   });
-}
-
-/** Every grid corner along a closed outline of grid lines (for walking it a square at a time). */
-export function unitSteps(loop: Point[]): Point[] {
-  const out: Point[] = [];
-  for (let i = 0; i < loop.length; i++) {
-    const a = loop[i];
-    const b = loop[(i + 1) % loop.length];
-    const n = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
-    for (let k = 0; k < n; k++) out.push({ x: a.x + (Math.sign(b.x - a.x) * k), y: a.y + Math.sign(b.y - a.y) * k });
-  }
-  return out;
-}
-
-/** Drops the points in the middle of straight runs. */
-export function corners(pts: Point[]): Point[] {
-  return pts.filter((p, i) => i === 0 || i === pts.length - 1 || (pts[i + 1].x - p.x) * (p.y - pts[i - 1].y) !== (pts[i + 1].y - p.y) * (p.x - pts[i - 1].x));
 }

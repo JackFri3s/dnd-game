@@ -1,14 +1,16 @@
 // Procedural generators: villages, building interiors, dungeons and caves.
 // Everything comes from a seed (same seed + same context = same place), in map
-// units (1 = 5 ft = one square of the grid): buildings, rooms, walls, doors, furniture,
-// fields and town walls are laid out on whole squares. The generators only make the
-// data; how it looks is up to the map renderer (client/src/map/).
+// units (1 = 5 ft = one square of the grid). Things are the grid's size (rooms, furniture,
+// doors and corridors in whole squares) but laid out freely: buildings stand at natural
+// angles along winding roads, fields, gardens, trees and walls follow the land. Entrances
+// and arrival spots are square centres, and every way in can be walked square by square.
+// The generators only make the data; how it looks is up to the map renderer (client/src/map/).
 
 import { dist, type Point } from './geometry.ts';
 import { LOOK, PERSONALITY, SECRET, innName, makeNoise, makeRng, personName, placeName, type Rng } from './random.ts';
 import type { BuildingType, Entrance, Feature, Npc, Place, PlaceContext, Roof, GenerateKind } from './places.ts';
-import { blob, corners, cutCorners, distToSegment, onGrid, onSquare, pointInPoly, r2, rect, rockOn, simplify, traceOutlines, unitSteps } from './shapes.ts';
-import { axisDir, buildingFrame, hasUpstairs, makeBuilding, pickShape, quarter, shiftFeature, type MadeBuilding, type Shape } from './buildings.ts';
+import { blob, cutCorners, distToSegment, onSquare, pointInPoly, r2, rect, rockOn, simplify, traceOutlines } from './shapes.ts';
+import { buildingFrame, hasUpstairs, makeBuilding, pickShape, shiftFeature, type MadeBuilding, type Shape } from './buildings.ts';
 import { generateLand } from './land.ts';
 
 export type GeneratedPlace = Omit<Place, 'id' | 'parentId' | 'parentEntranceId'>;
@@ -285,8 +287,10 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   const npcs: Npc[] = [];
   const clampIn = (p: Point, m: number) => ({ x: Math.min(w - m, Math.max(m, p.x)), y: Math.min(h - m, Math.max(m, p.y)) });
 
-  // Where a town wall or a palisade goes: round the middle, on grid lines, in steps.
-  const ring = town ? wallRing(c, R * 1.4, R * 1.25, Math.max(5, Math.round(R * 0.3)), w, h, 3) : f.walled ? wallRing(c, R * 1.45, R * 1.3, Math.max(4, Math.round(R * 0.25)), w, h, 2) : [];
+  // Where a town wall or a palisade goes: round the middle, following the lie of the land.
+  const wobble = [rng.range(0, Math.PI * 2), rng.range(0, Math.PI * 2), rng.range(0.03, 0.07), rng.range(0.02, 0.05)];
+  const ringOf = (rx: number, ry: number, m: number) => wallRing(c, rx, ry, wobble, w, h, m);
+  const ring = town ? ringOf(R * 1.4, R * 1.25, 3) : f.walled ? ringOf(R * 1.45, R * 1.3, 2) : [];
   const ringLine = ring.length ? [...ring, ring[0]] : [];
   const insideRing = (p: Point, m: number) => pointInPoly(p, ring) && distToPolyline(p, ringLine) > m;
 
@@ -336,15 +340,13 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
       if (k < 4) roads.splice(i, 1);
       else r.pts = r.pts.slice(0, k);
     }
-    const inner = insetRing(ring, 5, w, h);
+    const inner = ringOf(R * 1.4 - 5, R * 1.25 - 5, 8);
     if (inner.length) {
-      const steps = unitSteps(inner);
-      const n = steps.length;
+      const n = inner.length;
       for (let k = 0; k < 6; k++) {
         const from = Math.floor((k / 6) * n + n * 0.01);
         const to = Math.floor(((k + 1) / 6) * n - n * 0.01);
-        const pts = corners(Array.from({ length: to - from + 1 }, (_, i) => steps[(from + i) % n]));
-        roads.push({ pts: densify(pts, 2), w: 2, lane: true });
+        roads.push({ pts: Array.from({ length: to - from + 1 }, (_, i) => inner[(from + i) % n]), w: 2, lane: true });
       }
     }
   }
@@ -395,21 +397,22 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   });
   features.push({ t: 'square', poly: square });
   grid.markPoly(square, 4, 0.5);
-  const wellAt = onSquare({ x: c.x + rng.range(-1.5, 1.5), y: c.y + rng.range(-1.5, 1.5) });
+  // The well: about a square and a half across.
+  const wellAt = { x: r2(c.x + rng.range(-1.5, 1.5)), y: r2(c.y + rng.range(-1.5, 1.5)) };
   features.push({ t: 'well', x: wellAt.x, y: wellAt.y });
-  walls.push(...edges(rect(wellAt.x, wellAt.y, 1, 1, 0)));
+  walls.push(...edges(Array.from({ length: 8 }, (_, k) => ({ x: r2(wellAt.x + Math.cos(((k + 0.5) / 8) * Math.PI * 2) * 0.75), y: r2(wellAt.y + Math.sin(((k + 0.5) / 8) * Math.PI * 2) * 0.75) }))));
   if (f.market) {
     // Stalls two squares by two, turned to face round the square.
     const colors = ['#b5523b', '#3f6fa0', '#c9a23a', '#5d8a4e', '#8b4f8f'];
     const stalls: Point[] = [];
     for (let i = 0; i < (town ? rng.int(10, 16) : rng.int(4, 8)); i++) {
       const a = rng.range(0, Math.PI * 2);
-      const at = { x: Math.round(c.x + Math.cos(a) * sqR * 0.6), y: Math.round(c.y + Math.sin(a) * sqR * 0.5) };
+      const at = { x: r2(c.x + Math.cos(a) * sqR * 0.6), y: r2(c.y + Math.sin(a) * sqR * 0.5) };
       const color = rng.pick(colors);
-      if (Math.abs(at.x - wellAt.x) < 2.5 && Math.abs(at.y - wellAt.y) < 2.5) continue;
-      if (stalls.some((s) => Math.abs(s.x - at.x) < 2 && Math.abs(s.y - at.y) < 2)) continue;
+      if (dist(at, wellAt) < 3) continue;
+      if (stalls.some((s) => dist(s, at) < 2.9)) continue;
       stalls.push(at);
-      features.push({ t: 'stall', x: at.x, y: at.y, w: 2, h: 2, a: quarter(a + Math.PI / 2), color });
+      features.push({ t: 'stall', x: at.x, y: at.y, w: 2, h: 2, a: r2(a + Math.PI / 2 + rng.range(-0.15, 0.15)), color });
     }
   }
 
@@ -436,10 +439,9 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   // ---- towns: gates are where roads and the river go through the wall; docks ----
   const gates: Point[] = [];
   if (town) {
-    const steps = unitSteps(ring);
-    for (let i = 0; i < steps.length; i++) {
-      const a = steps[i];
-      const b = steps[(i + 1) % steps.length];
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i];
+      const b = ring[(i + 1) % ring.length];
       if (crossing(roads, a, b, 0)) gates.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
     }
   }
@@ -462,7 +464,7 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   }
   if (ringLine.length) grid.markLine(ringLine, 2.5, 1);
 
-  // ---- buildings along the roads, square to the grid (with their insides: walk straight in) ----
+  // ---- buildings along the roads, roughly facing them (with their insides: walk straight in) ----
   type Placed = { poly: Point[]; c: Point; r: number };
   const placed: Placed[] = [];
   const bucket = new Map<string, Placed[]>();
@@ -537,13 +539,13 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   let farms = 0;
   let count = 0;
   const tryAt = (s: { p: Point; dir: number }, side: number, roadW: number, W: number, D: number, type: BuildingType) => {
-    // The front faces the road, turned to the nearest quarter; a building at an angle to the
-    // road stands back a little more, so its near corner keeps off it.
-    const away = { x: -Math.sin(s.dir) * side, y: Math.cos(s.dir) * side };
-    const n = axisDir(Math.atan2(away.y, away.x));
+    // The front faces the road, give or take a little (now and then a lot, in villages); a
+    // building at an angle to the road stands back more, so its near corner keeps off it.
+    const away = Math.atan2(Math.cos(s.dir) * side, -Math.sin(s.dir) * side);
+    const turn = town ? rng.range(-0.06, 0.06) : rng.chance(0.18) ? rng.range(-0.45, 0.45) : rng.range(-0.12, 0.12);
+    const n = { x: Math.cos(away + turn), y: Math.sin(away + turn) };
     const u = { x: n.y, y: -n.x };
-    const cos = Math.max(0.7, Math.abs(away.x * n.x + away.y * n.y));
-    const setback = roadW / 2 + 0.5 + rng.range(0, 0.8) + (W / 2) * (Math.sqrt(1 - cos * cos) / cos);
+    const setback = roadW / 2 + 0.6 + rng.range(0, town ? 0.6 : 1.4) + (W / 2) * Math.abs(Math.sin(turn));
     const cc = { x: s.p.x + n.x * (setback + D / 2), y: s.p.y + n.y * (setback + D / 2) };
     // A quick check of the main part before working out the whole building.
     if (!fits([buildingFrame(cc, u, n, W, D).main])) return false;
@@ -595,8 +597,29 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     if (made.upstairs) entrances.push({ id: `u${count}`, name: `${entranceName}: upstairs`, kind: 'up', x: made.upstairs.x, y: made.upstairs.y, targetId: null, bid: made.building.id });
     if (made.cellar) entrances.push({ id: `c${count}`, name: `${entranceName}: ${type === 'temple' ? 'crypt' : 'cellar'}`, kind: 'deeper', x: made.cellar.x, y: made.cellar.y, targetId: null, hidden: true, bid: made.building.id });
     if (owner) npcs.push(owner);
-    // A tree in the garden.
-    if (rng.chance(0.3)) gardenTrees.push({ x: cc.x + n.x * (D + 2.5) + rng.range(-1.5, 1.5), y: cc.y + n.y * (D + 2.5) + rng.range(-1.5, 1.5) });
+    // A vegetable garden beside or behind houses and farms, square to the house, with a low wall round it.
+    if ((type === 'house' || type === 'farm') && rng.chance(town ? 0.12 : 0.5)) {
+      const gw = rng.int(3, 6);
+      const gd = rng.int(3, 5);
+      const where = rng.int(0, 2);
+      const along = where === 2 ? 0 : (where === 0 ? 1 : -1) * (W / 2 + 0.8 + gw / 2);
+      const back = where === 2 ? D / 2 + 0.8 + gd / 2 : rng.range(0, D / 2);
+      const gc = { x: cc.x + u.x * along + n.x * back, y: cc.y + u.y * along + n.y * back };
+      const ga = Math.atan2(u.y, u.x);
+      const plot = rect(gc.x, gc.y, gw, gd, ga).map((p) => ({ x: r2(p.x), y: r2(p.y) }));
+      if (fits([plot])) {
+        features.push({ t: 'field', poly: plot, a: r2(ga + (rng.chance(0.5) ? 0 : Math.PI / 2)), crop: rng.chance(0.7) ? 'green' : 'soil' });
+        // A gap in the wall on the side nearest the house.
+        const edge = where === 2 ? 0 : where === 0 ? 3 : 1;
+        const ring4 = [0, 1, 2, 3].map((k) => plot[(edge + 1 + k) % 4]);
+        const along3 = (k: number) => ({ x: r2(plot[edge].x + ((plot[(edge + 1) % 4].x - plot[edge].x) * k) / 3), y: r2(plot[edge].y + ((plot[(edge + 1) % 4].y - plot[edge].y) * k) / 3) });
+        features.push({ t: 'fence', pts: [along3(2), ...ring4, along3(1)] });
+        const b = { poly: plot, c: gc, r: Math.hypot(gw, gd) / 2 };
+        placed.push(b);
+        bucket.set(keyOf(gc), [...(bucket.get(keyOf(gc)) ?? []), b]);
+        grid.markPoly(plot, 2, 0.4);
+      }
+    } else if (rng.chance(0.3)) gardenTrees.push({ x: cc.x + n.x * (D + 2.5) + rng.range(-1.5, 1.5), y: cc.y + n.y * (D + 2.5) + rng.range(-1.5, 1.5) });
     return true;
   };
   const spots = roads.flatMap((r) => {
@@ -665,9 +688,9 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     }
   }
 
-  // ---- a palisade (towns: a stone wall with towers) on grid lines, gates where roads and the river go through ----
+  // ---- a palisade (towns: a stone wall with towers), gates where roads and the river go through ----
   if (ring.length) {
-    const steps = unitSteps(ring);
+    const steps = ring;
     const n = steps.length;
     const ways = [...roads, ...(river ? [{ pts: river, w: riverW + 1 }] : [])];
     const gate = steps.map((a, i) => crossing(ways, a, steps[(i + 1) % n], 1));
@@ -692,20 +715,15 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     }
     const tower = (p: Point) => {
       features.push({ t: 'tower', x: p.x, y: p.y, r: 2 });
-      const { x, y } = p;
-      walls.push(...edges([{ x: x - 2, y: y - 1 }, { x: x - 1, y: y - 2 }, { x: x + 1, y: y - 2 }, { x: x + 2, y: y - 1 }, { x: x + 2, y: y + 1 }, { x: x + 1, y: y + 2 }, { x: x - 1, y: y + 2 }, { x: x - 2, y: y + 1 }]));
+      walls.push(...edges(Array.from({ length: 8 }, (_, k) => ({ x: r2(p.x + Math.cos(((k + 0.5) / 8) * Math.PI * 2) * 2), y: r2(p.y + Math.sin(((k + 0.5) / 8) * Math.PI * 2) * 2) }))));
     };
     for (const pts of runs) {
-      const line = corners(pts);
-      features.push({ t: 'fence', pts: line, ...(town ? { stone: true } : {}) });
-      for (let i = 0; i < line.length - 1; i++) walls.push([line[i].x, line[i].y, line[i + 1].x, line[i + 1].y]);
+      features.push({ t: 'fence', pts, ...(town ? { stone: true } : {}) });
+      for (let i = 0; i < pts.length - 1; i++) walls.push([pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y]);
       if (!town || pts.length < 7) continue;
-      // Towers beside the gates, at the corners and along long stretches.
+      // Towers beside the gates and along long stretches (about every 20 squares).
       const at: number[] = [2, pts.length - 3];
-      for (let k = 3; k < pts.length - 3; k++) {
-        const corner = (pts[k + 1].x - pts[k].x) * (pts[k].y - pts[k - 1].y) !== (pts[k + 1].y - pts[k].y) * (pts[k].x - pts[k - 1].x);
-        if ((corner || k - at[at.length - 1] >= 16) && at.every((j) => Math.abs(j - k) >= 6)) at.push(k);
-      }
+      for (let k = 14; k < pts.length - 9; k += 13) at.push(k);
       for (const k of at) tower(pts[k]);
     }
   }
@@ -736,29 +754,32 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     }
   }
 
-  // ---- fields in patchworks on the outskirts, square to the grid ----
+  // ---- fields in patchworks on the outskirts, each patch lined up its own way ----
   if (f.farming || rng.chance(0.6)) {
     const blocks = { small: 4, medium: 7, large: 11 }[ctx.size];
     for (let b = 0; b < blocks; b++) {
       const a = rng.range(0, Math.PI * 2);
-      const at = { x: Math.round(c.x + Math.cos(a) * R * rng.range(town ? 1.7 : 1.1, town ? 2.4 : 1.9)), y: Math.round(c.y + Math.sin(a) * R * rng.range(town ? 1.7 : 1.1, town ? 2.4 : 1.9)) };
+      const at = { x: c.x + Math.cos(a) * R * rng.range(town ? 1.7 : 1.1, town ? 2.4 : 1.9), y: c.y + Math.sin(a) * R * rng.range(town ? 1.7 : 1.1, town ? 2.4 : 1.9) };
       if (at.x < 8 || at.y < 8 || at.x > w - 8 || at.y > h - 8) continue;
+      const o = a + Math.PI / 2 + rng.range(-0.35, 0.35);
+      const ou = { x: Math.cos(o), y: Math.sin(o) };
+      const ov = { x: -ou.y, y: ou.x };
       const cw = rng.int(7, 12);
       const ch = rng.int(5, 9);
-      const gap = rng.int(1, 2);
+      const gap = rng.range(0.8, 2);
       for (let i = -3; i <= 3; i++)
         for (let j = -2; j <= 2; j++) {
           if (rng.chance(0.12)) continue;
-          const fx = at.x + i * (cw + gap) - Math.floor(cw / 2);
-          const fy = at.y + j * (ch + gap) - Math.floor(ch / 2);
-          const fc = { x: fx + cw / 2, y: fy + ch / 2 };
+          const di = i * (cw + gap) + rng.range(-0.4, 0.4);
+          const dj = j * (ch + gap);
+          const fc = { x: at.x + ou.x * di + ov.x * dj, y: at.y + ou.y * di + ov.y * dj };
           if (dist(fc, c) < R * (town ? 1.6 : 1.05)) continue;
-          const poly = [{ x: fx, y: fy }, { x: fx + cw, y: fy }, { x: fx + cw, y: fy + ch }, { x: fx, y: fy + ch }];
+          const poly = rect(fc.x, fc.y, cw, ch, o + rng.range(-0.04, 0.04)).map((p) => ({ x: r2(p.x), y: r2(p.y) }));
           const probes = [...poly, fc, ...poly.map((p, k) => ({ x: (p.x + poly[(k + 1) % 4].x) / 2, y: (p.y + poly[(k + 1) % 4].y) / 2 }))];
           if (probes.some((p) => p.x < 1 || p.y < 1 || p.x > w - 1 || p.y > h - 1)) continue;
           if (!grid.free(probes)) continue;
           const roll = rng();
-          features.push({ t: 'field', poly, a: rng.chance(0.5) ? 0 : Math.PI / 2, crop: roll < 0.6 ? 'soil' : roll < 0.85 ? 'green' : 'gold' });
+          features.push({ t: 'field', poly, a: r2(o + (rng.chance(0.5) ? 0 : Math.PI / 2)), crop: roll < 0.6 ? 'soil' : roll < 0.85 ? 'green' : 'gold' });
           grid.markPoly(poly, 5);
           // Hedgerows along some field edges.
           if (rng.chance(0.18)) {
@@ -781,12 +802,12 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     for (let tries = 0; tries < 20; tries++) {
       const corner = onSquare({ x: rng.chance(0.5) ? rng.range(7, 16) : rng.range(w - 16, w - 7), y: rng.chance(0.5) ? rng.range(7, 14) : rng.range(h - 14, h - 7) });
       if (!grid.free([corner, { x: corner.x + 4, y: corner.y }, { x: corner.x - 4, y: corner.y }, { x: corner.x, y: corner.y + 4 }, { x: corner.x, y: corner.y - 4 }])) continue;
-      const rock = rockOn(rng, corner, rng.chance(0.5) ? 9 : 11, 11);
+      const rock = rockOn(rng, corner, rng.range(8, 11), 11);
       features.push({ t: 'rock', poly: rock });
       walls.push(...edges(rock));
       grid.markPoly(rock, 6, 1);
       for (let k = 0; k < 3; k++) {
-        const small = rockOn(rng, { x: corner.x + rng.range(-7, 7), y: corner.y + rng.range(-7, 7) }, rng.chance(0.5) ? 1 : 3, 7);
+        const small = rockOn(rng, { x: corner.x + rng.range(-7, 7), y: corner.y + rng.range(-7, 7) }, rng.range(1, 3), 7);
         if (grid.free(small)) {
           features.push({ t: 'rock', poly: small });
           walls.push(...edges(small));
@@ -800,17 +821,11 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     }
   }
 
-  // ---- trees: woods towards the edges, a few on their own, and in gardens (on whole squares) ----
+  // ---- trees: woods towards the edges, a few on their own, and in gardens ----
   const trees: Feature[] = [];
-  const treeAt = new Set<string>();
-  const tryTree = (p0: Point, r0: number) => {
-    const { x, y, r } = onGrid(p0, r0);
-    const key = `${x},${y}`;
-    if (treeAt.has(key)) return;
-    const p = { x, y };
+  const tryTree = (p: Point, r: number) => {
     if (!grid.free([p, { x: p.x + r * 0.6, y: p.y }, { x: p.x - r * 0.6, y: p.y }, { x: p.x, y: p.y + r * 0.6 }, { x: p.x, y: p.y - r * 0.6 }])) return;
-    treeAt.add(key);
-    trees.push({ t: 'tree', x, y, r });
+    trees.push({ t: 'tree', x: r2(p.x), y: r2(p.y), r: r2(r) });
   };
   for (const g of gardenTrees) tryTree(g, rng.range(0.9, 1.4));
   const woods = f.ruined ? 0.5 : 0.56;
@@ -828,7 +843,7 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   // A few boulders.
   for (let i = 0; i < rng.int(2, 6); i++) {
     const p = { x: rng.range(5, w - 5), y: rng.range(5, h - 5) };
-    const poly = rockOn(rng, p, rng.chance(0.6) ? 1 : 3, 6);
+    const poly = rockOn(rng, p, rng.range(1, 3), 6);
     if (dist(p, c) > R && grid.free(poly)) {
       features.push({ t: 'rock', poly });
       walls.push(...edges(poly));
@@ -858,51 +873,17 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
 }
 
 /**
- * A wall round a village on grid lines: blocks of `B` squares whose middles are inside an
- * ellipse (radii rx, ry round c), traced round, so it goes in straight stretches and steps.
- * Kept `m` squares inside the map.
+ * A wall round a village: an ellipse (radii rx, ry round c) with a gentle wobble, as points
+ * about a square and a half apart, kept `m` squares inside the map.
  */
-function wallRing(c: Point, rx: number, ry: number, B: number, w: number, h: number, m: number): Point[] {
-  const ox = Math.round(c.x - Math.floor(rx / B + 1) * B);
-  const oy = Math.round(c.y - Math.floor(ry / B + 1) * B);
-  const GW = Math.ceil((2 * rx) / B) + 3;
-  const GH = Math.ceil((2 * ry) / B) + 3;
-  const inside = (i: number, j: number) => {
-    if (i < 0 || j < 0 || i >= GW || j >= GH) return false;
-    const x = ox + (i + 0.5) * B;
-    const y = oy + (j + 0.5) * B;
-    return ((x - c.x) / rx) ** 2 + ((y - c.y) / ry) ** 2 <= 1;
-  };
-  const loops = traceOutlines(GW, GH, inside).map((l) => l.map((p) => ({ x: Math.min(w - m, Math.max(m, ox + p.x * B)), y: Math.min(h - m, Math.max(m, oy + p.y * B)) })));
-  const best = loops.sort((a, b) => b.length - a.length)[0] ?? [];
-  // Clamping into the map can leave points on top of each other: drop them, and corners no longer turning.
-  const pts = best.filter((p, i) => p.x !== best[(i + 1) % best.length].x || p.y !== best[(i + 1) % best.length].y);
-  return pts.filter((p, i) => {
-    const a = pts[(i + pts.length - 1) % pts.length];
-    const b = pts[(i + 1) % pts.length];
-    return (b.x - p.x) * (p.y - a.y) !== (b.y - p.y) * (p.x - a.x);
+function wallRing(c: Point, rx: number, ry: number, wobble: number[], w: number, h: number, m: number): Point[] {
+  const [p1, p2, a1, a2] = wobble;
+  const n = Math.max(24, Math.ceil((Math.PI * (rx + ry)) / 1.5));
+  return Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    const k = 1 + a1 * Math.sin(3 * a + p1) + a2 * Math.sin(5 * a + p2);
+    return { x: r2(Math.min(w - m, Math.max(m, c.x + Math.cos(a) * rx * k))), y: r2(Math.min(h - m, Math.max(m, c.y + Math.sin(a) * ry * k))) };
   });
-}
-
-/** The squares inside a wall ring, at least `d` squares in, traced round (where the lane round the inside of a town wall runs). */
-function insetRing(ring: Point[], d: number, w: number, h: number): Point[] {
-  if (!ring.length) return [];
-  const line = [...ring, ring[0]];
-  const xs = ring.map((p) => p.x);
-  const ys = ring.map((p) => p.y);
-  const x0 = Math.max(0, Math.min(...xs));
-  const y0 = Math.max(0, Math.min(...ys));
-  const GW = Math.min(w, Math.max(...xs)) - x0;
-  const GH = Math.min(h, Math.max(...ys)) - y0;
-  const ok = new Uint8Array(GW * GH);
-  for (let j = 0; j < GH; j++)
-    for (let i = 0; i < GW; i++) {
-      const p = { x: x0 + i + 0.5, y: y0 + j + 0.5 };
-      ok[j * GW + i] = pointInPoly(p, ring) && distToPolyline(p, line) >= d ? 1 : 0;
-    }
-  const loops = traceOutlines(GW, GH, (i, j) => i >= 0 && j >= 0 && i < GW && j < GH && ok[j * GW + i] === 1);
-  const best = loops.sort((a, b) => b.length - a.length)[0] ?? [];
-  return best.map((p) => ({ x: p.x + x0, y: p.y + y0 }));
 }
 
 /** Points along a polyline at most `step` apart. */
@@ -952,8 +933,9 @@ export function generateBuilding(seed: number, type: BuildingType, name: string,
 function placeAlone(made: MadeBuilding) {
   const all = made.footprint.flat();
   const margin = 3;
-  const dx = margin - Math.min(...all.map((p) => p.x));
-  const dy = margin - Math.min(...all.map((p) => p.y));
+  // (Moved by whole squares, so what's on the grid stays on it.)
+  const dx = Math.ceil(margin - Math.min(...all.map((p) => p.x)));
+  const dy = Math.ceil(margin - Math.min(...all.map((p) => p.y)));
   const size = { w: Math.ceil(Math.max(...all.map((p) => p.x)) + dx + margin), h: Math.ceil(Math.max(...all.map((p) => p.y)) + dy + margin + 1) };
   const move = (p: Point) => ({ x: r2(p.x + dx), y: r2(p.y + dy) });
   const features = [made.building, ...made.inside].map((f) => shiftFeature(f, dx, dy));
@@ -989,7 +971,8 @@ export function generateUpperFloor(seed: number, building: Extract<Feature, { t:
     walls: [],
     entrances: [{ id: 'exit', name: 'Stairs down', kind: 'exit', x: down.x, y: down.y, targetId: null }],
     npcs: [],
-    start: { x: r2(down.x - 1), y: r2(down.y) },
+    // Beside the stairs, on the side towards the middle.
+    start: { x: r2(down.x + (down.x > move(made.building.spec!.c).x ? -1 : 1)), y: r2(down.y) },
     context: ctx,
   };
 }
