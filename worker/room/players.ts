@@ -1,6 +1,6 @@
 import type { Member, RoomState } from '../../shared/protocol.ts';
 import type { Sight } from '../../shared/vision.ts';
-import { shopMoods } from './places.ts';
+import { regionShown, shopMoods } from './places.ts';
 import { darkvisionOf } from './rules.ts';
 import type { StoredRoom } from './types.ts';
 
@@ -46,6 +46,8 @@ export function fullState(room: StoredRoom, members: Member[]): RoomState {
     handouts: room.handouts ?? [],
     showing: (room.showing && room.handouts?.find((h) => h.id === room.showing)) || null,
     messages: (room.messages ?? []).slice(-MAX_MESSAGES_SHOWN),
+    // Only what the party knows (see regionShown), so the same for everyone.
+    region: regionShown(room),
   };
 }
 

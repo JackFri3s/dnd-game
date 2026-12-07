@@ -26,6 +26,22 @@ export const worldRequests = {
     return game.commit(room);
   },
 
+  'travel:show': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    requireRole(me, 'dm');
+    room.regionShown = msg.on === true;
+    return game.commit(room);
+  },
+
+  'travel:known': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    requireRole(me, 'dm');
+    const place = room.places[msg.placeId];
+    if (!place || place.parentId || place.roadside) throw new GameError('Place not found.');
+    room.known = { ...(room.known ?? {}), [place.id]: msg.known === true };
+    return game.commit(room);
+  },
+
   'travel:go': async (ctx, msg) => {
     const { game, room, me } = ctx;
     requireRole(me, 'dm');

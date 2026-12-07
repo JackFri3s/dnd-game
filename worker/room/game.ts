@@ -8,7 +8,7 @@ import { darkvisionOf } from './rules.ts';
 import { seatParty, settleOnSquares } from './tokens.ts';
 import { GameError, type Attachment, type StoredMember, type StoredRoom } from './types.ts';
 import { restoreUndo, undoEntry, type UndoEntry, type UndoSnapshot } from './undo.ts';
-import { regionSeed } from './places.ts';
+import { knownPlaces, regionSeed } from './places.ts';
 import { applyWorld, emptyWorld, newCampaignKey, withDefaults, worldOf } from './world.ts';
 
 /** A game nobody has connected to for this long is deleted. */
@@ -363,7 +363,7 @@ export class Game {
    */
   broadcast(room: StoredRoom, except?: WebSocket) {
     const sight = this.partySight(room);
-    const forDm = { ...this.state(room, except), places: Object.values(room.places).map(summarize), travel: { pins: room.pins ?? {}, trip: room.trip ?? null, region: regionSeed(room) }, keptOut: room.keptOut ?? [] };
+    const forDm = { ...this.state(room, except), places: Object.values(room.places).map(summarize), travel: { pins: room.pins ?? {}, trip: room.trip ?? null, region: regionSeed(room), known: knownPlaces(room), shown: !!room.regionShown }, keptOut: room.keptOut ?? [] };
     // Players and the Main Screen don't get what's hidden from them (or what the party can't see).
     const base = forPlayers(forDm, room, sight);
     const { parked: _, explored, ...current } = room.places[room.placeId];

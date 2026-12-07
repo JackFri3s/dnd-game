@@ -1,7 +1,7 @@
-import { memo, useMemo } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import type { Point } from '../../../shared/geometry.ts';
 import type { PlaceSummary } from '../../../shared/places.ts';
-import { REGION_BIOMES, RES, type Region, type Stamp } from '../../../shared/region.ts';
+import { REGION_BIOMES, RES, generateRegion, regionNetwork, type Region, type Stamp } from '../../../shared/region.ts';
 import { makeNoise } from '../../../shared/random.ts';
 import { REGION } from '../../../shared/travel.ts';
 import { mapText } from '../i18n.ts';
@@ -278,6 +278,7 @@ export const RegionArt = memo(function RegionArt({ region }: { region: Region })
       coast,
       shallows,
       lakes: region.lakes.map(loopPath).join(''),
+      borders: region.borders.map(linePath).join(''),
       rivers: region.rivers.map(linePath).join(''),
       rows: stampRows(region.stamps),
     };
@@ -301,6 +302,7 @@ export const RegionArt = memo(function RegionArt({ region }: { region: Region })
         <path key={i} d={d} className={`rg-shallow rg-shallow-${i}`} />
       ))}
       <image href={pics.land} x={0} y={0} width={W} height={H} preserveAspectRatio="none" clipPath={`url(#${id}-land)`} />
+      {drawn.borders && <path d={drawn.borders} className="rg-border-line" />}
       <path d={drawn.coast} className="rg-coast-glow" />
       <path d={drawn.coast} className="rg-coast" />
       <path d={drawn.rivers} className="rg-river-ink" />
@@ -449,4 +451,41 @@ export function PlaceMark({ kind, scale = 1 }: { kind: PlaceSummary['kind'] | 't
   }
 }
 
-export const roadsPath = (roads: Point[][]) => roads.map(linePath).join('');
+/** The regional map for a seed, made a moment after the screen shows (it takes a little while on a phone). */
+export function useRegion(seed: number | null | undefined): Region | null {
+  const [region, setRegion] = useState<Region | null>(null);
+  useEffect(() => {
+    if (seed === null || seed === undefined || region?.seed === seed) return;
+    const t = setTimeout(() => setRegion(generateRegion(seed)), 0);
+    return () => clearTimeout(t);
+  }, [seed, region?.seed]);
+  return seed === null || seed === undefined ? null : region;
+}
+
+/** Roads between the places (dashed) with a little plank bridge wherever one crosses a river. */
+export function RegionRoads({ region, pins }: { region: Region; pins: Point[] }) {
+  const key = pins.map((p) => `${p.x},${p.y}`).join(';');
+  const drawn = useMemo(() => {
+    const net = regionNetwork(region, pins);
+    let deck = '';
+    let rails = '';
+    for (const b of net.bridges) {
+      const c = Math.cos(b.a);
+      const s = Math.sin(b.a);
+      const L = 0.75;
+      const Wd = 0.32;
+      const at = (u: number, v: number) => [b.x + c * u - s * v, b.y + s * u + c * v];
+      deck += poly(...at(-L, -Wd), ...at(L, -Wd), ...at(L, Wd), ...at(-L, Wd));
+      rails += seg(...at(-L - 0.2, -Wd - 0.15), ...at(-L, -Wd), ...at(L, -Wd), ...at(L + 0.2, -Wd - 0.15)) + seg(...at(-L - 0.2, Wd + 0.15), ...at(-L, Wd), ...at(L, Wd), ...at(L + 0.2, Wd + 0.15));
+    }
+    return { roads: net.roads.map(linePath).join(''), deck, rails };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [region, key]);
+  return (
+    <g className="rg-roads" pointerEvents="none">
+      {drawn.roads && <path d={drawn.roads} className="rg-road" />}
+      {drawn.deck && <path d={drawn.deck} className="rg-bridge" />}
+      {drawn.rails && <path d={drawn.rails} className="rg-ink" />}
+    </g>
+  );
+}

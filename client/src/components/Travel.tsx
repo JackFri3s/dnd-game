@@ -5,8 +5,7 @@ import { newSeed } from '../../../shared/random.ts';
 import { inParty } from '../../../shared/party.ts';
 import { GROUNDS, PACES, REGION, defaultPin, milesBetween, planTrip, tripText, type Ground, type Pace } from '../../../shared/travel.ts';
 import type { GameStore } from '../game.ts';
-import { generateRegion, regionRoads, type Region } from '../../../shared/region.ts';
-import { PlaceMark, RegionArt, RegionBanner, RegionFrame, roadsPath } from './RegionMap.tsx';
+import { PlaceMark, RegionArt, RegionBanner, RegionFrame, RegionRoads, useRegion } from './RegionMap.tsx';
 
 /**
  * The regional map (in miles): every top-level place is a pin the DM can drag. Pick where
@@ -45,20 +44,9 @@ export function TravelPanel({ store, state, run, busy }: { store: GameStore; sta
   }, [paused]);
   const [drag, setDrag] = useState<{ id: string; at: Point; moved: boolean } | null>(null);
   const svg = useRef<SVGSVGElement>(null);
-  // The map is made a moment after the tab opens (it takes a little while on a phone).
-  const regionSeed = state.travel?.region ?? 1;
-  const [region, setRegion] = useState<Region | null>(null);
-  useEffect(() => {
-    if (region?.seed === regionSeed) return;
-    const t = setTimeout(() => setRegion(generateRegion(regionSeed)), 0);
-    return () => clearTimeout(t);
-  }, [regionSeed, region?.seed]);
-  const pinKey = tops.map((p) => { const q = pinOf(p.id); return `${q.x},${q.y}`; }).join(';');
-  const roads = useMemo(
-    () => (region ? roadsPath(regionRoads(region, tops.map((p) => pinOf(p.id)))) : ''),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [region, pinKey],
-  );
+  const region = useRegion(state.travel?.region ?? 1);
+  const known = state.travel?.known ?? {};
+  const shown = !!state.travel?.shown;
 
   const levels = state.tokens.flatMap((t) => {
     const c = inParty(t) && t.characterId ? state.characters.find((x) => x.id === t.characterId) : undefined;
@@ -124,7 +112,7 @@ export function TravelPanel({ store, state, run, busy }: { store: GameStore; sta
       >
         <rect x={0} y={0} width={REGION.w} height={REGION.h} className="travel-land" />
         {region && <RegionArt region={region} />}
-        {roads && <path d={roads} className="rg-road" />}
+        {region && <RegionRoads region={region} pins={tops.map((p) => pinOf(p.id))} />}
         <RegionFrame />
         {region && <RegionBanner name={region.name} pins={tops.map((p) => pinOf(p.id))} />}
         {b && (
@@ -137,7 +125,7 @@ export function TravelPanel({ store, state, run, busy }: { store: GameStore; sta
         )}
         {tops.map((p) => {
           const at = drag?.id === p.id ? drag.at : pinOf(p.id);
-          const cls = `travel-pin${p.id === here ? ' here' : ''}${p.id === to ? ' to' : ''}`;
+          const cls = `travel-pin${p.id === here ? ' here' : ''}${p.id === to ? ' to' : ''}${known[p.id] === false ? ' unknown' : ''}`;
           return (
             <g
               key={p.id}
@@ -171,12 +159,17 @@ export function TravelPanel({ store, state, run, busy }: { store: GameStore; sta
             <strong>{dest.name}</strong>: {tripText(plan)}
           </p>
         )}
+        {big && <p className="travel-turn hint">Turn your phone sideways for a bigger map.</p>}
         <button className="button small travel-size" onClick={() => setBig(!big)} data-testid="travel-big">
           {big ? 'Close' : 'Bigger map'}
         </button>
       </div>
-      <div className="row">
-        <p className="hint grow">Drag places to where they lie. Tap one to plan a trip there.</p>
+      <p className="hint">Drag places to where they lie. Tap one to plan a trip there. Faded places are unknown to the party: the Main Screen leaves them out.</p>
+      <div className="travel-tools">
+        <label className="check-row travel-check">
+          <input type="checkbox" checked={shown} disabled={busy} onChange={() => run(store.request('travel:show', { on: !shown }))} data-testid="travel-show" />
+          Show on the Main Screen
+        </label>
         <button className="text-button" disabled={busy} onClick={() => run(store.request('travel:map', { seed: newSeed() }))} data-testid="travel-new-map">
           Draw a new map
         </button>
@@ -211,11 +204,17 @@ export function TravelPanel({ store, state, run, busy }: { store: GameStore; sta
             </option>
           ))}
         </select>
-        <label className="check-row">
+        <label className="check-row travel-check">
           <input type="checkbox" checked={encounters} onChange={() => setEncounters(!encounters)} data-testid="travel-encounters" />
           Random encounters on the way
         </label>
 
+        {dest && (
+          <label className="check-row travel-check">
+            <input type="checkbox" checked={known[dest.id] !== false} disabled={busy} onChange={() => run(store.request('travel:known', { placeId: dest.id, known: known[dest.id] === false }))} data-testid="travel-known" />
+            The party knows {dest.name}
+          </label>
+        )}
         {plan && dest && (
           <div className="stack-sm" data-testid="travel-plan">
             <p>

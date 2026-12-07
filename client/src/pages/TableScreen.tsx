@@ -13,6 +13,7 @@ import { tableCamera } from '../camera.ts';
 import { useFullscreen, useWakeLock } from '../wakeLock.ts';
 import { RecapOverlay, useBubbles } from '../components/Story.tsx';
 import { TableHandout } from '../components/Handouts.tsx';
+import { TableRegion } from '../components/TableRegion.tsx';
 import { SoundButton } from '../components/SoundButton.tsx';
 import { isTooDark } from '../components/DarkHint.tsx';
 
@@ -247,6 +248,7 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
         movedFt={combatInfo(state).movedFt}
         bubbles={bubbles}
       />
+      <TableRegion state={state} />
       <InitiativeBar state={state} />
       <RecapOverlay state={state} />
       <RollToasts state={state} avoid={{ points: tokenSpots, screen }} />

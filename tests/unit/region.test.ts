@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BIOMES } from '../../shared/biomes.ts';
-import { REGION_BIOMES, biomeAt, generateRegion, isLand, regionRoads } from '../../shared/region.ts';
+import { REGION_BIOMES, biomeAt, generateRegion, isLand, regionNetwork, regionRoads, suggestBiome } from '../../shared/region.ts';
 import { REGION, defaultPin } from '../../shared/travel.ts';
 
 const SEEDS = [1, 2, 3, 42, 999, 12345, 777777, 2 ** 31 - 2];
@@ -90,4 +90,62 @@ test('roads join the places on land', () => {
     for (const e of ends) assert.ok(pins.some((p) => p.x === e.x && p.y === e.y), 'a road ends at a place');
   }
   assert.deepEqual(regionRoads(r, [pins[0]]), []);
+});
+
+const cell = (x: number, y: number) => Math.min(REGION.h * 2 - 1, Math.floor(y * 2)) * REGION.w * 2 + Math.min(REGION.w * 2 - 1, Math.floor(x * 2));
+
+test('places pinned where they start are not on a lake or river', () => {
+  for (let seed = 0; seed < 40; seed++) {
+    const r = generateRegion(seed * 7919 + 13);
+    for (let k = 0; k < 8; k++) {
+      const p = defaultPin(k);
+      assert.ok(isLand(r, p.x, p.y), `seed ${seed}: pin ${k} on dry land`);
+    }
+  }
+});
+
+test('places out at sea get no road; roads over rivers get bridges', () => {
+  let bridges = 0;
+  for (const seed of SEEDS) {
+    const r = generateRegion(seed);
+    const pins = [0, 1, 2, 3, 4, 5].map(defaultPin);
+    const net = regionNetwork(r, pins);
+    // (places on an island of their own get no road over the sea)
+    assert.ok(net.roads.length <= pins.length - 1 && net.roads.length >= 1);
+    bridges += net.bridges.length;
+    for (const b of net.bridges) assert.equal(r.water[cell(b.x, b.y)], 2, 'a bridge is over a river');
+    // A place dragged out to sea.
+    let sea: { x: number; y: number } | null = null;
+    for (let y = 1; y < REGION.h && !sea; y += 2) for (let x = 1; x < REGION.w && !sea; x += 2) if (!r.biome[cell(x, y)]) sea = { x, y };
+    if (sea) assert.equal(regionNetwork(r, [...pins, sea]).roads.length, net.roads.length);
+  }
+  assert.ok(bridges > 0, 'some roads cross rivers on bridges');
+});
+
+test('borders run between the lands, inland', () => {
+  let n = 0;
+  for (const seed of SEEDS) {
+    const r = generateRegion(seed);
+    for (const line of r.borders) for (const p of line) assert.ok(r.biome[cell(p.x, p.y)] > 0, 'a border is on land');
+    n += r.borders.length;
+  }
+  assert.ok(n > 0);
+});
+
+test('suggestBiome: the country where a new place is pinned', () => {
+  const r = generateRegion(12345);
+  for (let k = 0; k < 8; k++) {
+    const p = defaultPin(k);
+    assert.equal(suggestBiome(r, p), biomeAt(r, p.x, p.y));
+  }
+  // On a river: the country beside it.
+  for (const river of r.rivers) {
+    const p = river[Math.floor(river.length / 3)];
+    if (isLand(r, p.x, p.y) || !r.biome[cell(p.x, p.y)]) continue;
+    const b = suggestBiome(r, p);
+    const near = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => ({ x: p.x + dx * 2, y: p.y + dy * 2 }))).filter((q) => isLand(r, q.x, q.y));
+    if (near.length) assert.ok(REGION_BIOMES.includes(b));
+  }
+  // Out at sea: coast.
+  for (let y = 1; y < REGION.h; y += 4) for (let x = 1; x < REGION.w; x += 4) if (r.seaDist[cell(x, y)] > 3) assert.equal(suggestBiome(r, { x, y }), 'coast');
 });

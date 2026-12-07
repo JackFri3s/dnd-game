@@ -1178,6 +1178,17 @@ strong.warn { color: var(--danger, #a33); }
 .travel-frame.big .travel-map { width: min(100%, calc((100dvh - 80px) * 1.5)); }
 .travel-frame.big .travel-size { top: 12px; left: auto; right: 12px; opacity: 1; }
 .travel-big-plan { margin: 0; color: #efe4c8; text-align: center; max-width: 90ch; }
+.travel-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.travel-check { display: flex; align-items: center; gap: 8px; margin: 0; }
+.travel-check input { width: auto; margin: 0; flex: none; }
+.travel-turn { display: none; margin: 0; color: #efe4c8; }
+@media (orientation: portrait) and (max-width: 700px) { .travel-frame.big .travel-turn { display: block; } }
+.region-overlay { position: fixed; inset: 0; z-index: 18; display: grid; place-items: center; background: #15120e; }
+.region-table-map { width: min(100vw, 150vh); height: auto; display: block; }
+.travel-route.done { stroke-dasharray: none; opacity: 0.55; }
+.travel-pin.unknown { opacity: 0.5; }
+.rg-border-line { fill: none; stroke: #3a2c1e; stroke-width: 0.22; stroke-dasharray: 0.05 0.7; stroke-linecap: round; opacity: 0.5; }
+.rg-bridge { fill: #cbb48a; stroke: #2b2721; stroke-width: 0.08; }
 .travel-map { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line-strong); touch-action: none; user-select: none; background: #4a5c60; }
 .travel-land { fill: #4a5c60; }
 .travel-scale text, .travel-miles { font-size: 2.2px; fill: #2a2620; text-anchor: middle; font-family: Cinzel, Georgia, serif; font-weight: 700; paint-order: stroke; stroke: #efe4c8; stroke-width: 0.5px; }

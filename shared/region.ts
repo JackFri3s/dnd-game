@@ -58,6 +58,8 @@ export interface Region {
   rivers: Point[][];
   stamps: Stamp[];
   labels: RegionLabel[];
+  /** Faint borders between the lands (open lines, inland only). */
+  borders: Point[][];
 }
 
 const idx = (cx: number, cy: number) => cy * COLS + cx;
@@ -74,6 +76,23 @@ export function biomeAt(region: Region, x: number, y: number): Biome {
   const b = region.biome[idx(cx, cy)];
   if (!b || region.water[idx(cx, cy)]) return 'coast';
   return REGION_BIOMES[b - 1];
+}
+
+/**
+ * The biome a new place should have if it is pinned at this spot: the country there; on a
+ * river or lake the country beside it; out at sea, coast.
+ */
+export function suggestBiome(region: Region, pin: Point): Biome {
+  if (isLand(region, pin.x, pin.y)) return biomeAt(region, pin.x, pin.y);
+  const { cx, cy } = cellOf(pin.x, pin.y);
+  if (!region.biome[idx(cx, cy)]) return 'coast';
+  for (let r = 1; r <= 4 * RES; r++)
+    for (let a = 0; a < 16; a++) {
+      const x = pin.x + (Math.cos((a / 16) * Math.PI * 2) * r) / RES;
+      const y = pin.y + (Math.sin((a / 16) * Math.PI * 2) * r) / RES;
+      if (isLand(region, x, y)) return biomeAt(region, x, y);
+    }
+  return 'coast';
 }
 
 /** Whether a spot (in miles) is dry land (not sea, lake or river). */
@@ -465,6 +484,11 @@ function makeRegion(seed: number): Region {
       }
     }
   }
+  const nearPin = (c: number, miles: number) => {
+    const x = ((c % COLS) + 0.5) / RES;
+    const y = (((c / COLS) | 0) + 0.5) / RES;
+    return PINNED.some((p) => Math.hypot(p.x - x, p.y - y) < miles);
+  };
   const water = new Uint8Array(N);
   const riverOf = new Int16Array(N).fill(-1);
   const rivers: Point[][] = [];
@@ -494,6 +518,7 @@ function makeRegion(seed: number): Region {
       i = down[i];
     }
     if (cells.length < 10 * RES || (!joined && height[cells[cells.length - 1]] > 0)) continue;
+    if (cells.some((c) => nearPin(c, 1.4))) continue;
     for (const c of cells) if (riverOf[c] < 0) riverOf[c] = riverCells.length;
     riverCells.push(cells);
   }
@@ -520,7 +545,7 @@ function makeRegion(seed: number): Region {
         if (!inside(nx, ny)) continue;
         const wob = 0.7 + nWobble(nx * 3, ny * 3, 5) * 0.6;
         const i = idx(nx, ny);
-        if (Math.hypot(dx, dy * 1.3) <= miles * RES * wob && height[i] > 0 && landDist[i] > 1.5) lakeCells[i] = 1;
+        if (Math.hypot(dx, dy * 1.3) <= miles * RES * wob && height[i] > 0 && landDist[i] > 1.5 && !nearPin(i, 1.6)) lakeCells[i] = 1;
       }
   }
   const wob = (amount: number, scale: number) => (p: Point): Point => ({
@@ -640,6 +665,7 @@ function makeRegion(seed: number): Region {
     }
     if (best >= 0) centres.push({ x: ((best % COLS) + 0.5) / RES, y: (((best / COLS) | 0) + 0.5) / RES });
   }
+  const borders = landBorders(centres, height, landDist, nWobble);
   for (const c of centres) {
     // The cells nearest this centre: where the name goes and how long it can be.
     let sx = 0;
@@ -702,7 +728,76 @@ function makeRegion(seed: number): Region {
     labels.push({ name, sea: true, size: Math.round(size * 10) / 10, pts });
   }
 
-  return { seed, name: realm, biome, water, height, seaDist, coasts, shallows, lakes, rivers, stamps, labels };
+  return { seed, name: realm, biome, water, height, seaDist, coasts, shallows, lakes, rivers, stamps, labels, borders };
+}
+
+/**
+ * Lines between the lands: each land is the country nearest its centre (bent by noise so the
+ * borders wander), and a border is drawn where two meet, away from the coast.
+ */
+function landBorders(centres: Point[], height: Float32Array, landDist: Float32Array, noise: (x: number, y: number, s: number) => number): Point[][] {
+  if (centres.length < 2) return [];
+  const owner = new Int8Array(COLS * ROWS).fill(-1);
+  for (let cy = 0; cy < ROWS; cy++)
+    for (let cx = 0; cx < COLS; cx++) {
+      const i = idx(cx, cy);
+      if (height[i] <= 0) continue;
+      const x = (cx + 0.5) / RES + (noise(cx * 0.5 + 300, cy * 0.5, 14) - 0.5) * 14;
+      const y = (cy + 0.5) / RES + (noise(cx * 0.5, cy * 0.5 + 300, 14) - 0.5) * 14;
+      let best = 0;
+      let bestD = Infinity;
+      centres.forEach((c, k) => {
+        const d = Math.hypot(c.x - x, c.y - y);
+        if (d < bestD) {
+          bestD = d;
+          best = k;
+        }
+      });
+      owner[i] = best;
+    }
+  // Grid edges between cells of two lands, both well inland, joined into lines.
+  const V = COLS + 1;
+  const adj = new Map<number, number[]>();
+  const link = (a: number, b: number) => {
+    adj.set(a, [...(adj.get(a) ?? []), b]);
+    adj.set(b, [...(adj.get(b) ?? []), a]);
+  };
+  const inland = (i: number) => landDist[i] > 1.2;
+  for (let cy = 0; cy < ROWS; cy++)
+    for (let cx = 0; cx < COLS; cx++) {
+      const i = idx(cx, cy);
+      if (owner[i] < 0 || !inland(i)) continue;
+      if (cx + 1 < COLS && owner[i + 1] >= 0 && owner[i + 1] !== owner[i] && inland(i + 1)) link(cy * V + cx + 1, (cy + 1) * V + cx + 1);
+      if (cy + 1 < ROWS && owner[i + COLS] >= 0 && owner[i + COLS] !== owner[i] && inland(i + COLS)) link((cy + 1) * V + cx, (cy + 1) * V + cx + 1);
+    }
+  const seen = new Set<string>();
+  const key = (a: number, b: number) => (a < b ? `${a},${b}` : `${b},${a}`);
+  const lines: Point[][] = [];
+  const walk = (start: number) => {
+    for (const first of adj.get(start) ?? []) {
+      if (seen.has(key(start, first))) continue;
+      const line = [start];
+      let prev = start;
+      let cur = first;
+      seen.add(key(prev, cur));
+      for (;;) {
+        line.push(cur);
+        const next = (adj.get(cur) ?? []).find((n) => !seen.has(key(cur, n)));
+        if (next === undefined || (adj.get(cur)?.length ?? 0) !== 2) break;
+        seen.add(key(cur, next));
+        prev = cur;
+        cur = next;
+      }
+      void prev;
+      if (line.length < 8) continue;
+      let pts = line.map((v) => ({ x: (v % V) / RES, y: Math.floor(v / V) / RES }));
+      for (let k = 0; k < 4; k++) pts = pts.map((p, j) => (j === 0 || j === pts.length - 1 ? p : { x: (pts[j - 1].x + p.x * 2 + pts[j + 1].x) / 4, y: (pts[j - 1].y + p.y * 2 + pts[j + 1].y) / 4 }));
+      lines.push(simplifyOpen(pts, 0.05).map(round2));
+    }
+  };
+  for (const [v, n] of adj) if (n.length !== 2) walk(v);
+  for (const v of adj.keys()) walk(v);
+  return lines;
 }
 
 /** A gentle curve through a point: `len` long, turned by `tilt`, bowed by `bow`. */
@@ -733,8 +828,20 @@ function arc(c: Point, len: number, tilt: number, bow: number, size: number): Po
  * get none.
  */
 export function regionRoads(region: Region, places: Point[]): Point[][] {
-  const pts = places.filter((p) => isLand(region, p.x, p.y) || nearLand(region, p));
-  if (pts.length < 2) return [];
+  return regionNetwork(region, places).roads;
+}
+
+/** A bridge where a road crosses a river: its middle and the road's direction (radians). */
+export interface Bridge {
+  x: number;
+  y: number;
+  a: number;
+}
+
+/** Roads between places (see regionRoads) and the bridges where they cross rivers. */
+export function regionNetwork(region: Region, places: Point[]): { roads: Point[][]; bridges: Bridge[] } {
+  const pts = places.filter((p) => isLand(region, p.x, p.y));
+  if (pts.length < 2) return { roads: [], bridges: [] };
   // A tree joining every place to the nearest place already joined, as the crow flies.
   const joined = [0];
   const edges: [number, number][] = [];
@@ -755,20 +862,26 @@ export function regionRoads(region: Region, places: Point[]): Point[][] {
     edges.push(best);
   }
   const used = new Uint8Array(COLS * ROWS);
-  const out: Point[][] = [];
+  const roads: Point[][] = [];
+  const bridges: Bridge[] = [];
   for (const [a, b] of edges) {
-    const path = route(region, pts[a], pts[b], used);
-    if (path) out.push(path);
+    const path = route(region, pts[a], pts[b], used, bridges);
+    if (path) roads.push(path);
   }
-  return out;
+  return { roads, bridges };
 }
 
-function nearLand(region: Region, p: Point) {
-  const { cx, cy } = cellOf(p.x, p.y);
-  return region.seaDist[idx(cx, cy)] < 1;
+/** A diagonal step from cell a to cell b that slips between two river cells. */
+function squeeze(region: Region, a: number, b: number) {
+  const ax = a % COLS;
+  const ay = (a / COLS) | 0;
+  const bx = b % COLS;
+  const by = (b / COLS) | 0;
+  if (ax === bx || ay === by) return false;
+  return region.water[idx(bx, ay)] === 2 && region.water[idx(ax, by)] === 2;
 }
 
-function route(region: Region, a: Point, b: Point, used: Uint8Array): Point[] | null {
+function route(region: Region, a: Point, b: Point, used: Uint8Array, bridges: Bridge[]): Point[] | null {
   const s = cellOf(a.x, a.y);
   const t = cellOf(b.x, b.y);
   const start = idx(s.cx, s.cy);
@@ -795,10 +908,12 @@ function route(region: Region, a: Point, b: Point, used: Uint8Array): Point[] | 
       if (!inside(nx, ny)) continue;
       const j = idx(nx, ny);
       const bj = region.biome[j];
+      // No roads over the sea; across a river (or slipping diagonally between its cells) costs.
+      if (!bj && j !== goal) continue;
       let k = 1;
-      if (!bj) k = j === goal ? 4 : 60;
+      if (!bj) k = 4;
       else if (region.water[j] === 1) k = 40;
-      else if (region.water[j] === 2) k = 6;
+      else if (region.water[j] === 2 || (dx && dy && squeeze(region, i, j))) k = 6;
       else if (bj === mountain || bj === snow) k = 1 + region.height[j] * 6;
       else if (bj === swamp) k = 2.5;
       if (used[j]) k *= 0.45;
@@ -814,6 +929,20 @@ function route(region: Region, a: Point, b: Point, used: Uint8Array): Point[] | 
   const cells: number[] = [];
   for (let i = goal; i >= 0 && cells.length < 4000; i = i === start ? -1 : from[i]) cells.push(i);
   cells.reverse();
+  // A bridge in the middle of each stretch over a river (once per crossing, shared roads too).
+  const centre = (c: number) => ({ x: ((c % COLS) + 0.5) / RES, y: (((c / COLS) | 0) + 0.5) / RES });
+  const over = (k: number) => region.water[cells[k]] === 2 || (k > 0 && squeeze(region, cells[k - 1], cells[k]));
+  for (let k = 0; k < cells.length; k++) {
+    if (!over(k)) continue;
+    let e = k;
+    while (e + 1 < cells.length && over(e + 1)) e++;
+    const mid = cells[(k + e) >> 1];
+    const p = centre(mid);
+    const before = centre(cells[Math.max(0, k - 2)]);
+    const after = centre(cells[Math.min(cells.length - 1, e + 2)]);
+    if (!used[mid] && !bridges.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 1)) bridges.push({ x: round2(p).x, y: round2(p).y, a: Math.round(Math.atan2(after.y - before.y, after.x - before.x) * 100) / 100 });
+    k = e;
+  }
   for (const c of cells) used[c] = 1;
   const pts = cells.map((c) => ({ x: ((c % COLS) + 0.5) / RES, y: (((c / COLS) | 0) + 0.5) / RES }));
   pts[0] = a;

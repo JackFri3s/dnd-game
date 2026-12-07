@@ -49,11 +49,20 @@ A hand-drawn fantasy map of the whole country, made from one seed (`shared/regio
   with the land's name and the marks, a compass and a 10-mile scale.
 - **Places** on top: a castle for a walled town, a dot for a village, a cave mouth, a dungeon
   tower, a tent for open land; names in Cinzel with a paper halo. They grow a little when the map
-  is drawn small. Roads (dashed brown) join the places along easy ground.
+  is drawn small. Roads (dashed brown) join the places along easy ground, never over the sea (a
+  place dragged out to sea gets none), with a little plank bridge where one crosses a river. Faint
+  dotted borders run between the named lands. Places the party doesn't know are faded on the DM's map.
+- **Main Screen**: the DM can show the map there ("Show on the Main Screen"); it also shows by itself
+  while the party is stopped on the road, with the party's star between the two places. It fills the
+  screen (3:2, dark bars at the sides on a 16:9 TV) and holds only the places the party knows: where
+  they have been, what the DM marks as known, and where a trip on the road is heading. The server
+  sends only those (`regionShown` in `worker/room/region.ts`), so nothing else reaches the table or phones.
 - **Speed**: the sea and the land colours are two small pictures (240 × 160, stretched smoothly by
   the browser); everything else is a few paths per class, the trees and peaks in rows from the back
   so nearer ones overlap. Made once per seed (about 0.1 s on a laptop), after the tab opens.
-- `biomeAt(region, x, y)` says what country a spot lies in, for places that should match the map.
+- `biomeAt(region, x, y)` says what country a spot lies in; `suggestBiome(region, pin)` the biome a
+  new place pinned there should get (the country beside a river or lake, coast out at sea). Places'
+  first spots (`defaultPin`) are always dry land, never on a lake or river.
 
 ## Pictures from the art packs
 The two free Forgotten Adventures packs (mapmaking assets and top-down tokens) give pictures for
