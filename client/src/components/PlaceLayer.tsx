@@ -745,6 +745,38 @@ function Furniture({ f }: { f: Extract<Feature, { t: 'furniture' }> }) {
         </g>
       );
       break;
+    case 'sconce':
+      // A torch in an iron ring on the wall (the wall is above, at the square's edge).
+      body = (
+        <g transform="translate(0 -0.36)">
+          <circle cy={-0.08} r={0.42} className="fu-glow" />
+          <rect x={-0.13} y={-0.16} width={0.26} height={0.1} rx={0.03} className="fu-iron" />
+          <rect x={-0.045} y={-0.12} width={0.09} height={0.3} rx={0.03} className="fu-log" />
+          <circle cy={0.16} r={0.1} className="fu-fire" />
+          <circle cy={0.16} r={0.045} className="fu-fire-core" />
+        </g>
+      );
+      break;
+    case 'cobweb': {
+      // In the corner at the top left: threads out from the corner and rings across them.
+      const c = -0.5;
+      const angles = [0, 0.4, 0.8, 1.2, 1.57];
+      const at = (t: number, r: number) => `${(c + Math.cos(t) * r).toFixed(2)},${(c + Math.sin(t) * r).toFixed(2)}`;
+      const spokes = angles.map((t) => `M${c},${c}L${at(t, 0.85)}`).join('');
+      // Each ring sags a little towards the corner between two threads.
+      const rings = [0.3, 0.52, 0.72].map((r) => `M${at(0, r)}${angles.slice(1).map((t, i) => `Q${at((t + angles[i]) / 2, r * 0.86)} ${at(t, r)}`).join('')}`).join('');
+      body = <path d={spokes + rings} className="fu-web" />;
+      break;
+    }
+    case 'planks':
+      body = (
+        <g className="fu-planks">
+          <rect x={-0.42} y={-0.22} width={0.75} height={0.16} rx={0.03} transform="rotate(12)" />
+          <rect x={-0.3} y={0.02} width={0.62} height={0.15} rx={0.03} transform="rotate(-20)" />
+          <path d="M0.33,-0.16l0.08,0.05l-0.06,0.06M-0.36,0.22l-0.07,0.05" className="fu-ink" />
+        </g>
+      );
+      break;
     default:
       body = box('fu-wood', null);
   }
@@ -810,6 +842,7 @@ export function EntranceMarkers({
   // Markers keep a tappable size on screen, but get small when zoomed far out.
   const r = Math.max(0.4, Math.min(1.2, 9 / scale));
   const showNames = scale > 14;
+  const encounterLabels = useMemo(() => encounterLabelRows(place), [place]);
   return (
     <g className="entrances">
       {place.entrances.filter((e) => !e.embedded).map((e) => (
@@ -834,13 +867,29 @@ export function EntranceMarkers({
       {place.encounters?.map((m, i) => (
         <g key={`enc${i}`} className="encounter-mark" transform={`translate(${m.x} ${m.y})`}>
           <circle r={1.4} className="encounter-ring" />
-          <text className="encounter-text" dy="0.2em" fontSize={0.5}>
+          <text className="encounter-text" y={encounterLabels[i]} dy="0.35em" fontSize={0.5}>
             {m.count} × {m.monster.replace(/-/g, ' ')}
           </text>
         </g>
       ))}
     </g>
   );
+}
+
+/**
+ * Where each group of monsters has its name (how far below or above its mark): just under
+ * the ring, or above it, or further down, so that no two names and no room number overlap.
+ */
+function encounterLabelRows(place: Place): number[] {
+  const taken: [number, number, number, number][] = place.features.flatMap((f) => (f.t === 'label' ? [[f.x - 0.5, f.y - 0.6, f.x + 0.5, f.y + 0.4] as [number, number, number, number]] : []));
+  const clash = (b: [number, number, number, number]) => taken.some((t) => b[0] < t[2] && t[0] < b[2] && b[1] < t[3] && t[1] < b[3]);
+  return (place.encounters ?? []).map((m) => {
+    const half = ((String(m.count).length + 3 + m.monster.length) * 0.5 * 0.55) / 2;
+    const tries = [1.75, -1.75, 2.4, -2.4, 3.05, -3.05, 0];
+    const y = tries.find((dy) => !clash([m.x - half, m.y + dy - 0.3, m.x + half, m.y + dy + 0.3])) ?? 1.75;
+    taken.push([m.x - half, m.y + y - 0.3, m.x + half, m.y + y + 0.3]);
+    return y;
+  });
 }
 
 /** An entrance's name under it, kept inside the map (a way out on the map's edge isn't cut off). */

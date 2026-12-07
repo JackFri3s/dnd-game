@@ -622,7 +622,7 @@ function insideDrawing(place: Place): Drawing {
     const u = undergroundLayers(place);
     const inner = drawInside(place.features, [], rng, place.kind === 'cave' ? 'cave' : 'flag', []);
     const k = inner.layers.filter((l) => l.className.startsWith('i-floor')).length;
-    return { layers: [...u.under, ...inner.layers.slice(0, k), ...u.floor, ...inner.layers.slice(k), ...u.walls], items: inner.items, spots: inner.spots };
+    return { layers: [...u.under, ...inner.layers.slice(0, k), ...u.floor, ...inner.layers.slice(k), ...u.over, ...u.walls], items: inner.items, spots: inner.spots };
   }
   const walls = allWalls(place);
   const layers: Layer[] = [];
@@ -688,7 +688,9 @@ function drawInside(
   for (const k of PUDDLE_KINDS) {
     if (!puddles[k]) continue;
     // Lava glows and pits fall away into the dark: an edge round them first.
-    if (k === 'lava' || k === 'pit' || k === 'deep' || k === 'ice' || k === 'sewage') layers.push({ d: puddles[k], className: `i-puddle-edge i-puddle-edge-${k}`, width: k === 'lava' ? 0.7 : k === 'sewage' ? 0.3 : 0.35 });
+    if (k === 'lava' || k === 'pit' || k === 'deep' || k === 'ice' || k === 'sewage') layers.push({ d: puddles[k], className: `i-puddle-edge i-puddle-edge-${k}`, width: k === 'lava' ? 0.7 : k === 'sewage' ? 0.46 : 0.35 });
+    // Sewage runs between stone kerbs: a dark line where the water meets them.
+    if (k === 'sewage') layers.push({ d: puddles[k], className: 'i-puddle-kerb', width: 0.16 });
     layers.push({ d: puddles[k], className: `i-puddle i-puddle-${k}` });
     if (k === 'lava' || k === 'pit') layers.push({ d: puddles[k], className: `i-puddle-inner i-puddle-inner-${k}`, width: 0.3 });
   }

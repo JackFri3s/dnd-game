@@ -976,7 +976,7 @@ details.more[open] summary::before { content: '▾'; }
 .entrance.tappable { cursor: pointer; }
 .map-board.aiming .entrances { pointer-events: none; }
 .encounter-ring { fill: var(--range); fill-opacity: 0.08; stroke: var(--range); stroke-width: 0.08; stroke-dasharray: 0.3 0.2; }
-.encounter-text { fill: var(--range); text-anchor: middle; font-family: Inter, system-ui, sans-serif; font-weight: 700; pointer-events: none; }
+.encounter-text { fill: var(--range); text-anchor: middle; font-family: Inter, system-ui, sans-serif; font-weight: 700; pointer-events: none; paint-order: stroke; stroke: rgba(0, 0, 0, 0.75); stroke-width: 0.12px; stroke-linejoin: round; }
 .encounter-mark { pointer-events: none; }
 .preview-banner { position: absolute; top: 8px; left: 50%; translate: -50% 0; z-index: 2; background: var(--path); color: #fff; padding: 6px 14px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; pointer-events: none; white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; }
 .entrance-bar { display: flex; align-items: center; gap: 10px; }
@@ -1735,8 +1735,10 @@ strong.warn { color: var(--danger, #a33); }
 .i-puddle-edge-deep { fill: none; stroke: #2c5566; stroke-opacity: 0.5; stroke-linejoin: round; }
 .i-puddle-ice { fill: #d6eef6; fill-opacity: 0.75; stroke: #8fb6c4; }
 .i-puddle-edge-ice { fill: none; stroke: #eaf8fc; stroke-opacity: 0.45; stroke-linejoin: round; }
-.i-puddle-sewage { fill: #3d4622; fill-opacity: 0.92; stroke: none; }
-.i-puddle-edge-sewage { fill: none; stroke: #2b2a24; stroke-opacity: 0.9; stroke-linejoin: miter; }
+.i-puddle-sewage { fill: #3b4326; fill-opacity: 0.95; stroke: none; }
+.i-puddle-edge-sewage { fill: none; stroke: #8b877b; stroke-linejoin: miter; }
+.i-puddle-kerb { fill: none; stroke: #1c1d14; stroke-opacity: 0.85; stroke-linejoin: miter; }
+.u-flow { fill: none; stroke: #8f9a5a; stroke-opacity: 0.45; stroke-linecap: round; }
 .i-puddle-pit { fill: #000; stroke: #2a2622; stroke-width: 0.1; }
 .i-puddle-edge-pit { fill: none; stroke: #6c665c; stroke-opacity: 0.8; stroke-linejoin: round; }
 .i-puddle-inner-pit { fill: none; stroke: #1b1815; stroke-opacity: 0.9; stroke-linejoin: round; }
@@ -1778,3 +1780,17 @@ strong.warn { color: var(--danger, #a33); }
 .fu-grate-hole { fill: #0e0d0b; }
 .fu-junk rect { fill: #6b5a44; stroke: #2a1f17; stroke-width: 0.03; }
 .fu-junk path { fill: none; stroke: #8a8078; stroke-width: 0.05; }
+/* The floor under the ground, painted: patches, stains, cracks, worn paths, dressed tiles. */
+.u-mottle { stroke: none; }
+.u-mottle-dark { fill: #000; fill-opacity: 0.09; }
+.u-mottle-light { fill: #fff; fill-opacity: 0.05; }
+.u-worn { fill: none; stroke: #fff; stroke-opacity: 0.045; stroke-linecap: round; stroke-linejoin: round; }
+.u-stain { fill: #1a140e; fill-opacity: 0.16; }
+.u-crack { fill: none; stroke: #15120f; stroke-opacity: 0.55; stroke-linecap: round; stroke-linejoin: round; }
+.u-tiles { fill: none; stroke: #1d1b18; stroke-opacity: 0.45; }
+.u-tile-dark { fill: #000; fill-opacity: 0.1; }
+.u-tile-light { fill: #fff; fill-opacity: 0.06; }
+/* Small things lying about. */
+.fu-web { fill: none; stroke: #e8e6df; stroke-opacity: 0.55; stroke-width: 0.025; }
+.fu-planks rect { fill: #7a5a38; stroke: #2a1f17; stroke-width: 0.03; }
+.place-cave .i-puddle-water, .place-dungeon .i-puddle-water { fill: #2b4652; fill-opacity: 0.7; stroke: #13232a; }
