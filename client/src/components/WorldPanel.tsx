@@ -6,6 +6,7 @@ import { doorStrength } from '../../../shared/checks.ts';
 import { TRAPS, TRAP_KINDS, type TrapKind } from '../../../shared/traps.ts';
 import { doorState, insideDoor, BUILDING_TYPES, MOODS, PLACE_KINDS, type BuildingType, type Entrance, type Npc, type Place, type PlaceContext, type PlaceKind, type PlaceSummary, type GenerateKind } from '../../../shared/places.ts';
 import { NPC_ROLES, generateFor, generatePlace, randomNpc } from '../../../shared/generate.ts';
+import { BIOMES, type Biome } from '../../../shared/biomes.ts';
 import { newSeed } from '../../../shared/random.ts';
 import type { GameStore } from '../game.ts';
 import { monsterStats, useMonsters } from './Combat.tsx';
@@ -598,12 +599,13 @@ function NewPlaceForm({ partyLevel, onPreview }: { partyLevel: number; onPreview
   const [mood, setMood] = useState('peaceful');
   const [size, setSize] = useState<PlaceContext['size']>('medium');
   const [level, setLevel] = useState(partyLevel);
+  const [biome, setBiome] = useState<Biome>('woodland');
   return (
     <form
       className="stack-sm"
       onSubmit={(e) => {
         e.preventDefault();
-        onPreview({ kind, building, name: name.trim() || undefined, seed: newSeed(), context: { description, mood, size, level } });
+        onPreview({ kind, building, name: name.trim() || undefined, seed: newSeed(), context: { description, mood, size, level, ...(kind !== 'building' && kind !== 'blank' ? { biome } : {}) } });
       }}
       data-testid="new-place-form"
     >
@@ -635,6 +637,18 @@ function NewPlaceForm({ partyLevel, onPreview }: { partyLevel: number; onPreview
         maxLength={500}
         aria-label="Description"
       />
+      {kind !== 'building' && kind !== 'blank' && (
+        <label className="inline-label">
+          Country
+          <select value={biome} onChange={(e) => setBiome(e.target.value as Biome)} data-testid="place-biome">
+            {BIOMES.map((b) => (
+              <option key={b.biome} value={b.biome}>
+                {b.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className="inline-label">
         Mood
         <select value={mood} onChange={(e) => setMood(e.target.value)}>

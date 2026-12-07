@@ -2079,5 +2079,17 @@
 "No way through": "No hay paso",
 "There is no way through from here.": "No hay paso desde aquí.",
 "A wall is in the way.": "Hay una pared en medio.",
-"A closed door is in the way.": "Hay una puerta cerrada en medio."
+"A closed door is in the way.": "Hay una puerta cerrada en medio.",
+"Country": "Paisaje",
+"Woodland": "Bosque",
+"Grassland": "Praderas",
+"Coast": "Costa",
+"Swamp": "Pantano",
+"Mountains": "Montañas",
+"Snowy north": "Norte nevado",
+"Desert": "Desierto",
+"Jungle": "Selva",
+"Volcanic": "Volcánico",
+"Feywild": "Tierras feéricas",
+"Underdark": "Infraoscuridad"
 }
