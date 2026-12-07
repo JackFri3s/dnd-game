@@ -5,7 +5,7 @@
 // the place's seed, so every screen draws exactly the same map.
 
 import type { Point } from '../../../shared/geometry.ts';
-import { CHUNK, allWalls, looseWalls, type Feature, type FloorMaterial, type Place } from '../../../shared/places.ts';
+import { CHUNK, allWalls, inBuilding, looseWalls, type Feature, type FloorMaterial, type Place } from '../../../shared/places.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 import { rect } from '../../../shared/shapes.ts';
 
@@ -31,9 +31,9 @@ export interface Layer {
   /**
    * With textures only: where the soft ground pieces go, worked out apart (see map/textured.ts):
    * 'dirt' (roads and paths blended into the grass), 'shade' (soft shadows and darker grass),
-   * 'decor' (tufts, bushes, crops and clutter).
+   * 'decor' (tufts, bushes, crops and clutter), 'meadow' (softer grass in broad patches).
    */
-  slot?: 'dirt' | 'shade' | 'decor';
+  slot?: 'dirt' | 'shade' | 'decor' | 'meadow';
 }
 
 /** Where one thing goes that the art packs can show as a picture (a tree, a well…). */
@@ -225,8 +225,8 @@ function villageDrawing(place: Place): Drawing {
     layers.push({ d, className: 'v-field-tex', tex: `field:${crop}`, rot: (Number(deg) * Math.PI) / 180, when: 'tex' });
   }
 
-  // With textures: dirt blended softly into the grass (roads, squares and riverbanks alike).
-  layers.push({ d: '', className: '', slot: 'dirt', when: 'tex' });
+  // With textures: softer grass in patches, then dirt blended into it (roads, yards, paths, banks).
+  layers.push({ d: '', className: '', slot: 'meadow', when: 'tex' }, { d: '', className: '', slot: 'dirt', when: 'tex' });
 
   // Rivers: a sandy shore, the banks, the water, and light on the water.
   for (const f of by('water')) {
@@ -262,8 +262,11 @@ function villageDrawing(place: Place): Drawing {
   for (const t of by('tree')) shadows += circleD(t.x + shadowOff.x * 1.2, t.y + shadowOff.y * 1.2, t.r * 0.95);
   for (const r of by('rock')) shadows += polyD(r.poly.map((p) => add(p, shadowOff, 0.6)));
   layers.push({ d: shadows, className: 'v-shadow', when: 'plain' });
-  // With textures: soft shadows and darker grass at the walls (one picture), then the plants.
-  layers.push({ d: '', className: '', slot: 'shade', when: 'tex' }, { d: '', className: '', slot: 'decor', when: 'tex' });
+  // With textures: soft shadows and darker grass at the walls (one picture), porches of planks
+  // at the front doors, then the plants and the clutter in the yards.
+  layers.push({ d: '', className: '', slot: 'shade', when: 'tex' });
+  layers.push(...porchLayers(place));
+  layers.push({ d: '', className: '', slot: 'decor', when: 'tex' });
 
   // Rocks.
   const spots: Spot[] = [];
@@ -757,6 +760,99 @@ function drawInside(
 export type WallMat = 'wood' | 'stone' | 'dungeon' | 'cave' | 'town' | 'low' | 'fence';
 
 const STONE_BUILDINGS = new Set(['temple', 'keep', 'tower', 'hall']);
+
+/** A door in a building's outside wall, with the way out of it (a unit vector). */
+export interface OuterDoor {
+  x: number;
+  y: number;
+  a: number;
+  w: number;
+  out: Point;
+  building: Building;
+  /** The building's door nearest a road (where its path and porch go). */
+  front: boolean;
+}
+
+/** The doors in buildings' outside walls: inside the building on one side only. */
+export function outerDoors(place: Place): OuterDoor[] {
+  const buildings = place.features.filter((f): f is Building => f.t === 'building' && !f.ruined);
+  const roads = place.features.filter((f): f is Extract<Feature, { t: 'road' }> => f.t === 'road');
+  // (each building's box first: a town has hundreds of doors and buildings)
+  const boxes = new Map(buildings.map((b) => {
+    // (the outline and every part: wings and bays reach past the main outline)
+    const pts = [...b.poly, ...(b.parts ?? []).flatMap((q) => {
+      const r = Math.hypot(q.w, q.h) / 2;
+      return [{ x: q.x - r, y: q.y - r }, { x: q.x + r, y: q.y + r }];
+    })];
+    const xs = pts.map((p) => p.x);
+    const ys = pts.map((p) => p.y);
+    return [b, [Math.min(...xs) - 1.5, Math.min(...ys) - 1.5, Math.max(...xs) + 1.5, Math.max(...ys) + 1.5]];
+  }));
+  const near = (b: Building, p: Point) => {
+    const [x0, y0, x1, y1] = boxes.get(b)!;
+    return p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
+  };
+  const out: OuterDoor[] = [];
+  for (const d of place.features) {
+    if (d.t !== 'door') continue;
+    const n = { x: -Math.sin(d.a), y: Math.cos(d.a) };
+    const p1 = add(d, n, 0.6);
+    const p2 = add(d, n, -0.6);
+    for (const b of buildings) {
+      if (!near(b, d)) continue;
+      const i1 = inBuilding(b, p1);
+      const i2 = inBuilding(b, p2);
+      if (i1 === i2) continue;
+      const outside = i1 ? p2 : p1;
+      if (buildings.some((o) => o !== b && near(o, outside) && inBuilding(o, outside))) break;
+      out.push({ x: d.x, y: d.y, a: d.a, w: d.w, out: i1 ? { x: -n.x, y: -n.y } : n, building: b, front: false });
+      break;
+    }
+  }
+  // Each building's front door: the one with a road nearest to it.
+  const roadDist = (p: Point) => Math.min(Infinity, ...roads.map((r) => distToLine(p, r.pts)));
+  const best = new Map<Building, { door: OuterDoor; d: number }>();
+  for (const o of out) {
+    const d = roadDist(add(o, o.out, 1.5));
+    const was = best.get(o.building);
+    if (!was || d < was.d) best.set(o.building, { door: o, d });
+  }
+  for (const { door } of best.values()) door.front = true;
+  return out;
+}
+
+function distToLine(p: Point, pts: Point[]) {
+  let best = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const v = sub(pts[i + 1], a);
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * v.x + (p.y - a.y) * v.y) / (v.x * v.x + v.y * v.y || 1)));
+    best = Math.min(best, Math.hypot(p.x - a.x - t * v.x, p.y - a.y - t * v.y));
+  }
+  return best;
+}
+
+/** With textures: a porch of planks outside most front doors (drawing only; nothing blocks). */
+function porchLayers(place: Place): Layer[] {
+  const rng = makeRng(place.seed ^ 0x90c4);
+  const decks = new Map<number, string>();
+  let edge = '';
+  for (const o of outerDoors(place)) {
+    const roll = rng();
+    if (!o.front || roll < 0.25 || STONE_BUILDINGS.has(o.building.type)) continue;
+    // A step or a small stoop: about a square deep, a little wider than the door.
+    const depth = 0.7 + (roll > 0.75 ? 0.3 : 0);
+    const wide = Math.min(o.w + 0.6, 2.6);
+    const c = add(o, o.out, 0.15 + depth / 2);
+    const deck = rect(c.x, c.y, wide, depth, o.a);
+    const deg = ((Math.round((o.a * 180) / Math.PI) % 180) + 180) % 180;
+    decks.set(deg, (decks.get(deg) ?? '') + polyD(deck));
+    edge += polyD(deck);
+  }
+  const out: Layer[] = [{ d: edge, className: 'v-porch-edge', when: 'tex' }];
+  for (const [deg, d] of decks) out.push({ d, className: 'v-porch', tex: 'floor:wood', rot: (deg * Math.PI) / 180 + Math.PI / 2, when: 'tex' });
+  return out;
+}
 
 /** How thick each kind of wall is drawn (map units; the walls that block are lines). */
 const WALL_T: Record<WallMat, number> = { wood: 0.3, stone: 0.4, dungeon: 0.5, cave: 0.3, town: 0.8, low: 0.35, fence: 0.16 };

@@ -72,11 +72,14 @@ paths. How the pieces fit together:
   wall bands their wall). `when: 'plain'` layers are only drawn without textures (the painted and
   inked look), `when: 'tex'` only with them. Everything else is drawn in both.
 - **Soft ground** (`client/src/map/textured.ts`, once per place, from its seed): a low-resolution
-  mask of where dirt shows (roads, squares, banks, doorsteps, bare patches, ragged by noise), one
-  picture of shade (darker grass in patches and at the foot of walls, sunlit dry patches, soft
-  shadows cast down and right), and where the decor goes. The browser stretches the pictures
-  smoothly: soft edges with no filters. Slots in the layer list (`slot: 'dirt' | 'shade' |
-  'decor'`) say where they are drawn.
+  mask of where dirt shows (roads, squares, banks, worn yards round the houses, trodden ground at
+  every outside door, a curved path from each front door to the nearest road, bare patches, all
+  ragged by noise), a mask of softer meadow grass in broad patches, one picture of shade (darker
+  grass in patches and at the foot of walls, sunlit dry patches, soft shadows of buildings,
+  walls, fences and trees cast down and right), and where the decor goes. The browser stretches
+  the pictures smoothly: soft edges with no filters. Slots in the layer list (`slot: 'meadow' |
+  'dirt' | 'shade' | 'decor'`) say where they are drawn. Outside doors and front doors come from
+  `outerDoors` in art.ts.
 - **Walls** (`wallLayers`): a dark outline along the wall line, a band of wall texture on top
   turned to each wall, and square posts at the ends and joins (timber posts for wooden buildings,
   dressed stone for temples, keeps, towers and halls). Dungeons get thick stone without posts,
@@ -87,8 +90,17 @@ paths. How the pieces fit together:
   building stay hidden while its roof is on.
 - **Roofs** keep their faces, ridges and hips; each face gets the roof texture along its slope
   and the same shading as the painted roofs (lit faces top left).
-- **Decor** never goes on roads, floors, fields or water, and stays sparse (at most 2,200 pieces).
-  It's drawing only: it never blocks anything.
+- **Porches**: a plank stoop at most front doors (not temples, keeps, towers or halls).
+- **Decor**: a sprinkle of tufts, grass, ferns, bushes and the odd flower or stump over the
+  grass, and thicker clumps where nobody walks: along fences and walls and hugging the houses'
+  walls. Never on roads, paths, floors, fields or water, nor in front of a door (tokens stand
+  there). Yards get a few things against the walls, never on the front: barrels, crates, sacks,
+  firewood, a wheelbarrow; farms, stables and mills hay, a cart or a lean-to. It's drawing only:
+  it never blocks anything.
+- **Speed**: with textures, a screen draws only the pictures (trees, decor, furniture) in the part
+  of the map it has painted (`placeView`, in 16-square cells), no small plants when zoomed far
+  out, and no furniture under a roof that is on. The plain map draws everything, as before.
+  A large town on a phone slowed down four times takes about 1.2–1.5 s to draw.
 - Tones: the pack pictures are painted bright; plants, dirt, water and rock are darkened and
   desaturated at build time (`tone` in the rules) so the map stays moody and tokens stand out.
 

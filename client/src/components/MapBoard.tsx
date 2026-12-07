@@ -19,7 +19,7 @@ import { planMove, reachable, type MoveWorld } from '../../../shared/movement.ts
 import { SIDE_ROTATION, facingSide } from '../seats.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 import type { Entrance } from '../../../shared/places.ts';
-import { DoorLayer, EntranceMarkers, PlaceLayer, TrapLayer } from './PlaceLayer.tsx';
+import { DoorLayer, EntranceMarkers, PlaceLayer, TrapLayer, placeView } from './PlaceLayer.tsx';
 import type { Trap } from '../../../shared/traps.ts';
 import { inBuilding, type Door } from '../../../shared/places.ts';
 import { shownView } from '../camera.ts';
@@ -484,6 +484,17 @@ export function MapBoard({
       .sort()
       .join(',');
   }, [state.place, state.tokens, roofs]);
+  // The part of the map the painted layer covers (pictures elsewhere aren't drawn; see PlaceLayer).
+  const viewNow = placeView(
+    paintedCam.x,
+    paintedCam.y,
+    paintedCam.scale,
+    2 * Math.max(mid.x + margin.x, size.w + margin.x - mid.x),
+    2 * Math.max(mid.y + margin.y, size.h + margin.y - mid.y),
+  );
+  const viewKey = `${viewNow.x0},${viewNow.y0},${viewNow.x1},${viewNow.y1},${viewNow.far}`;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const paintedView = useMemo(() => viewNow, [viewKey]);
   const transformOf = (c: Camera) => `translate(${mid.x + margin.x} ${mid.y + margin.y}) scale(${c.scale}) translate(${-c.x} ${-c.y})`;
   const transform = transformOf(camera);
   const px = 1 / camera.scale; // one screen pixel in map units, for line widths
@@ -526,7 +537,7 @@ export function MapBoard({
           </radialGradient>
         </defs>
         <rect className="board-bg" x={0} y={0} width={state.board.w} height={state.board.h} rx={0.2} />
-        {state.place && <PlaceLayer place={state.place} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} />}
+        {state.place && <PlaceLayer place={state.place} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} view={paintedView} />}
         <rect className="board-tex" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-stains)" />
         <rect className="board-tex" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-grain)" />
         <rect className="board-vignette" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-vignette)" />

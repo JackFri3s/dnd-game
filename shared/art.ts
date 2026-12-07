@@ -80,8 +80,8 @@ export const MAP_THINGS = [
   'tuft', 'grass', 'fern', 'bush', 'flowers', 'stump',
   // Built things: posts at the corners and joins of wooden walls, doors and windows in the walls.
   'post-wood', 'post-stone', 'door-wood', 'door-stone', 'window', 'stairs-wood', 'stairs-stone',
-  // Gardens and yards.
-  'crop', 'cart', 'bridge',
+  // Gardens and yards: crops, carts, and things kept against outside walls.
+  'crop', 'cart', 'bridge', 'wheelbarrow', 'firewood', 'lean-to', 'hay',
 ] as const;
 
 /**
@@ -90,7 +90,7 @@ export const MAP_THINGS = [
  * walls (laid along each wall line), `rock:*` the solid rock around caves and dungeons.
  */
 export const TEXTURES = [
-  'ground:grass', 'ground:dirt', 'ground:water',
+  'ground:grass', 'ground:meadow', 'ground:dirt', 'ground:water',
   'floor:wood', 'floor:stone', 'floor:flag', 'floor:earth', 'floor:tile', 'floor:cave', 'floor:planks',
   'roof:wood', 'roof:slate', 'roof:thatch',
   'field:soil', 'field:green', 'field:gold',

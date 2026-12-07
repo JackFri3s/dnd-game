@@ -862,6 +862,9 @@ details.more[open] summary::before { content: '▾'; }
 .w-cave-rock { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .i-rock-ground { stroke: none; }
 .t-shade { pointer-events: none; }
+/* Porches of planks at front doors (textured map only), with a dark edge and a step's shadow. */
+.v-porch-edge { fill: none; stroke: #17110c; stroke-width: 0.22; stroke-linejoin: round; }
+.v-porch { stroke: #2a1d12; stroke-width: 0.05; }
 .v-field-tex { stroke: #241a10; stroke-width: 0.1; stroke-opacity: 0.7; stroke-linejoin: round; }
 .v-roof-tex { stroke: none; }
 .v-roof-shade { stroke: none; }

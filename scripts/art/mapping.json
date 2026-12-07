@@ -222,7 +222,8 @@
    "aspect": 1,
    "keep": 3,
    "tone": {
-    "brightness": 0.8
+    "brightness": 0.55,
+    "saturation": 0.7
    }
   },
   "post-wood": {
@@ -324,6 +325,64 @@
    "as": "object",
    "aspect": 3,
    "keep": 1
+  },
+  "wheelbarrow": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Wheelbarrows/Wheelbarrow_Wood_Walnut_A_1x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Wheelbarrows/Wheelbarrow_Wood_Walnut_B_1x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Wheelbarrows/Wheelbarrow_Wood_Walnut_C_1x2.webp"
+   ],
+   "as": "object",
+   "aspect": 0.5,
+   "keep": 2,
+   "tone": {
+    "brightness": 0.85,
+    "saturation": 0.85
+   }
+  },
+  "firewood": {
+   "files": [
+    "core:!Core_Settlements/Lightsources/Coals_and_Firewood/Firewood/Firewood_Log_Pile_Wood_A1_3x1.webp",
+    "core:!Core_Settlements/Lightsources/Coals_and_Firewood/Firewood/Firewood_Log_Pile_Wood_A2_3x1.webp",
+    "core:!Core_Settlements/Lightsources/Coals_and_Firewood/Firewood/Firewood_Log_Pile_Wood_A5_2x1.webp",
+    "core:!Core_Settlements/Lightsources/Coals_and_Firewood/Firewood/Firewood_Log_Pile_Wood_A6_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 2.5,
+   "keep": 3,
+   "tone": {
+    "brightness": 0.85,
+    "saturation": 0.85
+   }
+  },
+  "lean-to": {
+   "files": [
+    "core:!Core_Settlements/Structures/Shelters/Lean_To/Lean_To_Cloth_Olive_Wood_Ashen_A1_3x2.webp",
+    "core:!Core_Settlements/Structures/Shelters/Lean_To/Lean_To_Cloth_Olive_Wood_Ashen_B1_3x2.webp",
+    "core:!Core_Settlements/Structures/Shelters/Lean_To/Lean_To_Cloth_Olive_Wood_Ashen_C1_3x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1.5,
+   "keep": 2,
+   "tone": {
+    "brightness": 0.8,
+    "saturation": 0.8
+   }
+  },
+  "hay": {
+   "files": [
+    "core:!Core_Settlements/Natural_Decor/Hay/Hay_Bale_01_A1_2x1.webp",
+    "core:!Core_Settlements/Natural_Decor/Hay/Hay_Bale_01_A2_2x1.webp",
+    "core:!Core_Settlements/Natural_Decor/Hay/Hay_Bale_01_A4_2x1.webp",
+    "core:!Core_Settlements/Natural_Decor/Hay/Hay_Bale_01_A5_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 2,
+   "keep": 2,
+   "tone": {
+    "brightness": 0.78,
+    "saturation": 0.75
+   }
   },
   "furniture:table": {
    "files": [
@@ -498,7 +557,11 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 4
+   "keep": 4,
+   "tone": {
+    "brightness": 0.85,
+    "saturation": 0.85
+   }
   },
   "furniture:millstone": {
    "files": [
@@ -535,7 +598,11 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 5
+   "keep": 5,
+   "tone": {
+    "brightness": 0.75,
+    "saturation": 0.7
+   }
   },
   "furniture:sack": {
    "files": [
@@ -550,7 +617,11 @@
    ],
    "as": "object",
    "aspect": 1.15,
-   "keep": 4
+   "keep": 4,
+   "tone": {
+    "brightness": 0.8,
+    "saturation": 0.8
+   }
   },
   "furniture:shelf": {
    "files": [
@@ -3570,13 +3641,22 @@
     "saturation": 0.8
    }
   },
+  "ground:meadow": {
+   "file": "core:Woodlands/!Wilderness/Textures/Grass/Grass_A_01.jpg",
+   "kind": "tile",
+   "units": 9,
+   "tone": {
+    "brightness": 0.5,
+    "saturation": 0.75
+   }
+  },
   "ground:dirt": {
    "file": "core:Woodlands/!Wilderness/Textures/Dirt/Dirt_B_01.jpg",
    "kind": "tile",
    "units": 6,
    "tone": {
-    "brightness": 0.62,
-    "saturation": 0.55
+    "brightness": 0.7,
+    "saturation": 0.6
    }
   },
   "ground:water": {

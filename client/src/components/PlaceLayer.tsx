@@ -15,7 +15,38 @@ const deg = (a: number) => (a * 180) / Math.PI;
  * The drawn map of a place: a painted village, or an inked interior, cave or dungeon.
  * See map/art.ts for how it's worked out, and `.v-*` / `.i-*` in styles.css for colours.
  */
-export const PlaceLayer = memo(function PlaceLayer({ place, openRoofs = '', seeThrough }: { place: Place; openRoofs?: string; seeThrough?: boolean }) {
+/**
+ * The part of the map a screen has painted (map units, snapped outwards to whole cells so it
+ * only changes now and then), and whether it is zoomed so far out that small things vanish.
+ */
+export interface PlaceView {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  far: boolean;
+}
+const VIEW_CELL = 16;
+/** The painted part of the map, from the camera (centre, pixels per unit) and the painted box's size in pixels. */
+export function placeView(cx: number, cy: number, scale: number, wPx: number, hPx: number): PlaceView {
+  const hw = wPx / 2 / scale;
+  const hh = hPx / 2 / scale;
+  const snap = (v: number, up: boolean) => (up ? Math.ceil(v / VIEW_CELL) : Math.floor(v / VIEW_CELL)) * VIEW_CELL;
+  return { x0: snap(cx - hw, false), y0: snap(cy - hh, false), x1: snap(cx + hw, true), y1: snap(cy + hh, true), far: scale < 14 };
+}
+
+export const PlaceLayer = memo(function PlaceLayer({
+  place,
+  openRoofs = '',
+  seeThrough,
+  view,
+}: {
+  place: Place;
+  openRoofs?: string;
+  seeThrough?: boolean;
+  /** With the textures on: only the pictures in this part are drawn (see placeView). */
+  view?: PlaceView;
+}) {
   const drawing = useMemo(() => drawPlace(place), [place]);
   const open = useMemo(() => new Set(openRoofs.split(',')), [openRoofs]);
   const { w, h } = place.size;
@@ -46,9 +77,42 @@ export const PlaceLayer = memo(function PlaceLayer({ place, openRoofs = '', seeT
     };
     drawing.layers.forEach(look);
     drawing.roofs?.forEach((r) => r.layers.forEach(look));
-    for (const key of ['ground:dirt']) if (tex.tex[key]) used.set(patternId(key, 0), { key, deg: 0 });
+    for (const key of ['ground:dirt', 'ground:meadow']) if (tex.tex[key]) used.set(patternId(key, 0), { key, deg: 0 });
     return used;
   }, [tex, drawing]);
+  // With the textures (thousands of pictures on a big map): only the pictures where this screen
+  // looks, no plants when zoomed far out, and no furniture under a roof that is on. The drawn
+  // map without the art keeps everything.
+  const cull = tex && view ? view : null;
+  const viewKey = cull ? `${cull.x0},${cull.y0},${cull.x1},${cull.y1},${cull.far}` : '';
+  const inView = (x: number, y: number, r: number) => !cull || (x + r >= cull.x0 && x - r <= cull.x1 && y + r >= cull.y0 && y - r <= cull.y1);
+  const visible = useMemo(() => {
+    const out = new Map<string, Spot[]>();
+    for (const [group, spots] of pictured) {
+      if (cull?.far && group === 'decor') out.set(group, []);
+      else out.set(group, cull ? spots.filter((s) => inView(s.x, s.y, Math.max(s.w, s.h))) : spots);
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pictured, viewKey]);
+  const covered = useMemo(() => {
+    if (!cull || seeThrough) return null;
+    return place.features.filter((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building' && !!f.id && !open.has(f.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [place, open, seeThrough, !!cull]);
+  const items = useMemo(
+    () =>
+      !cull
+        ? drawing.items
+        : drawing.items.filter((it) => {
+            if (it.k !== 'furniture' && it.k !== 'rug') return true;
+            const f = it.f;
+            if (!inView(f.x, f.y, Math.max(f.w, f.h))) return false;
+            return !covered?.some((b) => inBuilding(b, f));
+          }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [drawing, viewKey, covered],
+  );
   const shown = new Set<string>();
   const maskId = `dirt-${place.id}-${place.seed}`;
   const layer = (l: Layer, i: number) => {
@@ -56,14 +120,16 @@ export const PlaceLayer = memo(function PlaceLayer({ place, openRoofs = '', seeT
     if (l.slot) {
       if (l.slot === 'dirt' && ground?.dirt && tex?.tex['ground:dirt'])
         return <rect key={i} className="t-dirt" x={0} y={0} width={w} height={h} fill={`url(#${patternId('ground:dirt', 0)})`} mask={`url(#${maskId})`} />;
+      if (l.slot === 'meadow' && ground?.meadow && tex?.tex['ground:meadow'])
+        return <rect key={i} className="t-meadow" x={0} y={0} width={w} height={h} fill={`url(#${patternId('ground:meadow', 0)})`} mask={`url(#meadow-${maskId})`} />;
       if (l.slot === 'shade' && ground?.shade) return <image key={i} className="t-shade" href={ground.shade} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />;
-      if (l.slot === 'decor' && art && pictured.has('decor')) return <SpotPictures key={i} art={art} seed={place.seed} spots={pictured.get('decor')!} />;
+      if (l.slot === 'decor' && art && pictured.has('decor')) return <SpotPictures key={i} art={art} seed={place.seed} spots={visible.get('decor')!} />;
       return null;
     }
     if (art && l.art && pictured.has(l.art)) {
       if (shown.has(l.art)) return null;
       shown.add(l.art);
-      return <SpotPictures key={i} art={art} seed={place.seed} spots={pictured.get(l.art)!} />;
+      return <SpotPictures key={i} art={art} seed={place.seed} spots={visible.get(l.art)!} />;
     }
     if (!l.d) return null;
     const paint = tex && l.tex && tex.tex[l.tex] ? `url(#${patternId(l.tex, texDeg(l.tex, l.rot))})` : null;
@@ -91,12 +157,17 @@ export const PlaceLayer = memo(function PlaceLayer({ place, openRoofs = '', seeT
             <image href={ground.dirt} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />
           </mask>
         )}
+        {ground?.meadow && (
+          <mask id={`meadow-${maskId}`} maskUnits="userSpaceOnUse" x={0} y={0} width={w} height={h}>
+            <image href={ground.meadow} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />
+          </mask>
+        )}
       </defs>
       <g clipPath="url(#place-clip)">
         {place.kind !== 'village' && place.kind !== 'land' && place.kind !== 'blank' && <rect className="i-paper" x={0} y={0} width={w} height={h} />}
         {drawing.layers.map(layer)}
         {drawing.shading && !tex && <image href={drawing.shading} x={0} y={0} width={w} height={h} preserveAspectRatio="none" className="v-shading" />}
-        {drawing.items.map((item, i) => (
+        {items.map((item, i) => (
           <ItemView key={i} item={item} art={art} seed={place.seed} />
         ))}
         {/* Roofs: lifted where someone is inside; the DM sees through them. */}
