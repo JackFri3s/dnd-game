@@ -574,7 +574,7 @@ export function MapBoard({
             <path className="area-shape" d={preview.shape} strokeWidth={1.5 * px} />
           </>
         )}
-        {state.place && <DoorLayer place={state.place} doors={state.doors ?? {}} selectedId={selectedDoorId} showLocks={showLocks} onTap={onTapMap || tool ? undefined : onTapDoor} />}
+        {state.place && <DoorLayer place={state.place} doors={state.doors ?? {}} selectedId={selectedDoorId} showLocks={showLocks} onTap={onTapMap || tool ? undefined : onTapDoor} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} />}
         {state.place && state.traps?.length ? <TrapLayer traps={state.traps} dm={!!showLocks} selectedId={selectedTrapId} onTap={onTapMap || tool ? undefined : onTapTrap} /> : null}
         {state.place && <EntranceMarkers place={state.place} scale={camera.scale} selectedId={selectedEntranceId} onTap={onTapMap ? undefined : onTapEntrance} />}
         {/* The Main Screen's frame: under the tokens, so a token under its edge can still be dragged. */}

@@ -12,9 +12,9 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync }
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { ART_CREDIT, lightAtlas, type ArtIndex, type ArtSprite } from '../../shared/art.ts';
+import { ART_CREDIT, lightAtlas, type ArtIndex, type ArtSprite, type ArtTexture } from '../../shared/art.ts';
 import { BUILD_DIR, PACK_INDEX, type PackIndex } from './index.ts';
-import { MAPPING_FILE, type MappedThing, type Mapping } from './match.ts';
+import { MAPPING_FILE, type MappedTexture, type MappedThing, type Mapping } from './match.ts';
 import { PACK_PPS, packShelves, type PackFile } from './pack.ts';
 
 /** Pixels per 5 ft square in the sharp atlases (the light ones get half). */
@@ -55,6 +55,7 @@ async function loadPicture(root: string, f: PackFile, thing: MappedThing): Promi
   const w = Math.max(1, Math.round(f.px.w * k));
   const h = Math.max(1, Math.round(f.px.h * k));
   let img = sharp(join(root, f.path)).ensureAlpha().resize(w, h, { kernel: 'lanczos3' });
+  if (thing.tone) img = img.modulate({ brightness: thing.tone.brightness ?? 1, saturation: thing.tone.saturation ?? 1 });
   if (turn) img = sharp(await img.png().toBuffer()).rotate(turn * 90);
   const { data, info } = await img.raw().toBuffer({ resolveWithObject: true });
   // Cut away the empty (transparent) edges.
@@ -103,6 +104,76 @@ function closestShapes(pics: Picture[], thing: MappedThing): Picture[] {
   return ranked.slice(0, thing.keep).sort((a, b) => a.i - b.i).map((r) => r.p);
 }
 
+/** The rows of a raw RGBA picture that are solid. */
+function drawnRange(data: Buffer, w: number, h: number): [number, number] {
+  let lo = -1;
+  let hi = -1;
+  const n = h;
+  const m = w;
+  for (let i = 0; i < n; i++) {
+    let count = 0;
+    for (let j = 0; j < m; j++) if (data[(i * w + j) * 4 + 3] > 200) count++;
+    // A row counts when most of it is solid (a path's ragged ends don't).
+    if (count > m * 0.6) {
+      if (lo < 0) lo = i;
+      hi = i;
+    }
+  }
+  return [lo, hi];
+}
+
+/**
+ * One repeating picture, in both sizes. Tiles are resized as a 3 × 3 block and cut from the
+ * middle, so they still join seamlessly; strips keep their middle rows only (no outline), resized
+ * three in a row.
+ */
+async function loadTexture(root: string, f: PackFile, t: MappedTexture): Promise<{ sharp: Buffer; light: Buffer; tex: Omit<ArtTexture, 'file'> }> {
+  const turn = ((t.turn ?? 0) % 4 + 4) % 4;
+  let img = sharp(join(root, f.path)).ensureAlpha();
+  if (turn) img = sharp(await img.png().toBuffer()).rotate(turn * 90);
+  const { data, info } = await img.raw().toBuffer({ resolveWithObject: true });
+  // Cut to the solid part: roofs have a ragged eave at the bottom, strips are thin.
+  let [y0, y1] = drawnRange(data, info.width, info.height);
+  if (y0 < 0) throw new Error('nothing solid in it');
+  if (t.kind === 'strip') {
+    // A strip: its middle (the outline is drawn by the map itself, so walls join cleanly).
+    const inset = Math.round((y1 - y0 + 1) * 0.2);
+    y0 += inset;
+    y1 -= inset;
+  }
+  // Paths and textures repeat across their whole width.
+  const x0 = 0;
+  const x1 = info.width - 1;
+  const cw = x1 - x0 + 1;
+  const ch = y1 - y0 + 1;
+  const cut = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } })
+    .extract({ left: x0, top: y0, width: cw, height: ch })
+    .flatten({ background: { r: 40, g: 30, b: 22 } })
+    .raw()
+    .toBuffer();
+  // Its size in units: tiles by width, strips by height.
+  const k = t.kind === 'tile' ? t.units / cw : t.units / ch;
+  const uw = cw * k;
+  const uh = ch * k;
+  const make = async (ppu: number) => {
+    const w = Math.max(4, Math.round(uw * ppu));
+    const h = Math.max(4, Math.round(uh * ppu));
+    const rep = t.kind === 'tile' ? 3 : 1;
+    const block = sharp({ create: { width: cw * 3, height: ch * rep, channels: 3, background: '#000' } }).composite(
+      Array.from({ length: 3 * rep }, (_, i) => ({ input: cut, raw: { width: cw, height: ch, channels: 3 as const }, left: (i % 3) * cw, top: Math.floor(i / 3) * ch })),
+    );
+    let out = sharp(await block.png().toBuffer()).resize(w * 3, h * rep, { kernel: 'lanczos3', fit: 'fill' });
+    out = sharp(await out.png().toBuffer()).extract({ left: w, top: rep === 3 ? h : 0, width: w, height: h });
+    if (t.tone) {
+      const { brightness = 1, saturation = 1, hue = 0, gamma } = t.tone;
+      out = sharp(await out.png().toBuffer()).modulate({ brightness, saturation, hue });
+      if (gamma) out = out.gamma(gamma);
+    }
+    return out.webp({ quality: ppu === PPU ? 80 : 74, effort: 5 }).toBuffer();
+  };
+  return { sharp: await make(PPU), light: await make(PPU / 2), tex: { w: round2(uw), h: round2(uh) } };
+}
+
 export async function buildArt(mapping: Mapping, packs: PackIndex): Promise<{ index: ArtIndex; files: { name: string; bytes: number }[] }> {
   const byRef = new Map(packs.files.map((f) => [`${f.pack}:${f.path}`, f]));
   const loaded = new Map<string, Picture | null>();
@@ -115,7 +186,7 @@ export async function buildArt(mapping: Mapping, packs: PackIndex): Promise<{ in
       const root = f && packs.roots[f.pack];
       if (!f || !root) continue;
       // The same file turned differently is a different picture.
-      const id = `${ref}@${thing.turn ?? 0}`;
+      const id = `${ref}@${thing.turn ?? 0}@${JSON.stringify(thing.tone ?? {})}`;
       if (!loaded.has(id)) loaded.set(id, await loadPicture(root, f, thing).catch((e) => (console.warn(`Skipped ${ref}: ${e.message}`), null)));
       const pic = loaded.get(id);
       if (pic) pics.push(pic);
@@ -150,6 +221,24 @@ export async function buildArt(mapping: Mapping, packs: PackIndex): Promise<{ in
     atlases.push(name);
     files.push({ name, bytes: sharpWebp.length }, { name: lightAtlas(name), bytes: lightWebp.length });
   }
+  // Textures: a small file each (two sizes), named by content like the atlases.
+  const textures: Record<string, ArtTexture> = {};
+  for (const key of Object.keys(mapping.textures ?? {}).sort()) {
+    const t = mapping.textures![key];
+    const f = byRef.get(t.file);
+    const root = f && packs.roots[f.pack];
+    if (!f || !root) continue;
+    try {
+      const made = await loadTexture(root, f, t);
+      const name = `tex-${key.replace(/[^a-z]+/g, '-')}-${createHash('sha256').update(made.sharp).digest('hex').slice(0, 10)}.webp`;
+      writeFileSync(join(OUT_DIR, name), made.sharp);
+      writeFileSync(join(OUT_DIR, lightAtlas(name)), made.light);
+      files.push({ name, bytes: made.sharp.length }, { name: lightAtlas(name), bytes: made.light.length });
+      textures[key] = { file: name, ...made.tex };
+    } catch (e) {
+      console.warn(`Skipped texture ${key}: ${(e as Error).message}`);
+    }
+  }
   const index: ArtIndex = {
     version: 1,
     credit: ART_CREDIT,
@@ -157,6 +246,7 @@ export async function buildArt(mapping: Mapping, packs: PackIndex): Promise<{ in
     atlases,
     sprites,
     things: Object.fromEntries(Object.entries(things).map(([k, pics]) => [k, pics.map((p) => number.get(p)!)])),
+    textures,
   };
   const json = JSON.stringify(index);
   writeFileSync(join(OUT_DIR, 'index.json'), json);
@@ -174,7 +264,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const { index, files } = await buildArt(mapping, packs);
   const light = files.filter((f) => f.name.endsWith('.sd.webp')).reduce((s, f) => s + f.bytes, 0);
   const sharpBytes = files.filter((f) => f.name.endsWith('.webp') && !f.name.endsWith('.sd.webp')).reduce((s, f) => s + f.bytes, 0);
-  console.log(`${index.sprites.length} pictures for ${Object.keys(index.things).length} things in ${index.atlases.length} atlases (${((Date.now() - started) / 1000).toFixed(0)} s)`);
+  console.log(`${index.sprites.length} pictures for ${Object.keys(index.things).length} things in ${index.atlases.length} atlases, ${Object.keys(index.textures ?? {}).length} textures (${((Date.now() - started) / 1000).toFixed(0)} s)`);
   for (const f of readdirSync(OUT_DIR).sort()) console.log(`  ${f.padEnd(34)} ${mb(statSync(join(OUT_DIR, f)).size)}`);
   console.log(`Sharp (Main Screen): ${mb(sharpBytes)} of a ${mb(BUDGET.sharp)} budget`);
   console.log(`Light (phones):      ${mb(light)} of a ${mb(BUDGET.light)} budget`);

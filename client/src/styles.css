@@ -849,6 +849,35 @@ details.more[open] summary::before { content: '▾'; }
 .ink-thin { stroke: #2a1f17; stroke-width: 0.05; }
 .stripe { stroke: #f4efe2; stroke-width: 0.18; opacity: 0.8; }
 
+/* Textured maps (the art packs' textures, `.place.tex`): dark, moody, like a painted battlemap.
+   Walls: a dark outline under a band of planks or stone, square posts at the joins. */
+.w-outline { fill: none; stroke: #140f0b; stroke-linecap: square; stroke-linejoin: miter; }
+.w-low.w-outline, .w-fence.w-outline { stroke: #1a140e; stroke-opacity: 0.85; }
+.w-band { stroke: none; }
+.w-post { stroke: #140f0b; stroke-width: 0.05; stroke-linejoin: miter; }
+.w-cave-shadow { fill: none; stroke: #000; stroke-opacity: 0.3; stroke-linecap: round; stroke-linejoin: round; }
+.w-cave.w-outline { stroke: #0f0c0a; stroke-linecap: round; stroke-linejoin: round; }
+.w-cave-rock { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.i-rock-ground { stroke: none; }
+.t-shade { pointer-events: none; }
+.v-field-tex { stroke: #241a10; stroke-width: 0.1; stroke-opacity: 0.7; stroke-linejoin: round; }
+.v-roof-tex { stroke: none; }
+.v-roof-shade { stroke: none; }
+.v-roof-shade.shade-0 { fill: #fff3d8; opacity: 0.1; }
+.v-roof-shade.shade-1 { fill: #000; opacity: 0.12; }
+.v-roof-shade.shade-2 { fill: #000; opacity: 0.4; }
+.place.tex .v-ridge { stroke: #120c08; stroke-width: 0.12; }
+.place.tex .v-building-outline { stroke: #100b08; stroke-width: 0.12; }
+.place.tex .v-bridge { stroke: #160f0a; stroke-width: 0.12; }
+.place.tex .v-bridge-rail { stroke: #2b1d13; stroke-width: 0.26; }
+.place.tex .v-bank { stroke: #2b2419; stroke-opacity: 0.9; }
+.place.tex .v-water { stroke: #2e4c55; }
+.place.tex .v-water-light { stroke: #8fb4b8; opacity: 0.14; stroke-width: 0.1; }
+.place.tex .v-tower { stroke: #140f0b; }
+.place.tex .v-tower-top { stroke: #140f0b; stroke-dasharray: none; stroke-width: 0.08; }
+.place.tex .i-rock { stroke: #0f0c0a; stroke-width: 0.12; }
+.place.tex .i-column { fill: #7d776b; }
+
 /* Interiors, caves and dungeons: ink on paper */
 .i-paper { fill: #ebe7dd; }
 .i-halo { fill: none; stroke: #8c8678; stroke-width: 1.1; opacity: 0.35; stroke-linecap: round; stroke-linejoin: round; }
@@ -982,6 +1011,8 @@ details.more[open] summary::before { content: '▾'; }
 .door .door-leaf { fill: #9a6b40; stroke: #1f1b17; stroke-width: 0.07; }
 .doors.outside .door .door-leaf { fill: #5a3c25; }
 .door .door-swing { fill: none; stroke: #1f1b17; stroke-width: 0.04; stroke-dasharray: 0.12 0.1; opacity: 0.6; }
+.door .door-leaf.pic { fill: none; stroke: none; }
+.door.secret use { opacity: 0.55; }
 .door.tappable { cursor: pointer; }
 .door.locked .door-leaf { stroke: var(--range); stroke-width: 0.1; }
 .door-lock { fill: var(--range); }

@@ -2,9 +2,9 @@
 // No pictures here: the matcher is tried on made-up file names.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { npcGroup, parseArtIndex, pickVariant, placeSalt, type ArtIndex } from '../../shared/art.ts';
+import { MAP_THINGS, TEXTURES, npcGroup, parseArtIndex, pickVariant, placeSalt, type ArtIndex } from '../../shared/art.ts';
 import { describe, headerSize, packShelves, type PackFile } from '../../scripts/art/pack.ts';
-import { MAP_RULES, matchMapThing, matchMonster, spread, tokenBase } from '../../scripts/art/match.ts';
+import { MAP_RULES, TEXTURE_RULES, matchMapThing, matchMonster, matchTexture, spread, tokenBase } from '../../scripts/art/match.ts';
 
 const token = (path: string) => describe('tokens', path, { w: 400, h: 400 });
 const core = (path: string) => describe('core', path, { w: 400, h: 400 });
@@ -63,6 +63,32 @@ test('bad sprites and links are dropped, keeping the numbers in line', () => {
   assert.deepEqual(index.things.tree, [1]);
   assert.equal(index.things.rock, undefined);
   assert.equal(index.things.well, undefined);
+});
+
+test('textures are read with the index, bad ones dropped', () => {
+  const data = { ...goodIndex(), textures: { 'ground:grass': { file: 'tex-ground-grass-1.webp', w: 6, h: 6 }, 'floor:wood': { file: '../x.webp', w: 5, h: 5 }, 'roof:slate': { file: 'tex-roof.webp', w: 0, h: 4 }, 'wall:wood': { file: 'tex-wall.webp', w: 4, h: 500 } } };
+  const index = parseArtIndex(JSON.parse(JSON.stringify(data)))!;
+  assert.deepEqual(index.textures, { 'ground:grass': { file: 'tex-ground-grass-1.webp', w: 6, h: 6 } });
+  // An index with no good textures reads as one without any (older indexes).
+  assert.equal(parseArtIndex({ ...goodIndex(), textures: { a: 1 } })!.textures, undefined);
+});
+
+test('every map thing and texture has a rule', () => {
+  const noRule = ['market-stall']; // no picture in the packs yet (docs/ART-GAPS.md)
+  for (const k of MAP_THINGS) if (!noRule.includes(k)) assert.ok(MAP_RULES[k], k);
+  for (const k of TEXTURES) assert.ok(TEXTURE_RULES[k], k);
+});
+
+test('a texture is the first file its rule matches, by name only', () => {
+  const dir = 'Woodlands/!Wilderness/Textures/Grass/';
+  const files: PackFile[] = ['Grass_Wild_A_02', 'Grass_Wild_A_01', 'Grass_Lush_A_01'].map((n) => core(`${dir}${n}.webp`));
+  const t = matchTexture(files, TEXTURE_RULES['ground:grass'])!;
+  assert.equal(t.file, `core:${dir}Grass_Wild_A_01.webp`);
+  assert.equal(t.kind, 'tile');
+  assert.ok(t.units > 0);
+  assert.equal(matchTexture([], TEXTURE_RULES['ground:grass']), null);
+  // Only the core pack: the same name among the tokens is not a texture.
+  assert.equal(matchTexture([describe('tokens', `${dir}Grass_Wild_A_01.webp`, { w: 400, h: 400 })], TEXTURE_RULES['ground:grass']), null);
 });
 
 test('townsfolk jobs map to look groups', () => {

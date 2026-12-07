@@ -25,8 +25,8 @@ export const ArtDefs = memo(function ArtDefs({ art }: { art: LoadedArt }) {
 });
 
 /** A picture filling a box (map units, in the current drawing frame). */
-export function Sprite({ n, x, y, w, h }: { n: number; x: number; y: number; w: number; h: number }) {
-  return <use href={`#${spriteId(n)}`} x={x} y={y} width={w} height={h} />;
+export function Sprite({ n, x, y, w, h, rotate }: { n: number; x: number; y: number; w: number; h: number; rotate?: string }) {
+  return <use href={`#${spriteId(n)}`} x={x} y={y} width={w} height={h} transform={rotate} />;
 }
 
 /** The things a token's picture can come from, best first (see shared/art.ts keys). */

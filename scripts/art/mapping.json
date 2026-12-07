@@ -14,7 +14,11 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 6
+   "keep": 6,
+   "tone": {
+    "brightness": 0.78,
+    "saturation": 0.85
+   }
   },
   "tree-small": {
    "files": [
@@ -27,7 +31,11 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 4
+   "keep": 4,
+   "tone": {
+    "brightness": 0.78,
+    "saturation": 0.85
+   }
   },
   "rock": {
    "files": [
@@ -115,6 +123,207 @@
    "as": "object",
    "aspect": 1,
    "keep": 4
+  },
+  "tuft": {
+   "files": [
+    "core:Woodlands/!Wilderness/Flora/Grass/Grass_Patch_Green1_A10_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Grass/Grass_Patch_Green1_A13_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Grass/Grass_Patch_Green1_A17_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Grass/Grass_Patch_Green1_A2_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Grass/Grass_Patch_Green1_A6_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Grass/Grass_Patch_Green2_A10_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Grass/Grass_Patch_Green2_A13_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Grass/Grass_Patch_Green2_A17_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Grass/Grass_Patch_Green2_A2_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Grass/Grass_Patch_Green2_A6_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1.6,
+   "keep": 8,
+   "tone": {
+    "brightness": 0.85,
+    "saturation": 0.8
+   }
+  },
+  "grass": {
+   "files": [
+    "core:Woodlands/!Wilderness/Flora/Plants/Long_Grass/Long_Grass_Green_A10_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Plants/Long_Grass/Long_Grass_Green_A12_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Plants/Long_Grass/Long_Grass_Green_A2_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Plants/Long_Grass/Long_Grass_Green_A4_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Plants/Long_Grass/Long_Grass_Green_A6_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Plants/Long_Grass/Long_Grass_Green_A8_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 4,
+   "tone": {
+    "brightness": 0.85,
+    "saturation": 0.8
+   }
+  },
+  "fern": {
+   "files": [
+    "core:Woodlands/!Wilderness/Flora/Plants/Ferns/Fern_Green_A1_2x2.webp",
+    "core:Woodlands/!Wilderness/Flora/Plants/Ferns/Fern_Green_A2_2x2.webp",
+    "core:Woodlands/!Wilderness/Flora/Plants/Ferns/Fern_Green_A4_2x2.webp",
+    "core:Woodlands/!Wilderness/Flora/Plants/Ferns/Fern_Multicolor1_A1_2x2.webp",
+    "core:Woodlands/!Wilderness/Flora/Plants/Ferns/Fern_Multicolor1_A2_2x2.webp",
+    "core:Woodlands/!Wilderness/Flora/Plants/Ferns/Fern_Multicolor1_A4_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 4,
+   "tone": {
+    "brightness": 0.85,
+    "saturation": 0.8
+   }
+  },
+  "bush": {
+   "files": [
+    "core:Woodlands/!Wilderness/Flora/Bushes/Bush_Green_A1_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Bushes/Bush_Green_B1_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Bushes/Bush_Green_C1_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Bushes/Bush_Green_D1_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Bushes/Bush_Green_E1_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Bushes/Bush_Green_F1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 4,
+   "tone": {
+    "brightness": 0.68,
+    "saturation": 0.75
+   }
+  },
+  "flowers": {
+   "files": [
+    "core:Woodlands/!Wilderness/Flora/Flowers/Flower_Blue_A1_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Flowers/Flower_Purple_A1_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Flowers/Flower_White_A1_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Flowers/Flower_Yellow_A1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 4,
+   "tone": {
+    "brightness": 0.75,
+    "saturation": 0.7
+   }
+  },
+  "stump": {
+   "files": [
+    "core:Woodlands/!Wilderness/Flora/Trees/Stumps/Stump_Dark_A1_4x4.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Stumps/Stump_Dark_A2_4x4.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Stumps/Stump_Dark_A4_4x4.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Stumps/Stump_Dark_A6_4x4.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3,
+   "tone": {
+    "brightness": 0.8
+   }
+  },
+  "post-wood": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Pillars/Wood/Pillar_Wood_Walnut_A1_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Pillars/Wood/Pillar_Wood_Walnut_B1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 2
+  },
+  "post-stone": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Pillars/Stone/Pillar_Stone_Earthy_A1_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Pillars/Stone/Pillar_Stone_Earthy_B1_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Pillars/Stone/Pillar_Stone_Earthy_C1_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Pillars/Stone/Pillar_Stone_Earthy_D1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 2
+  },
+  "door-wood": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Doors/Door_Wood_Walnut_A_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Doors/Door_Wood_Walnut_B_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 8,
+   "keep": 2
+  },
+  "door-stone": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Doors/Door_Metal_Rusty_A_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Doors/Door_Metal_Rusty_B_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 8,
+   "keep": 1
+  },
+  "window": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Windows/Window_Wood_Walnut_A_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Windows/Window_Wood_Walnut_C_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 8,
+   "keep": 2
+  },
+  "stairs-wood": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Stairs_and_Ladders/Stairs_Wood/Stairs_Wood_Walnut_A_1x3.webp"
+   ],
+   "as": "object",
+   "aspect": 0.5,
+   "keep": 1
+  },
+  "stairs-stone": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Stairs_and_Ladders/Stairs_Stone/Stairs_Stone_Earthy_A_1x3.webp"
+   ],
+   "as": "object",
+   "aspect": 0.5,
+   "keep": 1
+  },
+  "crop": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Crops/Cabbages/Crops_Cabbage_01_A1_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Crops/Cabbages/Crops_Cabbage_01_A2_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Crops/Cabbages/Crops_Cabbage_02_A1_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Crops/Cabbages/Crops_Cabbage_02_A2_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Crops/Lettuces/Crops_Lettuce_01_A1_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Crops/Lettuces/Crops_Lettuce_01_A2_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Crops/Lettuces/Crops_Lettuce_02_A1_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Crops/Lettuces/Crops_Lettuce_02_A2_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 6,
+   "tone": {
+    "brightness": 0.75,
+    "saturation": 0.8
+   }
+  },
+  "cart": {
+   "files": [
+    "core:!Core_Settlements/Vehicles/Carts_and_Wagons/Cart_Wood_Walnut_A1_2x3.webp",
+    "core:!Core_Settlements/Vehicles/Carts_and_Wagons/Cart_Wood_Walnut_B1_2x3.webp"
+   ],
+   "as": "object",
+   "aspect": 0.6,
+   "keep": 2
+  },
+  "bridge": {
+   "files": [
+    "core:!Core_Settlements/Structures/Bridges/Plank_Bridges/Plank_Bridge_Walnut_A_3x1.webp",
+    "core:!Core_Settlements/Structures/Bridges/Plank_Bridges/Plank_Bridge_Walnut_B_3x1.webp"
+   ],
+   "as": "object",
+   "aspect": 3,
+   "keep": 1
   },
   "furniture:table": {
    "files": [
@@ -3349,6 +3558,221 @@
     "tokens:Adventurers/Elves/Elf_Necromancer_A1_Sword_01.webp"
    ],
    "as": "token"
+  }
+ },
+ "textures": {
+  "ground:grass": {
+   "file": "core:Woodlands/!Wilderness/Textures/Grass/Grass_Wild_A_01.jpg",
+   "kind": "tile",
+   "units": 6,
+   "tone": {
+    "brightness": 0.82,
+    "saturation": 0.8
+   }
+  },
+  "ground:dirt": {
+   "file": "core:Woodlands/!Wilderness/Textures/Dirt/Dirt_B_01.jpg",
+   "kind": "tile",
+   "units": 6,
+   "tone": {
+    "brightness": 0.62,
+    "saturation": 0.55
+   }
+  },
+  "ground:water": {
+   "file": "core:Aquatic/!Wilderness/Textures/Water/Water_A_01.jpg",
+   "kind": "tile",
+   "units": 8,
+   "tone": {
+    "brightness": 0.5,
+    "saturation": 0.45
+   }
+  },
+  "floor:wood": {
+   "file": "core:!Core_Settlements/Textures/Wooden_Floors/Wooden_Flooring_A_Walnut.jpg",
+   "kind": "tile",
+   "units": 5,
+   "turn": 1,
+   "tone": {
+    "brightness": 1.05
+   }
+  },
+  "floor:stone": {
+   "file": "core:!Core_Settlements/Textures/Stone_Floors/Rectangular_Tiles_A_01.jpg",
+   "kind": "tile",
+   "units": 3,
+   "tone": {
+    "brightness": 0.8,
+    "saturation": 0.7
+   }
+  },
+  "floor:flag": {
+   "file": "core:!Core_Settlements/Textures/Stone_Floors/Large_Flagstone_A_01.jpg",
+   "kind": "tile",
+   "units": 4,
+   "tone": {
+    "brightness": 0.8,
+    "saturation": 0.7
+   }
+  },
+  "floor:earth": {
+   "file": "core:Woodlands/!Wilderness/Textures/Dirt/Dirt_C_01.jpg",
+   "kind": "tile",
+   "units": 5,
+   "tone": {
+    "brightness": 1.1
+   }
+  },
+  "floor:tile": {
+   "file": "core:!Core_Settlements/Textures/Stone_Square_Tiles/Stone_Square_Tiles_01_A.jpg",
+   "kind": "tile",
+   "units": 5,
+   "tone": {
+    "brightness": 0.85,
+    "saturation": 0.7
+   }
+  },
+  "floor:cave": {
+   "file": "core:Mountain/!Wilderness/Textures/Rock/Cave_Floor_01_A.jpg",
+   "kind": "tile",
+   "units": 5,
+   "tone": {
+    "brightness": 0.62,
+    "saturation": 0.6
+   }
+  },
+  "floor:planks": {
+   "file": "core:!Core_Settlements/Textures/Wooden_Floors/Wooden_Flooring_B_Ashen.jpg",
+   "kind": "tile",
+   "units": 9,
+   "turn": 1,
+   "tone": {
+    "brightness": 0.75,
+    "saturation": 0.8
+   }
+  },
+  "roof:wood": {
+   "file": "core:!Core_Settlements/Textures/Roof/Roof_Texture_Wood_Dark_Shingle_A1.webp",
+   "kind": "tile",
+   "units": 4,
+   "tone": {
+    "brightness": 0.85,
+    "saturation": 0.7
+   }
+  },
+  "roof:slate": {
+   "file": "core:!Core_Settlements/Textures/Roof/Roof_Texture_Slate_Black_A1.webp",
+   "kind": "tile",
+   "units": 4,
+   "tone": {
+    "brightness": 0.95
+   }
+  },
+  "roof:thatch": {
+   "file": "core:!Core_Settlements/Textures/Roof/Roof_Texture_Hay_01_B1.webp",
+   "kind": "tile",
+   "units": 4,
+   "tone": {
+    "brightness": 0.78,
+    "saturation": 0.75
+   }
+  },
+  "field:soil": {
+   "file": "core:!Core_Settlements/Textures/Cultivated_Soil/Cultivated_A_01.jpg",
+   "kind": "tile",
+   "units": 5,
+   "turn": 1,
+   "tone": {
+    "brightness": 0.9
+   }
+  },
+  "field:green": {
+   "file": "core:!Core_Settlements/Textures/Crops/Crops_Wheat_Green_A.jpg",
+   "kind": "tile",
+   "units": 7,
+   "tone": {
+    "brightness": 0.85,
+    "saturation": 0.85
+   }
+  },
+  "field:gold": {
+   "file": "core:!Core_Settlements/Textures/Crops/Crops_Wheat_Yellow_A.jpg",
+   "kind": "tile",
+   "units": 7,
+   "tone": {
+    "brightness": 0.8,
+    "saturation": 0.75
+   }
+  },
+  "wall:wood": {
+   "file": "core:!Core_Settlements/Structures/Building/Walls_and_Curbs/Wall_Wood_D/Wall_Wood_Walnut_D_Straight_Path.webp",
+   "kind": "strip",
+   "units": 0.3
+  },
+  "wall:stone": {
+   "file": "core:!Core_Settlements/Structures/Building/Walls_and_Curbs/Wall_Stone_C/Wall_Stone_Earthy_C_Straight_Path.webp",
+   "kind": "strip",
+   "units": 0.4,
+   "tone": {
+    "brightness": 0.85
+   }
+  },
+  "wall:dungeon": {
+   "file": "core:!Core_Settlements/Structures/Building/Walls_and_Curbs/Wall_Stone_D/Wall_Stone_Earthy_D_Straight_Path.webp",
+   "kind": "strip",
+   "units": 0.5,
+   "tone": {
+    "brightness": 0.8
+   }
+  },
+  "wall:low": {
+   "file": "core:!Core_Settlements/Structures/Building/Railings_and_Fences/Fence_Stone_A/Fence_Stone_Earthy_A_Straight_A_3x1.webp",
+   "kind": "strip",
+   "units": 0.35,
+   "tone": {
+    "brightness": 0.72,
+    "saturation": 0.8
+   }
+  },
+  "wall:fence": {
+   "file": "core:!Core_Settlements/Structures/Building/Railings_and_Fences/Fence_Wood_A/Fence_Wood_Walnut_A_Straight_A_1x3.webp",
+   "kind": "strip",
+   "units": 0.16,
+   "turn": 1
+  },
+  "wall:town": {
+   "file": "core:!Core_Settlements/Structures/Building/Walls_and_Curbs/Wall_Stone_C/Wall_Stone_Slate_C_Straight_Path.webp",
+   "kind": "strip",
+   "units": 0.8,
+   "tone": {
+    "brightness": 0.85
+   }
+  },
+  "wall:post": {
+   "file": "core:!Core_Settlements/Textures/Wood/Wood_Texture_A_Walnut.jpg",
+   "kind": "tile",
+   "units": 1.2,
+   "tone": {
+    "brightness": 1.2
+   }
+  },
+  "rock:cave": {
+   "file": "core:Mountain/!Wilderness/Textures/Rock/Rock_A_01.jpg",
+   "kind": "tile",
+   "units": 6,
+   "tone": {
+    "brightness": 0.62,
+    "saturation": 0.7
+   }
+  },
+  "rock:dungeon": {
+   "file": "core:Mountain/!Wilderness/Textures/Rock/Rock_Texture_H_01.jpg",
+   "kind": "tile",
+   "units": 5,
+   "tone": {
+    "brightness": 0.42,
+    "saturation": 0.5
+   }
   }
  }
 }

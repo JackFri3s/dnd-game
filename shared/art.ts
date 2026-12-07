@@ -25,6 +25,19 @@ export interface ArtSprite {
   cy: number;
 }
 
+/**
+ * A repeating picture (grass, floorboards, roof shingles, a wall's planks), in a small file of
+ * its own: drawn as a pattern, so it covers any shape at any size. Laid with its rows along x
+ * (roof shingles: the eave's row at the bottom; walls: the wall running along x).
+ */
+export interface ArtTexture {
+  /** The sharp file; the light one of `x.webp` is `x.sd.webp`. */
+  file: string;
+  /** One tile's size in map units (5 ft squares). */
+  w: number;
+  h: number;
+}
+
 /** The art index: atlases, pictures, and which pictures can show each thing. */
 export interface ArtIndex {
   version: 1;
@@ -37,6 +50,8 @@ export interface ArtIndex {
   sprites: ArtSprite[];
   /** Thing key (see below) → the pictures it can use (variants), by sprite number. */
   things: Record<string, number[]>;
+  /** Texture key (see TEXTURES) → its repeating picture. Older indexes have none. */
+  textures?: Record<string, ArtTexture>;
 }
 
 /** Squares a creature of each size takes (Tiny and Small creatures still get one square). */
@@ -59,7 +74,30 @@ export const FURNITURE_KINDS = [
 ] as const;
 
 /** Map things outside furniture. */
-export const MAP_THINGS = ['tree', 'tree-small', 'rock', 'well', 'market-stall', 'column', 'statue', 'rug', 'debris'] as const;
+export const MAP_THINGS = [
+  'tree', 'tree-small', 'rock', 'well', 'market-stall', 'column', 'statue', 'rug', 'debris',
+  // Scattered over the grass (drawing only: they never block anything).
+  'tuft', 'grass', 'fern', 'bush', 'flowers', 'stump',
+  // Built things: posts at the corners and joins of wooden walls, doors and windows in the walls.
+  'post-wood', 'post-stone', 'door-wood', 'door-stone', 'window', 'stairs-wood', 'stairs-stone',
+  // Gardens and yards.
+  'crop', 'cart', 'bridge',
+] as const;
+
+/**
+ * Repeating pictures (see ArtTexture). `ground:*` cover open land, `floor:*` the floor materials
+ * (shared/places.ts FloorMaterial), `roof:*` the roof kinds, `field:*` the crops, `wall:*` the
+ * walls (laid along each wall line), `rock:*` the solid rock around caves and dungeons.
+ */
+export const TEXTURES = [
+  'ground:grass', 'ground:dirt', 'ground:water',
+  'floor:wood', 'floor:stone', 'floor:flag', 'floor:earth', 'floor:tile', 'floor:cave', 'floor:planks',
+  'roof:wood', 'roof:slate', 'roof:thatch',
+  'field:soil', 'field:green', 'field:gold',
+  'wall:wood', 'wall:stone', 'wall:dungeon', 'wall:low', 'wall:fence', 'wall:town', 'wall:post',
+  'rock:cave', 'rock:dungeon',
+] as const;
+export type TextureKey = (typeof TEXTURES)[number];
 
 export const furnitureKey = (kind: string) => `furniture:${kind}`;
 export const monsterKey = (index: string) => `monster:${index}`;
@@ -131,6 +169,8 @@ export const placeSalt = (x: number, y: number) => `${Math.round(x * 10)},${Math
 // ---------------------------------------------------------------------------
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+/** Picture files are plain file names (they are put into URLs). */
+const isFile = (a: unknown): a is string => typeof a === 'string' && /^[\w.-]{1,80}\.webp$/.test(a) && !a.startsWith('.');
 
 /** The index if it has the right shape (bad sprites and links are dropped), else null. */
 export function parseArtIndex(data: unknown): ArtIndex | null {
@@ -138,7 +178,7 @@ export function parseArtIndex(data: unknown): ArtIndex | null {
   const d = data as Partial<ArtIndex>;
   if (d.version !== 1 || !isNum(d.ppu) || d.ppu <= 0 || !Array.isArray(d.atlases) || !Array.isArray(d.sprites) || !d.things || typeof d.things !== 'object') return null;
   // Atlas names are plain file names (they are put into URLs).
-  if (!d.atlases.every((a) => typeof a === 'string' && /^[\w.-]{1,80}\.webp$/.test(a))) return null;
+  if (!d.atlases.every(isFile)) return null;
   const sprites = d.sprites.map((s) =>
     s && isNum(s.a) && s.a >= 0 && s.a < d.atlases!.length && [s.x, s.y, s.w, s.h, s.u, s.fw, s.fh, s.cx, s.cy].every(isNum) && s.w > 0 && s.h > 0 && s.u > 0 && s.fw > 0 && s.fh > 0 ? s : null,
   );
@@ -148,6 +188,13 @@ export function parseArtIndex(data: unknown): ArtIndex | null {
     const ok = list.filter((i) => Number.isInteger(i) && i >= 0 && i < sprites.length && sprites[i]);
     if (ok.length) things[key] = ok;
   }
+  // Textures: a bad one is left out (the map draws that kind of thing as before).
+  const textures: Record<string, ArtTexture> = {};
+  if (d.textures && typeof d.textures === 'object') {
+    for (const [key, t] of Object.entries(d.textures)) {
+      if (t && isFile(t.file) && isNum(t.w) && isNum(t.h) && t.w > 0 && t.h > 0 && t.w <= 100 && t.h <= 100) textures[key] = { file: t.file, w: t.w, h: t.h };
+    }
+  }
   return {
     version: 1,
     credit: typeof d.credit === 'string' ? d.credit.slice(0, 200) : ART_CREDIT,
@@ -156,5 +203,6 @@ export function parseArtIndex(data: unknown): ArtIndex | null {
     // Bad sprites are kept as empty slots so the numbers in `things` still line up.
     sprites: sprites.map((s) => s ?? { a: 0, x: 0, y: 0, w: 0, h: 0, u: 1, fw: 1, fh: 1, cx: 0, cy: 0 }),
     things,
+    ...(Object.keys(textures).length ? { textures } : {}),
   };
 }

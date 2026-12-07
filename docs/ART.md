@@ -10,6 +10,12 @@ The maps should look hand-made, like a game master's prepared map, and read well
   blocks movement must be visible.
 - **Inked** (building interiors, caves, dungeons; `insideDrawing`): paper background, bold ink walls,
   patterned floors (wood, flagstone, tile, earth, cave), simple top-down furniture (`PlaceLayer.tsx`).
+- **Textured** (when the art packs are on, see below): the whole map looks like a pack battlemap. Dark,
+  rich grass; soft dirt roads with ragged edges; plank, flagstone and tile floors; timber and stone
+  walls with posts; shingle, slate and thatch roofs; crops in the fields; tufts, ferns, bushes and yard
+  clutter. Moody and dark, so tokens and the movement, range and spell colours stay the brightest
+  things on the map. The two styles above stay as they are: they are what every screen shows
+  without the art, and the textured look is drawn from the same layers.
 - The UI around the map can use **parchment** (`data-style='parchment'`): warm paper (#f3ead7), serif display font.
 
 ## Rules
@@ -52,6 +58,37 @@ The packs' licence asks for a credit wherever their pictures are shown: the map 
   in one repaint. Fog, walls, highlights, HP bars and selection rings stay on top; a token keeps
   its owner's colour ring and a small tag with its short name. Large and bigger creatures are
   drawn at their size (cut at a circle) under the creatures standing next to them.
+
+### The textured map
+The packs' textures (grass, dirt, floors, walls, roofs, fields, rock, water; `TEXTURES` in
+`shared/art.ts`, picked in `TEXTURE_RULES` in `scripts/art/match.ts`) are built as small
+seamless tiles (`tex-<key>-<hash>.webp`, a sharp and a light one) and drawn as SVG patterns: one
+`<pattern>` per texture and angle, defined once per map, so a whole town is still a few hundred
+paths. How the pieces fit together:
+- **Layers** (`Layer` in `client/src/map/art.ts`): `tex` names the texture and `rot` its turn
+  (floors follow their room's longest wall, roofs the slope of each face, fields their furrows,
+  wall bands their wall). `when: 'plain'` layers are only drawn without textures (the painted and
+  inked look), `when: 'tex'` only with them. Everything else is drawn in both.
+- **Soft ground** (`client/src/map/textured.ts`, once per place, from its seed): a low-resolution
+  mask of where dirt shows (roads, squares, banks, doorsteps, bare patches, ragged by noise), one
+  picture of shade (darker grass in patches and at the foot of walls, sunlit dry patches, soft
+  shadows cast down and right), and where the decor goes. The browser stretches the pictures
+  smoothly: soft edges with no filters. Slots in the layer list (`slot: 'dirt' | 'shade' |
+  'decor'`) say where they are drawn.
+- **Walls** (`wallLayers`): a dark outline along the wall line, a band of wall texture on top
+  turned to each wall, and square posts at the ends and joins (timber posts for wooden buildings,
+  dressed stone for temples, keeps, towers and halls). Dungeons get thick stone without posts,
+  caves a soft dark rim, fields low dry-stone walls or rail fences with a gap for a gate. These
+  are only drawings: what blocks movement and sight are the walls in the place's data.
+- **Doors and windows** are pack pictures fitted to the doorway (doors stretched to the wall's
+  thickness so they read across the table); open doors swing on their hinge. Doors inside a
+  building stay hidden while its roof is on.
+- **Roofs** keep their faces, ridges and hips; each face gets the roof texture along its slope
+  and the same shading as the painted roofs (lit faces top left).
+- **Decor** never goes on roads, floors, fields or water, and stays sparse (at most 2,200 pieces).
+  It's drawing only: it never blocks anything.
+- Tones: the pack pictures are painted bright; plants, dirt, water and rock are darkened and
+  desaturated at build time (`tone` in the rules) so the map stays moody and tokens stand out.
 
 ### Building the art
 Unpack the two packs somewhere outside the repository (only read as data: nothing in them is run).

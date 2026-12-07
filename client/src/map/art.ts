@@ -9,7 +9,7 @@ import { CHUNK, allWalls, looseWalls, type Feature, type FloorMaterial, type Pla
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 import { rect } from '../../../shared/shapes.ts';
 
-interface Layer {
+export interface Layer {
   d: string;
   className: string;
   fill?: string;
@@ -20,6 +20,20 @@ interface Layer {
    * spots (see `Spot`) are drawn instead, where this layer would have been.
    */
   art?: string;
+  /**
+   * With the art's textures (shared/art.ts TEXTURES): filled with this repeating picture instead
+   * of its CSS colour (stroked with it, for layers with a `width`), turned by `rot` radians.
+   */
+  tex?: string;
+  rot?: number;
+  /** Only drawn without the textures ('plain', today's painted map) or only with them ('tex'). */
+  when?: 'plain' | 'tex';
+  /**
+   * With textures only: where the soft ground pieces go, worked out apart (see map/textured.ts):
+   * 'dirt' (roads and paths blended into the grass), 'shade' (soft shadows and darker grass),
+   * 'decor' (tufts, bushes, crops and clutter).
+   */
+  slot?: 'dirt' | 'shade' | 'decor';
 }
 
 /** Where one thing goes that the art packs can show as a picture (a tree, a well…). */
@@ -34,6 +48,8 @@ export interface Spot {
   w: number;
   h: number;
   a: number;
+  /** Keep the picture's own shape: `w` is its width, the height follows (doors, windows, plants). */
+  fit?: boolean;
 }
 
 export interface Drawing {
@@ -151,7 +167,7 @@ function villageDrawing(place: Place): Drawing {
   // Open land: only the parts made so far are land; the rest is unexplored.
   const areas = landAreas(place);
   if (place.land) layers.push({ d: polyD([{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }]), className: 'v-unexplored' });
-  layers.push({ d: areas.map((a) => polyD([{ x: a.x, y: a.y }, { x: a.x + a.w, y: a.y }, { x: a.x + a.w, y: a.y + a.h }, { x: a.x, y: a.y + a.h }])).join(''), className: 'v-grass' });
+  layers.push({ d: areas.map((a) => polyD([{ x: a.x, y: a.y }, { x: a.x + a.w, y: a.y }, { x: a.x + a.w, y: a.y + a.h }, { x: a.x, y: a.y + a.h }])).join(''), className: 'v-grass', tex: 'ground:grass' });
 
   // Contour lines, from the same kind of noise as the shading.
   const step = 2;
@@ -186,7 +202,7 @@ function villageDrawing(place: Place): Drawing {
       }
   }
   }
-  layers.push({ d: contours, className: 'v-contour' });
+  layers.push({ d: contours, className: 'v-contour', when: 'plain' });
 
   // Fields: soil, young crops or ripe grain, with furrows.
   const fieldFill: Record<string, string> = { soil: '', green: '', gold: '' };
@@ -196,32 +212,45 @@ function villageDrawing(place: Place): Drawing {
     fieldFill[crop] += polyD(f.poly);
     for (const [a, b] of hatchConvex(f.poly, f.a ?? 0, crop === 'gold' ? 0.38 : 0.5, 0.25)) furrows += lineD(a, b);
   }
-  for (const crop of ['soil', 'green', 'gold']) if (fieldFill[crop]) layers.push({ d: fieldFill[crop], className: `v-field v-field-${crop}` });
-  layers.push({ d: furrows, className: 'v-furrows' });
+  for (const crop of ['soil', 'green', 'gold']) if (fieldFill[crop]) layers.push({ d: fieldFill[crop], className: `v-field v-field-${crop}`, when: 'plain' });
+  layers.push({ d: furrows, className: 'v-furrows', when: 'plain' });
+  // With textures: tilled soil or standing crops, their rows along the furrows.
+  const fieldTex = new Map<string, string>();
+  for (const f of by('field')) {
+    const k = `${f.crop ?? 'soil'}|${Math.round(((f.a ?? 0) * 180) / Math.PI)}`;
+    fieldTex.set(k, (fieldTex.get(k) ?? '') + polyD(f.poly));
+  }
+  for (const [k, d] of fieldTex) {
+    const [crop, deg] = k.split('|');
+    layers.push({ d, className: 'v-field-tex', tex: `field:${crop}`, rot: (Number(deg) * Math.PI) / 180, when: 'tex' });
+  }
+
+  // With textures: dirt blended softly into the grass (roads, squares and riverbanks alike).
+  layers.push({ d: '', className: '', slot: 'dirt', when: 'tex' });
 
   // Rivers: a sandy shore, the banks, the water, and light on the water.
   for (const f of by('water')) {
     const d = polyD(f.pts, false);
-    layers.push({ d, className: 'v-shore', width: f.w + 3.5 }, { d, className: 'v-bank', width: f.w + 0.6 }, { d, className: 'v-water', width: f.w });
+    layers.push({ d, className: 'v-shore', width: f.w + 3.5, when: 'plain' }, { d, className: 'v-bank', width: f.w + 0.6 }, { d, className: 'v-water', width: f.w, tex: 'ground:water' });
     layers.push({ d: polyD(offsetLine(f.pts, f.w * 0.22), false) + polyD(offsetLine(f.pts, -f.w * 0.28), false), className: 'v-water-light' });
   }
 
-  // Roads: edges first, then the surfaces, so crossings join up.
+  // Roads: edges first, then the surfaces, so crossings join up (with textures: the dirt above).
   const roads = by('road');
-  layers.push(...roads.map((r) => ({ d: polyD(r.pts, false), className: 'v-road-edge', width: r.w + 0.5 })));
-  layers.push(...roads.map((r) => ({ d: polyD(r.pts, false), className: 'v-road', width: r.w })));
-  for (const s of by('square')) layers.push({ d: polyD(s.poly), className: 'v-square' });
+  layers.push(...roads.map((r): Layer => ({ d: polyD(r.pts, false), className: 'v-road-edge', width: r.w + 0.5, when: 'plain' })));
+  layers.push(...roads.map((r): Layer => ({ d: polyD(r.pts, false), className: 'v-road', width: r.w, when: 'plain' })));
+  for (const s of by('square')) layers.push({ d: polyD(s.poly), className: 'v-square', when: 'plain' });
 
   // Bridges: a deck of planks with railings.
   for (const b of by('bridge')) {
     const dir = norm(sub(b.b, b.a));
     const side = { x: -dir.y, y: dir.x };
     const deck = [add(b.a, side, b.w / 2), add(b.b, side, b.w / 2), add(b.b, side, -b.w / 2), add(b.a, side, -b.w / 2)];
-    layers.push({ d: polyD(deck), className: 'v-bridge' });
+    layers.push({ d: polyD(deck), className: 'v-bridge', tex: 'floor:planks', rot: Math.atan2(dir.y, dir.x) + Math.PI / 2 });
     let planks = '';
     const L = len(sub(b.b, b.a));
     for (let t = 0.3; t < L; t += 0.45) planks += lineD(add(add(b.a, dir, t), side, b.w / 2), add(add(b.a, dir, t), side, -b.w / 2));
-    layers.push({ d: planks, className: 'v-bridge-planks' });
+    layers.push({ d: planks, className: 'v-bridge-planks', when: 'plain' });
     layers.push({ d: lineD(deck[0], deck[1]) + lineD(deck[3], deck[2]), className: 'v-bridge-rail' });
   }
 
@@ -232,7 +261,9 @@ function villageDrawing(place: Place): Drawing {
   for (const b of buildings) if (!b.ruined) for (const part of partsOf(b)) shadows += partD(part, shadowOff);
   for (const t of by('tree')) shadows += circleD(t.x + shadowOff.x * 1.2, t.y + shadowOff.y * 1.2, t.r * 0.95);
   for (const r of by('rock')) shadows += polyD(r.poly.map((p) => add(p, shadowOff, 0.6)));
-  layers.push({ d: shadows, className: 'v-shadow' });
+  layers.push({ d: shadows, className: 'v-shadow', when: 'plain' });
+  // With textures: soft shadows and darker grass at the walls (one picture), then the plants.
+  layers.push({ d: '', className: '', slot: 'shade', when: 'tex' }, { d: '', className: '', slot: 'decor', when: 'tex' });
 
   // Rocks.
   const spots: Spot[] = [];
@@ -272,7 +303,13 @@ function villageDrawing(place: Place): Drawing {
 
   // Insides of the buildings (under their roofs): floors, furniture, walls, windows.
   const insides = place.features.filter((f) => f.bid);
-  const inner = drawInside(insides, buildings.flatMap((b) => b.walls ?? []), rng, 'wood');
+  // Stone buildings get stone walls; the rest are timber.
+  const stoneWalls = buildings.filter((b) => STONE_BUILDINGS.has(b.type)).flatMap((b) => b.walls ?? []);
+  const woodWalls = buildings.filter((b) => !STONE_BUILDINGS.has(b.type)).flatMap((b) => b.walls ?? []);
+  const inner = drawInside(insides, [...woodWalls, ...stoneWalls], rng, 'wood', [
+    { walls: woodWalls, mat: 'wood' },
+    { walls: stoneWalls, mat: 'stone' },
+  ]);
   layers.push(...inner.layers);
   items.push(...inner.items);
   spots.push(...inner.spots);
@@ -307,20 +344,45 @@ function villageDrawing(place: Place): Drawing {
   for (const s of by('stall')) items.push({ k: 'stall', f: s });
   let fences = '';
   let stone = '';
+  const fenceSegs: number[][] = [];
+  const townSegs: number[][] = [];
   for (const f of by('fence')) {
     if (f.stone) stone += polyD(f.pts, false);
     else fences += polyD(f.pts, false);
+    for (let i = 0; i < f.pts.length - 1; i++) (f.stone ? townSegs : fenceSegs).push([f.pts[i].x, f.pts[i].y, f.pts[i + 1].x, f.pts[i + 1].y]);
   }
-  layers.push({ d: fences, className: 'v-fence' });
+  layers.push({ d: fences, className: 'v-fence', when: 'plain' });
+  // With textures: fields get a low dry-stone wall or a rail fence along their edges (some are
+  // left open), with a gap for a gate. Only drawn: they don't stop anyone.
+  const fieldRng = makeRng(place.seed ^ 0x3e1d);
+  const fieldFence: number[][] = [];
+  const fieldStone: number[][] = [];
+  for (const f of by('field')) {
+    const roll = fieldRng();
+    const gate = Math.floor(fieldRng() * f.poly.length);
+    if (roll < 0.25 || f.poly.length < 3) continue;
+    const out = roll < 0.65 ? fieldStone : fieldFence;
+    f.poly.forEach((a, i) => {
+      const b = f.poly[(i + 1) % f.poly.length];
+      const L = Math.hypot(b.x - a.x, b.y - a.y);
+      if (i === gate && L > 3) {
+        const k1 = (L / 2 - 0.8) / L;
+        const k2 = (L / 2 + 0.8) / L;
+        out.push([a.x, a.y, a.x + (b.x - a.x) * k1, a.y + (b.y - a.y) * k1], [a.x + (b.x - a.x) * k2, a.y + (b.y - a.y) * k2, b.x, b.y]);
+      } else if (i !== gate) out.push([a.x, a.y, b.x, b.y]);
+    });
+  }
+  layers.push(...wallLayers([...fenceSegs, ...fieldFence], 'fence'), ...wallLayers(fieldStone, 'low'));
   // Town walls: a thick stone wall with a walkway and battlements, round towers on it.
-  layers.push({ d: stone, className: 'v-townwall' }, { d: stone, className: 'v-townwall-top' }, { d: stone, className: 'v-townwall-crenel' });
+  layers.push({ d: stone, className: 'v-townwall', when: 'plain' }, { d: stone, className: 'v-townwall-top', when: 'plain' }, { d: stone, className: 'v-townwall-crenel', when: 'plain' });
+  layers.push(...wallLayers(townSegs, 'town'));
   let towers = '';
   let towerTops = '';
   for (const t of by('tower')) {
     towers += circleD(t.x, t.y, t.r);
     towerTops += circleD(t.x, t.y, t.r * 0.62);
   }
-  layers.push({ d: towers, className: 'v-tower' }, { d: towerTops, className: 'v-tower-top' });
+  layers.push({ d: towers, className: 'v-tower', tex: 'wall:town' }, { d: towerTops, className: 'v-tower-top', tex: 'floor:flag' });
   layers.push(...lowWalls(place));
   for (const l of by('label')) if (!l.bid) top.push({ k: 'label', f: l, big: true });
 
@@ -339,9 +401,10 @@ function lowWalls(place: Place): Layer[] {
   const d = wallsD(walls);
   return [
     { d: wallsD(walls.map(([x1, y1, x2, y2]) => [x1 + off.x, y1 + off.y, x2 + off.x, y2 + off.y])), className: 'v-lowwall-shadow' },
-    { d, className: 'v-lowwall' },
-    { d, className: 'v-lowwall-top' },
-    { d, className: 'v-lowwall-stones' },
+    { d, className: 'v-lowwall', when: 'plain' },
+    { d, className: 'v-lowwall-top', when: 'plain' },
+    { d, className: 'v-lowwall-stones', when: 'plain' },
+    ...wallLayers(walls, 'low'),
   ];
 }
 
@@ -367,6 +430,14 @@ function partD(p: Part, off: Point = { x: 0, y: 0 }) {
 function roofOf(b: Building): Layer[] {
   const roof = b.roof ?? 'wood';
   const shades = ['', '', ''];
+  // With textures: each face covered with shingles, slate or thatch whose rows run along its eave
+  // (faces grouped by the way they face, one pattern each).
+  const faces = new Map<number, string>();
+  const face = (poly: Point[], out: Point) => {
+    const deg = Math.round((Math.atan2(out.y, out.x) * 180) / Math.PI - 90);
+    const k = ((deg % 360) + 360) % 360;
+    faces.set(k, (faces.get(k) ?? '') + polyD(poly));
+  };
   let lines = '';
   let ridges = '';
   let outline = '';
@@ -385,6 +456,7 @@ function roofOf(b: Building): Layer[] {
         const p1 = { x: c.x + Math.cos(a1) * r, y: c.y + Math.sin(a1) * r };
         const p2 = { x: c.x + Math.cos(a2) * r, y: c.y + Math.sin(a2) * r };
         shades[lit > 0.35 ? 0 : lit < -0.35 ? 2 : 1] += polyD([c, p1, p2]);
+        face([c, p1, p2], { x: Math.cos(mid), y: Math.sin(mid) });
         lines += lineD(p1, c);
       }
       ridges += circleD(c.x, c.y, 0.18);
@@ -409,6 +481,7 @@ function roofOf(b: Building): Layer[] {
       const facing = norm(sub(eaveMid, c));
       const lit = facing.x * LIGHT.x + facing.y * LIGHT.y;
       shades[lit > 0.35 ? 0 : lit < -0.35 ? 2 : 1] += polyD(facet);
+      face(facet, facing);
       // Planks (or thatch strokes) running down the slope.
       const inward = norm(sub(c, eaveMid));
       const eave = sub(facet[1], facet[0]);
@@ -421,12 +494,15 @@ function roofOf(b: Building): Layer[] {
     }
     ridges += lineD(r1, r2) + lineD(p0, r1) + lineD(p3, r1) + lineD(p1, r2) + lineD(p2, r2);
   }
-  return [
-    ...shades.map((d, shade) => ({ d, className: `v-roof v-roof-${roof} shade-${shade}` })),
-    { d: lines, className: 'v-roof-lines' },
+  return ([
+    ...shades.map((d, shade): Layer => ({ d, className: `v-roof v-roof-${roof} shade-${shade}`, when: 'plain' })),
+    ...[...faces].map(([deg, d]): Layer => ({ d, className: 'v-roof-tex', tex: `roof:${roof}`, rot: (deg * Math.PI) / 180, when: 'tex' })),
+    // (light and shade over the textures: lit faces lighter, the far ones darker)
+    ...shades.map((d, shade): Layer => ({ d, className: `v-roof-shade shade-${shade}`, when: 'tex' })),
+    { d: lines, className: 'v-roof-lines', when: 'plain' },
     { d: ridges, className: 'v-ridge' },
     { d: outline, className: 'v-building-outline' },
-  ].filter((l) => l.d);
+  ] as Layer[]).filter((l) => l.d);
 }
 
 /** The part of segment a→b inside a convex polygon. */
@@ -526,23 +602,60 @@ function insideDrawing(place: Place): Drawing {
   const walls = allWalls(place);
   const layers: Layer[] = [];
   // A soft grey band around the walls, then cross-hatching in the rock.
-  layers.push({ d: wallsD(walls), className: 'i-halo' });
-  layers.push({ d: hatching(place.size, walls, rng), className: 'i-hatch' });
-  const inner = drawInside(place.features, walls, rng, place.kind === 'cave' ? 'cave' : 'flag');
+  layers.push({ d: wallsD(walls), className: 'i-halo', when: 'plain' });
+  layers.push({ d: hatching(place.size, walls, rng), className: 'i-hatch', when: 'plain' });
+  // With textures: solid rock all round (the floors are drawn over it).
+  const { w, h } = place.size;
+  layers.push({ d: polyD([{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }]), className: 'i-rock-ground', tex: place.kind === 'cave' ? 'rock:cave' : place.kind === 'building' ? 'ground:grass' : 'rock:dungeon', when: 'tex' });
+  const mat: WallMat = place.kind === 'cave' ? 'cave' : place.kind === 'dungeon' ? 'dungeon' : stoneInside(place.features) ? 'stone' : 'wood';
+  const inner = drawInside(place.features, walls, rng, place.kind === 'cave' ? 'cave' : 'flag', [{ walls, mat }]);
   return { layers: [...layers, ...inner.layers], items: inner.items, spots: inner.spots };
 }
 
 const wallsD = (walls: number[][]) => walls.map(([x1, y1, x2, y2]) => `M${n2(x1)},${n2(y1)}L${n2(x2)},${n2(y2)}`).join('');
 
+/** A building inside is stone-walled when most of its floor is stone (temples, halls, keeps). */
+function stoneInside(features: Feature[]) {
+  let stone = 0;
+  let all = 0;
+  for (const f of features) {
+    if (f.t !== 'floor') continue;
+    const b = boxOf(f.poly);
+    all += b.w * b.h;
+    if (f.material === 'stone' || f.material === 'flag' || f.material === 'tile') stone += b.w * b.h;
+  }
+  return all > 0 && stone > all / 2;
+}
+
+/** The direction a room's floorboards run: along its longest side. */
+function floorAngle(poly: Point[]) {
+  let best = 0;
+  let a = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const d = sub(poly[(i + 1) % poly.length], poly[i]);
+    if (len(d) > best + 0.01) {
+      best = len(d);
+      a = Math.atan2(d.y, d.x);
+    }
+  }
+  return a;
+}
+
 /** Floors, rugs, puddles, rubble, stairs, rocks, furniture, pillars, walls and windows. */
-function drawInside(features: Feature[], walls: number[][], rng: () => number, cellsMaterial: FloorMaterial): { layers: Layer[]; items: Item[]; spots: Spot[] } {
+function drawInside(
+  features: Feature[],
+  walls: number[][],
+  rng: () => number,
+  cellsMaterial: FloorMaterial,
+  wallSets: { walls: number[][]; mat: WallMat }[],
+): { layers: Layer[]; items: Item[]; spots: Spot[] } {
   const by = <T extends Feature['t']>(t: T) => features.filter((f): f is Extract<Feature, { t: T }> => f.t === t);
   const layers: Layer[] = [];
   const items: Item[] = [];
   const spots: Spot[] = [];
 
-  for (const f of by('floor')) layers.push({ d: polyD(f.poly), className: 'i-floor', fill: FLOOR_PATTERN[f.material ?? 'wood'] });
-  for (const f of by('cells')) layers.push({ d: f.d, className: 'i-floor i-cells', fill: FLOOR_PATTERN[f.material ?? cellsMaterial] });
+  for (const f of by('floor')) layers.push({ d: polyD(f.poly), className: 'i-floor', fill: FLOOR_PATTERN[f.material ?? 'wood'], tex: `floor:${f.material ?? 'wood'}`, rot: floorAngle(f.poly) });
+  for (const f of by('cells')) layers.push({ d: f.d, className: 'i-floor i-cells', fill: FLOOR_PATTERN[f.material ?? cellsMaterial], tex: `floor:${f.material ?? cellsMaterial}` });
 
   for (const r of by('rug')) items.push({ k: 'rug', f: r });
   const puddles: Record<string, string> = { water: '', mud: '', blood: '' };
@@ -564,7 +677,10 @@ function drawInside(features: Feature[], walls: number[][], rng: () => number, c
   for (const s of by('stairs')) {
     const depth = s.h;
     const width = s.w;
-    layers.push({ d: polyD(rect(s.x, s.y, depth, width, s.a)), className: 'i-stairs' });
+    // A picture of steps going down towards a (the pictures go down towards their bottom).
+    const group = `stairs${spots.length}`;
+    spots.push({ group, keys: cellsMaterial === 'wood' ? ['stairs-wood', 'stairs-stone'] : ['stairs-stone', 'stairs-wood'], x: s.x, y: s.y, w: width, h: depth, a: s.a - Math.PI / 2 });
+    layers.push({ d: polyD(rect(s.x, s.y, depth, width, s.a)), className: 'i-stairs', art: group });
     const dir = { x: Math.cos(s.a), y: Math.sin(s.a) };
     const across = { x: -dir.y, y: dir.x };
     let steps = '';
@@ -580,13 +696,13 @@ function drawInside(features: Feature[], walls: number[][], rng: () => number, c
       const q = add(start, dir, (depth * (i + 1)) / n);
       dark += polyD([add(p, across, width / 2), add(p, across, -width / 2), add(q, across, -width / 2), add(q, across, width / 2)]);
     }
-    layers.push({ d: dark, className: 'i-stairs-dark' }, { d: steps, className: 'i-stairs-steps' });
+    layers.push({ d: dark, className: 'i-stairs-dark', art: group }, { d: steps, className: 'i-stairs-steps', art: group });
   }
 
   // Rocks in caves (and their outline).
   let rocks = '';
   for (const r of by('rock')) if (!r.bid) rocks += polyD(r.poly);
-  if (cellsMaterial === 'cave' || by('cells').length) layers.push({ d: rocks, className: 'i-rock' });
+  if (cellsMaterial === 'cave' || by('cells').length) layers.push({ d: rocks, className: 'i-rock', tex: 'rock:cave' });
 
   for (const f of by('furniture')) items.push({ k: 'furniture', f });
 
@@ -607,16 +723,76 @@ function drawInside(features: Feature[], walls: number[][], rng: () => number, c
   }
   layers.push({ d: columnShadow, className: 'i-column-shadow', art: 'column' }, { d: columns, className: 'i-column', art: 'column' });
 
-  // The walls themselves, in thick ink.
-  layers.push({ d: wallsD(walls), className: 'i-wall' });
+  // The walls themselves, in thick ink (with textures: planks or stone laid along them).
+  layers.push({ d: wallsD(walls), className: 'i-wall', when: 'plain' });
+  for (const set of wallSets) layers.push(...wallLayers(set.walls, set.mat));
 
   // Windows sit in the walls (doors are drawn live: they open and close).
   let windows = '';
-  for (const wi of by('window')) windows += polyD(rect(wi.x, wi.y, wi.w, 0.2, wi.a));
-  layers.push({ d: windows, className: 'i-window' });
+  for (const wi of by('window')) {
+    windows += polyD(rect(wi.x, wi.y, wi.w, 0.2, wi.a));
+    spots.push({ group: 'window', keys: ['window'], x: wi.x, y: wi.y, w: wi.w, h: 0.3, a: wi.a, fit: true });
+  }
+  layers.push({ d: windows, className: 'i-window', art: 'window' });
 
   for (const l of by('label')) if (l.bid || !features.some((f) => f.t === 'building')) items.push({ k: 'label', f: l, big: false });
   return { layers, items, spots };
+}
+
+/** What a run of walls is built of, with textures. */
+export type WallMat = 'wood' | 'stone' | 'dungeon' | 'cave' | 'town' | 'low' | 'fence';
+
+const STONE_BUILDINGS = new Set(['temple', 'keep', 'tower', 'hall']);
+
+/** How thick each kind of wall is drawn (map units; the walls that block are lines). */
+const WALL_T: Record<WallMat, number> = { wood: 0.3, stone: 0.4, dungeon: 0.5, cave: 0.3, town: 0.8, low: 0.35, fence: 0.16 };
+const WALL_TEX: Record<WallMat, string> = { wood: 'wall:wood', stone: 'wall:stone', dungeon: 'wall:dungeon', cave: 'rock:cave', town: 'wall:town', low: 'wall:low', fence: 'wall:fence' };
+
+/**
+ * Walls with textures: a dark outline under everything (so joins are seamless), then each wall
+ * as a band of the wall's texture laid along it (one pattern per direction), then square posts at
+ * the corners, joins and door frames. Caves get a rough rock edge instead. A few paths in all,
+ * whatever the number of walls or their angles.
+ */
+function wallLayers(walls: number[][], mat: WallMat): Layer[] {
+  if (!walls.length) return [];
+  const t = WALL_T[mat];
+  const d = wallsD(walls);
+  if (mat === 'cave') {
+    // A soft dark band where floor meets rock, then a sharp rim.
+    return [
+      { d, className: 'w-cave-shadow', width: 1.4, when: 'tex' },
+      { d, className: 'w-cave-shadow', width: 0.7, when: 'tex' },
+      { d, className: 'w-outline w-cave', width: 0.16, when: 'tex' },
+    ];
+  }
+  const bands = new Map<number, string>();
+  const posts = new Map<string, { x: number; y: number; a: number }>();
+  for (const [x1, y1, x2, y2] of walls) {
+    const L = Math.hypot(x2 - x1, y2 - y1);
+    if (L < 0.01) continue;
+    const u = { x: (x2 - x1) / L, y: (y2 - y1) / L };
+    const n = { x: -u.y, y: u.x };
+    const a0 = { x: x1 - (u.x * t) / 2, y: y1 - (u.y * t) / 2 };
+    const a1 = { x: x2 + (u.x * t) / 2, y: y2 + (u.y * t) / 2 };
+    const band = [add(a0, n, t / 2), add(a1, n, t / 2), add(a1, n, -t / 2), add(a0, n, -t / 2)];
+    const deg = ((Math.round((Math.atan2(u.y, u.x) * 180) / Math.PI) % 180) + 180) % 180;
+    bands.set(deg, (bands.get(deg) ?? '') + polyD(band));
+    for (const p of [{ x: x1, y: y1 }, { x: x2, y: y2 }]) {
+      const k = `${Math.round(p.x * 20)},${Math.round(p.y * 20)}`;
+      if (!posts.has(k)) posts.set(k, { ...p, a: Math.atan2(u.y, u.x) });
+    }
+  }
+  const out: Layer[] = [{ d, className: `w-outline w-${mat}`, width: t + 0.1, when: 'tex' }];
+  for (const [deg, band] of bands) out.push({ d: band, className: `w-band w-${mat}`, tex: WALL_TEX[mat], rot: (deg * Math.PI) / 180, when: 'tex' });
+  // Posts: timber walls, stone walls, fences and town walls (low walls and dungeons are one piece).
+  if (mat === 'wood' || mat === 'stone' || mat === 'fence' || mat === 'town') {
+    const side = mat === 'fence' ? 0.3 : mat === 'town' ? 1.1 : t * 1.45;
+    let postD = '';
+    for (const p of posts.values()) postD += polyD(rect(p.x, p.y, side, side, p.a));
+    out.push({ d: postD, className: `w-post w-post-${mat}`, tex: mat === 'stone' || mat === 'town' ? 'floor:flag' : 'wall:post', when: 'tex' });
+  }
+  return out;
 }
 
 /** A closed blob with rounded edges (puddles). */

@@ -17,6 +17,8 @@ export interface LoadedArt {
   sizes: { w: number; h: number }[];
   /** 1 with the sharp atlases, 0.5 with the light ones (sprite positions are for the sharp ones). */
   k: number;
+  /** Repeating pictures by texture key (shared/art.ts TEXTURES): a local URL and one tile's size in map units. */
+  tex: Record<string, { url: string; w: number; h: number }>;
 }
 
 let art: LoadedArt | null = null;
@@ -70,10 +72,15 @@ export async function startArt(askTicket: () => Promise<{ ticket: string | null 
     };
     const index = parseArtIndex(await (await get('index.json')).json());
     if (!index || !index.atlases.length) return;
-    const blobs = await Promise.all(index.atlases.map(async (a) => (await get(sharp ? a : lightAtlas(a))).blob()));
+    const texList = Object.entries(index.textures ?? {});
+    const [blobs, texBlobs] = await Promise.all([
+      Promise.all(index.atlases.map(async (a) => (await get(sharp ? a : lightAtlas(a))).blob())),
+      Promise.all(texList.map(async ([, t]) => (await get(sharp ? t.file : lightAtlas(t.file))).blob())),
+    ]);
     const urls = blobs.map((b) => URL.createObjectURL(b));
+    const texUrls = texBlobs.map((b) => URL.createObjectURL(b));
     const images = await Promise.all(
-      urls.map(async (u) => {
+      [...urls, ...texUrls].map(async (u) => {
         const img = new Image();
         img.src = u;
         await img.decode();
@@ -81,7 +88,8 @@ export async function startArt(askTicket: () => Promise<{ ticket: string | null 
       }),
     );
     keep.push(...images);
-    art = { index, urls, sizes: images.map((i) => ({ w: i.naturalWidth, h: i.naturalHeight })), k: sharp ? 1 : 0.5 };
+    const tex = Object.fromEntries(texList.map(([key, t], i) => [key, { url: texUrls[i], w: t.w, h: t.h }]));
+    art = { index, urls, sizes: images.slice(0, urls.length).map((i) => ({ w: i.naturalWidth, h: i.naturalHeight })), k: sharp ? 1 : 0.5, tex };
     listeners.forEach((fn) => fn());
   } catch {
     // No art this time: the drawn map stays.

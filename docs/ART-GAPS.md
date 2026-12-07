@@ -10,8 +10,9 @@ Map things:
 - Market stall (the packs have awnings and tables, but no stall as one piece)
 - Whole roofs for the game's building shapes (hip roofs, L-shaped roofs, gables with ridges):
   the packs have roof textures and a few roof pieces only
-- Town walls, gates and towers in stone
-- Low dry-stone walls along the DM's outdoor walls
+- Gates and round towers for town walls (the walls themselves use the stone wall texture)
+- Doors for the game's double doors and arches (a single door picture is stretched to fit)
+- Puddles on roads (the drawn puddles stay)
 
 Monsters (SRD 5.2.1):
 - Awakened Tree
@@ -37,13 +38,9 @@ class or species look):
 - Tiefling: cleric, druid, monk, paladin, ranger, sorcerer, warlock
 
 ## In the packs, not used yet
-These have pictures in the packs, but the map draws them as shapes or patterns that need more
-drawing work before pictures can replace them (tiling, fitting to walls, following a path):
-- Floors (wooden floors, stone floors and tiles, dirt) as tiled textures
-- Roof textures on the drawn roofs
-- Field crops and crop textures for the patchwork fields
-- Stairs up and down
-- Doors and windows fitted to the walls
-- Garden fences and railings, palisades
-- Bridges over rivers
-- Puddles on roads
+Most of the map now uses the packs (textures for grass, dirt, water, floors, walls, roofs, fields
+and rock; pictures for doors, windows, stairs, crops, carts, plants and yard clutter). Still drawn:
+- Roof pieces (ridge caps, chimneys): roofs are textured faces with drawn ridges
+- Palisades and railings (rail fences and low stone walls are used)
+- Wall corner and end pieces (posts are drawn squares filled with a wood or stone texture)
+- Bridges as whole pictures (decks use a plank texture across the bridge)

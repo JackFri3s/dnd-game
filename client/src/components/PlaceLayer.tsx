@@ -1,8 +1,9 @@
 import { memo, useMemo, type ReactNode } from 'react';
 import { mapText } from '../i18n.ts';
 import { TRAPS, type Trap } from '../../../shared/traps.ts';
-import { doorState, type Door, type DoorState, type Entrance, type Feature, type Place } from '../../../shared/places.ts';
-import { drawPlace, type Item, type Spot } from '../map/art.ts';
+import { doorState, inBuilding, type Door, type DoorState, type Entrance, type Feature, type Place } from '../../../shared/places.ts';
+import { drawPlace, type Item, type Layer, type Spot } from '../map/art.ts';
+import { groundOf } from '../map/textured.ts';
 import { furnitureKey, placeSalt } from '../../../shared/art.ts';
 import { hasArt, spriteFor, useArt, type LoadedArt } from '../art.ts';
 import { Sprite } from './ArtSprites.tsx';
@@ -21,36 +22,80 @@ export const PlaceLayer = memo(function PlaceLayer({ place, openRoofs = '', seeT
   // With the art: pictures instead of the drawn shapes they replace, in the same place in the
   // drawing order (the first of a group's layers). Without it, exactly the drawn map.
   const art = useArt();
+  // With its textures too: the whole map is textured (the layers marked 'tex' instead of 'plain').
+  const tex = art && Object.keys(art.tex).length ? art : null;
+  const ground = useMemo(() => (tex ? groundOf(place) : null), [tex, place]);
   const pictured = useMemo(() => {
     const groups = new Map<string, Spot[]>();
     if (!art) return groups;
-    for (const spot of drawing.spots) {
+    for (const spot of [...drawing.spots, ...(ground?.decor ?? [])]) {
       if (!hasArt(art, spot.keys)) continue;
       if (!groups.has(spot.group)) groups.set(spot.group, []);
       groups.get(spot.group)!.push(spot);
     }
     return groups;
-  }, [art, drawing]);
+  }, [art, drawing, ground]);
+  // Each texture once per direction it's laid in (a pattern each), defined before use.
+  const patterns = useMemo(() => {
+    const used = new Map<string, { key: string; deg: number }>();
+    if (!tex) return used;
+    const look = (l: Layer) => {
+      if (!l.tex || !tex.tex[l.tex] || l.when === 'plain') return;
+      const d = texDeg(l.rot);
+      used.set(patternId(l.tex, d), { key: l.tex, deg: d });
+    };
+    drawing.layers.forEach(look);
+    drawing.roofs?.forEach((r) => r.layers.forEach(look));
+    for (const key of ['ground:dirt']) if (tex.tex[key]) used.set(patternId(key, 0), { key, deg: 0 });
+    return used;
+  }, [tex, drawing]);
   const shown = new Set<string>();
+  const maskId = `dirt-${place.id}-${place.seed}`;
+  const layer = (l: Layer, i: number) => {
+    if (l.when === (tex ? 'plain' : 'tex')) return null;
+    if (l.slot) {
+      if (l.slot === 'dirt' && ground?.dirt && tex?.tex['ground:dirt'])
+        return <rect key={i} className="t-dirt" x={0} y={0} width={w} height={h} fill={`url(#${patternId('ground:dirt', 0)})`} mask={`url(#${maskId})`} />;
+      if (l.slot === 'shade' && ground?.shade) return <image key={i} className="t-shade" href={ground.shade} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />;
+      if (l.slot === 'decor' && art && pictured.has('decor')) return <SpotPictures key={i} art={art} seed={place.seed} spots={pictured.get('decor')!} />;
+      return null;
+    }
+    if (art && l.art && pictured.has(l.art)) {
+      if (shown.has(l.art)) return null;
+      shown.add(l.art);
+      return <SpotPictures key={i} art={art} seed={place.seed} spots={pictured.get(l.art)!} />;
+    }
+    if (!l.d) return null;
+    const paint = tex && l.tex && tex.tex[l.tex] ? `url(#${patternId(l.tex, texDeg(l.rot))})` : null;
+    const style = paint ? (l.width ? { stroke: paint } : { fill: paint }) : l.fill ? { fill: l.fill } : undefined;
+    return <path key={i} d={l.d} className={l.className} style={style} strokeWidth={l.width} />;
+  };
   return (
-    <g className={`place place-${place.kind}`} pointerEvents="none">
+    <g className={`place place-${place.kind} ${tex ? 'tex' : ''}`} pointerEvents="none">
       <defs>
         <clipPath id="place-clip">
           <rect x={0} y={0} width={w} height={h} />
         </clipPath>
         <FloorPatterns />
+        {tex &&
+          [...patterns].map(([id, p]) => {
+            const t = tex.tex[p.key];
+            return (
+              <pattern key={id} id={id} patternUnits="userSpaceOnUse" width={t.w} height={t.h} patternTransform={p.deg ? `rotate(${p.deg})` : undefined}>
+                <image href={t.url} width={t.w} height={t.h} preserveAspectRatio="none" />
+              </pattern>
+            );
+          })}
+        {ground?.dirt && (
+          <mask id={maskId} maskUnits="userSpaceOnUse" x={0} y={0} width={w} height={h}>
+            <image href={ground.dirt} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />
+          </mask>
+        )}
       </defs>
       <g clipPath="url(#place-clip)">
         {place.kind !== 'village' && place.kind !== 'land' && place.kind !== 'blank' && <rect className="i-paper" x={0} y={0} width={w} height={h} />}
-        {drawing.layers.map((l, i) => {
-          if (art && l.art && pictured.has(l.art)) {
-            if (shown.has(l.art)) return null;
-            shown.add(l.art);
-            return <SpotPictures key={i} art={art} seed={place.seed} spots={pictured.get(l.art)!} />;
-          }
-          return l.d ? <path key={i} d={l.d} className={l.className} style={l.fill ? { fill: l.fill } : undefined} strokeWidth={l.width} /> : null;
-        })}
-        {drawing.shading && <image href={drawing.shading} x={0} y={0} width={w} height={h} preserveAspectRatio="none" className="v-shading" />}
+        {drawing.layers.map(layer)}
+        {drawing.shading && !tex && <image href={drawing.shading} x={0} y={0} width={w} height={h} preserveAspectRatio="none" className="v-shading" />}
         {drawing.items.map((item, i) => (
           <ItemView key={i} item={item} art={art} seed={place.seed} />
         ))}
@@ -58,9 +103,7 @@ export const PlaceLayer = memo(function PlaceLayer({ place, openRoofs = '', seeT
         {drawing.roofs?.map((r) =>
           open.has(r.id) ? null : (
             <g key={r.id} className={`roof ${seeThrough ? 'see-through' : ''}`} data-roof={r.id}>
-              {r.layers.map((l, i) => (
-                <path key={i} d={l.d} className={l.className} />
-              ))}
+              {r.layers.map(layer)}
             </g>
           ),
         )}
@@ -72,6 +115,10 @@ export const PlaceLayer = memo(function PlaceLayer({ place, openRoofs = '', seeT
   );
 });
 
+/** A texture's turn in whole degrees (patterns are shared by everything laid the same way). */
+const texDeg = (rot?: number) => (((Math.round(deg(rot ?? 0)) % 360) + 360) % 360);
+const patternId = (key: string, d: number) => `tx-${key.replace(/[^a-z]/g, '-')}-${d}`;
+
 /** Pictures for a group of spots (all the trees, all the wells…). */
 function SpotPictures({ art, seed, spots }: { art: LoadedArt; seed: number; spots: Spot[] }) {
   return (
@@ -79,14 +126,10 @@ function SpotPictures({ art, seed, spots }: { art: LoadedArt; seed: number; spot
       {spots.map((s, i) => {
         const n = spriteFor(art, s.keys, seed, placeSalt(s.x, s.y));
         if (n === null) return null;
-        const pic = <Sprite n={n} x={s.x - s.w / 2} y={s.y - s.h / 2} w={s.w} h={s.h} />;
-        return s.a ? (
-          <g key={i} transform={`rotate(${deg(s.a)} ${s.x} ${s.y})`}>
-            {pic}
-          </g>
-        ) : (
-          <g key={i}>{pic}</g>
-        );
+        // Plants, doors and windows keep their picture's shape.
+        const sp = art.index.sprites[n];
+        const sh = s.fit && sp.w ? (s.w * sp.h) / sp.w : s.h;
+        return <Sprite key={i} n={n} x={s.x - s.w / 2} y={s.y - sh / 2} w={s.w} h={sh} rotate={s.a ? `rotate(${deg(s.a).toFixed(1)} ${s.x} ${s.y})` : undefined} />;
       })}
     </g>
   );
@@ -504,21 +547,61 @@ export function DoorLayer({
   selectedId,
   showLocks,
   onTap,
+  openRoofs = '',
+  seeThrough = true,
 }: {
   place: Place;
   doors: Record<string, DoorState>;
   selectedId?: string | null;
   showLocks?: boolean;
   onTap?: (door: Door) => void;
+  /** As for PlaceLayer: doors inside a building only show once its roof is off (or see-through). */
+  openRoofs?: string;
+  seeThrough?: boolean;
 }) {
-  const list = useMemo(() => place.features.filter((f): f is Door => f.t === 'door'), [place]);
   const inside = place.kind !== 'village' && place.kind !== 'land';
+  // Each door, and the building it is inside of (both sides of it under that roof), if any.
+  const all = useMemo(() => {
+    const buildings = place.features.filter((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building');
+    return place.features
+      .filter((f): f is Door => f.t === 'door')
+      .map((d) => {
+        if (inside) return { d, under: null };
+        const n = { x: -Math.sin(d.a) * 0.5, y: Math.cos(d.a) * 0.5 };
+        const b = buildings.find((b) => inBuilding(b, { x: d.x + n.x, y: d.y + n.y }) && inBuilding(b, { x: d.x - n.x, y: d.y - n.y }));
+        return { d, under: b?.id ?? null };
+      });
+  }, [place, inside]);
+  const list = useMemo(() => {
+    const open = new Set(openRoofs.split(','));
+    return all.filter((x) => seeThrough || !x.under || open.has(x.under)).map((x) => x.d);
+  }, [all, openRoofs, seeThrough]);
+  // With the art: a door picture (iron-bound in caves and dungeons), the drawn leaf kept on top
+  // only as an outline for locks and the selection.
+  const art = useArt();
+  const doorKeys = place.kind === 'cave' || place.kind === 'dungeon' ? ['door-stone', 'door-wood'] : ['door-wood'];
   return (
     <g className={`doors ${inside ? 'inside' : 'outside'}`}>
       {list.map((d) => {
         const { open, locked, broken, secret, found } = doorState(doors, d);
         const thick = inside ? 0.3 : 0.34;
         const angle = deg(d.a);
+        const n = art && !broken ? spriteFor(art, doorKeys, place.seed, placeSalt(d.x, d.y)) : null;
+        const sp = n !== null && art ? art.index.sprites[n] : null;
+        // The pack doors are thin bars: drawn about as thick as the wall so they read from across the table.
+        const ph = sp && sp.w ? Math.max(thick * 1.6, (d.w * sp.h) / sp.w) : thick;
+        const leaf = (len: number, extra?: string) =>
+          sp ? (
+            <g transform={extra}>
+              {/* the pictures keep their shape, so the bar is stretched across the wall here */}
+              <g transform={`scale(1 ${(ph * sp.w) / (len * sp.h)})`}>
+                <Sprite n={n!} x={-d.w / 2} y={(-len * sp.h) / sp.w / 2} w={len} h={(len * sp.h) / sp.w} />
+              </g>
+              <rect className="door-leaf pic" x={-d.w / 2} y={-thick / 2} width={len} height={thick} />
+            </g>
+          ) : (
+            <rect className="door-leaf" x={-d.w / 2} y={-thick / 2} width={len} height={thick} transform={extra} />
+          );
         return (
           <g
             key={d.id ?? `${d.x},${d.y}`}
@@ -543,10 +626,10 @@ export function DoorLayer({
             ) : open ? (
               <>
                 <path className="door-swing" d={`M${d.w / 2},0 A${d.w},${d.w} 0 0 0 ${-d.w / 2 + d.w * Math.cos(1.4)},${-d.w * Math.sin(1.4)}`} />
-                <rect className="door-leaf" x={-d.w / 2} y={-thick / 2} width={d.w * 0.95} height={thick} transform={`rotate(-80 ${-d.w / 2} 0)`} />
+                {leaf(d.w * 0.95, `rotate(-80 ${-d.w / 2} 0)`)}
               </>
             ) : (
-              <rect className="door-leaf" x={-d.w / 2} y={-thick / 2} width={d.w} height={thick} />
+              leaf(d.w)
             )}
             {showLocks && locked && <circle className="door-lock" r={0.16} />}
           </g>
