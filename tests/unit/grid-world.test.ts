@@ -24,8 +24,8 @@ const ctx = (size: Ctx['size'], description = ''): Ctx => ({ description, mood: 
 const EPS = 1e-6;
 const whole = (v: number) => Math.abs(v - Math.round(v)) < EPS;
 const half = (v: number) => Math.abs(v - Math.floor(v) - 0.5) < EPS;
-const quarterTurn = (a: number) => Math.abs(a / (Math.PI / 2) - Math.round(a / (Math.PI / 2))) < 0.004; // (angles are kept to two places)
-const upright = (a: number) => Math.abs(a / Math.PI - Math.round(a / Math.PI)) < 0.004; // 0 or 180 degrees
+const quarterTurn = (a: number) => Math.abs(a - (Math.PI / 2) * Math.round(a / (Math.PI / 2))) < 0.002; // (angles are kept to two places)
+const upright = (a: number) => Math.abs(a - Math.PI * Math.round(a / Math.PI)) < 0.002; // 0 or 180 degrees
 const square = (p: P) => half(p.x) && half(p.y);
 const seeds = Array.from({ length: 12 }, (_, i) => i * 7919 + 3);
 
@@ -45,7 +45,8 @@ function offScale(place: Pick<Place, 'features' | 'entrances' | 'start' | 'encou
       case 'building':
         if (f.spec && !(whole(f.spec.W) && whole(f.spec.D))) say('building size', f.spec);
         for (const p of f.parts ?? []) {
-          if (p.round ? ![3, 4].includes(p.w) && p.w !== f.spec?.D : !(whole(p.w) && whole(p.h))) say('building part', p);
+          // (A bay is 3 or 4 squares across, a round end as deep as the building; its circle is the one inside its walls.)
+          if (p.round ? !(p.w > 2.6 && p.w <= Math.max(4, f.spec?.D ?? 0)) : !(whole(p.w) && whole(p.h))) say('building part', p);
           if (Math.abs(p.a - (f.parts![0].a ?? 0)) > 0.01) say('parts turned differently', p);
         }
         break;
@@ -89,7 +90,7 @@ function offGrid(place: Pick<Place, 'features' | 'walls' | 'entrances' | 'start'
       case 'building':
         for (const p of f.parts ?? []) if (!p.round && !box(p.x, p.y, p.w, p.h, p.a)) say('building part', p);
         // (A bay's walls go round; the rest are on grid lines.)
-        for (const w of f.walls ?? []) if (!onLines(w) && !(rounded.has(f.id!) && !(w[0] === w[2] || w[1] === w[3]))) say('building wall', w);
+        for (const w of f.walls ?? []) if (!onLines(w) && !(rounded.has(f.id!) && !w.every(whole))) say('building wall', w);
         break;
       case 'floor':
         if (!rounded.has(f.bid ?? '') && !f.poly.every((p) => whole(p.x) && whole(p.y))) say('floor', f.poly);
@@ -98,7 +99,7 @@ function offGrid(place: Pick<Place, 'features' | 'walls' | 'entrances' | 'start'
         if (!(quarterTurn(f.a) && (f.w === 1 || f.w === 2) && (upright(f.a) ? whole(f.y) && whole(f.x - f.w / 2) : whole(f.x) && whole(f.y - f.w / 2)))) say('door', f);
         break;
       case 'window':
-        if (quarterTurn(f.a) && !(upright(f.a) ? whole(f.y) && half(f.x) : whole(f.x) && half(f.y))) say('window', f);
+        if (!rounded.has(f.bid ?? '') && !(quarterTurn(f.a) && (upright(f.a) ? whole(f.y) && half(f.x) : whole(f.x) && half(f.y)))) say('window', f);
         break;
       case 'stairs':
       case 'furniture':
@@ -149,8 +150,10 @@ function squaresIn(b: Building): P[] {
   return out;
 }
 
+// (GRID_SEEDS=40 tries many more villages and towns.)
+const villageSeeds = Array.from({ length: Number(process.env.GRID_SEEDS) || 6 }, (_, i) => i * 7919 + 3);
 const villages = () =>
-  seeds.slice(0, 6).flatMap((seed) => [
+  villageSeeds.flatMap((seed) => [
     { seed, place: generatePlace('village', seed, ctx('medium', seed % 2 ? 'a walled farming village on a river with a market' : '')) },
     { seed, place: generatePlace('town', seed, ctx('small')) },
   ]);
@@ -223,8 +226,16 @@ test('with its doors shut a building has no way out; open, every doorway is step
       const inside = squaresIn(b);
       assert.ok(inside.length, `${seed}: squares inside ${b.type}`);
       // Shut in: from any square inside, no way out.
+      // (Outside: not in it, and clear of its walls: the stored angle of a big building is a
+      // hundredth of a radian out, which moves its far corners a few hundredths.)
+      const clear = (p: P) => (b.walls ?? []).every(([x1, y1, x2, y2]) => {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const t = Math.max(0, Math.min(1, ((p.x - x1) * dx + (p.y - y1) * dy) / (dx * dx + dy * dy || 1)));
+        return Math.hypot(p.x - x1 - dx * t, p.y - y1 - dy * t) > 0.3;
+      });
       const reach = walkable(closed, inside[Math.floor(inside.length / 2)], 5000);
-      const out = reach.find((p) => !inBuilding(b, p));
+      const out = reach.find((p) => !inBuilding(b, p) && clear(p));
       assert.ok(!out, `${seed}: out of a shut ${b.type} (${b.id}) at ${JSON.stringify(out)}`);
       // Every doorway: a step from a square on one side to a square on the other goes through it.
       for (const d of v.features) {

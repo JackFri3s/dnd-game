@@ -341,11 +341,11 @@ function roomsOf(rng: Rng, box: Box, names: string[], big: boolean): Box[] {
   return [first, ...splitRooms(rng, rest, names.length - 1)];
 }
 
-/** A unit vector along x or y, or null when `v` isn't one. */
+/** A unit vector along x or y, or null when `v` isn't (within about half a degree of) one. */
 function axisOf(v: Point): Point | null {
   const x = Math.round(v.x);
   const y = Math.round(v.y);
-  return Math.abs(v.x - x) < 1e-6 && Math.abs(v.y - y) < 1e-6 && Math.abs(x) + Math.abs(y) === 1 ? { x: x || 0, y: y || 0 } : null;
+  return Math.abs(v.x - x) < 0.008 && Math.abs(v.y - y) < 0.008 && Math.abs(x) + Math.abs(y) === 1 ? { x: x || 0, y: y || 0 } : null;
 }
 
 /** An angle as a quarter turn: 0, π/2, π or -π/2. */
@@ -828,8 +828,8 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
 
   // ---- everything into the world ----
   // At an angle, no wall or door may run (almost) through the middle of a square: a token
-  // standing on a wall's line could step off it either side. Nudge the building a few
-  // hundredths of a square until none does.
+  // standing on a wall's line could step off it either side (the map keeps two decimal
+  // places). Nudge the building a few hundredths of a square until none does.
   if (!frame.grid) {
     const lines = [
       ...localWalls,
@@ -845,11 +845,11 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
         for (let y = Math.floor(Math.min(a.y, b.y) - 0.5) + 0.5; y <= Math.max(a.y, b.y) + 0.5; y++)
           for (let x = Math.floor(Math.min(a.x, b.x) - 0.5) + 0.5; x <= Math.max(a.x, b.x) + 0.5; x++) {
             const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / len2));
-            if (Math.hypot(x - a.x - dx * t, y - a.y - dy * t) < 0.06) return true;
+            if (Math.hypot(x - a.x - dx * t, y - a.y - dy * t) < 0.015) return true;
           }
         return false;
       });
-    const steps = [0, 0.08, -0.08, 0.16, -0.16, 0.24, -0.24, 0.32, -0.32];
+    const steps = [0, ...Array.from({ length: 10 }, (_, k) => [(k + 1) * 0.03, -(k + 1) * 0.03]).flat()];
     search: for (const sy of steps)
       for (const sx of steps) {
         shift = { x: sx, y: sy };
@@ -877,7 +877,9 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
   const shown = parts.filter((p) => !p.bay || bay);
   const worldParts: BuildingPart[] = shown.map((p) => {
     const at = toWorld({ x: p.x + p.w / 2, y: p.y + p.h / 2 });
-    return { x: r2(at.x), y: r2(at.y), w: p.w, h: p.h, a: angleU, ...(p.bay ? { round: true } : {}) };
+    // (A bay's circle is the one inside its straight stretches of wall: what's in it is indoors.)
+    const inner = p.bay ? r2(p.w * Math.cos(Math.PI / (2 * p.bay.segs)) - 0.01) : 0;
+    return p.bay ? { x: r2(at.x), y: r2(at.y), w: inner, h: inner, a: angleU, round: true } : { x: r2(at.x), y: r2(at.y), w: p.w, h: p.h, a: angleU };
   });
   const walls = localWalls.map(([ax, ay, bx, by]) => {
     const a = toWorld({ x: ax, y: ay });
