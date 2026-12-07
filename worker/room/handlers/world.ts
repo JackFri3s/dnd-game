@@ -1,10 +1,11 @@
 import { clampToBoard } from '../../../shared/geometry.ts';
 import { generateFor, generatePlace } from '../../../shared/generate.ts';
-import { type GenerateKind, PLACE_KINDS, ensureDoorIds, insideDoor } from '../../../shared/places.ts';
+import { type Feature, type GenerateKind, PLACE_KINDS, ensureDoorIds, inBuilding, insideDoor } from '../../../shared/places.ts';
 import type { PendingTrip, Requests, StoredPlace } from '../../../shared/protocol.ts';
 import { REGION as TRAVEL_REGION } from '../../../shared/travel.ts';
 import { BUILDING_KINDS, clampTo, cleanTitle, num, requirePerson, requireRole, roundNumbers, sanitizeContext, sanitizeFeatures, sanitizeNpcs } from '../clean.ts';
 import { MAX_PLACES, goTo, newPlaceId, rootOf, travel } from '../places.ts';
+import { setDown } from '../../../shared/arrive.ts';
 import { addSurprises } from '../traps.ts';
 import { GameError, type Handlers } from '../types.ts';
 
@@ -115,14 +116,12 @@ export const worldRequests = {
     }
     if (entrance.embedded) {
       // A building on this map: the party walks in through the front door.
+      // Each on a square of their own inside, clear of the furniture and the walls.
       const inside = insideDoor(here, entrance);
+      const building = here.features.find((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building' && !!entrance.bid && f.id === entrance.bid);
       const party = Object.values(room.tokens).filter((t) => t.kind === 'player');
-      party.forEach((t, i) => {
-        const ring = i === 0 ? 0 : 0.9;
-        const a = (i * 2 * Math.PI) / Math.max(1, party.length - 1);
-        t.x = Math.round((inside.x + Math.cos(a) * ring) * 100) / 100;
-        t.y = Math.round((inside.y + Math.sin(a) * ring) * 100) / 100;
-      });
+      // (If a cramped cottage has no room for everyone, the rest wait just outside its door.)
+      setDown(here, [{ at: inside, within: building ? (p) => inBuilding(building, p) : undefined }, { at: entrance }], party, Object.values(room.tokens), room.board);
       // The table looks at where the party now is: what the DM adds next lands there too.
       room.view = clampToBoard(inside, room.board);
       return game.commit(room);

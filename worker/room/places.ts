@@ -1,6 +1,7 @@
 import { type Point, clampToBoard, freeSpotNear } from '../../shared/geometry.ts';
 import { growLand } from '../../shared/land.ts';
-import { crossesWall, ensureDoorIds, insideDoor } from '../../shared/places.ts';
+import { ensureDoorIds, insideDoor } from '../../shared/places.ts';
+import { setDown } from '../../shared/arrive.ts';
 import type { PendingTrip, StoredPlace } from '../../shared/protocol.ts';
 import { defaultPin, generateRoadside, milesBetween, planTrip, tripText } from '../../shared/travel.ts';
 import { roundNumbers } from './clean.ts';
@@ -45,11 +46,8 @@ export function goTo(game: Game, room: StoredRoom, destId: string) {
   room.placeId = dest.id;
   room.board = { ...dest.size };
   room.highlight = null;
-  for (const t of party) {
-    const spot = freeSpotNear(at, Object.values(room.tokens), room.board, (p) => crossesWall(dest, at, p));
-    Object.assign(t, spot);
-    room.tokens[t.id] = t;
-  }
+  setDown(dest, [{ at }], party, Object.values(room.tokens), room.board);
+  for (const t of party) room.tokens[t.id] = t;
   room.view = clampToBoard(at, room.board);
   game.touchPlace(room, here.id);
   game.touchPlace(room, dest.id);

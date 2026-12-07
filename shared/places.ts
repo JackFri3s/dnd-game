@@ -399,6 +399,41 @@ function distToLine(pts: Point[], p: Point) {
   return best;
 }
 
+/**
+ * Whether a creature `span` squares across can stand with its middle at `p`: not on
+ * furniture, stairs, a stall or a pillar, and on no square a wall or door runs through.
+ * Used to put the party down when it arrives (walking into a building, going to a place),
+ * so nobody starts the scene on a table or half in a wall.
+ */
+export function goodFooting(place: Pick<Place, 'walls' | 'features'>, p: Point, span = 1): boolean {
+  const half = span / 2;
+  // The middle of the square(s), a little either way: the corner of a table may poke in, no more.
+  const probes = [p, ...[-1, 1].flatMap((sx) => [-1, 1].map((sy) => ({ x: p.x + sx * half * 0.3, y: p.y + sy * half * 0.3 })))];
+  const inRect = (f: { x: number; y: number; w: number; h: number; a: number }, q: Point) => {
+    const dx = q.x - f.x;
+    const dy = q.y - f.y;
+    const lx = dx * Math.cos(f.a) + dy * Math.sin(f.a);
+    const ly = -dx * Math.sin(f.a) + dy * Math.cos(f.a);
+    return Math.abs(lx) < f.w / 2 && Math.abs(ly) < f.h / 2;
+  };
+  for (const f of place.features) {
+    if (Math.abs(('x' in f ? f.x : p.x) - p.x) > 8 || Math.abs(('y' in f ? f.y : p.y) - p.y) > 8) continue; // far away
+    if ((f.t === 'furniture' || f.t === 'stairs' || f.t === 'stall') && probes.some((q) => inRect(f, q))) return false;
+    if (f.t === 'column' && Math.hypot(f.x - p.x, f.y - p.y) < f.r + half) return false;
+    if (f.t === 'door' && segmentDistance(p, doorLine(f)) < half - 0.001) return false;
+  }
+  // A wall through the square (one along its edge is fine).
+  return !allWalls(place).some((w) => segmentDistance(p, w) < half - 0.001);
+}
+
+function segmentDistance(p: Point, [x1, y1, x2, y2]: number[]) {
+  if (Math.min(x1, x2) - p.x > 2 || p.x - Math.max(x1, x2) > 2 || Math.min(y1, y2) - p.y > 2 || p.y - Math.max(y1, y2) > 2) return Infinity;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const t = Math.max(0, Math.min(1, ((p.x - x1) * dx + (p.y - y1) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p.x - x1 - dx * t, p.y - y1 - dy * t);
+}
+
 /** Whether moving from a to b crosses a wall or a closed door. */
 export function crossesWall(place: Pick<Place, 'walls' | 'features' | 'doors'> | undefined, a: Point, b: Point): boolean {
   return !!blockedBy(place, a, b);

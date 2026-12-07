@@ -39,7 +39,8 @@ export default async function (t) {
     const why = (await mark.count()) ? await mark.getAttribute('data-why') : null;
     check(why === null || why === 'wall', `at ${dx},${dy} in the lit inn, a goblin should be seen or behind a wall, not "${why}"`);
     if (why === null) {
-      await until(async () => (await ana.getByTestId('token-Goblin Boss').count()) === 1, `Ana's phone should show the goblin at ${dx},${dy} (in plain view in the lit inn)`);
+      // (a phone shows what its own character sees: Ben by the kitchen door may see what Ana doesn't)
+      await until(async () => (await ana.getByTestId('token-Goblin Boss').count()) + (await ben.getByTestId('token-Goblin Boss').count()) >= 1, `a phone should show the goblin at ${dx},${dy} (in plain view in the lit inn)`);
       await until(async () => (await table.getByTestId('token-Goblin Boss').count()) === 1, `the Main Screen should show the goblin at ${dx},${dy}`);
       seen++;
     } else {
