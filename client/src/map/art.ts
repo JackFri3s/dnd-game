@@ -5,9 +5,10 @@
 // the place's seed, so every screen draws exactly the same map.
 
 import type { Point } from '../../../shared/geometry.ts';
-import { CHUNK, allWalls, inBuilding, looseWalls, type Feature, type FloorMaterial, type Place } from '../../../shared/places.ts';
+import { CHUNK, PUDDLE_KINDS, allWalls, inBuilding, looseWalls, type Feature, type FloorMaterial, type Place } from '../../../shared/places.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 import { rect } from '../../../shared/shapes.ts';
+import { undergroundLayers } from './underground.ts';
 
 export interface Layer {
   d: string;
@@ -616,6 +617,13 @@ const FLOOR_PATTERN: Record<FloorMaterial, string> = {
 
 function insideDrawing(place: Place): Drawing {
   const rng = makeRng(place.seed ^ 0x51ed);
+  if (place.kind === 'cave' || place.kind === 'dungeon') {
+    // Under the ground: black rock with a soft glow round the floors (see map/underground.ts).
+    const u = undergroundLayers(place);
+    const inner = drawInside(place.features, [], rng, place.kind === 'cave' ? 'cave' : 'flag', []);
+    const k = inner.layers.filter((l) => l.className.startsWith('i-floor')).length;
+    return { layers: [...u.under, ...inner.layers.slice(0, k), ...u.floor, ...inner.layers.slice(k), ...u.walls], items: inner.items, spots: inner.spots };
+  }
   const walls = allWalls(place);
   const layers: Layer[] = [];
   // A soft grey band around the walls, then cross-hatching in the rock.
@@ -623,9 +631,9 @@ function insideDrawing(place: Place): Drawing {
   layers.push({ d: hatching(place.size, walls, rng), className: 'i-hatch', when: 'plain' });
   // With textures: solid rock all round (the floors are drawn over it).
   const { w, h } = place.size;
-  layers.push({ d: polyD([{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }]), className: 'i-rock-ground', tex: place.kind === 'cave' ? 'rock:cave' : place.kind === 'building' ? 'ground:grass' : 'rock:dungeon', when: 'tex' });
-  const mat: WallMat = place.kind === 'cave' ? 'cave' : place.kind === 'dungeon' ? 'dungeon' : stoneInside(place.features) ? 'stone' : 'wood';
-  const inner = drawInside(place.features, walls, rng, place.kind === 'cave' ? 'cave' : 'flag', [{ walls, mat }]);
+  layers.push({ d: polyD([{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }]), className: 'i-rock-ground', tex: place.kind === 'building' ? 'ground:grass' : 'rock:dungeon', when: 'tex' });
+  const mat: WallMat = stoneInside(place.features) ? 'stone' : 'wood';
+  const inner = drawInside(place.features, walls, rng, 'flag', [{ walls, mat }]);
   return { layers: [...layers, ...inner.layers], items: inner.items, spots: inner.spots };
 }
 
@@ -675,9 +683,15 @@ function drawInside(
   for (const f of by('cells')) layers.push({ d: f.d, className: 'i-floor i-cells', fill: FLOOR_PATTERN[f.material ?? cellsMaterial], tex: `floor:${f.material ?? cellsMaterial}` });
 
   for (const r of by('rug')) items.push({ k: 'rug', f: r });
-  const puddles: Record<string, string> = { water: '', mud: '', blood: '' };
-  for (const p of by('puddle')) puddles[p.kind ?? 'water'] += smoothBlob(p.poly);
-  for (const k of ['water', 'mud', 'blood']) if (puddles[k]) layers.push({ d: puddles[k], className: `i-puddle i-puddle-${k}` });
+  const puddles: Record<string, string> = {};
+  for (const p of by('puddle')) puddles[p.kind ?? 'water'] = (puddles[p.kind ?? 'water'] ?? '') + (p.kind === 'sewage' ? polyD(p.poly) : smoothBlob(p.poly));
+  for (const k of PUDDLE_KINDS) {
+    if (!puddles[k]) continue;
+    // Lava glows and pits fall away into the dark: an edge round them first.
+    if (k === 'lava' || k === 'pit' || k === 'deep' || k === 'ice' || k === 'sewage') layers.push({ d: puddles[k], className: `i-puddle-edge i-puddle-edge-${k}`, width: k === 'lava' ? 0.7 : k === 'sewage' ? 0.3 : 0.35 });
+    layers.push({ d: puddles[k], className: `i-puddle i-puddle-${k}` });
+    if (k === 'lava' || k === 'pit') layers.push({ d: puddles[k], className: `i-puddle-inner i-puddle-inner-${k}`, width: 0.3 });
+  }
   let debris = '';
   for (const d of by('debris')) {
     for (let i = 0; i < 4; i++) {

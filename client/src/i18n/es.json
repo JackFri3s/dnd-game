@@ -2079,5 +2079,19 @@
 "No way through": "No hay paso",
 "There is no way through from here.": "No hay paso desde aquí.",
 "A wall is in the way.": "Hay una pared en medio.",
-"A closed door is in the way.": "Hay una puerta cerrada en medio."
+"A closed door is in the way.": "Hay una puerta cerrada en medio.",
+"Kind of place": "Tipo de lugar",
+"Dungeon halls": "Salas de mazmorra",
+"Crypt or tomb": "Cripta o tumba",
+"Mine": "Mina",
+"Natural cave": "Cueva natural",
+"Cult temple": "Templo de una secta",
+"Bandit hideout": "Guarida de bandidos",
+"Flooded ruin": "Ruina inundada",
+"Sewers": "Alcantarillas",
+"Goblin warren": "Madriguera de trasgos",
+"Dragon lair": "Guarida de dragón",
+"Underdark caverns": "Cavernas de la Infraoscuridad",
+"Lava caves": "Cuevas de lava",
+"Ice caves": "Cuevas de hielo"
 }

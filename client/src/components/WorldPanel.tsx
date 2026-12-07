@@ -7,6 +7,7 @@ import { TRAPS, TRAP_KINDS, type TrapKind } from '../../../shared/traps.ts';
 import { doorState, insideDoor, BUILDING_TYPES, MOODS, PLACE_KINDS, type BuildingType, type Entrance, type Npc, type Place, type PlaceContext, type PlaceKind, type PlaceSummary, type GenerateKind } from '../../../shared/places.ts';
 import { NPC_ROLES, generateFor, generatePlace, randomNpc } from '../../../shared/generate.ts';
 import { newSeed } from '../../../shared/random.ts';
+import { UNDERGROUND_KINDS, type UndergroundKind } from '../../../shared/underground.ts';
 import type { GameStore } from '../game.ts';
 import { monsterStats, useMonsters } from './Combat.tsx';
 import { TravelPanel } from './Travel.tsx';
@@ -97,6 +98,12 @@ export function WorldPanel({
           </div>
         </div>
         <PlaceFacts place={p} />
+        {(p.kind === 'cave' || p.kind === 'dungeon') && (
+          <UndergroundPicker
+            value={preview.args.context.underground}
+            onChange={(underground) => onPreview(makePreview({ ...preview.args, context: { ...preview.args.context, underground } }, place))}
+          />
+        )}
         <div className="button-row">
           <button className="button" disabled={busy} onClick={() => onPreview(makePreview({ ...preview.args, seed: newSeed() }, place))} data-testid="preview-reroll">
             ↻ Another one
@@ -598,12 +605,13 @@ function NewPlaceForm({ partyLevel, onPreview }: { partyLevel: number; onPreview
   const [mood, setMood] = useState('peaceful');
   const [size, setSize] = useState<PlaceContext['size']>('medium');
   const [level, setLevel] = useState(partyLevel);
+  const [underground, setUnderground] = useState<UndergroundKind | undefined>(undefined);
   return (
     <form
       className="stack-sm"
       onSubmit={(e) => {
         e.preventDefault();
-        onPreview({ kind, building, name: name.trim() || undefined, seed: newSeed(), context: { description, mood, size, level } });
+        onPreview({ kind, building, name: name.trim() || undefined, seed: newSeed(), context: { description, mood, size, level, ...(underground && (kind === 'cave' || kind === 'dungeon') ? { underground } : {}) } });
       }}
       data-testid="new-place-form"
     >
@@ -626,6 +634,7 @@ function NewPlaceForm({ partyLevel, onPreview }: { partyLevel: number; onPreview
           </select>
         </label>
       )}
+      {(kind === 'cave' || kind === 'dungeon') && <UndergroundPicker value={underground} onChange={setUnderground} />}
       <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (leave empty for a random one)" maxLength={60} aria-label="Name" />
       <textarea
         rows={3}
@@ -829,5 +838,22 @@ function TrapCard({ store, state, trapId, onClose }: { store: GameStore; state: 
       </div>
       {error && <p className="error">{error}</p>}
     </div>
+  );
+}
+
+/** What kind of place under the ground ("Surprise me": from the description, the land around it, or chance). */
+function UndergroundPicker({ value, onChange }: { value: UndergroundKind | undefined; onChange: (k: UndergroundKind | undefined) => void }) {
+  return (
+    <label className="inline-label">
+      Kind of place
+      <select value={value ?? ''} onChange={(e) => onChange((e.target.value || undefined) as UndergroundKind | undefined)} data-testid="underground-kind">
+        <option value="">Surprise me</option>
+        {UNDERGROUND_KINDS.map((u) => (
+          <option key={u.kind} value={u.kind}>
+            {u.label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
