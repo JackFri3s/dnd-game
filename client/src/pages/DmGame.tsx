@@ -100,10 +100,14 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
    * kept on the map where the map is big enough, as on the Main Screen, so no empty strip past
    * the village's edge. Dragging and zooming the map by hand stay free.
    */
+  // (The board now: code finishing after an await, e.g. closing a preview once the new place is
+  // made, must not keep the view on the old map's board.)
+  const boardNow = useRef(state.board);
+  boardNow.current = state.board;
   const onMap = (c: Camera): Camera => {
     picked.current = true;
     const box = boardRef.current?.getBoundingClientRect();
-    return box?.width ? keepOnMap(c, { w: box.width, h: box.height }, state.board) : c;
+    return box?.width ? keepOnMap(c, { w: box.width, h: box.height }, boardNow.current) : c;
   };
   // Still the game's pick (not moved by hand): the panel folding or the window changing size keeps it on the map.
   const picked = useRef(true);

@@ -304,6 +304,16 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   const mainEnd = ways.length === 1 ? clampIn({ x: c.x + Math.cos(mainB) * R * 2, y: c.y + Math.sin(mainB) * R * 2 }, 4) : toEdge(c, mainB, w, h);
   const mainPts = [...wobblyPath(rng, ways.length ? toEdge(c, ways[0], w, h) : toEdge(c, mainA + Math.PI, w, h), c, 5, 9), ...wobblyPath(rng, c, ways.length ? mainEnd : toEdge(c, mainA, w, h), 5, 9).slice(1)];
   roads.push({ pts: chaikin(mainPts, 3), w: 3 });
+  // The party arrives along the main road, a little way in (in open land: where the village
+  // begins; towns: outside the gate), on open ground with the first houses ahead: no building
+  // is put up right round that spot.
+  const arrive = (() => {
+    const way = walker(roads[0].pts);
+    let along = Math.min(land ? 4 : 14, way.length / 3);
+    if (town) for (along = 4; along < way.length / 2 && dist(way.at(along).p, c) > R * 1.6; ) along += 1;
+    return way.at(along).p;
+  })();
+  const ARRIVAL_CLEAR = 9;
   const usedAngles = ways.length ? [...ways] : [mainA, mainA + Math.PI];
   if (ways.length === 1) usedAngles.push(mainB);
   for (const a of ways.slice(2)) roads.push({ pts: chaikin(wobblyPath(rng, c, toEdge(c, a, w, h), 4, 8), 3), w: 3 });
@@ -522,6 +532,7 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
       if (poly.some((p) => p.x < 2 || p.y < 2 || p.x > w - 2 || p.y > h - 2)) return false;
       const cc = centreOf(poly);
       const rad = Math.max(...poly.map((p) => dist(p, cc)));
+      if (dist(cc, arrive) < rad + ARRIVAL_CLEAR) return false;
       if (near(cc).some((b) => dist(b.c, cc) < b.r + rad + 0.5 && polysOverlap(b.poly, poly, 0.45))) return false;
       const probes = [...poly, cc, ...poly.map((p, i) => ({ x: (p.x + poly[(i + 1) % poly.length].x) / 2, y: (p.y + poly[(i + 1) % poly.length].y) / 2 }))];
       const box = boxOf(probes, 3);
@@ -856,7 +867,6 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   for (let i = 0; i < extra; i++) npcs.push(makeNpc(rng, rng.pick(roles), f, undefined, npcs));
 
   features.push({ t: 'label', x: w / 2, y: 4, text: villageName });
-  const startAt = walker(roads[0].pts).at(4).p;
   return {
     name: villageName,
     kind: 'village',
@@ -867,7 +877,7 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     walls,
     entrances,
     npcs,
-    start: onSquare(clampIn(startAt, 2.5)),
+    start: onSquare(clampIn(arrive, 2.5)),
     context: ctx,
   };
 }
