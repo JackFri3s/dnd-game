@@ -1,3 +1,4 @@
+import { BIOMES } from '../../shared/biomes.ts';
 import srd from '../../client/src/rules/srd-2024.json' with { type: 'json' };
 import { SKILLS } from '../../shared/checks.ts';
 import type { Point } from '../../shared/geometry.ts';
@@ -382,6 +383,7 @@ export function sanitizeContext(raw: unknown): PlaceContext {
     mood: typeof c.mood === 'string' ? c.mood.slice(0, 40) : 'peaceful',
     size: c.size === 'small' || c.size === 'large' ? c.size : 'medium',
     level: Math.round(num(c.level ?? 1, 1, 20)),
+    ...(BIOMES.some((b) => b.biome === c.biome) ? { biome: c.biome } : {}),
   };
 }
 

@@ -1,6 +1,7 @@
 // Places: the world is a set of maps (a village, a building's interior, a cave...)
 // linked by entrances. Each is generated from a seed and can be edited by the DM.
 
+import type { Biome } from './biomes.ts';
 import type { Trap } from './traps.ts';
 import type { LandState } from './land.ts';
 import type { Point } from './geometry.ts';
@@ -110,6 +111,8 @@ export interface PlaceContext {
   mood: string; // peaceful, haunted, war-torn, festive, abandoned...
   size: 'small' | 'medium' | 'large';
   level: number; // party level, for encounters
+  /** The country it lies in (see shared/biomes.ts); missing means woodland. */
+  biome?: Biome;
 }
 
 export interface Place {
