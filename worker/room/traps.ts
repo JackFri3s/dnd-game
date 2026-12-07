@@ -18,7 +18,18 @@ export function addSurprises(place: StoredPlace, seed: number) {
     return state / 2 ** 32;
   };
   const doors = place.features.filter((f): f is Door => f.t === 'door');
-  const kinds: TrapKind[] = place.kind === 'cave' ? ['pit', 'net', 'roof'] : ['pit', 'spiked-pit', 'darts', 'needle', 'net', 'fire', 'roof'];
+  // Traps that fit the place: falling rock in mines, poison in tombs, snares where people hide out.
+  const fitting: Partial<Record<string, TrapKind[]>> = {
+    mine: ['roof', 'roof', 'pit'],
+    crypt: ['darts', 'needle', 'spiked-pit', 'roof'],
+    temple: ['fire', 'darts', 'needle', 'spiked-pit'],
+    hideout: ['net', 'net', 'pit', 'spiked-pit'],
+    warren: ['net', 'pit', 'spiked-pit'],
+    sewer: ['pit', 'net'],
+    lava: ['fire', 'roof'],
+    ruin: ['roof', 'pit'],
+  };
+  const kinds: TrapKind[] = fitting[place.context?.underground ?? ''] ?? (place.kind === 'cave' ? ['pit', 'net', 'roof'] : ['pit', 'spiked-pit', 'darts', 'needle', 'net', 'fire', 'roof']);
   const traps: Trap[] = [];
   const spots = place.kind === 'cave' ? (place.encounters ?? []).map((e) => ({ x: e.x + 2, y: e.y })) : doors.map((d) => {
     const side = rand() < 0.5 ? 1 : -1;

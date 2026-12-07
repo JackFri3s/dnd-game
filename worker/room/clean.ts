@@ -4,11 +4,12 @@ import { SKILLS } from '../../shared/checks.ts';
 import type { Point } from '../../shared/geometry.ts';
 import { asSpellScroll } from '../../shared/magic.ts';
 import { DAMAGE_TYPES, type HomebrewKind, SCHOOLS, WEAPON_PROPERTIES } from '../../shared/homebrew.ts';
-import { BUILDING_TYPES, type Npc, type PlaceContext } from '../../shared/places.ts';
+import { BUILDING_TYPES, PUDDLE_KINDS, type Npc, type PlaceContext } from '../../shared/places.ts';
 import { type Character, MAX_NAME_LENGTH, type SoundSettings, type SpellCast, type StoredPlace, type TokenStats } from '../../shared/protocol.ts';
 import { type Quest, type QuestStatus, STATUS_TEXT } from '../../shared/quests.ts';
 import { ABILITIES, type Ability, BACKGROUND_TOOL_CHOICE, type CharacterItem } from '../../shared/rules.ts';
 import { roundGp } from '../../shared/treasure.ts';
+import { isUndergroundKind } from '../../shared/underground.ts';
 import { GameError, type StoredMember, type StoredRoom } from './types.ts';
 import { KEY_LENGTH } from './world.ts';
 
@@ -384,6 +385,7 @@ export function sanitizeContext(raw: unknown): PlaceContext {
     size: c.size === 'small' || c.size === 'large' ? c.size : 'medium',
     level: Math.round(num(c.level ?? 1, 1, 20)),
     ...(BIOMES.some((b) => b.biome === c.biome) ? { biome: c.biome } : {}),
+    ...(isUndergroundKind(c.underground) ? { underground: c.underground } : {}),
   };
 }
 
@@ -423,6 +425,9 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
     if (!f || typeof f !== 'object') continue;
     const before = out.length;
     switch (f.t) {
+      case 'rail':
+        out.push({ t: 'rail', pts: pts(f.pts, 2) });
+        break;
       case 'road':
       case 'water':
       case 'fence':
@@ -436,7 +441,7 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
         out.push({ t: 'field', poly: pts(f.poly, 3), a: angle(f.a), crop: one(f.crop, ['soil', 'green', 'gold'] as const, 'soil') });
         break;
       case 'puddle':
-        out.push({ t: 'puddle', poly: pts(f.poly, 3), kind: one(f.kind, ['water', 'mud', 'blood'] as const, 'water') });
+        out.push({ t: 'puddle', poly: pts(f.poly, 3), kind: one(f.kind, PUDDLE_KINDS, 'water') });
         break;
       case 'floor':
         out.push({ t: 'floor', poly: pts(f.poly, 3), ...(f.room ? { room: str(f.room) } : {}), material: one(f.material, ['wood', 'stone', 'flag', 'earth', 'tile', 'cave'] as const, 'wood') });

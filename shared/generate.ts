@@ -12,6 +12,8 @@ import type { BuildingType, Entrance, Feature, Npc, Place, PlaceContext, Roof, G
 import { blob, cutCorners, distToSegment, onSquare, pointInPoly, r2, rect, rockOn, simplify, traceOutlines } from './shapes.ts';
 import { buildingFrame, hasUpstairs, makeBuilding, pickShape, shiftFeature, type MadeBuilding, type Shape } from './buildings.ts';
 import { generateLand } from './land.ts';
+import { generateUnderground, pickUnderground, undergroundFromText } from './dungeons.ts';
+import type { UndergroundKind } from './underground.ts';
 
 export type GeneratedPlace = Omit<Place, 'id' | 'parentId' | 'parentEntranceId'>;
 type Wall = number[]; // [x1, y1, x2, y2]
@@ -1090,370 +1092,20 @@ export function generateUpperFloor(seed: number, building: Extract<Feature, { t:
 }
 
 // ---------------------------------------------------------------------------
-// Outlines of open cells (caves and dungeons)
+// Caves and dungeons (see dungeons.ts)
 // ---------------------------------------------------------------------------
 
-const loopsToPath = (loops: Point[][]) => loops.map((l) => `M${l.map((p) => `${r2(p.x)},${r2(p.y)}`).join('L')}Z`).join('');
-
-function pickEncounters(rng: Rng, table: [string, number][], level: number, groups: number, spots: Point[]): NonNullable<Place['encounters']> {
-  const suitable = table.filter(([, cr]) => cr <= Math.max(0.25, level / 2) && cr >= level / 8);
-  const out: NonNullable<Place['encounters']> = [];
-  for (let g = 0; g < groups && spots.length; g++) {
-    const [monster, cr] = rng.pick(suitable.length ? suitable : table.slice(0, 2));
-    const spot = spots.splice(rng.int(0, spots.length - 1), 1)[0];
-    out.push({ monster, count: Math.max(1, Math.min(6, Math.round(level / Math.max(cr, 0.25) / 3))), x: spot.x, y: spot.y });
-  }
-  return out;
+/** A cave: natural rock (or a mine, a lair... as the context says or the seed picks). */
+export function generateCave(seed: number, name: string | undefined, ctx: PlaceContext): GeneratedPlace {
+  return generateUnderground(seed, name, ctx, pickUnderground(ctx, true, makeRng(seed ^ 0x6c8e9cf5)));
 }
 
-// ---------------------------------------------------------------------------
-// Caves
-// ---------------------------------------------------------------------------
-
-const CAVE_MONSTERS: { mood: string; list: [string, number][] }[] = [
-  { mood: 'default', list: [['goblin-warrior', 0.25], ['giant-rat', 0.125], ['wolf', 0.25], ['giant-spider', 1], ['swarm-of-bats', 0.25], ['bugbear-warrior', 1], ['ogre', 2], ['owlbear', 3], ['troll', 5]] },
-  { mood: 'haunted', list: [['skeleton', 0.25], ['zombie', 0.25], ['ghoul', 1], ['specter', 1], ['wight', 3], ['ghost', 4]] },
-  { mood: 'cult', list: [['cultist', 0.125], ['priest', 2], ['animated-armor', 1]] },
-];
-
-export function generateCave(seed: number, name: string, ctx: PlaceContext): GeneratedPlace {
-  const rng = makeRng(seed);
-  const f = readContext(ctx, rng);
-  // One cell is one square of the grid.
-  const W = ctx.size === 'small' ? 40 : ctx.size === 'large' ? 70 : 54;
-  const H = Math.round(W * 0.68);
-  let grid = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => x === 0 || y === 0 || x === W - 1 || y === H - 1 || rng() < 0.46));
-  // Cellular automaton: smooth the noise into caverns.
-  for (let it = 0; it < 5; it++) {
-    grid = grid.map((row, y) =>
-      row.map((_, x) => {
-        if (x === 0 || y === 0 || x === W - 1 || y === H - 1) return true;
-        let n = 0;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && grid[y + dy][x + dx]) n++;
-        return n >= 5 || (n <= 1 && it < 2);
-      }),
-    );
-  }
-  // Floor only where two squares by two fit: every passage is at least two squares wide, so
-  // after rounding the rock off it still lets a creature through.
-  const rock = (x: number, y: number) => grid[y]?.[x] ?? true;
-  const roomy = (x: number, y: number) => !rock(x, y) && !rock(x + 1, y) && !rock(x, y + 1) && !rock(x + 1, y + 1);
-  grid = grid.map((row, y) => row.map((_, x) => !(roomy(x, y) || roomy(x - 1, y) || roomy(x, y - 1) || roomy(x - 1, y - 1))));
-  // Keep only the biggest open area.
-  const region = new Int32Array(W * H).fill(-1);
-  let best = { id: -1, size: 0 };
-  let id = 0;
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      if (grid[y][x] || region[y * W + x] >= 0) continue;
-      let size = 0;
-      const stack = [[x, y]];
-      region[y * W + x] = id;
-      while (stack.length) {
-        const [cx, cy] = stack.pop()!;
-        size++;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const nx = cx + dx;
-          const ny = cy + dy;
-          if (grid[ny]?.[nx] === false && region[ny * W + nx] < 0) {
-            region[ny * W + nx] = id;
-            stack.push([nx, ny]);
-          }
-        }
-      }
-      if (size > best.size) best = { id, size };
-      id++;
-    }
-  const open = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && region[y * W + x] === best.id && !grid[y][x];
-
-  // The entrance: a tunnel two squares wide from the left edge to the nearest open square.
-  const my = Math.floor(H / 2);
-  let ex = 1;
-  while (ex < W - 1 && !open(ex, my) && !open(ex, my + 1)) ex++;
-  for (let x = 0; x <= ex; x++) {
-    for (const yy of [my, my + 1]) {
-      grid[yy][x] = false;
-      region[yy * W + x] = best.id;
-    }
-  }
-
-  // Trace the outline of the open area, then round off the square corners so it reads as
-  // natural rock. The same outline is drawn and used as the walls.
-  const loops = traceOutlines(W, H, open).map((l) => simplify(cutCorners(cutCorners(cutCorners(l, 0.5), 0.25), 0.12), 0.05));
-  const walls: Wall[] = [];
-  for (const l of loops) {
-    for (let i = 0; i < l.length; i++) {
-      const a = l[i];
-      const b = l[(i + 1) % l.length];
-      // Leave the tunnel mouth at the map's left edge open.
-      if (a.x < 0.01 && b.x < 0.01 && a.y >= my - 0.01 && b.y >= my - 0.01 && a.y <= my + 2.01 && b.y <= my + 2.01) continue;
-      walls.push([r2(a.x), r2(a.y), r2(b.x), r2(b.y)]);
-    }
-  }
-  const features: Feature[] = [{ t: 'cells', d: loopsToPath(loops), material: 'cave' }];
-  // Roomy spots: open squares with open squares all round them.
-  const cells: Point[] = [];
-  for (let y = 2; y < H - 2; y++)
-    for (let x = 2; x < W - 2; x++) {
-      let ok = true;
-      for (let dy = -1; dy <= 1 && ok; dy++) for (let dx = -1; dx <= 1 && ok; dx++) ok = open(x + dx, y + dy);
-      if (ok) cells.push({ x: x + 0.5, y: y + 0.5 });
-    }
-  const entry = { x: 0.5, y: my + 0.5 };
-  const far = cells.reduce((a, b) => (dist(b, entry) > dist(a, entry) ? b : a), cells[0] ?? entry);
-  const used = new Set<string>([`${far.x},${far.y}`]);
-  const pick = () => (cells.length ? cells[rng.int(0, cells.length - 1)] : entry);
-  // Stalagmites (one square each; they block movement), rubble, and pools of water.
-  for (let i = 0; i < Math.round(cells.length / 70); i++) {
-    const c = pick();
-    if (dist(c, entry) < 4 || used.has(`${c.x},${c.y}`)) continue;
-    used.add(`${c.x},${c.y}`);
-    const poly = rockOn(rng, c, 1, 6);
-    features.push({ t: 'rock', poly });
-    walls.push(...edges(poly));
-  }
-  for (let i = 0; i < Math.round(cells.length / 45); i++) {
-    const c = pick();
-    features.push({ t: 'debris', x: c.x, y: c.y, r: r2(rng.range(0.25, 0.5)) });
-  }
-  for (let i = 0; i < rng.int(1, 4); i++) {
-    const c = pick();
-    if (dist(c, entry) < 5) continue;
-    features.push({ t: 'puddle', poly: blob(rng, c, rng.range(0.9, 2), 10).map((p) => ({ x: r2(p.x), y: r2(p.y) })), kind: 'water' });
-  }
-
-  // Encounters suited to the party's level and the mood.
-  const table = CAVE_MONSTERS.find((m) => (f.dark && m.mood === 'haunted') || (f.holy && m.mood === 'cult'))?.list ?? CAVE_MONSTERS[0].list;
-  const groups = ctx.size === 'small' ? 1 : ctx.size === 'large' ? 3 : 2;
-  const encounters = pickEncounters(rng, table, ctx.level, groups, cells.filter((c) => dist(c, entry) > W / 3 && !used.has(`${c.x},${c.y}`)));
-
-  return {
-    name,
-    kind: 'cave',
-    seed,
-    size: { w: W, h: H },
-    ground: 'paper',
-    features,
-    walls,
-    entrances: [
-      { id: 'exit', name: 'Way out', kind: 'exit', x: entry.x, y: entry.y, targetId: null },
-      { id: 'deeper', name: 'Tunnel deeper', kind: 'deeper', x: far.x, y: far.y, targetId: null },
-    ],
-    npcs: [],
-    start: { x: 2.5, y: my + 0.5 },
-    context: ctx,
-    encounters,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Dungeons: cellars, crypts and deeper halls (rooms and corridors)
-// ---------------------------------------------------------------------------
-
+/** Cellars, crypts and deeper halls: built rooms (or what the context asks for). */
 export type DungeonTheme = 'cellar' | 'crypt' | 'dungeon';
 
-const DUNGEON_MONSTERS: Record<DungeonTheme, [string, number][]> = {
-  cellar: [['rat', 0], ['giant-rat', 0.125], ['swarm-of-rats', 0.25], ['giant-spider', 1], ['ghoul', 1]],
-  crypt: [['skeleton', 0.25], ['zombie', 0.25], ['ghoul', 1], ['shadow', 0.5], ['specter', 1], ['ghast', 2], ['mummy', 3], ['wight', 3]],
-  dungeon: [['kobold-warrior', 0.125], ['goblin-warrior', 0.25], ['bandit', 0.125], ['hobgoblin-warrior', 0.5], ['gnoll-warrior', 0.5], ['bugbear-warrior', 1], ['gargoyle', 2], ['minotaur-of-baphomet', 3], ['cultist', 0.125]],
-};
-
-export function generateDungeon(seed: number, name: string, ctx: PlaceContext, theme: DungeonTheme = 'dungeon'): GeneratedPlace {
-  const rng = makeRng(seed);
-  // Everything in whole squares: rooms, corridors one or two squares wide, round rooms as
-  // stepped circles.
-  type Box = { x: number; y: number; w: number; h: number; round?: boolean };
-  type Corridor = Box & { horizontal: boolean };
-  const target = theme === 'cellar' ? rng.int(3, 5) : ctx.size === 'small' ? 5 : ctx.size === 'large' ? 12 : 8;
-  const rooms: Box[] = [{ x: 0, y: 0, w: rng.int(6, 8), h: rng.int(6, 8) }];
-  const corridors: Corridor[] = [];
-  const overlaps = (a: Box, b: Box, m: number) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
-  /** Where along a side of `len` squares a corridor `cw` wide meets it: at least a square from the corners (round rooms: the middle). */
-  const offset = (len: number, cw: number, round?: boolean) => (round || len - cw - 1 < 1 ? Math.floor((len - cw) / 2) : rng.int(1, len - cw - 1));
-  for (let tries = 0; tries < 500 && rooms.length < target; tries++) {
-    const fromIndex = rng.int(0, rooms.length - 1);
-    const from = rooms[fromIndex];
-    const side = rng.int(0, 3);
-    const len = rng.int(2, 6);
-    const round = rng.chance(0.3);
-    const cw = round || from.round || rng.chance(0.6) ? 2 : 1;
-    const rw = round ? rng.pick([6, 8]) : rng.int(4, 9);
-    const rh = round ? rw : rng.int(4, 9);
-    const horizontal = side < 2;
-    const at = horizontal ? from.y + offset(from.h, cw, from.round) : from.x + offset(from.w, cw, from.round);
-    const back = horizontal ? offset(rh, cw, round) : offset(rw, cw, round);
-    let corr: Box;
-    let room: Box;
-    if (side === 0) {
-      corr = { x: from.x + from.w, y: at, w: len, h: cw };
-      room = { x: corr.x + len, y: at - back, w: rw, h: rh };
-    } else if (side === 1) {
-      corr = { x: from.x - len, y: at, w: len, h: cw };
-      room = { x: corr.x - rw, y: at - back, w: rw, h: rh };
-    } else if (side === 2) {
-      corr = { x: at, y: from.y + from.h, w: cw, h: len };
-      room = { x: at - back, y: corr.y + len, w: rw, h: rh };
-    } else {
-      corr = { x: at, y: from.y - len, w: cw, h: len };
-      room = { x: at - back, y: corr.y - rh, w: rw, h: rh };
-    }
-    if (round) room.round = true;
-    if (rooms.some((r) => overlaps(r, room, 1))) continue;
-    if (rooms.some((r, i) => i !== fromIndex && overlaps(r, corr, 0.5))) continue;
-    if (corridors.some((c) => overlaps(c, corr, 0.5) || overlaps(c, room, 0.5))) continue;
-    rooms.push(room);
-    corridors.push({ ...corr, horizontal });
-  }
-  // Move everything so the map starts at (3, 3).
-  const all: Box[] = [...rooms, ...corridors];
-  const minX = Math.min(...all.map((b) => b.x)) - 3;
-  const minY = Math.min(...all.map((b) => b.y)) - 3;
-  for (const b of all) {
-    b.x -= minX;
-    b.y -= minY;
-  }
-  const W = Math.max(...all.map((b) => b.x + b.w)) + 3;
-  const H = Math.max(...all.map((b) => b.y + b.h)) + 3;
-
-  // Which squares are floor, then the outline round them (on grid lines).
-  const inRoom = (b: Box, x: number, y: number) =>
-    b.round ? Math.hypot(x + 0.5 - (b.x + b.w / 2), y + 0.5 - (b.y + b.h / 2)) < b.w / 2 : x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
-  const floor = new Uint8Array(W * H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (all.some((b) => inRoom(b, x, y))) floor[y * W + x] = 1;
-  const open = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && floor[y * W + x] === 1;
-  const loops = traceOutlines(W, H, open);
-  const walls: Wall[] = [];
-  for (const l of loops) for (let i = 0; i < l.length; i++) walls.push([l[i].x, l[i].y, l[(i + 1) % l.length].x, l[(i + 1) % l.length].y]);
-  const features: Feature[] = [{ t: 'cells', d: loopsToPath(loops), material: theme === 'cellar' ? 'stone' : 'flag' }];
-
-  // Squares kept free: in the mouths of corridors (and later stairs, pillars, furniture).
-  const taken = new Set<string>();
-  const take = (x: number, y: number) => taken.add(`${x},${y}`);
-  const free = (x: number, y: number) => open(x, y) && !taken.has(`${x},${y}`);
-  const mouths = (c: Corridor, end: 'from' | 'to') => {
-    const out: [number, number][] = [];
-    for (let k = 0; k < (c.horizontal ? c.h : c.w); k++) {
-      if (c.horizontal) out.push([end === 'from' ? c.x - 1 : c.x + c.w, c.y + k]);
-      else out.push([c.x + k, end === 'from' ? c.y - 1 : c.y + c.h]);
-    }
-    return out;
-  };
-  for (const c of corridors) for (const end of ['from', 'to'] as const) for (const [x, y] of mouths(c, end)) take(x, y);
-
-  // Doors where corridors meet rooms, as wide as the corridor (two squares: double doors).
-  for (const c of corridors) {
-    if (!rng.chance(0.55)) continue;
-    const atStart = rng.chance(0.5);
-    const d = c.horizontal ? { x: atStart ? c.x : c.x + c.w, y: c.y + c.h / 2, a: Math.PI / 2, w: c.h } : { x: c.x + c.w / 2, y: atStart ? c.y : c.y + c.h, a: 0, w: c.w };
-    features.push({ t: 'door', ...d, ...(rng.chance(0.3) ? { open: true } : {}) });
-  }
-
-  // Stairs: two squares by two against a wall, as near the middle of the side as they fit.
-  const stairsIn = (r: Box, sides: number[]) => {
-    for (const side of sides) {
-      const along = side < 2 ? r.w : r.h;
-      const ks = Array.from({ length: Math.max(0, along - 1) }, (_, k) => k).sort((a, b) => Math.abs(a + 1 - along / 2) - Math.abs(b + 1 - along / 2));
-      for (const k of ks) {
-        // The squares nearest the side (round rooms: the first row that's all floor).
-        for (let inset = 0; inset < 3; inset++) {
-          const X = side < 2 ? r.x + k : side === 2 ? r.x + inset : r.x + r.w - 2 - inset;
-          const Y = side < 2 ? (side === 0 ? r.y + inset : r.y + r.h - 2 - inset) : r.y + k;
-          const sq: [number, number][] = [[X, Y], [X + 1, Y], [X, Y + 1], [X + 1, Y + 1]];
-          if (!sq.every(([x, y]) => free(x, y))) continue;
-          // Keep a square free in front, towards the middle of the room.
-          const front: [number, number][] = side === 0 ? [[X, Y + 2], [X + 1, Y + 2]] : side === 1 ? [[X, Y - 1], [X + 1, Y - 1]] : side === 2 ? [[X + 2, Y], [X + 2, Y + 1]] : [[X - 1, Y], [X - 1, Y + 1]];
-          if (!front.every(([x, y]) => free(x, y))) continue;
-          for (const [x, y] of [...sq, ...front]) take(x, y);
-          return { x: X + 1, y: Y + 1, a: [-Math.PI / 2, Math.PI / 2, Math.PI, 0][side], foot: { x: front[0][0] + 0.5, y: front[0][1] + 0.5 } };
-        }
-      }
-    }
-    return null;
-  };
-  // Up (the way out) in the first room; down in the furthest one.
-  const first = rooms[0];
-  const centres = rooms.map((r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 }));
-  const up = stairsIn(first, [0, 1, 2, 3]) ?? { x: first.x + 1, y: first.y + 1, a: -Math.PI / 2, foot: { x: first.x + 0.5, y: first.y + 2.5 } };
-  features.push({ t: 'stairs', x: up.x, y: up.y, w: 2, h: 2, a: up.a });
-  const lastIndex = rooms.reduce((bi, _, i) => (dist(centres[i], centres[0]) > dist(centres[bi], centres[0]) ? i : bi), 0);
-  const down = lastIndex > 0 && theme !== 'cellar' ? stairsIn(rooms[lastIndex], [1, 0, 3, 2]) : null;
-  if (down) features.push({ t: 'stairs', x: down.x, y: down.y, w: 2, h: 2, a: down.a });
-
-  // Decoration per room.
-  const spots: Point[] = [];
-  const pillar = (x: number, y: number) => {
-    if (!free(x, y)) return;
-    take(x, y);
-    features.push({ t: 'column', x: x + 0.5, y: y + 0.5, r: 0.4 });
-    walls.push([x, y, x + 1, y], [x + 1, y, x + 1, y + 1], [x + 1, y + 1, x, y + 1], [x, y + 1, x, y]);
-  };
-  rooms.forEach((r, i) => {
-    const c = centres[i];
-    if (i > 0) spots.push(onSquare(c));
-    if (r.round && r.w >= 8 && rng.chance(0.6)) {
-      // A ring of pillars.
-      for (let k = 0; k < 8; k++) {
-        const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
-        pillar(Math.floor(c.x + Math.cos(a) * (r.w / 2 - 1.6)), Math.floor(c.y + Math.sin(a) * (r.w / 2 - 1.6)));
-      }
-    } else if (r.round && rng.chance(0.5)) {
-      // A statue or a well in the middle, two squares by two.
-      const sq: [number, number][] = [[c.x - 1, c.y - 1], [c.x, c.y - 1], [c.x - 1, c.y], [c.x, c.y]];
-      if (sq.every(([x, y]) => free(x, y))) {
-        for (const [x, y] of sq) take(x, y);
-        features.push({ t: 'column', x: c.x, y: c.y, r: 1, round: true });
-        walls.push(...edges(rect(c.x, c.y, 2, 2, 0)));
-      }
-    } else if (!r.round && r.w >= 7 && r.h >= 7 && rng.chance(0.4)) {
-      for (const x of [r.x + 2, r.x + r.w - 3]) for (const y of [r.y + 2, r.y + r.h - 3]) pillar(x, y);
-    }
-    if (!r.round) {
-      const stuff: [string, number, number][] =
-        theme === 'crypt'
-          ? [['sarcophagus', 1, 2], ['sarcophagus', 1, 2], ['urn', 1, 1]]
-          : theme === 'cellar'
-            ? [['barrel', 1, 1], ['barrel', 1, 1], ['crate', 1, 1], ['rack', 1, 2], ['sack', 1, 1]]
-            : [['crate', 1, 1], ['chest', 1, 1], ['table', 2, 1], ['bones', 1, 1]];
-      for (const [kind, fw, fh] of stuff) {
-        if (!rng.chance(0.6) || fh + 2 > r.h) continue;
-        // Against the left or the right wall.
-        const left = rng.chance(0.5);
-        const X = left ? r.x : r.x + r.w - fw;
-        const Y = rng.int(r.y + 1, r.y + r.h - fh - 1);
-        const sq: [number, number][] = [];
-        for (let y = Y; y < Y + fh; y++) for (let x = X; x < X + fw; x++) sq.push([x, y]);
-        if (!sq.every(([x, y]) => free(x, y))) continue;
-        for (const [x, y] of sq) take(x, y);
-        features.push({ t: 'furniture', kind, x: X + fw / 2, y: Y + fh / 2, w: fw, h: fh, a: 0 });
-      }
-    }
-    if (rng.chance(0.4)) {
-      // A puddle (or mud, or blood) seeping from a wall.
-      const edge = { x: r.x + (rng.chance(0.5) ? 1 : r.w - 1), y: rng.range(r.y + 1, r.y + r.h - 1) };
-      features.push({ t: 'puddle', poly: blob(rng, edge, rng.range(0.8, 1.6), 10).map((p) => ({ x: r2(p.x), y: r2(p.y) })), kind: theme === 'crypt' && rng.chance(0.25) ? 'blood' : rng.chance(0.7) ? 'water' : 'mud' });
-    }
-    for (let k = 0; k < rng.int(0, 3); k++) features.push({ t: 'debris', x: rng.int(r.x + 1, r.x + r.w - 2) + 0.5, y: rng.int(r.y + 1, r.y + r.h - 2) + 0.5, r: r2(rng.range(0.2, 0.45)) });
-    features.push({ t: 'label', x: c.x, y: c.y, text: String(i + 1) });
-  });
-
-  const exitAt = onSquare({ x: up.x - 0.5, y: up.y - 0.5 });
-  const encounters = pickEncounters(rng, DUNGEON_MONSTERS[theme], ctx.level, Math.min(rooms.length - 1, theme === 'cellar' ? 1 : ctx.size === 'small' ? 2 : ctx.size === 'large' ? 4 : 3), spots.filter((s) => !taken.has(`${s.x - 0.5},${s.y - 0.5}`)));
-  const entrances: Entrance[] = [{ id: 'exit', name: 'Stairs up', kind: 'exit', x: exitAt.x, y: exitAt.y, targetId: null }];
-  if (down) entrances.push({ id: 'deeper', name: 'Stairs down', kind: 'deeper', ...onSquare({ x: down.x - 0.5, y: down.y - 0.5 }), targetId: null });
-  return {
-    name,
-    kind: 'dungeon',
-    seed,
-    size: { w: W, h: H },
-    ground: 'paper',
-    features,
-    walls,
-    entrances,
-    npcs: [],
-    start: up.foot,
-    context: ctx,
-    encounters,
-  };
+export function generateDungeon(seed: number, name: string | undefined, ctx: PlaceContext, theme?: DungeonTheme): GeneratedPlace {
+  const kind: UndergroundKind = theme === 'cellar' || theme === 'crypt' ? theme : pickUnderground(ctx, false, makeRng(seed ^ 0x6c8e9cf5));
+  return generateUnderground(seed, name, ctx, kind);
 }
 
 // ---------------------------------------------------------------------------
@@ -1473,11 +1125,8 @@ export function generatePlace(kind: GenerateKind, seed: number, ctx: PlaceContex
   if (kind === 'village') return generateVillage(seed, ctx, name);
   if (kind === 'town') return generateVillage(seed, ctx, name, undefined, true);
   if (kind === 'building') return generateBuilding(seed, building, name || (building === 'inn' ? innName(rng) : `The ${building}`), ctx);
-  if (kind === 'cave') return generateCave(seed, name || rng.pick(['The Hollow Deep', 'Whispering Caves', 'The Old Mine', 'Darkwater Grotto', 'Goblin Warren', 'The Sunken Halls']), ctx);
-  if (kind === 'dungeon') {
-    const theme: DungeonTheme = /crypt|tomb|grave|undead|haunted/.test(`${ctx.description} ${ctx.mood}`.toLowerCase()) ? 'crypt' : 'dungeon';
-    return generateDungeon(seed, name || rng.pick(theme === 'crypt' ? ['The Forgotten Crypt', 'Tomb of the Last King', 'The Bone Vaults'] : ['The Sunken Keep', 'Halls of the Iron Gate', 'The Lost Undercroft', 'The Black Cellars']), ctx, theme);
-  }
+  if (kind === 'cave') return generateCave(seed, name, ctx);
+  if (kind === 'dungeon') return generateDungeon(seed, name, ctx);
   return generateBlank(seed, name || 'Open ground', ctx);
 }
 
@@ -1494,14 +1143,21 @@ export function generateFor(entrance: Entrance, parent: Pick<Place, 'kind' | 'co
     return generateBuilding(seed, b?.type ?? 'house', name, context);
   }
   const underHouse = (parent.kind === 'village' || parent.kind === 'land') && /cellar|crypt/i.test(entrance.name);
-  if (entrance.kind === 'deeper' && (parent.kind === 'building' || parent.kind === 'dungeon' || underHouse)) {
+  if (entrance.kind === 'deeper' && (parent.kind === 'building' || underHouse)) {
+    // Under a building: a cellar, or a crypt under a temple (unless the DM chose a kind).
     const crypt = /crypt/i.test(entrance.name) || (!underHouse && parent.features.some((f) => f.t === 'floor' && f.room === 'nave'));
-    const theme: DungeonTheme = parent.kind === 'dungeon' ? 'dungeon' : crypt ? 'crypt' : 'cellar';
-    const name = underHouse ? entrance.name : parent.kind === 'dungeon' ? `${parent.name}: lower level` : `${parent.name}: ${theme}`;
-    return generateDungeon(seed, name, { ...context, size: theme === 'cellar' ? 'small' : context.size }, theme);
+    const kind: UndergroundKind = ctx?.underground ?? (crypt ? 'crypt' : 'cellar');
+    const name = underHouse ? entrance.name : `${parent.name}: ${kind === 'cellar' ? 'cellar' : kind === 'crypt' ? 'crypt' : 'below'}`;
+    return generateUnderground(seed, name, { ...context, size: kind === 'cellar' ? 'small' : context.size }, kind);
   }
-  const name = entrance.kind === 'deeper' ? `${parent.name}: lower level` : entrance.name;
-  return generateCave(seed, name, context);
+  if (entrance.kind === 'deeper') {
+    // Further down a cave or a dungeon: the same kind of place, unless the DM chose another.
+    const kind = context.underground ?? pickUnderground(context, parent.kind === 'cave', makeRng(seed ^ 0x6c8e9cf5));
+    return generateUnderground(seed, `${parent.name}: lower level`, context, kind);
+  }
+  // A cave mouth, a mine, a barrow on open land: what its name says.
+  const kind = ctx?.underground ?? undergroundFromText(entrance.name) ?? pickUnderground({ ...context, underground: undefined }, true, makeRng(seed ^ 0x6c8e9cf5));
+  return generateUnderground(seed, entrance.name, context, kind);
 }
 
 /** One more villager, for the DM's "add a person" button. */
