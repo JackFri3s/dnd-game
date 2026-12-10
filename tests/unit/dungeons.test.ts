@@ -146,3 +146,18 @@ test('drawn: black all round with a glow at the walls, and a picture for everyth
 function makRng() {
   return makeRng(1);
 }
+
+test('ways down out in the country lead to the matching kind of place', () => {
+  // (the names open land gives its caves by biome, see shared/land.ts)
+  const cases: [string, UndergroundKind][] = [
+    ['Old mine', 'mine'], ['Dwarven door', 'mine'], ['Ice cave', 'ice'], ['Frozen cave', 'ice'], ['Lava tube', 'lava'], ['Smoking cave', 'lava'],
+    ['Fissure', 'lava'], ['Buried tomb', 'crypt'], ['Sunken barrow', 'crypt'], ['Smugglers’ cave', 'hideout'], ['Overgrown temple steps', 'temple'],
+    ['Fungus cave', 'underdark'], ['Mushroom hollow', 'underdark'], ['Sea cave', 'cave'], ['Wolf den', 'cave'],
+  ];
+  for (const [name, kind] of cases) assert.equal(undergroundFromText(name), kind, name);
+  // A way down with no telling name takes after the country around it.
+  const entrance: Entrance = { id: 'e1', name: 'Tunnel down', kind: 'cave', x: 5, y: 5, targetId: null };
+  const ctx: PlaceContext = { description: '', mood: 'peaceful', size: 'small', level: 3, biome: 'underdark' };
+  const below = generateFor(entrance, { kind: 'land', context: ctx, name: 'The wilds', features: [] }, 7);
+  assert.equal(below.context.underground, 'underdark');
+});

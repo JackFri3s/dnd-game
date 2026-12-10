@@ -2100,5 +2100,17 @@
 "Dragon lair": "Guarida de dragón",
 "Underdark caverns": "Cavernas de la Infraoscuridad",
 "Lava caves": "Cuevas de lava",
-"Ice caves": "Cuevas de hielo"
+"Ice caves": "Cuevas de hielo",
+"Country": "Paisaje",
+"Woodland": "Bosque",
+"Grassland": "Praderas",
+"Coast": "Costa",
+"Swamp": "Pantano",
+"Mountains": "Montañas",
+"Snowy north": "Norte nevado",
+"Desert": "Desierto",
+"Jungle": "Selva",
+"Volcanic": "Volcánico",
+"Feywild": "Tierras feéricas",
+"Underdark": "Infraoscuridad"
 }

@@ -189,7 +189,7 @@ const WORDS: [RegExp, UndergroundKind][] = [
   [/goblin|warren|kobold|burrow/, 'warren'],
   [/dragon|wyrm|lair|hoard/, 'lair'],
   [/underdark|drow|fung|mushroom|crystal/, 'underdark'],
-  [/lava|volcan|magma|cinder|\bfire\b/, 'lava'],
+  [/lava|volcan|magma|cinder|\bfire\b|smok|fissure/, 'lava'],
   [/\bice\b|frozen|frost|snow|glacier/, 'ice'],
   [/flood|sunken|drowned|ruin|collapsed/, 'ruin'],
   [/prison|dungeon|keep|fort|vault|undercroft/, 'dungeon'],

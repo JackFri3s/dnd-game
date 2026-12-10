@@ -82,6 +82,8 @@ export const MAP_THINGS = [
   'tree', 'tree-small', 'rock', 'well', 'market-stall', 'column', 'statue', 'rug', 'debris',
   // Scattered over the grass (drawing only: they never block anything).
   'tuft', 'grass', 'fern', 'bush', 'flowers', 'stump',
+  // Trees of other countries (TreeKind in shared/places.ts; the rest fall back to these or 'tree').
+  'tree-pine', 'tree-dead', 'tree-charred', 'tree-palm', 'tree-fey', 'mushroom-giant',
   // Built things: posts at the corners and joins of wooden walls, doors and windows in the walls.
   'post-wood', 'post-stone', 'door-wood', 'door-stone', 'window', 'stairs-wood', 'stairs-stone',
   // Gardens and yards: crops, carts, and things kept against outside walls.

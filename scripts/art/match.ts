@@ -105,6 +105,13 @@ export const MAP_RULES: Record<string, MapRule> = {
   bush: { cat: /^Woodlands\/!Wilderness\/Flora\/Bushes$/, name: /^Bush_Green_[A-F]1_\dx\d$/, take: 6, keep: 4, aspect: 1, tone: { brightness: 0.68, saturation: 0.75 } },
   flowers: { cat: /^Woodlands\/!Wilderness\/Flora\/Flowers$/, name: /^Flowers?_(White|Yellow|Purple|Blue)_A1_1x1$/, take: 6, keep: 4, aspect: 1, tone: { brightness: 0.6, saturation: 0.6 } },
   stump: { cat: /^Woodlands\/!Wilderness\/Flora\/Trees\/Stumps$/, name: /^Stump_Dark_A[1-7]_\dx\d$/, take: 4, keep: 3, aspect: 1, tone: { brightness: 0.55, saturation: 0.7 } },
+  // Trees of other countries (shared/places.ts TreeKind).
+  'tree-pine': { cat: /^Mountain\/!Wilderness\/Flora\/Trees$/, name: /^Fir_Tree_Green_Large_A\d_\dx\d$/, take: 5, keep: 4, aspect: 1, tone: { brightness: 0.78, saturation: 0.85 } },
+  'tree-dead': { cat: /^Woodlands\/!Wilderness\/Flora\/Trees\/Bare_Trees$/, name: /^Bare_Tree_Dark_A\d+_\d+x\d+$/, take: 6, keep: 4, aspect: 1, tone: { brightness: 0.7, saturation: 0.8 } },
+  'tree-charred': { cat: /^Woodlands\/!Wilderness\/Flora\/Trees\/Bare_Trees$/, name: /^Bare_Tree_Ashen_A\d+_\d+x\d+$/, take: 5, keep: 3, aspect: 1, tone: { brightness: 0.55, saturation: 0.5 } },
+  'tree-palm': { cat: /^Jungle\/!Wilderness\/Flora\/Trees\/Palm_Trees$/, name: /^Palm_Tree_Green1_A[1-4]_\dx\d$/, take: 4, keep: 3, aspect: 1, tone: { brightness: 0.78, saturation: 0.85 } },
+  'tree-fey': { cat: /^Feywilds\/!Wilderness\/Flora\/Trees$/, name: /^Tree_Multicolor2_[AB]\d_[56]x[56]$/, take: 6, keep: 4, aspect: 1, tone: { brightness: 0.85, saturation: 0.9 } },
+  'mushroom-giant': { cat: /^Underdark\/!Wilderness\/Flora\/Mushrooms\/Large$/, name: /^Underdark_Mushroom_(Purple|Blue)_H\d+_4x4$/, take: 6, keep: 4, aspect: 1, tone: { brightness: 0.85, saturation: 0.9 } },
   // Built things.
   'post-wood': { cat: c('Structures/Building/Pillars/Wood'), name: /^Pillar_Wood_Walnut_[AB]1_1x1$/, take: 2, keep: 2, aspect: 1 },
   'post-stone': { cat: c('Structures/Building/Pillars/Stone'), name: /^Pillar_Stone_Earthy_[A-D]1_1x1$/, take: 4, keep: 2, aspect: 1 },

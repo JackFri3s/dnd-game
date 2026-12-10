@@ -9,6 +9,9 @@ import { CHUNK, PUDDLE_KINDS, allWalls, inBuilding, looseWalls, type Feature, ty
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 import { rect } from '../../../shared/shapes.ts';
 import { undergroundLayers } from './underground.ts';
+import type { Biome } from '../../../shared/biomes.ts';
+import { biomeAt } from '../../../shared/biome-land.ts';
+import { cliffLayers, decorLayers, groundImage, patchLayers, treeLayers } from './biome-art.ts';
 
 export interface Layer {
   d: string;
@@ -35,6 +38,8 @@ export interface Layer {
    * 'decor' (tufts, bushes, crops and clutter), 'meadow' (softer grass in broad patches).
    */
   slot?: 'dirt' | 'shade' | 'decor' | 'meadow';
+  /** A picture instead of a path (the ground's colours), stretched over this box. */
+  image?: { href: string; x: number; y: number; w: number; h: number };
 }
 
 /** Where one thing goes that the art packs can show as a picture (a tree, a well…). */
@@ -169,6 +174,12 @@ function villageDrawing(place: Place): Drawing {
   const areas = landAreas(place);
   if (place.land) layers.push({ d: polyD([{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }]), className: 'v-unexplored' });
   layers.push({ d: areas.map((a) => polyD([{ x: a.x, y: a.y }, { x: a.x + a.w, y: a.y }, { x: a.x + a.w, y: a.y + a.h }, { x: a.x, y: a.y + a.h }])).join(''), className: 'v-grass', tex: 'ground:grass' });
+  // The ground's colours by biome, mottled (painted maps).
+  const ground = groundImage(place);
+  if (ground) layers.push({ d: '', className: 'v-ground', image: ground, when: 'plain' });
+  // With the pack's pictures: the grass picture, tinted towards the biome's colours.
+  const tint = groundImage(place, true);
+  if (tint) layers.push({ d: '', className: 'v-ground-tint', image: tint, when: 'tex' });
 
   // Contour lines, from the same kind of noise as the shading.
   const step = 2;
@@ -226,13 +237,17 @@ function villageDrawing(place: Place): Drawing {
     layers.push({ d, className: 'v-field-tex', tex: `field:${crop}`, rot: (Number(deg) * Math.PI) / 180, when: 'tex' });
   }
 
+  // Patches of ground: sea, sand, marsh, mud, scree, dunes, ponds, ice, snowdrifts, lava, sinkholes.
+  layers.push(...patchLayers(place));
+
   // With textures: softer grass in patches, then dirt blended into it (roads, yards, paths, banks).
   layers.push({ d: '', className: '', slot: 'meadow', when: 'tex' }, { d: '', className: '', slot: 'dirt', when: 'tex' });
 
   // Rivers: a sandy shore, the banks, the water, and light on the water.
   for (const f of by('water')) {
     const d = polyD(f.pts, false);
-    layers.push({ d, className: 'v-shore', width: f.w + 3.5, when: 'plain' }, { d, className: 'v-bank', width: f.w + 0.6 }, { d, className: 'v-water', width: f.w, tex: 'ground:water' });
+    // (streams out in the land: a narrow bank)
+    layers.push({ d, className: 'v-shore', width: f.w + (f.w < 2.5 ? 1 : 3.5), when: 'plain' }, { d, className: 'v-bank', width: f.w + 0.6 }, { d, className: 'v-water', width: f.w, tex: 'ground:water' });
     layers.push({ d: polyD(offsetLine(f.pts, f.w * 0.22), false) + polyD(offsetLine(f.pts, -f.w * 0.28), false), className: 'v-water-light' });
   }
 
@@ -255,12 +270,16 @@ function villageDrawing(place: Place): Drawing {
     layers.push({ d: lineD(deck[0], deck[1]) + lineD(deck[3], deck[2]), className: 'v-bridge-rail' });
   }
 
+  // Ridges and cliffs.
+  layers.push(...cliffLayers(place));
+
   // Shadows of buildings and trees, cast to the bottom right.
   const shadowOff = { x: -LIGHT.x * 0.55, y: -LIGHT.y * 0.55 };
   const buildings = by('building');
   let shadows = '';
   for (const b of buildings) if (!b.ruined) for (const part of partsOf(b)) shadows += partD(part, shadowOff);
-  for (const t of by('tree')) shadows += circleD(t.x + shadowOff.x * 1.2, t.y + shadowOff.y * 1.2, t.r * 0.95);
+  const trees = treeLayers(place, shadowOff);
+  shadows += trees.shadows;
   for (const r of by('rock')) shadows += polyD(r.poly.map((p) => add(p, shadowOff, 0.6)));
   layers.push({ d: shadows, className: 'v-shadow', when: 'plain' });
   // With textures: soft shadows and darker grass at the walls (one picture), porches of planks
@@ -268,6 +287,8 @@ function villageDrawing(place: Place): Drawing {
   layers.push({ d: '', className: '', slot: 'shade', when: 'tex' });
   layers.push(...porchLayers(place));
   layers.push({ d: '', className: '', slot: 'decor', when: 'tex' });
+  // Small plants and stones (painted maps; with textures the decor above).
+  layers.push(...decorLayers(place, 'ground').map((l): Layer => ({ ...l, when: 'plain' })), ...decorLayers(place, 'patches'));
 
   // Rocks.
   const spots: Spot[] = [];
@@ -282,28 +303,9 @@ function villageDrawing(place: Place): Drawing {
   }
   layers.push({ d: rockLight, className: 'v-rock-light', art: 'rock' });
 
-  // Trees: one outline under all crowns (woods merge into one mass), crowns, light.
-  const trees = by('tree');
-  let outline = '';
-  const crowns = ['', ''];
-  let light = '';
-  for (const t of trees) {
-    const bumps = Math.max(6, Math.round(5 + t.r * 3));
-    const rot = rng() * Math.PI;
-    const d = crown(t.x, t.y, t.r, bumps, rot);
-    outline += d;
-    crowns[rng() < 0.35 ? 1 : 0] += d;
-    light += crown(t.x + LIGHT.x * t.r * 0.25, t.y + LIGHT.y * t.r * 0.25, t.r * 0.55, Math.max(5, bumps - 2), rot + 0.4);
-    // A tree picture's crown fills its box, a little wider than the drawn crown's bumps.
-    const side = t.r * 2.2;
-    spots.push({ group: 'tree', keys: t.r < 1.1 ? ['tree-small', 'tree'] : ['tree'], x: t.x, y: t.y, w: side, h: side, a: 0 });
-  }
-  layers.push(
-    { d: outline, className: 'v-tree-outline', art: 'tree' },
-    { d: crowns[0], className: 'v-tree', art: 'tree' },
-    { d: crowns[1], className: 'v-tree v-tree-2', art: 'tree' },
-    { d: light, className: 'v-tree-light', art: 'tree' },
-  );
+  // Trees of every kind (woods as one mass of crowns).
+  layers.push(...trees.layers);
+  spots.push(...trees.spots);
 
   // Insides of the buildings (under their roofs): floors, furniture, walls, windows.
   const insides = place.features.filter((f) => f.bid);
@@ -563,6 +565,12 @@ function landAreas(place: Place) {
   });
 }
 
+/** The colour of the land's shade by biome (and how strong it is): green under grass, blue on snow... */
+const SHADE_TINT: Record<Biome, number[]> = {
+  woodland: [20, 50, 30, 150], grassland: [20, 50, 30, 140], coast: [20, 50, 40, 130], swamp: [15, 40, 30, 160], mountain: [30, 40, 35, 140],
+  snow: [70, 95, 130, 90], desert: [140, 90, 40, 80], jungle: [10, 45, 25, 160], volcanic: [10, 5, 5, 130], feywild: [40, 30, 80, 120], underdark: [5, 5, 15, 150],
+};
+
 function shadingImage(place: Place): string | undefined {
   if (typeof document === 'undefined') return undefined;
   const { w, h } = place.size;
@@ -595,7 +603,8 @@ function shadingImage(place: Place): string | undefined {
         // Sunlit ground around the middle of the village.
         img.data.set([255, 252, 220, Math.round(near * 70)], i);
       } else {
-        img.data.set([20, 50, 30, Math.round(Math.min(1, shade) * 150)], i);
+        const tint = place.context.biome ? SHADE_TINT[biomeAt(place.seed, place.context, px, py)] : SHADE_TINT.woodland;
+        img.data.set([tint[0], tint[1], tint[2], Math.round(Math.min(1, shade) * tint[3])], i);
       }
     }
   ctx.putImageData(img, 0, 0);
