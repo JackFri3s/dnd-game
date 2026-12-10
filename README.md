@@ -5,7 +5,8 @@
 <p align="center">
   <a href="https://dnd.chasingthemoon.org"><img src="docs/qr-play.svg" width="180" alt="QR code to dnd.chasingthemoon.org"></a><br>
   <b>Play now: <a href="https://dnd.chasingthemoon.org">dnd.chasingthemoon.org</a></b><br>
-  No download, no account. Works in any modern browser, in English and Spanish.
+  No download, no account. Works in any modern browser, in English and Spanish.<br>
+  Demo Day slides: <a href="docs/demo-day/dnd-table-demo-day.pdf">PDF</a> · <a href="docs/demo-day/dnd-table-demo-day.pptx">PowerPoint / Google Slides</a>
 </p>
 
 ---
