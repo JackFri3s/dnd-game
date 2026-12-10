@@ -5,7 +5,7 @@ import type { Area } from './protocol.ts';
 import { pointInPoly } from './shapes.ts';
 
 // Difficult terrain: every foot of movement through it costs an extra foot.
-// Rubble, mud, wading through a river (not on a bridge), and spells that make the
+// Rubble, mud, deep water, ice and sewage, wading through a river (not on a bridge), and spells that make the
 // ground hard going (Web, Spike Growth, Entangle, Grease…).
 
 const DIFFICULT_SPELLS = /spike growth|web|entangle|grease|plant growth|sleet storm|black tentacles|evard|wall of thorns|difficult|rubble|undergrowth|ice storm/i;
@@ -28,7 +28,7 @@ function featureTests(features: Feature[]) {
   const bridges: Test[] = [];
   for (const f of features) {
     if (f.t === 'debris') tests.push({ box: [f.x - f.r, f.y - f.r, f.x + f.r, f.y + f.r], test: (p) => Math.hypot(p.x - f.x, p.y - f.y) < f.r });
-    else if (f.t === 'puddle' && f.kind === 'mud') {
+    else if (f.t === 'puddle' && (f.kind === 'mud' || f.kind === 'deep' || f.kind === 'ice' || f.kind === 'sewage')) {
       const xs = f.poly.map((q) => q.x);
       const ys = f.poly.map((q) => q.y);
       tests.push({ box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], test: (p) => pointInPoly(p, f.poly) });

@@ -980,7 +980,7 @@ details.more[open] summary::before { content: '▾'; }
 .entrance.tappable { cursor: pointer; }
 .map-board.aiming .entrances { pointer-events: none; }
 .encounter-ring { fill: var(--range); fill-opacity: 0.08; stroke: var(--range); stroke-width: 0.08; stroke-dasharray: 0.3 0.2; }
-.encounter-text { fill: var(--range); text-anchor: middle; font-family: Inter, system-ui, sans-serif; font-weight: 700; pointer-events: none; }
+.encounter-text { fill: var(--range); text-anchor: middle; font-family: Inter, system-ui, sans-serif; font-weight: 700; pointer-events: none; paint-order: stroke; stroke: rgba(0, 0, 0, 0.75); stroke-width: 0.12px; stroke-linejoin: round; }
 .encounter-mark { pointer-events: none; }
 .preview-banner { position: absolute; top: 8px; left: 50%; translate: -50% 0; z-index: 2; background: var(--path); color: #fff; padding: 6px 14px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; pointer-events: none; white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; }
 .entrance-bar { display: flex; align-items: center; gap: 10px; }
@@ -1757,3 +1757,118 @@ strong.warn { color: var(--danger, #a33); }
 @media (max-height: 760px) {
   .player-layout.panel-bottom .game-menu { max-height: 40dvh; }
 }
+
+/* Under the ground (map/underground.ts): black rock, a soft glow where it meets the floor. */
+.i-void { fill: #050505; }
+.u-glow { fill: none; stroke: #4a453e; stroke-linejoin: round; stroke-linecap: round; }
+.u-glow-1 { stroke-opacity: 0.22; }
+.u-glow-2 { stroke-opacity: 0.32; }
+.u-glow-3 { stroke-opacity: 0.5; stroke: #5a544b; }
+.u-rim { fill: none; stroke: #000; stroke-linejoin: round; stroke-linecap: round; }
+.u-rim-1 { stroke-opacity: 0.28; }
+.u-rim-2 { stroke-opacity: 0.35; }
+.u-stones { fill: #6e675c; stroke: #211d19; stroke-width: 0.035; }
+.u-grit { fill: #4e483f; }
+.u-sleepers { fill: #5a4230; stroke: #1e1610; stroke-width: 0.03; }
+.u-rails { fill: none; stroke: #8a8780; stroke-linecap: round; stroke-linejoin: round; }
+.u-rails-shadow { fill: none; stroke: #1a1815; stroke-linecap: round; stroke-linejoin: round; }
+.u-wall-rough { fill: none; stroke: #120f0c; stroke-linecap: round; stroke-linejoin: round; }
+.u-wall-dark { fill: none; stroke: #141210; stroke-linecap: square; stroke-linejoin: miter; }
+.u-wall-stone { fill: none; stroke: #77726a; stroke-linecap: square; stroke-linejoin: miter; }
+/* Floors under the ground are darker, and each kind of place has its own rock. */
+.place-cave .m-cave, .place-dungeon .m-cave { fill: #5f584d; }
+.place-cave .m-cave-line, .place-dungeon .m-cave-line { stroke: #4b453c; }
+.place-cave .m-earth, .place-dungeon .m-earth { fill: #66543f; }
+.place-cave .m-earth-dot, .place-dungeon .m-earth-dot { stroke: #4e3f2f; }
+.place-dungeon .m-flag, .place-cave .m-flag { fill: #7b776f; }
+.place-dungeon .m-flag-2, .place-cave .m-flag-2 { fill: #736f67; }
+.place-dungeon .m-flag-3, .place-cave .m-flag-3 { fill: #77736b; }
+.place-dungeon .m-flag-line, .place-cave .m-flag-line { stroke: #4d4a44; stroke-dasharray: none; }
+.place-dungeon .m-tile { fill: #807b72; }
+.place-dungeon .m-tile-2 { fill: #6c675f; }
+.place-dungeon .m-stone, .place-cave .m-stone { fill: #57534c; }
+.place-dungeon .m-stone-2, .place-cave .m-stone-2 { fill: #75706a; }
+.place-dungeon .m-stone-3, .place-cave .m-stone-3 { fill: #6b665f; }
+.u-ice .m-cave { fill: #9fb7c2; }
+.u-ice .m-cave-line { stroke: #7f99a6; }
+.u-ice .u-glow { stroke: #5c7480; }
+.u-ice .i-rock { fill: #d8eef5; stroke: #4c6874; }
+.u-lava .m-cave { fill: #3b3230; }
+.u-lava .m-cave-line { stroke: #2a2321; }
+.u-lava .u-glow { stroke: #5a3a2a; }
+.u-lava .i-rock { fill: #2c2726; stroke: #0c0a09; }
+.u-underdark .m-cave { fill: #46404f; }
+.u-underdark .m-cave-line { stroke: #37323f; }
+.u-underdark .u-glow { stroke: #3f3a4e; }
+.u-underdark .i-rock { fill: #5f5868; }
+.u-sewer .m-stone { fill: #4f5049; }
+.place-cave .i-debris, .place-dungeon .i-debris { fill: #7a7368; stroke: #1e1b17; }
+.place-cave .i-rock, .place-dungeon .i-rock { stroke: #141210; }
+.place-cave .i-column, .place-dungeon .i-column { fill: #8b867c; stroke: #141210; }
+.place-cave .i-stairs, .place-dungeon .i-stairs { fill: #8a857b; stroke: #141210; }
+.place-cave .i-stairs-dark, .place-dungeon .i-stairs-dark { opacity: 0.35; }
+.place-cave .pl-room, .place-dungeon .pl-room { fill: #e8e2d0; }
+/* Wet and open ground under the ground. */
+.i-puddle-deep { fill: #16303c; fill-opacity: 0.88; stroke: #0b1a20; }
+.i-puddle-edge-deep { fill: none; stroke: #2c5566; stroke-opacity: 0.5; stroke-linejoin: round; }
+.i-puddle-ice { fill: #d6eef6; fill-opacity: 0.75; stroke: #8fb6c4; }
+.i-puddle-edge-ice { fill: none; stroke: #eaf8fc; stroke-opacity: 0.45; stroke-linejoin: round; }
+.i-puddle-sewage { fill: #3b4326; fill-opacity: 0.95; stroke: none; }
+.i-puddle-edge-sewage { fill: none; stroke: #8b877b; stroke-linejoin: miter; }
+.i-puddle-kerb { fill: none; stroke: #1c1d14; stroke-opacity: 0.85; stroke-linejoin: miter; }
+.u-flow { fill: none; stroke: #8f9a5a; stroke-opacity: 0.45; stroke-linecap: round; }
+.i-puddle-pit { fill: #000; stroke: #2a2622; stroke-width: 0.1; }
+.i-puddle-edge-pit { fill: none; stroke: #6c665c; stroke-opacity: 0.8; stroke-linejoin: round; }
+.i-puddle-inner-pit { fill: none; stroke: #1b1815; stroke-opacity: 0.9; stroke-linejoin: round; }
+.i-puddle-lava { fill: #e8591a; stroke: #5a1d08; stroke-width: 0.08; }
+.i-puddle-edge-lava { fill: none; stroke: #ff7a1f; stroke-opacity: 0.35; stroke-linejoin: round; }
+.i-puddle-inner-lava { fill: none; stroke: #ffc24a; stroke-opacity: 0.55; stroke-linejoin: round; }
+/* Things found under the ground. */
+.fu-limb { fill: none; stroke: #3b2d22; stroke-width: 0.1; stroke-linecap: round; }
+.fu-skin { fill: #c09a7a; stroke: #2a1f17; stroke-width: 0.03; }
+.fu-skeleton path { fill: none; stroke: #e3dbc6; stroke-width: 0.06; stroke-linecap: round; }
+.fu-skull { fill: #e8e0cb; stroke: #3a332a; stroke-width: 0.03; }
+.fu-bone { fill: none; stroke: #e3dbc6; stroke-width: 0.07; stroke-linecap: round; }
+.fu-blade { fill: none; stroke: #b9bcc2; stroke-width: 0.07; stroke-linecap: round; }
+.fu-hilt { fill: none; stroke: #6b4a2b; stroke-width: 0.08; stroke-linecap: round; }
+.fu-shield { fill: #6f4a2b; stroke: #1e1610; stroke-width: 0.04; }
+.fu-cage-floor { fill: #000; opacity: 0.35; }
+.fu-cage { fill: none; stroke: #2d2d2f; stroke-width: 0.08; }
+.fu-bars { fill: none; stroke: #3c3c3f; stroke-width: 0.05; }
+.fu-rope { fill: none; stroke: #b59a62; stroke-width: 0.05; }
+.fu-gold-pile { fill: #a07a22; opacity: 0.85; }
+.fu-coin { fill: #e8c34a; stroke: #7a5c12; stroke-width: 0.02; }
+.fu-gem { fill: #3fc1c9; stroke: #134a4d; stroke-width: 0.02; }
+.fu-glow { fill: #ff9a2e; opacity: 0.18; }
+.fu-glow-soft { opacity: 0.22; }
+.fu-glow-crystal { fill: #7fe0ff; opacity: 0.2; }
+.fu-crystal { fill: #8fdcf0; stroke: #2a5a6a; stroke-width: 0.03; }
+.u-underdark .fu-crystal { fill: #c49af0; stroke: #4a2a6a; }
+.fu-log { fill: #6f4a2b; stroke: #2a1f17; stroke-width: 0.04; }
+.fu-logs { fill: none; stroke: #4a3020; stroke-width: 0.1; stroke-linecap: round; }
+.fu-tent { fill: #8e7d5a; stroke: #2a1f17; stroke-width: 0.05; }
+.fu-cart { fill: #4a4a4d; stroke: #111; stroke-width: 0.06; }
+.fu-ore { fill: #5e5a55; stroke: #1c1a18; stroke-width: 0.03; }
+.fu-tools { fill: none; stroke: #7a6a50; stroke-width: 0.07; stroke-linecap: round; }
+.fu-circle circle, .fu-circle path { fill: none; stroke: #a3202a; stroke-width: 0.07; stroke-opacity: 0.85; }
+.fu-spot { fill: #fff; opacity: 0.6; }
+.fu-nest { fill: #8a7448; stroke: #3a2f1c; stroke-width: 0.05; }
+.fu-nest-in { fill: #5a4a2c; }
+.fu-niche { fill: #1a1714; stroke: #0a0908; stroke-width: 0.04; }
+.fu-grate-hole { fill: #0e0d0b; }
+.fu-junk rect { fill: #6b5a44; stroke: #2a1f17; stroke-width: 0.03; }
+.fu-junk path { fill: none; stroke: #8a8078; stroke-width: 0.05; }
+/* The floor under the ground, painted: patches, stains, cracks, worn paths, dressed tiles. */
+.u-mottle { stroke: none; }
+.u-mottle-dark { fill: #000; fill-opacity: 0.09; }
+.u-mottle-light { fill: #fff; fill-opacity: 0.05; }
+.u-worn { fill: none; stroke: #fff; stroke-opacity: 0.045; stroke-linecap: round; stroke-linejoin: round; }
+.u-stain { fill: #1a140e; fill-opacity: 0.16; }
+.u-crack { fill: none; stroke: #15120f; stroke-opacity: 0.55; stroke-linecap: round; stroke-linejoin: round; }
+.u-tiles { fill: none; stroke: #1d1b18; stroke-opacity: 0.45; }
+.u-tile-dark { fill: #000; fill-opacity: 0.1; }
+.u-tile-light { fill: #fff; fill-opacity: 0.06; }
+/* Small things lying about. */
+.fu-web { fill: none; stroke: #e8e6df; stroke-opacity: 0.55; stroke-width: 0.025; }
+.fu-planks rect { fill: #7a5a38; stroke: #2a1f17; stroke-width: 0.03; }
+.place-cave .i-puddle-water, .place-dungeon .i-puddle-water { fill: #2b4652; fill-opacity: 0.7; stroke: #13232a; }

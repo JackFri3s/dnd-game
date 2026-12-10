@@ -964,6 +964,7 @@ export function shiftFeature(f: Feature, dx: number, dy: number): Feature {
     case 'road':
     case 'water':
     case 'fence':
+    case 'rail':
       return { ...f, pts: f.pts.map(sp) };
     case 'bridge':
       return { ...f, a: sp(f.a), b: sp(f.b) };

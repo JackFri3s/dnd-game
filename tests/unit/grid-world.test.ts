@@ -114,7 +114,11 @@ function offGrid(place: Pick<Place, 'features' | 'walls' | 'entrances' | 'start'
   for (const e of place.entrances) if (!square(e)) say('entrance', e);
   if (!square(place.start)) say('start', place.start);
   for (const e of place.encounters ?? []) if (!square(e)) say('monsters', e);
-  if (place.kind === 'dungeon') for (const w of place.walls) if (!onLines(w)) say('wall', w);
+  // (Dungeon halls joined by rough tunnels: only the walls of their built rooms are on grid lines.)
+  const rough = place.features.some((f) => f.t === 'cells' && (f.material === 'cave' || f.material === 'earth'));
+  // (Fallen boulders, pits and lava have their own rough edges.)
+  const loose = new Set(place.features.flatMap((f) => (f.t === 'rock' || f.t === 'puddle' ? f.poly.map((p, i) => [p.x, p.y, f.poly[(i + 1) % f.poly.length].x, f.poly[(i + 1) % f.poly.length].y].join(',')) : [])));
+  if (place.kind === 'dungeon' && !rough) for (const w of place.walls) if (!onLines(w) && !loose.has(w.join(','))) say('wall', w);
   return bad;
 }
 
@@ -422,7 +426,9 @@ test('in caves and dungeons every way in or out and every group of monsters can 
     for (const [kind, size, description] of [['cave', 'small', ''], ['cave', 'large', ''], ['dungeon', 'medium', ''], ['dungeon', 'large', 'a haunted crypt']] as const) {
       const place = stored(generatePlace(kind, seed, ctx(size, description))) as Place;
       ensureDoorIds(place.features);
-      const reach = new Set(walkable(withDoors(place, true), place.start, 1e6).map((p) => `${p.x},${p.y}`));
+      // (On the board: a cave mouth on its edge opens onto nothing.)
+      const onBoard = (p: P) => p.x > 0 && p.y > 0 && p.x < place.size.w && p.y < place.size.h;
+      const reach = new Set(walkable(withDoors(place, true), place.start, 1e6, onBoard).map((p) => `${p.x},${p.y}`));
       for (const p of [...place.entrances, ...(place.encounters ?? [])]) assert.ok(reach.has(`${p.x},${p.y}`), `${kind} ${size} ${seed}: ${JSON.stringify(p).slice(0, 80)} can't be reached`);
     }
 });

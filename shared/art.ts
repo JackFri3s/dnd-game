@@ -71,6 +71,10 @@ export const FURNITURE_KINDS = [
   'table', 'long table', 'counter', 'bar', 'workbench', 'desk', 'chair', 'bed', 'chest', 'barrel', 'millstone', 'urn',
   'crate', 'sack', 'shelf', 'rack', 'hearth', 'oven', 'forge', 'anvil', 'altar', 'pew', 'throne', 'hay', 'stall',
   'sarcophagus', 'bones', 'rubble',
+  // Under the ground (shared/dungeons.ts).
+  'body', 'skeleton', 'weapons', 'shield', 'cage', 'torture rack', 'treasure', 'hoard', 'bedroll', 'campfire', 'brazier',
+  'candles', 'log', 'tent', 'cart', 'ore', 'tools', 'beam', 'circle', 'mushroom', 'fungus', 'crystal', 'nest', 'niche', 'grate', 'junk',
+  'sconce', 'cobweb', 'planks',
 ] as const;
 
 /** Map things outside furniture. */

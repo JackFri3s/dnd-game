@@ -138,7 +138,7 @@ export const PlaceLayer = memo(function PlaceLayer({
     return <path key={i} d={l.d} className={l.className} style={style} strokeWidth={l.width} />;
   };
   return (
-    <g className={`place place-${place.kind} ${tex ? 'tex' : ''}`} pointerEvents="none">
+    <g className={`place place-${place.kind} ${place.context?.underground ? `u-${place.context.underground}` : ''} ${tex ? 'tex' : ''}`} pointerEvents="none">
       <defs>
         <clipPath id="place-clip">
           <rect x={0} y={0} width={w} height={h} />
@@ -165,7 +165,7 @@ export const PlaceLayer = memo(function PlaceLayer({
         )}
       </defs>
       <g clipPath="url(#place-clip)">
-        {place.kind !== 'village' && place.kind !== 'land' && place.kind !== 'blank' && <rect className="i-paper" x={0} y={0} width={w} height={h} />}
+        {place.kind !== 'village' && place.kind !== 'land' && place.kind !== 'blank' && <rect className={place.kind === 'cave' || place.kind === 'dungeon' ? 'i-void' : 'i-paper'} x={0} y={0} width={w} height={h} />}
         {drawing.layers.map(layer)}
         {drawing.shading && !tex && <image href={drawing.shading} x={0} y={0} width={w} height={h} preserveAspectRatio="none" className="v-shading" />}
         {items.map((item, i) => (
@@ -290,6 +290,8 @@ const DRAWN_SIZE: Record<string, [number, number, boolean?]> = {
   urn: [0.6, 0.6],
   pew: [1, 0.6],
   throne: [0.9, 0.9, true],
+  niche: [1, 1, true],
+  'torture rack': [0.8, 1],
   hearth: [1, 0.85, true],
   oven: [1, 0.85, true],
   counter: [1, 0.8, true],
@@ -509,6 +511,274 @@ function Furniture({ f }: { f: Extract<Feature, { t: 'furniture' }> }) {
         </g>
       );
       break;
+    // Under the ground: what's left of fights, camps, tombs, mines and lairs.
+    case 'body': {
+      const cloth = pick(['#6b2f2f', '#3f4f6b', '#55603a', '#5a4a3a', '#4a3a5a']);
+      body = (
+        <g className="fu-body">
+          <path d={`M${-w * 0.08},${-h * 0.12}L${-w * 0.38},${-h * 0.36}M${w * 0.08},${-h * 0.12}L${w * 0.36},${-h * 0.22}M${-w * 0.06},${h * 0.18}L${-w * 0.18},${h * 0.46}M${w * 0.06},${h * 0.18}L${w * 0.26},${h * 0.44}`} className="fu-limb" />
+          <ellipse cx={0} cy={h * 0.02} rx={w * 0.17} ry={h * 0.24} fill={cloth} className="ink-thin" />
+          <circle cx={0} cy={-h * 0.3} r={w * 0.11} className="fu-skin" />
+        </g>
+      );
+      break;
+    }
+    case 'skeleton':
+      body = (
+        <g className="fu-skeleton">
+          <path d={`M0,${-h * 0.22}V${h * 0.2}M${-w * 0.14},${-h * 0.12}H${w * 0.14}M${-w * 0.12},${-h * 0.02}H${w * 0.12}M${-w * 0.1},${h * 0.08}H${w * 0.1}M${-w * 0.04},${-h * 0.18}L${-w * 0.36},${-h * 0.02}M${w * 0.04},${-h * 0.18}L${w * 0.32},${-h * 0.34}M0,${h * 0.2}L${-w * 0.16},${h * 0.46}M0,${h * 0.2}L${w * 0.2},${h * 0.44}`} />
+          <circle cx={0} cy={-h * 0.32} r={w * 0.1} className="fu-skull" />
+        </g>
+      );
+      break;
+    case 'weapons':
+      body = (
+        <g>
+          <path d={`M${-w * 0.35},${-h * 0.3}L${w * 0.2},${h * 0.25}`} className="fu-blade" />
+          <path d={`M${-w * 0.42},${-h * 0.18}L${-w * 0.22},${-h * 0.38}`} className="fu-hilt" />
+          <path d={`M${w * 0.35},${-h * 0.35}L${-w * 0.05},${h * 0.38}`} className="fu-hilt" />
+          <path d={`M${w * 0.3},${-h * 0.42}l${w * 0.16},${h * 0.1}l${-w * 0.06},${h * 0.14}z`} className="fu-iron" />
+        </g>
+      );
+      break;
+    case 'shield':
+      body = (
+        <>
+          <circle r={w * 0.36} className="fu-shield" />
+          <circle r={w * 0.3} className="fu-hoop" />
+          <circle r={w * 0.08} className="fu-iron" />
+        </>
+      );
+      break;
+    case 'cage':
+      body = (
+        <>
+          <rect x={x0 + 0.05} y={y0 + 0.05} width={w - 0.1} height={h - 0.1} className="fu-cage-floor" />
+          {[0.25, 0.5, 0.75].map((k) => (
+            <line key={k} x1={x0 + w * k} x2={x0 + w * k} y1={y0 + 0.05} y2={y0 + h - 0.05} className="fu-bars" />
+          ))}
+          <rect x={x0 + 0.05} y={y0 + 0.05} width={w - 0.1} height={h - 0.1} className="fu-cage" />
+        </>
+      );
+      break;
+    case 'torture rack':
+      body = (
+        <>
+          <rect x={x0 + w * 0.1} y={y0} width={w * 0.8} height={h} rx={0.05} className="fu-wood-dark" />
+          <rect x={x0} y={y0 + 0.05} width={w} height={0.22} rx={0.1} className="fu-wood" />
+          <rect x={x0} y={y0 + h - 0.27} width={w} height={0.22} rx={0.1} className="fu-wood" />
+          <path d={`M${-w * 0.15},${y0 + 0.3}V${y0 + h - 0.3}M${w * 0.15},${y0 + 0.3}V${y0 + h - 0.3}`} className="fu-rope" />
+        </>
+      );
+      break;
+    case 'treasure':
+    case 'hoard': {
+      const big = f.kind === 'hoard';
+      const n = big ? 26 : 7;
+      const coins = Array.from({ length: n }, (_, i) => {
+        const a = i * 2.39996 + f.x;
+        const r = Math.sqrt((i + 0.5) / n) * w * 0.4;
+        return { x: Math.cos(a) * r, y: Math.sin(a) * r * (h / w) };
+      });
+      body = (
+        <>
+          <ellipse rx={w * 0.46} ry={h * 0.42} className="fu-gold-pile" />
+          {coins.map((c, i) => (
+            <circle key={i} cx={c.x} cy={c.y} r={big ? 0.13 : 0.08} className={i % 9 === 4 ? 'fu-gem' : 'fu-coin'} />
+          ))}
+          {big && <rect x={-0.45} y={-0.75} width={0.9} height={0.6} rx={0.06} className="fu-chest" />}
+        </>
+      );
+      break;
+    }
+    case 'bedroll':
+      body = (
+        <>
+          <rect x={x0 + w * 0.15} y={y0 + 0.05} width={w * 0.7} height={h - 0.1} rx={0.2} fill={pick(['#6b5a3a', '#5a3a3a', '#3a4a5a', '#4f5a3a'])} className="ink-thin" />
+          <rect x={x0 + w * 0.2} y={y0 + 0.1} width={w * 0.6} height={0.3} rx={0.14} className="fu-pillow" />
+        </>
+      );
+      break;
+    case 'campfire':
+    case 'brazier':
+      body = (
+        <>
+          <circle r={0.9} className="fu-glow" />
+          {f.kind === 'campfire' ? (
+            <>
+              {Array.from({ length: 8 }, (_, i) => (
+                <circle key={i} cx={Math.cos((i / 8) * Math.PI * 2) * 0.33} cy={Math.sin((i / 8) * Math.PI * 2) * 0.33} r={0.09} className="fu-stone" />
+              ))}
+              <path d="M-0.25,-0.1L0.25,0.1M-0.1,0.25L0.1,-0.25" className="fu-logs" />
+            </>
+          ) : (
+            <circle r={0.36} className="fu-iron" />
+          )}
+          <circle r={0.2} className="fu-fire" />
+          <circle r={0.09} className="fu-fire-core" />
+        </>
+      );
+      break;
+    case 'candles':
+      body = (
+        <>
+          <circle r={0.55} className="fu-glow" />
+          {[[-0.15, -0.1], [0.14, -0.05], [0, 0.16]].map(([cx, cy], i) => (
+            <circle key={i} cx={cx} cy={cy} r={0.07} className="fu-candle" />
+          ))}
+        </>
+      );
+      break;
+    case 'log':
+      body = <rect x={x0 + 0.05} y={-h * 0.2} width={w - 0.1} height={h * 0.4} rx={0.18} className="fu-log" />;
+      break;
+    case 'tent':
+      body = (
+        <>
+          <rect x={x0 + 0.08} y={y0 + 0.12} width={w - 0.16} height={h - 0.2} rx={0.05} className="fu-tent" />
+          <line x1={0} x2={0} y1={y0 + 0.12} y2={y0 + h - 0.08} className="fu-ink" />
+        </>
+      );
+      break;
+    case 'cart':
+      body = (
+        <>
+          {[-1, 1].map((sx) => [-0.3, 0.3].map((k) => <rect key={`${sx}${k}`} x={sx * w * 0.42 - 0.06} y={h * k - 0.14} width={0.12} height={0.28} className="fu-iron" />))}
+          <rect x={x0 + 0.1} y={y0 + 0.12} width={w - 0.2} height={h - 0.24} rx={0.08} className="fu-cart" />
+          <rect x={x0 + 0.2} y={y0 + 0.25} width={w - 0.4} height={h - 0.5} rx={0.06} className="fu-ore" />
+        </>
+      );
+      break;
+    case 'ore':
+      body = (
+        <g>
+          {[[-0.18, 0.1, 0.2], [0.15, 0.12, 0.17], [0, -0.14, 0.18], [0.22, -0.18, 0.1]].map(([cx, cy, r], i) => (
+            <circle key={i} cx={cx} cy={cy} r={r} className="fu-ore" />
+          ))}
+          <circle cx={-0.1} cy={0.05} r={0.05} className="fu-gem" />
+          <circle cx={0.12} cy={-0.16} r={0.04} className="fu-coin" />
+        </g>
+      );
+      break;
+    case 'tools':
+      body = <path d={`M${-w * 0.3},${h * 0.3}L${w * 0.25},${-h * 0.25}M${w * 0.05},${-h * 0.38}Q${w * 0.3},${-h * 0.35} ${w * 0.38},${-h * 0.08}M${w * 0.3},${h * 0.32}L${-w * 0.1},${-h * 0.05}`} className="fu-tools" />;
+      break;
+    case 'beam':
+      body = (
+        <>
+          <rect x={x0 + 0.05} y={-0.11} width={w - 0.1} height={0.22} className="fu-wood-dark" />
+          <rect x={x0} y={-0.2} width={0.36} height={0.4} className="fu-wood" />
+          <rect x={-x0 - 0.36} y={-0.2} width={0.36} height={0.4} className="fu-wood" />
+        </>
+      );
+      break;
+    case 'circle': {
+      const star = Array.from({ length: 5 }, (_, i) => {
+        const a = -Math.PI / 2 + ((i * 2) % 5) * ((Math.PI * 2) / 5);
+        return `${i ? 'L' : 'M'}${(Math.cos(a) * w * 0.38).toFixed(2)},${(Math.sin(a) * w * 0.38).toFixed(2)}`;
+      }).join('');
+      body = (
+        <g className="fu-circle">
+          <circle r={w * 0.46} />
+          <circle r={w * 0.38} />
+          <path d={`${star}Z`} />
+        </g>
+      );
+      break;
+    }
+    case 'mushroom':
+    case 'fungus': {
+      const cap = pick(['#7d4fa0', '#3f8f8a', '#a0507a', '#5a6fb0']);
+      const caps = f.kind === 'mushroom' ? [[0, 0, w * 0.42]] : [[-0.18, -0.1, 0.18], [0.16, 0.05, 0.15], [-0.02, 0.22, 0.12]];
+      body = (
+        <>
+          <circle r={w * 0.55} fill={cap} className="fu-glow-soft" />
+          {caps.map(([cx, cy, r], i) => (
+            <g key={i}>
+              <circle cx={cx} cy={cy} r={r} fill={cap} className="ink-thin" />
+              <circle cx={cx - r * 0.3} cy={cy - r * 0.25} r={r * 0.18} className="fu-spot" />
+              <circle cx={cx + r * 0.35} cy={cy + r * 0.1} r={r * 0.12} className="fu-spot" />
+            </g>
+          ))}
+        </>
+      );
+      break;
+    }
+    case 'crystal':
+      body = (
+        <>
+          <circle r={0.55} className="fu-glow-crystal" />
+          <path d="M-0.05,0.3L-0.2,-0.25L0,-0.4L0.08,0.28ZM0.05,0.3L0.3,-0.12L0.36,0.02L0.15,0.32ZM-0.1,0.32L-0.36,0L-0.3,-0.08L-0.02,0.3Z" className="fu-crystal" />
+        </>
+      );
+      break;
+    case 'nest':
+      body = (
+        <>
+          <ellipse rx={w * 0.45} ry={h * 0.4} className="fu-nest" />
+          <ellipse rx={w * 0.26} ry={h * 0.22} className="fu-nest-in" />
+          <path d={`M${-w * 0.15},0L${w * 0.12},${h * 0.08}`} className="fu-bone" />
+        </>
+      );
+      break;
+    case 'niche':
+      body = (
+        <>
+          <rect x={x0 + 0.08} y={y0} width={w - 0.16} height={h * 0.55} className="fu-niche" />
+          <circle cx={-w * 0.15} cy={y0 + h * 0.25} r={0.1} className="fu-skull" />
+          <path d={`M${w * 0.02},${y0 + h * 0.3}L${w * 0.3},${y0 + h * 0.2}`} className="fu-bone" />
+        </>
+      );
+      break;
+    case 'grate':
+      body = (
+        <>
+          <rect x={x0 + 0.15} y={y0 + 0.15} width={w - 0.3} height={h - 0.3} className="fu-grate-hole" />
+          <path d={[0.3, 0.5, 0.7].map((k) => `M${x0 + w * k},${y0 + 0.15}V${y0 + h - 0.15}M${x0 + 0.15},${y0 + h * k}H${x0 + w - 0.15}`).join('')} className="fu-bars" />
+        </>
+      );
+      break;
+    case 'junk':
+      body = (
+        <g className="fu-junk">
+          <rect x={-0.3} y={-0.2} width={0.25} height={0.15} transform="rotate(20)" />
+          <rect x={0.05} y={0.05} width={0.2} height={0.22} transform="rotate(-15)" />
+          <path d="M-0.2,0.25L0.3,0.15M0.1,-0.3L0.25,-0.05" />
+        </g>
+      );
+      break;
+    case 'sconce':
+      // A torch in an iron ring on the wall (the wall is above, at the square's edge).
+      body = (
+        <g transform="translate(0 -0.36)">
+          <circle cy={-0.08} r={0.42} className="fu-glow" />
+          <rect x={-0.13} y={-0.16} width={0.26} height={0.1} rx={0.03} className="fu-iron" />
+          <rect x={-0.045} y={-0.12} width={0.09} height={0.3} rx={0.03} className="fu-log" />
+          <circle cy={0.16} r={0.1} className="fu-fire" />
+          <circle cy={0.16} r={0.045} className="fu-fire-core" />
+        </g>
+      );
+      break;
+    case 'cobweb': {
+      // In the corner at the top left: threads out from the corner and rings across them.
+      const c = -0.5;
+      const angles = [0, 0.4, 0.8, 1.2, 1.57];
+      const at = (t: number, r: number) => `${(c + Math.cos(t) * r).toFixed(2)},${(c + Math.sin(t) * r).toFixed(2)}`;
+      const spokes = angles.map((t) => `M${c},${c}L${at(t, 0.85)}`).join('');
+      // Each ring sags a little towards the corner between two threads.
+      const rings = [0.3, 0.52, 0.72].map((r) => `M${at(0, r)}${angles.slice(1).map((t, i) => `Q${at((t + angles[i]) / 2, r * 0.86)} ${at(t, r)}`).join('')}`).join('');
+      body = <path d={spokes + rings} className="fu-web" />;
+      break;
+    }
+    case 'planks':
+      body = (
+        <g className="fu-planks">
+          <rect x={-0.42} y={-0.22} width={0.75} height={0.16} rx={0.03} transform="rotate(12)" />
+          <rect x={-0.3} y={0.02} width={0.62} height={0.15} rx={0.03} transform="rotate(-20)" />
+          <path d="M0.33,-0.16l0.08,0.05l-0.06,0.06M-0.36,0.22l-0.07,0.05" className="fu-ink" />
+        </g>
+      );
+      break;
     default:
       body = box('fu-wood', null);
   }
@@ -573,6 +843,7 @@ export function EntranceMarkers({
 }) {
   // Markers keep a tappable size on screen, but get small when zoomed far out.
   const r = Math.max(0.4, Math.min(1.2, 9 / scale));
+  const encounterLabels = useMemo(() => encounterLabelRows(place), [place]);
   return (
     <g className="entrances">
       {place.entrances.filter((e) => !e.embedded).map((e) => (
@@ -596,13 +867,29 @@ export function EntranceMarkers({
       {place.encounters?.map((m, i) => (
         <g key={`enc${i}`} className="encounter-mark" transform={`translate(${m.x} ${m.y})`}>
           <circle r={1.4} className="encounter-ring" />
-          <text className="encounter-text" dy="0.2em" fontSize={0.5}>
+          <text className="encounter-text" y={encounterLabels[i]} dy="0.35em" fontSize={0.5}>
             {m.count} × {m.monster.replace(/-/g, ' ')}
           </text>
         </g>
       ))}
     </g>
   );
+}
+
+/**
+ * Where each group of monsters has its name (how far below or above its mark): just under
+ * the ring, or above it, or further down, so that no two names and no room number overlap.
+ */
+function encounterLabelRows(place: Place): number[] {
+  const taken: [number, number, number, number][] = place.features.flatMap((f) => (f.t === 'label' ? [[f.x - 0.5, f.y - 0.6, f.x + 0.5, f.y + 0.4] as [number, number, number, number]] : []));
+  const clash = (b: [number, number, number, number]) => taken.some((t) => b[0] < t[2] && t[0] < b[2] && b[1] < t[3] && t[1] < b[3]);
+  return (place.encounters ?? []).map((m) => {
+    const half = ((String(m.count).length + 3 + m.monster.length) * 0.5 * 0.55) / 2;
+    const tries = [1.75, -1.75, 2.4, -2.4, 3.05, -3.05, 0];
+    const y = tries.find((dy) => !clash([m.x - half, m.y + dy - 0.3, m.x + half, m.y + dy + 0.3])) ?? 1.75;
+    taken.push([m.x - half, m.y + y - 0.3, m.x + half, m.y + y + 0.3]);
+    return y;
+  });
 }
 
 /**

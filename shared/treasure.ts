@@ -42,6 +42,15 @@ const CONTAINERS: Record<string, string> = {
   rack: 'rack',
   workbench: 'workbench',
   counter: 'counter',
+  body: 'fallen body',
+  skeleton: 'skeleton',
+  sarcophagus: 'sarcophagus',
+  niche: 'burial niche',
+  treasure: 'pile of coins',
+  hoard: 'treasure hoard',
+  cart: 'mine cart',
+  nest: 'nest',
+  bedroll: 'bedroll',
 };
 
 export interface Container {
@@ -212,6 +221,24 @@ export function rollLoot(rng: Rng, kind: string, level: number): Loot {
       if (rng.chance(0.15)) items.push(magicItem(rng, tier));
       if (rng.chance(0.25)) hiddenGold = coins(rng, tier, 'few');
       break;
+    case 'hoard':
+      gold = coins(rng, tier, 'hoard');
+      for (let k = rng.int(1, 3); k > 0; k--) items.push(valuable(rng, tier));
+      if (rng.chance([0.5, 0.6, 0.7, 0.8][tier])) items.push(magicItem(rng, tier));
+      break;
+    case 'treasure':
+      gold = coins(rng, tier, 'some');
+      if (rng.chance(0.3)) items.push(valuable(rng, tier));
+      break;
+    case 'sarcophagus':
+    case 'niche':
+      if (rng.chance(0.5)) items.push(valuable(rng, tier));
+      if (rng.chance(0.3)) gold = coins(rng, tier, 'few');
+      if (rng.chance([0.1, 0.15, 0.2, 0.25][tier])) items.push(magicItem(rng, tier));
+      break;
+    case 'body':
+    case 'skeleton':
+    case 'nest':
     case 'bones':
       if (rng.chance(0.6)) gold = coins(rng, tier, 'few');
       if (rng.chance(0.4)) items.push(supply(rng, WEAPONS));

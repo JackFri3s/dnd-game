@@ -2086,5 +2086,19 @@
 "Bigger map": "Mapa más grande",
 "The party knows {}": "El grupo conoce {}",
 "Drag places to where they lie. Tap one to plan a trip there. Faded places are unknown to the party: the Main Screen leaves them out.": "Arrastra los lugares a donde están. Toca uno para planear un viaje allí. Los lugares atenuados no los conoce el grupo: la pantalla principal no los muestra.",
-"Turn your phone sideways for a bigger map.": "Gira el teléfono para ver el mapa más grande."
+"Turn your phone sideways for a bigger map.": "Gira el teléfono para ver el mapa más grande.",
+"Kind of place": "Tipo de lugar",
+"Dungeon halls": "Salas de mazmorra",
+"Crypt or tomb": "Cripta o tumba",
+"Mine": "Mina",
+"Natural cave": "Cueva natural",
+"Cult temple": "Templo de una secta",
+"Bandit hideout": "Guarida de bandidos",
+"Flooded ruin": "Ruina inundada",
+"Sewers": "Alcantarillas",
+"Goblin warren": "Madriguera de trasgos",
+"Dragon lair": "Guarida de dragón",
+"Underdark caverns": "Cavernas de la Infraoscuridad",
+"Lava caves": "Cuevas de lava",
+"Ice caves": "Cuevas de hielo"
 }

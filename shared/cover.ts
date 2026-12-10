@@ -31,7 +31,7 @@ interface Obstacle {
 
 /** Tall, solid furniture that hides most of someone. Small things (chairs, stools) don't count. */
 const TALL = new Set(['shelf', 'bookshelf', 'wardrobe', 'statue', 'cage', 'cupboard', 'pillar']);
-const TOO_SMALL = new Set(['chair', 'stool', 'rug', 'candle', 'brazier', 'campfire']);
+const TOO_SMALL = new Set(['chair', 'stool', 'rug', 'candle', 'brazier', 'campfire', 'candles', 'bones', 'skeleton', 'body', 'weapons', 'shield', 'junk', 'planks', 'sconce', 'cobweb', 'mushroom', 'tools']);
 
 const COVER_TEXT: Record<string, string> = {
   '0': 'no cover',

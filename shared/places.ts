@@ -2,6 +2,7 @@
 // linked by entrances. Each is generated from a seed and can be edited by the DM.
 
 import type { Biome } from './biomes.ts';
+import type { UndergroundKind } from './underground.ts';
 import type { Trap } from './traps.ts';
 import type { LandState } from './land.ts';
 import type { Point } from './geometry.ts';
@@ -10,6 +11,13 @@ import { pointInPoly } from './shapes.ts';
 
 export type PlaceKind = 'blank' | 'village' | 'building' | 'cave' | 'dungeon' | 'land';
 export type BuildingType = 'house' | 'inn' | 'smithy' | 'temple' | 'shop' | 'farm' | 'hall' | 'ruin' | 'keep' | 'mill' | 'stable' | 'tower';
+/**
+ * Wet or open ground: water and blood are only looks; mud, deep water, ice and sewage are
+ * difficult terrain; a pit (sinkhole) or lava has low walls round it (they stop a step, not sight).
+ */
+export type PuddleKind = 'water' | 'mud' | 'blood' | 'deep' | 'ice' | 'sewage' | 'pit' | 'lava';
+export const PUDDLE_KINDS: PuddleKind[] = ['water', 'mud', 'blood', 'deep', 'ice', 'sewage', 'pit', 'lava'];
+
 /** What a floor is made of (interiors, caves and dungeons). */
 export type FloorMaterial = 'wood' | 'stone' | 'flag' | 'earth' | 'tile' | 'cave';
 export type Roof = 'wood' | 'slate' | 'thatch';
@@ -71,7 +79,8 @@ export type Feature = (
   | { t: 'door'; x: number; y: number; a: number; w: number; id?: string; open?: boolean; locked?: boolean; secret?: boolean } // across a doorway, a = direction of the wall; open/locked/secret as made (see Place.doors)
   | { t: 'window'; x: number; y: number; a: number; w: number }
   | { t: 'column'; x: number; y: number; r: number; round?: boolean }
-  | { t: 'puddle'; poly: Point[]; kind?: 'water' | 'mud' | 'blood' }
+  | { t: 'puddle'; poly: Point[]; kind?: PuddleKind }
+  | { t: 'rail'; pts: Point[] } // mine-cart tracks
   | { t: 'rug'; x: number; y: number; w: number; h: number; a: number; color: string }
   | { t: 'stairs'; x: number; y: number; w: number; h: number; a: number } // steps go down towards angle a
   | { t: 'debris'; x: number; y: number; r: number }
@@ -113,6 +122,8 @@ export interface PlaceContext {
   level: number; // party level, for encounters
   /** The country it lies in (see shared/biomes.ts); missing means woodland. */
   biome?: Biome;
+  /** Caves and dungeons: what kind of place under the ground (missing: chosen from the seed). */
+  underground?: UndergroundKind;
 }
 
 export interface Place {
@@ -380,9 +391,22 @@ const lowCache = new WeakMap<number[][], { features: Feature[]; low: Set<number[
  * block sight. (Indoors every wall is a full wall.)
  */
 export function lowWalls(place: Pick<Place, 'walls' | 'features'> & { kind?: PlaceKind }): Set<number[]> {
-  if (place.kind !== 'village' && place.kind !== 'land' && place.kind !== 'blank') return new Set();
   const cached = lowCache.get(place.walls);
   if (cached && cached.features === place.features) return cached.low;
+  if (place.kind !== 'village' && place.kind !== 'land' && place.kind !== 'blank') {
+    // Under the ground: the edges of pits and lava (one sees across them, but can't step in).
+    const edges = new Set<string>();
+    for (const f of place.features) {
+      if (f.t !== 'puddle' || (f.kind !== 'pit' && f.kind !== 'lava')) continue;
+      f.poly.forEach((p, i) => {
+        const q = f.poly[(i + 1) % f.poly.length];
+        edges.add(`${p.x},${p.y},${q.x},${q.y}`);
+      });
+    }
+    const low = new Set(edges.size ? place.walls.filter((w) => edges.has(w.join(','))) : []);
+    lowCache.set(place.walls, { features: place.features, low });
+    return low;
+  }
   const low = new Set(looseWalls(place));
   const fences = place.features.filter((f): f is Extract<Feature, { t: 'fence' }> => f.t === 'fence' && !f.stone);
   const wells = place.features.filter((f): f is Extract<Feature, { t: 'well' }> => f.t === 'well');
