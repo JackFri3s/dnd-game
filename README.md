@@ -1,4 +1,6 @@
-# dnd: a D&D table for TV + phones
+# DnD
+
+*A D&D table for a TV and phones. Made by Noah · Team 15 · Hecho en Osa Demo Day 2026 (Zero to Hero).*
 
 **Play Dungeons & Dragons together around one real table.** A TV or laptop in the middle shows the shared battle map, every player plays their character on their own phone, and the Dungeon Master runs the world from a tablet or laptop. The rules of the 2024 edition (the free SRD 5.2.1) are built in, so the app does the maths and the group gets to play.
 
@@ -6,7 +8,7 @@
   <a href="https://dnd.chasingthemoon.org"><img src="docs/qr-play.svg" width="180" alt="QR code to dnd.chasingthemoon.org"></a><br>
   <b>Play now: <a href="https://dnd.chasingthemoon.org">dnd.chasingthemoon.org</a></b><br>
   No download, no account. Works in any modern browser, in English and Spanish.<br>
-  Demo Day slides: <a href="docs/demo-day/dnd-table-demo-day.pdf">PDF</a> · <a href="docs/demo-day/dnd-table-demo-day.pptx">PowerPoint / Google Slides</a>
+  Demo Day slides: <a href="docs/demo-day/DnD-demo-day.pdf">PDF</a> · <a href="docs/demo-day/DnD-demo-day.pptx">PowerPoint / Google Slides</a>
 </p>
 
 ---
