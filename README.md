@@ -37,7 +37,7 @@ You need one shared screen (a TV, monitor or laptop), a phone per player, and on
 2. **Everyone joins.** Players scan the QR code with their phone (or open the site → **Join a game** and type the code), choose **Player**, enter a name and pick a seat at the table. The DM does the same and chooses **Dungeon Master**.
 3. **The DM starts a campaign.** Create one (or open an earlier one). Everything is saved after every change, so next week you carry on exactly where you stopped.
 4. **Make characters.** Each player builds a character on their phone, step by step, or taps **Roll me a character** for a ready level-1 hero. The DM can also hand out pre-made characters.
-5. **Make a place.** In the DM's **World** tab → **New place**, pick what to make (open land, village, town, building, cave or dungeon), its size and mood, and press **Make a preview**. Only the DM sees the preview; **Another one** rolls a new one, and **Use it and take the party there** puts the party there on every screen.
+5. **Make a place.** In the DM's **World** tab → **New place**, pick what to make (open land, village, town, building, cave or dungeon), its kind of country, its size and mood, and press **Make a preview**. Only the DM sees the preview; **Another one** rolls a new one, and **Use it and take the party there** puts the party there on every screen.
 6. **Play.** Players drag their token on their phone to move; the Main Screen shows the map, the turn order and the dice. Walk into buildings, talk to people, search chests, travel on the region map, and fight.
 7. **Fight.** The DM adds monsters and starts a fight. On your turn your phone shows your actions: tap an attack or spell, then tap a target. The server rolls the dice, checks the rules and applies the damage. Everyone sees it happen.
 
@@ -60,6 +60,7 @@ You need one shared screen (a TV, monitor or laptop), a phone per player, and on
 
 ### The world, made for you
 - **Open land that grows as the party walks**: woods, hills, rivers, roads, farms, villages, ruins and caves.
+- **11 kinds of country**, each with its own ground, plants, rocks, water and outdoor sites: woodland, grassland, coast, swamp, mountains, snowy north, desert, jungle, volcanic, Feywild and Underdark. Forest camps, standing stones, shipwrecks, battlefields, fairy rings and crashed caravans appear along the way. Marsh, dunes, scree and ice are rough ground.
 - **Villages and towns** with roads, squares, inns, shops, smithies, temples, walls, gates and a keep. Every building can be walked into, has furniture, and may have an upstairs and a cellar. People have names, jobs, personalities and secrets only the DM sees.
 - **13 kinds of underground place**: dungeon halls, crypts, mines with rails and carts, natural caves, cult temples, bandit hideouts, flooded ruins, sewers, goblin warrens, dragon lairs, Underdark caverns, lava caves and ice caves, each with fitting monsters, traps and treasure.
 - **A hand-drawn region map** for travel: seas, coasts, rivers, mountains, forests and roads between your places. Pick a destination and pace; the app works out the days and camps, and may stop the party on the road for a fight. The DM can show it on the Main Screen; players only see the places they know.
@@ -154,7 +155,7 @@ You can also deploy from your own computer with `npm run deploy`.
 ## What's next
 
 - **Richer map art** from a licensed battlemap asset pack: textures for ground, roofs, walls and props are already wired in, waiting for private storage.
-- **More landscapes**: grassland, coast, swamp, mountains, snow, desert, jungle, volcanic, Feywild and Underdark, each with its own look.
+- **Richer landscapes**: denser jungles and forests, and towns built from local materials (thatch, slate, adobe, stilts).
 - **More settlement kinds**: cities with districts, capitals, castles, fishing villages with docks, ruined villages and camps.
 - Faster drawing of very large towns on older phones.
 
