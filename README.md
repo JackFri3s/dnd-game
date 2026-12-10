@@ -1,62 +1,101 @@
-# dnd
+# dnd: a D&D table for TV + phones
 
-A digital tabletop role-playing game (5th Edition, 2024 rules) for a group around a real table:
+**Play Dungeons & Dragons together around one real table.** A TV or laptop in the middle shows the shared battle map, every player plays their character on their own phone, and the Dungeon Master runs the world from a tablet or laptop. The rules of the 2024 edition (the free SRD 5.2.1) are built in, so the app does the maths and the group gets to play.
 
-- **Main Screen**: a tablet or TV in the middle of the table showing the shared map.
-- **Players**: each uses their own phone for their character.
-- **Dungeon Master**: controls everything from their own device.
+<p align="center">
+  <a href="https://dnd.chasingthemoon.org"><img src="docs/qr-play.svg" width="180" alt="QR code to dnd.chasingthemoon.org"></a><br>
+  <b>Play now: <a href="https://dnd.chasingthemoon.org">dnd.chasingthemoon.org</a></b><br>
+  No download, no account. Works in any modern browser, in English and Spanish.
+</p>
 
-See [DESIGN.md](DESIGN.md) for the full plan.
+---
 
-## Status
+## Contents
 
-Steps 1–7 of the build order are done: **connecting the screens**, **the map board**, **saving**, **rules and characters**, **movement and ranges**, **combat** and **procedural places**.
+- [Who it's for](#who-its-for)
+- [How a game works (5 minutes to start)](#how-a-game-works-5-minutes-to-start)
+- [What you can do](#what-you-can-do)
+- [How it works inside](#how-it-works-inside)
+- [Run it on your computer](#run-it-on-your-computer)
+- [Tests](#tests)
+- [Hosting](#hosting-cloudflare-workers)
+- [Project layout](#project-layout)
+- [What's next](#whats-next)
+- [Rules content and licence](#rules-content-and-licence)
 
-- Open `/table` on the Main Screen: it shows a game code and QR code. It needs no touch screen.
-- Players scan the QR code (or open `/join`), choose **Player** or **Dungeon Master**, enter their name and pick their seat.
-- The **DM** picks or creates a **campaign**, then starts it. The DM calibrates the Main Screen with a bank card so distances fit miniatures (5 ft = 1 inch); each Main Screen remembers its calibration.
-- The Main Screen shows the map at true size; the DM chooses which part it shows.
-- Players drag their own token; the DM and the Main Screen (if it has touch) can move any token. The DM adds monster and NPC tokens.
-- Movement and range areas can be shown around a token on every screen.
-- **Saving:** everything is saved to the campaign after every change. Next session, open a new game on the Main Screen, the DM opens the campaign, and everyone is back in the same situation (players on the same phone get their own token back; the DM can hand a token to someone on a new phone).
-- **Save points:** the DM can make save points and go back to any of them (one is made automatically at the start of every session, and before going back).
-- **Backups:** the DM can download a campaign as a file and upload it again. A **campaign key** lets the DM open the campaign from another device.
-- **Settings** (home menu): distances in feet or metres, and light/dark appearance.
-- **Characters** (step 4): players create their character on their phone, either **step by step** (class, background and species, ability scores by rolling 4d6-drop-lowest, the standard array or point buy, skills, equipment, spells, details) or by **entering an existing character** (the app works out the numbers and warns about anything that doesn't add up). The DM can make pre-made characters and hand characters to players.
-- **Character sheet**, laid out like the official 2024 sheet: name, level, XP, background, class, species and subclass; armour class, hit points (damage/heal/temp), hit dice and death saves; proficiency, heroic inspiration, initiative, speed, size and passive perception; each ability with its saving throw and skills; a weapons, cantrips & damage table; limited-use features; spellcasting with slots; class features, species traits, feats, equipment training and equipment. Tap any number to roll it (attacks and damage too); **dice are rolled by the server** and shown on the Main Screen at the roller's seat.
-- **Rules worked out for you**: weapon proficiency, fighting styles, expertise, species effects (darkvision, resistances, Dwarven Toughness, lineage spells, Breath Weapon, ...), feats (Alert, Magic Initiate, Skilled, ...), class numbers (sneak attack, rage, martial arts, ...) and limited-use features with short and long rests. The builder asks for every choice the rules need.
-- **Level up** from the sheet: hit points (roll or average), new features, subclass, ability score improvement or feat, new spells.
-- **Custom content** per campaign: your own species, classes, spells and items, checked against the rules' limits, usable in the builder and on sheets; plus your own features and notes on any character.
-- **Roll me a character**: pick a class, species and background (or let chance decide), roll the dice, and keep the ready level-1 character or roll again.
+## Who it's for
 
+- **Groups who meet in person** and want the fun of a tabletop game without the paperwork: no rulebook lookups, no adding up modifiers, no hand-drawn maps.
+- **New players**, who get a character built step by step, tap a button to attack, and see their options on their phone.
+- **Dungeon Masters** with little time to prepare: villages, towns, caves, dungeons, people, quests and treasure are made for you in seconds, and you stay in charge of everything.
 
-- **Gridless map with true ranges** (step 5): tokens move freely; dragging shows the distance in feet or metres. Each weapon shows its reach or normal/long range, each spell its range (measured from the edge of the creature's space), and spells with an area (sphere, cone, line, cube, cylinder, emanation; 73 spells) can be aimed on the map and cast as true shapes, using a spell slot. Areas stay on every screen until removed.
-- **Controls position**: during play the controls can sit at the bottom, top, left or right of the map (automatic: at the side on wide screens).
-- **Combat** (step 6): the DM starts a fight; monsters and NPCs roll initiative at once, players roll on their phones. The initiative order shows on the Main Screen (readable from both sides), with the current creature highlighted. On your turn your phone shows Action, Bonus action, Reaction, Dash, movement left and End turn; movement beyond your speed is refused. Tap an attack or spell, then tap a target: the server rolls against AC (or the target's saving throw), rolls damage (doubled dice on a critical hit, halved by resistance) and applies it. Area spells make everyone inside save. Conditions can be set on any creature; creatures at 0 HP go down (and defeated monsters are skipped in the turn order).
-- **Private first**: tapping movement, an attack or a spell shows its range only on your own screen; **Show the table** puts it on every screen.
-- **Automated rules in combat**: advantage/disadvantage (chosen, or from conditions such as poisoned, prone, blinded, restrained, invisible, dodging), automatic critical hits on paralyzed/unconscious targets in melee, saves that fail automatically, exhaustion (−2 per level to rolls, −5 ft speed), conditions from failed saves (e.g. Hold Person paralyzes), concentration (one spell at a time, a Constitution save when hurt, its effects end when lost), casting with higher spell slots (more damage/healing), cantrips that grow with level, healing spells, death saving throws (and failures from damage at 0 HP), no movement while grappled/restrained, standing up from prone costs half your speed, opportunity attack alerts, Dash/Disengage/Dodge, Rage (extra damage, resistance), Sneak Attack (once per turn), and monster Multiattack.
-- **Monsters**: the DM adds any of the 341 monsters from the free rules, with their stat block, hit points and attacks.
-- **Places** (step 7): in the DM's **World** tab, make a **village**, **building** or **cave** from a short description (words like river, mine, walled, market, farms, temple, haunted or abandoned change what's made), a mood, a size and the party level. The DM sees a **preview** first and can roll another until they like it; players see it only once it's used. Villages get a name, roads, a square with a well, rivers and bridges, fields, trees, named inns, shrines, smithies and shops, and people (name, role, personality, look and a secret only the DM sees). Every door, cave mouth and cellar on a map can be entered: what's inside is made the first time (rooms with furniture, or a cave with monsters suited to the party's level), and the people who work there are found inside. The party moves between places together; monsters and NPCs stay where they were. **Walls block players' movement.** Players tap a door to ask the DM to go in. The DM can rename places, hide doors (e.g. a trapdoor) from players, add, edit or remove people, put people and waiting monsters on the map, and keep notes per place.
-- **Map art**: villages are painted like a hand-drawn town map: rolling green land with contour lines and soft light and shade, curving roads, rivers with sandy shores and bridges, fields of ploughed soil, young crops and ripe grain with furrows, woods of round trees with shadows, and houses with hipped roofs (wooden shingles, slate or thatch) lit from one side. Interiors, cellars, crypts and caves are drawn in ink on paper like a dungeon map: thick walls with cross-hatching in the rock around them, and coloured floors (wooden boards, flagstones, tiles, packed earth, cave stone), doors, windows, pillars, rugs, stairs, puddles, rubble and furniture (beds, tables with chairs, barrels, hearths with fire, altars, pews, sarcophagi...).
-- **Dungeons**: cellars under inns and houses, crypts under temples, and deeper levels: square and round rooms joined by corridors, with pillars, statues, doors and monsters to suit (rats in cellars, undead in crypts).
-- **Edit the map by hand** (DM, World tab → Edit the map): select anything and drag it to move it, drag a corner to resize it, drag the round handle to turn it; draw new buildings (with a door and a way in) or rooms (with walls and a floor), draw walls, tap a wall to cut a doorway, add trees, rocks, wells, market stalls, furniture, pillars, statues, rugs, stairs and puddles, add ways into other places, erase things, change a building's kind and roof or a room's floor, and undo. Every change shows on every screen at once, and walls you draw stop players.
-- **Two looks** (Settings): **Minimal** (greyscale) or **Parchment** (the fantasy paper-and-ink look), each in light or dark. In both, movement is green, attacks are red and spells are purple.
+## How a game works (5 minutes to start)
 
-### Added since (see PLAN.md)
+You need one shared screen (a TV, monitor or laptop), a phone per player, and one device for the Dungeon Master (DM).
 
-- **Safety net**: tests on every push (GitHub Actions), nightly campaign backups, error reports from every screen, limits against code guessing and spam, and an undo list for the DM.
-- **Cameras**: phones follow their own character; the Main Screen follows the party (or the creature whose turn it is) or shows what the DM points at; miniatures mode per campaign. Smooth panning and zooming on big maps.
-- **At the table**: rolling your own real dice, a curtain and a preparing mode for the Main Screen, screens that stay awake, install as an app, and rules help for any term.
-- **Open world**: endless land made as the party walks (woods, hills, rivers, roads, villages, ruins), buildings with real shapes (wings, towers, courtyards) that can be walked into, doors that open, close, lock and break, and windows.
-- **Fog of war, light and time**: line of sight from each character, torches and darkvision, day and night, rain, fog and snow; what the party saw stays drawn; hidden things are never sent to players.
-- **Tactics**: cover from walls and objects, difficult terrain, secret doors and traps, Help, Ready, Hide, Search, Grapple and Shove, surprise, a monster helper for the DM, durations counted in rounds, and reactions (Shield, Counterspell, Hellish Rebuke...).
-- **Characters**: multiclassing, buffs that change rolls (Bless, Hex...), summons, rituals, potions and scrolls, attunement, carrying weight, house rules, death and revival, and importing a character from a filled-in PDF sheet.
-- **Treasure and money**: search chests, barrels, desks and bodies for treasure from the rules' tables; coins (gp, sp, cp); village shops with stock, prices, selling and haggling; a party pot and giving items; an encounter builder that shows how hard a fight is, and XP shared after it.
-- **Story and people**: quests (written by the DM or made up from the village) in a quest log on each phone; tap a person to talk (greet, rumours, directions, work, prices, Persuasion, Deception, Intimidation, Insight); the DM answers with ready-made lines, or people answer for themselves; attitudes and memory; daily life by day and night; speech bubbles on the Main Screen; a "last time on…" recap.
-- **Accounts and co-DMs**: DMs can sign in with an emailed link (no password) so their campaigns follow them to every device; a second DM can join a game as **co-DM** with the campaign key, and the main DM can remove them.
-- **Upstairs, towns and travel**: inns, halls, shops and bigger houses have an upper floor with the same outline; **towns** with a stone wall, gates and towers, a keep, a big temple, a guildhall, stables, a mill, a watchtower, docks and named wards; a **travel map** of the region in miles where the DM picks a destination, pace and ground, sees the days, camps and encounters on the way, and either travels straight there or stops on the road for a fight; in the map editor, **add a wing** to any building.
-- **Languages**: English or Spanish per device (Settings → Language). Names, what people write and the rules text stay as they are.
-- **Around the table**: handouts (letters, notes and pictures) shown on the Main Screen or given to someone's phone; private messages between the DM and each player; sound on the Main Screen (sounds of the place, music and dice, made by the browser, no sound files); tumbling dice and spell flares; and **playing from home** (a phone shows the Main Screen's view, dice and handouts, with sound).
+1. **Open the Main Screen.** On the TV or laptop go to <https://dnd.chasingthemoon.org> → **Main Screen**. It shows a game code and a QR code.
+2. **Everyone joins.** Players scan the QR code with their phone (or open the site → **Join a game** and type the code), choose **Player**, enter a name and pick a seat at the table. The DM does the same and chooses **Dungeon Master**.
+3. **The DM starts a campaign.** Create one (or open an earlier one). Everything is saved after every change, so next week you carry on exactly where you stopped.
+4. **Make characters.** Each player builds a character on their phone, step by step, or taps **Roll me a character** for a ready level-1 hero. The DM can also hand out pre-made characters.
+5. **Make a place.** In the DM's **World** tab → **New place**, pick what to make (open land, village, town, building, cave or dungeon), its size and mood, and press **Make a preview**. Only the DM sees the preview; **Another one** rolls a new one, and **Use it and take the party there** puts the party there on every screen.
+6. **Play.** Players drag their token on their phone to move; the Main Screen shows the map, the turn order and the dice. Walk into buildings, talk to people, search chests, travel on the region map, and fight.
+7. **Fight.** The DM adds monsters and starts a fight. On your turn your phone shows your actions: tap an attack or spell, then tap a target. The server rolls the dice, checks the rules and applies the damage. Everyone sees it happen.
+
+## What you can do
+
+### The table
+- **Three kinds of screen, one game.** The Main Screen follows the party (or whoever's turn it is); each phone follows its own character; the DM sees everything, including what players can't.
+- **A square grid, 5 ft per square**, with faint lines the DM can hide. Distances show as you drag ("15 ft · 3 squares"). Diagonals cost 5 ft, as in the 2024 rules.
+- **Fog of war, light and time**: each character sees only what's in their line of sight; torches, darkvision, day and night, rain, fog and snow. Hidden things are never sent to players' phones, so nobody can peek.
+- **Dice**: rolled by the server and shown tumbling on the Main Screen at the roller's seat, or roll your own real dice and type the result.
+- **Around the table**: handouts, private messages between DM and player, sound and music made by the browser, a curtain for the Main Screen, and playing from home on a phone.
+- **English or Spanish** per device.
+
+### Characters and rules
+- **Character builder** following the 2024 rules: class, background, species, ability scores (roll, standard array or point buy), skills, equipment and spells. Or enter an existing character, or import a filled-in PDF sheet.
+- **A full character sheet** laid out like the official one; tap any number to roll it.
+- **Level up** with every choice the rules need, plus multiclassing.
+- **The rules are worked out for you**: advantage and disadvantage, conditions, concentration, critical hits, death saves, cover, difficult terrain, opportunity attacks, reactions, rests, spell slots, upcasting, rage, sneak attack, monster multiattack and more.
+- **341 monsters** from the free rules, an encounter builder that shows how hard a fight is, and XP shared after it.
+
+### The world, made for you
+- **Open land that grows as the party walks**: woods, hills, rivers, roads, farms, villages, ruins and caves.
+- **Villages and towns** with roads, squares, inns, shops, smithies, temples, walls, gates and a keep. Every building can be walked into, has furniture, and may have an upstairs and a cellar. People have names, jobs, personalities and secrets only the DM sees.
+- **13 kinds of underground place**: dungeon halls, crypts, mines with rails and carts, natural caves, cult temples, bandit hideouts, flooded ruins, sewers, goblin warrens, dragon lairs, Underdark caverns, lava caves and ice caves, each with fitting monsters, traps and treasure.
+- **A hand-drawn region map** for travel: seas, coasts, rivers, mountains, forests and roads between your places. Pick a destination and pace; the app works out the days and camps, and may stop the party on the road for a fight. The DM can show it on the Main Screen; players only see the places they know.
+- **Doors** that open, close, lock and break; secret doors and traps; chests, barrels and bodies to search for treasure; shops with haggling.
+- **People to talk to**: greet them, ask for rumours, directions or work, and try Persuasion, Deception or Intimidation. A quest log on every phone.
+- **The DM is always in charge**: edit any map by hand (move, draw walls and buildings, cut doors, add furniture), hide or reveal things, and undo.
+
+## How it works inside
+
+```
+ Player phones        DM device         Main Screen (TV)
+      │                   │                    │
+      └──────── WebSocket messages ────────────┘
+                          │
+                ┌─────────▼──────────┐
+                │  Game server        │  one per game (Cloudflare Durable Object)
+                │  • checks every     │  "the server decides, screens only ask"
+                │    request and rule │
+                │  • rolls the dice   │
+                │  • hides DM secrets │  each phone only gets what its character can see
+                └─────────┬──────────┘
+                          │ saves after every change
+                ┌─────────▼──────────┐
+                │ Campaign storage    │  save points, backups, sign-in accounts
+                └────────────────────┘
+```
+
+- **The player does**: drags a token, taps an attack, a spell or a door.
+- **The server checks**: whose turn it is, how far you can move, walls and doors in the way, range, line of sight; then rolls attack and damage against the target's armour class or saving throw.
+- **Every screen updates** within a fraction of a second: the token moves, hit points drop, the turn passes.
+- **It remembers** the whole campaign: characters, places, what was explored, quests, treasure, and save points to go back to.
+- **Maps are made from a seed**: the same seed always makes the same village, so the DM's preview matches exactly what the server makes.
+
+**A tradeoff we made:** the server decides everything (moves, dice, damage). It's more work than letting each phone do its own maths, but nobody can cheat, every screen always agrees, and hidden monsters stay hidden.
+
+Built with **TypeScript**, **React 19**, **Vite**, and **Cloudflare Workers + Durable Objects**. Maps are drawn as SVG (painted villages, inked dungeons).
 
 ## Run it on your computer
 
@@ -69,38 +108,60 @@ npm run dev
 
 Then open <http://localhost:5173>. Phones on the same Wi-Fi can open the "Network" address that the command prints. This runs a local copy of Cloudflare, so it behaves like the real thing.
 
+## Tests
+
+```bash
+npm run typecheck     # TypeScript, client and server
+npm run test:unit     # rules, generators, grid, vision, saves (node:test)
+```
+
+Browser tests play real games with several devices at once (a Main Screen, a DM and phones) in Playwright:
+
+```bash
+npm run build
+npm run serve:test                                   # in one terminal (port 4173)
+BASE=http://localhost:4173 node tests/e2e/run.mjs    # in another
+```
+
+Every push runs all of these on GitHub Actions; only commits that pass go live.
+
 ## Hosting: Cloudflare Workers
 
-The game runs on **Cloudflare Workers**. Each game gets its own **Durable Object**: a small server on Cloudflare that every device in that game connects to, and that stores the game.
+The game runs on **Cloudflare Workers**. Each game gets its own **Durable Object**: a small server on Cloudflare that every device in that game connects to, and that stores the game. Every change pushed to `main` goes live automatically.
 
-**One-time setup (in the Cloudflare dashboard):**
-1. Go to **Workers & Pages → Create → Import a repository** and pick `dnd-game` (connect GitHub if asked).
-2. Use these settings: project name **`dnd`**, build command **`npm run build`**, deploy command **`npx wrangler deploy`**. Leave the rest as is.
-3. Click **Deploy**. When it's done, the game is at `https://dnd.<your-account>.workers.dev`.
-4. Optional: to use your own address, open the Worker → **Settings → Domains & Routes → Add → Custom domain** and enter e.g. `dnd.chasingthemoon.org`.
+<details>
+<summary>Set up your own copy</summary>
 
-After that, every change pushed to the `main` branch goes live automatically.
+1. In the Cloudflare dashboard: **Workers & Pages → Create → Import a repository** and pick `dnd-game`.
+2. Settings: project name **`dnd`**, build command **`npm run build`**, deploy command **`npx wrangler deploy`**.
+3. **Deploy.** The game is then at `https://dnd.<your-account>.workers.dev`. Optionally add a custom domain under **Settings → Domains & Routes**.
 
-You can also deploy from your own computer with `npm run deploy` (it asks you to log in to Cloudflare the first time).
+You can also deploy from your own computer with `npm run deploy`.
 
-**Optional: signing in by email.** DMs can sign in with a link sent by email, so their campaigns follow them to every device. Until it's set up, the sign-in button says so and campaign keys work as before. To turn it on:
-1. Make a free account at [Resend](https://resend.com), add your domain (e.g. `chasingthemoon.org`) and add the DNS records it shows (in Cloudflare: your domain → DNS).
-2. Create an API key in Resend.
-3. In Cloudflare: the `dnd` Worker → **Settings → Variables and Secrets → Add**: a secret `RESEND_API_KEY` (the key) and a variable `EMAIL_FROM`, e.g. `Dungeon Master <signin@chasingthemoon.org>`.
-
-When testing on your own computer, a `.dev.vars` file with `EMAIL_TEST_MODE=on` makes the sign-in link appear on screen instead of being emailed (only on `localhost`).
+**Optional: signing in by email.** DMs can sign in with a link sent by email, so their campaigns follow them to every device (campaign keys work without it). Make a [Resend](https://resend.com) account and API key, then add the secret `RESEND_API_KEY` and the variable `EMAIL_FROM` to the Worker. Locally, a `.dev.vars` file with `EMAIL_TEST_MODE=on` shows the link on screen instead.
+</details>
 
 ## Project layout
 
 | Folder | What's in it |
 |---|---|
-| `client/` | The web app all screens use (React). |
-| `worker/` | The game server on Cloudflare: `index.ts` is the front door, `room/` is one game (`game-room.ts` plus one handler file per area in `room/handlers/`), `campaign.ts` stores campaigns and save points, `accounts.ts` the sign-in accounts (all Durable Objects). |
-| `shared/` | Definitions used by both: the messages, rules, distances, and the place generators (`generate.ts`, `places.ts`, `random.ts`). |
-| `wrangler.jsonc` | Cloudflare settings. |
+| `client/` | The web app every screen uses (React): `pages/` (Main Screen, player, DM), `components/`, `map/` (map drawing). |
+| `worker/` | The game server on Cloudflare: `room/` is one game, with one handler file per area in `room/handlers/`; `campaign.ts` stores campaigns and save points; `accounts.ts` the email sign-in. |
+| `shared/` | Code both use: rules, the grid and movement, vision, the place generators (villages, towns, land, dungeons, the region map) and the message types. |
+| `tests/` | `unit/` and `e2e/` (multi-device browser games). |
+| `DESIGN.md`, `PLAN.md`, `docs/` | Design decisions, the plan, and notes on art and screens. |
 
-## Rules content
+## What's next
+
+- **Richer map art** from a licensed battlemap asset pack: textures for ground, roofs, walls and props are already wired in, waiting for private storage.
+- **More landscapes**: grassland, coast, swamp, mountains, snow, desert, jungle, volcanic, Feywild and Underdark, each with its own look.
+- **More settlement kinds**: cities with districts, capitals, castles, fishing villages with docks, ruined villages and camps.
+- Faster drawing of very large towns on older phones.
+
+## Rules content and licence
 
 The rules come from the **System Reference Document 5.2.1** (the free 2024 rules), via the open-source [5e-database](https://github.com/5e-bits/5e-database) project. `scripts/build-rules.mjs` turns it into `client/src/rules/srd-2024.json`.
 
 > This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.
+
+This is a fan project, not affiliated with or endorsed by Wizards of the Coast.
