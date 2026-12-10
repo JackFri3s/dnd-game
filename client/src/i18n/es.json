@@ -253,7 +253,6 @@
 "Download backup file": "Descargar copia de seguridad",
 "Drag on the map to draw a building. It gets rooms, furniture and a front door at the bottom; the party can walk in.": "Arrastra en el mapa para dibujar un edificio. Tendrá habitaciones, muebles y una puerta principal abajo; el grupo puede entrar.",
 "Drag on the map to draw a room: a floor with walls around it. Use Door to cut doorways.": "Arrastra en el mapa para dibujar una sala: un suelo rodeado de paredes. Usa Puerta para abrir entradas.",
-"Drag places to where they lie. Tap one to plan a trip there.": "Arrastra los lugares a donde están. Toca uno para planear un viaje allí.",
 "Drag to draw a wall along the grid lines. Walls stop players walking through.": "Arrastra para dibujar una pared siguiendo las líneas de la cuadrícula. Las paredes impiden el paso a los jugadores.",
 "Drink": "Beber",
 "Dungeon": "Mazmorra",
@@ -2082,5 +2081,10 @@
 "A closed door is in the way.": "Hay una puerta cerrada en medio.",
 "Tap again to pick the furniture inside.": "Toca otra vez para elegir los muebles de dentro.",
 "Open the door first (tap it)": "Abre antes la puerta (tócala)",
-"You can't see anything there.": "No ves nada ahí."
+"You can't see anything there.": "No ves nada ahí.",
+"Draw a new map": "Dibujar un mapa nuevo",
+"Bigger map": "Mapa más grande",
+"The party knows {}": "El grupo conoce {}",
+"Drag places to where they lie. Tap one to plan a trip there. Faded places are unknown to the party: the Main Screen leaves them out.": "Arrastra los lugares a donde están. Toca uno para planear un viaje allí. Los lugares atenuados no los conoce el grupo: la pantalla principal no los muestra.",
+"Turn your phone sideways for a bigger map.": "Gira el teléfono para ver el mapa más grande."
 }

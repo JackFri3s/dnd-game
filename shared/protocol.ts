@@ -357,9 +357,33 @@ export interface World {
   /** Where each place sits on the regional map (miles), and a trip broken off for a fight. */
   pins?: Record<string, { x: number; y: number }>;
   trip?: PendingTrip | null;
+  /** The seed of the regional map (missing: the first place's seed). */
+  region?: number;
+  /** Top-level places the party has been to, and the DM's say on which places the party knows. */
+  visited?: string[];
+  known?: Record<string, boolean>;
   /** Game time that has passed (minutes), and when (in it) each character's last Long Rest ended. */
   clock?: number;
   longRests?: Record<string, number>;
+}
+
+/** A place on the regional map the party knows (as players and the Main Screen get it). */
+export interface RegionPlace {
+  id: string;
+  name: string;
+  kind: PlaceSummary['kind'];
+  town?: boolean;
+  x: number;
+  y: number;
+}
+
+/** The regional map on the Main Screen: only places the party knows. */
+export interface RegionShown {
+  seed: number;
+  places: RegionPlace[];
+  /** Where the party is: a place, or (on the road) a spot between two. */
+  here: string | null;
+  road?: { from: string; to: string; x: number; y: number };
 }
 
 /** A trip stopped on the road for an encounter: carrying on goes the rest of the way. */
@@ -500,8 +524,18 @@ export interface RoomState {
   handouts: Handout[];
   /** The handout shown on the Main Screen. */
   showing: Handout | null;
-  /** DM only: the regional map's pins and a trip broken off on the road. */
-  travel?: { pins: Record<string, { x: number; y: number }>; trip: PendingTrip | null };
+  /** DM only: the regional map's pins, a trip broken off on the road, and the map's seed (shared/region.ts). */
+  travel?: {
+    pins: Record<string, { x: number; y: number }>;
+    trip: PendingTrip | null;
+    region: number;
+    /** Whether each place is known to the party (shown on the Main Screen's map). */
+    known: Record<string, boolean>;
+    /** The DM shows the regional map on the Main Screen. */
+    shown: boolean;
+  };
+  /** The regional map as the party knows it, while it is on the Main Screen (else null). */
+  region?: RegionShown | null;
   /** Private messages: all of them for the DM, your character's for a player. */
   messages: Message[];
   /** DM only: players removed and kept out of this game until the DM lets them back in. */
@@ -597,6 +631,9 @@ export interface Requests {
   'handout:give': { args: { handoutId: string; to: 'table' | 'everyone' | string }; result: null };
   'handout:hide': { args: Record<string, never>; result: null }; // DM: take it off the Main Screen
   'travel:pin': { args: { placeId: string; x: number; y: number }; result: null }; // DM: move a place on the regional map
+  'travel:map': { args: { seed: number }; result: null }; // DM: draw a new regional map
+  'travel:show': { args: { on: boolean }; result: null }; // DM: the regional map on the Main Screen, or not
+  'travel:known': { args: { placeId: string; known: boolean }; result: null }; // DM: whether the party knows a place
   // DM: travel to a place (the plan is made from the seed, as the DM's preview); stopAt: stop for that encounter
   'travel:go': { args: { placeId: string; pace: Pace; ground: Ground; seed: number; encounters: boolean; stopAt?: number }; result: null };
   'travel:resume': { args: Record<string, never>; result: null }; // DM: carry on after a fight on the road

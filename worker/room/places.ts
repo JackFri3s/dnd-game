@@ -3,8 +3,9 @@ import { growLand } from '../../shared/land.ts';
 import { ensureDoorIds, insideDoor } from '../../shared/places.ts';
 import { setDown } from '../../shared/arrive.ts';
 import type { PendingTrip, StoredPlace } from '../../shared/protocol.ts';
-import { defaultPin, generateRoadside, milesBetween, planTrip, tripText } from '../../shared/travel.ts';
+import { generateRoadside, milesBetween, planTrip, tripText } from '../../shared/travel.ts';
 import { roundNumbers } from './clean.ts';
+import { pinOf, regionShown as shownRegion, rootOf } from './region.ts';
 import type { Game } from './game.ts';
 import { partyLevel, partyLevels } from './tokens.ts';
 import { GameError, type StoredRoom } from './types.ts';
@@ -18,12 +19,10 @@ export function newPlaceId(room: StoredRoom) {
   for (let n = Object.keys(room.places).length + 1; ; n++) if (!room.places[`p${n}`]) return `p${n}`;
 }
 
-/** The top-level place a place is in (the one with a pin on the regional map). */
-export function rootOf(room: StoredRoom, id: string) {
-  let p = room.places[id];
-  for (let n = 0; p?.parentId && room.places[p.parentId] && n < 50; n++) p = room.places[p.parentId];
-  return p?.id ?? id;
-}
+export { knownPlaces, pinOf, regionSeed, rootOf } from './region.ts';
+
+/** The regional map for the Main Screen (see region.ts), with the party's levels for a trip on the road. */
+export const regionShown = (room: StoredRoom) => shownRegion(room, partyLevels(room));
 
 /** The party moves to another place; monsters and NPCs stay behind in theirs. */
 export function goTo(game: Game, room: StoredRoom, destId: string) {
@@ -45,6 +44,10 @@ export function goTo(game: Game, room: StoredRoom, destId: string) {
   delete dest.parked;
   room.placeId = dest.id;
   room.board = { ...dest.size };
+  // The party knows where it has been (on the regional map).
+  const seen = new Set(room.visited ?? []);
+  for (const id of [rootOf(room, here.id), rootOf(room, dest.id)]) if (!room.places[id]?.roadside) seen.add(id);
+  room.visited = [...seen];
   room.highlight = null;
   setDown(dest, [{ at }], party, Object.values(room.tokens), room.board);
   for (const t of party) room.tokens[t.id] = t;
@@ -62,10 +65,7 @@ export function goTo(game: Game, room: StoredRoom, destId: string) {
  */
 export function travel(game: Game, room: StoredRoom, trip: PendingTrip, stopAt?: number) {
   if (room.combat) throw new GameError('End the fight before moving on.');
-  const pins = room.pins ?? {};
-  const tops = Object.values(room.places).filter((p) => !p.parentId && !p.roadside);
-  const pinOf = (id: string) => pins[id] ?? defaultPin(Math.max(0, tops.findIndex((p) => p.id === id)));
-  const plan = planTrip(trip.seed, milesBetween(pinOf(trip.from), pinOf(rootOf(room, trip.to))), trip.pace, trip.ground, partyLevels(room), trip.encounters);
+  const plan = planTrip(trip.seed, milesBetween(pinOf(room, trip.from), pinOf(room, rootOf(room, trip.to))), trip.pace, trip.ground, partyLevels(room), trip.encounters);
   const dest = room.places[trip.to];
   if (stopAt !== undefined) {
     const e = plan.encounters[stopAt];
@@ -102,6 +102,8 @@ function removePlace(game: Game, room: StoredRoom, id: string) {
   if (id === room.placeId || !room.places[id]) return;
   game.forgetPlace(room, id);
   if (room.pins?.[id]) delete room.pins[id];
+  if (room.known?.[id] !== undefined) delete room.known[id];
+  room.visited = (room.visited ?? []).filter((v) => v !== id);
 }
 
 /** Open land grows around where the party goes (and where the DM looks). */

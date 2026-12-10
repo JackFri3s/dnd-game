@@ -1177,18 +1177,91 @@ strong.warn { color: var(--danger, #a33); }
 .segmented.tight button { font-size: 0.8rem; padding-left: 2px; padding-right: 2px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Travel: the regional map */
-.travel-map { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line-strong); touch-action: none; user-select: none; }
-.travel-land { fill: #efe3c4; }
-.travel-grid { stroke: #b9a77f; stroke-width: 0.12; opacity: 0.6; }
-.travel-scale line { stroke: #4a3a28; stroke-width: 0.4; }
-.travel-scale text, .travel-miles { font-size: 2.2px; fill: #4a3a28; text-anchor: middle; font-family: var(--font-display, serif); }
-.travel-route { stroke: #8b3a2a; stroke-width: 0.45; stroke-dasharray: 1.2 0.8; }
+.travel-frame { position: relative; }
+.travel-size { position: absolute; top: 6px; left: 6px; opacity: 0.85; font-size: 0.75rem; padding: 2px 8px; min-height: 0; }
+.travel-frame.big { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px; background: rgb(12 10 8 / 0.94); }
+.travel-frame.big .travel-map { width: min(100%, calc((100dvh - 80px) * 1.5)); }
+.travel-frame.big .travel-size { top: 12px; left: auto; right: 12px; opacity: 1; }
+.travel-big-plan { margin: 0; color: #efe4c8; text-align: center; max-width: 90ch; }
+.travel-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.travel-check { display: flex; align-items: center; gap: 8px; margin: 0; }
+.travel-check input { width: auto; margin: 0; flex: none; }
+.travel-turn { display: none; margin: 0; color: #efe4c8; }
+@media (orientation: portrait) and (max-width: 700px) { .travel-frame.big .travel-turn { display: block; } }
+.region-overlay { position: fixed; inset: 0; z-index: 18; display: grid; place-items: center; background: #15120e; }
+.region-table-map { width: min(100vw, 150vh); height: auto; display: block; }
+.travel-route.done { stroke-dasharray: none; opacity: 0.55; }
+.travel-pin.unknown { opacity: 0.5; }
+.rg-border-line { fill: none; stroke: #3a2c1e; stroke-width: 0.22; stroke-dasharray: 0.05 0.7; stroke-linecap: round; opacity: 0.5; }
+.rg-bridge { fill: #cbb48a; stroke: #2b2721; stroke-width: 0.08; }
+.travel-map { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line-strong); touch-action: none; user-select: none; background: #4a5c60; }
+.travel-land { fill: #4a5c60; }
+.travel-scale text, .travel-miles { font-size: 2.2px; fill: #2a2620; text-anchor: middle; font-family: Cinzel, Georgia, serif; font-weight: 700; paint-order: stroke; stroke: #efe4c8; stroke-width: 0.5px; }
+.travel-route { fill: none; stroke: #8b2e1f; stroke-width: 0.55; stroke-dasharray: 1.3 0.8; stroke-linecap: round; }
 .travel-pin { cursor: grab; }
-.travel-pin circle { fill: #6b4a2a; stroke: #f8f1dc; stroke-width: 0.4; }
-.travel-pin.here circle { fill: #2f6fd6; }
-.travel-pin.to circle { fill: #8b3a2a; }
-.travel-party { font-size: 2.4px; fill: #fff; text-anchor: middle; pointer-events: none; }
-.travel-name { font-size: 2.4px; fill: #2a1f17; text-anchor: middle; font-family: var(--font-display, serif); paint-order: stroke; stroke: #efe3c4; stroke-width: 0.6px; pointer-events: none; }
+.travel-hit { fill: transparent; }
+.travel-here-ring { fill: rgb(47 111 214 / 0.25); stroke: #2f6fd6; stroke-width: 0.45; }
+.travel-to-ring { fill: rgb(139 46 31 / 0.18); stroke: #8b2e1f; stroke-width: 0.4; stroke-dasharray: 0.9 0.5; }
+.travel-party-badge { fill: #2f6fd6; stroke: #f3ead7; stroke-width: 0.3; }
+.travel-party { font-size: 1.7px; fill: #fff; text-anchor: middle; pointer-events: none; }
+.travel-name { font-size: 2.3px; font-weight: 700; fill: #241c14; text-anchor: middle; font-family: Cinzel, Georgia, serif; paint-order: stroke; stroke: #efe4c8; stroke-width: 0.7px; stroke-linejoin: round; pointer-events: none; }
+.travel-pin.here .travel-name { fill: #1d4f9e; }
+.travel-pin.to .travel-name { fill: #7a2617; }
+
+/* The regional map (client/src/components/RegionMap.tsx): inked lines in map miles. */
+.rg path { stroke-linejoin: round; stroke-linecap: round; }
+.rg image { image-rendering: auto; }
+.rg-shallow-fill { fill: #b9c9c2; fill-opacity: 0.16; }
+.rg-shallow { fill: none; stroke: #d3dcd5; stroke-width: 0.14; }
+.rg-shallow-0 { stroke-opacity: 0.75; }
+.rg-shallow-1 { stroke-opacity: 0.5; }
+.rg-shallow-2 { stroke-opacity: 0.32; stroke-dasharray: 1.4 0.7; }
+.rg-coast-glow { fill: none; stroke: #e9e3cf; stroke-width: 0.9; stroke-opacity: 0.3; }
+.rg-coast { fill: none; stroke: #2b2721; stroke-width: 0.32; }
+.rg-river-ink { fill: none; stroke: #2f3e40; stroke-width: 0.52; }
+.rg-river { fill: none; stroke: #7d9a9c; stroke-width: 0.3; }
+.rg-lake { fill: #829c9b; stroke: #2b2721; stroke-width: 0.24; }
+.rg-road { fill: none; stroke: #5a3f26; stroke-width: 0.3; stroke-dasharray: 0.9 0.55; stroke-linecap: round; opacity: 0.85; }
+.rg-shadow { fill: #1e1a14; fill-opacity: 0.18; }
+.rg-hill { fill: #fff7e0; fill-opacity: 0.28; }
+.rg-hill-shade { fill: #2a2016; fill-opacity: 0.22; }
+.rg-dune { fill: none; stroke: #8a6a3e; stroke-width: 0.16; }
+.rg-reed { fill: none; stroke: #3e4630; stroke-width: 0.12; }
+.rg-peak-lit { fill: #d4c4a2; }
+.rg-peak { fill: #8c775b; }
+.rg-snow { fill: #f4f2ec; }
+.rg-lava { fill: #c4542a; }
+.rg-tree { fill: #556538; }
+.rg-tree-lit { fill: #74844c; }
+.rg-pine { fill: #34432f; }
+.rg-pine-lit { fill: #52633f; }
+.rg-palm { fill: #3f5c33; }
+.rg-palm-lit { fill: #5f7f45; }
+.rg-fey { fill: #8a6fa4; }
+.rg-fey-lit { fill: #d7b6e0; }
+.rg-ink { fill: none; stroke: #2b2721; stroke-width: 0.17; }
+.rg-ink-thin { fill: none; stroke: #2b2721; stroke-width: 0.1; }
+.rg-land-name { font-family: Cinzel, Georgia, serif; font-weight: 700; fill: #2a2016; fill-opacity: 0.3; text-anchor: middle; letter-spacing: 0.12em; pointer-events: none; }
+.rg-sea-name { font-family: Georgia, serif; font-style: italic; fill: #e6ece6; fill-opacity: 0.6; text-anchor: middle; letter-spacing: 0.08em; pointer-events: none; }
+.rg-border { fill: none; stroke: #2a2620; stroke-width: 0.8; }
+.rg-border-thin { fill: none; stroke: #2a2620; stroke-width: 0.15; stroke-opacity: 0.7; }
+.rg-compass-ring { fill: #efe4c8; fill-opacity: 0.5; stroke: #2b2721; stroke-width: 0.12; }
+.rg-compass-lit { fill: #efe4c8; stroke: #2b2721; stroke-width: 0.1; }
+.rg-compass-dark { fill: #2b2721; stroke: #2b2721; stroke-width: 0.1; }
+.rg-compass-n { font-family: Cinzel, Georgia, serif; font-weight: 700; font-size: 1.8px; fill: #2b2721; text-anchor: middle; paint-order: stroke; stroke: #efe4c8; stroke-width: 0.4px; }
+.rg-scale-a { fill: #2b2721; stroke: #2b2721; stroke-width: 0.12; }
+.rg-scale-b { fill: #efe4c8; stroke: #2b2721; stroke-width: 0.12; }
+.rg-banner-cloth { fill: #efe4c8; }
+.rg-banner-a { fill: #9b4a32; }
+.rg-banner-b { fill: #3f6a6a; }
+.rg-banner-edge { fill: none; stroke: #2b2721; stroke-width: 0.25; }
+.rg-banner-title { font-family: Cinzel, Georgia, serif; font-weight: 700; fill: #2b2721; text-anchor: middle; }
+.rg-banner-text { font-family: Georgia, serif; font-size: 1.5px; fill: #2b2721; }
+.rg-mark-fill { fill: #2b2721; stroke: #efe4c8; stroke-width: 0.3; paint-order: stroke; }
+.rg-mark-rock { fill: #6f6252; stroke: #2b2721; stroke-width: 0.2; }
+.rg-mark-tent { fill: #c9b58a; stroke: #2b2721; stroke-width: 0.2; }
+.rg-mark-door { fill: #1a1612; }
+.rg-mark .rg-mark-fill { stroke-width: 0.25; }
 
 /* ================= Phones: room for the name, and buttons big enough to tap ================= */
 /* A narrow phone: the name, the sheet button and the menu on the first line, the other buttons
