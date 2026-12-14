@@ -18,16 +18,16 @@ import { MAPPING_FILE, type MappedTexture, type MappedThing, type Mapping } from
 import { PACK_PPS, packShelves, type PackFile } from './pack.ts';
 
 /** Pixels per 5 ft square in the sharp atlases (the light ones get half). */
-export const PPU = 80;
+export const PPU = Number(process.env.ART_PPU) || 80;
 /** No picture bigger than this (huge dragons are drawn less sharp instead). */
-const MAX_SIDE = 768;
-const ATLAS = 2048;
+const MAX_SIDE = Math.round((768 * PPU) / 80);
+const ATLAS = PPU > 80 ? 4096 : 2048;
 /** Space around each picture, so neighbours never bleed in when drawn smaller (even: halves cleanly). */
 const PAD = 4;
 /** What a phone should have to download, at most (light atlases), and the Main Screen (sharp). */
 export const BUDGET = { light: 3 * 1024 * 1024, sharp: 10 * 1024 * 1024 };
 
-export const OUT_DIR = join(BUILD_DIR, 'art');
+export const OUT_DIR = process.env.ART_OUT || join(BUILD_DIR, 'art');
 
 interface Picture {
   ref: string;
@@ -169,7 +169,7 @@ async function loadTexture(root: string, f: PackFile, t: MappedTexture): Promise
       out = sharp(await out.png().toBuffer()).modulate({ brightness, saturation, hue });
       if (gamma) out = out.gamma(gamma);
     }
-    return out.webp({ quality: ppu === PPU ? 80 : 74, effort: 5 }).toBuffer();
+    return out.webp({ quality: (Number(process.env.ART_Q) || 82) - (ppu === PPU ? 2 : 8), effort: 5 }).toBuffer();
   };
   return { sharp: await make(PPU), light: await make(PPU / 2), tex: { w: round2(uw), h: round2(uh) } };
 }
@@ -212,8 +212,8 @@ export async function buildArt(mapping: Mapping, packs: PackIndex): Promise<{ in
       members.map((m) => ({ input: m.p.data, raw: { width: m.p.w, height: m.p.h, channels: 4 as const }, left: m.s.x, top: m.s.y })),
     );
     const png = await canvas.png().toBuffer();
-    const sharpWebp = await sharp(png).webp({ quality: 82, alphaQuality: 90, effort: 5 }).toBuffer();
-    const lightWebp = await sharp(png).resize(ATLAS / 2, height / 2, { kernel: 'lanczos3' }).webp({ quality: 80, alphaQuality: 85, effort: 5 }).toBuffer();
+    const sharpWebp = await sharp(png).webp({ quality: Number(process.env.ART_Q) || 82, alphaQuality: 90, effort: 5 }).toBuffer();
+    const lightWebp = await sharp(png).resize(ATLAS / 2, height / 2, { kernel: 'lanczos3' }).webp({ quality: (Number(process.env.ART_Q) || 82) - 2, alphaQuality: 85, effort: 5 }).toBuffer();
     // Named by content: a new build gets new names, so screens can keep old ones cached for good.
     const name = `atlas-${a}-${createHash('sha256').update(sharpWebp).digest('hex').slice(0, 10)}.webp`;
     writeFileSync(join(OUT_DIR, name), sharpWebp);
