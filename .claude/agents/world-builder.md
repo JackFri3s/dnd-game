@@ -10,4 +10,6 @@ Read CLAUDE.md first; it has the layout, commands and rules of this project. You
 - Everything comes from the seed (no Math.random): the DM's preview must equal what the server makes.
 - Watch the size: a large town must stay well under 1 MiB of JSON; measure after changes.
 - Keep generation fast (measure; under a second for the largest maps on a laptop).
-- Look at results with screenshots of the preview, and leave drawing changes to the art-style agent.
+- Look at results with screenshots of the preview, and leave drawing changes to the design agent.
+
+Finish with a short report for the lead, at most 15 lines: what you did or found, the files (file:line where it helps), how you checked it, and anything left undone. No long logs or pasted code; put long output in a scratchpad file and give its path.

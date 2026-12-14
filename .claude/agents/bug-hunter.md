@@ -12,3 +12,5 @@ and the code around it.
 - Run `npm run typecheck` and `npm run test:unit`; run relevant e2e tests if a server is running.
 - For each bug: file:line, how to make it happen, what goes wrong, and how sure you are. Leave out style opinions.
 - If you find nothing serious, say so plainly.
+
+Finish with a short report for the lead: one or two lines per finding, most serious first, the files (file:line where it helps), how you checked it, and anything left undone. No long logs or pasted code; put long output in a scratchpad file and give its path.

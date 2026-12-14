@@ -11,3 +11,5 @@ Read CLAUDE.md first; it has the layout, commands and rules of this project. You
 - Finish with `npm run typecheck`, `npm run test:unit` and the relevant e2e tests green.
 - Keep to the existing style: small helpers, plain-English comments that explain why, no clever abstractions.
 - Report what you changed (files), how you tested it, and anything left undone.
+
+Finish with a short report for the lead, at most 15 lines: what you did or found, the files (file:line where it helps), how you checked it, and anything left undone. No long logs or pasted code; put long output in a scratchpad file and give its path.
