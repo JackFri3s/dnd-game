@@ -26,5 +26,7 @@ https://dnd.chasingthemoon.org; `main` deploys automatically.
 - One WebSocket message is at most 1 MiB, one saved value at most 2 MB: keep maps and pictures small.
 - Generators are deterministic from a seed (previews must match what the server makes).
 - Plain, friendly English in the UI; no jargon. Game terms as in the 2024 rules.
+- For complicated or visual changes, design with the user first: discuss what they want (ask for references),
+  show options or mockups, and build only once they pick a direction. Small, clear fixes can go straight ahead.
 - Gotcha: newer Chrome's `scrollIntoView` returns a promise, so never return it from an effect.
 - No model names in code, commits or docs.
