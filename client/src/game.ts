@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { getSettings } from './settings.ts';
-import { startArt, wantsSharp } from './art.ts';
+import { artLevel, startArt } from './art.ts';
 import type { Member, RequestName, Requests, Role, RoomState } from '../../shared/protocol.ts';
 import {
   GameConnection,
@@ -93,7 +93,7 @@ export class GameStore {
 
   /** Loads the art from the packs, if the game has it (see art.ts): once, after joining. */
   private loadArt(code: string) {
-    void startArt(() => this.request('art:ticket', {}), code, wantsSharp(this.role === 'table'));
+    void startArt(() => this.request('art:ticket', {}), code, artLevel(this.role === 'table'));
   }
 
   /** Tells the game whether this device rolls real dice (see Settings). */

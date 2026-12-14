@@ -1,7 +1,8 @@
 import { APP_VERSION } from '../errors.ts';
 import { AccountCard } from './SignIn.tsx';
 import { LANGS, getLang, setLang } from '../i18n.ts';
-import { settingsBack, useSettings, updateSettings, type DistanceUnit, type PanelSide, type Style, type Theme } from '../settings.ts';
+import { artLevel } from '../art.ts';
+import { settingsBack, useSettings, updateSettings, type DistanceUnit, type PanelSide, type Settings, type Style, type Theme } from '../settings.ts';
 
 const UNITS: { id: DistanceUnit; label: string; hint: string }[] = [
   { id: 'ft', label: 'Feet', hint: 'As in the rule books' },
@@ -18,6 +19,14 @@ const PANELS: { id: PanelSide; label: string }[] = [
   { id: 'right', label: 'Right' },
   { id: 'left', label: 'Left' },
 ];
+const GRAPHICS: { id: Settings['graphics']; label: string; hint: string }[] = [
+  { id: 'auto', label: 'Automatic', hint: 'Picked for this device' },
+  { id: 'low', label: 'Low', hint: 'Fastest · 2 MB' },
+  { id: 'medium', label: 'Medium', hint: '6 MB' },
+  { id: 'high', label: 'High', hint: '13 MB' },
+  { id: 'ultra', label: 'Ultra', hint: 'Sharpest · 19 MB' },
+];
+const LEVEL_NAMES = { low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' } as const;
 const THEMES: { id: Theme; label: string }[] = [
   { id: 'auto', label: 'Automatic' },
   { id: 'light', label: 'Light' },
@@ -113,6 +122,20 @@ export function SettingsPage() {
             ))}
           </div>
         )}
+      </section>
+      <section className="card" data-testid="graphics">
+        <h2>Map quality</h2>
+        <p className="hint">How sharp the map pictures are on this device. Sharper looks better but downloads more and needs a stronger device.</p>
+        <div className="segmented" role="radiogroup" aria-label="Map quality">
+          {GRAPHICS.map((g) => (
+            <button key={g.id} role="radio" aria-checked={settings.graphics === g.id} className={settings.graphics === g.id ? 'on' : ''} onClick={() => updateSettings({ graphics: g.id })} data-testid={`graphics-${g.id}`}>
+              {g.label}
+              <small>{g.hint}</small>
+            </button>
+          ))}
+        </div>
+        {settings.graphics === 'auto' && <p className="hint" data-testid="graphics-auto-note">On this device: {LEVEL_NAMES[artLevel(false)]}</p>}
+        <p className="hint">A change shows the next time the map loads.</p>
       </section>
       <section className="card">
         <h2>Controls during play</h2>

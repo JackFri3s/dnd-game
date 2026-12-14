@@ -2,7 +2,8 @@
 // No pictures here: the matcher is tried on made-up file names.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP_THINGS, TEXTURES, npcGroup, parseArtIndex, pickVariant, placeSalt, type ArtIndex } from '../../shared/art.ts';
+import { MAP_THINGS, TEXTURES, atlasAt, autoArtLevel, lightAtlas, npcGroup, parseArtIndex, pickVariant, placeSalt, type ArtIndex } from '../../shared/art.ts';
+import { ART_FILE } from '../../worker/art.ts';
 import { describe, headerSize, packShelves, type PackFile } from '../../scripts/art/pack.ts';
 import { MAP_RULES, TEXTURE_RULES, matchMapThing, matchMonster, matchTexture, spread, tokenBase } from '../../scripts/art/match.ts';
 
@@ -201,4 +202,26 @@ test('atlas shelves never overlap and stay inside', () => {
   }
   assert.ok(Math.max(...spots.map((s) => s.a)) >= 1, 'spills into a second atlas');
   assert.throws(() => packShelves([{ w: 600, h: 10 }], size, 4));
+});
+
+test('graphics levels: file names, and what each device gets on Automatic', () => {
+  assert.equal(atlasAt('atlas-0-abc.webp', 'ultra'), 'atlas-0-abc.webp');
+  assert.equal(atlasAt('atlas-0-abc.webp', 'high'), 'atlas-0-abc.hi.webp');
+  assert.equal(atlasAt('atlas-0-abc.webp', 'medium'), 'atlas-0-abc.sd.webp');
+  assert.equal(atlasAt('atlas-0-abc.webp', 'low'), 'atlas-0-abc.lo.webp');
+  // Older screens still ask for the light one by its old name.
+  assert.equal(lightAtlas('atlas-0-abc.webp'), 'atlas-0-abc.sd.webp');
+  // The server hands out every level, and nothing else.
+  for (const level of ['ultra', 'high', 'medium', 'low'] as const) assert.ok(ART_FILE.test(atlasAt('tex-grass-1a2b.webp', level)), level);
+  assert.ok(!ART_FILE.test('atlas-0-abc.xx.webp') && !ART_FILE.test('../index.json'));
+
+  const phone = { mainScreen: false, minSide: 390 };
+  assert.equal(autoArtLevel({ mainScreen: true, minSide: 390, dpr: 1, memory: 1 }), 'ultra', 'the Main Screen always gets the sharpest');
+  assert.equal(autoArtLevel({ ...phone, dpr: 3, memory: 8 }), 'high', 'a new phone');
+  assert.equal(autoArtLevel({ ...phone, dpr: 3 }), 'high', 'an iPhone (no memory reported)');
+  assert.equal(autoArtLevel({ ...phone, dpr: 2, memory: 4 }), 'medium', 'a phone with a less sharp screen');
+  assert.equal(autoArtLevel({ ...phone, dpr: 3, memory: 3 }), 'medium', 'a sharp phone with little memory');
+  assert.equal(autoArtLevel({ ...phone, dpr: 2, memory: 2 }), 'low', 'an old or cheap phone');
+  assert.equal(autoArtLevel({ mainScreen: false, minSide: 800, dpr: 2 }), 'ultra', 'a tablet');
+  assert.equal(autoArtLevel({ mainScreen: false, minSide: 900, dpr: 1, memory: 8 }), 'high', 'a laptop');
 });

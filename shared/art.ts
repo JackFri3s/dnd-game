@@ -10,7 +10,7 @@
 export interface ArtSprite {
   /** Which atlas (index into `ArtIndex.atlases`). */
   a: number;
-  /** Where it is in the sharp (TV) atlas, in pixels; the light atlas is exactly half. */
+  /** Where it is in the sharpest atlas, in pixels (the other levels are scaled by their `k`). */
   x: number;
   y: number;
   w: number;
@@ -31,7 +31,7 @@ export interface ArtSprite {
  * (roof shingles: the eave's row at the bottom; walls: the wall running along x).
  */
 export interface ArtTexture {
-  /** The sharp file; the light one of `x.webp` is `x.sd.webp`. */
+  /** The sharpest file; the other levels are next to it (see `atlasAt`). */
   file: string;
   /** One tile's size in map units (5 ft squares). */
   w: number;
@@ -43,9 +43,9 @@ export interface ArtIndex {
   version: 1;
   /** Shown in the game whenever the art is used (the packs ask for it). */
   credit: string;
-  /** Pixels per 5 ft square in the sharp atlases (the light ones have half). */
+  /** Pixels per 5 ft square in the sharpest atlases (the other levels: times their `k`). */
   ppu: number;
-  /** Atlas file names, sharp ones; the light one of `x.webp` is `x.sd.webp`. */
+  /** Atlas file names at the sharpest level (the other levels: see `atlasAt`). */
   atlases: string[];
   sprites: ArtSprite[];
   /** Thing key (see below) → the pictures it can use (variants), by sprite number. */
@@ -59,8 +59,38 @@ export const SIZE_SQUARES: Record<string, number> = { Tiny: 1, Small: 1, Medium:
 
 export const ART_CREDIT = 'Map art and tokens from Forgotten Adventures, www.forgotten-adventures.net';
 
-/** The light atlas file for a sharp one. */
-export const lightAtlas = (file: string) => file.replace(/\.webp$/, '.sd.webp');
+/**
+ * Graphics quality: each device downloads the art at one level (chosen in Settings, or picked
+ * automatically from the device). The index describes the sharpest level ('ultra'); the others
+ * are the same atlases and textures scaled down by `k`, saved next to them with a suffix.
+ */
+export type ArtLevel = 'low' | 'medium' | 'high' | 'ultra';
+export const ART_LEVELS: Record<ArtLevel, { suffix: string; k: number }> = {
+  ultra: { suffix: '', k: 1 },
+  high: { suffix: '.hi', k: 0.75 },
+  medium: { suffix: '.sd', k: 0.5 },
+  low: { suffix: '.lo', k: 0.25 },
+};
+export const isArtLevel = (v: unknown): v is ArtLevel => typeof v === 'string' && v in ART_LEVELS;
+
+/** The file of an atlas or texture at a level (`x.webp` → `x.hi.webp`…). */
+export const atlasAt = (file: string, level: ArtLevel) => (ART_LEVELS[level].suffix ? file.replace(/\.webp$/, `${ART_LEVELS[level].suffix}.webp`) : file);
+
+/** The light (medium) atlas file for a sharp one. */
+export const lightAtlas = (file: string) => atlasAt(file, 'medium');
+
+/**
+ * The level a device gets when its owner leaves Settings on Automatic. The Main Screen, tablets
+ * and computers with sharp screens get the sharpest art; phones by how sharp their screen is and,
+ * where the browser tells, how much memory they have (`memory` in GB, undefined if unknown).
+ */
+export function autoArtLevel(d: { mainScreen: boolean; minSide: number; dpr: number; memory?: number }): ArtLevel {
+  if (d.mainScreen) return 'ultra';
+  if (d.memory !== undefined && d.memory <= 2) return 'low';
+  if (d.minSide >= 700) return d.dpr >= 2 ? 'ultra' : 'high';
+  if (d.dpr >= 3 && (d.memory === undefined || d.memory >= 4)) return 'high';
+  return 'medium';
+}
 
 // ---------------------------------------------------------------------------
 // Thing keys: how the game names what it wants a picture for

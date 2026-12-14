@@ -1,13 +1,14 @@
 // The art from the packs, on this screen (see shared/art.ts and docs/ART.md).
 //
 // Once this device is in a game it asks the game for a pass, downloads the art index and the
-// atlases (sharp ones for the Main Screen and big screens, light ones for phones), and waits until
+// atlases at this device's graphics quality (Settings, or picked from the device), and waits until
 // the pictures are decoded. Only then does the map switch from drawn shapes to pictures, in one
 // go: the painted map is drawn again once, never half-loaded. Without art (no storage yet, a
 // failed download) nothing changes.
 
 import { useSyncExternalStore } from 'react';
-import { lightAtlas, parseArtIndex, pickVariant, type ArtIndex, type ArtSprite } from '../../shared/art.ts';
+import { ART_LEVELS, atlasAt, autoArtLevel, parseArtIndex, pickVariant, type ArtIndex, type ArtLevel, type ArtSprite } from '../../shared/art.ts';
+import { getSettings } from './settings.ts';
 
 export interface LoadedArt {
   index: ArtIndex;
@@ -15,7 +16,7 @@ export interface LoadedArt {
   urls: string[];
   /** Their pixel sizes as downloaded. */
   sizes: { w: number; h: number }[];
-  /** 1 with the sharp atlases, 0.5 with the light ones (sprite positions are for the sharp ones). */
+  /** The level's scale: 1 for the sharpest atlases, less for lighter ones (sprite positions are for the sharpest). */
   k: number;
   /** Repeating pictures by texture key (shared/art.ts TEXTURES): a local URL and one tile's size in map units. */
   tex: Record<string, { url: string; w: number; h: number }>;
@@ -53,11 +54,16 @@ function localArt(): boolean {
   }
 }
 
-/** Big screens get the sharp pictures; phones the light ones. */
-export const wantsSharp = (mainScreen: boolean) => mainScreen || Math.min(screen.width, screen.height) >= 700;
+/** This device's graphics quality: the one chosen in Settings, or picked from the device. */
+export function artLevel(mainScreen: boolean): ArtLevel {
+  const chosen = getSettings().graphics;
+  if (chosen !== 'auto') return chosen;
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  return autoArtLevel({ mainScreen, minSide: Math.min(screen.width, screen.height), dpr: window.devicePixelRatio || 1, memory });
+}
 
 /** Loads the art for this game (once per page; tried again on the next connection if it failed). */
-export async function startArt(askTicket: () => Promise<{ ticket: string | null }>, code: string, sharp: boolean) {
+export async function startArt(askTicket: () => Promise<{ ticket: string | null }>, code: string, level: ArtLevel) {
   if (art || loading) return;
   loading = true;
   try {
@@ -74,8 +80,8 @@ export async function startArt(askTicket: () => Promise<{ ticket: string | null 
     if (!index || !index.atlases.length) return;
     const texList = Object.entries(index.textures ?? {});
     const [blobs, texBlobs] = await Promise.all([
-      Promise.all(index.atlases.map(async (a) => (await get(sharp ? a : lightAtlas(a))).blob())),
-      Promise.all(texList.map(async ([, t]) => (await get(sharp ? t.file : lightAtlas(t.file))).blob())),
+      Promise.all(index.atlases.map(async (a) => (await get(atlasAt(a, level))).blob())),
+      Promise.all(texList.map(async ([, t]) => (await get(atlasAt(t.file, level))).blob())),
     ]);
     const urls = blobs.map((b) => URL.createObjectURL(b));
     const texUrls = texBlobs.map((b) => URL.createObjectURL(b));
@@ -89,7 +95,7 @@ export async function startArt(askTicket: () => Promise<{ ticket: string | null 
     );
     keep.push(...images);
     const tex = Object.fromEntries(texList.map(([key, t], i) => [key, { url: texUrls[i], w: t.w, h: t.h }]));
-    art = { index, urls, sizes: images.slice(0, urls.length).map((i) => ({ w: i.naturalWidth, h: i.naturalHeight })), k: sharp ? 1 : 0.5, tex };
+    art = { index, urls, sizes: images.slice(0, urls.length).map((i) => ({ w: i.naturalWidth, h: i.naturalHeight })), k: ART_LEVELS[level].k, tex };
     listeners.forEach((fn) => fn());
   } catch {
     // No art this time: the drawn map stays.

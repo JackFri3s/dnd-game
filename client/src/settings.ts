@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { read, write } from './socket.ts';
+import { isArtLevel, type ArtLevel } from '../../shared/art.ts';
 
 // Settings for this device (chosen from the home menu: Settings).
 
@@ -18,9 +19,11 @@ export interface Settings {
   dice: 'screen' | 'real';
   /** The style was picked in Settings (not just the default). */
   styleChosen?: boolean;
+  /** How sharp the map art is on this device ('auto': picked from the device). */
+  graphics: 'auto' | ArtLevel;
 }
 
-const DEFAULTS: Settings = { unit: 'ft', theme: 'auto', style: 'fantasy', panel: 'auto', dice: 'screen' };
+const DEFAULTS: Settings = { unit: 'ft', theme: 'auto', style: 'fantasy', panel: 'auto', dice: 'screen', graphics: 'auto' };
 const listeners = new Set<() => void>();
 
 let current: Settings = (() => {
@@ -31,6 +34,7 @@ let current: Settings = (() => {
     // setting carried "minimal" (the old default) whether chosen or not: only a pick made in
     // Settings since then (styleChosen) or Parchment (never a default) counts as a choice.
     if (!['fantasy', 'minimal', 'parchment'].includes(saved.style) || (saved.style === 'minimal' && !saved.styleChosen)) saved.style = 'fantasy';
+    if (saved.graphics !== 'auto' && !isArtLevel(saved.graphics)) saved.graphics = 'auto';
     if (saved.panel === 'top') saved.panel = 'bottom'; // the top of the screen is for your character now
     return saved;
   } catch {

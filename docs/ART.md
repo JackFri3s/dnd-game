@@ -86,8 +86,10 @@ The packs' licence asks for a credit wherever their pictures are shown: the map 
   then downloads `/api/art/<file>` with the headers `x-game` and `x-art-ticket`
   (`worker/index.ts`, `worker/art.ts`). Without the `ART` storage binding no passes are given and
   the map keeps its drawn shapes. Wrong passes count towards the same limit as wrong game codes.
-- Screens (`client/src/art.ts`): the Main Screen and big screens load the sharp atlases, phones
-  the light ones. The map switches to pictures only once every atlas is downloaded and decoded,
+- Screens (`client/src/art.ts`): each device loads one **graphics level** (Settings → Map quality,
+  or Automatic): Low 40, Medium 80, High 120, Ultra 160 pixels a square (`ART_LEVELS` and
+  `autoArtLevel` in shared/art.ts). Automatic gives the Main Screen, tablets and sharp computers
+  Ultra, new phones High, most phones Medium and weak ones Low. The map switches to pictures only once every atlas is downloaded and decoded,
   in one repaint. Fog, walls, highlights, HP bars and selection rings stay on top; a token keeps
   its owner's colour ring and a small tag with its short name. Large and bigger creatures are
   drawn at their size (cut at a circle) under the creatures standing next to them.
@@ -95,7 +97,7 @@ The packs' licence asks for a credit wherever their pictures are shown: the map 
 ### The textured map
 The packs' textures (grass, dirt, floors, walls, roofs, fields, rock, water; `TEXTURES` in
 `shared/art.ts`, picked in `TEXTURE_RULES` in `scripts/art/match.ts`) are built as small
-seamless tiles (`tex-<key>-<hash>.webp`, a sharp and a light one) and drawn as SVG patterns: one
+seamless tiles (`tex-<key>-<hash>.webp`, one per graphics level) and drawn as SVG patterns: one
 `<pattern>` per texture and angle, defined once per map, so a whole town is still a few hundred
 paths. How the pieces fit together:
 - **Layers** (`Layer` in `client/src/map/art.ts`): `tex` names the texture and `rot` its turn
@@ -142,7 +144,9 @@ npm run art:index -- /path/to/folder-with-the-packs   # names and sizes → art-
 npm run art:match                                     # → scripts/art/mapping.json (commit this)
 npm run art:build                                     # → art-build/art/: atlases + index.json
 ```
-The builder prints each file's size and checks the budget (light atlases 3 MB, sharp 10 MB in
+The builder makes every level (the index describes Ultra; `x.hi.webp`, `x.sd.webp`, `x.lo.webp` are
+High, Medium and Low), prints each file's size and checks each level's budget (`BUDGET`: Ultra 24 MB,
+High 15, Medium 8, Low 3.5 in
 all; it fails when over). Fewer variants (`keep`/`take` in `match.ts`) make it smaller.
 
 ### Trying it on this computer

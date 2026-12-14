@@ -15,7 +15,7 @@ function localArt(): Plugin {
   const local = (ip = '') => /^(::1|127\.|::ffff:127\.|10\.|::ffff:10\.|192\.168\.|::ffff:192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::ffff:172\.(1[6-9]|2\d|3[01])\.|fe80:)/.test(ip);
   const serve = (server: ViteDevServer | PreviewServer) => {
     server.middlewares.use((req, res, next) => {
-      const m = req.url?.match(/^\/api\/art\/([\w-]+(?:\.sd)?\.webp|index\.json)(\?.*)?$/);
+      const m = req.url?.match(/^\/api\/art\/([\w-]+(?:\.(?:sd|hi|lo))?\.webp|index\.json)(\?.*)?$/);
       if (!m || !local(req.socket.remoteAddress) || !existsSync(join(dir, m[1]))) return next();
       res.setHeader('content-type', m[1].endsWith('.json') ? 'application/json' : 'image/webp');
       res.setHeader('cache-control', 'no-store');

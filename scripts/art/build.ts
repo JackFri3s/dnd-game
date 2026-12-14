@@ -1,6 +1,6 @@
 // Builds the game's art from the packs: the pictures named in scripts/art/mapping.json are
 // resized to the game's scale, cut to what is drawn, and packed into a few WebP atlases, each in
-// two sizes (sharp for the Main Screen, light for phones), plus index.json (shared/art.ts).
+// four graphics levels (ultra, high, medium, low; see ART_LEVELS), plus index.json (shared/art.ts).
 // Output goes to art-build/art/ (git-ignored): this is what gets uploaded to private storage.
 //
 //   node --experimental-strip-types scripts/art/build.ts
@@ -12,20 +12,24 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync }
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { ART_CREDIT, lightAtlas, type ArtIndex, type ArtSprite, type ArtTexture } from '../../shared/art.ts';
+import { ART_CREDIT, ART_LEVELS, atlasAt, type ArtIndex, type ArtLevel, type ArtSprite, type ArtTexture } from '../../shared/art.ts';
 import { BUILD_DIR, PACK_INDEX, type PackIndex } from './index.ts';
 import { MAPPING_FILE, type MappedTexture, type MappedThing, type Mapping } from './match.ts';
 import { PACK_PPS, packShelves, type PackFile } from './pack.ts';
 
-/** Pixels per 5 ft square in the sharp atlases (the light ones get half). */
-export const PPU = Number(process.env.ART_PPU) || 80;
+/** Pixels per 5 ft square at the sharpest level ('ultra'); the other levels are scaled down from it. */
+export const PPU = Number(process.env.ART_PPU) || 160;
 /** No picture bigger than this (huge dragons are drawn less sharp instead). */
 const MAX_SIDE = Math.round((768 * PPU) / 80);
 const ATLAS = PPU > 80 ? 4096 : 2048;
 /** Space around each picture, so neighbours never bleed in when drawn smaller (even: halves cleanly). */
-const PAD = 4;
-/** What a phone should have to download, at most (light atlases), and the Main Screen (sharp). */
-export const BUDGET = { light: 3 * 1024 * 1024, sharp: 10 * 1024 * 1024 };
+const PAD = 8;
+/** The most each graphics level may download (atlases and textures together). */
+const MB = 1024 * 1024;
+export const BUDGET: Record<ArtLevel, number> = { ultra: 24 * MB, high: 15 * MB, medium: 8 * MB, low: 3.5 * MB };
+/** WebP quality per level (lighter levels a little lower). */
+const QUALITY: Record<ArtLevel, number> = { ultra: 88, high: 88, medium: 86, low: 82 };
+const LEVELS = Object.keys(ART_LEVELS) as ArtLevel[];
 
 export const OUT_DIR = process.env.ART_OUT || join(BUILD_DIR, 'art');
 
@@ -38,6 +42,8 @@ interface Picture {
 }
 
 const even = (v: number) => v + (v % 2);
+/** Up to a multiple of 4, so every level's atlas scales to whole pixels. */
+const four = (v: number) => Math.ceil(v / 4) * 4;
 
 /** Pixels per square in a pack file (tokens may be drawn bigger than their space: Scale200…). */
 function filePps(f: PackFile): number {
@@ -127,7 +133,7 @@ function drawnRange(data: Buffer, w: number, h: number): [number, number] {
  * middle, so they still join seamlessly; strips keep their middle rows only (no outline), resized
  * three in a row.
  */
-async function loadTexture(root: string, f: PackFile, t: MappedTexture): Promise<{ sharp: Buffer; light: Buffer; tex: Omit<ArtTexture, 'file'> }> {
+async function loadTexture(root: string, f: PackFile, t: MappedTexture): Promise<{ files: Record<ArtLevel, Buffer>; tex: Omit<ArtTexture, 'file'> }> {
   const turn = ((t.turn ?? 0) % 4 + 4) % 4;
   let img = sharp(join(root, f.path)).ensureAlpha();
   if (turn) img = sharp(await img.png().toBuffer()).rotate(turn * 90);
@@ -155,7 +161,7 @@ async function loadTexture(root: string, f: PackFile, t: MappedTexture): Promise
   const k = t.kind === 'tile' ? t.units / cw : t.units / ch;
   const uw = cw * k;
   const uh = ch * k;
-  const make = async (ppu: number) => {
+  const make = async (ppu: number, quality: number) => {
     const w = Math.max(4, Math.round(uw * ppu));
     const h = Math.max(4, Math.round(uh * ppu));
     const rep = t.kind === 'tile' ? 3 : 1;
@@ -169,9 +175,11 @@ async function loadTexture(root: string, f: PackFile, t: MappedTexture): Promise
       out = sharp(await out.png().toBuffer()).modulate({ brightness, saturation, hue });
       if (gamma) out = out.gamma(gamma);
     }
-    return out.webp({ quality: (Number(process.env.ART_Q) || 82) - (ppu === PPU ? 2 : 8), effort: 5 }).toBuffer();
+    return out.webp({ quality, effort: 5 }).toBuffer();
   };
-  return { sharp: await make(PPU), light: await make(PPU / 2), tex: { w: round2(uw), h: round2(uh) } };
+  const files = {} as Record<ArtLevel, Buffer>;
+  for (const level of LEVELS) files[level] = await make(PPU * ART_LEVELS[level].k, QUALITY[level]);
+  return { files, tex: { w: round2(uw), h: round2(uh) } };
 }
 
 export async function buildArt(mapping: Mapping, packs: PackIndex): Promise<{ index: ArtIndex; files: { name: string; bytes: number }[] }> {
@@ -207,19 +215,24 @@ export async function buildArt(mapping: Mapping, packs: PackIndex): Promise<{ in
   const files: { name: string; bytes: number }[] = [];
   for (let a = 0; a < atlasCount; a++) {
     const members = unique.map((p, i) => ({ p, s: spots[i] })).filter((m) => m.s.a === a);
-    const height = even(Math.max(...members.map((m) => m.s.y + m.p.h)) + PAD);
+    const height = four(Math.max(...members.map((m) => m.s.y + m.p.h)) + PAD);
     const canvas = sharp({ create: { width: ATLAS, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(
       members.map((m) => ({ input: m.p.data, raw: { width: m.p.w, height: m.p.h, channels: 4 as const }, left: m.s.x, top: m.s.y })),
     );
     const png = await canvas.png().toBuffer();
-    const sharpWebp = await sharp(png).webp({ quality: Number(process.env.ART_Q) || 82, alphaQuality: 90, effort: 5 }).toBuffer();
-    const lightWebp = await sharp(png).resize(ATLAS / 2, height / 2, { kernel: 'lanczos3' }).webp({ quality: (Number(process.env.ART_Q) || 82) - 2, alphaQuality: 85, effort: 5 }).toBuffer();
+    const made = {} as Record<ArtLevel, Buffer>;
+    for (const level of LEVELS) {
+      const { k } = ART_LEVELS[level];
+      const img = k === 1 ? sharp(png) : sharp(png).resize(Math.round(ATLAS * k), Math.round(height * k), { kernel: 'lanczos3' });
+      made[level] = await img.webp({ quality: QUALITY[level], alphaQuality: 90, effort: 5 }).toBuffer();
+    }
     // Named by content: a new build gets new names, so screens can keep old ones cached for good.
-    const name = `atlas-${a}-${createHash('sha256').update(sharpWebp).digest('hex').slice(0, 10)}.webp`;
-    writeFileSync(join(OUT_DIR, name), sharpWebp);
-    writeFileSync(join(OUT_DIR, lightAtlas(name)), lightWebp);
+    const name = `atlas-${a}-${createHash('sha256').update(made.ultra).digest('hex').slice(0, 10)}.webp`;
+    for (const level of LEVELS) {
+      writeFileSync(join(OUT_DIR, atlasAt(name, level)), made[level]);
+      files.push({ name: atlasAt(name, level), bytes: made[level].length });
+    }
     atlases.push(name);
-    files.push({ name, bytes: sharpWebp.length }, { name: lightAtlas(name), bytes: lightWebp.length });
   }
   // Textures: a small file each (two sizes), named by content like the atlases.
   const textures: Record<string, ArtTexture> = {};
@@ -230,10 +243,11 @@ export async function buildArt(mapping: Mapping, packs: PackIndex): Promise<{ in
     if (!f || !root) continue;
     try {
       const made = await loadTexture(root, f, t);
-      const name = `tex-${key.replace(/[^a-z]+/g, '-')}-${createHash('sha256').update(made.sharp).digest('hex').slice(0, 10)}.webp`;
-      writeFileSync(join(OUT_DIR, name), made.sharp);
-      writeFileSync(join(OUT_DIR, lightAtlas(name)), made.light);
-      files.push({ name, bytes: made.sharp.length }, { name: lightAtlas(name), bytes: made.light.length });
+      const name = `tex-${key.replace(/[^a-z]+/g, '-')}-${createHash('sha256').update(made.files.ultra).digest('hex').slice(0, 10)}.webp`;
+      for (const level of LEVELS) {
+        writeFileSync(join(OUT_DIR, atlasAt(name, level)), made.files[level]);
+        files.push({ name: atlasAt(name, level), bytes: made.files[level].length });
+      }
       textures[key] = { file: name, ...made.tex };
     } catch (e) {
       console.warn(`Skipped texture ${key}: ${(e as Error).message}`);
@@ -262,13 +276,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const mapping = JSON.parse(readFileSync(MAPPING_FILE, 'utf8')) as Mapping;
   const started = Date.now();
   const { index, files } = await buildArt(mapping, packs);
-  const light = files.filter((f) => f.name.endsWith('.sd.webp')).reduce((s, f) => s + f.bytes, 0);
-  const sharpBytes = files.filter((f) => f.name.endsWith('.webp') && !f.name.endsWith('.sd.webp')).reduce((s, f) => s + f.bytes, 0);
+  const levelOf = (name: string): ArtLevel => LEVELS.find((l) => ART_LEVELS[l].suffix && name.endsWith(`${ART_LEVELS[l].suffix}.webp`)) ?? 'ultra';
+  const bytes = Object.fromEntries(LEVELS.map((l) => [l, files.filter((f) => f.name.endsWith('.webp') && levelOf(f.name) === l).reduce((s, f) => s + f.bytes, 0)])) as Record<ArtLevel, number>;
   console.log(`${index.sprites.length} pictures for ${Object.keys(index.things).length} things in ${index.atlases.length} atlases, ${Object.keys(index.textures ?? {}).length} textures (${((Date.now() - started) / 1000).toFixed(0)} s)`);
   for (const f of readdirSync(OUT_DIR).sort()) console.log(`  ${f.padEnd(34)} ${mb(statSync(join(OUT_DIR, f)).size)}`);
-  console.log(`Sharp (Main Screen): ${mb(sharpBytes)} of a ${mb(BUDGET.sharp)} budget`);
-  console.log(`Light (phones):      ${mb(light)} of a ${mb(BUDGET.light)} budget`);
-  if (light > BUDGET.light || sharpBytes > BUDGET.sharp) {
+  for (const l of LEVELS) console.log(`${l.padEnd(7)} (${PPU * ART_LEVELS[l].k} px a square): ${mb(bytes[l])} of a ${mb(BUDGET[l])} budget`);
+  if (LEVELS.some((l) => bytes[l] > BUDGET[l])) {
     console.error('Over budget: keep fewer variants in scripts/art/match.ts.');
     process.exitCode = 1;
   }

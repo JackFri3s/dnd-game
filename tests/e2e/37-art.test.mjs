@@ -46,7 +46,7 @@ export default async function (t) {
         const file = new URL(route.request().url()).pathname.split('/').pop();
         asked.push(file);
         if (file === 'index.json') return route.fulfill({ contentType: 'application/json', body: JSON.stringify(index) });
-        if (/^atlas-0-test(\.sd)?\.webp$/.test(file)) return route.fulfill({ contentType: 'image/webp', body: atlas });
+        if (/^atlas-0-test(\.(sd|hi|lo))?\.webp$/.test(file)) return route.fulfill({ contentType: 'image/webp', body: atlas });
         return route.fulfill({ status: 404, body: '' });
       });
       return context;
@@ -57,8 +57,8 @@ export default async function (t) {
   await makePlace(dm, { kind: 'Village' });
   await table.getByTestId('token-Ana').waitFor();
 
-  // The Main Screen gets the sharp atlas, the phone the light one.
-  await until(() => asked.includes('atlas-0-test.webp') && asked.includes('atlas-0-test.sd.webp'), 'both sizes of the atlas were asked for');
+  // The Main Screen gets the sharpest atlas; the phone (left on Automatic) a lighter level.
+  await until(() => asked.includes('atlas-0-test.webp') && asked.some((f) => /^atlas-0-test\.(sd|hi|lo)\.webp$/.test(f)), 'the Main Screen and the phone got their levels');
 
   // Pictures on the Main Screen: Ana's token and the village's trees, and the credit.
   await table.getByTestId('token-Ana').locator('.token-pic').waitFor();
@@ -71,6 +71,17 @@ export default async function (t) {
   // The phone too.
   await ana.getByTestId('token-Ana').locator('.token-pic').waitFor();
   await ana.getByTestId('art-credit').waitFor();
+
+  // Map quality in Settings: Automatic says what this device gets; Low is used once the map loads again.
+  const url = ana.url();
+  await ana.goto(t.base + '/settings');
+  check((await ana.getByTestId('graphics-auto-note').textContent()).includes('On this device'), 'Automatic says what it picked');
+  await ana.getByTestId('graphics-low').click();
+  check((await ana.getByTestId('graphics-low').getAttribute('aria-checked')) === 'true', 'Low is chosen');
+  check((await ana.getByTestId('graphics-auto-note').count()) === 0, 'no Automatic note once a level is chosen');
+  await ana.goto(url);
+  await ana.getByTestId('token-Ana').locator('.token-pic').waitFor();
+  check(asked.includes('atlas-0-test.lo.webp'), 'the phone downloads the low level');
 
   // The DM's device has no art: the drawn map, exactly as before.
   await dm.getByTestId('token-Ana').waitFor();

@@ -15,7 +15,7 @@ export function artBucket(env: Env): R2Bucket | null {
 export const ART_TICKET_MS = 16 * 60 * 60 * 1000;
 
 /** Atlases and the index: plain file names only (they become storage keys). */
-export const ART_FILE = /^(index\.json|[\w-]{1,80}(\.sd)?\.webp)$/;
+export const ART_FILE = /^(index\.json|[\w-]{1,80}(\.(sd|hi|lo))?\.webp)$/;
 
 /** A new random pass: 24 bytes, URL-safe. */
 export function newTicket(): string {

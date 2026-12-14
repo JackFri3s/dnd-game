@@ -2112,5 +2112,15 @@
 "Jungle": "Selva",
 "Volcanic": "Volcánico",
 "Feywild": "Tierras feéricas",
-"Underdark": "Infraoscuridad"
+"Underdark": "Infraoscuridad",
+"Map quality": "Calidad del mapa",
+"How sharp the map pictures are on this device. Sharper looks better but downloads more and needs a stronger device.": "Lo nítidas que se ven las imágenes del mapa en este dispositivo. Más nítidas se ven mejor, pero descargan más y piden un dispositivo más potente.",
+"Picked for this device": "Elegida para este dispositivo",
+"Low": "Baja",
+"High": "Alta",
+"Ultra": "Ultra",
+"Fastest · {n} MB": "La más rápida · {n} MB",
+"Sharpest · {n} MB": "La más nítida · {n} MB",
+"On this device: {}": "En este dispositivo: {}",
+"A change shows the next time the map loads.": "El cambio se verá la próxima vez que se cargue el mapa."
 }
