@@ -151,15 +151,15 @@ computer and the local network only (`localArt` in `vite.config.ts`; never part 
 Open the game with `?art=local` on each screen (remembered on that device; `?art=off` forgets).
 
 ### Switching it on (once private storage exists)
-1. Create the bucket: `npx wrangler r2 bucket create dnd-art`
+1. Create the bucket: `npx wrangler r2 bucket create ctm-dnd` (done: it exists, bound since Dec 2026)
 2. Add the binding to `wrangler.jsonc` (only now: deploying with a missing bucket breaks the deploy):
-   `"r2_buckets": [{ "binding": "ART", "bucket_name": "dnd-art" }]`
+   `"r2_buckets": [{ "binding": "ART", "bucket_name": "ctm-dnd" }]`
 3. `npm run types`, then `npm run typecheck`.
 4. Build the art (above) and upload every file in `art-build/art/`, the atlases first and
    `index.json` last (so the index never names an atlas that isn't there yet):
    ```
    for f in art-build/art/*.webp art-build/art/index.json; do
-     npx wrangler r2 object put "dnd-art/$(basename "$f")" --file "$f" --remote
+     npx wrangler r2 object put "ctm-dnd/$(basename "$f")" --file "$f" --remote
    done
    ```
 5. Commit `wrangler.jsonc` and the new types, let CI pass, deploy as usual.
