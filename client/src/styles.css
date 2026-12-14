@@ -2021,3 +2021,20 @@ strong.warn { color: var(--danger, #a33); }
 /* Dark biomes: fainter contour lines */
 .biome-volcanic .v-contour, .biome-underdark .v-contour { opacity: 0.12; }
 .biome-snow .v-contour, .biome-desert .v-contour { opacity: 0.3; }
+
+/* The hidden map speed test (/speedtest): full screen while it runs, then a card to screenshot. */
+.speedtest.running { position: fixed; inset: 0; }
+.speedtest-stage { position: absolute; inset: 0; background: var(--board-outside); }
+.speedtest-badge { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); margin: 0; padding: 4px 12px; border-radius: 999px; background: rgb(0 0 0 / 0.6); color: #fff; font-size: 0.85rem; pointer-events: none; white-space: nowrap; }
+.speedtest-start { font-size: 1.25rem; padding: 14px 20px; }
+.speedtest-results h1 { font-size: 1.2rem; margin: 0; }
+.speedtest-verdict { font-size: 1.2rem; font-weight: 700; color: var(--primary); }
+.speedtest-rows { display: flex; flex-direction: column; gap: 10px; }
+.speedtest-row { border-top: 1px solid var(--line); padding-top: 8px; }
+.speedtest-row h3 { margin: 0 0 6px; }
+.speedtest-numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 10px; margin: 0; }
+.speedtest-numbers dt { color: var(--text-soft); font-size: 0.72rem; line-height: 1.2; }
+.speedtest-numbers dd { margin: 0; font-size: 0.95rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.speedtest-device { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; font-size: 0.85rem; }
+.speedtest-device dt { color: var(--text-soft); }
+.speedtest-device dd { margin: 0; overflow-wrap: anywhere; }

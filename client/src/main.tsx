@@ -12,6 +12,8 @@ const TableScreen = lazy(() => import('./pages/TableScreen.tsx').then((m) => ({ 
 const JoinScreen = lazy(() => import('./pages/JoinScreen.tsx').then((m) => ({ default: m.JoinScreen })));
 const SettingsPage = lazy(() => import('./pages/Settings.tsx').then((m) => ({ default: m.SettingsPage })));
 const SignInPage = lazy(() => import('./pages/SignIn.tsx').then((m) => ({ default: m.SignInPage })));
+// A hidden page for measuring how fast a device draws the map (it brings its own graphics library).
+const SpeedTestPage = lazy(() => import('./pages/SpeedTest.tsx').then((m) => ({ default: m.SpeedTestPage })));
 
 applyTheme();
 watchErrors();
@@ -66,6 +68,7 @@ function App() {
   if (path === '/dm') return <JoinScreen initialRole="dm" />;
   if (path === '/settings') return <SettingsPage />;
   if (path === '/signin') return <SignInPage />;
+  if (path === '/speedtest') return <SpeedTestPage />;
   return <Home />;
 }
 
