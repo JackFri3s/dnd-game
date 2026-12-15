@@ -9,7 +9,7 @@ export default async function (t) {
   await p.goto(t.base + '/settings');
   await p.getByTestId('language').waitFor();
   await Promise.all([p.waitForEvent('load'), p.getByTestId('lang-es').click()]);
-  await p.getByTestId('language').locator('h2', { hasText: 'Idioma' }).waitFor();
+  await p.getByTestId('language').locator('.setting-name', { hasText: 'Idioma' }).waitFor();
   check((await p.getByTestId('lang-en').innerText()).trim() === 'English', 'the language names are not translated');
   // The two looks, with their names in Spanish; picking one changes the page at once.
   const looks = await p.getByRole('radiogroup', { name: 'Apariencia' }).innerText();
@@ -18,9 +18,9 @@ export default async function (t) {
   check((await p.evaluate(() => document.documentElement.dataset.look)) === 'candlelight', 'Candlelight is on');
   await p.getByTestId('look-parchment').click();
   check((await p.evaluate(() => document.documentElement.dataset.look)) === undefined, 'back to Parchment');
-  // Sentences with a part that changes are translated whole: "Settings are saved… · Version 1.2".
+  // Sentences with a part that changes are translated whole: "Lower loads faster · now High".
   const page = await p.locator('main').innerText();
-  check(/Los ajustes solo se guardan en este dispositivo/.test(page) && /5 pies = 1,5 m/.test(page), 'the Settings page is in Spanish');
+  check(/Guardado en este dispositivo/.test(page) && /5 pies = 1,5 m/.test(page) && /Más bajo carga más rápido · ahora/.test(page), 'the Settings page is in Spanish');
   await p.goto(back);
   await p.getByTestId('player-game').waitFor();
   await p.waitForFunction(() => /Movimiento/.test(document.body.innerText) && /Empujar/.test(document.body.innerText), null, { timeout: 8000 });
@@ -30,9 +30,9 @@ export default async function (t) {
   const left = game.match(/.{0,40}\d+ ?ft\b.{0,20}/g);
   check(!left, `no distance is left in "ft": ${left?.join(" | ")}`);
   // The DM's device is still in English.
-  check(/World/.test(await dm.getByTestId('tab-world').innerText()), 'the DM device stays in English');
+  check(/Places/.test(await dm.getByTestId('tab-world').innerText()), 'the DM device stays in English');
   // And back to English.
   await p.goto(t.base + '/settings');
   await Promise.all([p.waitForEvent('load'), p.getByTestId('lang-en').click()]);
-  await p.getByTestId('language').locator('h2', { hasText: 'Language' }).waitFor();
+  await p.getByTestId('language').locator('.setting-name', { hasText: 'Language' }).waitFor();
 }

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { CampaignSettings, FogLook, Requests, RoomState } from '../../../shared/protocol.ts';
-import type { Weather } from '../../../shared/vision.ts';
+import type { Requests, RoomState } from '../../../shared/protocol.ts';
 import type { Point } from '../../../shared/geometry.ts';
 import { doorStrength } from '../../../shared/checks.ts';
 import { TRAPS, TRAP_KINDS, type TrapKind } from '../../../shared/traps.ts';
@@ -151,6 +150,7 @@ export function WorldPanel({
               if (await run(store.request('place:generate', { ...preview.args, go: true }))) {
                 onPreview(null);
                 onSelectEntrance(null);
+                setTab('here');
               }
             }}
           >
@@ -160,7 +160,10 @@ export function WorldPanel({
             className="button"
             disabled={busy}
             onClick={async () => {
-              if (await run(store.request('place:generate', { ...preview.args, go: false }))) onPreview(null);
+              if (await run(store.request('place:generate', { ...preview.args, go: false }))) {
+                onPreview(null);
+                setTab('here');
+              }
             }}
           >
             Keep it for later
@@ -171,26 +174,26 @@ export function WorldPanel({
     );
   }
 
+  const back = (
+    <button className="text-button back-link" onClick={() => setTab('here')} data-testid="world-back">
+      <Icon name="chevronLeft" size={18} />
+      {place ? `Back to ${place.name}` : 'Back'}
+    </button>
+  );
   return (
-    <div className="stack-sm" data-testid="world-panel">
-      <div className="tabs" role="tablist">
-        <button className={tab === 'here' ? 'on' : ''} onClick={() => setTab('here')}>Here</button>
-        <button className={tab === 'new' ? 'on' : ''} onClick={() => setTab('new')} data-testid="world-new">New place</button>
-        <button className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}>All places ({state.places.length})</button>
-        <button className={tab === 'travel' ? 'on' : ''} onClick={() => setTab('travel')} data-testid="world-travel">Travel</button>
-      </div>
+    <div className="stack-sm places-panel" data-testid="world-panel">
       {error && (
         <p className="error" onClick={() => setError(null)}>
           {error}
         </p>
       )}
+      {tab !== 'here' && back}
       {tab === 'here' && place && selectedDoorId && (
         <DoorCard store={store} state={state} doorId={selectedDoorId} onClose={() => onSelectDoor?.(null)} />
       )}
       {tab === 'here' && place && selectedTrapId && (
         <TrapCard store={store} state={state} trapId={selectedTrapId} onClose={() => onSelectTrap?.(null)} />
       )}
-      {tab === 'here' && place && <TrapsSection state={state} placing={placingTrap ?? null} onPlace={(k) => onPlaceTrap?.(k)} onSelect={(id) => onSelectTrap?.(id)} />}
       {tab === 'here' && place && (
         <HereTab
           store={store}
@@ -204,7 +207,16 @@ export function WorldPanel({
           onSelectEntrance={onSelectEntrance}
           onFocus={onFocus}
           onEdit={onEdit}
+          onTab={setTab}
         />
+      )}
+      {tab === 'here' && place && <TrapsSection state={state} placing={placingTrap ?? null} onPlace={(k) => onPlaceTrap?.(k)} onSelect={(id) => onSelectTrap?.(id)} />}
+      {tab === 'here' && !place && <p className="hint">No map yet: make the first place.</p>}
+      {tab === 'here' && (
+        <button className="button block places-new" onClick={() => setTab('new')} data-testid="world-new">
+          <Icon name="plus" size={18} />
+          New place
+        </button>
       )}
       {tab === 'new' && <NewPlaceForm partyLevel={partyLevel} onPreview={(args) => onPreview(makePreview(args, place))} />}
       {tab === 'all' && <AllPlaces store={store} state={state} run={run} busy={busy} />}
@@ -225,98 +237,6 @@ function PlaceFacts({ place }: { place: Place }) {
   );
 }
 
-const WEATHERS: { weather: Weather; label: string }[] = [
-  { weather: 'clear', label: 'Clear' },
-  { weather: 'rain', label: 'Rain' },
-  { weather: 'snow', label: 'Snow' },
-  { weather: 'fog', label: 'Fog' },
-];
-
-/** Fog of war, day or night, and the weather. */
-function SightControls({ store, state, run }: { store: GameStore; state: RoomState; run: (p: Promise<unknown>) => Promise<boolean> }) {
-  const set = (settings: Partial<CampaignSettings>) => run(store.request('campaign:settings', { settings }));
-  const { fog, time, weather } = state.settings;
-  const daylight = state.settings.daylight ?? 'midday';
-  return (
-    <div className="card stack-sm" data-testid="sight-controls">
-      <label className="check-row">
-        <input type="checkbox" checked={fog} onChange={() => set({ fog: !fog })} data-testid="fog-toggle" />
-        <span>
-          <strong>Fog of war</strong>
-          <span className="hint"> · players see only what their characters can see</span>
-        </span>
-      </label>
-      {fog && (
-        <label className="fog-look">
-          <span className="hint">What players see beyond their sight:</span>
-          <select value={state.settings.fogLook ?? 'land'} onChange={(e) => set({ fogLook: e.target.value as FogLook })} data-testid="fog-look">
-            <option value="land">The lay of the land</option>
-            <option value="open">The whole map, but no creatures</option>
-          </select>
-        </label>
-      )}
-      {/* Saved with the campaign: every screen shows (or hides) the squares. */}
-      <label className="check-row">
-        <input type="checkbox" checked={state.settings.grid !== false} onChange={() => set({ grid: state.settings.grid === false })} data-testid="grid-toggle" />
-        <span>
-          <strong>Show the grid</strong>
-          <span className="hint"> · faint lines for the 5 ft squares, on every screen</span>
-        </span>
-      </label>
-      <div className="button-row">
-        <div className="segmented small" role="group" aria-label="Time of day">
-          <button className={time === 'day' && daylight === 'morning' ? 'on' : ''} onClick={() => set({ time: 'day', daylight: 'morning' })} data-testid="time-morning" title="Daylight, the low sun of the morning">
-            Morning
-          </button>
-          <button className={time === 'day' && daylight === 'midday' ? 'on' : ''} onClick={() => set({ time: 'day', daylight: 'midday' })} data-testid="time-day">
-            <Icon name="sun" size={18} />
-            Day
-          </button>
-          <button className={time === 'day' && daylight === 'evening' ? 'on' : ''} onClick={() => set({ time: 'day', daylight: 'evening' })} data-testid="time-evening" title="Still daylight, with the lamps coming on">
-            Evening
-          </button>
-          <button className={time === 'night' ? 'on' : ''} onClick={() => set({ time: 'night' })} data-testid="time-night">
-            <Icon name="moon" size={18} />
-            Night
-          </button>
-        </div>
-        <select value={weather} onChange={(e) => set({ weather: e.target.value as Weather })} aria-label="Weather" data-testid="weather">
-          {WEATHERS.map((w) => (
-            <option key={w.weather} value={w.weather}>
-              {w.label}
-            </option>
-          ))}
-        </select>
-      </div>
-      {!state.combat && (
-        <div className="button-row" data-testid="time-pass">
-          <span className="hint">Let time pass:</span>
-          {[
-            { minutes: 1, label: '1 minute' },
-            { minutes: 10, label: '10 minutes' },
-            { minutes: 60, label: '1 hour' },
-            { minutes: 480, label: '8 hours' },
-          ].map((x) => (
-            <button key={x.minutes} className="button small" onClick={() => run(store.request('time:pass', { minutes: x.minutes }))} title="Spells and effects that last that long end" data-testid={`time-pass-${x.minutes}`}>
-              {x.label}
-            </button>
-          ))}
-        </div>
-      )}
-      {fog && (
-        <div className="button-row">
-          <button className="button small" onClick={() => run(store.request('fog:reset', { reveal: true }))} data-testid="fog-reveal" title="Players see the whole map as explored">
-            Show the whole map
-          </button>
-          <button className="button small" onClick={() => confirm('Forget what the party has explored here?') && run(store.request('fog:reset', { reveal: false }))}>
-            Forget explored
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function HereTab({
   store,
   state,
@@ -329,10 +249,12 @@ function HereTab({
   onSelectEntrance,
   onFocus,
   onEdit,
+  onTab,
 }: {
   store: GameStore;
   state: RoomState;
   onEdit: () => void;
+  onTab: (t: 'new' | 'all' | 'travel') => void;
   place: Place;
   run: (p: Promise<unknown>) => Promise<boolean>;
   busy: boolean;
@@ -343,19 +265,25 @@ function HereTab({
   onFocus: (at: Point) => void;
 }) {
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
+  const [find, setFind] = useState('');
   // Big maps (towns) have many ways in and people: the ones near the party first. The
   // order is fixed when the place (or "show all") changes, not each time the party moves,
   // so the list doesn't reshuffle under the DM's finger after "Walk in".
   const party = state.tokens.filter((t) => t.kind === 'player');
   const partyCentre = party.length ? { x: party.reduce((a, t) => a + t.x, 0) / party.length, y: party.reduce((a, t) => a + t.y, 0) / party.length } : state.view;
   const [centre, setCentre] = useState(partyCentre);
-  useEffect(() => setCentre(partyCentre), [place.id, showAll]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setCentre(partyCentre), [place.id, find === '']); // eslint-disable-line react-hooks/exhaustive-deps
   const far = (p: { x: number; y: number }) => Math.hypot(p.x - centre.x, p.y - centre.y);
   const LIST = 12;
-  const ways = place.entrances.length > LIST ? [...place.entrances].sort((a, b) => far(a) - far(b)) : place.entrances;
+  const sortedWays = place.entrances.length > LIST ? [...place.entrances].sort((a, b) => far(a) - far(b)) : place.entrances;
+  const looking = find.trim().toLowerCase();
+  // (found by its name or its kind: "inn", "cave", "stairs")
+  const kindOf = (e: Entrance) => (e.building && BUILDING_TYPES.find((b) => b.type === e.building)?.label) || ENTRANCE_LABEL[e.kind];
+  const ways = looking ? sortedWays.filter((e) => `${e.name} ${kindOf(e)}`.toLowerCase().includes(looking)) : sortedWays.slice(0, LIST);
   const homeOf = (n: Npc) => place.entrances.find((e) => e.id === n.entranceId);
-  const people = place.npcs.length > LIST ? [...place.npcs].sort((a, b) => far(homeOf(a) ?? place.start) - far(homeOf(b) ?? place.start)) : place.npcs;
+  const people = place.npcs.length > LIST ? [...place.npcs].sort((a, b) => far(homeOf(a) ?? place.start) - far(homeOf(b) ?? place.start)).slice(0, LIST) : place.npcs;
+  const [allPeople, setAllPeople] = useState(false);
+  const here = party.length;
   const parent = place.parentId ? state.places.find((p) => p.id === place.parentId) : undefined;
   const selected = place.entrances.find((e) => e.id === selectedEntranceId);
   const monsters = useMonsters();
@@ -393,40 +321,53 @@ function HereTab({
     if (ok) onFocus(enc);
   }
 
+  const wayIcon = (e: Entrance) => (e.kind === 'exit' ? 'route' : e.kind === 'deeper' || e.kind === 'up' ? 'stairs' : e.kind === 'cave' ? 'castle' : 'door');
+  const wayStatus = (e: Entrance) =>
+    [
+      kindOf(e),
+      place.entrances.length > LIST ? `${Math.max(5, Math.round(far(e)) * 5)} ft` : '',
+      e.hidden ? 'hidden from players' : '',
+      !e.embedded && e.kind !== 'exit' && !e.targetId ? 'nothing made inside yet' : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
   return (
     <>
-      <div className="selected-head">
-        <div className="grow">
-          {renaming !== null ? (
-            <form
-              className="inline-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                update({ name: renaming }).then(() => setRenaming(null));
-              }}
-            >
-              <input value={renaming} onChange={(e) => setRenaming(e.target.value)} maxLength={60} aria-label="Place name" autoFocus />
-              <button className="button small primary">Save</button>
-            </form>
-          ) : (
-            <strong data-testid="place-name">{place.name}</strong>
-          )}
-          <div className="hint">
-            {KIND_LABEL[place.kind]}
-            {parent ? ` in ${parent.name}` : ''} · {place.context.mood}
-          </div>
-        </div>
-        {renaming === null && (
-          <button className="button small" onClick={() => setRenaming(place.name)}>
-            Rename
-          </button>
+      <div className="card place-here">
+        <span className="label-caps">The party is in</span>
+        {renaming !== null ? (
+          <form
+            className="inline-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              update({ name: renaming }).then(() => setRenaming(null));
+            }}
+          >
+            <input value={renaming} onChange={(e) => setRenaming(e.target.value)} maxLength={60} aria-label="Place name" autoFocus />
+            <button className="button small primary">Save</button>
+          </form>
+        ) : (
+          <strong className="place-name place-here-name" data-testid="place-name" translate="no">
+            {place.name}
+          </strong>
         )}
+        <span className="hint">
+          {KIND_LABEL[place.kind]}
+          {parent ? ` in ${parent.name}` : ''} · {place.context.mood}
+          {here ? ` · ${here} ${here === 1 ? 'character' : 'characters'} here` : ''}
+        </span>
+        <span className="row-buttons">
+          <button className="text-button" onClick={onEdit} data-testid="edit-map">
+            <Icon name="pencil" size={16} />
+            Edit map
+          </button>
+          {renaming === null && (
+            <button className="text-button" onClick={() => setRenaming(place.name)}>
+              Rename
+            </button>
+          )}
+        </span>
       </div>
-      <button className="button block" onClick={onEdit} data-testid="edit-map">
-        <Icon name="pencil" size={18} />
-        Edit the map
-      </button>
-      <SightControls store={store} state={state} run={run} />
       {parent && (
         <button className="button block" disabled={busy} onClick={() => run(store.request('place:go', { placeId: parent.id }))} data-testid="go-parent">
           <Icon name="undo" size={18} />
@@ -434,17 +375,49 @@ function HereTab({
         </button>
       )}
 
+      <div className="section-head">
+        <h3 className="section-title">Ways in and out</h3>
+        {place.entrances.length > LIST && <span className="hint">nearest first</span>}
+      </div>
+      {place.entrances.length === 0 ? (
+        <p className="hint">No doors or caves on this map.</p>
+      ) : (
+        <ul className="list ways-list">
+          {wayRows(place.entrances, ways).map(({ e, under }) => (
+            <li key={e.id} className={`${under ? 'sub-way' : ''} ${selected?.id === e.id ? 'sel' : ''}`}>
+              <button
+                className="way-pick grow"
+                onClick={() => {
+                  onSelectEntrance(selected?.id === e.id ? null : e.id);
+                  onFocus(e);
+                }}
+                aria-expanded={selected?.id === e.id}
+              >
+                <span className="icon-ring small" aria-hidden="true">
+                  <Icon name={wayIcon(e)} size={18} />
+                </span>
+                <span className="grow">
+                  <strong>{under ? partName(e, under) : e.name}</strong>
+                  <span className={`hint block ${!e.embedded && e.kind !== 'exit' && !e.targetId ? 'new' : ''}`}>{wayStatus(e)}</span>
+                </span>
+              </button>
+              {e.embedded || e.kind === 'exit' || e.targetId ? (
+                <button className="button small" disabled={busy} onClick={() => goThrough(e)} title={e.embedded ? 'The party walks in through the front door' : undefined}>
+                  {e.kind === 'exit' ? 'Go out' : e.embedded ? 'Walk in' : 'Go in'}
+                </button>
+              ) : (
+                <button className="button small" onClick={() => makeInside(e)}>
+                  Make
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       {selected && (
         <div className="card stack-sm" data-testid="entrance-card">
-          <div className="selected-head">
-            <div className="grow">
-              <strong>{selected.name}</strong>
-              <div className="hint">
-                {ENTRANCE_LABEL[selected.kind]}
-                {selected.hidden ? ' · hidden from players' : ''}
-                {selected.embedded ? ' · on this map: walk in' : selected.kind !== 'exit' && !selected.targetId ? ' · nothing made inside yet' : ''}
-              </div>
-            </div>
+          <div className="row">
+            <strong className="grow">{selected.name}</strong>
             <button className="icon-btn" onClick={() => onSelectEntrance(null)} aria-label="Close">
               <Icon name="close" size={18} />
             </button>
@@ -452,7 +425,7 @@ function HereTab({
           <div className="button-row">
             {selected.embedded || selected.kind === 'exit' || selected.targetId ? (
               <button className="button primary" disabled={busy} onClick={() => goThrough(selected)} data-testid="entrance-go">
-                {selected.kind === 'exit' ? 'Take the party out' : 'Take the party in'}
+                {selected.kind === 'exit' ? 'Take the party out' : 'Go in with the party'}
               </button>
             ) : (
               <button className="button primary" onClick={() => makeInside(selected)} data-testid="entrance-make">
@@ -477,49 +450,22 @@ function HereTab({
           </div>
         </div>
       )}
-
-      <h4 className="section-label">Ways in and out ({place.entrances.length})</h4>
-      {place.entrances.length === 0 ? (
-        <p className="hint">No doors or caves on this map.</p>
-      ) : (
-        <ul className="list compact">
-          {wayRows(place.entrances, showAll ? ways : ways.slice(0, LIST)).map(({ e, under }) => (
-            <li key={e.id} className={under ? 'sub-way' : undefined}>
-              <button
-                className="text-button grow"
-                onClick={() => {
-                  onSelectEntrance(e.id);
-                  onFocus(e);
-                }}
-              >
-                {under ? partName(e, under) : e.name}
-                <span className="hint">
-                  {' '}
-                  · {ENTRANCE_LABEL[e.kind].toLowerCase()}
-                  {e.hidden ? ' · hidden' : ''}
-                </span>
-              </button>
-              {e.embedded || e.kind === 'exit' || e.targetId ? (
-                <button className="button small" disabled={busy} onClick={() => goThrough(e)} title={e.embedded ? 'The party walks in through the front door' : undefined}>
-                  {e.kind === 'exit' ? 'Go out' : e.embedded ? 'Walk in' : 'Go in'}
-                </button>
-              ) : (
-                <button className="button small" onClick={() => makeInside(e)}>
-                  Make
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
       {place.entrances.length > LIST && (
-        <button className="text-button" onClick={() => setShowAll(!showAll)}>
-          {showAll ? 'Show the nearest only' : `Show all ${place.entrances.length} (nearest first)`}
-        </button>
+        <label className="search-field">
+          <Icon name="search" size={16} />
+          <input value={find} onChange={(e) => setFind(e.target.value)} placeholder={`Find one of ${place.entrances.length} doors and stairs`} aria-label="Find a way in" data-testid="find-way" />
+        </label>
       )}
 
-      <h4 className="section-label">People here ({place.npcs.length})</h4>
-      {(showAll ? people : people.slice(0, LIST)).map((n) => (
+      <div className="section-head">
+        <h3 className="section-title">People here</h3>
+        {place.npcs.length > LIST && (
+          <button className="text-button" onClick={() => setAllPeople(!allPeople)}>
+            {allPeople ? 'Nearest only' : `All ${place.npcs.length}`}
+          </button>
+        )}
+      </div>
+      {(allPeople ? place.npcs : people).map((n) => (
         <NpcCard
           key={n.id}
           npc={n}
@@ -541,7 +487,7 @@ function HereTab({
 
       {!!place.encounters?.length && (
         <>
-          <h4 className="section-label">Monsters waiting here</h4>
+          <h3 className="section-title">Monsters waiting here</h3>
           <ul className="list compact">
             {place.encounters.map((enc, i) => (
               <li key={i}>
@@ -560,7 +506,17 @@ function HereTab({
         </>
       )}
 
-      <h4 className="section-label">Notes</h4>
+      <div className="section-head">
+        <h3 className="section-title">Further away</h3>
+        <button className="text-button" onClick={() => onTab('travel')} data-testid="world-travel">
+          Travel map
+        </button>
+      </div>
+      <button className="text-button" onClick={() => onTab('all')} data-testid="world-all">
+        {`All places (${state.places.length})`}
+      </button>
+
+      <h3 className="section-title">Notes</h3>
       <Notes key={place.id} text={place.context.description} onSave={(description) => update({ description })} />
     </>
   );

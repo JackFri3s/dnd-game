@@ -5,7 +5,7 @@
 import { check, device, startGame } from './helpers.mjs';
 
 async function signIn(t, page, email) {
-  await page.goto(t.base + '/settings');
+  await page.goto(t.base + '/signin');
   await page.getByTestId('account-email-input').fill(email);
   await page.getByTestId('send-sign-in').click();
   await page.getByTestId('test-sign-in-link').click();
@@ -28,7 +28,7 @@ export default async function (t) {
   const laptop = await device(t, { viewport: { width: 1400, height: 900 } });
   await signIn(t, laptop, email);
   await laptop.goto(t.base + '/join?code=' + code);
-  await laptop.getByRole('radio', { name: 'Dungeon Master' }).click();
+  await laptop.getByTestId('switch-role').click();
   await laptop.getByLabel('Your name').fill('Bea');
   await laptop.getByTestId('co-dm').waitFor();
   await laptop.getByRole('button', { name: 'Join as co-DM' }).click();
@@ -43,7 +43,7 @@ export default async function (t) {
   // A third device needs the key.
   const tablet = await device(t, { viewport: { width: 1024, height: 768 } });
   await tablet.goto(t.base + '/join?code=' + code);
-  await tablet.getByRole('radio', { name: 'Dungeon Master' }).click();
+  await tablet.getByTestId('switch-role').click();
   await tablet.getByLabel('Your name').fill('Cid');
   await tablet.getByRole('button', { name: 'Join as co-DM' }).click();
   await tablet.locator('.error', { hasText: 'campaign key' }).waitFor();
@@ -67,5 +67,5 @@ export default async function (t) {
   // Signing out on the laptop.
   await laptop.goto(t.base + '/settings');
   await laptop.getByTestId('sign-out').click();
-  await laptop.getByTestId('account-email-input').waitFor();
+  await laptop.getByTestId('open-sign-in').waitFor();
 }

@@ -58,12 +58,13 @@ export default async function (t) {
   await p.getByTestId('messages').getByText('Roll Sleight of Hand').waitFor();
   await p.getByText('Back to the map', { exact: true }).click();
 
-  // Sound: the DM picks the tavern; the Main Screen's button turns sound on.
+  // Sound: the DM picks the tavern; the Main Screen starts it at the first key press (or tap).
   await dm.getByTestId('tab-table').click();
   await dm.getByTestId('sound-ambience').selectOption('tavern');
   await dm.getByTestId('sound-music').selectOption('off');
-  await table.getByTestId('sound-toggle').click();
-  await table.getByTestId('sound-toggle').and(table.locator('[aria-pressed="true"]')).waitFor();
+  await table.keyboard.press('Shift');
+  await table.getByTestId('sound-playing').waitFor({ state: 'attached' });
+  await dm.getByTestId('tab-table').click();
 
   // Playing from home: the Main Screen's view and its handouts on the phone.
   await p.getByRole('button', { name: 'Menu' }).click();

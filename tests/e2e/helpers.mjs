@@ -73,7 +73,7 @@ export async function mainScreen(t) {
 export async function joinAsPlayer(t, page, code, name) {
   await page.goto(t.base + '/join?code=' + code);
   await page.getByLabel('Your name').fill(name);
-  await page.getByRole('button', { name: 'Join as player' }).click();
+  await page.getByRole('button', { name: 'Join as a player' }).click();
 }
 
 /**
@@ -85,8 +85,7 @@ export async function joinAsPlayer(t, page, code, name) {
 export async function startGame(t, { campaign = 'Test campaign', players = ['Ana'], characters = [], start = true } = {}) {
   const { table, code } = await mainScreen(t);
   const dm = await device(t, { viewport: { width: 1400, height: 900 }, acceptDownloads: true });
-  await dm.goto(t.base + '/join?code=' + code);
-  await dm.getByRole('radio', { name: 'Dungeon Master' }).click();
+  await dm.goto(t.base + '/dm?code=' + code);
   await dm.getByLabel('Your name').fill('DM');
   await dm.getByRole('button', { name: 'Join as Dungeon Master' }).click();
   if (campaign !== null) {
@@ -225,10 +224,10 @@ export async function aim(page) {
 /** The DM's "Next turn", waiting until the turn really moved on. */
 export async function nextTurn(dm) {
   await dm.getByTestId('tab-combat').click();
-  const heading = dm.getByTestId('combat-panel').locator('strong').first();
-  const before = await heading.innerText();
+  const panel = dm.getByTestId('combat-panel');
+  const before = await panel.getAttribute('data-turn');
   await dm.getByTestId('next-turn').click();
-  await until(async () => (await heading.innerText()) !== before, 'the turn should move on');
+  await until(async () => (await panel.getAttribute('data-turn')) !== before, 'the turn should move on');
 }
 
 /** The DM moves the fight on, one turn at a time, until `ready()` is true. */

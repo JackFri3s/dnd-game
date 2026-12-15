@@ -66,6 +66,12 @@ export interface TableSettings {
   curtain?: boolean;
   /** The DM is preparing (the next session): screens wait, and new tokens start hidden. */
   prep?: boolean;
+  /**
+   * The Main Screen lies flat on the table with players all around it: players pick a seat,
+   * and their words on it face them. Otherwise (it stands up, or lies at one end) everything
+   * faces the bottom edge and nobody picks a seat.
+   */
+  flat?: boolean;
 }
 
 export type FogLook = 'land' | 'open';
@@ -600,6 +606,7 @@ export interface Requests {
   'view:mode': { args: { mode: 'auto' | 'directed'; zoom?: number }; result: null };
   'campaign:settings': { args: { settings: Partial<CampaignSettings> }; result: null }; // DM
   'table:curtain': { args: { on: boolean }; result: null }; // DM
+  'table:flat': { args: { on: boolean }; result: null }; // DM: the Main Screen lies flat on the table
   'game:prep': { args: { on: boolean }; result: null }; // DM: preparing mode
   'token:hidden': { args: { tokenId: string; hidden: boolean }; result: null }; // DM
   'token:reveal-all': { args: Record<string, never>; result: null }; // DM: show every hidden token

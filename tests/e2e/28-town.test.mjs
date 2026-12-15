@@ -8,16 +8,18 @@ export default async function (t) {
   await table.locator('[data-place="village"]').waitFor();
   await dm.getByTestId('place-name').waitFor();
 
-  const all = dm.getByRole('button', { name: /^Show all/ });
-  if (await all.count()) await all.click();
-  const list = await dm.locator('.list').first().innerText();
-  for (const want of [/ Keep/, /Temple of/, /Guildhall/, /Stables/, /Watchtower/, /Watermill|Windmill/]) check(want.test(list), `the town should have ${want}`);
+  // (a town has many ways in: the list shows the nearest, the search finds the rest)
+  for (const [find, want] of [['Keep', / Keep/], ['Temple', /Temple of/], ['Guildhall', /Guildhall/], ['Stables', /Stables/], ['Watchtower', /Watchtower/], ['mill', /Watermill|Windmill/]]) {
+    await dm.getByTestId('find-way').fill(find);
+    check(want.test(await dm.locator('.ways-list').innerText()), `the town should have ${want}`);
+  }
+  await dm.getByTestId('find-way').fill('Keep');
 
   // The keep has a floor above.
-  const keep = dm.locator('.list li').filter({ hasText: / Keep · door/ });
+  const keep = dm.locator('.ways-list li').filter({ hasText: / Keep/ }).filter({ has: dm.getByRole('button', { name: 'Walk in' }) });
   await keep.getByRole('button', { name: 'Walk in' }).click();
   // (its stairs up listed just under its door)
-  await keep.locator('xpath=following-sibling::li[1]').filter({ hasText: /Upstairs · stairs up/ }).waitFor();
+  await keep.locator('xpath=following-sibling::li[1]').filter({ hasText: /Upstairs/ }).waitFor();
 
   // A monster added now lands by the party inside the keep, not at the town gate where they arrived.
   await addMonster(dm, 'goblin warrior', 'Goblin Warrior');

@@ -12,6 +12,7 @@ export default async function (t) {
   // A DM without a campaign yet: it comes from an old backup file.
   const { dm } = await startGame(t, { campaign: null, players: [], start: false });
 
+  await dm.getByTestId('campaign-other').click();
   await dm.locator('input[type=file]').setInputFiles(join(here, 'fixtures/backup-v1.json'));
   await dm.getByTestId('campaign-name').filter({ hasText: 'Lost Mine' }).waitFor();
   await dm.getByTestId('start-campaign').click();
@@ -24,19 +25,22 @@ export default async function (t) {
   await dm.getByTestId('world-new').click();
   await dm.getByTestId('preview-place').click();
   await dm.getByRole('button', { name: 'Keep it for later' }).click();
-  await dm.locator('.tabs button', { hasText: 'All places (2)' }).waitFor();
+  await dm.getByTestId('world-all').filter({ hasText: 'All places (2)' }).waitFor();
 
   // Going back to an old save point, then undoing that.
+  await dm.getByTestId('dm-menu').click();
   await dm.getByTestId('tab-campaign').click();
   await dm.getByRole('button', { name: 'Go back' }).last().click();
   await dm.getByTestId('tab-world').click();
-  await dm.locator('.tabs button', { hasText: 'All places (1)' }).waitFor();
+  await dm.getByTestId('world-all').filter({ hasText: 'All places (1)' }).waitFor();
+  await dm.getByTestId('dm-menu').click();
   await dm.getByTestId('tab-campaign').click();
   await dm.getByRole('button', { name: 'Go back' }).first().click();
   await dm.getByTestId('tab-world').click();
-  await dm.locator('.tabs button', { hasText: 'All places (2)' }).waitFor();
+  await dm.getByTestId('world-all').filter({ hasText: 'All places (2)' }).waitFor();
 
   // Export and import again.
+  await dm.getByTestId('dm-menu').click();
   await dm.getByTestId('tab-campaign').click();
   await dm.locator('details.more summary').click();
   const [download] = await Promise.all([dm.waitForEvent('download'), dm.getByRole('button', { name: /Download/ }).click()]);
@@ -46,8 +50,9 @@ export default async function (t) {
   check(data.version === 2 && Object.keys(data.world.places).length === 2, 'export should be version 2 with both places');
   writeFileSync(file, JSON.stringify(data));
   await dm.getByRole('button', { name: 'Change' }).click();
+  await dm.getByTestId('campaign-other').click();
   await dm.locator('input[type=file]').setInputFiles(file);
   await dm.getByTestId('tab-world').click();
-  await dm.locator('.tabs button', { hasText: 'All places (2)' }).waitFor();
+  await dm.getByTestId('world-all').filter({ hasText: 'All places (2)' }).waitFor();
   rmSync(file);
 }

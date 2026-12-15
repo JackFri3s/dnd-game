@@ -58,6 +58,7 @@ export default async function (t) {
   await p.getByTestId('card-scroll-Cure Wounds').waitFor({ state: 'detached' });
 
   // House rules: the DM switches crits to "max" and flanking on.
+  await dm.getByTestId('dm-menu').click();
   await dm.getByTestId('tab-campaign').click();
   await dm.getByTestId('tab-house-rules').click();
   await dm.getByTestId('crits-max').click();

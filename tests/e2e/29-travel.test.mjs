@@ -22,7 +22,7 @@ export default async function (t) {
   await dm.getByTestId('travel-paused').waitFor();
   // The Travel tab stays open on the road (with "Carry on"); what's here is one tap away.
   await dm.getByTestId('tab-world').click();
-  await dm.locator('.tabs button', { hasText: /^Here$/ }).click();
+  await dm.getByTestId('world-back').click();
   check((await dm.getByTestId('place-name').innerText()).includes('On the road to ' + village), 'the party is on the road');
   await dm.getByTestId('place-monsters').first().click();
   await dm.locator('.token.monster').first().waitFor();
@@ -32,6 +32,6 @@ export default async function (t) {
   await dm.getByTestId('travel-resume').click();
   await dm.getByTestId('tab-world').click();
   await dm.getByTestId('place-name').filter({ hasText: new RegExp('^' + village + '$') }).waitFor();
-  await dm.locator('.tabs button', { hasText: 'All places' }).click();
+  await dm.getByTestId('world-all').click();
   check(!(await dm.getByTestId('all-places').innerText()).includes('On the road'), 'the stretch of road is forgotten');
 }

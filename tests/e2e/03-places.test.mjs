@@ -11,9 +11,9 @@ export default async function (t) {
   await p.locator('[data-place="village"]').waitFor();
 
   // The inn is part of the village: no separate map to make, the party walks in.
-  const all = dm.getByRole('button', { name: /^Show all/ });
-  if (await all.count()) await all.click();
-  const inn = dm.locator('.list li').filter({ hasText: /^The .*· door/ }).first();
+  // (a building of the village: "The Golden Goose", "Inn · 40 ft"; a village has many, the search finds it)
+  await dm.getByTestId('find-way').fill('inn');
+  const inn = dm.locator('.ways-list li').filter({ hasText: /^The / }).filter({ has: dm.getByRole('button', { name: /^(Walk in|Make)$/ }) }).first();
   check((await inn.getByRole('button', { name: 'Make' }).count()) === 0, 'a village building needs no separate map');
   const roofs = await table.locator('.roof').count();
   check(roofs > 5, `the Main Screen should show roofs, got ${roofs}`);
@@ -60,7 +60,7 @@ export default async function (t) {
   await dm.getByTestId('dm-game').waitFor();
   await dm.getByTestId('tab-world').click();
   const here = await dm.getByTestId('place-name').textContent();
-  await dm.locator('.tabs button', { hasText: 'All places' }).click();
+  await dm.getByTestId('world-all').click();
   const list = await dm.getByTestId('all-places').innerText();
   check(list.includes(here) && /Party is here/.test(list), 'the party should still be in the cave');
 }

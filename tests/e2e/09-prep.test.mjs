@@ -5,14 +5,14 @@ export default async function (t) {
   const { table, dm, phones } = await startGame(t, { players: ['Ana'] });
   const [ana] = phones;
 
-  // The curtain hides the Main Screen.
+  // The curtain hides the Main Screen (in the Main Screen menu).
+  await dm.getByTestId('tab-table').click();
   await dm.getByTestId('curtain-toggle').click();
   await table.getByTestId('curtain').waitFor();
   await dm.getByTestId('curtain-toggle').click();
   await table.getByTestId('curtain').waitFor({ state: 'detached' });
 
   // Preparing: everyone waits, and what the DM adds stays hidden.
-  await dm.getByTestId('tab-table').click();
   await dm.getByTestId('prep-toggle').click();
   await table.getByTestId('curtain').waitFor();
   await ana.getByTestId('prep-wait').waitFor();

@@ -7,30 +7,32 @@ import { isArtLevel, type ArtLevel } from '../../shared/art.ts';
 export type DistanceUnit = 'ft' | 'm';
 /** The look of the screens: Parchment (light, the default) or Candlelight (the same pages, dark). */
 export type Look = 'parchment' | 'candlelight';
-/** Where the controls sit during play, around the map ('top' is from before: it means bottom now). */
-export type PanelSide = 'auto' | 'bottom' | 'right' | 'top' | 'left';
+/** Where the controls sit during play: at the side when the screen is wide, at the bottom when it's tall. */
+export type PanelSide = 'bottom' | 'right';
 
 export interface Settings {
   unit: DistanceUnit;
   look: Look;
-  panel: PanelSide;
+  /** Sound on this device (the Main Screen, or a player at home): dice, doors, music. */
+  sound: 'on' | 'off';
   /** Roll real dice and type in the results, or let the screen roll. */
   dice: 'screen' | 'real';
   /** How sharp the map art is on this device ('auto': picked from the device). */
   graphics: 'auto' | ArtLevel;
 }
 
-const DEFAULTS: Settings = { unit: 'ft', look: 'parchment', panel: 'auto', dice: 'screen', graphics: 'auto' };
+const DEFAULTS: Settings = { unit: 'ft', look: 'parchment', sound: 'on', dice: 'screen', graphics: 'auto' };
 const listeners = new Set<() => void>();
 
 let current: Settings = (() => {
   try {
-    const { style, theme, styleChosen, ...saved } = { ...DEFAULTS, ...JSON.parse(read('dnd.settings') ?? '{}') };
+    // (`panel` was where the controls sat: they now always find their own place)
+    const { style, theme, styleChosen, panel, ...saved } = { ...DEFAULTS, ...JSON.parse(read('dnd.settings') ?? '{}') };
     if (saved.unit !== 'ft' && saved.unit !== 'm') saved.unit = 'ft'; // "hexes" is gone with the grid
     // The looks before Parchment and Candlelight: a dark one picked on purpose becomes Candlelight.
     if (saved.look !== 'parchment' && saved.look !== 'candlelight') saved.look = (style === 'fantasy' && styleChosen) || theme === 'dark' ? 'candlelight' : 'parchment';
     if (saved.graphics !== 'auto' && !isArtLevel(saved.graphics)) saved.graphics = 'auto';
-    if (saved.panel === 'top') saved.panel = 'bottom'; // the top of the screen is for your character now
+    if (saved.sound !== 'on' && saved.sound !== 'off') saved.sound = 'on';
     return saved;
   } catch {
     return DEFAULTS;
@@ -82,23 +84,15 @@ export function formatLength(mm: number, unit: DistanceUnit): string {
   return unit === 'm' ? `${+mm.toFixed(1)} mm` : `${+(mm / 25.4).toFixed(2)} in`;
 }
 
-/** The panel side to use now: "auto" means at the side when the screen is wide, at the bottom when tall. */
-export function usePanelSide(): Exclude<PanelSide, 'auto'> {
-  const { panel } = useSettings();
+/** Where the controls go now: at the side when the screen is wide, at the bottom when it's tall. */
+export function usePanelSide(): PanelSide {
   const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.innerWidth > window.innerHeight && window.innerWidth >= 700);
   useEffect(() => {
     const onResize = () => setWide(window.innerWidth > window.innerHeight && window.innerWidth >= 700);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  return panel === 'auto' ? (wide ? 'right' : 'bottom') : panel === 'top' ? 'bottom' : panel;
-}
-
-const NEXT_SIDE: Record<Exclude<PanelSide, 'auto'>, Exclude<PanelSide, 'auto'>> = { bottom: 'right', right: 'left', top: 'right', left: 'bottom' };
-
-/** A small button that moves the controls to the next side of the map. */
-export function nextPanelSide(current: Exclude<PanelSide, 'auto'>) {
-  updateSettings({ panel: NEXT_SIDE[current] });
+  return wide ? 'right' : 'bottom';
 }
 
 /** The Settings page, remembering the page it was opened from (a game) to go back to. */

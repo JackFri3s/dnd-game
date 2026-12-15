@@ -12,12 +12,12 @@ export default async function (t) {
   await ana.getByTestId('fog').waitFor();
 
   // Night falls; the party walks into the inn.
-  await dm.getByTestId('tab-world').click();
+  await dm.getByTestId('scene-menu').click();
   await dm.getByTestId('time-night').click();
   await dm.getByTestId('time-night').and(dm.locator('.on')).waitFor();
-  const all = dm.getByRole('button', { name: /^Show all/ });
-  if (await all.count()) await all.click();
-  const inn = dm.locator('.list li').filter({ hasText: /^The .*· door/ }).first();
+  await dm.getByTestId('tab-world').click();
+  await dm.getByTestId('find-way').fill('inn');
+  const inn = dm.locator('.ways-list li').filter({ hasText: /^The / }).filter({ has: dm.getByRole('button', { name: 'Walk in' }) }).first();
   const roofs = await table.locator('.roof').count();
   await inn.getByRole('button', { name: 'Walk in' }).click();
   await table.waitForFunction((n) => document.querySelectorAll('.roof').length === n - 1, roofs);

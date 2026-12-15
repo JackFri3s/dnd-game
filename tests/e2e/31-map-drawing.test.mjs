@@ -172,8 +172,8 @@ export default async function (t) {
   check(!!wall && Math.max(wall.width, wall.height) > 20, 'the wall should be drawn on the Main Screen');
 
   // Rain: everywhere while the party is outside; not inside the house they walk into.
-  await dm.getByTestId('tab-world').click();
-  await dm.locator('select').filter({ hasText: 'Clear' }).selectOption({ label: 'Rain' });
+  await dm.getByTestId('scene-menu').click();
+  await dm.getByTestId('weather-rain').click();
   await table.locator('.weather-rain').waitFor({ state: 'attached' });
   check(!((await table.locator('.weather-rain').getAttribute('style')) ?? '').includes('mask'), 'outside, rain falls everywhere');
   await dm.getByRole('button', { name: 'Walk in' }).first().click();

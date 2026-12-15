@@ -584,9 +584,20 @@ export function outcomeText(r: string) {
 // Player: the combat bar on the phone
 // ---------------------------------------------------------------------------
 
+/** How far a creature can still move this turn (Slow, what it carries, Exhaustion and Dash count, as on the server). */
+function moveLeft(state: RoomState, token: Token) {
+  const { movedFt, used } = combatInfo(state);
+  const ch = token.characterId ? state.characters.find((c) => c.id === token.characterId) : undefined;
+  // Slow (weapon mastery): 10 ft less until the attacker's next turn.
+  const slowed = token.marks?.some((m) => m.kind === 'slow') ? 10 : 0;
+  const loaded = speedWithLoad(Math.max(0, (ch?.summary.speedFt ?? token.speedFt ?? 30) - slowed), state.settings.house?.encumbrance, ch?.summary.load);
+  const speed = Math.max(0, loaded.speed - 5 * (token.exhaustion ?? 0)) * (used(token).dash ? 2 : 1);
+  return { loaded, left: Math.max(0, speed - movedFt(token)) };
+}
+
 export function CombatBar({ store, state, token }: { store: GameStore; state: RoomState; token: Token | null }) {
   const { unit } = useSettings();
-  const { combat, current, movedFt, used } = combatInfo(state);
+  const { combat, current, used } = combatInfo(state);
   const [error, setError] = useState<string | null>(null);
   if (!combat) return null;
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
@@ -594,12 +605,7 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
   const myTurn = !!token && current?.id === token.id;
   const u = token ? used(token) : {};
   const ch = token?.characterId ? state.characters.find((c) => c.id === token.characterId) : undefined;
-  // Slow (weapon mastery): 10 ft less until the attacker's next turn.
-  const slowed = token?.marks?.some((m) => m.kind === 'slow') ? 10 : 0;
-  // What the character carries (the table's encumbrance rule) and Exhaustion count too, as on the server.
-  const loaded = speedWithLoad(Math.max(0, (ch?.summary.speedFt ?? token?.speedFt ?? 30) - slowed), state.settings.house?.encumbrance, ch?.summary.load);
-  const speed = Math.max(0, loaded.speed - 5 * (token?.exhaustion ?? 0)) * (u.dash ? 2 : 1);
-  const left = token ? Math.max(0, speed - movedFt(token)) : 0;
+  const { loaded, left } = token ? moveLeft(state, token) : { loaded: { speed: 0, note: '' }, left: 0 };
   const toggle = (what: 'action' | 'bonus' | 'reaction') => token && run(store.request('combat:use', { tokenId: token.id, what, value: !u[what] }));
   const atZero = !!ch && ch.hp.current <= 0;
   // Extra Attack: the attacks still to make with this turn's Attack action.
@@ -621,10 +627,15 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
         <>
           {/* The turn pill: whose turn, how far you can still move, and End turn within thumb reach. */}
           <div className="turn-head">
-            <strong className="turn-title">
-              {`Your turn · round ${combat.round}`} <HelpButton term="turn" label="your turn" />
-            </strong>
-            {!atZero && <span className="turn-feet">{`${formatDistance(left, unit)} left`}</span>}
+            <span className="grow">
+              <strong className="turn-title">
+                Your turn <HelpButton term="turn" label="your turn" />
+              </strong>
+              <span className="turn-sub">
+                {`Round ${combat.round}`}
+                {!atZero && <> · <b className="turn-feet">{`${formatDistance(left, unit)} left`}</b></>}
+              </span>
+            </span>
             <button className="button primary small end-turn" onClick={() => run(store.request('combat:next', {}))} data-testid="end-turn">
               End turn
             </button>
@@ -687,7 +698,7 @@ export function TurnOptions({ store, state, token }: { store: GameStore; state: 
 // Main Screen: the initiative order along the edges
 // ---------------------------------------------------------------------------
 
-export function InitiativeBar({ state }: { state: RoomState }) {
+export function InitiativeBar({ state, both }: { state: RoomState; both?: boolean }) {
   const { combat, current } = combatInfo(state);
   if (!combat) return null;
   const order = combat.order.map((e) => ({ ...e, token: state.tokens.find((t) => t.id === e.tokenId) })).filter((e) => e.token);
@@ -708,11 +719,11 @@ export function InitiativeBar({ state }: { state: RoomState }) {
       })}
     </div>
   );
-  // Shown at the bottom and (upside down) at the top, for players on both sides of the table.
+  // At the bottom; with the screen flat on the table, also (upside down) at the top for the players across.
   return (
     <>
       <div className="initiative-edge bottom">{bar}</div>
-      <div className="initiative-edge top">{bar}</div>
+      {both && <div className="initiative-edge top">{bar}</div>}
     </>
   );
 }
@@ -721,8 +732,22 @@ export function InitiativeBar({ state }: { state: RoomState }) {
 // DM: running the fight
 // ---------------------------------------------------------------------------
 
-export function CombatPanel({ store, state, onSelect, onRoll }: { store: GameStore; state: RoomState; onSelect: (id: string) => void; onRoll?: (r: DiceRoll) => void }) {
+export function CombatPanel({
+  store,
+  state,
+  onSelect,
+  onRoll,
+  targeting,
+}: {
+  store: GameStore;
+  state: RoomState;
+  onSelect: (id: string) => void;
+  onRoll?: (r: DiceRoll) => void;
+  targeting?: ReturnType<typeof useTargeting>;
+}) {
   const { combat, current } = combatInfo(state);
+  const { unit } = useSettings();
+  const [statBlock, setStatBlock] = useState(false);
   const monsters = useMonsters();
   const [error, setError] = useState<string | null>(null);
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
@@ -730,32 +755,6 @@ export function CombatPanel({ store, state, onSelect, onRoll }: { store: GameSto
   const fighters = state.tokens.filter((t) => !t.left);
   const [chosen, setChosen] = useState<string[]>(() => fighters.map((t) => t.id));
   const [surprised, setSurprised] = useState<string[]>([]);
-  // Right after a fight ends, a calm note instead of the big "Roll for initiative!" button
-  // (which would sit right where "End fight" was tapped).
-  const [over, setOver] = useState(false);
-  const fighting = !!combat;
-  const wasFighting = useRef(fighting);
-  useEffect(() => {
-    if (wasFighting.current && !fighting) {
-      setOver(true);
-      setChosen(state.tokens.filter((t) => !t.left).map((t) => t.id));
-      setSurprised([]);
-    }
-    wasFighting.current = fighting;
-  }, [fighting]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  if (!combat && over) {
-    return (
-      <div className="empty-state" data-testid="fight-over">
-        <strong>The fight is over</strong>
-        <p className="hint">When the next fight starts, choose who is in it here.</p>
-        <button className="button" onClick={() => setOver(false)} data-testid="new-fight">
-          Set up another fight
-        </button>
-      </div>
-    );
-  }
-
   if (!combat) {
     return (
       <div className="stack-sm" data-testid="combat-panel">
@@ -788,65 +787,277 @@ export function CombatPanel({ store, state, onSelect, onRoll }: { store: GameSto
     );
   }
 
+  const monster = current?.stats?.monster && monsters ? monsters.find((x) => x.index === current.stats!.monster) : undefined;
+  const hpNow = current ? hpOfToken(state, current) : null;
+  const acNow = current ? (current.characterId ? state.characters.find((c) => c.id === current.characterId)?.summary.ac : current.stats?.ac) : undefined;
   return (
-    <div className="stack-sm" data-testid="combat-panel">
-      <div className="row">
-        <strong className="grow">{combat.round === 0 ? 'Rolling initiative' : `Round ${combat.round}: ${current?.name}'s turn`}</strong>
-        {combat.round === 0 ? (
-          <button className="button small primary" onClick={() => run(store.request('combat:begin', {}))} data-testid="begin-combat">
-            Begin
-          </button>
-        ) : (
-          <button className="button small primary" onClick={() => run(store.request('combat:next', {}))} data-testid="next-turn">
-            Next turn
-          </button>
-        )}
-        <button className="button small danger" onClick={() => confirm('End the fight?') && run(store.request('combat:end', {}))}>End fight</button>
+    <div className="stack-sm fight-panel" data-testid="combat-panel" data-turn={`${combat.round}:${combat.turn}`}>
+      <div className="section-head">
+        <h3 className="section-title grow">{combat.round === 0 ? 'Rolling initiative' : 'Turn order'}</h3>
+        <button className="text-button" onClick={() => confirm('End the fight?') && run(store.request('combat:end', {}))} data-testid="end-fight">
+          End the fight
+        </button>
       </div>
-      <ul className="list compact init-list">
+      <ul className="list turn-order">
         {combat.order.map((e) => {
           const t = state.tokens.find((x) => x.id === e.tokenId);
           if (!t) return null;
           const hp = hpOfToken(state, t);
+          const now = current?.id === t.id;
+          // Dying (death saves) or dead/out: said in words, as on the Main Screen.
+          const down = downState(t, state);
           return (
-            <li key={e.tokenId} className={current?.id === t.id ? 'current-row' : ''}>
+            <li key={e.tokenId} className={now ? 'current-row' : ''}>
+              <span className="portrait small" style={{ background: t.color }} aria-hidden="true">{t.name.trim().charAt(0).toUpperCase()}</span>
+              <button className="link grow turn-name" onClick={() => onSelect(t.id)}>
+                {t.name}
+                {now && <span className="now"> · now</span>}
+                {down === 'dying' ? <span className="down-text"> · dying</span> : down === 'stable' ? <span className="hint"> · stable</span> : down === 'out' ? <span className="down-text"> · dead</span> : null}
+              </button>
+              {hp && (
+                <span className="init-hp" title={`${hp.current} of ${hp.max} hit points`}>
+                  <span className={`hp-meter ${hp.max && hp.current / hp.max <= 0.25 ? 'low' : ''}`} aria-hidden="true">
+                    <span style={{ width: `${hp.max ? Math.max(0, Math.min(100, (hp.current / hp.max) * 100)) : 0}%` }} />
+                  </span>
+                  {hp.current}/{hp.max}
+                </span>
+              )}
+              {e.init === null ? (
+                <button className="button small" onClick={() => run(store.request('combat:initiative', { tokenId: t.id }))}>Roll</button>
+              ) : null}
               <input
-                className="qty"
+                className="qty init-input"
                 type="number"
                 value={e.init ?? ''}
                 placeholder="–"
                 onChange={(ev) => ev.target.value !== '' && run(store.request('combat:initiative', { tokenId: t.id, value: Number(ev.target.value) }))}
                 aria-label={`Initiative for ${t.name}`}
               />
-              <span className="portrait small" style={{ background: t.color }} aria-hidden="true">{t.name.trim().charAt(0).toUpperCase()}</span>
-              <button className="link grow" onClick={() => onSelect(t.id)}>
-                {t.name}
-              </button>
-              {hp && (
-                <span className={`hint init-hp ${hp.current === 0 ? 'down-text' : ''}`}>
-                  <span className={`hp-meter ${hp.max && hp.current / hp.max <= 0.25 ? 'low' : ''}`} aria-hidden="true">
-                    <span style={{ width: `${hp.max ? Math.max(0, Math.min(100, (hp.current / hp.max) * 100)) : 0}%` }} />
-                  </span>
-                  {hp.current}/{hp.max} HP
-                  {(() => {
-                    // Dying (death saves) or dead/out: said in words, as on the Main Screen.
-                    const down = downState(t, state);
-                    return down === 'dying' ? ' · dying' : down === 'stable' ? ' · stable' : down === 'out' ? ' · dead' : '';
-                  })()}
-                </span>
-              )}
-              {e.init === null && (
-                <button className="button small" onClick={() => run(store.request('combat:initiative', { tokenId: t.id }))}>Roll</button>
-              )}
             </li>
           );
         })}
       </ul>
-      {current && current.kind !== 'player' && current.stats?.monster && monsters && combat.round > 0 && (() => {
-        const m = monsters.find((x) => x.index === current.stats!.monster);
-        return m ? <MonsterHelper key={current.id} store={store} state={state} token={current} monster={m} onRoll={(r) => onRoll?.(r)} /> : null;
-      })()}
+      {combat.round === 0 && (
+        <button className="button primary block" onClick={() => run(store.request('combat:begin', {}))} data-testid="begin-combat">
+          Begin the fight
+        </button>
+      )}
       {error && <p className="error">{error}</p>}
+
+      {current && (
+        <>
+          <hr className="rule" />
+          <div className="fight-now">
+            <div className="grow">
+              <h2 className="fight-now-name" data-testid="fight-now">{current.name}</h2>
+              <div className="hint">
+                {monster ? `${monster.size} ${monster.type} · speed ${formatDistance(monster.speed.walk ?? current.speedFt ?? 30, unit)}` : current.kind === 'player' ? 'Plays this turn on their phone' : current.kind}
+              </div>
+            </div>
+            {hpNow && (
+              <span className="seal" title="Hit points">
+                <b>{hpNow.current}</b>
+                <small>{`of ${hpNow.max}`}</small>
+              </span>
+            )}
+            {acNow !== undefined && (
+              <span className="seal" title="Armor Class">
+                <b>{acNow}</b>
+                <small>AC</small>
+              </span>
+            )}
+          </div>
+          {hpNow && <HpChange store={store} token={current} onMore={() => onSelect(current.id)} />}
+          {monster && targeting && (
+            <>
+              <div className="section-head">
+                <h3 className="section-title grow">Attacks</h3>
+              </div>
+              <MonsterHelper key={current.id} store={store} state={state} token={current} monster={monster} onRoll={(r) => onRoll?.(r)} />
+              <AttackCards monster={monster} token={current} targeting={targeting} />
+            </>
+          )}
+          <h3 className="label-caps">This turn</h3>
+          <TurnUse store={store} state={state} token={current} />
+          <TurnOptions store={store} state={state} token={current} />
+          {monster && targeting && (
+            <>
+              <button className="text-button" onClick={() => setStatBlock(!statBlock)} aria-expanded={statBlock} data-testid="stat-block-toggle">
+                {statBlock ? 'Hide the stat block' : 'Stat block'}
+              </button>
+              {statBlock && <MonsterBlock store={store} monster={monster} token={current} targeting={targeting} />}
+            </>
+          )}
+          <div className="fight-foot">
+            <button className="button primary block" onClick={() => run(store.request('combat:next', {}))} data-testid="next-turn">
+              {`End ${current.kind === 'player' ? current.name : `the ${current.name}`}'s turn`}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Damage or healing for the creature whose turn it is (conditions and the rest: tap its name). */
+function HpChange({ store, token, onMore }: { store: GameStore; token: Token; onMore: () => void }) {
+  const [amount, setAmount] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const change = (sign: number) => {
+    const n = Math.abs(parseInt(amount, 10));
+    if (!n) return;
+    store.request('token:hp', { tokenId: token.id, change: sign * n }).then(() => setError(null), (e: Error) => setError(e.message));
+    setAmount('');
+  };
+  return (
+    <>
+      <div className="row hp-change">
+        <input className="qty" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} placeholder="0" aria-label={`Hit points for ${token.name}`} />
+        <button className="button small" onClick={() => change(-1)}>Damage</button>
+        <button className="button small" onClick={() => change(1)}>Heal</button>
+        <span className="grow" />
+        <button className="text-button" onClick={onMore} data-testid="fight-conditions">Conditions</button>
+      </div>
+      {error && <p className="error">{error}</p>}
+    </>
+  );
+}
+
+/** What a creature has left this turn: movement, its action, bonus action and reaction (tap to mark one used or give it back). */
+function TurnUse({ store, state, token }: { store: GameStore; state: RoomState; token: Token }) {
+  const { unit } = useSettings();
+  const { used } = combatInfo(state);
+  const u = used(token);
+  const { left } = moveLeft(state, token);
+  const [error, setError] = useState<string | null>(null);
+  const toggle = (what: 'action' | 'bonus' | 'reaction') =>
+    store.request('combat:use', { tokenId: token.id, what, value: !u[what] }).then(() => setError(null), (e: Error) => setError(e.message));
+  return (
+    <>
+      <div className="turn-use" data-testid="turn-use" data-i18n="turn">
+        <span className="turn-use-box">
+          <b>{formatDistance(left, unit)}</b>
+          <small>Movement</small>
+        </span>
+        {(['action', 'bonus', 'reaction'] as const).map((w) => (
+          <button key={w} className={`turn-use-box ${u[w] ? 'used' : ''}`} onClick={() => toggle(w)} aria-pressed={!!u[w]} title={u[w] ? 'Used this turn: tap to give it back' : 'Tap to mark it used'}>
+            <b>{u[w] ? 'Used' : 'Ready'}</b>
+            <small>{{ action: 'Action', bonus: 'Bonus', reaction: 'Reaction' }[w]}</small>
+          </button>
+        ))}
+      </div>
+      {error && <p className="error">{error}</p>}
+    </>
+  );
+}
+
+/** What a monster's attack does when aimed: the target, the roll, the damage. */
+function attackAim(token: Token, a: RulesMonster['actions'][number], label = a.name): Parameters<ReturnType<typeof useTargeting>['start']>[0] | null {
+  const main = a.damage?.[0];
+  if (!main) return null;
+  if (a.attack !== undefined) {
+    const extra = a.damage!.slice(1).filter((d) => !d.conditional).map((d) => ({ ...parseDamageText(d.dice).dice[0], type: d.type }));
+    return {
+      kind: 'attack',
+      attackerId: token.id,
+      label,
+      toHit: a.attack,
+      damage: `${main.dice} ${main.type}`,
+      extra: extra.filter((x) => x.count),
+      rangeFt: a.range?.normal ?? a.reach ?? 5,
+      longFt: a.range?.long,
+      melee: !!a.reach && !a.range,
+    };
+  }
+  return null;
+}
+
+/** A monster's saving-throw action (a breath, a poison spray), aimed like an attack. */
+function saveAim(token: Token, a: RulesMonster['actions'][number]): Parameters<ReturnType<typeof useTargeting>['start']>[0] | null {
+  if (!a.dc) return null;
+  const main = a.damage?.[0];
+  return {
+    kind: 'save',
+    attackerId: token.id,
+    label: a.name,
+    ability: a.dc.ability,
+    dc: a.dc.value,
+    damage: main ? `${main.dice} ${main.type}` : '',
+    half: /half as much/i.test(a.desc),
+    condition: a.desc.match(/(?:has|have) the (Blinded|Charmed|Deafened|Frightened|Grappled|Incapacitated|Paralyzed|Poisoned|Prone|Restrained|Stunned) condition/)?.[1].toLowerCase(),
+    rangeFt: a.range?.normal ?? a.reach ?? 60,
+  };
+}
+
+/** A monster's attacks as cards: to hit, damage and reach, and a button to aim it. */
+function AttackCards({ monster, token, targeting }: { monster: RulesMonster; token: Token; targeting: ReturnType<typeof useTargeting> }) {
+  const { unit } = useSettings();
+  const fmt = (ft: number) => formatDistance(ft, unit);
+  const actions = [...monster.actions, ...monster.bonusActions].filter((a) => (a.attack !== undefined && a.damage?.length) || a.dc);
+  const multi = monster.actions.find((a) => a.name === 'Multiattack');
+  const sequence = multi ? multiattackSequence(multi.desc, monster.actions.filter((a) => a.attack !== undefined && a.damage?.length)) : [];
+  return (
+    <div className="attack-cards">
+      {sequence.length > 1 && (
+        <div className="attack-card lead">
+          <span className="attack-big">
+            <b>{sequence.length}</b>
+            <small>attacks</small>
+          </span>
+          <span className="grow">
+            <strong>Multiattack</strong>
+            <span className="hint">{sequence.map((x) => x.label).join(', ')}</span>
+          </span>
+          <button
+            className="button primary"
+            onClick={() =>
+              targeting.start({
+                kind: 'attack',
+                attackerId: token.id,
+                label: 'Multiattack',
+                toHit: sequence[0].toHit,
+                damage: sequence[0].damage,
+                rangeFt: Math.max(...sequence.map((x) => x.rangeFt)),
+                melee: sequence.every((x) => x.melee),
+                sequence,
+              })
+            }
+            aria-label="Multiattack"
+          >
+            Attack
+          </button>
+        </div>
+      )}
+      {actions.map((a) => {
+        const aim = attackAim(token, a) ?? saveAim(token, a);
+        if (!aim) return null;
+        const main = a.damage?.[0];
+        const where = a.range ? (a.range.long ? `${fmt(a.range.normal)} / ${fmt(a.range.long)}` : fmt(a.range.normal)) : `reach ${fmt(a.reach ?? 5)}`;
+        return (
+          <div key={a.name} className="attack-card">
+            <span className="attack-big">
+              {a.dc && a.attack === undefined ? (
+                <>
+                  <b>{`DC ${a.dc.value}`}</b>
+                  <small>{a.dc.ability.toUpperCase()}</small>
+                </>
+              ) : (
+                <>
+                  <b>{signed(a.attack!)}</b>
+                  <small>to hit</small>
+                </>
+              )}
+            </span>
+            <span className="grow">
+              <strong>{a.name}</strong>
+              <span className="hint">{[main ? `${main.dice} ${main.type}` : '', where].filter(Boolean).join(' · ')}</span>
+            </span>
+            <button className="button" onClick={() => targeting.start(aim)} aria-label={`${a.dc && a.attack === undefined ? 'Use' : 'Attack with'} ${a.name}`}>
+              {a.dc && a.attack === undefined ? 'Use' : 'Attack'}
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -1082,49 +1293,18 @@ export function MonsterBlock({ store, monster, token, targeting }: { store: Game
       )}
       {actions.map((a) => {
         const main = a.damage?.[0];
-        const extra = a.damage?.slice(1).filter((d) => !d.conditional).map((d) => ({ ...parseDamageText(d.dice).dice[0], type: d.type }));
         return (
           <div key={a.name} className="monster-action">
             <p className="prose">
               <strong>{a.name}.</strong> {a.desc}
             </p>
             {a.attack !== undefined && main && (
-              <button
-                className="button small primary"
-                onClick={() =>
-                  targeting.start({
-                    kind: 'attack',
-                    attackerId: token.id,
-                    label: a.name,
-                    toHit: a.attack!,
-                    damage: `${main.dice} ${main.type}`,
-                    extra: extra?.filter((x) => x.count),
-                    rangeFt: a.range?.normal ?? a.reach ?? 5,
-                    longFt: a.range?.long,
-                    melee: !!a.reach && !a.range,
-                  })
-                }
-              >
+              <button className="button small primary" onClick={() => targeting.start(attackAim(token, a)!)}>
                 Attack with {a.name}
               </button>
             )}
             {a.dc && (
-              <button
-                className="button small primary"
-                onClick={() =>
-                  targeting.start({
-                    kind: 'save',
-                    attackerId: token.id,
-                    label: a.name,
-                    ability: a.dc!.ability,
-                    dc: a.dc!.value,
-                    damage: main ? `${main.dice} ${main.type}` : '',
-                    half: /half as much/i.test(a.desc),
-                    condition: a.desc.match(/(?:has|have) the (Blinded|Charmed|Deafened|Frightened|Grappled|Incapacitated|Paralyzed|Poisoned|Prone|Restrained|Stunned) condition/)?.[1].toLowerCase(),
-                    rangeFt: a.range?.normal ?? a.reach ?? 60,
-                  })
-                }
-              >
+              <button className="button small primary" onClick={() => targeting.start(saveAim(token, a)!)}>
                 {a.name}: DC {a.dc.value} {ABILITY_NAMES[a.dc.ability]} save
               </button>
             )}

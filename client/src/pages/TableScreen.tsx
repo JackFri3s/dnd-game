@@ -14,7 +14,7 @@ import { useFullscreen, useWakeLock } from '../wakeLock.ts';
 import { RecapOverlay, useBubbles } from '../components/Story.tsx';
 import { TableHandout } from '../components/Handouts.tsx';
 import { TableRegion } from '../components/TableRegion.tsx';
-import { SoundButton } from '../components/SoundButton.tsx';
+import { TableSound } from '../components/TableSound.tsx';
 import { isTooDark } from '../components/DarkHint.tsx';
 
 const store = new GameStore('table');
@@ -117,20 +117,16 @@ export function TableScreen() {
   }
 
   const members = game.state?.members ?? [];
-  const dm = members.find((m) => m.role === 'dm');
+  const dm = members.find((m) => m.role === 'dm' && !m.coDm) ?? members.find((m) => m.role === 'dm');
   const players = members.filter((m) => m.role === 'player');
-
-  function newGame() {
-    if (!confirm('Start a new game? Everyone will need to join again.')) return;
-    startNewGame(setError);
-  }
+  const flat = !!game.state?.table.flat;
 
   if (game.ended === 'replaced') {
     return (
-      <main className="table-screen">
-        <section className="table-center">
-          <h1 className="title small">dnd</h1>
-          <p>{game.notice}</p>
+      <main className="table-screen sheet-desk">
+        <section className="sheet-page table-lobby">
+          <h1 className="page-title">This game is open on another screen</h1>
+          <p className="lede">{game.notice}</p>
           <button className="button primary" onClick={() => store.open(code!)}>Use this screen instead</button>
         </section>
       </main>
@@ -138,59 +134,88 @@ export function TableScreen() {
   }
 
   return (
-    <main className="table-screen">
-      {SEATS.map((seat, i) => {
-        const player = players.find((p) => p.seat === seat.id);
-        return (
-          <div key={seat.id} className={`seat seat-${seat.id}`}>
-            <div className="seat-inner" style={{ transform: `rotate(${SIDE_ROTATION[seat.side]}deg)` }}>
-              {player ? <PlayerBadge player={player} /> : <span className="seat-free">Seat {i + 1}</span>}
+    <main className="table-screen sheet-desk">
+      {/* Seats around the edge only when the screen lies flat with players all around it. */}
+      {flat &&
+        SEATS.map((seat, i) => {
+          const player = players.find((p) => p.seat === seat.id);
+          return (
+            <div key={seat.id} className={`seat seat-${seat.id}`}>
+              <div className="seat-inner" style={{ transform: `rotate(${SIDE_ROTATION[seat.side]}deg)` }}>
+                {player ? <PlayerBadge player={player} /> : <span className="seat-free">Seat {i + 1}</span>}
+              </div>
             </div>
-          </div>
-        );
-      })}
+          );
+        })}
 
-      {game.state && <RollToasts state={game.state} />}
-      <section className="table-center">
-        <h1 className="title small">dnd</h1>
-        {error && <p className="error">{error}</p>}
-        {code && game.status !== 'open' && <p className="status warn">Connecting to the game…</p>}
-        {code && (
-          <>
-            <p className="label">Scan to join, or go to</p>
-            <p className="join-url">{window.location.host}/join</p>
-            {qr && <img className="qr" src={qr} alt={`QR code to join game ${code}`} />}
-            <p className="label">Game code</p>
-            <p className="room-code" data-testid="room-code">{code}</p>
-            <p className="dm-status">
-              {dm ? (
-                <>
-                  <span className={`dot ${dm.connected ? 'on' : 'off'}`} /> Dungeon Master: <strong>{dm.name}</strong>
-                </>
-              ) : (
-                <>Waiting for the Dungeon Master to join at <strong>{window.location.host}/dm</strong></>
-              )}
-            </p>
-            <p className="player-count">
-              {players.length} {players.length === 1 ? 'player' : 'players'} at the table
-            </p>
-            {state_campaign(game.state)}
-            {dm && <p className="player-count">The Dungeon Master starts the game from their device.</p>}
-            <button className="text-button" onClick={newGame}>Start a new game</button>
-          </>
-        )}
+      {game.state && <RollToasts state={game.state} flat={!flat} />}
+      <section className="sheet-page table-lobby">
+        <div className="table-lobby-join">
+          {qr && <img className="qr" src={qr} alt={`QR code to join game ${code}`} />}
+          <p className="lede">
+            Scan with your phone, or go to
+            <strong className="join-url block">{window.location.host}/join</strong>
+          </p>
+        </div>
+        <div className="table-lobby-main">
+          <h1 className="page-title">Gather round, adventurers</h1>
+          <hr />
+          {error && <p className="error">{error}</p>}
+          {code && game.status !== 'open' && <p className="status warn">Connecting to the game…</p>}
+          {code && (
+            <>
+              <h3 className="label-caps">Game code</h3>
+              <p className="room-code" data-testid="room-code">{code}</p>
+              <h3 className="label-caps">At the table</h3>
+              <ul className="table-people">
+                <li>
+                  {dm ? <Face name={dm.name} color="var(--accent)" /> : <span className="face-free" />}
+                  <span>
+                    {dm ? dm.name : 'No Dungeon Master yet'}
+                    <em className="block">{dm ? (dm.connected ? 'Dungeon Master' : 'Dungeon Master, away') : `Join at ${window.location.host}/dm`}</em>
+                  </span>
+                </li>
+                {players.map((p) => {
+                  const c = game.state?.characters.find((x) => x.ownerId === p.id);
+                  return (
+                    <li key={p.id} className={p.connected ? '' : 'away'} data-testid={`seat-player-${p.name}`}>
+                      <Face name={p.name} color={p.color} />
+                      <span>
+                        {p.name}
+                        <em className="block">{c ? `${c.summary.classLine.split(' ')[0] || c.name}, ready` : 'making a character'}</em>
+                      </span>
+                    </li>
+                  );
+                })}
+                <li className="waiting">
+                  <span className="face-free" />
+                  <span>Waiting for more players</span>
+                </li>
+              </ul>
+            </>
+          )}
+        </div>
+        <footer className="table-lobby-foot">
+          <em>{dm ? 'The Dungeon Master starts the game when everyone is ready.' : 'The Dungeon Master joins on a tablet or laptop.'}</em>
+          {game.state?.campaign && <em>Campaign: {game.state.campaign.name}</em>}
+        </footer>
       </section>
     </main>
   );
 }
 
+/** A round face with someone's first letter, in their colour. */
+function Face({ name, color }: { name: string; color: string }) {
+  return (
+    <span className="portrait" style={{ background: color }} aria-hidden="true">
+      {name.trim().charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
 function PlayerBadge({ player }: { player: Member }) {
   return (
-    <span
-      className={`player-badge ${player.connected ? '' : 'away'}`}
-      style={{ borderColor: player.color }}
-      data-testid={`seat-player-${player.name}`}
-    >
+    <span className={`player-badge ${player.connected ? '' : 'away'}`} style={{ borderColor: player.color }}>
       <span className="badge-dot" style={{ background: player.color }} />
       {player.name}
       {!player.connected && <em> (away)</em>}
@@ -201,7 +226,7 @@ function PlayerBadge({ player }: { player: Member }) {
 /** The Main Screen during play: following the party, or showing what the DM points at. */
 function TableBoard({ state, code, connected }: { state: RoomState; code: string; connected: boolean }) {
   useWakeLock(true);
-  const fullscreen = useFullscreen();
+  useFullscreenKey();
   const bubbles = useBubbles(state);
   const [screen, setScreen] = useState({ w: window.innerWidth, h: window.innerHeight });
   useEffect(() => {
@@ -242,16 +267,16 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
         camera={camera}
         canDrag={() => true}
         onMoveToken={(token, to) => store.request('token:move', { tokenId: token.id, x: to.x, y: to.y })}
-        faceSeats
+        faceSeats={!!state.table.flat}
         creditRight
         currentTokenId={combatInfo(state).current?.id ?? null}
         movedFt={combatInfo(state).movedFt}
         bubbles={bubbles}
       />
       <TableRegion state={state} />
-      <InitiativeBar state={state} />
+      <InitiativeBar state={state} both={!!state.table.flat} />
       <RecapOverlay state={state} />
-      <RollToasts state={state} avoid={{ points: tokenSpots, screen }} />
+      <RollToasts state={state} flat={!state.table.flat} avoid={{ points: tokenSpots, screen }} />
       <TableHandout state={state} />
       {isTooDark(state) && (
         <div className="table-dark-hint" data-testid="table-dark-hint">
@@ -259,28 +284,21 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
         </div>
       )}
       {(state.table.curtain || state.table.prep) && <WaitingScene state={state} />}
-      <div className="table-corner">
-        {(state.campaign || state.place) && (
-          <span className="table-corner-title">
-            <strong className={state.place ? 'place-name' : undefined}>{state.place?.name ?? state.campaign!.name}</strong>
-            {state.place && state.campaign && <span className="hint">{state.campaign.name}</span>}
-          </span>
-        )}
+      {/* No buttons on the Main Screen: where we are (top left) and how to join (bottom right). */}
+      {(state.campaign || state.place) && (
+        <div className="table-corner" data-testid="table-place">
+          <strong className={state.place ? 'place-name' : undefined}>{state.place?.name ?? state.campaign!.name}</strong>
+          <em>{state.combat ? (state.combat.round ? `Round ${state.combat.round}` : 'Roll for initiative') : state.place && state.campaign ? state.campaign.name : ''}</em>
+        </div>
+      )}
+      <div className="table-join">
         {!connected && <span className="status warn">Reconnecting…</span>}
         <span>
-          Join: <strong>{window.location.host}/join</strong> · code <strong>{code}</strong>
+          Join at <strong>{window.location.host}</strong> · code <strong>{code}</strong>
         </span>
-        <span className="row">
-          <SoundButton state={state} className="icon-btn" />
-        {fullscreen.supported && (
-          <button className="text-button" onClick={fullscreen.toggle}>
-            {fullscreen.on ? 'Leave full screen' : 'Full screen'}
-          </button>
-        )}
-        <ScaleBar pxPer5ft={scale} />
-        </span>
-        {state.settings?.miniatures && !state.table.calibrated && <span className="hint">Not calibrated: the DM can calibrate for miniatures.</span>}
+        {state.settings?.miniatures && !state.table.calibrated ? <span className="hint">Not calibrated: the DM can calibrate for miniatures.</span> : <ScaleBar pxPer5ft={scale} />}
       </div>
+      <TableSound state={state} />
     </main>
   );
 }
@@ -297,12 +315,16 @@ function WaitingScene({ state }: { state: RoomState }) {
   );
 }
 
-function state_campaign(state: RoomState | null) {
-  return state?.campaign ? (
-    <p className="campaign-title">
-      Campaign: <strong>{state.campaign.name}</strong>
-    </p>
-  ) : null;
+/** The F key puts the Main Screen in full screen (and back): no button on the screen for it. */
+function useFullscreenKey() {
+  const fullscreen = useFullscreen();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey) fullscreen.toggle();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 }
 
 /** A small ruler on the Main Screen: how long 10 feet is on the table. */

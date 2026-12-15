@@ -14,16 +14,16 @@ export default async function (t) {
   await table.locator('[data-place="building"]').waitFor();
 
   // Stairs up: make the floor above.
-  const stairs = dm.locator('.list li').filter({ hasText: /Stairs up · stairs up/ });
+  const stairs = dm.locator('.ways-list li').filter({ hasText: /Stairs up/ });
   await stairs.getByRole('button', { name: 'Make' }).click();
   await dm.getByTestId('place-preview').waitFor();
   await dm.getByTestId('preview-use').click();
   await dm.getByTestId('place-name').filter({ hasText: 'The Wet Dog: upstairs' }).waitFor();
-  check((await dm.locator('.list li').filter({ hasText: 'Outside' }).count()) === 0, 'no front door upstairs');
+  check((await dm.locator('.ways-list li').filter({ hasText: 'Outside' }).count()) === 0, 'no front door upstairs');
 
   // Back down the stairs.
-  await dm.locator('.list li').filter({ hasText: 'Stairs down' }).getByRole('button', { name: 'Go out' }).click();
+  await dm.locator('.ways-list li').filter({ hasText: 'Stairs down' }).getByRole('button', { name: 'Go out' }).click();
   await dm.getByTestId('place-name').filter({ hasText: /^The Wet Dog$/ }).waitFor();
   // The stairs now lead to the floor that was made.
-  await dm.locator('.list li').filter({ hasText: /Stairs up/ }).getByRole('button', { name: 'Go in' }).waitFor();
+  await dm.locator('.ways-list li').filter({ hasText: /Stairs up/ }).getByRole('button', { name: 'Go in' }).waitFor();
 }

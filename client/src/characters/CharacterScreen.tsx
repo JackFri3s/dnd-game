@@ -9,13 +9,12 @@ import { Icon } from '../components/Icon.tsx';
 
 // Making, editing and levelling up a character happen rarely: they are downloaded when opened,
 // so the sheet itself comes up quickly.
-const HomebrewPanel = lazy(() => import('./HomebrewPanel.tsx').then((m) => ({ default: m.HomebrewPanel })));
 const CharacterBuilder = lazy(() => import('./CharacterBuilder.tsx').then((m) => ({ default: m.CharacterBuilder })));
 const CharacterEditor = lazy(() => import('./CharacterEditor.tsx').then((m) => ({ default: m.CharacterEditor })));
 const QuickRoll = lazy(() => import('./QuickRoll.tsx').then((m) => ({ default: m.QuickRoll })));
 const LevelUp = lazy(() => import('./LevelUp.tsx').then((m) => ({ default: m.LevelUp })));
 
-type Mode = 'sheet' | 'choose' | 'builder' | 'editor' | 'quick' | 'levelup' | 'homebrew';
+type Mode = 'sheet' | 'choose' | 'builder' | 'editor' | 'quick' | 'levelup';
 
 /**
  * Everything about one character, as a full-screen panel: create one (guided or
@@ -36,9 +35,6 @@ export function CharacterScreen({
   const rules = useRules(game.state?.homebrew);
   const [mode, setMode] = useState<Mode>(character ? 'sheet' : 'choose');
   const [lastRoll, setLastRoll] = useState<DiceRoll | null>(null);
-  // A character read from a PDF sheet, opened in the editor to check.
-  const [imported, setImported] = useState<{ character: Character; notes: string[] } | null>(null);
-  const [importError, setImportError] = useState<string | null>(null);
   const [claimNote, setClaimNote] = useState<string | null>(null);
   // Back on a new phone: characters whose player isn't connected can be taken back.
   const state = game.state;
@@ -58,22 +54,6 @@ export function CharacterScreen({
     }
   }
 
-  async function importPdf(file: File | undefined) {
-    if (!file || !rules) return;
-    setImportError(null);
-    try {
-      const { readPdfFields, sheetFromFields } = await import('./importPdf.ts');
-      const fields = await readPdfFields(file);
-      if (!Object.keys(fields).length) {
-        setImportError('This PDF has no filled-in form fields (it may be a scan or a printed sheet). Enter the character by hand instead.');
-        return;
-      }
-      setImported(sheetFromFields(fields, rules));
-      setMode('editor');
-    } catch {
-      setImportError('That file couldn’t be read as a PDF character sheet.');
-    }
-  }
   // The roll result disappears after a few seconds.
   useEffect(() => {
     if (!lastRoll) return;
@@ -140,15 +120,19 @@ export function CharacterScreen({
         {!rules ? (
           <p className="hint">Loading the rules…</p>
         ) : mode === 'choose' ? (
-          <div className="stack">
-            <header className="builder-head">
-              <button className="text-button" onClick={onClose}><Icon name="chevronLeft" size={18} />Back</button>
-            </header>
-            <h2>New character</h2>
+          <div className="sheet-form choose-how">
+            <div className="topline">
+              <button className="text-button back-link" onClick={onClose}>
+                <Icon name="chevronLeft" size={18} />
+                Back
+              </button>
+            </div>
+            <h1 className="page-title">Make your character</h1>
+            <hr />
             {claimable.length > 0 && (
               <fieldset className="claim" data-testid="claim-list">
-                <legend>Played here before, on another phone?</legend>
-                <p className="hint">Take your character back. If your name doesn’t match, the Dungeon Master is asked.</p>
+                <legend>Played here before, or made by the Dungeon Master?</legend>
+                <p className="hint">Take one of these characters. If it was someone else's, the Dungeon Master is asked.</p>
                 <ul className="list compact">
                   {claimable.map((x) => (
                     <li key={x.id}>
@@ -165,35 +149,34 @@ export function CharacterScreen({
                 {claimNote && <p className="hint" role="status" data-testid="claim-note">{claimNote}</p>}
               </fieldset>
             )}
-            <button className="choice" onClick={() => setMode('quick')} data-testid="choose-quick">
-              <strong>Roll me a character</strong>
-              <span className="hint">A few questions (or none), real dice, and a ready level-1 character. Keep it or roll again.</span>
-            </button>
-            <button className="choice" onClick={() => setMode('builder')} data-testid="choose-builder">
-              <strong>Create one step by step</strong>
-              <span className="hint">Choose a class, origin and abilities (roll dice or use the standard numbers). The app does the maths.</span>
-            </button>
-            <button className="choice" onClick={() => setMode('editor')} data-testid="choose-editor">
-              <strong>Enter an existing character</strong>
-              <span className="hint">Already have a character on paper or in another app? Fill it in here.</span>
-            </button>
-            <label className="choice file-choice">
-              <strong>Import a PDF character sheet</strong>
-              <span className="hint">A filled-in, fillable sheet (the official one, or a D&amp;D Beyond export). You check everything before saving.</span>
-              <input type="file" accept="application/pdf,.pdf" onChange={(e) => importPdf(e.target.files?.[0])} data-testid="import-pdf" />
-            </label>
-            {importError && <p className="error">{importError}</p>}
-            <button className="text-button" onClick={() => setMode('homebrew')} data-testid="choose-homebrew">
-              Make custom content first (your own species, class, spell or item)
-            </button>
-          </div>
-        ) : mode === 'homebrew' ? (
-          <div className="stack">
-            <header className="builder-head">
-              <button className="text-button" onClick={() => setMode(character ? 'sheet' : 'choose')}><Icon name="chevronLeft" size={18} />Back</button>
-            </header>
-            <h2>Custom content</h2>
-            <HomebrewPanel store={store} homebrew={game.state!.homebrew} rules={rules} myId={game.me?.id ?? ''} isDm={game.me?.role === 'dm'} />
+            <div className="ways">
+              <button className="card choice way on" onClick={() => setMode('builder')} data-testid="choose-builder">
+                <span className="icon-ring" aria-hidden="true">
+                  <Icon name="feather" size={22} />
+                </span>
+                <span className="grow">
+                  <strong>Step by step</strong>
+                  <span className="way-text">Choose who they are, about ten minutes. The app does the maths.</span>
+                </span>
+                <Icon name="chevronRight" size={18} />
+              </button>
+              <button className="card choice way" onClick={() => setMode('quick')} data-testid="choose-quick">
+                <span className="icon-ring" aria-hidden="true">
+                  <Icon name="dice" size={22} />
+                </span>
+                <span className="grow">
+                  <strong>Roll me one</strong>
+                  <span className="way-text">A ready character in a moment. Keep it or roll again.</span>
+                </span>
+                <Icon name="chevronRight" size={18} />
+              </button>
+            </div>
+            <div className="grow" />
+            <div className="sheet-actions">
+              <button className="text-button" onClick={() => setMode('editor')} data-testid="choose-editor">
+                I already have a character (from paper or another app)
+              </button>
+            </div>
           </div>
         ) : mode === 'levelup' && character ? (
           <LevelUp character={character} rules={rules} rollDice={(label, groups, modifier) => rollDice(label, groups, modifier)} onSave={saveAndShow} onCancel={() => setMode('sheet')} />
@@ -202,27 +185,13 @@ export function CharacterScreen({
         ) : mode === 'builder' ? (
           <CharacterBuilder rules={rules} rollDice={(label, groups) => rollDice(label, groups)} onSave={saveAndShow} onCancel={() => (character ? setMode('sheet') : setMode('choose'))} />
         ) : mode === 'editor' ? (
-          <>
-          {imported && !character && (
-            <div className="box import-notes" data-testid="import-notes">
-              <strong>Read from the PDF.</strong> Check everything below before saving.
-              {imported.notes.length > 0 && (
-                <ul>
-                  {imported.notes.map((n) => (
-                    <li key={n}>{n}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
           <CharacterEditor
             rules={rules}
-            initial={character ?? imported?.character ?? undefined}
+            initial={character ?? undefined}
             onSave={saveAndShow}
             onCancel={() => (character ? setMode('sheet') : setMode('choose'))}
             onDelete={character ? remove : undefined}
           />
-          </>
         ) : character ? (
           <>
             <CharacterSheet

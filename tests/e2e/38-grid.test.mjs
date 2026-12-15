@@ -52,7 +52,7 @@ export default async function (t) {
   }
 
   // The DM hides the grid: gone from every screen; shown again: back everywhere.
-  await dm.getByTestId('tab-world').click();
+  await dm.getByTestId('scene-menu').click();
   // (the box follows the game: it changes once the server has it)
   await dm.getByTestId('grid-toggle').click();
   for (const page of [table, dm, ana]) await page.getByTestId('grid').waitFor({ state: 'detached' });

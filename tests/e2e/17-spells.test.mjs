@@ -60,7 +60,7 @@ export default async function (t) {
   await p.getByTestId('attack-result').click();
 
   // Ten minutes later the weapon (it lasts a minute) is gone, and so is her concentration.
-  await dm.getByTestId('tab-world').click();
+  await dm.getByTestId('scene-menu').click();
   await dm.getByTestId('time-pass-10').click();
   await table.getByTestId('token-Spiritual Weapon').waitFor({ state: 'detached' });
   await p.locator('.concentration-row').waitFor({ state: 'detached' });

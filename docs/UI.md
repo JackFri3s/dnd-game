@@ -2,12 +2,21 @@
 
 ## Three kinds of screen
 - **Main Screen** (`TableScreen.tsx`): a TV or monitor lying on or standing by the table. Shows the map for
-  everyone; almost no controls. Text big enough to read from across a table. It may be rotated for players
-  sitting opposite (tokens and text face them).
-- **Player phone** (`PlayerGame.tsx`): one hand, thumbs. Big touch targets (44 px+), the character sheet,
-  actions, dice. Menus collapse; nothing should need precise taps on the map.
-- **DM device** (`DmGame.tsx`): a tablet or laptop. Map plus side panel tabs (Selected, Combat, Add, World,
-  Story, Party). Powerful but tidy: the common things one tap away, the rest folded under "More".
+  everyone and **no buttons** (the DM runs it from the Main Screen menu; F toggles full screen, sound starts at
+  the first tap or key). Text big enough to read from across a table. Text faces the bottom edge, unless the DM
+  turns on "The Main Screen lies flat on the table": then players pick a seat and their names and dice face them.
+- **Player phone** (`PlayerGame.tsx`): one hand, thumbs. Big touch targets (44 px+). Your character on top, the
+  place name, labelled buttons on the right edge (Torch, Me, Table), the actions sheet and the dock at the bottom.
+  In a fight the sheet stays small (the turn at its top, the cards in one row to swipe) and the dock moves into
+  the menu, so the map stays in view. Nothing should need precise taps on the map.
+- **DM device** (`DmGame.tsx`): a tablet or laptop. The map with a toolbar over it (Undo, the **Scene** menu: fog,
+  time of day, weather, grid, passing time; the **Main Screen** menu; Start a fight; the menu), and the panel with
+  four tabs: **Places** (where the party is, ways in and out, further away), **Creatures** (add, or the one tapped
+  on the map), **Story**, **Party**. In a fight a **Fight** tab comes first: the turn order, the creature whose
+  turn it is, its attacks as cards, and "End the X's turn". Campaign (saving, custom content, house rules) is in
+  the menu.
+- **Pages outside the game** (Home, Join, the lobbies, Settings, sign-in, campaign picker) are one paper sheet
+  (`.sheet-page` on `.sheet-desk`), an open book on wide screens.
 
 ## Rules
 - Reuse the design system in `styles.css` rather than inventing new looks:
@@ -15,9 +24,9 @@
     main action per view) and `.text-button` (quiet italic link-style). Sizes with `.small`/`.big`; `.on` marks
     the chosen one. Chips, pills and seat picks share the outline look.
   - **One card** (`.card` and the selectors grouped with it), **one tab style** (`.tabs` with `role="tablist"`,
-    an inked underline; the DM rail and dock use it too) and **segmented choices** (`.segmented`) for picking
+    an inked underline; the dock uses it too) and **segmented choices** (`.segmented`) for picking
     one of a few options.
-  - Panels and phone menus are paper **sheets**; floating cards (hero, dock, place card, roll card, toasts) get
+  - Panels and phone menus are paper **sheets**; floating cards (hero, dock, plates over the map, roll card, toasts) get
     a rough **deckle** edge (`::before` with `filter: url(#deckle)`, defined in `index.html`). At most one corner
     flourish per panel. AC and HP show as red wax **seals** (`.seal`). Place names get a drop cap (`.place-name`);
     map labels and creature tags sit on matching paper **slips** (`.slip`).

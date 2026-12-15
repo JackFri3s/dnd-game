@@ -26,9 +26,10 @@ export default async function (t) {
   await dm.getByTestId('travel-to').waitFor();
 
   // The cave out in the land: make it, go in and come back out.
-  await dm.getByTestId('tab-world').click();
-  await dm.locator('.tabs button', { hasText: /^Here$/ }).click();
-  const cave = dm.locator('.list li').filter({ hasText: '· cave' }).first();
+  await dm.getByTestId('world-back').click();
+  const find = dm.getByTestId('find-way');
+  if (await find.count()) await find.fill('cave');
+  const cave = dm.locator('.ways-list li').filter({ hasText: /Cave · nothing made/ }).first();
   await cave.getByRole('button', { name: 'Make' }).click();
   await dm.getByTestId('place-preview').waitFor();
   await dm.getByTestId('preview-use').click();

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Entrance } from '../../../shared/places.ts';
 import type { Member, RoomState } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
-import { nextPanelSide, settingsLink, usePanelSide } from '../settings.ts';
+import { settingsLink, usePanelSide } from '../settings.ts';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { ActionPanel, AimBar, useAim, useLocalHighlight } from '../components/Actions.tsx';
 import { Vitals, isDown } from '../components/Vitals.tsx';
@@ -24,7 +24,7 @@ import { RollToasts } from '../components/RollToasts.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { useCovered } from '../components/useCovered.ts';
 import type { Character } from '../../../shared/rules.ts';
-import { SoundButton } from '../components/SoundButton.tsx';
+import { TableSound } from '../components/TableSound.tsx';
 import { read, write } from '../socket.ts';
 
 /** A player's phone during play: their own view of the map, and their token's controls. */
@@ -123,7 +123,7 @@ export function PlayerGame({
   const cards = useCovered(boardRef, [topRef, bottomRef]);
   // The round buttons (find me, torch…) stand on the map's edge: the camera keeps clear of
   // them too, so the creatures it centres on aren't under them.
-  const covered = useMemo(() => (side === 'left' ? { ...cards, left: cards.left + 60 } : { ...cards, right: cards.right + 60 }), [cards, side]);
+  const covered = useMemo(() => ({ ...cards, right: cards.right + 84 }), [cards]);
   // The cards grew or shrank a good deal (a menu opened, the death saves showed up): look at
   // your character again, in the middle of what's left of the map.
   const lastCovered = useRef(covered);
@@ -186,9 +186,47 @@ export function PlayerGame({
   const color = myToken?.color ?? me.color;
   const name = myCharacter?.name ?? me.name;
   const slots = myCharacter ? slotsLeft(myCharacter) : [];
+  // In a fight the bottom sheet stays small (the map matters most): the turn sits at its top,
+  // and the dock's buttons move into the menu.
+  const fighting = !!state.combat;
+  const dockButtons = (inMenu: boolean) => (
+    <>
+      {!inMenu && (
+        <button className="dock-btn" onClick={() => setShowCharacter(true)} data-testid="open-character">
+          <Icon name="sheet" />
+          <span>{myCharacter ? 'Character' : 'Make my character'}</span>
+        </button>
+      )}
+      {myCharacter && (
+        <button className="dock-btn" onClick={() => setShowBag(true)} title="Bag and party loot" data-testid="open-bag">
+          <Icon name="bag" />
+          <span>Bag</span>
+        </button>
+      )}
+      <button className={`dock-btn ${newQuests ? 'dot' : ''}`} onClick={() => setShowQuests(true)} title="Quests" data-testid="open-quests">
+        <Icon name="scroll" />
+        <span>Quests</span>
+      </button>
+      {myCharacter && (
+        <button
+          className={`dock-btn ${unreadMessages ? 'dot' : ''}`}
+          onClick={() => {
+            setShowMessages(true);
+            readMessages();
+          }}
+          aria-label={unreadMessages ? 'Messages with the DM (new)' : 'Messages with the DM'}
+          title="Private messages with the DM"
+          data-testid="open-messages"
+        >
+          <Icon name="letter" />
+          <span>Messages</span>
+        </button>
+      )}
+    </>
+  );
 
   return (
-    <div className={`game-layout player-layout panel-${side}`} data-testid="player-game">
+    <div className={`game-layout player-layout panel-${side} ${fighting ? 'in-combat' : ''}`} data-testid="player-game">
       <div className="game-board" ref={boardRef}>
           <MapBoard
             state={state}
@@ -276,32 +314,46 @@ export function PlayerGame({
               <span className="hint">{myCharacter ? 'Waiting to be put on the map' : 'No character yet'}</span>
             )}
           </div>
+          {fighting && (
+            <span className="hero-tools">
+              <button className="icon-btn" onClick={() => setShowCharacter(true)} aria-label="Character sheet" title="Character sheet" data-testid="open-character">
+                <Icon name="sheet" size={20} />
+              </button>
+              <button className={`icon-btn ${menu ? 'on' : ''} ${unreadMessages || newQuests ? 'dot' : ''}`} onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Menu" title="Menu" data-testid="menu">
+                <Icon name="menu" size={20} />
+              </button>
+            </span>
+          )}
         </header>
-        <CombatBar store={store} state={state} token={summon ?? myToken} />
+        {/* Where you are (not in a fight: then the turn is what matters). */}
+        {!fighting && state.place && (
+          <span className="plate place-chip" data-testid="place-chip">
+            <strong>{state.place.name}</strong>
+          </span>
+        )}
       </div>
 
-      {/* Round buttons on the map's edge: find yourself, light a torch, see the Main Screen. */}
+      {/* Labelled buttons on the map's edge: light a torch, find yourself, see the Main Screen. */}
       {/* (hidden when the cards leave too little map for them, e.g. the menu open on a short phone) */}
-      <div className={`hud map-buttons ${side === 'bottom' && window.innerHeight - cards.top - cards.bottom < 130 ? 'no-room' : ''}`} style={side === 'right' ? { right: cards.right + 10, bottom: 12 } : side === 'left' ? { left: cards.left + 10, bottom: 12 } : { bottom: cards.bottom + 10 }}>
-        {home && (
-          <button className={`round-btn ${tableView ? 'on' : ''}`} onClick={() => setTableView(!tableView)} aria-pressed={tableView} aria-label="See what the Main Screen shows" title="See what the Main Screen shows" data-testid="table-view">
-            <Icon name="screen" />
-          </button>
-        )}
+      <div
+        className={`hud map-buttons ${side === 'bottom' && window.innerHeight - cards.top - cards.bottom < 200 ? 'no-room' : ''}`}
+        style={side === 'right' ? { right: cards.right + 10, top: cards.top + 8 } : { top: cards.top + 8 }}
+      >
         {myToken && (
           <button
-            className={`round-btn ${myToken.light ? 'on' : ''}`}
+            className={`side-btn ${myToken.light ? 'on' : ''}`}
             onClick={() => store.request('token:light', { tokenId: myToken.id, light: myToken.light ? 0 : 20 }).catch(() => {})}
             aria-label={myToken.light ? 'Put out the torch' : 'Light a torch'}
             aria-pressed={!!myToken.light}
             title={myToken.light ? 'Put out the torch' : 'Light a torch (20 ft bright light, 20 ft dim)'}
             data-testid="torch"
           >
-            <Icon name="flame" />
+            <Icon name="flame" size={20} />
+            <span>Torch</span>
           </button>
         )}
         <button
-          className={`round-btn ${following && !tableCamera ? 'on' : ''}`}
+          className={`side-btn ${following && !tableCamera ? 'on' : ''}`}
           onClick={() => {
             setTableView(false);
             setFollowing(true);
@@ -309,8 +361,15 @@ export function PlayerGame({
           aria-label="Find me"
           title="Follow my character"
         >
-          <Icon name="target" />
+          <Icon name="target" size={20} />
+          <span>Me</span>
         </button>
+        {home && (
+          <button className={`side-btn ${tableView ? 'on' : ''}`} onClick={() => setTableView(!tableView)} aria-pressed={tableView} aria-label="See what the Main Screen shows" title="See what the Main Screen shows" data-testid="table-view">
+            <Icon name="screen" size={20} />
+            <span>Table</span>
+          </button>
+        )}
       </div>
 
       <div className="hud hud-bottom" ref={bottomRef}>
@@ -319,6 +378,7 @@ export function PlayerGame({
           <p className="hint">
             {state.campaign?.name} · game {state.code} · DM: {dm?.name ?? 'none yet'}
           </p>
+          {fighting && <nav className="dock in-menu" aria-label="Your things">{dockButtons(true)}</nav>}
           <div className="button-row">
             <a className="button" href={settingsLink()} data-testid="open-settings">Settings</a>
             <RealDiceToggle store={store} />
@@ -330,11 +390,6 @@ export function PlayerGame({
             >
               Handouts ({state.handouts.length})
             </button>
-            <button className="button" onClick={() => nextPanelSide(side)} aria-label="Move the controls" title="Move the controls to another side">
-              <Icon name="swap" size={18} />
-                Move the controls
-            </button>
-            {home && <SoundButton state={state} className="button" withText />}
             <button className={`button ${home ? 'on' : ''}`} aria-pressed={home} onClick={switchHome} title="For someone who isn't at the table: see the Main Screen, its dice and handouts, and hear the sound" data-testid="home-toggle">
               {home ? 'Playing from home: on' : 'Playing from home'}
             </button>
@@ -353,11 +408,12 @@ export function PlayerGame({
         </div>
       ) : (
         <footer className={`game-controls ${tucked && !aiming ? 'tucked' : ''}`}>
-          <button className="sheet-handle" onClick={() => setTucked(!tucked)} aria-expanded={!tucked} data-testid="sheet-toggle">
+          <button className="sheet-handle" onClick={() => setTucked(!tucked)} aria-expanded={!tucked} aria-label={tucked ? 'Show your actions' : 'Hide, to see more of the map'} data-testid="sheet-toggle">
             <span className="grip" aria-hidden="true" />
-            <span className="sheet-handle-text">{tucked ? 'Show your actions' : 'Hide, to see more of the map'}</span>
-            <Icon name={tucked ? 'chevronUp' : 'chevronDown'} size={16} />
+            {!fighting && <span className="sheet-handle-text">{tucked ? 'Show your actions' : 'Hide, to see more of the map'}</span>}
+            {!fighting && <Icon name={tucked ? 'chevronUp' : 'chevronDown'} size={16} />}
           </button>
+          <CombatBar store={store} state={state} token={summon ?? myToken} />
           {(!tucked || aiming) && (
           <div className="sheet-body">
           {!tucked && <TurnOptions store={store} state={state} token={summon ?? myToken} />}
@@ -446,42 +502,16 @@ export function PlayerGame({
           )}
         </footer>
       )}
-        {/* The things you open, one thumb away. */}
-        <nav className="dock" aria-label="Your things">
-          <button className="dock-btn" onClick={() => setShowCharacter(true)} data-testid="open-character">
-            <Icon name="sheet" />
-            <span>{myCharacter ? 'Sheet' : 'Create character'}</span>
-          </button>
-          {myCharacter && (
-            <button className="dock-btn" onClick={() => setShowBag(true)} title="Bag and party loot" data-testid="open-bag">
-              <Icon name="bag" />
-              <span>Bag</span>
+        {/* The things you open, one thumb away (in a fight they are in the menu). */}
+        {!fighting && (
+          <nav className="dock" aria-label="Your things">
+            {dockButtons(false)}
+            <button className={`dock-btn menu-btn ${menu ? 'on' : ''}`} onClick={() => setMenu(!menu)} aria-expanded={menu} data-testid="menu">
+              <Icon name="menu" />
+              <span>Menu</span>
             </button>
-          )}
-          <button className={`dock-btn ${newQuests ? 'dot' : ''}`} onClick={() => setShowQuests(true)} title="Quests" data-testid="open-quests">
-            <Icon name="scroll" />
-            <span>Quests</span>
-          </button>
-          {myCharacter && (
-            <button
-              className={`dock-btn ${unreadMessages ? 'dot' : ''}`}
-              onClick={() => {
-                setShowMessages(true);
-                readMessages();
-              }}
-              aria-label={unreadMessages ? 'Messages with the DM (new)' : 'Messages with the DM'}
-              title="Private messages with the DM"
-              data-testid="open-messages"
-            >
-              <Icon name="letter" />
-              <span>Messages</span>
-            </button>
-          )}
-          <button className={`dock-btn menu-btn ${menu ? 'on' : ''}`} onClick={() => setMenu(!menu)} aria-expanded={menu} data-testid="menu">
-            <Icon name="menu" />
-            <span>Menu</span>
-          </button>
-        </nav>
+          </nav>
+        )}
       </div>
 
       <RollResult
@@ -519,6 +549,7 @@ export function PlayerGame({
       {showHandouts && <PlayerHandouts state={state} onClose={() => setShowHandouts(false)} />}
       {newHandout && <HandoutPopup handout={newHandout} code={state.code} onClose={seenHandouts} />}
       {home && <RollToasts state={state} flat />}
+      {home && <TableSound state={state} />}
       {home && state.showing && handoutClosed !== state.showing.id && <TableHandout state={state} onClose={() => setHandoutClosed(state.showing!.id)} />}
       {state.recap && recapSeen !== state.recap.title + state.recap.lines.length && <RecapOverlay state={state} onClose={() => setRecapSeen(state.recap!.title + state.recap!.lines.length)} />}
     </div>

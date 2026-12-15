@@ -31,8 +31,8 @@ export default async function (t) {
   await table.getByTestId('table-dark-hint').waitFor({ state: 'detached' });
 
   // Without fog, everyone sees everything.
-  await dm.getByTestId('tab-world').click();
-  await dm.getByTestId('fog-toggle').click();
+  await dm.getByTestId('scene-menu').click();
+  await dm.getByTestId('fog-none').click();
   await table.locator('.token.monster').first().waitFor();
   check((await table.getByTestId('fog').count()) === 0, 'no fog when it is off');
 }

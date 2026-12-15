@@ -75,10 +75,10 @@ export default async function (t) {
   // Map quality in Settings: Automatic says what this device gets; Low is used once the map loads again.
   const url = ana.url();
   await ana.goto(t.base + '/settings');
-  check((await ana.getByTestId('graphics-auto-note').textContent()).includes('On this device'), 'Automatic says what it picked');
+  check((await ana.getByTestId('graphics').textContent()).includes('· now '), 'Automatic says what it picked');
   await ana.getByTestId('graphics-low').click();
   check((await ana.getByTestId('graphics-low').getAttribute('aria-checked')) === 'true', 'Low is chosen');
-  check((await ana.getByTestId('graphics-auto-note').count()) === 0, 'no Automatic note once a level is chosen');
+  check(!(await ana.getByTestId('graphics').textContent()).includes('· now '), 'no Automatic note once a level is chosen');
   await ana.goto(url);
   await ana.getByTestId('token-Ana').locator('.token-pic').waitFor();
   check(asked.includes('atlas-0-test.lo.webp'), 'the phone downloads the low level');

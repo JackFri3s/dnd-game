@@ -40,18 +40,17 @@ export default async function (t) {
   await quietFor(dm, 300);
   check((await dm.getByTestId('token-Ana').count()) === 1, 'still one Ana token');
   check((await table.getByTestId('token-Ana').count()) === 1, 'one Ana token on the Main Screen');
-  // The DM sees who plays it, and where they sit.
+  // The DM sees who plays it (a seat only when the Main Screen lies flat).
   await dm.getByTestId('token-Ana').click();
-  await dm.getByTestId('tab-token').click();
   const owner = await dm.getByTestId('selected-owner').innerText();
-  check(/played by Ana · seat \d/.test(owner), `selected token says who plays it: ${owner}`);
+  check(/played by Ana/.test(owner), `selected token says who plays it: ${owner}`);
 
   // A wrong code: the page says there's no such game, also after pressing Join.
   const lost = await device(t, phone());
   await lost.goto(t.base + '/join?code=QZQZ');
   await lost.getByTestId('join-error').filter({ hasText: "There's no game with that code" }).waitFor();
   await lost.getByLabel('Your name').fill('Lost');
-  await lost.getByRole('button', { name: 'Join as player' }).click();
+  await lost.getByRole('button', { name: 'Join as a player' }).click();
   // (it must not turn into a connection error a moment later)
   await quietFor(lost, 1000);
   const said = await lost.getByTestId('join-error').innerText();
@@ -66,7 +65,7 @@ export default async function (t) {
   await dm.goto(t.base + '/join?code=' + code2);
   await dm.getByTestId('go-back-old-game').filter({ hasText: 'Test campaign' }).waitFor();
   check((await dm.locator('.code-input').inputValue()) === code2, 'the code from the link is filled in');
-  check((await dm.getByRole('radio', { name: 'Dungeon Master' }).getAttribute('aria-checked')) === 'true', 'the DM joins as DM again');
+  check((await dm.getByTestId('switch-role').innerText()).includes('I am a player'), 'the DM joins as DM again');
   await dm.getByLabel('Your name').fill('DM');
   await dm.getByRole('button', { name: 'Join as Dungeon Master' }).click();
   await dm.getByTestId('dm-lobby').filter({ hasText: code2 }).waitFor();

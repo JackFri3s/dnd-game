@@ -5,10 +5,11 @@ import type { TrapKind } from '../../../shared/traps.ts';
 import type { Member, RoomState, Token, TokenKind } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
 import { KeptOutList, RemoveButtons } from '../components/KeepOut.tsx';
-import { nextPanelSide, settingsLink, usePanelSide } from '../settings.ts';
+import { settingsLink, usePanelSide } from '../settings.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { MainScreenControls } from '../components/MainScreenControls.tsx';
+import { SceneMenu, sceneSummary } from '../components/SceneMenu.tsx';
 import { keepOnMap, shownView } from '../camera.ts';
 import { DarkHint } from '../components/DarkHint.tsx';
 import { unseenText, useSight } from '../components/FogLayer.tsx';
@@ -33,17 +34,16 @@ const HomebrewPanel = lazy(() => import('../characters/HomebrewPanel.tsx').then(
 const loading = <p className="hint">Loading…</p>;
 
 const TOKEN_SHADES = ['#1a1a1a', '#4d4d4d', '#808080', '#b3b3b3'];
-type Panel = 'token' | 'combat' | 'add' | 'world' | 'story' | 'party' | 'campaign' | 'table';
-const PANELS: { id: Panel; label: string; icon: IconName }[] = [
-  { id: 'token', label: 'Selected', icon: 'pointer' },
-  { id: 'combat', label: 'Combat', icon: 'swords' },
-  { id: 'add', label: 'Add', icon: 'plus' },
-  { id: 'world', label: 'World', icon: 'castle' },
+/** The side panel: its four tabs, the fight (while there is one), and the campaign (from the menu). */
+type Panel = 'combat' | 'add' | 'world' | 'story' | 'party' | 'campaign';
+const TABS: { id: Panel; label: string; icon: IconName }[] = [
+  { id: 'world', label: 'Places', icon: 'castle' },
+  { id: 'add', label: 'Creatures', icon: 'paw' },
   { id: 'story', label: 'Story', icon: 'book' },
   { id: 'party', label: 'Party', icon: 'people' },
-  { id: 'campaign', label: 'Campaign', icon: 'bookmark' },
-  { id: 'table', label: 'Main Screen', icon: 'screen' },
 ];
+/** The menus that open from the top bar, over the map. */
+type Popover = 'scene' | 'table' | 'menu' | null;
 
 /** Pixels per 5 ft at which the DM can comfortably tap a token. */
 const TAPPABLE_SCALE = 32;
@@ -52,13 +52,29 @@ const TAPPABLE_SCALE = 32;
 export function DmGame({ store, state, undo }: { store: GameStore; state: RoomState; undo: { label: string; at: number }[] }) {
   const [camera, setCamera] = useState<Camera>({ ...state.view, scale: 40 });
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [panel, choosePanel] = useState<Panel>('add');
-  // The side panel can be folded away to see the whole map; choosing a panel opens it again.
-  const [panelOpen, setPanelOpen] = useState(true);
-  const setPanel = (p: Panel) => {
-    choosePanel(p);
-    setPanelOpen(true);
-  };
+  const [panel, setPanel] = useState<Panel>('world');
+  const [popover, setPopover] = useState<Popover>(null);
+  const toggle = (p: Popover) => setPopover((now) => (now === p ? null : p));
+  // A popover closes when the DM taps anywhere else.
+  const popRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!popover) return;
+    const away = (e: PointerEvent) => {
+      const t = e.target as Element;
+      if (popRef.current?.contains(t) || t.closest?.(`[data-pop="${popover}"]`)) return;
+      setPopover(null);
+    };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [popover]);
+  // A fight starts: its panel opens (and the Places tab is back when it ends).
+  const fighting = !!state.combat;
+  useEffect(() => {
+    if (fighting) setPanel('combat');
+    else setPanel((p) => (p === 'combat' ? 'world' : p));
+  }, [fighting]);
+  // "The party is at the edge of the map" can be put aside until the party moves on.
+  const [edgeDismissed, setEdgeDismissed] = useState<string | null>(null);
   const [partyTab, setPartyTab] = useState<'characters' | 'players' | 'loot'>('characters');
   // Asks the World panel to open its travel map (counts up each time).
   const [travelAsk, setTravelAsk] = useState(0);
@@ -68,7 +84,6 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const [campaignTab, setCampaignTab] = useState<'saves' | 'custom' | 'house'>('saves');
   const [showStats, setShowStats] = useState(true);
   const highlight = useLocalHighlight();
-  const [menu, setMenu] = useState(false);
   const side = usePanelSide();
   const [error, setError] = useState<string | null>(null);
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
@@ -163,20 +178,11 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
       ? { ...state, place: editor.view }
       : state;
 
+  const partyAt = state.tokens.filter((t) => t.kind === 'player').map((t) => `${t.x},${t.y}`).join(';');
+  const showEdge = atEdge && !preview && edgeDismissed !== `${state.placeId}|${partyAt}`;
+  const { combat } = state;
   return (
-    <div className={`game-layout dm-layout panel-${side} ${panelOpen || editing ? '' : 'panel-closed'}`} data-testid="dm-game">
-      {/* (still there while drawing the map, greyed out, so the map doesn't jump sideways) */}
-      <nav className="dm-rail" aria-label="Panels">
-        {PANELS.map((p) => (
-          <button key={p.id} className={`rail-btn ${panel === p.id && panelOpen && !editing ? 'on' : ''}`} disabled={editing} onClick={() => setPanel(p.id)} data-testid={`tab-${p.id}`}>
-            <Icon name={p.icon} />
-            <span className="rail-label">{p.label}</span>
-            {p.id === 'combat' && state.combat ? <span className="tab-dot" /> : null}
-            {p.id === 'party' && state.xpPending ? <span className="tab-dot" /> : null}
-            {p.id === 'story' && (state.talks.some((t) => t.waiting) || dmUnread) ? <span className="tab-dot" /> : null}
-          </button>
-        ))}
-      </nav>
+    <div className={`game-layout dm-layout panel-${side}`} data-testid="dm-game">
       <div className="game-board" ref={boardRef}>
         {preview && <div className="preview-banner">Preview of {preview.place.name}: only you can see it</div>}
         <MapBoard
@@ -203,7 +209,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           selectedTokenId={selectedId}
           onSelectToken={(t) => {
             setSelectedId(t?.id ?? null);
-            if (t) setPanel('token');
+            if (t) setPanel('add');
           }}
           tableFrame={
             preview
@@ -270,79 +276,88 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           localHighlight={preview ? null : highlight.local}
           bubbles={preview ? undefined : bubbles}
         />
-        {/* Over the map: where we are (top left) and the few things the DM needs all the time (top right). */}
+        {/* Over the map: the fight (top left), and the few things the DM needs all the time (top right). */}
         <div className="hud dm-top">
-          <div className="place-card">
-            <strong className="place-card-title">{state.campaign?.name ?? 'Dungeon Master'}</strong>
-            {state.place?.name && <span className="place-name" translate="no">{state.place.name}</span>}
-            <span className="hint place-card-status">
-              <span>{`game ${state.code}`}</span>
-              <span>
-                <span className={`dot ${table?.connected ? 'on' : 'off'}`} /> {table?.connected ? 'Main Screen on' : 'Main Screen off'}
-              </span>
-            </span>
-          </div>
-          <div className="dm-actions">
+          {combat && (
+            <button className="plate fight-chip" onClick={() => setPanel('combat')} data-testid="fight-chip">
+              <Icon name="swords" size={18} />
+              {combat.round ? `Fight · Round ${combat.round}` : 'Fight · rolling initiative'}
+            </button>
+          )}
+          <div className="grow" />
+          <div className="plate dm-toolbar">
             <button
-              className="button small"
+              className="tool icon-tool"
               disabled={!undo.length}
               onClick={() => run(store.request('dm:undo', {}))}
               title={undo[0] ? `Undo: ${undo[0].label}` : 'Nothing to undo'}
+              aria-label={undo[0] ? `Undo: ${undo[0].label}` : 'Undo'}
               data-testid="dm-undo"
             >
-              <Icon name="undo" size={16} />
-              <span className="action-label">{undo[0] ? `Undo: ${undo[0].label.length > 22 ? undo[0].label.slice(0, 21) + '…' : undo[0].label}` : 'Undo'}</span>
+              <Icon name="undo" size={18} />
             </button>
-            <button className="button small" onClick={() => {
-                const shown = shownView(state);
-                setCamera(onMap({ ...camera, x: shown.x, y: shown.y }));
-              }} title="Centre your map on what the Main Screen shows" aria-label="Centre on the Main Screen">
-              <Icon name="target" size={16} />
-              <span className="action-label">Main Screen</span>
+            <button className={`tool ${popover === 'scene' ? 'on' : ''}`} onClick={() => toggle('scene')} aria-expanded={popover === 'scene'} data-pop="scene" data-testid="scene-menu">
+              <Icon name={state.settings.time === 'night' ? 'moon' : 'sun'} size={18} />
+              Scene
+              <span className="tool-note">{sceneSummary(state.settings)}</span>
+              <Icon name="chevronDown" size={14} />
             </button>
-            {/* What the Main Screen does, one tap away (not only in the Main Screen tab). */}
-            <button
-              className={`button small ${following ? 'on' : ''}`}
-              aria-pressed={following}
-              onClick={() => run(store.request('view:mode', { mode: following ? 'directed' : 'auto' }))}
-              title={following ? 'The Main Screen follows the party. Tap to keep it where it is.' : 'The Main Screen shows what you point it at. Tap to follow the party.'}
-              data-testid="header-follow"
-            >
-              <Icon name="follow" size={16} />
-              <span className="action-label">{following ? 'Following' : 'Follow the party'}</span>
-            </button>
-            <button
-              className={`button small ${state.table.curtain ? 'on' : ''}`}
-              onClick={() => run(store.request('table:curtain', { on: !state.table.curtain }))}
-              aria-pressed={!!state.table.curtain}
-              title="Hide the Main Screen behind a waiting scene"
-              data-testid="curtain-toggle"
-            >
-              <Icon name="curtain" size={16} />
-              <span className="action-label">{state.table.curtain ? 'Curtain is closed' : 'Curtain'}</span>
-            </button>
-            <button className={`button small icon-only ${menu ? 'on' : ''}`} onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Menu" title="Menu">
-              <Icon name="menu" size={16} />
+            <button className={`tool ${popover === 'table' ? 'on' : ''}`} onClick={() => toggle('table')} aria-expanded={popover === 'table'} data-pop="table" data-testid="tab-table">
+              <Icon name="screen" size={18} />
+              Main Screen
+              <span className="tool-note">
+                {state.table.curtain ? 'Curtain closed' : state.table.prep ? 'Preparing' : following ? 'Following the party' : 'Where you point it'}
+                {!table?.connected && ' · off'}
+              </span>
+              <Icon name="chevronDown" size={14} />
             </button>
           </div>
+          {!combat && (
+            <button className="plate tool fight-start" onClick={() => setPanel('combat')} data-testid="tab-combat">
+              <Icon name="swords" size={18} />
+              Start a fight
+            </button>
+          )}
+          <button className={`plate tool icon-tool ${popover === 'menu' ? 'on' : ''}`} onClick={() => toggle('menu')} aria-expanded={popover === 'menu'} aria-label="Menu" title="Menu" data-pop="menu" data-testid="dm-menu">
+            <Icon name="menu" size={20} />
+          </button>
         </div>
-        {menu && (
-          <div className="hud game-menu dm-menu">
-            <div className="button-row">
-              <button className="button" onClick={() => run(store.request('game:phase', { phase: 'lobby' }))} title="Shows the join screen on the Main Screen again">
-                Back to the lobby
+        {popover === 'scene' && (
+          <div className="hud dm-pop" ref={popRef}>
+            <SceneMenu store={store} state={state} run={run} />
+          </div>
+        )}
+        {popover === 'table' && (
+          <div className="hud dm-pop" ref={popRef}>
+            <MainScreenControls store={store} state={state} dmCamera={camera} onCentre={() => {
+                const shown = shownView(state);
+                setCamera(onMap({ ...camera, x: shown.x, y: shown.y }));
+              }} />
+          </div>
+        )}
+        {popover === 'menu' && (
+          <div className="hud dm-pop dm-menu" ref={popRef}>
+            <p className="hint">
+              {state.campaign?.name} · game <strong>{state.code}</strong> · <span className={`dot ${table?.connected ? 'on' : 'off'}`} /> {table?.connected ? 'Main Screen on' : 'Main Screen off'}
+            </p>
+            <div className="menu-list">
+              <button className="button block" onClick={() => (setPanel('campaign'), setPopover(null))} data-testid="tab-campaign">
+                <Icon name="bookmark" size={18} />
+                Campaign: saving, custom content, house rules
               </button>
-              <a className="button" href={settingsLink()} data-testid="open-settings">Settings</a>
-              <RealDiceToggle store={store} />
-              <button className="button" onClick={() => openRulesHelp()} data-testid="open-rules-help">
+              <button className="button block" onClick={() => (openRulesHelp(), setPopover(null))} data-testid="open-rules-help">
                 <Icon name="info" size={18} />
                 Rules help
               </button>
-              <button className="button" onClick={() => nextPanelSide(side)} aria-label="Move the controls" title="Move the controls to another side">
-                <Icon name="swap" size={18} />
-                Move the controls
+              <RealDiceToggle store={store} />
+              <a className="button block" href={settingsLink()} data-testid="open-settings">
+                <Icon name="gear" size={18} />
+                Settings
+              </a>
+              <button className="button block" onClick={() => run(store.request('game:phase', { phase: 'lobby' }))} title="Shows the join screen on the Main Screen again">
+                Back to the lobby
               </button>
-              <button className="button danger" onClick={() => store.leave()}>Leave game</button>
+              <button className="button block danger" onClick={() => store.leave()}>Leave game</button>
             </div>
           </div>
         )}
@@ -352,12 +367,35 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           <MapEditorPanel editor={editor} onDone={() => setEditing(false)} />
         ) : (
         <>
-        <div className="panel-head">
-          <h2>{PANELS.find((p) => p.id === panel)?.label}</h2>
-          <button className="icon-btn panel-fold" onClick={() => setPanelOpen(false)} aria-label="Fold the panel away" title="Fold the panel away to see the whole map" data-testid="panel-fold">
-            <Icon name={side === 'left' ? 'chevronLeft' : side === 'bottom' ? 'chevronDown' : 'chevronRight'} size={18} />
-          </button>
+        <div className="tabs dm-tabs" role="tablist">
+          {combat && (
+            <button className={panel === 'combat' ? 'on' : ''} onClick={() => setPanel('combat')} data-testid="tab-combat">
+              Fight
+            </button>
+          )}
+          {TABS.map((p) => (
+            <button
+              key={p.id}
+              className={panel === p.id ? 'on' : ''}
+              onClick={() => {
+                // Creatures again: back to the list (the selected creature is let go).
+                if (p.id === 'add') setSelectedId(null);
+                setPanel(p.id);
+              }}
+              data-testid={`tab-${p.id}`}
+            >
+              {p.label}
+              {p.id === 'party' && state.xpPending ? <span className="tab-dot" /> : null}
+              {p.id === 'story' && (state.talks.some((t) => t.waiting) || dmUnread) ? <span className="tab-dot" /> : null}
+            </button>
+          ))}
         </div>
+        {panel === 'campaign' && (
+          <div className="row panel-title">
+            <h2 className="grow">Campaign</h2>
+            <button className="icon-btn" onClick={() => setPanel('world')} aria-label="Close"><Icon name="close" size={18} /></button>
+          </div>
+        )}
         {error && (
           <p className="error" onClick={() => setError(null)}>
             {error}
@@ -377,27 +415,32 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             {state.xpPending.total.toLocaleString('en')} XP to share out
           </button>
         )}
-        {atEdge && !preview && (
-          <button
-            className="button block"
-            onClick={() => {
-              setPanel('world');
-              setTravelAsk((n) => n + 1);
-            }}
-            data-testid="edge-travel"
-          >
-            The party is at the edge of the map: open the travel map
-          </button>
+        {showEdge && (
+          <div className="card edge-note" data-testid="edge-note">
+            <button
+              className="text-button grow"
+              onClick={() => {
+                setPanel('world');
+                setTravelAsk((n) => n + 1);
+              }}
+              data-testid="edge-travel"
+            >
+              The party is at the edge of the map: open the travel map
+            </button>
+            <button className="icon-btn" onClick={() => setEdgeDismissed(`${state.placeId}|${partyAt}`)} aria-label="Not now" title="Not now" data-testid="edge-dismiss">
+              <Icon name="close" size={18} />
+            </button>
+          </div>
         )}
 
-        {panel === 'token' &&
+        {panel === 'add' &&
           (selected ? (
             <div className="stack-sm">
               <div className="selected-head">
                 <span className="portrait small" style={{ background: selected.color }} aria-hidden="true">{selected.name.trim().charAt(0).toUpperCase()}</span>
                 <div className="grow">
                   <strong>{selected.name}</strong>
-                  <div className="hint" data-testid="selected-owner">{selected.kind === 'player' ? playerLine(selected, owner) : selected.stats?.monster ? 'monster' : selected.kind}</div>
+                  <div className="hint" data-testid="selected-owner">{selected.kind === 'player' ? playerLine(selected, owner, !!state.table.flat) : selected.stats?.monster ? 'monster' : selected.kind}</div>
                 </div>
                 {selected.stats && (
                   <span className="seals">
@@ -411,7 +454,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
                     </span>
                   </span>
                 )}
-                <button className="icon-btn" onClick={() => setSelectedId(null)} aria-label="Deselect"><Icon name="close" size={18} /></button>
+                <button className="icon-btn" onClick={() => setSelectedId(null)} aria-label="Back to all creatures" title="Back to all creatures"><Icon name="close" size={18} /></button>
               </div>
               <UnseenNote state={state} token={selected} />
               <h4 className="section-label">Health and conditions</h4>
@@ -496,10 +539,16 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
               </button>
             </div>
           ) : (
-            <div className="empty-state">
-              <strong>Nothing selected</strong>
-              <p className="hint">Tap a token on the map to see its health, conditions and actions. Drag tokens to move them.</p>
-            </div>
+            <>
+              <p className="hint">Tap a creature on the map to see its health, conditions and actions. Drag it to move it.</p>
+              <h4 className="section-label">A monster from the rules</h4>
+              {/* (the list stays, to add more; tap one on the map to see it) */}
+              <MonsterPicker store={store} onAdded={() => {}} />
+              <h4 className="section-label">Your own token</h4>
+              <AddToken store={store} onAdded={(id) => setSelectedId(id)} />
+              <h4 className="section-label">Plan an encounter</h4>
+              <EncounterBuilder store={store} state={state} onAdded={() => {}} />
+            </>
           ))}
 
         {panel === 'combat' && (
@@ -507,22 +556,12 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             store={store}
             state={state}
             onRoll={targeting.show}
+            targeting={targeting}
             onSelect={(id) => {
               setSelectedId(id);
-              setPanel('token');
+              setPanel('add');
             }}
           />
-        )}
-
-        {panel === 'add' && (
-          <>
-            <h4 className="section-label">A monster from the rules</h4>
-            <MonsterPicker store={store} onAdded={(id) => setSelectedId(id)} />
-            <h4 className="section-label">Your own token</h4>
-            <AddToken store={store} onAdded={(id) => setSelectedId(id)} />
-            <h4 className="section-label">Plan an encounter</h4>
-            <EncounterBuilder store={store} state={state} onAdded={(id) => setSelectedId(id)} />
-          </>
         )}
 
         {panel === 'world' && (
@@ -595,7 +634,6 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
 
         {panel === 'story' && <StoryPanel store={store} state={state} />}
 
-        {panel === 'table' && <MainScreenControls store={store} state={state} dmCamera={camera} />}
 
         {panel === 'party' && partyTab === 'players' && (
           <ul className="list">
@@ -644,10 +682,11 @@ function UnseenNote({ state, token }: { state: RoomState; token: Token }) {
 }
 
 /** Who plays a player token, with their seat, so two tokens with the same name can be told apart. */
-function playerLine(token: Token, owner: Member | null | undefined) {
+function playerLine(token: Token, owner: Member | null | undefined, flat: boolean) {
   if (token.left) return 'player left the game: waiting out of sight';
   if (!owner) return 'no player';
-  const seat = seatNumber(owner.seat);
+  // (seats only matter when the Main Screen lies flat on the table)
+  const seat = flat ? seatNumber(owner.seat) : null;
   return `played by ${owner.name}${seat ? ` · seat ${seat}` : ''}${owner.connected ? '' : ' · away'}`;
 }
 

@@ -3,12 +3,8 @@ import { SEATS, type Member, type RoomState, type SeatId } from '../../../shared
 import { clientId, loadSession, peekRoom, read, saveSession, write, type ApiError } from '../socket.ts';
 import { GameStore, useGame } from '../game.ts';
 import { seatNumber } from '../seats.ts';
-import { settingsLink } from '../settings.ts';
 import { DiceAskDialog } from '../components/DiceAsk.tsx';
 import { useWakeLock } from '../wakeLock.ts';
-import { CalibrationControls } from '../components/CalibrationControls.tsx';
-import { CharacterList } from '../characters/CharacterList.tsx';
-import { useRules } from '../rules/index.ts';
 import { KeptOutList, RemoveButtons } from '../components/KeepOut.tsx';
 import { Icon } from '../components/Icon.tsx';
 
@@ -19,9 +15,9 @@ const loadDmGame = () => import('./DmGame.tsx');
 const PlayerGame = lazy(() => loadPlayerGame().then((m) => ({ default: m.PlayerGame })));
 const DmGame = lazy(() => loadDmGame().then((m) => ({ default: m.DmGame })));
 const RulesHelpHost = lazy(() => import('../components/RulesHelp.tsx').then((m) => ({ default: m.RulesHelpHost })));
-const CampaignPanel = lazy(() => import('../components/CampaignPanel.tsx').then((m) => ({ default: m.CampaignPanel })));
+const CampaignPicker = lazy(() => import('../components/CampaignPanel.tsx').then((m) => ({ default: m.CampaignPicker })));
+const CoDmsAndKey = lazy(() => import('../components/CampaignPanel.tsx').then((m) => ({ default: m.CoDmsAndKey })));
 const CharacterScreen = lazy(() => import('../characters/CharacterScreen.tsx').then((m) => ({ default: m.CharacterScreen })));
-const HomebrewPanel = lazy(() => import('../characters/HomebrewPanel.tsx').then((m) => ({ default: m.HomebrewPanel })));
 
 const loading = <p className="hint">Loading…</p>;
 
@@ -65,48 +61,55 @@ export function JoinScreen({ initialRole }: { initialRole: Role }) {
 
   const inGame = game.me && game.state;
   const playing = game.state?.phase === 'playing';
-  return (
-    <main className={`page join ${inGame && playing ? 'in-play' : ''}`}>
-      {!(inGame && playing) && (
-        <header className="page-header">
-          <a href="/" className="back"><Icon name="chevronLeft" size={18} />dnd</a>
-          {game.code && (
-            <span className={`dot ${game.status === 'open' ? 'on' : 'off'}`} title={game.status === 'open' ? 'Connected' : 'Offline'} />
-          )}
-        </header>
-      )}
-      {inGame && game.status !== 'open' && <p className="status warn">Connection lost, reconnecting…</p>}
-      {game.notice && (
-        <p className={`status ${inGame && playing ? 'toast' : ''}`} onClick={() => store.dismissNotice()} role="status">
-          {game.notice} <span className="hint">(tap to close)</span>
-        </p>
-      )}
-      {inGame && playing && <DiceAskDialog store={store} asks={game.asks} />}
-      <KeepAwake active={!!(inGame && playing)} />
-      {inGame && (
+  const notice = game.notice && (
+    <p className={`status ${inGame && playing ? 'toast' : ''}`} onClick={() => store.dismissNotice()} role="status">
+      {game.notice} <span className="hint">(tap to close)</span>
+    </p>
+  );
+  if (inGame && playing) {
+    return (
+      <main className="page join in-play">
+        {game.status !== 'open' && <p className="status warn">Connection lost, reconnecting…</p>}
+        {notice}
+        <DiceAskDialog store={store} asks={game.asks} />
+        <KeepAwake active />
         <Suspense fallback={null}>
           <RulesHelpHost homebrew={game.state?.homebrew} />
         </Suspense>
-      )}
-      <Suspense fallback={loading}>
-      {game.ended === 'replaced' ? (
-        <button className="button primary block" onClick={() => store.open(game.code!)}>Use this device instead</button>
-      ) : inGame ? (
-        role === 'player' ? (
-          playing ? (
+        <Suspense fallback={loading}>
+          {role === 'player' ? (
             <PlayerGame store={store} me={game.me!} state={game.state!} onSwitchRole={() => switchRole('dm')} />
           ) : (
-            <PlayerLobby store={store} me={game.me!} state={game.state!} onSwitchRole={() => switchRole('dm')} />
-          )
-        ) : playing ? (
-          <DmGame store={store} state={game.state!} undo={game.undo} />
-        ) : (
-          <DmLobby store={store} me={game.me!} state={game.state!} onSwitchRole={() => switchRole('player')} />
-        )
-      ) : (
-        <JoinForm store={store} role={role} onRoleChange={setRole} oldGame={!resume && last && last.code !== linkCode ? last : null} onGoBack={goBack} />
-      )}
-      </Suspense>
+            <DmGame store={store} state={game.state!} undo={game.undo} />
+          )}
+        </Suspense>
+      </main>
+    );
+  }
+  return (
+    <main className="sheet-desk join">
+      <section className="sheet-page">
+        {inGame && game.status !== 'open' && <p className="status warn">Connection lost, reconnecting…</p>}
+        {notice}
+        {inGame && (
+          <Suspense fallback={null}>
+            <RulesHelpHost homebrew={game.state?.homebrew} />
+          </Suspense>
+        )}
+        <Suspense fallback={loading}>
+          {game.ended === 'replaced' ? (
+            <button className="button primary block" onClick={() => store.open(game.code!)}>Use this device instead</button>
+          ) : inGame ? (
+            role === 'player' ? (
+              <PlayerLobby store={store} me={game.me!} state={game.state!} onSwitchRole={() => switchRole('dm')} />
+            ) : (
+              <DmLobby store={store} state={game.state!} />
+            )
+          ) : (
+            <JoinForm store={store} role={role} onRoleChange={setRole} oldGame={!resume && last && last.code !== linkCode ? last : null} onGoBack={goBack} />
+          )}
+        </Suspense>
+      </section>
     </main>
   );
 }
@@ -223,42 +226,58 @@ function JoinForm({
     }
   }
 
+  const flat = !!preview?.table.flat;
   return (
-    <form className="card" onSubmit={submit}>
-      <h2>Join the game</h2>
-      <div className="segmented" role="radiogroup" aria-label="Join as">
-        <button type="button" role="radio" aria-checked={role === 'player'} className={role === 'player' ? 'on' : ''} onClick={() => onRoleChange('player')}>
-          Player
-        </button>
-        <button type="button" role="radio" aria-checked={role === 'dm'} className={role === 'dm' ? 'on' : ''} onClick={() => onRoleChange('dm')}>
-          Dungeon Master
-        </button>
+    <form className="sheet-form" onSubmit={submit}>
+      <div className="topline">
+        <a href="/" className="text-button back-link">
+          <Icon name="chevronLeft" size={18} />
+          Back
+        </a>
       </div>
-      <label>
-        Game code
-        <input
-          className="code-input"
-          value={code}
-          onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4))}
-          placeholder="ABCD"
-          autoCapitalize="characters"
-          autoComplete="off"
-          inputMode="text"
-          required
-        />
+      <h1 className="page-title">{role === 'dm' ? 'Run the game' : 'Join a game'}</h1>
+      <hr />
+      <label className="field">
+        <span className="label-caps">Game code</span>
+        <span className="code-boxes">
+          <input
+            className="code-input"
+            value={code}
+            onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4))}
+            autoCapitalize="characters"
+            autoComplete="off"
+            inputMode="text"
+            aria-label="Game code"
+            required
+          />
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i} className={`code-box ${i === Math.min(code.length, 3) ? 'next' : ''}`} aria-hidden="true">
+              {code[i] ?? ''}
+            </span>
+          ))}
+        </span>
+        <span className="hint">
+          {role === 'dm' ? (
+            <>
+              Shown on the Main Screen. No Main Screen yet? Open this site on the TV and choose <em>Start a game here</em>.
+            </>
+          ) : (
+            'Four letters, shown on the Main Screen.'
+          )}
+        </span>
       </label>
-      <label>
-        Your name
+      <label className="field">
+        <span className="label-caps">Your name</span>
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={24} required />
       </label>
 
       {role === 'dm' && dmTaken && (
         <div className="stack-sm" data-testid="co-dm">
           <p className="hint">
-            {dm!.name} is already the Dungeon Master. You can join as <strong>co-DM</strong> (with the same powers) with the campaign key: {dm!.name} finds it in the Campaign tab, under “More”.
+            {dm!.name} is already the Dungeon Master. You can join as <strong>co-DM</strong> (with the same powers) with the campaign key: {dm!.name} finds it in the menu, under Campaign.
           </p>
-          <label>
-            Campaign key
+          <label className="field">
+            <span className="label-caps">Campaign key</span>
             <input
               value={coDmKey}
               onChange={(e) => setCoDmKey(e.target.value.toUpperCase())}
@@ -271,7 +290,8 @@ function JoinForm({
         </div>
       )}
 
-      {role === 'player' && preview && (
+      {/* Seats only matter when the Main Screen lies flat with players all around it. */}
+      {role === 'player' && flat && (
         <fieldset>
           <legend>Where are you sitting?</legend>
           <p className="hint">Match the seat numbers shown on the Main Screen.</p>
@@ -281,14 +301,20 @@ function JoinForm({
       )}
 
       {error && <p className="error" data-testid="join-error">{error}</p>}
-      <button className="button primary block big" disabled={busy || code.length !== 4 || !name.trim()}>
-        {busy ? 'Joining…' : role === 'dm' ? (dmTaken ? 'Join as co-DM' : 'Join as Dungeon Master') : 'Join as player'}
-      </button>
-      {oldGame && oldName !== null && (
-        <button type="button" className="text-button" onClick={onGoBack} data-testid="go-back-old-game">
-          Go back to {oldName ? <strong>{oldName}</strong> : 'your last game'} (game {oldGame.code}) instead
+      <div className="grow" />
+      <div className="sheet-actions">
+        <button className="button primary block big" disabled={busy || code.length !== 4 || !name.trim()}>
+          {busy ? 'Joining…' : role === 'dm' ? (dmTaken ? 'Join as co-DM' : 'Join as Dungeon Master') : 'Join as a player'}
         </button>
-      )}
+        <button type="button" className="text-button" onClick={() => onRoleChange(role === 'dm' ? 'player' : 'dm')} data-testid="switch-role">
+          {role === 'dm' ? 'I am a player' : 'I am the Dungeon Master'}
+        </button>
+        {oldGame && oldName !== null && (
+          <button type="button" className="text-button" onClick={onGoBack} data-testid="go-back-old-game">
+            Go back to {oldName ? <strong>{oldName}</strong> : 'your last game'} (game {oldGame.code}) instead
+          </button>
+        )}
+      </div>
     </form>
   );
 }
@@ -310,6 +336,8 @@ function PlayerLobby({
   const taken = new Set(state.members.filter((m) => m.role === 'player' && m.id !== me.id).map((m) => m.seat));
   const dm = state.members.find((m) => m.role === 'dm' && !m.coDm) ?? state.members.find((m) => m.role === 'dm');
   const others = state.members.filter((m) => m.role === 'player' && m.id !== me.id);
+  // Characters nobody here plays (made by the Dungeon Master, or left by a player): one can be taken.
+  const free = state.characters.filter((c) => !state.members.some((m) => m.id === c.ownerId && m.connected));
 
   useEffect(() => {
     void loadPlayerGame();
@@ -320,70 +348,127 @@ function PlayerLobby({
   }
 
   return (
-    <section className="card" data-testid="player-lobby">
-      <p className="label">You're in game <strong>{state.code}</strong></p>
-      <h2 className="me-name">
-        <span className="badge-dot big" style={{ background: me.color }} />
-        {me.name}
-      </h2>
-      <p>
-        Waiting for the Dungeon Master to start
-        {state.campaign ? <> <strong>{state.campaign.name}</strong></> : ' the campaign'}.
-      </p>
-      <div className="character-card">
-        <div className="label">Your character</div>
-        {myCharacter ? (
-          <div className="row">
-            <div className="grow">
-              <strong data-testid="my-character">{myCharacter.name}</strong>
-              <div className="hint">{myCharacter.summary.classLine}</div>
-            </div>
-            <button className="button small" onClick={() => setShowCharacter(true)}>Open</button>
-          </div>
-        ) : state.campaign ? (
-          <button className="button primary block" onClick={() => setShowCharacter(true)} data-testid="create-character">
-            Create your character
-          </button>
-        ) : (
-          <p className="hint">You can create your character once the Dungeon Master has chosen the campaign.</p>
-        )}
+    <div className="sheet-form" data-testid="player-lobby">
+      <div className="topline">
+        <span className="fine">
+          Game <strong>{state.code}</strong>
+          {state.campaign && <> · {state.campaign.name}</>}
+        </span>
+        <button className="text-button" onClick={() => store.leave()}>Leave game</button>
       </div>
+      <h1 className="page-title">{myCharacter ? `You're ready, ${me.name}` : `Welcome, ${me.name}`}</h1>
+      <p className="lede">
+        {myCharacter ? 'The game starts when the Dungeon Master is ready.' : state.campaign ? 'While the Dungeon Master gets ready, make your character.' : 'The Dungeon Master is choosing the campaign. You can make your character once they have.'}
+      </p>
+      <hr />
+      <h3 className="label-caps">Your character</h3>
+      {myCharacter ? (
+        <div className="card lobby-character">
+          <span className="grow">
+            <strong className="card-title" data-testid="my-character">{myCharacter.name}</strong>
+            <span className="hint block">{myCharacter.summary.classLine}</span>
+            <button className="text-button" onClick={() => setShowCharacter(true)}>Open</button>
+          </span>
+          <span className="seals">
+            <span className="seal">
+              <b>{myCharacter.summary.ac}</b>
+              <small>AC</small>
+            </span>
+            <span className="seal">
+              <b>{myCharacter.hp.max}</b>
+              <small>HP</small>
+            </span>
+          </span>
+        </div>
+      ) : (
+        <div className="card empty-state">
+          <strong className="card-title">No character yet</strong>
+          <p className="hint">It takes about ten minutes, step by step. The app does the maths.</p>
+        </div>
+      )}
       {showCharacter && (
         <Suspense fallback={loading}>
           <CharacterScreen store={store} character={myCharacter} editable onClose={() => setShowCharacter(false)} />
         </Suspense>
       )}
-      <fieldset>
-        <legend>Your seat</legend>
-        <SeatPicker value={me.seat} taken={taken} onChange={changeSeat} />
-      </fieldset>
+      {/* Seats only matter when the Main Screen lies flat with players all around it. */}
+      {state.table.flat && (
+        <fieldset>
+          <legend>Your seat</legend>
+          <SeatPicker value={me.seat} taken={taken} onChange={changeSeat} />
+        </fieldset>
+      )}
       {error && <p className="error">{error}</p>}
-      <h3>At the table</h3>
-      <MemberList dm={dm} players={others} />
-      <div className="row-buttons">
+      <h3 className="label-caps">At the table</h3>
+      <ul className="list people">
+        <li>
+          {dm ? <Face name={dm.name} color="var(--accent)" /> : <span className="face-free" />}
+          <span className="grow">{dm ? dm.name : 'No Dungeon Master yet'}</span>
+          <span className="hint">{dm ? `Dungeon Master${dm.coDm ? ' (co-DM)' : ''}${dm.connected ? '' : ' · away'}` : ''}</span>
+        </li>
+        {others.map((p) => (
+          <li key={p.id}>
+            <Face name={p.name} color={p.color} />
+            <span className="grow">{p.name}</span>
+            <span className="hint">{readiness(state, p)}</span>
+          </li>
+        ))}
+        <li>
+          <Face name={me.name} color={me.color} />
+          <span className="grow">
+            {me.name} <span className="hint">(you)</span>
+          </span>
+          <span className="hint">{myCharacter ? 'ready' : 'no character yet'}</span>
+        </li>
+      </ul>
+      <div className="grow" />
+      <div className="sheet-actions">
+        {myCharacter ? (
+          <p className="waiting-line">
+            <span className="dot-wait" aria-hidden="true" />
+            Waiting for the Dungeon Master
+          </p>
+        ) : state.campaign ? (
+          <>
+            <button className="button primary block big" onClick={() => setShowCharacter(true)} data-testid="create-character">
+              Make my character
+            </button>
+            {free.length > 0 && (
+              <button className="text-button" onClick={() => setShowCharacter(true)} data-testid="use-made-character">
+                {`Use one the Dungeon Master made (${free.length})`}
+              </button>
+            )}
+          </>
+        ) : null}
         {!dm && (
           <button className="text-button" onClick={onSwitchRole}>
             Be the Dungeon Master instead
           </button>
         )}
-        <button className="text-button" onClick={() => store.leave()}>Leave game</button>
       </div>
-    </section>
+    </div>
   );
 }
 
-function DmLobby({
-  store,
-  me,
-  state,
-  onSwitchRole,
-}: {
-  store: GameStore;
-  me: Member;
-  state: RoomState;
-  onSwitchRole: () => void;
-}) {
+/** Whether a player at the table is ready to play. */
+function readiness(state: RoomState, p: Member) {
+  const c = state.characters.find((x) => x.ownerId === p.id);
+  const away = p.connected ? '' : ' · away';
+  return (c ? `${c.name}, ready` : 'no character yet') + away;
+}
+
+/** A round face with someone's first letter, in their colour. */
+function Face({ name, color }: { name: string; color: string }) {
+  return (
+    <span className="portrait small" style={{ background: color }} aria-hidden="true">
+      {name.trim().charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
+function DmLobby({ store, state }: { store: GameStore; state: RoomState }) {
   const [error, setError] = useState<string | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const players = state.members.filter((m) => m.role === 'player');
   const table = state.members.find((m) => m.role === 'table');
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
@@ -391,90 +476,66 @@ function DmLobby({
   useEffect(() => {
     void loadDmGame();
   }, []);
+  // A campaign was just opened: show it, ready to start.
+  useEffect(() => setChoosing(false), [state.campaign?.name]);
 
+  const picking = !state.campaign || choosing;
   return (
-    <section className="stack" data-testid="dm-lobby">
-      <div className="card">
-        <div className="label">Dungeon Master · game {state.code}</div>
-        <h2 className="me-name">{me.name}</h2>
-        <p className="status-line">
-          <span className={`dot ${table?.connected ? 'on' : 'off'}`} /> Main Screen {table?.connected ? 'connected' : 'offline'}
-        </p>
+    <div className="sheet-form" data-testid="dm-lobby">
+      <div className="topline">
+        <span className="fine">
+          Game <strong>{state.code}</strong>
+        </span>
+        <span className="fine">
+          <span className={`dot ${table?.connected ? 'on' : 'off'}`} /> {table?.connected ? 'Main Screen connected' : 'Main Screen offline'}
+        </span>
       </div>
-
-      <div className="card">
-        <h3 className="step-title"><span className="step-num">1</span> Campaign</h3>
-        <Suspense fallback={loading}>
-          <CampaignPanel store={store} state={state} />
-        </Suspense>
-      </div>
-
-      {state.campaign && (
-        <div className="card">
-          <h3>Characters</h3>
-          <CharacterList store={store} state={state} />
-        </div>
+      {picking ? (
+        <>
+          <h1 className="page-title">Choose a campaign</h1>
+          <hr />
+          <Suspense fallback={loading}>
+            <CampaignPicker store={store} state={state} onCancel={state.campaign ? () => setChoosing(false) : undefined} />
+          </Suspense>
+        </>
+      ) : (
+        <>
+          <h1 className="page-title place-name" data-testid="campaign-name">{state.campaign!.name}</h1>
+          <p className="hint">
+            <button className="text-button" onClick={() => setChoosing(true)}>Change the campaign</button>
+          </p>
+          <hr />
+          <h3 className="label-caps">At the table</h3>
+          {players.length === 0 && <p className="hint">Players join by scanning the QR code on the Main Screen.</p>}
+          <ul className="list people">
+            {players.map((p) => (
+              <li key={p.id}>
+                <Face name={p.name} color={p.color} />
+                <span className="grow">
+                  {p.name}
+                  {state.table.flat && <span className="hint"> · seat {seatNumber(p.seat) || '–'}</span>}
+                  <span className="hint block">{readiness(state, p)}</span>
+                </span>
+                <RemoveButtons store={store} player={p} run={run} />
+              </li>
+            ))}
+          </ul>
+          <KeptOutList store={store} state={state} run={run} />
+          <p className="hint">Others can still join after the start: the code stays on the Main Screen.</p>
+          <Suspense fallback={null}>
+            <CoDmsAndKey store={store} state={state} />
+          </Suspense>
+          <div className="grow" />
+          {error && <p className="error">{error}</p>}
+          <div className="sheet-actions">
+            <button className="button primary block big" onClick={() => run(store.request('game:phase', { phase: 'playing' }))} data-testid="start-campaign">
+              Start the game
+            </button>
+            <button className="text-button" onClick={() => store.leave()}>Leave game</button>
+          </div>
+        </>
       )}
-
-      {state.campaign && <CustomContentCard store={store} state={state} />}
-
-      <div className="card">
-        <h3 className="step-title"><span className="step-num">2</span> Main Screen size</h3>
-        <CalibrationControls store={store} table={state.table} />
-      </div>
-
-      <div className="card">
-        <h3 className="step-title"><span className="step-num">3</span> Players ({players.length})</h3>
-        {players.length === 0 && <p className="hint">Players join by scanning the QR code on the Main Screen.</p>}
-        <ul className="list">
-          {players.map((p) => (
-            <li key={p.id}>
-              <span className="badge-dot" style={{ background: p.color }} />
-              <span className="grow">
-                {p.name}
-                <span className="hint"> · Seat {seatNumber(p.seat) || '–'}{!p.connected && ' · away'}</span>
-              </span>
-              <RemoveButtons store={store} player={p} run={run} />
-            </li>
-          ))}
-        </ul>
-        <KeptOutList store={store} state={state} run={run} />
-      </div>
-      <div className="card">
-        <button
-          className="button primary block big"
-          disabled={!state.campaign}
-          onClick={() => run(store.request('game:phase', { phase: 'playing' }))}
-          data-testid="start-campaign"
-        >
-          {state.campaign ? `Start ${state.campaign.name}` : 'Choose a campaign first (step 1)'}
-        </button>
-        <p className="hint">Players can still join after the start: the join code stays visible on the Main Screen.</p>
-      </div>
-      {error && <p className="error">{error}</p>}
-      <div className="row-buttons">
-        <button className="text-button" onClick={onSwitchRole}>Join as a player instead</button>
-        <button className="text-button" onClick={() => store.leave()}>Leave game</button>
-        <a className="text-button" href={settingsLink()}>Settings</a>
-      </div>
-    </section>
-  );
-}
-
-function MemberList({ dm, players }: { dm: Member | undefined; players: Member[] }) {
-  return (
-    <ul className="list">
-      <li>
-        <span className="badge-dot dm" />
-        {dm ? <>{dm.name} <span className="hint">Dungeon Master{dm.coDm && ' (co-DM)'}{!dm.connected && ' · away'}</span></> : <span className="hint">No Dungeon Master yet</span>}
-      </li>
-      {players.map((p) => (
-        <li key={p.id}>
-          <span className="badge-dot" style={{ background: p.color }} /> {p.name}
-          {!p.connected && <span className="hint"> · away</span>}
-        </li>
-      ))}
-    </ul>
+    </div>
   );
 }
 
@@ -505,27 +566,5 @@ function SeatPicker({
         </button>
       ))}
     </div>
-  );
-}
-
-/** The DM's custom content, folded away until opened (the rules load when it opens). */
-function CustomContentCard({ store, state }: { store: GameStore; state: RoomState }) {
-  const [open, setOpen] = useState(false);
-  const count = state.homebrew.species.length + state.homebrew.classes.length + state.homebrew.spells.length + state.homebrew.items.length;
-  return (
-    <div className="card">
-      <h3>Custom content ({count})</h3>
-      {open ? <CustomContentInner store={store} state={state} /> : <button className="button block" onClick={() => setOpen(true)}>Species, classes, spells and items</button>}
-    </div>
-  );
-}
-
-function CustomContentInner({ store, state }: { store: GameStore; state: RoomState }) {
-  const rules = useRules(state.homebrew);
-  if (!rules) return <p className="hint">Loading the rules…</p>;
-  return (
-    <Suspense fallback={loading}>
-      <HomebrewPanel store={store} homebrew={state.homebrew} rules={rules} myId="" isDm />
-    </Suspense>
   );
 }

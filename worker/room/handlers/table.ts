@@ -59,6 +59,13 @@ export const tableRequests = {
     return game.commit(room);
   },
 
+  'table:flat': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    requireRole(me, 'dm');
+    room.table.flat = !!msg.on || undefined;
+    return game.commit(room);
+  },
+
   'game:prep': async (ctx, msg) => {
     const { game, room, me } = ctx;
     requireRole(me, 'dm');

@@ -6,7 +6,8 @@ import { centre, check, drag, dragToken, quietFor, startGame, until, visible } f
 const tableScale = async (table) => (await table.locator('.scale-line').boundingBox()).width / 2;
 
 const label = (dm) => dm.getByTestId('table-frame-label');
-const following = async (dm) => (await dm.getByTestId('header-follow').getAttribute('aria-pressed')) === 'true';
+// (the Main Screen button over the DM's map says what it does)
+const following = async (dm) => (await dm.getByTestId('tab-table').textContent()).includes('Following the party');
 
 export default async function (t) {
   const { table, dm } = await startGame(t, { players: ['Ana', 'Bram'] });
@@ -25,18 +26,20 @@ export default async function (t) {
   const h = await centre(dm.getByTestId('table-frame-handle'));
   await drag(dm, h, { x: h.x + 250, y: h.y + 150 }, 10);
   await dm.locator('[data-testid="table-frame-label"]', { hasText: 'Main Screen: you choose' }).waitFor();
-  check(!(await following(dm)), 'the top bar shows it no longer follows');
+  check(!(await following(dm)), 'the toolbar shows it no longer follows');
 
   // One tap on the frame follows again.
   await dm.getByTestId('frame-follow').click();
   await dm.locator('[data-testid="table-frame-label"]', { hasText: 'Following the party' }).waitFor();
   check(await following(dm), 'following again');
 
-  // And from the top bar: off and on.
-  await dm.getByTestId('header-follow').click();
+  // And from the Main Screen menu: off and on.
+  await dm.getByTestId('tab-table').click();
+  await dm.getByTestId('table-directed').click();
   await dm.locator('[data-testid="table-frame-label"]', { hasText: 'Main Screen: you choose' }).waitFor();
-  await dm.getByTestId('header-follow').click();
+  await dm.getByTestId('table-auto').click();
   await dm.locator('[data-testid="table-frame-label"]', { hasText: 'Following the party' }).waitFor();
+  await dm.getByTestId('tab-table').click();
 
   // Bram walks off (the DM drags his token far away).
   // (the Main Screen zooms out to keep both in view: wait until it has, and is still)
