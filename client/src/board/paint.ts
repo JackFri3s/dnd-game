@@ -308,7 +308,7 @@ export class TilePainter {
       } else {
         while (j < found.length && found[j].id === p.id && found[j].d && !found[j].holes) path.addPath(this.pathOf(found[j++]));
       }
-      this.drawPath(ctx, op, base, path, false);
+      this.clipped(ctx, op, base, view, () => this.drawPath(ctx, op, base, path, false));
       i = j;
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -324,7 +324,33 @@ export class TilePainter {
     ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
   }
 
+  /** Paints `fn` cut to the op's clip (none needed where the view lies inside a clip that is a plain rectangle). */
+  private clipped(ctx: Ctx, op: Op, base: M, view: { x: number; y: number; w: number; h: number }, fn: () => void) {
+    const clip = op.k === 'group' ? null : op.clip;
+    if (!clip || rectHolds(clip, view)) return fn();
+    ctx.save();
+    this.setT(ctx, mul(base, clip.m));
+    ctx.clip(this.clipPath(clip.d));
+    fn();
+    ctx.restore();
+  }
+
+  private clipPaths = new Map<string, Path2D>();
+  private clipPath(d: string) {
+    let p = this.clipPaths.get(d);
+    if (!p) {
+      if (this.clipPaths.size > 200) this.clipPaths.clear();
+      this.clipPaths.set(d, (p = new Path2D(d)));
+    }
+    return p;
+  }
+
   private draw(ctx: Ctx, op: Op, base: M, view: { x: number; y: number; w: number; h: number }) {
+    if (op.k !== 'group' && op.clip) return this.clipped(ctx, op, base, view, () => this.drawOne(ctx, op, base, view));
+    this.drawOne(ctx, op, base, view);
+  }
+
+  private drawOne(ctx: Ctx, op: Op, base: M, view: { x: number; y: number; w: number; h: number }) {
     if (op.k === 'path') {
       this.drawPath(ctx, op, base, null, op.rule === 'evenodd');
     } else if (op.k === 'text') {
@@ -550,4 +576,17 @@ const cellKey = (cx: number, cy: number) => (cy + 4096) * 8192 + (cx + 4096);
 
 function toDom(m: M): DOMMatrix {
   return new DOMMatrix([m[0], m[1], m[2], m[3], m[4], m[5]]);
+}
+
+/** Whether a clip is a plain rectangle (as SVG path data M x,y H x V y H x Z, not turned) holding the whole view. */
+const RECT = /^M(-?[\d.]+)[, ](-?[\d.]+)H(-?[\d.]+)V(-?[\d.]+)H(-?[\d.]+)Z$/;
+function rectHolds(clip: { d: string; m: M }, v: { x: number; y: number; w: number; h: number }): boolean {
+  const r = RECT.exec(clip.d);
+  const m = clip.m;
+  if (!r || m[1] !== 0 || m[2] !== 0 || m[0] <= 0 || m[3] <= 0) return false;
+  const x0 = Math.min(+r[1], +r[3]) * m[0] + m[4];
+  const x1 = Math.max(+r[1], +r[3]) * m[0] + m[4];
+  const y0 = Math.min(+r[2], +r[4]) * m[3] + m[5];
+  const y1 = Math.max(+r[2], +r[4]) * m[3] + m[5];
+  return v.x >= x0 && v.y >= y0 && v.x + v.w <= x1 && v.y + v.h <= y1;
 }

@@ -31,9 +31,9 @@ export default async function (t) {
     "underground-kind": "mine",
     "place-biome": "mountain",
   });
-  await table.locator(".u-mine.biome-mountain").waitFor();
+  await table.locator('[data-place="cave"][data-underground="mine"][data-biome="mountain"]').waitFor();
   check(
-    (await table.locator(".biome-swamp").count()) === 0,
+    (await table.locator('[data-biome="swamp"]').count()) === 0,
     "the swamp should be gone from the Main Screen",
   );
 

@@ -76,7 +76,17 @@ export interface Stroke {
   dashOffset: number;
 }
 
-export type Op =
+/** A shape that cuts what is drawn (SVG path data in its frame `m`). */
+export interface Clip {
+  d: string;
+  m: M;
+}
+
+/**
+ * One thing to paint. `clip`: cut to a shape (things in a group that is only cut, as a whole
+ * map cut to its edges, carry it each, so the painter can still find them by where they are).
+ */
+export type Op = (
   /** A shape (SVG path data, in its own frame `m`). */
   | { k: 'path'; d: string; m: M; fill: Paint | null; fillAlpha: number; rule: CanvasFillRule; stroke: Stroke | null; strokeFirst: boolean }
   /** A line of text, at (x, y) in its frame; `size` in map units. */
@@ -109,10 +119,11 @@ export type Op =
       k: 'group';
       alpha: number;
       blend: GlobalCompositeOperation;
-      clip: { d: string; m: M } | null;
+      clip: Clip | null;
       mask: { img: number; x: number; y: number; w: number; h: number; m: M } | null;
       ops: Op[];
-    };
+    }
+) & { clip?: Clip | null };
 
 /** A repeating pattern: one tile of w × h (in the pattern's frame), turned by `m`, drawn by `ops`. */
 export interface Pattern {

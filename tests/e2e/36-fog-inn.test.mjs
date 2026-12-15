@@ -50,7 +50,7 @@ export default async function (t) {
         check((await page.getByTestId('token-Goblin Boss').count()) === 0, `${name} should not see the goblin behind a wall at ${dx},${dy}`);
       }
       if (!walled) {
-        const title = await mark.locator('title').textContent();
+        const title = await mark.getAttribute('title');
         check(/wall or closed door/.test(title), `the DM's map should say a wall is in the way, got "${title}"`);
       }
       walled++;

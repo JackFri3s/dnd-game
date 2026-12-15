@@ -763,7 +763,7 @@ export function MapBoard({
       )}
       {/* The things to tap, see-through, over the drawn map; moved with the camera. */}
       <div className="map-hits" ref={hitsRef}>
-        <div className="map-area" style={box(0, 0, state.board.w, state.board.h)} data-testid="board" data-place={place?.kind} data-biome={place?.context?.biome ?? 'woodland'} />
+        <div className="map-area" style={box(0, 0, state.board.w, state.board.h)} data-testid="board" data-place={place?.kind} data-biome={place?.context?.biome ?? 'woodland'} data-underground={place?.context?.underground} />
         {gridOn && camera.scale >= 10 && <div className="map-area" style={box(0, 0, Math.floor(state.board.w), Math.floor(state.board.h))} data-testid="grid" data-squares={Math.floor(state.board.w)} />}
         {fog && sight && place && <div className="map-mark" style={box(0, 0, state.board.w, state.board.h)} data-testid="fog" />}
         {[highlight, local].map((h, i) => {

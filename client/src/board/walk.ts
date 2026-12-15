@@ -323,7 +323,11 @@ export class SvgWalker {
     } else {
       this.leaf(el, st, m, into);
     }
-    if (group && group.ops.length) {
+    if (group && group.ops.length && group.clip && !group.mask && group.alpha === 1 && group.blend === 'source-over') {
+      // Only cut to a shape: each thing carries the cut (see Op), so big groups stay findable by place.
+      const clip = group.clip;
+      for (const o of group.ops) out.push(o.k !== 'group' && !o.clip ? { ...o, clip } : { k: 'group', alpha: 1, blend: 'source-over', clip, mask: null, ops: [o] });
+    } else if (group && group.ops.length) {
       // (one shape in a see-through group is just a see-through shape)
       const one = group.ops.length === 1 && !group.clip && !group.mask && group.blend === 'source-over' ? group.ops[0] : null;
       if (one && (one.k === 'path' || one.k === 'text')) {
