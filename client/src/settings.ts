@@ -5,35 +5,30 @@ import { isArtLevel, type ArtLevel } from '../../shared/art.ts';
 // Settings for this device (chosen from the home menu: Settings).
 
 export type DistanceUnit = 'ft' | 'm';
-export type Theme = 'auto' | 'light' | 'dark';
-export type Style = 'fantasy' | 'minimal' | 'parchment';
+/** The look of the screens: Parchment (light, the default) or Candlelight (the same pages, dark). */
+export type Look = 'parchment' | 'candlelight';
 /** Where the controls sit during play, around the map ('top' is from before: it means bottom now). */
 export type PanelSide = 'auto' | 'bottom' | 'right' | 'top' | 'left';
 
 export interface Settings {
   unit: DistanceUnit;
-  theme: Theme;
-  style: Style;
+  look: Look;
   panel: PanelSide;
   /** Roll real dice and type in the results, or let the screen roll. */
   dice: 'screen' | 'real';
-  /** The style was picked in Settings (not just the default). */
-  styleChosen?: boolean;
   /** How sharp the map art is on this device ('auto': picked from the device). */
   graphics: 'auto' | ArtLevel;
 }
 
-const DEFAULTS: Settings = { unit: 'ft', theme: 'auto', style: 'fantasy', panel: 'auto', dice: 'screen', graphics: 'auto' };
+const DEFAULTS: Settings = { unit: 'ft', look: 'parchment', panel: 'auto', dice: 'screen', graphics: 'auto' };
 const listeners = new Set<() => void>();
 
 let current: Settings = (() => {
   try {
-    const saved = { ...DEFAULTS, ...JSON.parse(read('dnd.settings') ?? '{}') };
+    const { style, theme, styleChosen, ...saved } = { ...DEFAULTS, ...JSON.parse(read('dnd.settings') ?? '{}') };
     if (saved.unit !== 'ft' && saved.unit !== 'm') saved.unit = 'ft'; // "hexes" is gone with the grid
-    // Fantasy is the look for devices that never picked one. Before it existed, every saved
-    // setting carried "minimal" (the old default) whether chosen or not: only a pick made in
-    // Settings since then (styleChosen) or Parchment (never a default) counts as a choice.
-    if (!['fantasy', 'minimal', 'parchment'].includes(saved.style) || (saved.style === 'minimal' && !saved.styleChosen)) saved.style = 'fantasy';
+    // The looks before Parchment and Candlelight: a dark one picked on purpose becomes Candlelight.
+    if (saved.look !== 'parchment' && saved.look !== 'candlelight') saved.look = (style === 'fantasy' && styleChosen) || theme === 'dark' ? 'candlelight' : 'parchment';
     if (saved.graphics !== 'auto' && !isArtLevel(saved.graphics)) saved.graphics = 'auto';
     if (saved.panel === 'top') saved.panel = 'bottom'; // the top of the screen is for your character now
     return saved;
@@ -49,7 +44,7 @@ export function getSettings() {
 export function updateSettings(patch: Partial<Settings>) {
   current = { ...current, ...patch };
   write('dnd.settings', JSON.stringify(current));
-  applyTheme();
+  applyLook();
   listeners.forEach((fn) => fn());
 }
 
@@ -63,15 +58,11 @@ export function useSettings(): Settings {
   );
 }
 
-export function applyTheme() {
+export function applyLook() {
   const root = document.documentElement;
-  // Fantasy is dark only: the light/dark choice doesn't apply to it.
-  const theme = current.style === 'fantasy' ? 'dark' : current.theme;
-  if (theme === 'auto') root.removeAttribute('data-theme');
-  else root.setAttribute('data-theme', theme);
-  if (current.style === 'minimal') root.removeAttribute('data-style');
-  else root.setAttribute('data-style', current.style);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', current.style === 'fantasy' ? '#120d09' : '#ffffff');
+  if (current.look === 'candlelight') root.setAttribute('data-look', 'candlelight');
+  else root.removeAttribute('data-look');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', current.look === 'candlelight' ? '#1c1209' : '#e3cfa4');
 }
 
 /** A rules distance (in feet, as 5e uses) shown in the chosen unit; 5 ft = 1.5 m as in the metric rules. */

@@ -2,16 +2,16 @@ import { APP_VERSION } from '../errors.ts';
 import { AccountCard } from './SignIn.tsx';
 import { LANGS, getLang, setLang } from '../i18n.ts';
 import { artLevel } from '../art.ts';
-import { settingsBack, useSettings, updateSettings, type DistanceUnit, type PanelSide, type Settings, type Style, type Theme } from '../settings.ts';
+import { settingsBack, useSettings, updateSettings, type DistanceUnit, type Look, type PanelSide, type Settings } from '../settings.ts';
+import { Icon } from '../components/Icon.tsx';
 
 const UNITS: { id: DistanceUnit; label: string; hint: string }[] = [
   { id: 'ft', label: 'Feet', hint: 'As in the rule books' },
   { id: 'm', label: 'Metres', hint: '5 ft = 1.5 m' },
 ];
-const STYLES: { id: Style; label: string; hint: string }[] = [
-  { id: 'fantasy', label: 'Fantasy', hint: 'Dark, with gold trim' },
-  { id: 'minimal', label: 'Minimal', hint: 'Clean black, white and grey' },
-  { id: 'parchment', label: 'Parchment', hint: 'Fantasy, aged paper and ink' },
+const LOOKS: { id: Look; label: string; hint: string }[] = [
+  { id: 'parchment', label: 'Parchment', hint: 'Old paper and red ink, for a bright room' },
+  { id: 'candlelight', label: 'Candlelight', hint: 'The same pages, darker, for a dim room' },
 ];
 const PANELS: { id: PanelSide; label: string }[] = [
   { id: 'auto', label: 'Automatic' },
@@ -27,11 +27,6 @@ const GRAPHICS: { id: Settings['graphics']; label: string; hint: string }[] = [
   { id: 'ultra', label: 'Ultra', hint: 'Sharpest · 19 MB' },
 ];
 const LEVEL_NAMES = { low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' } as const;
-const THEMES: { id: Theme; label: string }[] = [
-  { id: 'auto', label: 'Automatic' },
-  { id: 'light', label: 'Light' },
-  { id: 'dark', label: 'Dark' },
-];
 
 /** Settings for this device. */
 export function SettingsPage() {
@@ -40,7 +35,8 @@ export function SettingsPage() {
   return (
     <main className="page settings-page">
       <header className="page-header">
-        <a href={back ?? '/'} className="back" data-testid="settings-back">{back ? '← Back to the game' : '← Back'}</a>
+        <a href={back ?? '/'} className="back" data-testid="settings-back"><Icon name="chevronLeft" size={18} />
+          {back ? 'Back to the game' : 'Back'}</a>
         <h1>Settings</h1>
       </header>
       <section className="card stack-sm" data-testid="language">
@@ -91,37 +87,16 @@ export function SettingsPage() {
       </section>
       <section className="card">
         <h2>Appearance</h2>
-        <div className="segmented" role="radiogroup" aria-label="Style">
-          {STYLES.map((s) => (
-            <button
-              key={s.id}
-              role="radio"
-              aria-checked={settings.style === s.id}
-              className={settings.style === s.id ? 'on' : ''}
-              onClick={() => updateSettings({ style: s.id, styleChosen: true })}
-              data-testid={`style-${s.id}`}
-            >
-              {s.label}
-              <small>{s.hint}</small>
+        <p className="hint">How the screens look on this device.</p>
+        <div className="segmented looks" role="radiogroup" aria-label="Look">
+          {LOOKS.map((l) => (
+            <button key={l.id} role="radio" aria-checked={settings.look === l.id} className={settings.look === l.id ? 'on' : ''} onClick={() => updateSettings({ look: l.id })} data-testid={`look-${l.id}`}>
+              <LookPreview look={l.id} />
+              {l.label}
+              <small>{l.hint}</small>
             </button>
           ))}
         </div>
-        {/* Fantasy is always dark: light or dark is only for the other styles. */}
-        {settings.style !== 'fantasy' && (
-          <div className="segmented" role="radiogroup" aria-label="Light or dark" data-i18n="theme" data-testid="theme">
-            {THEMES.map((t) => (
-              <button
-                key={t.id}
-                role="radio"
-                aria-checked={settings.theme === t.id}
-                className={settings.theme === t.id ? 'on' : ''}
-                onClick={() => updateSettings({ theme: t.id })}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-        )}
       </section>
       <section className="card" data-testid="graphics">
         <h2>Map quality</h2>
@@ -151,5 +126,18 @@ export function SettingsPage() {
       <AccountCard />
       <p className="hint">Settings are saved on this device only. · Version <span translate="no">{APP_VERSION}</span></p>
     </main>
+  );
+}
+
+/** A small picture of a look: a page with a heading, a line of text, a button and a seal. */
+function LookPreview({ look }: { look: Look }) {
+  return (
+    <span className={`look-preview ${look}`} aria-hidden="true">
+      <span className="lp-title">Aa</span>
+      <span className="lp-line" />
+      <span className="lp-line short" />
+      <span className="lp-button" />
+      <span className="lp-seal">15</span>
+    </span>
   );
 }

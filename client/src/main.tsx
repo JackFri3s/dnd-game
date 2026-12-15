@@ -2,7 +2,7 @@ import { Component, StrictMode, Suspense, lazy, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { Home } from './pages/Home.tsx';
-import { applyTheme } from './settings.ts';
+import { applyLook } from './settings.ts';
 import { reportError, watchErrors } from './errors.ts';
 import { startTranslation } from './i18n.ts';
 
@@ -15,7 +15,7 @@ const SignInPage = lazy(() => import('./pages/SignIn.tsx').then((m) => ({ defaul
 // A hidden page for measuring how fast a device draws the map (it brings its own graphics library).
 const SpeedTestPage = lazy(() => import('./pages/SpeedTest.tsx').then((m) => ({ default: m.SpeedTestPage })));
 
-applyTheme();
+applyLook();
 watchErrors();
 void startTranslation();
 

@@ -1,0 +1,8 @@
+The fonts in this folder are bundled with the app so it works offline. All three are under the
+SIL Open Font License 1.1 (https://openfontlicense.org), which allows bundling them with software:
+
+- IM Fell English and IM Fell English SC, by Igino Marini (https://iginomarini.com/fell/)
+- EB Garamond, by Georg Duffner and Octavio Pardo (https://github.com/octaviopardo/EBGaramond12)
+- Inter, by Rasmus Andersson (https://rsms.me/inter/)
+
+Latin subsets as served by Google Fonts (they cover English and Spanish).
