@@ -2,7 +2,6 @@ import { useDmUnread } from '../components/Handouts.tsx';
 import { RestAsks } from '../components/Rest.tsx';
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { TrapKind } from '../../../shared/traps.ts';
-import { LAND_CHUNKS, chunkOf } from '../../../shared/places.ts';
 import type { Member, RoomState, Token, TokenKind } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
 import { KeptOutList, RemoveButtons } from '../components/KeepOut.tsx';
@@ -62,6 +61,8 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
     setPanelOpen(true);
   };
   const [partyTab, setPartyTab] = useState<'characters' | 'players' | 'loot'>('characters');
+  // Asks the World panel to open its travel map (counts up each time).
+  const [travelAsk, setTravelAsk] = useState(0);
   const [treasureTool, setTreasureTool] = useState(false);
   const [lootBox, setLootBox] = useState<Container | null>(null);
   const [shopFor, setShopFor] = useState<string | null>(null);
@@ -143,22 +144,18 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
     if (p) {
       picked.current = false; // (the preview is another map: nothing to keep it on)
       zoomBeforePreview.current ??= camera.scale;
-      setCamera((c) => (p.place.land ? { ...c, ...p.place.start, scale: Math.min(c.scale, 10) } : { ...c, x: p.place.size.w / 2, y: p.place.size.h / 2, scale: Math.min(c.scale, 14) }));
+      setCamera((c) => ({ ...c, x: p.place.size.w / 2, y: p.place.size.h / 2, scale: Math.min(c.scale, 14) }));
     } else {
       const scale = zoomBeforePreview.current;
       zoomBeforePreview.current = null;
       setCamera((c) => onMap({ ...c, ...viewRef.current, scale: scale ?? c.scale }));
     }
   }
-  // Open land: where the DM looks (and stays a moment), the land gets made.
-  const land = state.place?.land;
-  useEffect(() => {
-    if (!land || preview) return;
-    const { cx, cy } = chunkOf(camera);
-    if (cx < 0 || cy < 0 || cx >= LAND_CHUNKS || cy >= LAND_CHUNKS || land.chunks.includes(`${cx},${cy}`)) return;
-    const timer = setTimeout(() => store.request('land:explore', { x: camera.x, y: camera.y }).catch(() => {}), 700);
-    return () => clearTimeout(timer);
-  }, [camera.x, camera.y, land, preview, store]);
+  // The party at the edge of a map out in the country: on to somewhere else, by the travel map.
+  const here = state.place;
+  const atEdge =
+    !!here && !here.parentId && (here.kind === 'wild' || here.kind === 'village') && !state.combat && !state.travel?.trip &&
+    state.tokens.some((t) => t.kind === 'player' && (t.x < 2 || t.y < 2 || t.x > here.size.w - 2 || t.y > here.size.h - 2));
 
   // While previewing, the DM's map shows the preview instead of the real place.
   const mapState: RoomState = preview
@@ -379,6 +376,18 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             ★ {state.xpPending.total.toLocaleString('en')} XP to share out
           </button>
         )}
+        {atEdge && !preview && (
+          <button
+            className="button block"
+            onClick={() => {
+              setPanel('world');
+              setTravelAsk((n) => n + 1);
+            }}
+            data-testid="edge-travel"
+          >
+            The party is at the edge of the map: open the travel map
+          </button>
+        )}
 
         {panel === 'token' &&
           (selected ? (
@@ -535,6 +544,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             onSelectTrap={setTrapId}
             placingTrap={placingTrap}
             onPlaceTrap={setPlacingTrap}
+            travelAsk={travelAsk}
           />
           </Suspense>
         )}

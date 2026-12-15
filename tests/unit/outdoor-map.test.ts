@@ -30,7 +30,7 @@ test('no two people (first names) or places in a village or town share a name', 
 });
 
 test('a made village, town or open land has no loose walls (everything is drawn already)', () => {
-  for (const kind of ['village', 'town', 'land'] as const)
+  for (const kind of ['village', 'town', 'wild'] as const)
     for (const seed of [1, 2, 3, 42]) {
       const p = generatePlace(kind, seed, ctx('medium'));
       assert.ok(p.walls.length > 0, `${kind} ${seed} has walls`);

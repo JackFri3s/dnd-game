@@ -9,7 +9,6 @@ import { type Trap, armed, crossesTrap } from '../../../shared/traps.ts';
 import { CELL, REGION } from '../../../shared/vision.ts';
 import { AREA_SHAPES, castOf, cleanName, cleanTitle, num, requirePerson, requireRole, sanitizeStats } from '../clean.ts';
 import type { Game } from '../game.ts';
-import { growLandNear } from '../places.ts';
 import { endConcentration, hasCondition, hpOf, planUse, releaseGrapple, removeFromCombat, speedOf } from '../rules.ts';
 import { addToken, freeSpot, roomySpot, takeToken } from '../tokens.ts';
 import { notice, springTrap } from '../traps.ts';
@@ -122,10 +121,7 @@ export const mapRequests = {
     room.areas = room.areas.map((a) => (a.tokenId === token.id && a.shape === 'emanation' && !a.done ? { ...a, origin: { x: end.x, y: end.y }, target: { x: end.x, y: end.y } } : a));
     if (token.grappledBy && (!room.tokens[token.grappledBy.id] || !inRange(room.tokens[token.grappledBy.id], token, 5))) releaseGrapple(token);
     if (trap) springTrap(game, room, place, trap, token);
-    if (token.kind === 'player') {
-      notice(game, room, token);
-      growLandNear(game, room, [end]);
-    }
+    if (token.kind === 'player') notice(game, room, token);
     return game.commit(room);
   },
 
@@ -154,15 +150,6 @@ export const mapRequests = {
     game.lastSight = '';
     room.exploredRev = (room.exploredRev ?? 0) + 1;
     game.touchPlace(room, place.id, false);
-    return game.commit(room);
-  },
-
-  'land:explore': async (ctx, msg) => {
-    const { game, room, me } = ctx;
-    requireRole(me, 'dm');
-    const x = num(msg.x, 0, 1e6);
-    const y = num(msg.y, 0, 1e6);
-    growLandNear(game, room, [{ x, y }]);
     return game.commit(room);
   },
 

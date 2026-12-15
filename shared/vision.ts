@@ -227,7 +227,7 @@ export function sightOf(
   carried: { x: number; y: number; light?: number }[] = [],
 ): Sight {
   const segs = sightBlockers(place, doors);
-  const outdoor = place.kind === 'village' || place.kind === 'land' || place.kind === 'blank';
+  const outdoor = place.kind === 'village' || place.kind === 'wild' || place.kind === 'blank';
   const range = outdoor ? sightRange(time, weather) : MAX_SIGHT;
   const dark = darkness(place, time);
   // Under a roof the weather and the moonlight don't limit sight: in a lit inn one sees across the room.
@@ -314,7 +314,7 @@ export function aroundBuilding(b: Building): Point[] {
 
 /** Buildings with roofs on an outdoor map (ruins have none). */
 export function roofedBuildings(place: Pick<Place, 'kind' | 'features'>): Building[] {
-  if (place.kind !== 'village' && place.kind !== 'land' && place.kind !== 'blank') return [];
+  if (place.kind !== 'village' && place.kind !== 'wild' && place.kind !== 'blank') return [];
   return place.features.filter((f): f is Building => f.t === 'building' && !f.ruined);
 }
 
@@ -400,6 +400,28 @@ export function markExplored(explored: Record<string, string>, sight: Sight, vie
   }
   if (changed) for (const [key, bits] of regions) explored[key] = toB64(bits);
   return changed;
+}
+
+/** What was explored, with the map moved by (dx, dy) (whole cells); what falls off the map is forgotten. */
+export function shiftExplored(explored: Record<string, string>, dx: number, dy: number): Record<string, string> {
+  const out: Record<string, Uint8Array> = {};
+  const sx = Math.round(dx / CELL);
+  const sy = Math.round(dy / CELL);
+  for (const [key, b64] of Object.entries(explored)) {
+    const [rx, ry] = key.split(',').map(Number);
+    if (!Number.isInteger(rx) || !Number.isInteger(ry)) continue;
+    const bits = fromB64(b64);
+    for (let i = 0; i < REGION * REGION; i++) {
+      if (!exploredBit(bits, i)) continue;
+      const cx = rx * REGION + (i % REGION) + sx;
+      const cy = ry * REGION + Math.floor(i / REGION) + sy;
+      if (cx < 0 || cy < 0) continue;
+      const k = `${Math.floor(cx / REGION)},${Math.floor(cy / REGION)}`;
+      const j = (cy % REGION) * REGION + (cx % REGION);
+      (out[k] ??= new Uint8Array((REGION * REGION) / 8))[j >> 3] |= 1 << (j & 7);
+    }
+  }
+  return Object.fromEntries(Object.entries(out).map(([k, bits]) => [k, toB64(bits)]));
 }
 
 /** Whether a cell of an explored bitmap is set. */

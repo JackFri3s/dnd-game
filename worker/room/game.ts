@@ -56,11 +56,15 @@ export class Game {
         const places = await this.ctx.storage.list<StoredPlace>({ prefix: 'place:' });
         stored.places = Object.fromEntries([...places.values()].map((p) => [p.id, p]));
         const before = new Set(Object.keys(stored.places));
+        // (open land from before it had edges is converted: saved again, with the game)
+        const oldLand = Object.values(stored.places).filter((p) => (p.kind as string) === 'land').map((p) => p.id);
         this.room = withDefaults(stored);
         // Saved before the square grid: everyone steps onto the squares.
         settleOnSquares(this.room);
-        // Places made by the migration of an older game still need saving.
+        // Places made or changed by the migration of an older game still need saving; those it left out, deleting.
         for (const id of Object.keys(this.room.places)) if (!before.has(id)) this.changedPlaces.add(id);
+        for (const id of oldLand) if (this.room.places[id]) this.changedPlaces.add(id);
+        for (const id of before) if (!this.room.places[id]) this.removedPlaces.add(id);
       } else this.room = null;
     }
     return this.room;
@@ -203,8 +207,8 @@ export class Game {
     await this.registerForBackups(key);
     room.campaign = { key, name: opened.summary.name };
     const oldIds = Object.keys(room.places);
-    applyWorld(room, opened.world);
-    this.replacedWorld(room, oldIds);
+    const dropped = applyWorld(room, opened.world);
+    this.replacedWorld(room, [...oldIds, ...dropped]);
     if (room.phase === 'playing') seatParty(room);
     await this.commit(room);
   }

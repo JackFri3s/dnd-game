@@ -5,10 +5,10 @@
 // and stones scattered over it all (ferns, bushes, reeds, flowers, cacti, mushrooms, crystals...),
 // worked out here from the map's seed so every screen draws the same map.
 
-import type { Biome } from '../../../shared/biomes.ts';
-import { biomeAt, hashOf } from '../../../shared/biome-land.ts';
+import { biomeOf, type Biome } from '../../../shared/biomes.ts';
+import { hashOf } from '../../../shared/biome-land.ts';
 import type { Point } from '../../../shared/geometry.ts';
-import { CHUNK, type Feature, type PatchKind, type Place, type TreeKind } from '../../../shared/places.ts';
+import { type Feature, type PatchKind, type Place, type TreeKind } from '../../../shared/places.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 import { pointInPoly } from '../../../shared/shapes.ts';
 import type { Layer, Spot } from './art.ts';
@@ -80,12 +80,9 @@ const GROUND: Record<Biome, RGB[]> = {
 
 const groundCache = new WeakMap<Place, { href: string; x: number; y: number; w: number; h: number } | null>();
 
-/** Whether a place has a biome look (made with one, or open land / villages from before: woodland). */
-export const biomeOfPlace = (place: Pick<Place, 'context'>, x: number, y: number, seed: number) => biomeAt(seed, place.context, x, y);
-
 /**
  * The ground as a small picture stretched over the map (the browser smooths it): the biome's
- * colours, drifting with the land, mottled into damp and dry patches and worn ground.
+ * colours, mottled into damp and dry patches and worn ground.
  */
 export function groundImage(place: Place, overTexture = false): { href: string; x: number; y: number; w: number; h: number } | null {
   const cache = overTexture ? tintCache : groundCache;
@@ -103,9 +100,7 @@ const TEX_TINT: Record<Biome, number> = {
 const tintCache = new WeakMap<Place, { href: string; x: number; y: number; w: number; h: number } | null>();
 function hasTint(place: Place) {
   const b = place.context.biome;
-  if (!b) return false;
-  // Open land drifts into other biomes, so it may need a tint even in woodland.
-  return place.kind === 'land' || TEX_TINT[b] > 0;
+  return !!b && TEX_TINT[b] > 0;
 }
 
 /**
@@ -114,45 +109,16 @@ function hasTint(place: Place) {
  */
 export function texTint(place: Place): (x: number, y: number) => number {
   const b = place.context.biome;
-  if (!b || !hasTint(place)) return () => 0;
-  if (place.kind !== 'land') return () => TEX_TINT[b];
-  const G = 16;
-  const gw = Math.ceil(place.size.w / G) + 2;
-  const gh = Math.ceil(place.size.h / G) + 2;
-  const grid = new Float32Array(gw * gh).fill(-1);
-  const at = (i: number, j: number) => {
-    const k = j * gw + i;
-    if (grid[k] < 0) grid[k] = TEX_TINT[biomeAt(place.seed, place.context, i * G, j * G)];
-    return grid[k];
-  };
-  return (x, y) => {
-    const gx = Math.max(0, Math.min(gw - 2, x / G));
-    const gy = Math.max(0, Math.min(gh - 2, y / G));
-    const i = Math.floor(gx);
-    const j = Math.floor(gy);
-    const fx = gx - i;
-    const fy = gy - j;
-    return (at(i, j) * (1 - fx) + at(i + 1, j) * fx) * (1 - fy) + (at(i, j + 1) * (1 - fx) + at(i + 1, j + 1) * fx) * fy;
-  };
+  const tint = b && hasTint(place) ? TEX_TINT[b] : 0;
+  return () => tint;
 }
 
 function makeGround(place: Place, overTexture: boolean) {
   const { w, h } = place.size;
-  const res = place.land ? 2 : 1;
-  // Only where there's land (open land: the chunks made so far), in a box round them.
-  const chunks = place.land ? place.land.chunks.map((k) => k.split(',').map(Number)) : null;
-  let bx0 = 0;
-  let by0 = 0;
-  let bx1 = w;
-  let by1 = h;
-  if (chunks?.length) {
-    bx0 = Math.min(...chunks.map((c) => c[0])) * CHUNK;
-    by0 = Math.min(...chunks.map((c) => c[1])) * CHUNK;
-    bx1 = (Math.max(...chunks.map((c) => c[0])) + 1) * CHUNK;
-    by1 = (Math.max(...chunks.map((c) => c[1])) + 1) * CHUNK;
-  }
-  const cw = Math.ceil((bx1 - bx0) / res);
-  const ch = Math.ceil((by1 - by0) / res);
+  // (a coarser image on a very big map)
+  const res = w * h > 160000 ? 2 : 1;
+  const cw = Math.ceil(w / res);
+  const ch = Math.ceil(h / res);
   if (cw <= 0 || ch <= 0 || cw * ch > 4_000_000) return null;
   const canvas = document.createElement('canvas');
   canvas.width = cw;
@@ -160,48 +126,18 @@ function makeGround(place: Place, overTexture: boolean) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   const img = ctx.createImageData(cw, ch);
-  const made = chunks ? new Set(place.land!.chunks) : null;
   const noise = makeNoise(place.seed + 19);
-  // The palette on a coarse grid (biomes blended at their borders), then per pixel.
-  const G = 8;
-  const gw = Math.ceil((bx1 - bx0) / G) + 2;
-  const gh = Math.ceil((by1 - by0) / G) + 2;
-  const pal = new Float32Array(gw * gh * 16);
-  const uniform = !place.context.biome || place.kind !== 'land';
-  const one = GROUND[uniform ? (place.context.biome ?? 'woodland') : 'woodland'];
-  for (let j = 0; j < gh; j++)
-    for (let i = 0; i < gw; i++) {
-      const x = bx0 + i * G;
-      const y = by0 + j * G;
-      const o = (j * gw + i) * 16;
-      if (uniform) {
-        for (let k = 0; k < 5; k++) for (let c = 0; c < 3; c++) pal[o + k * 3 + c] = one[k][c];
-        pal[o + 15] = TEX_TINT[place.context.biome ?? 'woodland'];
-        continue;
-      }
-      if (made && !made.has(`${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`) && !made.has(`${Math.floor((x - G) / CHUNK)},${Math.floor((y - G) / CHUNK)}`)) continue;
-      const samples: Biome[] = [];
-      for (const [dx, dy] of [[0, 0], [-11, -7], [11, 7], [-7, 11], [7, -11]]) samples.push(biomeAt(place.seed, place.context, x + dx, y + dy));
-      for (const b of samples) {
-        const p = GROUND[b];
-        for (let k = 0; k < 5; k++) for (let c = 0; c < 3; c++) pal[o + k * 3 + c] += p[k][c] / samples.length;
-        pal[o + 15] += TEX_TINT[b] / samples.length;
-      }
-    }
+  const biome = place.context.biome ?? 'woodland';
+  const pal = GROUND[biome];
+  const alpha = overTexture ? TEX_TINT[biome] : 1;
+  if (alpha < 0.01) return null;
   const mix = (a: number, b: number, t: number) => a + (b - a) * t;
   const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
   const col = [0, 0, 0];
   for (let y = 0; y < ch; y++)
     for (let x = 0; x < cw; x++) {
-      const px = bx0 + (x + 0.5) * res;
-      const py = by0 + (y + 0.5) * res;
-      if (made && !made.has(`${Math.floor(px / CHUNK)},${Math.floor(py / CHUNK)}`)) continue;
-      const gx = (px - bx0) / G;
-      const gy = (py - by0) / G;
-      const i0 = Math.min(gw - 2, Math.floor(gx));
-      const j0 = Math.min(gh - 2, Math.floor(gy));
-      const fx = gx - i0;
-      const fy = gy - j0;
+      const px = (x + 0.5) * res;
+      const py = (y + 0.5) * res;
       const n1 = noise(px, py, 26);
       const n2v = noise(px + 311, py - 97, 7);
       const n3 = noise(px - 713, py + 211, 44);
@@ -210,20 +146,12 @@ function makeGround(place: Place, overTexture: boolean) {
       const worn = clamp((n3 - 0.63) * 7) * 0.85;
       const accent = clamp((n2v - 0.62) * 5) * 0.6;
       const grain = 1 + (n2v - 0.5) * 0.16;
-      const lerp = (o: number) => {
-        const a = mix(pal[(j0 * gw + i0) * 16 + o], pal[(j0 * gw + i0 + 1) * 16 + o], fx);
-        const b = mix(pal[((j0 + 1) * gw + i0) * 16 + o], pal[((j0 + 1) * gw + i0 + 1) * 16 + o], fx);
-        return mix(a, b, fy);
-      };
-      const alpha = overTexture ? lerp(15) : 1;
-      if (alpha < 0.01) continue;
       for (let c = 0; c < 3; c++) {
-        const at = (k: number) => lerp(k * 3 + c);
-        let v = at(0);
-        v = mix(v, at(1), damp);
-        v = mix(v, at(2), dry);
-        v = mix(v, at(4), accent);
-        v = mix(v, at(3), worn);
+        let v = pal[0][c];
+        v = mix(v, pal[1][c], damp);
+        v = mix(v, pal[2][c], dry);
+        v = mix(v, pal[4][c], accent);
+        v = mix(v, pal[3][c], worn);
         col[c] = Math.max(0, Math.min(255, v * grain));
       }
       const i = (y * cw + x) * 4;
@@ -233,7 +161,7 @@ function makeGround(place: Place, overTexture: boolean) {
       img.data[i + 3] = Math.round(alpha * 255);
     }
   ctx.putImageData(img, 0, 0);
-  return { href: canvas.toDataURL(), x: bx0, y: by0, w: cw * res, h: ch * res };
+  return { href: canvas.toDataURL(), x: 0, y: 0, w: cw * res, h: ch * res };
 }
 
 // ---------------------------------------------------------------------------
@@ -284,15 +212,6 @@ function makeBusy(place: Place) {
     }
   }
   return { W, H, busy: (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || grid[Math.floor(y) * W + Math.floor(x)] === 1 };
-}
-
-/** The parts of a map that are land: all of it, or the chunks of open land made so far. */
-function areasOf(place: Place) {
-  if (!place.land) return [{ x: 0, y: 0, w: place.size.w, h: place.size.h }];
-  return place.land.chunks.map((k) => {
-    const [cx, cy] = k.split(',').map(Number);
-    return { x: cx * CHUNK, y: cy * CHUNK, w: CHUNK, h: CHUNK };
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -781,19 +700,18 @@ export function decorLayers(place: Place, part: 'ground' | 'patches'): Layer[] {
   const hard = place.features.filter((f): f is Patch => f.t === 'patch' && (f.kind === 'marsh' || f.kind === 'thicket' || f.kind === 'scree' || f.kind === 'water'));
   const inPatch = (p: Point, k: PatchKind) => hard.some((f) => f.kind === k && pointInPoly(p, f.poly));
   const S = 2;
-  for (const area of part === 'ground' ? areasOf(place) : []) {
+  for (const area of part === 'ground' ? [{ x: 0, y: 0, w: place.size.w, h: place.size.h }] : []) {
     const r = makeRng(Math.floor(hashOf(place.seed, area.x, area.y, 91) * 2 ** 31));
-    const b0 = biomeAt(place.seed, place.context, area.x + area.w / 2, area.y + area.h / 2);
+    const b = biomeOf(place.context);
     for (let y = area.y + S / 2; y < area.y + area.h; y += S)
       for (let x = area.x + S / 2; x < area.x + area.w; x += S) {
         const p = { x: x + (r() - 0.5) * S, y: y + (r() - 0.5) * S };
         const roll = r();
         // Thicker in patches (glades, verges), thinner elsewhere.
         const n = noise(p.x, p.y, 14);
-        const dens = DENSITY[b0] * (0.35 + n * 1.1);
+        const dens = DENSITY[b] * (0.35 + n * 1.1);
         if (roll > dens * 0.32) continue;
         if (busy(p.x, p.y)) continue;
-        const b = place.land ? biomeAt(place.seed, place.context, p.x + (r() - 0.5) * 20, p.y + (r() - 0.5) * 20) : b0;
         let kind = pickDecor(r, b);
         // In marsh: reeds; in thickets: more bushes; on scree: stones.
         if (hard.length) {
@@ -816,7 +734,7 @@ export function decorLayers(place: Place, part: 'ground' | 'patches'): Layer[] {
         if (pointInPoly(p, f.poly) && (place.context.biome === 'swamp' || place.context.biome === 'jungle' || place.context.biome === 'feywild' || r() < 0.3)) drawDecor('lily', p, r, add, 'swamp');
       }
       // Reeds along the edge (thick in wet country).
-      const wetland = biomeAt(place.seed, place.context, c.x, c.y);
+      const wetland = biomeOf(place.context);
       const thick = wetland === 'swamp' || wetland === 'jungle' ? 0.75 : wetland === 'snow' || wetland === 'desert' || wetland === 'volcanic' ? 0 : 0.3;
       for (let i = 0; i < f.poly.length; i++) {
         const a = f.poly[i];

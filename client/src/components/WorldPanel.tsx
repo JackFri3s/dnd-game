@@ -19,7 +19,7 @@ export interface PlacePreview {
   place: Place;
 }
 
-const KIND_LABEL: Record<PlaceKind, string> = { land: 'Open land', village: 'Village', building: 'Building', cave: 'Cave', dungeon: 'Dungeon', blank: 'Empty map' };
+const KIND_LABEL: Record<PlaceKind, string> = { wild: 'Open land', village: 'Village', building: 'Building', cave: 'Cave', dungeon: 'Dungeon', blank: 'Empty map' };
 const ENTRANCE_LABEL: Record<Entrance['kind'], string> = { building: 'Door', cave: 'Cave', deeper: 'Stairs down', up: 'Stairs up', exit: 'Way out' };
 
 /**
@@ -66,6 +66,7 @@ export function WorldPanel({
   onSelectTrap,
   placingTrap,
   onPlaceTrap,
+  travelAsk,
 }: {
   store: GameStore;
   state: RoomState;
@@ -77,6 +78,8 @@ export function WorldPanel({
   /** A trap waiting to be put down: the next tap on the map places it. */
   placingTrap?: TrapKind | null;
   onPlaceTrap?: (kind: TrapKind | null) => void;
+  /** Counts up when the DM asks for the travel map (the party is at the edge of the map). */
+  travelAsk?: number;
   preview: PlacePreview | null;
   onPreview: (p: PlacePreview | null) => void;
   selectedEntranceId: string | null;
@@ -91,6 +94,9 @@ export function WorldPanel({
   // where the DM carries on).
   const paused = !!state.travel?.trip;
   useEffect(() => setTab(paused ? 'travel' : 'here'), [state.placeId, paused]);
+  useEffect(() => {
+    if (travelAsk) setTab('travel');
+  }, [travelAsk]);
   const run = async (p: Promise<unknown>) => {
     setBusy(true);
     try {
@@ -318,7 +324,7 @@ function HereTab({
 }) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
-  // Big maps (open land) have many ways in and people: the ones near the party first. The
+  // Big maps (towns) have many ways in and people: the ones near the party first. The
   // order is fixed when the place (or "show all") changes, not each time the party moves,
   // so the list doesn't reshuffle under the DM's finger after "Walk in".
   const party = state.tokens.filter((t) => t.kind === 'player');

@@ -10,7 +10,7 @@
 //   (drawing only: they never block movement or sight). Sparse, and never on roads or floors.
 
 import type { Point } from '../../../shared/geometry.ts';
-import { CHUNK, looseWalls, type Feature, type Place } from '../../../shared/places.ts';
+import { looseWalls, type Feature, type Place } from '../../../shared/places.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 import { furnitureKey } from '../../../shared/art.ts';
 import { outerDoors, type OuterDoor, type Spot } from './art.ts';
@@ -214,7 +214,6 @@ function makeGround(place: Place): Ground {
   const cw = Math.ceil(w * res);
   const ch = Math.ceil(h * res);
   const noise = makeNoise(place.seed + 11);
-  const made = place.land ? new Set(place.land.chunks) : null;
   const buildings = by('building');
   const parts = buildings.flatMap((b) => partsOf(b));
   const doors = outerDoors(place);
@@ -366,12 +365,11 @@ function makeGround(place: Place): Ground {
     const y = Math.floor(i / cw);
     const ux = x / res;
     const uy = y / res;
-    if (made && !made.has(`${Math.floor(ux / CHUNK)},${Math.floor(uy / CHUNK)}`)) return;
     // Darker, richer grass in broad patches and towards the map's edges.
     // (Less on snow, sand or ash: their colours are laid over the grass picture.)
     const bare = tint(ux, uy);
     const patches = Math.max(0, 0.62 - n14(ux, uy)) * 0.9 * (1 - bare);
-    const edge = place.land ? 0 : Math.max(0, Math.min(1, 1 - Math.min(ux, uy, w - ux, h - uy) / reach)) * 0.25;
+    const edge = Math.max(0, Math.min(1, 1 - Math.min(ux, uy, w - ux, h - uy) / reach)) * 0.25;
     const g = Math.min(1, patches + edge + foot[i] * 0.7) * (1 - dirt[i] * 0.5);
     const s = cast[i] * 0.74;
     // Sunlit, drier patches of grass where nothing shades it.
@@ -456,7 +454,6 @@ function decorOf(place: Place, dirt: Float32Array, res: number, cw: number, part
   const noise = makeNoise(place.seed + 23);
   const { w, h } = place.size;
   const by = <T extends Feature['t']>(t: T) => place.features.filter((f): f is Extract<Feature, { t: T }> => f.t === t);
-  const made = place.land ? new Set(place.land.chunks) : null;
   const fields = by('field');
   const water = by('water');
   const trees = by('tree');
@@ -491,8 +488,7 @@ function decorOf(place: Place, dirt: Float32Array, res: number, cw: number, part
   const onPath = (p: Point) => paths.some((pt) => distToLine(p, [pt.a, pt.c, pt.b]) < pt.w / 2 + 0.5);
   const dirtAt = (p: Point) => dirt[Math.min(dirt.length - 1, Math.floor(p.y * res) * cw + Math.floor(p.x * res))] ?? 0;
   const underTree = (p: Point) => treesAt(p).some((t) => Math.hypot(p.x - t.x, p.y - t.y) < t.r * 0.8);
-  const inMap = (p: Point, m: number) =>
-    p.x > m && p.y > m && p.x < w - m && p.y < h - m && (!made || made.has(`${Math.floor(p.x / CHUNK)},${Math.floor(p.y / CHUNK)}`));
+  const inMap = (p: Point, m: number) => p.x > m && p.y > m && p.x < w - m && p.y < h - m;
   const out: Spot[] = [];
   const add = (keys: string[], p: Point, size: number, a: number, fit = true) => out.push({ group: 'decor', keys, x: p.x, y: p.y, w: size, h: size, a, fit });
 
@@ -668,7 +664,7 @@ const cache = new WeakMap<Place, Ground>();
 export function groundOf(place: Place): Ground {
   let g = cache.get(place);
   if (!g) {
-    const outdoors = place.kind === 'village' || place.kind === 'land';
+    const outdoors = place.kind === 'village' || place.kind === 'wild';
     g = outdoors && typeof document !== 'undefined' ? makeGround(place) : { dirt: null, shade: null, meadow: null, decor: [] };
     cache.set(place, g);
   }

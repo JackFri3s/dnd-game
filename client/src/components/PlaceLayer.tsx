@@ -168,7 +168,7 @@ export const PlaceLayer = memo(function PlaceLayer({
         )}
       </defs>
       <g clipPath="url(#place-clip)">
-        {place.kind !== 'village' && place.kind !== 'land' && place.kind !== 'blank' && <rect className={place.kind === 'cave' || place.kind === 'dungeon' ? 'i-void' : 'i-paper'} x={0} y={0} width={w} height={h} />}
+        {place.kind !== 'village' && place.kind !== 'wild' && place.kind !== 'blank' && <rect className={place.kind === 'cave' || place.kind === 'dungeon' ? 'i-void' : 'i-paper'} x={0} y={0} width={w} height={h} />}
         {drawing.layers.map(layer)}
         {drawing.shading && !tex && <image href={drawing.shading} x={0} y={0} width={w} height={h} preserveAspectRatio="none" className="v-shading" />}
         {items.map((item, i) => (
@@ -1085,7 +1085,7 @@ export function DoorLayer({
   openRoofs?: string;
   seeThrough?: boolean;
 }) {
-  const inside = place.kind !== 'village' && place.kind !== 'land';
+  const inside = place.kind !== 'village' && place.kind !== 'wild';
   // Each door, and the building it is inside of (both sides of it under that roof), if any.
   const all = useMemo(() => {
     const buildings = place.features.filter((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building');

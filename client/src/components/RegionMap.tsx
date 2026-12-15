@@ -439,7 +439,7 @@ export function PlaceMark({ kind, scale = 1 }: { kind: PlaceSummary['kind'] | 't
           <path d="M-1 0.9V-0.3L0 -1.2L1 -0.3V0.9Z" className="rg-mark-fill" />
         </g>
       );
-    case 'land':
+    case 'wild':
       return (
         <g className="rg-mark" transform={`scale(${s})`}>
           <path d="M-1.1 0.8L0 -1.1L1.1 0.8Z" className="rg-mark-tent" />

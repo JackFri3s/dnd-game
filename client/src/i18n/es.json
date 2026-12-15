@@ -2160,5 +2160,6 @@
 "Copied": "Copiado",
 "Run again": "Repetir",
 "Could not run ({})": "No se pudo hacer ({})",
-"Could not load PixiJS: check the connection and run again": "No se pudo cargar PixiJS: revisa la conexión y repite la prueba"
+"Could not load PixiJS: check the connection and run again": "No se pudo cargar PixiJS: revisa la conexión y repite la prueba",
+"The party is at the edge of the map: open the travel map": "El grupo está en el borde del mapa: abre el mapa de viaje"
 }

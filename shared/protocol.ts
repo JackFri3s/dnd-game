@@ -655,7 +655,6 @@ export interface Requests {
     result: { roll: DiceRoll };
   };
   'token:move': { args: { tokenId: string; x: number; y: number }; result: null };
-  'land:explore': { args: { x: number; y: number }; result: null }; // DM: make the land around a spot
   'token:light': { args: { tokenId: string; light: number }; result: null }; // light a torch (feet of bright light; 0 = none)
   'fog:reset': { args: { reveal: boolean }; result: null }; // DM: forget what was explored here, or show all of it
   // DM: add or remove NPC/monster tokens

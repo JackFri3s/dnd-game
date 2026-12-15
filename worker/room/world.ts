@@ -5,6 +5,7 @@ import { DEFAULT_HEX_MM, DEFAULT_PX_PER_MM, DEFAULT_SETTINGS, type StoredPlace, 
 import { TRAPS, TRAP_KINDS } from '../../shared/traps.ts';
 import type { CampaignExport, SnapshotWorld } from '../campaign.ts';
 import { cleanTitle } from './clean.ts';
+import { convertOldLand } from './old-land.ts';
 import { GameError, type StoredRoom } from './types.ts';
 
 const DEFAULT_BOARD = { w: 40, h: 25 };
@@ -70,6 +71,8 @@ function migrateWorld<T extends Partial<World>>(w: T): T {
     if (t.q !== undefined) a.target = fromHex(t.q, t.r!);
   }
   for (const p of Object.values(w.places ?? {})) ensureDoorIds(p.features);
+  // Worlds from the time of the endless open land: separate places with edges.
+  convertOldLand(w);
   // Worlds from before places existed: their board becomes the first place.
   if (!w.places || !Object.keys(w.places).length || !w.placeId || !w.places[w.placeId]) {
     const first = blankPlace(w.placeId ?? 'p1', w.board ?? DEFAULT_BOARD);
@@ -110,7 +113,9 @@ export function worldOf(room: StoredRoom): World {
   };
 }
 
-export function applyWorld(room: StoredRoom, world: World) {
+/** Puts a world into the game. Returns the places the update of an older world left out (to delete from storage). */
+export function applyWorld(room: StoredRoom, world: World): string[] {
+  const before = Object.keys(world.places ?? {});
   migrateWorld(world);
   room.board = world.board;
   room.tokens = world.tokens;
@@ -142,6 +147,7 @@ export function applyWorld(room: StoredRoom, world: World) {
   room.region = Number.isInteger(world.region) && world.region! >= 0 && world.region! < 2 ** 31 ? world.region : undefined;
   room.clock = Number.isFinite(world.clock) ? Number(world.clock) : 0;
   room.longRests = world.longRests ?? {};
+  return before.filter((id) => !room.places[id]);
 }
 
 /** Fills in anything missing, e.g. for games saved by an older version of the app. */
@@ -215,10 +221,6 @@ function checkPlace(p: StoredPlace) {
     p.size.w > 0 && p.size.w <= 2000 && p.size.h > 0 && p.size.h <= 2000 &&
     Array.isArray(p.features) && Array.isArray(p.walls) && Array.isArray(p.entrances) && Array.isArray(p.npcs) && p.start && p.context;
   if (!ok) throw new GameError('This backup has a damaged map in it.');
-  if (p.land) {
-    const strs = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === 'string');
-    if (!strs(p.land.chunks) || !strs(p.land.roads) || !strs(p.land.villages)) delete p.land;
-  }
   if (p.traps !== undefined) {
     p.traps = (Array.isArray(p.traps) ? p.traps : [])
       .filter((t) => t && typeof t.id === 'string' && TRAP_KINDS.includes(t.kind) && Number.isFinite(t.x) && Number.isFinite(t.y))

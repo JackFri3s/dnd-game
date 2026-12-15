@@ -9,9 +9,9 @@
 import { dist, type Point } from './geometry.ts';
 import { LOOK, PERSONALITY, SECRET, innName, makeNoise, makeRng, personName, placeName, type Rng } from './random.ts';
 import type { BuildingType, Entrance, Feature, Npc, Place, PlaceContext, Roof, GenerateKind } from './places.ts';
-import { blob, cutCorners, distToSegment, onSquare, pointInPoly, r2, rect, rockOn, simplify, traceOutlines } from './shapes.ts';
+import { distToSegment, onSquare, pointInPoly, r2, rect, rockOn } from './shapes.ts';
 import { buildingFrame, hasUpstairs, makeBuilding, pickShape, shiftFeature, type MadeBuilding, type Shape } from './buildings.ts';
-import { generateLand } from './land.ts';
+import { generateWild } from './land.ts';
 import { generateUnderground, pickUnderground, undergroundFromText } from './dungeons.ts';
 import type { UndergroundKind } from './underground.ts';
 import { NATURE, pickTree, villagePatches } from './biome-land.ts';
@@ -269,13 +269,7 @@ const VILLAGE = {
   large: { w: 200, h: 140, R: 35, max: 220 },
 };
 
-/** For a village in open land: the directions its roads leave in, and the land's noise (local coordinates). */
-export interface VillageInLand {
-  roads: number[];
-  noise: (x: number, y: number, scale?: number) => number;
-}
-
-export function generateVillage(seed: number, ctx: PlaceContext, name?: string, land?: VillageInLand, town = false): GeneratedPlace {
+export function generateVillage(seed: number, ctx: PlaceContext, name?: string, town = false): GeneratedPlace {
   const rng = makeRng(seed);
   const f = readContext(ctx, rng);
   // Towns: a stone wall, a market, a keep; streets packed with houses.
@@ -283,12 +277,10 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     f.walled = true;
     f.market = true;
   }
-  // In open land the roads go on to other places; rivers and caves are the land's.
-  if (land) f.river = false;
-  const noise = land?.noise ?? makeNoise(seed);
+  const noise = makeNoise(seed);
   const { w, h, R, max } = (town ? TOWN : VILLAGE)[ctx.size];
   const villageName = name || placeName(rng);
-  const c = land ? { x: w / 2, y: h / 2 } : { x: w * rng.range(0.42, 0.58), y: h * rng.range(0.42, 0.58) };
+  const c = { x: w * rng.range(0.42, 0.58), y: h * rng.range(0.42, 0.58) };
   const grid = new Occupancy(w, h);
   const features: Feature[] = [];
   const walls: Wall[] = [];
@@ -306,22 +298,16 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   // ---- roads: a main road through the village, branches, and lanes (whole squares wide) ----
   type Way = { pts: Point[]; w: number; lane?: boolean };
   const roads: Way[] = [];
-  const ways = land?.roads ?? [];
-  const mainA = ways.length ? ways[0] + Math.PI : rng.range(-0.4, 0.4);
-  const mainB = ways.length > 1 ? ways[1] : mainA + Math.PI;
-  // A road that leads nowhere else stops before the edge of the village.
-  const mainEnd = ways.length === 1 ? clampIn({ x: c.x + Math.cos(mainB) * R * 2, y: c.y + Math.sin(mainB) * R * 2 }, 4) : toEdge(c, mainB, w, h);
-  const mainPts = [...wobblyPath(rng, ways.length ? toEdge(c, ways[0], w, h) : toEdge(c, mainA + Math.PI, w, h), c, 5, 9), ...wobblyPath(rng, c, ways.length ? mainEnd : toEdge(c, mainA, w, h), 5, 9).slice(1)];
+  const mainA = rng.range(-0.4, 0.4);
+  const mainPts = [...wobblyPath(rng, toEdge(c, mainA + Math.PI, w, h), c, 5, 9), ...wobblyPath(rng, c, toEdge(c, mainA, w, h), 5, 9).slice(1)];
   roads.push({ pts: chaikin(mainPts, 3), w: 3 });
-  const usedAngles = ways.length ? [...ways] : [mainA, mainA + Math.PI];
-  if (ways.length === 1) usedAngles.push(mainB);
-  for (const a of ways.slice(2)) roads.push({ pts: chaikin(wobblyPath(rng, c, toEdge(c, a, w, h), 4, 8), 3), w: 3 });
-  const branches = land ? rng.int(0, 1) : town ? rng.int(3, 5) : ctx.size === 'small' ? rng.int(1, 2) : ctx.size === 'medium' ? rng.int(2, 3) : rng.int(3, 4);
+  const usedAngles = [mainA, mainA + Math.PI];
+  const branches = town ? rng.int(3, 5) : ctx.size === 'small' ? rng.int(1, 2) : ctx.size === 'medium' ? rng.int(2, 3) : rng.int(3, 4);
   for (let i = 0; i < branches; i++) {
     let a = rng.range(0, Math.PI * 2);
     for (let tries = 0; tries < 30 && !usedAngles.every((u) => angleDiff(a, u) > 0.75); tries++) a = rng.range(0, Math.PI * 2);
     usedAngles.push(a);
-    const end = !land && rng.chance(0.7) ? toEdge(c, a, w, h) : clampIn({ x: c.x + Math.cos(a) * R * rng.range(1.8, 2.6), y: c.y + Math.sin(a) * R * rng.range(1.8, 2.6) }, 4);
+    const end = rng.chance(0.7) ? toEdge(c, a, w, h) : clampIn({ x: c.x + Math.cos(a) * R * rng.range(1.8, 2.6), y: c.y + Math.sin(a) * R * rng.range(1.8, 2.6) }, 4);
     roads.push({ pts: chaikin(wobblyPath(rng, c, end, 4, 8), 3), w: 2 });
   }
   const laneTarget = (town ? { small: 14, medium: 22, large: 32 } : { small: 4, medium: 8, large: 13 })[ctx.size];
@@ -490,12 +476,11 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   for (const b of bridges) features.push({ t: 'bridge', ...b });
   for (const r of roads) grid.markLine(r.pts, r.w / 2 + 0.5, 1);
 
-  // The party arrives along the main road, a little way in (in open land: where the village
-  // begins; towns: outside the gate), on open ground with the first houses ahead: no building
+  // The party arrives along the main road, a little way in (towns: outside the gate), on open ground with the first houses ahead: no building
   // is put up right round that spot.
   const arrive = (() => {
     const way = walker(roads[0].pts);
-    let along = Math.min(land ? 4 : 14, way.length / 3);
+    let along = Math.min(14, way.length / 3);
     if (town) for (along = 4; along < way.length / 2 && dist(way.at(along).p, c) > R * 1.6; ) along += 1;
     return way.at(along).p;
   })();
@@ -914,7 +899,7 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   }
 
   // ---- a cave or an old mine in a corner, among rocks ----
-  if (!land && (f.mining || rng.chance(0.5))) {
+  if (f.mining || rng.chance(0.5)) {
     for (let tries = 0; tries < 20; tries++) {
       const corner = onSquare({ x: rng.chance(0.5) ? rng.range(7, 16) : rng.range(w - 16, w - 7), y: rng.chance(0.5) ? rng.range(7, 14) : rng.range(h - 14, h - 7) });
       if (!grid.free([corner, { x: corner.x + 4, y: corner.y }, { x: corner.x - 4, y: corner.y }, { x: corner.x, y: corner.y + 4 }, { x: corner.x, y: corner.y - 4 }])) continue;
@@ -957,14 +942,14 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   };
   for (const g of gardenTrees) tryTree(g, rng.range(0.9, 1.4), true);
   const woods = biome ? NATURE[biome].woods + (f.ruined ? -0.06 : 0) : f.ruined ? 0.5 : 0.56;
-  const step = land ? 4.2 : 2.5;
+  const step = 2.5;
   for (let y = step * 0.6; y < h - 1; y += step)
     for (let x = step * 0.6; x < w - 1; x += step) {
       const p = { x: x + rng.range(-step * 0.4, step * 0.4), y: y + rng.range(-step * 0.4, step * 0.4) };
       const edge = Math.min(p.x, p.y, w - p.x, h - p.y);
       const dc = dist(p, c);
-      const forest = noise(p.x, p.y, land ? 60 : 34) + (!land && edge < 14 ? (14 - edge) / 45 : 0) - (dc < R * 1.3 ? 0.25 : 0);
-      if (forest > woods) tryTree(p, land ? rng.range(1.9, 2.9) : rng.range(1.3, 2.1));
+      const forest = noise(p.x, p.y, 34) + (edge < 14 ? (14 - edge) / 45 : 0) - (dc < R * 1.3 ? 0.25 : 0);
+      if (forest > woods) tryTree(p, rng.range(1.3, 2.1));
       else if (rng.chance(dc > R * 0.7 ? 0.035 : 0.015)) tryTree(p, rng.range(0.9, 1.5));
     }
   features.push(...trees);
@@ -1011,18 +996,6 @@ function wallRing(c: Point, rx: number, ry: number, wobble: number[], w: number,
     const k = 1 + a1 * Math.sin(3 * a + p1) + a2 * Math.sin(5 * a + p2);
     return { x: r2(Math.min(w - m, Math.max(m, c.x + Math.cos(a) * rx * k))), y: r2(Math.min(h - m, Math.max(m, c.y + Math.sin(a) * ry * k))) };
   });
-}
-
-/** Points along a polyline at most `step` apart. */
-function densify(pts: Point[], step: number): Point[] {
-  const out: Point[] = [pts[0]];
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1];
-    const b = pts[i];
-    const n = Math.max(1, Math.ceil(dist(a, b) / step));
-    for (let k = 1; k <= n; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
-  }
-  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -1134,9 +1107,9 @@ export function generateBlank(seed: number, name: string, ctx: PlaceContext): Ge
 /** A new place of its own (not behind an entrance). */
 export function generatePlace(kind: GenerateKind, seed: number, ctx: PlaceContext, name?: string, building: BuildingType = 'house'): GeneratedPlace {
   const rng = makeRng(seed ^ 0x5bd1e995);
-  if (kind === 'land') return generateLand(seed, ctx, name);
+  if (kind === 'wild') return generateWild(seed, ctx, name);
   if (kind === 'village') return generateVillage(seed, ctx, name);
-  if (kind === 'town') return generateVillage(seed, ctx, name, undefined, true);
+  if (kind === 'town') return generateVillage(seed, ctx, name, true);
   if (kind === 'building') return generateBuilding(seed, building, name || (building === 'inn' ? innName(rng) : `The ${building}`), ctx);
   if (kind === 'cave') return generateCave(seed, name, ctx);
   if (kind === 'dungeon') return generateDungeon(seed, name, ctx);
@@ -1155,7 +1128,7 @@ export function generateFor(entrance: Entrance, parent: Pick<Place, 'kind' | 'co
     // Stairs the DM drew on a map: a plain upper floor.
     return generateBuilding(seed, b?.type ?? 'house', name, context);
   }
-  const underHouse = (parent.kind === 'village' || parent.kind === 'land') && /cellar|crypt/i.test(entrance.name);
+  const underHouse = (parent.kind === 'village' || parent.kind === 'wild') && /cellar|crypt/i.test(entrance.name);
   if (entrance.kind === 'deeper' && (parent.kind === 'building' || underHouse)) {
     // Under a building: a cellar, or a crypt under a temple (unless the DM chose a kind).
     const crypt = /crypt/i.test(entrance.name) || (!underHouse && parent.features.some((f) => f.t === 'floor' && f.room === 'nave'));

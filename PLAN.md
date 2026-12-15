@@ -96,8 +96,9 @@ better step by step. Numbers in brackets are the items picked from the idea list
 5. **Rules help**: tap any condition, spell, action or term ("prone", "advantage", "concentration", "opportunity attack") for a short plain explanation.
 6. **Languages**: the whole interface in English or Spanish (more can be added), chosen per device in Settings. Rules text from the free rules stays in English. *(Done last in the run, so everything added overnight is translated too.)*
 
-## 2. One open world [10, 11, 12] ✔
-1. **Endless land made as the party explores**: meadows, woods, hills, rivers and roads, in chunks. Villages, farms, ruins and dungeon entrances along the roads. Walking to the next village is just walking.
+## 2. Separate places, joined by the travel map [10, 11, 12] ✔
+1. **Separate places with edges**: each place is its own map (a village, a town, open land such as a forest clearing or a road crossing, a cave, a dungeon), made once from its seed. **Open land** comes in three sizes, in its country: a road through it from edge to edge (on to the next place), and maybe a farm, a cave among rocks, a ruin or a site (a camp, standing stones, a shrine); woods, a stream, rocks and the rest of the wild round them. Places are joined by the travel map (7): when the party walks to the edge of a map, the DM opens the travel map from there.
+   - *Why not one endless land (tried first):* separate maps can have more detail where it matters, stay small and quick on phones (an endless land kept growing, and every screen had to draw it), and each can be laid out on its own terms (a village round its square, a crossing round its roads) instead of being cut from a lattice. Old campaigns are converted on load: their open land becomes an open land with edges, cut to what had been explored.
 2. **Buildings you can walk into**: every building already has its inside (rooms, walls, doors, windows, furniture) at its real place and size. From outside you see the roof; the roof disappears where the inside can be seen.
 3. **Buildings with real shapes**:
    - footprints: L, T, U and cross shapes, main houses with wings and lean-tos, inns around a courtyard, chapels with a rounded end, long halls, round and eight-sided towers, crooked cottages with angled walls, rows of town houses sharing walls, barns, sheds and outbuildings;
@@ -109,7 +110,7 @@ better step by step. Numbers in brackets are the items picked from the idea list
 4. **Doors and windows that work**: doors open and close (closed ones block walking and seeing) and can be locked; windows block walking, not seeing.
 5. **Upstairs floors and towers** [11]: stairs up and down inside buildings; each floor is shown on its own.
 6. **Towns and cities** [12]: bigger places with districts, town walls and gates, a keep or castle, docks, a mill, stables, a watchtower.
-7. **Travel map** [10]: a zoomed-out view of the land in miles. The DM (or the party, if allowed) picks a destination; travel time, rests and random encounters on the road are worked out; the party arrives on the normal map.
+7. **Travel map** [10]: a zoomed-out view of the land in miles, joining the places. The DM (or the party, if allowed) picks a destination; travel time, rests and random encounters on the road are worked out; the party arrives on the normal map.
 8. **Going down** (cellars, crypts, caves, mines) is a separate level below, entered by stairs or a cave mouth.
 9. Old campaigns keep working.
 

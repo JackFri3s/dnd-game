@@ -126,7 +126,7 @@ test('the kind: chosen by the DM, said in the description or the name, or from t
   assert.equal(generatePlace('dungeon', 4, ctx('medium', { underground: 'temple' })).context.underground, 'temple');
   assert.equal(generatePlace('cave', 4, ctx('medium', { description: 'a haunted crypt' })).context.underground, 'crypt');
   // Going in at a cave mouth on open land: what its name says; further down: the same kind.
-  const land = { kind: 'land', name: 'The Wilds', context: ctx(), features: [] } as unknown as Place;
+  const land = { kind: 'wild', name: 'The Wilds', context: ctx(), features: [] } as unknown as Place;
   const mine = generateFor({ id: 'k', name: 'Old mine', kind: 'cave', x: 1, y: 1, targetId: null } as Entrance, land, 9);
   assert.equal(mine.context.underground, 'mine');
   const deeper = generateFor(mine.entrances.find((e) => e.kind === 'deeper')!, mine as Place, 10);
@@ -158,6 +158,6 @@ test('ways down out in the country lead to the matching kind of place', () => {
   // A way down with no telling name takes after the country around it.
   const entrance: Entrance = { id: 'e1', name: 'Tunnel down', kind: 'cave', x: 5, y: 5, targetId: null };
   const ctx: PlaceContext = { description: '', mood: 'peaceful', size: 'small', level: 3, biome: 'underdark' };
-  const below = generateFor(entrance, { kind: 'land', context: ctx, name: 'The wilds', features: [] }, 7);
+  const below = generateFor(entrance, { kind: 'wild', context: ctx, name: 'The wilds', features: [] }, 7);
   assert.equal(below.context.underground, 'underdark');
 });

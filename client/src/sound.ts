@@ -39,7 +39,7 @@ export function soundScene(state: RoomState): { ambience: Ambience; music: Music
   else if (place?.kind === 'building') ambience = /inn|tavern|alehouse|pub/i.test(place.name) ? 'tavern' : 'none';
   else if (!indoors && state.settings.weather === 'rain') ambience = 'rain';
   else if (night) ambience = 'night';
-  else ambience = place?.kind === 'land' ? 'forest' : 'village';
+  else ambience = place?.kind === 'wild' ? 'forest' : 'village';
   let music: Music;
   if (s.music !== 'auto') music = s.music;
   else if (state.combat) music = 'battle';

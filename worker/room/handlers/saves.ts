@@ -86,8 +86,8 @@ export const savesRequests = {
     // Keep a safety copy of the current situation first, so a restore can be undone.
     await stub.snapshot('Before restoring a save point', worldOf(room), true);
     const oldIds = Object.keys(room.places);
-    applyWorld(room, world);
-    game.replacedWorld(room, oldIds);
+    const dropped = applyWorld(room, world);
+    game.replacedWorld(room, [...oldIds, ...dropped]);
     if (room.phase === 'playing') {
       seatParty(room);
     }

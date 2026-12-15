@@ -46,7 +46,7 @@ test('walking into any building puts the party inside (or, in a cramped cottage,
   let outside = 0;
   const bad: string[] = [];
   for (const seed of [3, 7922, 15841, 23760, 31679]) {
-    for (const kind of ['village', 'town', 'land'] as const) {
+    for (const kind of ['village', 'town', 'wild'] as const) {
       const v = stored(generatePlace(kind, seed, ctx('medium'))) as Place;
       ensureDoorIds(v.features);
       for (const e of v.entrances.filter((x) => x.embedded && x.kind === 'building')) {
@@ -76,7 +76,7 @@ test('walking into any building puts the party inside (or, in a cramped cottage,
 
 test('arriving at a place puts the party on free squares near the start', () => {
   for (const seed of [3, 7922, 15841]) {
-    for (const kind of ['village', 'town', 'land', 'cave', 'dungeon'] as const) {
+    for (const kind of ['village', 'town', 'wild', 'cave', 'dungeon'] as const) {
       const v = stored(generatePlace(kind, seed, ctx('medium'))) as Place;
       ensureDoorIds(v.features);
       const who = party(5);

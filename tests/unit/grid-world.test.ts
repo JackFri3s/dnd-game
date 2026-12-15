@@ -9,7 +9,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateFor, generatePlace, generateUpperFloor } from '../../shared/generate.ts';
 import { generateRoadside } from '../../shared/travel.ts';
-import { growLand } from '../../shared/land.ts';
 import { makeBuilding } from '../../shared/buildings.ts';
 import { makeRng } from '../../shared/random.ts';
 import { allWalls, doorLine, ensureDoorIds, inBuilding, insideDoor, looseWalls, type Feature, type Place } from '../../shared/places.ts';
@@ -219,7 +218,7 @@ test('walking into a building in a village: from a square in front of the door t
 test('with its doors shut a building has no way out; open, every doorway is stepped through and every room walked into', () => {
   let checked = 0;
   let turned = 0;
-  const lands = seeds.slice(0, 2).map((seed) => ({ seed, place: generatePlace('land', seed, ctx('medium')) }));
+  const lands = seeds.slice(0, 4).map((seed) => ({ seed, place: generatePlace('wild', seed, ctx('medium', 'a farm by the road')) }));
   for (const { seed, place } of [...villages(), ...lands]) {
     const v = stored(place) as Place;
     ensureDoorIds(v.features); // as the server does
@@ -305,17 +304,15 @@ test('dungeons, cellars and crypts are square to the grid; caves have their ways
     }
 });
 
-test('open land and a stretch of road are at the scale of the grid, also after the land grows', () => {
+test('open land and a stretch of road are at the scale of the grid', () => {
   for (const seed of seeds.slice(0, 3)) {
-    const land = generatePlace('land', seed, ctx('medium')) as Place;
-    growLand(land, [{ x: 1100 + 260, y: 1100 }, { x: 1100, y: 1100 + 260 }], 2);
-    assert.deepEqual(offScale(land), [], `land ${seed}`);
+    for (const size of ['small', 'medium', 'large'] as const) assert.deepEqual(offScale(generatePlace('wild', seed, ctx(size, 'ruins and a farm'))), [], `land ${size} ${seed}`);
     assert.deepEqual(offScale(generateRoadside(seed, 'Road', ctx('medium'), { monster: 'wolf', count: 3 })), [], `road ${seed}`);
   }
 });
 
 test('the same seed makes the same place (the preview is what the server makes)', () => {
-  for (const kind of ['village', 'town', 'building', 'cave', 'dungeon', 'land'] as const) {
+  for (const kind of ['village', 'town', 'building', 'cave', 'dungeon', 'wild'] as const) {
     const a = JSON.stringify(generatePlace(kind, 42, ctx('medium')));
     assert.equal(JSON.stringify(generatePlace(kind, 42, ctx('medium'))), a, kind);
   }

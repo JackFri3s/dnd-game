@@ -1,12 +1,13 @@
 // Travelling between places on the regional map (2024 rules: travel pace). How long a
 // trip takes at each pace, where the party camps, and what it meets on the way; and the
-// stretch of road where a fight on the way happens.
+// stretch of road where a fight on the way happens (a small open land, see land.ts).
 
 import type { Point } from './geometry.ts';
 import type { PlaceContext } from './places.ts';
-import { makeNoise, makeRng } from './random.ts';
-import { blob, onSquare, r2 } from './shapes.ts';
-import { Occupancy, chaikin, distToPolyline, wobblyPath, type GeneratedPlace } from './generate.ts';
+import { makeRng } from './random.ts';
+import { r2 } from './shapes.ts';
+import type { GeneratedPlace } from './generate.ts';
+import { generateWild } from './land.ts';
 import { partyBudget, xpForCr } from './encounters.ts';
 
 export type Pace = 'slow' | 'normal' | 'fast';
@@ -138,54 +139,7 @@ export function tripText(t: Trip) {
   return `${t.miles} miles: ${time}${camp}. Arriving ${t.days > 1 ? `on day ${t.days} ` : ''}at about ${hourText(t.arrive.hour)}.`;
 }
 
-/** A stretch of road through the woods, with whoever the party meets on it waiting ahead. */
-export function generateRoadside(seed: number, name: string, ctx: PlaceContext, meet?: { monster: string; count: number }): GeneratedPlace {
-  const rng = makeRng(seed);
-  const noise = makeNoise(seed);
-  const w = 72;
-  const h = 44;
-  const grid = new Occupancy(w, h);
-  const road = chaikin(wobblyPath(rng, { x: -2, y: h * rng.range(0.35, 0.65) }, { x: w + 2, y: h * rng.range(0.35, 0.65) }, 5, 8), 3);
-  grid.markLine(road, 3, 1);
-  const features: GeneratedPlace['features'] = [{ t: 'road', pts: road, w: 3 }];
-  const walls: number[][] = [];
-  // Rocks, then woods on both sides (thinner near the road).
-  for (let i = 0; i < rng.int(3, 7); i++) {
-    const c = { x: rng.range(4, w - 4), y: rng.range(4, h - 4) };
-    const poly = blob(rng, c, rng.range(0.8, 2), 7);
-    if (!grid.free(poly) || distToPolyline(c, road) < 5) continue;
-    features.push({ t: 'rock', poly });
-    for (let k = 0; k < poly.length; k++) walls.push([r2(poly[k].x), r2(poly[k].y), r2(poly[(k + 1) % poly.length].x), r2(poly[(k + 1) % poly.length].y)]);
-    grid.markPoly(poly, 6, 0.8);
-  }
-  const forest = ctx.description && /plain|field|meadow|open|grass/i.test(ctx.description) ? 0.68 : 0.5;
-  for (let y = 1.5; y < h - 1; y += 2.6)
-    for (let x = 1.5; x < w - 1; x += 2.6) {
-      const p = { x: x + rng.range(-1, 1), y: y + rng.range(-1, 1) };
-      const d = distToPolyline(p, road);
-      const thick = noise(p.x, p.y, 22) + Math.min(0.25, d / 60);
-      const r = rng.range(1.2, 2.2);
-      if (d < r + 2.5 || !(thick > forest || rng.chance(0.04))) continue;
-      const probe = [p, { x: p.x + r * 0.6, y: p.y }, { x: p.x - r * 0.6, y: p.y }, { x: p.x, y: p.y + r * 0.6 }, { x: p.x, y: p.y - r * 0.6 }];
-      if (!grid.free(probe)) continue;
-      features.push({ t: 'tree', x: r2(p.x), y: r2(p.y), r: r2(r) });
-      grid.markPoly(probe, 7);
-    }
-  const along = (x: number) => road.reduce((best, p) => (Math.abs(p.x - x) < Math.abs(best.x - x) ? p : best), road[0]);
-  const start = along(6);
-  const ahead = along(w * 0.62);
-  return {
-    name,
-    kind: 'land',
-    seed,
-    size: { w, h },
-    ground: 'grass',
-    features,
-    walls,
-    entrances: [],
-    npcs: [],
-    start: onSquare(start),
-    context: ctx,
-    ...(meet ? { encounters: [{ monster: meet.monster, count: meet.count, ...onSquare(ahead) }] } : {}),
-  };
+/** A stretch of road in the country of where the party is going, with whoever it meets waiting ahead. */
+export function generateRoadside(seed: number, name: string, ctx: PlaceContext, meet: { monster: string; count: number }): GeneratedPlace {
+  return generateWild(seed, ctx, name, meet);
 }

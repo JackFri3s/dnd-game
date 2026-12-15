@@ -1,5 +1,4 @@
 import { type Point, clampToBoard, freeSpotNear } from '../../shared/geometry.ts';
-import { growLand } from '../../shared/land.ts';
 import { ensureDoorIds, insideDoor } from '../../shared/places.ts';
 import { setDown } from '../../shared/arrive.ts';
 import type { PendingTrip, StoredPlace } from '../../shared/protocol.ts';
@@ -56,7 +55,6 @@ export function goTo(game: Game, room: StoredRoom, destId: string) {
   game.touchPlace(room, dest.id);
   room.placeRev++;
   addLog(room, `The party went to ${dest.name}.`);
-  growLandNear(game, room, party);
 }
 
 /**
@@ -104,16 +102,6 @@ function removePlace(game: Game, room: StoredRoom, id: string) {
   if (room.pins?.[id]) delete room.pins[id];
   if (room.known?.[id] !== undefined) delete room.known[id];
   room.visited = (room.visited ?? []).filter((v) => v !== id);
-}
-
-/** Open land grows around where the party goes (and where the DM looks). */
-export function growLandNear(game: Game, room: StoredRoom, points: Point[]) {
-  const place = room.places[room.placeId];
-  if (place?.kind !== 'land' || !place.land) return;
-  if (!growLand(place, points, 1)) return;
-  ensureDoorIds(place.features);
-  room.places[place.id] = roundNumbers(place);
-  game.touchPlace(room, place.id);
 }
 
 /** Prices by how each shopkeeper here feels about each character: shop key → character → change. */

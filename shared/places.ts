@@ -4,12 +4,12 @@
 import type { Biome } from './biomes.ts';
 import type { UndergroundKind } from './underground.ts';
 import type { Trap } from './traps.ts';
-import type { LandState } from './land.ts';
 import type { Point } from './geometry.ts';
 import type { Loot } from './treasure.ts';
 import { pointInPoly } from './shapes.ts';
 
-export type PlaceKind = 'blank' | 'village' | 'building' | 'cave' | 'dungeon' | 'land';
+/** 'wild': open land (a forest clearing, a road through the hills, a stretch of coast). */
+export type PlaceKind = 'blank' | 'village' | 'building' | 'cave' | 'dungeon' | 'wild';
 export type BuildingType = 'house' | 'inn' | 'smithy' | 'temple' | 'shop' | 'farm' | 'hall' | 'ruin' | 'keep' | 'mill' | 'stable' | 'tower';
 /**
  * Wet or open ground: water and blood are only looks; mud, deep water, ice and sewage are
@@ -33,14 +33,6 @@ export const PATCH_KINDS: PatchKind[] = ['dirt', 'moss', 'sand', 'ash', 'snow', 
 export const TREE_KINDS: TreeKind[] = ['leafy', 'pine', 'birch', 'dead', 'palm', 'willow', 'snowy', 'jungle', 'mushroom', 'charred', 'fey', 'cactus', 'crystal'];
 /** Patches that are difficult terrain. */
 export const HARD_PATCHES = new Set<PatchKind>(['water', 'sea', 'deep', 'marsh', 'mud', 'thicket', 'scree', 'dune', 'ice', 'drift', 'lava']);
-
-// Open land is cut into square chunks (see land.ts). The sizes live here, away from the
-// land generator, so that drawing the map doesn't download the generators.
-/** Size of a chunk, in map units (1 = 5 ft). */
-export const CHUNK = 50;
-/** The land is this many chunks across (so it fits in a map of 2000 × 2000). */
-export const LAND_CHUNKS = 40;
-export const chunkOf = (p: Point) => ({ cx: Math.floor(p.x / CHUNK), cy: Math.floor(p.y / CHUNK) });
 
 /** A piece of a building: a rectangle (centre, size, angle) or, when round, a circle (diameter w). */
 export interface BuildingPart {
@@ -156,8 +148,6 @@ export interface Place {
   npcs: Npc[];
   start: Point; // where the party arrives
   context: PlaceContext;
-  /** Open land: which chunks, roads and villages have been made so far. */
-  land?: LandState;
   /** What the party has explored (see shared/vision.ts); sent to screens on its own, not with the map. */
   explored?: Record<string, string>;
   /** Suggested monsters (SRD indexes) for the DM to place. */
@@ -214,7 +204,7 @@ export interface PlaceSummary {
 export type GenerateKind = PlaceKind | 'town';
 
 export const PLACE_KINDS: { kind: GenerateKind; label: string }[] = [
-  { kind: 'land', label: 'Open land' },
+  { kind: 'wild', label: 'Open land' },
   { kind: 'village', label: 'Village' },
   { kind: 'town', label: 'Town' },
   { kind: 'building', label: 'Building' },
@@ -255,7 +245,7 @@ export function publicPlace(p: Place): Place {
   // Secret doors nobody has found yet are just wall to the players.
   const hiddenDoors = p.features.filter((f): f is Door => f.t === 'door' && isHiddenDoor(p.doors, f));
   // Room names are the DM's notes; only a village's name is written on the map itself.
-  const features = p.features.filter((f) => (f.t !== 'label' || ((p.kind === 'village' || p.kind === 'land') && !f.bid)) && !(f.t === 'door' && hiddenDoors.includes(f)));
+  const features = p.features.filter((f) => (f.t !== 'label' || ((p.kind === 'village' || p.kind === 'wild') && !f.bid)) && !(f.t === 'door' && hiddenDoors.includes(f)));
   return { ...rest, features, walls: hiddenDoors.length ? [...p.walls, ...hiddenDoors.map(doorLine)] : p.walls, npcs: [], entrances: p.entrances.filter((e) => !e.hidden) };
 }
 
@@ -409,7 +399,7 @@ const lowCache = new WeakMap<number[][], { features: Feature[]; low: Set<number[
 export function lowWalls(place: Pick<Place, 'walls' | 'features'> & { kind?: PlaceKind }): Set<number[]> {
   const cached = lowCache.get(place.walls);
   if (cached && cached.features === place.features) return cached.low;
-  if (place.kind !== 'village' && place.kind !== 'land' && place.kind !== 'blank') {
+  if (place.kind !== 'village' && place.kind !== 'wild' && place.kind !== 'blank') {
     // Under the ground: the edges of pits and lava (one sees across them, but can't step in).
     const edges = new Set<string>();
     for (const f of place.features) {

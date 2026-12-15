@@ -62,7 +62,7 @@ You need one shared screen (a TV, monitor or laptop), a phone per player, and on
 - **341 monsters** from the free rules, an encounter builder that shows how hard a fight is, and XP shared after it.
 
 ### The world, made for you
-- **Open land that grows as the party walks**: woods, hills, rivers, roads, farms, villages, ruins and caves.
+- **Places of their own, joined by a travel map**: villages, towns, open land (woods, hills, streams, roads, farms, ruins and caves), caves and dungeons.
 - **11 kinds of country**, each with its own ground, plants, rocks, water and outdoor sites: woodland, grassland, coast, swamp, mountains, snowy north, desert, jungle, volcanic, Feywild and Underdark. Forest camps, standing stones, shipwrecks, battlefields, fairy rings and crashed caravans appear along the way. Marsh, dunes, scree and ice are rough ground.
 - **Villages and towns** with roads, squares, inns, shops, smithies, temples, walls, gates and a keep. Every building can be walked into, has furniture, and may have an upstairs and a cellar. People have names, jobs, personalities and secrets only the DM sees.
 - **13 kinds of underground place**: dungeon halls, crypts, mines with rails and carts, natural caves, cult temples, bandit hideouts, flooded ruins, sewers, goblin warrens, dragon lairs, Underdark caverns, lava caves and ice caves, each with fitting monsters, traps and treasure.

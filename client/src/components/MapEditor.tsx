@@ -212,7 +212,7 @@ export function useMapEditor(store: GameStore, place: Place | undefined, scale: 
     saved.current = '';
   }, [place?.id]);
 
-  const outdoor = place?.kind === 'village' || place?.kind === 'land' || place?.kind === 'blank';
+  const outdoor = place?.kind === 'village' || place?.kind === 'wild' || place?.kind === 'blank';
   const items = outdoor ? OUTDOOR_ITEMS : INDOOR_ITEMS;
   // The map as the server has it (or will, once our changes arrive): what Undo goes back to.
   const settled: MapData | null = pending ?? (place ? dataOf(place) : null);
