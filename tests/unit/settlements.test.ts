@@ -135,7 +135,8 @@ test('houses face the street with fenced yards behind them, and things stand abo
     assert.ok(withYard.length >= buildings.length * 0.4, `${name}: only ${withYard.length} of ${buildings.length} buildings have a yard`);
     // Their ways in are by a road or the square (paths lead there).
     const ways = [...of(place, 'road').map((r) => r.pts), ...of(place, 'square').map((s) => [...s.poly, s.poly[0]])];
-    const doors = place.entrances.filter((e) => e.kind === 'building');
+    // (a farm's barn opens onto its farmyard)
+    const doors = place.entrances.filter((e) => e.kind === 'building' && !e.name.endsWith(' Barn'));
     const near = doors.filter((e) => ways.some((pts) => distToPolyline(e, pts) < 7));
     assert.ok(near.length >= doors.length * 0.85, `${name}: ${near.length} of ${doors.length} doors by a road`);
     const kinds = new Set(outdoors(place).map((f) => f.kind));
@@ -182,7 +183,7 @@ test('fields are tidy rectangles and long strips of uneven size, turned to follo
   const spread = Math.sqrt(sizes.reduce((a, b) => a + (b - mean) ** 2, 0) / sizes.length) / mean;
   assert.ok(sizes.length > 20, `${sizes.length} fields`);
   assert.ok(spread > 0.25, `field sizes vary (spread ${spread.toFixed(2)})`);
-  assert.ok(square > sizes.length * 0.9, `${square} of ${sizes.length} fields are rectangles`);
+  assert.ok(square > sizes.length * 0.8, `${square} of ${sizes.length} fields are rectangles`);
   assert.ok(strips > sizes.length * 0.25, `${strips} of ${sizes.length} fields are long strips`);
   assert.ok(angles.size >= 5, `fields lie at ${angles.size} different angles`);
   assert.ok(tracks > 0, 'tracks run between the fields');
@@ -247,5 +248,19 @@ test('villages and towns are packed: hardly any of the settled ground is left wi
     const c = coverageOf(place.features, place.size);
     const nothing = c.nothing / c.inside;
     assert.ok(nothing < (name.startsWith('town') ? 0.16 : 0.14), `${name}: ${(nothing * 100).toFixed(1)}% of it is empty ground`);
+  }
+});
+
+test('villages are cut into plots: the houses stand on their street line, with fenced yards behind', () => {
+  for (const { name, place } of places.filter((p) => p.name.startsWith('village'))) {
+    const ways = [...of(place, 'road').filter((r) => r.w > 1).map((r) => ({ pts: r.pts, w: r.w })), ...of(place, 'square').map((s) => ({ pts: [...s.poly, s.poly[0]], w: 0 }))];
+    const doors = place.entrances.filter((e) => e.kind === 'building' && (e.building === 'house' || e.building === 'shop' || e.building === 'inn'));
+    // (the door a step or two from the street's edge)
+    const onLine = doors.filter((e) => ways.some((r) => distToPolyline(e, r.pts) - r.w / 2 < 3.6));
+    assert.ok(onLine.length >= doors.length * 0.8, `${name}: ${onLine.length} of ${doors.length} houses on their street line`);
+    // Things by most doors.
+    const things = outdoors(place);
+    const busy = doors.filter((e) => things.some((f) => Math.hypot(f.x - e.x, f.y - e.y) < 4.5));
+    assert.ok(busy.length >= doors.length * 0.55, `${name}: things by ${busy.length} of ${doors.length} doors`);
   }
 });

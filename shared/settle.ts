@@ -9,6 +9,7 @@
 import { dist, type Point } from './geometry.ts';
 import type { BuildingType, Feature } from './places.ts';
 import type { Rng } from './random.ts';
+import type { Laid } from './pieces.ts';
 import { blob, pointInPoly, r2, rect } from './shapes.ts';
 
 export const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -251,6 +252,54 @@ export class Props {
       if (this.put(this.rng.chance(0.7) ? kind : this.rng.pick(kinds), q, 1, 1, a + this.rng.range(-0.25, 0.25), bid, 0.02, open)) put++;
     }
     return put;
+  }
+  /**
+   * Puts down a laid-out piece (shared/pieces.ts) whole: false (and nothing put) if one of its
+   * needed things doesn't fit; its optional things only where they fit.
+   */
+  piece(laid: Laid[], bid: string, open = this.open, margin = 0.02): boolean {
+    const keep: { l: Laid; poly: Point[] }[] = [];
+    const clash = (poly: Point[]) => keep.some((k) => k.l.t === 'thing' && polysOverlap(k.poly, poly, 0));
+    for (const l of laid) {
+      if (l.t === 'thing') {
+        const poly = rect(l.x, l.y, l.w * 0.92, l.h * 0.92, l.a);
+        const ok = !this.doors.some((d) => Math.abs(d.x - l.x) < 2.6 && Math.abs(d.y - l.y) < 2.6 && dist(d, l) < 1.3 + Math.max(l.w, l.h) / 2) && open(poly) && !this.lots.hits(poly, margin) && !clash(poly);
+        if (ok) keep.push({ l, poly });
+        else if (l.need) return false;
+      } else if (l.t === 'bed' || l.t === 'pen') {
+        if (!open(l.poly) || this.lots.hits(l.poly, 0.1, [LOT.building, LOT.prop, LOT.yard, LOT.field])) return false;
+        keep.push({ l, poly: l.poly });
+      } else {
+        const strip = rect((l.pts[0].x + l.pts[1].x) / 2, (l.pts[0].y + l.pts[1].y) / 2, dist(l.pts[0], l.pts[1]), 1, Math.atan2(l.pts[1].y - l.pts[0].y, l.pts[1].x - l.pts[0].x));
+        if (this.lots.hits(strip, 0.1, [LOT.building, LOT.prop, LOT.yard])) return false;
+        keep.push({ l, poly: strip });
+      }
+    }
+    const P = (p: Point) => ({ x: r2(p.x), y: r2(p.y) });
+    for (const { l, poly } of keep) {
+      if (l.t === 'thing') {
+        this.lots.add(poly, LOT.prop);
+        this.features.push({ t: 'furniture', kind: l.kind, x: r1(l.x), y: r1(l.y), w: l.w, h: l.h, a: r2(l.a), bid });
+      } else if (l.t === 'bed') {
+        this.lots.add(poly, LOT.yard);
+        const e0 = dist(poly[0], poly[1]) >= dist(poly[1], poly[2]);
+        const [p, q] = e0 ? [poly[0], poly[1]] : [poly[1], poly[2]];
+        this.features.push({ t: 'field', poly: poly.map(P), a: r2(Math.atan2(q.y - p.y, q.x - p.x)), crop: l.crop });
+      } else if (l.t === 'pen') {
+        this.lots.add(poly, LOT.yard);
+        // (all round but for a gap in one side)
+        const k = l.gate;
+        const pts = [...poly.slice(k + 1), ...poly.slice(0, k + 1)];
+        const a = pts[pts.length - 1];
+        const b = pts[0];
+        const L = dist(a, b);
+        const gate = { x: a.x + ((b.x - a.x) * (L - 1.2)) / L, y: a.y + ((b.y - a.y) * (L - 1.2)) / L };
+        this.features.push({ t: 'fence', pts: [b, ...pts.slice(1), gate].map(P), bid });
+      } else {
+        this.features.push({ t: 'road', pts: l.pts.map(P), w: 1 });
+      }
+    }
+    return true;
   }
 }
 

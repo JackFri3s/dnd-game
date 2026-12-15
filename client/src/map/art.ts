@@ -231,12 +231,42 @@ function villageDrawing(place: Place): Drawing {
   // With textures: deeper and lighter grass in ragged patches, the trodden grassy edge of the
   // dirt, then the dirt itself (roads, yards, paths, banks) with warmer patches in it.
   for (const slot of ['meadow', 'grass2'] as const) layers.push({ d: '', className: '', slot, when: 'tex' });
+  // (a thin veil of muted green over the grass and its patches: from afar it reads as one
+  // meadow, close up the patches still show)
+  if (place.kind === 'village' || place.kind === 'wild') layers.push({ d: polyD([{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }]), className: 'v-grass-veil', fill: 'rgba(74, 88, 42, 0.32)', when: 'tex' });
   layers.push(...fieldLayers);
   for (const slot of ['worn', 'dirt', 'dirt2'] as const) layers.push({ d: '', className: '', slot, when: 'tex' });
   // Squares: cobbles, a little inside the trodden dirt round them.
+  // (worn: a ragged edge where the stones have gone and the earth shows, a few loose patches of
+  // stones beyond it, and the whole warmed and darkened to the packed earth's colour)
   let cobbles = '';
-  for (const s of by('square')) cobbles += polyD(grow(s.poly, -0.5));
-  if (cobbles) layers.push({ d: cobbles, className: 'v-cobbles', tex: 'ground:cobble', fill: 'rgba(0, 0, 0, 0)', when: 'tex' });
+  for (const s of by('square')) {
+    const inner = grow(s.poly, -0.3);
+    const cx = inner.reduce((a, p) => a + p.x / inner.length, 0);
+    const cy = inner.reduce((a, p) => a + p.y / inner.length, 0);
+    const ragged: Point[] = [];
+    inner.forEach((a, i) => {
+      const b = inner[(i + 1) % inner.length];
+      const L = Math.hypot(b.x - a.x, b.y - a.y);
+      for (let t = 0; t < L; t += 0.45) {
+        const p = { x: a.x + ((b.x - a.x) * t) / L, y: a.y + ((b.y - a.y) * t) / L };
+        const bite = Math.max(0, noise(p.x * 1.7 + 311, p.y * 1.7, 1) - 0.45) * 2.4 + (noise(p.x * 5 + 97, p.y * 5, 1) - 0.5) * 0.45;
+        const d = Math.hypot(cx - p.x, cy - p.y) || 1;
+        const k = Math.max(0, Math.min(bite, 1.3)) / d;
+        ragged.push({ x: p.x + (cx - p.x) * k, y: p.y + (cy - p.y) * k });
+      }
+    });
+    cobbles += polyD(ragged);
+    // (loose stones out in the earth round it)
+    const stray = makeRng(place.seed ^ 0x5c0b);
+    for (let k = 0; k < 7; k++) {
+      const a = inner[stray.int(0, inner.length - 1)];
+      const out = { x: a.x + (a.x - cx) * stray.range(0.02, 0.08), y: a.y + (a.y - cy) * stray.range(0.02, 0.08) };
+      const r = stray.range(0.35, 0.8);
+      cobbles += polyD(Array.from({ length: 7 }, (_, j) => ({ x: out.x + Math.cos((j / 7) * Math.PI * 2) * r * stray.range(0.6, 1.2), y: out.y + Math.sin((j / 7) * Math.PI * 2) * r * stray.range(0.6, 1.2) })));
+    }
+  }
+  if (cobbles) layers.push({ d: cobbles, className: 'v-cobbles', tex: 'ground:cobble', fill: 'rgba(0, 0, 0, 0)', when: 'tex' }, { d: cobbles, className: 'v-cobbles-tint', fill: 'rgba(112, 78, 40, 0.34)', when: 'tex' });
 
   // Rivers: a sandy shore, the banks, the water, and light on the water.
   for (const f of by('water')) {
