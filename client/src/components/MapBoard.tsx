@@ -118,6 +118,8 @@ interface Props {
 
 /** The hit layer's pixels a map unit before the camera's zoom (its children are laid out in these). */
 const U = 100;
+/** Screen pixels at the top of the DM's map under the toolbar: the Main Screen frame's label stays below them. */
+const FRAME_TOP_PX = 64;
 /** The whole map, for the drawing that goes into tiles (they cover all of it, in time). */
 const ALL_VIEW: PlaceView = { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6, far: false };
 
@@ -866,7 +868,21 @@ export function MapBoard({
         )}
         {/* The Main Screen's frame: its handle, to move what the Main Screen shows. */}
         {tableArea && (
-          <div className="table-frame" style={{ left: (tableArea.center.x - tableArea.w / 2) * U, top: (tableArea.center.y - tableArea.h / 2) * U }}>
+          <div
+            className="table-frame"
+            style={(() => {
+              // The handle sits at the frame's top-left corner, but kept on screen: a frame bigger
+              // than the DM's view would push its label off the map's edge (and under the toolbar,
+              // which covers the top FRAME_TOP_PX pixels).
+              const left = tableArea.center.x - tableArea.w / 2;
+              const top = tableArea.center.y - tableArea.h / 2;
+              const seenLeft = camera.x - mid.x / camera.scale + 8 / camera.scale;
+              const seenTop = camera.y - mid.y / camera.scale + FRAME_TOP_PX / camera.scale;
+              const x = Math.max(left, Math.min(seenLeft, left + tableArea.w - 200 / camera.scale));
+              const y = Math.max(top, Math.min(seenTop, top + tableArea.h - 30 / camera.scale));
+              return { left: x * U, top: y * U };
+            })()}
+          >
             <div
               className="handle"
               data-testid="table-frame-handle"
@@ -915,7 +931,7 @@ export function MapBoard({
                   tableFrame!.onFollow!();
                 }}
               >
-                ⟲ Follow the party
+                Follow the party
               </button>
             )}
           </div>
