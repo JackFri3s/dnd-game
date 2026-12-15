@@ -16,7 +16,7 @@ The maps should look hand-made, like a game master's prepared map, and read well
   clutter. Moody and dark, so tokens and the movement, range and spell colours stay the brightest
   things on the map. The two styles above stay as they are: they are what every screen shows
   without the art, and the textured look is drawn from the same layers.
-- The UI around the map can use **parchment** (`data-style='parchment'`): warm paper (#f3ead7), serif display font.
+- The UI around the map comes in two looks, **Parchment** (default) and **Candlelight** (`data-look='candlelight'`); see docs/UI.md. Map labels, entrance names and creature tags sit on paper slips (`.slip`, `--slip*` variables) that match the look.
 
 ## Rules
 - **Light comes from the top left** (`LIGHT` in art.ts): lit faces lighter, shadows down and right.
@@ -45,10 +45,10 @@ A hand-drawn fantasy map of the whole country, made from one seed (`shared/regio
   edge, lakes the same. Mountains are little inked peaks (lit left face, shaded right face, hatching,
   snow caps on the high and cold ones), hills inked mounds, forests clumps of round crowns or
   pines, swamps dead trees and reeds, deserts dune strokes, a volcano with a red crater. Names of
-  the lands in big faded Cinzel capitals along gentle curves; seas in pale italics. A ribbon banner
+  the lands in big faded IM Fell English capitals along gentle curves; seas in pale italics. A ribbon banner
   with the land's name and the marks, a compass and a 10-mile scale.
 - **Places** on top: a castle for a walled town, a dot for a village, a cave mouth, a dungeon
-  tower, a tent for open land; names in Cinzel with a paper halo. They grow a little when the map
+  tower, a tent for open land; names in IM Fell English with a paper halo. They grow a little when the map
   is drawn small. Roads (dashed brown) join the places along easy ground, never over the sea (a
   place dragged out to sea gets none), with a little plank bridge where one crosses a river. Faint
   dotted borders run between the named lands. Places the party doesn't know are faded on the DM's map.

@@ -30,3 +30,5 @@ https://dnd.chasingthemoon.org; `main` deploys automatically.
   show options or mockups, and build only once they pick a direction. Small, clear fixes can go straight ahead.
 - Gotcha: newer Chrome's `scrollIntoView` returns a promise, so never return it from an effect.
 - No model names in code, commits or docs.
+- No emojis or symbol icons in the UI: use the line icons in Icon.tsx or plain words.
+- When a feature is replaced, remove the old code, styles and tests with it.

@@ -34,8 +34,8 @@ In this order, each group tested, checked by a playtester and deployed before th
    Left from the small-problems playtest: the Main Screen frame's label cut off on the DM map,
    small dots between words in entrance names, a house shadow drawn past the map's edge, monster
    HP bars over low walls, initiative dice cards staying up into round 2.
-6. **New look everywhere**: the dark, gold-trimmed fantasy style on every screen, in and out of
-   the game (lighter vignette, the board full-screen, clearer layouts).
+6. **New look everywhere**: the Parchment and Candlelight looks on every screen, in and out of
+   the game (looks and clean-up done; layouts next: lighter vignette, the board full-screen, clearer layouts).
 7. **Art**: the two free Forgotten Adventures packs (top-down tokens, core mapmaking) are the
    base for houses, roofs, map objects, creatures, NPCs and adventurers; missing pieces are
    generated in the same style. The packs are only for this private game: never in the public

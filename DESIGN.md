@@ -10,7 +10,7 @@ A digital tabletop role-playing game for a group sitting around a real table. A 
 
 | Topic | Decision |
 |---|---|
-| Look | Two styles, chosen per device in Settings: **Minimal** (greyscale, the default) and **Parchment** (fantasy, aged paper and ink). Important things always keep their colour: **movement green, attack ranges red, spells and spell areas purple**, plus each player's (muted) token colour. |
+| Look | Two looks, chosen per device in Settings: **Parchment** (aged paper and red-brown ink, the default) and **Candlelight** (the same pages on dark, smoke-stained vellum for a dim room). Important things always keep their colour: **movement green, attack ranges red, spells and spell areas purple**, plus each player's (muted) token colour. |
 | Distances | **Feet** by default, or **metres** (5 ft = 1.5 m), chosen per device in **Settings**. |
 | Platform | Web app: every device just opens a browser. Nothing to install. |
 | Hosting | **On the internet** (option a). Players join with a room code or QR code. |
@@ -237,7 +237,7 @@ Inspired by **Watabou's generators** (Medieval Fantasy City Generator, village a
 - **Areas have rules types:** floor, wall, door, water, difficult terrain, etc., used for movement, range and line of sight. The DM can change them by hand.
 - Line of sight and walls use the **real wall lines**.
 - The colours must stay readable under miniatures and on a bright tablet; highlights (movement, range, AoE) use strong, colour-blind-safe overlays.
-- A light and dark theme for different table lighting.
+- Two looks for different table lighting: Parchment (bright room) and Candlelight (dim room).
 
 **How we use Watabou's work:** we **write our own generators** in a similar style; we don't copy or embed Watabou's site. Watabou's city generator source code (TownGeneratorOS) is public under the **GPL-3.0** licence. We can study its ideas freely, but copying its code would require this project to also be GPL-3.0. That's fine for a personal project, so we'll decide case by case. Watabou's other generators are not open-source, so we only take visual inspiration from them.
 
