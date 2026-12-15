@@ -34,9 +34,10 @@ export interface Layer {
   /**
    * With textures only: where the soft ground pieces go, worked out apart (see map/textured.ts):
    * 'dirt' (roads and paths blended into the grass), 'shade' (soft shadows and darker grass),
-   * 'decor' (tufts, bushes, crops and clutter), 'meadow' (softer grass in broad patches).
+   * 'decor' (tufts, bushes, crops and clutter), 'meadow' and 'grass2' (deeper and lighter grass
+   * in ragged patches), 'worn' (the grassy edge of the dirt), 'dirt2' (warmer dirt in patches).
    */
-  slot?: 'dirt' | 'shade' | 'decor' | 'meadow' | 'sun';
+  slot?: 'dirt' | 'shade' | 'decor' | 'meadow' | 'grass2' | 'worn' | 'dirt2' | 'sun';
   /** A picture instead of a path (the ground's colours), stretched over this box. */
   image?: { href: string; x: number; y: number; w: number; h: number };
 }
@@ -223,8 +224,9 @@ function villageDrawing(place: Place): Drawing {
   // Patches of ground: sea, sand, marsh, mud, scree, dunes, ponds, ice, snowdrifts, lava, sinkholes.
   layers.push(...patchLayers(place));
 
-  // With textures: softer grass in patches, then dirt blended into it (roads, yards, paths, banks).
-  layers.push({ d: '', className: '', slot: 'meadow', when: 'tex' }, { d: '', className: '', slot: 'dirt', when: 'tex' });
+  // With textures: deeper and lighter grass in ragged patches, the trodden grassy edge of the
+  // dirt, then the dirt itself (roads, yards, paths, banks) with warmer patches in it.
+  for (const slot of ['meadow', 'grass2', 'worn', 'dirt', 'dirt2'] as const) layers.push({ d: '', className: '', slot, when: 'tex' });
 
   // Rivers: a sandy shore, the banks, the water, and light on the water.
   for (const f of by('water')) {
@@ -605,7 +607,8 @@ function insideDrawing(place: Place): Drawing {
     const u = undergroundLayers(place);
     const inner = drawInside(place.features, [], rng, place.kind === 'cave' ? 'cave' : 'flag', []);
     const k = inner.layers.filter((l) => l.className.startsWith('i-floor')).length;
-    return { layers: [...u.under, ...inner.layers.slice(0, k), ...u.floor, ...inner.layers.slice(k), ...u.over, ...u.walls], items: inner.items, spots: inner.spots };
+    const clutter: Layer = { d: '', className: 'clutter', art: 'clutter', when: 'tex' };
+    return { layers: [...u.under, ...inner.layers.slice(0, k), ...u.floor, clutter, ...inner.layers.slice(k), ...u.over, ...u.walls], items: inner.items, spots: [...inner.spots, ...u.spots] };
   }
   const walls = allWalls(place);
   const layers: Layer[] = [];
@@ -863,7 +866,7 @@ const WALL_TEX: Record<WallMat, string> = { wood: 'wall:wood', stone: 'wall:ston
  * the corners, joins and door frames. Caves get a rough rock edge instead. A few paths in all,
  * whatever the number of walls or their angles.
  */
-function wallLayers(walls: number[][], mat: WallMat): Layer[] {
+export function wallLayers(walls: number[][], mat: WallMat): Layer[] {
   if (!walls.length) return [];
   const t = WALL_T[mat];
   const d = wallsD(walls);
@@ -967,11 +970,44 @@ function hatching(size: { w: number; h: number }, walls: number[][], rng: () => 
 
 const cache = new WeakMap<Place, Drawing>();
 
+/**
+ * Ways in and out drawn as things on the map (with the art): a hole in the rock for a cave,
+ * stairs or a trapdoor for the way up or down, unless stairs are already drawn there. Doors of
+ * buildings and the map's edges need nothing. (Players' places have no hidden ways: forPlayers.)
+ */
+export function exitSpots(place: Place): Spot[] {
+  const stairs = place.features.filter((f): f is Extract<Feature, { t: 'stairs' }> => f.t === 'stairs');
+  const out: Spot[] = [];
+  for (const e of place.entrances) {
+    if (e.embedded) continue;
+    const turn = (((e.x * 7.3 + e.y * 3.1) % 6.283) + 6.283) % 6.283;
+    if (e.kind === 'cave') out.push({ group: 'exits', keys: ['cave-mouth'], x: e.x, y: e.y, w: 2.3, h: 2.3, a: turn });
+    else if (e.kind === 'deeper' || e.kind === 'up') {
+      if (stairs.some((s) => Math.hypot(s.x - e.x, s.y - e.y) < 2.6)) continue;
+      if (e.kind === 'deeper') out.push({ group: 'exits', keys: ['trapdoor', 'stairs-stone'], x: e.x, y: e.y, w: 1.3, h: 1.3, a: Math.round(turn / (Math.PI / 2)) * (Math.PI / 2) });
+      else out.push({ group: 'exits', keys: ['stairs-stone', 'stairs-wood'], x: e.x, y: e.y, w: 1.1, h: 2.2, a: 0 });
+    }
+  }
+  return out;
+}
+
+/** The exits' pictures, put in just over the ground (or the floors). */
+function withExits(place: Place, d: Drawing): Drawing {
+  const spots = exitSpots(place);
+  if (!spots.length) return d;
+  const layers = d.layers.slice();
+  let at = layers.findIndex((l) => l.slot === 'decor');
+  if (at < 0) for (let i = layers.length - 1; i >= 0; i--) if (/^(i-floor|u-rim)/.test(layers[i].className)) { at = i; break; }
+  layers.splice(at + 1, 0, { d: '', className: 'exits', art: 'exits', when: 'tex' });
+  return { ...d, layers, spots: [...d.spots, ...spots] };
+}
+
 /** How a place looks (worked out once per version of the place). */
 export function drawPlace(place: Place): Drawing {
   let drawing = cache.get(place);
   if (!drawing) {
     drawing = place.kind === 'village' || place.kind === 'wild' ? villageDrawing(place) : place.kind === 'blank' ? { layers: lowWalls(place), items: [], spots: [] } : insideDrawing(place);
+    drawing = withExits(place, drawing);
     cache.set(place, drawing);
   }
   return drawing;

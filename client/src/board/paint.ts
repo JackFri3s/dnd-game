@@ -194,6 +194,8 @@ export class TilePainter {
   private bitmaps: Bitmaps = [];
   private probe: Ctx;
   private scratch: AnyCanvas | null = null;
+  /** Where each mask picture shows anything, in cells of a few of its pixels (see `maskBox`). */
+  private occupied = new Map<number, { gw: number; gh: number; cells: Uint8Array } | null>();
   private makeCanvas: (w: number, h: number) => AnyCanvas;
   /** Everything painted, as one box. */
   area: Box = { x0: 0, y0: 0, x1: 0, y1: 0 };
@@ -208,6 +210,7 @@ export class TilePainter {
     this.bitmaps = b;
     this.declared = declared;
     this.patternCache.clear();
+    for (const n of [...this.occupied.keys()]) if (!b[n]) this.occupied.delete(n);
   }
 
   /**
@@ -412,16 +415,28 @@ export class TilePainter {
       ctx.restore();
       return;
     }
-    // See-through as a whole, or masked: painted on a scratch canvas first.
-    const W = ctx.canvas.width;
-    const H = ctx.canvas.height;
-    if (!this.scratch || this.scratch.width < W || this.scratch.height < H) this.scratch = this.makeCanvas(W, H);
+    // See-through as a whole, or masked: painted on a scratch canvas first. A mask's empty parts
+    // are skipped: only the box where it shows anything is painted (ground masks: roads, patches).
+    let [rx, ry, W, H] = [0, 0, ctx.canvas.width, ctx.canvas.height];
+    if (op.mask) {
+      const box = this.maskBox(op.mask, base, W, H);
+      if (box === 'empty') return;
+      if (box) [rx, ry, W, H] = box;
+    }
+    const CW = ctx.canvas.width;
+    const CH = ctx.canvas.height;
+    if (!this.scratch || this.scratch.width < CW || this.scratch.height < CH) this.scratch = this.makeCanvas(CW, CH);
     const s = this.scratch.getContext('2d') as Ctx;
     s.setTransform(1, 0, 0, 1, 0, 0);
     s.globalAlpha = 1;
     s.globalCompositeOperation = 'source-over';
-    s.clearRect(0, 0, W, H);
+    s.clearRect(rx, ry, W, H);
     s.save();
+    if (W < CW || H < CH) {
+      s.beginPath();
+      s.rect(rx, ry, W, H);
+      s.clip();
+    }
     if (op.clip) {
       this.setT(s, mul(base, op.clip.m));
       s.clip(new Path2D(op.clip.d));
@@ -435,18 +450,79 @@ export class TilePainter {
     if (op.mask) {
       const bmp = this.bitmaps[op.mask.img];
       if (bmp) {
+        s.save();
+        if (W < CW || H < CH) {
+          s.beginPath();
+          s.rect(rx, ry, W, H);
+          s.clip();
+        }
         this.setT(s, mul(base, op.mask.m));
         s.globalCompositeOperation = 'destination-in';
         s.drawImage(bmp, op.mask.x, op.mask.y, op.mask.w, op.mask.h);
-        s.globalCompositeOperation = 'source-over';
+        s.restore();
       }
     }
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = op.alpha;
     ctx.globalCompositeOperation = op.blend;
-    ctx.drawImage(this.scratch!, 0, 0, W, H, 0, 0, W, H);
+    ctx.drawImage(this.scratch!, rx, ry, W, H, rx, ry, W, H);
     ctx.restore();
+  }
+
+  /**
+   * The part of the tile (device pixels: x, y, w, h) where a mask shows anything, 'empty' when
+   * it shows nothing there, or null to paint it all (a turned mask, or one not read yet).
+   */
+  private maskBox(mask: NonNullable<Extract<Op, { k: 'group' }>['mask']>, base: M, CW: number, CH: number): [number, number, number, number] | 'empty' | null {
+    const bmp = this.bitmaps[mask.img];
+    const m = mul(base, mask.m);
+    if (!bmp || m[1] !== 0 || m[2] !== 0 || m[0] <= 0 || m[3] <= 0) return null;
+    const C = 4;
+    let occ = this.occupied.get(mask.img);
+    if (occ === undefined) {
+      occ = null;
+      if (bmp.width * bmp.height <= 4_000_000) {
+        const c = this.makeCanvas(bmp.width, bmp.height);
+        const x = c.getContext('2d', { willReadFrequently: true } as CanvasRenderingContext2DSettings) as Ctx;
+        x.drawImage(bmp, 0, 0);
+        const d = x.getImageData(0, 0, bmp.width, bmp.height).data;
+        const gw = Math.ceil(bmp.width / C);
+        const gh = Math.ceil(bmp.height / C);
+        const cells = new Uint8Array(gw * gh);
+        for (let py = 0; py < bmp.height; py++)
+          for (let px = 0; px < bmp.width; px++) if (d[(py * bmp.width + px) * 4 + 3] > 2) cells[Math.floor(py / C) * gw + Math.floor(px / C)] = 1;
+        occ = { gw, gh, cells };
+      }
+      this.occupied.set(mask.img, occ);
+    }
+    if (!occ) return null;
+    // Device pixels a mask pixel, and where its pixel 0,0 lands.
+    const sx = (m[0] * mask.w) / bmp.width;
+    const sy = (m[3] * mask.h) / bmp.height;
+    const ox = m[0] * mask.x + m[4];
+    const oy = m[3] * mask.y + m[5];
+    // The tile in mask cells (a cell more all round: the picture is smoothed when stretched).
+    const c0 = Math.max(0, Math.floor(-ox / sx / C) - 1);
+    const r0 = Math.max(0, Math.floor(-oy / sy / C) - 1);
+    const c1 = Math.min(occ.gw - 1, Math.floor((CW - ox) / sx / C) + 1);
+    const r1 = Math.min(occ.gh - 1, Math.floor((CH - oy) / sy / C) + 1);
+    let [a0, b0, a1, b1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let r = r0; r <= r1; r++)
+      for (let c = c0; c <= c1; c++)
+        if (occ.cells[r * occ.gw + c]) {
+          if (c < a0) a0 = c;
+          if (c > a1) a1 = c;
+          if (r < b0) b0 = r;
+          if (r > b1) b1 = r;
+        }
+    if (a1 < a0) return 'empty';
+    const x0 = Math.max(0, Math.floor(ox + (a0 - 1) * C * sx));
+    const y0 = Math.max(0, Math.floor(oy + (b0 - 1) * C * sy));
+    const x1 = Math.min(CW, Math.ceil(ox + (a1 + 2) * C * sx));
+    const y1 = Math.min(CH, Math.ceil(oy + (b1 + 2) * C * sy));
+    if (x1 <= x0 || y1 <= y0) return 'empty';
+    return [x0, y0, x1 - x0, y1 - y0];
   }
 
   /** A fill or stroke style: a colour, a pattern (made at the pixels it needs), or a gradient. */
@@ -473,10 +549,12 @@ export class TilePainter {
       return p;
     }
     // A drawn pattern: one tile painted at about the pixels a unit it is seen at (a power of two).
+    // (Up to 2048 pixels: a tile at exactly the pixels it's seen at is filled by a quick copy, not
+    // resampled; big ground textures need that size when zoomed in.)
     const want = devScale * scaleOf(pat.m);
     const r = 2 ** Math.round(Math.log2(Math.max(1, want)));
-    const cw = Math.max(1, Math.min(1024, Math.round(pat.w * r)));
-    const ch = Math.max(1, Math.min(1024, Math.round(pat.h * r)));
+    const cw = Math.max(1, Math.min(2048, Math.round(pat.w * r)));
+    const ch = Math.max(1, Math.min(2048, Math.round(pat.h * r)));
     const key = `${paint.pat}@${cw}x${ch}`;
     let p = this.patternCache.get(key);
     if (p === undefined) {

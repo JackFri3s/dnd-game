@@ -632,7 +632,8 @@ export function MapBoard({
   }, [engineState, place, state.settings.time, state.settings.daylight, carriedLights]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- what changes during play, for the PixiJS layers ----
-  const entranceR = Math.max(0.4, Math.min(1.2, 9 / camera.scale));
+  // (the tap area covers the way's picture: a cave's mouth, stairs, a trapdoor)
+  const entranceR = Math.max(0.9, Math.min(1.4, 12 / camera.scale));
   const encounterRows = useMemo(() => (place ? encounterLabelRows(place) : []), [place]);
   const tokenList = (art ? [...state.tokens].sort((a, b) => tokenSquares(b) - tokenSquares(a)) : state.tokens).filter((t) => !unseen(t));
   const tokenInfo = tokenList.map((token) => {
@@ -683,7 +684,7 @@ export function MapBoard({
         })
       : [],
     entrances: place
-      ? place.entrances.filter((e) => !e.embedded).map((e) => ({ id: e.id, x: e.x, y: e.y, icon: ENTRANCE_ICON[e.kind], kind: e.kind, hidden: !!e.hidden, selected: selectedEntranceId === e.id, r: entranceR, object: camera.scale >= 18 && (e.kind === 'cave' || e.kind === 'deeper' || e.kind === 'up') }))
+      ? place.entrances.filter((e) => !e.embedded).map((e) => ({ id: e.id, x: e.x, y: e.y, icon: ENTRANCE_ICON[e.kind], kind: e.kind, hidden: !!e.hidden, selected: selectedEntranceId === e.id, r: entranceR, object: !tex && (e.kind === 'cave' || e.kind === 'deeper' || e.kind === 'up') }))
       : [],
     encounters: place?.encounters?.map((m, i) => ({ x: m.x, y: m.y, dy: encounterRows[i] ?? 1.75, text: `${m.count} × ${m.monster.replace(/-/g, ' ')}` })) ?? [],
     frame: tableArea ? { x: tableArea.center.x - tableArea.w / 2, y: tableArea.center.y - tableArea.h / 2, w: tableArea.w, h: tableArea.h } : null,
@@ -1001,12 +1002,14 @@ function dragText(info: { blocked: boolean; why: string; ft: number; difficult: 
  * stands just below, so a name is never hidden under a token.
  */
 function entranceNames(place: NonNullable<RoomState['place']>, scale: number, tokens: Point[], party: Point[] | null) {
-  const r = Math.max(0.4, Math.min(1.2, 9 / scale));
-  const fontSize = Math.max(0.42, 10 / scale);
+  // (small and quiet, about 12 pixels tall at any zoom, just past the thing itself: a cave's
+  // mouth or stairs are about 2 squares)
+  const fontSize = 12 / scale;
   const NEAR = 8;
   return place.entrances
     .filter((e) => !e.embedded && (!party || party.some((p) => Math.hypot(p.x - e.x, p.y - e.y) <= NEAR)))
     .map((e) => {
+      const r = e.kind === 'cave' || e.kind === 'up' ? 1.1 : e.kind === 'deeper' ? 0.7 : 0.3;
       const name = mapText(e.name);
       const half = (name.length * fontSize * 0.6) / 2; // about half the text's width
       const shift = Math.max(0, half + 0.1 - e.x) - Math.max(0, e.x + half + 0.1 - place.size.w);

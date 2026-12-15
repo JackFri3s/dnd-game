@@ -194,6 +194,104 @@
    "aspect": 1,
    "keep": 3
   },
+  "pebbles": {
+   "files": [
+    "core:Mountain/!Wilderness/Decor/Rocks/Pebbles/Pebble_Stone_Earthy_A11_1x1.webp",
+    "core:Mountain/!Wilderness/Decor/Rocks/Pebbles/Pebble_Stone_Earthy_A16_1x1.webp",
+    "core:Mountain/!Wilderness/Decor/Rocks/Pebbles/Pebble_Stone_Earthy_A26_1x1.webp",
+    "core:Mountain/!Wilderness/Decor/Rocks/Pebbles/Pebble_Stone_Earthy_A29_1x1.webp",
+    "core:Mountain/!Wilderness/Decor/Rocks/Pebbles/Pebble_Stone_Earthy_A42_1x1.webp",
+    "core:Mountain/!Wilderness/Decor/Rocks/Pebbles/Pebble_Stone_Earthy_A43_1x1.webp",
+    "core:Mountain/!Wilderness/Decor/Rocks/Pebbles/Pebble_Stone_Earthy_A45_1x1.webp",
+    "core:Mountain/!Wilderness/Decor/Rocks/Pebbles/Pebble_Stone_Earthy_A46_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 5
+  },
+  "leaves": {
+   "files": [
+    "core:Woodlands/!Wilderness/Flora/Leaves/Fallen_Leaf_Brown1_A10_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Leaves/Fallen_Leaf_Brown1_A38_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Leaves/Fallen_Leaf_Brown2_A26_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Leaves/Fallen_Leaf_Green1_A14_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Leaves/Fallen_Leaf_Green1_A41_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Leaves/Fallen_Leaf_Green2_A2_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Leaves/Fallen_Leaf_Multicolor_A18_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Leaves/Fallen_Leaf_Multicolor_A5_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Leaves/Fallen_Leaf_Red_A33_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Leaves/Fallen_Leaf_Yellow_A21_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 6
+  },
+  "twig": {
+   "files": [
+    "core:Woodlands/!Wilderness/Flora/Sticks_Twigs_Branches/Twigs/Twig_Wood_Ashen_A10_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Sticks_Twigs_Branches/Twigs/Twig_Wood_Ashen_A1_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Sticks_Twigs_Branches/Twigs/Twig_Wood_Ashen_A3_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Sticks_Twigs_Branches/Twigs/Twig_Wood_Ashen_A5_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Sticks_Twigs_Branches/Twigs/Twig_Wood_Ashen_A6_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Sticks_Twigs_Branches/Twigs/Twig_Wood_Ashen_A8_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 4
+  },
+  "flower-small": {
+   "files": [
+    "core:Woodlands/!Wilderness/Flora/Flowers/Flower_Blue_A1_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Flowers/Flower_Blue_A5_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Flowers/Flower_Purple_A1_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Flowers/Flower_Purple_A5_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Flowers/Flower_Red_A1_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Flowers/Flower_Red_A5_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Flowers/Flower_White_A1_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Flowers/Flower_White_A5_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Flowers/Flower_Yellow_A1_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Flowers/Flower_Yellow_A5_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 6
+  },
+  "rubble-small": {
+   "files": [
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Pieces/Stone/Rubble_Stone_Earthy_A10_1x1.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Pieces/Stone/Rubble_Stone_Earthy_A17_1x1.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Pieces/Stone/Rubble_Stone_Earthy_A24_1x1.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Pieces/Stone/Rubble_Stone_Earthy_A30_1x1.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Pieces/Stone/Rubble_Stone_Earthy_A39_1x1.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Pieces/Stone/Rubble_Stone_Earthy_A48_1x1.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Pieces/Stone/Rubble_Stone_Earthy_A54_1x1.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Pieces/Stone/Rubble_Stone_Earthy_A61_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 5
+  },
+  "cave-mouth": {
+   "files": [
+    "core:Mountain/!Wilderness/Decor/Rocks/Stalagmites/Stalagmite_Hole_Rock_Earthy_A10_1x1.webp",
+    "core:Mountain/!Wilderness/Decor/Rocks/Stalagmites/Stalagmite_Hole_Rock_Earthy_A1_1x1.webp",
+    "core:Woodlands/!Wilderness/Decor/Rocks/Stalagmites/Stalagmite_Hole_Rock_Mossy_A10_1x1.webp",
+    "core:Woodlands/!Wilderness/Decor/Rocks/Stalagmites/Stalagmite_Hole_Rock_Mossy_A1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 2
+  },
+  "trapdoor": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Doors/Trapdoors/Trapdoor_Wood_Ashen_A2_Open_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Doors/Trapdoors/Trapdoor_Wood_Ashen_A3_Open_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Doors/Trapdoors/Trapdoor_Wood_Ashen_A4_Open_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1
+  },
   "tree-pine": {
    "files": [
     "core:Mountain/!Wilderness/Flora/Trees/Fir_Tree_Green_Large_A1_4x4.webp",
@@ -3645,7 +3743,7 @@
   "ground:grass": {
    "file": "core:Woodlands/!Wilderness/Textures/Grass/Grass_C_01.jpg",
    "kind": "tile",
-   "units": 12
+   "units": 10
   },
   "ground:meadow": {
    "file": "core:Woodlands/!Wilderness/Textures/Grass/Grass_F_01.jpg",
@@ -3655,15 +3753,27 @@
   "ground:dirt": {
    "file": "core:Woodlands/!Wilderness/Textures/Dirt/Dirt_B_01.jpg",
    "kind": "tile",
-   "units": 6,
-   "tone": {
-    "saturation": 0.92
-   }
+   "units": 6
   },
   "ground:water": {
    "file": "core:Aquatic/!Wilderness/Textures/Water/Water_A_01.jpg",
    "kind": "tile",
    "units": 8
+  },
+  "ground:grass2": {
+   "file": "core:Woodlands/!Wilderness/Textures/Grass/Grass_B_01.jpg",
+   "kind": "tile",
+   "units": 6
+  },
+  "ground:worn": {
+   "file": "core:Woodlands/!Wilderness/Textures/Dirt/Grassy_Dirt_A_01.jpg",
+   "kind": "tile",
+   "units": 5
+  },
+  "ground:dirt2": {
+   "file": "core:Woodlands/!Wilderness/Textures/Dirt/Dirt_A_01.jpg",
+   "kind": "tile",
+   "units": 5
   },
   "floor:wood": {
    "file": "core:!Core_Settlements/Textures/Wooden_Floors/Wooden_Flooring_A_Walnut.jpg",

@@ -136,9 +136,19 @@ paths. How the pieces fit together:
   A large town on a phone slowed down four times takes about 1.2–1.5 s to draw.
 - Colour: the pack pictures keep their own bright colours. The build gives every picture the same
   light noon grade (`GRADE`/`CONTRAST` in `build.ts`: a little brighter, more saturated and crisper,
-  as in the approved test scene); a rule's `tone` changes one picture only (the dirt is a little
-  less orange). The hour of the day is laid over the map on the screens (`board/light.ts`):
-  none at midday, warm in the morning and evening, blue at night.
+  as in the approved test scene); a rule's `tone` changes one picture only. The hour of the day
+  is laid over the map on the screens (`board/light.ts`): none at midday, warm in the morning and
+  evening, blue at night.
+- Ground (`map/textured.ts`): three grasses (bright, deeper green, drier) in ragged patches with
+  crisp edges (outlines from the noise, quick to paint), roads and yards as warm dirt with a
+  crisp, ragged edge, a trodden grassy band round it and warmer patches on it (soft masks), and
+  small things scattered thick from the seed: pebbles, leaves, twigs, little flowers.
+- Dungeons: rock all round in shadow, built walls as bands of the packs' stone wall with a soft
+  shadow on the floor, loose stones and pebbles along the walls, stains on the floors.
+- Ways in and out are things in the map (`exitSpots` in `map/art.ts`): a hole in the rock for a
+  cave, stairs or a trapdoor; with a small name nearby (for players, only when the party is close).
+- Creatures have no rings: a soft shadow under each, a pale light under the one picked (your own
+  on a phone), a warm glow under the one whose turn it is.
 
 ### Building the art
 Unpack the two packs somewhere outside the repository (only read as data: nothing in them is run).
@@ -172,6 +182,6 @@ Open the game with `?art=local` on each screen (remembered on that device; `?art
 5. Commit `wrangler.jsonc` and the new types, let CI pass, deploy as usual.
 
 A new build makes new atlas names (they are named by their content), so devices download only
-what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-2.json` now): when a build
+what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-3.json` now): when a build
 looks different, give the index a new name, so screens still running the old game keep the old
 index and its atlases. Old atlases can be deleted only once no deployed game reads their index.

@@ -104,6 +104,15 @@ export const MAP_RULES: Record<string, MapRule> = {
   fern: { cat: /^Woodlands\/!Wilderness\/Flora\/Plants\/Ferns$/, name: /^Fern_(Green|Multicolor1)_A\d_2x2$/, take: 6, keep: 4, aspect: 1 },
   bush: { cat: /^Woodlands\/!Wilderness\/Flora\/Bushes$/, name: /^Bush_Green_[A-F]1_\dx\d$/, take: 6, keep: 4, aspect: 1 },
   flowers: { cat: /^Woodlands\/!Wilderness\/Flora\/Flowers$/, name: /^Flowers?_(White|Yellow|Purple|Blue)_A1_1x1$/, take: 6, keep: 4, aspect: 1 },
+  // Small scattered things (pebbles, leaves, twigs, little flowers, loose stones).
+  pebbles: { cat: /^Mountain\/!Wilderness\/Decor\/Rocks\/Pebbles$/, name: /^Pebble_Stone_Earthy_A\d+_1x1$/, take: 8, keep: 5, aspect: 1 },
+  leaves: { cat: /^Woodlands\/!Wilderness\/Flora\/Leaves$/, name: /^Fallen_Leaf_\w+_A\d+_1x1$/, take: 10, keep: 6, aspect: 1 },
+  twig: { cat: /^Woodlands\/!Wilderness\/Flora\/Sticks_Twigs_Branches\/Twigs$/, name: /^Twig_Wood_Ashen_A\d+_1x1$/, take: 6, keep: 4, aspect: 1 },
+  'flower-small': { cat: /^Woodlands\/!Wilderness\/Flora\/Flowers$/, name: /^Flower_(White|Yellow|Purple|Blue|Red)_A\d_1x1$/, take: 10, keep: 6, aspect: 1 },
+  'rubble-small': { cat: c('Structures/Rubble/Rubble_Pieces/Stone'), name: /^Rubble_Stone_Earthy_A\d+_1x1$/, take: 8, keep: 5, aspect: 1 },
+  // Ways in and out.
+  'cave-mouth': { cat: /^(Woodlands|Mountain)\/!Wilderness\/Decor\/Rocks\/Stalagmites$/, name: /^Stalagmite_Hole_Rock_(Mossy|Earthy)_A\d+_1x1$/, take: 4, keep: 2, aspect: 1 },
+  trapdoor: { cat: c('Structures/Building/Doors/Trapdoors'), name: /^Trapdoor_Wood_Ashen_A\d_Open_1x1$/, take: 3, keep: 1, aspect: 1 },
   stump: { cat: /^Woodlands\/!Wilderness\/Flora\/Trees\/Stumps$/, name: /^Stump_Dark_A[1-7]_\dx\d$/, take: 4, keep: 3, aspect: 1 },
   // Trees of other countries (shared/places.ts TreeKind).
   'tree-pine': { cat: /^Mountain\/!Wilderness\/Flora\/Trees$/, name: /^Fir_Tree_Green_Large_A\d_\dx\d$/, take: 5, keep: 4, aspect: 1 },
@@ -177,11 +186,15 @@ const WALLS = (path: string) => new RegExp(`${CS}Structures/Building/${path}$`);
  */
 export const TEXTURE_RULES: Record<string, TextureRule> = {
   // Bright, sunny grass (a big picture: 16 squares, shown a little smaller so it stays light).
-  'ground:grass': { cat: new RegExp(W + 'Grass$'), name: /^Grass_C_01$/, kind: 'tile', units: 12 },
+  'ground:grass': { cat: new RegExp(W + 'Grass$'), name: /^Grass_C_01$/, kind: 'tile', units: 10 },
   // Deeper green in broad patches over it (around yards and paths).
   'ground:meadow': { cat: new RegExp(W + 'Grass$'), name: /^Grass_F_01$/, kind: 'tile', units: 6 },
-  // (a little less orange, as in the approved test scene's dirt tint)
-  'ground:dirt': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_B_01$/, kind: 'tile', units: 6, tone: { saturation: 0.92 } },
+  'ground:dirt': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_B_01$/, kind: 'tile', units: 6 },
+  // Lighter, drier grass in small ragged patches; the trodden, grassy edge of the dirt; a
+  // warmer dirt in patches on the roads.
+  'ground:grass2': { cat: new RegExp(W + 'Grass$'), name: /^Grass_B_01$/, kind: 'tile', units: 6 },
+  'ground:worn': { cat: new RegExp(W + 'Dirt$'), name: /^Grassy_Dirt_A_01$/, kind: 'tile', units: 5 },
+  'ground:dirt2': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_A_01$/, kind: 'tile', units: 5 },
   'floor:wood': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_A_Walnut$/, kind: 'tile', units: 5, turn: 1 },
   'floor:planks': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_B_Ashen$/, kind: 'tile', units: 9, turn: 1 },
   'floor:stone': { cat: T('Stone_Floors'), name: /^Rectangular_Tiles_A_01$/, kind: 'tile', units: 3 },

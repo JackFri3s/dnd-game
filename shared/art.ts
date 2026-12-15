@@ -61,7 +61,7 @@ export const SIZE_SQUARES: Record<string, number> = { Tiny: 1, Small: 1, Medium:
  * The name of the art index this build of the game reads. A new art build that looks different
  * gets a new name, so screens still running the old game keep reading the old index and atlases.
  */
-export const ART_INDEX = 'index-2.json';
+export const ART_INDEX = 'index-3.json';
 
 export const ART_CREDIT = 'Map art and tokens from Forgotten Adventures, www.forgotten-adventures.net';
 
@@ -118,6 +118,11 @@ export const MAP_THINGS = [
   'tree', 'tree-small', 'rock', 'well', 'market-stall', 'column', 'statue', 'rug', 'debris',
   // Scattered over the grass (drawing only: they never block anything).
   'tuft', 'grass', 'fern', 'bush', 'flowers', 'stump',
+  // Small things scattered thick over the ground: pebbles, fallen leaves, twigs, little flowers,
+  // and loose stones on dungeon floors.
+  'pebbles', 'leaves', 'twig', 'flower-small', 'rubble-small',
+  // Ways in and out drawn as things: a hole in the rock, a trapdoor.
+  'cave-mouth', 'trapdoor',
   // Trees of other countries (TreeKind in shared/places.ts; the rest fall back to these or 'tree').
   'tree-pine', 'tree-dead', 'tree-charred', 'tree-palm', 'tree-fey', 'mushroom-giant',
   // Built things: posts at the corners and joins of wooden walls, doors and windows in the walls.
@@ -133,6 +138,8 @@ export const MAP_THINGS = [
  */
 export const TEXTURES = [
   'ground:grass', 'ground:meadow', 'ground:dirt', 'ground:water',
+  // Patches of lighter, drier grass; the trodden edge of the dirt; a second dirt in patches.
+  'ground:grass2', 'ground:worn', 'ground:dirt2',
   'floor:wood', 'floor:stone', 'floor:flag', 'floor:earth', 'floor:tile', 'floor:cave', 'floor:planks',
   'roof:wood', 'roof:slate', 'roof:thatch',
   'field:soil', 'field:green', 'field:gold',

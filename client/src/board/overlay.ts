@@ -98,6 +98,14 @@ const contactShadow = () =>
     [0.6, 'rgba(15,12,8,0.3)'],
     [1, 'rgba(15,12,8,0)'],
   ]);
+/** The light on the ground under a picked (or your own, or dragged) creature: pale and soft. */
+const pickGlow = () =>
+  spot('pick', [
+    [0, 'rgba(255,250,232,0.9)'],
+    [0.38, 'rgba(255,244,214,0.55)'],
+    [0.7, 'rgba(255,236,196,0.18)'],
+    [1, 'rgba(255,230,190,0)'],
+  ]);
 const turnGlow = () =>
   spot('glow', [
     [0, 'rgba(255,214,140,0.85)'],
@@ -297,24 +305,27 @@ export class Overlay {
         const state = `g.entrance.${e.kind}${e.hidden ? '.hidden' : ''}${e.selected ? '.selected' : ''}`;
         const gr = g();
         const ent = css.get(state);
+        // The way itself is in the map's art (map/art.ts exitSpots); without the art, it's drawn
+        // here as a thing. No icons: a name nearby says what it is (see `names`).
         if (e.object) {
           const o = exitObject(e.kind, e.x, e.y, e.id);
           o.alpha = ent.opacity;
           c.addChild(o);
-          if (!e.selected && !e.hidden) continue;
-          // (the DM's marks: picked, or hidden from the players)
-          const dot = css.get(`${state}>circle.entrance-dot`);
-          shape(gr, [circleLoop(e.x, e.y, 1.15)], dot, { width: 0.08, fillAlpha: 0, strokeAlpha: ent.opacity, dash: e.hidden ? [0.2, 0.12] : null });
-          c.addChild(gr);
-          continue;
         }
-        const dot = css.get(`${state}>circle.entrance-dot`);
-        shape(gr, [circleLoop(e.x, e.y, e.r)], dot, { width: e.r * 0.2, fillAlpha: ent.opacity, strokeAlpha: ent.opacity });
-        c.addChild(gr);
-        const mark = icon(e.icon, e.r * 1.2, css.get(`${state}>path.entrance-icon`));
-        mark.alpha = ent.opacity;
-        mark.position.set(e.x, e.y);
-        c.addChild(mark);
+        // (the DM's marks: a light when picked, a faint dashed edge when hidden from the players)
+        if (e.selected) {
+          const light = new Sprite(pickGlow());
+          light.anchor.set(0.5);
+          light.position.set(e.x, e.y);
+          light.width = light.height = 3;
+          light.blendMode = 'screen';
+          c.addChild(light);
+        }
+        if (e.hidden) {
+          const dot = css.get(`${state}>circle.entrance-dot`);
+          shape(gr, [circleLoop(e.x, e.y, 1.15)], dot, { width: 0.05, fillAlpha: 0, strokeAlpha: ent.opacity * 0.7, dash: [0.2, 0.14] });
+          c.addChild(gr);
+        }
       }
       for (const m of spec.encounters) {
         const gr = g();
@@ -500,7 +511,15 @@ export class Overlay {
     const whole = css.get(cls);
     // (on the DM's map, a creature the party can't see is faded)
     c.alpha = whole.opacity * (t.editing ? 0.45 : 1) * (t.unseen ? 0.62 : 1);
-    // The warm glow on the ground under the one whose turn it is.
+    // No rings: a pale light on the ground under the one picked (or dragged), and a warm glow
+    // under the one whose turn it is.
+    if (t.selected || t.dragging) {
+      const light = new Sprite(pickGlow());
+      light.anchor.set(0.5);
+      light.width = light.height = t.current ? 2.5 : 2.2;
+      light.blendMode = 'screen';
+      c.addChild(light);
+    }
     if (t.current) {
       const glow = new Sprite(turnGlow());
       glow.anchor.set(0.5);
@@ -511,8 +530,8 @@ export class Overlay {
     const tokenColour = css.colour(t.color) ?? { color: 0x888888, alpha: 1 };
     const ring = css.get(`${cls}>circle.token-ring`);
     const gr = g();
-    // The outer ring (in the owner's colour, or the selection's).
-    const ringStroke = t.selected && ring.stroke ? ring.stroke : tokenColour;
+    // The outer ring of a creature without a picture (in the owner's colour).
+    const ringStroke = tokenColour;
     const ringLoop = [circleLoop(0, 0, 0.47)];
     const f = fillOf(ring);
     if (f) {
@@ -526,30 +545,18 @@ export class Overlay {
     };
     const pic = t.pic ? this.picture(t.pic) : null;
     if (pic) {
-      // A picture stands on the ground: a soft shadow under it (light from the top left), no
-      // ring unless it's picked or dragged.
+      // A picture stands on the ground: a soft shadow under it (light from the top left), no ring.
       const shadow = new Sprite(contactShadow());
       shadow.anchor.set(0.5);
       shadow.position.set(0.06, 0.08);
       shadow.width = 1.05;
       shadow.height = 0.97;
       c.addChild(shadow);
-      const ringed = t.selected || t.dragging;
-      if (ringed) {
-        strokeRing();
-        c.addChild(gr);
-      }
       const sp = new Sprite(pic);
       sp.anchor.set(0.5);
       sp.width = sp.height = 1.24;
       sp.alpha = css.get(`${cls}>g.token-pic`).opacity;
       c.addChild(sp);
-      if (ringed) {
-        const top = g();
-        solidLoop(top, ringLoop[0], S);
-        top.stroke({ color: ringStroke.color, alpha: ringStroke.alpha, width: ring.width * S });
-        c.addChild(top);
-      }
       // The short name on a small tag.
       const tag = new Container();
       tag.position.set(0.34, 0.3);

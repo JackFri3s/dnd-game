@@ -6,7 +6,7 @@
 import type { Point } from '../../../shared/geometry.ts';
 import type { Feature, Place } from '../../../shared/places.ts';
 import { makeRng } from '../../../shared/random.ts';
-import type { Layer } from './art.ts';
+import { wallLayers, type Layer, type Spot } from './art.ts';
 
 const n2 = (v: number) => Math.round(v * 100) / 100;
 const P = (p: Point) => `${n2(p.x)},${n2(p.y)}`;
@@ -42,6 +42,8 @@ export interface UndergroundLayers {
   over: Layer[];
   /** On top: the walls. */
   walls: Layer[];
+  /** Loose stones and pebbles on the floors (with the art; group 'clutter'). */
+  spots: Spot[];
 }
 
 export function undergroundLayers(place: Place): UndergroundLayers {
@@ -49,10 +51,16 @@ export function undergroundLayers(place: Place): UndergroundLayers {
   const cells = place.features.filter((f): f is Extract<Feature, { t: 'cells' }> => f.t === 'cells');
   // The first floor drawn is the outline of the whole place (built rooms are drawn over it).
   const outline = cells[0]?.d ?? '';
+  const { w, h } = place.size;
+  const all = polyD([{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }]);
   const under: Layer[] = [
-    { d: outline, className: 'u-glow u-glow-1', width: 3.4 },
-    { d: outline, className: 'u-glow u-glow-2', width: 2.1 },
-    { d: outline, className: 'u-glow u-glow-3', width: 1.0 },
+    { d: outline, className: 'u-glow u-glow-1', width: 3.4, when: 'plain' },
+    { d: outline, className: 'u-glow u-glow-2', width: 2.1, when: 'plain' },
+    { d: outline, className: 'u-glow u-glow-3', width: 1.0, when: 'plain' },
+    // With the art: solid rock all round, in shadow, a little lighter close to the floors.
+    { d: all, className: 'u-rock', tex: place.kind === 'cave' ? 'rock:cave' : 'rock:dungeon', when: 'tex' },
+    { d: all, className: 'u-rock-dim', when: 'tex' },
+    { d: outline, className: 'u-rock-near', width: 1.6, when: 'tex' },
   ];
   // Loose stones and grit along bare rock walls (not along dressed stone).
   let stones = '';
@@ -116,20 +124,47 @@ export function undergroundLayers(place: Place): UndergroundLayers {
     }
   }
   if (rails) floor.push({ d: sleepers, className: 'u-sleepers' }, { d: rails, className: 'u-rails-shadow', width: 0.16 }, { d: rails, className: 'u-rails', width: 0.09 });
-  // Walls: dressed stone round built rooms, a thin dark edge round bare rock.
+  // Walls: dressed stone round built rooms, a thin dark edge round bare rock. With the art, the
+  // built walls are blocks of stone (the packs' wall), with a soft shadow on the floor below.
   let built = '';
   let rough = '';
+  const builtSegs: number[][] = [];
   for (const [x1, y1, x2, y2] of place.walls) {
     const seg = `M${n2(x1)},${n2(y1)}L${n2(x2)},${n2(y2)}`;
-    if (isBuilt(x1, y1, x2, y2)) built += seg;
-    else rough += seg;
+    if (isBuilt(x1, y1, x2, y2)) {
+      built += seg;
+      builtSegs.push([x1, y1, x2, y2]);
+    } else rough += seg;
   }
   const walls: Layer[] = [
     { d: rough, className: 'u-wall-rough', width: 0.14 },
-    { d: built, className: 'u-wall-dark', width: 0.62 },
-    { d: built, className: 'u-wall-stone', width: 0.44 },
+    { d: built, className: 'u-wall-dark', width: 0.62, when: 'plain' },
+    { d: built, className: 'u-wall-stone', width: 0.44, when: 'plain' },
+    { d: built, className: 'u-wall-shade', width: 1.7, when: 'tex' },
+    { d: built, className: 'u-wall-shade', width: 1.0, when: 'tex' },
+    ...wallLayers(builtSegs, 'dungeon'),
   ];
-  return { under, floor, over: sewageFlow(place, rng), walls };
+  // Loose stones and pebbles: along the walls, a few out on the floors.
+  const spots: Spot[] = [];
+  for (const loop of loopsOf(outline)) {
+    for (let i = 0; i < loop.length; i++) {
+      const a = loop[i];
+      const b = loop[(i + 1) % loop.length];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len < 0.01) continue;
+      const u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+      const inward = { x: -u.y, y: u.x };
+      for (let t = rng() * 0.8; t < len && spots.length < 900; t += 0.7 + rng() * 0.9) {
+        const k = rng();
+        if (rng() > 0.45) continue;
+        const off = 0.35 + k * k * 2.6;
+        const p = { x: a.x + u.x * t + inward.x * off, y: a.y + u.y * t + inward.y * off };
+        const key = rng() < 0.55 ? 'rubble-small' : 'pebbles';
+        spots.push({ group: 'clutter', keys: [key, 'pebbles'], x: p.x, y: p.y, w: (key === 'pebbles' ? 0.55 : 0.32) + rng() * 0.2 * (1 - k), h: 0.5, a: rng() * Math.PI * 2, fit: true });
+      }
+    }
+  }
+  return { under, floor, over: sewageFlow(place, rng), walls, spots };
 }
 
 /** Which squares have their centre inside the loops (even-odd, row by row). */
@@ -298,13 +333,13 @@ function floorTexture(place: Place, loops: Point[][], cells: Extract<Feature, { 
     }
   }
   return [
-    { d: dark, className: 'u-mottle u-mottle-dark', when: 'plain' },
+    { d: dark, className: 'u-mottle u-mottle-dark' },
     { d: light, className: 'u-mottle u-mottle-light', when: 'plain' },
     { d: worn, className: 'u-worn', width: 1.6, when: 'plain' },
     { d: tileDark, className: 'u-tile-dark', when: 'plain' },
     { d: tileLight, className: 'u-tile-light', when: 'plain' },
     { d: tiles, className: 'u-tiles', width: 0.035, when: 'plain' },
-    { d: stains, className: 'u-stain', when: 'plain' },
+    { d: stains, className: 'u-stain' },
     { d: cracks, className: 'u-crack', width: 0.04, when: 'plain' },
     { d: gravel, className: 'u-grit' },
   ];

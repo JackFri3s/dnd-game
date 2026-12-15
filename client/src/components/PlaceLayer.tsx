@@ -9,6 +9,12 @@ import { MapIcon, type IconName } from './Icon.tsx';
 
 export const ENTRANCE_ICON: Record<Entrance['kind'], IconName> = { building: 'house', cave: 'up', deeper: 'down', up: 'up', exit: 'undo' };
 const deg = (a: number) => (a * 180) / Math.PI;
+/**
+ * The ground's textured layers (map/textured.ts): each a texture shown through its own mask
+ * picture (soft edges), or inside its outline (crisp patches: quicker to paint).
+ */
+const GROUND = { meadow: 'ground:meadow', grass2: 'ground:grass2', worn: 'ground:worn', dirt: 'ground:dirt', dirt2: 'ground:dirt2' } as const;
+const MASKED = ['worn', 'dirt', 'dirt2'] as const;
 
 /**
  * The drawn map of a place: a painted village, or an inked interior, cave or dungeon.
@@ -72,7 +78,7 @@ export const PlaceLayer = memo(function PlaceLayer({
     };
     drawing.layers.forEach(look);
     drawing.roofs?.forEach((r) => r.layers.forEach(look));
-    for (const key of ['ground:dirt', 'ground:meadow']) if (tex.tex[key]) used.set(patternId(key, 0), { key, deg: 0 });
+    for (const key of Object.values(GROUND)) if (tex.tex[key]) used.set(patternId(key, 0), { key, deg: 0 });
     return used;
   }, [tex, drawing]);
   // With the textures (thousands of pictures on a big map): only the pictures where this screen
@@ -117,10 +123,13 @@ export const PlaceLayer = memo(function PlaceLayer({
       return tex ? null : <path key={i} d={l.d} className={l.className} />;
     }
     if (l.slot) {
-      if (l.slot === 'dirt' && ground?.dirt && tex?.tex['ground:dirt'])
-        return <rect key={i} className="t-dirt" x={0} y={0} width={w} height={h} fill={`url(#${patternId('ground:dirt', 0)})`} mask={`url(#${maskId})`} />;
-      if (l.slot === 'meadow' && ground?.meadow && tex?.tex['ground:meadow'])
-        return <rect key={i} className="t-meadow" x={0} y={0} width={w} height={h} fill={`url(#${patternId('ground:meadow', 0)})`} mask={`url(#meadow-${maskId})`} />;
+      if (l.slot in GROUND && ground && tex) {
+        const slot = l.slot as keyof typeof GROUND;
+        if (!ground[slot] || !tex.tex[GROUND[slot]]) return null;
+        const fill = `url(#${patternId(GROUND[slot], 0)})`;
+        if (!(MASKED as readonly string[]).includes(slot)) return <path key={i} className={`t-${slot}`} d={ground[slot]!} fill={fill} fillRule="evenodd" />;
+        return <rect key={i} className={`t-${slot}`} x={0} y={0} width={w} height={h} fill={fill} mask={`url(#${slot}-${maskId})`} />;
+      }
       if (l.slot === 'shade' && ground?.shade) return <image key={i} className="t-shade" href={ground.shade} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />;
       if (l.slot === 'decor' && art && pictured.has('decor')) return <SpotPictures key={i} art={art} seed={place.seed} spots={visible.get('decor')!} />;
       return null;
@@ -152,16 +161,15 @@ export const PlaceLayer = memo(function PlaceLayer({
               </pattern>
             );
           })}
-        {ground?.dirt && (
-          <mask id={maskId} maskUnits="userSpaceOnUse" x={0} y={0} width={w} height={h}>
-            <image href={ground.dirt} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />
-          </mask>
-        )}
-        {ground?.meadow && (
-          <mask id={`meadow-${maskId}`} maskUnits="userSpaceOnUse" x={0} y={0} width={w} height={h}>
-            <image href={ground.meadow} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />
-          </mask>
-        )}
+        {ground &&
+          MASKED.map(
+            (slot) =>
+              ground[slot] && (
+                <mask key={slot} id={`${slot}-${maskId}`} maskUnits="userSpaceOnUse" x={0} y={0} width={w} height={h}>
+                  <image href={ground[slot]!} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />
+                </mask>
+              ),
+          )}
       </defs>
       <g clipPath="url(#place-clip)">
         {place.kind !== 'village' && place.kind !== 'wild' && place.kind !== 'blank' && <rect className={place.kind === 'cave' || place.kind === 'dungeon' ? 'i-void' : 'i-paper'} x={0} y={0} width={w} height={h} />}
