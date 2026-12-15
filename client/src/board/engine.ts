@@ -33,7 +33,13 @@ export class MapEngine {
   /** Called after each frame drawn (the speed test counts them). */
   onFrame: (ms: number) => void = () => {};
 
-  private constructor(app: Application, host: HTMLElement, resolution: number) {
+  private painted = '';
+
+  private constructor(
+    app: Application,
+    private host: HTMLElement,
+    resolution: number,
+  ) {
     this.app = app;
     this.resolution = resolution;
     this.css = new CssProbe(host);
@@ -115,12 +121,16 @@ export class MapEngine {
   private loop = (now: number) => {
     if (!this.running) return;
     this.tiles.ask(now);
+    if (this.tiles.animate(now)) this.dirty = true;
     if (this.dirty) {
       this.dirty = false;
       const t0 = performance.now();
       this.app.render();
       this.onFrame(performance.now() - t0);
     }
+    // (on the page for checks and screenshots: whether every tile on screen is painted)
+    const painted = this.tiles.settled ? 'yes' : 'no';
+    if (painted !== this.painted) this.host.dataset.painted = this.painted = painted;
     this.frame = requestAnimationFrame(this.loop);
   };
 

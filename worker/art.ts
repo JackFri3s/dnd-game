@@ -15,7 +15,7 @@ export function artBucket(env: Env): R2Bucket | null {
 export const ART_TICKET_MS = 16 * 60 * 60 * 1000;
 
 /** Atlases and the index: plain file names only (they become storage keys). */
-export const ART_FILE = /^(index\.json|[\w-]{1,80}(\.(sd|hi|lo))?\.webp)$/;
+export const ART_FILE = /^(index(-\d{1,3})?\.json|[\w-]{1,80}(\.(sd|hi|lo))?\.webp)$/;
 
 /** A new random pass: 24 bytes, URL-safe. */
 export function newTicket(): string {
@@ -29,7 +29,7 @@ export const isTicket = (v: unknown): v is string => typeof v === 'string' && /^
 export async function artFile(bucket: R2Bucket, file: string): Promise<Response> {
   const object = await bucket.get(file);
   if (!object) return Response.json({ error: 'Not found.' }, { status: 404, headers: { 'cache-control': 'no-store' } });
-  const index = file === 'index.json';
+  const index = file.endsWith('.json');
   return new Response(object.body, {
     headers: {
       'content-type': index ? 'application/json' : 'image/webp',

@@ -45,7 +45,7 @@ export default async function (t) {
       await context.route('**/api/art/**', (route) => {
         const file = new URL(route.request().url()).pathname.split('/').pop();
         asked.push(file);
-        if (file === 'index.json') return route.fulfill({ contentType: 'application/json', body: JSON.stringify(index) });
+        if (/^index(-\d+)?\.json$/.test(file)) return route.fulfill({ contentType: 'application/json', body: JSON.stringify(index) });
         if (/^atlas-0-test(\.(sd|hi|lo))?\.webp$/.test(file)) return route.fulfill({ contentType: 'image/webp', body: atlas });
         return route.fulfill({ status: 404, body: '' });
       });

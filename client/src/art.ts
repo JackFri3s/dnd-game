@@ -7,7 +7,7 @@
 // failed download) nothing changes.
 
 import { useSyncExternalStore } from 'react';
-import { ART_LEVELS, atlasAt, autoArtLevel, parseArtIndex, pickVariant, type ArtIndex, type ArtLevel } from '../../shared/art.ts';
+import { ART_INDEX, ART_LEVELS, atlasAt, autoArtLevel, parseArtIndex, pickVariant, type ArtIndex, type ArtLevel } from '../../shared/art.ts';
 import { getSettings } from './settings.ts';
 
 export interface LoadedArt {
@@ -76,7 +76,7 @@ export async function startArt(askTicket: () => Promise<{ ticket: string | null 
       if (!res.ok) throw new Error(`art ${res.status}`);
       return res;
     };
-    const index = parseArtIndex(await (await get('index.json')).json());
+    const index = parseArtIndex(await (await get(ART_INDEX)).json());
     if (!index || !index.atlases.length) return;
     const texList = Object.entries(index.textures ?? {});
     const [blobs, texBlobs] = await Promise.all([

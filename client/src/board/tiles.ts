@@ -5,8 +5,9 @@
 //   ready, that picture or a tile of another size stands in.
 // - The nearest tiles to the middle of the screen are painted first.
 // - Tiles far away are freed (their textures reused): at most `maxTiles` are kept.
-// - When the map changes (a door, a roof, the editor), only the tiles it touches are painted
-//   again; the old ones stay on screen until the new ones arrive.
+// - When the map changes (a door, a roof, the hour), only the tiles it touches are painted
+//   again; the old ones stay on screen until every new one on screen has arrived, then the new
+//   ones fade in together (no patchwork of old and new while the light changes).
 
 import { Container, ImageSource, Sprite, Texture } from 'pixi.js';
 import type { Box, Op } from './ops.ts';
@@ -16,8 +17,12 @@ import type { Walked } from './walk.ts';
 
 /** Tile size in pixels. */
 export const TILE = 512;
-/** The small picture of the whole map: at most this wide. */
+/** The small picture of the whole map: at most this wide at first (quick)… */
 const OVERVIEW_MAX = 1024;
+/** …and up to this wide once the screen's tiles are done, on big screens (a TV showing it all). */
+const OVERVIEW_SHARP = 2048;
+/** How long new tiles take to fade in over the old ones (ms). */
+const FADE_MS = 280;
 /** Tiles asked of the painter at once (it paints them in this order). */
 const ASK_AHEAD = 6;
 
@@ -34,6 +39,15 @@ interface Tile {
   texture: Texture<ImageSource>;
   sprite: Sprite;
   stale: boolean;
+  /** Its new picture, waiting for the rest of the screen's (see `flush`). */
+  next: ImageBitmap | null;
+}
+
+/** An old tile picture fading out over its new one. */
+interface Ghost {
+  tile: Tile;
+  sprite: Sprite;
+  start: number;
 }
 
 /** Numbers about the tiles, for the speed test and the checks. */
@@ -110,6 +124,10 @@ export class TileLayer {
   private screen = { w: 1, h: 1 };
   private lastMove = 0;
   private generation = 0;
+  private scenesAsked = 0;
+  /** Whether the overview is of this map (not the last one). */
+  private fresh = false;
+  private ghosts: Ghost[] = [];
   stats: TileStats = { made: 0, paintMs: 0, mostKept: 0, inWorker: true, sceneMs: 0, overviewMs: 0, ops: 0 };
   /** Called when something new should be drawn (a tile arrived). */
   onChange: () => void = () => {};
@@ -131,6 +149,13 @@ export class TileLayer {
       this.ids.clear();
       this.dropTiles();
       this.ready = false;
+      this.fresh = false;
+      // (the last map's overview goes too: better nothing for a moment than the wrong map)
+      if (this.overview) {
+        (this.overview.texture.source.resource as ImageBitmap | null)?.close?.();
+        this.overview.destroy({ texture: true, textureSource: true });
+        this.overview = null;
+      }
     }
     const seen = new Map<string, number>();
     const order: number[] = [];
@@ -156,7 +181,10 @@ export class TileLayer {
     if (!added.length && !images.length && !reset && order.length === this.lastOrder.length && order.every((id, i) => id === this.lastOrder[i])) return;
     this.lastOrder = order;
     this.generation++;
-    this.painter.ask({ t: 'scene', order, added, patterns: w.patterns, images, tile: TILE, overviewMax: OVERVIEW_MAX });
+    this.scenesAsked++;
+    const big = typeof screen === 'undefined' ? 0 : Math.max(screen.width, screen.height) * this.resolution;
+    const sharpMax = Math.min(OVERVIEW_SHARP, Math.max(OVERVIEW_MAX, Math.ceil(big / 256) * 256));
+    this.painter.ask({ t: 'scene', order, added, patterns: w.patterns, images, tile: TILE, overviewMax: OVERVIEW_MAX, sharpMax, reset });
   }
   private lastOrder: number[] = [];
 
@@ -170,6 +198,7 @@ export class TileLayer {
 
   private answer(a: PainterAnswer) {
     if (a.t === 'scene') {
+      this.scenesAsked = Math.max(0, this.scenesAsked - 1);
       this.area = a.area;
       this.stats.sceneMs = a.ms;
       if (a.dirty === 'all') {
@@ -189,6 +218,7 @@ export class TileLayer {
       const old = this.overview;
       this.overview = new Sprite(new Texture({ source: new ImageSource({ resource: a.bitmap, scaleMode: 'linear' }) }));
       this.overviewArea = a.area;
+      this.fresh = true;
       if (old) {
         (old.texture.source.resource as ImageBitmap | null)?.close?.();
         old.destroy({ texture: true, textureSource: true });
@@ -213,11 +243,11 @@ export class TileLayer {
     const [step, i, j] = key.split('/').map(Number);
     const old = this.tiles.get(key);
     if (old) {
-      // A tile painted again (the map changed there): the new picture in the same texture.
-      (old.texture.source.resource as ImageBitmap | null)?.close?.();
-      old.texture.source.resource = bitmap;
-      old.texture.source.update();
+      // A tile painted again (the map changed there): kept until the screen's others are done.
+      old.next?.close();
+      old.next = bitmap;
       old.stale = false;
+      this.layout();
       this.onChange();
       return;
     }
@@ -227,7 +257,7 @@ export class TileLayer {
       texture.source.resource = bitmap;
       texture.source.update();
     } else texture = new Texture({ source: new ImageSource({ resource: bitmap, scaleMode: 'linear' }) });
-    this.tiles.set(key, { step, i, j, texture, sprite: new Sprite(texture), stale: false });
+    this.tiles.set(key, { step, i, j, texture, sprite: new Sprite(texture), stale: false, next: null });
     this.stats.made++;
     const max = this.maxTilesFor(this.screen);
     if (this.tiles.size > max) {
@@ -237,23 +267,83 @@ export class TileLayer {
         return Math.abs(k.step - now) * 1e6 + Math.hypot((k.i + 0.5) * w - this.cam.x, (k.j + 0.5) * w - this.cam.y);
       };
       const order = [...this.tiles.entries()].sort((a, b) => far(b[1]) - far(a[1]));
-      for (const [k, t] of order.slice(0, this.tiles.size - max)) {
-        this.tiles.delete(k);
-        t.sprite.destroy();
-        this.spare.push(t.texture);
-      }
+      for (const [k, t] of order.slice(0, this.tiles.size - max)) this.forget(k, t);
     }
     this.stats.mostKept = Math.max(this.stats.mostKept, this.tiles.size);
     this.layout();
     this.onChange();
   }
 
-  private dropTiles() {
-    for (const t of this.tiles.values()) {
-      t.sprite.destroy();
-      this.spare.push(t.texture);
+  private forget(key: string, t: Tile) {
+    this.tiles.delete(key);
+    t.next?.close();
+    t.next = null;
+    for (const g of this.ghosts.filter((g) => g.tile === t)) this.unghost(g);
+    t.sprite.destroy();
+    this.spare.push(t.texture);
+  }
+
+  private unghost(g: Ghost) {
+    this.ghosts = this.ghosts.filter((o) => o !== g);
+    (g.sprite.texture.source.resource as ImageBitmap | null)?.close?.();
+    g.sprite.destroy({ texture: true, textureSource: true });
+  }
+
+  /**
+   * New tile pictures go on screen together once none on screen is still waiting for its new
+   * one; those on screen fade in over the old (kept as ghosts for a moment).
+   */
+  private flush(here: { i: number; j: number }[], step: number) {
+    let waiting = false;
+    let any = false;
+    for (const p of here) {
+      const t = this.tiles.get(`${step}/${p.i}/${p.j}`);
+      if (t?.stale) waiting = true;
+      if (t?.next) any = true;
     }
-    this.tiles.clear();
+    if (waiting) return;
+    if (!any && ![...this.tiles.values()].some((t) => t.next)) return;
+    const shown = new Set(here.map((p) => `${step}/${p.i}/${p.j}`));
+    const now = performance.now();
+    for (const [key, t] of this.tiles) {
+      if (!t.next) continue;
+      if (shown.has(key)) {
+        // (the ghost takes the old picture's source; the tile gets a new one)
+        this.ghosts.push({ tile: t, sprite: new Sprite(new Texture({ source: t.texture.source })), start: now });
+        t.texture.source = new ImageSource({ resource: t.next, scaleMode: 'linear' });
+      } else {
+        (t.texture.source.resource as ImageBitmap | null)?.close?.();
+        t.texture.source.resource = t.next;
+        t.texture.source.update();
+      }
+      t.next = null;
+    }
+  }
+
+  /** Fades the ghosts; true while some are left (the screen should be drawn again). */
+  animate(now: number) {
+    if (!this.ghosts.length) return false;
+    for (const g of [...this.ghosts]) {
+      const k = (now - g.start) / FADE_MS;
+      if (k >= 1) this.unghost(g);
+      else g.sprite.alpha = 1 - k * k * (3 - 2 * k);
+    }
+    this.layout();
+    return true;
+  }
+
+  /** Whether the screen shows the map as it is now, every tile on it painted (screenshots wait for this). */
+  get settled() {
+    if (!this.ready || !this.overview || !this.fresh || this.scenesAsked > 0 || this.ghosts.length) return false;
+    const step = stepFor(this.cam.scale, this.resolution);
+    return this.tilesOver(step, this.seen()).every((p) => {
+      const t = this.tiles.get(`${step}/${p.i}/${p.j}`);
+      return t && !t.stale && !t.next;
+    });
+  }
+
+  private dropTiles() {
+    for (const [k, t] of [...this.tiles]) this.forget(k, t);
     this.container.removeChildren();
     this.lastAsk = '';
   }
@@ -330,6 +420,7 @@ export class TileLayer {
     const r = this.seen();
     const list: Sprite[] = [];
     const here = this.tilesOver(step, r);
+    this.flush(here, step);
     const missing = here.some((p) => !this.tiles.has(`${step}/${p.i}/${p.j}`));
     if (missing) {
       if (this.overview) {
@@ -355,6 +446,13 @@ export class TileLayer {
       put(tile.sprite, p.i * t, p.j * t, t, t);
       list.push(tile.sprite);
     }
+    for (const g of this.ghosts) {
+      if (!list.includes(g.tile.sprite)) continue;
+      g.sprite.position.copyFrom(g.tile.sprite.position);
+      g.sprite.width = g.tile.sprite.width;
+      g.sprite.height = g.tile.sprite.height;
+      list.push(g.sprite);
+    }
     const kids = this.container.children;
     if (list.length !== kids.length || list.some((s, n) => kids[n] !== s)) {
       this.container.removeChildren();
@@ -379,6 +477,8 @@ export class TileLayer {
 
   destroy() {
     this.painter.stop();
+    for (const g of [...this.ghosts]) this.unghost(g);
+    for (const t of this.tiles.values()) t.next?.close();
     const textures = [...[...this.tiles.values()].map((t) => t.texture), ...this.spare, ...(this.overview ? [this.overview.texture] : [])];
     this.container.destroy({ children: true });
     for (const t of textures) {

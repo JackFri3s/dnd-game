@@ -10,6 +10,7 @@ import type { CssProbe, Look } from './css.ts';
 import { circleLoop, dashLoops, fillLoop, flatten, solidLoop, type Loop } from './shapes.ts';
 import type { FogPicture } from './fog.ts';
 import type { LightSpec } from './light.ts';
+import { iconPath, type IconName } from '../components/Icon.tsx';
 
 /** Shapes are built this many times bigger and scaled down (curves get enough points). */
 const S = 100;
@@ -62,7 +63,7 @@ export interface OverlaySpec {
   preview: { d: string; shape: string } | null;
   traps: { id: string; x: number; y: number; r: number; pit: boolean; found: boolean; disarmed: boolean; selected: boolean; label: string | null }[];
   /** `object`: drawn as what it is (stairs, a cave's mouth) at its size, rather than as a marker. */
-  entrances: { id: string; x: number; y: number; icon: string; kind: string; hidden: boolean; selected: boolean; r: number; object: boolean }[];
+  entrances: { id: string; x: number; y: number; icon: IconName; kind: string; hidden: boolean; selected: boolean; r: number; object: boolean }[];
   encounters: { x: number; y: number; dy: number; text: string }[];
   frame: { x: number; y: number; w: number; h: number } | null;
   path: { squares: string; line: Point[]; over: boolean } | null;
@@ -109,6 +110,20 @@ const g = () => {
   x.scale.set(1 / S);
   return x;
 };
+
+/** A line icon (Icon.tsx) `size` map units across, centred on 0, stroked in the look's colour. */
+function icon(name: IconName, size: number, look: Look): Container {
+  const st = look.stroke ?? { color: 0xffffff, alpha: 1 };
+  const hex = `#${st.color.toString(16).padStart(6, '0')}`;
+  const gr = new Graphics().svg(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="${iconPath(name)}" fill="none" stroke="${hex}" stroke-opacity="${st.alpha * look.opacity}" stroke-width="${look.width || 2.4}" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  );
+  gr.scale.set(size / 24);
+  gr.position.set(-size / 2, -size / 2);
+  const c = new Container();
+  c.addChild(gr);
+  return c;
+}
 
 /** A colour and how see-through, from a look's fill or stroke. */
 const fillOf = (l: Look, alpha = 1): { color: number; alpha: number } | null => (l.fill ? { color: l.fill.color, alpha: l.fill.alpha * l.opacity * alpha } : null);
@@ -264,9 +279,9 @@ export class Overlay {
         shape(gr, [circleLoop(t.x, t.y, Math.max(t.r, 0.45))], ring);
         c.addChild(gr);
         if (!t.pit) {
-          const icon = label('⚠', 0.45, css.get(`${state}>text.trap-icon`));
-          icon.position.set(t.x, t.y);
-          c.addChild(icon);
+          const mark = icon('warning', 0.5, css.get(`${state}>path.trap-icon`));
+          mark.position.set(t.x, t.y);
+          c.addChild(mark);
         }
         if (t.label) {
           const look = css.get(`${state}>text.trap-label`);
@@ -296,10 +311,10 @@ export class Overlay {
         const dot = css.get(`${state}>circle.entrance-dot`);
         shape(gr, [circleLoop(e.x, e.y, e.r)], dot, { width: e.r * 0.2, fillAlpha: ent.opacity, strokeAlpha: ent.opacity });
         c.addChild(gr);
-        const icon = label(e.icon, e.r * 1.1, css.get(`${state}>text.entrance-icon`));
-        icon.alpha = ent.opacity;
-        icon.position.set(e.x, e.y + e.r * 0.05);
-        c.addChild(icon);
+        const mark = icon(e.icon, e.r * 1.2, css.get(`${state}>path.entrance-icon`));
+        mark.alpha = ent.opacity;
+        mark.position.set(e.x, e.y);
+        c.addChild(mark);
       }
       for (const m of spec.encounters) {
         const gr = g();
@@ -334,9 +349,19 @@ export class Overlay {
     this.drawTokens(spec);
 
     this.names.update(JSON.stringify(spec.names), (c) => {
+      // On a small slip, like the creatures' tags.
       const look = css.get('g.entrance-names>text.entrance-name');
+      const slip = css.get('g.entrance-names>rect.slip');
       for (const n of spec.names) {
-        const t = label(n.text, n.size, look, { strokeWidth: look.width });
+        const half = (n.text.length * n.size * 0.6) / 2;
+        const bg = g();
+        bg.roundRect((n.x - half - n.size * 0.4) * S, (n.y - n.size * 0.75) * S, (2 * half + n.size * 0.8) * S, n.size * 1.5 * S, n.size * 0.15 * S);
+        const f = fillOf(slip);
+        if (f) bg.fill(f);
+        const st = strokeOf(slip, slip.width);
+        if (st) bg.stroke(st);
+        c.addChild(bg);
+        const t = label(n.text, n.size, look);
         t.position.set(n.x, n.y);
         c.addChild(t);
       }
@@ -530,12 +555,16 @@ export class Overlay {
       tag.position.set(0.34, 0.3);
       tag.rotation = (t.rotation * Math.PI) / 180;
       tag.alpha = css.get(`${cls}>g.token-tag`).opacity;
+      // (a slip with a strip of the owner's colour)
       const tg = g();
-      fillLoop(tg, circleLoop(0, 0, 0.16), S);
-      tg.fill(tokenColour);
-      const ts = css.get('g.token-tag>circle');
+      const half = t.label.length * 0.055 + 0.08;
+      const ts = css.get('g.token-tag>rect.slip');
+      tg.roundRect(-half * S, -0.13 * S, (half * 2) * S, 0.26 * S, 0.04 * S);
+      const tf = fillOf(ts);
+      if (tf) tg.fill(tf);
       const tst = strokeOf(ts, ts.width);
       if (tst) tg.stroke(tst);
+      tg.rect(-half * S, -0.13 * S, 0.05 * S, 0.26 * S).fill(tokenColour);
       tag.addChild(tg);
       tag.addChild(label(t.label, 0.17, css.get('g.token>g.token-tag>text.token-label')));
       c.addChild(tag);
@@ -594,9 +623,9 @@ export class Overlay {
       tag.addChild(inner);
       const cl = t.condition.dying ? 'g.condition-tag.dying' : 'g.condition-tag';
       const w = t.condition.text.length * 0.1 + 0.16;
-      const box = css.get(`${cl}>rect`);
+      const box = css.get(`${cl}>rect.slip`);
       const bg = g();
-      bg.roundRect((-w / 2) * S, -0.12 * S, w * S, 0.24 * S, 0.12 * S);
+      bg.roundRect((-w / 2) * S, -0.12 * S, w * S, 0.24 * S, 0.04 * S);
       const bf = fillOf(box);
       if (bf) bg.fill(bf);
       const bs = strokeOf(box, box.width);
@@ -606,7 +635,8 @@ export class Overlay {
       inner.addChild(label(t.condition.text, 0.17, look));
       c.addChild(tag);
     }
-    const badge = (x: number, y: number, chain: string, r: number, text: string, size: number) => {
+    // Small round marks: a number or a fraction, or a line icon.
+    const badge = (x: number, y: number, chain: string, r: number, mark: { text: string; size: number } | { icon: IconName; size: number }) => {
       const b = new Container();
       b.position.set(x, y);
       b.rotation = rot;
@@ -614,12 +644,12 @@ export class Overlay {
       const bg = g();
       shape(bg, [circleLoop(0, 0, r)], circle);
       b.addChild(bg);
-      b.addChild(label(text, size, css.get(`${chain}>text`)));
+      b.addChild('icon' in mark ? icon(mark.icon, mark.size, css.get(`${chain}>path.map-icon`)) : label(mark.text, mark.size, css.get(`${chain}>text`)));
       c.addChild(b);
     };
-    if (t.spells > 0) badge(-0.42, -0.42, 'g.spell-mark', 0.17, t.spells > 1 ? `✦${t.spells}` : '✦', 0.19);
-    if (t.cover) badge(0.42, -0.42, `g.cover-mark.cover-${t.cover}`, 0.2, t.cover === 'total' ? '✕' : t.cover === '5' ? '¾' : '½', 0.2);
-    if (t.unseen) badge(0.42, 0.42, 'g.unseen-mark', 0.2, '⊘', 0.22);
+    if (t.spells > 0) badge(-0.42, -0.42, 'g.spell-mark', 0.17, t.spells > 1 ? { text: String(t.spells), size: 0.19 } : { icon: 'sparkle', size: 0.24 });
+    if (t.cover) badge(0.42, -0.42, `g.cover-mark.cover-${t.cover}`, 0.2, t.cover === 'total' ? { icon: 'close', size: 0.22 } : { text: t.cover === '5' ? '¾' : '½', size: 0.2 });
+    if (t.unseen) badge(0.42, 0.42, 'g.unseen-mark', 0.2, { icon: 'eyeOff', size: 0.26 });
     if (t.hp) {
       const bar = g();
       const bgLook = css.get('rect.hp-bar-bg');

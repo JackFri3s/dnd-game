@@ -364,7 +364,9 @@ export class TilePainter {
       const y0 = Math.max(0, Math.floor(view.y));
       const y1 = Math.min(op.h, Math.ceil(view.y + view.h));
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalAlpha = op.alpha;
+      // (fainter while the squares are small, so a zoomed-out picture isn't crossed by a net of lines)
+      const far = op.fade == null ? 1 : op.fade + (1 - op.fade) * Math.min(1, Math.max(0, (px - op.minPx) / (op.minPx * 3)));
+      ctx.globalAlpha = op.alpha * far;
       ctx.fillStyle = op.colour;
       const lw = Math.max(1, Math.round(op.px));
       const top = Math.round(base[5] + y0 * px);

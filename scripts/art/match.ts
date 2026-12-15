@@ -26,7 +26,7 @@ export interface MappedThing {
   keep?: number;
   /** Quarter turns clockwise, so the side that stands against a wall faces up (as in the game). */
   turn?: number;
-  /** Map objects: toned down to sit in the dark grass (plants are painted bright in the packs). */
+  /** A colour change for this picture only (none now: every picture gets the same grade, see build.ts). */
   tone?: { brightness?: number; saturation?: number };
 }
 
@@ -43,7 +43,7 @@ export interface MappedTexture {
   units: number;
   /** Quarter turns clockwise first (so boards and furrows run along x). */
   turn?: number;
-  /** Colour changes towards the maps' dark, moody look (sharp's modulate, then a gamma). */
+  /** A colour change for this texture only (sharp's modulate, then a gamma; none now, see build.ts). */
   tone?: { brightness?: number; saturation?: number; hue?: number; gamma?: number };
 }
 
@@ -90,8 +90,8 @@ const c = (path: string) => new RegExp(CS + path + '$');
 
 /** How each map thing finds its pictures. `aspect`: width ÷ depth as the game usually places it. */
 export const MAP_RULES: Record<string, MapRule> = {
-  tree: { cat: /^Woodlands\/!Wilderness\/Flora\/Trees$/, name: /^Tree_Green_[A-D]\d_[5-8]x[5-8]$/, take: 8, keep: 6, aspect: 1, tone: { brightness: 0.78, saturation: 0.85 } },
-  'tree-small': { cat: /^Woodlands\/!Wilderness\/Flora\/Trees$/, name: /^Tree_Green_[CD][6-8]_3x3$/, take: 6, keep: 4, aspect: 1, tone: { brightness: 0.78, saturation: 0.85 } },
+  tree: { cat: /^Woodlands\/!Wilderness\/Flora\/Trees$/, name: /^Tree_Green_[A-D]\d_[5-8]x[5-8]$/, take: 8, keep: 6, aspect: 1 },
+  'tree-small': { cat: /^Woodlands\/!Wilderness\/Flora\/Trees$/, name: /^Tree_Green_[CD][6-8]_3x3$/, take: 6, keep: 4, aspect: 1 },
   rock: { cat: /^(Woodlands|Mountain)\/!Wilderness\/Decor\/Rocks\/Boulders$/, name: /^Boulder_Stone_(Mossy|Earthy)_[A-Z]\d+_(2x2|3x3)$/, take: 12, keep: 6, aspect: 1 },
   well: { cat: c('Structures/Water_Structures/Wells'), name: /^Well_Stone_\w+_[A-D]\d?_2x2$/, take: 6, keep: 3, aspect: 1 },
   column: { cat: c('Structures/Building/Pillars/Stone'), name: /^Pillar_Stone_\w+_[A-Z]1_1x1$/, take: 6, keep: 3, aspect: 1 },
@@ -99,19 +99,19 @@ export const MAP_RULES: Record<string, MapRule> = {
   rug: { cat: c('Decor/Rugs_and_Carpets/Rugs/Rectangle/Rectangle_(Large|Medium)'), name: /^Rug_Rectangle_\w+_A1_\dx\d$/, not: /Black/, take: 10, keep: 6, aspect: 1.4 },
   debris: { cat: c('Structures/Rubble/Rubble_Piles/Stone'), name: /^Rubble_Pile_Stone_Earthy_A\d+_(1x1|2x2)$/, take: 8, keep: 4, aspect: 1 },
   // Over the grass: tufts, long grass, ferns, bushes, flowers and old stumps.
-  tuft: { cat: /^Woodlands\/!Wilderness\/Flora\/Grass$/, name: /^Grass_Patch_Green[12]_A\d+_1x1$/, take: 10, keep: 8, aspect: 1.6, tone: { brightness: 0.85, saturation: 0.8 } },
-  grass: { cat: /^Woodlands\/!Wilderness\/Flora\/Plants\/Long_Grass$/, name: /^Long_Grass_Green_A([1-9]|1[0-2])_1x1$/, take: 6, keep: 4, aspect: 1, tone: { brightness: 0.85, saturation: 0.8 } },
-  fern: { cat: /^Woodlands\/!Wilderness\/Flora\/Plants\/Ferns$/, name: /^Fern_(Green|Multicolor1)_A\d_2x2$/, take: 6, keep: 4, aspect: 1, tone: { brightness: 0.85, saturation: 0.8 } },
-  bush: { cat: /^Woodlands\/!Wilderness\/Flora\/Bushes$/, name: /^Bush_Green_[A-F]1_\dx\d$/, take: 6, keep: 4, aspect: 1, tone: { brightness: 0.68, saturation: 0.75 } },
-  flowers: { cat: /^Woodlands\/!Wilderness\/Flora\/Flowers$/, name: /^Flowers?_(White|Yellow|Purple|Blue)_A1_1x1$/, take: 6, keep: 4, aspect: 1, tone: { brightness: 0.6, saturation: 0.6 } },
-  stump: { cat: /^Woodlands\/!Wilderness\/Flora\/Trees\/Stumps$/, name: /^Stump_Dark_A[1-7]_\dx\d$/, take: 4, keep: 3, aspect: 1, tone: { brightness: 0.55, saturation: 0.7 } },
+  tuft: { cat: /^Woodlands\/!Wilderness\/Flora\/Grass$/, name: /^Grass_Patch_Green[12]_A\d+_1x1$/, take: 10, keep: 8, aspect: 1.6 },
+  grass: { cat: /^Woodlands\/!Wilderness\/Flora\/Plants\/Long_Grass$/, name: /^Long_Grass_Green_A([1-9]|1[0-2])_1x1$/, take: 6, keep: 4, aspect: 1 },
+  fern: { cat: /^Woodlands\/!Wilderness\/Flora\/Plants\/Ferns$/, name: /^Fern_(Green|Multicolor1)_A\d_2x2$/, take: 6, keep: 4, aspect: 1 },
+  bush: { cat: /^Woodlands\/!Wilderness\/Flora\/Bushes$/, name: /^Bush_Green_[A-F]1_\dx\d$/, take: 6, keep: 4, aspect: 1 },
+  flowers: { cat: /^Woodlands\/!Wilderness\/Flora\/Flowers$/, name: /^Flowers?_(White|Yellow|Purple|Blue)_A1_1x1$/, take: 6, keep: 4, aspect: 1 },
+  stump: { cat: /^Woodlands\/!Wilderness\/Flora\/Trees\/Stumps$/, name: /^Stump_Dark_A[1-7]_\dx\d$/, take: 4, keep: 3, aspect: 1 },
   // Trees of other countries (shared/places.ts TreeKind).
-  'tree-pine': { cat: /^Mountain\/!Wilderness\/Flora\/Trees$/, name: /^Fir_Tree_Green_Large_A\d_\dx\d$/, take: 5, keep: 4, aspect: 1, tone: { brightness: 0.78, saturation: 0.85 } },
-  'tree-dead': { cat: /^Woodlands\/!Wilderness\/Flora\/Trees\/Bare_Trees$/, name: /^Bare_Tree_Dark_A\d+_\d+x\d+$/, take: 6, keep: 4, aspect: 1, tone: { brightness: 0.7, saturation: 0.8 } },
-  'tree-charred': { cat: /^Woodlands\/!Wilderness\/Flora\/Trees\/Bare_Trees$/, name: /^Bare_Tree_Ashen_A\d+_\d+x\d+$/, take: 5, keep: 3, aspect: 1, tone: { brightness: 0.55, saturation: 0.5 } },
-  'tree-palm': { cat: /^Jungle\/!Wilderness\/Flora\/Trees\/Palm_Trees$/, name: /^Palm_Tree_Green1_A[1-4]_\dx\d$/, take: 4, keep: 3, aspect: 1, tone: { brightness: 0.78, saturation: 0.85 } },
-  'tree-fey': { cat: /^Feywilds\/!Wilderness\/Flora\/Trees$/, name: /^Tree_Multicolor2_[AB]\d_[56]x[56]$/, take: 6, keep: 4, aspect: 1, tone: { brightness: 0.85, saturation: 0.9 } },
-  'mushroom-giant': { cat: /^Underdark\/!Wilderness\/Flora\/Mushrooms\/Large$/, name: /^Underdark_Mushroom_(Purple|Blue)_H\d+_4x4$/, take: 6, keep: 4, aspect: 1, tone: { brightness: 0.85, saturation: 0.9 } },
+  'tree-pine': { cat: /^Mountain\/!Wilderness\/Flora\/Trees$/, name: /^Fir_Tree_Green_Large_A\d_\dx\d$/, take: 5, keep: 4, aspect: 1 },
+  'tree-dead': { cat: /^Woodlands\/!Wilderness\/Flora\/Trees\/Bare_Trees$/, name: /^Bare_Tree_Dark_A\d+_\d+x\d+$/, take: 6, keep: 4, aspect: 1 },
+  'tree-charred': { cat: /^Woodlands\/!Wilderness\/Flora\/Trees\/Bare_Trees$/, name: /^Bare_Tree_Ashen_A\d+_\d+x\d+$/, take: 5, keep: 3, aspect: 1 },
+  'tree-palm': { cat: /^Jungle\/!Wilderness\/Flora\/Trees\/Palm_Trees$/, name: /^Palm_Tree_Green1_A[1-4]_\dx\d$/, take: 4, keep: 3, aspect: 1 },
+  'tree-fey': { cat: /^Feywilds\/!Wilderness\/Flora\/Trees$/, name: /^Tree_Multicolor2_[AB]\d_[56]x[56]$/, take: 6, keep: 4, aspect: 1 },
+  'mushroom-giant': { cat: /^Underdark\/!Wilderness\/Flora\/Mushrooms\/Large$/, name: /^Underdark_Mushroom_(Purple|Blue)_H\d+_4x4$/, take: 6, keep: 4, aspect: 1 },
   // Built things.
   'post-wood': { cat: c('Structures/Building/Pillars/Wood'), name: /^Pillar_Wood_Walnut_[AB]1_1x1$/, take: 2, keep: 2, aspect: 1 },
   'post-stone': { cat: c('Structures/Building/Pillars/Stone'), name: /^Pillar_Stone_Earthy_[A-D]1_1x1$/, take: 4, keep: 2, aspect: 1 },
@@ -120,12 +120,12 @@ export const MAP_RULES: Record<string, MapRule> = {
   window: { cat: c('Structures/Building/Windows'), name: /^Window_Wood_Walnut_[AC]_1x1$/, take: 2, keep: 2, aspect: 8 },
   'stairs-wood': { cat: c('Structures/Building/Stairs_and_Ladders/Stairs_Wood'), name: /^Stairs_Wood_Walnut_A_1x[23]$/, take: 2, keep: 1, aspect: 0.5 },
   'stairs-stone': { cat: c('Structures/Building/Stairs_and_Ladders/Stairs_Stone'), name: /^Stairs_Stone_Earthy_A_1x[23]$/, take: 2, keep: 1, aspect: 0.5 },
-  crop: { cat: c('Workplace_Equipment/Farming/Crops/(Cabbages|Lettuces)'), name: /^Crops_(Cabbage_0[12]|Lettuce_0[12])_A[1-3]_1x1$/, take: 8, keep: 6, aspect: 1, tone: { brightness: 0.75, saturation: 0.8 } },
+  crop: { cat: c('Workplace_Equipment/Farming/Crops/(Cabbages|Lettuces)'), name: /^Crops_(Cabbage_0[12]|Lettuce_0[12])_A[1-3]_1x1$/, take: 8, keep: 6, aspect: 1 },
   cart: { cat: c('Vehicles/Carts_and_Wagons'), name: /^Cart_Wood_Walnut_[AB]1_2x3$/, take: 2, keep: 2, aspect: 0.6 },
-  wheelbarrow: { cat: c('Workplace_Equipment/Wheelbarrows'), name: /^Wheelbarrow_Wood_Walnut_[ABC]_1x2$/, take: 3, keep: 2, aspect: 0.5, tone: { brightness: 0.85, saturation: 0.85 } },
-  firewood: { cat: c('Lightsources/Coals_and_Firewood/Firewood'), name: /^Firewood_Log_Pile_Wood_A[1256]_[23]x1$/, take: 4, keep: 3, aspect: 2.5, tone: { brightness: 0.85, saturation: 0.85 } },
-  'lean-to': { cat: c('Structures/Shelters/Lean_To'), name: /^Lean_To_Cloth_Olive_Wood_Ashen_[A-C]1_3x2$/, take: 3, keep: 2, aspect: 1.5, tone: { brightness: 0.8, saturation: 0.8 } },
-  hay: { cat: c('Natural_Decor/Hay'), name: /^Hay_Bale_01_A[1-6]_2x1$/, take: 4, keep: 2, aspect: 2, tone: { brightness: 0.78, saturation: 0.75 } },
+  wheelbarrow: { cat: c('Workplace_Equipment/Wheelbarrows'), name: /^Wheelbarrow_Wood_Walnut_[ABC]_1x2$/, take: 3, keep: 2, aspect: 0.5 },
+  firewood: { cat: c('Lightsources/Coals_and_Firewood/Firewood'), name: /^Firewood_Log_Pile_Wood_A[1256]_[23]x1$/, take: 4, keep: 3, aspect: 2.5 },
+  'lean-to': { cat: c('Structures/Shelters/Lean_To'), name: /^Lean_To_Cloth_Olive_Wood_Ashen_[A-C]1_3x2$/, take: 3, keep: 2, aspect: 1.5 },
+  hay: { cat: c('Natural_Decor/Hay'), name: /^Hay_Bale_01_A[1-6]_2x1$/, take: 4, keep: 2, aspect: 2 },
   bridge: { cat: c('Structures/Bridges/Plank_Bridges'), name: /^Plank_Bridge_Walnut_[AB]_3x1$/, take: 2, keep: 1, aspect: 3 },
   [furnitureKey('table')]: { cat: c('Furniture/Tables/Rectangle_Tables(/Filled)?'), name: /^Table_Rectangle_Wood_\w+_(Filled_)?[A-D]\d?_(2x2|3x2|2x1)$/, take: 16, keep: 5, aspect: 1.4 },
   [furnitureKey('long table')]: { cat: c('Furniture/Tables/Rectangle_Tables(/Fancy/Filled)?'), name: /^Table_(Rectangle_Wood_\w+_A_4x2|Fancy_Rectangle_Wood_Red_Filled_A1_7x2)$/, take: 6, keep: 3, aspect: 3.5 },
@@ -136,11 +136,11 @@ export const MAP_RULES: Record<string, MapRule> = {
   [furnitureKey('chair')]: { cat: c('Furniture/Seating/Chairs'), name: /^Chair_Wood_\w+_[A-D]_1x1$/, take: 8, keep: 4, aspect: 1 },
   [furnitureKey('bed')]: { cat: c('Furniture/Bedding/Arranged_Bedding'), name: /^Arranged_Bed_Wood_\w+_A\d+_2x2$/, take: 30, keep: 5, aspect: 0.6 },
   [furnitureKey('chest')]: { cat: c('Decor/Storage/Chests'), name: /^Chest_Wood_\w+_[A-D]_1x1$/, take: 8, keep: 4, aspect: 1.6 },
-  [furnitureKey('barrel')]: { cat: c('Decor/Storage/Barrels'), name: /^Barrel_Wood_\w+_[A-C]_1x1$/, take: 8, keep: 4, aspect: 1, tone: { brightness: 0.85, saturation: 0.85 } },
+  [furnitureKey('barrel')]: { cat: c('Decor/Storage/Barrels'), name: /^Barrel_Wood_\w+_[A-C]_1x1$/, take: 8, keep: 4, aspect: 1 },
   [furnitureKey('millstone')]: { cat: c('Workplace_Equipment/Farming/Grain_Milling'), name: /^Grain_Mill_Stone_\w+_A1_2x2$/, take: 4, keep: 2, aspect: 1 },
   [furnitureKey('urn')]: { cat: c('Decor/Pottery/Urns'), name: /^Urn_Clay_\w+_Closed_A1_1x1$/, take: 6, keep: 3, aspect: 1 },
-  [furnitureKey('crate')]: { cat: c('Decor/Storage/Boxes_and_Crates/Crates(/Filled)?'), name: /^Crate_Wood_\w+_([AB]|Breads_A1|Apples_A1|Potatoes_A1)_1x1$/, take: 10, keep: 5, aspect: 1, tone: { brightness: 0.75, saturation: 0.7 } },
-  [furnitureKey('sack')]: { cat: c('Decor/Storage/Sacks'), name: /^Sack_(Brown|Beige|White|Tan)\w*_[A-D]1_1x1$/, take: 8, keep: 4, aspect: 1.15, tone: { brightness: 0.8, saturation: 0.8 } },
+  [furnitureKey('crate')]: { cat: c('Decor/Storage/Boxes_and_Crates/Crates(/Filled)?'), name: /^Crate_Wood_\w+_([AB]|Breads_A1|Apples_A1|Potatoes_A1)_1x1$/, take: 10, keep: 5, aspect: 1 },
+  [furnitureKey('sack')]: { cat: c('Decor/Storage/Sacks'), name: /^Sack_(Brown|Beige|White|Tan)\w*_[A-D]1_1x1$/, take: 8, keep: 4, aspect: 1.15 },
   [furnitureKey('shelf')]: { cat: c('Furniture/Shelves(/Filled|/Bookshelves)?'), name: /^(Shelf_Wood_\w+_Filled_A\d|Bookshelf_Wood_\w+_[A-D]1?)_2x1$/, take: 12, keep: 5, aspect: 4 },
   [furnitureKey('rack')]: { cat: c('Combat/Weapons/Weapon_Racks'), name: /^Weapon_Rack_\w+_A\d_1x2$/, take: 6, keep: 3, aspect: 4, turn: 1 },
   [furnitureKey('hearth')]: { cat: c('Structures/Building/Fireplaces/Fireplaces_Chimneyless'), name: /^Fireplace_Chimneyless_Stone_\w+_A1_Wood_\w+_1x2$/, take: 6, keep: 3, aspect: 2, turn: 1 },
@@ -172,37 +172,39 @@ const T = (path: string) => new RegExp(`${CS}Textures/${path}$`);
 const WALLS = (path: string) => new RegExp(`${CS}Structures/Building/${path}$`);
 
 /**
- * The repeating pictures, toned down towards the dark, moody battlemaps of the packs (muted
- * greens, grey-brown dirt). The first file (sorted) matching a rule is used.
+ * The repeating pictures, at the packs' own bright colours (the build gives all art the same
+ * light noon grade). The first file (sorted) matching a rule is used.
  */
 export const TEXTURE_RULES: Record<string, TextureRule> = {
-  'ground:grass': { cat: new RegExp(W + 'Grass$'), name: /^Grass_Wild_A_01$/, kind: 'tile', units: 6, tone: { brightness: 0.82, saturation: 0.8 } },
-  // Softer, browner grass in broad patches over the wild grass (around yards and paths).
-  'ground:meadow': { cat: new RegExp(W + 'Grass$'), name: /^Grass_A_01$/, kind: 'tile', units: 9, tone: { brightness: 0.5, saturation: 0.75 } },
-  'ground:dirt': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_B_01$/, kind: 'tile', units: 6, tone: { brightness: 0.7, saturation: 0.6 } },
-  'floor:wood': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_A_Walnut$/, kind: 'tile', units: 5, turn: 1, tone: { brightness: 1.05 } },
-  'floor:planks': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_B_Ashen$/, kind: 'tile', units: 9, turn: 1, tone: { brightness: 0.75, saturation: 0.8 } },
-  'floor:stone': { cat: T('Stone_Floors'), name: /^Rectangular_Tiles_A_01$/, kind: 'tile', units: 3, tone: { brightness: 0.8, saturation: 0.7 } },
-  'floor:flag': { cat: T('Stone_Floors'), name: /^Large_Flagstone_A_01$/, kind: 'tile', units: 4, tone: { brightness: 0.8, saturation: 0.7 } },
-  'floor:tile': { cat: T('Stone_Square_Tiles'), name: /^Stone_Square_Tiles_01_A$/, kind: 'tile', units: 5, tone: { brightness: 0.85, saturation: 0.7 } },
-  'floor:earth': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_C_01$/, kind: 'tile', units: 5, tone: { brightness: 1.1 } },
-  'floor:cave': { cat: new RegExp(M + 'Rock$'), name: /^Cave_Floor_01_A$/, kind: 'tile', units: 5, tone: { brightness: 0.62, saturation: 0.6 } },
-  'roof:wood': { cat: T('Roof'), name: /^Roof_Texture_Wood_Dark_Shingle_A1$/, kind: 'tile', units: 4, tone: { brightness: 0.85, saturation: 0.7 } },
-  'roof:slate': { cat: T('Roof'), name: /^Roof_Texture_Slate_Black_A1$/, kind: 'tile', units: 4, tone: { brightness: 0.95 } },
-  'roof:thatch': { cat: T('Roof'), name: /^Roof_Texture_Hay_01_B1$/, kind: 'tile', units: 4, tone: { brightness: 0.78, saturation: 0.75 } },
-  'field:soil': { cat: T('Cultivated_Soil'), name: /^Cultivated_A_01$/, kind: 'tile', units: 5, turn: 1, tone: { brightness: 0.9 } },
-  'field:green': { cat: T('Crops'), name: /^Crops_Wheat_Green_A$/, kind: 'tile', units: 7, tone: { brightness: 0.85, saturation: 0.85 } },
-  'field:gold': { cat: T('Crops'), name: /^Crops_Wheat_Yellow_A$/, kind: 'tile', units: 7, tone: { brightness: 0.8, saturation: 0.75 } },
+  // Bright, sunny grass (a big picture: 16 squares, shown a little smaller so it stays light).
+  'ground:grass': { cat: new RegExp(W + 'Grass$'), name: /^Grass_C_01$/, kind: 'tile', units: 12 },
+  // Deeper green in broad patches over it (around yards and paths).
+  'ground:meadow': { cat: new RegExp(W + 'Grass$'), name: /^Grass_F_01$/, kind: 'tile', units: 6 },
+  // (a little less orange, as in the approved test scene's dirt tint)
+  'ground:dirt': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_B_01$/, kind: 'tile', units: 6, tone: { saturation: 0.92 } },
+  'floor:wood': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_A_Walnut$/, kind: 'tile', units: 5, turn: 1 },
+  'floor:planks': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_B_Ashen$/, kind: 'tile', units: 9, turn: 1 },
+  'floor:stone': { cat: T('Stone_Floors'), name: /^Rectangular_Tiles_A_01$/, kind: 'tile', units: 3 },
+  'floor:flag': { cat: T('Stone_Floors'), name: /^Large_Flagstone_A_01$/, kind: 'tile', units: 4 },
+  'floor:tile': { cat: T('Stone_Square_Tiles'), name: /^Stone_Square_Tiles_01_A$/, kind: 'tile', units: 5 },
+  'floor:earth': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_C_01$/, kind: 'tile', units: 5 },
+  'floor:cave': { cat: new RegExp(M + 'Rock$'), name: /^Cave_Floor_01_A$/, kind: 'tile', units: 5 },
+  'roof:wood': { cat: T('Roof'), name: /^Roof_Texture_Wood_Dark_Shingle_A1$/, kind: 'tile', units: 4 },
+  'roof:slate': { cat: T('Roof'), name: /^Roof_Texture_Slate_Black_A1$/, kind: 'tile', units: 4 },
+  'roof:thatch': { cat: T('Roof'), name: /^Roof_Texture_Hay_01_B1$/, kind: 'tile', units: 4 },
+  'field:soil': { cat: T('Cultivated_Soil'), name: /^Cultivated_A_01$/, kind: 'tile', units: 5, turn: 1 },
+  'field:green': { cat: T('Crops'), name: /^Crops_Wheat_Green_A$/, kind: 'tile', units: 7 },
+  'field:gold': { cat: T('Crops'), name: /^Crops_Wheat_Yellow_A$/, kind: 'tile', units: 7 },
   'wall:wood': { cat: WALLS('Walls_and_Curbs/Wall_Wood_D'), name: /^Wall_Wood_Walnut_D_Straight_Path$/, kind: 'strip', units: 0.3 },
-  'wall:stone': { cat: WALLS('Walls_and_Curbs/Wall_Stone_C'), name: /^Wall_Stone_Earthy_C_Straight_Path$/, kind: 'strip', units: 0.4, tone: { brightness: 0.85 } },
-  'wall:dungeon': { cat: WALLS('Walls_and_Curbs/Wall_Stone_D'), name: /^Wall_Stone_Earthy_D_Straight_Path$/, kind: 'strip', units: 0.5, tone: { brightness: 0.8 } },
-  'wall:town': { cat: WALLS('Walls_and_Curbs/Wall_Stone_C'), name: /^Wall_Stone_Slate_C_Straight_Path$/, kind: 'strip', units: 0.8, tone: { brightness: 0.85 } },
-  'wall:low': { cat: WALLS('Railings_and_Fences/Fence_Stone_A'), name: /^Fence_Stone_Earthy_A_Straight_A_3x1$/, kind: 'strip', units: 0.35, tone: { brightness: 0.72, saturation: 0.8 } },
+  'wall:stone': { cat: WALLS('Walls_and_Curbs/Wall_Stone_C'), name: /^Wall_Stone_Earthy_C_Straight_Path$/, kind: 'strip', units: 0.4 },
+  'wall:dungeon': { cat: WALLS('Walls_and_Curbs/Wall_Stone_D'), name: /^Wall_Stone_Earthy_D_Straight_Path$/, kind: 'strip', units: 0.5 },
+  'wall:town': { cat: WALLS('Walls_and_Curbs/Wall_Stone_C'), name: /^Wall_Stone_Slate_C_Straight_Path$/, kind: 'strip', units: 0.8 },
+  'wall:low': { cat: WALLS('Railings_and_Fences/Fence_Stone_A'), name: /^Fence_Stone_Earthy_A_Straight_A_3x1$/, kind: 'strip', units: 0.35 },
   'wall:fence': { cat: WALLS('Railings_and_Fences/Fence_Wood_A'), name: /^Fence_Wood_Walnut_A_Straight_A_1x3$/, kind: 'strip', units: 0.16, turn: 1 },
-  'wall:post': { cat: T('Wood'), name: /^Wood_Texture_A_Walnut$/, kind: 'tile', units: 1.2, tone: { brightness: 1.2 } },
-  'rock:cave': { cat: new RegExp(M + 'Rock$'), name: /^Rock_A_01$/, kind: 'tile', units: 6, tone: { brightness: 0.62, saturation: 0.7 } },
-  'rock:dungeon': { cat: new RegExp(M + 'Rock$'), name: /^Rock_Texture_H_01$/, kind: 'tile', units: 5, tone: { brightness: 0.42, saturation: 0.5 } },
-  'ground:water': { cat: /^Aquatic\/!Wilderness\/Textures\/Water$/, name: /^Water_A_01$/, kind: 'tile', units: 8, tone: { brightness: 0.5, saturation: 0.45 } },
+  'wall:post': { cat: T('Wood'), name: /^Wood_Texture_A_Walnut$/, kind: 'tile', units: 1.2 },
+  'rock:cave': { cat: new RegExp(M + 'Rock$'), name: /^Rock_A_01$/, kind: 'tile', units: 6 },
+  'rock:dungeon': { cat: new RegExp(M + 'Rock$'), name: /^Rock_Texture_H_01$/, kind: 'tile', units: 5 },
+  'ground:water': { cat: /^Aquatic\/!Wilderness\/Textures\/Water$/, name: /^Water_A_01$/, kind: 'tile', units: 8 },
 };
 
 /** The pack file for a texture, by its rule. */

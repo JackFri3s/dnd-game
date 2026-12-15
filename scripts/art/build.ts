@@ -1,6 +1,6 @@
 // Builds the game's art from the packs: the pictures named in scripts/art/mapping.json are
 // resized to the game's scale, cut to what is drawn, and packed into a few WebP atlases, each in
-// four graphics levels (ultra, high, medium, low; see ART_LEVELS), plus index.json (shared/art.ts).
+// four graphics levels (ultra, high, medium, low; see ART_LEVELS), plus the index (ART_INDEX in shared/art.ts).
 // Output goes to art-build/art/ (git-ignored): this is what gets uploaded to private storage.
 //
 //   node --experimental-strip-types scripts/art/build.ts
@@ -12,7 +12,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync }
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { ART_CREDIT, ART_LEVELS, atlasAt, type ArtIndex, type ArtLevel, type ArtSprite, type ArtTexture } from '../../shared/art.ts';
+import { ART_CREDIT, ART_INDEX, ART_LEVELS, atlasAt, type ArtIndex, type ArtLevel, type ArtSprite, type ArtTexture } from '../../shared/art.ts';
 import { BUILD_DIR, PACK_INDEX, type PackIndex } from './index.ts';
 import { MAPPING_FILE, type MappedTexture, type MappedThing, type Mapping } from './match.ts';
 import { PACK_PPS, packShelves, type PackFile } from './pack.ts';
@@ -28,10 +28,19 @@ const PAD = 8;
 const MB = 1024 * 1024;
 export const BUDGET: Record<ArtLevel, number> = { ultra: 24 * MB, high: 15 * MB, medium: 8 * MB, low: 3.5 * MB };
 /** WebP quality per level (lighter levels a little lower). */
-const QUALITY: Record<ArtLevel, number> = { ultra: 88, high: 88, medium: 86, low: 82 };
+const QUALITY: Record<ArtLevel, number> = { ultra: 88, high: 85, medium: 86, low: 82 };
 const LEVELS = Object.keys(ART_LEVELS) as ArtLevel[];
 
 export const OUT_DIR = process.env.ART_OUT || join(BUILD_DIR, 'art');
+
+/**
+ * Every picture gets the same gentle lift as a bright midday (a little brighter, more colour, a
+ * touch more contrast): the packs' own bright, clear colours, as in the approved look. The light
+ * of the hour is laid over them in the game (client/src/board/light.ts).
+ */
+const GRADE = { brightness: 1.1, saturation: 1.12 };
+const CONTRAST = 1.06;
+const CONTRAST_OFFSET = -128 * (CONTRAST - 1);
 
 interface Picture {
   ref: string;
@@ -61,6 +70,7 @@ async function loadPicture(root: string, f: PackFile, thing: MappedThing): Promi
   const h = Math.max(1, Math.round(f.px.h * k));
   let img = sharp(join(root, f.path)).ensureAlpha().resize(w, h, { kernel: 'lanczos3' });
   if (thing.tone) img = img.modulate({ brightness: thing.tone.brightness ?? 1, saturation: thing.tone.saturation ?? 1 });
+  img = sharp(await img.png().toBuffer()).modulate(GRADE).linear([CONTRAST, CONTRAST, CONTRAST, 1], [CONTRAST_OFFSET, CONTRAST_OFFSET, CONTRAST_OFFSET, 0]);
   if (turn) img = sharp(await img.png().toBuffer()).rotate(turn * 90);
   const { data, info } = await img.raw().toBuffer({ resolveWithObject: true });
   // Cut away the empty (transparent) edges.
@@ -174,6 +184,7 @@ async function loadTexture(root: string, f: PackFile, t: MappedTexture): Promise
       out = sharp(await out.png().toBuffer()).modulate({ brightness, saturation, hue });
       if (gamma) out = out.gamma(gamma);
     }
+    out = sharp(await out.png().toBuffer()).removeAlpha().modulate(GRADE).linear([CONTRAST, CONTRAST, CONTRAST], [CONTRAST_OFFSET, CONTRAST_OFFSET, CONTRAST_OFFSET]);
     return out.webp({ quality, effort: 5 }).toBuffer();
   };
   const files = {} as Record<ArtLevel, Buffer>;
@@ -262,8 +273,8 @@ export async function buildArt(mapping: Mapping, packs: PackIndex): Promise<{ in
     textures,
   };
   const json = JSON.stringify(index);
-  writeFileSync(join(OUT_DIR, 'index.json'), json);
-  files.push({ name: 'index.json', bytes: json.length });
+  writeFileSync(join(OUT_DIR, ART_INDEX), json);
+  files.push({ name: ART_INDEX, bytes: json.length });
   return { index, files };
 }
 

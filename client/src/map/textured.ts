@@ -334,23 +334,23 @@ function makeGround(place: Place): Ground {
     // Darker, richer grass in broad patches and towards the map's edges.
     // (Less on snow, sand or ash: their colours are laid over the grass picture.)
     const bare = tint(ux, uy);
-    const patches = Math.max(0, 0.62 - n14(ux, uy)) * 0.9 * (1 - bare);
-    const edge = Math.max(0, Math.min(1, 1 - Math.min(ux, uy, w - ux, h - uy) / reach)) * 0.25;
+    const patches = Math.max(0, 0.62 - n14(ux, uy)) * 0.5 * (1 - bare);
+    const edge = Math.max(0, Math.min(1, 1 - Math.min(ux, uy, w - ux, h - uy) / reach)) * 0.12;
     const g = Math.min(1, patches + edge + foot[i] * 0.7) * (1 - dirt[i] * 0.5);
     // (the worn lip: a dark band on the dirt side of its edge)
-    const s = dirt[i] > 0.04 ? Math.exp(-(((dirt[i] - 0.5) / 0.16) ** 2)) * 0.42 : 0;
+    const s = dirt[i] > 0.04 ? Math.exp(-(((dirt[i] - 0.5) / 0.16) ** 2)) * 0.24 : 0;
     // Sunlit, drier patches of grass where nothing shades it.
     const sun = Math.max(0, n11(ux + 900, uy) - 0.58) * 1.6 * (1 - g) * (1 - s) * (1 - dirt[i]) * (1 - bare);
-    if (sun > g * 0.55 && sun > s) {
+    if (sun > g * 0.4 && sun > s) {
       px[i * 4] = 150;
       px[i * 4 + 1] = 146;
       px[i * 4 + 2] = 70;
       px[i * 4 + 3] = Math.round(Math.min(0.3, sun) * 255);
       return;
     }
-    const a = 1 - (1 - g * 0.55) * (1 - s);
+    const a = 1 - (1 - g * 0.4) * (1 - s);
     // The lip is a dark earth brown; grass shade a deep green.
-    const k = s / Math.max(0.001, s + g * 0.55);
+    const k = s / Math.max(0.001, s + g * 0.4);
     px[i * 4] = Math.round(26 * (1 - k) + 48 * k);
     px[i * 4 + 1] = Math.round(48 * (1 - k) + 34 * k);
     px[i * 4 + 2] = Math.round(22 * (1 - k) + 18 * k);

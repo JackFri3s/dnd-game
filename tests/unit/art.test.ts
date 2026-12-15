@@ -2,7 +2,7 @@
 // No pictures here: the matcher is tried on made-up file names.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP_THINGS, TEXTURES, atlasAt, autoArtLevel, lightAtlas, npcGroup, parseArtIndex, pickVariant, placeSalt, type ArtIndex } from '../../shared/art.ts';
+import { ART_INDEX, MAP_THINGS, TEXTURES, atlasAt, autoArtLevel, lightAtlas, npcGroup, parseArtIndex, pickVariant, placeSalt, type ArtIndex } from '../../shared/art.ts';
 import { ART_FILE } from '../../worker/art.ts';
 import { describe, headerSize, packShelves, type PackFile } from '../../scripts/art/pack.ts';
 import { MAP_RULES, TEXTURE_RULES, matchMapThing, matchMonster, matchTexture, spread, tokenBase } from '../../scripts/art/match.ts';
@@ -82,14 +82,14 @@ test('every map thing and texture has a rule', () => {
 
 test('a texture is the first file its rule matches, by name only', () => {
   const dir = 'Woodlands/!Wilderness/Textures/Grass/';
-  const files: PackFile[] = ['Grass_Wild_A_02', 'Grass_Wild_A_01', 'Grass_Lush_A_01'].map((n) => core(`${dir}${n}.webp`));
+  const files: PackFile[] = ['Grass_C_02', 'Grass_C_01', 'Grass_Lush_A_01'].map((n) => core(`${dir}${n}.webp`));
   const t = matchTexture(files, TEXTURE_RULES['ground:grass'])!;
-  assert.equal(t.file, `core:${dir}Grass_Wild_A_01.webp`);
+  assert.equal(t.file, `core:${dir}Grass_C_01.webp`);
   assert.equal(t.kind, 'tile');
   assert.ok(t.units > 0);
   assert.equal(matchTexture([], TEXTURE_RULES['ground:grass']), null);
   // Only the core pack: the same name among the tokens is not a texture.
-  assert.equal(matchTexture([describe('tokens', `${dir}Grass_Wild_A_01.webp`, { w: 400, h: 400 })], TEXTURE_RULES['ground:grass']), null);
+  assert.equal(matchTexture([describe('tokens', `${dir}Grass_C_01.webp`, { w: 400, h: 400 })], TEXTURE_RULES['ground:grass']), null);
 });
 
 test('townsfolk jobs map to look groups', () => {
@@ -214,6 +214,7 @@ test('graphics levels: file names, and what each device gets on Automatic', () =
   // The server hands out every level, and nothing else.
   for (const level of ['ultra', 'high', 'medium', 'low'] as const) assert.ok(ART_FILE.test(atlasAt('tex-grass-1a2b.webp', level)), level);
   assert.ok(!ART_FILE.test('atlas-0-abc.xx.webp') && !ART_FILE.test('../index.json'));
+  assert.ok(ART_FILE.test('index.json') && ART_FILE.test(ART_INDEX), 'old and new indexes');
 
   const phone = { mainScreen: false, minSide: 390 };
   assert.equal(autoArtLevel({ mainScreen: true, minSide: 390, dpr: 1, memory: 1 }), 'ultra', 'the Main Screen always gets the sharpest');

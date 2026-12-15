@@ -22,7 +22,12 @@ export type PainterAsk =
       patterns: Pattern[];
       images: { n: number; res: ImageRes; bitmap: ImageBitmap | null }[];
       tile: number;
+      /** The first overview's width at most (quick, so the map shows at once)… */
       overviewMax: number;
+      /** …and the sharper one painted once the wanted tiles are done (a TV showing the whole map). */
+      sharpMax: number;
+      /** A new map: everything is painted again, its overview first. */
+      reset: boolean;
     }
   /** The tiles wanted now, most wanted first (replaces the last list). */
   | { t: 'want'; tiles: TileJob[] };
@@ -79,6 +84,7 @@ export function tilePainter(send: (a: PainterAnswer) => void) {
   const declared: { w: number; h: number }[] = [];
   let tile = 512;
   let overviewMax = 1024;
+  let sharpMax = 1024;
   let queue: TileJob[] = [];
   let ready = false;
   let busy = false;
@@ -87,13 +93,13 @@ export function tilePainter(send: (a: PainterAnswer) => void) {
   // Scenes are filed one after another (pictures load in between).
   let chain: Promise<void> = Promise.resolve();
 
-  const overview = async () => {
+  const overview = async (max: number) => {
     overviewDue = false;
     const t0 = performance.now();
     const a = painter.area;
     const w = a.x1 - a.x0;
     const h = a.y1 - a.y0;
-    const px = Math.min(8, overviewMax / Math.max(w, h, 1));
+    const px = Math.min(8, max / Math.max(w, h, 1));
     const c = makeCanvas(Math.max(1, Math.ceil(w * px)), Math.max(1, Math.ceil(h * px)));
     const ctx = c.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null;
     if (!ctx) throw new Error('no 2D canvas');
@@ -116,7 +122,7 @@ export function tilePainter(send: (a: PainterAnswer) => void) {
           const w = tile / 2 ** job.step;
           painter.paint(ctx, 2 ** job.step, job.i * w, job.j * w, w, w);
           send({ t: 'tile', key: job.key, bitmap: await toBitmap(c), ms: performance.now() - t0 });
-        } else if (overviewDue) await overview();
+        } else if (overviewDue) await overview(sharpMax);
       } catch (e) {
         send({ t: 'failed', why: String((e as Error)?.message ?? e) });
       }
@@ -129,6 +135,7 @@ export function tilePainter(send: (a: PainterAnswer) => void) {
     const t0 = performance.now();
     tile = ask.tile;
     overviewMax = ask.overviewMax;
+    sharpMax = Math.max(overviewMax, ask.sharpMax);
     await Promise.all(
       ask.images.map(async ({ n, res, bitmap }) => {
         declared[n] = { w: res.w, h: res.h };
@@ -136,13 +143,14 @@ export function tilePainter(send: (a: PainterAnswer) => void) {
       }),
     );
     painter.setBitmaps(bitmaps, declared);
-    const first = !ready;
+    const first = !ready || ask.reset;
     const dirty = painter.update(ask.order, ask.added, ask.patterns);
     send({ t: 'scene', dirty: first ? 'all' : dirty, area: { ...painter.area }, ms: performance.now() - t0 });
     if (first) {
       ready = true;
-      // The overview first, so the map shows at once.
-      await overview();
+      // The overview first, so the map shows at once (a sharper one follows when there's time).
+      await overview(overviewMax);
+      overviewDue = sharpMax > overviewMax;
     } else overviewDue = true;
     next();
   };

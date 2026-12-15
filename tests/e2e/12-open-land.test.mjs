@@ -5,7 +5,7 @@ import { check, drag, makePlace, startGame } from './helpers.mjs';
 export default async function (t) {
   const { table, dm } = await startGame(t, { players: ['Ana'] });
   await makePlace(dm, { kind: 'Open land', size: 'Small', description: 'an old cave in the hills' });
-  await table.locator('.place-wild').waitFor();
+  await table.locator('[data-place="wild"]').waitFor();
   check((await dm.getByTestId('place-name').innerText()).trim().length > 0, 'it has a name');
 
   // The party walks to the edge of the map (the road comes in from the west): on to somewhere
@@ -32,7 +32,7 @@ export default async function (t) {
   await cave.getByRole('button', { name: 'Make' }).click();
   await dm.getByTestId('place-preview').waitFor();
   await dm.getByTestId('preview-use').click();
-  await table.locator('.place-cave').waitFor();
+  await table.locator('[data-place="cave"]').waitFor();
   await dm.getByTestId('go-parent').click();
-  await table.locator('.place-wild').waitFor();
+  await table.locator('[data-place="wild"]').waitFor();
 }

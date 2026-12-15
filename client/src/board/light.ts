@@ -27,7 +27,7 @@ export interface Hour {
 export const HOURS: Record<Hour['name'], Hour> = {
   morning: { name: 'morning', ambient: 0xffe8cc, lamps: 0.15, wash: { color: 0xffd696, alpha: 0.06 }, shadow: { dx: 0.55, dy: 1.1, alpha: 0.5, color: 'rgb(52,62,98)' } },
   midday: { name: 'midday', ambient: 0xffffff, lamps: 0, wash: null, shadow: { dx: 0.32, dy: 0.42, alpha: 0.55, color: 'rgb(48,56,86)' } },
-  evening: { name: 'evening', ambient: 0xf4d8d4, lamps: 0.6, wash: { color: 0xff8c78, alpha: 0.05 }, shadow: { dx: 1.5, dy: 0.7, alpha: 0.58, color: 'rgb(62,66,156)' } },
+  evening: { name: 'evening', ambient: 0xffe6d6, lamps: 0.6, wash: { color: 0xff8c78, alpha: 0.05 }, shadow: { dx: 1.5, dy: 0.7, alpha: 0.58, color: 'rgb(62,66,156)' } },
   night: { name: 'night', ambient: 0x5a6c9c, lamps: 1, wash: null, shadow: { dx: 0.25, dy: 0.3, alpha: 0.28, color: 'rgb(20,26,50)' } },
 };
 

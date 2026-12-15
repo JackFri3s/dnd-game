@@ -1286,7 +1286,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .b-d-crack { fill: none; stroke: #e5602a; stroke-width: 0.08; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
 .b-d-lily { fill: #6a9a4a; stroke: #2f5228; stroke-width: 0.04; }
 
-/* Textured maps (the art packs' textures, `.place.tex`): dark, moody, like a painted battlemap.
+/* Textured maps (the art packs' textures, `.place.tex`): bright and crisp, like a painted battlemap.
    Walls: a dark outline under a band of planks or stone, square posts at the joins. */
 .w-outline { fill: none; stroke: #140f0b; stroke-linecap: square; stroke-linejoin: miter; }
 .w-low.w-outline, .w-fence.w-outline { stroke: #1a140e; stroke-opacity: 0.85; }
@@ -1750,6 +1750,7 @@ svg:has(.place.tex) .grid-line { stroke: #efe4c4; stroke-opacity: 0.2; }
 .place-label { font-weight: 400; }
 .place-label.pl-small { font-family: var(--font-body); font-weight: 600; }
 .board-vignette { pointer-events: none; }
+svg:has(.place.tex) .board-vignette { opacity: 0.35; }
 .calib-hex { fill: var(--surface); stroke: var(--text); }
 .conditions .pill { font-size: var(--fs-xs); padding: 3px 8px; }
 .stat.inspiration.on .diamond { background: var(--accent); }

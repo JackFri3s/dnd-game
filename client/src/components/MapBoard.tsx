@@ -566,7 +566,8 @@ export function MapBoard({
       stale = true;
     };
   }, [place, hour.name]); // eslint-disable-line react-hooks/exhaustive-deps
-  const sunUrl = sun && sun.place === place && sun.hour === hour.name ? sun.url : null;
+  // (the last hour's shadows stay until the new ones are made, so the tiles are painted once)
+  const sunUrl = sun && sun.place === place ? sun.url : null;
 
   // ---- the map that never moves: read from its drawing, painted into tiles ----
   const gridOn = state.settings.grid !== false;
@@ -578,10 +579,11 @@ export function MapBoard({
     if (!e || !svg) return;
     const walked = walker.walk(svg);
     if (gridOn) {
-      // The squares: faint lines over everything, hidden when zoomed far out.
+      // The squares: faint lines over everything, hidden when zoomed far out (and on textured maps
+      // fainter the further out, as the art carries the picture).
       const look = e.css.get('path.grid-line', tex);
       const c = look.stroke ?? { color: 0x808080, alpha: 0.15 };
-      walked.ops.push({ k: 'grid', w: Math.floor(state.board.w), h: Math.floor(state.board.h), colour: `#${c.color.toString(16).padStart(6, '0')}`, alpha: c.alpha * look.opacity, px: e.resolution, minPx: 10 * e.resolution });
+      walked.ops.push({ k: 'grid', w: Math.floor(state.board.w), h: Math.floor(state.board.h), colour: `#${c.color.toString(16).padStart(6, '0')}`, alpha: c.alpha * look.opacity, px: e.resolution, minPx: 10 * e.resolution, fade: tex ? 0.35 : undefined });
     }
     const sceneKey = `${place?.id ?? ''}:${place?.seed ?? ''}:${styleTick}`;
     e.tiles.setScene(walked, sceneKey !== lastScene.current);

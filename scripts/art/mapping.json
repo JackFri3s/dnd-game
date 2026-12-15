@@ -14,11 +14,7 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 6,
-   "tone": {
-    "brightness": 0.78,
-    "saturation": 0.85
-   }
+   "keep": 6
   },
   "tree-small": {
    "files": [
@@ -31,11 +27,7 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 4,
-   "tone": {
-    "brightness": 0.78,
-    "saturation": 0.85
-   }
+   "keep": 4
   },
   "rock": {
    "files": [
@@ -139,11 +131,7 @@
    ],
    "as": "object",
    "aspect": 1.6,
-   "keep": 8,
-   "tone": {
-    "brightness": 0.85,
-    "saturation": 0.8
-   }
+   "keep": 8
   },
   "grass": {
    "files": [
@@ -156,11 +144,7 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 4,
-   "tone": {
-    "brightness": 0.85,
-    "saturation": 0.8
-   }
+   "keep": 4
   },
   "fern": {
    "files": [
@@ -173,11 +157,7 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 4,
-   "tone": {
-    "brightness": 0.85,
-    "saturation": 0.8
-   }
+   "keep": 4
   },
   "bush": {
    "files": [
@@ -190,11 +170,7 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 4,
-   "tone": {
-    "brightness": 0.68,
-    "saturation": 0.75
-   }
+   "keep": 4
   },
   "flowers": {
    "files": [
@@ -205,11 +181,7 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 4,
-   "tone": {
-    "brightness": 0.6,
-    "saturation": 0.6
-   }
+   "keep": 4
   },
   "stump": {
    "files": [
@@ -220,11 +192,7 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 3,
-   "tone": {
-    "brightness": 0.55,
-    "saturation": 0.7
-   }
+   "keep": 3
   },
   "tree-pine": {
    "files": [
@@ -236,11 +204,7 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 4,
-   "tone": {
-    "brightness": 0.78,
-    "saturation": 0.85
-   }
+   "keep": 4
   },
   "tree-dead": {
    "files": [
@@ -253,11 +217,7 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 4,
-   "tone": {
-    "brightness": 0.7,
-    "saturation": 0.8
-   }
+   "keep": 4
   },
   "tree-charred": {
    "files": [
@@ -269,11 +229,7 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 3,
-   "tone": {
-    "brightness": 0.55,
-    "saturation": 0.5
-   }
+   "keep": 3
   },
   "tree-palm": {
    "files": [
@@ -284,11 +240,7 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 3,
-   "tone": {
-    "brightness": 0.78,
-    "saturation": 0.85
-   }
+   "keep": 3
   },
   "tree-fey": {
    "files": [
@@ -301,11 +253,7 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 4,
-   "tone": {
-    "brightness": 0.85,
-    "saturation": 0.9
-   }
+   "keep": 4
   },
   "mushroom-giant": {
    "files": [
@@ -318,11 +266,7 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 4,
-   "tone": {
-    "brightness": 0.85,
-    "saturation": 0.9
-   }
+   "keep": 4
   },
   "post-wood": {
    "files": [
@@ -400,11 +344,7 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 6,
-   "tone": {
-    "brightness": 0.75,
-    "saturation": 0.8
-   }
+   "keep": 6
   },
   "cart": {
    "files": [
@@ -432,11 +372,7 @@
    ],
    "as": "object",
    "aspect": 0.5,
-   "keep": 2,
-   "tone": {
-    "brightness": 0.85,
-    "saturation": 0.85
-   }
+   "keep": 2
   },
   "firewood": {
    "files": [
@@ -447,11 +383,7 @@
    ],
    "as": "object",
    "aspect": 2.5,
-   "keep": 3,
-   "tone": {
-    "brightness": 0.85,
-    "saturation": 0.85
-   }
+   "keep": 3
   },
   "lean-to": {
    "files": [
@@ -461,11 +393,7 @@
    ],
    "as": "object",
    "aspect": 1.5,
-   "keep": 2,
-   "tone": {
-    "brightness": 0.8,
-    "saturation": 0.8
-   }
+   "keep": 2
   },
   "hay": {
    "files": [
@@ -476,11 +404,7 @@
    ],
    "as": "object",
    "aspect": 2,
-   "keep": 2,
-   "tone": {
-    "brightness": 0.78,
-    "saturation": 0.75
-   }
+   "keep": 2
   },
   "furniture:table": {
    "files": [
@@ -655,11 +579,7 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 4,
-   "tone": {
-    "brightness": 0.85,
-    "saturation": 0.85
-   }
+   "keep": 4
   },
   "furniture:millstone": {
    "files": [
@@ -696,11 +616,7 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 5,
-   "tone": {
-    "brightness": 0.75,
-    "saturation": 0.7
-   }
+   "keep": 5
   },
   "furniture:sack": {
    "files": [
@@ -715,11 +631,7 @@
    ],
    "as": "object",
    "aspect": 1.15,
-   "keep": 4,
-   "tone": {
-    "brightness": 0.8,
-    "saturation": 0.8
-   }
+   "keep": 4
   },
   "furniture:shelf": {
    "files": [
@@ -3731,156 +3643,95 @@
  },
  "textures": {
   "ground:grass": {
-   "file": "core:Woodlands/!Wilderness/Textures/Grass/Grass_Wild_A_01.jpg",
+   "file": "core:Woodlands/!Wilderness/Textures/Grass/Grass_C_01.jpg",
    "kind": "tile",
-   "units": 6,
-   "tone": {
-    "brightness": 0.82,
-    "saturation": 0.8
-   }
+   "units": 12
   },
   "ground:meadow": {
-   "file": "core:Woodlands/!Wilderness/Textures/Grass/Grass_A_01.jpg",
+   "file": "core:Woodlands/!Wilderness/Textures/Grass/Grass_F_01.jpg",
    "kind": "tile",
-   "units": 9,
-   "tone": {
-    "brightness": 0.5,
-    "saturation": 0.75
-   }
+   "units": 6
   },
   "ground:dirt": {
    "file": "core:Woodlands/!Wilderness/Textures/Dirt/Dirt_B_01.jpg",
    "kind": "tile",
    "units": 6,
    "tone": {
-    "brightness": 0.7,
-    "saturation": 0.6
+    "saturation": 0.92
    }
   },
   "ground:water": {
    "file": "core:Aquatic/!Wilderness/Textures/Water/Water_A_01.jpg",
    "kind": "tile",
-   "units": 8,
-   "tone": {
-    "brightness": 0.5,
-    "saturation": 0.45
-   }
+   "units": 8
   },
   "floor:wood": {
    "file": "core:!Core_Settlements/Textures/Wooden_Floors/Wooden_Flooring_A_Walnut.jpg",
    "kind": "tile",
    "units": 5,
-   "turn": 1,
-   "tone": {
-    "brightness": 1.05
-   }
+   "turn": 1
   },
   "floor:stone": {
    "file": "core:!Core_Settlements/Textures/Stone_Floors/Rectangular_Tiles_A_01.jpg",
    "kind": "tile",
-   "units": 3,
-   "tone": {
-    "brightness": 0.8,
-    "saturation": 0.7
-   }
+   "units": 3
   },
   "floor:flag": {
    "file": "core:!Core_Settlements/Textures/Stone_Floors/Large_Flagstone_A_01.jpg",
    "kind": "tile",
-   "units": 4,
-   "tone": {
-    "brightness": 0.8,
-    "saturation": 0.7
-   }
+   "units": 4
   },
   "floor:earth": {
    "file": "core:Woodlands/!Wilderness/Textures/Dirt/Dirt_C_01.jpg",
    "kind": "tile",
-   "units": 5,
-   "tone": {
-    "brightness": 1.1
-   }
+   "units": 5
   },
   "floor:tile": {
    "file": "core:!Core_Settlements/Textures/Stone_Square_Tiles/Stone_Square_Tiles_01_A.jpg",
    "kind": "tile",
-   "units": 5,
-   "tone": {
-    "brightness": 0.85,
-    "saturation": 0.7
-   }
+   "units": 5
   },
   "floor:cave": {
    "file": "core:Mountain/!Wilderness/Textures/Rock/Cave_Floor_01_A.jpg",
    "kind": "tile",
-   "units": 5,
-   "tone": {
-    "brightness": 0.62,
-    "saturation": 0.6
-   }
+   "units": 5
   },
   "floor:planks": {
    "file": "core:!Core_Settlements/Textures/Wooden_Floors/Wooden_Flooring_B_Ashen.jpg",
    "kind": "tile",
    "units": 9,
-   "turn": 1,
-   "tone": {
-    "brightness": 0.75,
-    "saturation": 0.8
-   }
+   "turn": 1
   },
   "roof:wood": {
    "file": "core:!Core_Settlements/Textures/Roof/Roof_Texture_Wood_Dark_Shingle_A1.webp",
    "kind": "tile",
-   "units": 4,
-   "tone": {
-    "brightness": 0.85,
-    "saturation": 0.7
-   }
+   "units": 4
   },
   "roof:slate": {
    "file": "core:!Core_Settlements/Textures/Roof/Roof_Texture_Slate_Black_A1.webp",
    "kind": "tile",
-   "units": 4,
-   "tone": {
-    "brightness": 0.95
-   }
+   "units": 4
   },
   "roof:thatch": {
    "file": "core:!Core_Settlements/Textures/Roof/Roof_Texture_Hay_01_B1.webp",
    "kind": "tile",
-   "units": 4,
-   "tone": {
-    "brightness": 0.78,
-    "saturation": 0.75
-   }
+   "units": 4
   },
   "field:soil": {
    "file": "core:!Core_Settlements/Textures/Cultivated_Soil/Cultivated_A_01.jpg",
    "kind": "tile",
    "units": 5,
-   "turn": 1,
-   "tone": {
-    "brightness": 0.9
-   }
+   "turn": 1
   },
   "field:green": {
    "file": "core:!Core_Settlements/Textures/Crops/Crops_Wheat_Green_A.jpg",
    "kind": "tile",
-   "units": 7,
-   "tone": {
-    "brightness": 0.85,
-    "saturation": 0.85
-   }
+   "units": 7
   },
   "field:gold": {
    "file": "core:!Core_Settlements/Textures/Crops/Crops_Wheat_Yellow_A.jpg",
    "kind": "tile",
-   "units": 7,
-   "tone": {
-    "brightness": 0.8,
-    "saturation": 0.75
-   }
+   "units": 7
   },
   "wall:wood": {
    "file": "core:!Core_Settlements/Structures/Building/Walls_and_Curbs/Wall_Wood_D/Wall_Wood_Walnut_D_Straight_Path.webp",
@@ -3890,27 +3741,17 @@
   "wall:stone": {
    "file": "core:!Core_Settlements/Structures/Building/Walls_and_Curbs/Wall_Stone_C/Wall_Stone_Earthy_C_Straight_Path.webp",
    "kind": "strip",
-   "units": 0.4,
-   "tone": {
-    "brightness": 0.85
-   }
+   "units": 0.4
   },
   "wall:dungeon": {
    "file": "core:!Core_Settlements/Structures/Building/Walls_and_Curbs/Wall_Stone_D/Wall_Stone_Earthy_D_Straight_Path.webp",
    "kind": "strip",
-   "units": 0.5,
-   "tone": {
-    "brightness": 0.8
-   }
+   "units": 0.5
   },
   "wall:low": {
    "file": "core:!Core_Settlements/Structures/Building/Railings_and_Fences/Fence_Stone_A/Fence_Stone_Earthy_A_Straight_A_3x1.webp",
    "kind": "strip",
-   "units": 0.35,
-   "tone": {
-    "brightness": 0.72,
-    "saturation": 0.8
-   }
+   "units": 0.35
   },
   "wall:fence": {
    "file": "core:!Core_Settlements/Structures/Building/Railings_and_Fences/Fence_Wood_A/Fence_Wood_Walnut_A_Straight_A_1x3.webp",
@@ -3921,36 +3762,22 @@
   "wall:town": {
    "file": "core:!Core_Settlements/Structures/Building/Walls_and_Curbs/Wall_Stone_C/Wall_Stone_Slate_C_Straight_Path.webp",
    "kind": "strip",
-   "units": 0.8,
-   "tone": {
-    "brightness": 0.85
-   }
+   "units": 0.8
   },
   "wall:post": {
    "file": "core:!Core_Settlements/Textures/Wood/Wood_Texture_A_Walnut.jpg",
    "kind": "tile",
-   "units": 1.2,
-   "tone": {
-    "brightness": 1.2
-   }
+   "units": 1.2
   },
   "rock:cave": {
    "file": "core:Mountain/!Wilderness/Textures/Rock/Rock_A_01.jpg",
    "kind": "tile",
-   "units": 6,
-   "tone": {
-    "brightness": 0.62,
-    "saturation": 0.7
-   }
+   "units": 6
   },
   "rock:dungeon": {
    "file": "core:Mountain/!Wilderness/Textures/Rock/Rock_Texture_H_01.jpg",
    "kind": "tile",
-   "units": 5,
-   "tone": {
-    "brightness": 0.42,
-    "saturation": 0.5
-   }
+   "units": 5
   }
  }
 }

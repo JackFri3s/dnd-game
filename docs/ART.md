@@ -134,15 +134,18 @@ paths. How the pieces fit together:
   of the map it has painted (`placeView`, in 16-square cells), no small plants when zoomed far
   out, and no furniture under a roof that is on. The plain map draws everything, as before.
   A large town on a phone slowed down four times takes about 1.2–1.5 s to draw.
-- Tones: the pack pictures are painted bright; plants, dirt, water and rock are darkened and
-  desaturated at build time (`tone` in the rules) so the map stays moody and tokens stand out.
+- Colour: the pack pictures keep their own bright colours. The build gives every picture the same
+  light noon grade (`GRADE`/`CONTRAST` in `build.ts`: a little brighter, more saturated and crisper,
+  as in the approved test scene); a rule's `tone` changes one picture only (the dirt is a little
+  less orange). The hour of the day is laid over the map on the screens (`board/light.ts`):
+  none at midday, warm in the morning and evening, blue at night.
 
 ### Building the art
 Unpack the two packs somewhere outside the repository (only read as data: nothing in them is run).
 ```
 npm run art:index -- /path/to/folder-with-the-packs   # names and sizes → art-build/pack-index.json
 npm run art:match                                     # → scripts/art/mapping.json (commit this)
-npm run art:build                                     # → art-build/art/: atlases + index.json
+npm run art:build                                     # → art-build/art/: atlases + the index
 ```
 The builder makes every level (the index describes Ultra; `x.hi.webp`, `x.sd.webp`, `x.lo.webp` are
 High, Medium and Low), prints each file's size and checks each level's budget (`BUDGET`: Ultra 24 MB,
@@ -160,13 +163,15 @@ Open the game with `?art=local` on each screen (remembered on that device; `?art
    `"r2_buckets": [{ "binding": "ART", "bucket_name": "ctm-dnd" }]`
 3. `npm run types`, then `npm run typecheck`.
 4. Build the art (above) and upload every file in `art-build/art/`, the atlases first and
-   `index.json` last (so the index never names an atlas that isn't there yet):
+   the index last (so the index never names an atlas that isn't there yet):
    ```
-   for f in art-build/art/*.webp art-build/art/index.json; do
+   for f in art-build/art/*.webp art-build/art/index*.json; do
      npx wrangler r2 object put "ctm-dnd/$(basename "$f")" --file "$f" --remote
    done
    ```
 5. Commit `wrangler.jsonc` and the new types, let CI pass, deploy as usual.
 
 A new build makes new atlas names (they are named by their content), so devices download only
-what changed; old atlases can be deleted from the bucket after the new `index.json` is up.
+what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-2.json` now): when a build
+looks different, give the index a new name, so screens still running the old game keep the old
+index and its atlases. Old atlases can be deleted only once no deployed game reads their index.

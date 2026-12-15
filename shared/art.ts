@@ -57,6 +57,12 @@ export interface ArtIndex {
 /** Squares a creature of each size takes (Tiny and Small creatures still get one square). */
 export const SIZE_SQUARES: Record<string, number> = { Tiny: 1, Small: 1, Medium: 1, Large: 2, Huge: 3, Gargantuan: 4 };
 
+/**
+ * The name of the art index this build of the game reads. A new art build that looks different
+ * gets a new name, so screens still running the old game keep reading the old index and atlases.
+ */
+export const ART_INDEX = 'index-2.json';
+
 export const ART_CREDIT = 'Map art and tokens from Forgotten Adventures, www.forgotten-adventures.net';
 
 /**

@@ -113,7 +113,7 @@ export type Op = (
    * The squares (w × h of them): lines `px` tile pixels wide, only on tiles with at least
    * `minPx` pixels a square (hidden when zoomed far out).
    */
-  | { k: 'grid'; w: number; h: number; colour: string; alpha: number; px: number; minPx: number }
+  | { k: 'grid'; w: number; h: number; colour: string; alpha: number; px: number; minPx: number; /** fainter when zoomed out, down to this share of alpha */ fade?: number }
   /** Things painted together: see-through as a whole, cut to a shape, or masked by a picture. */
   | {
       k: 'group';
