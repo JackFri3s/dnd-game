@@ -27,7 +27,7 @@ export default async function (t) {
 
   // The cave out in the land: make it, go in and come back out.
   await dm.getByTestId('tab-world').click();
-  await dm.locator('.segmented button', { hasText: /^Here$/ }).click();
+  await dm.locator('.tabs button', { hasText: /^Here$/ }).click();
   const cave = dm.locator('.list li').filter({ hasText: '· cave' }).first();
   await cave.getByRole('button', { name: 'Make' }).click();
   await dm.getByTestId('place-preview').waitFor();
