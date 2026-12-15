@@ -11,7 +11,7 @@ async function mapSpot(page, name) {
   // (the token first: that waits until the map has stopped moving)
   const at = await centre(page.getByTestId(`token-${name}`));
   const grid = page.getByTestId('grid');
-  const squares = Number(await grid.getAttribute('width'));
+  const squares = Number(await grid.getAttribute('data-squares'));
   const box = await grid.boundingBox();
   const unit = box.width / squares; // pixels per square
   return { x: (at.x - box.x) / unit, y: (at.y - box.y) / unit, unit };

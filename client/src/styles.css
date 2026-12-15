@@ -1031,10 +1031,25 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 @media (orientation: portrait) and (max-width: 700px) { .travel-frame.big .travel-turn { display: block; } }
 /* ---------- The map board ---------- */
 .map-board { position: relative; overflow: hidden; display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; background: var(--board-outside); }
-/* Each layer is its own picture for the graphics card: moving it while panning costs no drawing. */
-.map-layer { position: absolute; transform-origin: 0 0; will-change: transform; pointer-events: none; }
-.map-layer.live { pointer-events: auto; }
-.map-layer svg { display: block; }
+/* The map: PixiJS draws into .map-canvas; .map-source is the drawing it reads (never shown);
+   .map-hits holds the see-through things to tap, moved with the camera (laid out at 100 px a square). */
+.map-source { display: none; }
+.map-canvas { position: absolute; inset: 0; }
+.map-message { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--text); }
+.map-hits { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; pointer-events: none; --inv: 1; }
+.map-hits > *, .map-hits .entrances > * { position: absolute; box-sizing: border-box; }
+.map-hits .map-area, .map-hits .map-mark { pointer-events: none; opacity: 0; }
+.map-hits .token { border-radius: 50%; pointer-events: auto; color: transparent; font-size: 30px; }
+.map-hits .token > * { position: absolute; inset: 0; pointer-events: none; border-radius: 50%; }
+.map-hits .token > .token-ring { inset: 3%; }
+.map-hits .door { pointer-events: none; }
+.map-hits .door.tappable, .map-hits .entrance.tappable, .map-hits .trap.tappable { pointer-events: auto; cursor: pointer; }
+.map-hits .entrance, .map-hits .trap { border-radius: 50%; pointer-events: none; }
+.map-hits .map-edit { pointer-events: none; overflow: visible; }
+.table-frame { width: 0; height: 0; }
+.table-frame > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(var(--inv)); pointer-events: auto; font: 600 13px var(--font-ui); height: 30px; border-radius: 4px; display: flex; align-items: center; white-space: nowrap; }
+.table-frame .handle { width: 200px; padding: 0 10px; background: var(--frame); color: var(--board); cursor: move; touch-action: none; }
+.table-frame .frame-follow { left: calc(206px * var(--inv)); width: 140px; padding: 0 10px; background: var(--bg); color: var(--text); border: 2px solid var(--frame); cursor: pointer; }
 .board-bg { fill: var(--board); stroke: var(--line-strong); stroke-width: 0.03; }
 .highlight { stroke: none; }
 .highlight.move { fill: var(--move); fill-opacity: 0.2; stroke: var(--move); stroke-opacity: 0.25; }
@@ -1075,12 +1090,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .token.down .token-pic, .token.down .token-tag { opacity: 0.35; }
 .token.dying .token-pic, .token.stable .token-pic { opacity: 0.6; }
 .art-credit { position: absolute; z-index: 1; font-size: 10px; line-height: 1.2; color: rgb(255 255 255 / 0.75); text-shadow: 0 0 3px rgb(0 0 0 / 0.8); pointer-events: none; max-width: 60%; }
-.table-frame .frame { fill: none; stroke: var(--frame); pointer-events: stroke; }
-.table-frame .handle { fill: var(--frame); cursor: move; }
-.table-frame .handle-text { fill: var(--board); font-family: var(--font-ui); font-weight: 600; pointer-events: none; }
-.table-frame .frame-follow { cursor: pointer; }
-.table-frame .frame-follow rect { fill: var(--bg); stroke: var(--frame); stroke-width: 2px; vector-effect: non-scaling-stroke; }
-.table-frame .frame-follow text { fill: var(--text); font-family: var(--font-ui); font-weight: 600; pointer-events: none; }
+.table-frame .frame { fill: none; stroke: var(--frame); }
 .map-board.aiming .table-frame, .map-board.aiming .table-frame * { pointer-events: none; }
 .turn-ring { fill: none; stroke: var(--range); stroke-width: 0.06; stroke-dasharray: 0.12 0.08; animation: turn-spin 6s linear infinite; }
 @keyframes turn-spin { to { stroke-dashoffset: -2; } }
@@ -1409,8 +1419,6 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .token.hidden-token { opacity: 0.45; }
 .token.hidden-token .token-ring { stroke-dasharray: 0.12 0.08; }
 /* Doors: drawn live, so they can open and close */
-.door-hit { fill: transparent; }
-.door > :not(.door-hit) { pointer-events: none; }
 .door .door-leaf { fill: #9a6b40; stroke: #1f1b17; stroke-width: 0.07; }
 .doors.outside .door .door-leaf { fill: #5a3c25; }
 .door .door-swing { fill: none; stroke: #1f1b17; stroke-width: 0.04; stroke-dasharray: 0.12 0.1; opacity: 0.6; }
@@ -1716,7 +1724,6 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .speedtest-start { font-size: var(--fs-l); padding: 14px 20px; }
 .speedtest-results h1 { font-size: var(--fs-l); margin: 0; }
 .speedtest-verdict { font-size: var(--fs-l); font-weight: 700; color: var(--primary); }
-.speedtest-rows { display: flex; flex-direction: column; gap: 10px; }
 .speedtest-row { border-top: 1px solid var(--line); padding-top: 8px; }
 .speedtest-row h3 { margin: 0 0 6px; }
 .speedtest-numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 10px; margin: 0; }

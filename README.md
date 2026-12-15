@@ -99,7 +99,7 @@ You need one shared screen (a TV, monitor or laptop), a phone per player, and on
 
 **A tradeoff we made:** the server decides everything (moves, dice, damage). It's more work than letting each phone do its own maths, but nobody can cheat, every screen always agrees, and hidden monsters stay hidden.
 
-Built with **TypeScript**, **React 19**, **Vite**, and **Cloudflare Workers + Durable Objects**. Maps are drawn as SVG (painted villages, inked dungeons).
+Built with **TypeScript**, **React 19**, **Vite**, and **Cloudflare Workers + Durable Objects**. Maps are drawn with **PixiJS** (WebGL) from tiles (painted villages, inked dungeons).
 
 ## Run it on your computer
 

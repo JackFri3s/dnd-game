@@ -1,0 +1,329 @@
+// Fog of war as one picture over the place (drawn by PixiJS as a sprite): what the viewers can't
+// see now is darkened; what nobody has seen yet is dark. Light, darkvision, walls, closed doors
+// and windows all count (see shared/vision.ts). Painted with the 2D canvas whenever what is seen
+// changes; the picture is stretched smoothly, so its edges are soft.
+
+import type { Point } from '../../../shared/geometry.ts';
+import type { Feature, Place } from '../../../shared/places.ts';
+import { inBuilding } from '../../../shared/places.ts';
+import type { RoomState } from '../../../shared/protocol.ts';
+import { CELL, REGION, alwaysDark, exploredBit, fromB64, knownRoofs, lightsOf, litAtNight, roofedBuildings, seenRoofs, sightBlockers, visibility, type Sight, type Viewer } from '../../../shared/vision.ts';
+
+type Building = Extract<Feature, { t: 'building' }>;
+type Part = { x: number; y: number; w: number; h: number; a: number; round?: boolean };
+type Ctx = CanvasRenderingContext2D;
+
+export interface FogColours {
+  unexplored: string;
+  unexploredAlpha: number;
+  remembered: string;
+  rememberedAlpha: number;
+  night: string;
+  nightAlpha: number;
+}
+
+/** The fog picture and the box of the map it covers (map units). */
+export interface FogPicture {
+  canvas: HTMLCanvasElement;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Explored cells as a soft picture per region (see smoothCells), made once per change. */
+const SMOOTH = 4;
+
+export function exploredPictures(explored: Record<string, string> | undefined): { x: number; y: number; canvas: HTMLCanvasElement }[] {
+  if (!explored || typeof document === 'undefined') return [];
+  const decoded = new Map<string, Uint8Array>();
+  for (const [key, data] of Object.entries(explored)) decoded.set(key, fromB64(data));
+  const cellSet = (cx: number, cy: number) => {
+    const bits = decoded.get(`${Math.floor(cx / REGION)},${Math.floor(cy / REGION)}`);
+    const i = (((cy % REGION) + REGION) % REGION) * REGION + (((cx % REGION) + REGION) % REGION);
+    return !!bits && exploredBit(bits, i);
+  };
+  const out: { x: number; y: number; canvas: HTMLCanvasElement }[] = [];
+  for (const key of decoded.keys()) {
+    const [rx, ry] = key.split(',').map(Number);
+    const alpha = smoothCells(rx * REGION, ry * REGION, cellSet);
+    const size = REGION * SMOOTH;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) continue;
+    const img = ctx.createImageData(size, size);
+    for (let i = 0; i < size * size; i++) img.data[i * 4 + 3] = alpha[i];
+    ctx.putImageData(img, 0, 0);
+    out.push({ x: rx * REGION * CELL, y: ry * REGION * CELL, canvas });
+  }
+  return out;
+}
+
+/**
+ * One region's explored cells as a soft picture (SMOOTH pixels per cell, 0-255): the cells are
+ * blown up, with two cells of the neighbours around them, then box-blurred three times (close
+ * to a gentle Gaussian blur, about half a cell wide).
+ */
+function smoothCells(cx0: number, cy0: number, isSet: (cx: number, cy: number) => boolean): Uint8ClampedArray {
+  const PAD = 2;
+  const n = (REGION + PAD * 2) * SMOOTH;
+  let a = new Float32Array(n * n);
+  for (let cy = -PAD; cy < REGION + PAD; cy++)
+    for (let cx = -PAD; cx < REGION + PAD; cx++) {
+      if (!isSet(cx0 + cx, cy0 + cy)) continue;
+      for (let y = 0; y < SMOOTH; y++) {
+        const row = ((cy + PAD) * SMOOTH + y) * n;
+        a.fill(1, row + (cx + PAD) * SMOOTH, row + (cx + PAD + 1) * SMOOTH);
+      }
+    }
+  const R = 2;
+  let b = new Float32Array(n * n);
+  for (let pass = 0; pass < 3; pass++)
+    for (const step of [1, n]) {
+      for (let line = 0; line < n; line++) {
+        const start = step === 1 ? line * n : line;
+        const at = (k: number) => a[start + Math.min(n - 1, Math.max(0, k)) * step];
+        let sum = 0;
+        for (let k = -R; k <= R; k++) sum += at(k);
+        for (let k = 0; k < n; k++) {
+          b[start + k * step] = sum / (2 * R + 1);
+          sum += at(k + R + 1) - at(k - R);
+        }
+      }
+      [a, b] = [b, a];
+    }
+  const size = REGION * SMOOTH;
+  const out = new Uint8ClampedArray(size * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) out[y * size + x] = Math.round(a[(y + PAD * SMOOTH) * n + x + PAD * SMOOTH] * 255);
+  return out;
+}
+
+/** Where it's dark (before lights and darkvision): everywhere, or these building pieces. */
+function darkShapes(place: Place, night: boolean): 'all' | Part[] {
+  if (alwaysDark(place)) return 'all';
+  if (!night) return [];
+  // (As darkness() in shared/vision.ts: inns, temples and keeps keep their lamps lit.)
+  if (place.kind === 'building') {
+    const main = place.features.find((f): f is Building => f.t === 'building');
+    return main && litAtNight(main) ? [] : 'all';
+  }
+  return place.features.flatMap((f) => (f.t === 'building' && !f.ruined && f.parts?.length && !litAtNight(f) ? f.parts : []));
+}
+
+function partPath(ctx: Ctx, p: Part, grow: number) {
+  if (p.round) {
+    ctx.moveTo(p.x + p.w / 2 + grow, p.y);
+    ctx.arc(p.x, p.y, p.w / 2 + grow, 0, Math.PI * 2);
+    return;
+  }
+  const c = Math.cos(p.a);
+  const s = Math.sin(p.a);
+  const hw = p.w / 2 + grow;
+  const hh = p.h / 2 + grow;
+  const pts = [
+    [-hw, -hh],
+    [hw, -hh],
+    [hw, hh],
+    [-hw, hh],
+  ].map(([x, y]) => [p.x + x * c - y * s, p.y + x * s + y * c]);
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (const q of pts.slice(1)) ctx.lineTo(q[0], q[1]);
+  ctx.closePath();
+}
+
+function buildingPath(ctx: Ctx, b: Building) {
+  if (!b.parts?.length) {
+    polyPath(ctx, b.poly);
+    return;
+  }
+  for (const p of b.parts) partPath(ctx, p, 0.1);
+}
+
+function polyPath(ctx: Ctx, poly: Point[]) {
+  if (!poly.length) return;
+  ctx.moveTo(poly[0].x, poly[0].y);
+  for (const p of poly.slice(1)) ctx.lineTo(p.x, p.y);
+  ctx.closePath();
+}
+
+function circlePath(ctx: Ctx, x: number, y: number, r: number) {
+  ctx.moveTo(x + r, y);
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+}
+
+const canvases: HTMLCanvasElement[] = [];
+function scratch(i: number, w: number, h: number): [HTMLCanvasElement, Ctx] {
+  let c = canvases[i];
+  if (!c) c = canvases[i] = document.createElement('canvas');
+  if (c.width !== w || c.height !== h) {
+    c.width = w;
+    c.height = h;
+  }
+  const ctx = c.getContext('2d')!;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  ctx.clearRect(0, 0, w, h);
+  return [c, ctx];
+}
+
+/**
+ * Paints the fog for a place into `out` (made or reused). `explored` from exploredPictures.
+ * Returns null when there is nothing to fog.
+ */
+export function paintFog(
+  out: HTMLCanvasElement | null,
+  state: RoomState,
+  sight: { sight: Sight; viewers: Viewer[] },
+  explored: { x: number; y: number; canvas: HTMLCanvasElement }[],
+  colours: FogColours,
+): FogPicture | null {
+  const place = state.place;
+  if (!place) return null;
+  const night = state.settings.time === 'night';
+  const dark = darkShapes(place, night);
+  const party = state.tokens.filter((t) => t.kind === 'player');
+  const all = roofedBuildings(place);
+  const isOpen = (b: Building) => party.some((t) => inBuilding(b, t));
+  const roofs = all.filter((b) => !isOpen(b));
+  const open = all.filter(isOpen);
+  const seen = seenRoofs(roofs, sight.sight, sight.viewers);
+  const known = knownRoofs(roofs, state.explored);
+  const segs = sightBlockers({ ...place, doors: state.doors }, state.doors);
+  const lights = lightsOf(place, state.tokens)
+    .filter((l) => sight.viewers.some((v) => Math.hypot(l.x - v.x, l.y - v.y) < 60 + l.r))
+    .map((l) => ({ ...l, poly: visibility(l, segs, l.r) }));
+  const range = sight.sight.range;
+
+  const box = { x: -10, y: -10, w: place.size.w + 20, h: place.size.h + 20 };
+  // Pixels a unit: enough for soft, round edges; at most 2048 pixels across.
+  const px = Math.max(2, Math.min(12, 2048 / Math.max(box.w, box.h)));
+  const W = Math.ceil(box.w * px);
+  const H = Math.ceil(box.h * px);
+  const frame = (ctx: Ctx) => ctx.setTransform(px, 0, 0, px, -box.x * px, -box.y * px);
+
+  // V: what can be seen now (opaque where seen).
+  const [vc, v] = scratch(0, W, H);
+  const [ac, a] = scratch(1, W, H);
+  sight.viewers.forEach((viewer, i) => {
+    const poly = sight.sight.polys[i];
+    if (!poly) return;
+    // Lit by the day (or moon): the range (or everywhere), less the dark buildings.
+    a.setTransform(1, 0, 0, 1, 0, 0);
+    a.globalCompositeOperation = 'source-over';
+    a.clearRect(0, 0, W, H);
+    if (dark !== 'all') {
+      frame(a);
+      a.fillStyle = '#000';
+      a.beginPath();
+      if (range === null) a.rect(box.x, box.y, box.w, box.h);
+      else {
+        circlePath(a, viewer.x, viewer.y, range);
+        // (inside a building the weather and the moonlight don't limit sight)
+        for (const b of open) if (inBuilding(b, viewer)) buildingPath(a, b);
+      }
+      a.fill('nonzero');
+      if (dark.length) {
+        a.globalCompositeOperation = 'destination-out';
+        a.beginPath();
+        for (const p of dark) partPath(a, p, 0);
+        a.fill();
+        a.globalCompositeOperation = 'source-over';
+      }
+    }
+    v.save();
+    frame(v);
+    v.beginPath();
+    polyPath(v, poly);
+    v.clip();
+    v.setTransform(1, 0, 0, 1, 0, 0);
+    v.drawImage(ac, 0, 0);
+    frame(v);
+    v.fillStyle = '#000';
+    v.beginPath();
+    if (viewer.darkvision > 0) circlePath(v, viewer.x, viewer.y, viewer.darkvision / 5);
+    circlePath(v, viewer.x, viewer.y, 1.5);
+    v.fill();
+    for (const l of lights) {
+      v.save();
+      v.beginPath();
+      polyPath(v, l.poly);
+      v.clip();
+      v.beginPath();
+      circlePath(v, l.x, l.y, l.r);
+      v.fill();
+      v.restore();
+    }
+    v.restore();
+  });
+  if (seen.length) {
+    frame(v);
+    v.fillStyle = '#000';
+    v.beginPath();
+    for (const b of seen) buildingPath(v, b);
+    v.fill();
+  }
+
+  // K: what is known (seen before, or the land outdoors as far as one can see).
+  const [kc, k] = scratch(1, W, H);
+  frame(k);
+  k.fillStyle = '#000';
+  if (range !== null) {
+    k.beginPath();
+    for (const viewer of sight.viewers) circlePath(k, viewer.x, viewer.y, range);
+    k.fill();
+    if (open.length) {
+      k.globalCompositeOperation = 'destination-out';
+      k.beginPath();
+      for (const b of open) buildingPath(k, b);
+      k.fill();
+      k.globalCompositeOperation = 'source-over';
+    }
+  }
+  if (known.length) {
+    k.beginPath();
+    for (const b of known) buildingPath(k, b);
+    k.fill();
+  }
+  for (const im of explored) k.drawImage(im.canvas, im.x, im.y, REGION * CELL, REGION * CELL);
+  k.setTransform(1, 0, 0, 1, 0, 0);
+  k.drawImage(vc, 0, 0);
+
+  // The fog: dark where unknown, dimmed where not seen now, and the night's blue over all.
+  const canvas = out ?? document.createElement('canvas');
+  if (canvas.width !== W || canvas.height !== H) {
+    canvas.width = W;
+    canvas.height = H;
+  }
+  const f = canvas.getContext('2d')!;
+  f.setTransform(1, 0, 0, 1, 0, 0);
+  f.globalCompositeOperation = 'source-over';
+  f.globalAlpha = 1;
+  f.clearRect(0, 0, W, H);
+  // (remembered: on its own canvas, then unexplored over it)
+  const [rc, r] = scratch(2, W, H);
+  r.globalAlpha = colours.rememberedAlpha;
+  r.fillStyle = colours.remembered;
+  r.fillRect(0, 0, W, H);
+  r.globalAlpha = 1;
+  r.globalCompositeOperation = 'destination-out';
+  r.drawImage(vc, 0, 0);
+  f.drawImage(rc, 0, 0);
+  const [uc, u] = scratch(0 + 3, W, H);
+  u.globalAlpha = colours.unexploredAlpha;
+  u.fillStyle = colours.unexplored;
+  u.fillRect(0, 0, W, H);
+  u.globalAlpha = 1;
+  u.globalCompositeOperation = 'destination-out';
+  u.drawImage(kc, 0, 0);
+  f.drawImage(uc, 0, 0);
+  if (night && colours.nightAlpha > 0) {
+    f.globalAlpha = colours.nightAlpha;
+    f.fillStyle = colours.night;
+    f.fillRect(0, 0, W, H);
+    f.globalAlpha = 1;
+  }
+  return { canvas, x: box.x, y: box.y, w: box.w, h: box.h };
+}

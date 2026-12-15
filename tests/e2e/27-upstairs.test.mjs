@@ -11,7 +11,7 @@ export default async function (t) {
   await dm.getByLabel('Name').fill('The Wet Dog');
   await dm.getByTestId('preview-place').click();
   await dm.getByTestId('preview-use').click();
-  await table.locator('.place-building').waitFor();
+  await table.locator('[data-place="building"]').waitFor();
 
   // Stairs up: make the floor above.
   const stairs = dm.locator('.list li').filter({ hasText: /Stairs up · stairs up/ });

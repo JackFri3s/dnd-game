@@ -45,34 +45,6 @@ export function tokenSquares(token: Token): number {
   return SIZE_SQUARES[word] ?? 1;
 }
 
-/**
- * A creature's picture, centred on its token and drawn at its size (a Large creature covers 2 × 2
- * squares). Weapons and wings reaching far out are cut at a circle, so neighbours stay visible.
- */
-export function TokenPicture({ art, n, squares }: { art: LoadedArt; n: number; squares: number }) {
-  const s = art.index.sprites[n];
-  // Units per sprite pixel: the creature's squares over the picture's own squares.
-  const k = squares / s.fw / s.u;
-  return (
-    <g className="token-pic" clipPath={`url(#token-clip-${Math.min(4, squares)})`}>
-      <Sprite n={n} x={-s.cx * k} y={-s.cy * k} w={s.w * k} h={s.h * k} />
-    </g>
-  );
-}
-
-/** The circles token pictures are cut to, one per creature size (see TokenPicture). */
-export function TokenClips() {
-  return (
-    <defs>
-      {[1, 2, 3, 4].map((sq) => (
-        <clipPath key={sq} id={`token-clip-${sq}`}>
-          <circle r={0.62 * sq} />
-        </clipPath>
-      ))}
-    </defs>
-  );
-}
-
 /** The picture for a token, if the art has one. */
 export function tokenSprite(art: LoadedArt | null, token: Token, state: Pick<RoomState, 'characters'>): number | null {
   if (!art) return null;

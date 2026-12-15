@@ -1,8 +1,12 @@
 import { spellsOn } from '../../../shared/spells.ts';
 import { mapText } from '../i18n.ts';
-import { FogLayer, unseenText, useSight, type FogMode } from './FogLayer.tsx';
+import { unseenText, useSight, type FogMode } from './FogLayer.tsx';
 import { WeatherLayer } from './WeatherLayer.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { MapEngine } from '../board/engine.ts';
+import type { OverlaySpec, TokenSpec } from '../board/overlay.ts';
+import { SvgWalker } from '../board/walk.ts';
+import { exploredPictures, paintFog, type FogColours } from '../board/fog.ts';
 import { type Area, type Highlight, type RoomState, type Token } from '../../../shared/protocol.ts';
 import { coverText, type CoverLevel } from '../../../shared/cover.ts';
 import {
@@ -19,14 +23,14 @@ import { planMove, reachable, type MoveWorld } from '../../../shared/movement.ts
 import { SIDE_ROTATION, facingSide } from '../seats.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 import type { Entrance } from '../../../shared/places.ts';
-import { DoorLayer, EntranceMarkers, EntranceNames, PlaceLayer, TrapLayer, placeView } from './PlaceLayer.tsx';
+import { DoorLayer, ENTRANCE_ICON, PlaceLayer, encounterLabelRows, shownDoors, type PlaceView } from './PlaceLayer.tsx';
 import type { Trap } from '../../../shared/traps.ts';
-import { inBuilding, type Door } from '../../../shared/places.ts';
+import { doorState, inBuilding, type Door } from '../../../shared/places.ts';
+import { TRAPS } from '../../../shared/traps.ts';
 import { shownView } from '../camera.ts';
 import { downState } from '../down.ts';
 import { useArt } from '../art.ts';
-import { ArtDefs, TokenClips, TokenPicture, tokenSprite, tokenSquares } from './ArtSprites.tsx';
-import { MapIcon } from './Icon.tsx';
+import { ArtDefs, tokenSprite, tokenSquares } from './ArtSprites.tsx';
 
 export interface Camera {
   x: number; // centre of the view, in map units (1 unit = 5 ft)
@@ -105,13 +109,27 @@ interface Props {
   creditRight?: boolean;
   /** The DM: dragged tokens go through walls and creatures (the path still counts the squares). */
   moveAnywhere?: boolean;
+  /** The speed test: numbers about the map (frames, tiles) as they come. */
+  onEngine?: (engine: MapEngine | null) => void;
 }
+
+/** The hit layer's pixels a map unit before the camera's zoom (its children are laid out in these). */
+const U = 100;
+/** The whole map, for the drawing that goes into tiles (they cover all of it, in time). */
+const ALL_VIEW: PlaceView = { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6, far: false };
 
 const MIN_SCALE = 8;
 
 const MAX_SCALE = 220;
 
-/** Draws the map (on its 5 ft squares) with its tokens. Used on the Main Screen, phones and the DM device. */
+/**
+ * Draws the map (on its 5 ft squares) with its tokens. Used on the Main Screen, phones and the
+ * DM device. The map that never moves is drawn by the map's own drawing code (PlaceLayer, as a
+ * hidden SVG that is read into a display list) and painted into tiles in a worker; tokens,
+ * ranges, fog and the rest are PixiJS layers on top (board/). Over them lies a see-through layer
+ * of the things that can be tapped (tokens, doors, entrances, traps, the Main Screen's frame),
+ * so taps and drags work as on any page.
+ */
 export function MapBoard({
   state,
   camera,
@@ -145,6 +163,7 @@ export function MapBoard({
   inset,
   creditRight,
   moveAnywhere,
+  onEngine,
 }: Props) {
   const sight = useSight(state, fog ?? 'dm', meId);
   const art = useArt();
@@ -155,15 +174,19 @@ export function MapBoard({
   const toolPointer = useRef<number | null>(null);
   const { unit } = useSettings();
   const boxRef = useRef<HTMLDivElement>(null);
-  const layerRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const sourceRef = useRef<SVGSVGElement>(null);
+  const hitsRef = useRef<HTMLDivElement>(null);
+  const engineRef = useRef<MapEngine | null>(null);
+  const [engineState, setEngineState] = useState<'loading' | 'ready' | 'no-webgl' | 'failed'>('loading');
+  const walker = useMemo(() => new SvgWalker(), []);
+  const [styleTick, setStyleTick] = useState(0);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  // While panning or zooming, the camera lives here and the drawn layers are just moved
-  // (by the graphics card); the map is only drawn again when the gesture ends.
+  // While panning or zooming, the camera lives here: the map is drawn from it each frame, and
+  // the rest of the page hears of the new camera when the gesture ends.
   const live = useRef<Camera>(camera);
   const gesturing = useRef(false);
   const wheelTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  // The layers are drawn a bit bigger than the screen, so panning doesn't show empty edges.
-  const margin = { x: Math.round(size.w * 0.25), y: Math.round(size.h * 0.25) };
   // Where the camera's centre is on the board: the middle of what isn't covered.
   const mid = {
     x: Math.max(0, size.w + (inset?.left ?? 0) - (inset?.right ?? 0)) / 2,
@@ -186,25 +209,68 @@ export function MapBoard({
     return () => ro.disconnect();
   }, []);
 
-  // The painted map is only drawn again when the zoom changes or the view has moved past
-  // the extra margin drawn around it: panning a little costs no drawing at all.
-  const [paintedCam, setPaintedCam] = useState<Camera>(camera);
-  const painted = useRef(paintedCam);
-  painted.current = paintedCam;
+  // The map's canvas, once this device can draw it (PixiJS is downloaded with the first map).
+  useEffect(() => {
+    let dead = false;
+    const host = hostRef.current;
+    if (!host) return;
+    import('../board/engine.ts').then(
+      async ({ MapEngine, hasWebGL }) => {
+        if (dead) return;
+        if (!hasWebGL()) return setEngineState('no-webgl');
+        try {
+          const e = await MapEngine.create(host, host.clientWidth, host.clientHeight);
+          if (dead) return e.destroy();
+          engineRef.current = e;
+          setEngineState('ready');
+        } catch {
+          if (!dead) setEngineState('no-webgl');
+        }
+      },
+      () => !dead && setEngineState('failed'),
+    );
+    return () => {
+      dead = true;
+      engineRef.current?.destroy();
+      engineRef.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    onEngine?.(engineState === 'ready' ? engineRef.current : null);
+  }, [engineState]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    engineRef.current?.resize(size.w, size.h);
+  }, [size.w, size.h, engineState]);
 
-  /** Moves the drawn layers to where the live camera is (no drawing). */
+  // A new theme or look: the map's colours are read again.
+  useEffect(() => {
+    const again = () => {
+      walker.forget();
+      engineRef.current?.css.forget();
+      engineRef.current?.overlay.restyle();
+      setStyleTick((n) => n + 1);
+    };
+    const mo = new MutationObserver(again);
+    mo.observe(document.documentElement, { attributes: true });
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    mq?.addEventListener?.('change', again);
+    return () => {
+      mo.disconnect();
+      mq?.removeEventListener?.('change', again);
+    };
+  }, [walker]);
+
+  /** Puts the map where the live camera is (the canvas and the layer of things to tap). */
   function placeLayers() {
-    const now = live.current;
-    [painted.current, camera].forEach((base, i) => {
-      const el = layerRefs.current[i];
-      if (!el) return;
-      const k = now.scale / base.scale;
-      const cx = mid.x + margin.x;
-      const cy = mid.y + margin.y;
-      const tx = (base.x - now.x) * now.scale + cx - k * cx;
-      const ty = (base.y - now.y) * now.scale + cy - k * cy;
-      el.style.transform = k === 1 && Math.abs(tx) < 0.01 && Math.abs(ty) < 0.01 ? '' : `translate(${tx}px, ${ty}px) scale(${k})`;
-    });
+    const c = live.current;
+    engineRef.current?.view(c, mid, gesturing.current || !!glide.current);
+    const el = hitsRef.current;
+    if (el) {
+      el.style.transform = `translate(${mid.x - c.x * c.scale}px, ${mid.y - c.y * c.scale}px) scale(${c.scale / U})`;
+      el.style.setProperty('--inv', String(U / c.scale));
+    }
+    // (where the map is, for the browser tests: centre, pixels a square, and the centre on the board)
+    boxRef.current?.setAttribute('data-camera', `${c.x},${c.y},${c.scale},${mid.x},${mid.y}`);
   }
   // A new camera from outside glides there (a short, smooth move); the end of a gesture is already there.
   const glide = useRef<{ to: Camera; frame: number } | null>(null);
@@ -235,9 +301,6 @@ export function MapBoard({
         glide.current = { to, frame: requestAnimationFrame(step) };
       }
     }
-    const p = painted.current;
-    const far = Math.abs(p.x - camera.x) * camera.scale > margin.x * 0.7 || Math.abs(p.y - camera.y) * camera.scale > margin.y * 0.7;
-    if (!gesturing.current && (p.scale !== camera.scale || far)) setPaintedCam(camera);
     placeLayers();
   });
 
@@ -247,6 +310,7 @@ export function MapBoard({
   }
   function endGesture() {
     gesturing.current = false;
+    placeLayers();
     const c = live.current;
     if (c.x !== camera.x || c.y !== camera.y || c.scale !== camera.scale) onCameraChange?.(c);
   }
@@ -481,23 +545,172 @@ export function MapBoard({
       .sort()
       .join(',');
   }, [state.place, state.tokens, roofs]);
-  // The part of the map the painted layer covers (pictures elsewhere aren't drawn; see PlaceLayer).
-  const viewNow = placeView(
-    paintedCam.x,
-    paintedCam.y,
-    paintedCam.scale,
-    2 * Math.max(mid.x + margin.x, size.w + margin.x - mid.x),
-    2 * Math.max(mid.y + margin.y, size.h + margin.y - mid.y),
-  );
-  const viewKey = `${viewNow.x0},${viewNow.y0},${viewNow.x1},${viewNow.y1},${viewNow.far}`;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const paintedView = useMemo(() => viewNow, [viewKey]);
-  const transformOf = (c: Camera) => `translate(${mid.x + margin.x} ${mid.y + margin.y}) scale(${c.scale}) translate(${-c.x} ${-c.y})`;
-  const transform = transformOf(camera);
   const px = 1 / camera.scale; // one screen pixel in map units, for line widths
-  const layerBox = { left: -margin.x, top: -margin.y, width: size.w + margin.x * 2, height: size.h + margin.y * 2 };
   // Weather outdoors, on the Main Screen and phones (not over the insides of buildings: see WeatherLayer).
   const weather = fog && fog !== 'dm' && state.place && state.settings.weather !== 'clear' && !['cave', 'dungeon', 'building'].includes(state.place.kind) ? state.settings.weather : null;
+
+
+  // ---- the map that never moves: read from its drawing, painted into tiles ----
+  const place = state.place;
+  const gridOn = state.settings.grid !== false;
+  const tex = !!art && Object.keys(art.tex).length > 0;
+  const lastScene = useRef('');
+  useLayoutEffect(() => {
+    const e = engineRef.current;
+    const svg = sourceRef.current;
+    if (!e || !svg) return;
+    const walked = walker.walk(svg);
+    if (gridOn) {
+      // The squares: faint lines over everything, hidden when zoomed far out.
+      const look = e.css.get('path.grid-line', tex);
+      const c = look.stroke ?? { color: 0x808080, alpha: 0.15 };
+      walked.ops.push({ k: 'grid', w: Math.floor(state.board.w), h: Math.floor(state.board.h), colour: `#${c.color.toString(16).padStart(6, '0')}`, alpha: c.alpha * look.opacity, px: e.resolution, minPx: 10 * e.resolution });
+    }
+    const sceneKey = `${place?.id ?? ''}:${place?.seed ?? ''}:${styleTick}`;
+    e.tiles.setScene(walked, sceneKey !== lastScene.current);
+    lastScene.current = sceneKey;
+  }, [engineState, place, state.board, state.doors, art, openRoofs, roofs, selectedDoorId, showLocks, gridOn, styleTick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- the fog of war: one picture, painted again when what is seen changes ----
+  const explored = useMemo(() => exploredPictures(state.explored), [state.explored]);
+  const fogCanvas = useRef<HTMLCanvasElement | null>(null);
+  useLayoutEffect(() => {
+    const e = engineRef.current;
+    if (!e) return;
+    if (!place || !fog || !sight) {
+      e.overlay.setFog(null);
+      e.request();
+      return;
+    }
+    const cls = fog === 'dm' ? 'g.fog.fog-dm' : 'g.fog';
+    const read = (c: string) => {
+      const l = e.css.get(`${cls}>rect.${c}`);
+      const f = l.fill ?? { color: 0, alpha: 0 };
+      return { css: `#${f.color.toString(16).padStart(6, '0')}`, alpha: f.alpha * l.opacity };
+    };
+    const u = read('fog-unexplored');
+    const r = read('fog-remembered');
+    const n = read('fog-night');
+    const colours: FogColours = { unexplored: u.css, unexploredAlpha: u.alpha, remembered: r.css, rememberedAlpha: r.alpha, night: n.css, nightAlpha: n.alpha };
+    const pic = paintFog(fogCanvas.current, state, sight, explored, colours);
+    if (pic) fogCanvas.current = pic.canvas;
+    e.overlay.setFog(pic);
+    e.request();
+  }, [engineState, place, fog, sight, explored, state.tokens, state.doors, state.settings.time, styleTick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- what changes during play, for the PixiJS layers ----
+  const entranceR = Math.max(0.4, Math.min(1.2, 9 / camera.scale));
+  const encounterRows = useMemo(() => (place ? encounterLabelRows(place) : []), [place]);
+  const tokenList = (art ? [...state.tokens].sort((a, b) => tokenSquares(b) - tokenSquares(a)) : state.tokens).filter((t) => !unseen(t));
+  const tokenInfo = tokenList.map((token) => {
+    const dragging = drag?.id === token.id;
+    const at = dragging && dragEnd ? dragEnd : posOf(token);
+    const rotation = faceSeats && token.kind === 'player' ? SIDE_ROTATION[seatSide(token.ownerId)] : 0;
+    const conditions = token.conditions ?? [];
+    const spells = spellsOn(token, state.tokens);
+    const out = downState(token, state);
+    // Dying: a "dying" tag instead of the conditions (a dead or dropped creature gets a cross).
+    const shown = out === 'dying' ? ['dying'] : conditions.filter((c) => c !== 'unconscious');
+    const conditionText = shown.length ? `${shown[0]}${shown.length > 1 ? ` +${shown.length - 1}` : ''}`.replace(/^[a-z]+/, (w) => mapText(w)) : null;
+    const why = unseenBy(token);
+    const pic = tokenSprite(art, token, state);
+    const span = spanOf(token) || 1;
+    return { token, dragging, at, rotation, spells, out, conditionText, why, pic, span };
+  });
+  const spec: OverlaySpec = {
+    px,
+    tex,
+    highlights: [highlight, local].flatMap((h, i) => (h ? [{ kind: h.kind, near: h.near, far: h.far, local: i === 1 }] : [])),
+    areas: areaShapes.map(({ area, d, shape, label: at }) => {
+      const caster = state.tokens.find((t) => t.id === area.tokenId);
+      const rot = faceSeats && caster?.kind === 'player' ? SIDE_ROTATION[seatSide(caster.ownerId)] : 0;
+      return { id: area.id, d, shape, fx: Date.now() - area.at < 4000 ? spellElement(area.label) : null, fxAt: area.at, label: area.label, at, rot };
+    }),
+    labels: areaShapes.map(({ area, label: at }) => {
+      const caster = state.tokens.find((t) => t.id === area.tokenId);
+      const rot = faceSeats && caster?.kind === 'player' ? SIDE_ROTATION[seatSide(caster.ownerId)] : 0;
+      return { text: area.label, x: at.x, y: at.y, rot, size: 0.34 };
+    }),
+    preview,
+    traps: place
+      ? (state.traps ?? []).map((t) => {
+          const pit = !!t.sprung && (t.kind === 'pit' || t.kind === 'spiked-pit');
+          const dm = !!showLocks;
+          return {
+            id: t.id,
+            x: t.x,
+            y: t.y,
+            r: t.r,
+            pit,
+            found: !!t.found,
+            disarmed: !!t.disarmed,
+            selected: selectedTrapId === t.id,
+            label: dm || t.found ? `${TRAPS[t.kind].name}${t.disarmed ? ' (disarmed)' : t.sprung && !pit ? ' (sprung)' : ''}` : null,
+          };
+        })
+      : [],
+    entrances: place
+      ? place.entrances.filter((e) => !e.embedded).map((e) => ({ id: e.id, x: e.x, y: e.y, icon: ENTRANCE_ICON[e.kind], kind: e.kind, hidden: !!e.hidden, selected: selectedEntranceId === e.id, r: entranceR }))
+      : [],
+    encounters: place?.encounters?.map((m, i) => ({ x: m.x, y: m.y, dy: encounterRows[i] ?? 1.75, text: `${m.count} × ${m.monster.replace(/-/g, ' ')}` })) ?? [],
+    frame: tableArea ? { x: tableArea.center.x - tableArea.w / 2, y: tableArea.center.y - tableArea.h / 2, w: tableArea.w, h: tableArea.h } : null,
+    path: drag && dragInfo ? { squares: squaresPath(squaresCovered(dragInfo.steps.slice(1), dragSpan)), line: dragInfo.steps, over: dragInfo.over || dragInfo.blocked } : null,
+    tokens: tokenInfo.map(({ token, dragging, at, rotation, spells, out, conditionText, why, pic, span }): TokenSpec => {
+      const sp = pic !== null && art ? art.index.sprites[pic] : null;
+      // (the picture drawn one square across, as the old map did: k units per sprite pixel)
+      const k = sp ? 1 / sp.fw / sp.u : 0;
+      return {
+        id: token.id,
+        x: at.x,
+        y: at.y,
+        span,
+        color: token.color,
+        label: token.label,
+        kind: token.kind,
+        rotation,
+        selected: selectedTokenId === token.id,
+        dragging,
+        hidden: !!token.hidden,
+        current: currentTokenId === token.id,
+        out: out === 'out' || out === 'dying' || out === 'stable' ? out : null,
+        editing: !!tool,
+        pic:
+          sp && art
+            ? { url: art.urls[sp.a], sx: sp.x * art.k, sy: sp.y * art.k, sw: sp.w * art.k, sh: sp.h * art.k, x: -sp.cx * k, y: -sp.cy * k, w: sp.w * k, h: sp.h * k, key: `${pic}` }
+            : null,
+        inArea: inArea?.some((x) => x.id === token.id) ? (inArea.find((x) => x.id === token.id)!.ally ? 'ally' : 'foe') : null,
+        condition: conditionText ? { text: conditionText, dying: out === 'dying' } : null,
+        spells: spells.length,
+        cover: coverMarks?.[token.id] ? String(coverMarks[token.id]) : null,
+        unseen: !!why,
+        hp: showHp && token.stats?.hp ? { current: token.stats.hp.current, max: token.stats.hp.max } : null,
+      };
+    }),
+    names: place && camera.scale > 14 ? entranceNames(place, camera.scale, state.tokens) : [],
+    bubbles: bubbles ? speechBubbles(state.tokens, bubbles) : [],
+    distance:
+      drag && dragInfo && dragEnd
+        ? {
+            text: dragText(dragInfo, unit),
+            x: dragEnd.x,
+            y: dragEnd.y - dragSpan / 2 - 0.35,
+            over: dragInfo.over || dragInfo.blocked,
+          }
+        : null,
+  };
+  useLayoutEffect(() => {
+    const e = engineRef.current;
+    if (!e) return;
+    e.overlay.update(spec);
+    e.request();
+  });
+
+  // Doors on this screen (only tappable ones catch taps).
+  const doorList = useMemo(() => (place ? shownDoors(place, openRoofs, roofs === 'see-through') : []), [place, openRoofs, roofs]);
+  const tapDoor = onTapMap || tool ? undefined : onTapDoor;
+  const tapTrap = onTapMap || tool ? undefined : onTapTrap;
+  const tapEntrance = onTapMap ? undefined : onTapEntrance;
+  const box = (x: number, y: number, w: number, h: number, extra?: React.CSSProperties): React.CSSProperties => ({ left: x * U, top: y * U, width: w * U, height: h * U, ...extra });
 
   return (
     <div
@@ -509,116 +722,155 @@ export function MapBoard({
       onPointerCancel={onBackgroundPointerUp}
       onWheel={onWheel}
     >
-      {/* The art's pictures, defined once for both layers (only when the art is loaded). */}
-      {art && <ArtDefs art={art} />}
-      {/* The painted map: drawn once per camera position, then only moved. */}
-      <div className="map-layer" style={layerBox} ref={(el) => void (layerRefs.current[0] = el)}>
-        <svg width={layerBox.width} height={layerBox.height}>
-          <g transform={transformOf(paintedCam)}>
-        <defs>
-          {/* The squares (5 ft each): one faint pattern for the whole board, drawn with the map, not per frame. */}
-          <pattern id="board-grid" patternUnits="userSpaceOnUse" width={1} height={1}>
-            <path className="grid-line" d="M1,0V1H0" fill="none" strokeWidth={1 / paintedCam.scale} />
-          </pattern>
-          {/* A soft darkening towards the map's edges: light, so the edges stay readable. */}
-          <radialGradient id="board-vignette" cx="50%" cy="50%" r="70%">
-            <stop offset="72%" stopColor="rgb(110,75,30)" stopOpacity={0} />
-            <stop offset="100%" stopColor="rgb(110,75,30)" stopOpacity={0.18} />
-          </radialGradient>
-        </defs>
-        <rect className="board-bg" x={0} y={0} width={state.board.w} height={state.board.h} rx={0.2} />
-        {state.place && <PlaceLayer place={state.place} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} view={paintedView} />}
-        <rect className="board-vignette" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-vignette)" />
-        {/* Over the ground, under the tokens (they're on the layer above); hidden when zoomed far out. */}
-        {state.settings.grid !== false && paintedCam.scale >= 10 && (
-          <rect className="board-grid" x={0} y={0} width={Math.floor(state.board.w)} height={Math.floor(state.board.h)} fill="url(#board-grid)" data-testid="grid" />
-        )}
-          </g>
+      {/* The map's drawing, never shown itself: it is read into tiles (see board/walk.ts). */}
+      <div className="map-source" aria-hidden="true">
+        {art && <ArtDefs art={art} />}
+        <svg ref={sourceRef} width={0} height={0}>
+          <defs>
+            {/* A soft darkening towards the map's edges: light, so the edges stay readable. */}
+            <radialGradient id="board-vignette" cx="50%" cy="50%" r="70%">
+              <stop offset="72%" stopColor="rgb(110,75,30)" stopOpacity={0} />
+              <stop offset="100%" stopColor="rgb(110,75,30)" stopOpacity={0.18} />
+            </radialGradient>
+          </defs>
+          <rect className="board-bg" x={0} y={0} width={state.board.w} height={state.board.h} rx={0.2} />
+          {place && <PlaceLayer place={place} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} view={ALL_VIEW} />}
+          <rect className="board-vignette" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-vignette)" />
+          {place && <DoorLayer place={place} doors={state.doors ?? {}} selectedId={selectedDoorId} showLocks={showLocks} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} />}
         </svg>
       </div>
-      {/* What changes during play: ranges, areas, doors, tokens, the editor. */}
-      <div className="map-layer live" style={layerBox} ref={(el) => void (layerRefs.current[1] = el)}>
-        <svg width={layerBox.width} height={layerBox.height}>
-          <g transform={transform}>
-        {art && <TokenClips />}
-
-        {[highlight, local].map((h, i) =>
-          h ? (
-            <g key={i} className={i === 1 ? 'local-highlight' : ''}>
-              {h.far && <path className={`highlight ${h.kind} far`} d={h.far} strokeWidth={1.5 * px} />}
-              <path
-                className={`highlight ${h.kind}`}
-                d={h.near || 'M0,0Z'}
-                strokeWidth={2 * px}
-                strokeDasharray={i === 1 ? `${8 * px} ${6 * px}` : undefined}
-                data-testid={i === 1 ? 'local-highlight' : 'highlight'}
-              />
-            </g>
-          ) : null,
-        )}
-        {/* Spell areas: the squares they cover, with the spell's true shape drawn faintly over them. */}
-        {areaShapes.map(({ area, d, shape }) => (
-          <g key={area.id}>
-            <path className="area" d={d} strokeWidth={1.5 * px} data-testid={`area-${area.label}`} />
-            <path className="area-shape" d={shape} strokeWidth={1.5 * px} />
-          </g>
+      {/* The map itself (PixiJS draws into a canvas here). */}
+      <div className="map-canvas" ref={hostRef} />
+      {engineState === 'no-webgl' && (
+        <div className="map-message" data-testid="map-no-webgl">
+          This device can't draw the map: it needs WebGL, which is missing or switched off in this browser. Try another browser, or switch on hardware acceleration in the browser's settings.
+        </div>
+      )}
+      {engineState === 'failed' && (
+        <div className="map-message" data-testid="map-failed">
+          The map couldn't be loaded. Check the connection and reload the page.
+        </div>
+      )}
+      {weather && place && (
+        <WeatherLayer
+          weather={weather}
+          place={place}
+          openRoofs={openRoofs}
+          transform={`translate(${mid.x} ${mid.y}) scale(${camera.scale}) translate(${-camera.x} ${-camera.y})`}
+          layer={{ width: size.w, height: size.h }}
+          screen={{ left: 0, top: 0, width: size.w, height: size.h }}
+        />
+      )}
+      {/* The things to tap, see-through, over the drawn map; moved with the camera. */}
+      <div className="map-hits" ref={hitsRef}>
+        <div className="map-area" style={box(0, 0, state.board.w, state.board.h)} data-testid="board" data-place={place?.kind} data-biome={place?.context?.biome ?? 'woodland'} />
+        {gridOn && camera.scale >= 10 && <div className="map-area" style={box(0, 0, Math.floor(state.board.w), Math.floor(state.board.h))} data-testid="grid" data-squares={Math.floor(state.board.w)} />}
+        {fog && sight && place && <div className="map-mark" style={box(0, 0, state.board.w, state.board.h)} data-testid="fog" />}
+        {[highlight, local].map((h, i) => {
+          const t = h && state.tokens.find((x) => x.id === (i ? localHighlight : state.highlight)?.tokenId);
+          return h && t ? <div key={i} className="map-mark" style={box(posOf(t).x - 0.5, posOf(t).y - 0.5, 1, 1)} data-testid={i ? 'local-highlight' : 'highlight'} /> : null;
+        })}
+        {areaShapes.map(({ area, label: at }) => (
+          <div key={area.id} className="map-mark" style={box(at.x - 0.5, at.y, 1, 0.5)} data-testid={`area-${area.label}`}>
+            {Date.now() - area.at < 4000 && <i data-testid="spell-effect" />}
+          </div>
         ))}
-        {/* A spell just cast flares up in its colour (fire, cold, lightning…). */}
-        {areaShapes.map(({ area, d }) =>
-          Date.now() - area.at < 4000 ? <path key={`fx-${area.id}`} className={`area-fx fx-${spellElement(area.label)}`} d={d} strokeWidth={6 * px} data-testid="spell-effect" /> : null,
+        {preview && areaPreview && <div className="map-mark" style={box(areaPreview.origin.x - 0.5, areaPreview.origin.y - 0.5, 1, 1)} data-testid="area-preview" />}
+        {place &&
+          doorList.map((d) => {
+            const { open, locked, broken, secret, found } = doorState(state.doors ?? {}, d);
+            return (
+              <div
+                key={d.id ?? `${d.x},${d.y}`}
+                className={`door ${broken ? 'broken' : open ? 'open' : 'closed'} ${showLocks && locked ? 'locked' : ''} ${showLocks && secret && !found ? 'secret' : ''} ${selectedDoorId === d.id ? 'selected' : ''} ${tapDoor ? 'tappable' : ''}`}
+                style={box(d.x - d.w / 2, d.y - 0.4, d.w, 0.8, { transform: `rotate(${(d.a * 180) / Math.PI}deg)` })}
+                onPointerDown={(e) => {
+                  if (!tapDoor) return;
+                  e.stopPropagation();
+                  tapDoor(d);
+                }}
+                data-testid={`door-${d.id}`}
+              />
+            );
+          })}
+        {place &&
+          (state.traps ?? []).map((t) => {
+            const r = Math.max(t.r, 0.45);
+            return (
+              <div
+                key={t.id}
+                className={`trap ${t.found ? 'found' : 'unfound'} ${t.sprung ? 'sprung' : ''} ${t.disarmed ? 'disarmed' : ''} ${selectedTrapId === t.id ? 'selected' : ''} ${tapTrap ? 'tappable' : ''}`}
+                style={box(t.x - r, t.y - r, 2 * r, 2 * r)}
+                onPointerDown={(e) => {
+                  if (!tapTrap) return;
+                  e.stopPropagation();
+                  tapTrap(t);
+                }}
+                data-testid={`trap-${t.kind}`}
+              />
+            );
+          })}
+        {place && (
+          <div className="entrances">
+            {place.entrances
+              .filter((e) => !e.embedded)
+              .map((e) => (
+                <div
+                  key={e.id}
+                  className={`entrance ${e.kind} ${e.hidden ? 'hidden' : ''} ${e.targetId ? 'made' : ''} ${selectedEntranceId === e.id ? 'selected' : ''} ${tapEntrance ? 'tappable' : ''}`}
+                  style={box(e.x - entranceR, e.y - entranceR, 2 * entranceR, 2 * entranceR)}
+                  onPointerDown={(ev) => {
+                    if (!tapEntrance) return;
+                    ev.stopPropagation();
+                    tapEntrance(e);
+                  }}
+                  data-testid={`entrance-${e.name}`}
+                />
+              ))}
+          </div>
         )}
-        {preview && (
-          <>
-            <path className="area preview" d={preview.d || 'M0,0Z'} strokeWidth={3 * px} data-testid="area-preview" />
-            <path className="area-shape" d={preview.shape} strokeWidth={1.5 * px} />
-          </>
-        )}
-        {state.place && <DoorLayer place={state.place} doors={state.doors ?? {}} selectedId={selectedDoorId} showLocks={showLocks} onTap={onTapMap || tool ? undefined : onTapDoor} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} />}
-        {state.place && state.traps?.length ? <TrapLayer traps={state.traps} dm={!!showLocks} selectedId={selectedTrapId} onTap={onTapMap || tool ? undefined : onTapTrap} /> : null}
-        {state.place && <EntranceMarkers place={state.place} scale={camera.scale} selectedId={selectedEntranceId} onTap={onTapMap ? undefined : onTapEntrance} />}
-        {/* The Main Screen's frame: under the tokens, so a token under its edge can still be dragged. */}
+        {/* The Main Screen's frame: its handle, to move what the Main Screen shows. */}
         {tableArea && (
-          <g
-            className="table-frame"
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-              frameGrab.current = toMap(e.clientX, e.clientY);
-              // Where the frame was when grabbed: while following, the Main Screen keeps reporting
-              // new views, and the frame must not jump under the finger.
-              setFrameDrag({ start: { x: tableArea.center.x, y: tableArea.center.y }, offset: { x: 0, y: 0 } });
-            }}
-            onPointerMove={(e) => {
-              if (!frameGrab.current) return;
-              const now = toMap(e.clientX, e.clientY);
-              const offset = { x: now.x - frameGrab.current.x, y: now.y - frameGrab.current.y };
-              setFrameDrag((d) => (d ? { ...d, offset } : d));
-            }}
-            onPointerUp={() => {
-              // Only a real drag points the Main Screen somewhere. A tap on the frame (easy to do
-              // while it sits on the party) must not quietly stop it following the party.
-              const dragged = frameDrag && Math.hypot(frameDrag.offset.x, frameDrag.offset.y) / px > 6;
-              if (frameGrab.current && tableArea && dragged) tableFrame!.onMove(tableArea.center);
-              frameGrab.current = null;
-              setFrameDrag(null);
-            }}
-            onPointerCancel={() => {
-              frameGrab.current = null;
-              setFrameDrag(null);
-            }}
-          >
-            <rect className="frame" x={tableArea.center.x - tableArea.w / 2} y={tableArea.center.y - tableArea.h / 2} width={tableArea.w} height={tableArea.h} strokeWidth={4 * px} />
-            {/* the handle: grab it to move what the Main Screen shows */}
-            <rect className="handle" x={tableArea.center.x - tableArea.w / 2} y={tableArea.center.y - tableArea.h / 2} width={200 * px} height={30 * px} rx={4 * px} data-testid="table-frame-handle" />
-            <text className="handle-text" x={tableArea.center.x - tableArea.w / 2 + 10 * px} y={tableArea.center.y - tableArea.h / 2 + 20 * px} fontSize={13 * px} data-testid="table-frame-label">
-              {/* In a fight it follows whoever's turn it is, not the party. */}
-              {tableFrame!.following ? (state.combat && state.combat.round > 0 ? 'Following the fight' : 'Following the party') : 'Main Screen: you choose'}
-            </text>
+          <div className="table-frame" style={{ left: (tableArea.center.x - tableArea.w / 2) * U, top: (tableArea.center.y - tableArea.h / 2) * U }}>
+            <div
+              className="handle"
+              data-testid="table-frame-handle"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+                frameGrab.current = toMap(e.clientX, e.clientY);
+                // Where the frame was when grabbed: while following, the Main Screen keeps reporting
+                // new views, and the frame must not jump under the finger.
+                setFrameDrag({ start: { x: tableArea.center.x, y: tableArea.center.y }, offset: { x: 0, y: 0 } });
+              }}
+              onPointerMove={(e) => {
+                if (!frameGrab.current) return;
+                const now = toMap(e.clientX, e.clientY);
+                const offset = { x: now.x - frameGrab.current.x, y: now.y - frameGrab.current.y };
+                setFrameDrag((d) => (d ? { ...d, offset } : d));
+              }}
+              onPointerUp={() => {
+                // Only a real drag points the Main Screen somewhere. A tap on the frame (easy to do
+                // while it sits on the party) must not quietly stop it following the party.
+                const dragged = frameDrag && Math.hypot(frameDrag.offset.x, frameDrag.offset.y) / px > 6;
+                if (frameGrab.current && tableArea && dragged) tableFrame!.onMove(tableArea.center);
+                frameGrab.current = null;
+                setFrameDrag(null);
+              }}
+              onPointerCancel={() => {
+                frameGrab.current = null;
+                setFrameDrag(null);
+              }}
+            >
+              <span data-testid="table-frame-label">
+                {/* In a fight it follows whoever's turn it is, not the party. */}
+                {tableFrame!.following ? (state.combat && state.combat.round > 0 ? 'Following the fight' : 'Following the party') : 'Main Screen: you choose'}
+              </span>
+            </div>
             {/* Not following: one tap to follow the party again, right on the frame. */}
             {!tableFrame!.following && tableFrame!.onFollow && (
-              <g
+              <button
                 className="frame-follow"
-                role="button"
                 aria-label="Follow the party"
                 data-testid="frame-follow"
                 onPointerDown={(e) => e.stopPropagation()}
@@ -628,153 +880,68 @@ export function MapBoard({
                   tableFrame!.onFollow!();
                 }}
               >
-                <rect x={tableArea.center.x - tableArea.w / 2 + 206 * px} y={tableArea.center.y - tableArea.h / 2} width={140 * px} height={30 * px} rx={4 * px} />
-                <text x={tableArea.center.x - tableArea.w / 2 + 216 * px} y={tableArea.center.y - tableArea.h / 2 + 20 * px} fontSize={13 * px}>
-                  ⟲ Follow the party
-                </text>
-              </g>
+                ⟲ Follow the party
+              </button>
             )}
-          </g>
+          </div>
         )}
-        {/* The way it goes, square by square: each square it passes, and a line through them. */}
-        {drag && dragInfo && (
-          <g className={`move-path ${dragInfo.over || dragInfo.blocked ? 'over' : ''}`} data-testid="move-path">
-            <path className="move-squares" d={squaresPath(squaresCovered(dragInfo.steps.slice(1), dragSpan))} />
-            <polyline className={`move-line ${dragInfo.over || dragInfo.blocked ? 'over' : ''}`} points={dragInfo.steps.map((p) => `${p.x},${p.y}`).join(' ')} strokeWidth={4 * px} fill="none" />
-          </g>
+        {drag && dragInfo && dragEnd && (
+          <>
+            <div className="map-mark" style={box(dragEnd.x - 0.5, dragEnd.y - 0.5, 1, 1)} data-testid="move-path" />
+            <div className="map-mark" style={box(dragEnd.x - 0.5, dragEnd.y - dragSpan / 2 - 0.6, 1, 0.5)} data-testid="move-distance">
+              {spec.distance?.text}
+            </div>
+          </>
         )}
-
-        {/* With pictures, big creatures go first: a Large picture spreads past its square, and
-            the creatures standing next to it are drawn over it instead of hidden under it. */}
-        {(art ? [...state.tokens].sort((a, b) => tokenSquares(b) - tokenSquares(a)) : state.tokens).map((token) => {
-          if (unseen(token)) return null;
-          const dragging = drag?.id === token.id;
-          const at = dragging && dragEnd ? dragEnd : posOf(token);
-          const rotation = faceSeats && token.kind === 'player' ? SIDE_ROTATION[seatSide(token.ownerId)] : 0;
-          const selected = selectedTokenId === token.id;
-          const conditions = token.conditions ?? [];
-          // Spells on it: just a small marker with how many (the names show when it's tapped).
-          const spells = spellsOn(token, state.tokens);
-          const out = downState(token, state);
-          // Dying: a "dying" tag instead of the conditions (a dead or dropped creature gets a cross).
-          const shown = out === 'dying' ? ['dying'] : conditions.filter((c) => c !== 'unconscious');
-          const down = out === 'out';
-          const hp = token.stats?.hp;
-          const why = unseenBy(token);
-          // A picture from the art, if it has one for this creature (else the coloured disc).
-          const pic = tokenSprite(art, token, state);
-          return (
-            <g
-              key={token.id}
-              className={`token ${token.kind} ${token.hidden ? 'hidden-token' : ''} ${selected ? 'selected' : ''} ${dragging ? 'dragging' : ''} ${canDrag(token) ? 'draggable' : ''} ${currentTokenId === token.id ? 'current' : ''} ${down ? 'down' : ''} ${out === 'dying' ? 'dying' : ''} ${out === 'stable' ? 'stable' : ''}`}
-              transform={`translate(${at.x} ${at.y})${spanOf(token) && spanOf(token) !== 1 ? ` scale(${spanOf(token)})` : ''}`}
-              onPointerDown={(e) => onTokenPointerDown(e, token)}
-              onPointerMove={(e) => onTokenPointerMove(e, token)}
-              onPointerUp={(e) => onTokenPointerUp(e, token)}
-              onPointerCancel={() => setDrag(null)}
-              data-testid={`token-${token.name}`}
-            >
-              {/* outer ring stays visible around a miniature's base */}
-              <circle r={0.47} className="token-ring" stroke={token.color} />
-              {pic !== null && art ? (
-                <>
-                  {/* (drawn one square across: the token is scaled to its size as a whole) */}
-                  <TokenPicture art={art} n={pic} squares={1} />
-                  {/* the ring again on top, so the owner's colour and the selection stay visible */}
-                  <circle r={0.47} className="token-ring token-ring-top" stroke={token.color} style={{ fill: 'none' }} />
-                  {/* the short name ("G2") on a small tag, so same-looking creatures can be told apart */}
-                  <g transform={`translate(0.34 0.3) rotate(${rotation})`} className="token-tag">
-                    <rect className="slip" x={-(token.label.length * 0.055 + 0.08)} y={-0.13} width={token.label.length * 0.11 + 0.16} height={0.26} rx={0.04} />
-                    <rect x={-(token.label.length * 0.055 + 0.08)} y={-0.13} width={0.05} height={0.26} fill={token.color} />
-                    <text className="token-label" dy="0.35em" fontSize={0.17}>
-                      {token.label}
-                    </text>
-                  </g>
-                </>
-              ) : (
-                <>
-                  <circle r={0.36} fill={token.color} className="token-body" />
-                  <text transform={`rotate(${rotation})`} className="token-label" dy="0.35em">
+        {tokenInfo.map(({ token, dragging, at, rotation, spells, out, conditionText, why, pic, span }) => (
+          <div
+            key={token.id}
+            className={`token ${token.kind} ${token.hidden ? 'hidden-token' : ''} ${selectedTokenId === token.id ? 'selected' : ''} ${dragging ? 'dragging' : ''} ${canDrag(token) ? 'draggable' : ''} ${currentTokenId === token.id ? 'current' : ''} ${out === 'out' ? 'down' : ''} ${out === 'dying' ? 'dying' : ''} ${out === 'stable' ? 'stable' : ''}`}
+            style={box(at.x - span / 2, at.y - span / 2, span, span)}
+            onPointerDown={(e) => onTokenPointerDown(e, token)}
+            onPointerMove={(e) => onTokenPointerMove(e, token)}
+            onPointerUp={(e) => onTokenPointerUp(e, token)}
+            onPointerCancel={() => setDrag(null)}
+            data-testid={`token-${token.name}`}
+            aria-label={token.name}
+          >
+            <i className="token-ring" />
+            {pic !== null ? (
+              <>
+                <i className="token-pic" />
+                <i className="token-ring-top" />
+                <span className="token-tag">
+                  <span className="token-label" data-rotation={rotation}>
                     {token.label}
-                  </text>
-                  {token.kind === 'monster' && <circle r={0.36} className="token-monster-mark" />}
-                </>
-              )}
-              {currentTokenId === token.id && <circle r={0.58} className="turn-ring" />}
-              {inArea?.some((x) => x.id === token.id) && <circle r={0.64} className={`in-area-ring ${inArea.find((x) => x.id === token.id)!.ally ? 'ally' : ''}`} data-testid={`in-area-${token.name}`} />}
-              {down && <path d="M-0.25,-0.25L0.25,0.25M0.25,-0.25L-0.25,0.25" className="down-cross" />}
-              {out === 'dying' && <circle r={0.53} className="dying-ring" data-testid={`dying-${token.name}`} />}
-              {shown.length > 0 && <ConditionTag text={`${shown[0]}${shown.length > 1 ? ` +${shown.length - 1}` : ''}`} rotation={rotation} dying={out === 'dying'} />}
-              {spells.length > 0 && (
-                <g transform={`translate(-0.42 -0.42) rotate(${rotation})`} className="spell-mark" data-testid={`spells-${token.name}`}>
-                  <title>{spells.map((x) => x.spell).join(', ')}</title>
-                  <circle r={0.17} />
-                  {spells.length > 1 ? <text dy="0.35em" fontSize={0.19}>{spells.length}</text> : <MapIcon name="sparkle" size={0.24} className="map-icon" />}
-                </g>
-              )}
-              {coverMarks?.[token.id] ? (
-                <g transform={`translate(0.42 -0.42) rotate(${rotation})`} className={`cover-mark cover-${coverMarks[token.id]}`} data-testid={`cover-${token.name}`}>
-                  <title>{coverText(coverMarks[token.id])}</title>
-                  <circle r={0.2} />
-                  {coverMarks[token.id] === 'total' ? (
-                    <MapIcon name="close" size={0.22} className="map-icon" />
-                  ) : (
-                    <text dy="0.35em" fontSize={0.2}>
-                      {coverMarks[token.id] === 5 ? '¾' : '½'}
-                    </text>
-                  )}
-                </g>
-              ) : null}
-              {why && (
-                <g transform={`translate(0.42 0.42) rotate(${rotation})`} className="unseen-mark" data-testid={`unseen-${token.name}`} data-why={why}>
-                  <title>{unseenText(why)}</title>
-                  <circle r={0.2} />
-                  <MapIcon name="eyeOff" size={0.26} className="map-icon" />
-                </g>
-              )}
-              {showHp && hp && (
-                <g transform="translate(-0.4 -0.62)">
-                  <rect className="hp-bar-bg" width={0.8} height={0.09} rx={0.04} />
-                  <rect className="hp-bar" width={0.8 * Math.max(0, hp.current / hp.max)} height={0.09} rx={0.04} />
-                </g>
-              )}
-            </g>
-          );
-        })}
-        {state.place && <EntranceNames place={state.place} scale={camera.scale} tokens={state.tokens} />}
-        {bubbles && <SpeechBubbles tokens={state.tokens} bubbles={bubbles} />}
-
-        {areaShapes.map(({ area, label: at }) => {
-          const caster = state.tokens.find((t) => t.id === area.tokenId);
-          const rot = faceSeats && caster?.kind === 'player' ? SIDE_ROTATION[seatSide(caster.ownerId)] : 0;
-          return (
-            <text key={area.id} className="area-label" x={at.x} y={at.y} transform={`rotate(${rot} ${at.x} ${at.y})`} fontSize={0.34}>
-              {area.label}
-            </text>
-          );
-        })}
-        {state.place && fog && <FogLayer state={state} mode={fog} meId={meId} sight={sight} />}
-        {drag && dragInfo && dragEnd && (() => {
-          // "30 ft · 6 squares": feet first (or metres), the squares to count on the map.
-          // (the map isn't translated with the page: each part is translated here)
-          const text = dragInfo.blocked
-            ? mapText(/closed door/.test(dragInfo.why) ? 'Open the door first (tap it)' : dragInfo.why.startsWith('A ') || dragInfo.why.startsWith('There') ? 'No way through' : 'Someone is there')
-            : [formatDistance(Math.round(dragInfo.ft), unit), squaresText(dragInfo.ft), dragInfo.difficult ? 'rough ground' : '', dragInfo.over ? 'over speed' : ''].filter(Boolean).map(mapText).join(' · ');
-          const w = text.length * 0.15 + 0.5;
-          return (
-            <g transform={`translate(${dragEnd.x} ${dragEnd.y - dragSpan / 2 - 0.35})`} data-testid="move-distance">
-              <rect className={`distance-tag ${dragInfo.over || dragInfo.blocked ? 'over' : ''}`} x={-w / 2} y={-0.24} width={w} height={0.44} rx={0.22} />
-              <text className="distance-text" dy="0.02" fontSize={0.26}>
-                {text}
-              </text>
-            </g>
-          );
-        })()}
-        {tool?.overlay?.(px)}
-          </g>
-        </svg>
-        {weather && state.place && (
-          <WeatherLayer weather={weather} place={state.place} openRoofs={openRoofs} transform={transform} layer={layerBox} screen={{ left: margin.x, top: margin.y, width: size.w, height: size.h }} />
+                  </span>
+                </span>
+              </>
+            ) : (
+              <span className="token-label" data-rotation={rotation}>
+                {token.label}
+              </span>
+            )}
+            {out === 'out' && <i className="down-cross" />}
+            {out === 'dying' && <i className="dying-ring" data-testid={`dying-${token.name}`} />}
+            {inArea?.some((x) => x.id === token.id) && <i className="in-area-ring" data-testid={`in-area-${token.name}`} />}
+            {conditionText && <span className="condition-label">{conditionText}</span>}
+            {spells.length > 0 && (
+              <span className="spell-mark" data-testid={`spells-${token.name}`} title={spells.map((x) => x.spell).join(', ')} />
+            )}
+            {coverMarks?.[token.id] ? <span className={`cover-mark cover-${coverMarks[token.id]}`} data-testid={`cover-${token.name}`} title={coverText(coverMarks[token.id])} /> : null}
+            {why && <span className="unseen-mark" data-testid={`unseen-${token.name}`} data-why={why} title={unseenText(why)} />}
+          </div>
+        ))}
+        {bubbles &&
+          Object.keys(bubbles).map((id) => {
+            const t = state.tokens.find((x) => x.id === id);
+            return t ? <div key={id} className="map-mark" style={box(t.x - 0.5, t.y - 1.2, 1, 0.6)} data-testid={`bubble-${t.name}`} /> : null;
+          })}
+        {/* The map editor's handles and the shape being drawn (map units). */}
+        {tool?.overlay && (
+          <svg className="map-edit" style={box(0, 0, state.board.w, state.board.h)} viewBox={`0 0 ${state.board.w} ${state.board.h}`}>
+            {tool.overlay(px)}
+          </svg>
         )}
       </div>
       {/* The art packs ask for this credit wherever their pictures are shown. */}
@@ -787,62 +954,55 @@ export function MapBoard({
   );
 }
 
+/** "30 ft · 6 squares" (feet first, or metres; the squares to count on the map), or why it can't go. */
+function dragText(info: { blocked: boolean; why: string; ft: number; difficult: boolean; over: boolean }, unit: Parameters<typeof formatDistance>[1]) {
+  // (the map isn't translated with the page: each part is translated here)
+  return info.blocked
+    ? mapText(/closed door/.test(info.why) ? 'Open the door first (tap it)' : info.why.startsWith('A ') || info.why.startsWith('There') ? 'No way through' : 'Someone is there')
+    : [formatDistance(Math.round(info.ft), unit), squaresText(info.ft), info.difficult ? 'rough ground' : '', info.over ? 'over speed' : ''].filter(Boolean).map(mapText).join(' · ');
+}
+
 /**
- * A creature's condition ("prone", "dying"…) on a small tag over the bottom of its own ring,
- * so it can't be read as belonging to a creature standing just below.
+ * The entrances' names, drawn over the creatures: under each marker, or over it when someone
+ * stands just below, so a name is never hidden under a token.
  */
-function ConditionTag({ text: raw, rotation, dying }: { text: string; rotation: number; dying: boolean }) {
-  // The map isn't translated with the page: the label is translated here.
-  const text = raw.replace(/^[a-z]+/, (w) => mapText(w));
-  const w = text.length * 0.1 + 0.16;
-  return (
-    <g transform={`rotate(${rotation}) translate(0 0.44)`} className={`condition-tag ${dying ? 'dying' : ''}`} pointerEvents="none">
-      <rect className="slip" x={-w / 2} y={-0.12} width={w} height={0.24} rx={0.04} />
-      <text className="condition-label" dy="0.06" fontSize={0.17}>
-        {text}
-      </text>
-    </g>
-  );
+function entranceNames(place: NonNullable<RoomState['place']>, scale: number, tokens: Point[]) {
+  const r = Math.max(0.4, Math.min(1.2, 9 / scale));
+  const fontSize = Math.max(0.42, 10 / scale);
+  return place.entrances
+    .filter((e) => !e.embedded)
+    .map((e) => {
+      const name = mapText(e.name);
+      const half = (name.length * fontSize * 0.6) / 2; // about half the text's width
+      const shift = Math.max(0, half + 0.1 - e.x) - Math.max(0, e.x + half + 0.1 - place.size.w);
+      const below = tokens.some((t) => Math.abs(t.x - (e.x + shift)) < half + 0.45 && t.y - e.y > 0.2 && t.y - e.y < r + 0.45 + fontSize + 0.45);
+      return { text: name, x: e.x + shift, y: below ? e.y - (r + 0.2) - fontSize * 0.35 : e.y + r + 0.45 - fontSize * 0.35, size: fontSize };
+    });
+}
+
+/** Speech bubbles over the people who just spoke (map units; wrapped by hand). */
+function speechBubbles(tokens: Token[], bubbles: Record<string, string>) {
+  return Object.entries(bubbles).flatMap(([id, text]) => {
+    const t = tokens.find((x) => x.id === id);
+    if (!t) return [];
+    const words = (text.length > 140 ? text.slice(0, 137) + '…' : text).split(' ');
+    const lines: string[] = [];
+    for (const w of words) {
+      if (lines.length && (lines[lines.length - 1] + ' ' + w).length <= 28) lines[lines.length - 1] += ' ' + w;
+      else lines.push(w);
+    }
+    const fs = 0.3;
+    const w = Math.max(...lines.map((l) => l.length)) * fs * 0.52 + 0.4;
+    const h = lines.length * fs * 1.25 + 0.3;
+    // Above the speaker, unless that hides someone standing there: then below.
+    const hidden = (top: number) => tokens.filter((o) => o.id !== t.id && Math.abs(o.x - t.x) < w / 2 + 0.4 && o.y > top - 0.4 && o.y < top + h + 0.4).length;
+    const below = hidden(t.y - 0.6 - h) > hidden(t.y + 0.6);
+    return [{ id, x: t.x, y: below ? t.y + 0.6 : t.y - 0.6, lines, below, w, h, fs }];
+  });
 }
 
 function clamp(v: number, min: number, max: number) {
   return Math.min(max, Math.max(min, v));
-}
-
-/** Speech bubbles over the people who just spoke (map units; wrapped by hand). */
-function SpeechBubbles({ tokens, bubbles }: { tokens: Token[]; bubbles: Record<string, string> }) {
-  return (
-    <g className="speech-bubbles" pointerEvents="none">
-      {Object.entries(bubbles).map(([id, text]) => {
-        const t = tokens.find((x) => x.id === id);
-        if (!t) return null;
-        const words = (text.length > 140 ? text.slice(0, 137) + '…' : text).split(' ');
-        const lines: string[] = [];
-        for (const w of words) {
-          if (lines.length && (lines[lines.length - 1] + ' ' + w).length <= 28) lines[lines.length - 1] += ' ' + w;
-          else lines.push(w);
-        }
-        const fs = 0.3;
-        const w = Math.max(...lines.map((l) => l.length)) * fs * 0.52 + 0.4;
-        const h = lines.length * fs * 1.25 + 0.3;
-        // Above the speaker, unless that hides someone standing there: then below.
-        const hidden = (top: number) => tokens.filter((o) => o.id !== t.id && Math.abs(o.x - t.x) < w / 2 + 0.4 && o.y > top - 0.4 && o.y < top + h + 0.4).length;
-        const below = hidden(t.y - 0.6 - h) > hidden(t.y + 0.6);
-        const top = below ? 0 : -h;
-        return (
-          <g key={id} transform={`translate(${t.x} ${below ? t.y + 0.6 : t.y - 0.6})`} data-testid={`bubble-${t.name}`}>
-            <rect x={-w / 2} y={top} width={w} height={h} rx={0.18} className="bubble-box" />
-            <path d={below ? `M-0.15,0.01 L0,-0.2 L0.15,0.01Z` : `M-0.15,-0.01 L0,0.2 L0.15,-0.01Z`} className="bubble-box" />
-            {lines.map((l, i) => (
-              <text key={i} x={0} y={top + 0.15 + fs * 1.25 * (i + 0.8)} fontSize={fs} textAnchor="middle" className="bubble-text">
-                {l}
-              </text>
-            ))}
-          </g>
-        );
-      })}
-    </g>
-  );
 }
 
 /** The look of a spell's flare, from its name. */

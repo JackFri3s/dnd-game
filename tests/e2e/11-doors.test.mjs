@@ -19,8 +19,8 @@ export default async function (t) {
   const { table, dm, phones } = await startGame(t, { players: ['Ana'] });
   const [ana] = phones;
   await makePlace(dm, { kind: 'Building' });
-  await table.locator('.place-building').waitFor();
-  await ana.locator('.place-building').waitFor();
+  await table.locator('[data-place="building"]').waitFor();
+  await ana.locator('[data-place="building"]').waitFor();
 
   // The front door: the one by the way out.
   const doorId = await nearestDoor(ana, 'entrance-Outside');

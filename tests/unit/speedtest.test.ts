@@ -3,10 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { frameStats, percentile, resultsText, shortAgent, verdict, type RoundResult } from '../../client/src/speedtest/stats.ts';
 import { marketMiddle, speedTestPlace, speedTestState, TOWN_SEED } from '../../client/src/speedtest/town.ts';
-import { cappedResolution, splitPath, stepFor } from '../../client/src/speedtest/tilePaint.ts';
+import { cappedResolution, splitPath, stepFor } from '../../client/src/board/paint.ts';
 
-const round = (map: RoundResult['map'], more: Partial<RoundResult> = {}): RoundResult => ({
-  map,
+const round = (more: Partial<RoundResult> = {}): RoundResult => ({
   supported: true,
   firstDrawMs: 1500,
   fps: 50,
@@ -49,27 +48,13 @@ test('frame stats: frames a second, the 95th percentile and the worst frame', ()
   assert.equal(percentile([7], 0.95), 7);
 });
 
-test('the verdict needs a clear difference', () => {
-  assert.equal(verdict(round('svg'), round('pixi')), 'same');
-  assert.equal(verdict(round('svg'), round('pixi', { fps: 52, p95Ms: 28, freezeMs: 190 })), 'same', 'small wobbles do not count');
-  assert.equal(verdict(round('svg'), round('pixi', { fps: 59, freezeMs: 40 })), 'pixi');
-  assert.equal(verdict(round('svg'), round('pixi', { fps: 30, p95Ms: 60 })), 'svg');
-  // Smoother while moving but a much longer pause after: one point each way.
-  assert.equal(verdict(round('svg'), round('pixi', { fps: 60, freezeMs: 400 })), 'same');
-  assert.equal(verdict(round('svg'), round('pixi', { supported: false })), 'only-svg');
-});
-
-test('with three maps, the verdict names the one clearly smoother than both others', () => {
-  const svg = round('svg', { fps: 27, p95Ms: 22, freezeMs: 1790 });
-  const pixi = round('pixi', { fps: 13, p95Ms: 100, freezeMs: 111 });
-  assert.equal(verdict(svg, pixi, round('tiles', { fps: 58, p95Ms: 18, freezeMs: 30 })), 'tiles');
-  // Smoother than one but not the other: no clear winner.
-  assert.equal(verdict(svg, pixi, round('tiles', { fps: 28, p95Ms: 21, freezeMs: 1700 })), 'same');
-  assert.equal(verdict(round('svg'), round('pixi', { fps: 59, freezeMs: 40 }), round('tiles')), 'pixi');
-  assert.equal(verdict(round('svg', { fps: 60, freezeMs: 20 }), round('pixi'), round('tiles')), 'svg');
-  // Without WebGL neither PixiJS map runs.
-  assert.equal(verdict(round('svg'), round('pixi', { supported: false }), round('tiles', { supported: false })), 'only-svg');
-  assert.equal(verdict(round('svg'), round('pixi', { supported: false }), round('tiles', { fps: 59, freezeMs: 40 })), 'tiles');
+test('the verdict: smooth, fine or slow from the frames, or not supported', () => {
+  assert.equal(verdict(round({ fps: 58, p95Ms: 18 })), 'smooth');
+  assert.equal(verdict(round({ fps: 50, p95Ms: 30 })), 'smooth');
+  assert.equal(verdict(round({ fps: 50, p95Ms: 50 })), 'fine', 'many slow frames are not smooth');
+  assert.equal(verdict(round({ fps: 30, p95Ms: 40 })), 'fine');
+  assert.equal(verdict(round({ fps: 13, p95Ms: 100 })), 'slow');
+  assert.equal(verdict(round({ supported: false })), 'unsupported');
 });
 
 test('the tiled map draws at a pixel ratio of at most 2 (1.5 with little memory) and picks tiles near the screen\'s sharpness', () => {
@@ -116,20 +101,13 @@ test('short browser names from the user agent', () => {
   assert.equal(shortAgent('something else'), 'Browser');
 });
 
-test('the copied results have a line per map, the device and the verdict', () => {
+test('the copied results have the verdict, the numbers and the device', () => {
   const device = { screen: '390 × 844', dpr: 3, memoryGb: 4, cores: 6, agent: 'Safari 17.5, iPhone iOS 17.5', gpu: 'Apple GPU' };
-  const text = resultsText([round('svg'), round('pixi', { supported: false, note: 'Not supported on this device' })], device, 'only-svg');
-  assert.match(text, /^Map speed test: PixiJS doesn't work on this device/);
-  assert.match(text, /Today's map: ready 1\.5 s, 50 fps moving, 95% of frames under 30 ms, worst 80 ms, pause after a gesture 200 ms, memory 60 MB/);
-  assert.match(text, /PixiJS map: Not supported on this device/);
-  const three = resultsText(
-    [round('svg'), round('pixi', { resolution: 2.81 }), round('tiles', { resolution: 2, tiles: '30 made (40 ms each), up to 20 kept, 24 MB' })],
-    device,
-    'tiles',
-  );
-  assert.match(three, /^Map speed test: PixiJS, tiled was smoothest/);
-  assert.match(three, /PixiJS map: ready 1\.5 s, .*memory 60 MB, drawn at 2\.81x\n/);
-  assert.match(three, /PixiJS, tiled: ready 1\.5 s, .*drawn at 2x, tiles: 30 made \(40 ms each\), up to 20 kept, 24 MB\n/);
+  const text = resultsText(round({ fps: 58, p95Ms: 18, resolution: 2, tiles: '30 made (40 ms each), up to 20 kept, 24 MB' }), device);
+  assert.match(text, /^Map speed test: Smooth/);
+  assert.match(text, /\nReady 1\.5 s, 58 fps moving, 95% of frames under 18 ms, worst 80 ms, pause after a gesture 200 ms, memory 60 MB, drawn at 2x, tiles: 30 made \(40 ms each\), up to 20 kept, 24 MB\n/);
   assert.match(text, /Screen 390 × 844 at 3x, memory 4 GB, 6 cores/);
   assert.match(text, /Graphics: Apple GPU/);
+  const none = resultsText(round({ supported: false, note: 'Not supported on this device' }), device, true);
+  assert.match(none, /^Map speed test \(quick run\): This device can't draw the map\nNot supported on this device\n/);
 });

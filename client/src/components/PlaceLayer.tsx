@@ -1,7 +1,4 @@
 import { memo, useMemo, type ReactNode } from 'react';
-import { mapText } from '../i18n.ts';
-import type { Point } from '../../../shared/geometry.ts';
-import { TRAPS, type Trap } from '../../../shared/traps.ts';
 import { doorState, inBuilding, type Door, type DoorState, type Entrance, type Feature, type Place } from '../../../shared/places.ts';
 import { drawPlace, type Item, type Layer, type Spot } from '../map/art.ts';
 import { groundOf } from '../map/textured.ts';
@@ -10,7 +7,7 @@ import { hasArt, spriteFor, useArt, type LoadedArt } from '../art.ts';
 import { Sprite } from './ArtSprites.tsx';
 import { MapIcon, type IconName } from './Icon.tsx';
 
-const ICON: Record<Entrance['kind'], IconName> = { building: 'house', cave: 'up', deeper: 'down', up: 'up', exit: 'undo' };
+export const ENTRANCE_ICON: Record<Entrance['kind'], IconName> = { building: 'house', cave: 'up', deeper: 'down', up: 'up', exit: 'undo' };
 const deg = (a: number) => (a * 180) / Math.PI;
 
 /**
@@ -28,15 +25,6 @@ export interface PlaceView {
   y1: number;
   far: boolean;
 }
-const VIEW_CELL = 16;
-/** The painted part of the map, from the camera (centre, pixels per unit) and the painted box's size in pixels. */
-export function placeView(cx: number, cy: number, scale: number, wPx: number, hPx: number): PlaceView {
-  const hw = wPx / 2 / scale;
-  const hh = hPx / 2 / scale;
-  const snap = (v: number, up: boolean) => (up ? Math.ceil(v / VIEW_CELL) : Math.floor(v / VIEW_CELL)) * VIEW_CELL;
-  return { x0: snap(cx - hw, false), y0: snap(cy - hh, false), x1: snap(cx + hw, true), y1: snap(cy + hh, true), far: scale < 14 };
-}
-
 export const PlaceLayer = memo(function PlaceLayer({
   place,
   openRoofs = '',
@@ -979,56 +967,11 @@ function FloorPatterns() {
   );
 }
 
-/** Doors, cave mouths and stairs: tap one to go through it (or, for players, to ask the DM). */
-export function EntranceMarkers({
-  place,
-  scale,
-  selectedId,
-  onTap,
-}: {
-  place: Place;
-  scale: number;
-  selectedId?: string | null;
-  onTap?: (e: Entrance) => void;
-}) {
-  // Markers keep a tappable size on screen, but get small when zoomed far out.
-  const r = Math.max(0.4, Math.min(1.2, 9 / scale));
-  const encounterLabels = useMemo(() => encounterLabelRows(place), [place]);
-  return (
-    <g className="entrances">
-      {place.entrances.filter((e) => !e.embedded).map((e) => (
-        <g
-          key={e.id}
-          className={`entrance ${e.kind} ${e.hidden ? 'hidden' : ''} ${e.targetId ? 'made' : ''} ${selectedId === e.id ? 'selected' : ''} ${onTap ? 'tappable' : ''}`}
-          transform={`translate(${e.x} ${e.y})`}
-          onPointerDown={(ev) => {
-            if (!onTap) return;
-            ev.stopPropagation();
-            onTap(e);
-          }}
-          data-testid={`entrance-${e.name}`}
-        >
-          <circle r={r} className="entrance-dot" strokeWidth={r * 0.2} />
-          <MapIcon name={ICON[e.kind]} size={r * 1.2} className="entrance-icon" />
-        </g>
-      ))}
-      {place.encounters?.map((m, i) => (
-        <g key={`enc${i}`} className="encounter-mark" transform={`translate(${m.x} ${m.y})`}>
-          <circle r={1.4} className="encounter-ring" />
-          <text className="encounter-text" y={encounterLabels[i]} dy="0.35em" fontSize={0.5}>
-            {m.count} × {m.monster.replace(/-/g, ' ')}
-          </text>
-        </g>
-      ))}
-    </g>
-  );
-}
-
 /**
  * Where each group of monsters has its name (how far below or above its mark): just under
  * the ring, or above it, or further down, so that no two names and no room number overlap.
  */
-function encounterLabelRows(place: Place): number[] {
+export function encounterLabelRows(place: Place): number[] {
   const taken: [number, number, number, number][] = place.features.flatMap((f) => (f.t === 'label' ? [[f.x - 0.5, f.y - 0.6, f.x + 0.5, f.y + 0.4] as [number, number, number, number]] : []));
   const clash = (b: [number, number, number, number]) => taken.some((t) => b[0] < t[2] && t[0] < b[2] && b[1] < t[3] && t[1] < b[3]);
   return (place.encounters ?? []).map((m) => {
@@ -1041,42 +984,29 @@ function encounterLabelRows(place: Place): number[] {
 }
 
 /**
- * The entrances' names, drawn over the creatures (after them): under each marker, or over it
- * when someone stands just below, so a name is never hidden under a token.
+ * The doors a screen shows: doors inside a building only once its roof is off (or the DM sees
+ * through the roofs).
  */
-export function EntranceNames({ place, scale, tokens }: { place: Place; scale: number; tokens: Point[] }) {
-  if (scale <= 14) return null;
-  const r = Math.max(0.4, Math.min(1.2, 9 / scale));
-  const fontSize = Math.max(0.42, 10 / scale);
-  return (
-    <g className="entrance-names">
-      {place.entrances.filter((e) => !e.embedded).map((e) => {
-        const name = mapText(e.name);
-        const half = (name.length * fontSize * 0.6) / 2; // about half the text's width
-        const shift = Math.max(0, half + 0.1 - e.x) - Math.max(0, e.x + half + 0.1 - place.size.w);
-        const below = tokens.some((t) => Math.abs(t.x - (e.x + shift)) < half + 0.45 && t.y - e.y > 0.2 && t.y - e.y < r + 0.45 + fontSize + 0.45);
-        // On a small slip, like the creatures' tags.
-        const cy = e.y + (below ? -(r + 0.2) : r + 0.45) - fontSize * 0.35;
-        return (
-          <g key={e.id} transform={`translate(${e.x + shift} ${cy})`}>
-            <rect className="slip" x={-half - fontSize * 0.4} y={-fontSize * 0.75} width={2 * half + fontSize * 0.8} height={fontSize * 1.5} rx={fontSize * 0.15} />
-            <text className="entrance-name" dy="0.35em" fontSize={fontSize}>
-              {name}
-            </text>
-          </g>
-        );
-      })}
-    </g>
-  );
+export function shownDoors(place: Place, openRoofs: string, seeThrough: boolean): Door[] {
+  const inside = place.kind !== 'village' && place.kind !== 'wild';
+  const buildings = place.features.filter((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building');
+  const open = new Set(openRoofs.split(','));
+  return place.features
+    .filter((f): f is Door => f.t === 'door')
+    .filter((d) => {
+      if (inside || seeThrough) return true;
+      const n = { x: -Math.sin(d.a) * 0.5, y: Math.cos(d.a) * 0.5 };
+      const b = buildings.find((b) => inBuilding(b, { x: d.x + n.x, y: d.y + n.y }) && inBuilding(b, { x: d.x - n.x, y: d.y - n.y }));
+      return !b?.id || open.has(b.id);
+    });
 }
 
-/** Doors, open or closed; tap one to open or close it. */
+/** Doors, open or closed (drawn into the map; taps land on the map's hit layer). */
 export function DoorLayer({
   place,
   doors,
   selectedId,
   showLocks,
-  onTap,
   openRoofs = '',
   seeThrough = true,
 }: {
@@ -1084,28 +1014,12 @@ export function DoorLayer({
   doors: Record<string, DoorState>;
   selectedId?: string | null;
   showLocks?: boolean;
-  onTap?: (door: Door) => void;
   /** As for PlaceLayer: doors inside a building only show once its roof is off (or see-through). */
   openRoofs?: string;
   seeThrough?: boolean;
 }) {
   const inside = place.kind !== 'village' && place.kind !== 'wild';
-  // Each door, and the building it is inside of (both sides of it under that roof), if any.
-  const all = useMemo(() => {
-    const buildings = place.features.filter((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building');
-    return place.features
-      .filter((f): f is Door => f.t === 'door')
-      .map((d) => {
-        if (inside) return { d, under: null };
-        const n = { x: -Math.sin(d.a) * 0.5, y: Math.cos(d.a) * 0.5 };
-        const b = buildings.find((b) => inBuilding(b, { x: d.x + n.x, y: d.y + n.y }) && inBuilding(b, { x: d.x - n.x, y: d.y - n.y }));
-        return { d, under: b?.id ?? null };
-      });
-  }, [place, inside]);
-  const list = useMemo(() => {
-    const open = new Set(openRoofs.split(','));
-    return all.filter((x) => seeThrough || !x.under || open.has(x.under)).map((x) => x.d);
-  }, [all, openRoofs, seeThrough]);
+  const list = useMemo(() => shownDoors(place, openRoofs, seeThrough), [place, openRoofs, seeThrough]);
   // With the art: a door picture (iron-bound in caves and dungeons), the drawn leaf kept on top
   // only as an outline for locks and the selection.
   const art = useArt();
@@ -1135,19 +1049,9 @@ export function DoorLayer({
         return (
           <g
             key={d.id ?? `${d.x},${d.y}`}
-            className={`door ${broken ? 'broken' : open ? 'open' : 'closed'} ${showLocks && locked ? 'locked' : ''} ${showLocks && secret && !found ? 'secret' : ''} ${selectedId === d.id ? 'selected' : ''} ${onTap ? 'tappable' : ''}`}
+            className={`door ${broken ? 'broken' : open ? 'open' : 'closed'} ${showLocks && locked ? 'locked' : ''} ${showLocks && secret && !found ? 'secret' : ''} ${selectedId === d.id ? 'selected' : ''}`}
             transform={`translate(${d.x} ${d.y}) rotate(${angle})`}
-            onPointerDown={(e) => {
-              if (!onTap) return;
-              e.stopPropagation();
-              onTap(d);
-            }}
-            data-testid={`door-${d.id}`}
           >
-            {/* The place to tap: the doorway and a little either side of the wall, no more (the
-                pictures and an open leaf don't catch taps, so someone standing by the door can
-                still be picked). */}
-            <rect className="door-hit" x={-d.w / 2} y={-0.4} width={d.w} height={0.8} />
             {broken ? (
               <>
                 {/* splinters left in the doorway */}
@@ -1164,42 +1068,6 @@ export function DoorLayer({
               leaf(d.w)
             )}
             {showLocks && locked && <circle className="door-lock" r={0.16} />}
-          </g>
-        );
-      })}
-    </g>
-  );
-}
-
-/** Traps: the DM sees all of them (faint until found); players see the ones they found. */
-export function TrapLayer({ traps, dm, selectedId, onTap }: { traps: Trap[]; dm: boolean; selectedId?: string | null; onTap?: (t: Trap) => void }) {
-  return (
-    <g className="traps">
-      {traps.map((t) => {
-        const rules = TRAPS[t.kind];
-        const pit = t.sprung && (t.kind === 'pit' || t.kind === 'spiked-pit');
-        return (
-          <g
-            key={t.id}
-            className={`trap ${t.found ? 'found' : 'unfound'} ${t.sprung ? 'sprung' : ''} ${t.disarmed ? 'disarmed' : ''} ${selectedId === t.id ? 'selected' : ''} ${onTap ? 'tappable' : ''}`}
-            transform={`translate(${t.x} ${t.y})`}
-            onPointerDown={(e) => {
-              if (!onTap) return;
-              e.stopPropagation();
-              onTap(t);
-            }}
-            data-testid={`trap-${t.kind}`}
-          >
-            <circle r={Math.max(t.r, 0.45)} className={pit ? 'trap-pit' : 'trap-area'} />
-            {!pit && (
-              <MapIcon name="warning" size={0.5} className="trap-icon" />
-            )}
-            {(dm || t.found) && (
-              <text y={Math.max(t.r, 0.45) + 0.32} fontSize={0.24} className="trap-label">
-                {rules.name}
-                {t.disarmed ? ' (disarmed)' : t.sprung && !pit ? ' (sprung)' : ''}
-              </text>
-            )}
           </g>
         );
       })}

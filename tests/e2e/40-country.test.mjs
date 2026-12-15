@@ -24,7 +24,7 @@ export default async function (t) {
 
   // Open land in a swamp: drawn as a swamp, with marsh and pools about.
   await makeWith(dm, "Open land", { "place-biome": "swamp" });
-  await table.locator(".place-wild.biome-swamp").waitFor();
+  await table.locator('[data-place="wild"][data-biome="swamp"]').waitFor();
 
   // A cave can lie in a country too, and the DM can say what kind of place it is.
   await makeWith(dm, "Cave", {
@@ -39,5 +39,5 @@ export default async function (t) {
 
   // Woodland is what new land is unless the DM says otherwise.
   await makeWith(dm, "Open land", {});
-  await table.locator(".place-wild.biome-woodland").waitFor();
+  await table.locator('[data-place="wild"][data-biome="woodland"]').waitFor();
 }

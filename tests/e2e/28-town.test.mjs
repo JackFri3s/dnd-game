@@ -5,7 +5,7 @@ import { addMonster, check, makePlace, startGame } from './helpers.mjs';
 export default async function (t) {
   const { table, dm } = await startGame(t, { players: ['Ana'] });
   await makePlace(dm, { kind: 'Town', description: 'a market town on a river' });
-  await table.locator('.place-village').waitFor();
+  await table.locator('[data-place="village"]').waitFor();
   await dm.getByTestId('place-name').waitFor();
 
   const all = dm.getByRole('button', { name: /^Show all/ });
