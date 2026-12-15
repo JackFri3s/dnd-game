@@ -61,7 +61,7 @@ export const SIZE_SQUARES: Record<string, number> = { Tiny: 1, Small: 1, Medium:
  * The name of the art index this build of the game reads. A new art build that looks different
  * gets a new name, so screens still running the old game keep reading the old index and atlases.
  */
-export const ART_INDEX = 'index-4.json';
+export const ART_INDEX = 'index-5.json';
 
 export const ART_CREDIT = 'Map art and tokens from Forgotten Adventures, www.forgotten-adventures.net';
 
@@ -113,6 +113,7 @@ export const FURNITURE_KINDS = [
   'sconce', 'cobweb', 'planks',
   // Outdoors (shared/settle.ts): in the streets, yards and markets.
   'market stall', 'farm cart', 'bench', 'trough', 'clothes line', 'sign', 'firewood', 'wheelbarrow', 'lean-to',
+  'small stall', 'wagon', 'handcart', 'goods', 'bucket', 'lamp post',
 ] as const;
 
 /** Map things outside furniture. */
@@ -139,7 +140,7 @@ export const MAP_THINGS = [
  * walls (laid along each wall line), `rock:*` the solid rock around caves and dungeons.
  */
 export const TEXTURES = [
-  'ground:grass', 'ground:meadow', 'ground:dirt', 'ground:water',
+  'ground:grass', 'ground:meadow', 'ground:dirt', 'ground:water', 'ground:cobble',
   // Patches of lighter, drier grass; the trodden edge of the dirt; a second dirt in patches.
   'ground:grass2', 'ground:worn', 'ground:dirt2',
   'floor:wood', 'floor:stone', 'floor:flag', 'floor:earth', 'floor:tile', 'floor:cave', 'floor:planks',

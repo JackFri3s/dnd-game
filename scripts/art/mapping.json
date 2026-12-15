@@ -1034,6 +1034,59 @@
    "aspect": 1.5,
    "keep": 2
   },
+  "furniture:small stall": {
+   "files": [
+    "core:!Core_Settlements/Structures/Shelters/Tarps/Arranged_Tarps/Arranged_Tarps_B17_2x2.webp",
+    "core:!Core_Settlements/Structures/Shelters/Tarps/Arranged_Tarps/Arranged_Tarps_B20_2x2.webp",
+    "core:!Core_Settlements/Structures/Shelters/Tarps/Arranged_Tarps/Arranged_Tarps_B7_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 2
+  },
+  "furniture:wagon": {
+   "files": [
+    "core:!Core_Settlements/Vehicles/Carts_and_Wagons/Filled/Wagon_Wood_Ashen_Filled_D1_3x6.webp"
+   ],
+   "as": "object",
+   "aspect": 0.5,
+   "keep": 1
+  },
+  "furniture:handcart": {
+   "files": [
+    "core:!Core_Settlements/Vehicles/Carts_and_Wagons/Filled/Cart_Wood_Dark_Filled_A6_2x3.webp"
+   ],
+   "as": "object",
+   "aspect": 0.67,
+   "keep": 1
+  },
+  "furniture:goods": {
+   "files": [
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_A13_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_A21_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_A28_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_A37_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3
+  },
+  "furniture:bucket": {
+   "files": [
+    "core:!Core_Settlements/Decor/Storage/Buckets/Bucket_Pail_Metal_Gray_A1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1
+  },
+  "furniture:lamp post": {
+   "files": [
+    "core:!Core_Settlements/Lightsources/Lamps/Lamp_Posts/Lamp_Post_Wood_Dark_C_Brass_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1
+  },
   "monster:aboleth": {
    "files": [
     "tokens:Creatures/Aberration/Aboleth_A1_Large_Scale200_Aberration_01.webp"
@@ -3870,6 +3923,11 @@
    "kind": "tile",
    "units": 8
   },
+  "ground:cobble": {
+   "file": "core:!Core_Settlements/Textures/Stone_Floors/Cobblestone_Square_B_01.jpg",
+   "kind": "tile",
+   "units": 4
+  },
   "ground:grass2": {
    "file": "core:Woodlands/!Wilderness/Textures/Grass/Grass_B_01.jpg",
    "kind": "tile",
@@ -3946,12 +4004,12 @@
   "field:green": {
    "file": "core:!Core_Settlements/Textures/Crops/Crops_Wheat_Green_A.jpg",
    "kind": "tile",
-   "units": 7
+   "units": 5
   },
   "field:gold": {
    "file": "core:!Core_Settlements/Textures/Crops/Crops_Wheat_Yellow_A.jpg",
    "kind": "tile",
-   "units": 7
+   "units": 5
   },
   "wall:wood": {
    "file": "core:!Core_Settlements/Structures/Building/Walls_and_Curbs/Wall_Wood_D/Wall_Wood_Walnut_D_Straight_Path.webp",

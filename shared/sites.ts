@@ -179,7 +179,8 @@ export function makeSite(a: SiteArgs): Site | null {
   switch (kind) {
     case 'camp': {
       // A worn clearing with tents round one or two fires, bedrolls, logs to sit on, supplies.
-      const R = rng.range(6, 8.5);
+      // (tight round the fire: everyone sleeps within its light)
+      const R = rng.range(5.2, 6.6);
       if (!a.free(at, R)) return null;
       s.clearing = { c: at, r: R + 2.5 };
       patch('dirt', at, R * 0.8, 11);
@@ -202,7 +203,15 @@ export function makeSite(a: SiteArgs): Site | null {
         thing('tent', p, rng.chance(0.3) ? 3 : 2, 2, ang + Math.PI / 2);
         if (rng.chance(0.5)) thing('bedroll', around(R * 0.45, ang + 0.5), 1, 2, ang);
       }
-      for (const k of ['crate', 'barrel', 'sack', 'firewood']) if (rng.chance(0.6)) thing(k, around(R * rng.range(0.35, 0.55), rng.range(0, Math.PI * 2)), 1, 1);
+      // Supplies stacked between the tents, firewood by the fire, now and then a cart.
+      for (let t = 0; t < tents; t++) {
+        const ang = ((t + 0.5) / tents) * Math.PI * 2 + rng.range(-0.15, 0.15);
+        const k = rng.pick(['crate', 'barrel', 'sack', 'sack']);
+        thing(k, around(R * 0.78, ang), 1, 1);
+        if (rng.chance(0.5)) thing(rng.pick(['crate', 'sack']), around(R * 0.78 + 0.9, ang + 0.12), 1, 1);
+      }
+      thing('firewood', { x: fireAt[0].x + 2.2, y: fireAt[0].y + 0.4 }, 2, 1, rng.range(-0.3, 0.3));
+      if (rng.chance(0.4)) thing('cart', around(R + 1.6, rng.range(0, Math.PI * 2)), 2, 3);
       const bandits = dark || rng.chance(0.4);
       if (bandits) {
         fight(MONSTERS.camp, 1, around(1.5, 0));

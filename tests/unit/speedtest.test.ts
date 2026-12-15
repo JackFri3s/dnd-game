@@ -19,8 +19,8 @@ const round = (more: Partial<RoundResult> = {}): RoundResult => ({
 test('the speed test town is the Large Town from seed 424242, the same every time', () => {
   const a = speedTestPlace();
   assert.equal(a.seed, TOWN_SEED);
-  assert.deepEqual(a.size, { w: 300, h: 215 });
-  assert.equal(a.features.filter((f) => f.t === 'building').length, 142);
+  assert.deepEqual(a.size, { w: 275, h: 198 });
+  assert.equal(a.features.filter((f) => f.t === 'building').length, 128);
   assert.ok(a.features.every((f) => f.t !== 'door' || f.id), 'every door has an id, as on the server');
   assert.equal(JSON.stringify(speedTestPlace()), JSON.stringify(a));
 });

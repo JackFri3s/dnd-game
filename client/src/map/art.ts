@@ -210,15 +210,19 @@ function villageDrawing(place: Place): Drawing {
   }
   for (const crop of ['soil', 'green', 'gold']) if (fieldFill[crop]) layers.push({ d: fieldFill[crop], className: `v-field v-field-${crop}`, when: 'plain' });
   layers.push({ d: furrows, className: 'v-furrows', when: 'plain' });
-  // With textures: tilled soil or standing crops, their rows along the furrows.
+  // With textures: tilled soil or standing crops, their rows along the furrows (laid over the
+  // grass, below: each field a clean shape with a crisp dark rim).
   const fieldTex = new Map<string, string>();
+  let fieldRims = '';
   for (const f of by('field')) {
     const k = `${f.crop ?? 'soil'}|${Math.round(((f.a ?? 0) * 180) / Math.PI)}`;
     fieldTex.set(k, (fieldTex.get(k) ?? '') + polyD(f.poly));
+    fieldRims += polyD(grow(f.poly, 0.14));
   }
+  const fieldLayers: Layer[] = [{ d: fieldRims, className: 'v-field-rim', fill: 'rgba(52, 38, 20, 0.7)', when: 'tex' }];
   for (const [k, d] of fieldTex) {
     const [crop, deg] = k.split('|');
-    layers.push({ d, className: 'v-field-tex', tex: `field:${crop}`, rot: (Number(deg) * Math.PI) / 180, when: 'tex' });
+    fieldLayers.push({ d, className: 'v-field-tex', tex: `field:${crop}`, rot: (Number(deg) * Math.PI) / 180, when: 'tex' });
   }
 
   // Patches of ground: sea, sand, marsh, mud, scree, dunes, ponds, ice, snowdrifts, lava, sinkholes.
@@ -226,7 +230,13 @@ function villageDrawing(place: Place): Drawing {
 
   // With textures: deeper and lighter grass in ragged patches, the trodden grassy edge of the
   // dirt, then the dirt itself (roads, yards, paths, banks) with warmer patches in it.
-  for (const slot of ['meadow', 'grass2', 'worn', 'dirt', 'dirt2'] as const) layers.push({ d: '', className: '', slot, when: 'tex' });
+  for (const slot of ['meadow', 'grass2'] as const) layers.push({ d: '', className: '', slot, when: 'tex' });
+  layers.push(...fieldLayers);
+  for (const slot of ['worn', 'dirt', 'dirt2'] as const) layers.push({ d: '', className: '', slot, when: 'tex' });
+  // Squares: cobbles, a little inside the trodden dirt round them.
+  let cobbles = '';
+  for (const s of by('square')) cobbles += polyD(grow(s.poly, -0.5));
+  if (cobbles) layers.push({ d: cobbles, className: 'v-cobbles', tex: 'ground:cobble', fill: 'rgba(0, 0, 0, 0)', when: 'tex' });
 
   // Rivers: a sandy shore, the banks, the water, and light on the water.
   for (const f of by('water')) {
@@ -834,14 +844,23 @@ function distToLine(p: Point, pts: Point[]) {
   return best;
 }
 
-/** With textures: a porch of planks outside most front doors (drawing only; nothing blocks). */
+/** A convex-ish outline moved out (or in, m < 0) by m from its middle, corner by corner. */
+function grow(poly: Point[], m: number): Point[] {
+  const c = poly.reduce((a, p) => ({ x: a.x + p.x / poly.length, y: a.y + p.y / poly.length }), { x: 0, y: 0 });
+  return poly.map((p) => {
+    const d = Math.hypot(p.x - c.x, p.y - c.y) || 1;
+    return { x: p.x + ((p.x - c.x) / d) * m * 1.3, y: p.y + ((p.y - c.y) / d) * m * 1.3 };
+  });
+}
+
+/** With textures: a step or a porch of planks outside every front door (drawing only; nothing blocks). */
 function porchLayers(place: Place): Layer[] {
   const rng = makeRng(place.seed ^ 0x90c4);
   const decks = new Map<number, string>();
   let edge = '';
   for (const o of outerDoors(place)) {
     const roll = rng();
-    if (!o.front || roll < 0.25 || STONE_BUILDINGS.has(o.building.type)) continue;
+    if (!o.front || STONE_BUILDINGS.has(o.building.type)) continue;
     // A step or a small stoop: about a square deep, a little wider than the door.
     const depth = 0.7 + (roll > 0.75 ? 0.3 : 0);
     const wide = Math.min(o.w + 0.6, 2.6);

@@ -4,10 +4,10 @@
 // a ruin or a site (a camp, standing stones, a shrine...); the rest is the wild of its biome.
 // Everything is made once from the seed, so the DM's preview is exactly what the server makes.
 
-import type { Point } from './geometry.ts';
+import { dist, type Point } from './geometry.ts';
 import type { Entrance, Feature, Npc, Place, PlaceContext } from './places.ts';
 import { makeNoise, makeRng, placeName, type Rng } from './random.ts';
-import { blob, onSquare, pointInPoly, r2 } from './shapes.ts';
+import { blob, onSquare, pointInPoly, r2, rect } from './shapes.ts';
 import { makeBuilding, pickShape } from './buildings.ts';
 import { chaikin, distToPolyline, makeNpc, readContext, walker, wobblyPath, type GeneratedPlace } from './generate.ts';
 import { r1, seaPatches, wildArea } from './biome-land.ts';
@@ -141,7 +141,9 @@ function farmAlong(rng: Rng, road: Point[], ctx: PlaceContext, dry: (p: Point, m
       W: w,
       D: d,
     });
-    const frame = frameOf(made.building.poly, W, D);
+    const frame0 = frameOf(made.building.poly, W, D);
+    // (its yard starts behind the whole house, wings and all)
+    const frame: Frame = { ...frame0, back: Math.max(D, ...made.footprint.flat().map((q) => (q.x - frame0.c.x) * frame0.n.x + (q.y - frame0.c.y) * frame0.n.y + D / 2)) };
     // Its barn a little further along the road, a yard between them.
     const builtFrames: [Frame, 'farm' | 'stable', string][] = [[frame, 'farm', id]];
     const bw = rng.int(7, 9);
@@ -194,7 +196,9 @@ function farmAlong(rng: Rng, road: Point[], ctx: PlaceContext, dry: (p: Point, m
     out.features.push(...land.features);
     for (const t of land.tracks) {
       const along = Array.from({ length: 9 }, (_, k) => ({ x: t[0].x + ((t[1].x - t[0].x) * k) / 8, y: t[0].y + ((t[1].y - t[0].y) * k) / 8 }));
-      if (along.every((p) => dry(p, 1) && p.x > 2 && p.y > 2)) out.features.push({ t: 'road', pts: t, w: 1 });
+      // (never through a building, a yard or the things in it)
+      const strip = rect((t[0].x + t[1].x) / 2, (t[0].y + t[1].y) / 2, dist(t[0], t[1]), 1, Math.atan2(t[1].y - t[0].y, t[1].x - t[0].x));
+      if (along.every((p) => dry(p, 1) && p.x > 2 && p.y > 2) && !lots.hits(strip, 0.3, [LOT.building, LOT.yard, LOT.prop])) out.features.push({ t: 'road', pts: t, w: 1 });
     }
     for (const p of land.hedges) out.features.push({ t: 'tree', x: r1(p.x), y: r1(p.y), r: r1(rng.range(0.55, 0.8)) });
     return out;
@@ -452,7 +456,7 @@ export function generateWild(seed: number, ctx: PlaceContext, name?: string, mee
 
   let farm: Point[][] = [];
   const open = (p: Point, r: number) =>
-    inMap(p, 2) && !roads.some((road) => distToPolyline(p, road) < 2.2 + r) && !farm.some((poly) => pointInPoly(p, poly) || poly.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < r + 2)) && !wet(p, 9);
+    inMap(p, 2) && !roads.some((road) => distToPolyline(p, road) < 2.2 + r) && !farm.some((poly) => pointInPoly(p, poly) || distToPolyline(p, [...poly, poly[0]]) < r + 2) && !wet(p, 9);
   const clear = (p: Point, r: number) => open(p, r) && !used.some((poly) => pointInPoly(p, poly) || poly.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < r + 1));
 
   if (!meet && roads.length && (/farm|field/.test(text) || rng.chance(0.3))) {

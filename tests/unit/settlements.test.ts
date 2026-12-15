@@ -12,6 +12,7 @@ import { stepBlocked } from '../../shared/grid.ts';
 import { rect } from '../../shared/shapes.ts';
 import { area, fieldsAlong, pickCrop, polysOverlap, type Farmland } from '../../shared/settle.ts';
 import { makeRng } from '../../shared/random.ts';
+import { coverageOf } from '../../shared/coverage.ts';
 import { walker } from '../../shared/generate.ts';
 
 type Ctx = Place['context'];
@@ -144,29 +145,36 @@ test('houses face the street with fenced yards behind them, and things stand abo
   let troughs = 0;
   for (const { name, place } of places.filter((p) => p.name.startsWith('town'))) {
     const onSquare = outdoors(place).filter((f) => f.bid === 'sq');
-    assert.ok(onSquare.filter((f) => f.kind === 'market stall').length >= 5, `${name}: a market with stalls`);
+    assert.ok(onSquare.filter((f) => f.kind === 'market stall' || f.kind === 'small stall').length >= 6, `${name}: a market with stalls`);
     if (onSquare.some((f) => f.kind === 'trough')) troughs++;
   }
   assert.ok(troughs >= 2, `${troughs} town squares with a trough by the well`);
 });
 
-test('fields are of uneven size and shape, follow the road, some lie fallow, with tracks between them', () => {
+test('fields are tidy rectangles and long strips of uneven size, turned to follow the road, with tracks between them', () => {
   const sizes: number[] = [];
-  let skewed = 0;
+  let square = 0;
+  let strips = 0;
   let tracks = 0;
+  const angles = new Set<number>();
   for (const seed of seeds) {
     const p = generatePlace('village', seed, ctx('large', 'a farming village'));
     for (const f of of(p, 'field')) {
       if (f.poly.length !== 4 || area(f.poly) < 30) continue;
       sizes.push(area(f.poly));
-      // Not every corner square.
+      // Square corners (crisp patchwork, no blotches)...
       const turn = (i: number) => {
         const a = f.poly[i];
         const b = f.poly[(i + 1) % 4];
         const c = f.poly[(i + 2) % 4];
         return Math.abs(Math.atan2((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x), (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y)));
       };
-      if ([0, 1, 2, 3].some((i) => Math.abs(turn(i) - Math.PI / 2) > 0.08)) skewed++;
+      if ([0, 1, 2, 3].every((i) => Math.abs(turn(i) - Math.PI / 2) < 0.05)) square++;
+      // ...many of them long strips, lying every which way (along their stretch of road).
+      const s0 = Math.hypot(f.poly[1].x - f.poly[0].x, f.poly[1].y - f.poly[0].y);
+      const s1 = Math.hypot(f.poly[2].x - f.poly[1].x, f.poly[2].y - f.poly[1].y);
+      if (Math.max(s0, s1) > Math.min(s0, s1) * 2.5) strips++;
+      angles.add(Math.round(((Math.atan2(f.poly[1].y - f.poly[0].y, f.poly[1].x - f.poly[0].x) + Math.PI) % (Math.PI / 2)) * 10));
     }
     tracks += of(p, 'road').filter((r) => r.w === 1).length;
   }
@@ -174,7 +182,9 @@ test('fields are of uneven size and shape, follow the road, some lie fallow, wit
   const spread = Math.sqrt(sizes.reduce((a, b) => a + (b - mean) ** 2, 0) / sizes.length) / mean;
   assert.ok(sizes.length > 20, `${sizes.length} fields`);
   assert.ok(spread > 0.25, `field sizes vary (spread ${spread.toFixed(2)})`);
-  assert.ok(skewed > sizes.length * 0.5, `${skewed} of ${sizes.length} fields are not plain rectangles`);
+  assert.ok(square > sizes.length * 0.9, `${square} of ${sizes.length} fields are rectangles`);
+  assert.ok(strips > sizes.length * 0.25, `${strips} of ${sizes.length} fields are long strips`);
+  assert.ok(angles.size >= 5, `fields lie at ${angles.size} different angles`);
   assert.ok(tracks > 0, 'tracks run between the fields');
   // Crops of every kind, and fallow land.
   const rng = makeRng(5);
@@ -225,8 +235,17 @@ test('a large town stays well under what one message carries, and is quick to ma
     const p = generatePlace('town', seed, ctx('large', 'a walled market town by a river'));
     slowest = Math.max(slowest, performance.now() - t0);
     worst = Math.max(worst, JSON.stringify(stored(p)).length);
-    assert.ok(of(p, 'building').length >= 110, `${seed}: a big town has many buildings (${of(p, 'building').length})`);
+    assert.ok(of(p, 'building').length >= 95, `${seed}: a big town has many buildings (${of(p, 'building').length})`);
   }
   assert.ok(worst < 750 * 1024, `the biggest is ${(worst / 1024).toFixed(0)} KiB`);
   assert.ok(slowest < 2500, `the slowest took ${slowest.toFixed(0)} ms`);
+});
+
+test('villages and towns are packed: hardly any of the settled ground is left with nothing on it', () => {
+  // (building, street or square, yard or garden; "nothing" is bare ground between them)
+  for (const { name, place } of places) {
+    const c = coverageOf(place.features, place.size);
+    const nothing = c.nothing / c.inside;
+    assert.ok(nothing < (name.startsWith('town') ? 0.16 : 0.14), `${name}: ${(nothing * 100).toFixed(1)}% of it is empty ground`);
+  }
 });

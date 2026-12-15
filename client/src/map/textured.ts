@@ -307,7 +307,8 @@ function makeGround(place: Place): Ground {
         continue;
       }
       const n = noise(ux, uy, 1.6) - 0.5 + (n5(ux + 77, uy) - 0.5) * 0.8 + (noise(ux + 31, uy, 0.55) - 0.5) * 0.3;
-      const v = Math.max(dirt[i] + n * 0.45, patch + n * 0.25);
+      // (well inside a road or a square the ground is bare all through: no grass in the street)
+      const v = dirt[i] > 0.9 ? Math.max(1, dirt[i] + n * 0.45) : Math.max(dirt[i] + n * 0.45, patch + n * 0.25);
       worn[i] = Math.max(0, Math.min(1, (v - 0.24) * 5));
       dirt[i] = Math.max(0, Math.min(1, (v - 0.42) * 9));
       if (dirt[i] > 0) dirt2[i] = dirt[i] * Math.max(0, Math.min(1, (n3(ux + 610, uy) - 0.55) * 6));

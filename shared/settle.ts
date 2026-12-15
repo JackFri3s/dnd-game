@@ -231,7 +231,7 @@ export class Props {
     return true;
   }
   /** A small heap of goods: barrels, crates and sacks, in a huddle round p. */
-  heap(p: Point, a: number, bid: string, n = 3, kinds = ['barrel', 'crate', 'sack']) {
+  heap(p: Point, a: number, bid: string, n = 3, kinds = ['barrel', 'crate', 'sack'], open = this.open) {
     let put = 0;
     const steps = [
       [0, 0],
@@ -248,7 +248,7 @@ export class Props {
       if (put >= n) break;
       const q = { x: p.x + (x * c - y * s) * 1.02, y: p.y + (x * s + y * c) * 1.02 };
       // (mostly the same kind together, now and then another)
-      if (this.put(this.rng.chance(0.7) ? kind : this.rng.pick(kinds), q, 1, 1, a + this.rng.range(-0.25, 0.25), bid, 0.02)) put++;
+      if (this.put(this.rng.chance(0.7) ? kind : this.rng.pick(kinds), q, 1, 1, a + this.rng.range(-0.25, 0.25), bid, 0.02, open)) put++;
     }
     return put;
   }
@@ -261,6 +261,8 @@ export interface Frame {
   n: Point;
   W: number;
   D: number;
+  /** How far back the whole building reaches (wings and all), from its front; D if not given. */
+  back?: number;
 }
 
 export const local = (f: Frame, x: number, y: number): Point => ({ x: f.c.x + f.u.x * x + f.n.x * (y - f.D / 2), y: f.c.y + f.u.y * x + f.n.y * (y - f.D / 2) });
@@ -308,7 +310,8 @@ export function frontOf(props: Props, f: Frame, type: BuildingType, door: number
     }
     case 'shop': {
       // Goods out in front, either side of the door.
-      for (const side of [-1, 1]) if (rng.chance(0.75)) props.heap(front(beside(side, 1.9), 0.6), a, bid, rng.int(1, 3));
+      for (const side of [-1, 1]) if (rng.chance(0.85)) props.heap(front(beside(side, 1.9), 0.6), a, bid, rng.int(1, 3), ['barrel', 'crate', 'sack', 'goods']);
+      props.put('sign', front(beside(s0, 1.6), 1.4), 1, 1, a, bid);
       if (rng.chance(0.5)) props.put('bench', front(beside(s0, 3.6), 0.6), 2, 1, a, bid);
       break;
     }
@@ -336,8 +339,10 @@ export function frontOf(props: Props, f: Frame, type: BuildingType, door: number
       break;
     }
     case 'house': {
+      // Something by most doors: a bench, a barrel or two, a crate, goods, a stack of wood.
       if (rng.chance(rich ? 0.45 : 0.3)) props.put('bench', front(beside(s0, 2.1), 0.6), 2, 1, a, bid);
-      if (rng.chance(0.3)) props.put(rng.pick(['barrel', 'barrel', 'crate']), front(beside(-s0, 1.8), 0.6), 1, 1, a, bid);
+      if (rng.chance(0.75)) props.heap(front(beside(-s0, 1.8), 0.6), a, bid, rng.int(1, 2), ['barrel', 'barrel', 'crate', 'goods', 'bucket']);
+      if (rng.chance(0.3)) props.put('firewood', sideWall(rng.chance(0.5) ? 1 : -1, f.D * 0.5, 0.6), 2, 1, a + Math.PI / 2, bid);
       break;
     }
     default:
@@ -361,17 +366,19 @@ export function yardBehind(
 ): Point[] | null {
   const { rng } = props;
   // The whole back, or the half that's free (a wing may stand there).
+  // (a little narrower than the house: its neighbours stand close)
   const tries: [number, number][] = [
-    [0, f.W + 0.4],
-    [-f.W / 4, f.W / 2],
-    [f.W / 4, f.W / 2],
+    [0, f.W - 0.3],
+    [-f.W / 4, f.W / 2 - 0.3],
+    [f.W / 4, f.W / 2 - 0.3],
   ];
   for (const [mid, wd] of tries) {
     for (let d = depth; d >= 2.5; d -= 1) {
-      const p0 = local(f, mid - wd / 2, f.D + 0.15);
-      const p1 = local(f, mid + wd / 2, f.D + 0.15);
-      const p2 = local(f, mid + wd / 2, f.D + 0.15 + d);
-      const p3 = local(f, mid - wd / 2, f.D + 0.15 + d);
+      const y0 = (f.back ?? f.D) + 0.15;
+      const p0 = local(f, mid - wd / 2, y0);
+      const p1 = local(f, mid + wd / 2, y0);
+      const p2 = local(f, mid + wd / 2, y0 + d);
+      const p3 = local(f, mid - wd / 2, y0 + d);
       const poly = [p0, p1, p2, p3];
       if (!fits(poly)) continue;
       const P = (p: Point) => ({ x: r2(p.x), y: r2(p.y) });
@@ -382,26 +389,25 @@ export function yardBehind(
         [p3, p2],
         [p2, p1],
       ];
-      const run: Point[] = [];
+      // (corner to corner, broken where the gate is)
+      const run: Point[] = [P(sides[0][0])];
       const runs: Point[][] = [];
       sides.forEach(([a, b], k) => {
         if (k === gate && dist(a, b) > 3) {
           const t1 = 0.5 - 0.8 / dist(a, b);
           const t2 = 0.5 + 0.8 / dist(a, b);
-          run.push(P(a), P({ x: a.x + (b.x - a.x) * t1, y: a.y + (b.y - a.y) * t1 }));
+          run.push(P({ x: a.x + (b.x - a.x) * t1, y: a.y + (b.y - a.y) * t1 }));
           runs.push(run.splice(0));
           run.push(P({ x: a.x + (b.x - a.x) * t2, y: a.y + (b.y - a.y) * t2 }));
-        } else {
-          if (!run.length) run.push(P(a));
         }
-        if (k === 2) run.push(P(b));
+        run.push(P(b));
       });
       if (run.length > 1) runs.push(run);
       // (a hedge instead of a fence now and then: a few bushes along the back)
       for (const r of runs) if (r.length > 1) out.features.push({ t: 'fence', pts: r, bid });
       // What's in it, against the house's back wall and in the corners.
       const ya = along(f);
-      const inner = (x: number, y: number) => local(f, mid + x, f.D + 0.15 + y);
+      const inner = (x: number, y: number) => local(f, mid + x, y0 + y);
       const halfW = wd / 2 - 0.8;
       const things = farmy ? ['firewood', 'hay', 'wheelbarrow', 'barrels', 'line'] : ['line', 'line', 'firewood', 'firewood', 'barrels', 'wheelbarrow', 'garden', 'tree'];
       const n = d >= 4 ? rng.int(2, 3) : rng.int(1, 2);
@@ -450,10 +456,11 @@ export interface Farmland {
 }
 
 /**
- * Fields along a stretch of road (from `d0` to `d1` along it, on one side): strips of uneven
- * width running back from the road, following its bends, one or two deep, the boundaries between
- * them shared (so they fit together like a patchwork) and a little skewed, with now and then a
- * track running back between them. `ok` says whether ground is free for a field.
+ * Fields along a stretch of road (from `d0` to `d1` along it, on one side), as on old maps: in
+ * furlongs, each a block of long strips or a few broader fields laid side by side, square to a
+ * straight stretch of the road (so each block lies a little differently as the road bends), one
+ * or two deep; a grass verge between neighbours, now and then a track between blocks. Mostly
+ * rectangles, all fitting together. `ok` says whether ground is free for a field.
  */
 export function fieldsAlong(
   rng: Rng,
@@ -469,51 +476,51 @@ export function fieldsAlong(
   const tiers = opts.tiers ?? (rng.chance(0.6) ? 2 : 1);
   const [dmin, dmax] = opts.depth ?? [9, 17];
   const [wmin, wmax] = opts.width ?? [6, 13];
-  // The boundaries: where along the road, how far back each tier reaches, and a slight skew.
-  type Bound = { d: number; skew: number; depth: number[]; track: boolean };
-  const bounds: Bound[] = [];
-  let sinceTrack = 0;
-  for (let d = d0; d < d1; ) {
-    const track = sinceTrack >= 3 && rng.chance(0.35);
-    sinceTrack = track ? 0 : sinceTrack + 1;
-    const depth: number[] = [];
-    let back = 0;
-    for (let t = 0; t < tiers; t++) {
-      back += rng.range(dmin, dmax);
-      depth.push(back);
+  for (let d = d0; d < d1 - 8; ) {
+    const len = Math.min(d1 - d, rng.range(16, 32));
+    // The block's frame: along the chord of this stretch, square off it (give or take a little).
+    const p0 = at(d).p;
+    const p1 = at(d + len).p;
+    const L = dist(p0, p1) || 1;
+    const u = { x: (p1.x - p0.x) / L, y: (p1.y - p0.y) / L };
+    const tilt = rng.range(-0.06, 0.06);
+    const n0 = { x: -u.y * side, y: u.x * side };
+    const n = { x: n0.x * Math.cos(tilt) - n0.y * Math.sin(tilt) * side, y: n0.y * Math.cos(tilt) + n0.x * Math.sin(tilt) * side };
+    // (clear of the road where it bows out towards this side)
+    let bow = 0;
+    for (let k = 0; k <= 8; k++) {
+      const q = at(d + (len * k) / 8).p;
+      bow = Math.max(bow, (q.x - p0.x) * n.x + (q.y - p0.y) * n.y);
     }
-    bounds.push({ d, skew: rng.range(-0.22, 0.22), depth, track });
-    d += rng.range(wmin, wmax);
-  }
-  const off = roadW / 2 + 1.2;
-  const point = (b: Bound, back: number) => {
-    const s = at(b.d);
-    const a = s.dir + side * (Math.PI / 2) + b.skew * side;
-    const base = { x: s.p.x - Math.sin(s.dir) * side * off, y: s.p.y + Math.cos(s.dir) * side * off };
-    // (normal: to the side of the road; skewed a little)
-    return { x: base.x + Math.cos(a) * back, y: base.y + Math.sin(a) * back };
-  };
-  for (let i = 0; i < bounds.length - 1; i++) {
-    // (a track runs back along A's line: the field starts a little past it)
-    const A = bounds[i].track ? { ...bounds[i], d: bounds[i].d + 1.4 } : bounds[i];
-    const B = bounds[i + 1];
-    let backA = 0;
-    let backB = 0;
-    for (let t = 0; t < tiers; t++) {
-      const poly = [point(A, backA), point(B, backB), point(B, B.depth[t]), point(A, A.depth[t])];
-      backA = A.depth[t];
-      backB = B.depth[t];
-      const shape = inset(poly, 0.35);
-      // (no slivers: a field is at least four squares across, on the whole)
-      if (!shape || area(shape) < 24 || area(shape) / Math.max(...shape.map((p, k) => dist(p, shape[(k + 1) % shape.length]))) < 4 || !ok(shape)) continue;
-      out.fields.push(shape.map((p) => ({ x: r2(p.x), y: r2(p.y) })));
+    const base = bow + roadW / 2 + 1.2;
+    const P = (x: number, y: number) => ({ x: p0.x + u.x * x + n.x * y, y: p0.y + u.y * x + n.y * y });
+    // Long strips (most), or a few broad fields.
+    const strips = rng.chance(0.6);
+    const depths: number[] = [];
+    for (let t = 0, back = base; t < tiers; t++) {
+      back += strips ? rng.range(dmin + 3, dmax + 3) : rng.range(dmin, dmax);
+      depths.push(back);
     }
-    if (A.track && tiers > 0) {
-      const T = { ...bounds[i], d: bounds[i].d + 0.7 };
-      const t0 = point(T, -off + roadW / 2);
-      const t1 = point(T, T.depth[tiers - 1] - 1);
+    let y0 = base;
+    for (let t = 0; t < tiers; t++) {
+      const y1 = depths[t];
+      for (let x = 0; x < L - 3; ) {
+        const wd = Math.min(L - x, strips ? rng.range(wmin * 0.6, wmin * 1.1) : rng.range(wmin * 1.2, wmax));
+        if (wd < 3.5) break;
+        const poly = [P(x + 0.3, y0 + 0.3), P(x + wd - 0.3, y0 + 0.3), P(x + wd - 0.3, y1 - 0.3), P(x + 0.3, y1 - 0.3)];
+        if (area(poly) >= 24 && ok(poly)) out.fields.push(poly.map((p) => ({ x: r2(p.x), y: r2(p.y) })));
+        x += wd;
+      }
+      y0 = y1;
+    }
+    // Between blocks: a track back to the furthest fields, or just a strip of grass.
+    const track = rng.chance(0.45);
+    if (track) {
+      const t0 = P(L + 0.8, base - 1.2 - roadW / 2 + 0.2);
+      const t1 = P(L + 0.8, depths[tiers - 1] - 0.5);
       out.tracks.push([t0, t1].map((p) => ({ x: r2(p.x), y: r2(p.y) })));
     }
+    d += len + (track ? 1.6 : 0.6);
   }
 }
 
