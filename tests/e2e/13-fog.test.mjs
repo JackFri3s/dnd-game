@@ -6,12 +6,12 @@ export default async function (t) {
   const { table, dm, phones } = await startGame(t, { players: ['Ana'] });
   const [p] = phones;
   await makePlace(dm, { kind: 'Cave' });
-  await table.locator('.place-cave').waitFor();
+  await table.locator('[data-place="cave"]').waitFor();
   await table.getByTestId('fog').waitFor();
   await p.getByTestId('fog').waitFor();
   // Ana didn't choose a seat: her letters on the Main Screen face the bottom edge, not upside down.
-  const turn = await table.locator('[data-testid="token-Ana"] .token-label').getAttribute('transform');
-  check(turn === 'rotate(0)', `an unseated player's token should be upright, got ${turn}`);
+  const turn = await table.locator('[data-testid="token-Ana"] .token-label').getAttribute('data-rotation');
+  check(turn === '0', `an unseated player's token should be upright, got ${turn}`);
 
   // Monsters deep in the cave: the DM sees them, the party doesn't.
   await dm.getByTestId('place-monsters').first().click();

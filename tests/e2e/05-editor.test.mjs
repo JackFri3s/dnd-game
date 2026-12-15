@@ -8,7 +8,7 @@ export default async function (t) {
   const { table, dm, phones } = await startGame(t, { players: ['Ana'] });
   const [p] = phones;
   await makePlace(dm, { kind: 'Village' });
-  await table.locator('.place-village').waitFor();
+  await table.locator('[data-place="village"]').waitFor();
   const before = await count(table);
 
   await dm.getByTestId('edit-map').click();
@@ -48,7 +48,7 @@ export default async function (t) {
 
   // Inside a building of its own.
   await makePlace(dm, { kind: 'Building' });
-  await table.locator('.place-building').waitFor();
+  await table.locator('[data-place="building"]').waitFor();
   await dm.getByTestId('edit-map').click();
   check((await dm.getByTestId('tool-draw').textContent()) === 'Room', 'inside, the drawing tool makes rooms');
   const floors = await table.locator('.i-floor').count();
@@ -56,8 +56,8 @@ export default async function (t) {
   // (in the empty bottom right corner of the building's map, clear of its own rooms, once the
   // tool is on and the new map has settled)
   await dm.locator('[data-testid="tool-draw"].on').waitFor();
-  const mid = await centre(dm.locator('.i-paper'));
-  const paper = await dm.locator('.i-paper').boundingBox();
+  const mid = await centre(dm.getByTestId('board'));
+  const paper = await dm.getByTestId('board').boundingBox();
   check(Math.abs(paper.x + paper.width / 2 - mid.x) < 1, 'the building map holds still');
   const corner = { x: paper.x + paper.width - 30, y: paper.y + paper.height - 15 };
   await drag(dm, { x: corner.x - 180, y: corner.y - 80 }, corner, 6);

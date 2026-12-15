@@ -1,0 +1,385 @@
+// The map that never moves, on screen as tiles (PixiJS sprites): square pictures of TILE × TILE
+// pixels at a few sizes (one per zoom step, each twice the last), painted in a worker
+// (painter.ts). While the map moves, only the handful of tiles on screen are drawn.
+// - One small picture of the whole map comes first, so the map shows at once; until a tile is
+//   ready, that picture or a tile of another size stands in.
+// - The nearest tiles to the middle of the screen are painted first.
+// - Tiles far away are freed (their textures reused): at most `maxTiles` are kept.
+// - When the map changes (a door, a roof, the editor), only the tiles it touches are painted
+//   again; the old ones stay on screen until the new ones arrive.
+
+import { Container, ImageSource, Sprite, Texture } from 'pixi.js';
+import type { Box, Op } from './ops.ts';
+import { stepFor } from './paint.ts';
+import type { PainterAnswer, PainterAsk, TileJob } from './painter.ts';
+import type { Walked } from './walk.ts';
+
+/** Tile size in pixels. */
+export const TILE = 512;
+/** The small picture of the whole map: at most this wide. */
+const OVERVIEW_MAX = 1024;
+/** Tiles asked of the painter at once (it paints them in this order). */
+const ASK_AHEAD = 6;
+
+export interface Camera {
+  x: number;
+  y: number;
+  scale: number;
+}
+
+interface Tile {
+  step: number;
+  i: number;
+  j: number;
+  texture: Texture<ImageSource>;
+  sprite: Sprite;
+  stale: boolean;
+}
+
+/** Numbers about the tiles, for the speed test and the checks. */
+export interface TileStats {
+  made: number;
+  paintMs: number;
+  mostKept: number;
+  inWorker: boolean;
+  sceneMs: number;
+  overviewMs: number;
+  ops: number;
+}
+
+/** The painter in a worker, or on the page where a worker can't paint. */
+function startPainter(onAnswer: (a: PainterAnswer) => void): { ask: (a: PainterAsk, transfer?: Transferable[]) => void; inWorker: () => boolean; stop: () => void } {
+  let worker: Worker | null = null;
+  let local: ((a: PainterAsk) => void) | null = null;
+  let stopped = false;
+  const sent: PainterAsk[] = [];
+  const goLocal = async () => {
+    worker?.terminate();
+    worker = null;
+    const { tilePainter } = await import('./painter.ts');
+    // (once stopped, what it was still painting is dropped)
+    local = tilePainter((a) => (stopped ? 'bitmap' in a && a.bitmap.close() : onAnswer(a)));
+    for (const a of sent.splice(0)) local(a);
+  };
+  try {
+    worker = new Worker(new URL('./painterWorker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = (e: MessageEvent<PainterAnswer>) => {
+      if (stopped) return 'bitmap' in e.data && e.data.bitmap.close();
+      // (a worker without a 2D canvas: paint on the page instead)
+      if (e.data.t === 'failed' && worker && /2D|getContext|OffscreenCanvas|not a function|undefined/i.test(e.data.why)) void goLocal();
+      else onAnswer(e.data);
+    };
+    worker.onerror = () => {
+      if (!stopped) void goLocal();
+    };
+  } catch {
+    void goLocal();
+  }
+  return {
+    ask(a, transfer = []) {
+      // (scenes are kept until the page painter is up, if the worker fails)
+      if (a.t === 'scene') sent.push(a);
+      if (worker) worker.postMessage(a, transfer);
+      else if (local) local(a);
+    },
+    inWorker: () => !!worker,
+    stop() {
+      stopped = true;
+      worker?.terminate();
+      worker = null;
+      local = null;
+    },
+  };
+}
+
+export class TileLayer {
+  readonly container = new Container();
+  private tiles = new Map<string, Tile>();
+  private spare: Texture<ImageSource>[] = [];
+  private overview: Sprite | null = null;
+  private overviewArea: Box = { x0: 0, y0: 0, x1: 1, y1: 1 };
+  private area: Box = { x0: 0, y0: 0, x1: 1, y1: 1 };
+  private painter: ReturnType<typeof startPainter>;
+  private ids = new Map<string, number>();
+  private nextId = 1;
+  private imagesSent = 0;
+  private ready = false;
+  private lastAsk = '';
+  private stepSince = { step: -1, at: 0 };
+  private cam: Camera = { x: 0, y: 0, scale: 1 };
+  private screen = { w: 1, h: 1 };
+  private lastMove = 0;
+  private generation = 0;
+  stats: TileStats = { made: 0, paintMs: 0, mostKept: 0, inWorker: true, sceneMs: 0, overviewMs: 0, ops: 0 };
+  /** Called when something new should be drawn (a tile arrived). */
+  onChange: () => void = () => {};
+  /** Called once the map is on screen (the first overview after a scene). */
+  onReady: () => void = () => {};
+
+  constructor(
+    private resolution: number,
+    private maxTilesFor: (screen: { w: number; h: number }) => number,
+  ) {
+    this.painter = startPainter((a) => this.answer(a));
+    this.container.eventMode = 'none';
+    this.container.interactiveChildren = false;
+  }
+
+  /** The map's drawing now (as read by walk.ts): only what changed is sent. */
+  setScene(w: Walked, reset = false) {
+    if (reset) {
+      this.ids.clear();
+      this.dropTiles();
+      this.ready = false;
+    }
+    const seen = new Map<string, number>();
+    const order: number[] = [];
+    const added: { id: number; op: Op }[] = [];
+    const ids = new Map<string, number>();
+    for (const op of w.ops) {
+      const base = JSON.stringify(op);
+      const n = (seen.get(base) ?? 0) + 1;
+      seen.set(base, n);
+      const key = n > 1 ? `${base}#${n}` : base;
+      let id = this.ids.get(key);
+      if (id === undefined) {
+        id = this.nextId++;
+        added.push({ id, op });
+      }
+      ids.set(key, id);
+      order.push(id);
+    }
+    this.ids = ids;
+    this.stats.ops = order.length;
+    const images = w.images.slice(this.imagesSent).map((res, k) => ({ n: this.imagesSent + k, res, bitmap: null }));
+    this.imagesSent = w.images.length;
+    if (!added.length && !images.length && !reset && order.length === this.lastOrder.length && order.every((id, i) => id === this.lastOrder[i])) return;
+    this.lastOrder = order;
+    this.generation++;
+    this.painter.ask({ t: 'scene', order, added, patterns: w.patterns, images, tile: TILE, overviewMax: OVERVIEW_MAX });
+  }
+  private lastOrder: number[] = [];
+
+  /** Where the camera is now (centre in map units, pixels a unit) and the screen's size. */
+  view(cam: Camera, screen: { w: number; h: number }, moving: boolean) {
+    this.cam = cam;
+    this.screen = screen;
+    if (moving) this.lastMove = performance.now();
+    this.layout();
+  }
+
+  private answer(a: PainterAnswer) {
+    if (a.t === 'scene') {
+      this.area = a.area;
+      this.stats.sceneMs = a.ms;
+      if (a.dirty === 'all') {
+        for (const t of this.tiles.values()) t.stale = true;
+      } else {
+        for (const t of this.tiles.values()) {
+          const w = TILE / 2 ** t.step;
+          const b = { x0: t.i * w, y0: t.j * w, x1: (t.i + 1) * w, y1: (t.j + 1) * w };
+          if (a.dirty.some((d) => d.x1 > b.x0 && d.x0 < b.x1 && d.y1 > b.y0 && d.y0 < b.y1)) t.stale = true;
+        }
+      }
+      this.lastAsk = '';
+      this.ready = true;
+      this.ask(performance.now());
+    } else if (a.t === 'overview') {
+      this.stats.overviewMs = a.ms;
+      const old = this.overview;
+      this.overview = new Sprite(new Texture({ source: new ImageSource({ resource: a.bitmap, scaleMode: 'linear' }) }));
+      this.overviewArea = a.area;
+      if (old) {
+        (old.texture.source.resource as ImageBitmap | null)?.close?.();
+        old.destroy({ texture: true, textureSource: true });
+      }
+      this.layout();
+      this.onChange();
+      this.onReady();
+    } else if (a.t === 'tile') {
+      this.stats.paintMs += a.ms;
+      this.addTile(a.key, a.bitmap);
+      this.ask(performance.now());
+    } else {
+      console.warn('map tiles:', a.why);
+    }
+  }
+
+  private tileWorld(step: number) {
+    return TILE / 2 ** step;
+  }
+
+  private addTile(key: string, bitmap: ImageBitmap) {
+    const [step, i, j] = key.split('/').map(Number);
+    const old = this.tiles.get(key);
+    if (old) {
+      // A tile painted again (the map changed there): the new picture in the same texture.
+      (old.texture.source.resource as ImageBitmap | null)?.close?.();
+      old.texture.source.resource = bitmap;
+      old.texture.source.update();
+      old.stale = false;
+      this.onChange();
+      return;
+    }
+    let texture = this.spare.pop();
+    if (texture) {
+      (texture.source.resource as ImageBitmap | null)?.close?.();
+      texture.source.resource = bitmap;
+      texture.source.update();
+    } else texture = new Texture({ source: new ImageSource({ resource: bitmap, scaleMode: 'linear' }) });
+    this.tiles.set(key, { step, i, j, texture, sprite: new Sprite(texture), stale: false });
+    this.stats.made++;
+    const max = this.maxTilesFor(this.screen);
+    if (this.tiles.size > max) {
+      const now = stepFor(this.cam.scale, this.resolution);
+      const far = (k: Tile) => {
+        const w = this.tileWorld(k.step);
+        return Math.abs(k.step - now) * 1e6 + Math.hypot((k.i + 0.5) * w - this.cam.x, (k.j + 0.5) * w - this.cam.y);
+      };
+      const order = [...this.tiles.entries()].sort((a, b) => far(b[1]) - far(a[1]));
+      for (const [k, t] of order.slice(0, this.tiles.size - max)) {
+        this.tiles.delete(k);
+        t.sprite.destroy();
+        this.spare.push(t.texture);
+      }
+    }
+    this.stats.mostKept = Math.max(this.stats.mostKept, this.tiles.size);
+    this.layout();
+    this.onChange();
+  }
+
+  private dropTiles() {
+    for (const t of this.tiles.values()) {
+      t.sprite.destroy();
+      this.spare.push(t.texture);
+    }
+    this.tiles.clear();
+    this.container.removeChildren();
+    this.lastAsk = '';
+  }
+
+  /** The part of the world on screen. */
+  private seen() {
+    const hw = this.screen.w / 2 / this.cam.scale;
+    const hh = this.screen.h / 2 / this.cam.scale;
+    return { x0: this.cam.x - hw, y0: this.cam.y - hh, x1: this.cam.x + hw, y1: this.cam.y + hh };
+  }
+
+  /** Tiles of a step over a world box (only where the map has something). */
+  private tilesOver(step: number, r: Box, margin = 0) {
+    const t = this.tileWorld(step);
+    const a = this.area;
+    const out: { i: number; j: number }[] = [];
+    const i0 = Math.max(Math.floor(a.x0 / t), Math.floor(r.x0 / t) - margin);
+    const j0 = Math.max(Math.floor(a.y0 / t), Math.floor(r.y0 / t) - margin);
+    const i1 = Math.min(Math.ceil(a.x1 / t) - 1, Math.floor(r.x1 / t) + margin);
+    const j1 = Math.min(Math.ceil(a.y1 / t) - 1, Math.floor(r.y1 / t) + margin);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) out.push({ i, j });
+    return out;
+  }
+
+  /** How many tiles the screen shows at the current step. */
+  visibleCount() {
+    return this.tilesOver(stepFor(this.cam.scale, this.resolution), this.seen()).length;
+  }
+
+  /** Tells the painter which tiles are wanted now: missing or out of date on screen, nearest the middle first, and a ring around once the map is still. */
+  ask(now: number) {
+    if (!this.ready) return;
+    const step = stepFor(this.cam.scale, this.resolution);
+    if (step !== this.stepSince.step) this.stepSince = { step, at: now };
+    // (while a pinch passes through a zoom step, its tiles aren't worth making)
+    if (now - this.stepSince.at < 150) {
+      setTimeout(() => this.ask(performance.now()), 160);
+      return;
+    }
+    const t = this.tileWorld(step);
+    const dist = (p: { i: number; j: number }) => Math.hypot((p.i + 0.5) * t - this.cam.x, (p.j + 0.5) * t - this.cam.y);
+    const still = now - this.lastMove > 200;
+    const key = (p: { i: number; j: number }) => `${step}/${p.i}/${p.j}`;
+    const want: TileJob[] = this.tilesOver(step, this.seen(), still ? 1 : 0)
+      .filter((p) => {
+        const have = this.tiles.get(key(p));
+        return !have || have.stale;
+      })
+      .sort((a, b) => dist(a) - dist(b))
+      .slice(0, ASK_AHEAD)
+      .map((p) => ({ key: key(p), step, i: p.i, j: p.j }));
+    const sig = want.map((w) => w.key).join(' ');
+    if (sig === this.lastAsk) return;
+    this.lastAsk = sig;
+    this.painter.ask({ t: 'want', tiles: want });
+  }
+
+  /** Puts the tiles on screen for the camera: this step's, and stand-ins where they aren't ready. */
+  private layout() {
+    const cam = this.cam;
+    const res = this.resolution;
+    const mx = this.screen.w / 2;
+    const my = this.screen.h / 2;
+    // (edges on whole pixels, so neighbours meet exactly)
+    const toPx = (v: number) => Math.round(v * res) / res;
+    const put = (s: Sprite, x: number, y: number, w: number, h: number) => {
+      const sx0 = toPx(mx + (x - cam.x) * cam.scale);
+      const sy0 = toPx(my + (y - cam.y) * cam.scale);
+      s.position.set(sx0, sy0);
+      s.width = toPx(mx + (x + w - cam.x) * cam.scale) - sx0;
+      s.height = toPx(my + (y + h - cam.y) * cam.scale) - sy0;
+    };
+    const step = stepFor(cam.scale, res);
+    const r = this.seen();
+    const list: Sprite[] = [];
+    const here = this.tilesOver(step, r);
+    const missing = here.some((p) => !this.tiles.has(`${step}/${p.i}/${p.j}`));
+    if (missing) {
+      if (this.overview) {
+        const o = this.overviewArea;
+        put(this.overview, o.x0, o.y0, o.x1 - o.x0, o.y1 - o.y0);
+        list.push(this.overview);
+      }
+      const steps = [...new Set([...this.tiles.values()].map((k) => k.step))].filter((k) => k !== step).sort((a, b) => a - b);
+      for (const k of steps) {
+        const t = this.tileWorld(k);
+        for (const p of this.tilesOver(k, r)) {
+          const tile = this.tiles.get(`${k}/${p.i}/${p.j}`);
+          if (!tile) continue;
+          put(tile.sprite, p.i * t, p.j * t, t, t);
+          list.push(tile.sprite);
+        }
+      }
+    }
+    const t = this.tileWorld(step);
+    for (const p of here) {
+      const tile = this.tiles.get(`${step}/${p.i}/${p.j}`);
+      if (!tile) continue;
+      put(tile.sprite, p.i * t, p.j * t, t, t);
+      list.push(tile.sprite);
+    }
+    const kids = this.container.children;
+    if (list.length !== kids.length || list.some((s, n) => kids[n] !== s)) {
+      this.container.removeChildren();
+      if (list.length) this.container.addChild(...list);
+    }
+  }
+
+  /** Megabytes the tiles take on the graphics card (at most kept). */
+  megabytes() {
+    const ov = this.overview ? this.overview.texture.width * this.overview.texture.height : 0;
+    return Math.round(((this.stats.mostKept * TILE * TILE + ov) * 4) / 1048576);
+  }
+
+  get inWorker() {
+    return this.painter.inWorker();
+  }
+
+  destroy() {
+    this.painter.stop();
+    const textures = [...[...this.tiles.values()].map((t) => t.texture), ...this.spare, ...(this.overview ? [this.overview.texture] : [])];
+    this.container.destroy({ children: true });
+    for (const t of textures) {
+      (t.source.resource as ImageBitmap | null)?.close?.();
+      t.destroy(true);
+    }
+    this.tiles.clear();
+  }
+}

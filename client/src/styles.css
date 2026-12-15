@@ -291,10 +291,25 @@ p.hint { margin: 2px 0 8px; }
 
 /* ---------- Hex board ---------- */
 .map-board { position: relative; overflow: hidden; display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; background: var(--board-outside); }
-/* Each layer is its own picture for the graphics card: moving it while panning costs no drawing. */
-.map-layer { position: absolute; transform-origin: 0 0; will-change: transform; pointer-events: none; }
-.map-layer.live { pointer-events: auto; }
-.map-layer svg { display: block; }
+/* The map: PixiJS draws into .map-canvas; .map-source is the drawing it reads (never shown);
+   .map-hits holds the see-through things to tap, moved with the camera (laid out at 100 px a square). */
+.map-source { display: none; }
+.map-canvas { position: absolute; inset: 0; }
+.map-message { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--text); }
+.map-hits { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; pointer-events: none; --inv: 1; }
+.map-hits > *, .map-hits .entrances > * { position: absolute; box-sizing: border-box; }
+.map-hits .map-area, .map-hits .map-mark { pointer-events: none; opacity: 0; }
+.map-hits .token { border-radius: 50%; pointer-events: auto; color: transparent; font-size: 30px; }
+.map-hits .token > * { position: absolute; inset: 0; pointer-events: none; border-radius: 50%; }
+.map-hits .token > .token-ring { inset: 3%; }
+.map-hits .door { pointer-events: none; }
+.map-hits .door.tappable, .map-hits .entrance.tappable, .map-hits .trap.tappable { pointer-events: auto; cursor: pointer; }
+.map-hits .entrance, .map-hits .trap { border-radius: 50%; pointer-events: none; }
+.map-hits .map-edit { pointer-events: none; overflow: visible; }
+.table-frame { width: 0; height: 0; }
+.table-frame > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(var(--inv)); pointer-events: auto; font: 600 13px Inter, system-ui, sans-serif; height: 30px; border-radius: 4px; display: flex; align-items: center; white-space: nowrap; }
+.table-frame .handle { width: 200px; padding: 0 10px; background: var(--frame); color: var(--board); cursor: move; touch-action: none; }
+.table-frame .frame-follow { left: calc(206px * var(--inv)); width: 140px; padding: 0 10px; background: var(--bg); color: var(--text); border: 2px solid var(--frame); cursor: pointer; }
 .board-bg { fill: var(--board); stroke: var(--line-strong); stroke-width: 0.03; }
 .highlight { stroke: none; }
 .highlight.move { fill: var(--move); fill-opacity: 0.2; stroke: var(--move); stroke-opacity: 0.25; }
@@ -362,12 +377,7 @@ svg:has(.place.tex) .grid-line { stroke: #efe4c4; stroke-opacity: 0.2; }
 .token.down .token-pic, .token.down .token-tag { opacity: 0.35; }
 .token.dying .token-pic, .token.stable .token-pic { opacity: 0.6; }
 .art-credit { position: absolute; z-index: 1; font-size: 10px; line-height: 1.2; color: rgb(255 255 255 / 0.75); text-shadow: 0 0 3px rgb(0 0 0 / 0.8); pointer-events: none; max-width: 60%; }
-.table-frame .frame { fill: none; stroke: var(--frame); pointer-events: stroke; }
-.table-frame .handle { fill: var(--frame); cursor: move; }
-.table-frame .handle-text { fill: var(--board); font-family: Inter, system-ui, sans-serif; font-weight: 600; pointer-events: none; }
-.table-frame .frame-follow { cursor: pointer; }
-.table-frame .frame-follow rect { fill: var(--bg); stroke: var(--frame); stroke-width: 2px; vector-effect: non-scaling-stroke; }
-.table-frame .frame-follow text { fill: var(--text); font-family: Inter, system-ui, sans-serif; font-weight: 600; pointer-events: none; }
+.table-frame .frame { fill: none; stroke: var(--frame); }
 
 /* ---------- Characters ---------- */
 .character-card { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 12px 0; }
@@ -1561,7 +1571,7 @@ strong.warn { color: var(--danger, #a33); }
 /* The map: the same painted places; the vignette darkens the edges a little */
 [data-style='fantasy'] .board-vignette { display: inline; }
 [data-style='fantasy'] .token.selected .token-ring { stroke: var(--gold-bright); }
-[data-style='fantasy'] .table-frame .handle-text { fill: #21160b; }
+[data-style='fantasy'] .table-frame .handle { color: #21160b; }
 [data-style='fantasy'] .init-chip.current { background: linear-gradient(180deg, #e9cb87, #c49a52); border-color: var(--gold-bright); color: var(--on-primary); box-shadow: var(--glow); }
 [data-style='fantasy'] .current-row { background: linear-gradient(90deg, rgb(214 179 106 / 0.2), rgb(214 179 106 / 0.04)); box-shadow: inset 2px 0 0 var(--gold-bright); }
 [data-style='fantasy'] .combat-bar.my-turn { border-color: var(--gold-bright); box-shadow: var(--glow), var(--card-shadow); }

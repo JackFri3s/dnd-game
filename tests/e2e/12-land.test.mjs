@@ -7,7 +7,7 @@ const chunks = (page) => page.evaluate(() => (document.querySelector('.v-grass')
 export default async function (t) {
   const { table, dm } = await startGame(t, { players: ['Ana'] });
   await makePlace(dm, { kind: 'Open land' });
-  await table.locator('.place-land').waitFor();
+  await table.locator('[data-place="land"]').waitFor();
   const before = await chunks(dm);
   check(before >= 9, `some land around the village, got ${before} chunks`);
   // Village buildings to walk into.
@@ -24,8 +24,8 @@ export default async function (t) {
     await cave.getByRole('button', { name: 'Make' }).click();
     await dm.getByTestId('place-preview').waitFor();
     await dm.getByTestId('preview-use').click();
-    await table.locator('.place-cave').waitFor();
+    await table.locator('[data-place="cave"]').waitFor();
     await dm.getByTestId('go-parent').click();
-    await table.locator('.place-land').waitFor();
+    await table.locator('[data-place="land"]').waitFor();
   }
 }

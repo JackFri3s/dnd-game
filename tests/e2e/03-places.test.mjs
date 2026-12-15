@@ -7,8 +7,8 @@ export default async function (t) {
   const { table, dm, phones } = await startGame(t, { players: ['Ana'] });
   const [p] = phones;
   await makePlace(dm, { kind: 'Village', description: 'a fishing village by a river, near an old mine' });
-  await table.locator('.place-village').waitFor();
-  await p.locator('.place-village').waitFor();
+  await table.locator('[data-place="village"]').waitFor();
+  await p.locator('[data-place="village"]').waitFor();
 
   // The inn is part of the village: no separate map to make, the party walks in.
   const all = dm.getByRole('button', { name: /^Show all/ });
@@ -19,7 +19,7 @@ export default async function (t) {
   check(roofs > 5, `the Main Screen should show roofs, got ${roofs}`);
   await inn.getByRole('button', { name: 'Walk in' }).click();
   await table.waitForFunction((n) => document.querySelectorAll('.roof').length === n - 1, roofs);
-  check((await table.locator('.place-village').count()) === 1, 'still in the village');
+  check((await table.locator('[data-place="village"]').count()) === 1, 'still in the village');
 
   // The innkeeper is found inside.
   const keeper = dm.locator('.expandable-head').filter({ hasText: /innkeeper/i }).first();
@@ -45,7 +45,7 @@ export default async function (t) {
 
   // A cave with monsters waiting; the innkeeper stays in the village.
   await makePlace(dm, { kind: 'Cave' });
-  await table.locator('.place-cave').waitFor();
+  await table.locator('[data-place="cave"]').waitFor();
   check((await dm.locator('.token.npc').count()) === 0, 'the innkeeper should stay in the village');
   await dm.getByTestId('place-monsters').first().click();
   await dm.locator('.token.monster').first().waitFor();

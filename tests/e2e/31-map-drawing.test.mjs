@@ -1,7 +1,7 @@
 // Drawing outdoor maps: a wall the DM draws in a village can be seen on the Main Screen
 // and the DM's map; in daylight, the roof of a house right next to the party isn't
 // blacked out by the fog; rain doesn't fall inside the house the party walked into.
-import { centre, check, drag, makePlace, startGame, until } from './helpers.mjs';
+import { centre, check, drag, drawnShapes, makePlace, startGame, until } from './helpers.mjs';
 
 /** How bright a page is (0-255) in a small square around a point. */
 async function brightness(page, at) {
@@ -22,50 +22,63 @@ async function brightness(page, at) {
   }, 'data:image/png;base64,' + shot.toString('base64'));
 }
 
+const OUTLINE = '[data-roof] .v-building-outline';
+const roofsOf = (page, points = []) => drawnShapes(page, OUTLINE, { group: '[data-roof]', attr: 'data-roof', points });
+
 /**
  * On a page: the roof nearest to Ana and a point on it a little in from its edge
  * (walking from Ana towards the roof's middle until well inside its outline).
  */
-function roofNextTo(page) {
-  return page.evaluate(() => {
-    const t = document.querySelector('[data-testid="token-Ana"]').getBoundingClientRect();
-    const ana = { x: t.x + t.width / 2, y: t.y + t.height / 2 };
-    let best = null;
-    for (const roof of document.querySelectorAll('[data-roof]')) {
-      const outline = roof.querySelector('.v-building-outline');
-      if (!outline) continue;
-      const m = outline.getScreenCTM().inverse();
-      const inside = (x, y) => outline.isPointInFill(new DOMPoint(x, y).matrixTransform(m));
-      const b = roof.getBoundingClientRect();
-      const mid = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
-      const len = Math.hypot(mid.x - ana.x, mid.y - ana.y);
-      for (let d = 0; d < len; d += 2) {
-        const x = ana.x + ((mid.x - ana.x) * d) / len;
-        const y = ana.y + ((mid.y - ana.y) * d) / len;
-        if (!inside(x, y)) continue;
-        const k = Math.min(d + 24, len);
-        if (!best || d < best.gap) best = { id: roof.getAttribute('data-roof'), gap: d, at: { x: ana.x + ((mid.x - ana.x) * k) / len, y: ana.y + ((mid.y - ana.y) * k) / len } };
-        break;
-      }
-    }
-    return best && { ...best, size: t.width };
+async function roofNextTo(page) {
+  const t = await page.getByTestId('token-Ana').boundingBox();
+  if (!t) return null;
+  const ana = { x: t.x + t.width / 2, y: t.y + t.height / 2 };
+  const lines = (await roofsOf(page)).map((roof) => {
+    const mid = { x: roof.box.x + roof.box.width / 2, y: roof.box.y + roof.box.height / 2 };
+    const len = Math.hypot(mid.x - ana.x, mid.y - ana.y);
+    const pts = [];
+    for (let d = 0; d < len; d += 2) pts.push({ x: ana.x + ((mid.x - ana.x) * d) / len, y: ana.y + ((mid.y - ana.y) * d) / len });
+    return { roof, mid, len, pts };
   });
+  const tested = await roofsOf(page, lines.flatMap((l) => l.pts));
+  let best = null;
+  let offset = 0;
+  lines.forEach((l, i) => {
+    const k = tested[i].inside.slice(offset, offset + l.pts.length).findIndex(Boolean);
+    offset += l.pts.length;
+    if (k < 0) return;
+    const d = k * 2;
+    const far = Math.min(d + 24, l.len);
+    if (!best || d < best.gap) best = { id: l.roof.id, gap: d, at: { x: ana.x + ((l.mid.x - ana.x) * far) / l.len, y: ana.y + ((l.mid.y - ana.y) * far) / l.len } };
+  });
+  return best && { ...best, size: t.width };
 }
 
 /** Where the first roof and Ana are on a page, and how many roofs there are. */
-const mapSpot = (page) =>
-  page.evaluate(() => {
-    const r = document.querySelector('[data-roof]').getBoundingClientRect();
-    const t = document.querySelector('[data-testid="token-Ana"]').getBoundingClientRect();
-    return { roofs: document.querySelectorAll('[data-roof]').length, roof: { x: r.x, y: r.y }, ana: { x: t.x, y: t.y } };
-  });
+async function mapSpot(page) {
+  const roofs = await roofsOf(page);
+  const t = await page.getByTestId('token-Ana').boundingBox();
+  return { roofs: roofs.length, roof: roofs[0] ? { x: roofs[0].box.x, y: roofs[0].box.y } : null, ana: t ? { x: t.x, y: t.y } : null };
+}
+
+/** Waits until a page's map holds still (the first roof and Ana stay put). */
+async function settled(page) {
+  let last = null;
+  let still = 0;
+  await until(async () => {
+    const now = JSON.stringify(await mapSpot(page));
+    still = now === last ? still + 1 : 0;
+    last = now;
+    return still >= 2;
+  }, 'the map should stop moving', { every: 80 });
+}
 
 const roofCount = (page) => page.evaluate(() => document.querySelectorAll('[data-roof]').length);
 
 export default async function (t) {
   const { table, dm } = await startGame(t, { players: ['Ana'] });
   await makePlace(dm, { kind: 'Village' });
-  await table.locator('.place-village').waitFor();
+  await table.locator('[data-place="village"]').waitFor();
   await table.getByTestId('fog').waitFor();
   const roofs = await roofCount(table);
   // The DM's map comes to Ana (close enough to tap tokens); the DM zooms out a little, to see the houses around her.
@@ -88,36 +101,34 @@ export default async function (t) {
   let next = null;
   for (let i = 0; i < 8 && !next; i++) {
     const from = await centre(dm.getByTestId('token-Ana'));
-    const spot = await dm.evaluate(({ at, skip }) => {
-      // The nearest house; the spot is just outside its real outline, straight below its middle.
-      const all = [...document.querySelectorAll('[data-roof]')]
-        .filter((r) => !skip.includes(r.getAttribute('data-roof')) && r.querySelector('.v-building-outline'))
-        .map((r) => {
-          const b = r.getBoundingClientRect();
-          return { r, id: r.getAttribute('data-roof'), mx: b.x + b.width / 2, my: b.y + b.height / 2, bottom: b.y + b.height, d: Math.hypot(b.x + b.width / 2 - at.x, b.y + b.height / 2 - at.y) };
-        })
-        .filter((h) => h.mx > 40 && h.my > 40 && h.mx < innerWidth - 40 && h.my < innerHeight - 80)
-        .sort((p, q) => p.d - q.d);
-      const h = all[0];
-      if (!h) return null;
-      const outline = h.r.querySelector('.v-building-outline');
-      const m = outline.getScreenCTM().inverse();
-      let y = h.my;
-      while (y < h.bottom + 2 && outline.isPointInFill(new DOMPoint(h.mx, y).matrixTransform(m))) y += 2;
-      return { id: h.id, x: h.mx, y: Math.min(y + 14, innerHeight - 20) };
-    }, { at: from, skip: [...tried] });
+    // The nearest house; the spot is just outside its real outline, straight below its middle.
+    const vw = dm.viewportSize();
+    const houses = (await roofsOf(dm))
+      .filter((h) => h.id && !tried.has(h.id))
+      .map((h) => ({ id: h.id, mx: h.box.x + h.box.width / 2, my: h.box.y + h.box.height / 2, bottom: h.box.y + h.box.height }))
+      .filter((h) => h.mx > 40 && h.my > 40 && h.mx < vw.width - 40 && h.my < vw.height - 80)
+      .map((h) => ({ ...h, d: Math.hypot(h.mx - from.x, h.my - from.y) }))
+      .sort((p, q) => p.d - q.d);
+    let spot = null;
+    if (houses[0]) {
+      const h = houses[0];
+      const pts = [];
+      for (let y = h.my; y < h.bottom + 2; y += 2) pts.push({ x: h.mx, y });
+      const shape = (await roofsOf(dm, pts)).find((r) => r.id === h.id);
+      const out = shape.inside.findIndex((v) => !v);
+      const y = out < 0 ? h.bottom + 2 : h.my + out * 2;
+      spot = { id: h.id, x: h.mx, y: Math.min(y + 14, vw.height - 20) };
+    }
     if (!spot) break;
     tried.add(spot.id);
     const before = await mapSpot(table);
     await drag(dm, from, spot, 10);
     // (the Main Screen follows her: wait until its map has moved, or a roof lifted, and settled)
-    await table.waitForFunction((was) => {
-      const r = document.querySelector('[data-roof]')?.getBoundingClientRect();
-      const t = document.querySelector('[data-testid="token-Ana"]')?.getBoundingClientRect();
-      return !r || !t || document.querySelectorAll('[data-roof]').length !== was.roofs ||
-        Math.hypot(r.x - was.roof.x, r.y - was.roof.y) > 2 || Math.hypot(t.x - was.ana.x, t.y - was.ana.y) > 2;
-    }, before, { timeout: 5000 }).catch(() => {}); // (a refused move changes nothing)
-    await centre(table.locator('[data-roof]').first());
+    await until(async () => {
+      const now = await mapSpot(table);
+      return !now.roof || !now.ana || now.roofs !== before.roofs || Math.hypot(now.roof.x - before.roof.x, now.roof.y - before.roof.y) > 2 || Math.hypot(now.ana.x - before.ana.x, now.ana.y - before.ana.y) > 2;
+    }, 'the Main Screen follows', { timeout: 5000 }).catch(() => {}); // (a refused move changes nothing)
+    await settled(table);
     if ((await roofCount(table)) !== roofs) continue; // she ended up inside a building
     next = await roofNextTo(table);
     // (within about 15 ft of it)
@@ -157,7 +168,7 @@ export default async function (t) {
   await dm.locator('.v-lowwall').first().waitFor({ state: 'attached' });
   await dm.getByTestId('edit-done').click();
   await table.locator('.v-lowwall').first().waitFor({ state: 'attached' });
-  const wall = await table.locator('.v-lowwall').first().boundingBox();
+  const wall = (await drawnShapes(table, '.v-lowwall'))[0]?.box;
   check(!!wall && Math.max(wall.width, wall.height) > 20, 'the wall should be drawn on the Main Screen');
 
   // Rain: everywhere while the party is outside; not inside the house they walk into.

@@ -9,7 +9,7 @@ import { furnitureKey, placeSalt } from '../../../shared/art.ts';
 import { hasArt, spriteFor, useArt, type LoadedArt } from '../art.ts';
 import { Sprite } from './ArtSprites.tsx';
 
-const ICON: Record<Entrance['kind'], string> = { building: '⌂', cave: '▲', deeper: '▼', up: '▲', exit: '↩' };
+export const ENTRANCE_ICON: Record<Entrance['kind'], string> = { building: '⌂', cave: '▲', deeper: '▼', up: '▲', exit: '↩' };
 const deg = (a: number) => (a * 180) / Math.PI;
 
 /**
@@ -1009,7 +1009,7 @@ export function EntranceMarkers({
         >
           <circle r={r} className="entrance-dot" strokeWidth={r * 0.2} />
           <text className="entrance-icon" dy="0.36em" fontSize={r * 1.1}>
-            {ICON[e.kind]}
+            {ENTRANCE_ICON[e.kind]}
           </text>
         </g>
       ))}
@@ -1029,7 +1029,7 @@ export function EntranceMarkers({
  * Where each group of monsters has its name (how far below or above its mark): just under
  * the ring, or above it, or further down, so that no two names and no room number overlap.
  */
-function encounterLabelRows(place: Place): number[] {
+export function encounterLabelRows(place: Place): number[] {
   const taken: [number, number, number, number][] = place.features.flatMap((f) => (f.t === 'label' ? [[f.x - 0.5, f.y - 0.6, f.x + 0.5, f.y + 0.4] as [number, number, number, number]] : []));
   const clash = (b: [number, number, number, number]) => taken.some((t) => b[0] < t[2] && t[0] < b[2] && b[1] < t[3] && t[1] < b[3]);
   return (place.encounters ?? []).map((m) => {
@@ -1066,6 +1066,24 @@ export function EntranceNames({ place, scale, tokens }: { place: Place; scale: n
   );
 }
 
+/**
+ * The doors a screen shows: doors inside a building only once its roof is off (or the DM sees
+ * through the roofs).
+ */
+export function shownDoors(place: Place, openRoofs: string, seeThrough: boolean): Door[] {
+  const inside = place.kind !== 'village' && place.kind !== 'land';
+  const buildings = place.features.filter((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building');
+  const open = new Set(openRoofs.split(','));
+  return place.features
+    .filter((f): f is Door => f.t === 'door')
+    .filter((d) => {
+      if (inside || seeThrough) return true;
+      const n = { x: -Math.sin(d.a) * 0.5, y: Math.cos(d.a) * 0.5 };
+      const b = buildings.find((b) => inBuilding(b, { x: d.x + n.x, y: d.y + n.y }) && inBuilding(b, { x: d.x - n.x, y: d.y - n.y }));
+      return !b?.id || open.has(b.id);
+    });
+}
+
 /** Doors, open or closed; tap one to open or close it. */
 export function DoorLayer({
   place,
@@ -1086,22 +1104,7 @@ export function DoorLayer({
   seeThrough?: boolean;
 }) {
   const inside = place.kind !== 'village' && place.kind !== 'land';
-  // Each door, and the building it is inside of (both sides of it under that roof), if any.
-  const all = useMemo(() => {
-    const buildings = place.features.filter((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building');
-    return place.features
-      .filter((f): f is Door => f.t === 'door')
-      .map((d) => {
-        if (inside) return { d, under: null };
-        const n = { x: -Math.sin(d.a) * 0.5, y: Math.cos(d.a) * 0.5 };
-        const b = buildings.find((b) => inBuilding(b, { x: d.x + n.x, y: d.y + n.y }) && inBuilding(b, { x: d.x - n.x, y: d.y - n.y }));
-        return { d, under: b?.id ?? null };
-      });
-  }, [place, inside]);
-  const list = useMemo(() => {
-    const open = new Set(openRoofs.split(','));
-    return all.filter((x) => seeThrough || !x.under || open.has(x.under)).map((x) => x.d);
-  }, [all, openRoofs, seeThrough]);
+  const list = useMemo(() => shownDoors(place, openRoofs, seeThrough), [place, openRoofs, seeThrough]);
   // With the art: a door picture (iron-bound in caves and dungeons), the drawn leaf kept on top
   // only as an outline for locks and the selection.
   const art = useArt();

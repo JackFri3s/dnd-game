@@ -15,7 +15,7 @@ export default async function (t) {
 
   // The Main Screen: the map fills it, and 5 ft is not huge.
   await until(async () => {
-    const b = await table.locator('.board-bg').boundingBox();
+    const b = await table.getByTestId('board').boundingBox();
     return b && b.x <= 1 && b.y <= 1 && b.x + b.width >= 1279 && b.y + b.height >= 799;
   }, 'the map fills the Main Screen (no grey edge)');
   const scale = (await table.locator('.scale-line').boundingBox()).width / 2;
@@ -30,7 +30,7 @@ export default async function (t) {
   check((await dm.getByTestId('token-Goblin Warrior 2').locator('.token-label').textContent()) === 'GW2', 'the second goblin reads GW2');
   // (in squares: the grid's rectangle is a whole number of squares across)
   const a = await centre(dm.getByTestId('token-Ana'));
-  const unit = (await dm.getByTestId('grid').boundingBox()).width / Number(await dm.getByTestId('grid').getAttribute('width'));
+  const unit = (await dm.getByTestId('grid').boundingBox()).width / Number(await dm.getByTestId('grid').getAttribute('data-squares'));
   for (const name of ['Goblin Warrior', 'Goblin Warrior 2']) {
     const g = await centre(dm.getByTestId(`token-${name}`));
     const dx = Math.round(Math.abs(g.x - a.x) / unit);

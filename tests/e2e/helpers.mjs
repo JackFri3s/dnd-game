@@ -251,3 +251,42 @@ export async function makePlace(dm, { kind = 'Village', description = '', size }
   await dm.getByTestId('place-preview').waitFor();
   await dm.getByTestId('preview-use').click();
 }
+
+/**
+ * Shapes of the map's drawing on screen. The map is painted on a canvas from a hidden SVG of
+ * its drawing (see MapBoard); this finds the elements matching `selector` in that drawing and
+ * gives each one's box on screen and, for points on screen, whether they're inside its shape.
+ * `group` picks an ancestor to name each shape by (its `attr`), e.g. a roof's data-roof.
+ */
+export async function drawnShapes(page, selector, { group = null, attr = null, points = [] } = {}) {
+  return page.evaluate(
+    ({ selector, group, attr, points }) => {
+      const board = document.querySelector('.map-board');
+      const [cx, cy, s, mx, my] = (board?.getAttribute('data-camera') ?? '0,0,1,0,0').split(',').map(Number);
+      const r = board.getBoundingClientRect();
+      const toScreen = (x, y) => ({ x: r.left + mx + (x - cx) * s, y: r.top + my + (y - cy) * s });
+      const toMap = (x, y) => ({ x: (x - r.left - mx) / s + cx, y: (y - r.top - my) / s + cy });
+      const NS = 'http://www.w3.org/2000/svg';
+      const tmp = document.createElementNS(NS, 'svg');
+      tmp.style.cssText = 'position:absolute;left:0;top:0;width:1px;height:1px;visibility:hidden;overflow:visible';
+      document.body.append(tmp);
+      const out = [];
+      for (const el of document.querySelectorAll(`.map-source ${selector}`)) {
+        const copy = el.cloneNode(false);
+        copy.removeAttribute('class');
+        tmp.append(copy);
+        const b = copy.getBBox();
+        const a = toScreen(b.x, b.y);
+        const z = toScreen(b.x + b.width, b.y + b.height);
+        const inside = points.map((p) => {
+          const m = toMap(p.x, p.y);
+          return copy.isPointInFill ? copy.isPointInFill(new DOMPoint(m.x, m.y)) : false;
+        });
+        out.push({ id: group ? el.closest(group)?.getAttribute(attr) ?? null : null, box: { x: a.x, y: a.y, width: z.x - a.x, height: z.y - a.y }, inside });
+      }
+      tmp.remove();
+      return out;
+    },
+    { selector, group, attr, points },
+  );
+}

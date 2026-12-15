@@ -12,7 +12,7 @@ export default async function (t) {
   await page.getByText('Tests how fast this device draws the map').waitFor();
   await page.getByTestId('speedtest-start').click();
   // Today's map is the game's own map component.
-  await page.locator('.map-board .place').waitFor({ timeout: 60000 });
+  await page.locator('.map-board [data-place]').waitFor({ timeout: 60000 });
   const card = page.getByTestId('speedtest-results');
   await card.waitFor({ timeout: 180000 });
   const svg = page.getByTestId('speedtest-row-svg');

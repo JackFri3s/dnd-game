@@ -8,7 +8,7 @@ export default async function (t) {
   const { table, dm, phones } = await startGame(t, { players: ['Ana', 'Ben'] });
   const [ana, ben] = phones;
   await makePlace(dm, { kind: 'Village' });
-  await table.locator('.place-village').waitFor();
+  await table.locator('[data-place="village"]').waitFor();
   await ana.getByTestId('fog').waitFor();
 
   // Night falls; the party walks into the inn.
