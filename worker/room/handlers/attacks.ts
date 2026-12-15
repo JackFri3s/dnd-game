@@ -304,7 +304,7 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
   outcome.detail = details.join(' · ');
   const roll = game.recordRoll(room, {
     id: crypto.randomUUID(), byId: me!.id, byName: attacker.name,
-    label: `${attacker.name} → ${target.name}: ${cleanTitle(msg.label) || 'attack'} (AC ${ac})`,
+    label: `${attacker.name} attacks ${target.name}: ${cleanTitle(msg.label) || 'attack'} (AC ${ac})`,
     groups, modifier: toHit + blessed.total, total: rollTotal, at: Date.now(), outcomes: [outcome],
   });
   return { roll, ...(cleaveFrom ? { cleaveFrom } : {}) };
@@ -526,7 +526,7 @@ export const attacksRequests = {
     const detail = `${damageLine(rolls, bonus, total) || total}${regained < total ? ` (no more than the maximum)` : ''}`;
     const roll = game.recordRoll(room, {
       id: crypto.randomUUID(), byId: me!.id, byName: healer?.name ?? me!.name,
-      label: `${healer ? `${healer.name} → ` : ''}${target.name}: ${cleanTitle(msg.label) || 'Healing'}`,
+      label: `${healer ? `${healer.name} heals ` : ''}${target.name}: ${cleanTitle(msg.label) || 'Healing'}`,
       groups: dice.length ? [{ sides: dice[0].sides, rolls, kept: rolls, total }] : [], modifier: 0, total, at: Date.now(),
       outcomes: [{ target: target.name, result: 'info', damage: 0, healed: regained, detail, ...(disciple ? { note: `Disciple of Life +${disciple}` } : {}) }],
     });
@@ -592,7 +592,7 @@ export const attacksRequests = {
       concentrate(room, caster, SPIRITUAL_WEAPON);
       weapon = addToken(room, { name: SPIRITUAL_WEAPON, kind: 'npc', color: caster.color, ownerId: null, x: target.x, y: target.y });
       weapon.summon = { by: caster.id, spell: SPIRITUAL_WEAPON, slotLevel };
-      weapon.label = '⚔';
+      weapon.label = 'SW';
       if (caster.hidden) weapon.hidden = true;
     }
     // It moves next to the target, on the side it comes from.

@@ -78,7 +78,7 @@ export default async function (t) {
     await until(async () => (await ana.locator('button.diamond.spell-slot.on').count()) === i + 1, 'the slot is marked used');
   }
   await ana.locator('button.diamond.spell-slot:not(.on)').first().waitFor({ state: 'detached' });
-  await ana.getByRole('button', { name: '← Close' }).click();
+  await ana.getByRole('button', { name: 'Close', exact: true }).click();
   await ana.getByTestId('card-Guiding Bolt').click();
   await ana.getByTestId('no-slot').waitFor();
   await ana.getByTestId('use-action').click();

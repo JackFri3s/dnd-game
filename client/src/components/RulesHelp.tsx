@@ -3,9 +3,10 @@ import type { Homebrew } from '../../../shared/homebrew.ts';
 import { useRules } from '../rules/index.ts';
 import { GLOSSARY } from '../rules/glossary.ts';
 import { formatRange, useSettings } from '../settings.ts';
+import { Icon } from './Icon.tsx';
 
 // The rules help: a searchable list of terms, conditions and spells, with plain
-// explanations. Open it anywhere with openRulesHelp(), or a small ⓘ HelpButton.
+// explanations. Open it anywhere with openRulesHelp(), or a small HelpButton (an info icon).
 
 let openWith: string | null | undefined; // undefined: closed; null: the list; text: one entry or a search
 const listeners = new Set<() => void>();
@@ -27,11 +28,11 @@ function useOpen() {
   );
 }
 
-/** A small ⓘ that explains a term. */
+/** A small info icon that explains a term. */
 export function HelpButton({ term, label }: { term: string; label?: string }) {
   return (
     <button type="button" className="help-btn" onClick={() => openRulesHelp(term)} aria-label={`What is ${label ?? term}?`} title={`What is ${label ?? term}?`}>
-      ⓘ
+      <Icon name="info" size={16} />
     </button>
   );
 }
@@ -111,14 +112,15 @@ export function RulesHelpHost({ homebrew }: { homebrew?: Homebrew }) {
         <div className="selected-head">
           {entry ? (
             <button className="button small" onClick={() => setSelected(null)}>
-              ← All rules
+              <Icon name="chevronLeft" size={18} />
+              All rules
             </button>
           ) : (
             <strong className="grow">Rules help</strong>
           )}
           <span className="grow" />
           <button className="icon-btn" onClick={close} aria-label="Close rules help">
-            ✕
+            <Icon name="close" size={18} />
           </button>
         </div>
         {entry ? (

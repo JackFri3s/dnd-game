@@ -4,7 +4,7 @@
 // can't be drunk on someone else's turn.
 import { addMonster, aim, check, dragNear, makeCharacter, nextTurnUntil, startGame, tapToken, toTurnOf, until } from './helpers.mjs';
 
-/** The hit points shown on a phone's play screen ("❤ 8/20 HP" → 8). */
+/** The hit points shown on a phone's play screen ("8/20 HP" gives 8). */
 async function hpOf(p) {
   return Number((await p.getByTestId('my-hp').innerText()).match(/(\d+)\/\d+/)[1]);
 }
@@ -54,7 +54,7 @@ export default async function (t) {
   await ben.getByTestId('open-character').click();
   await ben.getByTestId('long-rest').click();
   await ben.getByTestId('long-rest-asked').waitFor();
-  await ben.getByText('← Close').first().click();
+  await ben.getByRole('button', { name: 'Close', exact: true }).first().click();
   await dm.getByTestId('rest-ask').filter({ hasText: 'Ana and Ben would like a Long Rest' }).waitFor();
   check((await dm.getByTestId('rest-party').count()) === 1, 'one "whole party rests" button for two asks');
   await dm.getByTestId('rest-party').click();
@@ -69,14 +69,14 @@ export default async function (t) {
   await dm.getByTestId('tab-party').click();
   await dm.getByTestId('grant-level-Ana').click();
   await ana.getByTestId('level-up-button').waitFor();
-  await ana.getByText('← Close').first().click();
+  await ana.getByRole('button', { name: 'Close', exact: true }).first().click();
 
   // Down to 0 HP outside a fight: the DM rolls her death save.
   await damage(dm, 'Ana', 20);
   await ana.getByTestId('death-state').waitFor();
-  await dm.getByTestId('dm-dying').filter({ hasText: '0✓ 0✗' }).waitFor();
+  await dm.getByTestId('dm-dying').filter({ hasText: '0 saved, 0 failed' }).waitFor();
   await dm.getByTestId('dm-death-save').click();
-  await until(async () => (await dm.getByTestId('dm-dying').count()) === 0 || !/0✓ 0✗/.test(await dm.getByTestId('dm-dying').innerText()), 'the death save is counted');
+  await until(async () => (await dm.getByTestId('dm-dying').count()) === 0 || !/0 saved, 0 failed/.test(await dm.getByTestId('dm-dying').innerText()), 'the death save is counted');
 
   // Ben's Breath Weapon at a goblin: Proficiency Bonus (2) uses, one gone.
   await addMonster(dm, 'goblin warrior', 'Goblin Warrior');

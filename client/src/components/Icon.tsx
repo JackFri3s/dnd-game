@@ -1,5 +1,6 @@
-// Small line icons for the game's buttons, drawn in the text colour (gold in the Fantasy look).
-// They are decoration: the button's words (or its aria-label) say what it does.
+// Small line icons for the game's buttons, drawn in the text colour. The only icons in the app:
+// no emojis or symbol characters (CLAUDE.md). They are decoration: the button's words (or its
+// aria-label) say what it does.
 
 const PATHS = {
   sheet: 'M7 3h8l4 4v14H7z M15 3v4h4 M10 11h6 M10 14h6 M10 17h4',
@@ -24,6 +25,29 @@ const PATHS = {
   chevronLeft: 'M15 5l-7 7 7 7',
   chevronDown: 'M5 9l7 7 7-7',
   chevronUp: 'M5 15l7-7 7 7',
+  close: 'M6 6l12 12 M18 6L6 18',
+  info: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18 M12 11v6 M12 7.6v.2',
+  pencil: 'M4 20l4-1L19 8l-3-3L5 16z M14 7l3 3',
+  sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8 M12 2v2 M12 20v2 M2 12h2 M20 12h2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4',
+  moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
+  dice: 'M5 5h14v14H5z M9 9h.01 M15 9h.01 M12 12h.01 M9 15h.01 M15 15h.01',
+  search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13 M15.5 15.5L20 20',
+  coins: 'M9 5c3.3 0 6 1.1 6 2.5S12.3 10 9 10 3 8.9 3 7.5 5.7 5 9 5z M3 7.5v4C3 12.9 5.7 14 9 14s6-1.1 6-2.5v-4 M3 11.5v4C3 16.9 5.7 18 9 18c1.2 0 2.3-.1 3.2-.4 M15 13c3.3 0 6 1.1 6 2.5S18.3 18 15 18s-6-1.1-6-2.5 M21 15.5v3c0 1.4-2.7 2.5-6 2.5s-6-1.1-6-2.5v-3',
+  eyeOff: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6 M4 4l16 16',
+  star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
+  sparkle: 'M12 3c.8 4.5 2.5 6.2 7 7-4.5.8-6.2 2.5-7 7-.8-4.5-2.5-6.2-7-7 4.5-.8 6.2-2.5 7-7z',
+  rotate: 'M20 12a8 8 0 1 1-2.3-5.7 M20 4v4h-4',
+  warning: 'M12 3l10 18H2z M12 10v5 M12 18v.01',
+  cart: 'M3 4h2l2.5 11h10l2-8H6.2 M9 19.5v.01 M17 19.5v.01',
+  image: 'M4 5h16v14H4z M4 16l5-5 4 4 3-3 4 4 M15 8.5v.01',
+  speaker: 'M4 9h4l5-4v14l-5-4H4z M16.5 9l4.5 6 M21 9l-4.5 6',
+  speakerOn: 'M4 9h4l5-4v14l-5-4H4z M16 9a4 4 0 0 1 0 6 M18.5 6.5a7.5 7.5 0 0 1 0 11',
+  check: 'M5 12.5l4.5 4.5L19 7',
+  arrowRight: 'M4 12h15 M13 6l6 6-6 6',
+  swap: 'M4 8h14 M14 4l4 4-4 4 M20 16H6 M10 12l-4 4 4 4',
+  house: 'M4 11l8-7 8 7 M6 9.5V20h12V9.5',
+  up: 'M12 5l8 13H4z',
+  down: 'M12 19L4 6h16z',
   gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6 M12 2v3 M12 19v3 M2 12h3 M19 12h3 M4.9 4.9l2.1 2.1 M17 17l2.1 2.1 M4.9 19.1L7 17 M17 7l2.1-2.1',
 } as const;
 
@@ -36,3 +60,9 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
     </svg>
   );
 }
+
+/** The same icons on the map (SVG, map units): centred on 0, `size` across, coloured by its CSS class. */
+export function MapIcon({ name, size, className }: { name: IconName; size: number; className?: string }) {
+  return <path className={className} d={PATHS[name]} transform={`translate(${-size / 2} ${-size / 2}) scale(${size / 24})`} />;
+}
+

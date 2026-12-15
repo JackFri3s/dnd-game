@@ -142,7 +142,7 @@ function SoundControls({ state, set }: { state: RoomState; set: (s: SoundSetting
       <label className="check">
         <input type="checkbox" checked={s.dice} onChange={(e) => set({ dice: e.target.checked })} /> Dice sounds
       </label>
-      <p className="hint">The Main Screen needs one tap on its 🔈 button before it can play sound (browsers ask for that).</p>
+      <p className="hint">The Main Screen needs one tap on its sound button before it can play sound (browsers ask for that).</p>
     </div>
   );
 }

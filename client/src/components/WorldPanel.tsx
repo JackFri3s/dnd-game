@@ -12,6 +12,7 @@ import { UNDERGROUND_KINDS, type UndergroundKind } from '../../../shared/undergr
 import type { GameStore } from '../game.ts';
 import { monsterStats, useMonsters } from './Combat.tsx';
 import { TravelPanel } from './Travel.tsx';
+import { Icon } from './Icon.tsx';
 
 /** A place made on the DM's device only, shown on their map until they use it (or roll another). */
 export interface PlacePreview {
@@ -134,7 +135,8 @@ export function WorldPanel({
         )}
         <div className="button-row">
           <button className="button" disabled={busy} onClick={() => onPreview(makePreview({ ...preview.args, seed: newSeed() }, place))} data-testid="preview-reroll">
-            ↻ Another one
+            <Icon name="rotate" size={18} />
+            Another one
           </button>
           <button className="button" disabled={busy} onClick={() => onPreview(null)}>
             Cancel
@@ -171,7 +173,7 @@ export function WorldPanel({
 
   return (
     <div className="stack-sm" data-testid="world-panel">
-      <div className="segmented">
+      <div className="tabs" role="tablist">
         <button className={tab === 'here' ? 'on' : ''} onClick={() => setTab('here')}>Here</button>
         <button className={tab === 'new' ? 'on' : ''} onClick={() => setTab('new')} data-testid="world-new">New place</button>
         <button className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}>All places ({state.places.length})</button>
@@ -254,10 +256,12 @@ function SightControls({ store, state, run }: { store: GameStore; state: RoomSta
       <div className="button-row">
         <div className="segmented small" role="group" aria-label="Time of day">
           <button className={time === 'day' ? 'on' : ''} onClick={() => set({ time: 'day' })} data-testid="time-day">
-            ☀ Day
+            <Icon name="sun" size={18} />
+            Day
           </button>
           <button className={time === 'night' ? 'on' : ''} onClick={() => set({ time: 'night' })} data-testid="time-night">
-            ☾ Night
+            <Icon name="moon" size={18} />
+            Night
           </button>
         </div>
         <select value={weather} onChange={(e) => set({ weather: e.target.value as Weather })} aria-label="Weather" data-testid="weather">
@@ -403,12 +407,14 @@ function HereTab({
         )}
       </div>
       <button className="button block" onClick={onEdit} data-testid="edit-map">
-        ✎ Edit the map
+        <Icon name="pencil" size={18} />
+        Edit the map
       </button>
       <SightControls store={store} state={state} run={run} />
       {parent && (
         <button className="button block" disabled={busy} onClick={() => run(store.request('place:go', { placeId: parent.id }))} data-testid="go-parent">
-          ↩ Take the party back to {parent.name}
+          <Icon name="undo" size={18} />
+          Take the party back to {parent.name}
         </button>
       )}
 
@@ -424,7 +430,7 @@ function HereTab({
               </div>
             </div>
             <button className="icon-btn" onClick={() => onSelectEntrance(null)} aria-label="Close">
-              ✕
+              <Icon name="close" size={18} />
             </button>
           </div>
           <div className="button-row">
@@ -470,7 +476,7 @@ function HereTab({
                   onFocus(e);
                 }}
               >
-                {under ? `↳ ${partName(e, under)}` : e.name}
+                {under ? partName(e, under) : e.name}
                 <span className="hint">
                   {' '}
                   · {ENTRANCE_LABEL[e.kind].toLowerCase()}
@@ -530,7 +536,7 @@ function HereTab({
                   Put on the map
                 </button>
                 <button className="icon-btn" disabled={busy} onClick={() => update({ encounters: place.encounters!.filter((_, j) => j !== i) })} aria-label="Remove">
-                  ✕
+                  <Icon name="close" size={18} />
                 </button>
               </li>
             ))}
@@ -569,7 +575,7 @@ function NpcCard({ npc, home, busy, onPut, onRemove, onSave }: { npc: Npc; home?
           {npc.role}
           {home ? ` · ${home}` : ''}
         </span>
-        <span>{open ? '▾' : '▸'}</span>
+        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={18} />
       </button>
       {open && (
         <div className="expandable-body stack-sm">
@@ -744,7 +750,7 @@ function AllPlaces({ store, state, run, busy }: { store: GameStore; state: RoomS
                 aria-label={`Delete ${p.name}`}
                 onClick={() => confirm(`Delete ${p.name} and everything inside it? Monsters and NPCs there are removed too.`) && run(store.request('place:delete', { placeId: p.id }))}
               >
-                ✕
+                <Icon name="close" size={18} />
               </button>
             </>
           )}
@@ -775,7 +781,7 @@ function DoorCard({ store, state, doorId, onClose }: { store: GameStore; state: 
           {secret && !found ? ' · secret' : ''}
         </strong>
         <button className="icon-btn" onClick={onClose} aria-label="Close">
-          ✕
+          <Icon name="close" size={18} />
         </button>
       </div>
       <p className="hint">
@@ -849,7 +855,7 @@ function TrapCard({ store, state, trapId, onClose }: { store: GameStore; state: 
           {r.name} · {trap.disarmed ? 'disarmed' : trap.sprung ? 'sprung' : trap.found ? 'found' : 'hidden'}
         </strong>
         <button className="icon-btn" onClick={onClose} aria-label="Close">
-          ✕
+          <Icon name="close" size={18} />
         </button>
       </div>
       <p className="hint">

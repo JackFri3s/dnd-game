@@ -6,6 +6,7 @@ import type { MapTool } from './MapBoard.tsx';
 import { RUG_COLORS, makeBuilding, type Shape } from '../../../shared/buildings.ts';
 import { makeRng } from '../../../shared/random.ts';
 import { cutDoor, edgesOf, frameOf, nearestWall, newEntranceId, pick, pickGrouped, rectPoly, removeFeature, rot, snapFeature, snapFrame, toCorner, transformFeature, type Frame, type MapData } from '../map/edit.ts';
+import { Icon } from './Icon.tsx';
 
 type ToolKind = 'select' | 'draw' | 'wall' | 'door' | 'add' | 'entrance' | 'erase';
 
@@ -581,7 +582,8 @@ export function MapEditorPanel({ editor, onDone }: { editor: MapEditorState; onD
       <div className="selected-head">
         <strong className="grow">Editing the map</strong>
         <button className="button small" disabled={!editor.canUndo} onClick={editor.undo} data-testid="edit-undo">
-          ↶ Undo
+          <Icon name="undo" size={18} />
+          Undo
         </button>
         <button className="button small primary" onClick={onDone} data-testid="edit-done">
           Done
@@ -737,7 +739,8 @@ export function MapEditorPanel({ editor, onDone }: { editor: MapEditorState; onD
           )}
           <div className="button-row">
             <button className="button small" onClick={editor.rotateSelected}>
-              ↻ Turn 90°
+              <Icon name="rotate" size={18} />
+              Turn 90°
             </button>
             <button className="button small danger" onClick={editor.deleteSelected} data-testid="edit-delete">
               Remove

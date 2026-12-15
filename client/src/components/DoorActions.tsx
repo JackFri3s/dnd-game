@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { DiceRoll, Token } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
 import { TRAPS, armed, type Trap } from '../../../shared/traps.ts';
+import { Icon } from './Icon.tsx';
 
 /** A player found a locked door: force it open, pick the lock, or break it with a weapon. */
 export function StuckDoorBar({
@@ -40,7 +41,7 @@ export function StuckDoorBar({
           <div className="hint">Force it with Strength (Athletics), or pick the lock with thieves' tools (Dexterity). Or choose a weapon attack and tap the door to break it down.</div>
         </div>
         <button className="icon-btn" onClick={onClose} aria-label="Close">
-          ✕
+          <Icon name="close" size={18} />
         </button>
       </div>
       <div className="button-row">
@@ -96,7 +97,7 @@ export function TrapBar({
           </div>
         </div>
         <button className="icon-btn" onClick={onClose} aria-label="Close">
-          ✕
+          <Icon name="close" size={18} />
         </button>
       </div>
       {armed(trap) && (

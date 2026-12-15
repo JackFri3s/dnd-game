@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { checkAccount, finishSignIn, signOut, startSignIn, useAccount } from '../account.ts';
+import { Icon } from '../components/Icon.tsx';
 
 /** Settings → Account: sign in with an email link, or sign out. */
 export function AccountCard() {
@@ -99,7 +100,7 @@ export function SignInPage() {
   return (
     <main className="page" data-testid="sign-in-page">
       <header className="page-header">
-        <a href="/" className="back">← Home</a>
+        <a href="/" className="back"><Icon name="chevronLeft" size={18} />Home</a>
         <h1>Sign in</h1>
       </header>
       <section className="card stack-sm">

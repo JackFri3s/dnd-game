@@ -9,6 +9,7 @@ import { makeRng } from '../../../shared/random.ts';
 import { hpOfToken, monsterStats, useMonsters } from './Combat.tsx';
 import { inParty } from '../../../shared/party.ts';
 import { asSpellScroll } from '../../../shared/magic.ts';
+import { Icon } from './Icon.tsx';
 
 // Treasure and money on the screens: searching, shops, the party's things, experience,
 // and the DM's encounter builder.
@@ -58,17 +59,20 @@ export function NearbyBar({ store, state, token, onShop, onRoll }: { store: Game
     <div className="nearby-bar" data-testid="nearby">
       {shop && (
         <button className="chip on" onClick={onShop} data-testid="open-shop">
-          🛒 {shop.name}
+          <Icon name="cart" size={18} />
+          {shop.name}
         </button>
       )}
       {boxes.slice(0, 4).map((b) => (
         <button key={b.key} className="chip" disabled={busy} onClick={() => search({ key: b.key })} data-testid={`search-${b.kind}`}>
-          🔍 Search the {b.name}
+          <Icon name="search" size={18} />
+          Search the {b.name}
         </button>
       ))}
       {bodies.slice(0, 3).map((t) => (
         <button key={t.id} className="chip" disabled={busy} onClick={() => search({ bodyId: t.id })} data-testid="search-body">
-          🔍 Search {t.name}
+          <Icon name="search" size={18} />
+          Search {t.name}
         </button>
       ))}
       {error && <p className="error">{error}</p>}
@@ -109,7 +113,8 @@ export function ShopScreen({ store, state, token, character, rules, onClose, onR
       <div className="overlay-inner stack-sm">
         <header className="builder-head">
           <button className="text-button" onClick={onClose}>
-            ← Back to the map
+            <Icon name="chevronLeft" size={18} />
+            Back to the map
           </button>
         </header>
         <h2 className="char-name">{shop.name}</h2>
@@ -230,7 +235,8 @@ export function BagScreen({ store, state, character, onClose }: { store: GameSto
       <div className="overlay-inner stack-sm">
         <header className="builder-head">
           <button className="text-button" onClick={onClose}>
-            ← Back to the map
+            <Icon name="chevronLeft" size={18} />
+            Back to the map
           </button>
         </header>
         <h2 className="char-name">Bag and party loot</h2>
@@ -445,7 +451,7 @@ export function LootBar({ store, state, container, rules, onClose }: { store: Ga
       <div className="row">
         <strong className="grow">The {container.name}</strong>
         <button className="icon-btn" onClick={onClose} aria-label="Close">
-          ✕
+          <Icon name="close" size={18} />
         </button>
       </div>
       <span className="hint">
@@ -454,7 +460,8 @@ export function LootBar({ store, state, container, rules, onClose }: { store: Ga
       <div className="inline-form">
         <input type="number" min={0} step={0.01} value={gold} onChange={(e) => setGold(e.target.value)} placeholder="Gold" aria-label="Gold in it" data-testid="loot-gold" />
         <button className="button small" onClick={roll} title="Roll something for you to change">
-          🎲 Roll
+          <Icon name="dice" size={18} />
+          Roll
         </button>
       </div>
       <input value={items} onChange={(e) => setItems(e.target.value)} placeholder="e.g. 3 Torch, Garnet (100 gp), Potion of Healing" aria-label="Items in it" data-testid="loot-items" />

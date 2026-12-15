@@ -6,7 +6,6 @@ import type { Member, RoomState, Token, TokenKind } from '../../../shared/protoc
 import type { GameStore } from '../game.ts';
 import { KeptOutList, RemoveButtons } from '../components/KeepOut.tsx';
 import { nextPanelSide, settingsLink, usePanelSide } from '../settings.ts';
-import { SIDE_ICON } from '../seats.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { MainScreenControls } from '../components/MainScreenControls.tsx';
@@ -275,7 +274,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
         <div className="hud dm-top">
           <div className="place-card">
             <strong className="place-card-title">{state.campaign?.name ?? 'Dungeon Master'}</strong>
-            {state.place?.name && <span className="hint" translate="no">{state.place.name}</span>}
+            {state.place?.name && <span className="place-name" translate="no">{state.place.name}</span>}
             <span className="hint place-card-status">
               <span>{`game ${state.code}`}</span>
               <span>
@@ -336,10 +335,12 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
               <a className="button" href={settingsLink()} data-testid="open-settings">Settings</a>
               <RealDiceToggle store={store} />
               <button className="button" onClick={() => openRulesHelp()} data-testid="open-rules-help">
-                ⓘ Rules help
+                <Icon name="info" size={18} />
+                Rules help
               </button>
               <button className="button" onClick={() => nextPanelSide(side)} aria-label="Move the controls" title="Move the controls to another side">
-                {SIDE_ICON[side]} Move the controls
+                <Icon name="swap" size={18} />
+                Move the controls
               </button>
               <button className="button danger" onClick={() => store.leave()}>Leave game</button>
             </div>
@@ -373,7 +374,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             }}
             data-testid="xp-banner"
           >
-            ★ {state.xpPending.total.toLocaleString('en')} XP to share out
+            {state.xpPending.total.toLocaleString('en')} XP to share out
           </button>
         )}
         {atEdge && !preview && (
@@ -396,9 +397,21 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
                 <span className="portrait small" style={{ background: selected.color }} aria-hidden="true">{selected.name.trim().charAt(0).toUpperCase()}</span>
                 <div className="grow">
                   <strong>{selected.name}</strong>
-                  <div className="hint" data-testid="selected-owner">{selected.kind === 'player' ? playerLine(selected, owner) : selected.stats?.monster ? `monster · AC ${selected.stats.ac}` : selected.kind}</div>
+                  <div className="hint" data-testid="selected-owner">{selected.kind === 'player' ? playerLine(selected, owner) : selected.stats?.monster ? 'monster' : selected.kind}</div>
                 </div>
-                <button className="icon-btn" onClick={() => setSelectedId(null)} aria-label="Deselect">✕</button>
+                {selected.stats && (
+                  <span className="seals">
+                    <span className="seal" title="Hit points" data-testid="selected-hp">
+                      <b>{selected.stats.hp.current}</b>
+                      <small>HP</small>
+                    </span>
+                    <span className="seal" title="Armor Class" data-testid="selected-ac">
+                      <b>{selected.stats.ac}</b>
+                      <small>AC</small>
+                    </span>
+                  </span>
+                )}
+                <button className="icon-btn" onClick={() => setSelectedId(null)} aria-label="Deselect"><Icon name="close" size={18} /></button>
               </div>
               <UnseenNote state={state} token={selected} />
               <h4 className="section-label">Health and conditions</h4>
@@ -428,7 +441,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
               {selectedMonster && !targeting.pending && (
                 <>
                   <button className="section-toggle" onClick={() => setShowStats(!showStats)} aria-expanded={showStats}>
-                    Stat block {showStats ? '▾' : '▸'}
+                    Stat block <Icon name={showStats ? 'chevronUp' : 'chevronDown'} size={16} />
                   </button>
                   {showStats && <MonsterBlock store={store} monster={selectedMonster} token={selected} targeting={targeting} />}
                 </>
@@ -441,7 +454,8 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
                   onClick={() => run(store.request('token:hidden', { tokenId: selected.id, hidden: !selected.hidden }))}
                   data-testid="token-hidden"
                 >
-                  {selected.hidden ? '👁 Hidden from players: show' : '👁 Hide from players'}
+                  <Icon name={selected.hidden ? 'eyeOff' : 'follow'} size={18} />
+                {selected.hidden ? 'Hidden from players: show' : 'Hide from players'}
                 </button>
               )}
               <label className="inline-label">
@@ -522,7 +536,8 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
               }}
               data-testid="treasure-tool"
             >
-              💰 {treasureTool ? 'Tap a chest, barrel, crate or desk… (tap here to stop)' : 'Treasure: what’s in a chest or desk'}
+              <Icon name="coins" size={18} />
+                {treasureTool ? 'Tap a chest, barrel, crate or desk… (tap here to stop)' : 'Treasure: what’s in a chest or desk'}
             </button>
             {lootBox && <LootBar key={lootBox.key} store={store} state={state} container={lootBox} rules={rules} onClose={() => setLootBox(null)} />}
           </div>
@@ -551,11 +566,11 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
 
         {panel === 'party' && (
           <>
-            <div className="segmented">
+            <div className="tabs" role="tablist">
               <button className={partyTab === 'characters' ? 'on' : ''} onClick={() => setPartyTab('characters')}>Characters ({state.characters.length})</button>
               <button className={partyTab === 'players' ? 'on' : ''} onClick={() => setPartyTab('players')}>Players ({players.length})</button>
               <button className={partyTab === 'loot' ? 'on' : ''} onClick={() => setPartyTab('loot')} data-testid="tab-loot">
-                Loot &amp; XP{state.xpPending ? ' •' : ''}
+                Loot &amp; XP{!!state.xpPending && <span className="tab-dot" aria-label="new" />}
               </button>
             </div>
             {partyTab === 'characters' && <CharacterList store={store} state={state} />}
@@ -565,7 +580,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
 
         {panel === 'campaign' && (
           <>
-            <div className="segmented">
+            <div className="tabs" role="tablist">
               <button className={campaignTab === 'saves' ? 'on' : ''} onClick={() => setCampaignTab('saves')}>Saving</button>
               <button className={campaignTab === 'custom' ? 'on' : ''} onClick={() => setCampaignTab('custom')}>Custom content</button>
               <button className={campaignTab === 'house' ? 'on' : ''} onClick={() => setCampaignTab('house')} data-testid="tab-house-rules">House rules</button>
@@ -623,7 +638,7 @@ function UnseenNote({ state, token }: { state: RoomState; token: Token }) {
   const why = sight && token.kind !== 'player' && !token.hidden ? sight.sight.why(token) : null;
   return why ? (
     <p className="hint" data-testid="selected-unseen">
-      ⊘ {unseenText(why)}
+      <Icon name="eyeOff" size={16} /> {unseenText(why)}
     </p>
   ) : null;
 }

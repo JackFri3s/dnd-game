@@ -18,6 +18,7 @@ import { formatDistance, useSettings } from '../settings.ts';
 import { roundsText, spellsOn } from '../../../shared/spells.ts';
 import { SpellPills } from './Vitals.tsx';
 import { MASTERY_TEXT, type Mastery } from '../../../shared/mastery.ts';
+import { Icon } from './Icon.tsx';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -223,7 +224,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
             ...(pending.cleave ? { cleave: true } : {}),
             ...(pending.nick ? { nick: true } : {}),
           }));
-          outcomes.push(...(last.outcomes ?? []).map((o) => ({ ...o, target: `${step.label} → ${o.target}` })));
+          outcomes.push(...(last.outcomes ?? []).map((o) => ({ ...o, target: `${step.label}: ${o.target}` })));
         }
         roll = steps.length > 1 ? { ...last!, label: `${attacker?.name}: ${pending.label}`, outcomes } : last!;
         // Cleave: the hit allows a second attack on a creature next to the first.
@@ -459,7 +460,7 @@ export function TargetBar({ targeting }: { targeting: ReturnType<typeof useTarge
           <input type="checkbox" checked={targeting.sneak} onChange={(e) => targeting.setSneak(e.target.checked)} /> {`Add Sneak Attack (${pending.sneak}, once per turn)`}
         </label>
       )}
-      <p className="hint small">Conditions (prone, blinded, poisoned…) add advantage or disadvantage by themselves. Cover shows on the targets: ½ half (+2 AC), ¾ three-quarters (+5 AC), ✕ total (can't be targeted).</p>
+      <p className="hint small">Conditions (prone, blinded, poisoned…) add advantage or disadvantage by themselves. Cover shows on the targets: ½ half (+2 AC), ¾ three-quarters (+5 AC), a cross total (can't be targeted).</p>
       {error && <p className="error">{error}</p>}
       <div className="button-row">
         <button className="button" onClick={targeting.cancel}>Cancel</button>
@@ -610,7 +611,7 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
         <div className="row">
           <strong className="grow">Roll for initiative!</strong>
           {mine && mine.init === null && (
-            <button className="button small primary important-red" onClick={() => token && run(store.request('combat:initiative', { tokenId: token.id }))} data-testid="roll-initiative">
+            <button className="button small primary" onClick={() => token && run(store.request('combat:initiative', { tokenId: token.id }))} data-testid="roll-initiative">
               Roll initiative
             </button>
           )}
@@ -774,12 +775,12 @@ export function CombatPanel({ store, state, onSelect, onRoll }: { store: GameSto
             .filter((t) => chosen.includes(t.id))
             .map((t) => (
               <button key={t.id} className={`pill ${surprised.includes(t.id) ? 'on' : ''}`} onClick={() => setSurprised(surprised.includes(t.id) ? surprised.filter((x) => x !== t.id) : [...surprised, t.id])}>
-                {surprised.includes(t.id) ? '😲 ' : ''}
+                {surprised.includes(t.id) ? 'Surprised: ' : ''}
                 {t.name}
               </button>
             ))}
         </div>
-        <button className="button primary block important-red" disabled={!chosen.length} onClick={() => run(store.request('combat:start', { tokenIds: chosen, surprised: surprised.filter((id) => chosen.includes(id)) }))} data-testid="start-combat">
+        <button className="button primary block" disabled={!chosen.length} onClick={() => run(store.request('combat:start', { tokenIds: chosen, surprised: surprised.filter((id) => chosen.includes(id)) }))} data-testid="start-combat">
           Roll for initiative!
         </button>
         {error && <p className="error">{error}</p>}
@@ -893,10 +894,10 @@ export function TokenStatus({ store, state, token, rules, dm }: { store: GameSto
       {dm && dying && (
         <div className="row" data-testid="dm-dying">
           <span className="grow">
-            <strong>Dying</strong> · {dying.successes}✓ {dying.failures}✗
+            <strong>Dying</strong> · {`${dying.successes} saved, ${dying.failures} failed`}
           </span>
           {/* The DM can roll for anyone, in a fight or not (e.g. a player who isn't at the table). */}
-          <button className="button small important-red" onClick={() => run(store.request('combat:deathsave', { tokenId: token.id }))} data-testid="dm-death-save">
+          <button className="button small primary" onClick={() => run(store.request('combat:deathsave', { tokenId: token.id }))} data-testid="dm-death-save">
             Roll a death save
           </button>
         </div>
@@ -909,7 +910,8 @@ export function TokenStatus({ store, state, token, rules, dm }: { store: GameSto
       <div className="row">
         <span className="hint grow">Conditions</span>
         <button type="button" className="text-button" onClick={() => openRulesHelp('group:Conditions')}>
-          ⓘ What do they do?
+          <Icon name="info" size={18} />
+          What do they do?
         </button>
       </div>
       <div className="pill-grid conditions">
@@ -1060,7 +1062,7 @@ export function MonsterBlock({ store, monster, token, targeting }: { store: Game
       )}
       {sequence.length > 1 && (
         <button
-          className="button important-red block"
+          className="button primary block"
           onClick={() =>
             targeting.start({
               kind: 'attack',
@@ -1088,7 +1090,7 @@ export function MonsterBlock({ store, monster, token, targeting }: { store: Game
             </p>
             {a.attack !== undefined && main && (
               <button
-                className="button small important-red"
+                className="button small primary"
                 onClick={() =>
                   targeting.start({
                     kind: 'attack',
@@ -1108,7 +1110,7 @@ export function MonsterBlock({ store, monster, token, targeting }: { store: Game
             )}
             {a.dc && (
               <button
-                className="button small important-red"
+                className="button small primary"
                 onClick={() =>
                   targeting.start({
                     kind: 'save',

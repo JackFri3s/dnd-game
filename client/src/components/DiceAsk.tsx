@@ -21,7 +21,7 @@ export function DiceAskDialog({ store, asks }: { store: GameStore; asks: DiceAsk
           <p>{ask.label}</p>
           <div className="button-row">
             {ask.choices.map((c) => (
-              <button key={c.id} className="button primary important-red" onClick={() => store.answerDice(ask.askId, null, c.id)} data-testid={`react-${c.id}`}>
+              <button key={c.id} className="button primary" onClick={() => store.answerDice(ask.askId, null, c.id)} data-testid={`react-${c.id}`}>
                 {c.label}
               </button>
             ))}

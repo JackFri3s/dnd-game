@@ -16,6 +16,7 @@ import {
 } from '../../../shared/rules.ts';
 import { formatDistance, formatRange, useSettings } from '../settings.ts';
 import { hitDicePools } from '../../../shared/rest.ts';
+import { Icon } from '../components/Icon.tsx';
 
 /** Resting in a game: the server rolls the Hit Dice and decides (a Long Rest needs the DM's yes). */
 export interface RestActions {
@@ -139,8 +140,8 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
           </div>
           {editable && (
             <div className="head-buttons">
-              <button className="icon-button" onClick={onEdit} aria-label="Edit character" title="Edit">
-                ✎
+              <button className="icon-btn" onClick={onEdit} aria-label="Edit character" title="Edit">
+                <Icon name="pencil" size={18} />
               </button>
               {onLevelUp && c.level < 20 && !levelUpBlocked && (
                 <button className="button small" onClick={onLevelUp} data-testid="level-up-button">
@@ -421,7 +422,7 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
                 </span>
                 {editable && (
                   <button className="text-button" onClick={() => save({ ...c, trackers: c.trackers.filter((_, k) => k !== i) })} aria-label={`Remove ${t.name}`}>
-                    ✕
+                    <Icon name="close" size={18} />
                   </button>
                 )}
               </div>

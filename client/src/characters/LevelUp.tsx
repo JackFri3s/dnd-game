@@ -17,6 +17,7 @@ import { multiclassMissing, multiclassNeeds, setMulticlassPick } from '../../../
 import { RuleChoices } from './RuleChoices.tsx';
 import { openChoiceItems } from './choices.ts';
 import { MissingList, type Missing } from './MissingList.tsx';
+import { Icon } from '../components/Icon.tsx';
 
 /**
  * Levelling up, step by step: hit points (roll or average), new features,
@@ -199,12 +200,12 @@ export function LevelUp({
   return (
     <div className="stack-sm" data-testid="level-up">
       <header className="builder-head">
-        <button className="text-button" onClick={onCancel}>← Cancel</button>
+        <button className="text-button" onClick={onCancel}><Icon name="chevronLeft" size={18} />Cancel</button>
       </header>
-      <h2>{`${c.name}: level ${c.level} → ${level}`}</h2>
+      <h2>{`${c.name}: level ${c.level} to ${level}`}</h2>
       {/* Every class with its level, before and after (not just the first class). */}
       <p className="hint" data-testid="level-classes">
-        {classText(current)} → <strong>{classText(classLevels(next))}</strong>
+        {classText(current)}, now <strong>{classText(classLevels(next))}</strong>
       </p>
 
       <fieldset>
@@ -223,7 +224,7 @@ export function LevelUp({
         >
           {current.map((x) => (
             <option key={x.classIndex} value={x.classIndex}>
-              {`${rules.classes.find((k) => k.index === x.classIndex)?.name ?? x.classIndex} (level ${x.level} → ${x.level + 1})`}
+              {`${rules.classes.find((k) => k.index === x.classIndex)?.name ?? x.classIndex} (level ${x.level} to ${x.level + 1})`}
             </option>
           ))}
           {rules.classes
@@ -282,7 +283,7 @@ export function LevelUp({
         </div>
         <p>
           You gain <strong data-testid="hp-gain">{hpGain}</strong>
-          {` hit points (${hpMode === 'roll' && hpRoll !== null ? `rolled ${hpRoll}` : `average ${average}`} ${conMod >= 0 ? '+' : '−'} ${Math.abs(conMod)} Constitution${dwarf ? ' + 1 Dwarven Toughness' : ''}${draconic ? ` + ${draconic} Draconic Resilience` : ''}): ${c.hp.max} → ${c.hp.max + hpGain}.`}
+          {` hit points (${hpMode === 'roll' && hpRoll !== null ? `rolled ${hpRoll}` : `average ${average}`} ${conMod >= 0 ? '+' : '−'} ${Math.abs(conMod)} Constitution${dwarf ? ' + 1 Dwarven Toughness' : ''}${draconic ? ` + ${draconic} Draconic Resilience` : ''}): ${c.hp.max} to ${c.hp.max + hpGain}.`}
         </p>
       </fieldset>
 

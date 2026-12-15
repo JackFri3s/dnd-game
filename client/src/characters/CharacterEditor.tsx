@@ -16,6 +16,7 @@ import {
 import { averageHpFor, backgroundBonusValid, bonusText, maxHpFor, multiclassNeeds, setMulticlassPick, swapAbilityBonus, switchBackground, type AbilityBonus } from '../../../shared/creation.ts';
 import { randomName } from '../rules/index.ts';
 import { RuleChoices } from './RuleChoices.tsx';
+import { Icon } from '../components/Icon.tsx';
 
 interface Props {
   rules: RulesData;
@@ -106,7 +107,7 @@ export function CharacterEditor({ rules, initial, onSave, onCancel, onDelete }: 
   return (
     <div className="editor" data-testid="editor">
       <header className="builder-head">
-        <button className="text-button" onClick={onCancel}>← Cancel</button>
+        <button className="text-button" onClick={onCancel}><Icon name="chevronLeft" size={18} />Cancel</button>
         <span className="hint">{initial ? 'Edit character' : 'Enter an existing character'}</span>
       </header>
 

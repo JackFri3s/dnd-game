@@ -5,6 +5,7 @@ import { useGame, type GameStore } from '../game.ts';
 import { useRules } from '../rules/index.ts';
 import { CharacterSheet, type RestActions } from './CharacterSheet.tsx';
 import { levelUpProblem } from '../../../shared/rest.ts';
+import { Icon } from '../components/Icon.tsx';
 
 // Making, editing and levelling up a character happen rarely: they are downloaded when opened,
 // so the sheet itself comes up quickly.
@@ -130,7 +131,8 @@ export function CharacterScreen({
         {mode === 'sheet' && (
           <header className="builder-head">
             <button className="text-button" onClick={onClose}>
-              ← Close
+              <Icon name="chevronLeft" size={18} />
+              Close
             </button>
           </header>
         )}
@@ -140,7 +142,7 @@ export function CharacterScreen({
         ) : mode === 'choose' ? (
           <div className="stack">
             <header className="builder-head">
-              <button className="text-button" onClick={onClose}>← Back</button>
+              <button className="text-button" onClick={onClose}><Icon name="chevronLeft" size={18} />Back</button>
             </header>
             <h2>New character</h2>
             {claimable.length > 0 && (
@@ -188,7 +190,7 @@ export function CharacterScreen({
         ) : mode === 'homebrew' ? (
           <div className="stack">
             <header className="builder-head">
-              <button className="text-button" onClick={() => setMode(character ? 'sheet' : 'choose')}>← Back</button>
+              <button className="text-button" onClick={() => setMode(character ? 'sheet' : 'choose')}><Icon name="chevronLeft" size={18} />Back</button>
             </header>
             <h2>Custom content</h2>
             <HomebrewPanel store={store} homebrew={game.state!.homebrew} rules={rules} myId={game.me?.id ?? ''} isDm={game.me?.role === 'dm'} />

@@ -255,14 +255,14 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
       <TableHandout state={state} />
       {isTooDark(state) && (
         <div className="table-dark-hint" data-testid="table-dark-hint">
-          It's too dark to see. Light a torch with 🔥 on your phone.
+          It's too dark to see. Light a torch with the flame button on your phone.
         </div>
       )}
       {(state.table.curtain || state.table.prep) && <WaitingScene state={state} />}
       <div className="table-corner">
         {(state.campaign || state.place) && (
           <span className="table-corner-title">
-            <strong>{state.place?.name ?? state.campaign!.name}</strong>
+            <strong className={state.place ? 'place-name' : undefined}>{state.place?.name ?? state.campaign!.name}</strong>
             {state.place && state.campaign && <span className="hint">{state.campaign.name}</span>}
           </span>
         )}

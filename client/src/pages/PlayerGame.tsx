@@ -5,7 +5,6 @@ import type { Entrance } from '../../../shared/places.ts';
 import type { Member, RoomState } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
 import { nextPanelSide, settingsLink, usePanelSide } from '../settings.ts';
-import { SIDE_ICON } from '../seats.ts';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { ActionPanel, AimBar, useAim, useLocalHighlight } from '../components/Actions.tsx';
 import { Vitals, isDown } from '../components/Vitals.tsx';
@@ -332,14 +331,16 @@ export function PlayerGame({
               Handouts ({state.handouts.length})
             </button>
             <button className="button" onClick={() => nextPanelSide(side)} aria-label="Move the controls" title="Move the controls to another side">
-              {SIDE_ICON[side]} Move the controls
+              <Icon name="swap" size={18} />
+                Move the controls
             </button>
             {home && <SoundButton state={state} className="button" withText />}
             <button className={`button ${home ? 'on' : ''}`} aria-pressed={home} onClick={switchHome} title="For someone who isn't at the table: see the Main Screen, its dice and handouts, and hear the sound" data-testid="home-toggle">
               {home ? 'Playing from home: on' : 'Playing from home'}
             </button>
             <button className="button" onClick={() => openRulesHelp()} data-testid="open-rules-help">
-              ⓘ Rules help
+              <Icon name="info" size={18} />
+              Rules help
             </button>
             {fullscreen.supported && (
               <button className="button" onClick={fullscreen.toggle}>
@@ -368,7 +369,7 @@ export function PlayerGame({
           {peek && (
             <div className="row" data-testid="token-spells">
               <span className="grow"><strong>{peek.name}</strong>: {spellsOn(peek, state.tokens).map((x) => `${x.spell}${x.by ? ` (from ${x.by})` : ''}`).join(', ')}</span>
-              <button className="icon-btn" onClick={() => setPeekId(null)} aria-label="Close">✕</button>
+              <button className="icon-btn" onClick={() => setPeekId(null)} aria-label="Close"><Icon name="close" size={18} /></button>
             </div>
           )}
           {!myToken ? (
@@ -385,7 +386,7 @@ export function PlayerGame({
                   <div className="hint">{asked ? 'The Dungeon Master has been asked.' : 'The Dungeon Master decides when the party goes through.'}</div>
                 </div>
                 <button className="icon-btn" onClick={() => setEntrance(null)} aria-label="Close">
-                  ✕
+                  <Icon name="close" size={18} />
                 </button>
               </div>
               <button

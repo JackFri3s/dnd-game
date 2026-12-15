@@ -32,7 +32,7 @@ export function CharacterList({ store, state }: { store: GameStore; state: RoomS
                   onClick={() => store.request('character:grant-level', { characterId: c.id, on: !((c.levelGranted ?? 0) > c.level) }).then(() => setError(null), (err: Error) => setError(err.message))}
                   data-testid={`grant-level-${c.name}`}
                 >
-                  {(c.levelGranted ?? 0) > c.level ? `✓ May go up to level ${c.level + 1} (take back)` : `Allow level ${c.level + 1}`}
+                  {(c.levelGranted ?? 0) > c.level ? `May go up to level ${c.level + 1} (take back)` : `Allow level ${c.level + 1}`}
                 </button>
               )}
             </div>

@@ -112,7 +112,7 @@ export default async function (t) {
   check((await p.getByTestId('level-classes').innerText()).includes('Rogue 1 / Fighter 1'), 'every class is shown');
   await p.getByTestId('confirm-level-up').click();
   await p.getByText('Rogue 1 / Fighter 1').first().waitFor();
-  await p.getByRole('button', { name: '← Close' }).click();
+  await p.getByRole('button', { name: 'Close', exact: true }).click();
 
   // ---------- hand entry applies the background ----------
   const bo = await device(t, small());

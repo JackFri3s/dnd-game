@@ -8,8 +8,9 @@ import { groundOf } from '../map/textured.ts';
 import { furnitureKey, placeSalt } from '../../../shared/art.ts';
 import { hasArt, spriteFor, useArt, type LoadedArt } from '../art.ts';
 import { Sprite } from './ArtSprites.tsx';
+import { MapIcon, type IconName } from './Icon.tsx';
 
-const ICON: Record<Entrance['kind'], string> = { building: '⌂', cave: '▲', deeper: '▼', up: '▲', exit: '↩' };
+const ICON: Record<Entrance['kind'], IconName> = { building: 'house', cave: 'up', deeper: 'down', up: 'up', exit: 'undo' };
 const deg = (a: number) => (a * 180) / Math.PI;
 
 /**
@@ -1008,9 +1009,7 @@ export function EntranceMarkers({
           data-testid={`entrance-${e.name}`}
         >
           <circle r={r} className="entrance-dot" strokeWidth={r * 0.2} />
-          <text className="entrance-icon" dy="0.36em" fontSize={r * 1.1}>
-            {ICON[e.kind]}
-          </text>
+          <MapIcon name={ICON[e.kind]} size={r * 1.2} className="entrance-icon" />
         </g>
       ))}
       {place.encounters?.map((m, i) => (
@@ -1056,10 +1055,15 @@ export function EntranceNames({ place, scale, tokens }: { place: Place; scale: n
         const half = (name.length * fontSize * 0.6) / 2; // about half the text's width
         const shift = Math.max(0, half + 0.1 - e.x) - Math.max(0, e.x + half + 0.1 - place.size.w);
         const below = tokens.some((t) => Math.abs(t.x - (e.x + shift)) < half + 0.45 && t.y - e.y > 0.2 && t.y - e.y < r + 0.45 + fontSize + 0.45);
+        // On a small slip, like the creatures' tags.
+        const cy = e.y + (below ? -(r + 0.2) : r + 0.45) - fontSize * 0.35;
         return (
-          <text key={e.id} className="entrance-name" x={e.x + shift} y={e.y} dy={below ? -(r + 0.2) : r + 0.45} fontSize={fontSize}>
-            {name}
-          </text>
+          <g key={e.id} transform={`translate(${e.x + shift} ${cy})`}>
+            <rect className="slip" x={-half - fontSize * 0.4} y={-fontSize * 0.75} width={2 * half + fontSize * 0.8} height={fontSize * 1.5} rx={fontSize * 0.15} />
+            <text className="entrance-name" dy="0.35em" fontSize={fontSize}>
+              {name}
+            </text>
+          </g>
         );
       })}
     </g>
@@ -1188,9 +1192,7 @@ export function TrapLayer({ traps, dm, selectedId, onTap }: { traps: Trap[]; dm:
           >
             <circle r={Math.max(t.r, 0.45)} className={pit ? 'trap-pit' : 'trap-area'} />
             {!pit && (
-              <text dy="0.33em" fontSize={0.45} className="trap-icon">
-                ⚠
-              </text>
+              <MapIcon name="warning" size={0.5} className="trap-icon" />
             )}
             {(dm || t.found) && (
               <text y={Math.max(t.r, 0.45) + 0.32} fontSize={0.24} className="trap-label">

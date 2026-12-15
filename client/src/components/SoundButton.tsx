@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { RoomState } from '../../../shared/protocol.ts';
 import { read, write } from '../socket.ts';
 import { sound, soundScene } from '../sound.ts';
+import { Icon } from './Icon.tsx';
 
 const KEY = 'dnd.sound';
 
@@ -41,7 +42,7 @@ export function SoundButton({ state, className = 'icon-btn sound-toggle', withTe
   };
   return (
     <button className={className} onClick={toggle} aria-pressed={wanted} aria-label={wanted ? 'Sound off' : 'Sound on'} title={wanted ? 'Sound off' : 'Sound on'} data-testid="sound-toggle">
-      {wanted ? '🔊' : '🔈'}
+      <Icon name={wanted ? 'speakerOn' : 'speaker'} size={18} />
       {withText && (wanted ? ' Sound: on' : ' Sound: off')}
     </button>
   );

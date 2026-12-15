@@ -1,6 +1,7 @@
 import type { RoomState } from '../../../shared/protocol.ts';
 import { REGION } from '../../../shared/travel.ts';
 import { PlaceMark, RegionArt, RegionBanner, RegionFrame, RegionRoads, useRegion } from './RegionMap.tsx';
+import { MapIcon } from './Icon.tsx';
 
 /**
  * The regional map on the Main Screen, while the DM shows it or the party is on the road.
@@ -36,9 +37,7 @@ export function TableRegion({ state }: { state: RoomState }) {
             {p.id === shown.here && (
               <g transform="translate(1.9 -1.9)">
                 <circle r={1.15} className="travel-party-badge" />
-                <text className="travel-party" dy="0.55">
-                  ★
-                </text>
+                <MapIcon name="star" size={1.5} className="travel-party" />
               </g>
             )}
             <text className="travel-name" y={-2.6}>
@@ -50,9 +49,7 @@ export function TableRegion({ state }: { state: RoomState }) {
           <g transform={`translate(${road.x} ${road.y})`} className="travel-pin here" data-testid="region-party">
             <circle r={2.7} className="travel-here-ring" />
             <circle r={1.3} className="travel-party-badge" />
-            <text className="travel-party" dy="0.6">
-              ★
-            </text>
+            <MapIcon name="star" size={1.5} className="travel-party" />
           </g>
         )}
       </svg>

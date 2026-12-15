@@ -25,7 +25,7 @@ export default async function (t) {
   await dm.locator('[data-testid^="dm-quest-"]').waitFor();
   await p.getByTestId('open-quests').click();
   await p.getByTestId('quest-log').getByText('No quests yet').waitFor();
-  await p.getByText('← Back to the map').click();
+  await p.getByText('Back to the map', { exact: true }).click();
 
   // The DM speaks for people: Ana says hello, the DM answers with a ready-made line.
   await tapToken(p, first);
@@ -52,7 +52,7 @@ export default async function (t) {
   }
   await p.getByTestId('quest-accept').click();
   await p.locator('[data-testid="quest-log"] .quest.active').waitFor();
-  await p.getByText('← Back to the map').click();
+  await p.getByText('Back to the map', { exact: true }).click();
 
   // A social check, rolled by the server.
   await p.getByTestId('talk-persuade').click();
@@ -64,7 +64,7 @@ export default async function (t) {
   await dm.getByTestId('quest-status').first().selectOption('done');
   await p.getByTestId('open-quests').click();
   await p.locator('[data-testid="quest-log"] .quest.done').waitFor();
-  await p.getByText('← Back to the map').click();
+  await p.getByText('Back to the map', { exact: true }).click();
 
   // The recap: what happened, shown on every screen.
   await dm.getByTestId('story-recap').click();

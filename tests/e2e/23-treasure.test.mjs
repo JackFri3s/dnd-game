@@ -6,7 +6,7 @@ import { centre, check, drag, startGame } from './helpers.mjs';
 const coins = async (p) => {
   await p.getByTestId('open-character').click();
   const text = await p.getByTestId('coins').innerText();
-  await p.getByText('← Close').first().click();
+  await p.getByRole('button', { name: 'Close', exact: true }).first().click();
   return text;
 };
 
@@ -50,7 +50,7 @@ export default async function (t) {
   await p.getByTestId('open-character').click();
   await p.getByTestId('item-Ring of Protection').getByRole('button', { name: 'Attune' }).click();
   await p.getByTestId('item-Ring of Protection').getByRole('button', { name: 'Attuned' }).waitFor();
-  await p.getByText('← Close').first().click();
+  await p.getByRole('button', { name: 'Close', exact: true }).first().click();
 
   // The smithy: buy a dagger, sell the garnet, haggle.
   await p.getByTestId('open-shop').click();
@@ -77,7 +77,7 @@ export default async function (t) {
   await p.getByTestId('haggle').click();
   await p.getByTestId('haggle').waitFor({ state: 'detached' });
   check(/off|more|usual/.test(await p.getByTestId('shop').innerText()), 'the haggle result is shown');
-  await p.getByText('← Back to the map').click();
+  await p.getByText('Back to the map', { exact: true }).click();
 
   // Ana gives Ben a torch and 10 gp, and puts 20 gp in the party pot.
   await p.getByTestId('open-bag').click();
@@ -90,11 +90,11 @@ export default async function (t) {
   await p.getByTestId('bag-gold').fill('20');
   await p.getByTestId('gold-to-party').click();
   await p.getByTestId('party-gold').filter({ hasText: /^20 gp$/ }).waitFor();
-  await p.getByText('← Back to the map').click();
+  await p.getByText('Back to the map', { exact: true }).click();
   await q.getByTestId('open-bag').click();
   await q.locator('[data-testid="bag"] li', { hasText: 'Torch' }).waitFor();
   check((await q.locator('[data-testid="bag"] .kv').first().innerText()).includes('15 gp'), 'Ben has 5 + 10 gp');
-  await q.getByText('← Back to the map').click();
+  await q.getByText('Back to the map', { exact: true }).click();
 
   // The DM shares the pot out: 10 gp each.
   await dm.getByTestId('tab-party').click();

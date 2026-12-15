@@ -409,7 +409,7 @@ export const combatRequests = {
         const d20 = r.autoFail ? 1 : (mode === 'adv' ? Math.max(...dice) : mode === 'dis' ? Math.min(...dice) : dice[0]);
         roll = game.recordRoll(room, {
           id: crypto.randomUUID(), byId: me.id, byName: token.name,
-          label: `${token.name} → ${target.name}: ${msg.what === 'grapple' ? 'grapple' : 'shove'} (DC ${dc} ${ability.toUpperCase()} save)`,
+          label: `${token.name} tries to ${msg.what === 'grapple' ? 'grapple' : 'shove'} ${target.name} (DC ${dc} ${ability.toUpperCase()} save)`,
           groups: [{ sides: 20, rolls: dice, kept: [d20], total: d20 }], modifier: r.total - d20, total: r.total, at: Date.now(),
           outcomes: [{ target: target.name, result: resisted ? 'saved' : 'failed', damage: 0, note }],
         });
@@ -513,7 +513,7 @@ export const combatRequests = {
       addCondition(token, 'dead');
       note += ' · dead';
     }
-    const roll = game.recordRoll(room, d20Roll(token.ownerId ?? me!.id, token.name, `${token.name}: Death saving throw`, d20, buff.total, { target: token.name, result: out.saved ? 'saved' : 'failed', damage: 0, note: `${note} (${c.deathSaves.successes}✓ ${c.deathSaves.failures}✗)` }));
+    const roll = game.recordRoll(room, d20Roll(token.ownerId ?? me!.id, token.name, `${token.name}: Death saving throw`, d20, buff.total, { target: token.name, result: out.saved ? 'saved' : 'failed', damage: 0, note: `${note} (${c.deathSaves.successes} saved, ${c.deathSaves.failures} failed)` }));
     await game.commit(room);
     return { roll } satisfies Requests['combat:deathsave']['result'];
   },

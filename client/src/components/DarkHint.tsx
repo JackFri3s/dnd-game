@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { RoomState } from '../../../shared/protocol.ts';
 import { darkness, lightsOf } from '../../../shared/vision.ts';
 import type { GameStore } from '../game.ts';
+import { Icon } from './Icon.tsx';
 
 /**
  * Whether the party stands in the dark with nothing to see by: no torch, no Darkvision,
@@ -40,10 +41,11 @@ export function DarkHint({ store, state }: { store: GameStore; state: RoomState 
         <strong>It's pitch dark here.</strong> Nobody in the party has a light or Darkvision, so the Main Screen shows almost
         nothing.
       </p>
-      <p className="hint">Players can light a torch with 🔥 on their phone, or you can do it for them.</p>
+      <p className="hint">Players can light a torch with the flame button on their phone, or you can do it for them.</p>
       <div className="row-buttons">
         <button className="button small primary" onClick={lightAll} data-testid="dark-torches">
-          🔥 Give everyone a torch
+          <Icon name="flame" size={18} />
+          Give everyone a torch
         </button>
         <button className="text-button" onClick={() => setDismissed(state.placeId)} data-testid="dark-leave">
           Leave it dark

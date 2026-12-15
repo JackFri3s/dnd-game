@@ -113,7 +113,7 @@ export function MonsterHelper({ store, state, token, monster, onRoll }: { store:
             melee: s.melee,
             ...(s.extra?.length ? { extra: s.extra } : {}),
           }));
-          outcomes.push(...(last.outcomes ?? []).map((o) => ({ ...o, target: `${s.label} → ${o.target}` })));
+          outcomes.push(...(last.outcomes ?? []).map((o) => ({ ...o, target: `${s.label}: ${o.target}` })));
         }
         if (last) onRoll(plan.attack.length > 1 ? { ...last, label: `${token.name}: ${plan.name}`, outcomes } : last);
       }
@@ -134,7 +134,7 @@ export function MonsterHelper({ store, state, token, monster, onRoll }: { store:
       </div>
       <div className="button-row">
         {!plan.short && (
-          <button className="button primary important-red" disabled={busy} onClick={() => run(true, true)} data-testid="helper-do">
+          <button className="button primary" disabled={busy} onClick={() => run(true, true)} data-testid="helper-do">
             {plan.moveTo ? 'Move and attack' : `Attack ${plan.target.name}`}
           </button>
         )}

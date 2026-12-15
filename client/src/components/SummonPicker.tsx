@@ -60,7 +60,7 @@ export function SummonPicker({
       </label>
       {m && <p className="hint">AC {m.ac} · {m.hp} HP · speed {m.speed.walk ?? 30} ft{m.actions.length ? ` · ${m.actions.map((a) => a.name).join(', ')}` : ''}</p>}
       {error && <p className="error">{error}</p>}
-      <button className="button primary important" disabled={!m} onClick={summon} data-testid="summon">
+      <button className="button primary" disabled={!m} onClick={summon} data-testid="summon">
         Summon {count > 1 ? `${count} ` : ''}{m?.name ?? '…'}
       </button>
     </div>

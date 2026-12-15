@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { Icon } from '../components/Icon.tsx';
 
 /** One thing still to do before a button can be used; `count` is shown after the text ("Skills still to choose: 2"). */
 export interface Missing {
@@ -52,7 +53,7 @@ export function MissingList({ items, testId, compact = false }: { items: Missing
               </span>
             ))}
           </span>
-          {more && <span className="missing-more" aria-hidden>▾</span>}
+          {more && <span className="missing-more" aria-hidden><Icon name="chevronDown" size={16} /></span>}
         </button>
       </div>
     );
@@ -62,7 +63,7 @@ export function MissingList({ items, testId, compact = false }: { items: Missing
       {compact ? (
         <button type="button" className="missing-line" aria-expanded onClick={() => setOpen(false)} data-testid={testId ? `${testId}-more` : undefined}>
           <span className="missing-title grow">Still to do:</span>
-          <span className="missing-more" aria-hidden>▴</span>
+          <span className="missing-more" aria-hidden><Icon name="chevronUp" size={16} /></span>
         </button>
       ) : (
         <span className="missing-title">Still to do:</span>

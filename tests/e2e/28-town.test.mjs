@@ -17,7 +17,7 @@ export default async function (t) {
   const keep = dm.locator('.list li').filter({ hasText: / Keep · door/ });
   await keep.getByRole('button', { name: 'Walk in' }).click();
   // (its stairs up listed just under its door)
-  await keep.locator('xpath=following-sibling::li[1]').filter({ hasText: /↳ Upstairs · stairs up/ }).waitFor();
+  await keep.locator('xpath=following-sibling::li[1]').filter({ hasText: /Upstairs · stairs up/ }).waitFor();
 
   // A monster added now lands by the party inside the keep, not at the town gate where they arrived.
   await addMonster(dm, 'goblin warrior', 'Goblin Warrior');

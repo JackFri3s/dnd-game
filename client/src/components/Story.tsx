@@ -7,6 +7,7 @@ import type { Npc } from '../../../shared/places.ts';
 import { ATTITUDES, TALK_OPTIONS, factsFor, npcReply, playerLine, type Attitude, type Conversation, type TalkKind } from '../../../shared/talk.ts';
 import { STATUS_TEXT, type Quest, type QuestStatus } from '../../../shared/quests.ts';
 import { makeRng } from '../../../shared/random.ts';
+import { Icon } from './Icon.tsx';
 
 // The story: talking to people, quests, and the "last time on…" recap.
 
@@ -24,7 +25,7 @@ function Lines({ conv, max = 8 }: { conv: Conversation | undefined; max?: number
       {conv.lines.slice(-max).map((l, i) => (
         <li key={i} className={`talk-line ${l.from}`}>
           <strong>{l.who}</strong> {l.text}
-          {l.check && <span className={`hint check ${l.check.success ? 'ok' : 'no'}`}> · {l.check.label}: {l.check.total} {l.check.success ? '✓' : '✗'}</span>}
+          {l.check && <span className={`hint check ${l.check.success ? 'ok' : 'no'}`}> · {l.check.label}: {l.check.total} {l.check.success ? 'success' : 'failure'}</span>}
         </li>
       ))}
     </ul>
@@ -57,7 +58,7 @@ export function TalkBar({ store, state, token, person, onClose, onRoll, onShop }
       <div className="row">
         <strong className="grow">Talking to {person.name}</strong>
         <button className="icon-btn" onClick={onClose} aria-label="Stop talking">
-          ✕
+          <Icon name="close" size={18} />
         </button>
       </div>
       <Lines conv={conv} />
@@ -71,7 +72,8 @@ export function TalkBar({ store, state, token, person, onClose, onRoll, onShop }
         ))}
         {onShop && (
           <button className="chip" onClick={onShop}>
-            🛒 Buy
+            <Icon name="cart" size={18} />
+            Buy
           </button>
         )}
       </div>
@@ -110,7 +112,8 @@ export function QuestLog({ store, state, onClose }: { store: GameStore; state: R
       <div className="overlay-inner stack-sm">
         <header className="builder-head">
           <button className="text-button" onClick={onClose}>
-            ← Back to the map
+            <Icon name="chevronLeft" size={18} />
+            Back to the map
           </button>
         </header>
         <h2 className="char-name">Quests</h2>
@@ -233,7 +236,8 @@ function DmQuests({ store, state }: { store: GameStore; state: RoomState }) {
               ))}
             </select>
             <button className="button small" onClick={() => run(store.request('quest:make', giver ? { giverId: giver } : {}))} data-testid="quest-make">
-              ✨ Make one up
+              <Icon name="sparkle" size={18} />
+              Make one up
             </button>
             <button className="button small" onClick={() => setEditing(blankQuest())} data-testid="quest-new">
               + Write one
@@ -393,7 +397,7 @@ function DmRecap({ store, state }: { store: GameStore; state: RoomState }) {
   return (
     <div className="stack-sm">
       <button className={`button ${state.recap ? 'on' : ''}`} onClick={() => run(store.request('recap:show', { on: !state.recap }))} data-testid="recap-show">
-        {state.recap ? 'Hide the recap' : '📖 Show “last time on…” on every screen'}
+        {state.recap ? 'Hide the recap' : 'Show “last time on…” on every screen'}
       </button>
       <form
         className="inline-form"
@@ -431,18 +435,18 @@ export function StoryPanel({ store, state }: { store: GameStore; state: RoomStat
   }, [waiting]);
   return (
     <>
-      <div className="segmented sub-tabs">
+      <div className="tabs" role="tablist">
         <button className={tab === 'quests' ? 'on' : ''} onClick={() => setTab('quests')} data-testid="story-quests">
           Quests{state.quests.length ? ` ${state.quests.length}` : ''}
         </button>
         <button className={tab === 'talk' ? 'on' : ''} onClick={() => setTab('talk')} data-testid="story-talk">
-          People{waiting ? ' •' : ''}
+          People{!!waiting && <span className="tab-dot" aria-label="new" />}
         </button>
         <button className={tab === 'handouts' ? 'on' : ''} onClick={() => setTab('handouts')} data-testid="story-handouts">
           Handouts
         </button>
         <button className={tab === 'messages' ? 'on' : ''} onClick={() => setTab('messages')} data-testid="story-messages">
-          Messages{unread ? ' •' : ''}
+          Messages{!!unread && <span className="tab-dot" aria-label="new" />}
         </button>
         <button className={tab === 'recap' ? 'on' : ''} onClick={() => setTab('recap')} data-testid="story-recap">
           Recap

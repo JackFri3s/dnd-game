@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { RoomState } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
+import { Icon } from './Icon.tsx';
 
 /** The characters of the party on the map, each once. */
 function partyIds(state: RoomState) {
@@ -62,7 +63,8 @@ export function PartyRest({ store, state }: { store: GameStore; state: RoomState
         }}
         data-testid="party-long-rest"
       >
-        🌙 Long Rest for the party
+        <Icon name="moon" size={18} />
+        Long Rest for the party
       </button>
       {error && <p className="error">{error}</p>}
     </div>

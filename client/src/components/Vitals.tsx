@@ -56,11 +56,14 @@ export function Vitals({ store, state, token, character, onRoll }: { store: Game
         <div className={`vitals-hp ${pct <= 25 ? 'low' : ''}`} data-testid="my-hp" aria-label={`Hit points ${hp.current} of ${hp.max}`}>
           <span className="vitals-bar" style={{ width: `${pct}%` }} />
           <span className="vitals-hp-text">
-            ❤ {hp.current}/{hp.max}
+            {hp.current}/{hp.max}
             {hp.temp > 0 ? ` +${hp.temp}` : ''} HP
           </span>
         </div>
-        <span className="vitals-ac" title="Armor Class" data-testid="my-ac">🛡 {ac}</span>
+        <span className="seal" title="Armor Class" data-testid="my-ac">
+          <b>{ac}</b>
+          <small>AC</small>
+        </span>
       </div>
       {(conditions.length > 0 || (token.exhaustion ?? 0) > 0) && (
         <div className="vitals-conditions" data-testid="my-conditions">
@@ -91,14 +94,13 @@ export function Vitals({ store, state, token, character, onRoll }: { store: Game
                   <strong>Dying</strong> at 0 HP <HelpButton term="death-saves" label="death saving throws" />
                 </span>
                 <span className="death-marks" aria-label={`${saves.successes} successes, ${saves.failures} failures`}>
-                  {'✓'.repeat(saves.successes)}
-                  <span className="dim">{'✓'.repeat(3 - saves.successes)}</span> {'✗'.repeat(saves.failures)}
-                  <span className="dim">{'✗'.repeat(3 - saves.failures)}</span>
+                  {[0, 1, 2].map((i) => <span key={`s${i}`} className={`diamond successes ${i < saves.successes ? 'on' : ''}`} />)}
+                  {[0, 1, 2].map((i) => <span key={`f${i}`} className={`diamond failures ${i < saves.failures ? 'on' : ''}`} />)}
                 </span>
               </div>
               {canSave ? (
                 <button
-                  className="button primary block important-red"
+                  className="button primary block"
                   onClick={() => store.request('combat:deathsave', { tokenId: token.id }).then(({ roll }) => (setError(null), onRoll?.(roll)), (e: Error) => setError(e.message))}
                   data-testid="death-save"
                 >
@@ -124,7 +126,7 @@ export function SpellPills({ spells }: { spells: ReturnType<typeof spellsOn> }) 
     <div className="vitals-conditions" data-testid="spells-on">
       {spells.map((x) => (
         <button key={x.spell} type="button" className={`pill small spell-pill ${open === x.spell ? 'on' : ''}`} onClick={() => setOpen(open === x.spell ? null : x.spell)}>
-          ✦ {x.spell}
+          {x.spell}
         </button>
       ))}
       {shown && (

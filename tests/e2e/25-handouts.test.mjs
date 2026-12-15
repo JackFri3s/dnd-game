@@ -29,7 +29,7 @@ export default async function (t) {
   await p.getByRole('button', { name: 'Menu' }).click();
   await p.getByTestId('open-handouts').click();
   await p.getByTestId('player-handouts').getByText('Come alone.').waitFor();
-  await p.getByText('← Back to the map').click();
+  await p.getByText('Back to the map', { exact: true }).click();
   await dm.getByTestId('handout-hide').click();
   await table.getByTestId('table-handout').waitFor({ state: 'detached' });
 
@@ -48,7 +48,7 @@ export default async function (t) {
   await p.getByTestId('open-messages').click();
   await p.getByTestId('message-text').fill('Can I pick the lock without the guard noticing?');
   await p.getByTestId('message-send').click();
-  await dm.getByTestId('story-messages').filter({ hasText: '•' }).waitFor();
+  await dm.getByTestId('story-messages').locator('.tab-dot').waitFor();
   await dm.getByTestId('story-messages').click();
   await dm.getByTestId('messages-Ana').filter({ hasText: 'new' }).waitFor();
   await dm.getByTestId('messages-Ana').click();
@@ -56,7 +56,7 @@ export default async function (t) {
   await dm.getByTestId('message-text').fill('Roll Sleight of Hand, quietly.');
   await dm.getByTestId('message-send').click();
   await p.getByTestId('messages').getByText('Roll Sleight of Hand').waitFor();
-  await p.getByText('← Back to the map').click();
+  await p.getByText('Back to the map', { exact: true }).click();
 
   // Sound: the DM picks the tavern; the Main Screen's button turns sound on.
   await dm.getByTestId('tab-table').click();

@@ -3,6 +3,7 @@ import type { Handout, Message, RoomState } from '../../../shared/protocol.ts';
 import type { Character } from '../../../shared/rules.ts';
 import type { GameStore } from '../game.ts';
 import { read, write } from '../socket.ts';
+import { Icon } from './Icon.tsx';
 
 // Handouts (letters, notes, maps and pictures the DM gives the players) and private
 // messages between the DM and one player.
@@ -143,7 +144,8 @@ export function PlayerMessages({ store, state, character, onClose }: { store: Ga
       <div className="overlay-inner stack-sm">
         <header className="builder-head">
           <button className="text-button" onClick={onClose}>
-            ← Back to the map
+            <Icon name="chevronLeft" size={18} />
+            Back to the map
           </button>
         </header>
         <h2 className="char-name">Messages with the DM</h2>
@@ -168,7 +170,8 @@ function DmMessages({ store, state }: { store: GameStore; state: RoomState }) {
       <div className="stack-sm">
         <div className="row">
           <button className="text-button" onClick={() => setPick(null)}>
-            ← Everyone
+            <Icon name="chevronLeft" size={18} />
+            Everyone
           </button>
           <strong className="grow">{chosen.name}</strong>
         </div>
@@ -309,7 +312,7 @@ function DmHandouts({ store, state }: { store: GameStore; state: RoomState }) {
         <div key={h.id} className="card stack-sm" data-testid={`dm-handout-${h.title}`}>
           <button className="expandable-head row" onClick={() => setOpen(open === h.id ? null : h.id)} aria-expanded={open === h.id}>
             <strong className="grow">{h.title}</strong>
-            {h.image && <span aria-label="has a picture">🖼</span>}
+            {h.image && <span aria-label="has a picture"><Icon name="image" size={18} /></span>}
           </button>
           <p className="hint">{Object.keys(h.given).length ? `Given to ${Object.keys(h.given).map(name).join(', ')}` : 'Not given to anyone yet'}</p>
           {open === h.id && <HandoutCard handout={h} code={state.code} />}
@@ -363,7 +366,8 @@ export function PlayerHandouts({ state, onClose }: { state: RoomState; onClose: 
       <div className="overlay-inner stack-sm">
         <header className="builder-head">
           <button className="text-button" onClick={onClose}>
-            ← Back to the map
+            <Icon name="chevronLeft" size={18} />
+            Back to the map
           </button>
         </header>
         <h2 className="char-name">Handouts</h2>

@@ -233,7 +233,7 @@ export function AimBar({ aimState, character, rules, onRoll }: { aimState: Retur
               {inside.map((x, i) => (
                 <span key={x.token.id} className={x.ally ? 'ally' : ''} data-testid={`inside-${x.token.name}`}>
                   {i ? ', ' : ''}
-                  {x.ally ? `⚠ ${x.token.name} (your side)` : x.token.name}
+                  {x.ally ? `${x.token.name} (your side)` : x.token.name}
                 </span>
               ))}
               {allies.length > 0 && <div className="hint">Careful: the spell hits your own side too.</div>}
@@ -248,7 +248,7 @@ export function AimBar({ aimState, character, rules, onRoll }: { aimState: Retur
       {error && <p className="error">{error}</p>}
       <div className="button-row">
         <button className="button" onClick={aimState.cancel}>Cancel</button>
-        <button className="button primary important" disabled={!preview} onClick={() => aimState.cast(character).then((r) => r && onRoll?.(r))} data-testid="cast">
+        <button className="button primary" disabled={!preview} onClick={() => aimState.cast(character).then((r) => r && onRoll?.(r))} data-testid="cast">
           Cast <span translate={aim.spell ? 'no' : undefined}>{aim.label}</span>
         </button>
       </div>
@@ -619,7 +619,7 @@ export function ActionPanel({
               </button>
             )}
             {weapon && targeting && (
-              <button className="button primary important-red" onClick={() => attackWithWeapon(weapon)} data-testid="use-action">
+              <button className="button primary" onClick={() => attackWithWeapon(weapon)} data-testid="use-action">
                 {weapon.save ? 'Aim' : 'Attack a target'}
               </button>
             )}
@@ -630,13 +630,13 @@ export function ActionPanel({
                     Give to someone
                   </button>
                 )}
-                <button className="button primary important" onClick={drink} data-testid="drink">
+                <button className="button primary" onClick={drink} data-testid="drink">
                   Drink
                 </button>
               </>
             )}
             {spell && (spell.area || targeting) && !SUMMONINGS[spell.index] && (
-              <button className="button primary important" onClick={() => castSpell(spell)} data-testid="use-action">
+              <button className="button primary" onClick={() => castSpell(spell)} data-testid="use-action">
                 {spell.area ? 'Aim' : spell.healing ? 'Heal someone' : spell.attack || spell.save ? 'Choose a target' : 'Cast'}
               </button>
             )}

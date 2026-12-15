@@ -104,7 +104,7 @@ export const doorsRequests = {
       note = broken ? 'the door breaks!' : dealt ? `${damage} of ${strength.hp} damage: it's splintering` : 'no effect';
       game.touchPlace(room, place.id, false);
     }
-    const roll = game.recordRoll(room, d20Roll(me.id, attacker.name, `${attacker.name} → ${strength.name}: ${cleanTitle(msg.label) || 'attack'} (AC ${strength.ac})`, d20, toHit, { target: strength.name, result: hit ? (d20 === 20 ? 'crit' : 'hit') : 'miss', damage: dealt, note }));
+    const roll = game.recordRoll(room, d20Roll(me.id, attacker.name, `${attacker.name} attacks ${strength.name}: ${cleanTitle(msg.label) || 'attack'} (AC ${strength.ac})`, d20, toHit, { target: strength.name, result: hit ? (d20 === 20 ? 'crit' : 'hit') : 'miss', damage: dealt, note }));
     await game.commit(room);
     return { roll } satisfies Requests['door:smash']['result'];
   },

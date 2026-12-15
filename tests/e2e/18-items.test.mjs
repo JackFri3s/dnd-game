@@ -27,7 +27,7 @@ export default async function (t) {
   await p.getByLabel('Spell on Spell Scroll, Level 1').selectOption({ label: 'Cure Wounds' });
   await p.getByTestId('item-Spell Scroll, Level 1').filter({ hasText: ': Cure Wounds' }).waitFor();
   await p.getByTestId('carrying').waitFor();
-  await p.getByText('← Close').first().click();
+  await p.getByRole('button', { name: 'Close', exact: true }).first().click();
   await dm.getByTestId('start-campaign').click();
   await p.getByTestId('player-game').waitFor();
 

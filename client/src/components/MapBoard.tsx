@@ -26,6 +26,7 @@ import { shownView } from '../camera.ts';
 import { downState } from '../down.ts';
 import { useArt } from '../art.ts';
 import { ArtDefs, TokenClips, TokenPicture, tokenSprite, tokenSquares } from './ArtSprites.tsx';
+import { MapIcon } from './Icon.tsx';
 
 export interface Camera {
   x: number; // centre of the view, in map units (1 unit = 5 ft)
@@ -108,13 +109,6 @@ interface Props {
 
 const MIN_SCALE = 8;
 
-// Paper textures (drawn by the browser from SVG noise) for the parchment style.
-const GRAIN = `data:image/svg+xml;utf8,${encodeURIComponent(
-  "<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.36 0 0 0 0 0.26 0 0 0 0 0.13 0 0 0 0.2 0'/></filter><rect width='256' height='256' filter='url(#g)'/></svg>",
-)}`;
-const STAINS = `data:image/svg+xml;utf8,${encodeURIComponent(
-  "<svg xmlns='http://www.w3.org/2000/svg' width='768' height='768'><filter id='s'><feTurbulence type='fractalNoise' baseFrequency='0.005' numOctaves='4' seed='5' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.36 0 0 0 0 0.16 0 0 0 0.6 -0.25'/></filter><rect width='768' height='768' filter='url(#s)'/></svg>",
-)}`;
 const MAX_SCALE = 220;
 
 /** Draws the map (on its 5 ft squares) with its tokens. Used on the Main Screen, phones and the DM device. */
@@ -522,18 +516,11 @@ export function MapBoard({
         <svg width={layerBox.width} height={layerBox.height}>
           <g transform={transformOf(paintedCam)}>
         <defs>
-          {/* Parchment style: paper grain and stains that move and zoom with the map */}
-          <pattern id="board-grain" patternUnits="userSpaceOnUse" width={4} height={4}>
-            <image href={GRAIN} width={4} height={4} />
-          </pattern>
-          <pattern id="board-stains" patternUnits="userSpaceOnUse" width={24} height={24}>
-            <image href={STAINS} width={24} height={24} />
-          </pattern>
           {/* The squares (5 ft each): one faint pattern for the whole board, drawn with the map, not per frame. */}
           <pattern id="board-grid" patternUnits="userSpaceOnUse" width={1} height={1}>
             <path className="grid-line" d="M1,0V1H0" fill="none" strokeWidth={1 / paintedCam.scale} />
           </pattern>
-          {/* A soft darkening towards the map's edges (Parchment and Fantasy): light, so the edges stay readable. */}
+          {/* A soft darkening towards the map's edges: light, so the edges stay readable. */}
           <radialGradient id="board-vignette" cx="50%" cy="50%" r="70%">
             <stop offset="72%" stopColor="rgb(110,75,30)" stopOpacity={0} />
             <stop offset="100%" stopColor="rgb(110,75,30)" stopOpacity={0.18} />
@@ -541,8 +528,6 @@ export function MapBoard({
         </defs>
         <rect className="board-bg" x={0} y={0} width={state.board.w} height={state.board.h} rx={0.2} />
         {state.place && <PlaceLayer place={state.place} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} view={paintedView} />}
-        <rect className="board-tex" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-stains)" />
-        <rect className="board-tex" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-grain)" />
         <rect className="board-vignette" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-vignette)" />
         {/* Over the ground, under the tokens (they're on the layer above); hidden when zoomed far out. */}
         {state.settings.grid !== false && paintedCam.scale >= 10 && (
@@ -699,7 +684,8 @@ export function MapBoard({
                   <circle r={0.47} className="token-ring token-ring-top" stroke={token.color} style={{ fill: 'none' }} />
                   {/* the short name ("G2") on a small tag, so same-looking creatures can be told apart */}
                   <g transform={`translate(0.34 0.3) rotate(${rotation})`} className="token-tag">
-                    <circle r={0.16} fill={token.color} />
+                    <rect className="slip" x={-(token.label.length * 0.055 + 0.08)} y={-0.13} width={token.label.length * 0.11 + 0.16} height={0.26} rx={0.04} />
+                    <rect x={-(token.label.length * 0.055 + 0.08)} y={-0.13} width={0.05} height={0.26} fill={token.color} />
                     <text className="token-label" dy="0.35em" fontSize={0.17}>
                       {token.label}
                     </text>
@@ -723,25 +709,27 @@ export function MapBoard({
                 <g transform={`translate(-0.42 -0.42) rotate(${rotation})`} className="spell-mark" data-testid={`spells-${token.name}`}>
                   <title>{spells.map((x) => x.spell).join(', ')}</title>
                   <circle r={0.17} />
-                  <text dy="0.35em" fontSize={0.19}>{spells.length > 1 ? `✦${spells.length}` : '✦'}</text>
+                  {spells.length > 1 ? <text dy="0.35em" fontSize={0.19}>{spells.length}</text> : <MapIcon name="sparkle" size={0.24} className="map-icon" />}
                 </g>
               )}
               {coverMarks?.[token.id] ? (
                 <g transform={`translate(0.42 -0.42) rotate(${rotation})`} className={`cover-mark cover-${coverMarks[token.id]}`} data-testid={`cover-${token.name}`}>
                   <title>{coverText(coverMarks[token.id])}</title>
                   <circle r={0.2} />
-                  <text dy="0.35em" fontSize={0.2}>
-                    {coverMarks[token.id] === 'total' ? '✕' : coverMarks[token.id] === 5 ? '¾' : '½'}
-                  </text>
+                  {coverMarks[token.id] === 'total' ? (
+                    <MapIcon name="close" size={0.22} className="map-icon" />
+                  ) : (
+                    <text dy="0.35em" fontSize={0.2}>
+                      {coverMarks[token.id] === 5 ? '¾' : '½'}
+                    </text>
+                  )}
                 </g>
               ) : null}
               {why && (
                 <g transform={`translate(0.42 0.42) rotate(${rotation})`} className="unseen-mark" data-testid={`unseen-${token.name}`} data-why={why}>
                   <title>{unseenText(why)}</title>
                   <circle r={0.2} />
-                  <text dy="0.35em" fontSize={0.22}>
-                    ⊘
-                  </text>
+                  <MapIcon name="eyeOff" size={0.26} className="map-icon" />
                 </g>
               )}
               {showHp && hp && (
@@ -809,7 +797,7 @@ function ConditionTag({ text: raw, rotation, dying }: { text: string; rotation: 
   const w = text.length * 0.1 + 0.16;
   return (
     <g transform={`rotate(${rotation}) translate(0 0.44)`} className={`condition-tag ${dying ? 'dying' : ''}`} pointerEvents="none">
-      <rect x={-w / 2} y={-0.12} width={w} height={0.24} rx={0.12} />
+      <rect className="slip" x={-w / 2} y={-0.12} width={w} height={0.24} rx={0.04} />
       <text className="condition-label" dy="0.06" fontSize={0.17}>
         {text}
       </text>

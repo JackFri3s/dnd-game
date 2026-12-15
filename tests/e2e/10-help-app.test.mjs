@@ -11,7 +11,7 @@ export default async function (t) {
   await ana.getByLabel('Search the rules').fill('poison');
   await ana.getByRole('button', { name: 'Poisoned', exact: true }).click();
   check(/Disadvantage/.test(await ana.getByTestId('rules-entry').innerText()), 'Poisoned explains its disadvantage');
-  await ana.getByRole('button', { name: '← All rules' }).click();
+  await ana.getByRole('button', { name: 'All rules', exact: true }).click();
   await ana.getByLabel('Search the rules').fill('fire bolt');
   await ana.getByRole('button', { name: 'Fire Bolt', exact: true }).click();
   check(/Cantrip/.test(await ana.getByTestId('rules-entry').innerText()), 'spells are explained too');

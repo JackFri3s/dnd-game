@@ -3,6 +3,7 @@ import type { Character, RulesData } from '../../../shared/rules.ts';
 import type { DiceRoll } from '../../../shared/protocol.ts';
 import { CharacterSheet } from './CharacterSheet.tsx';
 import { quickCharacter } from './assemble.ts';
+import { Icon } from '../components/Icon.tsx';
 
 /** "Roll me a character": a few optional choices, real dice, and a ready level-1 character. */
 export function QuickRoll({
@@ -49,7 +50,7 @@ export function QuickRoll({
     return (
       <div className="stack" data-testid="quick-result">
         <header className="builder-head">
-          <button className="text-button" onClick={() => setResult(null)}>← Change choices</button>
+          <button className="text-button" onClick={() => setResult(null)}><Icon name="chevronLeft" size={18} />Change choices</button>
         </header>
         <CharacterSheet character={result} rules={rules} editable={false} onSave={async () => {}} onEdit={() => {}} />
         {error && <p className="error">{error}</p>}
@@ -76,7 +77,7 @@ export function QuickRoll({
   return (
     <div className="stack-sm" data-testid="quick-roll">
       <header className="builder-head">
-        <button className="text-button" onClick={onCancel}>← Back</button>
+        <button className="text-button" onClick={onCancel}><Icon name="chevronLeft" size={18} />Back</button>
       </header>
       <h2>Roll me a character</h2>
       <p className="hint">Answer what you like, leave the rest to chance. The dice are rolled for everyone to see; you get a ready level-1 character to keep or roll again.</p>

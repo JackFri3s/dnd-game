@@ -6,6 +6,7 @@ import { inParty } from '../../../shared/party.ts';
 import { GROUNDS, PACES, REGION, defaultPin, milesBetween, planTrip, tripText, type Ground, type Pace } from '../../../shared/travel.ts';
 import type { GameStore } from '../game.ts';
 import { PlaceMark, RegionArt, RegionBanner, RegionFrame, RegionRoads, useRegion } from './RegionMap.tsx';
+import { MapIcon } from './Icon.tsx';
 
 /**
  * The regional map (in miles): every top-level place is a pin the DM can drag. Pick where
@@ -144,7 +145,7 @@ export function TravelPanel({ store, state, run, busy }: { store: GameStore; sta
               {p.id === here && (
                 <g transform="translate(1.9 -1.9)">
                   <circle r={1.15} className="travel-party-badge" />
-                  <text className="travel-party" dy="0.55">★</text>
+                  <MapIcon name="star" size={1.5} className="travel-party" />
                 </g>
               )}
               <text className="travel-name" y={-2.6}>

@@ -76,7 +76,7 @@ function lookup(core: string, ctx: string | null, depth: number): string | undef
   if (!dict) return undefined;
   let found = (ctx ? dict.get(`${ctx}|${core}`) : undefined) ?? dict.get(core) ?? dict.get(core.replace(/\s+/g, ' '));
   if (found === undefined) {
-    // A label with a symbol before it or a count after it: "▢ Curtain", "All places (4)".
+    // A label with a mark before it or a count after it: "- Curtain", "All places (4)".
     const m = /^([^\p{L}]*?)(\p{L}[^()]*?)(\s*\(\d*\)?|:)?$/u.exec(core);
     const word = m && m[2] !== core ? dict.get(m[2]) : undefined;
     if (m && word !== undefined) found = m[1] + word + (m[3] ?? '');
@@ -126,7 +126,7 @@ export function mapText(text: string): string {
   return translate(text) ?? text;
 }
 
-/** Words that mean different things in different places ("Light" armour, the "Light" theme) get a context: `data-i18n="theme"` finds "theme|Light" first. */
+/** Words that mean different things in different places ("Bonus" to a roll, the "Bonus" action) get a context: `data-i18n="turn"` finds "turn|Bonus" first. */
 const contextOf = (el: Element) => el.closest('[data-i18n]')?.getAttribute('data-i18n') ?? null;
 
 function textNode(n: Text) {

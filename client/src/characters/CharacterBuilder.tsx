@@ -24,6 +24,7 @@ import { RuleChoices } from './RuleChoices.tsx';
 import { choicesComplete, neededChoices, openChoiceItems } from './choices.ts';
 import { MissingList, type Missing } from './MissingList.tsx';
 import { orderCantrips } from '../../../shared/features.ts';
+import { Icon } from '../components/Icon.tsx';
 
 type Method = 'roll' | 'array' | 'pointbuy';
 const STEPS = ['Class', 'Origin', 'Abilities', 'Skills', 'Options', 'Equipment', 'Spells', 'Details', 'Review'] as const;
@@ -236,7 +237,7 @@ export function CharacterBuilder({ rules, rollDice, onSave, onCancel }: Props) {
   return (
     <div className="builder" data-testid="builder" ref={top}>
       <header className="builder-head">
-        <button className="text-button" onClick={back}>← {index === 0 ? 'Cancel' : 'Back'}</button>
+        <button className="text-button" onClick={back}><Icon name="chevronLeft" size={18} />{index === 0 ? 'Cancel' : 'Back'}</button>
         <span className="hint">{`Step ${index + 1} of ${steps.length}`}</span>
       </header>
       <h2>{step === 'Review' ? 'Your character' : step}</h2>

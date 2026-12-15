@@ -10,6 +10,7 @@ import { CalibrationControls } from '../components/CalibrationControls.tsx';
 import { CharacterList } from '../characters/CharacterList.tsx';
 import { useRules } from '../rules/index.ts';
 import { KeptOutList, RemoveButtons } from '../components/KeepOut.tsx';
+import { Icon } from '../components/Icon.tsx';
 
 // The game screens and the bigger panels are downloaded when they are first needed, so the
 // join form opens quickly on a phone. The lobby fetches its game screen while people wait.
@@ -68,7 +69,7 @@ export function JoinScreen({ initialRole }: { initialRole: Role }) {
     <main className={`page join ${inGame && playing ? 'in-play' : ''}`}>
       {!(inGame && playing) && (
         <header className="page-header">
-          <a href="/" className="back">← dnd</a>
+          <a href="/" className="back"><Icon name="chevronLeft" size={18} />dnd</a>
           {game.code && (
             <span className={`dot ${game.status === 'open' ? 'on' : 'off'}`} title={game.status === 'open' ? 'Connected' : 'Offline'} />
           )}
@@ -439,14 +440,14 @@ function DmLobby({
         </ul>
         <KeptOutList store={store} state={state} run={run} />
       </div>
-      <div className="card start-card">
+      <div className="card">
         <button
           className="button primary block big"
           disabled={!state.campaign}
           onClick={() => run(store.request('game:phase', { phase: 'playing' }))}
           data-testid="start-campaign"
         >
-          {state.campaign ? `▶ Start ${state.campaign.name}` : 'Choose a campaign first (step 1)'}
+          {state.campaign ? `Start ${state.campaign.name}` : 'Choose a campaign first (step 1)'}
         </button>
         <p className="hint">Players can still join after the start: the join code stays visible on the Main Screen.</p>
       </div>
