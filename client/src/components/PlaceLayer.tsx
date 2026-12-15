@@ -30,10 +30,13 @@ export const PlaceLayer = memo(function PlaceLayer({
   openRoofs = '',
   seeThrough,
   view,
+  sun,
 }: {
   place: Place;
   openRoofs?: string;
   seeThrough?: boolean;
+  /** The shadows of the hour as a picture (board/shadows.ts); without it, the drawn shadows. */
+  sun?: string | null;
   /** With the textures on: only the pictures in this part are drawn (see placeView). */
   view?: PlaceView;
 }) {
@@ -109,6 +112,10 @@ export const PlaceLayer = memo(function PlaceLayer({
   const maskId = `dirt-${place.id}-${place.seed}`;
   const layer = (l: Layer, i: number) => {
     if (l.when === (tex ? 'plain' : 'tex')) return null;
+    if (l.slot === 'sun') {
+      if (sun) return <image key={i} className="v-sun" href={sun} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />;
+      return tex ? null : <path key={i} d={l.d} className={l.className} />;
+    }
     if (l.slot) {
       if (l.slot === 'dirt' && ground?.dirt && tex?.tex['ground:dirt'])
         return <rect key={i} className="t-dirt" x={0} y={0} width={w} height={h} fill={`url(#${patternId('ground:dirt', 0)})`} mask={`url(#${maskId})`} />;

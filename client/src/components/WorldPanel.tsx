@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { CampaignSettings, Requests, RoomState } from '../../../shared/protocol.ts';
+import type { CampaignSettings, FogLook, Requests, RoomState } from '../../../shared/protocol.ts';
 import type { Weather } from '../../../shared/vision.ts';
 import type { Point } from '../../../shared/geometry.ts';
 import { doorStrength } from '../../../shared/checks.ts';
@@ -236,6 +236,7 @@ const WEATHERS: { weather: Weather; label: string }[] = [
 function SightControls({ store, state, run }: { store: GameStore; state: RoomState; run: (p: Promise<unknown>) => Promise<boolean> }) {
   const set = (settings: Partial<CampaignSettings>) => run(store.request('campaign:settings', { settings }));
   const { fog, time, weather } = state.settings;
+  const daylight = state.settings.daylight ?? 'midday';
   return (
     <div className="card stack-sm" data-testid="sight-controls">
       <label className="check-row">
@@ -245,6 +246,15 @@ function SightControls({ store, state, run }: { store: GameStore; state: RoomSta
           <span className="hint"> · players see only what their characters can see</span>
         </span>
       </label>
+      {fog && (
+        <label className="fog-look">
+          <span className="hint">What players see beyond their sight:</span>
+          <select value={state.settings.fogLook ?? 'land'} onChange={(e) => set({ fogLook: e.target.value as FogLook })} data-testid="fog-look">
+            <option value="land">The lay of the land</option>
+            <option value="open">The whole map, but no creatures</option>
+          </select>
+        </label>
+      )}
       {/* Saved with the campaign: every screen shows (or hides) the squares. */}
       <label className="check-row">
         <input type="checkbox" checked={state.settings.grid !== false} onChange={() => set({ grid: state.settings.grid === false })} data-testid="grid-toggle" />
@@ -255,9 +265,15 @@ function SightControls({ store, state, run }: { store: GameStore; state: RoomSta
       </label>
       <div className="button-row">
         <div className="segmented small" role="group" aria-label="Time of day">
-          <button className={time === 'day' ? 'on' : ''} onClick={() => set({ time: 'day' })} data-testid="time-day">
+          <button className={time === 'day' && daylight === 'morning' ? 'on' : ''} onClick={() => set({ time: 'day', daylight: 'morning' })} data-testid="time-morning" title="Daylight, the low sun of the morning">
+            Morning
+          </button>
+          <button className={time === 'day' && daylight === 'midday' ? 'on' : ''} onClick={() => set({ time: 'day', daylight: 'midday' })} data-testid="time-day">
             <Icon name="sun" size={18} />
             Day
+          </button>
+          <button className={time === 'day' && daylight === 'evening' ? 'on' : ''} onClick={() => set({ time: 'day', daylight: 'evening' })} data-testid="time-evening" title="Still daylight, with the lamps coming on">
+            Evening
           </button>
           <button className={time === 'night' ? 'on' : ''} onClick={() => set({ time: 'night' })} data-testid="time-night">
             <Icon name="moon" size={18} />

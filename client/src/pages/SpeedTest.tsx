@@ -1,7 +1,8 @@
 // /speedtest (not linked from anywhere): how fast this device draws a big map (the Large Town),
 // with the game's own map component (PixiJS, drawn from tiles). No game, no sign-in, no
 // connection: the town is made here from the generator. Only the drawn map is used (never the
-// art packs). `?quick=1` makes the round about 2 s (for the browser tests).
+// art packs, except on a test computer with `?art=local`, at `?level=low|medium|high|ultra`).
+// `?quick=1` makes the round about 2 s (for the browser tests).
 
 import { useEffect, useRef, useState } from 'react';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
@@ -11,6 +12,8 @@ import { heapMb, painted, runPath } from '../speedtest/path.ts';
 import { VERDICT_TEXT, frameStats, resultCells, resultsText, shortAgent, verdict, type DeviceInfo, type RoundResult } from '../speedtest/stats.ts';
 import { marketMiddle, speedTestPlace, speedTestState } from '../speedtest/town.ts';
 import { useWakeLock } from '../wakeLock.ts';
+import { startArt } from '../art.ts';
+import { ART_LEVELS, type ArtLevel } from '../../../shared/art.ts';
 
 type Stage = { kind: 'intro' } | { kind: 'preparing' } | { kind: 'map'; state: RoomState } | { kind: 'results'; round: RoundResult };
 
@@ -36,6 +39,10 @@ export function SpeedTestPage() {
     } catch {
       return setStage({ kind: 'results', round: notRun('Could not load the map: check the connection and run again') });
     }
+    // (a test computer's own copy of the art: how fast the textured map is at a graphics level)
+    const params = new URLSearchParams(location.search);
+    const level = params.get('level') as ArtLevel | null;
+    if (params.get('art') === 'local' && level && level in ART_LEVELS) await startArt(async () => ({ ticket: null }), 'speedtest', level);
     setStage({ kind: 'map', state: speedTestState(speedTestPlace()) });
   }
 

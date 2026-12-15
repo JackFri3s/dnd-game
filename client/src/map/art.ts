@@ -36,7 +36,7 @@ export interface Layer {
    * 'dirt' (roads and paths blended into the grass), 'shade' (soft shadows and darker grass),
    * 'decor' (tufts, bushes, crops and clutter), 'meadow' (softer grass in broad patches).
    */
-  slot?: 'dirt' | 'shade' | 'decor' | 'meadow';
+  slot?: 'dirt' | 'shade' | 'decor' | 'meadow' | 'sun';
   /** A picture instead of a path (the ground's colours), stretched over this box. */
   image?: { href: string; x: number; y: number; w: number; h: number };
 }
@@ -256,7 +256,8 @@ function villageDrawing(place: Place): Drawing {
   // Ridges and cliffs.
   layers.push(...cliffLayers(place));
 
-  // Shadows of buildings and trees, cast to the bottom right.
+  // Shadows of buildings and trees, cast to the bottom right (on the screens: the shadows of the
+  // hour, baked in board/shadows.ts, in their place once made).
   const shadowOff = { x: -LIGHT.x * 0.55, y: -LIGHT.y * 0.55 };
   const buildings = by('building');
   let shadows = '';
@@ -264,7 +265,7 @@ function villageDrawing(place: Place): Drawing {
   const trees = treeLayers(place, shadowOff);
   shadows += trees.shadows;
   for (const r of by('rock')) shadows += polyD(r.poly.map((p) => add(p, shadowOff, 0.6)));
-  layers.push({ d: shadows, className: 'v-shadow', when: 'plain' });
+  layers.push({ d: shadows, className: 'v-shadow', slot: 'sun' });
   // With textures: soft shadows and darker grass at the walls (one picture), porches of planks
   // at the front doors, then the plants and the clutter in the yards.
   layers.push({ d: '', className: '', slot: 'shade', when: 'tex' });

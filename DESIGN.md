@@ -123,6 +123,17 @@ The story is the DM's, so the DM can steer what gets generated. This is **option
 - **Manual:** the DM paints areas visible or hidden.
 - **Automatic:** what the player tokens can see is revealed using line of sight (walls block vision; light and darkvision rules are a later step). The DM can still reveal or hide anything by hand.
 - Explored areas stay revealed but dimmed; hidden monsters and traps never appear on the Main Screen until the DM reveals them.
+- **How it looks** (the DM picks, next to the fog switch): *the lay of the land* (the default: outdoors
+  the land the party can't see stays readable, dim and grey; inside and underground the unknown is
+  black), or *the whole map, but no creatures* (no veil; only the creatures nobody can see are left
+  out). Fog off: everyone sees everything. Either way the players' devices are never sent the
+  creatures they can't see (`forPlayers`). The DM sees those faded, with a dashed outline and a mark.
+
+### Light of the hour
+- Day (morning, midday or evening) or night, set by the DM. Outdoors the map is tinted by the hour,
+  shadows of buildings, walls and trees fall the sun's way (baked once per map and hour into the
+  tiles, `board/shadows.ts`), and at evening and night fires glow and windows spill light onto the
+  ground (`board/light.ts`). Morning and evening are only the look: by the rules it's daylight.
 
 ### Map scale
 - Tactical maps (towns, interiors, dungeons): true scale, **5 feet = 1 inch** on a calibrated Main Screen.

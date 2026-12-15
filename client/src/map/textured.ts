@@ -27,8 +27,6 @@ export interface Ground {
   meadow: string | null;
 }
 
-const LIGHT = { x: -0.61, y: -0.79 }; // from the top left (as in art.ts)
-
 type Building = Extract<Feature, { t: 'building' }>;
 type Part = { x: number; y: number; w: number; h: number; a: number; round?: boolean };
 
@@ -301,40 +299,10 @@ function makeGround(place: Place): Ground {
     }
   blur(dirt, cw, ch, 1);
 
-  // ---- shade: darker grass by walls and in patches; soft shadows cast down and right ----
-  const castShape = shapeCanvas(cw, ch, res);
+  // ---- shade: darker grass by walls and in patches (the shadows of the hour are drawn on
+  // their own, board/shadows.ts), and a dark worn lip where the dirt meets the grass ----
   const footShape = shapeCanvas(cw, ch, res);
   {
-    const off = { x: -LIGHT.x * 1.0, y: -LIGHT.y * 1.0 };
-    const { ctx } = castShape;
-    for (const b of buildings) {
-      if (b.ruined) continue;
-      for (const p of partsOf(b)) {
-        partPath(ctx, p, 0, off);
-        ctx.fill();
-      }
-    }
-    for (const t of by('tree')) {
-      ctx.beginPath();
-      ctx.arc(t.x + off.x * 1.2, t.y + off.y * 1.2, t.r * 0.95, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.lineWidth = 0.5;
-    for (const f of by('fence')) {
-      ctx.lineWidth = f.stone ? 1.1 : 0.4;
-      linePath(ctx, f.pts.map((p) => ({ x: p.x + off.x * 0.35, y: p.y + off.y * 0.35 })));
-      ctx.stroke();
-    }
-    for (const t of by('tower')) {
-      ctx.beginPath();
-      ctx.arc(t.x + off.x, t.y + off.y, t.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.lineWidth = 0.45;
-    for (const [x1, y1, x2, y2] of looseWalls(place)) {
-      linePath(ctx, [{ x: x1 + off.x * 0.4, y: y1 + off.y * 0.4 }, { x: x2 + off.x * 0.4, y: y2 + off.y * 0.4 }]);
-      ctx.stroke();
-    }
     const foot = footShape.ctx;
     for (const p of parts) {
       partPath(foot, p, 1.3);
@@ -351,8 +319,6 @@ function makeGround(place: Place): Ground {
       foot.stroke();
     }
   }
-  const cast = castShape.read();
-  blur(cast, cw, ch, Math.max(1, Math.round(res * 0.6)));
   const foot = footShape.read();
   blur(foot, cw, ch, Math.round(res * 0.9));
 
@@ -371,7 +337,8 @@ function makeGround(place: Place): Ground {
     const patches = Math.max(0, 0.62 - n14(ux, uy)) * 0.9 * (1 - bare);
     const edge = Math.max(0, Math.min(1, 1 - Math.min(ux, uy, w - ux, h - uy) / reach)) * 0.25;
     const g = Math.min(1, patches + edge + foot[i] * 0.7) * (1 - dirt[i] * 0.5);
-    const s = cast[i] * 0.74;
+    // (the worn lip: a dark band on the dirt side of its edge)
+    const s = dirt[i] > 0.04 ? Math.exp(-(((dirt[i] - 0.5) / 0.16) ** 2)) * 0.42 : 0;
     // Sunlit, drier patches of grass where nothing shades it.
     const sun = Math.max(0, n11(ux + 900, uy) - 0.58) * 1.6 * (1 - g) * (1 - s) * (1 - dirt[i]) * (1 - bare);
     if (sun > g * 0.55 && sun > s) {
@@ -382,11 +349,11 @@ function makeGround(place: Place): Ground {
       return;
     }
     const a = 1 - (1 - g * 0.55) * (1 - s);
-    // Shadow is near black; grass shade a deep green.
+    // The lip is a dark earth brown; grass shade a deep green.
     const k = s / Math.max(0.001, s + g * 0.55);
-    px[i * 4] = Math.round(26 * (1 - k) + 8 * k);
-    px[i * 4 + 1] = Math.round(48 * (1 - k) + 10 * k);
-    px[i * 4 + 2] = Math.round(22 * (1 - k) + 14 * k);
+    px[i * 4] = Math.round(26 * (1 - k) + 48 * k);
+    px[i * 4 + 1] = Math.round(48 * (1 - k) + 34 * k);
+    px[i * 4 + 2] = Math.round(22 * (1 - k) + 18 * k);
     px[i * 4 + 3] = Math.round(Math.min(1, a) * 255);
   });
   const dirtUrl = toImage(cw, ch, (i, px) => {

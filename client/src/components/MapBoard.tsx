@@ -7,6 +7,8 @@ import type { MapEngine } from '../board/engine.ts';
 import type { OverlaySpec, TokenSpec } from '../board/overlay.ts';
 import { SvgWalker } from '../board/walk.ts';
 import { exploredPictures, paintFog, type FogColours } from '../board/fog.ts';
+import { hourOf, lightFor } from '../board/light.ts';
+import { bakeShadows } from '../board/shadows.ts';
 import { type Area, type Highlight, type RoomState, type Token } from '../../../shared/protocol.ts';
 import { coverText, type CoverLevel } from '../../../shared/cover.ts';
 import {
@@ -26,6 +28,7 @@ import type { Entrance } from '../../../shared/places.ts';
 import { DoorLayer, ENTRANCE_ICON, PlaceLayer, encounterLabelRows, shownDoors, type PlaceView } from './PlaceLayer.tsx';
 import type { Trap } from '../../../shared/traps.ts';
 import { doorState, inBuilding, type Door } from '../../../shared/places.ts';
+import { alwaysDark } from '../../../shared/vision.ts';
 import { TRAPS } from '../../../shared/traps.ts';
 import { shownView } from '../camera.ts';
 import { downState } from '../down.ts';
@@ -166,6 +169,7 @@ export function MapBoard({
   onEngine,
 }: Props) {
   const sight = useSight(state, fog ?? 'dm', meId);
+  const fogLook = state.settings.fogLook ?? 'land';
   const art = useArt();
   // Players' screens show only the creatures their characters can see.
   const unseen = (t: Token) => !!sight && fog !== 'dm' && t.kind !== 'player' && !sight.sight.sees(t);
@@ -549,9 +553,22 @@ export function MapBoard({
   // Weather outdoors, on the Main Screen and phones (not over the insides of buildings: see WeatherLayer).
   const weather = fog && fog !== 'dm' && state.place && state.settings.weather !== 'clear' && !['cave', 'dungeon', 'building'].includes(state.place.kind) ? state.settings.weather : null;
 
+  const place = state.place;
+
+  // ---- the shadows of the hour: one picture per map and time of day, in the tiles ----
+  const hour = hourOf(state.settings.time, state.settings.daylight);
+  const [sun, setSun] = useState<{ place: unknown; hour: string; url: string | null } | null>(null);
+  useEffect(() => {
+    if (!place) return;
+    let stale = false;
+    void shadowsOf(place, hour).then((url) => !stale && setSun({ place, hour: hour.name, url }));
+    return () => {
+      stale = true;
+    };
+  }, [place, hour.name]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sunUrl = sun && sun.place === place && sun.hour === hour.name ? sun.url : null;
 
   // ---- the map that never moves: read from its drawing, painted into tiles ----
-  const place = state.place;
   const gridOn = state.settings.grid !== false;
   const tex = !!art && Object.keys(art.tex).length > 0;
   const lastScene = useRef('');
@@ -569,7 +586,7 @@ export function MapBoard({
     const sceneKey = `${place?.id ?? ''}:${place?.seed ?? ''}:${styleTick}`;
     e.tiles.setScene(walked, sceneKey !== lastScene.current);
     lastScene.current = sceneKey;
-  }, [engineState, place, state.board, state.doors, art, openRoofs, roofs, selectedDoorId, showLocks, gridOn, styleTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [engineState, place, state.board, state.doors, art, openRoofs, roofs, selectedDoorId, showLocks, gridOn, styleTick, sunUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- the fog of war: one picture, painted again when what is seen changes ----
   const explored = useMemo(() => exploredPictures(state.explored), [state.explored]);
@@ -577,12 +594,15 @@ export function MapBoard({
   useLayoutEffect(() => {
     const e = engineRef.current;
     if (!e) return;
-    if (!place || !fog || !sight) {
+    // ("The whole map, but no creatures": no veil; the creatures nobody sees are left out)
+    if (!place || !fog || !sight || fogLook === 'open') {
       e.overlay.setFog(null);
       e.request();
       return;
     }
-    const cls = fog === 'dm' ? 'g.fog.fog-dm' : 'g.fog';
+    // "The lay of the land": outdoors the unseen land stays readable; inside and underground the unknown is dark.
+    const land = place.kind !== 'building' && !alwaysDark(place);
+    const cls = `g.fog${fog === 'dm' ? '.fog-dm' : ''}${land ? '.fog-land' : ''}`;
     const read = (c: string) => {
       const l = e.css.get(`${cls}>rect.${c}`);
       const f = l.fill ?? { color: 0, alpha: 0 };
@@ -591,12 +611,23 @@ export function MapBoard({
     const u = read('fog-unexplored');
     const r = read('fog-remembered');
     const n = read('fog-night');
-    const colours: FogColours = { unexplored: u.css, unexploredAlpha: u.alpha, remembered: r.css, rememberedAlpha: r.alpha, night: n.css, nightAlpha: n.alpha };
+    // (outdoors the night's blue comes with the light of the hour)
+    const colours: FogColours = { unexplored: u.css, unexploredAlpha: u.alpha, remembered: r.css, rememberedAlpha: r.alpha, night: n.css, nightAlpha: land ? 0 : n.alpha };
     const pic = paintFog(fogCanvas.current, state, sight, explored, colours);
     if (pic) fogCanvas.current = pic.canvas;
     e.overlay.setFog(pic);
     e.request();
-  }, [engineState, place, fog, sight, explored, state.tokens, state.doors, state.settings.time, styleTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [engineState, place, fog, fogLook, sight, explored, state.tokens, state.doors, state.settings.time, styleTick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- the light of the hour: a tint over the map, glowing fires and windows ----
+  const carriedLights = JSON.stringify(state.tokens.filter((t) => t.light).map((t) => [t.x, t.y, t.light]));
+  useLayoutEffect(() => {
+    const e = engineRef.current;
+    if (!e) return;
+    const carried = JSON.parse(carriedLights) as [number, number, number][];
+    e.overlay.setLight(place ? lightFor(place, hourOf(state.settings.time, state.settings.daylight), carried.map(([x, y, light]) => ({ x, y, light }))) : null);
+    e.request();
+  }, [engineState, place, state.settings.time, state.settings.daylight, carriedLights]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- what changes during play, for the PixiJS layers ----
   const entranceR = Math.max(0.4, Math.min(1.2, 9 / camera.scale));
@@ -650,7 +681,7 @@ export function MapBoard({
         })
       : [],
     entrances: place
-      ? place.entrances.filter((e) => !e.embedded).map((e) => ({ id: e.id, x: e.x, y: e.y, icon: ENTRANCE_ICON[e.kind], kind: e.kind, hidden: !!e.hidden, selected: selectedEntranceId === e.id, r: entranceR }))
+      ? place.entrances.filter((e) => !e.embedded).map((e) => ({ id: e.id, x: e.x, y: e.y, icon: ENTRANCE_ICON[e.kind], kind: e.kind, hidden: !!e.hidden, selected: selectedEntranceId === e.id, r: entranceR, object: camera.scale >= 18 && (e.kind === 'cave' || e.kind === 'deeper' || e.kind === 'up') }))
       : [],
     encounters: place?.encounters?.map((m, i) => ({ x: m.x, y: m.y, dy: encounterRows[i] ?? 1.75, text: `${m.count} × ${m.monster.replace(/-/g, ' ')}` })) ?? [],
     frame: tableArea ? { x: tableArea.center.x - tableArea.w / 2, y: tableArea.center.y - tableArea.h / 2, w: tableArea.w, h: tableArea.h } : null,
@@ -686,7 +717,8 @@ export function MapBoard({
         hp: showHp && token.stats?.hp ? { current: token.stats.hp.current, max: token.stats.hp.max } : null,
       };
     }),
-    names: place && camera.scale > 14 ? entranceNames(place, camera.scale, state.tokens) : [],
+    // (the DM sees every exit's name; the table and the phones once the party is near it)
+    names: place && camera.scale > 14 ? entranceNames(place, camera.scale, state.tokens, fog === 'dm' || !fog ? null : state.tokens.filter((t) => t.kind === 'player')) : [],
     bubbles: bubbles ? speechBubbles(state.tokens, bubbles) : [],
     distance:
       drag && dragInfo && dragEnd
@@ -734,7 +766,7 @@ export function MapBoard({
             </radialGradient>
           </defs>
           <rect className="board-bg" x={0} y={0} width={state.board.w} height={state.board.h} rx={0.2} />
-          {place && <PlaceLayer place={place} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} view={ALL_VIEW} />}
+          {place && <PlaceLayer place={place} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} view={ALL_VIEW} sun={sunUrl} />}
           <rect className="board-vignette" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-vignette)" />
           {place && <DoorLayer place={place} doors={state.doors ?? {}} selectedId={selectedDoorId} showLocks={showLocks} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} />}
         </svg>
@@ -966,11 +998,12 @@ function dragText(info: { blocked: boolean; why: string; ft: number; difficult: 
  * The entrances' names, drawn over the creatures: under each marker, or over it when someone
  * stands just below, so a name is never hidden under a token.
  */
-function entranceNames(place: NonNullable<RoomState['place']>, scale: number, tokens: Point[]) {
+function entranceNames(place: NonNullable<RoomState['place']>, scale: number, tokens: Point[], party: Point[] | null) {
   const r = Math.max(0.4, Math.min(1.2, 9 / scale));
   const fontSize = Math.max(0.42, 10 / scale);
+  const NEAR = 8;
   return place.entrances
-    .filter((e) => !e.embedded)
+    .filter((e) => !e.embedded && (!party || party.some((p) => Math.hypot(p.x - e.x, p.y - e.y) <= NEAR)))
     .map((e) => {
       const name = mapText(e.name);
       const half = (name.length * fontSize * 0.6) / 2; // about half the text's width
@@ -1015,4 +1048,16 @@ function spellElement(name: string): 'fire' | 'cold' | 'storm' | 'poison' | 'dar
   if (/necrotic|blight|death|darkness|hunger|shadow|fear/.test(n)) return 'dark';
   if (/radiant|sacred|holy|sun|moon|daylight|spirit|guardian|bless|heal|faerie/.test(n)) return 'light';
   return 'magic';
+}
+
+/** Baked shadows, kept for the last few maps and hours (each a picture address). */
+const baked: { place: unknown; hour: string; url: Promise<string | null> }[] = [];
+function shadowsOf(place: NonNullable<RoomState['place']>, hour: ReturnType<typeof hourOf>): Promise<string | null> {
+  const have = baked.find((b) => b.place === place && b.hour === hour.name);
+  if (have) return have.url;
+  const url = bakeShadows(place, hour).catch(() => null);
+  baked.push({ place, hour: hour.name, url });
+  // (the pictures stay: the map's painter may still read them)
+  while (baked.length > 4) baked.shift();
+  return url;
 }

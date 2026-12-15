@@ -68,6 +68,9 @@ export interface TableSettings {
   prep?: boolean;
 }
 
+export type FogLook = 'land' | 'open';
+export type Daylight = 'morning' | 'midday' | 'evening';
+
 /** How a campaign is played (the DM changes these in the game). */
 export interface CampaignSettings {
   /** Real miniatures on the Main Screen: it stays at true size (5 ft = 1 inch) and only pans. */
@@ -76,7 +79,15 @@ export interface CampaignSettings {
   grid?: boolean;
   /** Fog of war: players see only what their characters can see. */
   fog: boolean;
+  /**
+   * How the fog looks (when it's on): 'land' (the default) shows the lay of the land outdoors,
+   * dimmed and grey where the party can't see, and keeps the unknown dark inside and
+   * underground; 'open' shows the whole map and only leaves out the creatures nobody can see.
+   */
+  fogLook?: FogLook;
   time: TimeOfDay;
+  /** The light of the day on the map (only the look: by the rules it's all daylight). */
+  daylight?: Daylight;
   weather: Weather;
   /** Optional rules the table plays with. */
   house?: HouseRules;

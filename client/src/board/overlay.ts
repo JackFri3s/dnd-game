@@ -9,6 +9,7 @@ import type { Point } from '../../../shared/geometry.ts';
 import type { CssProbe, Look } from './css.ts';
 import { circleLoop, dashLoops, fillLoop, flatten, solidLoop, type Loop } from './shapes.ts';
 import type { FogPicture } from './fog.ts';
+import type { LightSpec } from './light.ts';
 
 /** Shapes are built this many times bigger and scaled down (curves get enough points). */
 const S = 100;
@@ -60,7 +61,8 @@ export interface OverlaySpec {
   areas: { id: string; d: string; shape: string; fx: string | null; fxAt: number; label: string; at: Point; rot: number }[];
   preview: { d: string; shape: string } | null;
   traps: { id: string; x: number; y: number; r: number; pit: boolean; found: boolean; disarmed: boolean; selected: boolean; label: string | null }[];
-  entrances: { id: string; x: number; y: number; icon: string; kind: string; hidden: boolean; selected: boolean; r: number }[];
+  /** `object`: drawn as what it is (stairs, a cave's mouth) at its size, rather than as a marker. */
+  entrances: { id: string; x: number; y: number; icon: string; kind: string; hidden: boolean; selected: boolean; r: number; object: boolean }[];
   encounters: { x: number; y: number; dy: number; text: string }[];
   frame: { x: number; y: number; w: number; h: number } | null;
   path: { squares: string; line: Point[]; over: boolean } | null;
@@ -72,6 +74,35 @@ export interface OverlaySpec {
   /** A textured map (some colours differ). */
   tex: boolean;
 }
+
+/** Soft round spots (a token's shadow on the ground, the warm glow of the one whose turn it is), made once. */
+const spots = new Map<string, Texture>();
+function spot(name: string, stops: [number, string][]): Texture {
+  let t = spots.get(name);
+  if (t) return t;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (const [at, colour] of stops) grad.addColorStop(at, colour);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  t = new Texture({ source: new ImageSource({ resource: c, scaleMode: 'linear' }) });
+  spots.set(name, t);
+  return t;
+}
+const contactShadow = () =>
+  spot('shadow', [
+    [0, 'rgba(15,12,8,0.55)'],
+    [0.6, 'rgba(15,12,8,0.3)'],
+    [1, 'rgba(15,12,8,0)'],
+  ]);
+const turnGlow = () =>
+  spot('glow', [
+    [0, 'rgba(255,214,140,0.85)'],
+    [0.45, 'rgba(255,190,100,0.45)'],
+    [1, 'rgba(255,170,80,0)'],
+  ]);
 
 const g = () => {
   const x = new Graphics();
@@ -138,6 +169,7 @@ class Part {
 
 export class Overlay {
   readonly world = new Container();
+  private light = new Part();
   private highlights = new Part();
   private areas = new Part();
   private traps = new Part();
@@ -164,6 +196,7 @@ export class Overlay {
     this.world.eventMode = 'none';
     this.world.interactiveChildren = false;
     this.world.addChild(
+      this.light.c,
       this.highlights.c,
       this.areas.c,
       this.fx.c,
@@ -249,6 +282,17 @@ export class Overlay {
         const state = `g.entrance.${e.kind}${e.hidden ? '.hidden' : ''}${e.selected ? '.selected' : ''}`;
         const gr = g();
         const ent = css.get(state);
+        if (e.object) {
+          const o = exitObject(e.kind, e.x, e.y, e.id);
+          o.alpha = ent.opacity;
+          c.addChild(o);
+          if (!e.selected && !e.hidden) continue;
+          // (the DM's marks: picked, or hidden from the players)
+          const dot = css.get(`${state}>circle.entrance-dot`);
+          shape(gr, [circleLoop(e.x, e.y, 1.15)], dot, { width: 0.08, fillAlpha: 0, strokeAlpha: ent.opacity, dash: e.hidden ? [0.2, 0.12] : null });
+          c.addChild(gr);
+          continue;
+        }
         const dot = css.get(`${state}>circle.entrance-dot`);
         shape(gr, [circleLoop(e.x, e.y, e.r)], dot, { width: e.r * 0.2, fillAlpha: ent.opacity, strokeAlpha: ent.opacity });
         c.addChild(gr);
@@ -429,7 +473,16 @@ export class Overlay {
   private drawToken(c: Container, t: TokenSpec, css: CssProbe) {
     const cls = `g.token.${t.kind}${t.hidden ? '.hidden-token' : ''}${t.selected ? '.selected' : ''}${t.dragging ? '.dragging' : ''}${t.current ? '.current' : ''}${t.out === 'out' ? '.down' : ''}${t.out === 'dying' ? '.dying' : ''}${t.out === 'stable' ? '.stable' : ''}`;
     const whole = css.get(cls);
-    c.alpha = whole.opacity * (t.editing ? 0.45 : 1);
+    // (on the DM's map, a creature the party can't see is faded)
+    c.alpha = whole.opacity * (t.editing ? 0.45 : 1) * (t.unseen ? 0.62 : 1);
+    // The warm glow on the ground under the one whose turn it is.
+    if (t.current) {
+      const glow = new Sprite(turnGlow());
+      glow.anchor.set(0.5);
+      glow.width = glow.height = 2.1;
+      glow.blendMode = 'screen';
+      c.addChild(glow);
+    }
     const tokenColour = css.colour(t.color) ?? { color: 0x888888, alpha: 1 };
     const ring = css.get(`${cls}>circle.token-ring`);
     const gr = g();
@@ -448,17 +501,30 @@ export class Overlay {
     };
     const pic = t.pic ? this.picture(t.pic) : null;
     if (pic) {
-      strokeRing();
-      c.addChild(gr);
+      // A picture stands on the ground: a soft shadow under it (light from the top left), no
+      // ring unless it's picked or dragged.
+      const shadow = new Sprite(contactShadow());
+      shadow.anchor.set(0.5);
+      shadow.position.set(0.06, 0.08);
+      shadow.width = 1.05;
+      shadow.height = 0.97;
+      c.addChild(shadow);
+      const ringed = t.selected || t.dragging;
+      if (ringed) {
+        strokeRing();
+        c.addChild(gr);
+      }
       const sp = new Sprite(pic);
       sp.anchor.set(0.5);
       sp.width = sp.height = 1.24;
       sp.alpha = css.get(`${cls}>g.token-pic`).opacity;
       c.addChild(sp);
-      const top = g();
-      solidLoop(top, ringLoop[0], S);
-      top.stroke({ color: ringStroke.color, alpha: ringStroke.alpha, width: ring.width * S });
-      c.addChild(top);
+      if (ringed) {
+        const top = g();
+        solidLoop(top, ringLoop[0], S);
+        top.stroke({ color: ringStroke.color, alpha: ringStroke.alpha, width: ring.width * S });
+        c.addChild(top);
+      }
       // The short name on a small tag.
       const tag = new Container();
       tag.position.set(0.34, 0.3);
@@ -493,7 +559,12 @@ export class Overlay {
       c.addChild(l);
     }
     const marks = g();
-    if (t.current) {
+    if (t.unseen) {
+      // (DM: a dashed outline where it stands)
+      dashLoops(marks, [circleLoop(0, 0, 0.5)], [0.12, 0.08], S);
+      marks.stroke({ color: 0xe6ecff, alpha: 0.75, width: 0.04 * S });
+    }
+    if (t.current && !pic) {
       const look = css.get(`${cls}>circle.turn-ring`);
       dashLoops(marks, [circleLoop(0, 0, 0.58)], look.dash ?? [0.12, 0.08], S);
       const st = strokeOf(look, look.width);
@@ -566,6 +637,41 @@ export class Overlay {
     }
   }
 
+  /** The light of the hour over the map (null: none). */
+  setLight(spec: LightSpec | null) {
+    this.light.update(JSON.stringify(spec), (c) => {
+      if (!spec) return;
+      const { box } = spec;
+      if (spec.ambient !== null && spec.ambient !== 0xffffff) {
+        const tint = new Graphics().rect(box.x, box.y, box.w, box.h).fill(spec.ambient);
+        tint.blendMode = 'multiply';
+        c.addChild(tint);
+      }
+      if (spec.wash) {
+        const wash = new Graphics().rect(box.x, box.y, box.w, box.h).fill({ color: spec.wash.color, alpha: spec.wash.alpha });
+        wash.blendMode = 'screen';
+        c.addChild(wash);
+      }
+      const tex = spot('light', [
+        [0, 'rgba(255,255,255,1)'],
+        [0.35, 'rgba(255,255,255,0.55)'],
+        [1, 'rgba(255,255,255,0)'],
+      ]);
+      for (const l of spec.glows) {
+        const s = new Sprite(tex);
+        s.anchor.set(0.5);
+        s.position.set(l.x, l.y);
+        s.width = l.rx * 2;
+        s.height = l.ry * 2;
+        s.rotation = l.a;
+        s.tint = l.color;
+        s.alpha = l.alpha;
+        s.blendMode = 'add';
+        c.addChild(s);
+      }
+    });
+  }
+
   /** The fog picture (null: no fog). */
   setFog(p: FogPicture | null) {
     if (!p) {
@@ -593,3 +699,68 @@ export class Overlay {
   }
 }
 
+
+/** A little hash of an id (so each exit's stones lie the same way on every screen). */
+const idRng = (id: string) => {
+  let h = 2166136261;
+  for (const ch of id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    return ((h ^= h >>> 16) >>> 0) / 4294967296;
+  };
+};
+
+/**
+ * An exit as a thing on the map: stairs going down into the dark (or up), a cave's black mouth
+ * in a ring of rocks, with a faint warm glow round it so it's found.
+ */
+function exitObject(kind: string, x: number, y: number, id: string): Container {
+  const c = new Container();
+  c.position.set(x, y);
+  const glow = new Sprite(
+    spot('exit-glow', [
+      [0, 'rgba(255,214,150,0.5)'],
+      [0.5, 'rgba(255,200,120,0.2)'],
+      [1, 'rgba(255,190,110,0)'],
+    ]),
+  );
+  glow.anchor.set(0.5);
+  glow.width = glow.height = 3.4;
+  glow.blendMode = 'screen';
+  c.addChild(glow);
+  const gr = new Graphics();
+  if (kind === 'cave') {
+    // A dark mouth, uneven, with rocks round its edge.
+    const r = idRng(id);
+    const pts: number[] = [];
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      const k = 0.85 + r() * 0.3;
+      pts.push(Math.cos(a) * 1.05 * k, Math.sin(a) * 0.75 * k);
+    }
+    gr.poly(pts).fill({ color: 0x3b3229 }).stroke({ color: 0x1c1610, width: 0.06 });
+    const inner = pts.map((v) => v * 0.72);
+    gr.poly(inner).fill({ color: 0x0b0907 });
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + r() * 0.3;
+      const rr = 0.16 + r() * 0.12;
+      gr.circle(Math.cos(a) * 1.05, Math.sin(a) * 0.78, rr).fill({ color: 0x6f665b }).stroke({ color: 0x2a231c, width: 0.04 });
+    }
+  } else if (kind === 'deeper' || kind === 'up') {
+    // Stairs in a stone frame: down into the dark, or up into the light.
+    const down = kind === 'deeper';
+    gr.rect(-0.75, -0.95, 1.5, 1.9).fill({ color: 0x5d564c }).stroke({ color: 0x1f1a14, width: 0.07 });
+    const steps = 6;
+    for (let i = 0; i < steps; i++) {
+      const t = i / (steps - 1);
+      const shade = down ? 0.75 - t * 0.68 : 0.35 + t * 0.45;
+      const v = Math.round(255 * shade);
+      const colour = (Math.round(v * 0.78) << 16) | (Math.round(v * 0.66) << 8) | Math.round(v * 0.5);
+      gr.rect(-0.6, -0.8 + i * 0.27, 1.2, 0.27).fill({ color: colour });
+      gr.moveTo(-0.6, -0.8 + i * 0.27).lineTo(0.6, -0.8 + i * 0.27).stroke({ color: 0x1a140e, width: 0.03, alpha: 0.7 });
+    }
+  } else return c;
+  c.addChild(gr);
+  return c;
+}
