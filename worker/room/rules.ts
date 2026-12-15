@@ -10,7 +10,6 @@ import { mergeHomebrew } from '../../shared/homebrew.ts';
 import { withMagic } from '../../shared/magic.ts';
 import { ABILITIES, type Ability, type Character, type RulesData, type RulesItem, classLevels, derive, mod, profBonus } from '../../shared/rules.ts';
 import { MASTERY_TEXT, WEAPON_MASTERY, type Mastery, masteredWeapons, weaponAbility } from '../../shared/mastery.ts';
-import { blockedBy } from '../../shared/places.ts';
 import { attacksPerAction, castingCost, useAttack, useBonusAction, useSpell } from '../../shared/turns.ts';
 import { SPIRITUAL_WEAPON, spellRounds } from '../../shared/spells.ts';
 import { num } from './clean.ts';

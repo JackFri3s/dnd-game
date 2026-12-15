@@ -99,8 +99,6 @@ export function longRest(c: Character): Character {
   };
 }
 
-/** A Long Rest takes 8 hours, and a character can have only one in 24 hours. */
-export const LONG_REST_HOURS = 8;
 
 /** Second Wind (Fighter): a Bonus Action to regain 1d10 + Fighter level Hit Points. */
 export function secondWindHealing(rolled: number, fighterLevel: number) {

@@ -17,8 +17,6 @@ export function attackRollsOf(spell: string, slotLevel: number, charLevel: numbe
   return 1;
 }
 
-/** Spells whose damage dice don't grow with the character's level, because they get more attacks instead. */
-export const MORE_ATTACKS_NOT_DICE = ['eldritch-blast'];
 
 /** Magic Missile: three darts of 1d4 + 1 Force, one more dart per slot level above 1. They always hit. */
 export function missileDarts(slotLevel: number): number {

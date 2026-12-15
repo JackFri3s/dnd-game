@@ -104,17 +104,6 @@ function boxOf(pts: Point[]) {
 }
 const centroid = (pts: Point[]) => pts.reduce((a, p) => ({ x: a.x + p.x / pts.length, y: a.y + p.y / pts.length }), { x: 0, y: 0 });
 
-/** A tree crown: a circle with a bumpy edge. */
-function crown(cx: number, cy: number, r: number, bumps: number, rot: number) {
-  const pts = Array.from({ length: bumps }, (_, i) => {
-    const a = rot + (i / bumps) * Math.PI * 2;
-    return { x: cx + Math.cos(a) * r * 0.84, y: cy + Math.sin(a) * r * 0.84 };
-  });
-  const chord = len(sub(pts[1], pts[0]));
-  const br = n2(chord * 0.62);
-  return `M${P(pts[0])}${pts.map((_, i) => `A${br},${br} 0 0 1 ${P(pts[(i + 1) % bumps])}`).join('')}Z`;
-}
-
 /** Parallel lines at `angle`, `spacing` apart, clipped to a convex polygon. */
 function hatchConvex(poly: Point[], angle: number, spacing: number, inset = 0): [Point, Point][] {
   const u = { x: Math.cos(angle), y: Math.sin(angle) };

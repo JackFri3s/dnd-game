@@ -216,8 +216,6 @@ export function pickUnderground(ctx: PlaceContext, natural: boolean, rng: Rng): 
     : rng.pick(['dungeon', 'dungeon', 'dungeon', 'crypt', 'crypt', 'temple', 'ruin', 'sewer'] as UndergroundKind[]);
 }
 
-/** Whether a kind is a cave (rough rock) or a dungeon (built) for the rest of the game. */
-export const isNatural = (kind: UndergroundKind) => STYLES[kind].natural;
 
 // ---------------------------------------------------------------------------
 // The generator

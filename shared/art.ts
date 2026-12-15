@@ -141,8 +141,6 @@ export const npcKey = (group: string) => `npc:${group}`;
 /** An adventurer: species and class, either may be '*' (any). */
 export const playerKey = (species: string, cls: string) => `player:${species}:${cls}`;
 
-/** Every map thing key (furniture and the rest). */
-export const mapThingKeys = () => [...MAP_THINGS, ...FURNITURE_KINDS.map(furnitureKey)];
 
 /** Groups of townsfolk with their own look, from the jobs the generators give people. */
 export const NPC_GROUPS: [group: string, role: RegExp][] = [

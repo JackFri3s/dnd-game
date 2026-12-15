@@ -21,7 +21,6 @@ export interface BoardSize {
 }
 
 export const toUnits = (feet: number) => feet / FEET_PER_UNIT;
-export const toFeet = (units: number) => units * FEET_PER_UNIT;
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Keeps a point (a view, a spot) on the board. */
@@ -34,8 +33,6 @@ export function clampToBoard(p: Point, board: BoardSize): Point {
 
 export const onBoard = (p: Point, board: BoardSize) => p.x >= 0 && p.y >= 0 && p.x <= board.w && p.y <= board.h;
 
-/** Feet between two creatures (or a creature and a point), counting squares: next to each other is 5 ft. */
-export const edgeDistanceFt = (a: Spot, b: Spot) => feetBetween(a, b);
 
 /** Whether `target` is within `rangeFt` of `from`, counted in squares like on a battle map. */
 export function inRange(from: Spot, target: Spot, rangeFt: number) {

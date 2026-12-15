@@ -1,6 +1,5 @@
 import { skillName } from '../../../shared/checks.ts';
 import { inAreaSquares, inRange, squaresOfArea } from '../../../shared/geometry.ts';
-import { blockedBy } from '../../../shared/places.ts';
 import type { DiceRoll, Requests, RollOutcome, TimedEffect, Token } from '../../../shared/protocol.ts';
 import { deathSaveOutcome } from '../../../shared/rest.ts';
 import { deathSaveProblem, undoMoveAction, useMoveAction } from '../../../shared/turns.ts';

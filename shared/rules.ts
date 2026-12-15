@@ -777,17 +777,6 @@ export function spellbookNeed(c: Character, rules: RulesData) {
   };
 }
 
-/** Average hit points for a level (level 1: full hit die; later levels: average roll). */
-export function averageHp(hitDie: number, level: number, conMod: number) {
-  const perLevel = Math.floor(hitDie / 2) + 1;
-  return Math.max(1, hitDie + conMod + (level - 1) * Math.max(1, perLevel + conMod));
-}
-
-/** Highest possible hit points for a level, to warn about numbers that can't be right. */
-export function maxPossibleHp(hitDie: number, level: number, conMod: number) {
-  return Math.max(1, hitDie + conMod + (level - 1) * Math.max(1, hitDie + conMod));
-}
-
 export function emptyCharacter(id = ''): Character {
   return {
     id,

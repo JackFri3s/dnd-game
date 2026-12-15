@@ -7,7 +7,7 @@
 // failed download) nothing changes.
 
 import { useSyncExternalStore } from 'react';
-import { ART_LEVELS, atlasAt, autoArtLevel, parseArtIndex, pickVariant, type ArtIndex, type ArtLevel, type ArtSprite } from '../../shared/art.ts';
+import { ART_LEVELS, atlasAt, autoArtLevel, parseArtIndex, pickVariant, type ArtIndex, type ArtLevel } from '../../shared/art.ts';
 import { getSettings } from './settings.ts';
 
 export interface LoadedArt {
@@ -117,5 +117,3 @@ export const hasArt = (a: LoadedArt | null, keys: string[]) => !!a && keys.some(
 
 export const spriteId = (n: number) => `art-${n}`;
 
-/** One sprite's size in map units at its natural scale (a token's picture with its weapons). */
-export const spriteUnits = (s: ArtSprite) => ({ w: s.w / s.u, h: s.h / s.u });

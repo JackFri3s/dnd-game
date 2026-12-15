@@ -41,7 +41,6 @@ interface Picture {
   sprite: Omit<ArtSprite, 'a' | 'x' | 'y'>;
 }
 
-const even = (v: number) => v + (v % 2);
 /** Up to a multiple of 4, so every level's atlas scales to whole pixels. */
 const four = (v: number) => Math.ceil(v / 4) * 4;
 
