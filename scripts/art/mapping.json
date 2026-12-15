@@ -924,6 +924,116 @@
    "aspect": 1.25,
    "keep": 4
   },
+  "furniture:campfire": {
+   "files": [
+    "core:!Core_Settlements/Lightsources/Campfires_and_Firepits/Campfire_Stone_Earthy_A1_Lit_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1
+  },
+  "furniture:tent": {
+   "files": [
+    "core:!Core_Settlements/Structures/Shelters/Tents/Tent_Canvas/Tent_Canvas_Cloth_Olive_C_2x2.webp",
+    "core:!Core_Settlements/Structures/Shelters/Tents/Tent_Canvas/Tent_Canvas_Cloth_Olive_D_2x2.webp",
+    "core:!Core_Settlements/Structures/Shelters/Tents/Tent_Canvas/Tent_Canvas_Cloth_Tan_C_2x2.webp",
+    "core:!Core_Settlements/Structures/Shelters/Tents/Tent_Canvas/Tent_Canvas_Cloth_Tan_D_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1
+  },
+  "furniture:market stall": {
+   "files": [
+    "core:!Core_Settlements/Structures/Shelters/Tarps/Arranged_Tarps/Arranged_Tarps_B37_3x2.webp",
+    "core:!Core_Settlements/Structures/Shelters/Tarps/Arranged_Tarps/Arranged_Tarps_B44_3x2.webp",
+    "core:!Core_Settlements/Structures/Shelters/Tarps/Arranged_Tarps/Arranged_Tarps_B45_3x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1.5,
+   "keep": 2
+  },
+  "furniture:farm cart": {
+   "files": [
+    "core:!Core_Settlements/Vehicles/Carts_and_Wagons/Filled/Cart_Wood_Ashen_Filled_A1_2x3.webp",
+    "core:!Core_Settlements/Vehicles/Carts_and_Wagons/Filled/Cart_Wood_Ashen_Filled_A2_2x3.webp",
+    "core:!Core_Settlements/Vehicles/Carts_and_Wagons/Filled/Cart_Wood_Dark_Filled_A1_2x3.webp",
+    "core:!Core_Settlements/Vehicles/Carts_and_Wagons/Filled/Cart_Wood_Dark_Filled_A2_2x3.webp"
+   ],
+   "as": "object",
+   "aspect": 0.67,
+   "keep": 1
+  },
+  "furniture:bench": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Seating/Benches/Bench_Wood_Ashen_A1_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 2,
+   "keep": 1
+  },
+  "furniture:trough": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Husbandry/Animal_Feeders/Animal_Feeder_Wood_Ashen_B1_2x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Husbandry/Animal_Feeders/Animal_Feeder_Wood_Ashen_B2_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 2,
+   "keep": 1
+  },
+  "furniture:clothes line": {
+   "files": [
+    "core:!Core_Settlements/Clutter/Clothing/Clothes_Lines/Clothes_Line_A1_1x3.webp",
+    "core:!Core_Settlements/Clutter/Clothing/Clothes_Lines/Clothes_Line_A2_1x3.webp",
+    "core:!Core_Settlements/Clutter/Clothing/Clothes_Lines/Clothes_Line_A3_1x3.webp",
+    "core:!Core_Settlements/Clutter/Clothing/Clothes_Lines/Clothes_Line_A4_1x3.webp"
+   ],
+   "as": "object",
+   "aspect": 3,
+   "keep": 1,
+   "turn": 1
+  },
+  "furniture:sign": {
+   "files": [
+    "core:!Core_Settlements/Decor/Signs_and_Boards/Sign_Post_Wood_Ashen_G1_1x1.webp",
+    "core:!Core_Settlements/Decor/Signs_and_Boards/Sign_Post_Wood_Dark_D1_1x1.webp",
+    "core:!Core_Settlements/Decor/Signs_and_Boards/Sign_Post_Wood_Light_E1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1
+  },
+  "furniture:firewood": {
+   "files": [
+    "core:!Core_Settlements/Lightsources/Coals_and_Firewood/Firewood/Firewood_Log_Pile_Wood_A1_3x1.webp",
+    "core:!Core_Settlements/Lightsources/Coals_and_Firewood/Firewood/Firewood_Log_Pile_Wood_A2_3x1.webp",
+    "core:!Core_Settlements/Lightsources/Coals_and_Firewood/Firewood/Firewood_Log_Pile_Wood_A5_2x1.webp",
+    "core:!Core_Settlements/Lightsources/Coals_and_Firewood/Firewood/Firewood_Log_Pile_Wood_A6_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 2.5,
+   "keep": 3
+  },
+  "furniture:wheelbarrow": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Wheelbarrows/Wheelbarrow_Wood_Walnut_A_1x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Wheelbarrows/Wheelbarrow_Wood_Walnut_B_1x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Wheelbarrows/Wheelbarrow_Wood_Walnut_C_1x2.webp"
+   ],
+   "as": "object",
+   "aspect": 0.5,
+   "keep": 2
+  },
+  "furniture:lean-to": {
+   "files": [
+    "core:!Core_Settlements/Structures/Shelters/Lean_To/Lean_To_Cloth_Olive_Wood_Ashen_A1_3x2.webp",
+    "core:!Core_Settlements/Structures/Shelters/Lean_To/Lean_To_Cloth_Olive_Wood_Ashen_B1_3x2.webp",
+    "core:!Core_Settlements/Structures/Shelters/Lean_To/Lean_To_Cloth_Olive_Wood_Ashen_C1_3x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1.5,
+   "keep": 2
+  },
   "monster:aboleth": {
    "files": [
     "tokens:Creatures/Aberration/Aboleth_A1_Large_Scale200_Aberration_01.webp"

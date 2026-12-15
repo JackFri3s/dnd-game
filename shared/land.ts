@@ -11,7 +11,8 @@ import { blob, onSquare, pointInPoly, r2 } from './shapes.ts';
 import { makeBuilding, pickShape } from './buildings.ts';
 import { chaikin, distToPolyline, makeNpc, readContext, walker, wobblyPath, type GeneratedPlace } from './generate.ts';
 import { r1, seaPatches, wildArea } from './biome-land.ts';
-import { BEASTS, MONSTERS, makeSite, monstersFor, pickSite, overgrowth } from './sites.ts';
+import { BEASTS, MONSTERS, makeSite, monstersFor, pickSite, overgrowth, type SiteKind } from './sites.ts';
+import { LOT, Lots, Props, convex, fieldFeatures, fieldsAlong, frontOf, pickCrop, probesOf, yardBehind, type Farmland, type Frame } from './settle.ts';
 import { biomeOf, type Biome } from './biomes.ts';
 
 /** How big open land is, by size (map units: 1 = 5 ft). */
@@ -105,10 +106,12 @@ function roadsOf(rng: Rng, w: number, h: number, sea: Side | null, crossroads: b
 // What's along a road: a farm
 // ---------------------------------------------------------------------------
 
-function farmAlong(rng: Rng, road: Point[], ctx: PlaceContext, dry: (p: Point, m: number) => boolean, open: (p: Point, r: number) => boolean): (Content & { footprint: Point[][] }) | null {
+function farmAlong(rng: Rng, road: Point[], ctx: PlaceContext, dry: (p: Point, m: number) => boolean, open: (p: Point, r: number) => boolean, others: Point[][] = []): (Content & { footprint: Point[][] }) | null {
   const walk = walker(road);
-  for (let tries = 0; tries < 6; tries++) {
-    const s = walk.at(walk.length * rng.range(0.3, 0.7));
+  const at = (d: number) => walk.at(Math.max(0, Math.min(walk.length, d)));
+  for (let tries = 0; tries < 14; tries++) {
+    const along = walk.length * rng.range(0.2, 0.8);
+    const s = at(along);
     const side = rng.chance(0.5) ? 1 : -1;
     const n = { x: -Math.sin(s.dir) * side, y: Math.cos(s.dir) * side };
     const u = { x: Math.cos(s.dir), y: Math.sin(s.dir) };
@@ -118,28 +121,82 @@ function farmAlong(rng: Rng, road: Point[], ctx: PlaceContext, dry: (p: Point, m
     // (the house and its fields need dry ground clear of the edge of the map, and of the other road)
     const back = { x: c.x + n.x * (D + 16), y: c.y + n.y * (D + 16) };
     const corners = [-1, 1].flatMap((i) => [-1, 1].map((j) => ({ x: c.x + (u.x * i * W) / 2 + (n.x * j * D) / 2, y: c.y + (u.y * i * W) / 2 + (n.y * j * D) / 2 })));
+    // (and not right at a crossroads, where the other road would cut through its fields)
+    if (others.some((r) => distToPolyline(c, r) < 13)) continue;
     if (!dry(c, W / 2 + 2) || !dry(back, 4) || !corners.every((q) => dry(q, 2) && (open(q, 0) || distToPolyline(q, road) > 1.6))) continue;
     // The front door faces the road: "n" points away from it.
     const id = 'farm';
     const made = makeBuilding(rng, { id, type: 'farm', c, u, n, W, D, shape: pickShape(rng, 'farm'), roof: 'thatch' });
-    const out: Content & { footprint: Point[][] } = { features: [made.building, ...made.inside], walls: [], entrances: [], npcs: [], encounters: [], footprint: made.footprint };
+    const out: Content & { footprint: Point[][] } = { features: [made.building, ...made.inside], walls: [], entrances: [], npcs: [], encounters: [], footprint: [...made.footprint] };
     const owner = makeNpc(rng, 'farmer', readContext(ctx, rng), `${id}e`);
-    out.entrances.push({ id: `${id}e`, name: `${owner.name.split(' ')[1]} Farm`, kind: 'building', building: 'farm', x: made.door.front.x, y: made.door.front.y, targetId: null, embedded: true, bid: id });
+    const family = owner.name.split(' ')[1];
+    out.entrances.push({ id: `${id}e`, name: `${family} Farm`, kind: 'building', building: 'farm', x: made.door.front.x, y: made.door.front.y, targetId: null, embedded: true, bid: id });
     out.npcs.push(owner);
-    // Fields behind the farmhouse.
-    for (let k = 0; k < rng.int(2, 5); k++) {
-      const fc = { x: c.x + n.x * (D + 8 + (k % 2) * 11) + u.x * (Math.floor(k / 2) - 0.5) * 13, y: c.y + n.y * (D + 8 + (k % 2) * 11) + u.y * (Math.floor(k / 2) - 0.5) * 13 };
-      const poly = [
-        { x: fc.x - u.x * 5.5 - n.x * 4.5, y: fc.y - u.y * 5.5 - n.y * 4.5 },
-        { x: fc.x + u.x * 5.5 - n.x * 4.5, y: fc.y + u.y * 5.5 - n.y * 4.5 },
-        { x: fc.x + u.x * 5.5 + n.x * 4.5, y: fc.y + u.y * 5.5 + n.y * 4.5 },
-        { x: fc.x - u.x * 5.5 + n.x * 4.5, y: fc.y - u.y * 5.5 + n.y * 4.5 },
-      ].map((p) => ({ x: r2(p.x + rng.range(-0.5, 0.5)), y: r2(p.y + rng.range(-0.5, 0.5)) }));
-      if (distToPolyline(fc, road) < 9 || !poly.every((p) => open(p, 0))) continue;
-      const roll = rng();
-      out.features.push({ t: 'field', poly, a: s.dir + (rng.chance(0.5) ? 0 : Math.PI / 2), crop: roll < 0.55 ? 'soil' : roll < 0.85 ? 'green' : 'gold' });
+    const lots = new Lots();
+    for (const poly of made.footprint) lots.add(poly, LOT.building);
+    const frameOf = (m: Point[], w: number, d: number): Frame => ({
+      c: { x: (m[0].x + m[2].x) / 2, y: (m[0].y + m[2].y) / 2 },
+      u: { x: (m[1].x - m[0].x) / w, y: (m[1].y - m[0].y) / w },
+      n: { x: (m[3].x - m[0].x) / d, y: (m[3].y - m[0].y) / d },
+      W: w,
+      D: d,
+    });
+    const frame = frameOf(made.building.poly, W, D);
+    // Its barn a little further along the road, a yard between them.
+    const builtFrames: [Frame, 'farm' | 'stable', string][] = [[frame, 'farm', id]];
+    const bw = rng.int(7, 9);
+    const bd = rng.int(5, 7);
+    for (const dir of rng.chance(0.5) ? [1, -1] : [-1, 1]) {
+      const s2 = at(along + dir * (W / 2 + rng.range(3.5, 5.5) + bw / 2));
+      const n2 = { x: -Math.sin(s2.dir) * side, y: Math.cos(s2.dir) * side };
+      const u2 = { x: Math.cos(s2.dir), y: Math.sin(s2.dir) };
+      const c2 = { x: s2.p.x + n2.x * (bd / 2 + 4), y: s2.p.y + n2.y * (bd / 2 + 4) };
+      const box = [-1, 1].flatMap((i) => [-1, 1].map((j) => ({ x: c2.x + (u2.x * i * bw) / 2 + (n2.x * j * bd) / 2, y: c2.y + (u2.y * i * bw) / 2 + (n2.y * j * bd) / 2 })));
+      if (!box.every((q) => dry(q, 2) && open(q, 0)) || lots.hits([box[0], box[2], box[3], box[1]], 1.5)) continue;
+      const bid = 'barn';
+      const barn = makeBuilding(rng, { id: bid, type: 'stable', c: c2, u: u2, n: n2, W: bw, D: bd, shape: 'rect', roof: rng.chance(0.5) ? 'thatch' : 'wood' });
+      if (barn.footprint.some((p) => lots.hits(p, 1))) continue;
+      out.features.push(barn.building, ...barn.inside);
+      out.footprint.push(...barn.footprint);
+      for (const poly of barn.footprint) lots.add(poly, LOT.building);
+      out.entrances.push({ id: `${bid}e`, name: `${family} Barn`, kind: 'building', building: 'stable', x: barn.door.front.x, y: barn.door.front.y, targetId: null, embedded: true, bid });
+      builtFrames.push([frameOf(barn.building.poly, bw, bd), 'stable', bid]);
+      break;
+    }
+    // What stands about the farmyard, and the yard behind the house.
+    const doors = out.entrances.map((e) => ({ x: e.x, y: e.y }));
+    const props = new Props(rng, lots, (poly) => poly.every((q) => open(q, 0) && dry(q, 1)), doors);
+    for (const [f, type, bid] of builtFrames) frontOf(props, f, type, 0, bid, false);
+    const extra: { features: Feature[]; trees: Point[] } = { features: [], trees: [] };
+    const yard = yardBehind(props, frame, rng.range(4, 6), id, true, (poly) => poly.every((q) => open(q, 0) && dry(q, 1)) && !lots.hits(poly, 0.1, [LOT.building]) && !lots.hits(poly, 0.05, [LOT.prop, LOT.yard]), extra);
+    if (yard) out.footprint.push(yard);
+    out.features.push(...props.features, ...extra.features);
+    for (const t of extra.trees) out.features.push({ t: 'tree', x: r1(t.x), y: r1(t.y), r: r1(rng.range(0.9, 1.3)) });
+    // Its fields: strips of uneven width along the road, one or two deep, with a track between
+    // them; some on the far side of the road too.
+    const land: Farmland = { features: [], hedges: [], tracks: [], fields: [] };
+    const ok = (poly: Point[]) => {
+      if (!convex(poly)) return false;
+      const probes = probesOf(poly);
+      if (!probes.every((q) => open(q, 0) && dry(q, 1)) || lots.hits(poly, 1, [LOT.building, LOT.yard, LOT.prop]) || lots.hits(poly, 0.3)) return false;
+      lots.add(poly, LOT.field);
+      return true;
+    };
+    const reach = rng.range(28, 44);
+    fieldsAlong(rng, at, along - reach, along + reach, side, 3, ok, land, { tiers: 2 });
+    if (rng.chance(0.6)) fieldsAlong(rng, at, along - reach * 0.7, along + reach * 0.7, -side, 3, ok, land, { tiers: rng.chance(0.5) ? 2 : 1 });
+    // (a farm with no barn or hardly any fields is no farm: try elsewhere along the road)
+    if ((land.fields.length < 3 || builtFrames.length < 2) && tries < 13) continue;
+    for (const poly of land.fields) {
+      fieldFeatures(rng, poly, pickCrop(rng), land);
       out.footprint.push(poly);
     }
+    out.features.push(...land.features);
+    for (const t of land.tracks) {
+      const along = Array.from({ length: 9 }, (_, k) => ({ x: t[0].x + ((t[1].x - t[0].x) * k) / 8, y: t[0].y + ((t[1].y - t[0].y) * k) / 8 }));
+      if (along.every((p) => dry(p, 1) && p.x > 2 && p.y > 2)) out.features.push({ t: 'road', pts: t, w: 1 });
+    }
+    for (const p of land.hedges) out.features.push({ t: 'tree', x: r1(p.x), y: r1(p.y), r: r1(rng.range(0.55, 0.8)) });
     return out;
   }
   return null;
@@ -290,11 +347,11 @@ function ruinAt(s: Spot): boolean {
 }
 
 /** A site: a camp, standing stones, a shrine, a wrecked cart by the road, a shipwreck... */
-function siteAt(s: Spot): boolean {
+function siteAt(s: Spot, want?: SiteKind): boolean {
   const { rng, out } = s;
   const inside = (p: Point) => p.x > 8 && p.x < s.w - 8 && p.y > 8 && p.y < s.h - 8;
   const near = s.roads.find((r) => r.some(inside));
-  const kind = pickSite(rng, s.biome, !!near, s.shore.length > 0);
+  const kind = want && (want !== 'cart' || near) && (want !== 'wreck' || s.shore.length) ? want : pickSite(rng, s.biome, !!near, s.shore.length > 0);
   for (let tries = 0; tries < 10; tries++) {
     let at = kind === 'wreck' ? rng.pick(s.shore) : { x: rng.range(12, s.w - 12), y: rng.range(12, s.h - 12) };
     let road: { p: Point; dir: number } | undefined;
@@ -321,13 +378,31 @@ function siteAt(s: Spot): boolean {
   return false;
 }
 
+/** The kind of site the DM's description names, if it names one. */
+function wantedSite(text: string): SiteKind | undefined {
+  const words: [RegExp, SiteKind][] = [
+    [/campsite|camp\b|camping|bandit/, 'camp'],
+    [/hunter|trapper/, 'hunters'],
+    [/standing stone|stone circle|\bstones\b/, 'stones'],
+    [/shrine/, 'shrine'],
+    [/wreck/, 'wreck'],
+    [/grave|cemetery|barrow field/, 'graves'],
+    [/\bhut\b|witch/, 'hut'],
+    [/battle/, 'battle'],
+    [/caravan/, 'caravan'],
+    [/oasis/, 'oasis'],
+    [/fairy|fey ring/, 'fairy'],
+  ];
+  return words.find(([re]) => re.test(text))?.[1];
+}
+
 /** What the DM's description asks for (in this order), then what the seed picks. */
 function sightsFor(rng: Rng, ctx: PlaceContext): Sight[] {
   const text = `${ctx.description} ${ctx.mood}`.toLowerCase();
   const asked: Sight[] = [];
   if (/cave|mine|den|lair|barrow|tomb|tunnel/.test(text)) asked.push('cave');
   if (/ruin|tower|chapel|abandoned|haunted/.test(text)) asked.push('ruin');
-  if (/camp|shrine|stones|wreck|grave|hut|battle/.test(text)) asked.push('site');
+  if (/camp|shrine|stones|wreck|grave|hut|battle|hunter|trapper|caravan|oasis|fairy/.test(text)) asked.push('site');
   const count = { small: 1, medium: 2, large: 3 }[ctx.size];
   const out = asked.slice(0, count);
   while (out.length < count) {
@@ -381,7 +456,13 @@ export function generateWild(seed: number, ctx: PlaceContext, name?: string, mee
   const clear = (p: Point, r: number) => open(p, r) && !used.some((poly) => pointInPoly(p, poly) || poly.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < r + 1));
 
   if (!meet && roads.length && (/farm|field/.test(text) || rng.chance(0.3))) {
-    const made = farmAlong(rng, roads[0], ctx, (p, m) => inMap(p, m) && !wet(p, 9) && !roads.slice(1).some((r) => distToPolyline(p, r) < 4), open);
+    // (along the main road, or if there's no room for it there, along the other one)
+    let made: ReturnType<typeof farmAlong> = null;
+    for (const road of roads) {
+      const others = roads.filter((r) => r !== road);
+      made = farmAlong(rng, road, ctx, (p, m) => inMap(p, m) && !wet(p, 9) && !others.some((r) => distToPolyline(p, r) < 4), open, others);
+      if (made) break;
+    }
     if (made) {
       out.features.push(...made.features);
       out.entrances.push(...made.entrances);
@@ -394,11 +475,37 @@ export function generateWild(seed: number, ctx: PlaceContext, name?: string, mee
     const shore: Point[] = [];
     if (sea) for (let y = 8; y < h - 8; y += 4) for (let x = 8; x < w - 8; x += 4) if (sea.depth(x, y) > -14 && sea.depth(x, y) < -8) shore.push({ x, y });
     const spot: Spot = { rng, ctx, biome, w, h, open, clear, used, clearings, roads, shore, out, n: 0 };
+    let want = wantedSite(text);
     for (const sight of sightsFor(rng, ctx)) {
       spot.n++;
       if (sight === 'cave') caveAt(spot);
       else if (sight === 'ruin') ruinAt(spot);
-      else siteAt(spot);
+      else {
+        siteAt(spot, want);
+        want = undefined;
+      }
+    }
+    // A signpost where two roads meet; now and then a waymarker by a lone road.
+    if (roads.length) {
+      const main = walker(roads[0]);
+      const junction = roads[1]?.[0];
+      const s = junction ? { p: junction, dir: main.at(0).dir } : main.at(main.length * rng.range(0.25, 0.75));
+      if (junction || /waymark|signpost|milestone|crossroad/.test(text) || rng.chance(0.35)) {
+        if (junction) {
+          // (the side of the main road away from the other one)
+          const k = roads[0].reduce((b, p, i) => (Math.hypot(p.x - junction.x, p.y - junction.y) < Math.hypot(roads[0][b].x - junction.x, roads[0][b].y - junction.y) ? i : b), 0);
+          s.dir = Math.atan2(roads[0][Math.min(k + 1, roads[0].length - 1)].y - roads[0][Math.max(0, k - 1)].y, roads[0][Math.min(k + 1, roads[0].length - 1)].x - roads[0][Math.max(0, k - 1)].x);
+        }
+        for (const side of [1, -1]) {
+          const p = { x: s.p.x - Math.sin(s.dir) * side * 2.8, y: s.p.y + Math.cos(s.dir) * side * 2.8 };
+          if (junction && roads[1].length > 2 && Math.hypot(p.x - roads[1][2].x, p.y - roads[1][2].y) < Math.hypot(s.p.x - roads[1][2].x, s.p.y - roads[1][2].y)) continue;
+          if (!inMap(p, 3) || wet(p, 4) || roads.some((r) => distToPolyline(p, r) < 2.2)) continue;
+          out.features.push({ t: 'furniture', kind: 'sign', x: r1(p.x), y: r1(p.y), w: 1, h: 1, a: Math.round(s.dir * 100) / 100, bid: 'way' });
+          clearings.push({ c: p, r: 1.5 });
+          used.push(blobAt(rng, p, 0.8, 6));
+          break;
+        }
+      }
     }
   }
 

@@ -61,8 +61,8 @@ test('roads lead somewhere: from one edge of the map to another', () => {
       const atEdge = (q: { x: number; y: number }) => q.x < 1 || q.y < 1 || q.x > w - 1 || q.y > h - 1;
       const main = roads[0].pts;
       assert.ok(atEdge(main[0]) && atEdge(main[main.length - 1]), `${biome} ${seed}: the road runs off the map at both ends`);
-      // A second road joins the first at a crossroads.
-      for (const r of roads.slice(1)) assert.ok(atEdge(r.pts[r.pts.length - 1]), `${biome} ${seed}: a side road leads off the map`);
+      // A second road joins the first at a crossroads (narrow farm tracks lead into the fields).
+      for (const r of roads.slice(1).filter((x) => x.w > 1)) assert.ok(atEdge(r.pts[r.pts.length - 1]), `${biome} ${seed}: a side road leads off the map`);
       // The party arrives on the road.
       assert.ok(main.some((q) => Math.hypot(q.x - p.start.x, q.y - p.start.y) < 2.5), `${biome} ${seed}: the party arrives on the road`);
     }

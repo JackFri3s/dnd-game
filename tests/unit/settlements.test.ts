@@ -1,0 +1,232 @@
+// Villages, towns and farmland feel lived in and make sense: houses face the street with yards
+// behind them, the inn is on the main road, the temple on the square, the smithy where the road
+// comes in; things stand about where people would leave them (never on a road, a doorway, a
+// building or each other); fields are of uneven size, follow the roads and have tracks between
+// them. Every building can be walked to; the same seed makes the same place; a big town stays
+// small enough to send and quick to make.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { distToPolyline, generatePlace } from '../../shared/generate.ts';
+import { ensureDoorIds, inBuilding, type Feature, type Place } from '../../shared/places.ts';
+import { stepBlocked } from '../../shared/grid.ts';
+import { rect } from '../../shared/shapes.ts';
+import { area, fieldsAlong, pickCrop, polysOverlap, type Farmland } from '../../shared/settle.ts';
+import { makeRng } from '../../shared/random.ts';
+import { walker } from '../../shared/generate.ts';
+
+type Ctx = Place['context'];
+type P = { x: number; y: number };
+type Building = Extract<Feature, { t: 'building' }>;
+type Furniture = Extract<Feature, { t: 'furniture' }>;
+const ctx = (size: Ctx['size'], description = '', biome?: Ctx['biome']): Ctx => ({ description, mood: '', size, level: 3, ...(biome ? { biome } : {}) });
+const stored = <T>(place: T): T => JSON.parse(JSON.stringify(place, (_k, v) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v)));
+const seeds = [3, 7922, 15841, 23760];
+const of = <T extends Feature['t']>(p: Pick<Place, 'features'>, t: T) => p.features.filter((f): f is Extract<Feature, { t: T }> => f.t === t);
+const partsOf = (b: Building) => (b.parts?.length ? b.parts.map((q) => rect(q.x, q.y, q.w, q.h, q.a)) : [b.poly]);
+/** Furniture standing outdoors (not inside any building). */
+const outdoors = (p: Place) => {
+  const buildings = of(p, 'building');
+  return of(p, 'furniture').filter((f) => !buildings.some((b) => inBuilding(b, f)));
+};
+
+const places = (() => {
+  const out: { name: string; place: Place }[] = [];
+  for (const seed of seeds) {
+    out.push({ name: `village medium ${seed}`, place: stored(generatePlace('village', seed, ctx('medium'))) as Place });
+    out.push({ name: `village large ${seed}`, place: stored(generatePlace('village', seed, ctx('large', 'a farming village with a market'))) as Place });
+    out.push({ name: `town medium ${seed}`, place: stored(generatePlace('town', seed, ctx('medium'))) as Place });
+  }
+  return out;
+})();
+
+test('the same seed makes the same village, town and farmland (the preview is what the server makes)', () => {
+  for (const [kind, size, description] of [['village', 'large', 'farms'], ['town', 'large', 'a river town'], ['wild', 'large', 'a farm by a crossroads']] as const) {
+    const a = JSON.stringify(generatePlace(kind, 4242, ctx(size, description, 'grassland')));
+    const b = JSON.stringify(generatePlace(kind, 4242, ctx(size, description, 'grassland')));
+    assert.equal(a, b, `${kind} ${size}`);
+  }
+});
+
+test('nothing stands on anything else: buildings apart; things outdoors off buildings, roads, doorways and each other', () => {
+  for (const { name, place } of places) {
+    const buildings = of(place, 'building');
+    const parts = buildings.map(partsOf);
+    // Buildings never overlap.
+    for (let i = 0; i < parts.length; i++)
+      for (let j = i + 1; j < parts.length; j++)
+        assert.ok(!parts[i].some((a) => parts[j].some((b) => polysOverlap(a, b, -0.05))), `${name}: ${buildings[i].id} and ${buildings[j].id} overlap`);
+    const things = outdoors(place);
+    assert.ok(things.length > 10, `${name}: only ${things.length} things outdoors`);
+    const box = (f: Furniture) => rect(f.x, f.y, f.w * 0.85, f.h * 0.85, f.a);
+    const roads = of(place, 'road').filter((r) => r.w >= 2);
+    const ways = place.entrances.filter((e) => e.kind === 'building');
+    for (const [i, f] of things.entries()) {
+      const r = box(f);
+      assert.ok(!parts.some((ps) => ps.some((q) => polysOverlap(q, r, -0.05))), `${name}: a ${f.kind} at ${f.x},${f.y} stands in a building`);
+      // (on the square they may stand on the ways across it, but never in a road elsewhere)
+      if (f.bid !== 'sq') assert.ok(!roads.some((rd) => distToPolyline(f, rd.pts) < rd.w / 2 - 0.1), `${name}: a ${f.kind} at ${f.x},${f.y} stands in a road`);
+      assert.ok(!ways.some((e) => Math.hypot(e.x - f.x, e.y - f.y) < 1.2), `${name}: a ${f.kind} at ${f.x},${f.y} blocks a doorway`);
+      for (const g of things.slice(i + 1)) assert.ok(!polysOverlap(r, box(g), -0.05), `${name}: a ${f.kind} and a ${g.kind} at ${f.x},${f.y} overlap`);
+    }
+  }
+});
+
+test('every building can be walked to from where the party arrives', () => {
+  for (const { name, place } of places) {
+    ensureDoorIds(place.features);
+    const open = { ...place, doors: Object.fromEntries(place.features.flatMap((f) => (f.t === 'door' && f.id ? [[f.id, { open: true }]] : []))) } as Place;
+    const seen = new Set([`${place.start.x},${place.start.y}`]);
+    const todo: P[] = [place.start];
+    while (todo.length) {
+      const a = todo.pop()!;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const b = { x: a.x + dx, y: a.y + dy };
+        const k = `${b.x},${b.y}`;
+        if (seen.has(k) || b.x < 0 || b.y < 0 || b.x > place.size.w || b.y > place.size.h || stepBlocked(open, a, b)) continue;
+        seen.add(k);
+        todo.push(b);
+      }
+    }
+    for (const e of place.entrances.filter((x) => x.kind === 'building')) assert.ok(seen.has(`${e.x},${e.y}`), `${name}: can't walk to ${e.name}`);
+  }
+});
+
+test('the inn is on the main road near the middle, the temple and the hall face the square, the smithy is where travellers come in', () => {
+  let inns = 0;
+  let onMain = 0;
+  let squareFronts = 0;
+  let squareBuildings = 0;
+  let smithies = 0;
+  let smithiesOut = 0;
+  for (const { place } of places) {
+    const roads = of(place, 'road');
+    const main = roads[0].pts;
+    const square = of(place, 'square')[0].poly;
+    const mid = square.reduce((m, q) => ({ x: m.x + q.x / square.length, y: m.y + q.y / square.length }), { x: 0, y: 0 });
+    const loop = [...square, square[0]];
+    for (const e of place.entrances.filter((x) => x.kind === 'building')) {
+      if (e.building === 'inn' && !/^(East|West|North|South|Old|New) /.test(e.name)) {
+        inns++;
+        if (distToPolyline(e, main) < 4) onMain++;
+      }
+      if (e.building === 'smithy') {
+        smithies++;
+        // (on the main road, out from the middle, where carts and horses come in)
+        if (distToPolyline(e, main) < 5 && Math.hypot(e.x - mid.x, e.y - mid.y) > 10) smithiesOut++;
+      }
+      if (e.building === 'temple' || e.building === 'hall') {
+        squareBuildings++;
+        if (distToPolyline(e, loop) < 4 || Math.hypot(e.x - mid.x, e.y - mid.y) < 30) squareFronts++;
+      }
+    }
+  }
+  assert.ok(inns >= places.length * 0.8 && smithies >= places.length * 0.5 && squareBuildings >= places.length * 0.5, `${inns} inns, ${smithies} smithies, ${squareBuildings} temples and halls`);
+  assert.ok(smithiesOut >= smithies * 0.7, `${smithiesOut} of ${smithies} smithies on the road in`);
+  assert.ok(onMain >= inns * 0.8, `${onMain} of ${inns} inns on the main road`);
+  assert.ok(squareFronts >= squareBuildings * 0.8, `${squareFronts} of ${squareBuildings} temples and halls by the square`);
+});
+
+test('houses face the street with fenced yards behind them, and things stand about outside', () => {
+  for (const { name, place } of places) {
+    const buildings = of(place, 'building').filter((b) => !b.ruined && b.type !== 'temple' && b.type !== 'keep' && b.type !== 'tower' && b.type !== 'mill');
+    const fenced = new Set(of(place, 'fence').map((f) => f.bid));
+    const withYard = buildings.filter((b) => fenced.has(b.id));
+    assert.ok(withYard.length >= buildings.length * 0.4, `${name}: only ${withYard.length} of ${buildings.length} buildings have a yard`);
+    // Their ways in are by a road or the square (paths lead there).
+    const ways = [...of(place, 'road').map((r) => r.pts), ...of(place, 'square').map((s) => [...s.poly, s.poly[0]])];
+    const doors = place.entrances.filter((e) => e.kind === 'building');
+    const near = doors.filter((e) => ways.some((pts) => distToPolyline(e, pts) < 7));
+    assert.ok(near.length >= doors.length * 0.85, `${name}: ${near.length} of ${doors.length} doors by a road`);
+    const kinds = new Set(outdoors(place).map((f) => f.kind));
+    for (const k of ['bench', 'firewood']) assert.ok(kinds.has(k), `${name}: no ${k} outdoors`);
+  }
+  // A market square has stalls, carts and goods; every town has one.
+  let troughs = 0;
+  for (const { name, place } of places.filter((p) => p.name.startsWith('town'))) {
+    const onSquare = outdoors(place).filter((f) => f.bid === 'sq');
+    assert.ok(onSquare.filter((f) => f.kind === 'market stall').length >= 5, `${name}: a market with stalls`);
+    if (onSquare.some((f) => f.kind === 'trough')) troughs++;
+  }
+  assert.ok(troughs >= 2, `${troughs} town squares with a trough by the well`);
+});
+
+test('fields are of uneven size and shape, follow the road, some lie fallow, with tracks between them', () => {
+  const sizes: number[] = [];
+  let skewed = 0;
+  let tracks = 0;
+  for (const seed of seeds) {
+    const p = generatePlace('village', seed, ctx('large', 'a farming village'));
+    for (const f of of(p, 'field')) {
+      if (f.poly.length !== 4 || area(f.poly) < 30) continue;
+      sizes.push(area(f.poly));
+      // Not every corner square.
+      const turn = (i: number) => {
+        const a = f.poly[i];
+        const b = f.poly[(i + 1) % 4];
+        const c = f.poly[(i + 2) % 4];
+        return Math.abs(Math.atan2((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x), (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y)));
+      };
+      if ([0, 1, 2, 3].some((i) => Math.abs(turn(i) - Math.PI / 2) > 0.08)) skewed++;
+    }
+    tracks += of(p, 'road').filter((r) => r.w === 1).length;
+  }
+  const mean = sizes.reduce((a, b) => a + b, 0) / sizes.length;
+  const spread = Math.sqrt(sizes.reduce((a, b) => a + (b - mean) ** 2, 0) / sizes.length) / mean;
+  assert.ok(sizes.length > 20, `${sizes.length} fields`);
+  assert.ok(spread > 0.25, `field sizes vary (spread ${spread.toFixed(2)})`);
+  assert.ok(skewed > sizes.length * 0.5, `${skewed} of ${sizes.length} fields are not plain rectangles`);
+  assert.ok(tracks > 0, 'tracks run between the fields');
+  // Crops of every kind, and fallow land.
+  const rng = makeRng(5);
+  const crops = new Set(Array.from({ length: 100 }, () => pickCrop(rng)));
+  assert.deepEqual([...crops].sort(), ['fallow', 'gold', 'green', 'soil']);
+  // Along a bending road the fields follow it, side by side without overlapping.
+  const road = Array.from({ length: 40 }, (_, i) => ({ x: 10 + i * 2, y: 50 + Math.sin(i / 6) * 10 }));
+  const land: Farmland = { features: [], hedges: [], tracks: [], fields: [] };
+  const walk = walker(road);
+  // (the caller keeps fields apart, as the generators do with their lots)
+  const clear = (poly: P[]) => !land.fields.some((f) => polysOverlap(f, poly, 0.2));
+  fieldsAlong(makeRng(9), walk.at, 4, walk.length - 4, 1, 3, clear, land, { tiers: 2 });
+  fieldsAlong(makeRng(10), walk.at, 4, walk.length - 4, -1, 3, clear, land, { tiers: 2 });
+  assert.ok(land.fields.length >= 8, `${land.fields.length} fields along the road`);
+  for (let i = 0; i < land.fields.length; i++) for (let j = i + 1; j < land.fields.length; j++) assert.ok(!polysOverlap(land.fields[i], land.fields[j], -0.05), 'fields overlap');
+  for (const f of land.fields) assert.ok(distToPolyline(f[0], road) < 25, 'fields lie along the road');
+});
+
+test('open land: a lone farm has its barn, yard and fields; a signpost where roads meet; a camp when asked for', () => {
+  let barns = 0;
+  let farms = 0;
+  let signs = 0;
+  let crossings = 0;
+  let camps = 0;
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const p = generatePlace('wild', seed, ctx('medium', 'a farm by a crossroads and a campsite', 'grassland'));
+    if (p.entrances.some((e) => e.name.endsWith(' Farm'))) {
+      farms++;
+      if (p.entrances.some((e) => e.name.endsWith(' Barn'))) barns++;
+      assert.ok(of(p, 'field').length + of(p, 'fence').length >= 3, `${seed}: the farm has fields`);
+    }
+    if (of(p, 'road').filter((r) => r.w > 1).length > 1) {
+      crossings++;
+      if (of(p, 'furniture').some((f) => f.kind === 'sign')) signs++;
+    }
+    if (of(p, 'furniture').some((f) => f.kind === 'campfire' || f.kind === 'tent')) camps++;
+  }
+  assert.ok(farms >= 4 && barns >= farms * 0.6, `${barns} barns at ${farms} farms`);
+  assert.ok(signs >= crossings * 0.8, `${signs} signposts at ${crossings} crossroads`);
+  assert.ok(camps >= 4, `${camps} camps`);
+});
+
+test('a large town stays well under what one message carries, and is quick to make', () => {
+  let worst = 0;
+  let slowest = 0;
+  for (const seed of [3, 7922, 15841, 23760, 424242]) {
+    const t0 = performance.now();
+    const p = generatePlace('town', seed, ctx('large', 'a walled market town by a river'));
+    slowest = Math.max(slowest, performance.now() - t0);
+    worst = Math.max(worst, JSON.stringify(stored(p)).length);
+    assert.ok(of(p, 'building').length >= 110, `${seed}: a big town has many buildings (${of(p, 'building').length})`);
+  }
+  assert.ok(worst < 750 * 1024, `the biggest is ${(worst / 1024).toFixed(0)} KiB`);
+  assert.ok(slowest < 2500, `the slowest took ${slowest.toFixed(0)} ms`);
+});

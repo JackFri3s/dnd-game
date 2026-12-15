@@ -61,7 +61,7 @@ export const SIZE_SQUARES: Record<string, number> = { Tiny: 1, Small: 1, Medium:
  * The name of the art index this build of the game reads. A new art build that looks different
  * gets a new name, so screens still running the old game keep reading the old index and atlases.
  */
-export const ART_INDEX = 'index-3.json';
+export const ART_INDEX = 'index-4.json';
 
 export const ART_CREDIT = 'Map art and tokens from Forgotten Adventures, www.forgotten-adventures.net';
 
@@ -111,6 +111,8 @@ export const FURNITURE_KINDS = [
   'body', 'skeleton', 'weapons', 'shield', 'cage', 'torture rack', 'treasure', 'hoard', 'bedroll', 'campfire', 'brazier',
   'candles', 'log', 'tent', 'cart', 'ore', 'tools', 'beam', 'circle', 'mushroom', 'fungus', 'crystal', 'nest', 'niche', 'grate', 'junk',
   'sconce', 'cobweb', 'planks',
+  // Outdoors (shared/settle.ts): in the streets, yards and markets.
+  'market stall', 'farm cart', 'bench', 'trough', 'clothes line', 'sign', 'firewood', 'wheelbarrow', 'lean-to',
 ] as const;
 
 /** Map things outside furniture. */
