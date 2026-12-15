@@ -3,8 +3,8 @@
 
 /** What one round measured, for one way of drawing the map. */
 export interface RoundResult {
-  /** 'svg': today's map; 'pixi': the PixiJS (WebGL) map. */
-  map: 'svg' | 'pixi';
+  /** 'svg': today's map; 'pixi': the PixiJS (WebGL) map; 'tiles': the PixiJS map drawn from tiles. */
+  map: 'svg' | 'pixi' | 'tiles';
   /** False when this device can't run it (no WebGL): the numbers are then left out. */
   supported: boolean;
   /** Why it didn't run, in plain words. */
@@ -21,6 +21,10 @@ export interface RoundResult {
   freezeMs: number;
   /** JavaScript memory in use at the end, in MB (only some browsers tell). */
   heapMb: number | null;
+  /** The pixel ratio a PixiJS map drew at (the tiled one is capped below the screen's). */
+  resolution?: number;
+  /** The tiled map's tiles: how many were made and kept, and their memory. */
+  tiles?: string;
 }
 
 /** The value below which `share` (0..1) of the sorted numbers fall (nearest rank). */
@@ -41,30 +45,42 @@ export function frameStats(gaps: number[]): { fps: number; p95Ms: number; worstM
   };
 }
 
-/** Which map felt smoother, or about the same. */
-export type Verdict = 'pixi' | 'svg' | 'same' | 'only-svg';
+/** Which map felt smoothest, or none clearly. */
+export type Verdict = 'pixi' | 'tiles' | 'svg' | 'same' | 'only-svg';
 
 /**
- * Compares smoothness while moving, the slow frames and the pause after a gesture. Each counts
- * one point for the map that is clearly better (a 10% / 20% difference and a few ms, so that
- * the small wobble between two runs of the same map doesn't decide).
+ * Compares two maps: smoothness while moving, the slow frames and the pause after a gesture.
+ * Each counts one point for the map that is clearly better (a 10% / 20% difference and a few
+ * ms, so that the small wobble between two runs of the same map doesn't decide). Above 0: `a`
+ * was smoother.
  */
-export function verdict(svg: RoundResult, pixi: RoundResult): Verdict {
-  if (!pixi.supported) return 'only-svg';
-  let points = 0; // > 0: PixiJS better
-  if (pixi.fps > svg.fps * 1.1 + 1) points++;
-  else if (svg.fps > pixi.fps * 1.1 + 1) points--;
-  const lower = (a: number, b: number) => a < b * 0.8 - 4;
-  if (lower(pixi.p95Ms, svg.p95Ms)) points++;
-  else if (lower(svg.p95Ms, pixi.p95Ms)) points--;
-  if (lower(pixi.freezeMs, svg.freezeMs)) points++;
-  else if (lower(svg.freezeMs, pixi.freezeMs)) points--;
-  return points > 0 ? 'pixi' : points < 0 ? 'svg' : 'same';
+export function compare(a: RoundResult, b: RoundResult): number {
+  let points = 0;
+  if (a.fps > b.fps * 1.1 + 1) points++;
+  else if (b.fps > a.fps * 1.1 + 1) points--;
+  const lower = (x: number, y: number) => x < y * 0.8 - 4;
+  if (lower(a.p95Ms, b.p95Ms)) points++;
+  else if (lower(b.p95Ms, a.p95Ms)) points--;
+  if (lower(a.freezeMs, b.freezeMs)) points++;
+  else if (lower(b.freezeMs, a.freezeMs)) points--;
+  return points;
+}
+
+/**
+ * The smoothest of the maps that ran: the one clearly smoother than all the others (two maps
+ * against each other as in `compare`). 'same' when none is.
+ */
+export function verdict(svg: RoundResult, ...others: RoundResult[]): Verdict {
+  const ran = [svg, ...others.filter((r) => r.supported)];
+  if (ran.length < 2) return 'only-svg';
+  const best = ran.find((a) => ran.every((b) => a === b || compare(a, b) > 0));
+  return best ? best.map : 'same';
 }
 
 export const VERDICT_TEXT: Record<Verdict, string> = {
-  pixi: 'PixiJS was smoother',
-  svg: "Today's map was smoother",
+  pixi: 'PixiJS was smoothest',
+  tiles: 'PixiJS, tiled was smoothest',
+  svg: "Today's map was smoothest",
   same: 'About the same',
   'only-svg': "PixiJS doesn't work on this device",
 };
@@ -113,7 +129,9 @@ const ms = (v: number) => `${Math.round(v)} ms`;
 const secs = (v: number) => `${(v / 1000).toFixed(1)} s`;
 
 /** One row of the results card (also used for the copied text). */
-export function resultCells(r: RoundResult): { ready: string; fps: string; p95: string; worst: string; freeze: string; memory: string } | null {
+export function resultCells(
+  r: RoundResult,
+): { ready: string; fps: string; p95: string; worst: string; freeze: string; memory: string; drawnAt?: string; tiles?: string } | null {
   if (!r.supported) return null;
   return {
     ready: secs(r.firstDrawMs),
@@ -122,10 +140,12 @@ export function resultCells(r: RoundResult): { ready: string; fps: string; p95: 
     worst: ms(r.worstMs),
     freeze: ms(r.freezeMs),
     memory: r.heapMb === null ? '–' : `${Math.round(r.heapMb)} MB`,
+    ...(r.resolution ? { drawnAt: `${Math.round(r.resolution * 100) / 100}x` } : {}),
+    ...(r.tiles ? { tiles: r.tiles } : {}),
   };
 }
 
-export const MAP_NAME: Record<RoundResult['map'], string> = { svg: "Today's map", pixi: 'PixiJS map' };
+export const MAP_NAME: Record<RoundResult['map'], string> = { svg: "Today's map", pixi: 'PixiJS map', tiles: 'PixiJS, tiled' };
 
 /** The results as plain text, for "Copy results". */
 export function resultsText(rounds: RoundResult[], device: DeviceInfo, said: Verdict, quick = false): string {
@@ -134,7 +154,7 @@ export function resultsText(rounds: RoundResult[], device: DeviceInfo, said: Ver
     const c = resultCells(r);
     lines.push(
       c
-        ? `${MAP_NAME[r.map]}: ready ${c.ready}, ${c.fps} fps moving, 95% of frames under ${c.p95}, worst ${c.worst}, pause after a gesture ${c.freeze}, memory ${c.memory}`
+        ? `${MAP_NAME[r.map]}: ready ${c.ready}, ${c.fps} fps moving, 95% of frames under ${c.p95}, worst ${c.worst}, pause after a gesture ${c.freeze}, memory ${c.memory}${c.drawnAt ? `, drawn at ${c.drawnAt}` : ''}${c.tiles ? `, tiles: ${c.tiles}` : ''}`
         : `${MAP_NAME[r.map]}: ${r.note ?? 'Not supported on this device'}`,
     );
   }

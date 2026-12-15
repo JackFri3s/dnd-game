@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { frameStats, percentile, resultsText, shortAgent, verdict, type RoundResult } from '../../client/src/speedtest/stats.ts';
 import { marketMiddle, speedTestPlace, speedTestState, TOWN_SEED } from '../../client/src/speedtest/town.ts';
+import { cappedResolution, splitPath, stepFor } from '../../client/src/speedtest/tilePaint.ts';
 
 const round = (map: RoundResult['map'], more: Partial<RoundResult> = {}): RoundResult => ({
   map,
@@ -58,6 +59,49 @@ test('the verdict needs a clear difference', () => {
   assert.equal(verdict(round('svg'), round('pixi', { supported: false })), 'only-svg');
 });
 
+test('with three maps, the verdict names the one clearly smoother than both others', () => {
+  const svg = round('svg', { fps: 27, p95Ms: 22, freezeMs: 1790 });
+  const pixi = round('pixi', { fps: 13, p95Ms: 100, freezeMs: 111 });
+  assert.equal(verdict(svg, pixi, round('tiles', { fps: 58, p95Ms: 18, freezeMs: 30 })), 'tiles');
+  // Smoother than one but not the other: no clear winner.
+  assert.equal(verdict(svg, pixi, round('tiles', { fps: 28, p95Ms: 21, freezeMs: 1700 })), 'same');
+  assert.equal(verdict(round('svg'), round('pixi', { fps: 59, freezeMs: 40 }), round('tiles')), 'pixi');
+  assert.equal(verdict(round('svg', { fps: 60, freezeMs: 20 }), round('pixi'), round('tiles')), 'svg');
+  // Without WebGL neither PixiJS map runs.
+  assert.equal(verdict(round('svg'), round('pixi', { supported: false }), round('tiles', { supported: false })), 'only-svg');
+  assert.equal(verdict(round('svg'), round('pixi', { supported: false }), round('tiles', { fps: 59, freezeMs: 40 })), 'tiles');
+});
+
+test('the tiled map draws at a pixel ratio of at most 2 (1.5 with little memory) and picks tiles near the screen\'s sharpness', () => {
+  assert.equal(cappedResolution(2.81, 4), 2);
+  assert.equal(cappedResolution(2.81, 2), 1.5);
+  assert.equal(cappedResolution(1, 2), 1);
+  assert.equal(cappedResolution(3, undefined), 2);
+  assert.equal(cappedResolution(2.81, 4, '1.5'), 1.5, 'asked for on the address');
+  assert.equal(cappedResolution(2, 4, '3'), 2, 'never above the screen');
+  assert.equal(cappedResolution(2.81, 4, 'x'), 2);
+  // 40 pixels a square at 2x: 80 screen pixels a square, nearest step 64 (2^6).
+  assert.equal(stepFor(40, 2), 6);
+  assert.equal(stepFor(8, 1), 4, 'never below 16 pixels a square');
+  assert.equal(stepFor(220, 2), 9, 'never above 512');
+});
+
+test('paths are cut into shapes with their boxes, holes kept with their shape', () => {
+  const d = 'M0,0L10,0L10,10L0,10ZM2,2L4,2L4,4L2,4ZM20,20A1,1 0 0 1 22,20l0,3Z';
+  const parts = splitPath(d, 0.5);
+  assert.equal(parts.length, 2);
+  assert.equal(parts[0].d, 'M0,0L10,0L10,10L0,10ZM2,2L4,2L4,4L2,4Z');
+  assert.ok(parts[0].holes);
+  assert.deepEqual([parts[0].x0, parts[0].y0, parts[0].x1, parts[0].y1], [-0.5, -0.5, 10.5, 10.5]);
+  assert.equal(parts[1].d, 'M20,20A1,1 0 0 1 22,20l0,3Z');
+  assert.ok(!parts[1].holes);
+  // (an arc may bulge out by its radius; the relative line ends at 22,23)
+  assert.deepEqual([parts[1].x0, parts[1].y0, parts[1].x1, parts[1].y1], [18.5, 18.5, 23.5, 23.5]);
+  // A shape inside another's box but not inside the shape itself stays a shape of its own.
+  assert.equal(splitPath(d, 0, () => false).length, 3);
+  assert.equal(splitPath(d, 0, () => false).map((p) => p.d).join(''), d, 'nothing lost');
+});
+
 test('short browser names from the user agent', () => {
   assert.equal(
     shortAgent('Mozilla/5.0 (Linux; Android 13; Pixel 6a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'),
@@ -78,6 +122,14 @@ test('the copied results have a line per map, the device and the verdict', () =>
   assert.match(text, /^Map speed test: PixiJS doesn't work on this device/);
   assert.match(text, /Today's map: ready 1\.5 s, 50 fps moving, 95% of frames under 30 ms, worst 80 ms, pause after a gesture 200 ms, memory 60 MB/);
   assert.match(text, /PixiJS map: Not supported on this device/);
+  const three = resultsText(
+    [round('svg'), round('pixi', { resolution: 2.81 }), round('tiles', { resolution: 2, tiles: '30 made (40 ms each), up to 20 kept, 24 MB' })],
+    device,
+    'tiles',
+  );
+  assert.match(three, /^Map speed test: PixiJS, tiled was smoothest/);
+  assert.match(three, /PixiJS map: ready 1\.5 s, .*memory 60 MB, drawn at 2\.81x\n/);
+  assert.match(three, /PixiJS, tiled: ready 1\.5 s, .*drawn at 2x, tiles: 30 made \(40 ms each\), up to 20 kept, 24 MB\n/);
   assert.match(text, /Screen 390 × 844 at 3x, memory 4 GB, 6 cores/);
   assert.match(text, /Graphics: Apple GPU/);
 });

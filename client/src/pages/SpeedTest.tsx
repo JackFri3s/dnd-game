@@ -1,5 +1,6 @@
 // /speedtest (not linked from anywhere): how fast this device draws a big map, today's SVG map
-// against a PixiJS (WebGL) one, to decide whether the map should move to PixiJS. No game, no
+// against a PixiJS (WebGL) one drawn plainly and one drawn from tiles, to decide whether the
+// map should move to PixiJS. No game, no
 // sign-in, no connection: the town is made here from the generator. Only the drawn map is
 // used (never the art packs). `?quick=1` makes each round about 2 s (for the browser tests).
 
@@ -11,14 +12,16 @@ import { MAP_NAME, VERDICT_TEXT, frameStats, resultCells, resultsText, shortAgen
 import { marketMiddle, speedTestPlace, speedTestState } from '../speedtest/town.ts';
 import { useWakeLock } from '../wakeLock.ts';
 
-/** PixiJS's map module, or why there is none: no WebGL here, or the download failed. */
-type PixiLoad = typeof import('../speedtest/pixiMap.ts') | 'no-webgl' | 'failed';
+/** PixiJS's two maps, or why there are none: no WebGL here, or the download failed. */
+type PixiMaker = typeof import('../speedtest/pixiMap.ts').makePixiMap;
+type PixiLoad = { plain: PixiMaker; tiled: PixiMaker } | 'no-webgl' | 'failed';
 
 type Stage =
   | { kind: 'intro' }
   | { kind: 'preparing' }
   | { kind: 'svg'; state: RoomState }
   | { kind: 'pixi'; state: RoomState }
+  | { kind: 'tiles'; state: RoomState }
   | { kind: 'results'; rounds: RoundResult[] };
 
 const quick = new URLSearchParams(location.search).get('quick') === '1';
@@ -30,9 +33,9 @@ const startCamera = (state: RoomState): Camera => ({ ...marketMiddle(state.place
 
 export function SpeedTestPage() {
   const [stage, setStage] = useState<Stage>({ kind: 'intro' });
-  const svgResult = useRef<RoundResult | null>(null);
+  const results = useRef<RoundResult[]>([]);
   const pixi = useRef<Promise<PixiLoad> | null>(null);
-  const running = stage.kind === 'preparing' || stage.kind === 'svg' || stage.kind === 'pixi';
+  const running = stage.kind === 'preparing' || stage.kind === 'svg' || stage.kind === 'pixi' || stage.kind === 'tiles';
   useWakeLock(running);
 
   async function start() {
@@ -40,7 +43,12 @@ export function SpeedTestPage() {
     // Let "Getting ready" show before the town is made (that takes a moment on a phone).
     await painted();
     // PixiJS is downloaded now, so the download isn't counted in its round.
-    pixi.current = hasWebGL() ? import('../speedtest/pixiMap.ts').catch(() => 'failed' as const) : Promise.resolve('no-webgl' as const);
+    pixi.current = hasWebGL()
+      ? Promise.all([import('../speedtest/pixiMap.ts'), import('../speedtest/pixiTiles.ts')]).then(
+          ([a, b]): PixiLoad => ({ plain: a.makePixiMap, tiled: b.makeTiledMap }),
+          () => 'failed' as const,
+        )
+      : Promise.resolve('no-webgl' as const);
     await pixi.current;
     setStage({ kind: 'svg', state: freshState() });
   }
@@ -50,7 +58,7 @@ export function SpeedTestPage() {
       {stage.kind === 'intro' && (
         <section className="card stack-sm">
           <h1>Map speed test</h1>
-          <p>Tests how fast this device draws the map. Takes about a minute; keep the screen on.</p>
+          <p>Tests how fast this device draws the map. Takes about a minute and a half; keep the screen on.</p>
           <p className="hint">Please don't touch the screen while it runs.</p>
           <button className="button primary speedtest-start" onClick={() => void start()} data-testid="speedtest-start">
             Start
@@ -62,13 +70,33 @@ export function SpeedTestPage() {
         <SvgRound
           state={stage.state}
           onDone={(r) => {
-            svgResult.current = r;
+            results.current = [r];
             setStage({ kind: 'pixi', state: freshState() });
           }}
         />
       )}
       {stage.kind === 'pixi' && (
-        <PixiRound state={stage.state} load={pixi.current ?? Promise.resolve('no-webgl')} onDone={(r) => setStage({ kind: 'results', rounds: [svgResult.current!, r] })} />
+        <PixiRound
+          key="pixi"
+          map="pixi"
+          badge="2 of 3: PixiJS map"
+          state={stage.state}
+          load={pixi.current ?? Promise.resolve('no-webgl')}
+          onDone={(r) => {
+            results.current = [results.current[0], r];
+            setStage({ kind: 'tiles', state: freshState() });
+          }}
+        />
+      )}
+      {stage.kind === 'tiles' && (
+        <PixiRound
+          key="tiles"
+          map="tiles"
+          badge="3 of 3: PixiJS, tiled"
+          state={stage.state}
+          load={pixi.current ?? Promise.resolve('no-webgl')}
+          onDone={(r) => setStage({ kind: 'results', rounds: [...results.current, r] })}
+        />
       )}
       {stage.kind === 'results' && <Results rounds={stage.rounds} />}
     </main>
@@ -100,18 +128,18 @@ function SvgRound({ state, onDone }: { state: RoomState; onDone: (r: RoundResult
   return (
     <div className="speedtest-stage" ref={box}>
       <MapBoard state={state} camera={camera} onCameraChange={setCamera} canDrag={() => false} onMoveToken={() => Promise.resolve()} />
-      <p className="speedtest-badge">1 of 2: today's map</p>
+      <p className="speedtest-badge">1 of 3: today's map</p>
     </div>
   );
 }
 
-/** Round 2: the PixiJS map ("Not supported" where there is no WebGL). */
-function PixiRound({ state, load, onDone }: { state: RoomState; load: Promise<PixiLoad>; onDone: (r: RoundResult) => void }) {
+/** Rounds 2 and 3: a PixiJS map, plain or tiled ("Not supported" where there is no WebGL). */
+function PixiRound({ map: kind, badge, state, load, onDone }: { map: 'pixi' | 'tiles'; badge: string; state: RoomState; load: Promise<PixiLoad>; onDone: (r: RoundResult) => void }) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let stopped = false;
     let destroy: (() => void) | undefined;
-    const failed = (note: string): RoundResult => ({ map: 'pixi', supported: false, note, firstDrawMs: 0, fps: 0, p95Ms: 0, worstMs: 0, freezeMs: 0, heapMb: null });
+    const failed = (note: string): RoundResult => ({ map: kind, supported: false, note, firstDrawMs: 0, fps: 0, p95Ms: 0, worstMs: 0, freezeMs: 0, heapMb: null });
     void (async () => {
       const mod = await load;
       if (stopped) return;
@@ -119,7 +147,8 @@ function PixiRound({ state, load, onDone }: { state: RoomState; load: Promise<Pi
       if (mod === 'failed') return onDone(failed('Could not load PixiJS: check the connection and run again'));
       const t0 = performance.now();
       try {
-        const map = await mod.makePixiMap(host.current!, state.place!, state.tokens, startCamera(state));
+        const make = kind === 'tiles' ? mod.tiled : mod.plain;
+        const map = await make(host.current!, state.place!, state.tokens, startCamera(state));
         destroy = map.destroy;
         // (left before it was ready: React's development double start)
         if (stopped) return map.destroy();
@@ -129,7 +158,7 @@ function PixiRound({ state, load, onDone }: { state: RoomState; load: Promise<Pi
         const run = await runPath(map.canvas, quick, () => stopped);
         if (stopped) return;
         const heap = heapMb();
-        onDone({ map: 'pixi', supported: true, firstDrawMs, ...frameStats(run.gaps), freezeMs: Math.max(0, ...run.freezes), heapMb: heap });
+        onDone({ map: kind, supported: true, firstDrawMs, ...frameStats(run.gaps), freezeMs: Math.max(0, ...run.freezes), heapMb: heap, resolution: map.resolution, tiles: map.info?.() });
       } catch (e) {
         console.warn('PixiJS round failed', e);
         // Without a working WebGL it is "not supported"; anything else is said, to be fixed.
@@ -144,17 +173,17 @@ function PixiRound({ state, load, onDone }: { state: RoomState; load: Promise<Pi
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="speedtest-stage" ref={host}>
-      <p className="speedtest-badge">2 of 2: PixiJS map</p>
+      <p className="speedtest-badge">{badge}</p>
     </div>
   );
 }
 
-/** The results card: one row per map, the device, and which was smoother. */
+/** The results card: one row per map, the device, and which was smoothest. */
 function Results({ rounds }: { rounds: RoundResult[] }) {
   const [device] = useState(deviceInfo);
   const [copied, setCopied] = useState(false);
-  const [svg, pixi] = rounds;
-  const said = verdict(svg, pixi);
+  const [svg, ...others] = rounds;
+  const said = verdict(svg, ...others);
   const text = resultsText(rounds, device, said, quick);
   return (
     <section className="card stack-sm speedtest-results" data-testid="speedtest-results">
@@ -178,6 +207,8 @@ function Results({ rounds }: { rounds: RoundResult[] }) {
                   <Stat label="Worst frame" value={c.worst} />
                   <Stat label="Pause after a gesture" value={c.freeze} />
                   <Stat label="Memory" value={c.memory} />
+                  {c.drawnAt && <Stat label="Drawn at pixel ratio" value={c.drawnAt} />}
+                  {c.tiles && <Stat label="Map tiles" value={c.tiles} />}
                 </dl>
               ) : (
                 <p>{r.note ?? 'Not supported on this device'}</p>
