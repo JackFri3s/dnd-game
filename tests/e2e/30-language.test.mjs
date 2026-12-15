@@ -12,7 +12,7 @@ export default async function (t) {
   await p.getByTestId('language').locator('h2', { hasText: 'Idioma' }).waitFor();
   check((await p.getByTestId('lang-en').innerText()).trim() === 'English', 'the language names are not translated');
   // The two looks, with their names in Spanish; picking one changes the page at once.
-  const looks = await p.getByRole('radiogroup', { name: 'Aspecto' }).innerText();
+  const looks = await p.getByRole('radiogroup', { name: 'Apariencia' }).innerText();
   check(/Pergamino/.test(looks) && /Luz de vela/.test(looks), `the two looks are named in Spanish, got "${looks}"`);
   await p.getByTestId('look-candlelight').click();
   check((await p.evaluate(() => document.documentElement.dataset.look)) === 'candlelight', 'Candlelight is on');

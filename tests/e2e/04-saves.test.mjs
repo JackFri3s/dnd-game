@@ -24,17 +24,17 @@ export default async function (t) {
   await dm.getByTestId('world-new').click();
   await dm.getByTestId('preview-place').click();
   await dm.getByRole('button', { name: 'Keep it for later' }).click();
-  await dm.locator('.segmented button', { hasText: 'All places (2)' }).waitFor();
+  await dm.locator('.tabs button', { hasText: 'All places (2)' }).waitFor();
 
   // Going back to an old save point, then undoing that.
   await dm.getByTestId('tab-campaign').click();
   await dm.getByRole('button', { name: 'Go back' }).last().click();
   await dm.getByTestId('tab-world').click();
-  await dm.locator('.segmented button', { hasText: 'All places (1)' }).waitFor();
+  await dm.locator('.tabs button', { hasText: 'All places (1)' }).waitFor();
   await dm.getByTestId('tab-campaign').click();
   await dm.getByRole('button', { name: 'Go back' }).first().click();
   await dm.getByTestId('tab-world').click();
-  await dm.locator('.segmented button', { hasText: 'All places (2)' }).waitFor();
+  await dm.locator('.tabs button', { hasText: 'All places (2)' }).waitFor();
 
   // Export and import again.
   await dm.getByTestId('tab-campaign').click();
@@ -48,6 +48,6 @@ export default async function (t) {
   await dm.getByRole('button', { name: 'Change' }).click();
   await dm.locator('input[type=file]').setInputFiles(file);
   await dm.getByTestId('tab-world').click();
-  await dm.locator('.segmented button', { hasText: 'All places (2)' }).waitFor();
+  await dm.locator('.tabs button', { hasText: 'All places (2)' }).waitFor();
   rmSync(file);
 }

@@ -60,7 +60,7 @@ export default async function (t) {
   await dm.getByTestId('dm-game').waitFor();
   await dm.getByTestId('tab-world').click();
   const here = await dm.getByTestId('place-name').textContent();
-  await dm.locator('.segmented button', { hasText: 'All places' }).click();
+  await dm.locator('.tabs button', { hasText: 'All places' }).click();
   const list = await dm.getByTestId('all-places').innerText();
   check(list.includes(here) && /Party is here/.test(list), 'the party should still be in the cave');
 }

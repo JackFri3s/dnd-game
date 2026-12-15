@@ -88,7 +88,7 @@ export function SettingsPage() {
       <section className="card">
         <h2>Appearance</h2>
         <p className="hint">How the screens look on this device.</p>
-        <div className="segmented looks" role="radiogroup" aria-label="Look">
+        <div className="segmented looks" role="radiogroup" aria-label="Appearance">
           {LOOKS.map((l) => (
             <button key={l.id} role="radio" aria-checked={settings.look === l.id} className={settings.look === l.id ? 'on' : ''} onClick={() => updateSettings({ look: l.id })} data-testid={`look-${l.id}`}>
               <LookPreview look={l.id} />
