@@ -32,3 +32,6 @@ https://dnd.chasingthemoon.org; `main` deploys automatically.
 - No model names in code, commits or docs.
 - No emojis or symbol icons in the UI: use the line icons in Icon.tsx or plain words.
 - When a feature is replaced, remove the old code, styles and tests with it.
+
+## To-do list
+The project's shared to-do list is the artifact https://claude.ai/artifact/6NeaFmrN9aMHKyiaUHdwdD (collection `items`; fields title, area, status `todo` | `doing` | `waiting` | `done`, note, order, created, doneAt). Read it at the start of a session to see what's planned and in progress. Set an item to `doing` when work starts and to `done` when it's live, and add new items for new work. Write with `if_version`.
