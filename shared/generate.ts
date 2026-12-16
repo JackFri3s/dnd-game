@@ -8,7 +8,7 @@
 
 import { dist, type Point } from './geometry.ts';
 import { LOOK, PERSONALITY, SECRET, innName, makeNoise, makeRng, personName, placeName, type Rng } from './random.ts';
-import type { BuildingType, Entrance, Feature, Npc, Place, PlaceContext, Roof, GenerateKind } from './places.ts';
+import type { BuildingType, Entrance, Feature, Npc, Place, PlaceContext, Roof, RoofLook, GenerateKind } from './places.ts';
 import { distToSegment, onSquare, pointInPoly, r2, rect, rockOn } from './shapes.ts';
 import { buildingFrame, hasUpstairs, makeBuilding, pickShape, shiftFeature, type MadeBuilding, type Shape } from './buildings.ts';
 import { generateWild } from './land.ts';
@@ -17,7 +17,7 @@ import type { UndergroundKind } from './underground.ts';
 import { NATURE, pickTree, villagePatches } from './biome-land.ts';
 import { settledMask } from './coverage.ts';
 import { backPart, inPlot, plotAt, type Plot } from './plots.ts';
-import { layPiece, pickPiece, pieceBox, type Spot as PieceSpot } from './pieces.ts';
+import { layPiece, pickPiece, pieceBox, PIECES, type Spot as PieceSpot } from './pieces.ts';
 import { LOT, Lots, Props, convex, fieldFeatures, fieldsAlong, frontOf, local, pickCrop, probesOf, simplifyLine, yardBehind, type Farmland, type Frame } from './settle.ts';
 
 export type GeneratedPlace = Omit<Place, 'id' | 'parentId' | 'parentEntranceId'>;
@@ -226,6 +226,8 @@ const ROLE: Partial<Record<BuildingType, string>> = {
 };
 
 /** Footprint in the village (along the road × depth), in squares (1 square = 5 ft). */
+const ROOF_OF: Record<RoofLook, Roof> = { thatch: 'thatch', 'tile-red': 'wood', 'tile-brown': 'wood', shingle: 'wood', slate: 'slate' };
+
 const BIG: Partial<Record<BuildingType, [number, number]>> = {
   inn: [12, 9],
   smithy: [8, 7],
@@ -312,8 +314,8 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   }
   // The square in the middle (its size first: lanes and the river keep off it).
   // (a long market place along the main road, sized for its stalls: half its length and depth)
-  const sqL = town ? rng.range(12, 14) : f.market ? rng.range(9.5, 11) : rng.range(8, 9.5);
-  const sqD = town ? rng.range(9.2, 10) : f.market ? rng.range(7.2, 7.8) : rng.range(6.8, 7.3);
+  const sqL = town ? rng.range(12, 14) : f.market ? rng.range(8.5, 9.5) : rng.range(7.5, 8.5);
+  const sqD = town ? rng.range(9.2, 10) : f.market ? rng.range(7.6, 8) : rng.range(7.2, 7.6);
   const sqR = sqL;
 
   // ---- a river (worked out before the lanes, so they can stop at it) ----
@@ -582,7 +584,7 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   // rounded off ----
   const square: Point[] = Array.from({ length: 16 }, (_, i) => {
     const a = ((i + 0.5) / 16) * Math.PI * 2;
-    const k = (v: number) => Math.sign(v) * Math.abs(v) ** 0.45;
+    const k = (v: number) => Math.sign(v) * Math.abs(v) ** (town ? 0.45 : 0.3);
     const p = onSq(k(Math.cos(a)) * sqL * rng.range(0.96, 1.04), k(Math.sin(a)) * sqD * rng.range(0.94, 1.06));
     return { x: r2(p.x), y: r2(p.y) };
   });
@@ -707,13 +709,13 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     if (piers.some((q) => probes.some((p) => distToPolyline(p, q) < 1.4))) return false;
     return true;
   };
-  const fits = (polys: Point[][]) =>
+  const fits = (polys: Point[][], gap = 0.45) =>
     polys.every((poly) => {
       if (poly.some((p) => p.x < 2 || p.y < 2 || p.x > w - 2 || p.y > h - 2)) return false;
       const cc = centreOf(poly);
       const rad = Math.max(...poly.map((p) => dist(p, cc)));
       if (dist(cc, arrive) < rad + ARRIVAL_CLEAR) return false;
-      if (lots.hits(poly, 0.45, [LOT.building])) return false;
+      if (lots.hits(poly, gap, [LOT.building])) return false;
       const probes = [...poly, cc, ...poly.map((p, i) => ({ x: (p.x + poly[(i + 1) % poly.length].x) / 2, y: (p.y + poly[(i + 1) % poly.length].y) / 2 }))];
       const box = boxOf(probes, 3);
       const own = boxOf(poly, 0);
@@ -724,6 +726,21 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
       if (piers.some((q) => probes.some((p) => distToPolyline(p, q) < 1.4))) return false;
       return true;
     });
+  // ---- how the buildings look (their own rng, so the layout doesn't hang on it): a village has
+  // its own style of roof, thatch for the poor, tiles or slate for the rich, the inn, the hall ----
+  const lookRng = makeRng(seed ^ 0x700f);
+  const style = lookRng.pick(['thatch', 'tile', 'mixed'] as const);
+  const lookOf = (type: BuildingType, o: { rich?: boolean; poor?: boolean; barn?: boolean }): RoofLook => {
+    const r = lookRng;
+    if (type === 'temple') return 'slate';
+    if (type === 'hall' || type === 'keep') return r.chance(0.5) ? 'slate' : 'tile-red';
+    if (o.barn || type === 'farm' || type === 'stable') return r.chance(0.6) ? 'thatch' : 'shingle';
+    if (type === 'inn' || type === 'shop' || o.rich) return r.pick(style === 'thatch' ? ['tile-brown', 'shingle', 'slate'] : ['tile-red', 'tile-red', 'tile-brown', 'slate']);
+    if (o.poor) return r.chance(0.7) ? 'thatch' : 'shingle';
+    if (style === 'thatch') return r.chance(0.6) ? 'thatch' : r.chance(0.6) ? 'shingle' : 'tile-brown';
+    if (style === 'tile') return r.chance(0.45) ? 'tile-red' : r.chance(0.65) ? 'tile-brown' : 'thatch';
+    return r.pick(['thatch', 'tile-red', 'tile-brown', 'shingle']);
+  };
   const roofFor = (type: BuildingType): Roof =>
     type === 'temple' || type === 'hall' ? 'slate' : type === 'farm' ? (rng.chance(0.6) ? 'thatch' : 'wood') : type === 'inn' ? 'wood' : rng.chance(0.62) ? 'wood' : rng.chance(0.6) ? 'slate' : 'thatch';
   const gardenTrees: Point[] = [];
@@ -734,9 +751,9 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   let farms = 0;
   let count = 0;
   /** Puts up a building with its main part centred on cc, its front along u, n pointing back. */
-  const build = (cc: Point, u: Point, n: Point, W: number, D: number, type: BuildingType, opts: { rich?: boolean; poor?: boolean; barn?: boolean; tight?: boolean } = {}): Built | null => {
+  const build = (cc: Point, u: Point, n: Point, W: number, D: number, type: BuildingType, opts: { rich?: boolean; poor?: boolean; barn?: boolean; tight?: boolean; snug?: boolean } = {}): Built | null => {
     // A quick check of the main part before working out the whole building.
-    if (!fits([buildingFrame(cc, u, n, W, D).main])) return null;
+    if (!fits([buildingFrame(cc, u, n, W, D).main], opts.snug ? 0.04 : 0.45)) return null;
     const ruined = type === 'ruin' || (f.ruined && rng.chance(0.2));
     const label = type === 'keep' ? `${villageName} Keep` : type === 'inn' ? innName(rng) : type === 'temple' ? `${town ? 'Temple' : 'Shrine'} of ${rng.pick(['the Dawn', 'the Harvest', 'Saint ' + personName(rng).split(' ')[0], 'the Quiet Moon', 'the Old Oak'])}` : undefined;
     const cellar = (type === 'inn' || type === 'hall' || type === 'temple' || type === 'ruin') && rng.chance(0.55);
@@ -744,14 +761,35 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     // (in a row of houses wings go out the back, never to the sides where the neighbours stand)
     const picked = pickShape(rng, type);
     const shape: Shape = opts.barn ? 'rect' : opts.tight && (type === 'house' || type === 'shop') && (picked === 'tower' || picked === 'round' || picked === 'bay') ? 'rect' : picked;
-    const made = makeBuilding(rng, { id: `b${count + 1}`, type, c: cc, u, n, W, D, shape, roof: opts.barn ? (rng.chance(0.5) ? 'thatch' : 'wood') : roofFor(type), label, ruined, cellar, upstairs, seed: rng.int(1, 1e9) });
-    if (!fits(made.footprint)) return null;
+    const look = town ? null : lookOf(type, opts);
+    const made = makeBuilding(rng, { id: `b${count + 1}`, type, c: cc, u, n, W, D, shape, roof: town ? (opts.barn ? (rng.chance(0.5) ? 'thatch' : 'wood') : roofFor(type)) : ROOF_OF[look!], label, ruined, cellar, upstairs, seed: rng.int(1, 1e9) });
+    if (!fits(made.footprint, opts.snug ? 0.04 : 0.45)) return null;
     count++;
     for (const poly of made.footprint) {
       lots.add(poly, LOT.building);
       grid.markPoly(poly, 2, 0.6);
     }
     features.push(made.building, ...made.inside);
+    {
+      // (for drawing: the roof's covering, its height, chimneys and their smoke)
+      const mb = made.building;
+      const roof = mb.roof ?? 'wood';
+      mb.roofLook = look ?? (roof === 'wood' ? lookRng.pick(['tile-red', 'tile-brown', 'shingle']) : roof);
+      mb.storeys = made.upstairs ? 2 : 1;
+      if (!ruined && !opts.barn && type !== 'temple' && type !== 'stable' && type !== 'tower' && type !== 'mill') {
+        const m = mb.poly;
+        const mc = centreOf(m);
+        const eu = { x: (m[1].x - m[0].x) / W, y: (m[1].y - m[0].y) / W };
+        const en = { x: (m[3].x - m[0].x) / D, y: (m[3].y - m[0].y) / D };
+        const ends = type === 'inn' || type === 'hall' || opts.rich ? [-1, 1] : [lookRng.chance(0.5) ? -1 : 1];
+        mb.chimneys = ends.map((sx) => {
+          const along = sx * Math.max(0.5, W / 2 - lookRng.range(0.9, 1.4));
+          const across = lookRng.range(-0.25, 0.25) * D;
+          return { x: r2(mc.x + eu.x * along + en.x * across), y: r2(mc.y + eu.y * along + en.y * across) };
+        });
+        if (type === 'smithy' || lookRng.chance(f.dark ? 0.15 : 0.55)) mb.smoke = true;
+      }
+    }
     const id = `e${entrances.length}`;
     const owner = !opts.barn && ROLE[type] && (type !== 'farm' || farms++ < 3) ? makeNpc(rng, ROLE[type]!, f, id, npcs) : null;
     // Houses and farms are named after families who don't live elsewhere in the village.
@@ -802,7 +840,7 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     return b;
   };
   /** A building beside a road (or the square) at s, on one side of it, facing it. */
-  const tryAt = (s: { p: Point; dir: number }, side: number, roadW: number, W: number, D: number, type: BuildingType, opts: { rich?: boolean; poor?: boolean; barn?: boolean; turn?: number; tight?: boolean } = {}) => {
+  const tryAt = (s: { p: Point; dir: number }, side: number, roadW: number, W: number, D: number, type: BuildingType, opts: { rich?: boolean; poor?: boolean; barn?: boolean; turn?: number; tight?: boolean; snug?: boolean } = {}) => {
     // The front faces the road, give or take a little (now and then a lot, in villages); a
     // building at an angle to the road stands back more, so its near corner keeps off it.
     const away = Math.atan2(Math.cos(s.dir) * side, -Math.sin(s.dir) * side);
@@ -932,17 +970,17 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     ];
     for (const { r, sq, side } of fronts) {
       const walk = walker(r.pts);
-      const off = sq ? 0.2 : r.w / 2 + 0.4;
+      const off = sq ? 0.9 : r.w / 2 + 0.4;
       let joined = false;
       for (let d = sq ? 0 : 1; d < walk.length - (sq ? 1 : 3) && count < max; ) {
         const s = walk.at(d);
         const dc = dist(s.p, c);
-        if (dc > R * 2.2) {
+        if (dc > R * 2.6) {
           d += 2;
           joined = false;
           continue;
         }
-        const zone = dc < R * 1.05 ? 0 : dc < R * 1.5 ? 1 : 2;
+        const zone = dc < R * 1.2 ? 0 : dc < R * 1.8 ? 1 : 2;
         const main = r === roads[0];
         let type: BuildingType | 'garden' =
           (sq ? take((t) => t === 'temple' || t === 'hall' || t === 'shop') : null) ??
@@ -952,13 +990,14 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
           (!sq && !r.lane && dc > R * 0.6 && innAt ? take((t) => t === 'stable') : null) ??
           'house';
         if (type === 'house' && zone === 2 && f.farming && rng.chance(0.45)) type = 'farm';
-        else if (type === 'house' && zone >= 1 && rng.chance(zone === 2 ? 0.15 : 0.03)) type = 'garden';
+        else if (type === 'house' && zone >= 1 && rng.chance(zone === 2 ? 0.08 : 0.02)) type = 'garden';
         const big = type !== 'garden' && type !== 'house' && type !== 'farm' ? BIG[type]!.map((v) => v * 0.85) : null;
-        const W = big ? Math.round(big[0] * rng.range(0.92, 1.05)) : type === 'farm' ? rng.int(8, 10) : type === 'garden' ? rng.int(6, 9) : zone === 0 ? rng.int(6, 9) : rng.int(5, 7);
-        const D = big ? Math.round(big[1] * rng.range(0.92, 1.05)) : type === 'farm' ? rng.int(6, 7) : zone === 0 ? rng.int(5, 7) : rng.int(5, 6);
-        const gap = zone === 0 ? rng.range(0.5, 0.8) : zone === 1 ? rng.range(0.6, 1.4) : rng.range(0.9, 2.6);
+        const W = big ? Math.round(big[0] * rng.range(0.92, 1.05)) : type === 'farm' ? rng.int(8, 10) : type === 'garden' ? rng.int(6, 9) : zone === 0 ? rng.int(6, 9) : zone === 1 ? rng.int(5, 8) : rng.int(5, 6);
+        const D = big ? Math.round(big[1] * rng.range(0.92, 1.05)) : type === 'farm' ? rng.int(6, 7) : zone <= 1 ? rng.int(5, 6) : 5;
+        const joinedRow = zone === 0 ? rng.chance(0.45) : zone === 1 && rng.chance(0.2);
+        const gap = joinedRow ? 0.06 : zone === 0 ? rng.range(0.3, 0.9) : zone === 1 ? rng.range(0.4, 1.3) : rng.range(0.9, 2.4);
         const pw = W + gap;
-        const setback = sq ? rng.range(0.9, 1.3) : zone === 0 ? rng.range(1.2, 1.6) : zone === 1 ? rng.range(1.3, 1.8) : rng.range(1.5, 2.4);
+        const setback = sq ? rng.range(0.3, 0.6) : zone === 0 ? rng.range(1.2, 1.6) : zone === 1 ? rng.range(1.3, 1.8) : rng.range(1.5, 2.4);
         const deep = big ? D + setback + rng.range(5, 8) : type === 'farm' ? rng.range(20, 26) : zone === 0 ? rng.range(14, 20) : zone === 1 ? rng.range(16, 22) : rng.range(16, 22);
         // (as deep as there's room for: back to the next road, the river or another plot)
         let plot: Plot | null = null;
@@ -977,7 +1016,7 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
               }
             }
           }
-          for (let dep = room; dep >= (type === 'garden' ? 5 : D + setback + (zone === 0 ? 0.6 : 3)) && !plot; dep -= 1) {
+          for (let dep = room; dep >= (type === 'garden' ? 5 : D + setback + 0.6) && !plot; dep -= 1) {
             const p = plotAt(walk.at, d, d + pw, side, off, dep);
             if (p && plotFree(p.poly, r)) plot = p;
           }
@@ -997,7 +1036,7 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
           const at = (w0: number, d0: number) => inPlot(plot!, (zone === 0 ? rng.range(-0.3, 0.3) : rng.range(-0.5, 0.5)) * slack * (w0 === W ? 1 : 0), setback + d0 / 2);
           const rich = dc < R * 0.45;
           const poor = zone === 2;
-          b = build(at(W, D), u, plot.n, W, D, type as BuildingType, { tight: true, rich, poor });
+          b = build(at(W, D), u, plot.n, W, D, type as BuildingType, { tight: true, rich, poor, snug: zone <= 1 });
           if (!b && big) {
             queue.unshift(type as BuildingType);
             const w2 = Math.min(rng.int(5, 7), Math.floor(plot.W - 0.6));
@@ -1005,6 +1044,11 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
           }
           if (!b) kind = 'garden';
           else if (type === 'inn') innAt = b.frame.c;
+          // (a shed at the back of a long yard, now and then)
+          if (b && type === 'house' && zone >= 1 && plot.D - setback - D > 9 && rng.chance(0.4) && count < max) {
+            const sw = rng.int(3, 4);
+            build(inPlot(plot, (rng.chance(0.5) ? 1 : -1) * Math.max(0, plot.W / 2 - sw / 2 - 0.4), plot.D - 2.2), u, plot.n, sw, 3, 'stable', { barn: true });
+          }
           // (a farm's barn at the back of its yard)
           if (b && type === 'farm' && count < max) {
             const bw = Math.min(rng.int(7, 9), Math.floor(plot.W - 1));
@@ -1017,6 +1061,10 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
         d += pw;
       }
     }
+    // (the square lined all round: where a plot didn't fit, a house fronting it all the same)
+    for (const sp of squareSpots) if (count < max) tryAt(sp, sp.side, 0.4, rng.int(5, 8), rng.int(5, 6), 'house', { snug: true, turn: 0 });
+    // (then smaller ones into the gaps left round it, so house fronts line the square)
+    for (const sp of squareSpots) if (count < max) tryAt(sp, sp.side, 0.3, rng.int(4, 5), 4, 'house', { snug: true, turn: 0 });
     leftover.push(...queue);
   }
   for (const type of town ? important : leftover) {
@@ -1120,24 +1168,46 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
       for (let q = 0; q < 4 && !layOn('well', wellAt, axis + ((q0 + q) * Math.PI) / 2); q++);
       props.puddle({ x: wellAt.x + rng.range(-1.8, 1.8), y: wellAt.y + rng.range(-1.8, 1.8) }, 0.7, sq, 'water');
       const rowAt = roads[0].w / 2 + 1.8;
+      let rowCarts = 0;
       for (const side of rng.chance(0.5) ? [1, -1] : [-1, 1]) {
-        for (let t = -sqL + rng.range(0.8, 1.6); t < sqL - 2; ) {
-          const piece = pickPiece(rng, 'stall row');
+        const end = sqL - 0.5;
+        for (let t = -sqL + rng.range(0.6, 1.2); t < end - 2; ) {
+          // (whatever still fits before the end of the row)
+          const piece = pickPiece(rng, 'stall row', (p) => t + p.size[0] <= end && !(rowCarts && /cart|wagon/.test(p.name)));
           if (!piece) break;
           const half = piece.size[0] / 2;
           const u = side > 0 ? au : { x: -au.x, y: -au.y };
-          const at = onSq(t + half, side * (rowAt + 1));
-          if (props.piece(layPiece(rng, piece, at, u, { x: -an.x * side, y: -an.y * side }, rng.chance(0.5)), sq, offWays)) t += piece.size[0] + rng.range(0.2, 1);
-          else t += 0.8;
+          // (the fronts line up a little way off the cart lane; deeper pieces reach further back)
+          const at = onSq(t + half, side * (rowAt - 1 + piece.size[1]));
+          if (props.piece(layPiece(rng, piece, at, u, { x: -an.x * side, y: -an.y * side }, rng.chance(0.5)), sq, offWays)) {
+            t += piece.size[0] + rng.range(0.15, 0.6);
+            if (/cart|wagon/.test(piece.name)) rowCarts++;
+          }
+          else t += 0.6;
         }
       }
-      for (let k = 0, put = 0; k < 30 && put < 2; k++) {
+      // (a second row of stalls back to back with the first, facing the houses across a walk)
+      for (const side of [1, -1]) {
+        const end = sqL - 0.8;
+        for (let t = -sqL + rng.range(0.8, 2); t < end - 2; ) {
+          const piece = pickPiece(rng, 'stall row', (p) => t + p.size[0] <= end && /stall/.test(p.name) && p.size[1] <= 2);
+          if (!piece) break;
+          const u = side > 0 ? { x: -au.x, y: -au.y } : au;
+          const at = onSq(-side * (t + piece.size[0] / 2), side * (rowAt + 1.3));
+          if (props.piece(layPiece(rng, piece, at, u, { x: an.x * side, y: an.y * side }, rng.chance(0.5)), sq, offWays)) t += piece.size[0] + rng.range(0.3, 1.2);
+          else t += 0.7;
+        }
+      }
+      for (let k = 0, put = 0; k < 40 && put < 3; k++) {
         const a = rng.range(0, Math.PI * 2);
         const rr = rng.range(0.3, 0.8);
         if (layOn('square', onSq(Math.cos(a) * rr * sqL, Math.sin(a) * rr * sqD), axis + rng.range(-0.4, 0.4) + (rng.chance(0.5) ? Math.PI : 0))) put++;
       }
-      // (round the edge, facing in)
-      for (let k = 0, put = 0; k < 30 && put < 5; k++) {
+      // (round the edge, facing in: a few more stalls first, then wares, carts and folk)
+      let stalls = features.filter((f) => f.t === 'furniture' && f.bid === sq && /stall/.test(f.kind)).length;
+      let carts = features.some((f) => f.t === 'furniture' && f.bid === sq && /cart|wagon/.test(f.kind));
+      for (let k = 0, put = 0; k < 110 && put < 9; k++) {
+        const stage = (put < 2 || stalls < 8) && k < 40 ? /stall/ : !carts && k < 70 ? /cart|wagon/ : /./;
         const i = rng.int(0, square.length - 1);
         const a0 = square[i];
         const b0 = square[(i + 1) % square.length];
@@ -1146,8 +1216,21 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
         const ang = Math.atan2(b0.y - a0.y, b0.x - a0.x);
         const [u, n0] = turned(ang);
         const n = n0.x * (c.x - e.x) + n0.y * (c.y - e.y) > 0 ? n0 : { x: -n0.x, y: -n0.y };
-        const piece = pickPiece(rng, 'square edge');
-        if (piece && props.piece(layPiece(rng, piece, { x: e.x + n.x * 0.3, y: e.y + n.y * 0.3 }, u, n, rng.chance(0.5)), sq, offWays)) put++;
+        const piece = pickPiece(rng, 'square edge', (p) => stage.test(p.name));
+        if (piece && props.piece(layPiece(rng, piece, { x: e.x + n.x * 0.3, y: e.y + n.y * 0.3 }, u, n, rng.chance(0.5)), sq, offWays)) {
+          put++;
+          if (/stall/.test(piece.name)) stalls++;
+          if (/cart|wagon/.test(piece.name)) carts = true;
+        }
+      }
+      // (and folk about: a few standing and talking between the stalls)
+      const folk = PIECES.find((p) => p.name === 'townsfolk talking')!;
+      for (let k = 0, put = 0; k < 40 && put < 2; k++) {
+        const a = rng.range(0, Math.PI * 2);
+        const rr = rng.range(0.2, 0.9);
+        const [u, n] = turned(rng.range(0, Math.PI * 2));
+        // (folk may stand in the cart lane too)
+        if (props.piece(layPiece(rng, folk, onSq(Math.cos(a) * rr * sqL, Math.sin(a) * rr * sqD), u, n), sq, (poly) => poly.every((p) => pointInPoly(p, square)))) put++;
       }
     } else {
     const t0 = rng.range(0, Math.PI * 2);
@@ -1593,8 +1676,14 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
       }
     }
     for (const poly of land.fields) {
-      fieldFeatures(rng, poly, pickCrop(rng), land);
+      const crop = pickCrop(rng);
+      fieldFeatures(rng, poly, crop, land);
       grid.markPoly(poly, 5);
+      // (now and then a scarecrow in a sown field; its own rng, so the layout stays the same)
+      if ((crop === 'green' || crop === 'gold') && lookRng.chance(0.3)) {
+        const mid = poly.reduce((m, q) => ({ x: m.x + q.x / poly.length, y: m.y + q.y / poly.length }), { x: 0, y: 0 });
+        features.push({ t: 'furniture', kind: 'scarecrow', x: r2(mid.x + lookRng.range(-1, 1)), y: r2(mid.y + lookRng.range(-1, 1)), w: 2, h: 1, a: r2(lookRng.range(-0.3, 0.3)), bid: 'field' });
+      }
     }
     for (const t of land.tracks) {
       // (a track stays on the map and on its own bank)

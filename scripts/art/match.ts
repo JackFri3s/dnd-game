@@ -83,6 +83,8 @@ interface MapRule {
   aspect: number;
   turn?: number;
   tone?: { brightness?: number; saturation?: number };
+  /** Which pack (default the core settlements pack); 'tokens' for animals and people. */
+  pack?: 'tokens';
 }
 
 const CS = '^!Core_Settlements/';
@@ -178,6 +180,30 @@ export const MAP_RULES: Record<string, MapRule> = {
   [furnitureKey('handcart')]: { cat: c('Vehicles/Carts_and_Wagons/Filled'), name: /^Cart_Wood_Dark_Filled_A6_2x3$/, take: 1, keep: 1, aspect: 0.67 },
   [furnitureKey('goods')]: { cat: c('Decor/Storage/Arranged_Storage'), name: /^Storage_Arrangement_A(13|21|28|37)_1x1$/, take: 4, keep: 3, aspect: 1 },
   [furnitureKey('bucket')]: { cat: c('Decor/Storage/Buckets'), name: /^Bucket_Pail_Metal_Gray_A1_1x1$/, take: 1, keep: 1, aspect: 1 },
+  [furnitureKey('basket')]: { cat: c('Decor/Storage/Baskets/Filled'), name: /^Basket_Bin_Wicker_\w+_Filled_A\d+_1x1$/, take: 8, keep: 4, aspect: 1 },
+  [furnitureKey('ladder')]: { cat: c('Structures/Building/Stairs_and_Ladders/Ladders'), name: /^Ladder_Wood_Ashen_Leaned_[A-D]3_1x2$/, take: 2, keep: 1, aspect: 0.5 },
+  [furnitureKey('coop')]: { cat: c('Workplace_Equipment/Farming/Chicken_Coops'), name: /^Coop_Roof_Wood_(Dark|Red)_A1_2x2$/, take: 2, keep: 1, aspect: 1 },
+  [furnitureKey('plant pot')]: { cat: c('Decor/Pottery/Plant_Pots'), name: /^Plant_Pot_Clay_\w+_[A-D][12]_1x1$/, take: 6, keep: 3, aspect: 1 },
+  [furnitureKey('pottery')]: { cat: c('Workplace_Equipment/Pottery/Clay'), name: /^Pottery_Clay_(Orange|Brown)_A\d_1x1$/, take: 6, keep: 3, aspect: 1 },
+  [furnitureKey('sign board')]: { cat: c('Decor/Signs_and_Boards/Sign_Boards'), name: /^Sign_Board_Wood_(Walnut|Ashen)_A1_2x1$/, take: 2, keep: 2, aspect: 2 },
+  [furnitureKey('grindstone')]: { cat: c('Workplace_Equipment/Smithing/Smithing_Tools/Benchtop_Tools'), name: /^Grindstone_Wood_\w+_A_1x1$/, take: 2, keep: 1, aspect: 1 },
+  [furnitureKey('farm tools')]: { cat: c('Workplace_Equipment/Farming/Farming_Tools'), name: /^(Pitchfork|Hoe)_Wood_\w+_.*_1x2$/, take: 6, keep: 3, aspect: 0.5 },
+  [furnitureKey('fishing net')]: { cat: c('Workplace_Equipment/Fishing/Fishing_Nets'), name: /^Fishing_Net_01_Fish_01_A[1-3]_2x2$/, take: 3, keep: 2, aspect: 1 },
+  [furnitureKey('fish basket')]: { cat: c('Workplace_Equipment/Fishing'), name: /^Fishing_Basket_Wicker_\w+_A1_1x1$/, take: 3, keep: 2, aspect: 1 },
+  [furnitureKey('beehive')]: { cat: c('Workplace_Equipment/Farming/Beekeeping'), name: /^Beehive_Wicker_0[12]_B1_1x1$/, take: 2, keep: 2, aspect: 1 },
+  [furnitureKey('milk churn')]: { cat: c('Workplace_Equipment/Farming/Milk_Containers'), name: /^Milk_Churn_Metal_\w+_A1_1x1$/, take: 2, keep: 1, aspect: 1 },
+  [furnitureKey('scarecrow')]: { cat: c('Workplace_Equipment/Farming/Scarecrows'), name: /^Scarecrow_\w+_A1_2x1$/, take: 3, keep: 2, aspect: 2 },
+  [furnitureKey('water butt')]: { cat: c('Workplace_Equipment/Farming/Reservoirs'), name: /^Reservoir_Clear_Wood_\w+_A1_2x2$/, take: 2, keep: 1, aspect: 1 },
+  [furnitureKey('covered barrel')]: { cat: c('Decor/Storage/Covered_Storage'), name: /^Covered_Barrel_Cloth_\w+_A1_2x1$/, take: 3, keep: 2, aspect: 2 },
+  [furnitureKey('chicken')]: { pack: 'tokens', cat: /^Creatures\/Beast\/Birds$/, name: /^(Chicken|Duck)_A1_Tiny_Beast_01$/, take: 2, keep: 2, aspect: 1 },
+  [furnitureKey('cat')]: { pack: 'tokens', cat: /^Creatures\/Beast\/Mammals$/, name: /^Cat_A1_Tiny_Beast_01$/, take: 1, keep: 1, aspect: 1 },
+  [furnitureKey('dog')]: { pack: 'tokens', cat: /^Creatures\/Beast\/Mammals$/, name: /^Mastiff_A1_Medium_Beast_01$/, take: 1, keep: 1, aspect: 1 },
+  [furnitureKey('goat')]: { pack: 'tokens', cat: /^Creatures\/Beast\/Mammals$/, name: /^Goat_A1_Medium_Beast_01$/, take: 1, keep: 1, aspect: 1 },
+  [furnitureKey('pig')]: { pack: 'tokens', cat: /^Creatures\/Beast\/Mammals$/, name: /^Pig_A1_Medium_Beast_01$/, take: 1, keep: 1, aspect: 1 },
+  [furnitureKey('sheep')]: { pack: 'tokens', cat: /^Creatures\/Beast\/Mammals$/, name: /^Sheep_[AB]1_Small_Beast_01$/, take: 2, keep: 2, aspect: 1 },
+  [furnitureKey('horse')]: { pack: 'tokens', cat: /^Creatures\/Beast\/Mammals$/, name: /^(Draft|Riding)_Horse_A1_Large_Scale200_Beast_01$/, take: 2, keep: 2, aspect: 1 },
+  [furnitureKey('ox')]: { pack: 'tokens', cat: /^Creatures\/Beast\/Mammals$/, name: /^(Ox|Cow)_A1_Large_Scale1[23]0_Beast_01$/, take: 2, keep: 2, aspect: 1 },
+  [furnitureKey('townsfolk')]: { pack: 'tokens', cat: /^NPCs\/Commoners\/Human$/, name: /^Human_Commoner_[AFM]_0\d\dA_01$/, take: 10, keep: 8, aspect: 1 },
   [furnitureKey('lamp post')]: { cat: c('Lightsources/Lamps/Lamp_Posts'), name: /^Lamp_Post_Wood_Dark_C_Brass_1x1$/, take: 1, keep: 1, aspect: 1 },
   [furnitureKey('sarcophagus')]: { cat: c('Burial_and_Graves/Sarcophagi'), name: /^Sarcophagus_Stone_\w+_A1_2x3$/, take: 5, keep: 3, aspect: 0.5 },
   [furnitureKey('bones')]: { cat: /^Horror\/!Wilderness\/Decor\/Bones\/Humanoid_Skeletons$/, name: /^Bones_White_Arranged_A\d_2x2$/, take: 6, keep: 4, aspect: 1.4 },
@@ -249,7 +275,7 @@ export function matchTexture(files: PackFile[], rule: TextureRule): MappedTextur
 
 /** Pictures for one map thing, by its rule. */
 export function matchMapThing(files: PackFile[], rule: MapRule): MappedThing | null {
-  const found = files.filter((f) => f.pack === 'core' && rule.cat.test(f.category) && rule.name.test(f.name) && !rule.not?.test(f.name)).sort(byName);
+  const found = files.filter((f) => f.pack === (rule.pack ?? 'core') && rule.cat.test(f.category) && rule.name.test(f.name) && !rule.not?.test(f.name)).sort(byName);
   if (!found.length) return null;
   return { files: spread(found, rule.take).map(ref), as: 'object', aspect: rule.aspect, keep: rule.keep, ...(rule.turn ? { turn: rule.turn } : {}), ...(rule.tone ? { tone: rule.tone } : {}) };
 }

@@ -1087,6 +1087,248 @@
    "aspect": 1,
    "keep": 1
   },
+  "furniture:basket": {
+   "files": [
+    "core:!Core_Settlements/Decor/Storage/Baskets/Filled/Basket_Bin_Wicker_Ashen_Filled_A10_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Baskets/Filled/Basket_Bin_Wicker_Ashen_Filled_A3_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Baskets/Filled/Basket_Bin_Wicker_Dark_Filled_A12_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Baskets/Filled/Basket_Bin_Wicker_Dark_Filled_A7_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Baskets/Filled/Basket_Bin_Wicker_Light_Filled_A2_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Baskets/Filled/Basket_Bin_Wicker_Red_Filled_A11_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Baskets/Filled/Basket_Bin_Wicker_Red_Filled_A6_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Baskets/Filled/Basket_Bin_Wicker_Walnut_Filled_A1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 4
+  },
+  "furniture:ladder": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Stairs_and_Ladders/Ladders/Ladder_Wood_Ashen_Leaned_A3_1x2.webp",
+    "core:!Core_Settlements/Structures/Building/Stairs_and_Ladders/Ladders/Ladder_Wood_Ashen_Leaned_B3_1x2.webp"
+   ],
+   "as": "object",
+   "aspect": 0.5,
+   "keep": 1
+  },
+  "furniture:coop": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Chicken_Coops/Coop_Roof_Wood_Dark_A1_2x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Chicken_Coops/Coop_Roof_Wood_Red_A1_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1
+  },
+  "furniture:plant pot": {
+   "files": [
+    "core:!Core_Settlements/Decor/Pottery/Plant_Pots/Plant_Pot_Clay_Gold_A1_1x1.webp",
+    "core:!Core_Settlements/Decor/Pottery/Plant_Pots/Plant_Pot_Clay_Gold_C1_1x1.webp",
+    "core:!Core_Settlements/Decor/Pottery/Plant_Pots/Plant_Pot_Clay_Orange_A1_1x1.webp",
+    "core:!Core_Settlements/Decor/Pottery/Plant_Pots/Plant_Pot_Clay_Orange_C1_1x1.webp",
+    "core:!Core_Settlements/Decor/Pottery/Plant_Pots/Plant_Pot_Clay_White_A1_1x1.webp",
+    "core:!Core_Settlements/Decor/Pottery/Plant_Pots/Plant_Pot_Clay_White_C1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3
+  },
+  "furniture:pottery": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Pottery/Clay/Pottery_Clay_Brown_A1_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Pottery/Clay/Pottery_Clay_Brown_A4_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Pottery/Clay/Pottery_Clay_Brown_A7_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Pottery/Clay/Pottery_Clay_Orange_A1_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Pottery/Clay/Pottery_Clay_Orange_A4_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Pottery/Clay/Pottery_Clay_Orange_A7_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3
+  },
+  "furniture:sign board": {
+   "files": [
+    "core:!Core_Settlements/Decor/Signs_and_Boards/Sign_Boards/Sign_Board_Wood_Ashen_A1_2x1.webp",
+    "core:!Core_Settlements/Decor/Signs_and_Boards/Sign_Boards/Sign_Board_Wood_Walnut_A1_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 2,
+   "keep": 2
+  },
+  "furniture:grindstone": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Smithing_Tools/Benchtop_Tools/Grindstone_Wood_Ashen_A_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Smithing_Tools/Benchtop_Tools/Grindstone_Wood_Light_A_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1
+  },
+  "furniture:farm tools": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Farming_Tools/Hoe_Wood_Ashen_Metal_Rusty_A1_1x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Farming_Tools/Hoe_Wood_Dark_Metal_Gray_A2_1x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Farming_Tools/Hoe_Wood_Red_Metal_Gray_A2_1x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Farming_Tools/Pitchfork_Wood_Ashen_A1_Rusty_1x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Farming_Tools/Pitchfork_Wood_Ashen_C1_1x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Farming_Tools/Pitchfork_Wood_Dark_C1_1x2.webp"
+   ],
+   "as": "object",
+   "aspect": 0.5,
+   "keep": 3
+  },
+  "furniture:fishing net": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Fishing/Fishing_Nets/Fishing_Net_01_Fish_01_A1_2x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Fishing/Fishing_Nets/Fishing_Net_01_Fish_01_A2_2x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Fishing/Fishing_Nets/Fishing_Net_01_Fish_01_A3_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 2
+  },
+  "furniture:fish basket": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Fishing/Fishing_Basket_Wicker_Ashen_A1_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Fishing/Fishing_Basket_Wicker_Dark_A1_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Fishing/Fishing_Basket_Wicker_Red_A1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 2
+  },
+  "furniture:beehive": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Beekeeping/Beehive_Wicker_01_B1_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Beekeeping/Beehive_Wicker_02_B1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 2
+  },
+  "furniture:milk churn": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Milk_Containers/Milk_Churn_Metal_Black_A1_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Milk_Containers/Milk_Churn_Metal_Gray_A1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1
+  },
+  "furniture:scarecrow": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Scarecrows/Scarecrow_Blue_A1_2x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Scarecrows/Scarecrow_Brown_A1_2x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Scarecrows/Scarecrow_Red_A1_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 2,
+   "keep": 2
+  },
+  "furniture:water butt": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Reservoirs/Reservoir_Clear_Wood_Ashen_A1_2x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Reservoirs/Reservoir_Clear_Wood_Light_A1_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1
+  },
+  "furniture:covered barrel": {
+   "files": [
+    "core:!Core_Settlements/Decor/Storage/Covered_Storage/Covered_Barrel_Cloth_Black_A1_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Covered_Storage/Covered_Barrel_Cloth_Brown_A1_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Covered_Storage/Covered_Barrel_Cloth_Tan_A1_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 2,
+   "keep": 2
+  },
+  "furniture:chicken": {
+   "files": [
+    "tokens:Creatures/Beast/Birds/Chicken_A1_Tiny_Beast_01.webp",
+    "tokens:Creatures/Beast/Birds/Duck_A1_Tiny_Beast_01.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 2
+  },
+  "furniture:cat": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Cat_A1_Tiny_Beast_01.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1
+  },
+  "furniture:dog": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Mastiff_A1_Medium_Beast_01.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1
+  },
+  "furniture:goat": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Goat_A1_Medium_Beast_01.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1
+  },
+  "furniture:pig": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Pig_A1_Medium_Beast_01.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1
+  },
+  "furniture:sheep": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Sheep_A1_Small_Beast_01.webp",
+    "tokens:Creatures/Beast/Mammals/Sheep_B1_Small_Beast_01.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 2
+  },
+  "furniture:horse": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Draft_Horse_A1_Large_Scale200_Beast_01.webp",
+    "tokens:Creatures/Beast/Mammals/Riding_Horse_A1_Large_Scale200_Beast_01.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 2
+  },
+  "furniture:ox": {
+   "files": [
+    "tokens:Creatures/Beast/Mammals/Cow_A1_Large_Scale130_Beast_01.webp",
+    "tokens:Creatures/Beast/Mammals/Ox_A1_Large_Scale120_Beast_01.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 2
+  },
+  "furniture:townsfolk": {
+   "files": [
+    "tokens:NPCs/Commoners/Human/Human_Commoner_A_001A_01.webp",
+    "tokens:NPCs/Commoners/Human/Human_Commoner_A_003A_01.webp",
+    "tokens:NPCs/Commoners/Human/Human_Commoner_F_002A_01.webp",
+    "tokens:NPCs/Commoners/Human/Human_Commoner_F_004A_01.webp",
+    "tokens:NPCs/Commoners/Human/Human_Commoner_F_007A_01.webp",
+    "tokens:NPCs/Commoners/Human/Human_Commoner_F_010A_01.webp",
+    "tokens:NPCs/Commoners/Human/Human_Commoner_M_001A_01.webp",
+    "tokens:NPCs/Commoners/Human/Human_Commoner_M_004A_01.webp",
+    "tokens:NPCs/Commoners/Human/Human_Commoner_M_006A_01.webp",
+    "tokens:NPCs/Commoners/Human/Human_Commoner_M_009A_01.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 8
+  },
   "monster:aboleth": {
    "files": [
     "tokens:Creatures/Aberration/Aboleth_A1_Large_Scale200_Aberration_01.webp"

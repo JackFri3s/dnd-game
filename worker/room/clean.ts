@@ -4,7 +4,7 @@ import { SKILLS } from '../../shared/checks.ts';
 import type { Point } from '../../shared/geometry.ts';
 import { asSpellScroll } from '../../shared/magic.ts';
 import { DAMAGE_TYPES, type HomebrewKind, SCHOOLS, WEAPON_PROPERTIES } from '../../shared/homebrew.ts';
-import { BUILDING_TYPES, PATCH_KINDS, PUDDLE_KINDS, TREE_KINDS, type Npc, type PlaceContext, type TreeKind } from '../../shared/places.ts';
+import { BUILDING_TYPES, PATCH_KINDS, PUDDLE_KINDS, ROOF_LOOKS, TREE_KINDS, type Npc, type PlaceContext, type RoofLook, type TreeKind } from '../../shared/places.ts';
 import { type Character, MAX_NAME_LENGTH, type SoundSettings, type SpellCast, type StoredPlace, type TokenStats } from '../../shared/protocol.ts';
 import { type Quest, type QuestStatus, STATUS_TEXT } from '../../shared/quests.ts';
 import { ABILITIES, type Ability, BACKGROUND_TOOL_CHOICE, type CharacterItem } from '../../shared/rules.ts';
@@ -463,6 +463,10 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
           ...(typeof f.id === 'string' ? { id: f.id.slice(0, 20) } : {}),
           ...(parts?.length ? { parts } : {}),
           ...(bwalls ? { walls: bwalls } : {}),
+          ...(ROOF_LOOKS.includes(f.roofLook as RoofLook) ? { roofLook: f.roofLook as RoofLook } : {}),
+          ...(Number.isFinite(f.storeys) ? { storeys: Math.max(1, Math.min(3, Math.round(Number(f.storeys)))) } : {}),
+          ...(Array.isArray(f.chimneys) ? { chimneys: (f.chimneys as unknown[]).slice(0, 4).map((q) => pt(q as Point)) } : {}),
+          ...(f.smoke ? { smoke: true } : {}),
         });
         break;
       }

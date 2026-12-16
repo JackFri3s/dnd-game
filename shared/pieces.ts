@@ -48,7 +48,7 @@ export interface Piece {
   items: PieceItem[];
 }
 
-const STOCK = ['goods', 'crate', 'sack'];
+const STOCK = ['goods', 'crate', 'sack', 'basket', 'goods', 'pottery'];
 
 export const PIECES: Piece[] = [
   // ---- the market ----
@@ -67,6 +67,7 @@ export const PIECES: Piece[] = [
     name: 'pair of stalls with sacks',
     fits: ['stall row'],
     size: [6, 2],
+    weight: 2,
     items: [
       { k: ['small stall'], x: -1.95, y: 1, w: 2, h: 2, j: 3 },
       { k: ['sack', 'goods'], x: 0, y: 0.55 },
@@ -95,8 +96,27 @@ export const PIECES: Piece[] = [
     ],
   },
   {
+    name: 'wagon along the edge',
+    fits: ['square edge', 'stall row'],
+    size: [7.2, 3.2],
+    items: [
+      { k: ['wagon'], x: -0.55, y: 1.6, w: 3, h: 6, a: 90, j: 2 },
+      { k: ['crate', 'barrel', 'covered barrel'], x: 3.05, y: 0.55 },
+      { k: ['sack', 'basket', 'townsfolk'], x: 3.05, y: 1.65, p: 0.6 },
+    ],
+  },
+  {
+    name: 'handcart by the edge',
+    fits: ['square edge', 'stall row', 'street'],
+    size: [3.3, 3.2],
+    items: [
+      { k: ['handcart'], x: -0.55, y: 1.6, w: 2, h: 3, j: 4 },
+      { k: ['sack', 'basket', 'crate'], x: 1.1, y: 0.55, p: 0.8 },
+    ],
+  },
+  {
     name: 'handcart with sacks',
-    fits: ['square', 'square edge', 'yard', 'farmyard'],
+    fits: ['square', 'yard', 'farmyard'],
     size: [4.4, 3.4],
     centred: true,
     items: [
@@ -112,6 +132,7 @@ export const PIECES: Piece[] = [
     centred: true,
     items: [
       { k: ['bench'], x: 0, y: 2.1, w: 2, h: 1, j: 8 },
+      { k: ['townsfolk'], x: -1.2, y: -2.1, p: 0.6, j: 180 },
       { k: ['bucket'], x: 1.9, y: 0.6, p: 0.8 },
       { k: ['trough'], x: -2.4, y: 0, w: 2, h: 1, a: 90, p: 0.7, j: 4 },
       { k: ['barrel', 'bucket'], x: 1.2, y: -1.8, p: 0.6 },
@@ -125,6 +146,240 @@ export const PIECES: Piece[] = [
       { k: ['barrel', 'crate'], x: -1.08, y: 0.55, p: 0.7 },
       { k: STOCK, x: 0, y: 0.55 },
       { k: ['sack', 'barrel', 'goods'], x: 1.08, y: 0.55, p: 0.6 },
+    ],
+  },
+  {
+    name: 'three small stalls',
+    fits: ['stall row'],
+    size: [6.6, 2],
+    weight: 2.5,
+    items: [
+      { k: ['small stall'], x: -2.2, y: 1, w: 2, h: 2, j: 2 },
+      { k: ['small stall'], x: 0, y: 1, w: 2, h: 2, j: 2 },
+      { k: ['small stall'], x: 2.2, y: 1, w: 2, h: 2, j: 2 },
+    ],
+  },
+  {
+    name: 'one small stall',
+    fits: ['stall row', 'square edge'],
+    size: [3.2, 2],
+    items: [
+      { k: ['small stall'], x: -0.55, y: 1, w: 2, h: 2, j: 2 },
+      { k: ['sack', 'basket', 'crate', 'townsfolk'], x: 1.05, y: 1.45, p: 0.8 },
+    ],
+  },
+  {
+    name: 'fruit stall with baskets',
+    fits: ['stall row', 'square edge'],
+    size: [4.4, 2],
+    weight: 1.5,
+    items: [
+      { k: ['small stall'], x: -1.1, y: 1, w: 2, h: 2, j: 2 },
+      { k: ['basket'], x: 1.15, y: 0.55 },
+      { k: ['basket', 'sack', 'goods'], x: 1.15, y: 1.6, p: 0.7 },
+    ],
+  },
+  {
+    name: 'potter\'s stall',
+    fits: ['stall row', 'square edge'],
+    size: [5, 2],
+    items: [
+      { k: ['market stall'], x: -0.75, y: 1, w: 3, h: 2, j: 2 },
+      { k: ['pottery'], x: 1.55, y: 0.55 },
+      { k: ['pottery', 'plant pot'], x: 1.55, y: 1.6, p: 0.7 },
+    ],
+  },
+  {
+    name: 'fish stall',
+    fits: ['stall row'],
+    size: [5, 2],
+    weight: 0.7,
+    items: [
+      { k: ['market stall'], x: -0.75, y: 1, w: 3, h: 2, j: 2 },
+      { k: ['fish basket'], x: 1.55, y: 0.55 },
+      { k: ['fish basket', 'bucket'], x: 1.55, y: 1.6, p: 0.6 },
+    ],
+  },
+  {
+    name: 'townsfolk talking',
+    fits: ['square', 'square edge', 'door', 'street'],
+    size: [2.2, 1],
+    weight: 0.8,
+    items: [
+      { k: ['townsfolk'], x: -0.55, y: 0.55, a: 0, j: 8 },
+      { k: ['townsfolk'], x: 0.55, y: 0.55, a: 180, p: 0.8, j: 8 },
+    ],
+  },
+  {
+    name: 'cart and horse',
+    fits: ['square', 'farmyard'],
+    size: [2.4, 5.4],
+    centred: true,
+    items: [
+      { k: ['farm cart', 'handcart'], x: 0, y: -1.2, w: 2, h: 3, a: 0, j: 3 },
+      { k: ['horse', 'ox'], x: 0, y: 1.6, w: 2, h: 2, j: 6 },
+    ],
+  },
+  {
+    name: 'horse at the rail',
+    fits: ['square edge', 'door', 'farmyard'],
+    size: [4.4, 2],
+    weight: 0.7,
+    items: [
+      { k: ['horse', 'horse', 'ox'], x: -1.1, y: 1, w: 2, h: 2, j: 4 },
+      { k: ['trough'], x: 1.1, y: 0.55, w: 2, h: 1, j: 3 },
+      { k: ['bucket', 'hay'], x: 1.1, y: 1.6, p: 0.5 },
+    ],
+  },
+  {
+    name: 'chicken run',
+    fits: ['yard', 'farmyard'],
+    size: [4.4, 3],
+    centred: true,
+    weight: 1.4,
+    items: [
+      { k: ['coop'], x: -1.1, y: -0.45, w: 2, h: 2, j: 3 },
+      { k: ['chicken'], x: 1.1, y: -0.9, j: 180 },
+      { k: ['chicken'], x: 1.6, y: 0.9, p: 0.8, j: 180 },
+      { k: ['chicken', 'bucket'], x: 0.3, y: 0.95, p: 0.6, j: 180 },
+    ],
+  },
+  {
+    name: 'goat pen',
+    fits: ['yard', 'farmyard'],
+    size: [4, 4],
+    centred: true,
+    items: [
+      { pen: true, x: 0, y: 0, w: 4, h: 4 },
+      { k: ['goat', 'sheep'], x: -0.9, y: -0.8, a: 30, j: 10 },
+      { k: ['goat', 'sheep'], x: 0.8, y: -0.4, a: 150, p: 0.7, j: 10 },
+      { k: ['trough'], x: -0.4, y: 1.05, w: 2, h: 1, j: 3 },
+    ],
+  },
+  {
+    name: 'pig sty',
+    fits: ['yard', 'farmyard'],
+    size: [3.4, 3.4],
+    centred: true,
+    weight: 0.8,
+    items: [
+      { pen: true, x: 0, y: 0, w: 3.4, h: 3.4 },
+      { k: ['pig'], x: -0.5, y: -0.5, j: 180 },
+      { k: ['bucket', 'pig'], x: 0.7, y: 0.7, p: 0.7, j: 90 },
+    ],
+  },
+  {
+    name: 'ox in the paddock',
+    fits: ['farmyard'],
+    size: [4.4, 3.4],
+    centred: true,
+    items: [
+      { k: ['ox', 'horse'], x: -1, y: -0.6, w: 2, h: 2, j: 6 },
+      { k: ['trough'], x: 1.4, y: -0.6, w: 2, h: 1, a: 90, j: 3 },
+      { k: ['hay'], x: -0.6, y: 1.05, w: 2, h: 1, p: 0.6, j: 4 },
+    ],
+  },
+  {
+    name: 'beehives',
+    fits: ['yard'],
+    size: [3.4, 1.2],
+    centred: true,
+    weight: 0.3,
+    items: [
+      { k: ['beehive'], x: -1.1, y: 0 },
+      { k: ['beehive'], x: 0, y: 0, p: 0.8 },
+      { k: ['beehive'], x: 1.1, y: 0, p: 0.6 },
+    ],
+  },
+  {
+    name: 'pots by the door',
+    fits: ['door'],
+    size: [2.2, 1],
+    items: [
+      { k: ['plant pot'], x: -0.55, y: 0.55 },
+      { k: ['plant pot', 'basket', 'cat'], x: 0.55, y: 0.55, p: 0.8, j: 6 },
+    ],
+  },
+  {
+    name: 'ladder and tools',
+    fits: ['side wall', 'back wall'],
+    size: [4.2, 1.2],
+    items: [
+      { k: ['ladder'], x: -1.05, y: 0.55, w: 1, h: 2, a: 90, j: 3 },
+      { k: ['farm tools'], x: 1.05, y: 0.55, w: 1, h: 2, a: 90, p: 0.8, j: 3 },
+    ],
+  },
+  {
+    name: 'water butt',
+    fits: ['side wall', 'back wall'],
+    size: [3.2, 2],
+    items: [
+      { k: ['water butt'], x: -0.55, y: 1, w: 2, h: 2, j: 2 },
+      { k: ['bucket', 'basket'], x: 1.05, y: 0.55, p: 0.6 },
+    ],
+  },
+  {
+    name: 'milk churns',
+    fits: ['farmyard', 'back wall'],
+    size: [3.3, 1],
+    items: [
+      { k: ['milk churn'], x: -1.1, y: 0.55 },
+      { k: ['milk churn'], x: 0, y: 0.55, p: 0.8 },
+      { k: ['bucket', 'dog'], x: 1.1, y: 0.55, p: 0.6, j: 6 },
+    ],
+  },
+  {
+    name: 'scarecrow',
+    fits: ['field gate'],
+    size: [2.2, 1.2],
+    items: [{ k: ['scarecrow'], x: 0, y: 0.6, w: 2, h: 1, j: 8 }],
+  },
+  {
+    name: 'nets drying',
+    fits: ['back wall', 'side wall'],
+    size: [3.2, 2],
+    weight: 0.4,
+    items: [
+      { k: ['fishing net'], x: -0.55, y: 1, w: 2, h: 2, j: 3 },
+      { k: ['fish basket'], x: 1.05, y: 0.55, p: 0.7 },
+    ],
+  },
+  {
+    name: 'shop board and baskets',
+    fits: ['shop door'],
+    size: [3.2, 1],
+    items: [
+      { k: ['sign board'], x: -0.55, y: 0.55, w: 2, h: 1, j: 2 },
+      { k: ['basket', 'pottery', 'goods'], x: 1.05, y: 0.55 },
+    ],
+  },
+  {
+    name: 'covered goods',
+    fits: ['square edge', 'back wall'],
+    size: [3.2, 1],
+    items: [
+      { k: ['covered barrel'], x: -0.55, y: 0.55, w: 2, h: 1, j: 3 },
+      { k: ['crate', 'barrel', 'basket'], x: 1.05, y: 0.55, p: 0.8 },
+    ],
+  },
+  {
+    name: 'cat on the step',
+    fits: ['door'],
+    size: [2.2, 1],
+    weight: 0.6,
+    items: [
+      { k: ['barrel', 'basket', 'plant pot'], x: -0.55, y: 0.55 },
+      { k: ['cat', 'dog'], x: 0.55, y: 0.55, a: 90, j: 6 },
+    ],
+  },
+  {
+    name: 'grindstone',
+    fits: ['smithy'],
+    size: [3.3, 1],
+    items: [
+      { k: ['grindstone'], x: -1.1, y: 0.55 },
+      { k: ['bucket'], x: 0, y: 0.55, p: 0.8 },
+      { k: ['barrel', 'crate'], x: 1.1, y: 0.55, p: 0.7 },
     ],
   },
   // ---- by the doors ----

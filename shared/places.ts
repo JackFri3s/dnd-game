@@ -21,6 +21,9 @@ export const PUDDLE_KINDS: PuddleKind[] = ['water', 'mud', 'blood', 'deep', 'ice
 /** What a floor is made of (interiors, caves and dungeons). */
 export type FloorMaterial = 'wood' | 'stone' | 'flag' | 'earth' | 'tile' | 'cave';
 export type Roof = 'wood' | 'slate' | 'thatch';
+/** What a roof is covered with, for drawing it (`roof` is the older, coarser choice). */
+export type RoofLook = 'thatch' | 'tile-red' | 'tile-brown' | 'shingle' | 'slate';
+export const ROOF_LOOKS: RoofLook[] = ['thatch', 'tile-red', 'tile-brown', 'shingle', 'slate'];
 /** Kinds of tree (and tree-sized growths) out in the land; see shared/biome-land.ts. */
 export type TreeKind = 'leafy' | 'pine' | 'birch' | 'dead' | 'palm' | 'willow' | 'snowy' | 'jungle' | 'mushroom' | 'charred' | 'fey' | 'cactus' | 'crystal';
 /**
@@ -70,6 +73,14 @@ export type Feature = (
       walls?: number[][];
       /** How it was made, so its upper floor can be made later with the same shape. */
       spec?: { seed: number; c: Point; u: Point; n: Point; W: number; D: number; shape: string };
+      /**
+       * For drawing it (villages; older buildings have none): its roof covering, how many storeys
+       * tall it stands, where its chimneys come through the roof (map squares) and whether they smoke.
+       */
+      roofLook?: RoofLook;
+      storeys?: number;
+      chimneys?: Point[];
+      smoke?: boolean;
     }
   | { t: 'tree'; x: number; y: number; r: number; kind?: TreeKind } // no kind: a leafy tree
   | { t: 'patch'; poly: Point[]; kind: PatchKind } // ground that looks (or moves) different: woods, water, marsh, scree...

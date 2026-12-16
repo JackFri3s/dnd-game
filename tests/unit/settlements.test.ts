@@ -7,9 +7,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { distToPolyline, generatePlace } from '../../shared/generate.ts';
-import { ensureDoorIds, inBuilding, type Feature, type Place } from '../../shared/places.ts';
+import { ensureDoorIds, inBuilding, ROOF_LOOKS, type Feature, type Place } from '../../shared/places.ts';
 import { stepBlocked } from '../../shared/grid.ts';
-import { rect } from '../../shared/shapes.ts';
+import { pointInPoly, rect } from '../../shared/shapes.ts';
 import { area, fieldsAlong, pickCrop, polysOverlap, type Farmland } from '../../shared/settle.ts';
 import { makeRng } from '../../shared/random.ts';
 import { coverageOf } from '../../shared/coverage.ts';
@@ -262,5 +262,78 @@ test('villages are cut into plots: the houses stand on their street line, with f
     const things = outdoors(place);
     const busy = doors.filter((e) => things.some((f) => Math.hypot(f.x - e.x, f.y - e.y) < 4.5));
     assert.ok(busy.length >= doors.length * 0.55, `${name}: things by ${busy.length} of ${doors.length} doors`);
+  }
+});
+
+const villages = (size: Ctx['size']) => Array.from({ length: 6 }, (_, i) => generatePlace('village', 1000 + i * 7919, ctx(size)) as Place);
+
+test('villages are dense: enough houses for their size, and house fronts round the square', () => {
+  const least = { small: 9, medium: 25, large: 55 } as const;
+  const mean = { small: 14, medium: 30, large: 66 } as const;
+  for (const size of ['small', 'medium', 'large'] as const) {
+    const places = villages(size);
+    const counts = places.map((p) => of(p, 'building').length);
+    for (const n of counts) assert.ok(n >= least[size], `${size} village: only ${n} buildings (${counts.join(' ')})`);
+    assert.ok(counts.reduce((a, n) => a + n, 0) / counts.length >= mean[size], `${size} villages: ${counts.join(' ')} buildings`);
+    // (walking round the square's edge, away from the streets, a house is right behind it)
+    const lined = places.map((p) => {
+      const sq = of(p, 'square')[0].poly;
+      const c = sq.reduce((m, q) => ({ x: m.x + q.x / sq.length, y: m.y + q.y / sq.length }), { x: 0, y: 0 });
+      const roads = of(p, 'road').filter((r) => r.w > 1);
+      const parts = of(p, 'building').flatMap((b) => (b.parts?.length ? b.parts.map((q) => rect(q.x, q.y, q.w, q.h, q.a)) : [b.poly]));
+      let n = 0;
+      let hit = 0;
+      for (let i = 0; i < sq.length; i++) {
+        const a = sq[i];
+        const b = sq[(i + 1) % sq.length];
+        const L = Math.hypot(b.x - a.x, b.y - a.y);
+        for (let t = 0.25; t < L; t += 0.5) {
+          const q = { x: a.x + ((b.x - a.x) * t) / L, y: a.y + ((b.y - a.y) * t) / L };
+          const d = Math.hypot(q.x - c.x, q.y - c.y);
+          const at = (k: number) => ({ x: q.x + ((q.x - c.x) / d) * k, y: q.y + ((q.y - c.y) / d) * k });
+          if (roads.some((r) => distToPolyline(at(1.5), r.pts) < r.w / 2 + 0.3)) continue;
+          n++;
+          if ([0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4].some((k) => parts.some((poly) => pointInPoly(at(k), poly)))) hit++;
+        }
+      }
+      return hit / Math.max(1, n);
+    });
+    for (const v of lined) assert.ok(v >= 0.35, `${size} village: only ${Math.round(v * 100)}% of the square lined (${lined.map((x) => Math.round(x * 100)).join(' ')})`);
+    assert.ok(lined.reduce((a, v) => a + v, 0) / lined.length >= 0.55, `${size} villages: squares lined ${lined.map((x) => Math.round(x * 100)).join(' ')}%`);
+  }
+});
+
+test('villages are varied: many kinds of things about, a busy market, animals and folk', () => {
+  for (const size of ['small', 'medium', 'large'] as const) {
+    const allStalls: number[] = [];
+    for (const [i, p] of villages(size).entries()) {
+      const name = `${size} village ${i}`;
+      const out = outdoors(p);
+      const kinds = new Set(out.map((f) => f.kind));
+      assert.ok(kinds.size >= (size === 'small' ? 16 : 24), `${name}: only ${kinds.size} kinds of things outdoors`);
+      const market = out.filter((f) => f.bid === 'sq');
+      const stalls = market.filter((f) => /stall/.test(f.kind)).length;
+      assert.ok(stalls >= 4 && stalls <= 14, `${name}: ${stalls} stalls`);
+      allStalls.push(stalls);
+      assert.ok(market.some((f) => f.kind === 'bench'), `${name}: a bench by the well`);
+      assert.ok(out.some((f) => ['chicken', 'cat', 'dog', 'goat', 'pig', 'sheep', 'horse', 'ox'].includes(f.kind)), `${name}: no animals`);
+      assert.ok(out.some((f) => f.kind === 'townsfolk'), `${name}: nobody about`);
+    }
+    assert.ok(allStalls.reduce((a, n) => a + n, 0) / allStalls.length >= 7, `${size} villages: stalls ${allStalls.join(' ')}`);
+  }
+});
+
+test('village houses say how to draw them: roof material, storeys, chimneys and smoke', () => {
+  for (const p of [...villages('small'), ...villages('large')]) {
+    const houses = of(p, 'building');
+    const looks = new Set<string>();
+    for (const b of houses) {
+      assert.ok(b.roofLook && ROOF_LOOKS.includes(b.roofLook), `roof ${b.roofLook}`);
+      looks.add(b.roofLook);
+      assert.ok(b.storeys === 1 || b.storeys === 2, `storeys ${b.storeys}`);
+      for (const ch of b.chimneys ?? []) assert.ok(inBuilding(b, ch), 'a chimney stands on its own roof');
+      if (b.smoke) assert.ok(b.chimneys?.length, 'smoke comes out of a chimney');
+    }
+    assert.ok(looks.size >= 2, `roofs all alike: ${[...looks].join(' ')}`);
   }
 });
