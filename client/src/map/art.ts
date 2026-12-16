@@ -9,6 +9,7 @@ import { PUDDLE_KINDS, allWalls, inBuilding, looseWalls, type Feature, type Floo
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 import { rect } from '../../../shared/shapes.ts';
 import { undergroundLayers } from './underground.ts';
+import { ROOF_TEX, houseLook, partCorners, partsOf, type Part } from './houses.ts';
 import { biomeOf, type Biome } from '../../../shared/biomes.ts';
 import { cliffLayers, decorLayers, groundImage, patchLayers, treeLayers } from './biome-art.ts';
 
@@ -37,7 +38,7 @@ export interface Layer {
    * 'decor' (tufts, bushes, crops and clutter), 'meadow' and 'grass2' (deeper and lighter grass
    * in ragged patches), 'worn' (the grassy edge of the dirt), 'dirt2' (warmer dirt in patches).
    */
-  slot?: 'dirt' | 'shade' | 'decor' | 'meadow' | 'grass2' | 'worn' | 'dirt2' | 'sun';
+  slot?: 'dirt' | 'shade' | 'decor' | 'meadow' | 'grass2' | 'worn' | 'dirt2' | 'sun' | 'over' | 'roofsun' | 'smoke';
   /** A picture instead of a path (the ground's colours), stretched over this box. */
   image?: { href: string; x: number; y: number; w: number; h: number };
 }
@@ -71,6 +72,8 @@ export interface Drawing {
   top?: Item[];
   /** Things that can be pictures from the art packs, instead of their layers (see `Layer.art`). */
   spots: Spot[];
+  /** Walls that are only drawn (round fields), for the shadows of the hour: wall lines, width, height. */
+  casters?: { segs: number[][]; w: number; h: number }[];
 }
 
 export type Item =
@@ -266,7 +269,15 @@ function villageDrawing(place: Place): Drawing {
       cobbles += polyD(Array.from({ length: 7 }, (_, j) => ({ x: out.x + Math.cos((j / 7) * Math.PI * 2) * r * stray.range(0.6, 1.2), y: out.y + Math.sin((j / 7) * Math.PI * 2) * r * stray.range(0.6, 1.2) })));
     }
   }
-  if (cobbles) layers.push({ d: cobbles, className: 'v-cobbles', tex: 'ground:cobble', fill: 'rgba(0, 0, 0, 0)', when: 'tex' }, { d: cobbles, className: 'v-cobbles-tint', fill: 'rgba(112, 78, 40, 0.34)', when: 'tex' });
+  // (as the approved test scene: earth packed into the broken edge, the stones darkened to the
+  // earth's colour, and a dark worn lip where the cobbles meet the earth)
+  if (cobbles)
+    layers.push(
+      { d: cobbles, className: 'v-cobbles-dirt', when: 'tex' },
+      { d: cobbles, className: 'v-cobbles', tex: 'ground:cobble', fill: 'rgba(0, 0, 0, 0)', when: 'tex' },
+      { d: cobbles, className: 'v-cobbles-tint', fill: 'rgba(112, 78, 40, 0.3)', when: 'tex' },
+      { d: cobbles, className: 'v-cobbles-lip', when: 'tex' },
+    );
 
   // Rivers: a sandy shore, the banks, the water, and light on the water.
   for (const f of by('water')) {
@@ -348,6 +359,7 @@ function villageDrawing(place: Place): Drawing {
 
   // Roofs: one group per building, so a roof can be lifted when someone is inside.
   const roofs: { id: string; layers: Layer[] }[] = [];
+  const roofSpots: Spot[] = [];
   const top: Item[] = [];
   let ruins = '';
   buildings.forEach((b, i) => {
@@ -356,7 +368,9 @@ function villageDrawing(place: Place): Drawing {
       for (const part of partsOf(b)) ruins += partD(part);
       return;
     }
-    roofs.push({ id: b.id ?? `old${i}`, layers: roofOf(b) });
+    const roof = roofOf(b, place.seed, b.id ?? `old${i}`);
+    roofs.push({ id: b.id ?? `old${i}`, layers: roof.layers });
+    roofSpots.push(...roof.spots);
     if (b.label) {
       const c = centroid(b.poly);
       top.push({ k: 'buildingLabel', x: c.x, y: c.y, text: b.label, id: b.id ?? `old${i}` });
@@ -432,7 +446,12 @@ function villageDrawing(place: Place): Drawing {
   layers.push(...lowWalls(place));
   for (const l of by('label')) if (!l.bid) top.push({ k: 'label', f: l, big: true });
 
-  return { layers, items, roofs, top, spots, shading: shadingImage(place) };
+  const casters = [
+    { segs: fieldFence, w: 0.15, h: 0.6 },
+    { segs: [...fieldStone, ...looseWalls(place)], w: 0.4, h: 0.55 },
+  ];
+  spots.push(...roofSpots);
+  return { layers, items, roofs, top, spots, shading: shadingImage(place), casters };
 }
 
 /**
@@ -455,29 +474,111 @@ function lowWalls(place: Place): Layer[] {
 }
 
 type Building = Extract<Feature, { t: 'building' }>;
-type Part = { x: number; y: number; w: number; h: number; a: number; round?: boolean };
-
-/** A building's pieces (older buildings are one rectangle: their outline). */
-function partsOf(b: Building): Part[] {
-  if (b.parts?.length) return b.parts;
-  const [p0, p1, p2] = b.poly;
-  const c = centroid(b.poly);
-  return [{ x: c.x, y: c.y, w: len(sub(p1, p0)), h: len(sub(p2, p1)), a: Math.atan2(p1.y - p0.y, p1.x - p0.x) }];
-}
-
-const partCorners = (p: Part) => rect(p.x, p.y, p.w, p.h, p.a);
 
 /** The outline of a piece as a path (moved by `off`). */
 function partD(p: Part, off: Point = { x: 0, y: 0 }) {
   return p.round ? circleD(p.x + off.x, p.y + off.y, p.w / 2) : polyD(partCorners(p).map((q) => add(q, off)));
 }
 
-/** A building's roof: hipped roofs on its rectangles, cones on its round pieces, lit from the top left. */
-function roofOf(b: Building): Layer[] {
+/** One face of a roof: its outline, the way it faces (out and down the slope), its eave. */
+interface Facet {
+  poly: Point[];
+  dir: Point;
+  eave: [Point, Point];
+}
+
+/** A part's roof: its faces, ridge and hips, and gable ends (a gable runs its ridge end to end). */
+function roofGeometry(part: Part): { facets: Facet[]; ridge: [Point, Point][]; gables: [Point, Point][] } {
+  const c = { x: part.x, y: part.y };
+  if (part.round) {
+    const r = part.w / 2;
+    const n = 14;
+    const facets: Facet[] = [];
+    const ridge: [Point, Point][] = [];
+    for (let k = 0; k < n; k++) {
+      const a1 = (k / n) * Math.PI * 2;
+      const a2 = ((k + 1) / n) * Math.PI * 2;
+      const mid = (a1 + a2) / 2;
+      const p1 = { x: c.x + Math.cos(a1) * r, y: c.y + Math.sin(a1) * r };
+      const p2 = { x: c.x + Math.cos(a2) * r, y: c.y + Math.sin(a2) * r };
+      facets.push({ poly: [c, p1, p2], dir: { x: Math.cos(mid), y: Math.sin(mid) }, eave: [p1, p2] });
+      if (k % 2 === 0) ridge.push([p1, c]);
+    }
+    return { facets, ridge, gables: [] };
+  }
+  const corners = partCorners(part);
+  const [p0, p1, p2, p3] = len(sub(corners[1], corners[0])) >= len(sub(corners[2], corners[1])) ? corners : [corners[1], corners[2], corners[3], corners[0]];
+  const L = len(sub(p1, p0));
+  const W = len(sub(p2, p1));
+  const u = norm(sub(p1, p0));
+  const gable = part.roof === 'gable';
+  const rl = gable ? L / 2 : Math.max(0, (L - W) / 2);
+  const r1 = add(c, u, -rl);
+  const r2 = add(c, u, rl);
+  const facing = (poly: Point[]) => norm(sub({ x: (poly[0].x + poly[1].x) / 2, y: (poly[0].y + poly[1].y) / 2 }, c));
+  const facets: Facet[] = [
+    { poly: [p0, p1, r2, r1], dir: facing([p0, p1]), eave: [p0, p1] },
+    { poly: [p2, p3, r1, r2], dir: facing([p2, p3]), eave: [p2, p3] },
+  ];
+  if (!gable) facets.push({ poly: [p1, p2, r2], dir: facing([p1, p2]), eave: [p1, p2] }, { poly: [p3, p0, r1], dir: facing([p3, p0]), eave: [p3, p0] });
+  const ridge: [Point, Point][] = [[r1, r2]];
+  if (!gable) ridge.push([p0, r1], [p3, r1], [p1, r2], [p2, r2]);
+  return { facets, ridge, gables: gable ? [[p1, p2], [p3, p0]] : [] };
+}
+
+/** A band along a face's eave, `from` to `to` in from the edge. */
+function eaveBand(f: Facet, from: number, to: number): Point[] {
+  const [a, b] = f.eave;
+  const inward = { x: -f.dir.x, y: -f.dir.y };
+  const poly = [add(a, inward, from), add(b, inward, from), add(b, inward, to), add(a, inward, to)];
+  const clipped: Point[] = [];
+  // (kept inside the face: the band's corners are pulled in along the face's sides)
+  for (const q of poly) clipped.push(insideConvex(q, f.poly) ? q : nearestIn(q, f.poly));
+  return clipped;
+}
+
+function insideConvex(p: Point, poly: Point[]) {
+  let sign = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const cr = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    if (Math.abs(cr) < 1e-9) continue;
+    if (sign === 0) sign = Math.sign(cr);
+    else if (Math.sign(cr) !== sign) return false;
+  }
+  return true;
+}
+
+function nearestIn(p: Point, poly: Point[]): Point {
+  let best = poly[0];
+  let bd = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const v = sub(poly[(i + 1) % poly.length], a);
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * v.x + (p.y - a.y) * v.y) / (v.x * v.x + v.y * v.y || 1)));
+    const q = { x: a.x + v.x * t, y: a.y + v.y * t };
+    const d = Math.hypot(q.x - p.x, q.y - p.y);
+    if (d < bd) {
+      bd = d;
+      best = q;
+    }
+  }
+  return best;
+}
+
+/**
+ * A building's roof: hipped or gabled roofs on its rectangles, cones on its round pieces. Painted
+ * maps: lit from the top left. With textures (as the approved test scene): the covering of its
+ * kind (thatch, red or brown tiles, shingles, slate) along each face, dark eaves, wooden ridge
+ * and hip caps, barge boards on the gables, stone chimneys; the light of the hour on each face
+ * comes in the 'roofsun' slot (roofSun below), the chimneys' smoke in 'smoke'.
+ */
+function roofOf(b: Building, seed: number, id: string): { layers: Layer[]; spots: Spot[] } {
   const roof = b.roof ?? 'wood';
+  const look = houseLook(b, seed);
+  const thatch = look.roof === 'thatch';
   const shades = ['', '', ''];
-  // With textures: each face covered with shingles, slate or thatch whose rows run along its eave
-  // (faces grouped by the way they face, one pattern each).
   const faces = new Map<number, string>();
   const face = (poly: Point[], out: Point) => {
     const deg = Math.round((Math.atan2(out.y, out.x) * 180) / Math.PI - 90);
@@ -487,68 +588,116 @@ function roofOf(b: Building): Layer[] {
   let lines = '';
   let ridges = '';
   let outline = '';
+  let eave1 = '';
+  let eave2 = '';
+  let gables = '';
   // Wings first, the main part last (on top, hiding the seams).
   for (const part of [...partsOf(b)].reverse()) {
     outline += partD(part);
+    const g = roofGeometry(part);
     const c = { x: part.x, y: part.y };
-    if (part.round) {
-      const r = part.w / 2;
-      const n = 14;
-      for (let k = 0; k < n; k++) {
-        const a1 = (k / n) * Math.PI * 2;
-        const a2 = ((k + 1) / n) * Math.PI * 2;
-        const mid = (a1 + a2) / 2;
-        const lit = Math.cos(mid) * LIGHT.x + Math.sin(mid) * LIGHT.y;
-        const p1 = { x: c.x + Math.cos(a1) * r, y: c.y + Math.sin(a1) * r };
-        const p2 = { x: c.x + Math.cos(a2) * r, y: c.y + Math.sin(a2) * r };
-        shades[lit > 0.35 ? 0 : lit < -0.35 ? 2 : 1] += polyD([c, p1, p2]);
-        face([c, p1, p2], { x: Math.cos(mid), y: Math.sin(mid) });
-        lines += lineD(p1, c);
-      }
-      ridges += circleD(c.x, c.y, 0.18);
-      continue;
+    for (const f of g.facets) {
+      const lit = f.dir.x * LIGHT.x + f.dir.y * LIGHT.y;
+      shades[lit > 0.35 ? 0 : lit < -0.35 ? 2 : 1] += polyD(f.poly);
+      face(f.poly, f.dir);
+      if (!part.round) {
+        eave1 += polyD(eaveBand(f, 0, 0.16));
+        eave2 += polyD(eaveBand(f, 0.16, 0.45));
+        // Planks (or thatch strokes) running down the slope (painted maps).
+        const eave = sub(f.eave[1], f.eave[0]);
+        const el = len(eave);
+        const W = Math.min(part.w, part.h);
+        for (let t = 0.3; t < el - 0.15; t += roof === 'slate' ? 0.55 : 0.36) {
+          const e = add(f.eave[0], eave, t / el);
+          const seg = clipToConvex(e, add(e, norm(sub(c, add(f.eave[0], eave, 0.5))), W / 2), f.poly);
+          if (seg) lines += lineD(seg[0], seg[1]);
+        }
+      } else lines += lineD(f.eave[0], c);
     }
-    const corners = partCorners(part);
-    const [p0, p1, p2, p3] = len(sub(corners[1], corners[0])) >= len(sub(corners[2], corners[1])) ? corners : [corners[1], corners[2], corners[3], corners[0]];
-    const L = len(sub(p1, p0));
-    const W = len(sub(p2, p1));
-    const u = norm(sub(p1, p0));
-    const rl = Math.max(0, (L - W) / 2);
-    const r1 = add(c, u, -rl);
-    const r2 = add(c, u, rl);
-    const facets: Point[][] = [
-      [p0, p1, r2, r1],
-      [p2, p3, r1, r2],
-      [p1, p2, r2],
-      [p3, p0, r1],
-    ];
-    for (const facet of facets) {
-      const eaveMid = { x: (facet[0].x + facet[1].x) / 2, y: (facet[0].y + facet[1].y) / 2 };
-      const facing = norm(sub(eaveMid, c));
-      const lit = facing.x * LIGHT.x + facing.y * LIGHT.y;
-      shades[lit > 0.35 ? 0 : lit < -0.35 ? 2 : 1] += polyD(facet);
-      face(facet, facing);
-      // Planks (or thatch strokes) running down the slope.
-      const inward = norm(sub(c, eaveMid));
-      const eave = sub(facet[1], facet[0]);
-      const el = len(eave);
-      for (let t = 0.3; t < el - 0.15; t += roof === 'slate' ? 0.55 : 0.36) {
-        const e = add(facet[0], eave, t / el);
-        const seg = clipToConvex(e, add(e, inward, W / 2), facet);
-        if (seg) lines += lineD(seg[0], seg[1]);
-      }
-    }
-    ridges += lineD(r1, r2) + lineD(p0, r1) + lineD(p3, r1) + lineD(p1, r2) + lineD(p2, r2);
+    for (const [a, q] of g.ridge) ridges += lineD(a, q);
+    if (part.round) ridges += circleD(c.x, c.y, 0.18);
+    for (const [a, q] of g.gables) gables += lineD(a, q);
   }
-  return ([
+  const [tex] = ROOF_TEX[look.roof];
+  const cap = thatch ? 'thatch' : 'wood';
+  const spots: Spot[] = [];
+  let chimneys = '';
+  for (const ch of look.chimneys) {
+    chimneys += polyD(rect(ch.x, ch.y, 0.85, 0.85, partsOf(b)[0].a));
+    spots.push({ group: `chimney-${id}`, keys: ['chimney'], x: ch.x, y: ch.y, w: 0.95, h: 0.95, a: partsOf(b)[0].a });
+    // (the smoke drifts off with the wind, up and to the right as on the test scene)
+    if (look.smoke) spots.push({ group: `smoke-${id}`, keys: ['smoke'], x: ch.x + 0.9, y: ch.y - 0.5, w: 2.4, h: 2.4, a: (-35 * Math.PI) / 180 });
+  }
+  const layers = ([
     ...shades.map((d, shade): Layer => ({ d, className: `v-roof v-roof-${roof} shade-${shade}`, when: 'plain' })),
-    ...[...faces].map(([deg, d]): Layer => ({ d, className: 'v-roof-tex', tex: `roof:${roof}`, rot: (deg * Math.PI) / 180, when: 'tex' })),
-    // (light and shade over the textures: lit faces lighter, the far ones darker)
-    ...shades.map((d, shade): Layer => ({ d, className: `v-roof-shade shade-${shade}`, when: 'tex' })),
+    ...[...faces].map(([deg, d]): Layer => ({ d, className: `v-roof-tex v-roof-${look.roof}`, tex, rot: (deg * Math.PI) / 180, when: 'tex' })),
     { d: lines, className: 'v-roof-lines', when: 'plain' },
-    { d: ridges, className: 'v-ridge' },
+    // (the light of the hour on each face, and the ridge's shadow)
+    { d: '', className: '', slot: 'roofsun', when: 'tex' },
+    { d: eave2, className: 'v-eave v-eave-2', when: 'tex' },
+    { d: eave1, className: 'v-eave v-eave-1', when: 'tex' },
+    { d: ridges, className: 'v-ridge', when: 'plain' },
+    { d: ridges, className: `v-ridge-dark v-cap-${cap}`, when: 'tex' },
+    { d: ridges, className: `v-ridge-cap v-cap-${cap}`, when: 'tex' },
+    { d: gables, className: 'v-barge-dark', when: 'tex' },
+    { d: gables, className: 'v-barge', when: 'tex' },
     { d: outline, className: 'v-building-outline' },
-  ] as Layer[]).filter((l) => l.d);
+    { d: chimneys, className: 'v-chimney', art: `chimney-${id}` },
+    { d: '', className: '', slot: 'smoke', art: `smoke-${id}`, when: 'tex' },
+  ] as Layer[]).filter((l) => l.d || l.slot);
+  return { layers, spots };
+}
+
+/**
+ * The light of the hour on a place's roofs (with textures), by roof: each face lit or shaded by
+ * how it faces the sun (`sun`: towards it; `sv`: the shadows' push per unit of height), the
+ * shadow of each ridge on the face away from the sun, the chimneys' shadows, and a glint along
+ * the ridges on the sun's side. As the approved test scene's `roofPlane`.
+ */
+export function roofSun(place: Place, sun: Point, sv: Point): Map<string, Layer[]> {
+  const out = new Map<string, Layer[]>();
+  place.features.forEach((f, i) => {
+    if (f.t !== 'building' || f.ruined) return;
+    const id = f.id ?? `old${i}`;
+    const look = houseLook(f, place.seed);
+    const thatch = look.roof === 'thatch';
+    const dark = new Map<number, string>();
+    const lit = new Map<number, string>();
+    let ridgeShadow = '';
+    let glint = '';
+    for (const part of [...partsOf(f)].reverse()) {
+      const g = roofGeometry(part);
+      for (const fc of g.facets) {
+        const d = fc.dir.x * sun.x + fc.dir.y * sun.y;
+        const k = Math.round(Math.abs(d) * 10) / 10;
+        const m = d < 0 ? dark : lit;
+        if (d < 0 || k > 0) m.set(k, (m.get(k) ?? '') + polyD(fc.poly));
+      }
+      const off = { x: sv.x * 0.08 - sun.x * 0.06, y: sv.y * 0.08 - sun.y * 0.06 };
+      for (const [a, q] of g.ridge) {
+        ridgeShadow += lineD(add(a, off), add(q, off));
+        glint += lineD(add(a, sun, 0.05), add(q, sun, 0.05));
+      }
+    }
+    const layers: Layer[] = [];
+    for (const [k, d] of dark) layers.push({ d, className: 'v-roof-sun', fill: `rgba(22, 16, 30, ${(k * 0.36 + 0.04).toFixed(3)})` });
+    // (the test scene lights these with soft light; paths are painted plainly, so more faintly)
+    for (const [k, d] of lit) layers.push({ d, className: 'v-roof-lit', fill: `rgba(255, 236, 200, ${(k * 0.14).toFixed(3)})` });
+    layers.push({ d: ridgeShadow, className: `v-ridge-shadow v-cap-${thatch ? 'thatch' : 'wood'}` });
+    let chim = '';
+    for (const c of look.chimneys) {
+      chim += polyD([
+        { x: c.x - 0.4, y: c.y - 0.4 },
+        { x: c.x + 0.4, y: c.y - 0.4 },
+        { x: c.x + 0.4 + sv.x * 1.2, y: c.y + 0.4 + sv.y * 1.2 },
+        { x: c.x - 0.4 + sv.x * 1.2, y: c.y + 0.4 + sv.y * 1.2 },
+      ]);
+    }
+    layers.push({ d: chim, className: 'v-chimney-shadow' });
+    layers.push({ d: glint, className: 'v-ridge-glint' });
+    out.set(id, layers.filter((l) => l.d));
+  });
+  return out;
 }
 
 /** The part of segment a→b inside a convex polygon. */
@@ -888,6 +1037,8 @@ function porchLayers(place: Place): Layer[] {
   const rng = makeRng(place.seed ^ 0x90c4);
   const decks = new Map<number, string>();
   let edge = '';
+  let treads = '';
+  let steps = '';
   for (const o of outerDoors(place)) {
     const roll = rng();
     if (!o.front || STONE_BUILDINGS.has(o.building.type)) continue;
@@ -899,9 +1050,19 @@ function porchLayers(place: Place): Layer[] {
     const deg = ((Math.round((o.a * 180) / Math.PI) % 180) + 180) % 180;
     decks.set(deg, (decks.get(deg) ?? '') + polyD(deck));
     edge += polyD(deck);
+    // Steps down off it: tread edges across the outer part, each with a shadow below it.
+    const along = { x: Math.cos(o.a), y: Math.sin(o.a) };
+    const n = depth > 0.8 ? 2 : 1;
+    for (let k = 1; k <= n; k++) {
+      const at = add(o, o.out, 0.15 + depth - (k * depth) / (n + 1.5));
+      treads += lineD(add(at, along, -wide / 2 + 0.06), add(at, along, wide / 2 - 0.06));
+      const lo = add(at, o.out, 0.07);
+      steps += lineD(add(lo, along, -wide / 2 + 0.06), add(lo, along, wide / 2 - 0.06));
+    }
   }
   const out: Layer[] = [{ d: edge, className: 'v-porch-edge', when: 'tex' }];
   for (const [deg, d] of decks) out.push({ d, className: 'v-porch', tex: 'floor:wood', rot: (deg * Math.PI) / 180 + Math.PI / 2, when: 'tex' });
+  out.push({ d: steps, className: 'v-porch-step-shadow', when: 'tex' }, { d: treads, className: 'v-porch-tread', when: 'tex' });
   return out;
 }
 

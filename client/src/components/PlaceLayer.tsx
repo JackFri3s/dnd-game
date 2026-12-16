@@ -1,6 +1,8 @@
 import { memo, useMemo, type ReactNode } from 'react';
 import { doorState, inBuilding, type Door, type DoorState, type Entrance, type Feature, type Place } from '../../../shared/places.ts';
-import { drawPlace, type Item, type Layer, type Spot } from '../map/art.ts';
+import { drawPlace, roofSun, type Item, type Layer, type Spot } from '../map/art.ts';
+import type { Baked } from '../board/shadows.ts';
+import { HOURS, sunOf, type Hour } from '../board/light.ts';
 import { groundOf } from '../map/textured.ts';
 import { furnitureKey, placeSalt } from '../../../shared/art.ts';
 import { hasArt, spriteFor, useArt, type LoadedArt } from '../art.ts';
@@ -37,12 +39,15 @@ export const PlaceLayer = memo(function PlaceLayer({
   seeThrough,
   view,
   sun,
+  hour,
 }: {
   place: Place;
   openRoofs?: string;
   seeThrough?: boolean;
-  /** The shadows of the hour as a picture (board/shadows.ts); without it, the drawn shadows. */
-  sun?: string | null;
+  /** The shadows of the hour as pictures (board/shadows.ts); without them, the drawn shadows. */
+  sun?: Baked | null;
+  /** The hour (board/light.ts): the light on the roofs (with textures) and the chimneys' smoke. */
+  hour?: Hour;
   /** With the textures on: only the pictures in this part are drawn (see placeView). */
   view?: PlaceView;
 }) {
@@ -72,9 +77,10 @@ export const PlaceLayer = memo(function PlaceLayer({
     const used = new Map<string, { key: string; deg: number }>();
     if (!tex) return used;
     const look = (l: Layer) => {
-      if (!l.tex || !tex.tex[l.tex] || l.when === 'plain') return;
-      const d = texDeg(l.tex, l.rot);
-      used.set(patternId(l.tex, d), { key: l.tex, deg: d });
+      const key = texKey(tex, l.tex);
+      if (!key || l.when === 'plain') return;
+      const d = texDeg(key, l.rot);
+      used.set(patternId(key, d), { key, deg: d });
     };
     drawing.layers.forEach(look);
     drawing.roofs?.forEach((r) => r.layers.forEach(look));
@@ -114,13 +120,20 @@ export const PlaceLayer = memo(function PlaceLayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [drawing, viewKey, covered],
   );
+  const sunHour = hour ?? HOURS.midday;
+  // (the light of the hour on the roofs: with textures only)
+  const roofLight = useMemo(() => (tex && place.kind === 'village' ? roofSun(place, sunOf(sunHour), { x: sunHour.shadow.dx, y: sunHour.shadow.dy }) : new Map<string, Layer[]>()), [tex, place, sunHour]);
   const shown = new Set<string>();
   const maskId = `dirt-${place.id}-${place.seed}`;
   const layer = (l: Layer, i: number) => {
     if (l.when === (tex ? 'plain' : 'tex')) return null;
     if (l.slot === 'sun') {
-      if (sun) return <image key={i} className="v-sun" href={sun} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />;
+      if (sun?.ground) return <image key={i} className="v-sun" href={sun.ground} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />;
       return tex ? null : <path key={i} d={l.d} className={l.className} />;
+    }
+    if (l.slot === 'smoke') {
+      if (!art || !l.art || !pictured.has(l.art)) return null;
+      return <SpotPictures key={i} art={art} seed={place.seed} spots={visible.get(l.art)!} opacity={sunHour.name === 'night' ? 0.25 : 0.38} />;
     }
     if (l.slot) {
       if (l.slot in GROUND && ground && tex) {
@@ -141,7 +154,8 @@ export const PlaceLayer = memo(function PlaceLayer({
     }
     if (l.image) return <image key={i} className={l.className} href={l.image.href} x={l.image.x} y={l.image.y} width={l.image.w} height={l.image.h} preserveAspectRatio="none" />;
     if (!l.d) return null;
-    const paint = tex && l.tex && tex.tex[l.tex] ? `url(#${patternId(l.tex, texDeg(l.tex, l.rot))})` : null;
+    const key = tex ? texKey(tex, l.tex) : null;
+    const paint = key ? `url(#${patternId(key, texDeg(key, l.rot))})` : null;
     const style = paint ? (l.width ? { stroke: paint } : { fill: paint }) : l.fill ? { fill: l.fill } : undefined;
     return <path key={i} d={l.d} className={l.className} style={style} strokeWidth={l.width} />;
   };
@@ -178,11 +192,13 @@ export const PlaceLayer = memo(function PlaceLayer({
         {items.map((item, i) => (
           <ItemView key={i} item={item} art={art} seed={place.seed} under={under} />
         ))}
+        {/* The tall things' shadows falling on the low things standing in them (stalls, carts). */}
+        {sun?.over && <image className="v-sun" href={sun.over} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />}
         {/* Roofs: lifted where someone is inside; the DM sees through them. */}
         {drawing.roofs?.map((r) =>
           open.has(r.id) ? null : (
             <g key={r.id} className={`roof ${seeThrough ? 'see-through' : ''}`} data-roof={r.id}>
-              {r.layers.map(layer)}
+              {r.layers.map((l, i) => (l.slot === 'roofsun' ? (roofLight.get(r.id) ?? []).map((q, j) => layer(q, i * 100 + j)) : layer(l, i)))}
             </g>
           ),
         )}
@@ -203,10 +219,17 @@ const texDeg = (key: string, rot?: number) => {
   const step = key.startsWith('wall:') ? 1 : 3;
   return (((Math.round(deg(rot ?? 0) / step) * step) % 360) + 360) % 360;
 };
+/** The texture a layer uses: its own, or for the newer roof coverings the older roof, if the art has only that. */
+const texKey = (tex: LoadedArt, key: string | undefined): string | null => {
+  if (!key) return null;
+  if (tex.tex[key]) return key;
+  const alt = key.startsWith('roof:tile') ? 'roof:wood' : null;
+  return alt && tex.tex[alt] ? alt : null;
+};
 const patternId = (key: string, d: number) => `tx-${key.replace(/[^a-z]/g, '-')}-${d}`;
 
 /** Pictures for a group of spots (all the trees, all the wells…). */
-function SpotPictures({ art, seed, spots }: { art: LoadedArt; seed: number; spots: Spot[] }) {
+function SpotPictures({ art, seed, spots, opacity }: { art: LoadedArt; seed: number; spots: Spot[]; opacity?: number }) {
   return (
     <g className="art-spots">
       {spots.map((s, i) => {
@@ -215,7 +238,7 @@ function SpotPictures({ art, seed, spots }: { art: LoadedArt; seed: number; spot
         // Plants, doors and windows keep their picture's shape.
         const sp = art.index.sprites[n];
         const sh = s.fit && sp.w ? (s.w * sp.h) / sp.w : s.h;
-        return <Sprite key={i} n={n} x={s.x - s.w / 2} y={s.y - sh / 2} w={s.w} h={sh} rotate={s.a ? `rotate(${deg(s.a).toFixed(1)} ${s.x} ${s.y})` : undefined} />;
+        return <Sprite key={i} n={n} x={s.x - s.w / 2} y={s.y - sh / 2} w={s.w} h={sh} rotate={s.a ? `rotate(${deg(s.a).toFixed(1)} ${s.x} ${s.y})` : undefined} opacity={opacity} />;
       })}
     </g>
   );

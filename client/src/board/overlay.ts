@@ -9,7 +9,7 @@ import type { Point } from '../../../shared/geometry.ts';
 import type { CssProbe, Look } from './css.ts';
 import { circleLoop, dashLoops, fillLoop, flatten, solidLoop, type Loop } from './shapes.ts';
 import type { FogPicture } from './fog.ts';
-import type { LightSpec } from './light.ts';
+import { lightMap, type LightSpec } from './light.ts';
 import { iconPath, type IconName } from '../components/Icon.tsx';
 
 /** Shapes are built this many times bigger and scaled down (curves get enough points). */
@@ -677,17 +677,27 @@ export class Overlay {
   /** The light of the hour over the map (null: none). */
   setLight(spec: LightSpec | null) {
     this.light.update(JSON.stringify(spec), (c) => {
+      this.lightTexture?.destroy(true);
+      this.lightTexture = null;
       if (!spec) return;
       const { box } = spec;
-      if (spec.ambient !== null && spec.ambient !== 0xffffff) {
-        const tint = new Graphics().rect(box.x, box.y, box.w, box.h).fill(spec.ambient);
+      // The hour's tint, lifted where lights fall (one soft picture, multiplied).
+      const map = lightMap(spec);
+      if (map) {
+        this.lightTexture = new Texture({ source: new ImageSource({ resource: map, scaleMode: 'linear' }) });
+        const tint = new Sprite(this.lightTexture);
+        tint.position.set(box.x, box.y);
+        tint.width = box.w;
+        tint.height = box.h;
         tint.blendMode = 'multiply';
         c.addChild(tint);
       }
-      if (spec.wash) {
-        const wash = new Graphics().rect(box.x, box.y, box.w, box.h).fill({ color: spec.wash.color, alpha: spec.wash.alpha });
-        wash.blendMode = 'screen';
-        c.addChild(wash);
+      // (soft-light washes are folded into the light map; screen ones go on top)
+      for (const wash of spec.wash) {
+        if (wash.blend !== 'screen') continue;
+        const g = new Graphics().rect(box.x, box.y, box.w, box.h).fill({ color: wash.color, alpha: wash.alpha });
+        g.blendMode = 'screen';
+        c.addChild(g);
       }
       const tex = spot('light', [
         [0, 'rgba(255,255,255,1)'],
@@ -703,11 +713,12 @@ export class Overlay {
         s.rotation = l.a;
         s.tint = l.color;
         s.alpha = l.alpha;
-        s.blendMode = 'add';
+        s.blendMode = spec.ambient === null ? 'add' : 'screen';
         c.addChild(s);
       }
     });
   }
+  private lightTexture: Texture | null = null;
 
   /** The fog picture (null: no fog). */
   setFog(p: FogPicture | null) {

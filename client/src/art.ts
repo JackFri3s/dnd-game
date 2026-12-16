@@ -14,6 +14,8 @@ export interface LoadedArt {
   index: ArtIndex;
   /** The atlases, as local object URLs, in index order. */
   urls: string[];
+  /** The atlases, decoded (for the shadows of the hour, board/shadows.ts). */
+  images: HTMLImageElement[];
   /** Their pixel sizes as downloaded. */
   sizes: { w: number; h: number }[];
   /** The level's scale: 1 for the sharpest atlases, less for lighter ones (sprite positions are for the sharpest). */
@@ -95,7 +97,7 @@ export async function startArt(askTicket: () => Promise<{ ticket: string | null 
     );
     keep.push(...images);
     const tex = Object.fromEntries(texList.map(([key, t], i) => [key, { url: texUrls[i], w: t.w, h: t.h }]));
-    art = { index, urls, sizes: images.slice(0, urls.length).map((i) => ({ w: i.naturalWidth, h: i.naturalHeight })), k: ART_LEVELS[level].k, tex };
+    art = { index, urls, images: images.slice(0, urls.length), sizes: images.slice(0, urls.length).map((i) => ({ w: i.naturalWidth, h: i.naturalHeight })), k: ART_LEVELS[level].k, tex };
     listeners.forEach((fn) => fn());
   } catch {
     // No art this time: the drawn map stays.

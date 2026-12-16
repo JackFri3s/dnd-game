@@ -327,7 +327,7 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 3
+   "keep": 2
   },
   "tree-palm": {
    "files": [
@@ -351,7 +351,7 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 4
+   "keep": 3
   },
   "mushroom-giant": {
    "files": [
@@ -503,6 +503,25 @@
    "as": "object",
    "aspect": 2,
    "keep": 2
+  },
+  "chimney": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Roofs/Chimneys/Chimney_Stone_Earthy_A_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Roofs/Chimneys/Chimney_Stone_Earthy_B_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Roofs/Chimneys/Chimney_Stone_Earthy_C_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Roofs/Chimneys/Chimney_Stone_Earthy_D_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1
+  },
+  "smoke": {
+   "files": [
+    "core:!Effects/Smoke/Chimney_Smoke_C_3x3.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1
   },
   "furniture:table": {
    "files": [
@@ -4233,7 +4252,17 @@
    "units": 4
   },
   "roof:thatch": {
-   "file": "core:!Core_Settlements/Textures/Roof/Roof_Texture_Hay_01_B1.webp",
+   "file": "core:!Core_Settlements/Textures/Roof/Roof_Texture_Hay_02_A2.webp",
+   "kind": "tile",
+   "units": 4
+  },
+  "roof:tile-red": {
+   "file": "core:!Core_Settlements/Textures/Roof/Roof_Texture_Tile_Red_A2.webp",
+   "kind": "tile",
+   "units": 4
+  },
+  "roof:tile-brown": {
+   "file": "core:!Core_Settlements/Textures/Roof/Roof_Texture_Tile_Brown_C2.webp",
    "kind": "tile",
    "units": 4
   },

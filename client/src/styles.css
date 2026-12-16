@@ -1407,14 +1407,40 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 /* Porches of planks at front doors (textured map only), with a dark edge and a step's shadow. */
 .v-porch-edge { fill: none; stroke: #17110c; stroke-width: 0.22; stroke-linejoin: round; }
 .v-porch { stroke: #2a1d12; stroke-width: 0.05; }
+.v-porch-tread { fill: none; stroke: #1a120b; stroke-width: 0.06; stroke-linecap: butt; }
+.v-porch-step-shadow { fill: none; stroke: rgba(20, 14, 8, 0.4); stroke-width: 0.12; stroke-linecap: butt; }
 .v-field-tex { stroke: #241a10; stroke-width: 0.1; stroke-opacity: 0.7; stroke-linejoin: round; }
 .v-roof-tex { stroke: none; }
+/* The square's cobbles: earth in the broken edge, a dark worn lip where they meet the earth. */
+.v-cobbles-dirt { fill: none; stroke: rgba(46, 32, 18, 0.35); stroke-width: 0.6; stroke-linejoin: round; }
+.v-cobbles-lip { fill: none; stroke: rgba(40, 30, 20, 0.45); stroke-width: 0.12; stroke-linejoin: round; }
+/* The grass patches: calm from afar (soft contrast), still varied close up. */
+.place.tex .t-meadow { opacity: 0.6; }
+.place.tex .t-grass2 { opacity: 0.75; }
 .v-roof-shade { stroke: none; }
 .v-roof-shade.shade-0 { fill: #fff3d8; opacity: 0.1; }
 .v-roof-shade.shade-1 { fill: #000; opacity: 0.12; }
 .v-roof-shade.shade-2 { fill: #000; opacity: 0.4; }
+/* Roofs with textures, as the approved test scene: the light of the hour on each face (fills
+   set per face), dark eaves, wooden ridge caps (thicker on thatch), barge boards on gables. */
+.v-roof-sun { stroke: none; }
+.v-roof-lit { stroke: none; }
+.v-eave { stroke: none; }
+.v-eave-1 { fill: rgba(10, 8, 6, 0.36); }
+.v-eave-2 { fill: rgba(10, 8, 6, 0.14); }
+.v-ridge-shadow { fill: none; stroke: rgba(0, 0, 0, 0.25); stroke-width: 0.36; stroke-linecap: round; }
+.v-ridge-shadow.v-cap-thatch { stroke-width: 0.5; }
+.v-ridge-dark { fill: none; stroke: #1b130c; stroke-width: 0.27; stroke-linecap: round; }
+.v-ridge-dark.v-cap-thatch { stroke-width: 0.36; }
+.v-ridge-cap { fill: none; stroke: #7a5634; stroke-width: 0.19; stroke-linecap: round; }
+.v-ridge-cap.v-cap-thatch { stroke: #8a6a3c; stroke-width: 0.28; }
+.v-ridge-glint { fill: none; stroke: rgba(255, 230, 180, 0.35); stroke-width: 0.05; stroke-linecap: round; }
+.v-barge-dark { fill: none; stroke: #1b130c; stroke-width: 0.24; stroke-linecap: round; }
+.v-barge { fill: none; stroke: #6b4a2c; stroke-width: 0.15; stroke-linecap: round; }
+.v-chimney { fill: #8d8274; stroke: #2a1f17; stroke-width: 0.08; }
+.v-chimney-shadow { fill: rgba(10, 8, 20, 0.35); stroke: none; }
 .place.tex .v-ridge { stroke: #120c08; stroke-width: 0.12; }
-.place.tex .v-building-outline { stroke: #100b08; stroke-width: 0.12; }
+.place.tex .v-building-outline { stroke: #140e08; stroke-width: 0.08; }
 .place.tex .v-bridge { stroke: #160f0a; stroke-width: 0.12; }
 .place.tex .v-bridge-rail { stroke: #2b1d13; stroke-width: 0.26; }
 .place.tex .v-bank { stroke: #2b2419; stroke-opacity: 0.9; }

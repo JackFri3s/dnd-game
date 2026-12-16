@@ -61,7 +61,7 @@ export const SIZE_SQUARES: Record<string, number> = { Tiny: 1, Small: 1, Medium:
  * The name of the art index this build of the game reads. A new art build that looks different
  * gets a new name, so screens still running the old game keep reading the old index and atlases.
  */
-export const ART_INDEX = 'index-6.json';
+export const ART_INDEX = 'index-7.json';
 
 export const ART_CREDIT = 'Map art and tokens from Forgotten Adventures, www.forgotten-adventures.net';
 
@@ -137,6 +137,8 @@ export const MAP_THINGS = [
   'post-wood', 'post-stone', 'door-wood', 'door-stone', 'window', 'stairs-wood', 'stairs-stone',
   // Gardens and yards: crops, carts, and things kept against outside walls.
   'crop', 'cart', 'bridge', 'wheelbarrow', 'firewood', 'lean-to', 'hay',
+  // Roofs: stone chimneys and their smoke.
+  'chimney', 'smoke',
 ] as const;
 
 /**
@@ -149,7 +151,7 @@ export const TEXTURES = [
   // Patches of lighter, drier grass; the trodden edge of the dirt; a second dirt in patches.
   'ground:grass2', 'ground:worn', 'ground:dirt2',
   'floor:wood', 'floor:stone', 'floor:flag', 'floor:earth', 'floor:tile', 'floor:cave', 'floor:planks',
-  'roof:wood', 'roof:slate', 'roof:thatch',
+  'roof:wood', 'roof:slate', 'roof:thatch', 'roof:tile-red', 'roof:tile-brown',
   'field:soil', 'field:green', 'field:gold',
   'wall:wood', 'wall:stone', 'wall:dungeon', 'wall:low', 'wall:fence', 'wall:town', 'wall:post',
   'rock:cave', 'rock:dungeon',

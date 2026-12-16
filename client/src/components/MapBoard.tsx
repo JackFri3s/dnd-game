@@ -7,8 +7,9 @@ import type { MapEngine } from '../board/engine.ts';
 import type { OverlaySpec, TokenSpec } from '../board/overlay.ts';
 import { SvgWalker } from '../board/walk.ts';
 import { exploredPictures, paintFog, type FogColours } from '../board/fog.ts';
-import { hourOf, lightFor } from '../board/light.ts';
-import { bakeShadows } from '../board/shadows.ts';
+import { hourOf, lightFor, tileGrade } from '../board/light.ts';
+import { bakeShadows, type Baked } from '../board/shadows.ts';
+import type { LoadedArt } from '../art.ts';
 import { type Area, type Highlight, type RoomState, type Token } from '../../../shared/protocol.ts';
 import { coverText, type CoverLevel } from '../../../shared/cover.ts';
 import {
@@ -559,17 +560,19 @@ export function MapBoard({
 
   // ---- the shadows of the hour: one picture per map and time of day, in the tiles ----
   const hour = hourOf(state.settings.time, state.settings.daylight);
-  const [sun, setSun] = useState<{ place: unknown; hour: string; url: string | null } | null>(null);
+  const [sun, setSun] = useState<{ place: unknown; hour: ReturnType<typeof hourOf>; url: Baked | null } | null>(null);
   useEffect(() => {
     if (!place) return;
     let stale = false;
-    void shadowsOf(place, hour).then((url) => !stale && setSun({ place, hour: hour.name, url }));
+    void shadowsOf(place, hour, art).then((url) => !stale && setSun({ place, hour, url }));
     return () => {
       stale = true;
     };
-  }, [place, hour.name]); // eslint-disable-line react-hooks/exhaustive-deps
-  // (the last hour's shadows stay until the new ones are made, so the tiles are painted once)
+  }, [place, hour.name, art]); // eslint-disable-line react-hooks/exhaustive-deps
+  // (the last hour's shadows stay until the new ones are made, so the tiles are painted once;
+  // the roofs' light changes with them)
   const sunUrl = sun && sun.place === place ? sun.url : null;
+  const sunHour = sun && sun.place === place ? sun.hour : hour;
 
   // ---- the map that never moves: read from its drawing, painted into tiles ----
   const gridOn = state.settings.grid !== false;
@@ -580,6 +583,9 @@ export function MapBoard({
     const svg = sourceRef.current;
     if (!e || !svg) return;
     const walked = walker.walk(svg);
+    // The hour's colour grade over the map's tiles, outdoors (the art has the midday one already).
+    const grade = place && place.kind !== 'building' && !alwaysDark(place) ? tileGrade(sunHour) : null;
+    if (grade) walked.ops.push({ k: 'grade', w: Math.ceil(state.board.w), h: Math.ceil(state.board.h), ...grade });
     if (gridOn) {
       // The squares: faint lines over everything, hidden when zoomed far out (and on textured maps
       // fainter the further out, as the art carries the picture).
@@ -590,7 +596,7 @@ export function MapBoard({
     const sceneKey = `${place?.id ?? ''}:${place?.seed ?? ''}:${styleTick}`;
     e.tiles.setScene(walked, sceneKey !== lastScene.current);
     lastScene.current = sceneKey;
-  }, [engineState, place, state.board, state.doors, art, openRoofs, roofs, selectedDoorId, showLocks, gridOn, styleTick, sunUrl]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [engineState, place, state.board, state.doors, art, openRoofs, roofs, selectedDoorId, showLocks, gridOn, styleTick, sunUrl, hour.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- the fog of war: one picture, painted again when what is seen changes ----
   const explored = useMemo(() => exploredPictures(state.explored), [state.explored]);
@@ -629,9 +635,12 @@ export function MapBoard({
     const e = engineRef.current;
     if (!e) return;
     const carried = JSON.parse(carriedLights) as [number, number, number][];
-    e.overlay.setLight(place ? lightFor(place, hourOf(state.settings.time, state.settings.daylight), carried.map(([x, y, light]) => ({ x, y, light }))) : null);
+    const spec = place ? lightFor(place, hourOf(state.settings.time, state.settings.daylight), carried.map(([x, y, light]) => ({ x, y, light }))) : null;
+    e.overlay.setLight(spec);
+    // (the textured map's darkened screen edges, as on the approved test scene)
+    e.setVignette(tex ? (spec?.vignette ?? null) : null);
     e.request();
-  }, [engineState, place, state.settings.time, state.settings.daylight, carriedLights]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [engineState, place, state.settings.time, state.settings.daylight, carriedLights, tex]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- what changes during play, for the PixiJS layers ----
   // (the tap area covers the way's picture: a cave's mouth, stairs, a trapdoor)
@@ -771,7 +780,7 @@ export function MapBoard({
             </radialGradient>
           </defs>
           <rect className="board-bg" x={0} y={0} width={state.board.w} height={state.board.h} rx={0.2} />
-          {place && <PlaceLayer place={place} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} view={ALL_VIEW} sun={sunUrl} />}
+          {place && <PlaceLayer place={place} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} view={ALL_VIEW} sun={sunUrl} hour={sunHour} />}
           <rect className="board-vignette" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-vignette)" />
           {place && <DoorLayer place={place} doors={state.doors ?? {}} selectedId={selectedDoorId} showLocks={showLocks} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} />}
         </svg>
@@ -1072,12 +1081,12 @@ function spellElement(name: string): 'fire' | 'cold' | 'storm' | 'poison' | 'dar
 }
 
 /** Baked shadows, kept for the last few maps and hours (each a picture address). */
-const baked: { place: unknown; hour: string; url: Promise<string | null> }[] = [];
-function shadowsOf(place: NonNullable<RoomState['place']>, hour: ReturnType<typeof hourOf>): Promise<string | null> {
-  const have = baked.find((b) => b.place === place && b.hour === hour.name);
+const baked: { place: unknown; hour: string; art: unknown; url: Promise<Baked | null> }[] = [];
+function shadowsOf(place: NonNullable<RoomState['place']>, hour: ReturnType<typeof hourOf>, art: LoadedArt | null): Promise<Baked | null> {
+  const have = baked.find((b) => b.place === place && b.hour === hour.name && b.art === art);
   if (have) return have.url;
-  const url = bakeShadows(place, hour).catch(() => null);
-  baked.push({ place, hour: hour.name, url });
+  const url = bakeShadows(place, hour, art).catch(() => null);
+  baked.push({ place, hour: hour.name, art, url });
   // (the pictures stay: the map's painter may still read them)
   while (baked.length > 4) baked.shift();
   return url;

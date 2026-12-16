@@ -19,7 +19,7 @@ The maps should look hand-made, like a game master's prepared map, and read well
 - The UI around the map comes in two looks, **Parchment** (default) and **Candlelight** (`data-look='candlelight'`); see docs/UI.md. Map labels, entrance names and creature tags sit on paper slips (`.slip`, `--slip*` variables) that match the look.
 
 ## Rules
-- **Light comes from the top left** (`LIGHT` in art.ts): lit faces lighter, shadows down and right.
+- **Light comes from the top left** on the painted maps (`LIGHT` in art.ts): lit faces lighter, shadows down and right. The textured map follows the sun of the hour instead (see "The hour" below).
 - Map units: 1 unit = 5 ft. Line widths are in map units (outlines about 0.12–0.2), so they scale with zoom.
 - Generated places are at the grid's scale (1 square = 1 unit) but not snapped to it: furniture, stairs and rugs
   are whole squares in their building's own frame (turned with the building, which can stand at any angle), so a
@@ -121,9 +121,13 @@ paths. How the pieces fit together:
 - **Doors and windows** are pack pictures fitted to the doorway (doors stretched to the wall's
   thickness so they read across the table); open doors swing on their hinge. Doors inside a
   building stay hidden while its roof is on.
-- **Roofs** keep their faces, ridges and hips; each face gets the roof texture along its slope
-  and the same shading as the painted roofs (lit faces top left).
-- **Porches**: a plank stoop at most front doors (not temples, keeps, towers or halls).
+- **Roofs** (as the approved test scene): hipped or gabled (`roof` on each part), covered by the
+  building's `roofLook` (thatch, red tile, brown tile, wood shingle, slate; older places get one
+  from the map's seed, `map/houses.ts`). Each face is lit or shaded by how it faces the sun of the
+  hour (`roofSun` in art.ts, the 'roofsun' slot in each roof), with dark eaves, the ridge's
+  shadow, wooden ridge and hip caps (thicker on thatch), barge boards on gables, stone chimneys
+  (`chimneys`) with their shadow, and pack smoke drifting up and to the right where `smoke` is set.
+- **Porches**: a plank stoop at most front doors (not temples, keeps, towers or halls), with one or two tread edges stepping down off it.
 - **Decor**: a sprinkle of tufts, grass, ferns, bushes and the odd flower or stump over the
   grass, and thicker clumps where nobody walks: along fences and walls and hugging the houses'
   walls. Never on roads, paths, floors, fields or water, nor in front of a door (tokens stand
@@ -136,10 +140,24 @@ paths. How the pieces fit together:
   A large town on a phone slowed down four times takes about 1.2–1.5 s to draw.
 - Colour: the pack pictures keep their own bright colours. The build gives every picture the same
   light noon grade (`GRADE`/`CONTRAST` in `build.ts`: a little brighter, more saturated and crisper,
-  as in the approved test scene); a rule's `tone` changes one picture only. The hour of the day
-  is laid over the map on the screens (`board/light.ts`): none at midday, warm in the morning and
-  evening, blue at night.
-- Ground (`map/textured.ts`): three grasses (bright, deeper green, drier) in ragged patches with
+  as in the approved test scene); a rule's `tone` changes one picture only.
+- **The hour** (`HOURS` in `board/light.ts`, the numbers of the approved test scene's `TIMES`):
+  where shadows fall, how long and in what colour (midday short and up to the right, morning long
+  to the left, evening long to the right, night faint), the tint over the map (a small light map,
+  multiplied, warmer on the sun's side and lifted to full colour round fires, lamp posts and lit
+  windows), the evening's washes, the colour grade (baked into the tiles as a `grade` op, relative
+  to the art's noon grade) and the darkened screen edges (the textured map only).
+- **Shadows** (`board/shadows.ts`, baked once per map and hour into two opaque pictures in the
+  tiles, multiplied): buildings by their eaves and ridge (`storeys`), town walls, towers, fences,
+  rocks, trees (crowns from half way up, with sun through the leaves), and the things in the
+  streets by their height: stalls, carts, lamp posts and the like by their picture's own outline,
+  barrels, crates and bushes as discs and boxes. A soft contact shadow under everything, and the
+  tall things' shadows laid again over the low things standing in them. The first bake on a page
+  takes longer (the atlases are decoded once); the last hour's shadows stay until the new ones are
+  ready.
+- Ground (`map/textured.ts`): worn earth round doors, wells, stalls, troughs and carts, darker mud
+  by wells and troughs, a dark worn lip where the earth meets the grass and where the cobbles meet
+  the earth (earth packed into their broken edge). Three grasses (bright, deeper green, drier) in ragged patches with
   crisp edges (outlines from the noise, quick to paint), roads and yards as warm dirt with a
   crisp, ragged edge, a trodden grassy band round it and warmer patches on it (soft masks), and
   small things scattered thick from the seed: pebbles, leaves, twigs, little flowers.
@@ -182,6 +200,6 @@ Open the game with `?art=local` on each screen (remembered on that device; `?art
 5. Commit `wrangler.jsonc` and the new types, let CI pass, deploy as usual.
 
 A new build makes new atlas names (they are named by their content), so devices download only
-what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-5.json` now): when a build
+what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-7.json` now): when a build
 looks different, give the index a new name, so screens still running the old game keep the old
 index and its atlases. Old atlases can be deleted only once no deployed game reads their index.

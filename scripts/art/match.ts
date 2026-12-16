@@ -114,14 +114,17 @@ export const MAP_RULES: Record<string, MapRule> = {
   'rubble-small': { cat: c('Structures/Rubble/Rubble_Pieces/Stone'), name: /^Rubble_Stone_Earthy_A\d+_1x1$/, take: 8, keep: 5, aspect: 1 },
   // Ways in and out.
   'cave-mouth': { cat: /^(Woodlands|Mountain)\/!Wilderness\/Decor\/Rocks\/Stalagmites$/, name: /^Stalagmite_Hole_Rock_(Mossy|Earthy)_A\d+_1x1$/, take: 4, keep: 2, aspect: 1 },
+  // Roofs (the textured map): stone chimneys and the smoke drifting from them.
+  chimney: { cat: c('Structures/Building/Roofs/Chimneys'), name: /^Chimney_Stone_Earthy_[A-D]_1x1$/, take: 4, keep: 1, aspect: 1 },
+  smoke: { cat: /^!Effects\/Smoke$/, name: /^Chimney_Smoke_C_3x3$/, take: 1, keep: 1, aspect: 1 },
   trapdoor: { cat: c('Structures/Building/Doors/Trapdoors'), name: /^Trapdoor_Wood_Ashen_A\d_Open_1x1$/, take: 3, keep: 1, aspect: 1 },
   stump: { cat: /^Woodlands\/!Wilderness\/Flora\/Trees\/Stumps$/, name: /^Stump_Dark_A[1-7]_\dx\d$/, take: 4, keep: 3, aspect: 1 },
   // Trees of other countries (shared/places.ts TreeKind).
   'tree-pine': { cat: /^Mountain\/!Wilderness\/Flora\/Trees$/, name: /^Fir_Tree_Green_Large_A\d_\dx\d$/, take: 5, keep: 4, aspect: 1 },
   'tree-dead': { cat: /^Woodlands\/!Wilderness\/Flora\/Trees\/Bare_Trees$/, name: /^Bare_Tree_Dark_A\d+_\d+x\d+$/, take: 6, keep: 4, aspect: 1 },
-  'tree-charred': { cat: /^Woodlands\/!Wilderness\/Flora\/Trees\/Bare_Trees$/, name: /^Bare_Tree_Ashen_A\d+_\d+x\d+$/, take: 5, keep: 3, aspect: 1 },
+  'tree-charred': { cat: /^Woodlands\/!Wilderness\/Flora\/Trees\/Bare_Trees$/, name: /^Bare_Tree_Ashen_A\d+_\d+x\d+$/, take: 5, keep: 2, aspect: 1 },
   'tree-palm': { cat: /^Jungle\/!Wilderness\/Flora\/Trees\/Palm_Trees$/, name: /^Palm_Tree_Green1_A[1-4]_\dx\d$/, take: 4, keep: 3, aspect: 1 },
-  'tree-fey': { cat: /^Feywilds\/!Wilderness\/Flora\/Trees$/, name: /^Tree_Multicolor2_[AB]\d_[56]x[56]$/, take: 6, keep: 4, aspect: 1 },
+  'tree-fey': { cat: /^Feywilds\/!Wilderness\/Flora\/Trees$/, name: /^Tree_Multicolor2_[AB]\d_[56]x[56]$/, take: 6, keep: 3, aspect: 1 },
   'mushroom-giant': { cat: /^Underdark\/!Wilderness\/Flora\/Mushrooms\/Large$/, name: /^Underdark_Mushroom_(Purple|Blue)_H\d+_4x4$/, take: 6, keep: 4, aspect: 1 },
   // Built things.
   'post-wood': { cat: c('Structures/Building/Pillars/Wood'), name: /^Pillar_Wood_Walnut_[AB]1_1x1$/, take: 2, keep: 2, aspect: 1 },
@@ -248,7 +251,9 @@ export const TEXTURE_RULES: Record<string, TextureRule> = {
   'floor:cave': { cat: new RegExp(M + 'Rock$'), name: /^Cave_Floor_01_A$/, kind: 'tile', units: 5 },
   'roof:wood': { cat: T('Roof'), name: /^Roof_Texture_Wood_Dark_Shingle_A1$/, kind: 'tile', units: 4 },
   'roof:slate': { cat: T('Roof'), name: /^Roof_Texture_Slate_Black_A1$/, kind: 'tile', units: 4 },
-  'roof:thatch': { cat: T('Roof'), name: /^Roof_Texture_Hay_01_B1$/, kind: 'tile', units: 4 },
+  'roof:thatch': { cat: T('Roof'), name: /^Roof_Texture_Hay_02_A2$/, kind: 'tile', units: 4 },
+  'roof:tile-red': { cat: T('Roof'), name: /^Roof_Texture_Tile_Red_A2$/, kind: 'tile', units: 4 },
+  'roof:tile-brown': { cat: T('Roof'), name: /^Roof_Texture_Tile_Brown_C2$/, kind: 'tile', units: 4 },
   'field:soil': { cat: T('Cultivated_Soil'), name: /^Cultivated_A_01$/, kind: 'tile', units: 5, turn: 1 },
   'field:green': { cat: T('Crops'), name: /^Crops_Wheat_Green_A$/, kind: 'tile', units: 5 },
   'field:gold': { cat: T('Crops'), name: /^Crops_Wheat_Yellow_A$/, kind: 'tile', units: 5 },

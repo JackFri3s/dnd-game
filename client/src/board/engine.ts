@@ -2,7 +2,7 @@
 // the layers that change (overlay.ts), drawn only when something changed (no frames while
 // nothing moves). Downloaded when a map is first shown.
 
-import { Application } from 'pixi.js';
+import { Application, ImageSource, Sprite, Texture } from 'pixi.js';
 import { CssProbe } from './css.ts';
 import { Overlay } from './overlay.ts';
 import { cappedResolution } from './paint.ts';
@@ -90,10 +90,53 @@ export class MapEngine {
     return this.app.canvas;
   }
 
+  private vignette: { color: number; alpha: number } | null = null;
+  private vignetteSprite: Sprite | null = null;
+
+  /**
+   * The darkening at the screen's edges of the hour (outdoors; null: none), over the map as on
+   * the approved test scene: one small picture stretched over the screen, made again on resize.
+   */
+  setVignette(v: { color: number; alpha: number } | null) {
+    if (JSON.stringify(v) === JSON.stringify(this.vignette)) return;
+    this.vignette = v;
+    this.drawVignette();
+    this.request();
+  }
+
+  private drawVignette() {
+    if (this.vignetteSprite) {
+      this.vignetteSprite.destroy({ texture: true, textureSource: true });
+      this.vignetteSprite = null;
+    }
+    const v = this.vignette;
+    if (!v || typeof document === 'undefined') return;
+    const { w, h } = this.size;
+    const k = 0.25;
+    const c = document.createElement('canvas');
+    c.width = Math.max(4, Math.round(w * k));
+    c.height = Math.max(4, Math.round(h * k));
+    const g = c.getContext('2d');
+    if (!g) return;
+    const rgb = `${(v.color >> 16) & 255},${(v.color >> 8) & 255},${v.color & 255}`;
+    const gr = g.createRadialGradient(c.width / 2, c.height / 2, c.height * 0.45, c.width / 2, c.height / 2, c.height * 1.05);
+    gr.addColorStop(0, `rgba(${rgb},0)`);
+    gr.addColorStop(1, `rgba(${rgb},${v.alpha})`);
+    g.fillStyle = gr;
+    g.fillRect(0, 0, c.width, c.height);
+    const sprite = new Sprite(new Texture({ source: new ImageSource({ resource: c, scaleMode: 'linear' }) }));
+    sprite.width = w;
+    sprite.height = h;
+    sprite.eventMode = 'none';
+    this.app.stage.addChild(sprite);
+    this.vignetteSprite = sprite;
+  }
+
   resize(w: number, h: number) {
     if (w < 1 || h < 1 || (w === this.size.w && h === this.size.h)) return;
     this.size = { w, h };
     this.app.renderer.resize(w, h);
+    this.drawVignette();
     this.view(this.cam, this.mid, false);
   }
 

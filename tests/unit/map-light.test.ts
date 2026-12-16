@@ -16,16 +16,17 @@ test('the hour comes from day or night and the light of the day', () => {
 test('a town at midday has no lamps; in the evening its windows light the ground outside', () => {
   const town = speedTestPlace();
   const noon = lightFor(town, HOURS.midday, []);
-  assert.equal(noon.ambient, 0xffffff);
-  assert.equal(noon.glows.filter((g) => g.color === 0xffb45a).length, 0);
+  // (the approved test scene's midday: a faint warm white)
+  assert.equal(noon.ambient, 0xfffcf4);
+  assert.equal(noon.lights.filter((g) => g.kind === 'window').length, 0);
   const evening = lightFor(town, HOURS.evening, []);
-  const windows = evening.glows.filter((g) => g.color === 0xffb45a);
+  const windows = evening.lights.filter((g) => g.kind === 'window');
   assert.ok(windows.length > 50, `many lit windows (${windows.length})`);
   const buildings = town.features.filter((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building');
   const inside = windows.filter((w) => buildings.some((b) => inBuilding(b, w)));
   assert.ok(inside.length < windows.length * 0.1, `the light falls outside (${inside.length} of ${windows.length} inside)`);
   // At night only some houses are still lit, and the same ones every time.
-  const night = lightFor(town, HOURS.night, []).glows.filter((g) => g.color === 0xffb45a);
+  const night = lightFor(town, HOURS.night, []).lights.filter((g) => g.kind === 'window');
   assert.ok(night.length < windows.length && night.length > 0);
   assert.deepEqual(lightFor(town, HOURS.night, []), lightFor(town, HOURS.night, []));
 });

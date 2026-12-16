@@ -162,6 +162,7 @@ function opBox(op: Op): Box {
     case 'image':
       return grow(boxThrough(op.m, op.x, op.y, op.x + op.w, op.y + op.h), 0.02);
     case 'grid':
+    case 'grade':
       return { x0: -0.1, y0: -0.1, x1: op.w + 0.1, y1: op.h + 0.1 };
     case 'group': {
       let b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
@@ -379,6 +380,8 @@ export class TilePainter {
       for (let gx = x0; gx <= x1; gx++) ctx.fillRect(Math.round(base[4] + gx * px) - (lw >> 1), top, lw, bottom - top);
       for (let gy = y0; gy <= y1; gy++) ctx.fillRect(left, Math.round(base[5] + gy * px) - (lw >> 1), right - left, lw);
       ctx.globalAlpha = 1;
+    } else if (op.k === 'grade') {
+      gradeCanvas(ctx, op);
     } else if (op.k === 'image') {
       const bmp = this.bitmaps[op.img];
       if (!bmp) return;
@@ -669,4 +672,40 @@ function rectHolds(clip: { d: string; m: M }, v: { x: number; y: number; w: numb
   const y0 = Math.min(+r[2], +r[4]) * m[3] + m[5];
   const y1 = Math.max(+r[2], +r[4]) * m[3] + m[5];
   return v.x >= x0 && v.y >= y0 && v.x + v.w <= x1 && v.y + v.h <= y1;
+}
+
+/**
+ * The colour grade over a whole tile: saturate, contrast and brightness as in CSS filters, made
+ * into one matrix and applied to the pixels (the same on every browser; a few ms a tile).
+ */
+export function gradeMatrix(g: { saturate: number; contrast: number; brightness: number }): number[] {
+  const s = g.saturate;
+  const S = [
+    [0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s],
+    [0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s],
+    [0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s],
+  ];
+  const k = g.contrast * g.brightness;
+  const off = (0.5 - 0.5 * g.contrast) * g.brightness * 255;
+  const m: number[] = [];
+  for (const row of S) m.push(row[0] * k, row[1] * k, row[2] * k, off);
+  return m;
+}
+
+function gradeCanvas(ctx: Ctx, g: Extract<Op, { k: 'grade' }>) {
+  const { width: W, height: H } = ctx.canvas;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const img = ctx.getImageData(0, 0, W, H);
+  const p = img.data;
+  const m = gradeMatrix(g);
+  for (let i = 0; i < p.length; i += 4) {
+    if (!p[i + 3]) continue;
+    const r = p[i];
+    const gg = p[i + 1];
+    const b = p[i + 2];
+    p[i] = m[0] * r + m[1] * gg + m[2] * b + m[3];
+    p[i + 1] = m[4] * r + m[5] * gg + m[6] * b + m[7];
+    p[i + 2] = m[8] * r + m[9] * gg + m[10] * b + m[11];
+  }
+  ctx.putImageData(img, 0, 0);
 }

@@ -36,6 +36,11 @@ export interface Ground {
 }
 
 type Building = Extract<Feature, { t: 'building' }>;
+
+/** Things out in the open with worn earth round them (people stand at them all day). */
+const WORN_ROUND = new Set(['market stall', 'small stall', 'stall', 'trough', 'wagon', 'farm cart', 'handcart', 'bench', 'well', 'goods']);
+/** Things with wet, muddy ground round them. */
+const MUDDY = new Set(['trough', 'water butt', 'bucket']);
 type Part = { x: number; y: number; w: number; h: number; a: number; round?: boolean };
 
 function partsOf(b: Building): Part[] {
@@ -248,6 +253,20 @@ function makeGround(place: Place): Ground {
       ctx.arc(wl.x, wl.y, 2.2, 0, Math.PI * 2);
       ctx.fill();
     }
+    // Worn earth round the stalls, troughs, carts and benches out in the open.
+    ctx.globalAlpha = 0.75;
+    for (const f of by('furniture')) {
+      if (!WORN_ROUND.has(f.kind)) continue;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, Math.max(f.w, f.h) * 0.6 + 0.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const st of by('stall')) {
+      ctx.beginPath();
+      ctx.arc(st.x, st.y, Math.max(st.w, st.h) * 0.6 + 0.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
     // Trodden ground at every way in.
     for (const e of place.entrances) {
       ctx.beginPath();
@@ -320,7 +339,7 @@ function makeGround(place: Place): Ground {
   {
     const foot = footShape.ctx;
     for (const p of parts) {
-      partPath(foot, p, 1.3);
+      partPath(foot, p, 0.7);
       foot.fill();
     }
     for (const t of by('tree')) {
@@ -328,14 +347,32 @@ function makeGround(place: Place): Ground {
       foot.arc(t.x, t.y, t.r * 1.25, 0, Math.PI * 2);
       foot.fill();
     }
-    foot.lineWidth = 1.6;
+    foot.lineWidth = 1.0;
     for (const f of by('fence')) {
       linePath(foot, f.pts);
       foot.stroke();
     }
   }
   const foot = footShape.read();
-  blur(foot, cw, ch, Math.round(res * 0.9));
+  blur(foot, cw, ch, Math.max(1, Math.round(res * 0.6)));
+  // Mud: darker, wet earth by the wells and troughs (ragged, from the noise).
+  const mudShape = shapeCanvas(cw, ch, res);
+  {
+    const m = mudShape.ctx;
+    for (const wl of by('well')) {
+      m.beginPath();
+      m.arc(wl.x + 0.4, wl.y + 0.5, 1.7, 0, Math.PI * 2);
+      m.fill();
+    }
+    for (const f of by('furniture')) {
+      if (!MUDDY.has(f.kind) || f.bid?.startsWith('b')) continue;
+      m.beginPath();
+      m.arc(f.x, f.y, Math.max(f.w, f.h) * 0.55 + 0.5, 0, Math.PI * 2);
+      m.fill();
+    }
+  }
+  const mud = mudShape.read();
+  blur(mud, cw, ch, Math.max(1, Math.round(res * 0.4)));
 
   const reach = Math.min(w, h) * 0.5;
   const tint = texTint(place);
@@ -343,9 +380,12 @@ function makeGround(place: Place): Ground {
     const ux = (i % cw) / res;
     const uy = Math.floor(i / cw) / res;
     const edge = Math.max(0, Math.min(1, 1 - Math.min(ux, uy, w - ux, h - uy) / reach)) * 0.12;
-    const g = Math.min(1, edge + foot[i] * 0.7) * (1 - dirt[i] * 0.5);
+    const g = Math.min(1, edge + foot[i] * 0.45) * (1 - dirt[i] * 0.5);
     // (the worn lip: a thin dark band just inside the dirt's edge)
-    const s = dirt[i] > 0.02 ? Math.exp(-(((dirt[i] - 0.35) / 0.2) ** 2)) * 0.3 : 0;
+    const s0 = dirt[i] > 0.02 ? Math.exp(-(((dirt[i] - 0.3) / 0.16) ** 2)) * 0.42 : 0;
+    // (mud: patchy, darker where the noise says so)
+    const mv = mud[i] > 0.01 ? Math.max(0, Math.min(1, (mud[i] + (noise(ux * 1.3 + 900, uy * 1.3, 1) - 0.5) * 0.9 - 0.35) * 3)) * 0.45 : 0;
+    const s = 1 - (1 - s0) * (1 - mv);
     const a = 1 - (1 - g * 0.4) * (1 - s);
     // The lip is a dark earth brown; grass shade a deep green.
     const k = s / Math.max(0.001, s + g * 0.4);
