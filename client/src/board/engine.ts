@@ -173,7 +173,12 @@ export class MapEngine {
     }
     // (on the page for checks and screenshots: whether every tile on screen is painted)
     const painted = this.tiles.settled ? 'yes' : 'no';
-    if (painted !== this.painted) this.host.dataset.painted = this.painted = painted;
+    if (painted !== this.painted) {
+      this.host.dataset.painted = this.painted = painted;
+      // (and how long the tiles took to paint: made, ms each)
+      const s = this.tiles.stats;
+      if (painted === 'yes') this.host.dataset.tiles = `${s.made} ${s.made ? Math.round(s.paintMs / s.made) : 0}`;
+    }
     this.frame = requestAnimationFrame(this.loop);
   };
 

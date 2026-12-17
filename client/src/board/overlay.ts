@@ -9,7 +9,7 @@ import type { Point } from '../../../shared/geometry.ts';
 import type { CssProbe, Look } from './css.ts';
 import { circleLoop, dashLoops, fillLoop, flatten, solidLoop, type Loop } from './shapes.ts';
 import type { FogPicture } from './fog.ts';
-import { lightMap, type LightSpec } from './light.ts';
+import { beamGlow, lightMap, type LightSpec } from './light.ts';
 import { iconPath, type IconName } from '../components/Icon.tsx';
 
 /** Shapes are built this many times bigger and scaled down (curves get enough points). */
@@ -712,6 +712,8 @@ export class Overlay {
     this.light.update(JSON.stringify(spec), (c) => {
       this.lightTexture?.destroy(true);
       this.lightTexture = null;
+      this.beamTexture?.destroy(true);
+      this.beamTexture = null;
       this.lightPixels = null;
       this.sun = spec?.sun ?? null;
       if (this.last) this.drawTokens(this.last);
@@ -731,6 +733,18 @@ export class Overlay {
         tint.height = box.h;
         tint.blendMode = 'multiply';
         c.addChild(tint);
+      }
+      // Light out of windows and doors once more, brighter than the ground it falls on.
+      const beams = beamGlow(spec);
+      if (beams) {
+        this.beamTexture = new Texture({ source: new ImageSource({ resource: beams, scaleMode: 'linear' }) });
+        const glow = new Sprite(this.beamTexture);
+        glow.position.set(box.x, box.y);
+        glow.width = box.w;
+        glow.height = box.h;
+        glow.blendMode = 'screen';
+        glow.alpha = 0.5;
+        c.addChild(glow);
       }
       // (soft-light washes are folded into the light map; screen ones go on top)
       for (const wash of spec.wash) {
@@ -759,6 +773,7 @@ export class Overlay {
     });
   }
   private lightTexture: Texture | null = null;
+  private beamTexture: Texture | null = null;
   private lightPixels: { data: Uint8ClampedArray; x: number; y: number; w: number; h: number; px: number } | null = null;
   private sun: LightSpec['sun'] = null;
 

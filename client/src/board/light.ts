@@ -1,7 +1,7 @@
 // The light of the time of day over the map (drawn by PixiJS over the tiles, under the tokens):
 // the whole map is tinted by the hour (multiplied: warm in the morning, white at midday, rosy in
-// the evening, blue at night), and at dusk and night fires glow and windows spill warm patches of
-// light onto the ground outside (added). Worked out from the place, so every screen shows the
+// the evening, blue at night), and at dusk and night fires glow and windows and open doors throw
+// sharp fans of warm light onto the ground outside (added). Worked out from the place, so every screen shows the
 // same. Caves, dungeons and building insides keep their own look (the fog makes them dark).
 
 import type { Feature, Place } from '../../../shared/places.ts';
@@ -125,9 +125,9 @@ export interface LightSpec {
   sunGlow: Hour['sunGlow'];
   /**
    * Light on the ground (map units), lifting the hour's tint back to full colour where it falls:
-   * fires, lamps and carried lights (round), window spills (a turned ellipse).
+   * fires, lamps and carried lights (round), light out of windows and doors (a beam).
    */
-  lights: { x: number; y: number; rx: number; ry: number; a: number; k: number; kind: 'fire' | 'window' }[];
+  lights: { x: number; y: number; rx: number; ry: number; a: number; k: number; kind: 'fire' | 'window'; beam?: Beam }[];
   /** Glows added on top (bloom round flames, glowing window panes), or all the light indoors. */
   glows: { x: number; y: number; rx: number; ry: number; a: number; color: number; alpha: number }[];
   /** The roofs (outlines), which the lights on the ground don't reach. */
@@ -138,6 +138,18 @@ export interface LightSpec {
    * the ground falls, and the hour's brightness (the map's grade), so tokens sit in the same light.
    */
   sun: { dx: number; dy: number; alpha: number; gain: [number, number, number] } | null;
+}
+
+/**
+ * Light falling out of a window or an open door onto the ground, as the test scene throws it: a
+ * sharp-edged fan, one per pane, widening from `w0` at the wall to `w1` and fading out over `len`
+ * (map units), in the direction `a` of the light (x, y: its middle).
+ */
+interface Beam {
+  w0: number;
+  w1: number;
+  len: number;
+  panes: number;
 }
 
 const FIRE = 0xffaa5a;
@@ -199,25 +211,25 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
       }
       const big = f.w > 1.2;
       // (an inn or a hall, open late, throws more light)
-      const more = litAtNight(b) ? 1.25 : 1;
-      const k = outFrom(f.x, f.y, nx, ny, 1.5 * more);
+      const more = litAtNight(b) ? 1.15 : 1;
+      const k = outFrom(f.x, f.y, nx, ny, 1.6 * more);
       if (k === null) continue;
-      lights.push({ x: f.x + nx * k, y: f.y + ny * k, rx: (big ? 1.8 : 1.4) * Math.max(1, f.w) * more, ry: 1.9 * more, a: f.a, k: Math.min(1, hour.lamps * 1.15), kind: 'window' });
+      const w0 = Math.max(0.7, Math.min(1.6, f.w * 0.8));
+      const beam = { w0, w1: w0 + 1.0, len: 2 * k, panes: big ? 3 : 2 };
+      lights.push({ x: f.x + nx * k, y: f.y + ny * k, rx: beam.w1 / 2, ry: k, a: Math.atan2(ny, nx), k: Math.min(1, hour.lamps * 1.15), kind: 'window', beam });
       glows.push({ x: f.x + nx * 0.1, y: f.y + ny * 0.1, rx: big ? 1.1 : 0.7, ry: 0.45, a: f.a, color: PANE, alpha: 0.42 * hour.lamps });
-      // (and a little brighter than daylight where it falls, as lamplight looks at night)
-      glows.push({ x: f.x + nx * k * 1.2, y: f.y + ny * k * 1.2, rx: (big ? 1.2 : 0.9) * more, ry: 1.0 * more, a: f.a, color: BLOOM, alpha: 0.16 * hour.lamps });
     }
   }
-  // A lamp by each lit house's front door: a round pool on the step (the test scene's lanterns).
+  // Light out of each lit house's front door: a fan across the step (the test scene's doors).
   if (hour.lamps > 0.3)
     for (const d of outerDoors(place)) {
       if (!d.front) continue;
       const late = litAtNight(d.building);
       if (hour.name === 'night' && !late && !lit(d.x + 0.5, d.y)) continue;
-      const r = late ? 2.6 : 2;
-      lights.push({ x: d.x + d.out.x * 1.3, y: d.y + d.out.y * 1.3, rx: r, ry: r, a: 0, k: Math.min(1, hour.lamps * (late ? 1.1 : 0.9)), kind: 'window' });
+      const len = late ? 4 : 3.4;
+      const beam = { w0: 0.95, w1: 2.1, len, panes: 1 };
+      lights.push({ x: d.x + d.out.x * len * 0.5, y: d.y + d.out.y * len * 0.5, rx: beam.w1 / 2, ry: len / 2, a: Math.atan2(d.out.y, d.out.x), k: Math.min(1, hour.lamps * (late ? 1.05 : 0.9)), kind: 'window', beam });
       glows.push({ x: d.x + d.out.x * 0.3, y: d.y + d.out.y * 0.3, rx: 0.5, ry: 0.5, a: 0, color: BLOOM, alpha: 0.3 * hour.lamps });
-      glows.push({ x: d.x + d.out.x * 1.5, y: d.y + d.out.y * 1.5, rx: r * 0.55, ry: r * 0.55, a: 0, color: BLOOM, alpha: 0.16 * hour.lamps });
     }
   const grade = tileGrade(hour);
   const gain: [number, number, number] = grade ? [grade.brightness * grade.gain[0], grade.brightness * grade.gain[1], grade.brightness * grade.gain[2]] : [1, 1, 1];
@@ -261,22 +273,63 @@ export function lightMap(spec: LightSpec): HTMLCanvasElement | null {
     g.fillRect(box.x, box.y, box.w, box.h);
   }
   // The lights on their own picture, kept off the roofs, then added.
+  const lc = lightsPicture(spec, spec.lights, px);
+  if (!lc) return c;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.drawImage(lc, 0, 0);
+  lc.width = 0;
+  return c;
+}
+
+/** The lights on the ground on a see-through picture (`px` pixels a unit), kept off the roofs. */
+function lightsPicture(spec: LightSpec, lights: LightSpec['lights'], px: number): HTMLCanvasElement | null {
+  const { box } = spec;
   const lc = document.createElement('canvas');
-  lc.width = c.width;
-  lc.height = c.height;
+  lc.width = Math.ceil(box.w * px);
+  lc.height = Math.ceil(box.h * px);
   const lg = lc.getContext('2d');
-  if (!lg) return c;
+  if (!lg) return null;
   lg.setTransform(px, 0, 0, px, -box.x * px, -box.y * px);
-  for (const l of spec.lights) {
+  for (const l of lights) {
     const g = lg;
+    if (l.beam) {
+      // A fan per pane from the wall outwards (x along the light, y across it).
+      const { w0, w1, len, panes } = l.beam;
+      g.save();
+      g.translate(l.x, l.y);
+      g.rotate(l.a);
+      g.translate(-len / 2, 0);
+      const gr = g.createLinearGradient(0, 0, len, 0);
+      gr.addColorStop(0, `rgba(255,178,96,${0.95 * l.k})`);
+      gr.addColorStop(0.35, `rgba(255,178,96,${0.6 * l.k})`);
+      gr.addColorStop(1, 'rgba(255,178,96,0)');
+      g.fillStyle = gr;
+      g.beginPath();
+      // (the bars between panes: thin dark gaps, wider further out)
+      for (let i = 0; i < panes; i++) {
+        const gap0 = panes > 1 ? 0.035 : 0;
+        const gap1 = panes > 1 ? 0.09 : 0;
+        const a0 = -w0 / 2 + (w0 * i) / panes + (i ? gap0 : 0);
+        const b0 = -w0 / 2 + (w0 * (i + 1)) / panes - (i < panes - 1 ? gap0 : 0);
+        const a1 = -w1 / 2 + (w1 * i) / panes + (i ? gap1 : 0);
+        const b1 = -w1 / 2 + (w1 * (i + 1)) / panes - (i < panes - 1 ? gap1 : 0);
+        g.moveTo(0, a0);
+        g.lineTo(0, b0);
+        g.lineTo(len, b1);
+        g.lineTo(len, a1);
+        g.closePath();
+      }
+      g.fill();
+      g.restore();
+      continue;
+    }
     g.save();
     g.translate(l.x, l.y);
     g.rotate(l.a);
     g.scale(1, l.ry / l.rx);
     const gr = g.createRadialGradient(0, 0, 0, 0, 0, l.rx);
-    // (window and door pools: flatter, with a clearer edge, as the test scene's)
     gr.addColorStop(0, `rgba(255,170,90,${0.95 * l.k})`);
-    gr.addColorStop(l.kind === 'window' ? 0.6 : 0.35, `rgba(255,170,90,${(l.kind === 'window' ? 0.72 : 0.5) * l.k})`);
+    gr.addColorStop(0.35, `rgba(255,170,90,${0.5 * l.k})`);
     gr.addColorStop(1, 'rgba(255,170,90,0)');
     g.fillStyle = gr;
     g.beginPath();
@@ -284,7 +337,7 @@ export function lightMap(spec: LightSpec): HTMLCanvasElement | null {
     g.fill();
     g.restore();
   }
-  if (spec.lights.length && spec.roofs.length) {
+  if (lights.length && spec.roofs.length) {
     lg.globalCompositeOperation = 'destination-out';
     lg.fillStyle = '#000';
     lg.beginPath();
@@ -295,8 +348,16 @@ export function lightMap(spec: LightSpec): HTMLCanvasElement | null {
     }
     lg.fill('nonzero');
   }
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.drawImage(lc, 0, 0);
-  lc.width = 0;
-  return c;
+  return lc;
+}
+
+/**
+ * The light out of windows and doors once more, to lay over the map with a screen blend: lamplight
+ * looks brighter than daylight at night (as the test scene's). Null when there is none.
+ */
+export function beamGlow(spec: LightSpec): HTMLCanvasElement | null {
+  if (spec.ambient === null || typeof document === 'undefined') return null;
+  const beams = spec.lights.filter((l) => l.beam);
+  if (!beams.length) return null;
+  return lightsPicture(spec, beams, Math.max(1, Math.min(2, 1024 / Math.max(spec.box.w, spec.box.h))));
 }

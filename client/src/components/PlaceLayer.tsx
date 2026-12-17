@@ -18,7 +18,7 @@ const deg = (a: number) => (a * 180) / Math.PI;
  * the joints and in the gaps of missing stones, and their shade.
  */
 type GroundPattern = { key: string; deg: number; ox: number; oy: number };
-const GROUND_TEX = ['ground:worn', 'ground:dirt', 'ground:cobble', 'ground:cobble2'];
+const GROUND_TEX = ['ground:grass', 'ground:worn', 'ground:dirt', 'ground:cobble', 'ground:cobble2'];
 /** Every mask picture the ground uses, with an id each. */
 function groundMasks(g: Ground, id: string): [string, Pic][] {
   const out: [string, Pic][] = [];
@@ -26,7 +26,7 @@ function groundMasks(g: Ground, id: string): [string, Pic][] {
   if (g.worn) out.push([`worn-${id}`, g.worn]);
   if (g.dirt) out.push([`dirt-${id}`, g.dirt]);
   g.cobbles.forEach((c, k) => {
-    out.push([`cob-${k}-${id}`, c.base], [`grime-${k}-${id}`, c.grime], [`joints-${k}-${id}`, c.joints]);
+    out.push([`cob-${k}-${id}`, c.base], [`cgrass-${k}-${id}`, c.grass], [`grime-${k}-${id}`, c.grime], [`joints-${k}-${id}`, c.joints]);
     c.laid.forEach((l, j) => out.push([`laid-${k}-${j}-${id}`, l.mask]));
   });
   return out;
@@ -250,12 +250,14 @@ const texKey = (tex: LoadedArt, key: string | undefined): string | null => {
 const patternId = (key: string, d: number, ox = 0, oy = 0) => `tx-${key.replace(/[^a-z0-9]/g, '-')}-${d}${ox || oy ? `-${Math.round(ox * 10)}-${Math.round(oy * 10)}` : ''}`;
 
 /**
- * A square's cobbles (map/textured.ts): the stones through their mask, re-laid patches, earth
- * washed over them, earth in the joints (lighten), their shade (multiplied), missing stones.
+ * A square's cobbles (map/textured.ts): the stones through their mask, re-laid patches, grass in
+ * the joints near the edge, earth washed over them, earth in the joints (lighten), their shade
+ * (multiplied), missing stones.
  */
 function CobbleLayers({ ground, tex, maskId }: { ground: Ground; tex: LoadedArt; maskId: string }) {
   const cobble = texKey(tex, 'ground:cobble');
   const dirt = texKey(tex, 'ground:dirt');
+  const grass = texKey(tex, 'ground:grass');
   if (!cobble) return null;
   return (
     <>
@@ -268,6 +270,7 @@ function CobbleLayers({ ground, tex, maskId }: { ground: Ground; tex: LoadedArt;
               const key = texKey(tex, l.tex);
               return key && <rect key={j} {...box} fill={`url(#${patternId(key, l.deg, l.ox, l.oy)})`} mask={`url(#laid-${k}-${j}-${maskId})`} />;
             })}
+            {grass && <rect {...box} fill={`url(#${patternId(grass, 0)})`} mask={`url(#cgrass-${k}-${maskId})`} />}
             {dirt && <rect {...box} fill={`url(#${patternId(dirt, 0)})`} mask={`url(#grime-${k}-${maskId})`} />}
             <g className="t-joints" mask={`url(#joints-${k}-${maskId})`}>
               <rect {...box} />

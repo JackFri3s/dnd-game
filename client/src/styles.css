@@ -1234,6 +1234,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .v-water-light { fill: none; stroke: #b9e0e6; stroke-width: 0.14; opacity: 0.7; }
 .v-road-edge { fill: none; stroke: #b9c79a; stroke-linecap: round; stroke-linejoin: round; }
 .v-road { fill: none; stroke: #e6e9cc; stroke-linecap: round; stroke-linejoin: round; }
+.v-footpath { opacity: 0.6; }
 .v-square { fill: #eeefd8; stroke: #c7cfa6; stroke-width: 0.2; }
 .v-bridge { fill: #a07a52; stroke: #3c2a1c; stroke-width: 0.14; }
 .v-bridge-planks { fill: none; stroke: #6e5136; stroke-width: 0.06; }

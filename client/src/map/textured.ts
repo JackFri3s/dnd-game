@@ -15,9 +15,10 @@ import type { Point } from '../../../shared/geometry.ts';
 import { looseWalls, type Feature, type Place } from '../../../shared/places.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 import { furnitureKey } from '../../../shared/art.ts';
-import { grow, outerDoors, type OuterDoor, type Spot } from './art.ts';
+import { outerDoors, rowsOf, type OuterDoor, type Spot } from './art.ts';
 import { texTint } from './biome-art.ts';
 import { partsOf, type Part } from './houses.ts';
+import { offsetLine } from './svg.ts';
 import { boxOf, distToPolyline, pointInPoly } from '../../../shared/shapes.ts';
 
 /** A picture laid over a part of the place (map units): a mask, or a shade to multiply. */
@@ -44,6 +45,8 @@ interface Cobbles {
   laid: Laid[];
   /** Earth washed over the stones (the dirt picture, see-through). */
   grime: Pic;
+  /** Grass in the joints and over odd stones near the edge (a mask). */
+  grass: Pic;
   /** Earth packed into the joints near the edge (a colour, lighten). */
   joints: Pic;
   /** Darker, worn stretches and the edges' lips (multiplied). */
@@ -326,18 +329,63 @@ const sample = (fl: Field, x: number, y: number) => {
   return i < 0 || j < 0 || i >= fl.cw || j >= fl.ch ? 0 : fl.v[j * fl.cw + i];
 };
 
+/** A square's worn core (where the map gives one: the middle, most trodden part), read loosely. */
+const coreOf = (sq: Extract<Feature, { t: 'square' }>) => {
+  const c = (sq as { core?: unknown }).core;
+  return Array.isArray(c) && c.length >= 3 && c.every((q) => Number.isFinite(q?.x) && Number.isFinite(q?.y)) ? (c as Point[]) : null;
+};
+
+type Road = Extract<Feature, { t: 'road' }>;
+/** A footpath trodden across the grass (the map says so), not a cart road. */
+const isPath = (r: Road) => (r as { path?: unknown }).path === true;
 /**
- * A square's cobbles, as the test scene lays them: a broken edge (big bites and loose single
- * stones), the same stones re-laid turned and shifted in patches with a dark seam (so the fans
- * never repeat), earth washed over the outer stones and in patches, earth in the joints near the
- * edge, darker worn stretches, and a few missing stones, more of them towards the edge.
- * Any outline works (oval, wedge, L, a widened road). `crisp` (0 to 1) is how cleanly the edge is
- * kept: 0 loose (wide bites, stones scattered out), 1 a neat, laid edge.
+ * A road's width at each point: the map's (`ws`) where it gives them, else its width varied a
+ * little along the way (worn wider and narrower), so no road is a ruled band.
  */
-function cobblesOf(poly: Point[], place: Place, k: number, crisp = CRISP): { cobbles: Cobbles; field: Field } | null {
-  // (1 at the usual village edge, 0 at a crisp one, a little over 1 at the loosest)
-  const loose = (1 - Math.min(1, Math.max(0, crisp))) / (1 - CRISP);
-  const [bx0, by0, bx1, by1] = boxOf(poly, 2);
+function widthsOf(r: Road, noise: (x: number, y: number, s: number) => number): number[] {
+  const ws = (r as { ws?: unknown }).ws;
+  if (Array.isArray(ws) && ws.length === r.pts.length && ws.every((v) => typeof v === 'number' && v > 0 && v < 20)) return ws as number[];
+  return r.pts.map((p) => r.w * (1 + (noise(p.x * 0.7 + 300, p.y * 0.7, 1) - 0.5) * 0.3));
+}
+/**
+ * Strokes a road on a shape canvas with its width changing along the way (`k` times its width
+ * at each point, plus `add`): short pieces with round ends, so it joins up smoothly.
+ */
+function strokeRoad(ctx: CanvasRenderingContext2D, pts: Point[], ws: number[], k: number, add = 0) {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)));
+    for (let j = 0; j < n; j++) {
+      const t0 = j / n;
+      const t1 = (j + 1) / n;
+      ctx.lineWidth = Math.max(0.2, (ws[i] + (ws[i + 1] - ws[i]) * (t0 + t1) * 0.5) * k + add);
+      ctx.beginPath();
+      ctx.moveTo(a.x + (b.x - a.x) * t0, a.y + (b.y - a.y) * t0);
+      ctx.lineTo(a.x + (b.x - a.x) * t1, a.y + (b.y - a.y) * t1);
+      ctx.stroke();
+    }
+  }
+}
+
+/**
+ * A square's cobbles, as the test scene lays them: laid mostly in the worn middle (the map's core,
+ * or well inside the open ground), giving out towards the edge in broken patches and loose stones
+ * on the earth, with worn-through holes of earth, grass in the joints near the edge, the same
+ * stones re-laid turned and shifted in patches with a dark seam (so the fans never repeat), earth
+ * washed over the outer stones and in patches, earth in the joints near the edge, darker worn
+ * stretches, and a few missing stones, more of them towards the edge. Nothing follows the outline:
+ * any shape works (oval, wedge, L, a widened road). `crisp` (0 to 1) is how cleanly it is kept:
+ * 0 loose (wide bites, stones scattered out), 1 a neater laid edge (still worn at the rim).
+ */
+function cobblesOf(sq: Extract<Feature, { t: 'square' }>, place: Place, k: number): { cobbles: Cobbles; field: Field; wear: Field } | null {
+  const crisp = crispOf(sq);
+  const core = coreOf(sq);
+  const poly = core ?? sq.poly;
+  // (1 at the usual village edge, 0 at a crisp one, a little over 1 at the loosest; even a crisp
+  // square is worn at its rim)
+  const loose = 0.45 + 0.55 * ((1 - crisp) / (1 - CRISP));
+  const [bx0, by0, bx1, by1] = boxOf(core ? sq.poly : poly, 2);
   const x0 = Math.max(0, Math.floor(bx0));
   const y0 = Math.max(0, Math.floor(by0));
   const x1 = Math.min(place.size.w, Math.ceil(bx1));
@@ -350,15 +398,19 @@ function cobblesOf(poly: Point[], place: Place, k: number, crisp = CRISP): { cob
   const ch = Math.ceil(bh * res);
   const shape = shapeCanvas(cw, ch, res);
   shape.ctx.translate(-x0, -y0);
-  polyPath(shape.ctx, grow(poly, -0.45 * (0.4 + 0.6 * loose)));
+  polyPath(shape.ctx, poly);
   shape.ctx.fill();
   const f = shape.read();
-  blur(f, cw, ch, Math.max(1, Math.round(res * 0.75 * (0.4 + 0.6 * loose))));
+  // A wide, soft field: 1 in the middle, falling off over a couple of squares at the edge (from
+  // the core: over a square either side of its line). The stones are laid where it is high.
+  blur(f, cw, ch, Math.max(1, Math.round(res * (core ? 0.8 : 1.5) * (0.6 + 0.4 * loose))));
+  const L = core ? 0.5 : 0.5 + 0.2 * loose;
   const seed = place.seed * 31 + k * 977;
   const N = fieldNoise(seed + 31);
   const NG = fieldNoise(seed + 41);
   const NW = fieldNoise(seed + 211);
   const NE = fieldNoise(seed + 33);
+  const NH = fieldNoise(seed + 57);
   const LAY = [
     { deg: 90, ox: 0.7, oy: 1.3, t: 1.22, tex: 'ground:cobble2' as const },
     { deg: 180, ox: 1.9, oy: 0.4, t: 1.25, tex: 'ground:cobble' as const },
@@ -367,16 +419,19 @@ function cobblesOf(poly: Point[], place: Place, k: number, crisp = CRISP): { cob
   ].map((l, n) => ({ ...l, N: fieldNoise(seed + 131 + n * 20), m: new Float32Array(cw * ch), lip: new Float32Array(cw * ch) }));
   // (the broad noise on a grid an eighth of a square apart)
   const G8 = (fn: (x: number, y: number) => number) => onGrid(fn, x0, y0, bw, bh, 0.125);
-  const edgeLow = G8((x, y) => (N.fbm(x * 0.5, y * 0.5) - 0.5) * 0.45 * loose);
+  // The edge broken at three sizes: broad bays and tongues, patches a few squares across, and
+  // worn-through holes of earth well inside.
+  const broken = 0.5 + 0.5 * loose;
+  const edgeLow = G8((x, y) => ((N.fbm(x * 0.5, y * 0.5) - 0.5) * 0.6 + (NH.fbm(x * 0.28 + 30, y * 0.28) - 0.5) * 0.8 - sstep(0.62, 0.66, NH.fbm(x * 0.22, y * 0.22)) * 1.2) * broken);
   const grimeAt = G8((x, y) => NG.fbm(x * 0.35, y * 0.35));
   const wornAt = G8((x, y) => NW.fbm(x * 0.5, y * 0.5));
   const jointAt = G8((x, y) => (NE.fbm(x * 0.5, y * 0.5) - 0.5) * 0.45 + (NE.value(x * 1.6 + 50, y * 1.6) - 0.5) * 0.2);
   const layAt = LAY.map((L) => G8((x, y) => 1 + (L.N.fbm(x * 0.36, y * 0.36, 3) - 0.5) * 2.0 + (L.N.value(x * 2.4 + 50, y * 2.4) - 0.5) * 0.12));
   const n = cw * ch;
   const base = new Float32Array(n);
-  const inner = new Float32Array(n);
   const grime = new Float32Array(n);
   const joints = new Float32Array(n);
+  const grass = new Float32Array(n);
   const deep = new Float32Array(n);
   const shade = new Float32Array(n * 3).fill(1);
   let any = false;
@@ -387,13 +442,12 @@ function cobblesOf(poly: Point[], place: Place, k: number, crisp = CRISP): { cob
       const ux = x0 + x / res;
       const uy = y0 + y / res;
       // The edge: big bites, and small ones a stone or two across (loose stones out in the earth).
-      const v = f[i] + edgeLow(ux, uy) + (N.value(ux * 4.5 + 50, uy * 4.5) - 0.5) * (0.25 + 0.75 * loose);
+      const v = f[i] + edgeLow(ux, uy) + (N.value(ux * 4.5 + 50, uy * 4.5) - 0.5) * (0.2 + 0.25 * loose) - L + 0.5;
       const a0 = sstep(0.47, 0.53, v);
       if (a0 <= 0) continue;
       any = true;
       const a1 = sstep(0.63, 0.93, v);
       base[i] = a0;
-      inner[i] = a1;
       // Re-laid patches (inside the edge only), each with a dark seam round it.
       for (let k = 0; k < LAY.length && a1 > 0; k++) {
         const L = LAY[k];
@@ -404,9 +458,11 @@ function cobblesOf(poly: Point[], place: Place, k: number, crisp = CRISP): { cob
       // Grime: earth washed over the outer stones, and in broad patches.
       const g = sstep(0.44, 0.8, 1 + (grimeAt(ux, uy) - 0.5) * 1.8) * a0;
       const ring = Math.max(0, a0 - a1);
-      grime[i] = 1 - (1 - 0.26 * g) * (1 - 0.24 * Math.min(1, loose) * ring);
+      grime[i] = 1 - (1 - 0.3 * g) * (1 - 0.14 * Math.min(1, loose) * ring);
+      // Grass in the joints and over odd stones near the edge (a stone or two across).
+      grass[i] = sstep(0.5, 0.72, N.value(ux * 3.1 + 9, uy * 3.1) * 0.75 + ring * 0.45) * ring * Math.min(1, loose) * 0.9;
       // Earth packed into the joints near the edge.
-      const ev = f[i] + jointAt(ux, uy);
+      const ev = f[i] + jointAt(ux, uy) - L + 0.5;
       const e1 = sstep(0.76, 0.96, ev);
       deep[i] = e1;
       joints[i] = Math.max(0, sstep(0.45, 0.55, ev) - e1) * a0 * 0.8;
@@ -449,10 +505,14 @@ function cobblesOf(poly: Point[], place: Place, k: number, crisp = CRISP): { cob
     }
   }
   const mk = (v: Float32Array) => maskPic(x0, y0, bw, bh, cw, ch, (i) => v[i]);
+  // (how worn the ground round the stones is: the soft field, with the stones' level at 0.5)
+  for (let i = 0; i < n; i++) f[i] = clamp01(f[i] - L + 0.5);
   return {
     field,
+    wear: { ...field, v: f },
     cobbles: {
       base: mk(base),
+      grass: mk(grass),
       laid: LAY.map((L) => ({ mask: mk(L.m), tex: L.tex, deg: L.deg, ox: L.ox, oy: L.oy })),
       grime: mk(grime),
       joints: mk(joints),
@@ -486,17 +546,21 @@ function makeGround(place: Place): Ground {
   const buildings = by('building');
   const parts = buildings.flatMap((b) => partsOf(b));
   const doors = outerDoors(place);
-  const paths = doorPaths(place, doors, noise);
+  const roads = by('road');
+  // (where the map has footpaths of its own, they go to the doors: none made up here)
+  const paths = roads.some(isPath) ? [] : doorPaths(place, doors, noise);
   const squares = by('square');
 
   // ---- cobbles first (the dirt's colour is not laid under them) ----
   const cobbles: Cobbles[] = [];
   const cobbleFields: Field[] = [];
+  const wearFields: Field[] = [];
   squares.forEach((s, k) => {
-    const c = cobblesOf(s.poly, place, k, crispOf(s));
+    const c = cobblesOf(s, place, k);
     if (!c) return;
     cobbles.push(c.cobbles);
     cobbleFields.push(c.field);
+    wearFields.push(c.wear);
   });
   const cobbleAt = (x: number, y: number) => {
     let a = 0;
@@ -509,10 +573,13 @@ function makeGround(place: Place): Ground {
   const dirtShape = shapeCanvas(cw, ch, res);
   {
     const { ctx } = dirtShape;
+    // (the open ground of a square: trodden, patchy; it is bare round the stones, added below)
+    ctx.globalAlpha = 0.6;
     for (const s of squares) {
-      polyPath(ctx, grow(s.poly, 0.7));
+      polyPath(ctx, s.poly);
       ctx.fill();
     }
+    ctx.globalAlpha = 1;
     for (const wl of by('well')) {
       ctx.beginPath();
       ctx.arc(wl.x, wl.y, 2.2, 0, Math.PI * 2);
@@ -542,10 +609,22 @@ function makeGround(place: Place): Ground {
     }
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-    for (const r of by('road')) {
-      ctx.lineWidth = r.w * 1.05;
-      linePath(ctx, r.pts);
-      ctx.stroke();
+    // Roads: a worn, patchy margin fraying into the grass, then the bare middle; footpaths
+    // narrower and fainter (mostly trodden grass, bare in places).
+    for (const r of roads) {
+      const ws = widthsOf(r, noise);
+      if (isPath(r)) {
+        ctx.globalAlpha = 0.58;
+        strokeRoad(ctx, r.pts, ws, 1);
+        ctx.globalAlpha = 0.8;
+        strokeRoad(ctx, r.pts, ws, 0.4);
+      } else {
+        ctx.globalAlpha = 0.45;
+        strokeRoad(ctx, r.pts, ws, 1.35);
+        ctx.globalAlpha = 1;
+        strokeRoad(ctx, r.pts, ws, 0.92);
+      }
+      ctx.globalAlpha = 1;
     }
     for (const r of by('water')) {
       ctx.lineWidth = r.w + 2.6;
@@ -579,6 +658,19 @@ function makeGround(place: Place): Ground {
   }
   const field = dirtShape.read();
   blur(field, cw, ch, Math.max(1, Math.round(res * 0.7)));
+  // Bare earth round the squares' stones, fading out into the trodden ground (no outline).
+  for (const wf of wearFields) {
+    const gx0 = Math.max(0, Math.floor(wf.x0 * res));
+    const gy0 = Math.max(0, Math.floor(wf.y0 * res));
+    const gx1 = Math.min(cw, Math.ceil((wf.x0 + wf.cw / wf.res) * res));
+    const gy1 = Math.min(ch, Math.ceil((wf.y0 + wf.ch / wf.res) * res));
+    for (let y = gy0; y < gy1; y++)
+      for (let x = gx0; x < gx1; x++) {
+        const i = y * cw + x;
+        const v = sstep(0.12, 0.5, sample(wf, x / res, y / res)) * 1.05;
+        if (v > field[i]) field[i] = v;
+      }
+  }
   // Each pixel's "how trodden": the shape, broken up by noise at two sizes. Past a low line the
   // ground is the grassy, trodden edge; past a higher one (a crisp line) it's bare dirt, with a
   // dark lip just inside that line.
@@ -629,8 +721,52 @@ function makeGround(place: Place): Ground {
       m.fill();
     }
   }
+  // Mud along the cart roads: wet, darker patches here and there, off the middle.
+  {
+    const m = mudShape.ctx;
+    const r = makeRng(place.seed ^ 0x6d75);
+    for (const road of roads) {
+      if (isPath(road)) continue;
+      const ws = widthsOf(road, noise);
+      for (let i = 0; i < road.pts.length - 1; i++) {
+        const a = road.pts[i];
+        const b = road.pts[i + 1];
+        const L = Math.hypot(b.x - a.x, b.y - a.y);
+        for (let t = r() * 9; t < L; t += 7 + r() * 8) {
+          if (r() < 0.5) continue;
+          const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+          const off = (r() - 0.5) * ws[i] * 0.55;
+          m.beginPath();
+          m.ellipse(a.x + u.x * t - u.y * off, a.y + u.y * t + u.x * off, 0.6 + r() * 0.9, 0.35 + r() * 0.35, Math.atan2(u.y, u.x), 0, Math.PI * 2);
+          m.fill();
+        }
+      }
+    }
+  }
   const mud = mudShape.read();
   blur(mud, cw, ch, Math.max(1, Math.round(res * 0.4)));
+  // Wheel ruts along the middle of the cart roads (broken up below: only in stretches).
+  const rutShape = shapeCanvas(cw, ch, res);
+  {
+    const g = rutShape.ctx;
+    g.lineWidth = 0.26;
+    for (const road of roads) {
+      if (isPath(road) || road.w < 1.8) continue;
+      const ws = widthsOf(road, noise);
+      for (const side of [-1, 1]) {
+        const at = (d: number) => offsetLine(road.pts, d);
+        const near = at(side * 0.4);
+        const far = at(side * 0.8);
+        // (each point between the two offsets, by its width: a fifth of the way out)
+        linePath(g, road.pts.map((p, i) => {
+          const t = Math.min(1, Math.max(0, (ws[i] * 0.2 - 0.4) / 0.4));
+          return { x: near[i].x + (far[i].x - near[i].x) * t, y: near[i].y + (far[i].y - near[i].y) * t };
+        }));
+        g.stroke();
+      }
+    }
+  }
+  const ruts = rutShape.read();
   const tint = texTint(place)(0, 0);
   const broad = coarseNoise(noise, 1 / 0.22, w + 900, h, 0.5);
   const fac = new Float32Array(cw * ch * 3).fill(1);
@@ -643,9 +779,11 @@ function makeGround(place: Place): Ground {
       mulInto(fac, i, 158, 142, 126, 0.38 * worn[i] * (1 - cob));
       mulInto(fac, i, 48, 34, 18, 0.42 * lip[i] * (1 - cob));
       if (mud[i] > 0.01) mulInto(fac, i, 92, 72, 52, (cobbleFields.length ? 0.35 - 0.2 * cobbleAt(ux, uy) : 0.35) * clamp01((mud[i] + (noise(ux * 1.3 + 900, uy * 1.3, 1) - 0.5) * 0.9 - 0.35) * 3));
+      if (ruts[i] > 0.01) mulInto(fac, i, 70, 52, 34, 0.32 * ruts[i] * dirt[i] * (1 - cob) * sstep(0.5, 0.64, noise(ux * 0.45 + 700, uy * 0.45, 1)));
       mulInto(fac, i, 150, 170, 130, 0.2 * foot[i] * (1 - worn[i]) * (1 - tint));
-      // The grass a touch deeper and more golden (less blue: the test scene's saturation).
-      mulInto(fac, i, 255, 250, 70, 0.85 * (1 - worn[i]));
+      // The grass a touch deeper (less blue: the test scene's saturation), and a little less
+      // yellow than the texture alone, which reads golden over a whole village.
+      mulInto(fac, i, 226, 252, 84, 0.85 * (1 - worn[i]));
       mulInto(fac, i, 70, 58, 40, 0.12 * sstep(0.4, 0.84, 1 + (broad(ux + 900, uy) - 0.5) * 2.4));
     }
   const shade = toImage(
@@ -884,11 +1022,16 @@ function decorOf(place: Place, dirt: Float32Array, res: number, cw: number, part
     const ys = f.poly.map((p) => p.y);
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
     if ((x1 - x0) * (y1 - y0) > 90 || crops > 500) continue;
-    const across = (f.a ?? 0) === 0;
-    for (let v = (across ? y0 : x0) + 0.75; v < (across ? y1 : x1) - 0.4; v += 1.25)
-      for (let u = (across ? x0 : y0) + 0.7; u < (across ? x1 : y1) - 0.4; u += 0.95) {
+    // (rows along the plot's length: u along them, v across)
+    const a = rowsOf(f);
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const us = f.poly.map((p) => p.x * c + p.y * s);
+    const vs = f.poly.map((p) => -p.x * s + p.y * c);
+    for (let v = Math.min(...vs) + 0.75; v < Math.max(...vs) - 0.4; v += 1.25)
+      for (let u = Math.min(...us) + 0.7; u < Math.max(...us) - 0.4; u += 0.95) {
         if (rng() < 0.12) continue;
-        const p = across ? { x: u, y: v } : { x: v, y: u };
+        const p = { x: u * c - v * s, y: u * s + v * c };
         if (!pointInPoly(p, f.poly)) continue;
         add(['crop'], p, 0.85 + rng() * 0.2, rng() * Math.PI * 2);
         crops++;
@@ -977,7 +1120,10 @@ export function groundOf(place: Place): Ground {
   let g = cache.get(place);
   if (!g) {
     const outdoors = place.kind === 'village' || place.kind === 'wild';
+    // (timed for the checks: performance entry "ground")
+    const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     g = outdoors && typeof document !== 'undefined' ? makeGround(place) : { grass2: null, grass2Tex: 'ground:grass2', worn: null, dirt: null, cobbles: [], shade: null, decor: [] };
+    if (outdoors && typeof performance !== 'undefined' && performance.measure) performance.measure('ground', { start: t0 });
     cache.set(place, g);
   }
   return g;

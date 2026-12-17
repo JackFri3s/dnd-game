@@ -139,13 +139,13 @@ function villageDrawing(place: Place): Drawing {
   }
   layers.push({ d: contours, className: 'v-contour', when: 'plain' });
 
-  // Fields: soil, young crops or ripe grain, with furrows.
+  // Fields: soil, young crops or ripe grain, with furrows (along a strip's length).
   const fieldFill: Record<string, string> = { soil: '', green: '', gold: '' };
   let furrows = '';
   for (const f of by('field')) {
     const crop = f.crop ?? 'soil';
     fieldFill[crop] += polyD(f.poly);
-    for (const [a, b] of hatchConvex(f.poly, f.a ?? 0, crop === 'gold' ? 0.38 : 0.5, 0.25)) furrows += lineD(a, b);
+    for (const [a, b] of hatchConvex(f.poly, rowsOf(f), crop === 'gold' ? 0.38 : 0.5, 0.25)) furrows += lineD(a, b);
   }
   for (const crop of ['soil', 'green', 'gold']) if (fieldFill[crop]) layers.push({ d: fieldFill[crop], className: `v-field v-field-${crop}`, when: 'plain' });
   layers.push({ d: furrows, className: 'v-furrows', when: 'plain' });
@@ -153,10 +153,12 @@ function villageDrawing(place: Place): Drawing {
   // grass, below: each field a clean shape with a crisp dark rim).
   const fieldTex = new Map<string, string>();
   let fieldRims = '';
+  // (edges a little uneven, the same wherever two fields meet: no ruled lines)
+  const rough = roughener(place.seed);
   for (const f of by('field')) {
-    const k = `${f.crop ?? 'soil'}|${Math.round(((f.a ?? 0) * 180) / Math.PI)}`;
-    fieldTex.set(k, (fieldTex.get(k) ?? '') + polyD(f.poly));
-    fieldRims += polyD(grow(f.poly, 0.14));
+    const k = `${f.crop ?? 'soil'}|${Math.round((rowsOf(f) * 180) / Math.PI)}`;
+    fieldTex.set(k, (fieldTex.get(k) ?? '') + polyD(rough(f.poly)));
+    fieldRims += polyD(rough(grow(f.poly, 0.14)));
   }
   const fieldLayers: Layer[] = [{ d: fieldRims, className: 'v-field-rim', fill: 'rgba(52, 38, 20, 0.7)', when: 'tex' }];
   for (const [k, d] of fieldTex) {
@@ -183,8 +185,10 @@ function villageDrawing(place: Place): Drawing {
 
   // Roads: edges first, then the surfaces, so crossings join up (with textures: the dirt above).
   const roads = by('road');
-  layers.push(...roads.map((r): Layer => ({ d: polyD(r.pts, false), className: 'v-road-edge', width: r.w + 0.5, when: 'plain' })));
-  layers.push(...roads.map((r): Layer => ({ d: polyD(r.pts, false), className: 'v-road', width: r.w, when: 'plain' })));
+  // (footpaths: narrow and faint, with no edge)
+  const footpath = (r: Extract<Feature, { t: 'road' }>) => (r as { path?: unknown }).path === true;
+  layers.push(...roads.filter((r) => !footpath(r)).map((r): Layer => ({ d: polyD(r.pts, false), className: 'v-road-edge', width: r.w + 0.5, when: 'plain' })));
+  layers.push(...roads.map((r): Layer => ({ d: polyD(r.pts, false), className: footpath(r) ? 'v-road v-footpath' : 'v-road', width: r.w, when: 'plain' })));
   for (const s of by('square')) layers.push({ d: polyD(s.poly), className: 'v-square', when: 'plain' });
 
   // Bridges: a deck of planks with railings.
@@ -666,8 +670,58 @@ export function outerDoors(place: Place): OuterDoor[] {
   return out;
 }
 
+/**
+ * Which way a field's rows run: along a strip's length (its narrowest box: long and thin), else
+ * the way the map says (`a`).
+ */
+export function rowsOf(f: { poly: Point[]; a?: number }): number {
+  let best = { area: Infinity, a: 0, ratio: 1 };
+  const n = f.poly.length;
+  for (let i = 0; i < n; i++) {
+    const p = f.poly[i];
+    const q = f.poly[(i + 1) % n];
+    const a = Math.atan2(q.y - p.y, q.x - p.x);
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    let u0 = Infinity;
+    let u1 = -Infinity;
+    let v0 = Infinity;
+    let v1 = -Infinity;
+    for (const r of f.poly) {
+      const u = r.x * c + r.y * s;
+      const v = -r.x * s + r.y * c;
+      u0 = Math.min(u0, u);
+      u1 = Math.max(u1, u);
+      v0 = Math.min(v0, v);
+      v1 = Math.max(v1, v);
+    }
+    const area = (u1 - u0) * (v1 - v0);
+    if (area < best.area) best = { area, a: u1 - u0 >= v1 - v0 ? a : a + Math.PI / 2, ratio: Math.max(u1 - u0, v1 - v0) / Math.max(0.01, Math.min(u1 - u0, v1 - v0)) };
+  }
+  return best.ratio > 1.6 || f.a === undefined ? best.a : f.a;
+}
+
+/**
+ * Makes outlines a little uneven: points every ~0.8 squares, each moved by a smooth noise of where
+ * it is (so an edge two fields share moves the same way for both).
+ */
+function roughener(seed: number, amount = 0.14) {
+  const nx = makeNoise(seed + 401);
+  const ny = makeNoise(seed + 402);
+  const move = (p: Point) => ({ x: p.x + (nx(p.x, p.y, 2.5) - 0.5) * 2 * amount, y: p.y + (ny(p.x, p.y, 2.5) - 0.5) * 2 * amount });
+  return (poly: Point[]) => {
+    const out: Point[] = [];
+    poly.forEach((p, i) => {
+      const q = poly[(i + 1) % poly.length];
+      const k = Math.max(1, Math.round(Math.hypot(q.x - p.x, q.y - p.y) / 0.8));
+      for (let j = 0; j < k; j++) out.push(move({ x: p.x + ((q.x - p.x) * j) / k, y: p.y + ((q.y - p.y) * j) / k }));
+    });
+    return out;
+  };
+}
+
 /** A convex-ish outline moved out (or in, m < 0) by m from its middle, corner by corner. */
-export function grow(poly: Point[], m: number): Point[] {
+function grow(poly: Point[], m: number): Point[] {
   const c = poly.reduce((a, p) => ({ x: a.x + p.x / poly.length, y: a.y + p.y / poly.length }), { x: 0, y: 0 });
   return poly.map((p) => {
     const d = Math.hypot(p.x - c.x, p.y - c.y) || 1;
