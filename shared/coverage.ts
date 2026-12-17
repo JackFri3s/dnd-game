@@ -3,7 +3,7 @@
 // don't need it.
 import type { Point } from './geometry.ts';
 import type { Feature } from './places.ts';
-import { pointInPoly } from './shapes.ts';
+import { boxOf, hull, pointInPoly } from './shapes.ts';
 
 export interface Coverage {
   /** Squares inside the settlement (surrounded by buildings), water left out. */
@@ -17,37 +17,6 @@ export interface Coverage {
 }
 
 type Box = [number, number, number, number];
-const boxOf = (pts: Point[], m: number): Box => {
-  let x0 = Infinity;
-  let y0 = Infinity;
-  let x1 = -Infinity;
-  let y1 = -Infinity;
-  for (const p of pts) {
-    x0 = Math.min(x0, p.x);
-    y0 = Math.min(y0, p.y);
-    x1 = Math.max(x1, p.x);
-    y1 = Math.max(y1, p.y);
-  }
-  return [x0 - m, y0 - m, x1 + m, y1 + m];
-};
-
-function hull(pts: Point[]): Point[] {
-  const p = [...pts].sort((a, b) => a.x - b.x || a.y - b.y);
-  if (p.length < 3) return p;
-  const cross = (o: Point, a: Point, b: Point) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-  const lo: Point[] = [];
-  for (const q of p) {
-    while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop();
-    lo.push(q);
-  }
-  const up: Point[] = [];
-  for (const q of [...p].reverse()) {
-    while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop();
-    up.push(q);
-  }
-  return [...lo.slice(0, -1), ...up.slice(0, -1)];
-}
-
 const segDist = (p: Point, a: Point, b: Point) => {
   const vx = b.x - a.x;
   const vy = b.y - a.y;

@@ -1,6 +1,7 @@
 import { memo, useMemo, type ReactNode } from 'react';
 import { doorState, inBuilding, type Door, type DoorState, type Entrance, type Feature, type Place } from '../../../shared/places.ts';
-import { drawPlace, roofSun, type Item, type Layer, type Spot } from '../map/art.ts';
+import { drawPlace, type Item, type Layer, type Spot } from '../map/art.ts';
+import { roofSun } from '../map/roofs.ts';
 import type { Baked } from '../board/shadows.ts';
 import { HOURS, sunOf, type Hour } from '../board/light.ts';
 import { groundOf, type Ground, type Pic } from '../map/textured.ts';

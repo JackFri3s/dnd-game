@@ -17,6 +17,8 @@ import { makeNoise, makeRng } from '../../../shared/random.ts';
 import { furnitureKey } from '../../../shared/art.ts';
 import { grow, outerDoors, type OuterDoor, type Spot } from './art.ts';
 import { texTint } from './biome-art.ts';
+import { partsOf, type Part } from './houses.ts';
+import { distToPolyline } from '../../../shared/shapes.ts';
 
 /** A picture laid over a part of the place (map units): a mask, or a shade to multiply. */
 export interface Pic {
@@ -68,8 +70,6 @@ export interface Ground {
   decor: Spot[];
 }
 
-type Building = Extract<Feature, { t: 'building' }>;
-
 /** Things out in the open with worn earth round them (people stand at them all day). */
 const WORN_ROUND = new Set(['market stall', 'small stall', 'stall', 'trough', 'wagon', 'farm cart', 'handcart', 'bench', 'well', 'goods']);
 /** Things with wet, muddy ground round them. */
@@ -81,14 +81,6 @@ const crispOf = (sq: Extract<Feature, { t: 'square' }>) => {
   return typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : CRISP;
 };
 const MUDDY = new Set(['trough', 'water butt', 'bucket']);
-type Part = { x: number; y: number; w: number; h: number; a: number; round?: boolean };
-
-function partsOf(b: Building): Part[] {
-  if (b.parts?.length) return b.parts;
-  const [p0, p1, p2] = b.poly;
-  const c = b.poly.reduce((a, p) => ({ x: a.x + p.x / b.poly.length, y: a.y + p.y / b.poly.length }), { x: 0, y: 0 });
-  return [{ x: c.x, y: c.y, w: Math.hypot(p1.x - p0.x, p1.y - p0.y), h: Math.hypot(p2.x - p1.x, p2.y - p1.y), a: Math.atan2(p1.y - p0.y, p1.x - p0.x) }];
-}
 
 /** Is p inside a building piece, grown by `m` on every side? */
 function inPart(p: Point, part: Part, m: number) {
@@ -108,19 +100,6 @@ function inPoly(p: Point, poly: Point[]) {
     if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
   }
   return inside;
-}
-
-function distToLine(p: Point, pts: Point[]) {
-  let best = Infinity;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i];
-    const b = pts[i + 1];
-    const vx = b.x - a.x;
-    const vy = b.y - a.y;
-    const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / (vx * vx + vy * vy || 1)));
-    best = Math.min(best, Math.hypot(p.x - (a.x + t * vx), p.y - (a.y + t * vy)));
-  }
-  return best;
 }
 
 /**
@@ -782,7 +761,7 @@ function decorOf(place: Place, dirt: Float32Array, res: number, cw: number, part
   const blocked = (p: Point, m: number) =>
     partsNear(p).some((part) => inPart(p, part, m)) ||
     fieldsAt(p).some((f) => inPoly(p, f.poly)) ||
-    water.some((r) => distToLine(p, r.pts) < r.w / 2 + 0.6) ||
+    water.some((r) => distToPolyline(p, r.pts) < r.w / 2 + 0.6) ||
     rocksAt(p).some((r) => inPoly(p, r.poly)) ||
     wells.some((wl) => Math.hypot(p.x - wl.x, p.y - wl.y) < 1.6) ||
     stalls.some((s) => Math.hypot(p.x - s.x, p.y - s.y) < Math.max(s.w, s.h)) ||
@@ -790,10 +769,10 @@ function decorOf(place: Place, dirt: Float32Array, res: number, cw: number, part
   // Doorways and the ground in front of them stay clear (tokens stand there).
   const byDoor = (p: Point, r: number) => doorsAt(p).some((o) => Math.hypot(o.x + o.out.x * 1.1 - p.x, o.y + o.out.y * 1.1 - p.y) < r + 1.6);
   const onRoad = (p: Point, r: number) =>
-    roads.some((rd) => distToLine(p, rd.pts) < rd.w / 2 + r) ||
+    roads.some((rd) => distToPolyline(p, rd.pts) < rd.w / 2 + r) ||
     squares.some((sq) => inPoly(p, sq.poly)) ||
-    paths.some((pt) => distToLine(p, [pt.a, pt.c, pt.b]) < pt.w / 2 + r);
-  const onPath = (p: Point) => paths.some((pt) => distToLine(p, [pt.a, pt.c, pt.b]) < pt.w / 2 + 0.5);
+    paths.some((pt) => distToPolyline(p, [pt.a, pt.c, pt.b]) < pt.w / 2 + r);
+  const onPath = (p: Point) => paths.some((pt) => distToPolyline(p, [pt.a, pt.c, pt.b]) < pt.w / 2 + 0.5);
   const dirtAt = (p: Point) => dirt[Math.min(dirt.length - 1, Math.floor(p.y * res) * cw + Math.floor(p.x * res))] ?? 0;
   const underTree = (p: Point) => treesAt(p).some((t) => Math.hypot(p.x - t.x, p.y - t.y) < t.r * 0.8);
   const inMap = (p: Point, m: number) => p.x > m && p.y > m && p.x < w - m && p.y < h - m;
@@ -966,7 +945,7 @@ function decorOf(place: Place, dirt: Float32Array, res: number, cw: number, part
         !allDoors.some((d) => Math.hypot(d.x - p.x, d.y - p.y) < r + 1.4) &&
         !place.entrances.some((e) => Math.hypot(e.x - p.x, e.y - p.y) < r + 1.4) &&
         !onRoad(p, r) &&
-        !water.some((rv) => distToLine(p, rv.pts) < rv.w / 2 + r + 0.5) &&
+        !water.some((rv) => distToPolyline(p, rv.pts) < rv.w / 2 + r + 0.5) &&
         !fieldsAt(p).some((f) => inPoly(p, f.poly)) &&
         !partsNear(p).some((q) => q !== part && inPart(p, q, r * 0.5)) &&
         inMap(p, 1);

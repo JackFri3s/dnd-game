@@ -73,7 +73,7 @@ export function segmentGap(a: Point, b: Point, c: Point, d: Point) {
 }
 
 /** The box round some points, `pad` wider all round: [x0, y0, x1, y1]. */
-export const boxOf = (pts: Point[], pad: number) => {
+export const boxOf = (pts: Point[], pad: number): [number, number, number, number] => {
   let x0 = Infinity;
   let y0 = Infinity;
   let x1 = -Infinity;
@@ -101,6 +101,22 @@ export const angleDiff = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(
 
 /** The middle of an outline (the average of its corners). */
 export const centreOf = (poly: Point[]) => poly.reduce((a, p) => ({ x: a.x + p.x / poly.length, y: a.y + p.y / poly.length }), { x: 0, y: 0 });
+
+/** The convex hull of some points, going round (monotone chain). */
+export function hull(pts: Point[]): Point[] {
+  const p = [...pts].sort((a, b) => a.x - b.x || a.y - b.y);
+  if (p.length < 3) return p;
+  const cross = (o: Point, a: Point, b: Point) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const half = (list: Point[]) => {
+    const out: Point[] = [];
+    for (const q of list) {
+      while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], q) <= 0) out.pop();
+      out.push(q);
+    }
+    return out.slice(0, -1);
+  };
+  return [...half(p), ...half([...p].reverse())];
+}
 
 /** A wobbly path from a to b (roads, rivers). */
 export function wobblyPath(rng: Rng, a: Point, b: Point, wobble: number, step = 6): Point[] {

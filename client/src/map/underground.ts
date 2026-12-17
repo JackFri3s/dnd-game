@@ -6,11 +6,9 @@
 import type { Point } from '../../../shared/geometry.ts';
 import type { Feature, Place } from '../../../shared/places.ts';
 import { makeRng } from '../../../shared/random.ts';
+import { P, n2, polyD } from './svg.ts';
 import { wallLayers, type Layer, type Spot } from './art.ts';
 
-const n2 = (v: number) => Math.round(v * 100) / 100;
-const P = (p: Point) => `${n2(p.x)},${n2(p.y)}`;
-const polyD = (pts: Point[]) => (pts.length ? `M${pts.map(P).join('L')}Z` : '');
 
 /** The loops of an SVG path made of M…L…Z (cave and dungeon floors). */
 function loopsOf(d: string): Point[][] {

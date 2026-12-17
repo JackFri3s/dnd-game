@@ -7,10 +7,12 @@
 import type { Point } from '../../../shared/geometry.ts';
 import { PUDDLE_KINDS, allWalls, inBuilding, looseWalls, type Feature, type FloorMaterial, type Place } from '../../../shared/places.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
-import { rect } from '../../../shared/shapes.ts';
+import { centreOf, distToPolyline, rect } from '../../../shared/shapes.ts';
+import { LIGHT, add, boxOf, circleD, hatchConvex, len, lineD, n2, norm, offsetLine, polyD, smoothBlob, sub } from './svg.ts';
+import { partD, roofOf } from './roofs.ts';
 import { undergroundLayers } from './underground.ts';
 import { FENCE_BULK, dryStoneLayers, fenceLook, hedgeLayers, railFenceLayers, type FenceLook } from './fences.ts';
-import { ROOF_TEX, houseLook, partCorners, partsOf, type Part } from './houses.ts';
+import { partsOf } from './houses.ts';
 import { biomeOf, type Biome } from '../../../shared/biomes.ts';
 import { cliffLayers, decorLayers, groundImage, patchLayers, treeLayers } from './biome-art.ts';
 
@@ -85,75 +87,8 @@ export type Item =
   | { k: 'buildingLabel'; x: number; y: number; text: string; id: string };
 
 // ---------------------------------------------------------------------------
-// Path helpers
-// ---------------------------------------------------------------------------
-
-const n2 = (v: number) => Math.round(v * 100) / 100;
-const P = (p: Point) => `${n2(p.x)},${n2(p.y)}`;
-const polyD = (pts: Point[], close = true) => (pts.length ? `M${pts.map(P).join('L')}${close ? 'Z' : ''}` : '');
-const lineD = (a: Point, b: Point) => `M${P(a)}L${P(b)}`;
-const circleD = (x: number, y: number, r: number) => `M${n2(x - r)},${n2(y)}a${n2(r)},${n2(r)} 0 1 0 ${n2(2 * r)},0a${n2(r)},${n2(r)} 0 1 0 ${n2(-2 * r)},0Z`;
-const add = (a: Point, b: Point, k = 1) => ({ x: a.x + b.x * k, y: a.y + b.y * k });
-const sub = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y });
-const len = (v: Point) => Math.hypot(v.x, v.y);
-const norm = (v: Point) => {
-  const l = len(v) || 1;
-  return { x: v.x / l, y: v.y / l };
-};
-/** The box around a shape (centre and size). */
-function boxOf(pts: Point[]) {
-  const xs = pts.map((p) => p.x);
-  const ys = pts.map((p) => p.y);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
-}
-const centroid = (pts: Point[]) => pts.reduce((a, p) => ({ x: a.x + p.x / pts.length, y: a.y + p.y / pts.length }), { x: 0, y: 0 });
-
-/** Parallel lines at `angle`, `spacing` apart, clipped to a convex polygon. */
-function hatchConvex(poly: Point[], angle: number, spacing: number, inset = 0): [Point, Point][] {
-  const u = { x: Math.cos(angle), y: Math.sin(angle) };
-  const n = { x: -u.y, y: u.x };
-  const proj = poly.map((p) => p.x * n.x + p.y * n.y);
-  const lo = Math.min(...proj);
-  const hi = Math.max(...proj);
-  const out: [Point, Point][] = [];
-  for (let k = lo + spacing / 2; k < hi; k += spacing) {
-    let tMin = Infinity;
-    let tMax = -Infinity;
-    for (let i = 0; i < poly.length; i++) {
-      const a = poly[i];
-      const b = poly[(i + 1) % poly.length];
-      const da = a.x * n.x + a.y * n.y - k;
-      const db = b.x * n.x + b.y * n.y - k;
-      if ((da < 0) === (db < 0)) continue;
-      const t = da / (da - db);
-      const p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-      const along = p.x * u.x + p.y * u.y;
-      tMin = Math.min(tMin, along);
-      tMax = Math.max(tMax, along);
-    }
-    if (tMax - tMin <= inset * 2) continue;
-    const base = { x: n.x * k, y: n.y * k };
-    out.push([add(base, u, tMin + inset), add(base, u, tMax - inset)]);
-  }
-  return out;
-}
-
-/** A polyline moved sideways (river highlights). */
-function offsetLine(pts: Point[], d: number): Point[] {
-  return pts.map((p, i) => {
-    const a = pts[Math.max(0, i - 1)];
-    const b = pts[Math.min(pts.length - 1, i + 1)];
-    const t = norm(sub(b, a));
-    return { x: p.x - t.y * d, y: p.y + t.x * d };
-  });
-}
-
-// ---------------------------------------------------------------------------
 // Villages: painted, seen from above
 // ---------------------------------------------------------------------------
-
-const LIGHT = norm({ x: -1, y: -1.3 }); // light comes from the top left
 
 function villageDrawing(place: Place): Drawing {
   const rng = makeRng(place.seed ^ 0x2f6b);
@@ -294,7 +229,7 @@ function villageDrawing(place: Place): Drawing {
   }
   let rockLight = '';
   for (const r of by('rock')) {
-    const c = centroid(r.poly);
+    const c = centreOf(r.poly);
     rockLight += polyD(r.poly.map((p) => add(add(c, sub(p, c), 0.55), LIGHT, 0.25)));
   }
   layers.push({ d: rockLight, className: 'v-rock-light', art: 'rock' });
@@ -331,7 +266,7 @@ function villageDrawing(place: Place): Drawing {
     roofs.push({ id: b.id ?? `old${i}`, layers: roof.layers });
     roofSpots.push(...roof.spots);
     if (b.label) {
-      const c = centroid(b.poly);
+      const c = centreOf(b.poly);
       top.push({ k: 'buildingLabel', x: c.x, y: c.y, text: b.label, id: b.id ?? `old${i}` });
     }
   });
@@ -446,263 +381,6 @@ function lowWalls(place: Place): Layer[] {
   ];
 }
 
-type Building = Extract<Feature, { t: 'building' }>;
-
-/** The outline of a piece as a path (moved by `off`). */
-function partD(p: Part, off: Point = { x: 0, y: 0 }) {
-  return p.round ? circleD(p.x + off.x, p.y + off.y, p.w / 2) : polyD(partCorners(p).map((q) => add(q, off)));
-}
-
-/** One face of a roof: its outline, the way it faces (out and down the slope), its eave. */
-interface Facet {
-  poly: Point[];
-  dir: Point;
-  eave: [Point, Point];
-}
-
-/** A part's roof: its faces, ridge and hips, and gable ends (a gable runs its ridge end to end). */
-function roofGeometry(part: Part): { facets: Facet[]; ridge: [Point, Point][]; gables: [Point, Point][] } {
-  const c = { x: part.x, y: part.y };
-  if (part.round) {
-    const r = part.w / 2;
-    const n = 14;
-    const facets: Facet[] = [];
-    const ridge: [Point, Point][] = [];
-    for (let k = 0; k < n; k++) {
-      const a1 = (k / n) * Math.PI * 2;
-      const a2 = ((k + 1) / n) * Math.PI * 2;
-      const mid = (a1 + a2) / 2;
-      const p1 = { x: c.x + Math.cos(a1) * r, y: c.y + Math.sin(a1) * r };
-      const p2 = { x: c.x + Math.cos(a2) * r, y: c.y + Math.sin(a2) * r };
-      facets.push({ poly: [c, p1, p2], dir: { x: Math.cos(mid), y: Math.sin(mid) }, eave: [p1, p2] });
-      if (k % 2 === 0) ridge.push([p1, c]);
-    }
-    return { facets, ridge, gables: [] };
-  }
-  const corners = partCorners(part);
-  const [p0, p1, p2, p3] = len(sub(corners[1], corners[0])) >= len(sub(corners[2], corners[1])) ? corners : [corners[1], corners[2], corners[3], corners[0]];
-  const L = len(sub(p1, p0));
-  const W = len(sub(p2, p1));
-  const u = norm(sub(p1, p0));
-  const gable = part.roof === 'gable';
-  const rl = gable ? L / 2 : Math.max(0, (L - W) / 2);
-  const r1 = add(c, u, -rl);
-  const r2 = add(c, u, rl);
-  const facing = (poly: Point[]) => norm(sub({ x: (poly[0].x + poly[1].x) / 2, y: (poly[0].y + poly[1].y) / 2 }, c));
-  const facets: Facet[] = [
-    { poly: [p0, p1, r2, r1], dir: facing([p0, p1]), eave: [p0, p1] },
-    { poly: [p2, p3, r1, r2], dir: facing([p2, p3]), eave: [p2, p3] },
-  ];
-  if (!gable) facets.push({ poly: [p1, p2, r2], dir: facing([p1, p2]), eave: [p1, p2] }, { poly: [p3, p0, r1], dir: facing([p3, p0]), eave: [p3, p0] });
-  const ridge: [Point, Point][] = [[r1, r2]];
-  if (!gable) ridge.push([p0, r1], [p3, r1], [p1, r2], [p2, r2]);
-  return { facets, ridge, gables: gable ? [[p1, p2], [p3, p0]] : [] };
-}
-
-/** A band along a face's eave, `from` to `to` in from the edge. */
-function eaveBand(f: Facet, from: number, to: number): Point[] {
-  const [a, b] = f.eave;
-  const inward = { x: -f.dir.x, y: -f.dir.y };
-  const poly = [add(a, inward, from), add(b, inward, from), add(b, inward, to), add(a, inward, to)];
-  const clipped: Point[] = [];
-  // (kept inside the face: the band's corners are pulled in along the face's sides)
-  for (const q of poly) clipped.push(insideConvex(q, f.poly) ? q : nearestIn(q, f.poly));
-  return clipped;
-}
-
-function insideConvex(p: Point, poly: Point[]) {
-  let sign = 0;
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i];
-    const b = poly[(i + 1) % poly.length];
-    const cr = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
-    if (Math.abs(cr) < 1e-9) continue;
-    if (sign === 0) sign = Math.sign(cr);
-    else if (Math.sign(cr) !== sign) return false;
-  }
-  return true;
-}
-
-function nearestIn(p: Point, poly: Point[]): Point {
-  let best = poly[0];
-  let bd = Infinity;
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i];
-    const v = sub(poly[(i + 1) % poly.length], a);
-    const t = Math.max(0, Math.min(1, ((p.x - a.x) * v.x + (p.y - a.y) * v.y) / (v.x * v.x + v.y * v.y || 1)));
-    const q = { x: a.x + v.x * t, y: a.y + v.y * t };
-    const d = Math.hypot(q.x - p.x, q.y - p.y);
-    if (d < bd) {
-      bd = d;
-      best = q;
-    }
-  }
-  return best;
-}
-
-/**
- * A building's roof: hipped or gabled roofs on its rectangles, cones on its round pieces. Painted
- * maps: lit from the top left. With textures (as the approved test scene): the covering of its
- * kind (thatch, red or brown tiles, shingles, slate) along each face, dark eaves, wooden ridge
- * and hip caps, barge boards on the gables, stone chimneys; the light of the hour on each face
- * comes in the 'roofsun' slot (roofSun below), the chimneys' smoke in 'smoke'.
- */
-function roofOf(b: Building, seed: number, id: string): { layers: Layer[]; spots: Spot[] } {
-  const roof = b.roof ?? 'wood';
-  const look = houseLook(b, seed);
-  const thatch = look.roof === 'thatch';
-  const shades = ['', '', ''];
-  const faces = new Map<number, string>();
-  const face = (poly: Point[], out: Point) => {
-    const deg = Math.round((Math.atan2(out.y, out.x) * 180) / Math.PI - 90);
-    const k = ((deg % 360) + 360) % 360;
-    faces.set(k, (faces.get(k) ?? '') + polyD(poly));
-  };
-  let lines = '';
-  let ridges = '';
-  let outline = '';
-  let eave1 = '';
-  let eave2 = '';
-  let gables = '';
-  // Wings first, the main part last (on top, hiding the seams).
-  for (const part of [...partsOf(b)].reverse()) {
-    outline += partD(part);
-    const g = roofGeometry(part);
-    const c = { x: part.x, y: part.y };
-    for (const f of g.facets) {
-      const lit = f.dir.x * LIGHT.x + f.dir.y * LIGHT.y;
-      shades[lit > 0.35 ? 0 : lit < -0.35 ? 2 : 1] += polyD(f.poly);
-      face(f.poly, f.dir);
-      if (!part.round) {
-        eave1 += polyD(eaveBand(f, 0, 0.16));
-        eave2 += polyD(eaveBand(f, 0.16, 0.45));
-        // Planks (or thatch strokes) running down the slope (painted maps).
-        const eave = sub(f.eave[1], f.eave[0]);
-        const el = len(eave);
-        const W = Math.min(part.w, part.h);
-        for (let t = 0.3; t < el - 0.15; t += roof === 'slate' ? 0.55 : 0.36) {
-          const e = add(f.eave[0], eave, t / el);
-          const seg = clipToConvex(e, add(e, norm(sub(c, add(f.eave[0], eave, 0.5))), W / 2), f.poly);
-          if (seg) lines += lineD(seg[0], seg[1]);
-        }
-      } else lines += lineD(f.eave[0], c);
-    }
-    for (const [a, q] of g.ridge) ridges += lineD(a, q);
-    if (part.round) ridges += circleD(c.x, c.y, 0.18);
-    for (const [a, q] of g.gables) gables += lineD(a, q);
-  }
-  const [tex] = ROOF_TEX[look.roof];
-  const cap = thatch ? 'thatch' : 'wood';
-  const spots: Spot[] = [];
-  let chimneys = '';
-  for (const ch of look.chimneys) {
-    chimneys += polyD(rect(ch.x, ch.y, 0.85, 0.85, partsOf(b)[0].a));
-    spots.push({ group: `chimney-${id}`, keys: ['chimney'], x: ch.x, y: ch.y, w: 0.95, h: 0.95, a: partsOf(b)[0].a });
-    // (the smoke drifts off with the wind, up and to the right as on the test scene)
-    if (look.smoke) spots.push({ group: `smoke-${id}`, keys: ['smoke'], x: ch.x + 0.9, y: ch.y - 0.5, w: 2.4, h: 2.4, a: (-35 * Math.PI) / 180 });
-  }
-  const layers = ([
-    ...shades.map((d, shade): Layer => ({ d, className: `v-roof v-roof-${roof} shade-${shade}`, when: 'plain' })),
-    ...[...faces].map(([deg, d]): Layer => ({ d, className: `v-roof-tex v-roof-${look.roof}`, tex, rot: (deg * Math.PI) / 180, when: 'tex' })),
-    { d: lines, className: 'v-roof-lines', when: 'plain' },
-    // (the light of the hour on each face, and the ridge's shadow)
-    { d: '', className: '', slot: 'roofsun', when: 'tex' },
-    { d: eave2, className: 'v-eave v-eave-2', when: 'tex' },
-    { d: eave1, className: 'v-eave v-eave-1', when: 'tex' },
-    { d: ridges, className: 'v-ridge', when: 'plain' },
-    { d: ridges, className: `v-ridge-dark v-cap-${cap}`, when: 'tex' },
-    { d: ridges, className: `v-ridge-cap v-cap-${cap}`, when: 'tex' },
-    { d: gables, className: 'v-barge-dark', when: 'tex' },
-    { d: gables, className: 'v-barge', when: 'tex' },
-    { d: outline, className: 'v-building-outline' },
-    { d: chimneys, className: 'v-chimney', art: `chimney-${id}` },
-    { d: '', className: '', slot: 'smoke', art: `smoke-${id}`, when: 'tex' },
-  ] as Layer[]).filter((l) => l.d || l.slot);
-  return { layers, spots };
-}
-
-/**
- * The light of the hour on a place's roofs (with textures), by roof: each face lit or shaded by
- * how it faces the sun (`sun`: towards it; `sv`: the shadows' push per unit of height), the
- * shadow of each ridge on the face away from the sun, the chimneys' shadows, and a glint along
- * the ridges on the sun's side. As the approved test scene's `roofPlane`.
- */
-export function roofSun(place: Place, sun: Point, sv: Point): Map<string, Layer[]> {
-  const out = new Map<string, Layer[]>();
-  place.features.forEach((f, i) => {
-    if (f.t !== 'building' || f.ruined) return;
-    const id = f.id ?? `old${i}`;
-    const look = houseLook(f, place.seed);
-    const thatch = look.roof === 'thatch';
-    const dark = new Map<number, string>();
-    const lit = new Map<number, string>();
-    let ridgeShadow = '';
-    let glint = '';
-    for (const part of [...partsOf(f)].reverse()) {
-      const g = roofGeometry(part);
-      for (const fc of g.facets) {
-        const d = fc.dir.x * sun.x + fc.dir.y * sun.y;
-        const k = Math.round(Math.abs(d) * 10) / 10;
-        const m = d < 0 ? dark : lit;
-        if (d < 0 || k > 0) m.set(k, (m.get(k) ?? '') + polyD(fc.poly));
-      }
-      const off = { x: sv.x * 0.08 - sun.x * 0.06, y: sv.y * 0.08 - sun.y * 0.06 };
-      for (const [a, q] of g.ridge) {
-        ridgeShadow += lineD(add(a, off), add(q, off));
-        glint += lineD(add(a, sun, 0.05), add(q, sun, 0.05));
-      }
-    }
-    const layers: Layer[] = [];
-    for (const [k, d] of dark) layers.push({ d, className: 'v-roof-sun', fill: `rgba(22, 16, 30, ${(k * 0.36 + 0.04).toFixed(3)})` });
-    // (the test scene lights these with soft light; paths are painted plainly, so more faintly and
-    // in a warmer colour, which keeps the covering's own colour rather than paling it)
-    for (const [k, d] of lit) layers.push({ d, className: 'v-roof-lit', fill: `rgba(255, 206, 140, ${(k * 0.14).toFixed(3)})` });
-    layers.push({ d: ridgeShadow, className: `v-ridge-shadow v-cap-${thatch ? 'thatch' : 'wood'}` });
-    let chim = '';
-    for (const c of look.chimneys) {
-      chim += polyD([
-        { x: c.x - 0.4, y: c.y - 0.4 },
-        { x: c.x + 0.4, y: c.y - 0.4 },
-        { x: c.x + 0.4 + sv.x * 1.2, y: c.y + 0.4 + sv.y * 1.2 },
-        { x: c.x - 0.4 + sv.x * 1.2, y: c.y + 0.4 + sv.y * 1.2 },
-      ]);
-    }
-    layers.push({ d: chim, className: 'v-chimney-shadow' });
-    layers.push({ d: glint, className: 'v-ridge-glint' });
-    out.set(id, layers.filter((l) => l.d));
-  });
-  return out;
-}
-
-/** The part of segment a→b inside a convex polygon. */
-function clipToConvex(a: Point, b: Point, poly: Point[]): [Point, Point] | null {
-  let t0 = 0;
-  let t1 = 1;
-  const d = sub(b, a);
-  const c = centroid(poly);
-  for (let i = 0; i < poly.length; i++) {
-    const p = poly[i];
-    const q = poly[(i + 1) % poly.length];
-    let nx = -(q.y - p.y);
-    let ny = q.x - p.x;
-    // Make the normal point inwards.
-    if ((c.x - p.x) * nx + (c.y - p.y) * ny < 0) {
-      nx = -nx;
-      ny = -ny;
-    }
-    const num = (a.x - p.x) * nx + (a.y - p.y) * ny;
-    const den = d.x * nx + d.y * ny;
-    if (Math.abs(den) < 1e-9) {
-      if (num < 0) return null;
-      continue;
-    }
-    const t = -num / den;
-    if (den > 0) t0 = Math.max(t0, t);
-    else t1 = Math.min(t1, t);
-    if (t0 > t1) return null;
-  }
-  return t1 - t0 > 0.02 ? [add(a, d, t0), add(a, d, t1)] : null;
-}
 
 
 /** The colour of the land's shade by biome (and how strong it is): green under grass, blue on snow... */
@@ -726,7 +404,7 @@ function shadingImage(place: Place): string | undefined {
   if (!ctx) return undefined;
   const noise = makeNoise(place.seed + 7);
   const img = ctx.createImageData(cw, ch);
-  const squares = place.features.flatMap((f) => (f.t === 'square' ? [centroid(f.poly)] : []));
+  const squares = place.features.flatMap((f) => (f.t === 'square' ? [centreOf(f.poly)] : []));
   if (!squares.length) squares.push({ x: w / 2, y: h / 2 });
   const reach = Math.min(w, h) * 0.45;
   for (let y = 0; y < ch; y++)
@@ -749,6 +427,8 @@ function shadingImage(place: Place): string | undefined {
   ctx.putImageData(img, 0, 0);
   return canvas.toDataURL();
 }
+
+type Building = Extract<Feature, { t: 'building' }>;
 
 // ---------------------------------------------------------------------------
 // Interiors, caves and dungeons: ink on paper, with coloured floors
@@ -975,7 +655,7 @@ export function outerDoors(place: Place): OuterDoor[] {
     }
   }
   // Each building's front door: the one with a road nearest to it.
-  const roadDist = (p: Point) => Math.min(Infinity, ...roads.map((r) => distToLine(p, r.pts)));
+  const roadDist = (p: Point) => Math.min(Infinity, ...roads.map((r) => distToPolyline(p, r.pts)));
   const best = new Map<Building, { door: OuterDoor; d: number }>();
   for (const o of out) {
     const d = roadDist(add(o, o.out, 1.5));
@@ -984,17 +664,6 @@ export function outerDoors(place: Place): OuterDoor[] {
   }
   for (const { door } of best.values()) door.front = true;
   return out;
-}
-
-function distToLine(p: Point, pts: Point[]) {
-  let best = Infinity;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i];
-    const v = sub(pts[i + 1], a);
-    const t = Math.max(0, Math.min(1, ((p.x - a.x) * v.x + (p.y - a.y) * v.y) / (v.x * v.x + v.y * v.y || 1)));
-    best = Math.min(best, Math.hypot(p.x - a.x - t * v.x, p.y - a.y - t * v.y));
-  }
-  return best;
 }
 
 /** A convex-ish outline moved out (or in, m < 0) by m from its middle, corner by corner. */
@@ -1098,12 +767,6 @@ export function wallLayers(walls: number[][], mat: WallMat): Layer[] {
     out.push({ d: postD, className: `w-post w-post-${mat}`, tex: mat === 'stone' || mat === 'town' ? 'floor:flag' : 'wall:post', when: 'tex' });
   }
   return out;
-}
-
-/** A closed blob with rounded edges (puddles). */
-function smoothBlob(pts: Point[]) {
-  const mids = pts.map((p, i) => ({ x: (p.x + pts[(i + 1) % pts.length].x) / 2, y: (p.y + pts[(i + 1) % pts.length].y) / 2 }));
-  return `M${P(mids[mids.length - 1])}${pts.map((p, i) => `Q${P(p)} ${P(mids[i])}`).join('')}Z`;
 }
 
 /** Short ink strokes in little bundles, everywhere near a wall (floors are drawn over them). */

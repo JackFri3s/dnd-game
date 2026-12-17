@@ -7,7 +7,7 @@ import { dist, type Point } from './geometry.ts';
 import type { Entrance, Feature, Stand, StandWhy } from './places.ts';
 import { inBuilding } from './places.ts';
 import type { Rng } from './random.ts';
-import { distToSegment, pointInPoly, r2 } from './shapes.ts';
+import { distToSegment, pointInPoly, r2, hull } from './shapes.ts';
 
 type Building = Extract<Feature, { t: 'building' }>;
 type Furniture = Extract<Feature, { t: 'furniture' }>;
@@ -70,21 +70,6 @@ function survey(features: Feature[], entrances: Entrance[]) {
   const inYard = (p: Point) => yards.some((q) => pointInPoly(p, q));
   const nearBuilding = (p: Point, r: number) => bNear.within(p, r + 16).some((x) => polyDist(p, x.b.poly, true) < r || inBuilding(x.b, p));
   return { buildings, bNear, inAny, furniture, outdoors, things, roads, fences, fields, wells, water, squares, doors, doorNear, nearBuilding, inYard };
-}
-
-function hull(pts: Point[]): Point[] {
-  const p = [...pts].sort((a, b) => a.x - b.x || a.y - b.y);
-  if (p.length < 3) return p;
-  const cross = (o: Point, a: Point, b: Point) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-  const half = (list: Point[]) => {
-    const out: Point[] = [];
-    for (const q of list) {
-      while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], q) <= 0) out.pop();
-      out.push(q);
-    }
-    return out.slice(0, -1);
-  };
-  return [...half(p), ...half([...p].reverse())];
 }
 
 function centreOf(poly: Point[]): Point {

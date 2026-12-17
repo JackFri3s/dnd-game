@@ -7,6 +7,7 @@ import type { Point } from '../../../shared/geometry.ts';
 import type { Feature } from '../../../shared/places.ts';
 import { makeRng } from '../../../shared/random.ts';
 import { rect } from '../../../shared/shapes.ts';
+import { P, polyD } from './svg.ts';
 import { wallLayers, type Layer, type Spot } from './art.ts';
 
 /** How a fence is built: a timber rail fence, a hedge, or a low dry-stone wall. */
@@ -25,9 +26,6 @@ export const FENCE_BULK: Record<FenceLook, { w: number; h: number }> = {
   drystone: { w: 0.4, h: 0.55 },
 };
 
-const n2 = (v: number) => (Math.round(v * 100) / 100).toString();
-const P = (p: Point) => `${n2(p.x)},${n2(p.y)}`;
-const polyD = (pts: Point[]) => `M${pts.map(P).join('L')}Z`;
 
 /** A seed from a line's first point (so each fence has its own, whatever the order of the list). */
 const lineSeed = (seed: number, pts: Point[]) => (seed ^ Math.imul(Math.round(pts[0].x * 37), 73856093) ^ Math.imul(Math.round(pts[0].y * 37), 19349663)) >>> 0;

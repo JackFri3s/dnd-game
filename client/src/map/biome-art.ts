@@ -10,27 +10,15 @@ import { hashOf } from '../../../shared/biome-land.ts';
 import type { Point } from '../../../shared/geometry.ts';
 import { type Feature, type PatchKind, type Place, type TreeKind } from '../../../shared/places.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
-import { pointInPoly } from '../../../shared/shapes.ts';
+import { centreOf, pointInPoly } from '../../../shared/shapes.ts';
+import { P, circleD, lineD, n2, polyD, smoothBlob } from './svg.ts';
 import type { Layer, Spot } from './art.ts';
 
-const n2 = (v: number) => Math.round(v * 100) / 100;
-const P = (p: Point) => `${n2(p.x)},${n2(p.y)}`;
-const polyD = (pts: Point[], close = true) => (pts.length ? `M${pts.map(P).join('L')}${close ? 'Z' : ''}` : '');
-const circleD = (x: number, y: number, r: number) => `M${n2(x - r)},${n2(y)}a${n2(r)},${n2(r)} 0 1 0 ${n2(2 * r)},0a${n2(r)},${n2(r)} 0 1 0 ${n2(-2 * r)},0Z`;
-const lineD = (a: Point, b: Point) => `M${P(a)}L${P(b)}`;
 const LIGHT = { x: -0.61, y: -0.79 };
-const centroid = (pts: Point[]) => pts.reduce((a, p) => ({ x: a.x + p.x / pts.length, y: a.y + p.y / pts.length }), { x: 0, y: 0 });
-
-/** A closed blob with rounded edges through the middles of its sides. */
-function smoothBlob(pts: Point[]) {
-  if (pts.length < 3) return '';
-  const mids = pts.map((p, i) => ({ x: (p.x + pts[(i + 1) % pts.length].x) / 2, y: (p.y + pts[(i + 1) % pts.length].y) / 2 }));
-  return `M${P(mids[mids.length - 1])}${pts.map((p, i) => `Q${P(p)} ${P(mids[i])}`).join('')}Z`;
-}
 
 /** A shape moved and scaled about its middle. */
 const scaled = (pts: Point[], k: number, dx = 0, dy = 0) => {
-  const c = centroid(pts);
+  const c = centreOf(pts);
   return pts.map((p) => ({ x: c.x + (p.x - c.x) * k + dx, y: c.y + (p.y - c.y) * k + dy }));
 };
 
@@ -286,7 +274,7 @@ export function patchLayers(place: Place): Layer[] {
     push(blobs(dunes, 0.7, -0.5, -0.6), 'b-dune-light');
     let ripples = '';
     for (const p of dunes) {
-      const c = centroid(p.poly);
+      const c = centreOf(p.poly);
       const r = Math.max(...p.poly.map((q) => Math.hypot(q.x - c.x, q.y - c.y)));
       const inner = scaled(p.poly, 0.9);
       // Ripples run along the dune (its longest way across).
@@ -322,7 +310,7 @@ export function patchLayers(place: Place): Layer[] {
     push(blobs(ice, 0.6, -0.4, -0.4), 'b-ice-light');
     let cracks = '';
     for (const p of ice) {
-      const c = centroid(p.poly);
+      const c = centreOf(p.poly);
       for (let i = 0; i < 4; i++) {
         const a = rng() * Math.PI * 2;
         const L = 1 + rng() * 2.5;
@@ -344,7 +332,7 @@ export function patchLayers(place: Place): Layer[] {
     push(blobs(lava, 0.55), 'b-lava-heart');
     let cracks = '';
     for (const p of lava) {
-      const c = centroid(p.poly);
+      const c = centreOf(p.poly);
       for (let i = 0; i < 3; i++) {
         const a = rng() * Math.PI * 2;
         const L = 0.6 + rng() * 1.2;
@@ -358,7 +346,7 @@ export function patchLayers(place: Place): Layer[] {
   if (pits.length) {
     let cracks = '';
     for (const p of pits) {
-      const c = centroid(p.poly);
+      const c = centreOf(p.poly);
       for (const q of p.poly) {
         if (rng() < 0.4) continue;
         const v = { x: q.x - c.x, y: q.y - c.y };
@@ -727,7 +715,7 @@ export function decorLayers(place: Place, part: 'ground' | 'patches'): Layer[] {
   for (const f of part === 'patches' ? place.features : []) {
     if (f.t !== 'patch') continue;
     if (f.kind === 'water' || f.kind === 'marsh') {
-      const c = centroid(f.poly);
+      const c = centreOf(f.poly);
       const n = f.kind === 'water' ? 3 : 2;
       for (let i = 0; i < n; i++) {
         const p = { x: c.x + (r() - 0.5) * 3, y: c.y + (r() - 0.5) * 3 };

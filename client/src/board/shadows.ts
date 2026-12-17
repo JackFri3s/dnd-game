@@ -12,6 +12,7 @@ import type { Feature, Place } from '../../../shared/places.ts';
 import { inBuilding } from '../../../shared/places.ts';
 import { furnitureKey, placeSalt } from '../../../shared/art.ts';
 import { makeRng } from '../../../shared/random.ts';
+import { hull } from '../../../shared/shapes.ts';
 import type { LoadedArt } from '../art.ts';
 import { spriteFor } from '../art.ts';
 import { drawPlace, type Spot } from '../map/art.ts';
@@ -53,23 +54,6 @@ interface Thing {
   draw: (c: Ctx, dx: number, dy: number) => void;
   ht: number;
   lift: boolean;
-}
-
-function hull(points: Pt[]): Pt[] {
-  const p = points.slice().sort((a, b) => a.x - b.x || a.y - b.y);
-  if (p.length < 3) return p;
-  const cross = (o: Pt, a: Pt, b: Pt) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-  const lo: Pt[] = [];
-  const up: Pt[] = [];
-  for (const q of p) {
-    while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop();
-    lo.push(q);
-  }
-  for (const q of p.reverse()) {
-    while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop();
-    up.push(q);
-  }
-  return lo.slice(0, -1).concat(up.slice(0, -1));
 }
 
 function poly(ctx: Ctx, pts: Pt[]) {
