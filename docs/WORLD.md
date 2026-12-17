@@ -13,6 +13,13 @@ and make players want to explore. Read this before any work on generators or map
 - **Grown, not drawn.** No ruler-straight lines or plain boxes where real places would be irregular:
   buildings with wings, porches, cut corners, round ends; fences that bend and kink; fields that
   follow the land; squares of many shapes, crisp or loose; caves that wander.
+- **Worn in, not drawn.** Roads vary in width (wider where carts turn, at doors, junctions and the
+  inn; narrower between buildings), fray into grass with tufts, mud and ruts, run fairly straight and
+  kink round obstacles instead of sweeping in perfect arcs, and sprout footpaths and shortcuts.
+  A square is the open space left between the buildings that face it, not a drawn shape: patchy
+  cobbles in the middle, worn dirt around, grass creeping in, roads merging in with no outline.
+  Fields are strips and wedges along roads and the land, sharing edges; fences only where needed and
+  always joined to something.
 - **Small details tell stories.** A rubble pile, a missing rail, washing across a lane, a ruin by a
   lone tower, moss where walls meet the ground, cart tracks where wagons turn.
 - **Many kinds of place.** Lone buildings, a wall with a gate, bridges, camps, farmsteads, not only

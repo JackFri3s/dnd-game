@@ -5,14 +5,15 @@ A digital D&D 5e (2024 rules, SRD 5.2.1) table: a **Main Screen** (TV or monitor
 https://dnd.chasingthemoon.org; `main` deploys automatically.
 
 ## Layout
-- `shared/`: code used by both the server and the screens: rules, generators (`generate.ts`, `buildings.ts`, `land.ts`), travel, cover, vision, protocol types (`protocol.ts`).
+- `shared/`: code used by both the server and the screens: rules, generators (`generate.ts`, which runs the village stages in `village/`, `buildings.ts`, `land.ts`), geometry helpers in `shapes.ts` (reuse them, don't write new copies), travel, cover, vision, protocol types (`protocol.ts`).
 - `worker/`: Cloudflare Worker + Durable Objects. `room/` is the game: `game-room.ts` (the Durable Object and the request table), `game.ts` (load, save, broadcast), `players.ts` (`forPlayers`), `clean.ts` (input checks), `rules.ts`, and `handlers/` (one file per area: session, table, map, doors, combat, attacks, characters, world, story, saves); `campaign.ts` saves and images; `accounts.ts` email sign-in.
 - `client/src/`: React 19. `pages/` (DmGame, PlayerGame, TableScreen…), `components/`, `map/art.ts` (map drawing), `styles.css`, `sound.ts`, `rules/` (SRD data).
 - `tests/unit` (node:test), `tests/e2e` (Playwright, several devices playing together).
 - `PLAN.md` (what's being built), `DESIGN.md` (decisions), `docs/ART.md`, `docs/UI.md`, `docs/WORLD.md` (the world we're aiming for, the plan and where Noah's reference maps are: read it before any generator or map-art work).
 
 ## Commands
-- Typecheck: `npm run typecheck` · Unit tests: `npm run test:unit`
+- Typecheck: `npm run typecheck` · Unused code: `npm run lint:unused` (knip, also in CI) · Unit tests: `npm run test:unit`
+- Screenshots: `scripts/shots.mjs` (see `.claude/skills/round-check/SKILL.md` for the round routine).
 - Browser tests: `npm run build`, start `npm run serve:test` (port 4173), then `BASE=http://localhost:4173 node tests/e2e/run.mjs [filter]`.
   Sign-in tests need `.dev.vars` with `EMAIL_TEST_MODE=on` **before** the build.
   `WORKERS=2` runs tests side by side (as CI does), `REPEAT=5` runs each test 5 times to find flaky ones.
