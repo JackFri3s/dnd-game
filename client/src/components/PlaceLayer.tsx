@@ -3,7 +3,7 @@ import { doorState, inBuilding, type Door, type DoorState, type Entrance, type F
 import { drawPlace, roofSun, type Item, type Layer, type Spot } from '../map/art.ts';
 import type { Baked } from '../board/shadows.ts';
 import { HOURS, sunOf, type Hour } from '../board/light.ts';
-import { groundOf } from '../map/textured.ts';
+import { groundOf, type Ground, type Pic } from '../map/textured.ts';
 import { furnitureKey, placeSalt } from '../../../shared/art.ts';
 import { hasArt, spriteFor, useArt, type LoadedArt } from '../art.ts';
 import { Sprite } from './ArtSprites.tsx';
@@ -13,10 +13,23 @@ export const ENTRANCE_ICON: Record<Entrance['kind'], IconName> = { building: 'ho
 const deg = (a: number) => (a * 180) / Math.PI;
 /**
  * The ground's textured layers (map/textured.ts): each a texture shown through its own mask
- * picture (soft edges), or inside its outline (crisp patches: quicker to paint).
+ * picture. Cobbles: the stones, re-laid patches (turned and shifted), earth washed over them, in
+ * the joints and in the gaps of missing stones, and their shade.
  */
-const GROUND = { meadow: 'ground:meadow', grass2: 'ground:grass2', worn: 'ground:worn', dirt: 'ground:dirt', dirt2: 'ground:dirt2' } as const;
-const MASKED = ['worn', 'dirt', 'dirt2'] as const;
+type GroundPattern = { key: string; deg: number; ox: number; oy: number };
+const GROUND_TEX = ['ground:worn', 'ground:dirt', 'ground:cobble', 'ground:cobble2'];
+/** Every mask picture the ground uses, with an id each. */
+function groundMasks(g: Ground, id: string): [string, Pic][] {
+  const out: [string, Pic][] = [];
+  if (g.grass2) out.push([`grass2-${id}`, g.grass2]);
+  if (g.worn) out.push([`worn-${id}`, g.worn]);
+  if (g.dirt) out.push([`dirt-${id}`, g.dirt]);
+  g.cobbles.forEach((c, k) => {
+    out.push([`cob-${k}-${id}`, c.base], [`grime-${k}-${id}`, c.grime], [`joints-${k}-${id}`, c.joints]);
+    c.laid.forEach((l, j) => out.push([`laid-${k}-${j}-${id}`, l.mask]));
+  });
+  return out;
+}
 
 /**
  * The drawn map of a place: a painted village, or an inked interior, cave or dungeon.
@@ -74,19 +87,27 @@ export const PlaceLayer = memo(function PlaceLayer({
   }, [art, drawing, ground]);
   // Each texture once per direction it's laid in (a pattern each), defined before use.
   const patterns = useMemo(() => {
-    const used = new Map<string, { key: string; deg: number }>();
+    const used = new Map<string, GroundPattern>();
     if (!tex) return used;
     const look = (l: Layer) => {
       const key = texKey(tex, l.tex);
       if (!key || l.when === 'plain') return;
       const d = texDeg(key, l.rot);
-      used.set(patternId(key, d), { key, deg: d });
+      used.set(patternId(key, d), { key, deg: d, ox: 0, oy: 0 });
     };
     drawing.layers.forEach(look);
     drawing.roofs?.forEach((r) => r.layers.forEach(look));
-    for (const key of Object.values(GROUND)) if (tex.tex[key]) used.set(patternId(key, 0), { key, deg: 0 });
+    const want = (key: string, deg = 0, ox = 0, oy = 0) => {
+      const k = texKey(tex, key);
+      if (k) used.set(patternId(k, deg, ox, oy), { key: k, deg, ox, oy });
+    };
+    if (ground) {
+      want(ground.grass2Tex);
+      GROUND_TEX.forEach((k) => want(k));
+      for (const c of ground.cobbles) for (const l of c.laid) want(l.tex, l.deg, l.ox, l.oy);
+    }
     return used;
-  }, [tex, drawing]);
+  }, [tex, drawing, ground]);
   // With the textures (thousands of pictures on a big map): only the pictures where this screen
   // looks, no plants when zoomed far out, and no furniture under a roof that is on. The drawn
   // map without the art keeps everything.
@@ -136,13 +157,13 @@ export const PlaceLayer = memo(function PlaceLayer({
       return <SpotPictures key={i} art={art} seed={place.seed} spots={visible.get(l.art)!} opacity={sunHour.name === 'night' ? 0.25 : 0.38} />;
     }
     if (l.slot) {
-      if (l.slot in GROUND && ground && tex) {
-        const slot = l.slot as keyof typeof GROUND;
-        if (!ground[slot] || !tex.tex[GROUND[slot]]) return null;
-        const fill = `url(#${patternId(GROUND[slot], 0)})`;
-        if (!(MASKED as readonly string[]).includes(slot)) return <path key={i} className={`t-${slot}`} d={ground[slot]!} fill={fill} fillRule="evenodd" />;
-        return <rect key={i} className={`t-${slot}`} x={0} y={0} width={w} height={h} fill={fill} mask={`url(#${slot}-${maskId})`} />;
+      if (ground && tex && (l.slot === 'grass2' || l.slot === 'worn' || l.slot === 'dirt')) {
+        const pic = ground[l.slot];
+        const key = texKey(tex, l.slot === 'grass2' ? ground.grass2Tex : `ground:${l.slot}`);
+        if (!pic || !key) return null;
+        return <rect key={i} className={`t-${l.slot}`} x={pic.x} y={pic.y} width={pic.w} height={pic.h} fill={`url(#${patternId(key, 0)})`} mask={`url(#${l.slot}-${maskId})`} />;
       }
+      if (ground && tex && l.slot === 'cobbles') return <CobbleLayers key={i} ground={ground} tex={tex} maskId={maskId} />;
       if (l.slot === 'shade' && ground?.shade) return <image key={i} className="t-shade" href={ground.shade} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />;
       if (l.slot === 'decor' && art && pictured.has('decor')) return <SpotPictures key={i} art={art} seed={place.seed} spots={visible.get('decor')!} />;
       return null;
@@ -170,20 +191,18 @@ export const PlaceLayer = memo(function PlaceLayer({
           [...patterns].map(([id, p]) => {
             const t = tex.tex[p.key];
             return (
-              <pattern key={id} id={id} patternUnits="userSpaceOnUse" width={t.w} height={t.h} patternTransform={p.deg ? `rotate(${p.deg})` : undefined}>
+              <pattern key={id} id={id} patternUnits="userSpaceOnUse" width={t.w} height={t.h} patternTransform={p.deg || p.ox || p.oy ? `translate(${p.ox} ${p.oy}) rotate(${p.deg})` : undefined}>
                 <image href={t.url} width={t.w} height={t.h} preserveAspectRatio="none" />
               </pattern>
             );
           })}
         {ground &&
-          MASKED.map(
-            (slot) =>
-              ground[slot] && (
-                <mask key={slot} id={`${slot}-${maskId}`} maskUnits="userSpaceOnUse" x={0} y={0} width={w} height={h}>
-                  <image href={ground[slot]!} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />
-                </mask>
-              ),
-          )}
+          tex &&
+          groundMasks(ground, maskId).map(([id, m]) => (
+            <mask key={id} id={id} maskUnits="userSpaceOnUse" x={m.x} y={m.y} width={m.w} height={m.h}>
+              <image href={m.href} x={m.x} y={m.y} width={m.w} height={m.h} preserveAspectRatio="none" />
+            </mask>
+          ))}
       </defs>
       <g clipPath="url(#place-clip)">
         {place.kind !== 'village' && place.kind !== 'wild' && place.kind !== 'blank' && <rect className={place.kind === 'cave' || place.kind === 'dungeon' ? 'i-void' : 'i-paper'} x={0} y={0} width={w} height={h} />}
@@ -226,7 +245,40 @@ const texKey = (tex: LoadedArt, key: string | undefined): string | null => {
   const alt = key.startsWith('roof:tile') ? 'roof:wood' : null;
   return alt && tex.tex[alt] ? alt : null;
 };
-const patternId = (key: string, d: number) => `tx-${key.replace(/[^a-z]/g, '-')}-${d}`;
+const patternId = (key: string, d: number, ox = 0, oy = 0) => `tx-${key.replace(/[^a-z0-9]/g, '-')}-${d}${ox || oy ? `-${Math.round(ox * 10)}-${Math.round(oy * 10)}` : ''}`;
+
+/**
+ * A square's cobbles (map/textured.ts): the stones through their mask, re-laid patches, earth
+ * washed over them, earth in the joints (lighten), their shade (multiplied), missing stones.
+ */
+function CobbleLayers({ ground, tex, maskId }: { ground: Ground; tex: LoadedArt; maskId: string }) {
+  const cobble = texKey(tex, 'ground:cobble');
+  const dirt = texKey(tex, 'ground:dirt');
+  if (!cobble) return null;
+  return (
+    <>
+      {ground.cobbles.map((c, k) => {
+        const box = { x: c.base.x, y: c.base.y, width: c.base.w, height: c.base.h };
+        return (
+          <g key={k} className="t-cobbles">
+            <rect {...box} fill={`url(#${patternId(cobble, 0)})`} mask={`url(#cob-${k}-${maskId})`} />
+            {c.laid.map((l, j) => {
+              const key = texKey(tex, l.tex);
+              return key && <rect key={j} {...box} fill={`url(#${patternId(key, l.deg, l.ox, l.oy)})`} mask={`url(#laid-${k}-${j}-${maskId})`} />;
+            })}
+            {dirt && <rect {...box} fill={`url(#${patternId(dirt, 0)})`} mask={`url(#grime-${k}-${maskId})`} />}
+            <g className="t-joints" mask={`url(#joints-${k}-${maskId})`}>
+              <rect {...box} />
+            </g>
+            <image className="t-cobble-shade" href={c.shade.href} x={c.shade.x} y={c.shade.y} width={c.shade.w} height={c.shade.h} preserveAspectRatio="none" />
+            {c.pits && dirt && <path className="t-pits" d={c.pits} fill={`url(#${patternId(dirt, 0)})`} />}
+            {c.pits && <path className="t-pits-shade" d={c.pits} />}
+          </g>
+        );
+      })}
+    </>
+  );
+}
 
 /** Pictures for a group of spots (all the trees, all the wells…). */
 function SpotPictures({ art, seed, spots, opacity }: { art: LoadedArt; seed: number; spots: Spot[]; opacity?: number }) {
@@ -244,6 +296,9 @@ function SpotPictures({ art, seed, spots, opacity }: { art: LoadedArt; seed: num
   );
 }
 
+/** A piece's drawing size (small clutter is drawn 0.85 to 1.15 times, around its centre). */
+const sizeOf = (f: { s?: number }) => (typeof f.s === 'number' && Number.isFinite(f.s) ? Math.min(1.15, Math.max(0.85, f.s)) : 1);
+
 /** A picture filling a thing's box, turned with it (furniture, rugs). */
 function BoxPicture({ n, x, y, w, h, a }: { n: number; x: number; y: number; w: number; h: number; a: number }) {
   return (
@@ -257,8 +312,10 @@ function ItemView({ item, art, seed, under }: { item: Item; art: LoadedArt | nul
   // Furniture and rugs: a picture from the art when it has one.
   if (art && (item.k === 'furniture' || item.k === 'rug')) {
     const f = item.f;
-    const n = spriteFor(art, [item.k === 'rug' ? 'rug' : furnitureKey(item.f.kind)], seed, placeSalt(f.x, f.y));
-    if (n !== null) return <BoxPicture n={n} x={f.x} y={f.y} w={f.w} h={f.h} a={f.a} />;
+    const v = item.k === 'furniture' ? item.f.v : undefined;
+    const n = spriteFor(art, [item.k === 'rug' ? 'rug' : furnitureKey(item.f.kind)], seed, placeSalt(f.x, f.y), v);
+    const k = item.k === 'furniture' ? sizeOf(item.f) : 1;
+    if (n !== null) return <BoxPicture n={n} x={f.x} y={f.y} w={f.w * k} h={f.h * k} a={f.a} />;
   }
   if (item.k === 'label') {
     const number = /^\d+$/.test(item.f.text);
@@ -335,8 +392,8 @@ const CAMP_THINGS_BELOW = new Set(['tent', 'campfire', 'bedroll', 'log', 'weapon
 function Furniture({ f, under }: { f: Extract<Feature, { t: 'furniture' }>; under: boolean }) {
   // (Older maps have their furniture at its own size: drawn as it is.)
   const [kw, kh, back] = (Number.isInteger(f.w) && Number.isInteger(f.h) && DRAWN_SIZE[f.kind]) || [1, 1];
-  const w = f.w * kw;
-  const h = f.h * kh;
+  const w = f.w * kw * sizeOf(f);
+  const h = f.h * kh * sizeOf(f);
   const dy = back ? -(f.h - h) / 2 : 0;
   const x0 = -w / 2;
   const y0 = -h / 2;

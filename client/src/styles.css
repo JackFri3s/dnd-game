@@ -1403,7 +1403,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .w-cave.w-outline { stroke: #0f0c0a; stroke-linecap: round; stroke-linejoin: round; }
 .w-cave-rock { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .i-rock-ground { stroke: none; }
-.t-shade { pointer-events: none; }
+.t-shade, .t-cobble-shade { pointer-events: none; mix-blend-mode: multiply; }
 /* Porches of planks at front doors (textured map only), with a dark edge and a step's shadow. */
 .v-porch-edge { fill: none; stroke: #17110c; stroke-width: 0.22; stroke-linejoin: round; }
 .v-porch { stroke: #2a1d12; stroke-width: 0.05; }
@@ -1411,12 +1411,10 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .v-porch-step-shadow { fill: none; stroke: rgba(20, 14, 8, 0.4); stroke-width: 0.12; stroke-linecap: butt; }
 .v-field-tex { stroke: #241a10; stroke-width: 0.1; stroke-opacity: 0.7; stroke-linejoin: round; }
 .v-roof-tex { stroke: none; }
-/* The square's cobbles: earth in the broken edge, a dark worn lip where they meet the earth. */
-.v-cobbles-dirt { fill: none; stroke: rgba(46, 32, 18, 0.35); stroke-width: 0.6; stroke-linejoin: round; }
-.v-cobbles-lip { fill: none; stroke: rgba(40, 30, 20, 0.45); stroke-width: 0.12; stroke-linejoin: round; }
-/* The grass patches: calm from afar (soft contrast), still varied close up. */
-.place.tex .t-meadow { opacity: 0.6; }
-.place.tex .t-grass2 { opacity: 0.75; }
+/* The squares' cobbles (map/textured.ts): earth packed into the joints, missing stones. */
+.t-joints { mix-blend-mode: lighten; }
+.t-joints rect { fill: rgb(112, 94, 68); stroke: none; }
+.t-pits-shade { fill: rgba(46, 32, 18, 0.55); stroke: rgba(14, 10, 6, 0.5); stroke-width: 0.035; stroke-linejoin: round; }
 .v-roof-shade { stroke: none; }
 .v-roof-shade.shade-0 { fill: #fff3d8; opacity: 0.1; }
 .v-roof-shade.shade-1 { fill: #000; opacity: 0.12; }

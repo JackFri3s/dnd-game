@@ -81,7 +81,9 @@ The packs' licence asks for a credit wherever their pictures are shown: the map 
 - `shared/art.ts`: the index format (atlases, sprites, and which sprites each thing can use), the
   keys (`furniture:bed`, `monster:goblin-boss`, `npc:innkeeper`, `player:dwarf:fighter`…) and the
   variant choice. A variant comes from the map's seed and the thing's place (tokens: their id),
-  so every screen shows the same picture.
+  so every screen shows the same picture. Furniture with a `v` uses that picture instead (modulo
+  how many there are), so neighbours of a kind differ; an `s` (0.85 to 1.15, small clutter) draws
+  it, and its shadow, that much bigger or smaller around its centre.
 - Server: a device in a game asks for a pass (`art:ticket`, 16 hours, dropped when it leaves),
   then downloads `/api/art/<file>` with the headers `x-game` and `x-art-ticket`
   (`worker/index.ts`, `worker/art.ts`). Without the `ART` storage binding no passes are given and
@@ -104,15 +106,21 @@ paths. How the pieces fit together:
   (floors follow their room's longest wall, roofs the slope of each face, fields their furrows,
   wall bands their wall). `when: 'plain'` layers are only drawn without textures (the painted and
   inked look), `when: 'tex'` only with them. Everything else is drawn in both.
-- **Soft ground** (`client/src/map/textured.ts`, once per place, from its seed): a low-resolution
-  mask of where dirt shows (roads, squares, banks, worn yards round the houses, trodden ground at
-  every outside door, a curved path from each front door to the nearest road, bare patches, all
-  ragged by noise), a mask of softer meadow grass in broad patches, one picture of shade (darker
-  grass in patches and at the foot of walls, sunlit dry patches, soft shadows of buildings,
-  walls, fences and trees cast down and right), and where the decor goes. The browser stretches
-  the pictures smoothly: soft edges with no filters. Slots in the layer list (`slot: 'meadow' |
-  'dirt' | 'shade' | 'decor'`) say where they are drawn. Outside doors and front doors come from
-  `outerDoors` in art.ts.
+- **Soft ground** (`client/src/map/textured.ts`, once per place, from its seed; ported from the
+  approved test scene's ground, so its textures, scale, layer order, masks and edges match): mask
+  pictures (greyscale JPEGs, their brightness the mask) of a second grass in broad, very soft
+  patches; the trodden, grassy edge of the dirt; the dirt itself (squares, roads, banks, trodden
+  ground at every outside door, a curved path from each front door to the nearest road; grass
+  kept along the house walls), each from one blurred shape broken up by noise at two sizes, so
+  the edges are soft, irregular and textured, never blobs. Per square, at a finer resolution:
+  the cobbles with a broken edge of loose stones, the same stones re-laid turned and shifted in
+  patches (a second laying of the fans, `ground:cobble2`) so no repeat shows, earth washed over
+  the outer stones and in patches, earth in the joints near the edge, a few missing stones, and
+  their shade. One opaque picture multiplied over the ground: the dirt's reddish brown, a dark
+  worn lip just inside its edge, mud, darker grass at the walls, broad light and dark everywhere.
+  The browser stretches the pictures smoothly: no filters. Slots in the layer list (`slot:
+  'grass2' | 'worn' | 'dirt' | 'cobbles' | 'shade' | 'decor'`) say where they are drawn. Outside
+  doors and front doors come from `outerDoors` in art.ts.
 - **Walls** (`wallLayers`): a dark outline along the wall line, a band of wall texture on top
   turned to each wall, and square posts at the ends and joins (timber posts for wooden buildings,
   dressed stone for temples, keeps, towers and halls). Dungeons get thick stone without posts,
@@ -128,8 +136,8 @@ paths. How the pieces fit together:
   shadow, wooden ridge and hip caps (thicker on thatch), barge boards on gables, stone chimneys
   (`chimneys`) with their shadow, and pack smoke drifting up and to the right where `smoke` is set.
 - **Porches**: a plank stoop at most front doors (not temples, keeps, towers or halls), with one or two tread edges stepping down off it.
-- **Decor**: a sprinkle of tufts, grass, ferns, bushes and the odd flower or stump over the
-  grass, and thicker clumps where nobody walks: along fences and walls and hugging the houses'
+- **Decor**: tufts of grass thick along the dirt's edge, hanging over it; a sprinkle of tufts,
+  grass, ferns, bushes and the odd flower or stump over the grass, and thicker clumps where nobody walks: along fences and walls and hugging the houses'
   walls. Never on roads, paths, floors, fields or water, nor in front of a door (tokens stand
   there). Yards get a few things against the walls, never on the front: barrels, crates, sacks,
   firewood, a wheelbarrow; farms, stables and mills hay, a cart or a lean-to. It's drawing only:
@@ -140,13 +148,19 @@ paths. How the pieces fit together:
   A large town on a phone slowed down four times takes about 1.2–1.5 s to draw.
 - Colour: the pack pictures keep their own bright colours. The build gives every picture the same
   light noon grade (`GRADE`/`CONTRAST` in `build.ts`: a little brighter, more saturated and crisper,
-  as in the approved test scene); a rule's `tone` changes one picture only.
+  as in the approved test scene); a rule's `tone` changes one picture only (the cobbles are lifted
+  a little, as the earth's colour is multiplied over them). The grass is the test scene's deep
+  olive (`Grass_G`), the earth a reddish brown; the average colour of grass, earth, cobbles and
+  roofs matches the test scene's within a few percent at each hour.
 - **The hour** (`HOURS` in `board/light.ts`, the numbers of the approved test scene's `TIMES`):
   where shadows fall, how long and in what colour (midday short and up to the right, morning long
   to the left, evening long to the right, night faint), the tint over the map (a small light map,
   multiplied, warmer on the sun's side and lifted to full colour round fires, lamp posts and lit
   windows), the evening's washes, the colour grade (baked into the tiles as a `grade` op, relative
-  to the art's noon grade) and the darkened screen edges (the textured map only).
+  to the art's noon grade, with a gain per channel for the evening's warm soft-light wash) and the
+  darkened screen edges (the textured map only). Creatures' tokens stand in the same light: each
+  picture takes the light map's colour where it stands (and the grade's brightness), and its soft
+  shadow falls with the sun.
 - **Shadows** (`board/shadows.ts`, baked once per map and hour into two opaque pictures in the
   tiles, multiplied): buildings by their eaves and ridge (`storeys`), town walls, towers, fences,
   rocks, trees (crowns from half way up, with sun through the leaves), and the things in the
@@ -155,12 +169,9 @@ paths. How the pieces fit together:
   tall things' shadows laid again over the low things standing in them. The first bake on a page
   takes longer (the atlases are decoded once); the last hour's shadows stay until the new ones are
   ready.
-- Ground (`map/textured.ts`): worn earth round doors, wells, stalls, troughs and carts, darker mud
-  by wells and troughs, a dark worn lip where the earth meets the grass and where the cobbles meet
-  the earth (earth packed into their broken edge). Three grasses (bright, deeper green, drier) in ragged patches with
-  crisp edges (outlines from the noise, quick to paint), roads and yards as warm dirt with a
-  crisp, ragged edge, a trodden grassy band round it and warmer patches on it (soft masks), and
-  small things scattered thick from the seed: pebbles, leaves, twigs, little flowers.
+- Ground (`map/textured.ts`, see Soft ground above): worn earth round doors, wells, stalls,
+  troughs and carts, darker mud by wells and troughs, and small things scattered thick from the
+  seed: pebbles, leaves, twigs, little flowers.
 - Dungeons: rock all round in shadow, built walls as bands of the packs' stone wall with a soft
   shadow on the floor, loose stones and pebbles along the walls, stains on the floors.
 - Ways in and out are things in the map (`exitSpots` in `map/art.ts`): a hole in the rock for a
@@ -200,6 +211,6 @@ Open the game with `?art=local` on each screen (remembered on that device; `?art
 5. Commit `wrangler.jsonc` and the new types, let CI pass, deploy as usual.
 
 A new build makes new atlas names (they are named by their content), so devices download only
-what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-7.json` now): when a build
+what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-8.json` now): when a build
 looks different, give the index a new name, so screens still running the old game keep the old
 index and its atlases. Old atlases can be deleted only once no deployed game reads their index.

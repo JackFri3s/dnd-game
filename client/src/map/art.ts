@@ -34,11 +34,11 @@ export interface Layer {
   when?: 'plain' | 'tex';
   /**
    * With textures only: where the soft ground pieces go, worked out apart (see map/textured.ts):
-   * 'dirt' (roads and paths blended into the grass), 'shade' (soft shadows and darker grass),
-   * 'decor' (tufts, bushes, crops and clutter), 'meadow' and 'grass2' (deeper and lighter grass
-   * in ragged patches), 'worn' (the grassy edge of the dirt), 'dirt2' (warmer dirt in patches).
+   * 'grass2' (a second grass in broad, soft patches), 'worn' (the grassy edge of the dirt),
+   * 'dirt' (roads, squares and paths), 'cobbles' (the squares' stones), 'shade' (the ground's
+   * colour and soft shade, multiplied), 'decor' (tufts, bushes, crops and clutter).
    */
-  slot?: 'dirt' | 'shade' | 'decor' | 'meadow' | 'grass2' | 'worn' | 'dirt2' | 'sun' | 'over' | 'roofsun' | 'smoke';
+  slot?: 'dirt' | 'shade' | 'decor' | 'grass2' | 'worn' | 'cobbles' | 'sun' | 'over' | 'roofsun' | 'smoke';
   /** A picture instead of a path (the ground's colours), stretched over this box. */
   image?: { href: string; x: number; y: number; w: number; h: number };
 }
@@ -231,53 +231,11 @@ function villageDrawing(place: Place): Drawing {
   // Patches of ground: sea, sand, marsh, mud, scree, dunes, ponds, ice, snowdrifts, lava, sinkholes.
   layers.push(...patchLayers(place));
 
-  // With textures: deeper and lighter grass in ragged patches, the trodden grassy edge of the
-  // dirt, then the dirt itself (roads, yards, paths, banks) with warmer patches in it.
-  for (const slot of ['meadow', 'grass2'] as const) layers.push({ d: '', className: '', slot, when: 'tex' });
-  // (a thin veil of muted green over the grass and its patches: from afar it reads as one
-  // meadow, close up the patches still show)
-  if (place.kind === 'village' || place.kind === 'wild') layers.push({ d: polyD([{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }]), className: 'v-grass-veil', fill: 'rgba(74, 88, 42, 0.32)', when: 'tex' });
+  // With textures (map/textured.ts, as the approved test scene): a second grass in broad, soft
+  // patches, the fields, the trodden grassy edge of the dirt, the dirt, then the cobbles.
+  layers.push({ d: '', className: '', slot: 'grass2', when: 'tex' });
   layers.push(...fieldLayers);
-  for (const slot of ['worn', 'dirt', 'dirt2'] as const) layers.push({ d: '', className: '', slot, when: 'tex' });
-  // Squares: cobbles, a little inside the trodden dirt round them.
-  // (worn: a ragged edge where the stones have gone and the earth shows, a few loose patches of
-  // stones beyond it, and the whole warmed and darkened to the packed earth's colour)
-  let cobbles = '';
-  for (const s of by('square')) {
-    const inner = grow(s.poly, -0.3);
-    const cx = inner.reduce((a, p) => a + p.x / inner.length, 0);
-    const cy = inner.reduce((a, p) => a + p.y / inner.length, 0);
-    const ragged: Point[] = [];
-    inner.forEach((a, i) => {
-      const b = inner[(i + 1) % inner.length];
-      const L = Math.hypot(b.x - a.x, b.y - a.y);
-      for (let t = 0; t < L; t += 0.45) {
-        const p = { x: a.x + ((b.x - a.x) * t) / L, y: a.y + ((b.y - a.y) * t) / L };
-        const bite = Math.max(0, noise(p.x * 1.7 + 311, p.y * 1.7, 1) - 0.45) * 2.4 + (noise(p.x * 5 + 97, p.y * 5, 1) - 0.5) * 0.45;
-        const d = Math.hypot(cx - p.x, cy - p.y) || 1;
-        const k = Math.max(0, Math.min(bite, 1.3)) / d;
-        ragged.push({ x: p.x + (cx - p.x) * k, y: p.y + (cy - p.y) * k });
-      }
-    });
-    cobbles += polyD(ragged);
-    // (loose stones out in the earth round it)
-    const stray = makeRng(place.seed ^ 0x5c0b);
-    for (let k = 0; k < 7; k++) {
-      const a = inner[stray.int(0, inner.length - 1)];
-      const out = { x: a.x + (a.x - cx) * stray.range(0.02, 0.08), y: a.y + (a.y - cy) * stray.range(0.02, 0.08) };
-      const r = stray.range(0.35, 0.8);
-      cobbles += polyD(Array.from({ length: 7 }, (_, j) => ({ x: out.x + Math.cos((j / 7) * Math.PI * 2) * r * stray.range(0.6, 1.2), y: out.y + Math.sin((j / 7) * Math.PI * 2) * r * stray.range(0.6, 1.2) })));
-    }
-  }
-  // (as the approved test scene: earth packed into the broken edge, the stones darkened to the
-  // earth's colour, and a dark worn lip where the cobbles meet the earth)
-  if (cobbles)
-    layers.push(
-      { d: cobbles, className: 'v-cobbles-dirt', when: 'tex' },
-      { d: cobbles, className: 'v-cobbles', tex: 'ground:cobble', fill: 'rgba(0, 0, 0, 0)', when: 'tex' },
-      { d: cobbles, className: 'v-cobbles-tint', fill: 'rgba(112, 78, 40, 0.3)', when: 'tex' },
-      { d: cobbles, className: 'v-cobbles-lip', when: 'tex' },
-    );
+  for (const slot of ['worn', 'dirt', 'cobbles'] as const) layers.push({ d: '', className: '', slot, when: 'tex' });
 
   // Rivers: a sandy shore, the banks, the water, and light on the water.
   for (const f of by('water')) {
@@ -681,8 +639,9 @@ export function roofSun(place: Place, sun: Point, sv: Point): Map<string, Layer[
     }
     const layers: Layer[] = [];
     for (const [k, d] of dark) layers.push({ d, className: 'v-roof-sun', fill: `rgba(22, 16, 30, ${(k * 0.36 + 0.04).toFixed(3)})` });
-    // (the test scene lights these with soft light; paths are painted plainly, so more faintly)
-    for (const [k, d] of lit) layers.push({ d, className: 'v-roof-lit', fill: `rgba(255, 236, 200, ${(k * 0.14).toFixed(3)})` });
+    // (the test scene lights these with soft light; paths are painted plainly, so more faintly and
+    // in a warmer colour, which keeps the covering's own colour rather than paling it)
+    for (const [k, d] of lit) layers.push({ d, className: 'v-roof-lit', fill: `rgba(255, 206, 140, ${(k * 0.14).toFixed(3)})` });
     layers.push({ d: ridgeShadow, className: `v-ridge-shadow v-cap-${thatch ? 'thatch' : 'wood'}` });
     let chim = '';
     for (const c of look.chimneys) {
@@ -1024,7 +983,7 @@ function distToLine(p: Point, pts: Point[]) {
 }
 
 /** A convex-ish outline moved out (or in, m < 0) by m from its middle, corner by corner. */
-function grow(poly: Point[], m: number): Point[] {
+export function grow(poly: Point[], m: number): Point[] {
   const c = poly.reduce((a, p) => ({ x: a.x + p.x / poly.length, y: a.y + p.y / poly.length }), { x: 0, y: 0 });
   return poly.map((p) => {
     const d = Math.hypot(p.x - c.x, p.y - c.y) || 1;

@@ -116,9 +116,9 @@ export type Op = (
   | { k: 'grid'; w: number; h: number; colour: string; alpha: number; px: number; minPx: number; /** fainter when zoomed out, down to this share of alpha */ fade?: number }
   /**
    * The colour grade of the hour over everything painted before it, in the map's w × h
-   * (CSS filters saturate, then contrast, then brightness).
+   * (CSS filters saturate, then contrast, then brightness; then a gain per channel).
    */
-  | { k: 'grade'; w: number; h: number; saturate: number; contrast: number; brightness: number }
+  | { k: 'grade'; w: number; h: number; saturate: number; contrast: number; brightness: number; gain: [number, number, number] }
   /** Things painted together: see-through as a whole, cut to a shape, or masked by a picture. */
   | {
       k: 'group';

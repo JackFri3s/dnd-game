@@ -82,14 +82,14 @@ test('every map thing and texture has a rule', () => {
 
 test('a texture is the first file its rule matches, by name only', () => {
   const dir = 'Woodlands/!Wilderness/Textures/Grass/';
-  const files: PackFile[] = ['Grass_C_02', 'Grass_C_01', 'Grass_Lush_A_01'].map((n) => core(`${dir}${n}.webp`));
+  const files: PackFile[] = ['Grass_G_02', 'Grass_G_01', 'Grass_Lush_A_01'].map((n) => core(`${dir}${n}.webp`));
   const t = matchTexture(files, TEXTURE_RULES['ground:grass'])!;
-  assert.equal(t.file, `core:${dir}Grass_C_01.webp`);
+  assert.equal(t.file, `core:${dir}Grass_G_01.webp`);
   assert.equal(t.kind, 'tile');
   assert.ok(t.units > 0);
   assert.equal(matchTexture([], TEXTURE_RULES['ground:grass']), null);
   // Only the core pack: the same name among the tokens is not a texture.
-  assert.equal(matchTexture([describe('tokens', `${dir}Grass_C_01.webp`, { w: 400, h: 400 })], TEXTURE_RULES['ground:grass']), null);
+  assert.equal(matchTexture([describe('tokens', `${dir}Grass_G_01.webp`, { w: 400, h: 400 })], TEXTURE_RULES['ground:grass']), null);
 });
 
 test('townsfolk jobs map to look groups', () => {

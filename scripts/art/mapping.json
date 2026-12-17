@@ -4165,9 +4165,9 @@
  },
  "textures": {
   "ground:grass": {
-   "file": "core:Woodlands/!Wilderness/Textures/Grass/Grass_C_01.jpg",
+   "file": "core:Woodlands/!Wilderness/Textures/Grass/Grass_G_01.jpg",
    "kind": "tile",
-   "units": 10
+   "units": 6
   },
   "ground:meadow": {
    "file": "core:Woodlands/!Wilderness/Textures/Grass/Grass_F_01.jpg",
@@ -4177,7 +4177,7 @@
   "ground:dirt": {
    "file": "core:Woodlands/!Wilderness/Textures/Dirt/Dirt_B_01.jpg",
    "kind": "tile",
-   "units": 6
+   "units": 5
   },
   "ground:water": {
    "file": "core:Aquatic/!Wilderness/Textures/Water/Water_A_01.jpg",
@@ -4187,7 +4187,18 @@
   "ground:cobble": {
    "file": "core:!Core_Settlements/Textures/Stone_Floors/Cobblestone_Square_B_01.jpg",
    "kind": "tile",
-   "units": 4
+   "units": 2.2,
+   "tone": {
+    "brightness": 1.22
+   }
+  },
+  "ground:cobble2": {
+   "file": "core:!Core_Settlements/Textures/Stone_Floors/Cobblestone_Square_B_03.jpg",
+   "kind": "tile",
+   "units": 2.2,
+   "tone": {
+    "brightness": 1.22
+   }
   },
   "ground:grass2": {
    "file": "core:Woodlands/!Wilderness/Textures/Grass/Grass_B_01.jpg",

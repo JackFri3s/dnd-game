@@ -678,7 +678,7 @@ function rectHolds(clip: { d: string; m: M }, v: { x: number; y: number; w: numb
  * The colour grade over a whole tile: saturate, contrast and brightness as in CSS filters, made
  * into one matrix and applied to the pixels (the same on every browser; a few ms a tile).
  */
-export function gradeMatrix(g: { saturate: number; contrast: number; brightness: number }): number[] {
+export function gradeMatrix(g: { saturate: number; contrast: number; brightness: number; gain?: [number, number, number] }): number[] {
   const s = g.saturate;
   const S = [
     [0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s],
@@ -688,7 +688,8 @@ export function gradeMatrix(g: { saturate: number; contrast: number; brightness:
   const k = g.contrast * g.brightness;
   const off = (0.5 - 0.5 * g.contrast) * g.brightness * 255;
   const m: number[] = [];
-  for (const row of S) m.push(row[0] * k, row[1] * k, row[2] * k, off);
+  const gain = g.gain ?? [1, 1, 1];
+  S.forEach((row, i) => m.push(row[0] * k * gain[i], row[1] * k * gain[i], row[2] * k * gain[i], off * gain[i]));
   return m;
 }
 

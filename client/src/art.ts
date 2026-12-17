@@ -107,10 +107,13 @@ export async function startArt(askTicket: () => Promise<{ ticket: string | null 
 }
 
 /** The sprite number for the first of `keys` that has pictures, chosen the same way on every screen. */
-export function spriteFor(a: LoadedArt, keys: string[], seed: number, salt: string): number | null {
+export function spriteFor(a: LoadedArt, keys: string[], seed: number, salt: string, variant?: number): number | null {
   for (const key of keys) {
     const list = a.index.things[key];
-    if (list?.length) return list[pickVariant(list.length, seed, salt)];
+    if (!list?.length) continue;
+    // A variant set by the map (neighbours of a kind get different ones), taken modulo the pictures.
+    if (variant !== undefined && Number.isInteger(variant)) return list[((variant % list.length) + list.length) % list.length];
+    return list[pickVariant(list.length, seed, salt)];
   }
   return null;
 }

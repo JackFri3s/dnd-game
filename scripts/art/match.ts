@@ -43,7 +43,7 @@ export interface MappedTexture {
   units: number;
   /** Quarter turns clockwise first (so boards and furrows run along x). */
   turn?: number;
-  /** A colour change for this texture only (sharp's modulate, then a gamma; none now, see build.ts). */
+  /** A colour change for this texture only (sharp's modulate, then a gamma; the cobbles are lifted a little). */
   tone?: { brightness?: number; saturation?: number; hue?: number; gamma?: number };
 }
 
@@ -232,11 +232,11 @@ const WALLS = (path: string) => new RegExp(`${CS}Structures/Building/${path}$`);
  * light noon grade). The first file (sorted) matching a rule is used.
  */
 export const TEXTURE_RULES: Record<string, TextureRule> = {
-  // Bright, sunny grass (a big picture: 16 squares, shown a little smaller so it stays light).
-  'ground:grass': { cat: new RegExp(W + 'Grass$'), name: /^Grass_C_01$/, kind: 'tile', units: 10 },
+  // Deep olive grass, as in the approved test scene (its own scale: 6 squares a picture).
+  'ground:grass': { cat: new RegExp(W + 'Grass$'), name: /^Grass_G_01$/, kind: 'tile', units: 6 },
   // Deeper green in broad patches over it (around yards and paths).
   'ground:meadow': { cat: new RegExp(W + 'Grass$'), name: /^Grass_F_01$/, kind: 'tile', units: 6 },
-  'ground:dirt': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_B_01$/, kind: 'tile', units: 6 },
+  'ground:dirt': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_B_01$/, kind: 'tile', units: 5 },
   // Lighter, drier grass in small ragged patches; the trodden, grassy edge of the dirt; a
   // warmer dirt in patches on the roads.
   'ground:grass2': { cat: new RegExp(W + 'Grass$'), name: /^Grass_B_01$/, kind: 'tile', units: 6 },
@@ -257,7 +257,10 @@ export const TEXTURE_RULES: Record<string, TextureRule> = {
   'field:soil': { cat: T('Cultivated_Soil'), name: /^Cultivated_A_01$/, kind: 'tile', units: 5, turn: 1 },
   'field:green': { cat: T('Crops'), name: /^Crops_Wheat_Green_A$/, kind: 'tile', units: 5 },
   'field:gold': { cat: T('Crops'), name: /^Crops_Wheat_Yellow_A$/, kind: 'tile', units: 5 },
-  'ground:cobble': { cat: T('Stone_Floors'), name: /^Cobblestone_Square_B_01$/, kind: 'tile', units: 4 },
+  // Cobbles at the test scene's scale, a little lighter (the earth's colour is multiplied over
+  // them, as in the test scene); a second laying of the same fans for re-laid patches.
+  'ground:cobble': { cat: T('Stone_Floors'), name: /^Cobblestone_Square_B_01$/, kind: 'tile', units: 2.2, tone: { brightness: 1.22 } },
+  'ground:cobble2': { cat: T('Stone_Floors'), name: /^Cobblestone_Square_B_03$/, kind: 'tile', units: 2.2, tone: { brightness: 1.22 } },
   'wall:wood': { cat: WALLS('Walls_and_Curbs/Wall_Wood_D'), name: /^Wall_Wood_Walnut_D_Straight_Path$/, kind: 'strip', units: 0.3 },
   'wall:stone': { cat: WALLS('Walls_and_Curbs/Wall_Stone_C'), name: /^Wall_Stone_Earthy_C_Straight_Path$/, kind: 'strip', units: 0.4 },
   'wall:dungeon': { cat: WALLS('Walls_and_Curbs/Wall_Stone_D'), name: /^Wall_Stone_Earthy_D_Straight_Path$/, kind: 'strip', units: 0.5 },

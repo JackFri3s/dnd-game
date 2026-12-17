@@ -66,7 +66,9 @@ async function loadImage(res: ImageRes): Promise<ImageBitmap | null> {
     const data = ctx.getImageData(0, 0, c.width, c.height);
     const p = data.data;
     for (let i = 0; i < p.length; i += 4) {
-      const lum = (0.2125 * p[i] + 0.7154 * p[i + 1] + 0.0721 * p[i + 2]) / 255;
+      // (near black is none at all: JPEG masks leave a little noise in their empty parts)
+      const l = (0.2125 * p[i] + 0.7154 * p[i + 1] + 0.0721 * p[i + 2]) / 255;
+      const lum = l < 0.02 ? 0 : l;
       p[i] = p[i + 1] = p[i + 2] = 255;
       p[i + 3] = Math.round(p[i + 3] * lum);
     }

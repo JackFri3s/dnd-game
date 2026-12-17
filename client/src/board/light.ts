@@ -26,12 +26,22 @@ export interface Hour {
   wash: { color: number; alpha: number; blend: 'soft-light' | 'screen' }[];
   /** Where shadows fall (map units of shadow per unit of height), how dark, and their colour. */
   shadow: { dx: number; dy: number; alpha: number; color: string };
-  /** The colour grade, as CSS filters (saturate, contrast, brightness). */
-  grade: { saturate: number; contrast: number; brightness: number };
+  /**
+   * The colour grade, as CSS filters (saturate, contrast, brightness), and a gain per channel
+   * (r, g, b): the evening's warm soft-light wash, which a multiplied tint can't give.
+   */
+  grade: Grade;
   /** Warm light washing in from the sun's side: direction (from the middle), colour, strength. */
   sunGlow: { dx: number; dy: number; color: number; alpha: number } | null;
   /** The darkening at the screen's edges: colour and strength. */
   vignette: { color: number; alpha: number };
+}
+
+export interface Grade {
+  saturate: number;
+  contrast: number;
+  brightness: number;
+  gain: [number, number, number];
 }
 
 const shadowOf = (dir: [number, number], len: number, alpha: number, rgb: [number, number, number]) => ({ dx: dir[0] * len, dy: dir[1] * len, alpha, color: `rgb(${rgb.join(',')})` });
@@ -44,7 +54,7 @@ export const HOURS: Record<Hour['name'], Hour> = {
     lamps: 0.15,
     wash: [],
     shadow: shadowOf([-1.0, 0.42], 1.3, 0.5, [52, 62, 98]),
-    grade: { saturate: 1.12, contrast: 1.04, brightness: 1.06 },
+    grade: { saturate: 1.12, contrast: 1.04, brightness: 1.06, gain: [1, 1, 1] },
     sunGlow: { dx: 1.0, dy: -0.2, color: rgbHex(255, 214, 150), alpha: 0.16 },
     vignette: { color: rgbHex(20, 14, 8), alpha: 0.22 },
   },
@@ -54,7 +64,7 @@ export const HOURS: Record<Hour['name'], Hour> = {
     lamps: 0,
     wash: [],
     shadow: shadowOf([0.5, -0.36], 0.5, 0.55, [48, 56, 86]),
-    grade: { saturate: 1.12, contrast: 1.06, brightness: 1.1 },
+    grade: { saturate: 1.12, contrast: 1.06, brightness: 1.1, gain: [1, 1, 1] },
     sunGlow: null,
     vignette: { color: rgbHex(20, 14, 8), alpha: 0.22 },
   },
@@ -66,8 +76,8 @@ export const HOURS: Record<Hour['name'], Hour> = {
       { color: rgbHex(255, 150, 128), alpha: 0.13, blend: 'soft-light' },
       { color: rgbHex(40, 44, 110), alpha: 0.12, blend: 'screen' },
     ],
-    shadow: shadowOf([1.0, 0.34], 1.6, 0.58, [62, 66, 156]),
-    grade: { saturate: 1.24, contrast: 1.05, brightness: 1.06 },
+    shadow: shadowOf([1.0, 0.34], 1.6, 0.5, [70, 68, 140]),
+    grade: { saturate: 1.24, contrast: 1.05, brightness: 1.06, gain: [1.14, 1.03, 0.98] },
     sunGlow: { dx: -1.0, dy: -0.25, color: rgbHex(255, 156, 104), alpha: 0.3 },
     vignette: { color: rgbHex(46, 24, 70), alpha: 0.22 },
   },
@@ -77,7 +87,7 @@ export const HOURS: Record<Hour['name'], Hour> = {
     lamps: 1,
     wash: [],
     shadow: shadowOf([0.4, 0.5], 0.5, 0.28, [20, 26, 50]),
-    grade: { saturate: 0.72, contrast: 1.08, brightness: 1.0 },
+    grade: { saturate: 0.72, contrast: 1.08, brightness: 1.0, gain: [1, 1, 1] },
     sunGlow: null,
     vignette: { color: rgbHex(20, 14, 8), alpha: 0.45 },
   },
@@ -93,10 +103,11 @@ export function sunOf(hour: Hour): { x: number; y: number } {
  * The grade the map's tiles get at an hour, on top of the art's own (every picture already has
  * the midday grade from the art build, scripts/art/build.ts): null at midday.
  */
-export function tileGrade(hour: Hour): Hour['grade'] | null {
+export function tileGrade(hour: Hour): Grade | null {
   const noon = HOURS.midday.grade;
-  const g = { saturate: hour.grade.saturate / noon.saturate, contrast: hour.grade.contrast / noon.contrast, brightness: hour.grade.brightness / noon.brightness };
-  return Math.abs(g.saturate - 1) + Math.abs(g.contrast - 1) + Math.abs(g.brightness - 1) < 0.005 ? null : g;
+  const g: Grade = { saturate: hour.grade.saturate / noon.saturate, contrast: hour.grade.contrast / noon.contrast, brightness: hour.grade.brightness / noon.brightness, gain: hour.grade.gain };
+  const off = Math.abs(g.saturate - 1) + Math.abs(g.contrast - 1) + Math.abs(g.brightness - 1) + g.gain.reduce((a, v) => a + Math.abs(v - 1), 0);
+  return off < 0.005 ? null : g;
 }
 
 export function hourOf(time: TimeOfDay, daylight: Daylight | undefined): Hour {
@@ -118,6 +129,11 @@ export interface LightSpec {
   /** Glows added on top (bloom round flames, glowing window panes), or all the light indoors. */
   glows: { x: number; y: number; rx: number; ry: number; a: number; color: number; alpha: number }[];
   vignette: Hour['vignette'] | null;
+  /**
+   * The sun on creatures standing on the map (outdoors): which way and how dark their shadow on
+   * the ground falls, and the hour's brightness (the map's grade), so tokens sit in the same light.
+   */
+  sun: { dx: number; dy: number; alpha: number; gain: [number, number, number] } | null;
 }
 
 const FIRE = 0xffaa5a;
@@ -140,7 +156,7 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
       const r = Math.min(8, l.r) * 0.75;
       glows.push({ x: l.x, y: l.y, rx: r, ry: r, a: 0, color: FIRE, alpha: 0.32 * fireK });
     }
-    return { ambient: null, box, wash: [], sunGlow: null, lights, glows, vignette: null };
+    return { ambient: null, box, wash: [], sunGlow: null, lights, glows, vignette: null, sun: null };
   }
   // Outdoors, as the test scene: the hour's tint, lifted where lamps, fires and windows light
   // the ground (fires show a little by day too), and a soft bloom round the flames.
@@ -170,7 +186,10 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
       glows.push({ x: f.x + nx * 0.1, y: f.y + ny * 0.1, rx: big ? 1.1 : 0.7, ry: 0.45, a: f.a, color: PANE, alpha: 0.42 * hour.lamps });
     }
   }
-  return { ambient: hour.ambient, box, wash: hour.wash, sunGlow: hour.sunGlow, lights, glows, vignette: hour.vignette };
+  const grade = tileGrade(hour);
+  const gain: [number, number, number] = grade ? [grade.brightness * grade.gain[0], grade.brightness * grade.gain[1], grade.brightness * grade.gain[2]] : [1, 1, 1];
+  const sun = { dx: hour.shadow.dx, dy: hour.shadow.dy, alpha: hour.shadow.alpha, gain };
+  return { ambient: hour.ambient, box, wash: hour.wash, sunGlow: hour.sunGlow, lights, glows, vignette: hour.vignette, sun };
 }
 
 /**
@@ -190,13 +209,7 @@ export function lightMap(spec: LightSpec): HTMLCanvasElement | null {
   g.setTransform(px, 0, 0, px, -box.x * px, -box.y * px);
   g.fillStyle = css(spec.ambient);
   g.fillRect(box.x, box.y, box.w, box.h);
-  // (a soft-light wash over the map: near enough, a faint warm tint in the light map)
-  g.globalCompositeOperation = 'multiply';
-  for (const wash of spec.wash) {
-    if (wash.blend !== 'soft-light') continue;
-    g.fillStyle = css(wash.color, wash.alpha * 0.5);
-    g.fillRect(box.x, box.y, box.w, box.h);
-  }
+  // (a soft-light wash: given by the grade's gain per channel instead, see tileGrade)
   g.globalCompositeOperation = 'lighter';
   if (spec.sunGlow) {
     const { dx, dy, color, alpha } = spec.sunGlow;

@@ -137,8 +137,8 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
   };
 
   // A picture's outline (from the art), or a plain shape, at a box turned by a.
-  const sprite = (keys: string[], x: number, y: number, bw: number, bh: number, a: number, fit: boolean, shape: 'box' | 'round', outlined = true): Thing['draw'] => {
-    const n = art && outlined ? spriteFor(art, keys, place.seed, placeSalt(x, y)) : null;
+  const sprite = (keys: string[], x: number, y: number, bw: number, bh: number, a: number, fit: boolean, shape: 'box' | 'round', outlined = true, variant?: number): Thing['draw'] => {
+    const n = art && outlined ? spriteFor(art, keys, place.seed, placeSalt(x, y), variant) : null;
     const sp = n !== null && art ? art.index.sprites[n] : null;
     const img = sp && art ? art.images[sp.a] : null;
     if (sp && img && sp.w) {
@@ -175,7 +175,8 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
       const f = it.f;
       const ht = HEIGHT[f.kind] ?? 0.5;
       if (ht <= 0) continue;
-      low.push({ draw: sprite([furnitureKey(f.kind)], f.x, f.y, f.w, f.h, f.a, false, ROUND.has(f.kind) ? 'round' : 'box', OUTLINED.has(f.kind)), ht, lift: LIFT.has(f.kind) });
+      const k = typeof f.s === 'number' && Number.isFinite(f.s) ? Math.min(1.15, Math.max(0.85, f.s)) : 1;
+      low.push({ draw: sprite([furnitureKey(f.kind)], f.x, f.y, f.w * k, f.h * k, f.a, false, ROUND.has(f.kind) ? 'round' : 'box', OUTLINED.has(f.kind), f.v), ht: ht * k, lift: LIFT.has(f.kind) });
     }
   }
   for (const s of drawing.spots) {

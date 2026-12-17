@@ -92,6 +92,8 @@ function spot(name: string, stops: [number, string][]): Texture {
   spots.set(name, t);
   return t;
 }
+/** The parts of a creature's token that take the light of the hour. */
+type Lit = { pic: Sprite | null; shadow: Sprite | null };
 const contactShadow = () =>
   spot('shadow', [
     [0, 'rgba(15,12,8,0.55)'],
@@ -200,7 +202,7 @@ export class Overlay {
   private frame = new Part();
   private path = new Part();
   private tokensLayer = new Container();
-  private tokens = new Map<string, { c: Container; key: string }>();
+  private tokens = new Map<string, { c: Container; key: string; lit: Lit }>();
   private names = new Part();
   private bubbles = new Part();
   private labels = new Part();
@@ -487,17 +489,19 @@ export class Overlay {
       const key = JSON.stringify({ ...t, x: 0, y: 0, order: 0 });
       let have = this.tokens.get(t.id);
       if (!have) {
-        have = { c: new Container(), key: '' };
+        have = { c: new Container(), key: '', lit: { pic: null, shadow: null } };
         this.tokens.set(t.id, have);
         this.tokensLayer.addChild(have.c);
       }
       if (this.tokensLayer.getChildIndex(have.c) !== order) this.tokensLayer.setChildIndex(have.c, Math.min(order, this.tokensLayer.children.length - 1));
       have.c.position.set(t.x, t.y);
       have.c.scale.set(t.span);
-      if (have.key === key) return;
-      have.key = key;
-      for (const k of have.c.removeChildren()) k.destroy({ children: true });
-      this.drawToken(have.c, t, css);
+      if (have.key !== key) {
+        have.key = key;
+        for (const k of have.c.removeChildren()) k.destroy({ children: true });
+        have.lit = this.drawToken(have.c, t, css);
+      }
+      this.lightToken(have.lit, t.x, t.y);
     });
     for (const [id, have] of this.tokens)
       if (!keep.has(id)) {
@@ -506,7 +510,33 @@ export class Overlay {
       }
   }
 
-  private drawToken(c: Container, t: TokenSpec, css: CssProbe) {
+  /**
+   * A creature's picture in the light of the hour, as everything on the map (the tint where it
+   * stands, lifted near fires and windows), its shadow on the ground falling with the sun.
+   */
+  private lightToken(lit: Lit, x: number, y: number) {
+    const sun = this.sun;
+    if (lit.pic) lit.pic.tint = sun ? this.lightAt(x, y) : 0xffffff;
+    if (lit.shadow) {
+      lit.shadow.position.set(sun ? 0.03 + sun.dx * 0.18 : 0.06, sun ? 0.03 + sun.dy * 0.18 : 0.08);
+      lit.shadow.alpha = sun ? Math.min(1, sun.alpha / 0.55) : 1;
+    }
+  }
+
+  /** The light map's colour at a point (white: no tint), times the hour's grade (brightness, gain). */
+  private lightAt(x: number, y: number): number {
+    const L = this.lightPixels;
+    if (!L || !this.sun) return 0xffffff;
+    const i = Math.max(0, Math.min(L.w - 1, Math.floor((x - L.x) * L.px)));
+    const j = Math.max(0, Math.min(L.h - 1, Math.floor((y - L.y) * L.px)));
+    const k = (j * L.w + i) * 4;
+    const [gr, gg, gb] = this.sun.gain;
+    const ch = (v: number, f: number) => Math.max(0, Math.min(255, Math.round(v * f)));
+    return (ch(L.data[k], gr) << 16) | (ch(L.data[k + 1], gg) << 8) | ch(L.data[k + 2], gb);
+  }
+
+  private drawToken(c: Container, t: TokenSpec, css: CssProbe): Lit {
+    const lit: Lit = { pic: null, shadow: null };
     const cls = `g.token.${t.kind}${t.hidden ? '.hidden-token' : ''}${t.selected ? '.selected' : ''}${t.dragging ? '.dragging' : ''}${t.current ? '.current' : ''}${t.out === 'out' ? '.down' : ''}${t.out === 'dying' ? '.dying' : ''}${t.out === 'stable' ? '.stable' : ''}`;
     const whole = css.get(cls);
     // (on the DM's map, a creature the party can't see is faded)
@@ -557,6 +587,8 @@ export class Overlay {
       sp.width = sp.height = 1.24;
       sp.alpha = css.get(`${cls}>g.token-pic`).opacity;
       c.addChild(sp);
+      lit.pic = sp;
+      lit.shadow = shadow;
       // The short name on a small tag.
       const tag = new Container();
       tag.position.set(0.34, 0.3);
@@ -672,6 +704,7 @@ export class Overlay {
       }
       c.addChild(bar);
     }
+    return lit;
   }
 
   /** The light of the hour over the map (null: none). */
@@ -679,12 +712,19 @@ export class Overlay {
     this.light.update(JSON.stringify(spec), (c) => {
       this.lightTexture?.destroy(true);
       this.lightTexture = null;
+      this.lightPixels = null;
+      this.sun = spec?.sun ?? null;
+      if (this.last) this.drawTokens(this.last);
       if (!spec) return;
       const { box } = spec;
       // The hour's tint, lifted where lights fall (one soft picture, multiplied).
       const map = lightMap(spec);
       if (map) {
         this.lightTexture = new Texture({ source: new ImageSource({ resource: map, scaleMode: 'linear' }) });
+        // (read back once, for the creatures standing in it)
+        const data = map.getContext('2d')?.getImageData(0, 0, map.width, map.height).data;
+        if (data) this.lightPixels = { data, x: box.x, y: box.y, w: map.width, h: map.height, px: map.width / box.w };
+        if (this.last) this.drawTokens(this.last);
         const tint = new Sprite(this.lightTexture);
         tint.position.set(box.x, box.y);
         tint.width = box.w;
@@ -719,6 +759,8 @@ export class Overlay {
     });
   }
   private lightTexture: Texture | null = null;
+  private lightPixels: { data: Uint8ClampedArray; x: number; y: number; w: number; h: number; px: number } | null = null;
+  private sun: LightSpec['sun'] = null;
 
   /** The fog picture (null: no fog). */
   setFog(p: FogPicture | null) {
