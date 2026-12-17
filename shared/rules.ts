@@ -17,7 +17,7 @@ export const ABILITY_NAMES: Record<Ability, string> = {
   cha: 'Charisma',
 };
 
-export interface ItemRef {
+interface ItemRef {
   index: string | null; // null when it's "any X of your choice"
   name: string;
   qty: number;
@@ -135,7 +135,7 @@ export interface RulesText {
   description: string;
 }
 
-export interface MonsterAction {
+interface MonsterAction {
   name: string;
   desc: string;
   attack?: number;
@@ -378,10 +378,10 @@ export const MULTICLASS_TRAINING: Record<string, string[]> = {
 };
 
 /** The musical instruments in the rules (a Bard's training). */
-export const MUSICAL_INSTRUMENTS = ['Bagpipes', 'Drum', 'Dulcimer', 'Flute', 'Horn', 'Lute', 'Lyre', 'Pan Flute', 'Shawm', 'Viol'];
+const MUSICAL_INSTRUMENTS = ['Bagpipes', 'Drum', 'Dulcimer', 'Flute', 'Horn', 'Lute', 'Lyre', 'Pan Flute', 'Shawm', 'Viol'];
 
 /** The kinds of Gaming Set (SRD 5.2.1). */
-export const GAMING_SETS = ['Dice', 'Dragonchess', 'Playing Cards', 'Three-Dragon Ante'];
+const GAMING_SETS = ['Dice', 'Dragonchess', 'Playing Cards', 'Three-Dragon Ante'];
 
 /** Backgrounds whose tool proficiency is one of several, chosen by the player (Soldier: a Gaming Set). */
 export const BACKGROUND_TOOL_CHOICE: Record<string, string[]> = { soldier: GAMING_SETS };
@@ -739,7 +739,7 @@ export function bonusHp(c: Pick<Character, 'speciesIndex' | 'level'> & Partial<P
  * Armour and weapon training: the first class's, what other classes add when multiclassing,
  * and Divine Order (Protector) or Primal Order (Warden).
  */
-export function trainingOf(c: Character, rules: RulesData): string[] {
+function trainingOf(c: Character, rules: RulesData): string[] {
   const ch = c.choices ?? {};
   const levels = classLevels(c);
   const has = (index: string) => levels.some((x) => x.classIndex === index);

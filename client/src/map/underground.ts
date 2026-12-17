@@ -13,7 +13,7 @@ const P = (p: Point) => `${n2(p.x)},${n2(p.y)}`;
 const polyD = (pts: Point[]) => (pts.length ? `M${pts.map(P).join('L')}Z` : '');
 
 /** The loops of an SVG path made of M…L…Z (cave and dungeon floors). */
-export function loopsOf(d: string): Point[][] {
+function loopsOf(d: string): Point[][] {
   return d
     .split('M')
     .filter(Boolean)

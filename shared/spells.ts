@@ -5,7 +5,7 @@ import type { Area, Token } from './protocol.ts';
 import { durationRounds } from './rules.ts';
 
 /** Rounds in a minute, an hour and 8 hours (a round is 6 seconds). */
-export const ROUNDS_PER_MINUTE = 10;
+const ROUNDS_PER_MINUTE = 10;
 
 /**
  * Spells that make several attack rolls, one per beam or ray: Eldritch Blast (more beams at

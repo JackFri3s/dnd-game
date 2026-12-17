@@ -12,7 +12,7 @@ import { makeNoise, type Rng } from './random.ts';
 import type { Laid } from './pieces.ts';
 import { blob, pointInPoly, r2, rect } from './shapes.ts';
 
-export const r1 = (n: number) => Math.round(n * 10) / 10;
+const r1 = (n: number) => Math.round(n * 10) / 10;
 
 // ---------------------------------------------------------------------------
 // Outlines
@@ -47,7 +47,7 @@ export function polysOverlap(a: Point[], b: Point[], margin: number) {
   return true;
 }
 
-export const boxOf = (pts: Point[], pad: number) => {
+const boxOf = (pts: Point[], pad: number) => {
   let x0 = Infinity;
   let y0 = Infinity;
   let x1 = -Infinity;
@@ -84,39 +84,6 @@ export function area(poly: Point[]) {
     s += a.x * b.y - b.x * a.y;
   }
   return Math.abs(s) / 2;
-}
-
-/** A convex polygon with every edge moved `g` inwards (null if it vanishes). */
-export function inset(poly: Point[], g: number): Point[] | null {
-  const n = poly.length;
-  const sgn = (() => {
-    let s = 0;
-    for (let i = 0; i < n; i++) s += poly[i].x * poly[(i + 1) % n].y - poly[(i + 1) % n].x * poly[i].y;
-    return s > 0 ? 1 : -1;
-  })();
-  // Each edge as a point and a direction, moved inwards.
-  const lines = poly.map((a, i) => {
-    const b = poly[(i + 1) % n];
-    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const dx = (b.x - a.x) / len;
-    const dy = (b.y - a.y) / len;
-    // (inwards is to the left going anticlockwise in y-down screen terms: follow the winding)
-    const nx = -dy * sgn;
-    const ny = dx * sgn;
-    return { p: { x: a.x + nx * g, y: a.y + ny * g }, d: { x: dx, y: dy } };
-  });
-  const out: Point[] = [];
-  for (let i = 0; i < n; i++) {
-    const l1 = lines[(i + n - 1) % n];
-    const l2 = lines[i];
-    const den = l1.d.x * l2.d.y - l1.d.y * l2.d.x;
-    if (Math.abs(den) < 1e-9) out.push(l2.p);
-    else {
-      const t = ((l2.p.x - l1.p.x) * l2.d.y - (l2.p.y - l1.p.y) * l2.d.x) / den;
-      out.push({ x: l1.p.x + l1.d.x * t, y: l1.p.y + l1.d.y * t });
-    }
-  }
-  return convex(out) && area(out) > 1 ? out : null;
 }
 
 /** Fewer points on a smooth line, none of the line moving more than `tol` (Douglas-Peucker). */
@@ -729,4 +696,3 @@ export function probesOf(poly: Point[]) {
   return out;
 }
 
-export { pointInPoly };

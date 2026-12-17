@@ -136,7 +136,7 @@ export function railFenceLayers(lines: Point[][], seed: number): Layer[] {
 }
 
 /** A line made to wander a little: pieces about `step` long, each joint moved off the line by up to `amp`. */
-export function wander(pts: Point[], step: number, amp: number, rng: () => number): Point[] {
+function wander(pts: Point[], step: number, amp: number, rng: () => number): Point[] {
   const out: Point[] = [];
   const p = clean(pts);
   for (let i = 0; i < p.length - 1; i++) {

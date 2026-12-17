@@ -125,7 +125,7 @@ export function visibility(o: Point, segs: Seg[], radius: number): Point[] {
 }
 
 /** Whether nothing blocks the line from a to b. */
-export function lineOfSight(segs: Seg[], a: Point, b: Point): boolean {
+function lineOfSight(segs: Seg[], a: Point, b: Point): boolean {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const len = Math.hypot(dx, dy);
@@ -168,7 +168,7 @@ export function litAtNight(b: Pick<Extract<Feature, { t: 'building' }>, 'type' |
 }
 
 /** Whether a point is under a roof: inside one of the (unruined) buildings drawn on the map, or only the ones `which` picks. */
-export function underRoof(place: Pick<Place, 'features'>, which: (b: Extract<Feature, { t: 'building' }>) => boolean = () => true): (p: Point) => boolean {
+function underRoof(place: Pick<Place, 'features'>, which: (b: Extract<Feature, { t: 'building' }>) => boolean = () => true): (p: Point) => boolean {
   const buildings = place.features
     .filter((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building' && !f.ruined && !!f.parts?.length && which(f))
     .map((b) => {
@@ -193,7 +193,7 @@ export function darkness(place: Pick<Place, 'kind' | 'features'>, time: TimeOfDa
 }
 
 /** How far a viewer can see in the open, with this weather and time of day. */
-export function sightRange(time: TimeOfDay, weather: Weather) {
+function sightRange(time: TimeOfDay, weather: Weather) {
   return Math.min(WEATHER_SIGHT[weather], time === 'night' ? NIGHT_SIGHT : MAX_SIGHT);
 }
 
@@ -271,7 +271,7 @@ export function sightOf(
 type Building = Extract<Feature, { t: 'building' }>;
 
 /** Points just outside a building's walls, about one unit apart. */
-export function aroundBuilding(b: Building): Point[] {
+function aroundBuilding(b: Building): Point[] {
   const out: Point[] = [];
   const along = (ring: Point[], c: Point) => {
     for (let i = 0; i < ring.length; i++) {

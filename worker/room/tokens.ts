@@ -17,7 +17,7 @@ function initials(name: string): string {
  * The letters on a token: its initials, unless another token already shows those (Ana the
  * fighter and Ana the baker): then the same letters and a number, so they can be told apart.
  */
-export function labelFor(room: StoredRoom, name: string, exceptId?: string): string {
+function labelFor(room: StoredRoom, name: string, exceptId?: string): string {
   const used = new Set(Object.values(room.tokens).filter((t) => t.id !== exceptId).map((t) => t.label));
   const base = initials(name);
   if (!used.has(base)) return base;

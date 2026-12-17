@@ -1159,7 +1159,7 @@ const cache = new WeakMap<Place, Drawing>();
  * stairs or a trapdoor for the way up or down, unless stairs are already drawn there. Doors of
  * buildings and the map's edges need nothing. (Players' places have no hidden ways: forPlayers.)
  */
-export function exitSpots(place: Place): Spot[] {
+function exitSpots(place: Place): Spot[] {
   const stairs = place.features.filter((f): f is Extract<Feature, { t: 'stairs' }> => f.t === 'stairs');
   const out: Spot[] = [];
   for (const e of place.entrances) {

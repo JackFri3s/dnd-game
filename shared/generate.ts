@@ -19,7 +19,7 @@ import type { UndergroundKind } from './underground.ts';
 import { NATURE, pickTree, villagePatches } from './biome-land.ts';
 import { openGrassIn, settledMask } from './coverage.ts';
 import { backPart, inPlot, plotAt, type Plot } from './plots.ts';
-import { layPiece, pickPiece, pieceBox, type Piece, type Spot as PieceSpot } from './pieces.ts';
+import { layPiece, pickPiece, type Piece, type Spot as PieceSpot } from './pieces.ts';
 import { LOT, Lots, Props, convex, fieldFeatures, fieldsAlong, frontOf, groundWarp, local, wobbly, pickCrop, probesOf, simplifyLine, yardBehind, type Farmland, type Frame } from './settle.ts';
 
 export type GeneratedPlace = Omit<Place, 'id' | 'parentId' | 'parentEntranceId'>;
@@ -133,7 +133,7 @@ export function walker(pts: Point[]) {
 }
 
 /** Where a ray from p (angle a) leaves a w × h map. */
-export function toEdge(p: Point, a: number, w: number, h: number): Point {
+function toEdge(p: Point, a: number, w: number, h: number): Point {
   const dx = Math.cos(a);
   const dy = Math.sin(a);
   const ts = [dx > 1e-6 ? (w - p.x) / dx : Infinity, dx < -1e-6 ? -p.x / dx : Infinity, dy > 1e-6 ? (h - p.y) / dy : Infinity, dy < -1e-6 ? -p.y / dy : Infinity];
@@ -144,7 +144,7 @@ export function toEdge(p: Point, a: number, w: number, h: number): Point {
 const angleDiff = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 /** A coarse map of what's already used, for placing things quickly. */
-export class Occupancy {
+class Occupancy {
   readonly cells: Uint8Array;
   private readonly cw: number;
   private readonly ch: number;
@@ -259,7 +259,7 @@ const VILLAGE = {
   large: { w: 180, h: 126, R: 33, max: 220 },
 };
 
-export function generateVillage(seed: number, ctx: PlaceContext, name?: string, town = false): GeneratedPlace {
+function generateVillage(seed: number, ctx: PlaceContext, name?: string, town = false): GeneratedPlace {
   const rng = makeRng(seed);
   const f = readContext(ctx, rng);
   // Towns: a stone wall, a market, a keep; streets packed with houses.
@@ -452,12 +452,6 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   // square through it (on until it meets another road or the village ends), so the houses can
   // close in round the square on every side instead of leaving a lawn behind it.
   if (!town) {
-    const mw = walker(roads[0].pts);
-    let ax = mainA;
-    for (let d = 0, best = Infinity; d < mw.length; d += 1) {
-      const q = mw.at(d);
-      if (dist(q.p, c) < best) [best, ax] = [dist(q.p, c), q.dir];
-    }
     const angs: number[] = [];
     for (const r of roads)
       for (const p of r.pts) {
@@ -1191,7 +1185,7 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
           let plot: Plot | null = null;
           for (let dep = rng.range(13, 17); dep >= D + 1 && !plot; dep -= 1) {
             const pl = mk(dep);
-            const [a0, a1, b1, b0] = pl.poly;
+            const [a0, a1, , b0] = pl.poly;
             if ([0.1, 0.5, 0.9].every((q) => [0.3, 0.6, 0.95].every((y) => pointFree({ x: a0.x + (a1.x - a0.x) * q + (b0.x - a0.x) * y, y: a0.y + (a1.y - a0.y) * q + (b0.y - a0.y) * y }))) && !plotLots.hits(pl.poly, -0.12)) plot = pl;
           }
           plot ??= mk(D + 0.6);
@@ -1827,11 +1821,6 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
       // round with a gate on the street.
       const g = plot.poly;
       const what = rng.chance(0.5) ? 'veg' : rng.chance(0.55) ? 'orchard' : 'paddock';
-      const inset = (m: number) => g.map((p) => {
-        const cc = centreOf(g);
-        const d = dist(p, cc) || 1;
-        return { x: p.x + ((cc.x - p.x) / d) * m * 1.41, y: p.y + ((cc.y - p.y) / d) * m * 1.41 };
-      });
       if (lots.hits(g, 0.05, [LOT.building, LOT.yard, LOT.prop])) continue;
       if (what === 'veg') {
         const cg = centreOf(g);
@@ -2450,7 +2439,7 @@ function wallRing(c: Point, rx: number, ry: number, wobble: number[], w: number,
 // Building interiors
 // ---------------------------------------------------------------------------
 
-export function generateBuilding(seed: number, type: BuildingType, name: string, ctx: PlaceContext): GeneratedPlace {
+function generateBuilding(seed: number, type: BuildingType, name: string, ctx: PlaceContext): GeneratedPlace {
   const rng = makeRng(seed);
   const [W, D] = (BIG[type] ?? (type === 'farm' ? [9, 6] : [7, 6])).map((v) => Math.round(v * rng.range(0.95, 1.1)));
   const cellar = (type === 'inn' || type === 'hall' || type === 'ruin' || type === 'temple' || type === 'house') && rng.chance(type === 'house' ? 0.25 : 0.6);
@@ -2530,14 +2519,14 @@ export function generateUpperFloor(seed: number, building: Extract<Feature, { t:
 // ---------------------------------------------------------------------------
 
 /** A cave: natural rock (or a mine, a lair... as the context says or the seed picks). */
-export function generateCave(seed: number, name: string | undefined, ctx: PlaceContext): GeneratedPlace {
+function generateCave(seed: number, name: string | undefined, ctx: PlaceContext): GeneratedPlace {
   return generateUnderground(seed, name, ctx, pickUnderground(ctx, true, makeRng(seed ^ 0x6c8e9cf5)));
 }
 
 /** Cellars, crypts and deeper halls: built rooms (or what the context asks for). */
-export type DungeonTheme = 'cellar' | 'crypt' | 'dungeon';
+type DungeonTheme = 'cellar' | 'crypt' | 'dungeon';
 
-export function generateDungeon(seed: number, name: string | undefined, ctx: PlaceContext, theme?: DungeonTheme): GeneratedPlace {
+function generateDungeon(seed: number, name: string | undefined, ctx: PlaceContext, theme?: DungeonTheme): GeneratedPlace {
   const kind: UndergroundKind = theme === 'cellar' || theme === 'crypt' ? theme : pickUnderground(ctx, false, makeRng(seed ^ 0x6c8e9cf5));
   return generateUnderground(seed, name, ctx, kind);
 }
@@ -2547,7 +2536,7 @@ export function generateDungeon(seed: number, name: string | undefined, ctx: Pla
 // ---------------------------------------------------------------------------
 
 /** An empty map to draw on with tokens (like the plain board before step 7). */
-export function generateBlank(seed: number, name: string, ctx: PlaceContext): GeneratedPlace {
+function generateBlank(seed: number, name: string, ctx: PlaceContext): GeneratedPlace {
   const [w, h] = ctx.size === 'small' ? [40, 25] : ctx.size === 'large' ? [90, 60] : [60, 40];
   return { name, kind: 'blank', seed, size: { w, h }, ground: 'paper', features: [], walls: [], entrances: [], npcs: [], start: { x: w / 2 + 0.5, y: h / 2 + 0.5 }, context: ctx };
 }

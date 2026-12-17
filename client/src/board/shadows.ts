@@ -85,7 +85,7 @@ function circlePts(x: number, y: number, r: number): Pt[] {
 }
 
 /** The ridge line of a part (a hip's is shorter than the eaves; a gable's runs end to end). */
-export function ridgeOf(p: { x: number; y: number; w: number; h: number; a: number; roof?: 'hip' | 'gable' }): [Pt, Pt] {
+function ridgeOf(p: { x: number; y: number; w: number; h: number; a: number; roof?: 'hip' | 'gable' }): [Pt, Pt] {
   const long = p.w >= p.h;
   const L = long ? p.w : p.h;
   const W = long ? p.h : p.w;

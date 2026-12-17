@@ -65,7 +65,7 @@ const ROAD_MONSTERS: [string, string, number][] = [
   ['wyvern', 'a wyvern', 6],
 ];
 
-export interface TripEncounter {
+interface TripEncounter {
   day: number;
   when: 'morning' | 'afternoon' | 'night';
   monster: string;

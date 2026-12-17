@@ -21,7 +21,7 @@ const GESTURES: Gesture[] = [
 ];
 
 /** How long each part takes: about 20 s a round, or 2 s for a quick run (?quick=1, for tests). */
-export const timing = (quick: boolean) => (quick ? { gestureMs: 280, settleMs: 140 } : { gestureMs: 3400, settleMs: 800 });
+const timing = (quick: boolean) => (quick ? { gestureMs: 280, settleMs: 140 } : { gestureMs: 3400, settleMs: 800 });
 
 export interface PathResult {
   /** The time between frames while the map moved (ms). */

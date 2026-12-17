@@ -10,8 +10,8 @@ type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 type AnyCanvas = OffscreenCanvas | HTMLCanvasElement;
 
 /** Zoom steps: a tile at step k has 2^k pixels a square (16 to 512). */
-export const MIN_STEP = 4;
-export const MAX_STEP = 9;
+const MIN_STEP = 4;
+const MAX_STEP = 9;
 
 /** The zoom step for a camera scale (pixels a square) and pixel ratio: the nearest to one tile pixel a screen pixel. */
 export function stepFor(scale: number, resolution: number): number {
@@ -678,7 +678,7 @@ function rectHolds(clip: { d: string; m: M }, v: { x: number; y: number; w: numb
  * The colour grade over a whole tile: saturate, contrast and brightness as in CSS filters, made
  * into one matrix and applied to the pixels (the same on every browser; a few ms a tile).
  */
-export function gradeMatrix(g: { saturate: number; contrast: number; brightness: number; gain?: [number, number, number] }): number[] {
+function gradeMatrix(g: { saturate: number; contrast: number; brightness: number; gain?: [number, number, number] }): number[] {
   const s = g.saturate;
   const S = [
     [0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s],

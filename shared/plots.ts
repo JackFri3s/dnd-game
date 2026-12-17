@@ -22,7 +22,7 @@ export interface Plot {
 type At = (d: number) => { p: Point; dir: number };
 
 /** The boundary at distance d along the street: where it starts (off the street) and which way it runs back. */
-export function boundary(at: At, d: number, side: number, off: number) {
+function boundary(at: At, d: number, side: number, off: number) {
   const s = at(d);
   const m = { x: -Math.sin(s.dir) * side, y: Math.cos(s.dir) * side };
   return { p: { x: s.p.x + m.x * off, y: s.p.y + m.y * off }, m };

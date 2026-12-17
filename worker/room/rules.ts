@@ -68,7 +68,7 @@ export function spellDcOf(room: StoredRoom, t: Token): number {
  * The spells working on a creature, each spell once: the effects of the same spell cast more
  * than once (two clerics' Bless) don't add up.
  */
-export function buffsOf(t: Token) {
+function buffsOf(t: Token) {
   const seen = new Set<string>();
   return (t.buffs ?? []).filter((b) => !seen.has(b.spell) && !!seen.add(b.spell));
 }
@@ -278,7 +278,7 @@ export function addCondition(t: Token, c: string) {
 }
 
 /** Applies damage (resistance halves, immunity stops, vulnerability doubles; temp HP first). */
-export function applyDamage(room: StoredRoom, t: Token, amount: number, type: string): { dealt: number; note: string } {
+function applyDamage(room: StoredRoom, t: Token, amount: number, type: string): { dealt: number; note: string } {
   const c = characterOf(room, t);
   const lower = type.toLowerCase();
   const has = (list: string[] | undefined) => !!lower && (list ?? []).some((x) => x.toLowerCase().includes(lower));

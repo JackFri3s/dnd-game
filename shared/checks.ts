@@ -23,7 +23,6 @@ export const SKILLS: Record<string, Ability> = {
   stealth: 'dex',
   survival: 'wis',
 };
-export type Skill = keyof typeof SKILLS;
 
 export const skillName = (s: string) =>
   s

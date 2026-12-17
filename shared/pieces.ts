@@ -25,7 +25,7 @@ import type { Rng } from './random.ts';
 
 export type Spot = 'door' | 'shop door' | 'side wall' | 'back wall' | 'yard' | 'square edge' | 'stall row' | 'square' | 'well' | 'street' | 'farmyard' | 'smithy' | 'field gate';
 
-export interface PieceItem {
+interface PieceItem {
   k?: string[];
   x: number;
   y: number;

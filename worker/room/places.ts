@@ -18,7 +18,7 @@ export function newPlaceId(room: StoredRoom) {
   for (let n = Object.keys(room.places).length + 1; ; n++) if (!room.places[`p${n}`]) return `p${n}`;
 }
 
-export { knownPlaces, pinOf, regionSeed, rootOf } from './region.ts';
+export { knownPlaces, regionSeed, rootOf } from './region.ts';
 
 /** The regional map for the Main Screen (see region.ts), with the party's levels for a trip on the road. */
 export const regionShown = (room: StoredRoom) => shownRegion(room, partyLevels(room));

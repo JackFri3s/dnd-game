@@ -349,7 +349,7 @@ function axisOf(v: Point): Point | null {
 }
 
 /** An angle as a quarter turn: 0, π/2, π or -π/2. */
-export function quarter(a: number) {
+function quarter(a: number) {
   const q = ((Math.round(a / (Math.PI / 2)) % 4) + 4) % 4;
   return [0, Math.PI / 2, Math.PI, -Math.PI / 2][q];
 }

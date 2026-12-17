@@ -42,7 +42,7 @@ function planBreath(room: StoredRoom, me: StoredMember, attacker: Token) {
 }
 
 /** What a player is told when aiming at something they can't see (nothing about what's there). */
-export const UNSEEN = "You can't see anything there.";
+const UNSEEN = "You can't see anything there.";
 
 /**
  * A player can only aim at a creature their screen shows: one out of the party's sight (in the

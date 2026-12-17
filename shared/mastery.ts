@@ -66,7 +66,7 @@ export const MASTERY_TEXT: Record<Mastery, { name: string; text: string }> = {
 };
 
 /** How many kinds of weapons a class level lets you master (the class tables). */
-export function masteryCountFor(classIndex: string, level: number): number {
+function masteryCountFor(classIndex: string, level: number): number {
   if (level < 1) return 0;
   switch (classIndex) {
     case 'barbarian':

@@ -58,7 +58,7 @@ const colour = (v: string) => (!v || v === 'none' || v === 'transparent' || v.st
 const BLENDS: Record<string, GlobalCompositeOperation> = { multiply: 'multiply', screen: 'screen', overlay: 'overlay', darken: 'darken', lighten: 'lighten', 'soft-light': 'soft-light', 'hard-light': 'hard-light', 'color-burn': 'color-burn', 'color-dodge': 'color-dodge', plus: 'lighter', 'plus-lighter': 'lighter' };
 
 /** Parses an SVG transform attribute (translate, rotate, scale, matrix, skewX/Y). */
-export function parseTransform(t: string | null): M {
+function parseTransform(t: string | null): M {
   if (!t) return ID;
   let m: M = ID;
   const re = /(matrix|translate|rotate|scale|skewX|skewY)\s*\(([^)]*)\)/g;
@@ -97,7 +97,7 @@ export function parseTransform(t: string | null): M {
 }
 
 /** A basic shape as path data (rect, circle, ellipse, line, polyline, polygon, path). */
-export function shapePath(el: Element): string | null {
+function shapePath(el: Element): string | null {
   const a = (n: string) => num(el.getAttribute(n));
   switch (el.tagName) {
     case 'path':

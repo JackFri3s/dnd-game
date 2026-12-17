@@ -60,7 +60,7 @@ export class Ops extends DurableObject<Env> {
   }
 }
 
-export interface BackupInfo {
+interface BackupInfo {
   id: string;
   at: number;
   size: number;

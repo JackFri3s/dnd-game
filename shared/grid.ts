@@ -16,7 +16,7 @@
 import type { BoardSize, Point } from './geometry.ts';
 import { allWalls, doorLine, doorState, type Door, type Place } from './places.ts';
 
-export const FEET_PER_SQUARE = 5;
+const FEET_PER_SQUARE = 5;
 
 /** Squares across, by size ("Creature Size and Space"): Tiny creatures fit 4 to a square. */
 const SPANS: Record<string, number> = { tiny: 0.5, small: 1, medium: 1, large: 2, huge: 3, gargantuan: 4 };

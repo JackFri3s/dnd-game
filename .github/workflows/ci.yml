@@ -19,6 +19,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run typecheck
+      # Unused files, exports and packages (knip.json); unused locals are caught by typecheck.
+      - run: npm run lint:unused
       - run: npm run test:unit
       # Sign-in links come back from the test server instead of being emailed (localhost
       # only). Written before the build, which bakes it into the local worker's settings.

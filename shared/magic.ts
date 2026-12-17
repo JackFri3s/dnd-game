@@ -4,9 +4,9 @@ import type { Ability, CharacterItem, RulesItem } from './rules.ts';
 // permanent items, with what they do worked out for the sheet and the server.
 // Weapons, armour and shields can also be +1, +2 or +3 (set on the item in the sheet).
 
-export type Rarity = 'common' | 'uncommon' | 'rare' | 'very rare' | 'legendary';
+type Rarity = 'common' | 'uncommon' | 'rare' | 'very rare' | 'legendary';
 
-export interface PotionEffect {
+interface PotionEffect {
   /** Hit points it restores (dice text, e.g. "2d4+2"). */
   heal?: string;
   /** Temporary hit points. */

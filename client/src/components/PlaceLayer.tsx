@@ -7,7 +7,7 @@ import { groundOf, type Ground, type Pic } from '../map/textured.ts';
 import { furnitureKey, placeSalt } from '../../../shared/art.ts';
 import { hasArt, spriteFor, useArt, type LoadedArt } from '../art.ts';
 import { Sprite } from './ArtSprites.tsx';
-import { MapIcon, type IconName } from './Icon.tsx';
+import type { IconName } from './Icon.tsx';
 
 export const ENTRANCE_ICON: Record<Entrance['kind'], IconName> = { building: 'house', cave: 'up', deeper: 'down', up: 'up', exit: 'undo' };
 const deg = (a: number) => (a * 180) / Math.PI;

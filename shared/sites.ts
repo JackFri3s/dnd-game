@@ -140,9 +140,6 @@ export interface Site {
   clearing: { c: Point; r: number };
 }
 
-/** The furniture-like things sites are made of (drawn by the screens; see PlaceLayer). */
-export const SITE_THINGS = ['tent', 'campfire', 'bedroll', 'log', 'lean-to', 'cart', 'banner', 'weapons', 'mushrooms', 'hull', 'grave', 'firewood', 'rib'] as const;
-
 const edgesOf = (poly: Point[]): number[][] => poly.map((p, i) => [r1(p.x), r1(p.y), r1(poly[(i + 1) % poly.length].x), r1(poly[(i + 1) % poly.length].y)]);
 
 /** Makes a site. Returns null when there's no room for it. */

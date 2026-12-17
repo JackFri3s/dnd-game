@@ -11,7 +11,7 @@ import type { CharacterItem } from './rules.ts';
 import type { Loot } from './treasure.ts';
 import type { Attitude, Conversation, TalkKind } from './talk.ts';
 import type { Quest, QuestStatus } from './quests.ts';
-export type { Character, Place };
+export type { Character };
 
 export type Role = 'table' | 'player' | 'dm';
 
@@ -74,7 +74,7 @@ export interface TableSettings {
   flat?: boolean;
 }
 
-export type FogLook = 'land' | 'open';
+type FogLook = 'land' | 'open';
 export type Daylight = 'morning' | 'midday' | 'evening';
 
 /** How a campaign is played (the DM changes these in the game). */
@@ -187,7 +187,7 @@ export interface Token {
  * of the attacker's next turn; Vex (advantage on the attacker's next attack against
  * `targetId`) lasts until the end of the attacker's next turn (`ends`: its turn ends to go).
  */
-export interface MasteryMark {
+interface MasteryMark {
   kind: 'sap' | 'slow' | 'vex';
   by: string; // the attacker's token id
   targetId?: string;
@@ -292,8 +292,8 @@ export interface SpellCast {
   /** Read from a scroll, or cast as a ritual: no slot. */
   via?: 'scroll' | 'ritual';
 }
-export type TurnUseKey = keyof TurnUse;
-export type ActKind = 'help' | 'hide' | 'grapple' | 'shove' | 'escape' | 'ready' | 'readied' | 'release' | 'stabilize';
+type TurnUseKey = keyof TurnUse;
+type ActKind = 'help' | 'hide' | 'grapple' | 'shove' | 'escape' | 'ready' | 'readied' | 'release' | 'stabilize';
 export type Advantage = 'adv' | 'dis' | null;
 
 /** What an attack or saving throw did, shown with its roll on every screen. */
@@ -385,7 +385,7 @@ export interface World {
 }
 
 /** A place on the regional map the party knows (as players and the Main Screen get it). */
-export interface RegionPlace {
+interface RegionPlace {
   id: string;
   name: string;
   kind: PlaceSummary['kind'];
@@ -462,7 +462,7 @@ export interface DiceRoll {
   at: number;
   outcomes?: RollOutcome[]; // attacks and saves: what happened to each target
 }
-export interface DiceRequest {
+interface DiceRequest {
   label: string;
   groups: { count: number; sides: number; dropLowest?: number }[];
   modifier?: number;
@@ -880,4 +880,5 @@ export const CLOSE_NO_ROOM = 4004; // this game doesn't exist
 // Compile-time check: no request may use "id" or "type" as an argument name
 // (they would overwrite the message's own fields). A clash names the request here.
 type ClashingRequest = { [K in RequestName]: Extract<keyof Requests[K]['args'], 'id' | 'type'> extends never ? never : K }[RequestName];
+/** @public Only a compile-time check: nothing reads it. */
 export const NO_CLASHING_ARGS: [ClashingRequest] extends [never] ? true : ClashingRequest = true;

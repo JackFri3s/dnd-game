@@ -438,7 +438,7 @@ type Tree = Extract<Feature, { t: 'tree' }>;
 const CANOPY = new Set<TreeKind>(['leafy', 'birch', 'pine', 'snowy', 'jungle', 'fey', 'willow']);
 
 /** Pictures for each kind of tree (the art packs), best first. */
-export const TREE_ART: Record<TreeKind, string[]> = {
+const TREE_ART: Record<TreeKind, string[]> = {
   leafy: ['tree'],
   birch: ['tree-birch', 'tree'],
   pine: ['tree-pine', 'tree'],

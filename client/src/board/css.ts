@@ -22,7 +22,7 @@ export interface Look {
 }
 
 /** "rgb(…)", "rgba(…)" or "#rrggbb" as a number and an opacity (null for none). */
-export function parseColour(c: string | null | undefined): Rgba | null {
+function parseColour(c: string | null | undefined): Rgba | null {
   if (!c || c === 'none' || c === 'transparent' || c.startsWith('url')) return null;
   const hex = /^#([0-9a-f]{6})$/i.exec(c.trim());
   if (hex) return { color: parseInt(hex[1], 16), alpha: 1 };

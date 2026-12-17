@@ -30,7 +30,7 @@ export function Sprite({ n, x, y, w, h, rotate, opacity }: { n: number; x: numbe
 }
 
 /** The things a token's picture can come from, best first (see shared/art.ts keys). */
-export function tokenKeys(token: Token, state: Pick<RoomState, 'characters'>): string[] {
+function tokenKeys(token: Token, state: Pick<RoomState, 'characters'>): string[] {
   if (token.kind === 'monster') return token.stats?.monster ? [monsterKey(token.stats.monster)] : [];
   if (token.kind === 'npc') return token.stats?.monster ? [monsterKey(token.stats.monster)] : [npcKey(token.look ?? 'villager'), npcKey('villager')];
   const ch = token.characterId ? state.characters.find((c) => c.id === token.characterId) : undefined;

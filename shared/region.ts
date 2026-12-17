@@ -20,7 +20,7 @@ const ROWS = REGION.h * RES;
 /** The order of biomes in `Region.biome` (index + 1; 0 is sea). */
 export const REGION_BIOMES: Biome[] = ['woodland', 'grassland', 'coast', 'swamp', 'mountain', 'snow', 'desert', 'jungle', 'volcanic', 'feywild'];
 
-export type StampKind = 'leaf' | 'pine' | 'palm' | 'dead' | 'fey' | 'peak' | 'snowpeak' | 'volcano' | 'hill' | 'dune' | 'reeds';
+type StampKind = 'leaf' | 'pine' | 'palm' | 'dead' | 'fey' | 'peak' | 'snowpeak' | 'volcano' | 'hill' | 'dune' | 'reeds';
 /** Something drawn on the map: a tree, a peak, a hill… `s` is its size (about a mile). */
 export interface Stamp {
   k: StampKind;
@@ -29,7 +29,7 @@ export interface Stamp {
   s: number;
 }
 
-export interface RegionLabel {
+interface RegionLabel {
   name: string;
   /** The line the name is written along (left to right). */
   pts: Point[];

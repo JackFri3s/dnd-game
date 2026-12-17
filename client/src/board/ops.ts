@@ -20,7 +20,7 @@ export function mul(a: M, b: M): M {
   ];
 }
 
-export const isId = (m: M) => m[0] === 1 && m[1] === 0 && m[2] === 0 && m[3] === 1 && m[4] === 0 && m[5] === 0;
+const isId = (m: M) => m[0] === 1 && m[1] === 0 && m[2] === 0 && m[3] === 1 && m[4] === 0 && m[5] === 0;
 
 /** How much a transform grows lengths (the larger of its two scales). */
 export const scaleOf = (m: M) => Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3]));
@@ -77,7 +77,7 @@ export interface Stroke {
 }
 
 /** A shape that cuts what is drawn (SVG path data in its frame `m`). */
-export interface Clip {
+interface Clip {
   d: string;
   m: M;
 }

@@ -27,7 +27,7 @@ export const TALK_OPTIONS: { kind: TalkKind; label: string; check?: { skill: str
   { kind: 'bye', label: 'Say goodbye' },
 ];
 
-export interface TalkLine {
+interface TalkLine {
   from: 'player' | 'npc' | 'dm';
   /** Who spoke: the character's or the person's name ('dm': a note from the DM). */
   who: string;

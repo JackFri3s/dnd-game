@@ -532,7 +532,7 @@ export function healedText(o: { target: string; healed?: number; note?: string }
 }
 
 /** The dice of a roll, to show before its total: "d20 14 + 2 =", "2d6 (3, 5) + 3 =", "d20 17 (and 4) + 5 =". */
-export function diceLine(roll: DiceRoll): string | null {
+function diceLine(roll: DiceRoll): string | null {
   if (!roll.groups.length) return null;
   const parts = roll.groups.map((g) => {
     const left = [...g.kept];

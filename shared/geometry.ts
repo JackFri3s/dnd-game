@@ -104,7 +104,7 @@ const rectPoints = (b: Box): Point[] => [
  * a corner of squares, cubes along grid lines, cones and lines starting at a corner or the
  * middle of a side of the caster's space.
  */
-export function areaGeometry(spec: AreaSpec, origin: Point, target: Point, rangeFt: number | null, span = 1): AreaGeometry {
+function areaGeometry(spec: AreaSpec, origin: Point, target: Point, rangeFt: number | null, span = 1): AreaGeometry {
   const size = toUnits(spec.sizeFt);
   if (spec.shape === 'sphere' || spec.shape === 'cylinder') return { kind: 'circle', cx: Math.round(target.x), cy: Math.round(target.y), r: size };
   const me = cellsOf(snapToSquare(origin, span), span);

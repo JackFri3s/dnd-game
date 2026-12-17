@@ -28,7 +28,7 @@ export interface Pic {
 }
 
 /** A patch of cobbles re-laid another way (turned and shifted), so the fans never repeat. */
-export interface Laid {
+interface Laid {
   mask: Pic;
   tex: 'ground:cobble' | 'ground:cobble2';
   deg: number;
@@ -37,7 +37,7 @@ export interface Laid {
 }
 
 /** One square's cobbles: the stones, re-laid patches, grime, earth in the joints, shade, gaps. */
-export interface Cobbles {
+interface Cobbles {
   base: Pic;
   laid: Laid[];
   /** Earth washed over the stones (the dirt picture, see-through). */

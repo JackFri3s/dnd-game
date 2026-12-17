@@ -28,7 +28,7 @@ export function marketMiddle(place: Place): { x: number; y: number } {
 }
 
 /** Two players and two monsters standing together in the market square. */
-export function speedTestTokens(place: Place): Token[] {
+function speedTestTokens(place: Place): Token[] {
   const { x, y } = marketMiddle(place);
   const one = (id: string, name: string, label: string, kind: Token['kind'], color: string, dx: number, dy: number): Token => ({
     id,

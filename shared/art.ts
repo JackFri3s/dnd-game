@@ -158,7 +158,6 @@ export const TEXTURES = [
   'wall:wood', 'wall:stone', 'wall:dungeon', 'wall:low', 'wall:fence', 'wall:town', 'wall:post',
   'rock:cave', 'rock:dungeon',
 ] as const;
-export type TextureKey = (typeof TEXTURES)[number];
 
 export const furnitureKey = (kind: string) => `furniture:${kind}`;
 export const monsterKey = (index: string) => `monster:${index}`;

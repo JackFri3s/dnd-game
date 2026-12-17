@@ -21,7 +21,7 @@ export interface MoveWorld {
 const OUT = ['incapacitated', 'unconscious', 'paralyzed', 'stunned', 'petrified', 'dead'];
 
 /** Who stands in the way of a creature (a Spiritual Weapon floats: it is no creature). */
-export function othersFor(w: MoveWorld, mover: Token): (Obstacle & { token: Token })[] {
+function othersFor(w: MoveWorld, mover: Token): (Obstacle & { token: Token })[] {
   const span = spanOf(mover);
   return w.tokens
     .filter((t) => t.id !== mover.id && !t.left && t.summon?.spell !== SPIRITUAL_WEAPON)
@@ -36,7 +36,7 @@ export function othersFor(w: MoveWorld, mover: Token): (Obstacle & { token: Toke
  * The rules of the way for one creature. `dm`: the Dungeon Master moves things anywhere
  * (through walls and creatures); the squares still cost what they cost.
  */
-export function moveRulesFor(w: MoveWorld, mover: Token, dm = false): MoveRules {
+function moveRulesFor(w: MoveWorld, mover: Token, dm = false): MoveRules {
   // Spirit Guardians halve an enemy's Speed inside: like difficult ground, moving there costs double.
   const slowing = w.areas.map((a) => {
     const caster = a.tokenId ? w.tokens.find((t) => t.id === a.tokenId) : undefined;

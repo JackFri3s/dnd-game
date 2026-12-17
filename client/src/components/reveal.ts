@@ -13,7 +13,7 @@ function scroller(el: HTMLElement): HTMLElement | null {
  * Scroll the card this sits in so the whole element is in view; when it is taller than the
  * card, its bottom (where the button to use it is) wins. Only the card scrolls, never the page.
  */
-export function reveal(el: HTMLElement | null) {
+function reveal(el: HTMLElement | null) {
   if (!el) return;
   const box = scroller(el);
   if (!box) return;

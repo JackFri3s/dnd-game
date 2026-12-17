@@ -9,7 +9,7 @@ type Levels = { classIndex: string; subclassIndex: string | null; level: number 
  * Subclass spells: always prepared from the class level shown, and they don't count
  * against the number of spells you prepare.
  */
-export const SUBCLASS_SPELLS: Record<string, { name: string; spells: Record<number, string[]> }> = {
+const SUBCLASS_SPELLS: Record<string, { name: string; spells: Record<number, string[]> }> = {
   'life-domain': {
     name: 'Life Domain',
     spells: {
@@ -50,7 +50,7 @@ export const SUBCLASS_SPELLS: Record<string, { name: string; spells: Record<numb
 };
 
 /** Spells a class feature keeps prepared: Druidic, Favored Enemy, Paladin's Smite. */
-export const CLASS_SPELLS: { classIndex: string; level: number; spell: string; source: string }[] = [
+const CLASS_SPELLS: { classIndex: string; level: number; spell: string; source: string }[] = [
   { classIndex: 'druid', level: 1, spell: 'speak-with-animals', source: 'Druidic' },
   { classIndex: 'ranger', level: 1, spell: 'hunters-mark', source: 'Favored Enemy' },
   { classIndex: 'paladin', level: 2, spell: 'divine-smite', source: "Paladin's Smite" },
@@ -87,10 +87,10 @@ export function speciesTraitSpells(traitIds: string[], highElfCantrip?: string):
 }
 
 /** The level a class reaches in this character (0: none). */
-export const levelIn = (levels: Levels, classIndex: string) => levels.find((x) => x.classIndex === classIndex)?.level ?? 0;
+const levelIn = (levels: Levels, classIndex: string) => levels.find((x) => x.classIndex === classIndex)?.level ?? 0;
 
 /** A subclass the character has at (at least) a class level. */
-export const hasSubclass = (levels: Levels, subclassIndex: string, from: number) => levels.some((x) => x.subclassIndex === subclassIndex && x.level >= from);
+const hasSubclass = (levels: Levels, subclassIndex: string, from: number) => levels.some((x) => x.subclassIndex === subclassIndex && x.level >= from);
 
 /** The lowest d20 roll that is a critical hit with weapons: 19 for a Champion (Improved Critical). */
 export function critRange(levels: Levels): number {
