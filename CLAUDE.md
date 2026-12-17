@@ -9,7 +9,7 @@ https://dnd.chasingthemoon.org; `main` deploys automatically.
 - `worker/`: Cloudflare Worker + Durable Objects. `room/` is the game: `game-room.ts` (the Durable Object and the request table), `game.ts` (load, save, broadcast), `players.ts` (`forPlayers`), `clean.ts` (input checks), `rules.ts`, and `handlers/` (one file per area: session, table, map, doors, combat, attacks, characters, world, story, saves); `campaign.ts` saves and images; `accounts.ts` email sign-in.
 - `client/src/`: React 19. `pages/` (DmGame, PlayerGame, TableScreen…), `components/`, `map/art.ts` (map drawing), `styles.css`, `sound.ts`, `rules/` (SRD data).
 - `tests/unit` (node:test), `tests/e2e` (Playwright, several devices playing together).
-- `PLAN.md` (what's being built), `DESIGN.md` (decisions), `docs/ART.md`, `docs/UI.md`.
+- `PLAN.md` (what's being built), `DESIGN.md` (decisions), `docs/ART.md`, `docs/UI.md`, `docs/WORLD.md` (the world we're aiming for, the plan and where Noah's reference maps are: read it before any generator or map-art work).
 
 ## Commands
 - Typecheck: `npm run typecheck` · Unit tests: `npm run test:unit`
@@ -32,6 +32,19 @@ https://dnd.chasingthemoon.org; `main` deploys automatically.
 - No model names in code, commits or docs.
 - No emojis or symbol icons in the UI: use the line icons in Icon.tsx or plain words.
 - When a feature is replaced, remove the old code, styles and tests with it.
+- Forgotten Adventures art never goes into this public repo: check nothing under .webp/.png/.jpg is staged
+  (the app icons `public/icon-*.png` are fine). R2 uploads use new object names only, never overwrite or delete.
+- Secrets only through the secure credential form, never pasted into chat. Never send the user's email anywhere.
+- Ask Noah before putting visual or big changes live; show screenshots first.
+- No time estimates in days or weeks.
+
+## Working with Noah (long-term project)
+- Noah is the user. He gives standing permission to create agents, skills, checks and tools that help the
+  project stay clean, fast and on track: make them when useful and tell him what was added and why.
+- Anything lasting he decides (rules, goals, preferences) goes into this file or `docs/WORLD.md` straight
+  away, so every session and agent follows it without him repeating it. Keep both short and current.
+- Save tokens: tight briefs with file pointers, continue existing agents, run only the relevant tests while
+  working and the full suite once at the end, check your own screenshots small.
 
 ## To-do list
 The project's shared to-do list is the artifact https://claude.ai/artifact/6NeaFmrN9aMHKyiaUHdwdD (collection `items`; fields title, area, status `todo` | `doing` | `waiting` | `done`, note, order, created, doneAt). Read it at the start of a session to see what's planned and in progress. Set an item to `doing` when work starts and to `done` when it's live, and add new items for new work. Write with `if_version`.
