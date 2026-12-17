@@ -6,15 +6,14 @@
 // small enough to send and quick to make.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { distToPolyline, generatePlace } from '../../shared/generate.ts';
+import { generatePlace } from '../../shared/generate.ts';
 import { ensureDoorIds, inBuilding, publicPlace, ROOF_LOOKS, type Feature, type Place } from '../../shared/places.ts';
 import { propReasons } from '../../shared/stands.ts';
 import { stepBlocked } from '../../shared/grid.ts';
-import { pointInPoly, rect } from '../../shared/shapes.ts';
+import { distToPolyline, pointInPoly, rect, walker } from '../../shared/shapes.ts';
 import { area, fieldsAlong, pickCrop, polysOverlap, type Farmland } from '../../shared/settle.ts';
 import { makeRng } from '../../shared/random.ts';
 import { coverageOf, openGrassIn } from '../../shared/coverage.ts';
-import { walker } from '../../shared/generate.ts';
 
 type Ctx = Place['context'];
 type P = { x: number; y: number };

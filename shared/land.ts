@@ -7,10 +7,11 @@
 import { dist, type Point } from './geometry.ts';
 import type { Entrance, Feature, Npc, Place, PlaceContext } from './places.ts';
 import { makeNoise, makeRng, placeName, type Rng } from './random.ts';
-import { blob, onSquare, pointInPoly, r2, rect } from './shapes.ts';
+import { blob, chaikin, distToPolyline, onSquare, pointInPoly, r1, r2, rect, walker, wobblyPath } from './shapes.ts';
 import { makeBuilding, pickShape } from './buildings.ts';
-import { chaikin, distToPolyline, makeNpc, readContext, walker, wobblyPath, type GeneratedPlace } from './generate.ts';
-import { r1, seaPatches, wildArea } from './biome-land.ts';
+import type { GeneratedPlace } from './generate.ts';
+import { makeNpc, readContext } from './folk.ts';
+import { seaPatches, wildArea } from './biome-land.ts';
 import { BEASTS, MONSTERS, makeSite, monstersFor, pickSite, overgrowth, type SiteKind } from './sites.ts';
 import { LOT, Lots, Props, convex, fieldFeatures, fieldsAlong, frontOf, groundWarp, pickCrop, probesOf, yardBehind, type Farmland, type Frame } from './settle.ts';
 import { biomeOf, type Biome } from './biomes.ts';

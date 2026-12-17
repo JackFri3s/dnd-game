@@ -10,9 +10,8 @@ import { dist, type Point } from './geometry.ts';
 import type { BuildingType, Feature } from './places.ts';
 import { makeNoise, type Rng } from './random.ts';
 import type { Laid } from './pieces.ts';
-import { blob, pointInPoly, r2, rect } from './shapes.ts';
+import { blob, boxOf, pointInPoly, r1, r2, rect } from './shapes.ts';
 
-const r1 = (n: number) => Math.round(n * 10) / 10;
 
 // ---------------------------------------------------------------------------
 // Outlines
@@ -46,20 +45,6 @@ export function polysOverlap(a: Point[], b: Point[], margin: number) {
   }
   return true;
 }
-
-const boxOf = (pts: Point[], pad: number) => {
-  let x0 = Infinity;
-  let y0 = Infinity;
-  let x1 = -Infinity;
-  let y1 = -Infinity;
-  for (const p of pts) {
-    if (p.x < x0) x0 = p.x;
-    if (p.y < y0) y0 = p.y;
-    if (p.x > x1) x1 = p.x;
-    if (p.y > y1) y1 = p.y;
-  }
-  return [x0 - pad, y0 - pad, x1 + pad, y1 + pad];
-};
 
 /** Whether a polygon is convex (and not twisted), going either way round. */
 export function convex(poly: Point[]) {

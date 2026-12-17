@@ -8,10 +8,9 @@ import type { Biome } from './biomes.ts';
 import type { Point } from './geometry.ts';
 import type { Feature, PatchKind, TreeKind } from './places.ts';
 import { makeNoise, type Rng } from './random.ts';
-import { blob, cutCorners, distToSegment, pointInPoly, simplify, traceOutlines } from './shapes.ts';
+import { blob, cutCorners, distToPolyline, pointInPoly, r1, roundEdges, simplify, traceOutlines } from './shapes.ts';
 
 /** One decimal is plenty for plants and patches (keeps a big land small). */
-export const r1 = (n: number) => Math.round(n * 10) / 10;
 const p1 = (p: Point): Point => ({ x: r1(p.x), y: r1(p.y) });
 
 /** A number from 0 to 1 for a seed and a few integers (the same every time). */
@@ -262,14 +261,7 @@ export interface Wild {
   walls: number[][];
 }
 
-const edgesOf = (poly: Point[]): number[][] => poly.map((p, i) => [r1(p.x), r1(p.y), r1(poly[(i + 1) % poly.length].x), r1(poly[(i + 1) % poly.length].y)]);
 const lineEdges = (pts: Point[]): number[][] => pts.slice(1).map((p, i) => [r1(pts[i].x), r1(pts[i].y), r1(p.x), r1(p.y)]);
-
-function distToLine(p: Point, pts: Point[]) {
-  let best = Infinity;
-  for (let i = 0; i < pts.length - 1; i++) best = Math.min(best, distToSegment(p, pts[i], pts[i + 1]));
-  return best;
-}
 
 /** A rough blob, smoothed a little and rounded (pools, marsh, scree...). */
 export function patchBlob(rng: Rng, c: Point, r: number, n = 8): Point[] {
@@ -288,7 +280,7 @@ export function seaPatches(depth: (x: number, y: number) => number, w: number, h
   const d: number[] = [];
   for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) d.push(depth((i + 0.5) * S, (j + 0.5) * S));
   const road = new Uint8Array(n * m);
-  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) road[j * n + i] = roads.some((r) => distToLine({ x: (i + 0.5) * S, y: (j + 0.5) * S }, r) < 3) ? 1 : 0;
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) road[j * n + i] = roads.some((r) => distToPolyline({ x: (i + 0.5) * S, y: (j + 0.5) * S }, r) < 3) ? 1 : 0;
   const onRoad = (i: number, j: number) => i >= 0 && j >= 0 && i < n && j < m && road[j * n + i] === 1;
   const out: Feature[] = [];
   const shapes = (test: (v: number) => boolean, kind: PatchKind) => {
@@ -392,7 +384,7 @@ export function wildArea(a: WildArgs): Wild {
       if (kind === 'dune') poly = stretch(poly, c, hashOf(seed, 61) * Math.PI, 1.8, 0.6);
       if (!poly.every((q) => inArea(q, 0.3) && (soft ? a.clear(q, 0) : free(q, 0.3)))) continue;
       out.features.push({ t: 'patch', kind, poly });
-      if (kind === 'pit') out.walls.push(...edgesOf(poly));
+      if (kind === 'pit') out.walls.push(...roundEdges(poly));
       if (!soft) a.used.push(poly);
     }
   }
@@ -406,7 +398,7 @@ export function wildArea(a: WildArgs): Wild {
     if (!free(at, d / 2 + 0.6)) continue;
     const poly = blob(rng, at, d / 2, d > 3.5 ? 9 : 7).map(p1);
     out.features.push({ t: 'rock', poly });
-    out.walls.push(...edgesOf(poly));
+    out.walls.push(...roundEdges(poly));
     a.used.push(poly);
     // Smaller stones tumbled round a big one.
     if (d > 3)
@@ -417,7 +409,7 @@ export function wildArea(a: WildArgs): Wild {
         if (!free(sc, sd / 2 + 0.3)) continue;
         const sp = blob(rng, sc, sd / 2, 6).map(p1);
         out.features.push({ t: 'rock', poly: sp });
-        out.walls.push(...edgesOf(sp));
+        out.walls.push(...roundEdges(sp));
         a.used.push(sp);
       }
   }

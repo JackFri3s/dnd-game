@@ -6,7 +6,7 @@ import type { UndergroundKind } from './underground.ts';
 import type { Trap } from './traps.ts';
 import type { Point } from './geometry.ts';
 import type { Loot } from './treasure.ts';
-import { pointInPoly } from './shapes.ts';
+import { distToPolyline, pointInPoly } from './shapes.ts';
 
 /** 'wild': open land (a forest clearing, a road through the hills, a stretch of coast). */
 export type PlaceKind = 'blank' | 'village' | 'building' | 'cave' | 'dungeon' | 'wild';
@@ -427,7 +427,7 @@ export function looseWalls(place: Pick<Place, 'walls' | 'features'>): number[][]
   const loose = place.walls.filter(([x1, y1, x2, y2]) => {
     // A wall belongs to a shape when its middle lies on (or in) it.
     const m = { x: (x1 + x2) / 2, y: (y1 + y2) / 2 };
-    return !shapes.some((s) => m.x >= s.x0 && m.x <= s.x1 && m.y >= s.y0 && m.y <= s.y1 && (s.inside(m) || s.lines.some((l) => distToLine(l, m) < 0.45)));
+    return !shapes.some((s) => m.x >= s.x0 && m.x <= s.x1 && m.y >= s.y0 && m.y <= s.y1 && (s.inside(m) || s.lines.some((l) => distToPolyline(m, l) < 0.45)));
   });
   looseCache.set(place.walls, { features: place.features, loose });
   return loose;
@@ -465,25 +465,11 @@ export function lowWalls(place: Pick<Place, 'walls' | 'features'> & { kind?: Pla
   const boxes = edges.map((pts) => [Math.min(...pts.map((p) => p.x)) - 1, Math.min(...pts.map((p) => p.y)) - 1, Math.max(...pts.map((p) => p.x)) + 1, Math.max(...pts.map((p) => p.y)) + 1]);
   for (const w of place.walls) {
     const m = { x: (w[0] + w[2]) / 2, y: (w[1] + w[3]) / 2 };
-    if (fences.some((f) => distToLine(f.pts, m) < 0.45) || wells.some((f) => Math.abs(Math.hypot(m.x - f.x, m.y - f.y) - 0.85) < 0.45)) low.add(w);
-    else if (edges.some((pts, i) => m.x >= boxes[i][0] && m.x <= boxes[i][2] && m.y >= boxes[i][1] && m.y <= boxes[i][3] && distToLine(pts, m) < 0.45)) low.add(w);
+    if (fences.some((f) => distToPolyline(m, f.pts) < 0.45) || wells.some((f) => Math.abs(Math.hypot(m.x - f.x, m.y - f.y) - 0.85) < 0.45)) low.add(w);
+    else if (edges.some((pts, i) => m.x >= boxes[i][0] && m.x <= boxes[i][2] && m.y >= boxes[i][1] && m.y <= boxes[i][3] && distToPolyline(m, pts) < 0.45)) low.add(w);
   }
   lowCache.set(place.walls, { features: place.features, low });
   return low;
-}
-
-/** Distance from p to a polyline. */
-function distToLine(pts: Point[], p: Point) {
-  let best = Infinity;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i];
-    const b = pts[i + 1];
-    const vx = b.x - a.x;
-    const vy = b.y - a.y;
-    const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / (vx * vx + vy * vy || 1)));
-    best = Math.min(best, Math.hypot(p.x - (a.x + t * vx), p.y - (a.y + t * vy)));
-  }
-  return best;
 }
 
 /**

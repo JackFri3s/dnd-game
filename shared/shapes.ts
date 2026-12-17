@@ -1,7 +1,7 @@
-// Shape helpers shared by the generators: rectangles, outlines of filled cells,
-// rounding staircase corners, simplifying outlines.
+// Shape helpers shared by the generators: rectangles, lines and distances, outlines of filled
+// cells, rounding staircase corners, simplifying outlines.
 
-import type { Point } from './geometry.ts';
+import { dist, type Point } from './geometry.ts';
 import type { Rng } from './random.ts';
 
 /** The corners of a w × h rectangle centred on (cx, cy), turned by angle a. */
@@ -32,6 +32,132 @@ export function distToSegment(p: Point, a: Point, b: Point) {
   const vy = b.y - a.y;
   const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / (vx * vx + vy * vy || 1)));
   return Math.hypot(p.x - (a.x + t * vx), p.y - (a.y + t * vy));
+}
+
+/** Shortest distance from p to a polyline (roads, rivers, fences). */
+export function distToPolyline(p: Point, pts: Point[]) {
+  let best = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) best = Math.min(best, distToSegment(p, pts[i], pts[i + 1]));
+  return best;
+}
+
+/** The nearest point to p on a polyline, and how far it is. */
+export function nearestOnLine(p: Point, pts: Point[]) {
+  let best = { d: Infinity, q: p };
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const vx = b.x - a.x;
+    const vy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / (vx * vx + vy * vy || 1)));
+    const q = { x: a.x + vx * t, y: a.y + vy * t };
+    const d = dist(p, q);
+    if (d < best.d) best = { d, q };
+  }
+  return best;
+}
+
+/** Where segments a-b and c-d cross (null if they don't). */
+export function segmentIntersection(a: Point, b: Point, c: Point, d: Point): Point | null {
+  const den = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x);
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((c.x - a.x) * (d.y - c.y) - (c.y - a.y) * (d.x - c.x)) / den;
+  const u = ((c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)) / den;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t } : null;
+}
+
+/** The shortest distance between two line segments (0 if they cross). */
+export function segmentGap(a: Point, b: Point, c: Point, d: Point) {
+  if (segmentIntersection(a, b, c, d)) return 0;
+  return Math.min(distToSegment(a, c, d), distToSegment(b, c, d), distToSegment(c, a, b), distToSegment(d, a, b));
+}
+
+/** The box round some points, `pad` wider all round: [x0, y0, x1, y1]. */
+export const boxOf = (pts: Point[], pad: number) => {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const p of pts) {
+    if (p.x < x0) x0 = p.x;
+    if (p.y < y0) y0 = p.y;
+    if (p.x > x1) x1 = p.x;
+    if (p.y > y1) y1 = p.y;
+  }
+  return [x0 - pad, y0 - pad, x1 + pad, y1 + pad];
+};
+
+/** Whether two boxes from `boxOf` overlap (touching counts). */
+export const overlaps = (a: number[], b: number[]) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
+
+/** The walls round an outline, one [x1, y1, x2, y2] per side. */
+export const edges = (poly: Point[]): number[][] => poly.map((p, i) => [p.x, p.y, poly[(i + 1) % poly.length].x, poly[(i + 1) % poly.length].y]);
+
+/** The same, rounded to a tenth (wild places' walls). */
+export const roundEdges = (poly: Point[]): number[][] => poly.map((p, i) => [r1(p.x), r1(p.y), r1(poly[(i + 1) % poly.length].x), r1(poly[(i + 1) % poly.length].y)]);
+
+/** How far apart two angles are (0 to π). */
+export const angleDiff = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+/** The middle of an outline (the average of its corners). */
+export const centreOf = (poly: Point[]) => poly.reduce((a, p) => ({ x: a.x + p.x / poly.length, y: a.y + p.y / poly.length }), { x: 0, y: 0 });
+
+/** A wobbly path from a to b (roads, rivers). */
+export function wobblyPath(rng: Rng, a: Point, b: Point, wobble: number, step = 6): Point[] {
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const n = Math.max(2, Math.round(len / step));
+  const px = -(b.y - a.y) / len;
+  const py = (b.x - a.x) / len;
+  let off = 0;
+  const pts: Point[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    if (i > 0 && i < n) off = Math.max(-wobble, Math.min(wobble, off + rng.range(-wobble / 2, wobble / 2)));
+    else off = 0;
+    pts.push({ x: a.x + (b.x - a.x) * t + px * off, y: a.y + (b.y - a.y) * t + py * off });
+  }
+  return pts;
+}
+
+/** Rounds a polyline's corners (keeps its two ends). */
+export function chaikin(pts: Point[], iterations: number): Point[] {
+  let out = pts;
+  for (let k = 0; k < iterations; k++) {
+    const next: Point[] = [out[0]];
+    for (let i = 0; i < out.length - 1; i++) {
+      const a = out[i];
+      const b = out[i + 1];
+      next.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 }, { x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+    }
+    next.push(out[out.length - 1]);
+    out = next;
+  }
+  return out;
+}
+
+/** Walks along a polyline: the point and direction at a distance from its start. */
+export function walker(pts: Point[]) {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + dist(pts[i - 1], pts[i]));
+  const length = cum[cum.length - 1];
+  const at = (d: number) => {
+    let i = 1;
+    while (i < pts.length - 1 && cum[i] < d) i++;
+    const a = pts[i - 1];
+    const b = pts[i];
+    const t = Math.max(0, Math.min(1, (d - cum[i - 1]) / (cum[i] - cum[i - 1] || 1)));
+    return { p: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, dir: Math.atan2(b.y - a.y, b.x - a.x) };
+  };
+  return { length, at };
+}
+
+/** Where a ray from p (angle a) leaves a w × h map. */
+export function toEdge(p: Point, a: number, w: number, h: number): Point {
+  const dx = Math.cos(a);
+  const dy = Math.sin(a);
+  const ts = [dx > 1e-6 ? (w - p.x) / dx : Infinity, dx < -1e-6 ? -p.x / dx : Infinity, dy > 1e-6 ? (h - p.y) / dy : Infinity, dy < -1e-6 ? -p.y / dy : Infinity];
+  const t = Math.min(...ts);
+  return { x: p.x + dx * t, y: p.y + dy * t };
 }
 
 /** A rough blob (puddles, rock outcrops). */
@@ -115,6 +241,7 @@ export function simplify(l: Point[], tolerance: number): Point[] {
   return out.length >= 3 ? out : l;
 }
 
+export const r1 = (n: number) => Math.round(n * 10) / 10;
 export const r2 = (n: number) => Math.round(n * 100) / 100;
 
 // ---------------------------------------------------------------------------

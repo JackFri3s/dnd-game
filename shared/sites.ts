@@ -8,10 +8,10 @@ import type { Biome } from './biomes.ts';
 import type { Point } from './geometry.ts';
 import type { Entrance, Feature, Npc, Place, PlaceContext } from './places.ts';
 import type { Rng } from './random.ts';
-import { blob, pointInPoly } from './shapes.ts';
-import { patchBlob, pickTree, r1, treeSize } from './biome-land.ts';
+import { blob, pointInPoly, r1, roundEdges } from './shapes.ts';
+import { patchBlob, pickTree, treeSize } from './biome-land.ts';
 import { makeBuilding } from './buildings.ts';
-import { makeNpc, readContext } from './generate.ts';
+import { makeNpc, readContext } from './folk.ts';
 
 export type SiteKind =
   | 'camp'
@@ -140,7 +140,6 @@ export interface Site {
   clearing: { c: Point; r: number };
 }
 
-const edgesOf = (poly: Point[]): number[][] => poly.map((p, i) => [r1(p.x), r1(p.y), r1(poly[(i + 1) % poly.length].x), r1(poly[(i + 1) % poly.length].y)]);
 
 /** Makes a site. Returns null when there's no room for it. */
 export function makeSite(a: SiteArgs): Site | null {
@@ -162,7 +161,7 @@ export function makeSite(a: SiteArgs): Site | null {
   const rock = (c: Point, d: number, n = 7) => {
     const poly = blob(rng, c, d / 2, n).map((p) => ({ x: r1(p.x), y: r1(p.y) }));
     s.features.push({ t: 'rock', poly });
-    s.walls.push(...edgesOf(poly));
+    s.walls.push(...roundEdges(poly));
     return poly;
   };
   const label = (text: string) => s.features.push({ t: 'label', x: r1(at.x), y: r1(at.y - 1), text, bid });
@@ -281,7 +280,7 @@ export function makeSite(a: SiteArgs): Site | null {
         const p = around(R + rng.range(3, 5), rng.range(0, Math.PI * 2));
         if (!a.free(p, 1.5)) continue;
         const pit = patch('pit', p, rng.range(0.7, 1.2), 7);
-        s.walls.push(...edgesOf(pit));
+        s.walls.push(...roundEdges(pit));
         s.footprint.push(pit);
       }
       for (let k = 0; k < rng.int(1, 3); k++) {
@@ -428,7 +427,7 @@ export function makeSite(a: SiteArgs): Site | null {
         const p = around(rng.range(0, 4.5), rng.range(0, Math.PI * 2));
         if (s.footprint.some((f) => pointInPoly(p, f) || f.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 2.2))) continue;
         const pit = patch('pit', p, rng.range(0.8, 1.6), 8);
-        s.walls.push(...edgesOf(pit));
+        s.walls.push(...roundEdges(pit));
         s.footprint.push(pit);
       }
       patch('scree', around(5, rng.range(0, Math.PI * 2)), 1.6, 7);

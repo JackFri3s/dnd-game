@@ -2,8 +2,8 @@
 // over it (never lying along the water), and never two touching or on top of each other.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generatePlace, segmentGap } from '../../shared/generate.ts';
-import { distToSegment } from '../../shared/shapes.ts';
+import { generatePlace } from '../../shared/generate.ts';
+import { distToSegment, segmentGap } from '../../shared/shapes.ts';
 import type { Feature, Place } from '../../shared/places.ts';
 
 type P = { x: number; y: number };
