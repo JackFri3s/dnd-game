@@ -9,7 +9,7 @@ https://dnd.chasingthemoon.org; `main` deploys automatically.
 - `worker/`: Cloudflare Worker + Durable Objects. `room/` is the game: `game-room.ts` (the Durable Object and the request table), `game.ts` (load, save, broadcast), `players.ts` (`forPlayers`), `clean.ts` (input checks), `rules.ts`, and `handlers/` (one file per area: session, table, map, doors, combat, attacks, characters, world, story, saves); `campaign.ts` saves and images; `accounts.ts` email sign-in.
 - `client/src/`: React 19. `pages/` (DmGame, PlayerGame, TableScreen…), `components/`, `map/art.ts` (map drawing), `styles.css`, `sound.ts`, `rules/` (SRD data).
 - `tests/unit` (node:test), `tests/e2e` (Playwright, several devices playing together).
-- `PLAN.md` (what's being built), `DESIGN.md` (decisions), `docs/ART.md`, `docs/UI.md`.
+- `PLAN.md` (what's being built), `DESIGN.md` (decisions), `docs/ART.md`, `docs/UI.md`, `docs/WORLD.md` (the world we're aiming for, the plan and where Noah's reference maps are: read it before any generator or map-art work).
 
 ## Commands
 - Typecheck: `npm run typecheck` · Unit tests: `npm run test:unit`

@@ -1,0 +1,47 @@
+# The world: what we're aiming for
+
+Noah's goal: generated places that feel hand-made, like the Forgotten Adventures battle maps,
+and make players want to explore. Read this before any work on generators or map art.
+
+## Principles
+- **Fresh every time.** Pick a map type (village, farmstead, gatehouse, forest, cave, crypt…) or
+  Random and get a new layout each click. No fixed hand-drawn layouts, not even for a single
+  building: repeats get noticed. Only pictures are reused; turn, scale, variant and arrangement vary.
+- **Everything has a reason.** Objects sit where someone would put them (coal by the forge, hay by
+  the stalls, crates by the warehouse door, goods by their stall). Measure it: things without a
+  reason stay under 1%.
+- **Grown, not drawn.** No ruler-straight lines or plain boxes where real places would be irregular:
+  buildings with wings, porches, cut corners, round ends; fences that bend and kink; fields that
+  follow the land; squares of many shapes, crisp or loose; caves that wander.
+- **Small details tell stories.** A rubble pile, a missing rail, washing across a lane, a ruin by a
+  lone tower, moss where walls meet the ground, cart tracks where wagons turn.
+- **Many kinds of place.** Lone buildings, a wall with a gate, bridges, camps, farmsteads, not only
+  villages and dungeons.
+- **Light and mood.** Sharp window light at night, glowing forges, dark around caves; the same place
+  by day, night and season.
+
+## Plan (after the villages go live)
+1. Buildings of any shape, roofs per part, clutter by purpose.
+2. Small special places from rules, plus the map-type picker and Random.
+3. Forests and seasons; art split into packs loaded only when needed.
+4. Caves and dungeons.
+5. Insides (roof off when the party goes in).
+6. Towns and cities.
+
+Each stage: study the references and write down their rules, design with Noah first (options and
+screenshots), build, check with measurements over many seeds and side by side with the references,
+then Noah decides whether it goes live.
+
+## References
+Noah's reference maps (Forgotten Adventures art, never in this public repo) are in the private R2
+bucket `ctm-dnd-source` under `refs/2026-12-17/` (35 maps: forests, swamps, caves, mines, crypts,
+cellars, tavern, warehouses, stable yard, smithy, farmstead, lone tower, town gate, streets, bazaar,
+bridge) and `refs/2026-12-earlier/` (8 village and town maps). Download with
+`npx wrangler r2 object get "ctm-dnd-source/refs/<folder>/<name>" --file <out> --remote`.
+
+## Keeping the code lean
+- Remove what a change replaces; report lines added and removed.
+- Reuse one toolkit for shapes, bendy lines, noise and placement by reason.
+- Keep files small enough to read in one go; split by area when they grow.
+- Save tokens: run only the tests for your area while working and the full suite once at the end;
+  check your own screenshots small; continue existing agents rather than starting new ones.
