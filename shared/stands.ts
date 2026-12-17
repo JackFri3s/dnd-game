@@ -7,7 +7,7 @@ import { dist, type Point } from './geometry.ts';
 import type { Entrance, Feature, Stand, StandWhy } from './places.ts';
 import { inBuilding } from './places.ts';
 import type { Rng } from './random.ts';
-import { distToSegment, pointInPoly, r2, hull } from './shapes.ts';
+import { distToSegment, pointInPoly, r2, rect, hull } from './shapes.ts';
 
 type Building = Extract<Feature, { t: 'building' }>;
 type Furniture = Extract<Feature, { t: 'furniture' }>;
@@ -68,7 +68,9 @@ function survey(features: Feature[], entrances: Entrance[]) {
   for (const f of fences) if (f.bid && !f.stone) byBid.set(f.bid, [...(byBid.get(f.bid) ?? []), ...f.pts]);
   const yards = [...byBid.values()].map(hull).filter((q) => q.length >= 3);
   const inYard = (p: Point) => yards.some((q) => pointInPoly(p, q));
-  const nearBuilding = (p: Point, r: number) => bNear.within(p, r + 16).some((x) => polyDist(p, x.b.poly, true) < r || inBuilding(x.b, p));
+  // (its wings too, not only its main part)
+  const shapes = new Map(buildings.map((b) => [b, b.parts?.length ? b.parts.map((q) => rect(q.x, q.y, q.w, q.h, q.a)) : [b.poly]]));
+  const nearBuilding = (p: Point, r: number) => bNear.within(p, r + 16).some((x) => shapes.get(x.b)!.some((q) => polyDist(p, q, true) < r) || inBuilding(x.b, p));
   return { buildings, bNear, inAny, furniture, outdoors, things, roads, fences, fields, wells, water, squares, doors, doorNear, nearBuilding, inYard };
 }
 
@@ -85,7 +87,7 @@ function centreOf(poly: Point[]): Point {
 /** Whether someone could stand at p: on open ground, not in a building, a thing, a field, a fence, the well or a road. */
 function standable(s: ReturnType<typeof survey>, p: Point, size: { w: number; h: number }) {
   if (p.x < 1 || p.y < 1 || p.x > size.w - 1 || p.y > size.h - 1) return false;
-  if (s.nearBuilding(p, 0.45)) return false;
+  if (s.nearBuilding(p, 0.62)) return false;
   // (never in a doorway)
   if (s.doorNear.within(p, 1.35).length) return false;
   if (s.things.within(p, 2.6).some((f) => Math.abs((p.x - f.x) * Math.cos(f.a) + (p.y - f.y) * Math.sin(f.a)) < f.w / 2 + 0.65 && Math.abs(-(p.x - f.x) * Math.sin(f.a) + (p.y - f.y) * Math.cos(f.a)) < f.h / 2 + 0.65)) return false;

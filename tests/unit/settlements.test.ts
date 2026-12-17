@@ -491,3 +491,41 @@ test('village squares come in many shapes, crisp or loose; back lanes are never 
   }
   assert.ok(straight < total * 0.4, `${((straight / total) * 100).toFixed(0)}% of the fences run ruler-straight`);
 });
+
+test('villages are worn in: roads vary in width and run straight between kinks, the square is the ground between its buildings, fences join something', () => {
+  let ends = 0;
+  let loose = 0;
+  for (const p of villages('medium')) {
+    const roads = of(p, 'road').filter((r) => r.w >= 2 && !r.path);
+    // Width at each point, wider and narrower along the way (never a ruled band).
+    for (const r of roads.slice(0, 3)) {
+      assert.equal(r.ws?.length, r.pts.length);
+      assert.ok(Math.max(...r.ws!) / Math.min(...r.ws!) > 1.15, `a road of one width all along`);
+    }
+    // No sweeping arcs: along the main road, the heading stays put for long runs.
+    const walk = walker(roads[0].pts);
+    let steady = 0;
+    let all = 0;
+    for (let d = 0; d + 6 < walk.length; d += 2, all++) if (Math.abs(Math.sin(walk.at(d + 6).dir - walk.at(d).dir)) < 0.05) steady++;
+    assert.ok(steady > all * 0.6, `the main road curves all along (${steady} of ${all} steady)`);
+    // The square: an open outline with its worn middle inside it, not a drawn oval.
+    const sq = of(p, 'square')[0];
+    assert.ok(sq.core && sq.core.every((q) => pointInPoly(q, sq.poly) || distToPolyline(q, [...sq.poly, sq.poly[0]]) < 0.6), 'the worn middle lies in the square');
+    // Fences: each end at a building, another fence or a field, or facing its gatepost.
+    const fences = of(p, 'fence').filter((f) => !f.stone);
+    const fields = of(p, 'field');
+    const buildings = of(p, 'building').flatMap((b) => (b.parts?.length ? b.parts.map((q) => rect(q.x, q.y, q.w, q.h, q.a)) : [b.poly]));
+    for (const f of fences)
+      for (const e of [f.pts[0], f.pts[f.pts.length - 1]]) {
+        ends++;
+        const near = (pts: { x: number; y: number }[], m: number) => distToPolyline(e, pts) < m;
+        const ok =
+          buildings.some((b) => pointInPoly(e, b) || near([...b, b[0]], 0.8)) ||
+          fields.some((g) => near([...g.poly, g.poly[0]], 0.8)) ||
+          fences.some((o) => o !== f && (near(o.pts, 0.7) || [o.pts[0], o.pts[o.pts.length - 1]].some((q) => Math.hypot(q.x - e.x, q.y - e.y) < 2.6))) ||
+          (f.pts.length > 2 && Math.hypot(f.pts[0].x - f.pts[f.pts.length - 1].x, f.pts[0].y - f.pts[f.pts.length - 1].y) < 2.6);
+        if (!ok) loose++;
+      }
+  }
+  assert.ok(loose <= ends * 0.03, `${loose} of ${ends} fence ends out in the open`);
+});

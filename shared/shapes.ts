@@ -135,6 +135,54 @@ export function wobblyPath(rng: Rng, a: Point, b: Point, wobble: number, step = 
   return pts;
 }
 
+/**
+ * A worn track from a to b: fairly straight runs (about `run` squares, uneven) joined by small
+ * kinks where it was trodden round something, never one sweeping arc; corners only just eased.
+ */
+export function kinkedPath(rng: Rng, a: Point, b: Point, wobble: number, run = 14): Point[] {
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const px = -(b.y - a.y) / len;
+  const py = (b.x - a.x) / len;
+  const ts = [0];
+  while (ts[ts.length - 1] < len - run * 0.6) ts.push(ts[ts.length - 1] + run * rng.range(0.6, 1.4));
+  ts[ts.length - 1] = len;
+  if (ts.length < 2) ts.push(len);
+  let off = 0;
+  const pts = ts.map((t, i) => {
+    // (each bend a small step aside, now and then none: a long straight)
+    if (i > 0 && i < ts.length - 1 && rng.chance(0.8)) off = Math.max(-wobble, Math.min(wobble, off + rng.range(-wobble * 0.7, wobble * 0.7)));
+    const o = i === 0 || i === ts.length - 1 ? 0 : off;
+    return { x: a.x + ((b.x - a.x) * t) / len + px * o, y: a.y + ((b.y - a.y) * t) / len + py * o };
+  });
+  return easeCorners(pts, 2.2);
+}
+
+/** Eases a polyline's corners over `r` squares each side (keeps its ends), points about 1.5 apart. */
+export function easeCorners(pts: Point[], r: number): Point[] {
+  const out: Point[] = [pts[0]];
+  const line = (p: Point, q: Point) => {
+    const n = Math.max(1, Math.round(Math.hypot(q.x - p.x, q.y - p.y) / 1.5));
+    for (let k = 1; k <= n; k++) out.push({ x: p.x + ((q.x - p.x) * k) / n, y: p.y + ((q.y - p.y) * k) / n });
+  };
+  let from = pts[0];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [a, p, b] = [pts[i - 1], pts[i], pts[i + 1]];
+    const la = Math.hypot(a.x - p.x, a.y - p.y) || 1;
+    const lb = Math.hypot(b.x - p.x, b.y - p.y) || 1;
+    const ca = Math.min(r, la / 2.5) / la;
+    const cb = Math.min(r, lb / 2.5) / lb;
+    const s = { x: p.x + (a.x - p.x) * ca, y: p.y + (a.y - p.y) * ca };
+    const e = { x: p.x + (b.x - p.x) * cb, y: p.y + (b.y - p.y) * cb };
+    line(from, s);
+    // (a short bend: three points on the curve from s round p to e)
+    for (const t of [0.25, 0.5, 0.75]) out.push({ x: (1 - t) ** 2 * s.x + 2 * t * (1 - t) * p.x + t * t * e.x, y: (1 - t) ** 2 * s.y + 2 * t * (1 - t) * p.y + t * t * e.y });
+    out.push(e);
+    from = e;
+  }
+  line(from, pts[pts.length - 1]);
+  return out;
+}
+
 /** Rounds a polyline's corners (keeps its two ends). */
 export function chaikin(pts: Point[], iterations: number): Point[] {
   let out = pts;

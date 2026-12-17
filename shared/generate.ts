@@ -27,6 +27,7 @@ import { dressYards } from './village/yards.ts';
 import { fillGaps } from './village/infill.ts';
 import { outskirts } from './village/outskirts.ts';
 import { finish } from './village/finish.ts';
+import { wear } from './village/wear.ts';
 
 export type GeneratedPlace = Omit<Place, 'id' | 'parentId' | 'parentEntranceId'>;
 
@@ -48,6 +49,7 @@ function generateVillage(seed: number, ctx: PlaceContext, name?: string, town = 
   const v7 = Object.assign(v6, dressYards(v6));
   fillGaps(v7);
   outskirts(v7);
+  wear(v7);
   return finish(v7);
 }
 

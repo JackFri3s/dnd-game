@@ -21,24 +21,30 @@ export function dressYards(village: Dressed) {
   const nearHouse = (p: Point, m: number) => lots.hits([{ x: p.x - 0.05, y: p.y - 0.05 }, { x: p.x + 0.05, y: p.y - 0.05 }, { x: p.x + 0.05, y: p.y + 0.05 }, { x: p.x - 0.05, y: p.y + 0.05 }], m, [LOT.building]);
   const bendK = (p: Point) => (nearHouse(p, 0.45) ? 0 : nearHouse(p, 1.1) ? 0.5 : 1);
   const bent = (pts: Point[]) => wobbly(pts, false, yardWarp, 2.2, (p) => Math.min(bendK(p), dist(p, pts[0]) / 2, dist(p, pts[pts.length - 1]) / 2));
-  /** A garden's outline bent a little, and a fence along it all but a gateway (side 0 from `gateAt` of the way along). */
+  /** A garden's outline bent a little, and a fence all round it but a gateway (in side 0, `gateAt` of the way along). */
   const bentPlot = (poly: Point[], gateAt: number) => {
     const sides = poly.map((v, i) => wobbly([v, poly[(i + 1) % poly.length]], false, yardWarp, 2.2, bendK));
     const shape = sides.flatMap((l) => l.slice(0, -1));
     const s0 = sides[0];
     const total = s0.slice(1).reduce((t, q, i) => t + dist(s0[i], q), 0);
-    const head: Point[] = [s0[0]];
-    for (let i = 1, gone = 0; i < s0.length; i++) {
-      const L = dist(s0[i - 1], s0[i]);
-      if (gone + L >= total * gateAt) {
-        const k = (total * gateAt - gone) / (L || 1);
-        head.push({ x: r2(s0[i - 1].x + (s0[i].x - s0[i - 1].x) * k), y: r2(s0[i - 1].y + (s0[i].y - s0[i - 1].y) * k) });
-        break;
+    // (side 0 cut at a distance along it: the part before and the part after)
+    const cut = (at: number): [Point[], Point[]] => {
+      for (let i = 1, gone = 0; i < s0.length; i++) {
+        const L = dist(s0[i - 1], s0[i]);
+        if (gone + L >= at) {
+          const k = (at - gone) / (L || 1);
+          const q = { x: r2(s0[i - 1].x + (s0[i].x - s0[i - 1].x) * k), y: r2(s0[i - 1].y + (s0[i].y - s0[i - 1].y) * k) };
+          return [[...s0.slice(0, i), q], [q, ...s0.slice(i)]];
+        }
+        gone += L;
       }
-      head.push(s0[i]);
-      gone += L;
-    }
-    const fence = [...sides.slice(1).flatMap((l, j) => (j ? l.slice(1) : l)), ...head.slice(1)];
+      return [s0, [s0[s0.length - 1]]];
+    };
+    // (a gateway about a square and a half wide, the fence round from one post to the other)
+    const g = Math.max(0.8, Math.min(total - 0.8, total * gateAt));
+    const [head] = cut(g - 0.7);
+    const [, tail] = cut(g + 0.7);
+    const fence = [...tail, ...sides.slice(1).flatMap((l) => l.slice(1)), ...head.slice(1)];
     return { shape, fence };
   };
   const yardOut = { features: [] as Feature[], trees: [] as Point[] };
