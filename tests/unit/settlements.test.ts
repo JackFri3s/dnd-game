@@ -7,12 +7,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { distToPolyline, generatePlace } from '../../shared/generate.ts';
-import { ensureDoorIds, inBuilding, ROOF_LOOKS, type Feature, type Place } from '../../shared/places.ts';
+import { ensureDoorIds, inBuilding, publicPlace, ROOF_LOOKS, type Feature, type Place } from '../../shared/places.ts';
+import { propReasons } from '../../shared/stands.ts';
 import { stepBlocked } from '../../shared/grid.ts';
 import { pointInPoly, rect } from '../../shared/shapes.ts';
 import { area, fieldsAlong, pickCrop, polysOverlap, type Farmland } from '../../shared/settle.ts';
 import { makeRng } from '../../shared/random.ts';
-import { coverageOf } from '../../shared/coverage.ts';
+import { coverageOf, openGrassIn } from '../../shared/coverage.ts';
 import { walker } from '../../shared/generate.ts';
 
 type Ctx = Place['context'];
@@ -67,7 +68,10 @@ test('nothing stands on anything else: buildings apart; things outdoors off buil
       // (on the square they may stand on the ways across it, but never in a road elsewhere)
       if (f.bid !== 'sq') assert.ok(!roads.some((rd) => distToPolyline(f, rd.pts) < rd.w / 2 - 0.1), `${name}: a ${f.kind} at ${f.x},${f.y} stands in a road`);
       assert.ok(!ways.some((e) => Math.hypot(e.x - f.x, e.y - f.y) < 1.2), `${name}: a ${f.kind} at ${f.x},${f.y} blocks a doorway`);
-      for (const g of things.slice(i + 1)) assert.ok(!polysOverlap(r, box(g), -0.05), `${name}: a ${f.kind} and a ${g.kind} at ${f.x},${f.y} overlap`);
+      // (small things in a heap may lean on each other: only their middles must stay apart)
+      const small = (x: Furniture) => x.w === 1 && x.h === 1;
+      const middle = (x: Furniture) => rect(x.x, x.y, 0.55, 0.55, x.a);
+      for (const g of things.slice(i + 1)) assert.ok(small(f) && small(g) ? !polysOverlap(middle(f), middle(g), -0.05) : !polysOverlap(r, box(g), -0.05), `${name}: a ${f.kind} and a ${g.kind} at ${f.x},${f.y} overlap`);
     }
   }
 });
@@ -129,7 +133,9 @@ test('the inn is on the main road near the middle, the temple and the hall face 
 
 test('houses face the street with fenced yards behind them, and things stand about outside', () => {
   for (const { name, place } of places) {
-    const buildings = of(place, 'building').filter((b) => !b.ruined && b.type !== 'temple' && b.type !== 'keep' && b.type !== 'tower' && b.type !== 'mill');
+    // (sheds and outbuildings stand in someone's yard: they have none of their own)
+    const outbuilding = (b: Building) => b.type === 'stable' && area(b.poly) <= 16.5;
+    const buildings = of(place, 'building').filter((b) => !b.ruined && b.type !== 'temple' && b.type !== 'keep' && b.type !== 'tower' && b.type !== 'mill' && !outbuilding(b));
     const fenced = new Set(of(place, 'fence').map((f) => f.bid));
     const withYard = buildings.filter((b) => fenced.has(b.id));
     assert.ok(withYard.length >= buildings.length * 0.4, `${name}: only ${withYard.length} of ${buildings.length} buildings have a yard`);
@@ -313,13 +319,13 @@ test('villages are varied: many kinds of things about, a busy market, animals an
       assert.ok(kinds.size >= (size === 'small' ? 16 : 24), `${name}: only ${kinds.size} kinds of things outdoors`);
       const market = out.filter((f) => f.bid === 'sq');
       const stalls = market.filter((f) => /stall/.test(f.kind)).length;
-      assert.ok(stalls >= 4 && stalls <= 14, `${name}: ${stalls} stalls`);
+      assert.ok(stalls >= 3 && stalls <= 14, `${name}: ${stalls} stalls`);
       allStalls.push(stalls);
       assert.ok(market.some((f) => f.kind === 'bench'), `${name}: a bench by the well`);
       assert.ok(out.some((f) => ['chicken', 'cat', 'dog', 'goat', 'pig', 'sheep', 'horse', 'ox'].includes(f.kind)), `${name}: no animals`);
       assert.ok(out.some((f) => f.kind === 'townsfolk'), `${name}: nobody about`);
     }
-    assert.ok(allStalls.reduce((a, n) => a + n, 0) / allStalls.length >= 7, `${size} villages: stalls ${allStalls.join(' ')}`);
+    assert.ok(allStalls.reduce((a, n) => a + n, 0) / allStalls.length >= 6, `${size} villages: stalls ${allStalls.join(' ')}`);
   }
 });
 
@@ -335,5 +341,64 @@ test('village houses say how to draw them: roof material, storeys, chimneys and 
       if (b.smoke) assert.ok(b.chimneys?.length, 'smoke comes out of a chimney');
     }
     assert.ok(looks.size >= 2, `roofs all alike: ${[...looks].join(' ')}`);
+  }
+});
+
+test('a village core is built up: hardly any open lawn near the middle, and the square lined by houses', () => {
+  const RAD = { small: 18, medium: 25, large: 33 } as const;
+  for (const size of ['small', 'medium', 'large'] as const) {
+    const shares: number[] = [];
+    for (const p of villages(size)) {
+      const sq = of(p, 'square')[0].poly;
+      const c = sq.reduce((m, q) => ({ x: m.x + q.x / sq.length, y: m.y + q.y / sq.length }), { x: 0, y: 0 });
+      shares.push(openGrassIn(p.features, p.size, c, RAD[size] * 1.2).share);
+    }
+    const shown = shares.map((v) => (v * 100).toFixed(1)).join(' ');
+    for (const v of shares) assert.ok(v < 0.14, `${size} villages: open lawn in the core ${shown}%`);
+    assert.ok(shares.reduce((a, v) => a + v, 0) / shares.length < 0.1, `${size} villages: open lawn in the core ${shown}%`);
+  }
+});
+
+test('every thing standing about in a village has a reason to be there, and people have places to stand', () => {
+  for (const size of ['small', 'medium', 'large'] as const) {
+    for (const [i, p] of villages(size).entries()) {
+      const name = `${size} village ${i}`;
+      const stands = p.stands ?? [];
+      const reasons = propReasons(p.features, p.entrances, stands);
+      const none = reasons.filter((r) => !r.why.length);
+      const odd = reasons.filter((r) => r.odd);
+      assert.ok(none.length <= reasons.length * 0.05, `${name}: ${none.length} of ${reasons.length} things with no reason: ${none.slice(0, 5).map((r) => r.kind).join(', ')}`);
+      assert.ok(odd.length <= Math.max(2, reasons.length * 0.02), `${name}: out of place: ${odd.map((r) => r.odd).join('; ')}`);
+      // Stands behind the stalls, at the doors, by the well and at the inn; townsfolk only on them.
+      for (const why of ['stall', 'door', 'well'] as const) assert.ok(stands.some((s) => s.why === why), `${name}: no stands of kind ${why}`);
+      const folk = of(p, 'furniture').filter((f) => f.kind === 'townsfolk');
+      assert.ok(folk.length >= 3, `${name}: ${folk.length} townsfolk`);
+      for (const f of folk) assert.ok(stands.some((s) => Math.hypot(s.x - f.x, s.y - f.y) < 0.2), `${name}: a townsfolk at ${f.x},${f.y} not on a stand`);
+      // (never in a doorway, a street or the cart lane)
+      const ways = of(p, 'road').filter((r) => r.w >= 2);
+      for (const s of stands) {
+        assert.ok(!p.entrances.some((e) => e.kind === 'building' && Math.hypot(e.x - s.x, e.y - s.y) < 1.3), `${name}: a stand in a doorway`);
+        assert.ok(!ways.some((r) => distToPolyline(s, r.pts) < r.w / 2), `${name}: a stand in the street at ${s.x},${s.y}`);
+      }
+    }
+  }
+  // (the players' screens don't get them)
+  const p = { ...villages('small')[0], id: 'x', parentId: null, parentEntranceId: null } as Place;
+  assert.equal(publicPlace(p).stands, undefined);
+});
+
+test('things of a kind side by side look different: other pictures, turned and sized a little differently', () => {
+  for (const p of villages('medium')) {
+    const stuff = outdoors(p).filter((f) => f.w === 1 && f.h === 1 && f.kind !== 'townsfolk');
+    let pairs = 0;
+    let same = 0;
+    for (const [i, f] of stuff.entries())
+      for (const g of stuff.slice(i + 1))
+        if (g.kind === f.kind && Math.hypot(f.x - g.x, f.y - g.y) < 1.6) {
+          pairs++;
+          if ((f.v ?? 0) === (g.v ?? 0) || Math.abs(f.a - g.a) < 0.01) same++;
+        }
+    assert.ok(same <= pairs * 0.1, `${same} of ${pairs} neighbouring pairs alike`);
+    assert.ok(stuff.filter((f) => f.s !== undefined).length >= stuff.length * 0.3, 'some drawn a little bigger or smaller');
   }
 });

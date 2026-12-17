@@ -8,16 +8,17 @@
 
 import { dist, type Point } from './geometry.ts';
 import { LOOK, PERSONALITY, SECRET, innName, makeNoise, makeRng, personName, placeName, type Rng } from './random.ts';
-import type { BuildingType, Entrance, Feature, Npc, Place, PlaceContext, Roof, RoofLook, GenerateKind } from './places.ts';
+import type { BuildingType, Entrance, Feature, Npc, Place, PlaceContext, Roof, RoofLook, GenerateKind, Stand } from './places.ts';
+import { findStands, placeFolk, varyLooks } from './stands.ts';
 import { distToSegment, onSquare, pointInPoly, r2, rect, rockOn } from './shapes.ts';
 import { buildingFrame, hasUpstairs, makeBuilding, pickShape, shiftFeature, type MadeBuilding, type Shape } from './buildings.ts';
 import { generateWild } from './land.ts';
 import { generateUnderground, pickUnderground, undergroundFromText } from './dungeons.ts';
 import type { UndergroundKind } from './underground.ts';
 import { NATURE, pickTree, villagePatches } from './biome-land.ts';
-import { settledMask } from './coverage.ts';
+import { openGrassIn, settledMask } from './coverage.ts';
 import { backPart, inPlot, plotAt, type Plot } from './plots.ts';
-import { layPiece, pickPiece, pieceBox, PIECES, type Spot as PieceSpot } from './pieces.ts';
+import { layPiece, pickPiece, pieceBox, type Piece, type Spot as PieceSpot } from './pieces.ts';
 import { LOT, Lots, Props, convex, fieldFeatures, fieldsAlong, frontOf, local, pickCrop, probesOf, simplifyLine, yardBehind, type Farmland, type Frame } from './settle.ts';
 
 export type GeneratedPlace = Omit<Place, 'id' | 'parentId' | 'parentEntranceId'>;
@@ -421,6 +422,67 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     lanes++;
   }
 
+  // Villages: where a wide wedge round the square has no street at all, a lane runs out from the
+  // square through it (on until it meets another road or the village ends), so the houses can
+  // close in round the square on every side instead of leaving a lawn behind it.
+  if (!town) {
+    const mw = walker(roads[0].pts);
+    let ax = mainA;
+    for (let d = 0, best = Infinity; d < mw.length; d += 1) {
+      const q = mw.at(d);
+      if (dist(q.p, c) < best) [best, ax] = [dist(q.p, c), q.dir];
+    }
+    const angs: number[] = [];
+    for (const r of roads)
+      for (const p of r.pts) {
+        const d = dist(p, c);
+        if (d > sqR + 3 && d < R * 1.1) angs.push(Math.atan2(p.y - c.y, p.x - c.x));
+      }
+    angs.sort((x, y) => x - y);
+    const gaps: [number, number][] = [];
+    for (let i = 0; i < angs.length; i++) {
+      const a0 = angs[i];
+      const a1 = i + 1 < angs.length ? angs[i + 1] : angs[0] + Math.PI * 2;
+      if (a1 - a0 > 1.35) gaps.push([a0, a1]);
+    }
+    for (const [a0, a1] of gaps) {
+      // A back lane round behind the houses on the square, from the road on one side of the
+      // wedge to the road on the other (or as far as it can go), with houses along both sides.
+      const rr = sqR + rng.range(14, 16);
+      const pts: Point[] = [];
+      const steps = Math.max(3, Math.ceil(((a1 - a0) * rr) / 1.5));
+      let wob = 0;
+      for (let k = 0; k <= steps; k++) {
+        wob = Math.max(-1.2, Math.min(1.2, wob + rng.range(-0.25, 0.25)));
+        const a = a0 + ((a1 - a0) * k) / steps;
+        const p = { x: c.x + Math.cos(a) * (rr + wob), y: c.y + Math.sin(a) * (rr + wob) };
+        if (p.x < 4 || p.y < 4 || p.x > w - 4 || p.y > h - 4 || (river && distToPolyline(p, river) < riverW / 2 + 2.5)) {
+          if (pts.length > 1) break;
+          pts.length = 0;
+          continue;
+        }
+        pts.push(p);
+      }
+      if (pts.length < 6) continue;
+      // (each end joins the nearest road, if there's one close by)
+      for (const end of [0, 1]) {
+        const p = end ? pts[pts.length - 1] : pts[0];
+        let best: { d: number; q: Point } | null = null;
+        for (const o of roads) {
+          const n = roadNear(p, o, 8);
+          if (n.d < 8 && (!best || n.d < best.d)) best = n;
+        }
+        if (best) {
+          if (end) pts.push(best.q);
+          else pts.unshift(best.q);
+        }
+      }
+      // (trimmed back if it runs along another road too closely)
+      const trimmed = pts.filter((p, k) => k === 0 || k === pts.length - 1 || roads.every((o) => roadNear(p, o, 4).d > o.w / 2 + 3));
+      if (trimmed.length >= 6) roads.push({ pts: chaikin(trimmed, 2), w: 2, lane: true });
+    }
+  }
+
   // ---- the river, with bridges where roads cross it ----
   if (river) {
     features.push({ t: 'water', pts: river, w: riverW });
@@ -764,6 +826,10 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
     const look = town ? null : lookOf(type, opts);
     const made = makeBuilding(rng, { id: `b${count + 1}`, type, c: cc, u, n, W, D, shape, roof: town ? (opts.barn ? (rng.chance(0.5) ? 'thatch' : 'wood') : roofFor(type)) : ROOF_OF[look!], label, ruined, cellar, upstairs, seed: rng.int(1, 1e9) });
     if (!fits(made.footprint, opts.snug ? 0.04 : 0.45)) return null;
+    // (never in front of another building's door, and its own door never up against a wall)
+    const dp = made.door.front;
+    if (lots.hits(rect(dp.x, dp.y, 0.6, 0.6, 0), 0.7, [LOT.building])) return null;
+    if (entrances.some((e) => e.kind === 'building' && made.footprint.some((poly) => pointInPoly(e, poly) || distToPolyline(e, [...poly, poly[0]]) < 1.2))) return null;
     count++;
     for (const poly of made.footprint) {
       lots.add(poly, LOT.building);
@@ -961,6 +1027,68 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
       if (river && distToPolyline(q, river) < riverW / 2 + 1.3) return false;
       return !plotLots.hits([{ x: q.x - 0.05, y: q.y - 0.05 }, { x: q.x + 0.05, y: q.y - 0.05 }, { x: q.x + 0.05, y: q.y + 0.05 }, { x: q.x - 0.05, y: q.y + 0.05 }], -0.02) && !lots.hits([{ x: q.x - 0.3, y: q.y - 0.3 }, { x: q.x + 0.3, y: q.y - 0.3 }, { x: q.x + 0.3, y: q.y + 0.3 }, { x: q.x - 0.3, y: q.y + 0.3 }], 0.1, [LOT.building]);
     };
+    // First the square, lined all round: house fronts in a row along each side, facing in, a
+    // hand's width apart or joined, only broken where a street comes in (the temple, the hall and
+    // the shops among them); each with its yard behind.
+    {
+      const k0 = rng.int(0, 3);
+      // (a second time round with small houses, into the gaps left at the corners)
+      for (let kk = 0; kk < 8; kk++) {
+        const k = (k0 + kk) % 4;
+        const second = kk >= 4;
+        const o = k === 0 ? an : k === 1 ? { x: -au.x, y: -au.y } : k === 2 ? { x: -an.x, y: -an.y } : au;
+        const u = { x: o.y, y: -o.x };
+        const half = k % 2 === 0 ? sqL : sqD;
+        const perp = k % 2 === 0 ? sqD : sqL;
+        for (let t = -half - 2.5 + rng.range(0, 1); t < half + 1 && count < max; ) {
+          // (a small village's inn faces its square: there's little main road to spare)
+          const type: BuildingType = (second ? null : take((x) => x === 'temple' || x === 'hall' || x === 'shop' || (x === 'inn' && ctx.size === 'small'))) ?? 'house';
+          const big = type !== 'house' ? BIG[type]!.map((v) => Math.round(v * 0.85 * rng.range(0.95, 1.05))) : null;
+          let put: Built | null = null;
+          let W = 0;
+          let D = 0;
+          let front = 0;
+          const sizes: [number, number, BuildingType][] = big
+            ? [[big[0], big[1], type], [Math.max(5, Math.round(big[0] * 0.75)), Math.max(5, Math.round(big[1] * 0.75)), type], [rng.int(5, 7), 5, 'house']]
+            : second
+              ? [[4, 4, 'house']]
+              : [[rng.int(5, 8), rng.int(5, 6), 'house'], [rng.int(4, 5), 5, 'house']];
+          for (const [w0, d0, t0] of sizes) {
+            if (t + w0 > half + 3) continue;
+            // (out from the square's edge just far enough to clear it)
+            for (let off = perp * 0.94; off < perp * 1.1 + 1 && !put; off += 0.25) {
+              const cc = { x: c.x + u.x * (t + w0 / 2) + o.x * (off + 0.4 + d0 / 2), y: c.y + u.y * (t + w0 / 2) + o.y * (off + 0.4 + d0 / 2) };
+              const probe = rect(cc.x, cc.y, w0 + 0.2, d0 + 0.8, Math.atan2(u.y, u.x));
+              if (probesOf(probe).some((p) => pointInPoly(p, square))) continue;
+              put = build(cc, u, o, w0, d0, t0, { tight: true, snug: true, rich: true });
+              if (put) [W, D, front] = [w0, d0, off + 0.4];
+              break;
+            }
+            if (put) break;
+          }
+          if (!put) {
+            if (type !== 'house') queue.unshift(type);
+            t += second ? 0.5 : 1;
+            continue;
+          }
+          if (put.type !== type && type !== 'house') queue.unshift(type);
+          // (its yard: back from the house, as deep as there's room)
+          const f0 = { x: c.x + u.x * (t - 0.05) + o.x * (front - 0.4), y: c.y + u.y * (t - 0.05) + o.y * (front - 0.4) };
+          const f1 = { x: f0.x + u.x * (W + 0.1), y: f0.y + u.y * (W + 0.1) };
+          const mk = (dep: number): Plot => ({ poly: [f0, f1, { x: f1.x + o.x * dep, y: f1.y + o.y * dep }, { x: f0.x + o.x * dep, y: f0.y + o.y * dep }], f0, f1, mid: { x: (f0.x + f1.x) / 2, y: (f0.y + f1.y) / 2 }, u, n: o, W: W + 0.1, D: dep });
+          let plot: Plot | null = null;
+          for (let dep = rng.range(13, 17); dep >= D + 1 && !plot; dep -= 1) {
+            const pl = mk(dep);
+            const [a0, a1, b1, b0] = pl.poly;
+            if ([0.1, 0.5, 0.9].every((q) => [0.3, 0.6, 0.95].every((y) => pointFree({ x: a0.x + (a1.x - a0.x) * q + (b0.x - a0.x) * y, y: a0.y + (a1.y - a0.y) * q + (b0.y - a0.y) * y }))) && !plotLots.hits(pl.poly, -0.12)) plot = pl;
+          }
+          plot ??= mk(D + 0.6);
+          plotLots.add(plot.poly, LOT.yard);
+          vplots.push({ plot, b: put, kind: 'house', bid: put.bid, zone: 0, joined: true, setback: 0.4 });
+          t += W + (rng.chance(0.5) ? 0.06 : rng.range(0.2, 0.7));
+        }
+      }
+    }
     const loopWalk = walker(squareLoop);
     const s0 = loopWalk.at(0.5);
     const outSide = -Math.sin(s0.dir) * (s0.p.x - c.x) + Math.cos(s0.dir) * (s0.p.y - c.y) > 0 ? 1 : -1;
@@ -984,7 +1112,7 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
         const main = r === roads[0];
         let type: BuildingType | 'garden' =
           (sq ? take((t) => t === 'temple' || t === 'hall' || t === 'shop') : null) ??
-          ((main && dc < R * 0.9) || (!main && !sq && dc < R * 1.3) ? take((t) => t === 'inn') : null) ??
+          ((main && dc < R * 1.3) || (!main && !sq && dc < R * 1.3) ? take((t) => t === 'inn') : null) ??
           (main && zone === 0 && !sq && dc > sqR ? take((t) => t === 'shop') : null) ??
           (main && dc > sqR + 6 && dc > R * 0.55 ? take((t) => t === 'smithy') : null) ??
           (!sq && !r.lane && dc > R * 0.6 && innAt ? take((t) => t === 'stable') : null) ??
@@ -1069,11 +1197,17 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   }
   for (const type of town ? important : leftover) {
     const [bw, bd] = BIG[type]!.map((v) => Math.round(v * (town && type === 'temple' ? 1.35 : 1) * rng.range(0.92, 1.1)));
-    for (const s of spotsFor(type).slice(0, town ? 2500 : 600)) {
-      const b = tryAt(s, s.side, s.w, bw, bd, type, { rich: true });
-      if (!b) continue;
-      if (type === 'inn' && !inns++) innAt = b.frame.c;
-      break;
+    // (villages: a smaller one if the full size finds no room)
+    for (const k of town ? [1] : [1, 0.75, 0.6]) {
+      let done = false;
+      for (const s of spotsFor(type).slice(0, town ? 2500 : 600)) {
+        const b = tryAt(s, s.side, s.w, Math.max(5, Math.round(bw * k)), Math.max(5, Math.round(bd * k)), type, { rich: true });
+        if (!b) continue;
+        if (type === 'inn' && !inns++) innAt = b.frame.c;
+        done = true;
+        break;
+      }
+      if (done) break;
     }
   }
   // Then houses along every road and round the square: packed in the middle (in towns wall to
@@ -1164,8 +1298,24 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
         const [u, n] = turned(a);
         return props.piece(layPiece(rng, piece, at, u, n, rng.chance(0.5)), sq, open) ? piece : null;
       };
+      // (turned a little off true, so nothing stands as if set out with a ruler)
+      const askew = (u: Point, n: Point, t: number) => {
+        const cs = Math.cos(t);
+        const sn = Math.sin(t);
+        return [{ x: u.x * cs - u.y * sn, y: u.x * sn + u.y * cs }, { x: n.x * cs - n.y * sn, y: n.x * sn + n.y * cs }] as const;
+      };
+      /** A piece laid at `at`, turned up to `tilt` off its frame (less, then square, if that doesn't fit). */
+      const layAskew = (piece: Piece, at: Point, u: Point, n: Point, tilt: number) => {
+        const t = rng.range(-tilt, tilt);
+        const mirror = rng.chance(0.5);
+        for (const k of [1, 0.5, 0]) {
+          const [u2, n2] = askew(u, n, t * k);
+          if (props.piece(layPiece(rng, piece, at, u2, n2, mirror), sq, offWays)) return true;
+        }
+        return false;
+      };
       const q0 = rng.int(0, 3);
-      for (let q = 0; q < 4 && !layOn('well', wellAt, axis + ((q0 + q) * Math.PI) / 2); q++);
+      for (let q = 0; q < 8 && !layOn('well', wellAt, axis + ((q0 + q) * Math.PI) / 2 + (q < 4 ? rng.range(-0.3, 0.3) : 0)); q++);
       props.puddle({ x: wellAt.x + rng.range(-1.8, 1.8), y: wellAt.y + rng.range(-1.8, 1.8) }, 0.7, sq, 'water');
       const rowAt = roads[0].w / 2 + 1.8;
       let rowCarts = 0;
@@ -1178,12 +1328,14 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
           const half = piece.size[0] / 2;
           const u = side > 0 ? au : { x: -au.x, y: -au.y };
           // (the fronts line up a little way off the cart lane; deeper pieces reach further back)
-          const at = onSq(t + half, side * (rowAt - 1 + piece.size[1]));
-          if (props.piece(layPiece(rng, piece, at, u, { x: -an.x * side, y: -an.y * side }, rng.chance(0.5)), sq, offWays)) {
-            t += piece.size[0] + rng.range(0.15, 0.6);
-            if (/cart|wagon/.test(piece.name)) rowCarts++;
-          }
-          else t += 0.6;
+          // (not in a line: each a little in or out and turned up to 15 degrees; a wagon parked
+          // at a slant with its shaft out)
+          const cart = /cart|wagon/.test(piece.name);
+          const at = onSq(t + half, side * (rowAt - 1 + piece.size[1] + rng.range(0, 0.5)));
+          if (layAskew(piece, at, u, { x: -an.x * side, y: -an.y * side }, cart ? 0.5 : 0.26)) {
+            t += piece.size[0] + rng.range(0.2, 1.1);
+            if (cart) rowCarts++;
+          } else t += 0.6;
         }
       }
       // (a second row of stalls back to back with the first, facing the houses across a walk)
@@ -1193,8 +1345,8 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
           const piece = pickPiece(rng, 'stall row', (p) => t + p.size[0] <= end && /stall/.test(p.name) && p.size[1] <= 2);
           if (!piece) break;
           const u = side > 0 ? { x: -au.x, y: -au.y } : au;
-          const at = onSq(-side * (t + piece.size[0] / 2), side * (rowAt + 1.3));
-          if (props.piece(layPiece(rng, piece, at, u, { x: an.x * side, y: an.y * side }, rng.chance(0.5)), sq, offWays)) t += piece.size[0] + rng.range(0.3, 1.2);
+          const at = onSq(-side * (t + piece.size[0] / 2), side * (rowAt + 1.3 + rng.range(0, 0.5)));
+          if (layAskew(piece, at, u, { x: an.x * side, y: an.y * side }, 0.26)) t += piece.size[0] + rng.range(0.3, 1.6);
           else t += 0.7;
         }
       }
@@ -1204,10 +1356,10 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
         if (layOn('square', onSq(Math.cos(a) * rr * sqL, Math.sin(a) * rr * sqD), axis + rng.range(-0.4, 0.4) + (rng.chance(0.5) ? Math.PI : 0))) put++;
       }
       // (round the edge, facing in: a few more stalls first, then wares, carts and folk)
-      let stalls = features.filter((f) => f.t === 'furniture' && f.bid === sq && /stall/.test(f.kind)).length;
-      let carts = features.some((f) => f.t === 'furniture' && f.bid === sq && /cart|wagon/.test(f.kind));
-      for (let k = 0, put = 0; k < 110 && put < 9; k++) {
-        const stage = (put < 2 || stalls < 8) && k < 40 ? /stall/ : !carts && k < 70 ? /cart|wagon/ : /./;
+      let stalls = props.features.filter((f) => f.t === 'furniture' && f.bid === sq && /stall/.test(f.kind)).length;
+      let carts = props.features.some((f) => f.t === 'furniture' && f.bid === sq && /cart|wagon/.test(f.kind));
+      for (let k = 0, put = 0; k < 130 && put < 9; k++) {
+        const stage = (put < 2 || stalls < 8) && k < 60 ? /stall/ : !carts && k < 85 ? /cart|wagon/ : /./;
         const i = rng.int(0, square.length - 1);
         const a0 = square[i];
         const b0 = square[(i + 1) % square.length];
@@ -1217,20 +1369,21 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
         const [u, n0] = turned(ang);
         const n = n0.x * (c.x - e.x) + n0.y * (c.y - e.y) > 0 ? n0 : { x: -n0.x, y: -n0.y };
         const piece = pickPiece(rng, 'square edge', (p) => stage.test(p.name));
-        if (piece && props.piece(layPiece(rng, piece, { x: e.x + n.x * 0.3, y: e.y + n.y * 0.3 }, u, n, rng.chance(0.5)), sq, offWays)) {
+        if (piece && layAskew(piece, { x: e.x + n.x * rng.range(0.3, 0.8), y: e.y + n.y * rng.range(0.3, 0.8) }, u, n, /cart|wagon/.test(piece.name) ? 0.45 : 0.2)) {
           put++;
           if (/stall/.test(piece.name)) stalls++;
           if (/cart|wagon/.test(piece.name)) carts = true;
         }
       }
-      // (and folk about: a few standing and talking between the stalls)
-      const folk = PIECES.find((p) => p.name === 'townsfolk talking')!;
-      for (let k = 0, put = 0; k < 40 && put < 2; k++) {
+      // (still a thin market: single stalls wherever there's room, facing the middle)
+      const single = pickPiece(rng, 'stall row', (q) => q.name === 'one small stall');
+      for (let k = 0; k < 60 && stalls < 6 && single; k++) {
         const a = rng.range(0, Math.PI * 2);
-        const rr = rng.range(0.2, 0.9);
-        const [u, n] = turned(rng.range(0, Math.PI * 2));
-        // (folk may stand in the cart lane too)
-        if (props.piece(layPiece(rng, folk, onSq(Math.cos(a) * rr * sqL, Math.sin(a) * rr * sqD), u, n), sq, (poly) => poly.every((p) => pointInPoly(p, square)))) put++;
+        const rr = rng.range(0.25, 0.85);
+        const at = onSq(Math.cos(a) * rr * sqL, Math.sin(a) * rr * sqD);
+        const toC = Math.atan2(c.y - at.y, c.x - at.x);
+        const [u, n] = turned(toC - Math.PI / 2);
+        if (layAskew(single, at, u, n, 0.26)) stalls++;
       }
     } else {
     const t0 = rng.range(0, Math.PI * 2);
@@ -1321,9 +1474,13 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   // the back out at the edge); plots without a house are gardens, orchards or paddocks ----
   const yardOut = { features: [] as Feature[], trees: [] as Point[] };
   if (!town) {
-    const plotOpen = (poly: Point[]) => openGround(poly, 0.15);
+    // (the houses round the square have their benches and barrels out on its paving)
+    const plotOpen = (poly: Point[]) => openGround(poly, 0.15, true);
+    // (fishing gear only by the water)
+    const byWater = (p: Point) => !!river && distToPolyline(p, river) < riverW / 2 + 10;
     const lay = (spot: PieceSpot, at: Point, u: Point, n: Point, bid: string, open: (poly: Point[]) => boolean, room: [number, number] = [99, 99]) => {
-      const piece = pickPiece(rng, spot, (p) => p.size[0] <= room[0] && p.size[1] <= room[1]);
+      const wet = byWater(at);
+      const piece = pickPiece(rng, spot, (p) => p.size[0] <= room[0] && p.size[1] <= room[1] && (wet || !/net|fish/.test(p.name)));
       return !!piece && props.piece(layPiece(rng, piece, at, u, n, rng.chance(0.5)), bid, open);
     };
     const P = (p: Point) => ({ x: r2(p.x), y: r2(p.y) });
@@ -1579,6 +1736,113 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   }
   features.push(...props.features, ...yardOut.features);
   gardenTrees.push(...yardOut.trees);
+  props.features.length = 0;
+  yardOut.features.length = 0;
+  // ---- villages: no lawns in the core. Whatever open grass is left near the middle gets what
+  // villagers put behind their houses: sheds and workshops, garden beds, a few fruit trees, a
+  // chicken run or a woodpile; inside a yard or out in the open, never across a fence ----
+  if (!town) {
+    const coreR = R * 1.25;
+    const trees = (): Feature[] => gardenTrees.map((t) => ({ t: 'tree', x: t.x, y: t.y, r: 1.1 }));
+    const og = openGrassIn([...features, ...trees()], { w, h }, c, coreR).grid;
+    const houses = features.filter((x): x is Extract<Feature, { t: 'building' }> => x.t === 'building');
+    // (lined up with the nearest house)
+    const lineOf = (p: Point) => {
+      let best = { d: Infinity, a: 0 };
+      for (const b of houses) {
+        const q = b.parts?.[0];
+        if (!q) continue;
+        const d = dist(p, q);
+        if (d < best.d) best = { d, a: q.a };
+      }
+      return best.a;
+    };
+    // (all in one yard, or out of them all: never across a fence)
+    const fenceOk = (poly: Point[]) => lots.holds(poly, LOT.yard) || !lots.hits(poly, 0.25, [LOT.yard]);
+    const treeClear = (poly: Point[], m: number) => {
+      const cc = centreOf(poly);
+      const rad = Math.max(...poly.map((p) => dist(p, cc)));
+      return gardenTrees.every((t) => dist(t, cc) > rad + m);
+    };
+    const ok = (poly: Point[]) => fits([poly], 0.4) && fenceOk(poly) && !lots.hits(poly, 0.3, [LOT.prop, LOT.field]) && treeClear(poly, 1.2);
+    const used = (p: Point, r: number) => {
+      for (let y = Math.max(0, Math.floor(p.y - r)); y <= Math.min(h - 1, Math.ceil(p.y + r)); y++)
+        for (let x = Math.max(0, Math.floor(p.x - r)); x <= Math.min(w - 1, Math.ceil(p.x + r)); x++) if (Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) < r) og[y * w + x] = 2;
+    };
+    const openAround = (x: number, y: number, r: number) => {
+      let n = 0;
+      let all = 0;
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++) {
+          const xx = x + dx;
+          const yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          all++;
+          if (og[yy * w + xx] === 1) n++;
+        }
+      return n / Math.max(1, all);
+    };
+    let g = 0;
+    const x0 = rng.int(0, 2);
+    for (let y = 2; y < h - 2; y += 2)
+      for (let x = 2 + ((x0 + y) % 3); x < w - 2; x += 3) {
+        if (og[y * w + x] !== 1 || openAround(x, y, 2) < 0.45) continue;
+        const p = { x: x + 0.5 + rng.range(-0.4, 0.4), y: y + 0.5 + rng.range(-0.4, 0.4) };
+        const a = lineOf(p) + (rng.chance(0.5) ? 0 : Math.PI / 2) + rng.range(-0.08, 0.08);
+        const u = { x: Math.cos(a), y: Math.sin(a) };
+        const n = { x: -u.y, y: u.x };
+        const fr = { c: p, u, n, W: 4, D: 4 };
+        const roll = rng();
+        const bid = `og${++g}`;
+        let done = false;
+        if (roll < 0.4 && count < max) {
+          // A shed, a workshop or a privy.
+          const sw = rng.int(3, 4);
+          const sd = rng.chance(0.7) ? 3 : 4;
+          const poly = rect(p.x, p.y, sw + 0.4, sd + 0.4, a);
+          // (with room before its door: nothing standing within a step of it)
+          if (ok(poly) && !lots.hits(rect(p.x, p.y, sw + 7, sd + 7, a), 0, [LOT.prop])) done = !!build(p, u, n, sw, sd, 'stable', { barn: true });
+          // (things put down later keep clear of its door)
+          if (done) for (const e of entrances) if (e.kind === 'building' && !doorSpots.some((q) => q.x === e.x && q.y === e.y)) doorSpots.push({ x: e.x, y: e.y });
+          if (done) used(p, 3.2);
+        }
+        if (!done && roll < 0.7) {
+          // A garden bed in rows.
+          const bw = rng.int(3, 5);
+          const bd = rng.int(3, 4);
+          const poly = rect(p.x, p.y, bw, bd, a).map((q) => ({ x: r2(q.x), y: r2(q.y) }));
+          if (ok(poly)) {
+            features.push({ t: 'field', poly, a: r2(a + (bw >= bd ? 0 : Math.PI / 2)), crop: rng.chance(0.75) ? 'green' : 'soil' });
+            lots.add(poly, LOT.field);
+            done = true;
+            used(p, 2.8);
+          }
+        }
+        if (!done && roll < 0.88) {
+          // A work spot: a woodpile, a chicken run, a pen, beehives...
+          const piece = pickPiece(rng, 'yard');
+          // (inside someone's yard; out on open ground only a fenced pen, a chicken run there
+          // would belong to nobody)
+          const yardHere = lots.holds(rect(p.x, p.y, 3, 3, a), LOT.yard);
+          const pen = yardHere ? piece : pickPiece(rng, 'farmyard', (q) => q.items.some((it) => it.pen));
+          if (pen && props.piece(layPiece(rng, pen, p, u, n, rng.chance(0.5)), bid, (poly) => (yardHere ? lots.holds(poly, LOT.yard) : fenceOk(poly)) && fits([poly], 0.2) && treeClear(poly, 0.9))) {
+            done = true;
+            used(p, 2.8);
+          }
+        }
+        if (!done) {
+          // A fruit tree or two.
+          const k = rng.int(1, 2);
+          const spots = Array.from({ length: k }, (_, i) => local(fr, (i - (k - 1) / 2) * 2.6, 0));
+          if (spots.every((q) => ok(rect(q.x, q.y, 1.6, 1.6, a)))) {
+            gardenTrees.push(...spots);
+            used(p, 2.4);
+          }
+        }
+      }
+    features.push(...props.features);
+    props.features.length = 0;
+  }
 
 
   // ---- a palisade (towns: a stone wall with towers), gates where roads and the river go through ----
@@ -1775,8 +2039,18 @@ export function generateVillage(seed: number, ctx: PlaceContext, name?: string, 
   const roles = ['guard', 'farmhand', 'hunter', 'child who knows everything', 'old storyteller', 'traveller passing through', ...(river ? ['fisher', 'ferry keeper'] : []), ...(f.mining ? ['miner'] : [])];
   for (let i = 0; i < extra; i++) npcs.push(makeNpc(rng, rng.pick(roles), f, undefined, npcs));
 
+  // ---- villages: where people would stand, townsfolk on some of those spots, and things of a
+  // kind side by side made to look different (their own rng: the layout stays the same) ----
+  let stands: Stand[] | undefined;
+  if (!town) {
+    const pr = makeRng(seed ^ 0x57a4d);
+    stands = findStands(pr, features, entrances, { w, h });
+    features.push(...placeFolk(pr, stands));
+    varyLooks(pr, features);
+  }
   features.push({ t: 'label', x: w / 2, y: 4, text: villageName });
   return {
+    ...(stands ? { stands } : {}),
     name: villageName,
     kind: 'village',
     seed,

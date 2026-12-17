@@ -92,7 +92,12 @@ export type Feature = (
   | { t: 'stall'; x: number; y: number; w: number; h: number; a: number; color: string } // market stall
   | { t: 'floor'; poly: Point[]; room?: string; material?: FloorMaterial } // building interiors
   | { t: 'cells'; d: string; material?: FloorMaterial } // cave and dungeon floor, as SVG path data
-  | { t: 'furniture'; kind: string; x: number; y: number; w: number; h: number; a: number }
+  /**
+   * v: which picture of its kind to draw (the art's variant, taken modulo how many there are;
+   * none: picked from where it stands), so things of a kind side by side look different.
+   * s: drawn a little bigger or smaller than its squares (0.85–1.15; none: 1), for loose heaps.
+   */
+  | { t: 'furniture'; kind: string; x: number; y: number; w: number; h: number; a: number; v?: number; s?: number }
   | { t: 'door'; x: number; y: number; a: number; w: number; id?: string; open?: boolean; locked?: boolean; secret?: boolean } // across a doorway, a = direction of the wall; open/locked/secret as made (see Place.doors)
   | { t: 'window'; x: number; y: number; a: number; w: number }
   | { t: 'column'; x: number; y: number; r: number; round?: boolean }
@@ -171,9 +176,26 @@ export interface Place {
   traps?: Trap[];
   /** What's in its chests, barrels and desks, once decided (rolled when first searched, or set by the DM). */
   loot?: Record<string, Loot>;
+  /**
+   * Where people naturally stand (villages): behind the stalls, at the doors, by the well, at the
+   * inn, at work in the yards. For putting townsfolk and NPCs where they look as if they belong;
+   * the screens don't draw them. Older places have none.
+   */
+  stands?: Stand[];
   /** Its shops: haggled deals (character id → −0.1…) and limited goods sold. */
   shops?: Record<string, { deals?: Record<string, number>; sold?: Record<string, number> }>;
 }
+
+/** A spot where someone would stand: facing angle a (radians), and why they'd be there. */
+export interface Stand {
+  x: number;
+  y: number;
+  a: number;
+  why: StandWhy;
+  /** The building or stall group it belongs to, if any. */
+  bid?: string;
+}
+export type StandWhy = 'stall' | 'door' | 'well' | 'inn' | 'work' | 'square';
 
 export interface DoorState {
   open?: boolean;
@@ -252,7 +274,7 @@ export const summarize = (p: Place): PlaceSummary => ({
 
 /** What players and the Main Screen may see of a place: no secrets, no hidden doors, no planned monsters. */
 export function publicPlace(p: Place): Place {
-  const { encounters: _, doors: __, explored: ___, traps: ____, loot: _____, shops: ______, ...rest } = p;
+  const { encounters: _, doors: __, explored: ___, traps: ____, loot: _____, shops: ______, stands: _______, ...rest } = p;
   // Secret doors nobody has found yet are just wall to the players.
   const hiddenDoors = p.features.filter((f): f is Door => f.t === 'door' && isHiddenDoor(p.doors, f));
   // Room names are the DM's notes; only a village's name is written on the map itself.

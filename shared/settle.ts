@@ -179,6 +179,16 @@ export class Lots {
         else this.cells.set(k, [lot]);
       }
   }
+  /** Whether `poly` lies wholly inside one lot tagged `tag` (a yard, say). */
+  holds(poly: Point[], tag: number): boolean {
+    const box = boxOf(poly, 0);
+    const [x0, y0] = this.span(box);
+    for (const lot of this.cells.get(x0 * 4099 + y0) ?? []) {
+      if (lot.tag !== tag || lot.box[0] > box[0] || lot.box[2] < box[2] || lot.box[1] > box[1] || lot.box[3] < box[3]) continue;
+      if (poly.every((p) => pointInPoly(p, lot.poly))) return true;
+    }
+    return false;
+  }
   /** Whether `poly` comes within `margin` of something (of the tags `only`, if given). */
   hits(poly: Point[], margin: number, only?: number[]): boolean {
     const box = boxOf(poly, margin);
@@ -259,11 +269,16 @@ export class Props {
    */
   piece(laid: Laid[], bid: string, open = this.open, margin = 0.02): boolean {
     const keep: { l: Laid; poly: Point[] }[] = [];
-    const clash = (poly: Point[]) => keep.some((k) => k.l.t === 'thing' && polysOverlap(k.poly, poly, 0));
+    // (small things in a heap may overlap a little, a sack leaning on a crate: only their
+    // middles must stay apart)
+    type Thing = Extract<Laid, { t: 'thing' }>;
+    const small = (l: Thing) => l.w === 1 && l.h === 1;
+    const middle = (l: Thing) => rect(l.x, l.y, 0.6, 0.6, l.a);
+    const clash = (l: Thing, poly: Point[]) => keep.some((k) => k.l.t === 'thing' && (small(k.l) && small(l) ? polysOverlap(middle(k.l), middle(l), 0) : polysOverlap(k.poly, poly, 0)));
     for (const l of laid) {
       if (l.t === 'thing') {
         const poly = rect(l.x, l.y, l.w * 0.92, l.h * 0.92, l.a);
-        const ok = !this.doors.some((d) => Math.abs(d.x - l.x) < 2.6 && Math.abs(d.y - l.y) < 2.6 && dist(d, l) < 1.3 + Math.max(l.w, l.h) / 2) && open(poly) && !this.lots.hits(poly, margin) && !clash(poly);
+        const ok = !this.doors.some((d) => Math.abs(d.x - l.x) < 2.6 && Math.abs(d.y - l.y) < 2.6 && dist(d, l) < 1.3 + Math.max(l.w, l.h) / 2) && open(poly) && !this.lots.hits(poly, margin) && !clash(l, poly);
         if (ok) keep.push({ l, poly });
         else if (l.need) return false;
       } else if (l.t === 'bed' || l.t === 'pen') {

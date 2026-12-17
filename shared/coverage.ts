@@ -213,3 +213,70 @@ function distanceFrom(marked: Uint8Array, w: number, h: number): Float32Array {
     }
   return d;
 }
+
+/**
+ * How much of a village's core is open grass nobody uses: the share of squares within `radius`
+ * of `centre` (water left out) that are more than a step from anything: a building (with its
+ * eaves), a street or the square (with its verge), a field or garden bed, a thing standing
+ * about, a tree, a fence or the well. 0 = built up and busy everywhere.
+ */
+export function openGrassIn(features: Feature[], size: { w: number; h: number }, centre: Point, radius: number): { core: number; open: number; share: number; grid: Uint8Array } {
+  const { w, h } = size;
+  const grid = new Uint8Array(w * h); // 0 outside the core, 1 open grass, 2 used, 3 water
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) if (Math.hypot(x + 0.5 - centre.x, y + 0.5 - centre.y) < radius) grid[y * w + x] = 1;
+  const paint = (box: Box, v: number, hit: (p: Point) => boolean) => {
+    const x0 = Math.max(0, Math.floor(box[0]));
+    const y0 = Math.max(0, Math.floor(box[1]));
+    const x1 = Math.min(w - 1, Math.ceil(box[2]));
+    const y1 = Math.min(h - 1, Math.ceil(box[3]));
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) {
+        const i = y * w + x;
+        if (grid[i] === 1 && hit({ x: x + 0.5, y: y + 0.5 })) grid[i] = v;
+      }
+  };
+  const near = (pts: Point[], r: number) => (p: Point) => {
+    if (pts.length === 1) return Math.hypot(p.x - pts[0].x, p.y - pts[0].y) < r;
+    for (let i = 0; i < pts.length - 1; i++) if (segDist(p, pts[i], pts[i + 1]) < r) return true;
+    return false;
+  };
+  const step = 1.5;
+  for (const f of features) if (f.t === 'water') paint(boxOf(f.pts, f.w), 3, near(f.pts, f.w / 2 + 0.5));
+  for (const f of features) {
+    switch (f.t) {
+      case 'road':
+        paint(boxOf(f.pts, f.w + step), 2, near(f.pts, f.w / 2 + step));
+        break;
+      case 'square':
+      case 'field':
+        paint(boxOf(f.poly, step), 2, (p) => pointInPoly(p, f.poly) || near([...f.poly, f.poly[0]], step)(p));
+        break;
+      case 'building':
+        paint(boxOf(f.poly, step + 1), 2, (p) => pointInPoly(p, f.poly) || near([...f.poly, f.poly[0]], step + 0.5)(p));
+        break;
+      case 'fence':
+        paint(boxOf(f.pts, 1), 2, near(f.pts, 0.8));
+        break;
+      case 'furniture':
+        paint(boxOf([f], Math.max(f.w, f.h) / 2 + step), 2, near([f], Math.max(f.w, f.h) / 2 + step));
+        break;
+      case 'tree':
+        paint(boxOf([f], f.r + 1), 2, near([f], f.r + 0.5));
+        break;
+      case 'well':
+        paint(boxOf([f], 3), 2, near([f], 2.5));
+        break;
+      case 'bridge':
+        paint(boxOf([f.a, f.b], f.w + step), 2, near([f.a, f.b], f.w / 2 + step));
+        break;
+    }
+  }
+  let core = 0;
+  let open = 0;
+  for (const v of grid) {
+    if (v === 1 || v === 2) core++;
+    if (v === 1) open++;
+  }
+  return { core, open, share: core ? open / core : 0, grid };
+}

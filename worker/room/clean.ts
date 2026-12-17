@@ -495,7 +495,7 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
         out.push({ t: f.t, x: n(f.x, bound.w), y: n(f.y, bound.h), w: size(f.w), h: size(f.h), a: angle(f.a), color: color(f.color) });
         break;
       case 'furniture':
-        out.push({ t: 'furniture', kind: str(f.kind, 30) || 'table', x: n(f.x, bound.w), y: n(f.y, bound.h), w: size(f.w), h: size(f.h), a: angle(f.a) });
+        out.push({ t: 'furniture', kind: str(f.kind, 30) || 'table', x: n(f.x, bound.w), y: n(f.y, bound.h), w: size(f.w), h: size(f.h), a: angle(f.a), ...(typeof f.v === 'number' ? { v: Math.round(num(f.v, 0, 31)) } : {}), ...(typeof f.s === 'number' ? { s: num(f.s, 0.8, 1.2) } : {}) });
         break;
       case 'stairs':
         out.push({ t: 'stairs', x: n(f.x, bound.w), y: n(f.y, bound.h), w: size(f.w), h: size(f.h), a: angle(f.a) });

@@ -12,8 +12,9 @@
 // - Items: furniture kinds from FURNITURE_KINDS in shared/art.ts (art is already mapped for them).
 //   `k` lists alternatives (one is picked), `p` is the chance it appears (default always), `w`/`h`
 //   whole squares (w along its angle), `a` its angle in degrees (0 = along x), `j` how much its
-//   angle may wobble in degrees (default 6). Items in a piece never overlap: keep their boxes
-//   (each about w × h) apart by at least 0.05.
+//   angle may wobble in degrees (default 4; small 1×1 things 18, and they shift a little too, so
+//   heaps look loose and may just touch). Keep the items' boxes (each about w × h) apart by at
+//   least 0.05; small things may end up overlapping a little, never the big ones.
 // - `bed` makes a garden bed (a small field with rows), `pen` a fenced pen with a gap for a gate,
 //   `track` a short track (1 square wide) running out along y.
 // - Every piece can be mirrored and, at free spots, turned a quarter at a time (8 ways); it is
@@ -102,7 +103,7 @@ export const PIECES: Piece[] = [
     items: [
       { k: ['wagon'], x: -0.55, y: 1.6, w: 3, h: 6, a: 90, j: 2 },
       { k: ['crate', 'barrel', 'covered barrel'], x: 3.05, y: 0.55 },
-      { k: ['sack', 'basket', 'townsfolk'], x: 3.05, y: 1.65, p: 0.6 },
+      { k: ['sack', 'basket'], x: 3.05, y: 1.65, p: 0.6 },
     ],
   },
   {
@@ -132,7 +133,6 @@ export const PIECES: Piece[] = [
     centred: true,
     items: [
       { k: ['bench'], x: 0, y: 2.1, w: 2, h: 1, j: 8 },
-      { k: ['townsfolk'], x: -1.2, y: -2.1, p: 0.6, j: 180 },
       { k: ['bucket'], x: 1.9, y: 0.6, p: 0.8 },
       { k: ['trough'], x: -2.4, y: 0, w: 2, h: 1, a: 90, p: 0.7, j: 4 },
       { k: ['barrel', 'bucket'], x: 1.2, y: -1.8, p: 0.6 },
@@ -165,7 +165,7 @@ export const PIECES: Piece[] = [
     size: [3.2, 2],
     items: [
       { k: ['small stall'], x: -0.55, y: 1, w: 2, h: 2, j: 2 },
-      { k: ['sack', 'basket', 'crate', 'townsfolk'], x: 1.05, y: 1.45, p: 0.8 },
+      { k: ['sack', 'basket', 'crate'], x: 1.05, y: 1.45, p: 0.8 },
     ],
   },
   {
@@ -198,16 +198,6 @@ export const PIECES: Piece[] = [
       { k: ['market stall'], x: -0.75, y: 1, w: 3, h: 2, j: 2 },
       { k: ['fish basket'], x: 1.55, y: 0.55 },
       { k: ['fish basket', 'bucket'], x: 1.55, y: 1.6, p: 0.6 },
-    ],
-  },
-  {
-    name: 'townsfolk talking',
-    fits: ['square', 'square edge', 'door', 'street'],
-    size: [2.2, 1],
-    weight: 0.8,
-    items: [
-      { k: ['townsfolk'], x: -0.55, y: 0.55, a: 0, j: 8 },
-      { k: ['townsfolk'], x: 0.55, y: 0.55, a: 180, p: 0.8, j: 8 },
     ],
   },
   {
@@ -390,7 +380,7 @@ export const PIECES: Piece[] = [
     weight: 1.5,
     items: [
       { k: ['barrel'], x: -0.55, y: 0.55 },
-      { k: ['barrel', 'bucket'], x: 0.55, y: 0.55, p: 0.7 },
+      { k: ['barrel', 'crate'], x: 0.55, y: 0.55, p: 0.7 },
     ],
   },
   {
@@ -552,9 +542,13 @@ export function layPiece(rng: Rng, piece: Piece, at: Point, u: Point, n: Point, 
       continue;
     }
     const kind = it.k![Math.floor(rng() * it.k!.length)];
-    const j = ((it.j ?? 4) * Math.PI) / 180;
+    // (small things lie loosely: a wider wobble in where they stand and which way they're
+    // turned, so a heap never looks set out on a grid)
+    const small = (it.w ?? 1) === 1 && (it.h ?? 1) === 1;
+    const j = ((it.j ?? (small ? 18 : 4)) * Math.PI) / 180;
     const a = base + turnSign * ((it.a ?? 0) * Math.PI) / 180 + (rng() * 2 - 1) * j;
-    const p = P(it.x + (rng() * 2 - 1) * 0.04, it.y + (rng() * 2 - 1) * 0.04);
+    const wob = small ? 0.1 : 0.04;
+    const p = P(it.x + (rng() * 2 - 1) * wob, it.y + (rng() * 2 - 1) * wob);
     out.push({ t: 'thing', kind, x: p.x, y: p.y, w: it.w ?? 1, h: it.h ?? 1, a, need: it.p === undefined });
   }
   return out;
