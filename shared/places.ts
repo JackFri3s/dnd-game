@@ -59,14 +59,21 @@ export interface BuildingPart {
  * `bid` ties a thing to a building (its rooms, furniture, doors and windows move with it).
  */
 export type Feature = (
-  | { t: 'road'; pts: Point[]; w: number }
+  /**
+   * A road (w: its width in squares). ws: its width at each point of pts, where it varies (worn
+   * wider where carts turn or wait, narrower between buildings; none: w all along). path: a
+   * footpath trodden across the grass (to a door, a well, a gate, a shortcut), not a cart road.
+   */
+  | { t: 'road'; pts: Point[]; w: number; ws?: number[]; path?: boolean }
   /**
    * A village's square or market place. shape (villages; older ones have none): long, rounded,
    * oval, wedge (where a road forks off), L, or widening (the road just widens); edge 0–1: how
    * clearly it is a square, 1 = paved to a clear edge with houses tight all round, 0 = the edge
-   * fades into the road and the grass.
+   * fades into the road and the grass. poly is the open ground left between the buildings that
+   * face it and the roads that come in; core (villages; older ones have none): the most worn
+   * middle inside it, where cobbles or packed earth show (the ground fades from core out to poly).
    */
-  | { t: 'square'; poly: Point[]; shape?: SquareShape; edge?: number }
+  | { t: 'square'; poly: Point[]; shape?: SquareShape; edge?: number; core?: Point[] }
   | { t: 'field'; poly: Point[]; a?: number; crop?: 'soil' | 'green' | 'gold' } // a: furrow direction
   | { t: 'water'; pts: Point[]; w: number } // a river
   | { t: 'bridge'; a: Point; b: Point; w: number }

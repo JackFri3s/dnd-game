@@ -427,6 +427,9 @@ test("a DM's edit keeps a square's shape and edge and a fence's look, and drops 
       { t: 'fence', pts: sq, look: 'hedge' },
       { t: 'fence', pts: sq, look: 'laser' },
       { t: 'fence', pts: sq, stone: true },
+      { t: 'square', poly: sq, core: sq.slice(0, 3) },
+      { t: 'road', pts: sq, w: 2, ws: [1, 2.5, 999], path: true },
+      { t: 'road', pts: sq, w: 2, ws: [1, 2] },
     ],
     { w: 20, h: 20 },
   ) as Record<string, unknown>[];
@@ -437,6 +440,10 @@ test("a DM's edit keeps a square's shape and edge and a fence's look, and drops 
   assert.equal(out[2].look, 'hedge');
   assert.equal(out[3].look, undefined);
   assert.equal(out[4].stone, true);
+  assert.equal((out[5].core as unknown[]).length, 3);
+  assert.deepEqual(out[6].ws, [1, 2.5, 200]);
+  assert.equal(out[6].path, true);
+  assert.equal(out[7].ws, undefined);
 });
 
 test('village squares come in many shapes, crisp or loose; back lanes are never rings; fences bend', () => {
