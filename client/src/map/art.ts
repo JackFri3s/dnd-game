@@ -9,6 +9,7 @@ import { PUDDLE_KINDS, allWalls, inBuilding, looseWalls, type Feature, type Floo
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 import { rect } from '../../../shared/shapes.ts';
 import { undergroundLayers } from './underground.ts';
+import { FENCE_BULK, dryStoneLayers, fenceLook, hedgeLayers, railFenceLayers, type FenceLook } from './fences.ts';
 import { ROOF_TEX, houseLook, partCorners, partsOf, type Part } from './houses.ts';
 import { biomeOf, type Biome } from '../../../shared/biomes.ts';
 import { cliffLayers, decorLayers, groundImage, patchLayers, treeLayers } from './biome-art.ts';
@@ -348,10 +349,9 @@ function villageDrawing(place: Place): Drawing {
   for (const s of by('stall')) items.push({ k: 'stall', f: s });
   let fences = '';
   let stone = '';
-  const fenceSegs: number[][] = [];
   const townSegs: number[][] = [];
   // With textures, a garden's fence (one running along a field's edge) is a low dry-stone wall,
-  // as round the gardens of the packs' battlemaps.
+  // as round the gardens of the packs' battlemaps; a fence's own `look` wins (map/fences.ts).
   const fieldList = by('field');
   const onEdge = (p: Point, poly: Point[]) =>
     poly.some((a, i) => {
@@ -362,35 +362,49 @@ function villageDrawing(place: Place): Drawing {
       return Math.hypot(p.x - a.x - t * vx, p.y - a.y - t * vy) < 0.08;
     });
   const walled = new Set<Extract<Feature, { t: 'field' }>>();
-  const fieldStone: number[][] = [];
+  const lines: Record<FenceLook, Point[][]> = { rail: [], hedge: [], drystone: [] };
   for (const f of by('fence')) {
-    if (f.stone) stone += polyD(f.pts, false);
-    else fences += polyD(f.pts, false);
-    const garden = f.stone ? undefined : fieldList.find((fl) => f.pts.every((p) => onEdge(p, fl.poly)));
+    if (f.stone) {
+      stone += polyD(f.pts, false);
+      for (let i = 0; i < f.pts.length - 1; i++) townSegs.push([f.pts[i].x, f.pts[i].y, f.pts[i + 1].x, f.pts[i + 1].y]);
+      continue;
+    }
+    const garden = fieldList.find((fl) => f.pts.every((p) => onEdge(p, fl.poly)));
     if (garden) walled.add(garden);
-    for (let i = 0; i < f.pts.length - 1; i++) (f.stone ? townSegs : garden ? fieldStone : fenceSegs).push([f.pts[i].x, f.pts[i].y, f.pts[i + 1].x, f.pts[i + 1].y]);
+    const look = fenceLook(f) ?? (garden ? 'drystone' : 'rail');
+    if (look !== 'hedge') fences += polyD(f.pts, false);
+    lines[look].push(f.pts);
   }
-  layers.push({ d: fences, className: 'v-fence', when: 'plain' });
-  // With textures: fields get a low dry-stone wall or a rail fence along their edges (some are
-  // left open), with a gap for a gate. Only drawn: they don't stop anyone.
+  // With textures: fields get a low dry-stone wall, a hedge or a rail fence along their edges (some
+  // are left open), with a gap for a gate. Only drawn: they don't stop anyone.
   const fieldRng = makeRng(place.seed ^ 0x3e1d);
-  const fieldFence: number[][] = [];
+  const fieldLines: Record<FenceLook, Point[][]> = { rail: [], hedge: [], drystone: [] };
   for (const f of fieldList) {
     const roll = fieldRng();
     const gate = Math.floor(fieldRng() * f.poly.length);
     if (roll < 0.25 || f.poly.length < 3 || walled.has(f)) continue;
-    const out = roll < 0.65 ? fieldStone : fieldFence;
-    f.poly.forEach((a, i) => {
-      const b = f.poly[(i + 1) % f.poly.length];
-      const L = Math.hypot(b.x - a.x, b.y - a.y);
-      if (i === gate && L > 3) {
-        const k1 = (L / 2 - 0.8) / L;
-        const k2 = (L / 2 + 0.8) / L;
-        out.push([a.x, a.y, a.x + (b.x - a.x) * k1, a.y + (b.y - a.y) * k1], [a.x + (b.x - a.x) * k2, a.y + (b.y - a.y) * k2, b.x, b.y]);
-      } else if (i !== gate) out.push([a.x, a.y, b.x, b.y]);
-    });
+    const n = f.poly.length;
+    // Round from the far side of the gate back to it.
+    const a = f.poly[gate];
+    const b = f.poly[(gate + 1) % n];
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    const at = (k: number) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+    const line = Array.from({ length: n }, (_, j) => f.poly[(gate + 1 + j) % n]);
+    if (L > 3) line.unshift(at((L / 2 + 0.8) / L)), line.push(at((L / 2 - 0.8) / L));
+    fieldLines[roll < 0.6 ? 'drystone' : roll < 0.72 ? 'hedge' : 'rail'].push(line);
   }
-  layers.push(...wallLayers([...fenceSegs, ...fieldFence], 'fence'), ...wallLayers(fieldStone, 'low'));
+  layers.push({ d: fences, className: 'v-fence', when: 'plain' });
+  const rail = [...lines.rail, ...fieldLines.rail];
+  layers.push(...railFenceLayers(rail, place.seed));
+  const dry = dryStoneLayers([...lines.drystone, ...fieldLines.drystone], place.seed);
+  layers.push(...dry.layers);
+  const hedges = hedgeLayers([...lines.hedge, ...fieldLines.hedge], place.seed);
+  layers.push(...hedges.layers);
+  spots.push(...hedges.spots);
+  const segsOf = (ls: Point[][]) => ls.flatMap((l) => l.slice(1).map((q, i) => [l[i].x, l[i].y, q.x, q.y]));
+  const fieldFence = segsOf(fieldLines.rail);
+  const fieldHedge = segsOf(fieldLines.hedge);
+  const fieldStone = segsOf(fieldLines.drystone);
   // Town walls: a thick stone wall with a walkway and battlements, round towers on it.
   layers.push({ d: stone, className: 'v-townwall', when: 'plain' }, { d: stone, className: 'v-townwall-top', when: 'plain' }, { d: stone, className: 'v-townwall-crenel', when: 'plain' });
   layers.push(...wallLayers(townSegs, 'town'));
@@ -405,8 +419,9 @@ function villageDrawing(place: Place): Drawing {
   for (const l of by('label')) if (!l.bid) top.push({ k: 'label', f: l, big: true });
 
   const casters = [
-    { segs: fieldFence, w: 0.15, h: 0.6 },
-    { segs: [...fieldStone, ...looseWalls(place)], w: 0.4, h: 0.55 },
+    { segs: fieldFence, ...FENCE_BULK.rail },
+    { segs: fieldHedge, ...FENCE_BULK.hedge },
+    { segs: [...fieldStone, ...looseWalls(place)], ...FENCE_BULK.drystone },
   ];
   spots.push(...roofSpots);
   return { layers, items, roofs, top, spots, shading: shadingImage(place), casters };

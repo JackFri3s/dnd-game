@@ -15,6 +15,7 @@ import { makeRng } from '../../../shared/random.ts';
 import type { LoadedArt } from '../art.ts';
 import { spriteFor } from '../art.ts';
 import { drawPlace, type Spot } from '../map/art.ts';
+import { FENCE_BULK, fenceLook } from '../map/fences.ts';
 import { houseLook, partCorners, partsOf } from '../map/houses.ts';
 import { groundOf } from '../map/textured.ts';
 import type { Hour } from './light.ts';
@@ -354,7 +355,11 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
   for (const t of low) sweep(tc, t);
   tc.lineCap = 'round';
   for (const c of drawing.casters ?? []) for (const [x1, y1, x2, y2] of c.segs) wall(tc, [{ x: x1, y: y1 }, { x: x2, y: y2 }], c.w, c.h);
-  for (const f of place.features) if (f.t === 'fence' && !f.stone) wall(tc, f.pts, 0.15, 0.6);
+  for (const f of place.features) {
+    if (f.t !== 'fence' || f.stone) continue;
+    const bulk = FENCE_BULK[fenceLook(f) ?? 'rail'];
+    wall(tc, f.pts, bulk.w, bulk.h);
+  }
   for (const f of place.features) {
     if (f.t === 'rock') {
       tc.beginPath();

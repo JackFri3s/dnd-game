@@ -1263,6 +1263,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .v-well { fill: #a8a395; stroke: #2a1f17; stroke-width: 0.12; }
 .v-well-water { fill: #3d6f80; }
 .v-fence { fill: none; stroke: #5b4330; stroke-width: 0.18; stroke-dasharray: 0.35 0.15; stroke-linecap: butt; }
+.v-hedge { fill: none; stroke: #4f6a2c; stroke-linecap: round; stroke-linejoin: round; }
 .v-townwall { fill: none; stroke: #2a1f17; stroke-width: 1.9; stroke-linejoin: round; }
 .v-townwall-top { fill: none; stroke: #9c968a; stroke-width: 1.55; stroke-linejoin: round; }
 .v-townwall-crenel { fill: none; stroke: #6f6a60; stroke-width: 0.45; stroke-dasharray: 0.5 0.4; }

@@ -73,6 +73,13 @@ type Building = Extract<Feature, { t: 'building' }>;
 /** Things out in the open with worn earth round them (people stand at them all day). */
 const WORN_ROUND = new Set(['market stall', 'small stall', 'stall', 'trough', 'wagon', 'farm cart', 'handcart', 'bench', 'well', 'goods']);
 /** Things with wet, muddy ground round them. */
+/** How crisp a square's edge is when the map doesn't say (0 loose to 1 neat): the village look. */
+const CRISP = 0.3;
+/** A square's `edge` (0 loose to 1 crisp), read loosely: the map may not have it. */
+const crispOf = (sq: Extract<Feature, { t: 'square' }>) => {
+  const v = (sq as { edge?: unknown }).edge;
+  return typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : CRISP;
+};
 const MUDDY = new Set(['trough', 'water butt', 'bucket']);
 type Part = { x: number; y: number; w: number; h: number; a: number; round?: boolean };
 
@@ -360,8 +367,12 @@ const sample = (fl: Field, x: number, y: number) => {
  * stones), the same stones re-laid turned and shifted in patches with a dark seam (so the fans
  * never repeat), earth washed over the outer stones and in patches, earth in the joints near the
  * edge, darker worn stretches, and a few missing stones, more of them towards the edge.
+ * Any outline works (oval, wedge, L, a widened road). `crisp` (0 to 1) is how cleanly the edge is
+ * kept: 0 loose (wide bites, stones scattered out), 1 a neat, laid edge.
  */
-function cobblesOf(poly: Point[], place: Place, k: number): { cobbles: Cobbles; field: Field } | null {
+function cobblesOf(poly: Point[], place: Place, k: number, crisp = CRISP): { cobbles: Cobbles; field: Field } | null {
+  // (1 at the usual village edge, 0 at a crisp one, a little over 1 at the loosest)
+  const loose = (1 - Math.min(1, Math.max(0, crisp))) / (1 - CRISP);
   const [bx0, by0, bx1, by1] = polyBox(poly, 2);
   const x0 = Math.max(0, Math.floor(bx0));
   const y0 = Math.max(0, Math.floor(by0));
@@ -375,10 +386,10 @@ function cobblesOf(poly: Point[], place: Place, k: number): { cobbles: Cobbles; 
   const ch = Math.ceil(bh * res);
   const shape = shapeCanvas(cw, ch, res);
   shape.ctx.translate(-x0, -y0);
-  polyPath(shape.ctx, grow(poly, -0.45));
+  polyPath(shape.ctx, grow(poly, -0.45 * (0.4 + 0.6 * loose)));
   shape.ctx.fill();
   const f = shape.read();
-  blur(f, cw, ch, Math.max(1, Math.round(res * 0.75)));
+  blur(f, cw, ch, Math.max(1, Math.round(res * 0.75 * (0.4 + 0.6 * loose))));
   const seed = place.seed * 31 + k * 977;
   const N = fieldNoise(seed + 31);
   const NG = fieldNoise(seed + 41);
@@ -392,7 +403,7 @@ function cobblesOf(poly: Point[], place: Place, k: number): { cobbles: Cobbles; 
   ].map((l, n) => ({ ...l, N: fieldNoise(seed + 131 + n * 20), m: new Float32Array(cw * ch), lip: new Float32Array(cw * ch) }));
   // (the broad noise on a grid an eighth of a square apart)
   const G8 = (fn: (x: number, y: number) => number) => onGrid(fn, x0, y0, bw, bh, 0.125);
-  const edgeLow = G8((x, y) => (N.fbm(x * 0.5, y * 0.5) - 0.5) * 0.45);
+  const edgeLow = G8((x, y) => (N.fbm(x * 0.5, y * 0.5) - 0.5) * 0.45 * loose);
   const grimeAt = G8((x, y) => NG.fbm(x * 0.35, y * 0.35));
   const wornAt = G8((x, y) => NW.fbm(x * 0.5, y * 0.5));
   const jointAt = G8((x, y) => (NE.fbm(x * 0.5, y * 0.5) - 0.5) * 0.45 + (NE.value(x * 1.6 + 50, y * 1.6) - 0.5) * 0.2);
@@ -412,7 +423,7 @@ function cobblesOf(poly: Point[], place: Place, k: number): { cobbles: Cobbles; 
       const ux = x0 + x / res;
       const uy = y0 + y / res;
       // The edge: big bites, and small ones a stone or two across (loose stones out in the earth).
-      const v = f[i] + edgeLow(ux, uy) + (N.value(ux * 4.5 + 50, uy * 4.5) - 0.5) * 1.0;
+      const v = f[i] + edgeLow(ux, uy) + (N.value(ux * 4.5 + 50, uy * 4.5) - 0.5) * (0.25 + 0.75 * loose);
       const a0 = sstep(0.47, 0.53, v);
       if (a0 <= 0) continue;
       any = true;
@@ -429,7 +440,7 @@ function cobblesOf(poly: Point[], place: Place, k: number): { cobbles: Cobbles; 
       // Grime: earth washed over the outer stones, and in broad patches.
       const g = sstep(0.44, 0.8, 1 + (grimeAt(ux, uy) - 0.5) * 1.8) * a0;
       const ring = Math.max(0, a0 - a1);
-      grime[i] = 1 - (1 - 0.26 * g) * (1 - 0.24 * ring);
+      grime[i] = 1 - (1 - 0.26 * g) * (1 - 0.24 * Math.min(1, loose) * ring);
       // Earth packed into the joints near the edge.
       const ev = f[i] + jointAt(ux, uy);
       const e1 = sstep(0.76, 0.96, ev);
@@ -518,7 +529,7 @@ function makeGround(place: Place): Ground {
   const cobbles: Cobbles[] = [];
   const cobbleFields: Field[] = [];
   squares.forEach((s, k) => {
-    const c = cobblesOf(s.poly, place, k);
+    const c = cobblesOf(s.poly, place, k, crispOf(s));
     if (!c) return;
     cobbles.push(c.cobbles);
     cobbleFields.push(c.field);
@@ -646,11 +657,7 @@ function makeGround(place: Place): Ground {
   const mudShape = shapeCanvas(cw, ch, res);
   {
     const m = mudShape.ctx;
-    for (const wl of by('well')) {
-      m.beginPath();
-      m.arc(wl.x + 0.4, wl.y + 0.5, 1.7, 0, Math.PI * 2);
-      m.fill();
-    }
+    // (No mud round wells: on the cobbles it read as a dark smudge.)
     for (const f of by('furniture')) {
       if (!MUDDY.has(f.kind) || f.bid?.startsWith('b')) continue;
       m.beginPath();
@@ -671,8 +678,10 @@ function makeGround(place: Place): Ground {
       const cob = cobbleFields.length && worn[i] > 0 ? cobbleAt(ux, uy) : 0;
       mulInto(fac, i, 158, 142, 126, 0.38 * worn[i] * (1 - cob));
       mulInto(fac, i, 48, 34, 18, 0.42 * lip[i] * (1 - cob));
-      if (mud[i] > 0.01) mulInto(fac, i, 92, 72, 52, 0.35 * clamp01((mud[i] + (noise(ux * 1.3 + 900, uy * 1.3, 1) - 0.5) * 0.9 - 0.35) * 3));
+      if (mud[i] > 0.01) mulInto(fac, i, 92, 72, 52, (cobbleFields.length ? 0.35 - 0.2 * cobbleAt(ux, uy) : 0.35) * clamp01((mud[i] + (noise(ux * 1.3 + 900, uy * 1.3, 1) - 0.5) * 0.9 - 0.35) * 3));
       mulInto(fac, i, 150, 170, 130, 0.2 * foot[i] * (1 - worn[i]) * (1 - tint));
+      // The grass a touch deeper and more golden (less blue: the test scene's saturation).
+      mulInto(fac, i, 255, 250, 70, 0.85 * (1 - worn[i]));
       mulInto(fac, i, 70, 58, 40, 0.12 * sstep(0.4, 0.84, 1 + (broad(ux + 900, uy) - 0.5) * 2.4));
     }
   const shade = toImage(

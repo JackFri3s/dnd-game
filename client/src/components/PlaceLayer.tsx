@@ -235,7 +235,8 @@ export const PlaceLayer = memo(function PlaceLayer({
 // floors, roofs and fields to 3 degrees (no one sees 1.5 degrees, and buildings at free angles
 // would otherwise each need their own patterns).
 const texDeg = (key: string, rot?: number) => {
-  const step = key.startsWith('wall:') ? 1 : 3;
+  // (fences and low walls wander: a pattern per few degrees is plenty for their wood and stone)
+  const step = key === 'wall:fence' || key === 'wall:low' ? 4 : key.startsWith('wall:') ? 1 : 3;
   return (((Math.round(deg(rot ?? 0) / step) * step) % 360) + 360) % 360;
 };
 /** The texture a layer uses: its own, or for the newer roof coverings the older roof, if the art has only that. */

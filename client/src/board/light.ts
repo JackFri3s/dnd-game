@@ -6,6 +6,8 @@
 
 import type { Feature, Place } from '../../../shared/places.ts';
 import { inBuilding } from '../../../shared/places.ts';
+import { outerDoors } from '../map/art.ts';
+import { partCorners, partsOf } from '../map/houses.ts';
 import { alwaysDark, lightsOf, litAtNight, type TimeOfDay } from '../../../shared/vision.ts';
 import type { Daylight } from '../../../shared/protocol.ts';
 
@@ -128,6 +130,8 @@ export interface LightSpec {
   lights: { x: number; y: number; rx: number; ry: number; a: number; k: number; kind: 'fire' | 'window' }[];
   /** Glows added on top (bloom round flames, glowing window panes), or all the light indoors. */
   glows: { x: number; y: number; rx: number; ry: number; a: number; color: number; alpha: number }[];
+  /** The roofs (outlines), which the lights on the ground don't reach. */
+  roofs: { x: number; y: number }[][];
   vignette: Hour['vignette'] | null;
   /**
    * The sun on creatures standing on the map (outdoors): which way and how dark their shadow on
@@ -141,7 +145,7 @@ const BLOOM = 0xffbe6e;
 const PANE = 0xffb45a;
 
 /** A little hash of a window's place: at night only some houses have their lamps still lit. */
-const lit = (x: number, y: number) => (Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1) < 0.55;
+const lit = (x: number, y: number) => (Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1) < 0.7;
 
 export function lightFor(place: Place, hour: Hour, carried: { x: number; y: number; light?: number }[]): LightSpec {
   const outdoors = place.kind !== 'building' && !alwaysDark(place);
@@ -156,7 +160,7 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
       const r = Math.min(8, l.r) * 0.75;
       glows.push({ x: l.x, y: l.y, rx: r, ry: r, a: 0, color: FIRE, alpha: 0.32 * fireK });
     }
-    return { ambient: null, box, wash: [], sunGlow: null, lights, glows, vignette: null, sun: null };
+    return { ambient: null, box, wash: [], sunGlow: null, lights, glows, roofs: [], vignette: null, sun: null };
   }
   // Outdoors, as the test scene: the hour's tint, lifted where lamps, fires and windows light
   // the ground (fires show a little by day too), and a soft bloom round the flames.
@@ -169,6 +173,18 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
   if (hour.lamps > 0.3) {
     const buildings = new Map<string, Building>();
     for (const f of place.features) if (f.t === 'building' && f.id && !f.ruined) buildings.set(f.id, f);
+    // (a pool's middle must be out in the open: in a packed town the next house may be close)
+    // (each building's box, a little grown: wings and bays reach past its outline)
+    const all = [...buildings.values()].map((b) => {
+      const xs = b.poly.map((q) => q.x);
+      const ys = b.poly.map((q) => q.y);
+      return { b, x0: Math.min(...xs) - 3, x1: Math.max(...xs) + 3, y0: Math.min(...ys) - 3, y1: Math.max(...ys) + 3 };
+    });
+    const indoors = (p: { x: number; y: number }) => all.some((o) => p.x > o.x0 && p.x < o.x1 && p.y > o.y0 && p.y < o.y1 && inBuilding(o.b, p));
+    const outFrom = (x: number, y: number, nx: number, ny: number, far: number) => {
+      for (const k of [far, far * 0.55]) if (!indoors({ x: x + nx * k, y: y + ny * k })) return k;
+      return null;
+    };
     for (const f of place.features) {
       if (f.t !== 'window' || !f.bid) continue;
       const b = buildings.get(f.bid);
@@ -182,14 +198,35 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
         ny = -ny;
       }
       const big = f.w > 1.2;
-      lights.push({ x: f.x + nx * 0.8, y: f.y + ny * 0.8, rx: (big ? 1.5 : 1.1) * Math.max(1, f.w), ry: 1.2, a: f.a, k: Math.min(1, hour.lamps * 1.15), kind: 'window' });
+      // (an inn or a hall, open late, throws more light)
+      const more = litAtNight(b) ? 1.25 : 1;
+      const k = outFrom(f.x, f.y, nx, ny, 1.5 * more);
+      if (k === null) continue;
+      lights.push({ x: f.x + nx * k, y: f.y + ny * k, rx: (big ? 1.8 : 1.4) * Math.max(1, f.w) * more, ry: 1.9 * more, a: f.a, k: Math.min(1, hour.lamps * 1.15), kind: 'window' });
       glows.push({ x: f.x + nx * 0.1, y: f.y + ny * 0.1, rx: big ? 1.1 : 0.7, ry: 0.45, a: f.a, color: PANE, alpha: 0.42 * hour.lamps });
+      // (and a little brighter than daylight where it falls, as lamplight looks at night)
+      glows.push({ x: f.x + nx * k * 1.2, y: f.y + ny * k * 1.2, rx: (big ? 1.2 : 0.9) * more, ry: 1.0 * more, a: f.a, color: BLOOM, alpha: 0.16 * hour.lamps });
     }
   }
+  // A lamp by each lit house's front door: a round pool on the step (the test scene's lanterns).
+  if (hour.lamps > 0.3)
+    for (const d of outerDoors(place)) {
+      if (!d.front) continue;
+      const late = litAtNight(d.building);
+      if (hour.name === 'night' && !late && !lit(d.x + 0.5, d.y)) continue;
+      const r = late ? 2.6 : 2;
+      lights.push({ x: d.x + d.out.x * 1.3, y: d.y + d.out.y * 1.3, rx: r, ry: r, a: 0, k: Math.min(1, hour.lamps * (late ? 1.1 : 0.9)), kind: 'window' });
+      glows.push({ x: d.x + d.out.x * 0.3, y: d.y + d.out.y * 0.3, rx: 0.5, ry: 0.5, a: 0, color: BLOOM, alpha: 0.3 * hour.lamps });
+      glows.push({ x: d.x + d.out.x * 1.5, y: d.y + d.out.y * 1.5, rx: r * 0.55, ry: r * 0.55, a: 0, color: BLOOM, alpha: 0.16 * hour.lamps });
+    }
   const grade = tileGrade(hour);
   const gain: [number, number, number] = grade ? [grade.brightness * grade.gain[0], grade.brightness * grade.gain[1], grade.brightness * grade.gain[2]] : [1, 1, 1];
   const sun = { dx: hour.shadow.dx, dy: hour.shadow.dy, alpha: hour.shadow.alpha, gain };
-  return { ambient: hour.ambient, box, wash: hour.wash, sunGlow: hour.sunGlow, lights, glows, vignette: hour.vignette, sun };
+  const roofs: LightSpec['roofs'] = [];
+  for (const f of place.features)
+    if (f.t === 'building' && !f.ruined)
+      for (const p of partsOf(f)) roofs.push(p.round ? Array.from({ length: 16 }, (_, i) => ({ x: p.x + Math.cos((i / 16) * Math.PI * 2) * (p.w / 2), y: p.y + Math.sin((i / 16) * Math.PI * 2) * (p.w / 2) })) : partCorners(p));
+  return { ambient: hour.ambient, box, wash: hour.wash, sunGlow: hour.sunGlow, lights, glows, roofs, vignette: hour.vignette, sun };
 }
 
 /**
@@ -223,14 +260,23 @@ export function lightMap(spec: LightSpec): HTMLCanvasElement | null {
     g.fillStyle = gr;
     g.fillRect(box.x, box.y, box.w, box.h);
   }
+  // The lights on their own picture, kept off the roofs, then added.
+  const lc = document.createElement('canvas');
+  lc.width = c.width;
+  lc.height = c.height;
+  const lg = lc.getContext('2d');
+  if (!lg) return c;
+  lg.setTransform(px, 0, 0, px, -box.x * px, -box.y * px);
   for (const l of spec.lights) {
+    const g = lg;
     g.save();
     g.translate(l.x, l.y);
     g.rotate(l.a);
     g.scale(1, l.ry / l.rx);
     const gr = g.createRadialGradient(0, 0, 0, 0, 0, l.rx);
+    // (window and door pools: flatter, with a clearer edge, as the test scene's)
     gr.addColorStop(0, `rgba(255,170,90,${0.95 * l.k})`);
-    gr.addColorStop(0.35, `rgba(255,170,90,${0.5 * l.k})`);
+    gr.addColorStop(l.kind === 'window' ? 0.6 : 0.35, `rgba(255,170,90,${(l.kind === 'window' ? 0.72 : 0.5) * l.k})`);
     gr.addColorStop(1, 'rgba(255,170,90,0)');
     g.fillStyle = gr;
     g.beginPath();
@@ -238,5 +284,19 @@ export function lightMap(spec: LightSpec): HTMLCanvasElement | null {
     g.fill();
     g.restore();
   }
+  if (spec.lights.length && spec.roofs.length) {
+    lg.globalCompositeOperation = 'destination-out';
+    lg.fillStyle = '#000';
+    lg.beginPath();
+    for (const r of spec.roofs) {
+      lg.moveTo(r[0].x, r[0].y);
+      for (const q of r.slice(1)) lg.lineTo(q.x, q.y);
+      lg.closePath();
+    }
+    lg.fill('nonzero');
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.drawImage(lc, 0, 0);
+  lc.width = 0;
   return c;
 }

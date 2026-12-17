@@ -116,16 +116,25 @@ paths. How the pieces fit together:
   the cobbles with a broken edge of loose stones, the same stones re-laid turned and shifted in
   patches (a second laying of the fans, `ground:cobble2`) so no repeat shows, earth washed over
   the outer stones and in patches, earth in the joints near the edge, a few missing stones, and
-  their shade. One opaque picture multiplied over the ground: the dirt's reddish brown, a dark
-  worn lip just inside its edge, mud, darker grass at the walls, broad light and dark everywhere.
+  their shade. Any outline works (oval, wedge, L, a widened road); a square's `edge` (0 loose to
+  1 crisp, default 0.3) sets how neat its edge is. One opaque picture multiplied over the ground: the dirt's reddish brown, a dark
+  worn lip just inside its edge, mud (not round wells: on cobbles it read as a smudge), darker
+  grass at the walls, the grass a little less blue (the test scene's saturation), broad light
+  and dark everywhere.
   The browser stretches the pictures smoothly: no filters. Slots in the layer list (`slot:
   'grass2' | 'worn' | 'dirt' | 'cobbles' | 'shade' | 'decor'`) say where they are drawn. Outside
   doors and front doors come from `outerDoors` in art.ts.
 - **Walls** (`wallLayers`): a dark outline along the wall line, a band of wall texture on top
   turned to each wall, and square posts at the ends and joins (timber posts for wooden buildings,
   dressed stone for temples, keeps, towers and halls). Dungeons get thick stone without posts,
-  caves a soft dark rim, fields low dry-stone walls or rail fences with a gap for a gate. These
-  are only drawings: what blocks movement and sight are the walls in the place's data.
+  caves a soft dark rim. These are only drawings: what blocks movement and sight are the walls in
+  the place's data.
+- **Fences** (`map/fences.ts`): along any polyline, built by hand: rail fences with posts a little
+  uneven in spacing, size and turn, rails slightly bowed, now and then a rail missing or fallen
+  beside it and a post leaning out; low dry-stone walls and hedges (rows of bush pictures)
+  wander a little along their line. A fence's `look` (`'rail' | 'hedge' | 'drystone'`) picks one;
+  without it a garden's fence is dry stone and the rest are rails. Fields get a wall, a hedge or a
+  rail fence (some none), with a gap for a gate. All seeded from the fence's place.
 - **Doors and windows** are pack pictures fitted to the doorway (doors stretched to the wall's
   thickness so they read across the table); open doors swing on their hinge. Doors inside a
   building stay hidden while its roof is on.
@@ -155,8 +164,9 @@ paths. How the pieces fit together:
 - **The hour** (`HOURS` in `board/light.ts`, the numbers of the approved test scene's `TIMES`):
   where shadows fall, how long and in what colour (midday short and up to the right, morning long
   to the left, evening long to the right, night faint), the tint over the map (a small light map,
-  multiplied, warmer on the sun's side and lifted to full colour round fires, lamp posts and lit
-  windows), the evening's washes, the colour grade (baked into the tiles as a `grade` op, relative
+  multiplied, warmer on the sun's side and lifted to full colour round fires, lamp posts, lit
+  windows and a lamp by each lit house's front door, larger for inns and halls; the light stays
+  off the roofs), the evening's washes, the colour grade (baked into the tiles as a `grade` op, relative
   to the art's noon grade, with a gain per channel for the evening's warm soft-light wash) and the
   darkened screen edges (the textured map only). Creatures' tokens stand in the same light: each
   picture takes the light map's colour where it stands (and the grade's brightness), and its soft
