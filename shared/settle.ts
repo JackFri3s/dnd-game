@@ -8,7 +8,7 @@
 
 import { dist, type Point } from './geometry.ts';
 import type { BuildingType, Feature } from './places.ts';
-import type { Rng } from './random.ts';
+import { makeNoise, type Rng } from './random.ts';
 import type { Laid } from './pieces.ts';
 import { blob, pointInPoly, r2, rect } from './shapes.ts';
 
@@ -565,17 +565,30 @@ export function fieldsAlong(
       back += strips ? rng.range(dmin + 3, dmax + 3) : rng.range(dmin, dmax);
       depths.push(back);
     }
-    let y0 = base;
+    // (divided over the years, not with a ruler: the back of each tier runs a little askew, and
+    // the boundaries between neighbours lean and drift, so corners are seldom quite square;
+    // neighbours still share their boundaries)
+    const slopes = depths.map(() => rng.range(-0.09, 0.09));
+    const backAt = (t: number, x: number) => (t < 0 ? base : depths[t] + slopes[t] * (x - L / 2));
     for (let t = 0; t < tiers; t++) {
-      const y1 = depths[t];
+      let lean = rng.range(-1.2, 1.2);
       for (let x = 0; x < L - 3; ) {
         const wd = Math.min(L - x, strips ? rng.range(wmin * 0.6, wmin * 1.1) : rng.range(wmin * 1.2, wmax));
         if (wd < 3.5) break;
-        const poly = [P(x + 0.3, y0 + 0.3), P(x + wd - 0.3, y0 + 0.3), P(x + wd - 0.3, y1 - 0.3), P(x + 0.3, y1 - 0.3)];
+        // (the boundary on the far side leans its own way, a little more or less than this one)
+        const next = x + wd >= L - 3 ? 0 : Math.max(-2.2, Math.min(2.2, lean + rng.range(-1.1, 1.1)));
+        const x0 = x;
+        const x1 = x + wd;
+        const l0 = x0 === 0 ? 0 : lean;
+        const ya0 = backAt(t - 1, x0) + 0.3;
+        const yb0 = backAt(t - 1, x1) + 0.3;
+        const ya1 = backAt(t, x0 + l0) - 0.3;
+        const yb1 = backAt(t, x1 + next) - 0.3;
+        const poly = [P(x0 + 0.3, ya0), P(x1 - 0.3, yb0), P(x1 + next - 0.3, yb1), P(x0 + l0 + 0.3, ya1)];
         if (area(poly) >= 24 && ok(poly)) out.fields.push(poly.map((p) => ({ x: r2(p.x), y: r2(p.y) })));
         x += wd;
+        lean = next;
       }
-      y0 = y1;
     }
     // Between blocks: a track back to the furthest fields, or just a strip of grass.
     const track = rng.chance(0.45);
@@ -588,41 +601,117 @@ export function fieldsAlong(
   }
 }
 
+/**
+ * A gentle warp of the ground: moves a point up to about `amp` squares, smoothly (points close
+ * together move alike), so lines through it bend a little and neighbours' shared edges bend alike.
+ */
+export function groundWarp(seed: number, amp: number, scale = 10) {
+  const nx = makeNoise(seed ^ 0x51f1);
+  const ny = makeNoise(seed ^ 0x2b7c);
+  return (p: Point, k = 1): Point => ({ x: p.x + (nx(p.x, p.y, scale) - 0.5) * 2.6 * amp * k, y: p.y + (ny(p.x, p.y, scale) - 0.5) * 2.6 * amp * k });
+}
+export type Warp = ReturnType<typeof groundWarp>;
+
+/**
+ * A line (or a closed outline) as hand-made: points about `step` apart, each moved by the warp
+ * (by `k(p)` of it: 0 where it must stay put), rounded to hundredths.
+ */
+export function wobbly(pts: Point[], closed: boolean, warp: Warp, step = 2.4, k: (p: Point) => number = () => 1): Point[] {
+  const out: Point[] = [];
+  const n = closed ? pts.length : pts.length - 1;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const m = Math.max(1, Math.round(dist(a, b) / step));
+    for (let j = 0; j < m; j++) out.push({ x: a.x + ((b.x - a.x) * j) / m, y: a.y + ((b.y - a.y) * j) / m });
+  }
+  if (!closed) out.push(pts[pts.length - 1]);
+  return out.map((p) => {
+    const q = warp(p, k(p));
+    return { x: r2(q.x), y: r2(q.y) };
+  });
+}
+
 /** What grows in a field: tilled soil, green crops, ripe grain, or left fallow (grass in a fence). */
 export function pickCrop(rng: Rng): Crop {
   const r = rng();
   return r < 0.3 ? 'soil' : r < 0.58 ? 'green' : r < 0.8 ? 'gold' : 'fallow';
 }
 
-/** The field (or the fenced pasture of a fallow one), its furrows along its longer sides. */
-export function fieldFeatures(rng: Rng, poly: Point[], crop: Crop, out: Farmland) {
+/**
+ * The field (or the fenced pasture of a fallow one), its furrows along its longer sides. With a
+ * `warp` its edges bend a little as hand-made ones do, and it is bounded as fields are, a side at
+ * a time: a low stone wall along some sides, a hedgerow, open grass (else the screens give it a
+ * wall or a fence all round, or nothing).
+ */
+export function fieldFeatures(rng: Rng, poly: Point[], crop: Crop, out: Farmland, warp?: Warp) {
   const e0 = dist(poly[0], poly[1]);
   const e1 = dist(poly[1], poly[2]);
   const [p, q] = e0 > e1 ? [poly[0], poly[1]] : [poly[1], poly[2]];
   const a = r2(Math.atan2(q.y - p.y, q.x - p.x));
+  const n = poly.length;
+  // (each side bent by the warp; neighbouring sides share their corner)
+  const sides = poly.map((v, i) => (warp ? wobbly([v, poly[(i + 1) % n]], false, warp) : [v, poly[(i + 1) % n]].map((w) => ({ x: r2(w.x), y: r2(w.y) }))));
+  const shape = sides.flatMap((l) => l.slice(0, -1));
+  const c = poly.reduce((m, v) => ({ x: m.x + v.x / n, y: m.y + v.y / n }), { x: 0, y: 0 });
+  /** A run of sides from k on, as one line. */
+  const run = (k: number, m: number) => Array.from({ length: m }, (_, j) => sides[(k + j) % n]).flatMap((l, j) => (j ? l.slice(1) : l));
+  /** The line cut short by `cut` squares at its end (a gateway). */
+  const short = (line: Point[], cut: number) => {
+    const pts = [...line];
+    let left = cut;
+    while (pts.length > 2 && left > 0) {
+      const L = dist(pts[pts.length - 2], pts[pts.length - 1]);
+      if (L > left + 0.3) {
+        const e = pts[pts.length - 1];
+        const s0 = pts[pts.length - 2];
+        pts[pts.length - 1] = { x: r2(e.x + ((s0.x - e.x) * left) / L), y: r2(e.y + ((s0.y - e.y) * left) / L) };
+        return pts;
+      }
+      pts.pop();
+      left -= L;
+    }
+    return pts;
+  };
+  const hedgeAlong = (k: number) => {
+    const line = sides[k];
+    for (let i = 0; i < line.length - 1; i++) {
+      const s = line[i];
+      const e = line[i + 1];
+      const L = dist(s, e);
+      const mid = { x: (s.x + e.x) / 2, y: (s.y + e.y) / 2 };
+      const md = dist(c, mid) || 1;
+      for (let t = i ? 0 : 0.6; t < L - (i === line.length - 2 ? 0.4 : 0); t += 1.3) out.hedges.push({ x: s.x + ((e.x - s.x) * t) / L - ((c.x - mid.x) / md) * 0.7, y: s.y + ((e.y - s.y) * t) / L - ((c.y - mid.y) / md) * 0.7 });
+    }
+  };
   if (crop === 'fallow') {
-    // A pasture: a fence all round with a gate, grass inside.
-    const k = rng.int(0, poly.length - 1);
-    const pts = [...poly.slice(k + 1), ...poly.slice(0, k + 1)];
-    const last = pts[pts.length - 1];
-    const first = pts[0];
-    const L = dist(last, first);
-    const gate = L > 3 ? { x: last.x + (first.x - last.x) * (1 - 1.4 / L), y: last.y + (first.y - last.y) * (1 - 1.4 / L) } : last;
-    out.features.push({ t: 'fence', pts: [first, ...pts.slice(1), gate].map((v) => ({ x: r2(v.x), y: r2(v.y) })) });
+    // A pasture: a fence round it with a gateway, grass inside (one side now and then a hedgerow
+    // instead).
+    const k = rng.int(0, n - 1);
+    if (warp && rng.chance(0.3)) {
+      // (the fence round three sides, the fourth a hedge)
+      out.features.push({ t: 'fence', pts: short(run(k + 1, n - 1), 1.6), look: 'rail' }, { t: 'fence', pts: sides[k], look: 'hedge' });
+      return;
+    }
+    const line = run(k + 1, n);
+    out.features.push({ t: 'fence', pts: short(line, 1.4), ...(warp ? { look: 'rail' as const } : {}) });
     return;
   }
-  out.features.push({ t: 'field', poly, a, crop });
-  // A hedgerow along one edge, now and then.
-  if (rng.chance(0.22)) {
-    const k = rng.int(0, poly.length - 1);
-    const s = poly[k];
-    const e = poly[(k + 1) % poly.length];
-    const L = dist(s, e);
-    const c = poly.reduce((m, v) => ({ x: m.x + v.x / poly.length, y: m.y + v.y / poly.length }), { x: 0, y: 0 });
-    const mid = { x: (s.x + e.x) / 2, y: (s.y + e.y) / 2 };
-    const md = dist(c, mid) || 1;
-    for (let t = 0.6; t < L - 0.4; t += 1.3) out.hedges.push({ x: s.x + ((e.x - s.x) * t) / L - ((c.x - mid.x) / md) * 0.7, y: s.y + ((e.y - s.y) * t) / L - ((c.y - mid.y) / md) * 0.7 });
+  out.features.push({ t: 'field', poly: shape, a, crop });
+  // Its bounds: walled along some sides only, with open grass or a hedgerow along the others.
+  let hedge = rng.chance(0.22);
+  if (warp && rng.chance(0.6)) {
+    const k = rng.int(0, n - 1);
+    const m = rng.int(1, 3);
+    const line = run(k, m);
+    const r = rng();
+    out.features.push({ t: 'fence', pts: m === 3 ? short(line, 1.6) : line, look: r < 0.5 ? 'drystone' : r < 0.75 ? 'rail' : 'hedge' });
+    // (another side a hedge now and then; the rest open to the grass)
+    if (rng.chance(0.4)) out.features.push({ t: 'fence', pts: sides[(k + m + rng.int(0, n - m - 1)) % n], look: 'hedge' });
+    hedge = false;
   }
+  // A hedgerow along one edge, now and then.
+  if (hedge) hedgeAlong(rng.int(0, n - 1));
 }
 
 /** Whether every probe of an outline (its corners, edge middles and centre) passes `free`. */

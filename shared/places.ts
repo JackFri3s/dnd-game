@@ -31,6 +31,11 @@ export type TreeKind = 'leafy' | 'pine' | 'birch' | 'dead' | 'palm' | 'willow' |
  * only look different; 'water', 'sea' (and 'deep' sea), 'marsh', 'mud', 'thicket', 'scree', 'dune', 'ice', 'drift' and 'lava'
  * are difficult terrain (wading, swimming, climbing); a 'pit' (sinkhole, chasm) has walls round its edge.
  */
+export type SquareShape = 'long' | 'rounded' | 'oval' | 'wedge' | 'L' | 'widening';
+/** How a fence is built: a timber rail fence, a hedge, or a low dry-stone wall. */
+export type FenceLook = 'rail' | 'hedge' | 'drystone';
+export const FENCE_LOOKS: readonly FenceLook[] = ['rail', 'hedge', 'drystone'];
+export const SQUARE_SHAPES: readonly SquareShape[] = ['long', 'rounded', 'oval', 'wedge', 'L', 'widening'];
 export type PatchKind = 'dirt' | 'moss' | 'sand' | 'ash' | 'snow' | 'glow' | 'water' | 'sea' | 'deep' | 'marsh' | 'mud' | 'thicket' | 'scree' | 'dune' | 'ice' | 'drift' | 'lava' | 'pit';
 export const PATCH_KINDS: PatchKind[] = ['dirt', 'moss', 'sand', 'ash', 'snow', 'glow', 'water', 'sea', 'deep', 'marsh', 'mud', 'thicket', 'scree', 'dune', 'ice', 'drift', 'lava', 'pit'];
 export const TREE_KINDS: TreeKind[] = ['leafy', 'pine', 'birch', 'dead', 'palm', 'willow', 'snowy', 'jungle', 'mushroom', 'charred', 'fey', 'cactus', 'crystal'];
@@ -55,7 +60,13 @@ export interface BuildingPart {
  */
 export type Feature = (
   | { t: 'road'; pts: Point[]; w: number }
-  | { t: 'square'; poly: Point[] }
+  /**
+   * A village's square or market place. shape (villages; older ones have none): long, rounded,
+   * oval, wedge (where a road forks off), L, or widening (the road just widens); edge 0–1: how
+   * clearly it is a square, 1 = paved to a clear edge with houses tight all round, 0 = the edge
+   * fades into the road and the grass.
+   */
+  | { t: 'square'; poly: Point[]; shape?: SquareShape; edge?: number }
   | { t: 'field'; poly: Point[]; a?: number; crop?: 'soil' | 'green' | 'gold' } // a: furrow direction
   | { t: 'water'; pts: Point[]; w: number } // a river
   | { t: 'bridge'; a: Point; b: Point; w: number }
@@ -86,7 +97,7 @@ export type Feature = (
   | { t: 'patch'; poly: Point[]; kind: PatchKind } // ground that looks (or moves) different: woods, water, marsh, scree...
   | { t: 'cliff'; pts: Point[]; high?: boolean } // a ridge's edge (climbing it is hard going), high: a cliff (blocks); the high side is on the left
   | { t: 'rock'; poly: Point[] }
-  | { t: 'fence'; pts: Point[]; stone?: boolean } // stone: a town wall
+  | { t: 'fence'; pts: Point[]; stone?: boolean; look?: FenceLook } // stone: a town wall; look: how it's built (else the screens pick)
   | { t: 'tower'; x: number; y: number; r: number } // a round tower on a town wall
   | { t: 'well'; x: number; y: number }
   | { t: 'stall'; x: number; y: number; w: number; h: number; a: number; color: string } // market stall

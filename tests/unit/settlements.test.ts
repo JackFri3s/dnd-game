@@ -158,30 +158,43 @@ test('houses face the street with fenced yards behind them, and things stand abo
   assert.ok(troughs >= 2, `${troughs} town squares with a trough by the well`);
 });
 
-test('fields are tidy rectangles and long strips of uneven size, turned to follow the road, with tracks between them', () => {
+test('fields are near-rectangles and long strips of uneven size, turned to follow the road, with tracks between them; their edges bend a little', () => {
   const sizes: number[] = [];
   let square = 0;
+  let ruled = 0;
   let strips = 0;
   let tracks = 0;
+  let edge = 0;
+  let straight = 0;
   const angles = new Set<number>();
   for (const seed of seeds) {
     const p = generatePlace('village', seed, ctx('large', 'a farming village'));
     for (const f of of(p, 'field')) {
-      if (f.poly.length !== 4 || area(f.poly) < 30) continue;
+      if (area(f.poly) < 30) continue;
       sizes.push(area(f.poly));
-      // Square corners (crisp patchwork, no blotches)...
-      const turn = (i: number) => {
-        const a = f.poly[i];
-        const b = f.poly[(i + 1) % 4];
-        const c = f.poly[(i + 2) % 4];
-        return Math.abs(Math.atan2((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x), (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y)));
-      };
-      if ([0, 1, 2, 3].every((i) => Math.abs(turn(i) - Math.PI / 2) < 0.05)) square++;
-      // ...many of them long strips, lying every which way (along their stretch of road).
-      const s0 = Math.hypot(f.poly[1].x - f.poly[0].x, f.poly[1].y - f.poly[0].y);
-      const s1 = Math.hypot(f.poly[2].x - f.poly[1].x, f.poly[2].y - f.poly[1].y);
-      if (Math.max(s0, s1) > Math.min(s0, s1) * 2.5) strips++;
-      angles.add(Math.round(((Math.atan2(f.poly[1].y - f.poly[0].y, f.poly[1].x - f.poly[0].x) + Math.PI) % (Math.PI / 2)) * 10));
+      // Near-rectangles (a patchwork, no blotches or wedges): filling the box round them, laid
+      // along their furrows...
+      const a = f.a ?? 0;
+      const xs = f.poly.map((q) => q.x * Math.cos(a) + q.y * Math.sin(a));
+      const ys = f.poly.map((q) => -q.x * Math.sin(a) + q.y * Math.cos(a));
+      const along = Math.max(...xs) - Math.min(...xs);
+      const across = Math.max(...ys) - Math.min(...ys);
+      const fill = area(f.poly) / (along * across);
+      if (fill > 0.8) square++;
+      // ...but seldom ruled: corners a little off square, edges with a bend or two.
+      if (fill > 0.985) ruled++;
+      for (let i = 0; i < f.poly.length; i++) {
+        const q0 = f.poly[(i + f.poly.length - 1) % f.poly.length];
+        const q1 = f.poly[i];
+        const q2 = f.poly[(i + 1) % f.poly.length];
+        const L = Math.hypot(q2.x - q1.x, q2.y - q1.y);
+        const turn = Math.abs(Math.atan2((q1.x - q0.x) * (q2.y - q1.y) - (q1.y - q0.y) * (q2.x - q1.x), (q1.x - q0.x) * (q2.x - q1.x) + (q1.y - q0.y) * (q2.y - q1.y)));
+        edge += L;
+        if (turn < 0.02) straight += L;
+      }
+      // Many of them long strips, lying every which way (along their stretch of road).
+      if (Math.max(along, across) > Math.min(along, across) * 2.5) strips++;
+      angles.add(Math.round(((a + Math.PI) % (Math.PI / 2)) * 10));
     }
     tracks += of(p, 'road').filter((r) => r.w === 1).length;
   }
@@ -189,7 +202,9 @@ test('fields are tidy rectangles and long strips of uneven size, turned to follo
   const spread = Math.sqrt(sizes.reduce((a, b) => a + (b - mean) ** 2, 0) / sizes.length) / mean;
   assert.ok(sizes.length > 20, `${sizes.length} fields`);
   assert.ok(spread > 0.25, `field sizes vary (spread ${spread.toFixed(2)})`);
-  assert.ok(square > sizes.length * 0.8, `${square} of ${sizes.length} fields are rectangles`);
+  assert.ok(square > sizes.length * 0.8, `${square} of ${sizes.length} fields are near-rectangles`);
+  assert.ok(ruled < sizes.length * 0.3, `${ruled} of ${sizes.length} fields are ruled rectangles`);
+  assert.ok(straight < edge * 0.25, `${((straight / edge) * 100).toFixed(0)}% of the fields' edges carry straight on from the last stretch`);
   assert.ok(strips > sizes.length * 0.25, `${strips} of ${sizes.length} fields are long strips`);
   assert.ok(angles.size >= 5, `fields lie at ${angles.size} different angles`);
   assert.ok(tracks > 0, 'tracks run between the fields');
@@ -401,4 +416,72 @@ test('things of a kind side by side look different: other pictures, turned and s
     assert.ok(same <= pairs * 0.1, `${same} of ${pairs} neighbouring pairs alike`);
     assert.ok(stuff.filter((f) => f.s !== undefined).length >= stuff.length * 0.3, 'some drawn a little bigger or smaller');
   }
+});
+
+test("a DM's edit keeps a square's shape and edge and a fence's look, and drops nonsense", async () => {
+  const { sanitizeFeatures } = await import('../../worker/room/clean.ts');
+  const sq = [{ x: 1, y: 1 }, { x: 9, y: 1 }, { x: 9, y: 6 }];
+  const out = sanitizeFeatures(
+    [
+      { t: 'square', poly: sq, shape: 'oval', edge: 0.4 },
+      { t: 'square', poly: sq, shape: 'blob', edge: 7 },
+      { t: 'fence', pts: sq, look: 'hedge' },
+      { t: 'fence', pts: sq, look: 'laser' },
+      { t: 'fence', pts: sq, stone: true },
+    ],
+    { w: 20, h: 20 },
+  ) as Record<string, unknown>[];
+  assert.equal(out[0].shape, 'oval');
+  assert.equal(out[0].edge, 0.4);
+  assert.equal(out[1].shape, undefined);
+  assert.equal(out[1].edge, 1);
+  assert.equal(out[2].look, 'hedge');
+  assert.equal(out[3].look, undefined);
+  assert.equal(out[4].stone, true);
+});
+
+test('village squares come in many shapes, crisp or loose; back lanes are never rings; fences bend', () => {
+  const shapes = new Set<string>();
+  const edges: number[] = [];
+  for (let i = 0; i < 14; i++) {
+    const p = generatePlace('village', 5000 + i * 104729, ctx('small'));
+    const sq = of(p, 'square')[0];
+    shapes.add(sq.shape ?? '');
+    edges.push(sq.edge ?? -1);
+  }
+  assert.ok(shapes.size >= 4, `square shapes: ${[...shapes].join(', ')}`);
+  assert.ok(edges.some((e) => e > 0.6) && edges.some((e) => e >= 0 && e < 0.35), `edges ${edges.map((e) => e.toFixed(2)).join(' ')}`);
+  let straight = 0;
+  let total = 0;
+  for (const p of villages('medium')) {
+    const sq = of(p, 'square')[0].poly;
+    const c = { x: sq.reduce((a, q) => a + q.x, 0) / sq.length, y: sq.reduce((a, q) => a + q.y, 0) / sq.length };
+    // A lane that keeps one distance from the middle for more than a third of the way round is a ring.
+    for (const r of of(p, 'road').filter((x) => x.w === 2)) {
+      let span = 0;
+      const rs = r.pts.map((q) => Math.hypot(q.x - c.x, q.y - c.y));
+      for (let k = 0; k < r.pts.length - 1; k++) span += Math.abs(Math.atan2(Math.sin(Math.atan2(r.pts[k + 1].y - c.y, r.pts[k + 1].x - c.x) - Math.atan2(r.pts[k].y - c.y, r.pts[k].x - c.x)), Math.cos(Math.atan2(r.pts[k + 1].y - c.y, r.pts[k + 1].x - c.x) - Math.atan2(r.pts[k].y - c.y, r.pts[k].x - c.x))));
+      const m = rs.reduce((a, b) => a + b, 0) / rs.length;
+      const sd = Math.sqrt(rs.reduce((a, b) => a + (b - m) ** 2, 0) / rs.length);
+      assert.ok(!(span > 2.2 && sd / m < 0.06), `a ring lane round the square (${((span * 180) / Math.PI).toFixed(0)} degrees)`);
+    }
+    // Fences: hardly any long stretch ruled straight.
+    for (const f of of(p, 'fence').filter((x) => !x.stone)) {
+      let run = 0;
+      let dir: number | null = null;
+      for (let i = 0; i < f.pts.length - 1; i++) {
+        const L = Math.hypot(f.pts[i + 1].x - f.pts[i].x, f.pts[i + 1].y - f.pts[i].y);
+        const d = Math.atan2(f.pts[i + 1].y - f.pts[i].y, f.pts[i + 1].x - f.pts[i].x);
+        total += L;
+        if (dir !== null && Math.abs(Math.atan2(Math.sin(d - dir), Math.cos(d - dir))) > 0.035) {
+          if (run >= 5) straight += run;
+          run = 0;
+        }
+        run += L;
+        dir = d;
+      }
+      if (run >= 5) straight += run;
+    }
+  }
+  assert.ok(straight < total * 0.4, `${((straight / total) * 100).toFixed(0)}% of the fences run ruler-straight`);
 });

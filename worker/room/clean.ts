@@ -4,7 +4,7 @@ import { SKILLS } from '../../shared/checks.ts';
 import type { Point } from '../../shared/geometry.ts';
 import { asSpellScroll } from '../../shared/magic.ts';
 import { DAMAGE_TYPES, type HomebrewKind, SCHOOLS, WEAPON_PROPERTIES } from '../../shared/homebrew.ts';
-import { BUILDING_TYPES, PATCH_KINDS, PUDDLE_KINDS, ROOF_LOOKS, TREE_KINDS, type Npc, type PlaceContext, type RoofLook, type TreeKind } from '../../shared/places.ts';
+import { BUILDING_TYPES, PATCH_KINDS, PUDDLE_KINDS, ROOF_LOOKS, FENCE_LOOKS, SQUARE_SHAPES, TREE_KINDS, type FenceLook, type Npc, type PlaceContext, type RoofLook, type SquareShape, type TreeKind } from '../../shared/places.ts';
 import { type Character, MAX_NAME_LENGTH, type SoundSettings, type SpellCast, type StoredPlace, type TokenStats } from '../../shared/protocol.ts';
 import { type Quest, type QuestStatus, STATUS_TEXT } from '../../shared/quests.ts';
 import { ABILITIES, type Ability, BACKGROUND_TOOL_CHOICE, type CharacterItem } from '../../shared/rules.ts';
@@ -431,9 +431,11 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
       case 'road':
       case 'water':
       case 'fence':
-        out.push({ t: f.t, pts: pts(f.pts, 2), ...(f.t === 'fence' ? (f.stone ? { stone: true } : {}) : { w: size(f.w) }) } as StoredPlace['features'][number]);
+        out.push({ t: f.t, pts: pts(f.pts, 2), ...(f.t === 'fence' ? { ...(f.stone ? { stone: true } : {}), ...(FENCE_LOOKS.includes(f.look as FenceLook) ? { look: f.look as FenceLook } : {}) } : { w: size(f.w) }) } as StoredPlace['features'][number]);
         break;
       case 'square':
+        out.push({ t: 'square', poly: pts(f.poly, 3), ...(SQUARE_SHAPES.includes(f.shape as SquareShape) ? { shape: f.shape as SquareShape } : {}), ...(typeof f.edge === 'number' ? { edge: num(f.edge, 0, 1) } : {}) });
+        break;
       case 'rock':
         out.push({ t: f.t, poly: pts(f.poly, 3) });
         break;

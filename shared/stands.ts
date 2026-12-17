@@ -153,9 +153,10 @@ export function findStands(rng: Rng, features: Feature[], entrances: Entrance[],
   for (const w of s.wells) {
     const a0 = rng.range(0, Math.PI * 2);
     let put = 0;
-    for (let k = 0; k < 8 && put < 3; k++) {
-      const a = a0 + (k / 8) * Math.PI * 2;
-      if (add({ x: w.x + Math.cos(a) * 1.7, y: w.y + Math.sin(a) * 1.7 }, w, 'well')) put++;
+    for (let k = 0; k < 24 && put < 3; k++) {
+      const a = a0 + (k / 8) * Math.PI * 2 + Math.floor(k / 8) * 0.4;
+      const r = [1.7, 2.3, 2.9][Math.floor(k / 8)];
+      if (add({ x: w.x + Math.cos(a) * r, y: w.y + Math.sin(a) * r }, w, 'well')) put++;
     }
   }
   // At work in the yards: beside the woodpile, the coop, the trough, the washing line, the anvil...
@@ -170,10 +171,11 @@ export function findStands(rng: Rng, features: Feature[], entrances: Entrance[],
   }
   // And a few out on the square, between the stalls.
   for (const sq of s.squares) {
-    const c = centreOf(sq.poly);
+    const xs = sq.poly.map((q) => q.x);
+    const ys = sq.poly.map((q) => q.y);
     let put = 0;
-    for (let k = 0; k < 40 && put < 5; k++) {
-      const p = { x: c.x + rng.range(-12, 12), y: c.y + rng.range(-10, 10) };
+    for (let k = 0; k < 80 && put < 8; k++) {
+      const p = { x: rng.range(Math.min(...xs), Math.max(...xs)), y: rng.range(Math.min(...ys), Math.max(...ys)) };
       if (pointInPoly(p, sq.poly) && add(p, { x: p.x + rng.range(-1, 1), y: p.y + rng.range(-1, 1) }, 'square')) put++;
     }
   }

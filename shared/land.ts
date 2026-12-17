@@ -12,7 +12,7 @@ import { makeBuilding, pickShape } from './buildings.ts';
 import { chaikin, distToPolyline, makeNpc, readContext, walker, wobblyPath, type GeneratedPlace } from './generate.ts';
 import { r1, seaPatches, wildArea } from './biome-land.ts';
 import { BEASTS, MONSTERS, makeSite, monstersFor, pickSite, overgrowth, type SiteKind } from './sites.ts';
-import { LOT, Lots, Props, convex, fieldFeatures, fieldsAlong, frontOf, pickCrop, probesOf, yardBehind, type Farmland, type Frame } from './settle.ts';
+import { LOT, Lots, Props, convex, fieldFeatures, fieldsAlong, frontOf, groundWarp, pickCrop, probesOf, yardBehind, type Farmland, type Frame } from './settle.ts';
 import { biomeOf, type Biome } from './biomes.ts';
 
 /** How big open land is, by size (map units: 1 = 5 ft). */
@@ -189,8 +189,9 @@ function farmAlong(rng: Rng, road: Point[], ctx: PlaceContext, dry: (p: Point, m
     if (rng.chance(0.6)) fieldsAlong(rng, at, along - reach * 0.7, along + reach * 0.7, -side, 3, ok, land, { tiers: rng.chance(0.5) ? 2 : 1 });
     // (a farm with no barn or hardly any fields is no farm: try elsewhere along the road)
     if ((land.fields.length < 3 || builtFrames.length < 2) && tries < 13) continue;
+    const warp = groundWarp(Math.floor(rng() * 2 ** 31), 0.4, 7);
     for (const poly of land.fields) {
-      fieldFeatures(rng, poly, pickCrop(rng), land);
+      fieldFeatures(rng, poly, pickCrop(rng), land, warp);
       out.footprint.push(poly);
     }
     out.features.push(...land.features);
