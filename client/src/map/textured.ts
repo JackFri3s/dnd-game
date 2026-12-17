@@ -18,7 +18,7 @@ import { furnitureKey } from '../../../shared/art.ts';
 import { grow, outerDoors, type OuterDoor, type Spot } from './art.ts';
 import { texTint } from './biome-art.ts';
 import { partsOf, type Part } from './houses.ts';
-import { distToPolyline } from '../../../shared/shapes.ts';
+import { boxOf, distToPolyline, pointInPoly } from '../../../shared/shapes.ts';
 
 /** A picture laid over a part of the place (map units): a mask, or a shade to multiply. */
 export interface Pic {
@@ -92,16 +92,6 @@ function inPart(p: Point, part: Part, m: number) {
   return Math.abs(dx * c + dy * s) < part.w / 2 + m && Math.abs(-dx * s + dy * c) < part.h / 2 + m;
 }
 
-function inPoly(p: Point, poly: Point[]) {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i];
-    const b = poly[j];
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
-  }
-  return inside;
-}
-
 /**
  * Smooth noise read from a coarse grid (`step` units apart, blended in between): the broad
  * patches don't need working out for every pixel, which keeps big towns quick on phones.
@@ -143,11 +133,6 @@ function buckets<T>(items: T[], box: (t: T) => [number, number, number, number])
   const none: T[] = [];
   return (p: Point) => cells.get(key(Math.floor(p.x / 4), Math.floor(p.y / 4))) ?? none;
 }
-const polyBox = (poly: Point[], m = 0): [number, number, number, number] => {
-  const xs = poly.map((p) => p.x);
-  const ys = poly.map((p) => p.y);
-  return [Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) + m, Math.max(...ys) + m];
-};
 
 /** Blurs a one-channel picture in place (a box blur, run twice: close to a soft gaussian). */
 function blur(v: Float32Array, w: number, h: number, r: number) {
@@ -352,7 +337,7 @@ const sample = (fl: Field, x: number, y: number) => {
 function cobblesOf(poly: Point[], place: Place, k: number, crisp = CRISP): { cobbles: Cobbles; field: Field } | null {
   // (1 at the usual village edge, 0 at a crisp one, a little over 1 at the loosest)
   const loose = (1 - Math.min(1, Math.max(0, crisp))) / (1 - CRISP);
-  const [bx0, by0, bx1, by1] = polyBox(poly, 2);
+  const [bx0, by0, bx1, by1] = boxOf(poly, 2);
   const x0 = Math.max(0, Math.floor(bx0));
   const y0 = Math.max(0, Math.floor(by0));
   const x1 = Math.min(place.size.w, Math.ceil(bx1));
@@ -753,16 +738,16 @@ function decorOf(place: Place, dirt: Float32Array, res: number, cw: number, part
     const r = Math.hypot(q.w, q.h) / 2 + 2.6;
     return [q.x - r, q.y - r, q.x + r, q.y + r];
   });
-  const fieldsAt = buckets(fields, (f) => polyBox(f.poly));
-  const rocksAt = buckets(rocks, (r) => polyBox(r.poly));
+  const fieldsAt = buckets(fields, (f) => boxOf(f.poly, 0));
+  const rocksAt = buckets(rocks, (r) => boxOf(r.poly, 0));
   const treesAt = buckets(trees, (t) => [t.x - t.r, t.y - t.r, t.x + t.r, t.y + t.r]);
   const doorsAt = buckets(doors, (o) => [o.x - 3, o.y - 3, o.x + 3, o.y + 3]);
   const allDoors = by('door');
   const blocked = (p: Point, m: number) =>
     partsNear(p).some((part) => inPart(p, part, m)) ||
-    fieldsAt(p).some((f) => inPoly(p, f.poly)) ||
+    fieldsAt(p).some((f) => pointInPoly(p, f.poly)) ||
     water.some((r) => distToPolyline(p, r.pts) < r.w / 2 + 0.6) ||
-    rocksAt(p).some((r) => inPoly(p, r.poly)) ||
+    rocksAt(p).some((r) => pointInPoly(p, r.poly)) ||
     wells.some((wl) => Math.hypot(p.x - wl.x, p.y - wl.y) < 1.6) ||
     stalls.some((s) => Math.hypot(p.x - s.x, p.y - s.y) < Math.max(s.w, s.h)) ||
     place.entrances.some((e) => Math.hypot(p.x - e.x, p.y - e.y) < 1.4);
@@ -770,7 +755,7 @@ function decorOf(place: Place, dirt: Float32Array, res: number, cw: number, part
   const byDoor = (p: Point, r: number) => doorsAt(p).some((o) => Math.hypot(o.x + o.out.x * 1.1 - p.x, o.y + o.out.y * 1.1 - p.y) < r + 1.6);
   const onRoad = (p: Point, r: number) =>
     roads.some((rd) => distToPolyline(p, rd.pts) < rd.w / 2 + r) ||
-    squares.some((sq) => inPoly(p, sq.poly)) ||
+    squares.some((sq) => pointInPoly(p, sq.poly)) ||
     paths.some((pt) => distToPolyline(p, [pt.a, pt.c, pt.b]) < pt.w / 2 + r);
   const onPath = (p: Point) => paths.some((pt) => distToPolyline(p, [pt.a, pt.c, pt.b]) < pt.w / 2 + 0.5);
   const dirtAt = (p: Point) => dirt[Math.min(dirt.length - 1, Math.floor(p.y * res) * cw + Math.floor(p.x * res))] ?? 0;
@@ -904,7 +889,7 @@ function decorOf(place: Place, dirt: Float32Array, res: number, cw: number, part
       for (let u = (across ? x0 : y0) + 0.7; u < (across ? x1 : y1) - 0.4; u += 0.95) {
         if (rng() < 0.12) continue;
         const p = across ? { x: u, y: v } : { x: v, y: u };
-        if (!inPoly(p, f.poly)) continue;
+        if (!pointInPoly(p, f.poly)) continue;
         add(['crop'], p, 0.85 + rng() * 0.2, rng() * Math.PI * 2);
         crops++;
       }
@@ -946,7 +931,7 @@ function decorOf(place: Place, dirt: Float32Array, res: number, cw: number, part
         !place.entrances.some((e) => Math.hypot(e.x - p.x, e.y - p.y) < r + 1.4) &&
         !onRoad(p, r) &&
         !water.some((rv) => distToPolyline(p, rv.pts) < rv.w / 2 + r + 0.5) &&
-        !fieldsAt(p).some((f) => inPoly(p, f.poly)) &&
+        !fieldsAt(p).some((f) => pointInPoly(p, f.poly)) &&
         !partsNear(p).some((q) => q !== part && inPart(p, q, r * 0.5)) &&
         inMap(p, 1);
       const wallA = part.a + Math.atan2(tangent.y, tangent.x);
