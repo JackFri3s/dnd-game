@@ -26,7 +26,7 @@ const ATLAS = PPU > 80 ? 4096 : 2048;
 const PAD = 8;
 /** The most each graphics level may download (atlases and textures together). */
 const MB = 1024 * 1024;
-export const BUDGET: Record<ArtLevel, number> = { ultra: 24 * MB, high: 15 * MB, medium: 8 * MB, low: 3.5 * MB };
+export const BUDGET: Record<ArtLevel, number> = { ultra: 25 * MB, high: 15.5 * MB, medium: 8.5 * MB, low: 3.5 * MB };
 /** WebP quality per level (lighter levels a little lower). */
 const QUALITY: Record<ArtLevel, number> = { ultra: 88, high: 85, medium: 86, low: 82 };
 const LEVELS = Object.keys(ART_LEVELS) as ArtLevel[];
@@ -151,9 +151,15 @@ function drawnRange(data: Buffer, w: number, h: number): [number, number] {
  * middle, so they still join seamlessly; strips keep their middle rows only (no outline), resized
  * three in a row.
  */
-async function loadTexture(root: string, f: PackFile, t: MappedTexture): Promise<{ files: Record<ArtLevel, Buffer>; tex: Omit<ArtTexture, 'file'> }> {
+async function loadTexture(root: string, f: PackFile, t: MappedTexture, overs: string[] = []): Promise<{ files: Record<ArtLevel, Buffer>; tex: Omit<ArtTexture, 'file'> }> {
   const turn = ((t.turn ?? 0) % 4 + 4) % 4;
   let img = sharp(join(root, f.path)).ensureAlpha();
+  // (worn-in overlays first, stretched to the tile: scratches and chips in the boards)
+  if (overs.length) {
+    const meta = await img.metadata();
+    const layers = await Promise.all(overs.map((o) => sharp(o).resize(meta.width, meta.height, { fit: 'fill' }).png().toBuffer()));
+    img = sharp(await img.composite(layers.map((input) => ({ input }))).png().toBuffer());
+  }
   if (turn) img = sharp(await img.png().toBuffer()).rotate(turn * 90);
   const { data, info } = await img.raw().toBuffer({ resolveWithObject: true });
   // Cut to the solid part: roofs have a ragged eave at the bottom, strips are thin.
@@ -263,7 +269,12 @@ export async function buildArt(mapping: Mapping, packs: PackIndex): Promise<{ in
     const root = f && packs.roots[f.pack];
     if (!f || !root) continue;
     try {
-      const made = await loadTexture(root, f, t);
+      const overs = (t.over ?? []).flatMap((r) => {
+        const o = byRef.get(r);
+        const or = o && packs.roots[o.pack];
+        return o && or ? [join(or, o.path)] : [];
+      });
+      const made = await loadTexture(root, f, t, overs);
       const name = `tex-${key.replace(/[^a-z]+/g, '-')}-${createHash('sha256').update(made.files.ultra).digest('hex').slice(0, 10)}.webp`;
       for (const level of LEVELS) {
         writeFileSync(join(OUT_DIR, atlasAt(name, level)), made.files[level]);

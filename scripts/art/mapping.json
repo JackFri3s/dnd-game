@@ -4559,10 +4559,18 @@
    }
   },
   "floor:wood": {
-   "file": "core:!Core_Settlements/Textures/Wooden_Floors/Wooden_Flooring_A_Walnut.jpg",
+   "file": "core:!Core_Settlements/Textures/Wooden_Floors/Wooden_Flooring_F_Walnut.jpg",
    "kind": "tile",
-   "units": 5,
-   "turn": 1
+   "units": 6,
+   "turn": 1,
+   "tone": {
+    "brightness": 1.22,
+    "saturation": 0.8
+   },
+   "over": [
+    "core:!Core_Settlements/Textures/Wooden_Floors/Wood_Floor_Scratches_Overlay_AG1.webp",
+    "core:!Core_Settlements/Textures/Wooden_Floors/Wood_Damage_Overlay_AG2.webp"
+   ]
   },
   "floor:stone": {
    "file": "core:!Core_Settlements/Textures/Stone_Floors/Rectangular_Tiles_A_01.jpg",
@@ -4596,10 +4604,31 @@
    "turn": 1
   },
   "floor:wood2": {
-   "file": "core:!Core_Settlements/Textures/Wooden_Floors/Wooden_Flooring_G_Walnut.jpg",
+   "file": "core:!Core_Settlements/Textures/Wooden_Floors/Wooden_Flooring_E_Walnut.jpg",
    "kind": "tile",
    "units": 6,
-   "turn": 1
+   "turn": 1,
+   "tone": {
+    "brightness": 1.14,
+    "saturation": 0.8
+   },
+   "over": [
+    "core:!Core_Settlements/Textures/Wooden_Floors/Wood_Floor_Scratches_Overlay_AG2.webp",
+    "core:!Core_Settlements/Textures/Wooden_Floors/Wood_Damage_Overlay_AG3.webp"
+   ]
+  },
+  "floor:wood3": {
+   "file": "core:!Core_Settlements/Textures/Wooden_Floors/Wooden_Flooring_K_Walnut.jpg",
+   "kind": "tile",
+   "units": 5,
+   "tone": {
+    "brightness": 1.18,
+    "saturation": 0.8
+   },
+   "over": [
+    "core:!Core_Settlements/Textures/Wooden_Floors/Wood_Floor_Scratches_Overlay_H1.webp",
+    "core:!Core_Settlements/Textures/Wooden_Floors/Wood_Damage_Overlay_H2.webp"
+   ]
   },
   "roof:wood": {
    "file": "core:!Core_Settlements/Textures/Roof/Roof_Texture_Wood_Dark_Shingle_A1.webp",
@@ -4679,9 +4708,19 @@
    "units": 1.2
   },
   "wall:frame": {
-   "file": "core:!Core_Settlements/Structures/Building/Walls_and_Curbs/Wall_Stone_C/Wall_Stone_Earthy_C_Straight_Path.webp",
+   "file": "core:!Core_Settlements/Structures/Building/Walls_and_Curbs/Wall_StoneWood_D/Wall_StoneWood_Sandstone_Dark_D_Straight_Path.webp",
    "kind": "strip",
-   "units": 0.44,
+   "units": 0.34,
+   "whole": true,
+   "tone": {
+    "saturation": 0.55,
+    "brightness": 1.05
+   }
+  },
+  "wall:beam": {
+   "file": "core:!Core_Settlements/Structures/Building/Walls_and_Curbs/Wall_Wood_B/Wall_Wood_Walnut_B_Straight_Path.webp",
+   "kind": "strip",
+   "units": 0.2,
    "whole": true
   },
   "rock:cave": {

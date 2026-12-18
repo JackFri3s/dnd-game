@@ -1471,6 +1471,10 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 /* Each room's own tone over its boards (multiplied), so rooms side by side read apart. */
 .i-tone { mix-blend-mode: multiply; }
 .i-floor-tone { stroke: none; }
+/* (where one room's floor meets the next: a dark joint, as boards butt against a threshold) */
+.i-floor-seam { fill: none; stroke: #120c08; stroke-width: 0.07; stroke-opacity: 0.85; stroke-linejoin: round; }
+/* (a window's timber frame through the wall, under its glass) */
+.i-window-frame { stroke: #140f0b; stroke-width: 0.05; stroke-linejoin: miter; }
 .i-floor-tone-0 { fill: #f6ede2; }
 .i-floor-tone-1 { fill: #e6d2bb; }
 .i-floor-tone-2 { fill: #ddd6cc; }

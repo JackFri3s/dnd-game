@@ -61,7 +61,7 @@ export const SIZE_SQUARES: Record<string, number> = { Tiny: 1, Small: 1, Medium:
  * The name of the art index this build of the game reads. A new art build that looks different
  * gets a new name, so screens still running the old game keep reading the old index and atlases.
  */
-export const ART_INDEX = 'index-12.json';
+export const ART_INDEX = 'index-13.json';
 
 export const ART_CREDIT = 'Map art and tokens from Forgotten Adventures, www.forgotten-adventures.net';
 
@@ -171,11 +171,15 @@ export const TEXTURES = [
   'floor:wood', 'floor:stone', 'floor:flag', 'floor:earth', 'floor:tile', 'floor:cave', 'floor:planks',
   // Wide boards (a second wooden floor, so rooms side by side read apart).
   'floor:wood2',
+  // Herringbone boards (now and then a room, as the references' alcoves).
+  'floor:wood3',
   'roof:wood', 'roof:slate', 'roof:thatch', 'roof:tile-red', 'roof:tile-brown',
   'field:soil', 'field:green', 'field:gold',
   'wall:wood', 'wall:stone', 'wall:dungeon', 'wall:low', 'wall:fence', 'wall:town', 'wall:post',
   // Thick stone outside walls with timber posts (inns), stones whole, outline and all.
   'wall:frame',
+  // One dark timber beam: walls between rooms and booths' partitions.
+  'wall:beam',
   'rock:cave', 'rock:dungeon',
 ] as const;
 

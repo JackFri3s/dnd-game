@@ -36,6 +36,11 @@ export interface Layer {
    */
   tex?: string;
   rot?: number;
+  /**
+   * Where the texture's pattern starts (map units; default the map's corner): a wall's strip
+   * starts at its band's inner edge, so its courses (stone, then the timber sill) sit in the wall.
+   */
+  org?: [number, number];
   /** Only drawn without the textures ('plain', today's painted map) or only with them ('tex'). */
   when?: 'plain' | 'tex';
   /**
@@ -437,23 +442,30 @@ function stoneInside(features: Feature[]) {
   return all > 0 && stone > all / 2;
 }
 
-/** Wooden floors: three kinds of boards, one per room from where it is, so rooms read apart. */
-const WOOD_FLOORS = ['floor:wood', 'floor:wood2', 'floor:planks'];
+/**
+ * Wooden floors: staggered boards and wide boards most of the time, herringbone now and then, one
+ * per room from where it is, so rooms read apart.
+ */
+const WOOD_FLOORS: [string, number][] = [['floor:wood', 0.45], ['floor:wood2', 0.8], ['floor:wood3', 1]];
+/** Where a room's boards start (a few laid offsets, so rooms side by side don't run on). */
+const FLOOR_ORG: [number, number][] = [[0, 0], [2.3, 1.1], [1.2, 3.4], [3.6, 2.2]];
 
 /**
  * A room's floor: its boards (for wood, one of three kinds, run along the room or, now and then,
- * across it) and a tone of its own laid over them (multiplied), from where the room is.
+ * across it, laid from one of a few starting points), a tone of its own laid over them
+ * (multiplied), from where the room is, and a dark seam round its edge where it meets the next.
  */
 function floorLayers(f: Extract<Feature, { t: 'floor' }>): Layer[] {
   const mat = f.material ?? 'wood';
   const c = centreOf(f.poly);
   const h = Math.abs(Math.sin(c.x * 12.9898 + c.y * 78.233) * 43758.5453) % 1;
-  const tex = mat === 'wood' ? WOOD_FLOORS[Math.floor(h * 3)] : `floor:${mat}`;
+  const tex = mat === 'wood' ? WOOD_FLOORS.find(([, p]) => h < p)![0] : `floor:${mat}`;
   const rot = floorAngle(f.poly) + ((h * 7) % 1 < 0.3 ? Math.PI / 2 : 0);
   const d = polyD(f.poly);
   return [
-    { d, className: 'i-floor', fill: FLOOR_PATTERN[mat], tex, rot },
+    { d, className: 'i-floor', fill: FLOOR_PATTERN[mat], tex, rot, org: FLOOR_ORG[Math.floor(((h * 29) % 1) * 4)] },
     { d, className: `i-floor-tone i-floor-tone-${Math.floor(((h * 13) % 1) * 4)}`, when: 'tex' },
+    { d, className: 'i-floor-seam', when: 'tex' },
   ];
 }
 
@@ -637,12 +649,16 @@ function drawInside(
   for (const set of wallSets) layers.push(...wallLayers(set.walls, set.mat));
   layers.push(...wallLayers(parts, 'part'), ...wallLayers(breasts, 'stone'));
 
-  // Windows sit in the walls (doors are drawn live: they open and close).
+  // Windows are built into the walls (doors are drawn live: they open and close): with textures a
+  // timber frame through the wall's thickness, its sill and jambs, and the glass picture in it.
   let windows = '';
+  let frames = '';
   for (const wi of by('window')) {
     windows += polyD(rect(wi.x, wi.y, wi.w, 0.2, wi.a));
-    spots.push({ group: 'window', keys: ['window'], x: wi.x, y: wi.y, w: wi.w, h: 0.3, a: wi.a, fit: true });
+    frames += polyD(rect(wi.x, wi.y, wi.w + 0.12, 0.42, wi.a));
+    spots.push({ group: 'window', keys: ['window'], x: wi.x, y: wi.y, w: wi.w + 0.04, h: 0.3, a: wi.a, fit: true });
   }
+  layers.push({ d: frames, className: 'i-window-frame', tex: 'wall:post', when: 'tex' });
   layers.push({ d: windows, className: 'i-window', art: 'window' });
 
   for (const l of by('label')) if (l.bid || !features.some((f) => f.t === 'building')) items.push({ k: 'label', f: l, big: false });
@@ -673,10 +689,12 @@ function wallSetsOf(buildings: Building[]): { walls: number[][]; mat: WallMat }[
       if (L < 0.01) continue;
       const m = { x: (x1 + x2) / 2, y: (y1 + y2) / 2 };
       const n = { x: -(y2 - y1) / L, y: (x2 - x1) / L };
-      const outer = !inBuilding(b, add(m, n, 0.35)) || !inBuilding(b, add(m, n, -0.35));
+      const inPlus = inBuilding(b, add(m, n, 0.35));
+      const outer = !inPlus || !inBuilding(b, add(m, n, -0.35));
       const mat: WallMat = stone ? 'stone' : !outer ? 'inner' : b.type === 'inn' ? 'frame' : 'wood';
       const list = sets.get(mat) ?? [];
-      list.push(w);
+      // (outside walls run with the inside on their left (-n): the strip's inner face goes there)
+      list.push(outer && inPlus ? [x2, y2, x1, y1] : w);
       sets.set(mat, list);
     }
   }
@@ -797,13 +815,18 @@ function porchLayers(place: Place): Layer[] {
 }
 
 /** How thick each kind of wall is drawn (map units; the walls that block are lines). */
-const WALL_T: Record<WallMat, number> = { wood: 0.3, stone: 0.4, dungeon: 0.5, cave: 0.3, town: 0.8, low: 0.35, fence: 0.16, frame: 0.44, inner: 0.24, part: 0.14 };
+const WALL_T: Record<WallMat, number> = { wood: 0.3, stone: 0.4, dungeon: 0.5, cave: 0.3, town: 0.8, low: 0.35, fence: 0.16, frame: 0.34, inner: 0.2, part: 0.16 };
 const WALL_TEX: Record<WallMat, string> = {
   wood: 'wall:wood', stone: 'wall:stone', dungeon: 'wall:dungeon', cave: 'rock:cave', town: 'wall:town', low: 'wall:low', fence: 'wall:fence',
-  frame: 'wall:frame', inner: 'wall:wood', part: 'wall:wood',
+  frame: 'wall:frame', inner: 'wall:beam', part: 'wall:beam',
 };
+/**
+ * Walls whose strip is laid whole (its courses across the wall, outline and all, as the pack's wall
+ * pieces): each band starts its pattern at its inner edge.
+ */
+const LAID: Partial<Record<WallMat, true>> = { frame: true, inner: true, part: true };
 /** Timber posts along a wall, about this far apart (besides its corners and joins). */
-const POST_EVERY: Partial<Record<WallMat, number>> = { frame: 3, wood: 4, inner: 4 };
+const POST_EVERY: Partial<Record<WallMat, number>> = { wood: 4 };
 
 /**
  * Walls with textures: a dark outline under everything (so joins are seamless), then each wall
@@ -823,7 +846,7 @@ export function wallLayers(walls: number[][], mat: WallMat): Layer[] {
       { d, className: 'w-outline w-cave', width: 0.16, when: 'tex' },
     ];
   }
-  const bands = new Map<number, string>();
+  const bands = new Map<string, string>();
   const posts = new Map<string, { x: number; y: number; a: number; dirs: number[] }>();
   for (const [x1, y1, x2, y2] of walls) {
     const L = Math.hypot(x2 - x1, y2 - y1);
@@ -833,8 +856,20 @@ export function wallLayers(walls: number[][], mat: WallMat): Layer[] {
     const a0 = { x: x1 - (u.x * t) / 2, y: y1 - (u.y * t) / 2 };
     const a1 = { x: x2 + (u.x * t) / 2, y: y2 + (u.y * t) / 2 };
     const band = [add(a0, n, t / 2), add(a1, n, t / 2), add(a1, n, -t / 2), add(a0, n, -t / 2)];
-    const deg = ((Math.round((Math.atan2(u.y, u.x) * 180) / Math.PI) % 180) + 180) % 180;
-    bands.set(deg, (bands.get(deg) ?? '') + polyD(band));
+    if (LAID[mat]) {
+      // (a whole turn: the strip's top, its inner face, on the wall's left; the pattern from the
+      // band's left edge, at the point of that line nearest the map's corner, so walls in line share it)
+      const deg = ((Math.round((Math.atan2(u.y, u.x) * 180) / Math.PI) % 360) + 360) % 360;
+      const r = (deg * Math.PI) / 180;
+      const m = { x: -Math.sin(r), y: Math.cos(r) };
+      const e = add({ x: x1, y: y1 }, n, -t / 2);
+      const k = Math.round((e.x * m.x + e.y * m.y) * 100) / 100;
+      const key = `${deg} ${k}`;
+      bands.set(key, (bands.get(key) ?? '') + polyD(band));
+    } else {
+      const deg = ((Math.round((Math.atan2(u.y, u.x) * 180) / Math.PI) % 180) + 180) % 180;
+      bands.set(`${deg}`, (bands.get(`${deg}`) ?? '') + polyD(band));
+    }
     for (const p of [{ x: x1, y: y1 }, { x: x2, y: y2 }]) {
       const k = `${Math.round(p.x * 20)},${Math.round(p.y * 20)}`;
       const post = posts.get(k) ?? { ...p, a: Math.atan2(u.y, u.x), dirs: [] };
@@ -852,10 +887,15 @@ export function wallLayers(walls: number[][], mat: WallMat): Layer[] {
     }
   }
   const out: Layer[] = [{ d, className: `w-outline w-${mat}`, width: t + 0.1, when: 'tex' }];
-  for (const [deg, band] of bands) out.push({ d: band, className: `w-band w-${mat}`, tex: WALL_TEX[mat], rot: (deg * Math.PI) / 180, when: 'tex' });
+  for (const [key, band] of bands) {
+    const [deg, k] = key.split(' ').map(Number);
+    const r = (deg * Math.PI) / 180;
+    const org: [number, number] | undefined = k === undefined ? undefined : [-Math.sin(r) * k, Math.cos(r) * k];
+    out.push({ d: band, className: `w-band w-${mat}`, tex: WALL_TEX[mat], rot: r, ...(org ? { org } : {}), when: 'tex' });
+  }
   // Posts: timber walls, stone walls, fences and town walls (low walls and dungeons are one piece).
   if (mat === 'wood' || mat === 'stone' || mat === 'fence' || mat === 'town' || mat === 'frame' || mat === 'inner' || mat === 'part') {
-    const side = mat === 'fence' ? 0.3 : mat === 'town' ? 1.1 : mat === 'frame' ? 0.5 : mat === 'part' ? 0.24 : t * 1.45;
+    const side = mat === 'fence' ? 0.3 : mat === 'town' ? 1.1 : mat === 'frame' ? t + 0.06 : mat === 'part' ? 0.22 : mat === 'inner' ? 0.28 : t * 1.45;
     let postD = '';
     for (const p of posts.values()) {
       // Not where two pieces of a curved wall (bays, round ends) meet almost in line.
