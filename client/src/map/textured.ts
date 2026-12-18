@@ -510,10 +510,15 @@ function makeGround(place: Place): Ground {
       ctx.arc(e.x, e.y, 1.3, 0, Math.PI * 2);
       ctx.fill();
     }
+    // (trodden earth at a bridge's ends, on the banks: not across the water under it)
     for (const b of by('bridge')) {
-      ctx.lineWidth = b.w + 1.5;
-      linePath(ctx, [b.a, b.b]);
-      ctx.stroke();
+      const L = Math.hypot(b.b.x - b.a.x, b.b.y - b.a.y) || 1;
+      const u = { x: (b.b.x - b.a.x) / L, y: (b.b.y - b.a.y) / L };
+      ctx.lineWidth = b.w + 1;
+      for (const [p, k] of [[b.a, 1], [b.b, -1]] as const) {
+        linePath(ctx, [{ x: p.x - u.x * k * 0.6, y: p.y - u.y * k * 0.6 }, { x: p.x + u.x * k * 0.5, y: p.y + u.y * k * 0.5 }]);
+        ctx.stroke();
+      }
     }
     for (const o of doors) {
       ctx.beginPath();

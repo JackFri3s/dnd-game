@@ -54,6 +54,10 @@ export type StreamBit = {
   a?: number;
   why: 'bend' | 'run' | 'tree' | 'slow' | 'wood' | 'bank' | 'lane' | 'pasture' | 'ford' | 'track';
 };
+/** How a bridge is built: planks on beams with rails (roads, docks) or logs lashed side by side (footpaths). */
+export type BridgeKind = 'plank' | 'log';
+export const BRIDGE_KINDS: readonly BridgeKind[] = ['plank', 'log'];
+
 export const STREAM_BITS: readonly StreamBit['k'][] = ['rock', 'log', 'reeds', 'bush', 'mud', 'ford', 'stones'];
 export const STREAM_WHYS: readonly StreamBit['why'][] = ['bend', 'run', 'tree', 'slow', 'wood', 'bank', 'lane', 'pasture', 'ford', 'track'];
 
@@ -104,7 +108,11 @@ export type Feature = (
    * bends, narrow runs, wide and shallow at a ford). bits: what is in and along it, each with why.
    */
   | { t: 'water'; pts: Point[]; w: number; ws?: number[]; bits?: StreamBit[] }
-  | { t: 'bridge'; a: Point; b: Point; w: number }
+  /**
+   * A bridge from a to b, w wide. kind: how it is built (older maps have none: planks). Roads
+   * cross on plank bridges with rails, a footpath on a narrow bridge of logs (see BRIDGE_KINDS).
+   */
+  | { t: 'bridge'; a: Point; b: Point; w: number; kind?: BridgeKind }
   | {
       t: 'building';
       poly: Point[]; // the main part's outline (older buildings: the whole building)

@@ -72,3 +72,45 @@ test('bridges: one straight across at each crossing, never two touching (many vi
   }
   assert.ok(crossings > 60, `roads should cross rivers often enough to test (${crossings})`);
 });
+
+test('bridges by what they carry: roads on planks, a footpath now and then on a narrow log bridge; the kind survives a save', async () => {
+  let logs = 0;
+  let fords = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const place = generatePlace('village', seed, ctx('medium', ''));
+    const water = place.features.find((f) => f.t === 'water');
+    if (!water || water.t !== 'water') continue;
+    if (water.bits?.some((b) => b.k === 'ford')) fords++;
+    for (const b of place.features.filter((f): f is Bridge => f.t === 'bridge')) {
+      if (b.kind !== 'log') {
+        assert.equal(b.kind, undefined, `village ${seed}: plank bridges keep the old shape`);
+        continue;
+      }
+      logs++;
+      assert.ok(b.w < 2, `village ${seed}: a footbridge ${b.w} wide`);
+      // (from bank to bank, across the water)
+      const m = { x: (b.a.x + b.b.x) / 2, y: (b.a.y + b.b.y) / 2 };
+      for (const p of [b.a, b.b]) assert.ok(distToSegmentOf(p, water.pts) > water.w / 2, `village ${seed}: a footbridge's end in the water`);
+      assert.ok(distToSegmentOf(m, water.pts) < 1, `village ${seed}: a footbridge not over the water`);
+      // (only footpaths come to it, never a road)
+      for (const r of place.features) if (r.t === 'road' && !r.path) assert.ok(distToSegmentOf(m, r.pts) > 3, `village ${seed}: a road over a footbridge`);
+    }
+    // Generated the same each time.
+    assert.deepEqual(generatePlace('village', seed, ctx('medium', '')).features.filter((f) => f.t === 'bridge'), place.features.filter((f) => f.t === 'bridge'));
+  }
+  assert.ok(logs > 0, 'no log footbridge anywhere');
+  assert.ok(fords > 0, 'no ford left anywhere');
+  const { sanitizeFeatures } = await import('../../worker/room/clean.ts');
+  const a = { x: 1, y: 1 };
+  const b = { x: 6, y: 1 };
+  const out = sanitizeFeatures([{ t: 'bridge', a, b, w: 1.6, kind: 'log' }, { t: 'bridge', a, b, w: 3, kind: 'stone' }, { t: 'bridge', a, b, w: 3 }], { w: 20, h: 20 }) as Bridge[];
+  assert.equal(out[0].kind, 'log');
+  assert.equal(out[1].kind, undefined);
+  assert.equal(out[2].kind, undefined);
+});
+
+function distToSegmentOf(p: P, pts: P[]) {
+  let best = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) best = Math.min(best, distToSegment(p, pts[i], pts[i + 1]));
+  return best;
+}

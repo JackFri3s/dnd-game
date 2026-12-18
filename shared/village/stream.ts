@@ -2,7 +2,8 @@
 // runs straight and fast, spread wide and shallow at a ford where a lane or a track wades over; and
 // what is in and along it, each for a reason: rocks at the bends and in the runs, a fallen tree
 // from the wood by its bank, reeds in the slow water, bushes leaning over the banks, the bank
-// trodden to mud where people and beasts go down to drink, stepping stones at the ford.
+// trodden to mud where people and beasts go down to drink, stepping stones at the ford (or a
+// footbridge of logs over it).
 
 import type { Point } from '../geometry.ts';
 import type { Feature, StreamBit } from '../places.ts';
@@ -78,7 +79,14 @@ export function stream(village: Yarded) {
     }
     if (best) {
       for (const [a, b] of best.legs) if (Math.hypot(b.x - a.x, b.y - a.y) >= 0.5) features.push({ t: 'road', pts: [b, a].map((p) => ({ x: r2(p.x), y: r2(p.y) })), w: 1.3, path: true });
-      ford = { s: best.k * step };
+      // About half the tracks cross on a narrow bridge of logs from bank to bank instead (a
+      // footpath's bridge; roads get plank ones), where the stream keeps its width.
+      if (makeRng(seed ^ 0xb21d)() < 0.5) {
+        const [a, b] = best.legs.map(([bank]) => ({ x: r2(bank.x), y: r2(bank.y) }));
+        const log = { a, b, w: 1.6 };
+        bridges.push(log);
+        features.push({ t: 'bridge', ...log, kind: 'log' });
+      } else ford = { s: best.k * step };
     }
   }
 

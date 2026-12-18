@@ -28,6 +28,8 @@ export interface MappedThing {
   turn?: number;
   /** A colour change for this picture only (none now: every picture gets the same grade, see build.ts). */
   tone?: { brightness?: number; saturation?: number };
+  /** Kept this many times as sharp (pictures always drawn smaller than their space: less to download). */
+  scale?: number;
 }
 
 /** What the builder needs for one repeating picture (see ArtTexture in shared/art.ts). */
@@ -83,6 +85,7 @@ interface MapRule {
   aspect: number;
   turn?: number;
   tone?: { brightness?: number; saturation?: number };
+  scale?: number;
   /** Which pack (default the core settlements pack); 'tokens' for animals and people. */
   pack?: 'tokens';
 }
@@ -145,7 +148,13 @@ export const MAP_RULES: Record<string, MapRule> = {
   firewood: { cat: c('Lightsources/Coals_and_Firewood/Firewood'), name: /^Firewood_Log_Pile_Wood_A[1256]_[23]x1$/, take: 4, keep: 3, aspect: 2.5 },
   'lean-to': { cat: c('Structures/Shelters/Lean_To'), name: /^Lean_To_Cloth_Olive_Wood_Ashen_[A-C]1_3x2$/, take: 3, keep: 2, aspect: 1.5 },
   hay: { cat: c('Natural_Decor/Hay'), name: /^Hay_Bale_01_A[1-6]_2x1$/, take: 4, keep: 2, aspect: 2 },
-  bridge: { cat: c('Structures/Bridges/Plank_Bridges'), name: /^Plank_Bridge_Walnut_[AB]_3x1$/, take: 2, keep: 1, aspect: 3 },
+  'bridge-plank': { cat: c('Structures/Bridges/Plank_Bridges'), name: /^Plank_Bridge_Walnut_[A-D]_3x1$/, take: 4, keep: 4, aspect: 3 },
+  'bridge-plank-ashen': { cat: c('Structures/Bridges/Plank_Bridges'), name: /^Plank_Bridge_Ashen_[A-D]_3x1$/, take: 4, keep: 4, aspect: 3 },
+  // (logs, weathered grey: an end with the path's earth trodden over it, clean logs between;
+  // footbridges are less than half as wide as the pieces, so they are kept at half size)
+  'bridge-log-end': { cat: c('Structures/Bridges/Log_Bridges'), name: /^Log_Bridge_Wood_Ashen_End_A1_2x4$/, take: 1, keep: 1, aspect: 0.5, scale: 0.5 },
+  'bridge-log-long': { cat: c('Structures/Bridges/Log_Bridges'), name: /^Log_Bridge_Wood_Ashen_Straight_B1_7x4$/, take: 1, keep: 1, aspect: 1.75, scale: 0.5 },
+  'bridge-log-short': { cat: c('Structures/Bridges/Log_Bridges'), name: /^Log_Bridge_Wood_Ashen_Straight_B2_2x4$/, take: 1, keep: 1, aspect: 0.5, scale: 0.5 },
   [furnitureKey('table')]: { cat: c('Furniture/Tables/Rectangle_Tables(/Filled)?'), name: /^Table_Rectangle_Wood_\w+_(Filled_)?[A-D]\d?_(2x2|3x2|2x1)$/, take: 16, keep: 5, aspect: 1.4 },
   [furnitureKey('long table')]: { cat: c('Furniture/Tables/Rectangle_Tables(/Fancy/Filled)?'), name: /^Table_(Rectangle_Wood_\w+_A_4x2|Fancy_Rectangle_Wood_Red_Filled_A1_7x2)$/, take: 6, keep: 3, aspect: 3.5 },
   [furnitureKey('counter')]: { cat: c('Furniture/Tables/Bars_and_Counters'), name: /^Bar_Wood_\w+_A2_3x1$/, take: 5, keep: 3, aspect: 3 },
@@ -291,7 +300,7 @@ export function matchTexture(files: PackFile[], rule: TextureRule): MappedTextur
 export function matchMapThing(files: PackFile[], rule: MapRule): MappedThing | null {
   const found = files.filter((f) => f.pack === (rule.pack ?? 'core') && rule.cat.test(f.category) && rule.name.test(f.name) && !rule.not?.test(f.name)).sort(byName);
   if (!found.length) return null;
-  return { files: spread(found, rule.take).map(ref), as: 'object', aspect: rule.aspect, keep: rule.keep, ...(rule.turn ? { turn: rule.turn } : {}), ...(rule.tone ? { tone: rule.tone } : {}) };
+  return { files: spread(found, rule.take).map(ref), as: 'object', aspect: rule.aspect, keep: rule.keep, ...(rule.turn ? { turn: rule.turn } : {}), ...(rule.tone ? { tone: rule.tone } : {}), ...(rule.scale ? { scale: rule.scale } : {}) };
 }
 
 // ---------------------------------------------------------------------------

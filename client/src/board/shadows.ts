@@ -16,6 +16,7 @@ import { hull } from '../../../shared/shapes.ts';
 import type { LoadedArt } from '../art.ts';
 import { spriteFor } from '../art.ts';
 import { drawPlace, type Spot } from '../map/art.ts';
+import { BRIDGE_HEIGHT, bridgeDeck } from '../map/bridges.ts';
 import { FENCE_BULK, fenceLook } from '../map/fences.ts';
 import { houseLook, partCorners, partsOf } from '../map/houses.ts';
 import { groundOf } from '../map/textured.ts';
@@ -163,6 +164,12 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
       const k = typeof f.s === 'number' && Number.isFinite(f.s) ? Math.min(1.15, Math.max(0.85, f.s)) : 1;
       low.push({ draw: sprite([furnitureKey(f.kind)], f.x, f.y, f.w * k, f.h * k, f.a, false, ROUND.has(f.kind) ? 'round' : 'box', OUTLINED.has(f.kind), f.v), ht: ht * k, lift: LIFT.has(f.kind) });
     }
+  }
+  // (bridges: their decks stand over the water, so the shadow falls a little off them)
+  for (const f of place.features) {
+    if (f.t !== 'bridge') continue;
+    const deck = bridgeDeck(f);
+    low.push({ draw: (c, dx, dy) => { c.beginPath(); poly(c, deck.map((q) => ({ x: q.x + dx, y: q.y + dy }))); c.fill(); }, ht: BRIDGE_HEIGHT[f.kind ?? 'plank'], lift: true });
   }
   for (const s of drawing.spots) {
     if (s.group === 'well') low.push({ draw: sprite(s.keys, s.x, s.y, s.w, s.h, s.a, !!s.fit, 'round'), ht: 0.9, lift: false });

@@ -453,15 +453,6 @@
    "aspect": 0.6,
    "keep": 2
   },
-  "bridge": {
-   "files": [
-    "core:!Core_Settlements/Structures/Bridges/Plank_Bridges/Plank_Bridge_Walnut_A_3x1.webp",
-    "core:!Core_Settlements/Structures/Bridges/Plank_Bridges/Plank_Bridge_Walnut_B_3x1.webp"
-   ],
-   "as": "object",
-   "aspect": 3,
-   "keep": 1
-  },
   "wheelbarrow": {
    "files": [
     "core:!Core_Settlements/Workplace_Equipment/Wheelbarrows/Wheelbarrow_Wood_Walnut_A_1x2.webp",
@@ -503,6 +494,55 @@
    "as": "object",
    "aspect": 2,
    "keep": 2
+  },
+  "bridge-plank": {
+   "files": [
+    "core:!Core_Settlements/Structures/Bridges/Plank_Bridges/Plank_Bridge_Walnut_A_3x1.webp",
+    "core:!Core_Settlements/Structures/Bridges/Plank_Bridges/Plank_Bridge_Walnut_B_3x1.webp",
+    "core:!Core_Settlements/Structures/Bridges/Plank_Bridges/Plank_Bridge_Walnut_C_3x1.webp",
+    "core:!Core_Settlements/Structures/Bridges/Plank_Bridges/Plank_Bridge_Walnut_D_3x1.webp"
+   ],
+   "as": "object",
+   "aspect": 3,
+   "keep": 4
+  },
+  "bridge-plank-ashen": {
+   "files": [
+    "core:!Core_Settlements/Structures/Bridges/Plank_Bridges/Plank_Bridge_Ashen_A_3x1.webp",
+    "core:!Core_Settlements/Structures/Bridges/Plank_Bridges/Plank_Bridge_Ashen_B_3x1.webp",
+    "core:!Core_Settlements/Structures/Bridges/Plank_Bridges/Plank_Bridge_Ashen_C_3x1.webp",
+    "core:!Core_Settlements/Structures/Bridges/Plank_Bridges/Plank_Bridge_Ashen_D_3x1.webp"
+   ],
+   "as": "object",
+   "aspect": 3,
+   "keep": 4
+  },
+  "bridge-log-end": {
+   "files": [
+    "core:!Core_Settlements/Structures/Bridges/Log_Bridges/Log_Bridge_Wood_Ashen_End_A1_2x4.webp"
+   ],
+   "as": "object",
+   "aspect": 0.5,
+   "keep": 1,
+   "scale": 0.5
+  },
+  "bridge-log-long": {
+   "files": [
+    "core:!Core_Settlements/Structures/Bridges/Log_Bridges/Log_Bridge_Wood_Ashen_Straight_B1_7x4.webp"
+   ],
+   "as": "object",
+   "aspect": 1.75,
+   "keep": 1,
+   "scale": 0.5
+  },
+  "bridge-log-short": {
+   "files": [
+    "core:!Core_Settlements/Structures/Bridges/Log_Bridges/Log_Bridge_Wood_Ashen_Straight_B2_2x4.webp"
+   ],
+   "as": "object",
+   "aspect": 0.5,
+   "keep": 1,
+   "scale": 0.5
   },
   "chimney": {
    "files": [

@@ -147,6 +147,15 @@ paths. How the pieces fit together:
   beside it and a post leaning out; low dry-stone walls and hedges (rows of bush pictures)
   wander a little along their line. A fence's `look` (`'rail' | 'hedge' | 'drystone'`) picks one;
   without it a garden's fence is dry stone and the rest are rails. All seeded from the fence's place.
+- **Bridges** (`map/bridges.ts`, a bridge's `kind`): a road crosses on planks, the pack's plank
+  pieces (3 squares across, 1 along) laid one after another and fitted to the bridge's width, each
+  piece picked by its place so neighbours differ, now and then one set a little askew; dark under
+  the deck between the planks, a rail along each side on posts at the corners and every few
+  squares. One wood per village (walnut, or weathered grey in about a third). A footpath crosses
+  on a narrow bridge of grey logs (`kind: 'log'`, about half of the tracks that would ford a
+  stream): an end piece at each bank with the path's earth over it, long and short pieces fitted
+  between. Drawn above the water and its shade; the deck casts its shadow of the hour on the water
+  (it stands above it). Without the art: drawn planks or logs, rails and posts, and a soft shadow.
 - **Doors and windows** are pack pictures fitted to the doorway (doors stretched to the wall's
   thickness so they read across the table); open doors swing on their hinge. Doors inside a
   building stay hidden while its roof is on.
@@ -234,6 +243,6 @@ Open the game with `?art=local` on each screen (remembered on that device; `?art
 5. Commit `wrangler.jsonc` and the new types, let CI pass, deploy as usual.
 
 A new build makes new atlas names (they are named by their content), so devices download only
-what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-9.json` now): when a build
+what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-10.json` now): when a build
 looks different, give the index a new name, so screens still running the old game keep the old
 index and its atlases. Old atlases can be deleted only once no deployed game reads their index.

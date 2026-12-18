@@ -61,7 +61,7 @@ export const SIZE_SQUARES: Record<string, number> = { Tiny: 1, Small: 1, Medium:
  * The name of the art index this build of the game reads. A new art build that looks different
  * gets a new name, so screens still running the old game keep reading the old index and atlases.
  */
-export const ART_INDEX = 'index-9.json';
+export const ART_INDEX = 'index-10.json';
 
 export const ART_CREDIT = 'Map art and tokens from Forgotten Adventures, www.forgotten-adventures.net';
 
@@ -136,7 +136,11 @@ export const MAP_THINGS = [
   // Built things: posts at the corners and joins of wooden walls, doors and windows in the walls.
   'post-wood', 'post-stone', 'door-wood', 'door-stone', 'window', 'stairs-wood', 'stairs-stone',
   // Gardens and yards: crops, carts, and things kept against outside walls.
-  'crop', 'cart', 'bridge', 'wheelbarrow', 'firewood', 'lean-to', 'hay',
+  'crop', 'cart', 'wheelbarrow', 'firewood', 'lean-to', 'hay',
+  // Bridges (map/bridges.ts): plank pieces laid one after another (3 squares across, 1 along) in
+  // walnut or weathered grey (ashen) wood; log pieces for footbridges: an end (the path's earth spilling off it to
+  // the left, turned for the far end), long and short middles (4 squares across).
+  'bridge-plank', 'bridge-plank-ashen', 'bridge-log-end', 'bridge-log-long', 'bridge-log-short',
   // Roofs: stone chimneys and their smoke.
   'chimney', 'smoke',
   // Along streams (client/src/map/stream.ts): cattails among the reeds, mossy stones, foam, a fallen log.

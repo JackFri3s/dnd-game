@@ -1236,9 +1236,15 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .v-road { fill: none; stroke: #e6e9cc; stroke-linecap: round; stroke-linejoin: round; }
 .v-footpath { opacity: 0.6; }
 .v-square { fill: #eeefd8; stroke: #c7cfa6; stroke-width: 0.2; }
+/* Bridges (map/bridges.ts): a soft shadow on the water, planks across with rails on posts, or logs. */
+.v-bridge-shadow { fill: #10282c; opacity: 0.32; }
 .v-bridge { fill: #a07a52; stroke: #3c2a1c; stroke-width: 0.14; }
 .v-bridge-planks { fill: none; stroke: #6e5136; stroke-width: 0.06; }
-.v-bridge-rail { fill: none; stroke: #3c2a1c; stroke-width: 0.3; stroke-linecap: round; }
+.v-bridge-rail { fill: none; stroke: #3c2a1c; stroke-width: 0.2; stroke-linecap: round; stroke-linejoin: round; }
+.v-bridge-post { fill: #6e5136; stroke: #2a1f17; stroke-width: 0.06; }
+.v-bridge-under { fill: #17110c; }
+.v-bridge-log { fill: #7d5f40; stroke: #2a1f17; stroke-width: 0.12; }
+.v-bridge-logs { fill: none; stroke: #3c2a1c; stroke-width: 0.05; }
 .v-shadow { fill: #12301d; opacity: 0.28; }
 .v-sun { mix-blend-mode: multiply; }
 .v-rock { fill: #a8a395; stroke: #3d3a33; stroke-width: 0.14; stroke-linejoin: round; }
@@ -1448,8 +1454,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .v-chimney-shadow { fill: rgba(10, 8, 20, 0.35); stroke: none; }
 .place.tex .v-ridge { stroke: #120c08; stroke-width: 0.12; }
 .place.tex .v-building-outline { stroke: #140e08; stroke-width: 0.08; }
-.place.tex .v-bridge { stroke: #160f0a; stroke-width: 0.12; }
-.place.tex .v-bridge-rail { stroke: #2b1d13; stroke-width: 0.26; }
+.place.tex .v-bridge, .place.tex .v-bridge-log { stroke: #160f0a; stroke-width: 0.12; }
 .place.tex .v-bank { stroke: #2b2419; stroke-opacity: 0.9; }
 .place.tex .v-water { stroke: #2e4c55; }
 .place.tex .v-water-light { stroke: #8fb4b8; opacity: 0.14; stroke-width: 0.1; }

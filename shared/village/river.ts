@@ -25,7 +25,7 @@ export function bridgeRiver(village: Roads) {
   // Roads cross the river square on, each crossing with its own bridge: a road that would cross
   // and soon come back keeps to its own bank instead, and one meeting the river at a shallow
   // angle turns to cross straight over. (Bridges never touch: a road crossing right by another
-  // road's bridge uses that one.)
+  // road's bridge uses that one.) They carry roads, so they are plank bridges (no `kind`).
   const bridges: { a: Point; b: Point; w: number }[] = [];
   if (river) {
     const water = river;

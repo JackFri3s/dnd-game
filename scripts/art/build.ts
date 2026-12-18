@@ -63,7 +63,7 @@ function filePps(f: PackFile): number {
 async function loadPicture(root: string, f: PackFile, thing: MappedThing): Promise<Picture | null> {
   const turn = ((thing.turn ?? 0) % 4 + 4) % 4;
   const pps = filePps(f);
-  let k = PPU / pps;
+  let k = (PPU / pps) * (thing.scale ?? 1);
   const longest = Math.max(f.px.w, f.px.h) * k;
   if (longest > MAX_SIDE * 1.6) k *= (MAX_SIDE * 1.6) / longest; // trimmed later; this keeps decoding sane
   const w = Math.max(1, Math.round(f.px.w * k));

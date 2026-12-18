@@ -4,7 +4,7 @@ import { SKILLS } from '../../shared/checks.ts';
 import type { Point } from '../../shared/geometry.ts';
 import { asSpellScroll } from '../../shared/magic.ts';
 import { DAMAGE_TYPES, type HomebrewKind, SCHOOLS, WEAPON_PROPERTIES } from '../../shared/homebrew.ts';
-import { BUILDING_TYPES, PATCH_KINDS, PUDDLE_KINDS, ROOF_LOOKS, FENCE_LOOKS, SQUARE_SHAPES, STREAM_BITS, STREAM_WHYS, TREE_KINDS, type FenceLook, type StreamBit, type Npc, type PlaceContext, type RoofLook, type SquareShape, type TreeKind } from '../../shared/places.ts';
+import { BRIDGE_KINDS, BUILDING_TYPES, PATCH_KINDS, PUDDLE_KINDS, ROOF_LOOKS, FENCE_LOOKS, SQUARE_SHAPES, STREAM_BITS, STREAM_WHYS, TREE_KINDS, type BridgeKind, type FenceLook, type StreamBit, type Npc, type PlaceContext, type RoofLook, type SquareShape, type TreeKind } from '../../shared/places.ts';
 import { type Character, MAX_NAME_LENGTH, type SoundSettings, type SpellCast, type StoredPlace, type TokenStats } from '../../shared/protocol.ts';
 import { type Quest, type QuestStatus, STATUS_TEXT } from '../../shared/quests.ts';
 import { ABILITIES, type Ability, BACKGROUND_TOOL_CHOICE, type CharacterItem } from '../../shared/rules.ts';
@@ -489,7 +489,7 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
         break;
       }
       case 'bridge':
-        out.push({ t: 'bridge', a: pt(f.a as Point), b: pt(f.b as Point), w: size(f.w) });
+        out.push({ t: 'bridge', a: pt(f.a as Point), b: pt(f.b as Point), w: size(f.w), ...(BRIDGE_KINDS.includes(f.kind as BridgeKind) ? { kind: f.kind as BridgeKind } : {}) });
         break;
       case 'patch':
         out.push({ t: 'patch', poly: pts(f.poly, 3), kind: one(f.kind, PATCH_KINDS, 'dirt') });

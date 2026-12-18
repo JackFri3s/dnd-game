@@ -8,11 +8,12 @@ import type { Point } from '../../../shared/geometry.ts';
 import { PUDDLE_KINDS, allWalls, inBuilding, looseWalls, type Feature, type FloorMaterial, type Place } from '../../../shared/places.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 import { centreOf, distToPolyline, rect } from '../../../shared/shapes.ts';
-import { LIGHT, add, boxOf, circleD, hatchConvex, len, lineD, n2, norm, offsetLine, polyD, smoothBlob, sub } from './svg.ts';
+import { LIGHT, add, boxOf, circleD, hatchConvex, len, lineD, n2, offsetLine, polyD, smoothBlob, sub } from './svg.ts';
 import { partD, roofOf } from './roofs.ts';
 import { undergroundLayers } from './underground.ts';
 import { FENCE_BULK, dryStoneLayers, fenceLook, hedgeLayers, railFenceLayers, type FenceLook } from './fences.ts';
 import { partsOf } from './houses.ts';
+import { bridgeLayers } from './bridges.ts';
 import { fieldLayers as fieldDrawing, rowsOf } from './fields.ts';
 import { biomeOf, type Biome } from '../../../shared/biomes.ts';
 import { cliffLayers, decorLayers, groundImage, patchLayers, treeLayers } from './biome-art.ts';
@@ -181,19 +182,6 @@ function villageDrawing(place: Place): Drawing {
   layers.push(...roads.map((r): Layer => ({ d: polyD(r.pts, false), className: footpath(r) ? 'v-road v-footpath' : 'v-road', width: r.w, when: 'plain' })));
   for (const s of by('square')) layers.push({ d: polyD(s.poly), className: 'v-square', when: 'plain' });
 
-  // Bridges: a deck of planks with railings.
-  for (const b of by('bridge')) {
-    const dir = norm(sub(b.b, b.a));
-    const side = { x: -dir.y, y: dir.x };
-    const deck = [add(b.a, side, b.w / 2), add(b.b, side, b.w / 2), add(b.b, side, -b.w / 2), add(b.a, side, -b.w / 2)];
-    layers.push({ d: polyD(deck), className: 'v-bridge', tex: 'floor:planks', rot: Math.atan2(dir.y, dir.x) + Math.PI / 2 });
-    let planks = '';
-    const L = len(sub(b.b, b.a));
-    for (let t = 0.3; t < L; t += 0.45) planks += lineD(add(add(b.a, dir, t), side, b.w / 2), add(add(b.a, dir, t), side, -b.w / 2));
-    layers.push({ d: planks, className: 'v-bridge-planks', when: 'plain' });
-    layers.push({ d: lineD(deck[0], deck[1]) + lineD(deck[3], deck[2]), className: 'v-bridge-rail' });
-  }
-
   // Ridges and cliffs.
   layers.push(...cliffLayers(place));
 
@@ -210,13 +198,16 @@ function villageDrawing(place: Place): Drawing {
   // With textures: soft shadows and darker grass at the walls (one picture), porches of planks
   // at the front doors, then the plants and the clutter in the yards.
   layers.push({ d: '', className: '', slot: 'shade', when: 'tex' });
+  // Bridges over the water and its shade (map/bridges.ts).
+  const bridges = bridgeLayers(by('bridge'), place.seed);
+  layers.push(...bridges.layers);
   layers.push(...porchLayers(place));
   layers.push({ d: '', className: '', slot: 'decor', when: 'tex' });
   // Small plants and stones (painted maps; with textures the decor above).
   layers.push(...decorLayers(place, 'ground').map((l): Layer => ({ ...l, when: 'plain' })), ...decorLayers(place, 'patches'));
 
   // Rocks.
-  const spots: Spot[] = [];
+  const spots: Spot[] = [...bridges.spots];
   for (const r of by('rock')) {
     layers.push({ d: polyD(r.poly), className: 'v-rock', art: 'rock' });
     spots.push({ group: 'rock', keys: ['rock'], ...boxOf(r.poly), a: 0 });

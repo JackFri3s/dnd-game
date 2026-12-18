@@ -430,7 +430,7 @@ test('things of a kind side by side look different: other pictures, turned and s
   }
 });
 
-test('a stream wanders wider and narrower, with a ford now and then, and what is in and along it has a reason', () => {
+test('a stream wanders wider and narrower, with a ford (or a footbridge) now and then, and what is in and along it has a reason', () => {
   const kinds = new Set<string>();
   let fords = 0;
   for (const seed of [11, 22, 33, 44, 55, 66]) {
@@ -444,10 +444,11 @@ test('a stream wanders wider and narrower, with a ford now and then, and what is
       const d = distToPolyline(b, water.pts);
       assert.ok(d < water.w * 0.75 + 2.5, `${seed}: a ${b.k} (${b.why}) ${d.toFixed(1)} from the water`);
     }
-    if (water.bits?.some((b) => b.k === 'ford')) fords++;
+    // (where a track crosses: a ford, or a footbridge of logs; see bridges.test.ts)
+    if (water.bits?.some((b) => b.k === 'ford') || p.features.some((f) => f.t === 'bridge' && f.kind === 'log')) fords++;
   }
   for (const k of ['rock', 'reeds', 'bush', 'log', 'mud']) assert.ok(kinds.has(k), `no ${k} by any stream`);
-  assert.ok(fords > 0, 'no ford anywhere');
+  assert.ok(fords > 0, 'no ford or footbridge anywhere');
 });
 
 test("a DM's edit keeps a square's shape and edge, a fence's look and a stream's widths and bits, and drops nonsense", async () => {
