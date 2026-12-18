@@ -7,7 +7,7 @@
 // failed download) nothing changes.
 
 import { useSyncExternalStore } from 'react';
-import { ART_INDEX, ART_LEVELS, atlasAt, autoArtLevel, parseArtIndex, pickVariant, type ArtIndex, type ArtLevel } from '../../shared/art.ts';
+import { ART_INDEX, ART_LEVELS, atlasAt, autoArtLevel, parseArtIndex, pickVariant, type ArtIndex, type ArtLevel, type ArtSprite } from '../../shared/art.ts';
 import { getSettings } from './settings.ts';
 
 export interface LoadedArt {
@@ -107,15 +107,42 @@ export async function startArt(askTicket: () => Promise<{ ticket: string | null 
 }
 
 /** The sprite number for the first of `keys` that has pictures, chosen the same way on every screen. */
-export function spriteFor(a: LoadedArt, keys: string[], seed: number, salt: string, variant?: number): number | null {
+export function spriteFor(a: LoadedArt, keys: string[], seed: number, salt: string, variant?: number, size?: { w: number; h: number }): number | null {
   for (const key of keys) {
-    const list = a.index.things[key];
+    let list = a.index.things[key];
     if (!list?.length) continue;
+    // Furniture: the pictures made for a box its shape (a 2 × 1 table, not a square one squashed), if any.
+    if (size && list.length > 1) {
+      const fit = list.filter((n) => sameShape(a.index.sprites[n], size.w, size.h));
+      if (fit.length) list = fit;
+    }
     // A variant set by the map (neighbours of a kind get different ones), taken modulo the pictures.
     if (variant !== undefined && Number.isInteger(variant)) return list[((variant % list.length) + list.length) % list.length];
     return list[pickVariant(list.length, seed, salt)];
   }
   return null;
+}
+
+/** Whether a picture was drawn for a space the shape of a w × h box. */
+const sameShape = (sp: ArtSprite, w: number, h: number) => !!sp.fw && !!sp.fh && w > 0 && h > 0 && Math.abs(Math.log(sp.fw / sp.fh / (w / h))) < 0.3;
+
+/**
+ * Where a piece of furniture's picture goes in its box (w × h around its middle, before its
+ * turn). Drawn for a space of the box's shape: at its own size, the space stretched to the box,
+ * so a chair that fills half its square stays half a square. Otherwise (a long table's picture
+ * with room round it): what's drawn, as big as fits in the box, in its middle.
+ */
+export function pictureBox(sp: ArtSprite, w: number, h: number): { x: number; y: number; w: number; h: number } {
+  if (!sp.u || !sp.w || !sp.h) return { x: -w / 2, y: -h / 2, w, h };
+  if (sp.fw && sp.fh && Math.abs(Math.log(sp.fw / sp.fh / (w / h))) < 0.35) {
+    const sx = w / sp.fw;
+    const sy = h / sp.fh;
+    return { x: -(sp.cx / sp.u) * sx, y: -(sp.cy / sp.u) * sy, w: (sp.w / sp.u) * sx, h: (sp.h / sp.u) * sy };
+  }
+  const cw = sp.w / sp.u;
+  const ch = sp.h / sp.u;
+  const k = Math.min(w / cw, h / ch);
+  return { x: (-cw * k) / 2, y: (-ch * k) / 2, w: cw * k, h: ch * k };
 }
 
 export const hasArt = (a: LoadedArt | null, keys: string[]) => !!a && keys.some((k) => a.index.things[k]?.length);

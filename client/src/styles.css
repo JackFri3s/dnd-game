@@ -1468,6 +1468,17 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .i-halo { fill: none; stroke: #8c8678; stroke-width: 1.1; opacity: 0.35; stroke-linecap: round; stroke-linejoin: round; }
 .i-hatch { fill: none; stroke: #4a463f; stroke-width: 0.045; opacity: 0.8; stroke-linecap: round; }
 .i-floor { stroke: none; }
+/* Each room's own tone over its boards (multiplied), so rooms side by side read apart. */
+.i-tone { mix-blend-mode: multiply; }
+.i-floor-tone { stroke: none; }
+.i-floor-tone-0 { fill: #f6ede2; }
+.i-floor-tone-1 { fill: #e6d2bb; }
+.i-floor-tone-2 { fill: #ddd6cc; }
+.i-floor-tone-3 { fill: #d2bea6; }
+/* Hearth aprons and threshold stones. */
+.i-stone-edge { fill: none; stroke: #1a130d; stroke-width: 0.1; stroke-linejoin: round; }
+.i-stone { stroke: none; }
+.i-partition { fill: none; stroke: #1f1b17; stroke-width: 0.14; stroke-linecap: square; }
 .i-cells { fill-rule: evenodd; }
 .i-wall { fill: none; stroke: #1f1b17; stroke-width: 0.32; stroke-linecap: round; stroke-linejoin: round; }
 .place-cave .i-wall { stroke-width: 0.26; }

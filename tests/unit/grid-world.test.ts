@@ -62,7 +62,8 @@ function offScale(place: Pick<Place, 'features' | 'entrances' | 'start' | 'encou
       case 'stairs':
       case 'furniture':
       case 'rug':
-        if (!(whole(f.w) && whole(f.h))) say(f.t, f);
+        // (partitions are thin: whole squares long, along the squares' edges)
+        if (f.t === 'furniture' && f.kind === 'partition' ? !whole(f.w) : !(whole(f.w) && whole(f.h))) say(f.t, f);
         break;
     }
   }
@@ -109,8 +110,13 @@ function offGrid(place: Pick<Place, 'features' | 'walls' | 'entrances' | 'start'
       case 'stairs':
       case 'furniture':
       case 'rug':
-        // (furniture may stand a little askew in its squares: within a quarter turn's 0.45 radians)
-        if (f.t === 'stairs' ? !box(f.x, f.y, f.h, f.w, f.a) : !box(f.x, f.y, f.w, f.h, f.t === 'furniture' ? squared(f.a) : f.a)) say(f.t, f);
+        // (furniture may stand a little askew in its squares: within a quarter turn's 0.45 radians;
+        // partitions run along the squares' edges, from corner to corner)
+        if (f.t === 'furniture' && f.kind === 'partition') {
+          const dx = (Math.cos(f.a) * f.w) / 2;
+          const dy = (Math.sin(f.a) * f.w) / 2;
+          if (!quarterTurn(f.a) || ![f.x - dx, f.y - dy, f.x + dx, f.y + dy].every((v) => Math.abs(v - Math.round(v)) < 0.011)) say('partition', f);
+        } else if (f.t === 'stairs' ? !box(f.x, f.y, f.h, f.w, f.a) : !box(f.x, f.y, f.w, f.h, f.t === 'furniture' ? squared(f.a) : f.a)) say(f.t, f);
         break;
       case 'column':
         if (!(f.round ? whole(f.x) && whole(f.y) && f.r === 1 : square(f) && f.r <= 0.5)) say('column', f);

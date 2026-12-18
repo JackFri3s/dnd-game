@@ -13,6 +13,7 @@ import { partD, roofOf } from './roofs.ts';
 import { undergroundLayers } from './underground.ts';
 import { FENCE_BULK, dryStoneLayers, fenceLook, hedgeLayers, railFenceLayers, type FenceLook } from './fences.ts';
 import { partsOf } from './houses.ts';
+import { buildingTurns } from './clutter.ts';
 import { bridgeLayers } from './bridges.ts';
 import { fieldLayers as fieldDrawing, rowsOf } from './fields.ts';
 import { biomeOf, type Biome } from '../../../shared/biomes.ts';
@@ -43,7 +44,7 @@ export interface Layer {
    * 'dirt' (roads, squares and paths), 'cobbles' (the squares' stones), 'shade' (the ground's
    * colour and soft shade, multiplied), 'decor' (tufts, bushes, crops and clutter).
    */
-  slot?: 'dirt' | 'shade' | 'decor' | 'grass2' | 'worn' | 'cobbles' | 'water' | 'sun' | 'over' | 'roofsun' | 'smoke';
+  slot?: 'dirt' | 'shade' | 'decor' | 'grass2' | 'worn' | 'cobbles' | 'water' | 'sun' | 'over' | 'roofsun' | 'smoke' | 'inshade';
   /** A picture instead of a path (the ground's colours), stretched over this box. */
   image?: { href: string; x: number; y: number; w: number; h: number };
 }
@@ -82,7 +83,7 @@ export interface Drawing {
 }
 
 export type Item =
-  | { k: 'furniture'; f: Extract<Feature, { t: 'furniture' }> }
+  | { k: 'furniture'; f: Extract<Feature, { t: 'furniture' }>; flip?: boolean; base?: number }
   | { k: 'rug'; f: Extract<Feature, { t: 'rug' }> }
   | { k: 'stall'; f: Extract<Feature, { t: 'stall' }> }
   | { k: 'label'; f: Extract<Feature, { t: 'label' }>; big: boolean }
@@ -225,13 +226,7 @@ function villageDrawing(place: Place): Drawing {
 
   // Insides of the buildings (under their roofs): floors, furniture, walls, windows.
   const insides = place.features.filter((f) => f.bid);
-  // Stone buildings get stone walls; the rest are timber.
-  const stoneWalls = buildings.filter((b) => STONE_BUILDINGS.has(b.type)).flatMap((b) => b.walls ?? []);
-  const woodWalls = buildings.filter((b) => !STONE_BUILDINGS.has(b.type)).flatMap((b) => b.walls ?? []);
-  const inner = drawInside(insides, [...woodWalls, ...stoneWalls], rng, 'wood', [
-    { walls: woodWalls, mat: 'wood' },
-    { walls: stoneWalls, mat: 'stone' },
-  ]);
+  const inner = drawInside(insides, buildings.flatMap((b) => b.walls ?? []), rng, 'wood', wallSetsOf(buildings), buildingTurns(buildings));
   layers.push(...inner.layers);
   items.push(...inner.items);
   spots.push(...inner.spots);
@@ -420,8 +415,10 @@ function insideDrawing(place: Place): Drawing {
   // With textures: solid rock all round (the floors are drawn over it).
   const { w, h } = place.size;
   layers.push({ d: polyD([{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }]), className: 'i-rock-ground', tex: place.kind === 'building' ? 'ground:grass' : 'rock:dungeon', when: 'tex' });
+  // (a building's own walls by what they're made of; walls the DM drew as the floors suggest)
+  const buildings = place.features.filter((f): f is Building => f.t === 'building');
   const mat: WallMat = stoneInside(place.features) ? 'stone' : 'wood';
-  const inner = drawInside(place.features, walls, rng, 'flag', [{ walls, mat }]);
+  const inner = drawInside(place.features, walls, rng, 'flag', [{ walls: place.walls, mat }, ...wallSetsOf(buildings)]);
   return { layers: [...layers, ...inner.layers], items: inner.items, spots: inner.spots };
 }
 
@@ -438,6 +435,48 @@ function stoneInside(features: Feature[]) {
     if (f.material === 'stone' || f.material === 'flag' || f.material === 'tile') stone += b.w * b.h;
   }
   return all > 0 && stone > all / 2;
+}
+
+/** Wooden floors: three kinds of boards, one per room from where it is, so rooms read apart. */
+const WOOD_FLOORS = ['floor:wood', 'floor:wood2', 'floor:planks'];
+
+/**
+ * A room's floor: its boards (for wood, one of three kinds, run along the room or, now and then,
+ * across it) and a tone of its own laid over them (multiplied), from where the room is.
+ */
+function floorLayers(f: Extract<Feature, { t: 'floor' }>): Layer[] {
+  const mat = f.material ?? 'wood';
+  const c = centreOf(f.poly);
+  const h = Math.abs(Math.sin(c.x * 12.9898 + c.y * 78.233) * 43758.5453) % 1;
+  const tex = mat === 'wood' ? WOOD_FLOORS[Math.floor(h * 3)] : `floor:${mat}`;
+  const rot = floorAngle(f.poly) + ((h * 7) % 1 < 0.3 ? Math.PI / 2 : 0);
+  const d = polyD(f.poly);
+  return [
+    { d, className: 'i-floor', fill: FLOOR_PATTERN[mat], tex, rot },
+    { d, className: `i-floor-tone i-floor-tone-${Math.floor(((h * 13) % 1) * 4)}`, when: 'tex' },
+  ];
+}
+
+/** The stones in front of a hearth: a rounded apron out from its front. */
+function apron(f: Extract<Feature, { t: 'furniture' }>): Point[] {
+  // (its back to the wall: it faces (-sin a, cos a))
+  const fx = -Math.sin(f.a);
+  const fy = Math.cos(f.a);
+  const ux = Math.cos(f.a);
+  const uy = Math.sin(f.a);
+  const back = { x: f.x - fx * f.h * 0.5, y: f.y - fy * f.h * 0.5 };
+  const half = f.w / 2 + 0.4;
+  const deep = f.h + 0.6;
+  const pts: Point[] = [];
+  for (let i = 0; i <= 10; i++) {
+    const t = (i / 10) * Math.PI;
+    const along = -Math.cos(t) * half;
+    const out = Math.min(deep, (Math.sin(t) * 0.55 + 0.45) * deep + 0.05);
+    pts.push({ x: back.x + ux * along + fx * out, y: back.y + uy * along + fy * out });
+  }
+  pts.unshift({ x: back.x - ux * half, y: back.y - uy * half });
+  pts.push({ x: back.x + ux * half, y: back.y + uy * half });
+  return pts;
 }
 
 /** The direction a room's floorboards run: along its longest side. */
@@ -461,14 +500,29 @@ function drawInside(
   rng: () => number,
   cellsMaterial: FloorMaterial,
   wallSets: { walls: number[][]; mat: WallMat }[],
+  turnOf = buildingTurns(features),
 ): { layers: Layer[]; items: Item[]; spots: Spot[] } {
   const by = <T extends Feature['t']>(t: T) => features.filter((f): f is Extract<Feature, { t: T }> => f.t === t);
   const layers: Layer[] = [];
   const items: Item[] = [];
   const spots: Spot[] = [];
 
-  for (const f of by('floor')) layers.push({ d: polyD(f.poly), className: 'i-floor', fill: FLOOR_PATTERN[f.material ?? 'wood'], tex: `floor:${f.material ?? 'wood'}`, rot: floorAngle(f.poly) });
+  for (const f of by('floor')) layers.push(...floorLayers(f));
   for (const f of by('cells')) layers.push({ d: f.d, className: 'i-floor i-cells', fill: FLOOR_PATTERN[f.material ?? cellsMaterial], tex: `floor:${f.material ?? cellsMaterial}` });
+  // Stone under the fires (an apron in front of each hearth) and a threshold stone in each doorway.
+  let stones = '';
+  for (const f of by('furniture')) {
+    if (f.kind !== 'hearth' || !f.bid) continue;
+    // (kept to its room's floor: a hearth by a corner gets a flat side)
+    const box = by('floor')
+      .map((fl) => ({ x0: Math.min(...fl.poly.map((q) => q.x)), x1: Math.max(...fl.poly.map((q) => q.x)), y0: Math.min(...fl.poly.map((q) => q.y)), y1: Math.max(...fl.poly.map((q) => q.y)) }))
+      .find((b) => f.x > b.x0 && f.x < b.x1 && f.y > b.y0 && f.y < b.y1);
+    stones += polyD(apron(f).map((q) => (box ? { x: Math.max(box.x0, Math.min(box.x1, q.x)), y: Math.max(box.y0, Math.min(box.y1, q.y)) } : q)));
+  }
+  for (const d of by('door')) if (d.bid) stones += polyD(rect(d.x, d.y, d.w + 0.06, 0.62, d.a));
+  layers.push({ d: stones, className: 'i-stone-edge', when: 'tex' }, { d: stones, className: 'i-stone', tex: 'floor:flag', when: 'tex' });
+  // The floors' light and shade: worn paths, stains, dark along the walls, the furniture's shadows (board/indoor.ts).
+  layers.push({ d: '', className: '', slot: 'inshade', when: 'tex' });
 
   for (const r of by('rug')) items.push({ k: 'rug', f: r });
   const puddles: Record<string, string> = {};
@@ -525,7 +579,29 @@ function drawInside(
   for (const r of by('rock')) if (!r.bid) rocks += polyD(r.poly);
   if (cellsMaterial === 'cave' || by('cells').length) layers.push({ d: rocks, className: 'i-rock', tex: 'rock:cave' });
 
-  for (const f of by('furniture')) items.push({ k: 'furniture', f });
+  // How far one end of a piece (-1 its left, 1 its right) is from the nearest wall.
+  const nearWall = (f: Extract<Feature, { t: 'furniture' }>, end: number) => {
+    const p = { x: f.x + Math.cos(f.a) * (f.w / 2) * end, y: f.y + Math.sin(f.a) * (f.w / 2) * end };
+    let best = Infinity;
+    for (const set of [walls, ...wallSets.map((w) => w.walls)])
+      for (const [x1, y1, x2, y2] of set) {
+        const L2 = (x2 - x1) ** 2 + (y2 - y1) ** 2 || 1;
+        const t = Math.max(0, Math.min(1, ((p.x - x1) * (x2 - x1) + (p.y - y1) * (y2 - y1)) / L2));
+        best = Math.min(best, Math.hypot(p.x - x1 - t * (x2 - x1), p.y - y1 - t * (y2 - y1)));
+      }
+    return best;
+  };
+  // (partitions are low walls: drawn with the walls below)
+  const parts: number[][] = [];
+  for (const f of by('furniture')) {
+    if (f.kind !== 'partition') {
+      // (a bar's pictures fade out at their left end, to run into a wall: that end goes to the wall)
+      items.push({ k: 'furniture', f, base: turnOf(f), ...(f.kind === 'bar' ? { flip: nearWall(f, 1) < nearWall(f, -1) - 0.01 } : {}) });
+      continue;
+    }
+    const u = { x: (Math.cos(f.a) * f.w) / 2, y: (Math.sin(f.a) * f.w) / 2 };
+    parts.push([f.x - u.x, f.y - u.y, f.x + u.x, f.y + u.y]);
+  }
 
   // Columns, with a shadow.
   let columnShadow = '';
@@ -545,8 +621,9 @@ function drawInside(
   layers.push({ d: columnShadow, className: 'i-column-shadow', art: 'column' }, { d: columns, className: 'i-column', art: 'column' });
 
   // The walls themselves, in thick ink (with textures: planks or stone laid along them).
-  layers.push({ d: wallsD(walls), className: 'i-wall', when: 'plain' });
+  layers.push({ d: wallsD(walls), className: 'i-wall', when: 'plain' }, { d: wallsD(parts), className: 'i-partition', when: 'plain' });
   for (const set of wallSets) layers.push(...wallLayers(set.walls, set.mat));
+  layers.push(...wallLayers(parts, 'part'));
 
   // Windows sit in the walls (doors are drawn live: they open and close).
   let windows = '';
@@ -560,10 +637,39 @@ function drawInside(
   return { layers, items, spots };
 }
 
-/** What a run of walls is built of, with textures. */
-export type WallMat = 'wood' | 'stone' | 'dungeon' | 'cave' | 'town' | 'low' | 'fence';
+/**
+ * What a run of walls is built of, with textures: 'frame' the thick stone outside walls of an
+ * inn with timber posts along them, 'inner' the thinner timber walls between rooms, 'part' the
+ * low partitions between booths.
+ */
+export type WallMat = 'wood' | 'stone' | 'dungeon' | 'cave' | 'town' | 'low' | 'fence' | 'frame' | 'inner' | 'part';
 
 const STONE_BUILDINGS = new Set(['temple', 'keep', 'tower', 'hall']);
+
+/**
+ * Buildings' walls by what they're made of: outside walls of stone (temples, keeps, towers,
+ * halls), stone with timber posts (inns) or timber (the rest); inside walls thinner timber (stone
+ * in stone buildings).
+ */
+function wallSetsOf(buildings: Building[]): { walls: number[][]; mat: WallMat }[] {
+  const sets = new Map<WallMat, number[][]>();
+  for (const b of buildings) {
+    const stone = STONE_BUILDINGS.has(b.type);
+    for (const w of b.walls ?? []) {
+      const [x1, y1, x2, y2] = w;
+      const L = Math.hypot(x2 - x1, y2 - y1);
+      if (L < 0.01) continue;
+      const m = { x: (x1 + x2) / 2, y: (y1 + y2) / 2 };
+      const n = { x: -(y2 - y1) / L, y: (x2 - x1) / L };
+      const outer = !inBuilding(b, add(m, n, 0.35)) || !inBuilding(b, add(m, n, -0.35));
+      const mat: WallMat = stone ? 'stone' : !outer ? 'inner' : b.type === 'inn' ? 'frame' : 'wood';
+      const list = sets.get(mat) ?? [];
+      list.push(w);
+      sets.set(mat, list);
+    }
+  }
+  return [...sets].map(([mat, walls]) => ({ walls, mat }));
+}
 
 /** A door in a building's outside wall, with the way out of it (a unit vector). */
 export interface OuterDoor {
@@ -679,8 +785,13 @@ function porchLayers(place: Place): Layer[] {
 }
 
 /** How thick each kind of wall is drawn (map units; the walls that block are lines). */
-const WALL_T: Record<WallMat, number> = { wood: 0.3, stone: 0.4, dungeon: 0.5, cave: 0.3, town: 0.8, low: 0.35, fence: 0.16 };
-const WALL_TEX: Record<WallMat, string> = { wood: 'wall:wood', stone: 'wall:stone', dungeon: 'wall:dungeon', cave: 'rock:cave', town: 'wall:town', low: 'wall:low', fence: 'wall:fence' };
+const WALL_T: Record<WallMat, number> = { wood: 0.3, stone: 0.4, dungeon: 0.5, cave: 0.3, town: 0.8, low: 0.35, fence: 0.16, frame: 0.44, inner: 0.24, part: 0.14 };
+const WALL_TEX: Record<WallMat, string> = {
+  wood: 'wall:wood', stone: 'wall:stone', dungeon: 'wall:dungeon', cave: 'rock:cave', town: 'wall:town', low: 'wall:low', fence: 'wall:fence',
+  frame: 'wall:frame', inner: 'wall:wood', part: 'wall:wood',
+};
+/** Timber posts along a wall, about this far apart (besides its corners and joins). */
+const POST_EVERY: Partial<Record<WallMat, number>> = { frame: 3, wood: 4, inner: 4 };
 
 /**
  * Walls with textures: a dark outline under everything (so joins are seamless), then each wall
@@ -718,12 +829,21 @@ export function wallLayers(walls: number[][], mat: WallMat): Layer[] {
       post.dirs.push(Math.atan2(u.y, u.x));
       posts.set(k, post);
     }
+    // (and along long walls, evenly)
+    const every = POST_EVERY[mat];
+    if (every && L > every * 1.4) {
+      const n = Math.round(L / every);
+      for (let i = 1; i < n; i++) {
+        const p = add({ x: x1, y: y1 }, u, (L * i) / n);
+        posts.set(`${Math.round(p.x * 20)},${Math.round(p.y * 20)}`, { ...p, a: Math.atan2(u.y, u.x), dirs: [Math.atan2(u.y, u.x), Math.atan2(u.y, u.x) + Math.PI / 2] });
+      }
+    }
   }
   const out: Layer[] = [{ d, className: `w-outline w-${mat}`, width: t + 0.1, when: 'tex' }];
   for (const [deg, band] of bands) out.push({ d: band, className: `w-band w-${mat}`, tex: WALL_TEX[mat], rot: (deg * Math.PI) / 180, when: 'tex' });
   // Posts: timber walls, stone walls, fences and town walls (low walls and dungeons are one piece).
-  if (mat === 'wood' || mat === 'stone' || mat === 'fence' || mat === 'town') {
-    const side = mat === 'fence' ? 0.3 : mat === 'town' ? 1.1 : t * 1.45;
+  if (mat === 'wood' || mat === 'stone' || mat === 'fence' || mat === 'town' || mat === 'frame' || mat === 'inner' || mat === 'part') {
+    const side = mat === 'fence' ? 0.3 : mat === 'town' ? 1.1 : mat === 'frame' ? 0.5 : mat === 'part' ? 0.24 : t * 1.45;
     let postD = '';
     for (const p of posts.values()) {
       // Not where two pieces of a curved wall (bays, round ends) meet almost in line.

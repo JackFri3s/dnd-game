@@ -14,7 +14,8 @@ import { furnitureKey, placeSalt } from '../../../shared/art.ts';
 import { makeRng } from '../../../shared/random.ts';
 import { hull } from '../../../shared/shapes.ts';
 import type { LoadedArt } from '../art.ts';
-import { spriteFor } from '../art.ts';
+import { pictureBox, spriteFor } from '../art.ts';
+import { bakeIndoor } from './indoor.ts';
 import { drawPlace, type Spot } from '../map/art.ts';
 import { BRIDGE_HEIGHT, bridgeDeck } from '../map/bridges.ts';
 import { FENCE_BULK, fenceLook } from '../map/fences.ts';
@@ -93,6 +94,8 @@ function canvas(W: number, H: number) {
 export interface Baked {
   ground: string | null;
   over: string | null;
+  /** The floors' shade indoors (board/indoor.ts), the same at every hour. */
+  inside?: string | null;
 }
 
 /** Bakes the shadows (`art`: the pictures, so things' shadows have their outlines). */
@@ -114,6 +117,8 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
     return g;
   };
   const tex = !!art && Object.keys(art.tex).length > 0;
+  // (the floors indoors: with the textures only, the inked plans keep their look)
+  const inside = tex ? await bakeIndoor(place, art, px, W, H) : null;
   const drawing = drawPlace(place);
   const buildings = place.features.filter((f): f is Building => f.t === 'building');
   const byId = new Map(buildings.filter((b) => b.id).map((b) => [b.id!, b]));
@@ -124,17 +129,18 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
 
   // A picture's outline (from the art), or a plain shape, at a box turned by a.
   const sprite = (keys: string[], x: number, y: number, bw: number, bh: number, a: number, fit: boolean, shape: 'box' | 'round', outlined = true, variant?: number): Thing['draw'] => {
-    const n = art && outlined ? spriteFor(art, keys, place.seed, placeSalt(x, y), variant) : null;
+    const n = art && outlined ? spriteFor(art, keys, place.seed, placeSalt(x, y), variant, fit ? undefined : { w: bw, h: bh }) : null;
     const sp = n !== null && art ? art.index.sprites[n] : null;
     const img = sp && art ? art.images[sp.a] : null;
     if (sp && img && sp.w) {
       const k = art!.k;
-      const sh = fit ? (bw * sp.h) / sp.w : bh;
+      // (plants keep their shape; furniture is drawn at its own size in its box, as on the map)
+      const b = fit ? { x: -bw / 2, y: -(bw * sp.h) / sp.w / 2, w: bw, h: (bw * sp.h) / sp.w } : pictureBox(sp, bw, bh);
       return (c, dx, dy) => {
         c.save();
         c.translate(x + dx, y + dy);
         if (a) c.rotate(a);
-        c.drawImage(img, sp.x * k, sp.y * k, sp.w * k, sp.h * k, -bw / 2, -sh / 2, bw, sh);
+        c.drawImage(img, sp.x * k, sp.y * k, sp.w * k, sp.h * k, b.x, b.y, b.w, b.h);
         c.restore();
       };
     }
@@ -294,7 +300,7 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
   }
   if (!any && !low.length) {
     tall.width = 0;
-    return null;
+    return inside ? { ground: null, over: null, inside } : null;
   }
 
   const css = hour.shadow.color;
@@ -377,5 +383,5 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
   tall.width = 0;
   const ground = await encode(out.c);
   out.c.width = 0;
-  return { ground, over };
+  return { ground, over, inside };
 }

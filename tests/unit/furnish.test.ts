@@ -52,7 +52,7 @@ test('a common room has a bar with stools, a hearth and tables; a kitchen its ov
       const inside = things(p).filter((f) => inRoom(r, f));
       const bar = inside.find((f) => f.kind === 'bar');
       if (bar && inside.some((f) => f.kind === 'stool' && dist(f, bar) < 2.5)) bars++;
-      assert.ok(inside.filter((f) => f.kind === 'table').length >= 1, `${seed}: tables`);
+      assert.ok(inside.filter((f) => f.kind === 'table' || f.kind === 'long table').length >= 1, `${seed}: tables`);
     }
     for (const r of rooms(p, 'kitchen')) assert.ok(things(p).some((f) => inRoom(r, f) && (f.kind === 'oven' || f.kind === 'hearth')), `${seed}: kitchen fire`);
   }
@@ -92,7 +92,7 @@ function reachable(p: ReturnType<typeof generatePlace>, from: { x: number; y: nu
   const walls = allWalls(p as Place);
   const solid = new Set<string>();
   for (const f of things(p)) {
-    if (f.kind === 'chair' || f.kind === 'stool') continue;
+    if (f.kind === 'chair' || f.kind === 'stool' || f.kind === 'armchair' || f.kind === 'bench' || f.kind === 'partition') continue;
     const c = Math.abs(Math.cos(f.a)) > 0.5;
     const w = c ? f.w : f.h;
     const h = c ? f.h : f.w;

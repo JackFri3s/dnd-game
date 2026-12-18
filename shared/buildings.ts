@@ -619,15 +619,24 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
       const t = tag(f);
       inside.push(t);
       if (tilt) tilts.set(t, tilt);
+      return t;
     },
+    setTilt: (f, tilt) => tilts.set(f, tilt),
     column: (X, Y) => {
       inside.push(tag({ t: 'column', x: X + 0.5, y: Y + 0.5, r: 0.4 }));
       localWalls.push([X, Y, X + 1, Y], [X + 1, Y, X + 1, Y + 1], [X + 1, Y + 1, X, Y + 1], [X, Y + 1, X, Y]);
     },
   };
   const furnishSeed = `${spec.seed ?? `${id}@${Math.round(spec.c.x * 10)},${Math.round(spec.c.y * 10)}`}:${upper ? 'up' : 'down'}`;
+  // (each doorway of a room, and the room beyond it)
+  const onEdge = (d: Point, b: Box) => d.x >= b.x && d.x <= b.x + b.w && d.y >= b.y && d.y <= b.y + b.h;
   const kitFor = (r: Room, i: number) =>
-    new Kit(grid, r, makeRng(hashKey(`${furnishSeed}:${i}`)), doorsAt.filter((d) => d.x >= r.x && d.x <= r.x + r.w && d.y >= r.y && d.y <= r.y + r.h));
+    new Kit(
+      grid,
+      r,
+      makeRng(hashKey(`${furnishSeed}:${i}`)),
+      doorsAt.filter((d) => onEdge(d, r)).map((at) => ({ at, to: rooms.find((o) => o !== r && onEdge(at, o))?.name ?? 'outside' })),
+    );
   rooms.forEach((r, ri) => {
     inside.push(tag({ t: 'floor', poly: [{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }], room: r.name, material: MATERIAL[r.name] ?? 'wood' }));
     if (bay) {

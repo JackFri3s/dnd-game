@@ -11,14 +11,15 @@
 import type { Point } from './geometry.ts';
 import type { Feature } from './places.ts';
 import type { Rng } from './random.ts';
+import { commonRoom } from './tavern.ts';
 
 export type Box = { x: number; y: number; w: number; h: number };
 
 // What a square inside a building holds while it's being furnished.
-const FREE = 0;
+export const FREE = 0;
 export const SOLID = 1; // furniture, stairs, pillars: nothing else goes here and nobody walks through
 export const CLEAR = 2; // in front of doors and stairs: kept free
-const SEAT = 3; // a chair, or the keeper's walk behind the bar: taken, but people get past
+export const SEAT = 3; // a chair, or the keeper's walk behind the bar: taken, but people get past
 
 /** What the building hands the furnisher. */
 export interface Grid {
@@ -26,8 +27,10 @@ export interface Grid {
   mark(X: number, Y: number, w: number, h: number, v: number): void;
   /** Square sides with a wall: `h<x>,<y>` (the top side of square x, y) and `v<x>,<y>` (its left side). */
   wallSides: Set<string>;
-  /** Adds a thing in the building's frame; `tilt` turns it a little off the grid. */
-  add(f: Feature, tilt?: number): void;
+  /** Adds a thing in the building's frame; `tilt` turns it a little off the grid. Returns it as kept. */
+  add(f: Feature, tilt?: number): Feature;
+  /** Sets the tilt of a thing already added. */
+  setTilt(f: Feature, tilt: number): void;
   /** A pillar on square (X, Y) (it blocks like a wall). */
   column(X: number, Y: number): void;
 }
@@ -62,11 +65,23 @@ export class Kit {
   readonly rng: Rng;
   /** The room's doorways (local), the front door first. */
   readonly doors: Point[];
-  constructor(g: Grid, r: Box, rng: Rng, doors: Point[]) {
+  /** Where each doorway leads: the room's name beyond it, or 'outside'. */
+  readonly links: { at: Point; to: string }[];
+  /** Everything added to this room so far (as kept). */
+  readonly added: Feature[] = [];
+  constructor(g: Grid, r: Box, rng: Rng, links: { at: Point; to: string }[]) {
     this.g = g;
     this.r = r;
     this.rng = rng;
-    this.doors = doors;
+    this.links = links;
+    this.doors = links.map((l) => l.at);
+  }
+
+  /** Adds a thing to the room (see Grid.add). */
+  add(f: Feature, tilt?: number): Feature {
+    const kept = this.g.add(f, tilt);
+    this.added.push(kept);
+    return kept;
   }
 
   readonly inRoom = (x: number, y: number) => x >= this.r.x && y >= this.r.y && x < this.r.x + this.r.w && y < this.r.y + this.r.h;
@@ -110,7 +125,7 @@ export class Kit {
       this.g.mark(s.X, s.Y, s.w, s.h, FREE);
       return false;
     }
-    this.g.add({ t: 'furniture', kind, x: s.X + s.w / 2, y: s.Y + s.h / 2, w: fw, h: fh, a: s.a }, tilt);
+    this.add({ t: 'furniture', kind, x: s.X + s.w / 2, y: s.Y + s.h / 2, w: fw, h: fh, a: s.a }, tilt);
     return true;
   }
 
@@ -123,7 +138,7 @@ export class Kit {
   seat(kind: string, x: number, y: number, a: number) {
     if (!this.inRoom(x, y) || this.g.cellAt(x, y) !== FREE) return false;
     this.g.mark(x, y, 1, 1, SEAT);
-    this.g.add({ t: 'furniture', kind, x: x + 0.5, y: y + 0.5, w: 1, h: 1, a }, this.tilt(0.7, 0.3));
+    this.add({ t: 'furniture', kind, x: x + 0.5, y: y + 0.5, w: 1, h: 1, a }, this.tilt(0.7, 0.3));
     return true;
   }
 
@@ -311,7 +326,7 @@ export class Kit {
   /** A rug on squares that hold nothing solid. */
   rug(X: number, Y: number, w: number, h: number) {
     for (let y = Y; y < Y + h; y++) for (let x = X; x < X + w; x++) if (!this.inRoom(x, y) || this.g.cellAt(x, y) === SOLID) return false;
-    this.g.add({ t: 'rug', x: X + w / 2, y: Y + h / 2, w, h, a: 0, color: this.rng.pick(RUG_COLORS) });
+    this.add({ t: 'rug', x: X + w / 2, y: Y + h / 2, w, h, a: 0, color: this.rng.pick(RUG_COLORS) });
     return true;
   }
 
@@ -354,69 +369,6 @@ const mid = (s: Spot): Point => ({ x: s.X + s.w / 2, y: s.Y + s.h / 2 });
 // ---------------------------------------------------------------------------
 // Rooms
 // ---------------------------------------------------------------------------
-
-/** A bar with the keeper's walk and shelves behind it and stools in front; a short counter in small rooms. */
-function bar(k: Kit) {
-  const { rng } = k;
-  const door = k.doors[0];
-  for (let L = Math.min(5, Math.max(k.r.w, k.r.h) - 2); L >= 3 && Math.min(k.r.w, k.r.h) >= 6; L--) {
-    let spots = k.wallSpots(L, 3);
-    if (door) spots = spots.sort((a, b) => Math.hypot(mid(b).x - door.x, mid(b).y - door.y) - Math.hypot(mid(a).x - door.x, mid(a).y - door.y));
-    for (const s of spots.slice(0, 6)) {
-      // (everything it needs must be free: the back row, the walk, the bar and the stools' row)
-      let free = true;
-      for (let t = 0; t < L && free; t++) for (let i = 0; i < 3 && free; i++) free = k.cell(...k.cellOf(s, t, i)) === FREE;
-      if (!free) continue;
-      const gapAtStart = rng.chance(0.5);
-      const g = gapAtStart ? 0 : L - 1;
-      const [gx, gy] = k.cellOf(s, g, 3);
-      if (!k.inRoom(gx, gy) || k.cell(gx, gy) !== FREE) continue;
-      // The walk behind the bar (and the gap at its end) can be crossed but holds nothing; the
-      // square past the gap is kept clear, so the keeper can always get in.
-      for (let t = 0; t < L; t++) k.g.mark(...k.cellOf(s, t, 1), 1, 1, SEAT);
-      k.g.mark(...k.cellOf(s, g, 2), 1, 1, SEAT);
-      k.g.mark(gx, gy, 1, 1, CLEAR);
-      if (!k.inRow('bar', s, gapAtStart ? 1 : 0, L - 1, 2)) {
-        for (let t = 0; t < L; t++) k.g.mark(...k.cellOf(s, t, 1), 1, 1, FREE);
-        k.g.mark(...k.cellOf(s, g, 2), 1, 1, FREE);
-        k.g.mark(gx, gy, 1, 1, FREE);
-        continue;
-      }
-      // Shelves of bottles, wine racks and kegs along the wall behind it.
-      for (let t = 0; t < L; ) {
-        if (t + 2 <= L && rng.chance(0.85)) {
-          k.inRow(rng.pick(['shelf', 'shelf', 'wine rack', 'keg']), s, t, 2, 0);
-          t += 2;
-        } else {
-          k.inRow('barrel', s, t, 1, 0);
-          t += 1;
-        }
-      }
-      // Stools along the front.
-      for (let t = gapAtStart ? 1 : 0; t < (gapAtStart ? L : L - 1); t++) {
-        const [x, y] = k.cellOf(s, t, 3);
-        if (rng.chance(0.75)) k.seat('stool', x, y, s.a + Math.PI);
-      }
-      return s;
-    }
-  }
-  const s = k.wall('bar', 3, 1, door ? { near: door, far: true } : {});
-  if (s) for (let t = 0; t < 3; t++) if (rng.chance(0.7)) k.seat('stool', ...k.cellOf(s, t, 1), s.a + Math.PI);
-  return s;
-}
-
-function commonRoom(k: Kit) {
-  const { rng } = k;
-  bar(k);
-  k.hearth(0.6);
-  const tables = Math.max(1, Math.round(k.area() / 9));
-  for (let i = 0; i < tables; i++) {
-    const [w, h] = rng.pick([[2, 2], [2, 2], [2, 1], [3, 2]] as [number, number][]);
-    k.free('table', w, h, { seat: rng.chance(0.2) ? 'stool' : 'chair', p: 0.75 }) ?? k.free('table', 2, 1, { seat: 'chair', p: 0.75 });
-  }
-  for (const c of k.corners().slice(0, rng.int(1, 2))) k.heap(c, ['barrel', 'barrel', 'crate', 'plant pot'], rng.int(1, 2));
-  k.fill([['barrel', 1, 1], ['plant pot', 1, 1], ['keg', 2, 1]], 0.3, 4);
-}
 
 function kitchen(k: Kit) {
   const { rng } = k;

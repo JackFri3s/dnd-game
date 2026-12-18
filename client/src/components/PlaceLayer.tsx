@@ -6,8 +6,8 @@ import type { Baked } from '../board/shadows.ts';
 import { HOURS, sunOf, type Hour } from '../board/light.ts';
 import { groundOf, type Ground, type Pic } from '../map/textured.ts';
 import { furnitureKey, placeSalt } from '../../../shared/art.ts';
-import { hasArt, spriteFor, useArt, type LoadedArt } from '../art.ts';
-import { DRAWN_AS, HEAP_OF, ROWS, bitsOf, squaresOf } from '../map/clutter.ts';
+import { hasArt, pictureBox, spriteFor, useArt, type LoadedArt } from '../art.ts';
+import { DRAWN_AS, HEAP_OF, ROWS, bitsOf, drawnAt, squaresOf } from '../map/clutter.ts';
 import { Sprite } from './ArtSprites.tsx';
 import type { IconName } from './Icon.tsx';
 
@@ -155,6 +155,7 @@ export const PlaceLayer = memo(function PlaceLayer({
       if (sun?.ground) return <image key={i} className="v-sun" href={sun.ground} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />;
       return tex ? null : <path key={i} d={l.d} className={l.className} />;
     }
+    if (l.slot === 'inshade') return sun?.inside ? <image key={i} className="v-sun" href={sun.inside} x={0} y={0} width={w} height={h} preserveAspectRatio="none" /> : null;
     if (l.slot === 'smoke') {
       if (!art || !l.art || !pictured.has(l.art)) return null;
       return <SpotPictures key={i} art={art} seed={place.seed} spots={visible.get(l.art)!} opacity={sunHour.name === 'night' ? 0.25 : 0.38} />;
@@ -182,6 +183,13 @@ export const PlaceLayer = memo(function PlaceLayer({
     const key = tex ? texKey(tex, l.tex) : null;
     const paint = key ? `url(#${patternId(key, texDeg(key, l.rot))})` : null;
     const style = paint ? (l.width ? { stroke: paint } : { fill: paint }) : l.fill ? { fill: l.fill } : undefined;
+    // (a tone laid over the floors is multiplied: the map's painter blends groups, not paths)
+    if (l.className.startsWith('i-floor-tone'))
+      return (
+        <g key={i} className="i-tone">
+          <path d={l.d} className={l.className} />
+        </g>
+      );
     return <path key={i} d={l.d} className={l.className} style={style} strokeWidth={l.width} />;
   };
   return (
@@ -247,7 +255,7 @@ const texDeg = (key: string, rot?: number) => {
 const texKey = (tex: LoadedArt, key: string | undefined): string | null => {
   if (!key) return null;
   if (tex.tex[key]) return key;
-  const alt = key.startsWith('roof:tile') ? 'roof:wood' : null;
+  const alt = key.startsWith('roof:tile') ? 'roof:wood' : key === 'wall:frame' ? 'wall:stone' : key === 'floor:wood2' ? 'floor:wood' : null;
   return alt && tex.tex[alt] ? alt : null;
 };
 const patternId = (key: string, d: number, ox = 0, oy = 0) => `tx-${key.replace(/[^a-z0-9]/g, '-')}-${d}${ox || oy ? `-${Math.round(ox * 10)}-${Math.round(oy * 10)}` : ''}`;
@@ -327,11 +335,12 @@ function SpotPictures({ art, seed, spots, opacity }: { art: LoadedArt; seed: num
 /** A piece's drawing size (small clutter is drawn 0.85 to 1.15 times, around its centre). */
 const sizeOf = (f: { s?: number }) => (typeof f.s === 'number' && Number.isFinite(f.s) ? Math.min(1.15, Math.max(0.85, f.s)) : 1);
 
-/** A picture filling a thing's box, turned with it (furniture, rugs). */
-function BoxPicture({ n, x, y, w, h, a }: { n: number; x: number; y: number; w: number; h: number; a: number }) {
+/** A picture in a thing's box, turned with it (furniture at its own size, rugs filling it). */
+function BoxPicture({ art, n, x, y, w, h, a, fill, flip }: { art: LoadedArt; n: number; x: number; y: number; w: number; h: number; a: number; fill?: boolean; flip?: boolean }) {
+  const b = fill ? { x: -w / 2, y: -h / 2, w, h } : pictureBox(art.index.sprites[n], w, h);
   return (
-    <g transform={`translate(${x} ${y}) rotate(${deg(a)})`}>
-      <Sprite n={n} x={-w / 2} y={-h / 2} w={w} h={h} />
+    <g transform={`translate(${x} ${y}) rotate(${deg(a)})${flip ? ' scale(-1 1)' : ''}`}>
+      <Sprite n={n} x={b.x} y={b.y} w={b.w} h={b.h} />
     </g>
   );
 }
@@ -339,7 +348,7 @@ function BoxPicture({ n, x, y, w, h, a }: { n: number; x: number; y: number; w: 
 function ItemView({ item, art, seed, under }: { item: Item; art: LoadedArt | null; seed: number; under: boolean }) {
   // Furniture and rugs: a picture from the art when it has one.
   if (art && (item.k === 'furniture' || item.k === 'rug')) {
-    const f = item.f;
+    const f = item.k === 'furniture' ? drawnAt(item.f, item.base) : item.f;
     // A row of barrels or crates: one picture a square.
     if (item.k === 'furniture' && ROWS[item.f.kind]) {
       const parts = squaresOf(item.f, ROWS[item.f.kind], seed);
@@ -352,17 +361,17 @@ function ItemView({ item, art, seed, under }: { item: Item; art: LoadedArt | nul
       );
     }
     const v = item.k === 'furniture' ? item.f.v : undefined;
-    const n = spriteFor(art, [item.k === 'rug' ? 'rug' : furnitureKey(item.f.kind)], seed, placeSalt(f.x, f.y), v);
+    const n = spriteFor(art, [item.k === 'rug' ? 'rug' : furnitureKey(item.f.kind)], seed, placeSalt(f.x, f.y), v, item.k === 'furniture' ? f : undefined);
     const k = item.k === 'furniture' ? sizeOf(item.f) : 1;
     if (n !== null) {
       // (and the small things on it or round it, from the seed)
-      const bits = item.k === 'furniture' ? bitsOf(item.f, seed) : [];
+      const bits = item.k === 'furniture' ? bitsOf(f as typeof item.f, seed) : [];
       return (
         <>
-          <BoxPicture n={n} x={f.x} y={f.y} w={f.w * k} h={f.h * k} a={f.a} />
+          <BoxPicture art={art} n={n} x={f.x} y={f.y} w={f.w * k} h={f.h * k} a={f.a} fill={item.k === 'rug'} flip={item.k === 'furniture' && item.flip} />
           {bits.map((b, i) => {
             const m = spriteFor(art, [b.key], seed, placeSalt(b.x, b.y));
-            return m === null ? null : <BoxPicture key={i} n={m} x={b.x} y={b.y} w={b.w} h={b.h} a={b.a} />;
+            return m === null ? null : <BoxPicture key={i} art={art} n={m} x={b.x} y={b.y} w={b.w} h={b.h} a={b.a} />;
           })}
         </>
       );
@@ -427,6 +436,7 @@ const DRAWN_SIZE: Record<string, [number, number, boolean?]> = {
   anvil: [0.9, 0.6],
   urn: [0.6, 0.6],
   pew: [1, 0.6],
+  bench: [1, 0.5],
   throne: [0.9, 0.9, true],
   niche: [1, 1, true],
   'torture rack': [0.8, 1],

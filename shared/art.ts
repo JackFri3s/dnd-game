@@ -61,7 +61,7 @@ export const SIZE_SQUARES: Record<string, number> = { Tiny: 1, Small: 1, Medium:
  * The name of the art index this build of the game reads. A new art build that looks different
  * gets a new name, so screens still running the old game keep reading the old index and atlases.
  */
-export const ART_INDEX = 'index-11.json';
+export const ART_INDEX = 'index-12.json';
 
 export const ART_CREDIT = 'Map art and tokens from Forgotten Adventures, www.forgotten-adventures.net';
 
@@ -121,6 +121,8 @@ export const FURNITURE_KINDS = [
   // with things on them, the forge's helpers, and heaps of stores (a 2×2 corner heap, a 2×1 run).
   // ('barrels' and 'crates', rows of them, are drawn one picture a square.)
   'stool', 'cupboard', 'side table', 'wine rack', 'keg', 'cauldron', 'bellows', 'quench', 'tool rack', 'coal', 'heap', 'stores',
+  // An inn's common room (shared/tavern.ts): chairs by the fire, low partitions between booths.
+  'armchair', 'partition',
   // Life: animals and townsfolk standing about (pictures only: they don't block anyone).
   'chicken', 'cat', 'dog', 'goat', 'pig', 'sheep', 'horse', 'ox', 'townsfolk',
 ] as const;
@@ -152,7 +154,7 @@ export const MAP_THINGS = [
   // Small things drawn on furniture from the seed, never stored (client/src/map/clutter.ts):
   // mugs, plates and food along a bar or counter, tools on a workbench, coal and slag on the
   // floor round a forge.
-  'top-bar', 'top-tools', 'coal-bits',
+  'top-bar', 'top-tools', 'coal-bits', 'top-mug',
 ] as const;
 
 /**
@@ -167,9 +169,13 @@ export const TEXTURES = [
   // A second laying of cobbles, for re-laid patches in the squares.
   'ground:cobble2',
   'floor:wood', 'floor:stone', 'floor:flag', 'floor:earth', 'floor:tile', 'floor:cave', 'floor:planks',
+  // Wide boards (a second wooden floor, so rooms side by side read apart).
+  'floor:wood2',
   'roof:wood', 'roof:slate', 'roof:thatch', 'roof:tile-red', 'roof:tile-brown',
   'field:soil', 'field:green', 'field:gold',
   'wall:wood', 'wall:stone', 'wall:dungeon', 'wall:low', 'wall:fence', 'wall:town', 'wall:post',
+  // Thick stone outside walls with timber posts (inns), stones whole, outline and all.
+  'wall:frame',
   'rock:cave', 'rock:dungeon',
 ] as const;
 

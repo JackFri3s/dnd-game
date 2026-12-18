@@ -30,6 +30,8 @@ export interface MappedThing {
   tone?: { brightness?: number; saturation?: number };
   /** Kept this many times as sharp (pictures always drawn smaller than their space: less to download). */
   scale?: number;
+  /** Keep `keep` pictures of each size (a 2 × 1 table and a 1 × 1 one), not of the closest shape. */
+  perSize?: boolean;
 }
 
 /** What the builder needs for one repeating picture (see ArtTexture in shared/art.ts). */
@@ -45,6 +47,8 @@ export interface MappedTexture {
   units: number;
   /** Quarter turns clockwise first (so boards and furrows run along x). */
   turn?: number;
+  /** Strips: keep the whole drawn strip, its outline too (stone blocks with their joints). */
+  whole?: boolean;
   /** A colour change for this texture only (sharp's modulate, then a gamma; the cobbles are lifted a little). */
   tone?: { brightness?: number; saturation?: number; hue?: number; gamma?: number; contrast?: number };
 }
@@ -86,6 +90,7 @@ interface MapRule {
   turn?: number;
   tone?: { brightness?: number; saturation?: number };
   scale?: number;
+  perSize?: boolean;
   /** Which pack (default the core settlements pack); 'tokens' for animals and people. */
   pack?: 'tokens';
 }
@@ -101,7 +106,7 @@ export const MAP_RULES: Record<string, MapRule> = {
   well: { cat: c('Structures/Water_Structures/Wells'), name: /^Well_Stone_\w+_[A-D]\d?_2x2$/, take: 6, keep: 3, aspect: 1 },
   column: { cat: c('Structures/Building/Pillars/Stone'), name: /^Pillar_Stone_\w+_[A-Z]1_1x1$/, take: 6, keep: 3, aspect: 1 },
   statue: { cat: c('Structures/Statues'), name: /^Statue_Marble_White_Hooded_Figure_(Bowl|Hands_Cupped|Hands_Out)_2x2$/, take: 3, keep: 3, aspect: 1 },
-  rug: { cat: c('Decor/Rugs_and_Carpets/Rugs/Rectangle/Rectangle_(Large|Medium)'), name: /^Rug_Rectangle_\w+_A1_\dx\d$/, not: /Black/, take: 10, keep: 6, aspect: 1.4 },
+  rug: { cat: c('Decor/Rugs_and_Carpets/Rugs/Rectangle/Rectangle_(Large|Medium)'), name: /^Rug_Rectangle_\w+_A1_\dx\d$/, not: /Black/, take: 10, keep: 5, aspect: 1.4 },
   debris: { cat: c('Structures/Rubble/Rubble_Piles/Stone'), name: /^Rubble_Pile_Stone_Earthy_A\d+_(1x1|2x2)$/, take: 8, keep: 4, aspect: 1 },
   // Over the grass: tufts, long grass, ferns, bushes, flowers and old stumps.
   tuft: { cat: /^Woodlands\/!Wilderness\/Flora\/Grass$/, name: /^Grass_Patch_Green[12]_A\d+_1x1$/, take: 10, keep: 8, aspect: 1.6 },
@@ -155,10 +160,12 @@ export const MAP_RULES: Record<string, MapRule> = {
   'bridge-log-end': { cat: c('Structures/Bridges/Log_Bridges'), name: /^Log_Bridge_Wood_Ashen_End_A1_2x4$/, take: 1, keep: 1, aspect: 0.5, scale: 0.5 },
   'bridge-log-long': { cat: c('Structures/Bridges/Log_Bridges'), name: /^Log_Bridge_Wood_Ashen_Straight_B1_7x4$/, take: 1, keep: 1, aspect: 1.75, scale: 0.5 },
   'bridge-log-short': { cat: c('Structures/Bridges/Log_Bridges'), name: /^Log_Bridge_Wood_Ashen_Straight_B2_2x4$/, take: 1, keep: 1, aspect: 0.5, scale: 0.5 },
-  [furnitureKey('table')]: { cat: c('Furniture/Tables/Rectangle_Tables(/Filled)?'), name: /^Table_Rectangle_Wood_\w+_(Filled_)?[A-D]\d?_(2x2|3x2|2x1)$/, take: 16, keep: 5, aspect: 1.4 },
-  [furnitureKey('long table')]: { cat: c('Furniture/Tables/Rectangle_Tables(/Fancy/Filled)?'), name: /^Table_(Rectangle_Wood_\w+_A_4x2|Fancy_Rectangle_Wood_Red_Filled_A1_7x2)$/, take: 6, keep: 3, aspect: 3.5 },
+  // Tables laid with food and drink: 2 × 1 and 1 × 1 (an inn's sets, shared/tavern.ts); long ones
+  // with a narrow top (the benches stand close along it).
+  [furnitureKey('table')]: { cat: c('Furniture/Tables/(Rectangle|Square)_Tables/Filled'), name: /^Table_(Rectangle_Wood_(Walnut|Dark)_Filled_[AB]1_2x1|Square_Wood_(Dark|Ashen)_Filled_C[12]_1x1)$/, take: 16, keep: 4, aspect: 2, perSize: true },
+  [furnitureKey('long table')]: { cat: c('Furniture/Tables/Rectangle_Tables/Filled'), name: /^Table_Rectangle_Wood_(Dark|Ashen)_Filled_[HI][12]_[45]x2$/, take: 8, keep: 3, aspect: 5 },
   [furnitureKey('counter')]: { cat: c('Furniture/Tables/Bars_and_Counters'), name: /^Bar_Wood_\w+_A2_3x1$/, take: 5, keep: 3, aspect: 3 },
-  [furnitureKey('bar')]: { cat: c('Furniture/Tables/Bars_and_Counters'), name: /^Bar_Wood_\w+_A[12]_[35]x1$/, take: 10, keep: 3, aspect: 4 },
+  [furnitureKey('bar')]: { cat: c('Furniture/Tables/Bars_and_Counters'), name: /^Bar_Wood_(Walnut|Dark)_A[12]_[35]x1$/, take: 4, keep: 4, aspect: 4, perSize: true },
   // (a bare table: its tools are drawn on it from the seed, 'top-tools')
   [furnitureKey('workbench')]: { cat: c('Furniture/Tables/Rectangle_Tables'), name: /^Table_Rectangle_Wood_\w+_[E-K]_2x1$/, take: 8, keep: 3, aspect: 2.4 },
   [furnitureKey('desk')]: { cat: c('Furniture/Tables/Desks(/Filled)?'), name: /^(Desk_Rectangle_Wood_\w+|Table_Desk_Wood_\w+_Filled_A1_2x2)$/, take: 6, keep: 3, aspect: 1.8 },
@@ -184,7 +191,9 @@ export const MAP_RULES: Record<string, MapRule> = {
   // Outdoors: what stands in the streets, yards and markets (shared/settle.ts) and at camps (shared/sites.ts).
   [furnitureKey('market stall')]: { cat: c('Structures/Shelters/Tarps/Arranged_Tarps'), name: /^Arranged_Tarps_B(37|44|45)_3x2$/, take: 3, keep: 2, aspect: 1.5 },
   [furnitureKey('farm cart')]: { cat: c('Vehicles/Carts_and_Wagons/Filled'), name: /^Cart_Wood_(Ashen|Dark)_Filled_A[1-3]_2x3$/, take: 4, keep: 1, aspect: 0.67 },
-  [furnitureKey('bench')]: { cat: c('Furniture/Seating/Benches'), name: /^Bench_Wood_Ashen_A1_2x1$/, take: 1, keep: 1, aspect: 2 },
+  // Benches: outside an inn's door and along its tables (2 and 3 squares long).
+  [furnitureKey('bench')]: { cat: c('Furniture/Seating/Benches'), name: /^Bench_Wood_(Walnut|Dark)_[AC]1_[23]x1$/, take: 18, keep: 3, aspect: 4, perSize: true },
+  [furnitureKey('armchair')]: { cat: c('Furniture/Seating/Armchairs'), name: /^Armchair_Fabric_(Brown|Red|Green)_Wood_Dark_C1_1x1$/, take: 3, keep: 2, aspect: 1 },
   [furnitureKey('trough')]: { cat: c('Workplace_Equipment/Farming/Husbandry/Animal_Feeders'), name: /^Animal_Feeder_Wood_Ashen_B[12]_2x1$/, take: 2, keep: 1, aspect: 2 },
   [furnitureKey('clothes line')]: { cat: c('Clutter/Clothing/Clothes_Lines'), name: /^Clothes_Line_A[1-4]_1x3$/, take: 4, keep: 1, aspect: 3, turn: 1 },
   [furnitureKey('sign')]: { cat: c('Decor/Signs_and_Boards'), name: /^Sign_Post_Wood_(Ashen_G1|Dark_D1|Light_E1)_1x1$/, take: 3, keep: 1, aspect: 1 },
@@ -230,12 +239,14 @@ export const MAP_RULES: Record<string, MapRule> = {
   [furnitureKey('wine rack')]: { cat: c('Clutter/Glassware/Wine_Racks'), name: /^Wine_Rack_Wood_\w+_[AC]_2x1$/, take: 4, keep: 2, aspect: 4 },
   [furnitureKey('keg')]: { cat: c('Decor/Storage/Barrels'), name: /^Keg_Wood_\w+_[ACEG]_2x1$/, take: 4, keep: 2, aspect: 1.4 },
   [furnitureKey('cauldron')]: { cat: c('Clutter/Food/Prepared_Meals/Cauldrons'), name: /^Cauldron_Metal_Gray_Filled_A[1-4]_1x1$/, take: 4, keep: 2, aspect: 1 },
-  [furnitureKey('bellows')]: { cat: c('Workplace_Equipment/Smithing/Bellows'), name: /^Bellows_Large_Wood_\w+_B_3x2$/, take: 4, keep: 2, aspect: 2 },
+  [furnitureKey('bellows')]: { cat: c('Workplace_Equipment/Smithing/Bellows'), name: /^Bellows_Large_Wood_\w+_B_3x2$/, take: 4, keep: 1, aspect: 2 },
   [furnitureKey('quench')]: { cat: c('Workplace_Equipment/Smithing/Troughs'), name: /^Trough_Metal_Gray_Water_(Blue|Clear)_A1_1x1$/, take: 2, keep: 2, aspect: 0.8 },
   [furnitureKey('tool rack')]: { cat: c('Workplace_Equipment/Smithing/Smithing_Tools/Hammers'), name: /^Hammer_Rack_Metal_\w+_Filled_A1_\w+_1x1$/, take: 4, keep: 2, aspect: 1 },
   [furnitureKey('coal')]: { cat: /^!Core_Settlements\/(Decor\/Storage\/Sacks|Structures\/Building\/Fireplaces\/Fireplace_Accessories)$/, name: /^(Sack_(Black|Brown)_Open_Coal_[AB]1|Coal_Box_Wood_Dark_Metal_Gray_A[12])_1x1$/, take: 6, keep: 3, aspect: 1 },
-  [furnitureKey('heap')]: { cat: c('Decor/Storage/Arranged_Storage'), name: /^Storage_Arrangement_D\d+_2x2$/, take: 20, keep: 5, aspect: 1 },
-  [furnitureKey('stores')]: { cat: c('Decor/Storage/Arranged_Storage'), name: /^Storage_Arrangement_B\d+_2x1$/, take: 20, keep: 6, aspect: 2 },
+  [furnitureKey('heap')]: { cat: c('Decor/Storage/Arranged_Storage'), name: /^Storage_Arrangement_D\d+_2x2$/, take: 20, keep: 3, aspect: 1 },
+  [furnitureKey('stores')]: { cat: c('Decor/Storage/Arranged_Storage'), name: /^Storage_Arrangement_B\d+_2x1$/, take: 20, keep: 4, aspect: 2 },
+  // A mug left on a bench, one on its side (an inn's lived-in touches).
+  'top-mug': { cat: c('Clutter/Kitchenware/Mugs/(Walnut|Dark)'), name: /^Mug_(Wood_(Walnut|Dark)_[CG]_Beer|Side_Wood_Walnut_[AB])_1x1$/, take: 4, keep: 3, aspect: 1 },
   'top-bar': { cat: c('Clutter/!Arranged_Clutter/Table_Arrangements'), name: /^Table_Arrangement_A\d+_1x1$/, take: 16, keep: 5, aspect: 1, scale: 0.75 },
   'top-tools': { cat: /^!Core_Settlements\/Workplace_Equipment\/(Toolboxes\/Filled|Smithing\/Smithing_Tools\/(Hammers|Tongs_and_Clamps))$/, name: /^(Toolbox_(Metal_Gray|Wood_Ashen)_Filled_A[12]|Blacksmith_Hammer_Wood_Ashen_C[12]|Clamp_Metal_Gray_A[12])_1x1$/, take: 8, keep: 5, aspect: 1, scale: 0.6 },
   'coal-bits': { cat: /^!Core_Settlements\/Workplace_Equipment\/(Mining\/Mine_Carts\/Mine_Cart_Fills\/Coal|Smithing\/Smelting\/Slags_and_Chunks)$/, name: /^(Coal_Spill_0[12]_[A-D]|Slag_Cold_A[1-9])_1x1$/, take: 8, keep: 5, aspect: 1, scale: 0.5 },
@@ -299,6 +310,8 @@ export const TEXTURE_RULES: Record<string, TextureRule> = {
   'wall:town': { cat: WALLS('Walls_and_Curbs/Wall_Stone_C'), name: /^Wall_Stone_Slate_C_Straight_Path$/, kind: 'strip', units: 0.8 },
   'wall:low': { cat: WALLS('Railings_and_Fences/Fence_Stone_A'), name: /^Fence_Stone_Earthy_A_Straight_A_3x1$/, kind: 'strip', units: 0.35 },
   'wall:fence': { cat: WALLS('Railings_and_Fences/Fence_Wood_A'), name: /^Fence_Wood_Walnut_A_Straight_A_1x3$/, kind: 'strip', units: 0.16, turn: 1 },
+  'wall:frame': { cat: WALLS('Walls_and_Curbs/Wall_Stone_C'), name: /^Wall_Stone_Earthy_C_Straight_Path$/, kind: 'strip', units: 0.44, whole: true },
+  'floor:wood2': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_G_Walnut$/, kind: 'tile', units: 6, turn: 1 },
   'wall:post': { cat: T('Wood'), name: /^Wood_Texture_A_Walnut$/, kind: 'tile', units: 1.2 },
   'rock:cave': { cat: new RegExp(M + 'Rock$'), name: /^Rock_A_01$/, kind: 'tile', units: 6 },
   'rock:dungeon': { cat: new RegExp(M + 'Rock$'), name: /^Rock_Texture_H_01$/, kind: 'tile', units: 5 },
@@ -317,7 +330,7 @@ export function matchTexture(files: PackFile[], rule: TextureRule): MappedTextur
 export function matchMapThing(files: PackFile[], rule: MapRule): MappedThing | null {
   const found = files.filter((f) => f.pack === (rule.pack ?? 'core') && rule.cat.test(f.category) && rule.name.test(f.name) && !rule.not?.test(f.name)).sort(byName);
   if (!found.length) return null;
-  return { files: spread(found, rule.take).map(ref), as: 'object', aspect: rule.aspect, keep: rule.keep, ...(rule.turn ? { turn: rule.turn } : {}), ...(rule.tone ? { tone: rule.tone } : {}), ...(rule.scale ? { scale: rule.scale } : {}) };
+  return { files: spread(found, rule.take).map(ref), as: 'object', aspect: rule.aspect, keep: rule.keep, ...(rule.turn ? { turn: rule.turn } : {}), ...(rule.tone ? { tone: rule.tone } : {}), ...(rule.scale ? { scale: rule.scale } : {}), ...(rule.perSize ? { perSize: true } : {}) };
 }
 
 // ---------------------------------------------------------------------------

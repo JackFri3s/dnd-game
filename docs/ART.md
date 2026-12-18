@@ -162,6 +162,23 @@ paths. How the pieces fit together:
   the screens draw them from the seed (food and mugs along a bar or counter, tools on a workbench, coal and
   slag round a forge); rows of barrels or crates (`barrels`, `crates`) are one record drawn a picture a square.
   Without the art the newer kinds borrow an older drawn shape (`DRAWN_AS`).
+- **Planned rooms** (`shared/tavern.ts`, the inn's common room first; other rooms still as above): the room is
+  planned before it is furnished, like the references' taverns. The bar runs along a wall near the kitchen door
+  with the keeper's walk behind it (kegs, a wine rack, a cupboard against the wall) and stools in front; the hearth
+  sits on another wall with a stone apron and, in a big room, a rug and two armchairs turned to the fire; clear
+  ways run from the front door to every other door and the bar's gap and are kept empty. Then tables in sets that
+  make sense, each a square clear of the next: long tables with benches both sides (or one pushed against a wall
+  with one bench), all running the same way; small tables with their chairs; booths along a wall between low
+  partitions (`partition` records, drawn as thin timber walls). Stores in one corner near the bar, and a lived-in
+  touch or two (a chair turned and pushed back, a mug left on a bench). Fewer kinds of thing, more of the right kind.
+- **Inside a building** (`drawInside`, `board/indoor.ts`): outer walls thick and textured (`frame`: stone between
+  timber posts for inns, stone for stone buildings, wood otherwise), thinner timber walls between rooms (`inner`).
+  Floors are never one flat pattern: each room picks its planks (three woods), turns them now and then and gets
+  its own tone, so rooms read apart; a stone apron before each hearth and a threshold stone in each doorway. A
+  baked picture (the `inshade` slot) lays on worn paths from the doors, stains by the tables, dark along the inside
+  of the walls and the furniture's contact and drop shadows (from the pictures' outlines). Furniture pictures
+  keep their natural size (`pictureBox`): benches and chairs are drawn up to their table, a bar's faded end goes
+  against the wall.
 - **Doors and windows** are pack pictures fitted to the doorway (doors stretched to the wall's
   thickness so they read across the table); open doors swing on their hinge. Doors inside a
   building stay hidden while its roof is on.
@@ -249,6 +266,6 @@ Open the game with `?art=local` on each screen (remembered on that device; `?art
 5. Commit `wrangler.jsonc` and the new types, let CI pass, deploy as usual.
 
 A new build makes new atlas names (they are named by their content), so devices download only
-what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-11.json` now): when a build
+what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-12.json` now): when a build
 looks different, give the index a new name, so screens still running the old game keep the old
 index and its atlases. Old atlases can be deleted only once no deployed game reads their index.

@@ -1,5 +1,5 @@
 // Small things worked out from the seed, never stored in the map (shared/furnish.ts keeps the
-// map small): mugs, plates and food along a bar or counter, coal and slag on the floor round
+// map small): mugs, plates and food along a bar or counter, a mug left on a bench, coal and slag on the floor round
 // a forge; rows of barrels or crates drawn one a square; and, without the art, which drawn
 // shape stands in for the newer kinds of furniture. Every screen works out the same.
 
@@ -24,6 +24,7 @@ export const ROWS: Record<string, string> = { barrels: 'barrel', crates: 'crate'
 /** Without the art: the drawn shape a newer kind borrows. */
 export const DRAWN_AS: Record<string, string> = {
   stool: 'chair',
+  armchair: 'chair',
   cupboard: 'shelf',
   'side table': 'table',
   'wine rack': 'rack',
@@ -37,6 +38,34 @@ export const DRAWN_AS: Record<string, string> = {
 
 /** Without the art: heaps drawn as the things in them, one a square. */
 export const HEAP_OF: Record<string, string[]> = { heap: ['crate', 'sack', 'barrel', 'crate'], stores: ['crate', 'sack', 'barrel'] };
+
+const SEATS = new Set(['chair', 'armchair', 'stool']);
+
+/**
+ * Where a piece is drawn: benches and chairs drawn up to their table (the pictures are narrower
+ * than their square), a seat turned well off square (someone just got up: shared/tavern.ts)
+ * pushed back a little instead; everything else where it is.
+ */
+export function drawnAt(f: Furniture, base = 0): Furniture {
+  const pull = f.kind === 'bench' ? 0.2 : f.kind === 'chair' ? 0.1 : 0;
+  if (!pull && !SEATS.has(f.kind)) return f;
+  // (square to its building, which may stand turned in a village: `base`)
+  const q = base + (Math.PI / 2) * Math.round((f.a - base) / (Math.PI / 2));
+  const off = f.a - q;
+  // (its back is towards (sin q, -cos q))
+  const by = Math.abs(off) < 0.3 ? -pull : 0.22;
+  return by ? { ...f, x: f.x + Math.sin(q) * by, y: f.y - Math.cos(q) * by } : f;
+}
+
+/** The turn of the building each piece stands in (by its `bid`): 0 for one standing square. */
+export function buildingTurns(features: readonly { t: string }[]): (f: Furniture) => number {
+  const turn = new Map<string, number>();
+  for (const b of features) if (b.t === 'building') {
+    const bb = b as Extract<Feature, { t: 'building' }>;
+    if (bb.id && bb.spec?.u) turn.set(bb.id, Math.atan2(bb.spec.u.y, bb.spec.u.x));
+  }
+  return (f) => (f.bid ? (turn.get(f.bid) ?? 0) : 0);
+}
 
 /** A number in [0, 1) from the seed, the thing's place and a counter. */
 const rand = (seed: number, f: { x: number; y: number }, i: number) => hashKey(`${placeSalt(f.x, f.y)}:${i}`, seed) / 4294967296;
@@ -72,8 +101,14 @@ export function bitsOf(f: Furniture, seed: number): Bit[] {
     for (let i = 0; i < Math.round(f.w); i++) {
       if (rand(seed, f, i) > 0.7) continue;
       const s = i - (f.w - 1) / 2 + (rand(seed, f, i + 20) - 0.5) * 0.3;
-      out.push({ key: 'top-bar', x: f.x + ux * s, y: f.y + uy * s, w: 0.8, h: 0.8, a: f.a + (rand(seed, f, i + 40) - 0.5) * 0.8 });
+      // (a bar holds mugs and a jug, now and then a plate: not a laid table)
+      const mug = f.kind === 'bar' && rand(seed, f, i + 60) < 0.7;
+      out.push({ key: mug ? 'top-mug' : 'top-bar', x: f.x + ux * s, y: f.y + uy * s, w: mug ? 1 : 0.8, h: mug ? 1 : 0.8, a: f.a + (rand(seed, f, i + 40) - 0.5) * 0.8 });
     }
+  } else if (f.kind === 'bench' && rand(seed, f, 1) < 0.3) {
+    // A mug left on a bench, now and then.
+    const s = (rand(seed, f, 2) - 0.5) * (f.w - 0.6);
+    out.push({ key: 'top-mug', x: f.x + ux * s, y: f.y + uy * s, w: 1, h: 1, a: rand(seed, f, 3) * Math.PI * 2 });
   } else if (f.kind === 'workbench') {
     // A toolbox at one end, a hammer or clamp at the other.
     const end = rand(seed, f, 3) < 0.5 ? -1 : 1;

@@ -113,6 +113,15 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
 
 /** Of a map object's candidates, the ones shaped most like it is placed in the game. */
 function closestShapes(pics: Picture[], thing: MappedThing): Picture[] {
+  if (thing.perSize && thing.keep) {
+    // (the first `keep` of each size, in the mapping's order)
+    const seen = new Map<string, number>();
+    return pics.filter((p) => {
+      const k = `${p.sprite.fw}x${p.sprite.fh}`;
+      seen.set(k, (seen.get(k) ?? 0) + 1);
+      return seen.get(k)! <= thing.keep!;
+    });
+  }
   if (!thing.aspect || !thing.keep) return pics;
   const off = (p: Picture) => Math.abs(Math.log(p.w / p.h / thing.aspect!));
   const ranked = pics.map((p, i) => ({ p, i })).sort((a, b) => off(a.p) - off(b.p) || a.i - b.i);
@@ -150,7 +159,7 @@ async function loadTexture(root: string, f: PackFile, t: MappedTexture): Promise
   // Cut to the solid part: roofs have a ragged eave at the bottom, strips are thin.
   let [y0, y1] = drawnRange(data, info.width, info.height);
   if (y0 < 0) throw new Error('nothing solid in it');
-  if (t.kind === 'strip') {
+  if (t.kind === 'strip' && !t.whole) {
     // A strip: its middle (the outline is drawn by the map itself, so walls join cleanly).
     const inset = Math.round((y1 - y0 + 1) * 0.2);
     y0 += inset;

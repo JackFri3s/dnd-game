@@ -99,7 +99,7 @@
    ],
    "as": "object",
    "aspect": 1.4,
-   "keep": 6
+   "keep": 5
   },
   "debris": {
    "files": [
@@ -673,40 +673,46 @@
    "keep": 5,
    "scale": 0.5
   },
-  "furniture:table": {
+  "top-mug": {
    "files": [
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Ashen_Filled_A1_2x1.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Ashen_Filled_B3_2x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Ashen_Filled_C3_2x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Ashen_Filled_D3_3x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_B3_2x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_C3_2x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_D3_3x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Light_Filled_B3_2x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Light_Filled_C3_2x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Light_Filled_D3_3x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Red_Filled_D1_3x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Walnut_Filled_C1_2x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Ashen_C_3x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Dark_D_2x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Light_D_2x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Red_D_2x2.webp"
+    "core:!Core_Settlements/Clutter/Kitchenware/Mugs/Dark/Mug_Wood_Dark_C_Beer_1x1.webp",
+    "core:!Core_Settlements/Clutter/Kitchenware/Mugs/Dark/Mug_Wood_Dark_G_Beer_1x1.webp",
+    "core:!Core_Settlements/Clutter/Kitchenware/Mugs/Walnut/Mug_Side_Wood_Walnut_A_1x1.webp",
+    "core:!Core_Settlements/Clutter/Kitchenware/Mugs/Walnut/Mug_Side_Wood_Walnut_B_1x1.webp"
    ],
    "as": "object",
-   "aspect": 1.4,
-   "keep": 5
+   "aspect": 1,
+   "keep": 3
+  },
+  "furniture:table": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_A1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_B1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Walnut_Filled_A1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Walnut_Filled_B1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Ashen_Filled_C1_1x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Ashen_Filled_C2_1x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Dark_Filled_C1_1x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Dark_Filled_C2_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 2,
+   "keep": 4,
+   "perSize": true
   },
   "furniture:long table": {
    "files": [
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Fancy/Filled/Table_Fancy_Rectangle_Wood_Red_Filled_A1_7x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Ashen_A_4x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Dark_A_4x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Light_A_4x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Red_A_4x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Walnut_A_4x2.webp"
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Ashen_Filled_H1_5x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Ashen_Filled_H2_5x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Ashen_Filled_I1_4x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Ashen_Filled_I2_4x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_H1_5x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_H2_5x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_I1_4x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_I2_4x2.webp"
    ],
    "as": "object",
-   "aspect": 3.5,
+   "aspect": 5,
    "keep": 3
   },
   "furniture:counter": {
@@ -723,20 +729,15 @@
   },
   "furniture:bar": {
    "files": [
-    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Ashen_A1_5x1.webp",
-    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Ashen_A2_3x1.webp",
     "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Dark_A1_5x1.webp",
     "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Dark_A2_3x1.webp",
-    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Light_A1_5x1.webp",
-    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Light_A2_3x1.webp",
-    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Red_A1_5x1.webp",
-    "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Red_A2_3x1.webp",
     "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Walnut_A1_5x1.webp",
     "core:!Core_Settlements/Furniture/Tables/Bars_and_Counters/Bar_Wood_Walnut_A2_3x1.webp"
    ],
    "as": "object",
    "aspect": 4,
-   "keep": 3
+   "keep": 4,
+   "perSize": true
   },
   "furniture:workbench": {
    "files": [
@@ -1135,11 +1136,15 @@
   },
   "furniture:bench": {
    "files": [
-    "core:!Core_Settlements/Furniture/Seating/Benches/Bench_Wood_Ashen_A1_2x1.webp"
+    "core:!Core_Settlements/Furniture/Seating/Benches/Bench_Wood_Dark_A1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Benches/Bench_Wood_Dark_C1_3x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Benches/Bench_Wood_Walnut_A1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Benches/Bench_Wood_Walnut_C1_3x1.webp"
    ],
    "as": "object",
-   "aspect": 2,
-   "keep": 1
+   "aspect": 4,
+   "keep": 3,
+   "perSize": true
   },
   "furniture:trough": {
    "files": [
@@ -1498,7 +1503,7 @@
    ],
    "as": "object",
    "aspect": 2,
-   "keep": 2
+   "keep": 1
   },
   "furniture:quench": {
    "files": [
@@ -1558,7 +1563,7 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 5
+   "keep": 3
   },
   "furniture:stores": {
    "files": [
@@ -1585,7 +1590,17 @@
    ],
    "as": "object",
    "aspect": 2,
-   "keep": 6
+   "keep": 4
+  },
+  "furniture:armchair": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Seating/Armchairs/Armchair_Fabric_Brown_Wood_Dark_C1_1x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Armchairs/Armchair_Fabric_Green_Wood_Dark_C1_1x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Armchairs/Armchair_Fabric_Red_Wood_Dark_C1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 2
   },
   "furniture:chicken": {
    "files": [
@@ -4578,6 +4593,12 @@
    "units": 9,
    "turn": 1
   },
+  "floor:wood2": {
+   "file": "core:!Core_Settlements/Textures/Wooden_Floors/Wooden_Flooring_G_Walnut.jpg",
+   "kind": "tile",
+   "units": 6,
+   "turn": 1
+  },
   "roof:wood": {
    "file": "core:!Core_Settlements/Textures/Roof/Roof_Texture_Wood_Dark_Shingle_A1.webp",
    "kind": "tile",
@@ -4654,6 +4675,12 @@
    "file": "core:!Core_Settlements/Textures/Wood/Wood_Texture_A_Walnut.jpg",
    "kind": "tile",
    "units": 1.2
+  },
+  "wall:frame": {
+   "file": "core:!Core_Settlements/Structures/Building/Walls_and_Curbs/Wall_Stone_C/Wall_Stone_Earthy_C_Straight_Path.webp",
+   "kind": "strip",
+   "units": 0.44,
+   "whole": true
   },
   "rock:cave": {
    "file": "core:Mountain/!Wilderness/Textures/Rock/Rock_A_01.jpg",
