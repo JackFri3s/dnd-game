@@ -11,7 +11,7 @@ import type { Feature, Place } from '../../../shared/places.ts';
 import { furnitureKey, placeSalt } from '../../../shared/art.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 import type { LoadedArt } from '../art.ts';
-import { pictureBox, spriteFor } from '../art.ts';
+import { spriteFor, thingBox } from '../art.ts';
 import { buildingTurns, drawnAt } from '../map/clutter.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -266,7 +266,7 @@ function outline(c: Ctx, f0: Furniture, art: LoadedArt | null, seed: number, bas
   const sp = n !== null && art ? art.index.sprites[n] : null;
   const img = sp && art ? art.images[sp.a] : null;
   if (sp && img && sp.w && art) {
-    const b = pictureBox(sp, w, h);
+    const b = thingBox(furnitureKey(f.kind), sp, w, h);
     c.drawImage(img, sp.x * art.k, sp.y * art.k, sp.w * art.k, sp.h * art.k, b.x, b.y, b.w, b.h);
   } else {
     c.fillStyle = '#000';

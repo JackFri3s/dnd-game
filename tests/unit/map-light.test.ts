@@ -38,3 +38,19 @@ test('caves get no tint (the fog makes them dark), but a torch still glows', () 
   assert.equal(l.ambient, null);
   assert.ok(l.glows.some((g) => g.x === 3 && g.y === 3));
 });
+
+test("a building's lamps at night stay inside its walls, and so do an opened house's in a village", () => {
+  const ctx = { description: '', mood: 'peaceful' as const, size: 'medium' as const, level: 1 };
+  const inn = { ...generatePlace('building', 13, ctx, undefined, 'inn'), id: 'i', parentId: null, parentEntranceId: null };
+  const night = lightFor(inn, HOURS.night, []);
+  assert.ok(night.indoor && night.indoor.lights.length > 3, 'lamps on the tables and the bar');
+  assert.ok(night.indoor.within.length > 0, 'kept inside the walls');
+  assert.equal(night.lights.length, 0, 'no light left unclipped');
+  const made = generatePlace('village', 42, ctx);
+  const village = { ...made, id: 'v', parentId: null, parentEntranceId: null };
+  const b = village.features.find((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building' && f.type === 'inn' && !!f.id)!;
+  assert.equal(lightFor(village, HOURS.night, []).indoor, undefined);
+  const open = lightFor(village, HOURS.night, [], b.id);
+  assert.ok(open.indoor && open.indoor.lights.length > 0 && open.indoor.lights.every((l) => inBuilding(b, l)), 'lamps inside the opened inn');
+  assert.equal(lightFor(village, HOURS.midday, [], b.id).indoor, undefined, 'none by day');
+});

@@ -14,7 +14,7 @@ import { furnitureKey, placeSalt } from '../../../shared/art.ts';
 import { makeRng } from '../../../shared/random.ts';
 import { hull } from '../../../shared/shapes.ts';
 import type { LoadedArt } from '../art.ts';
-import { pictureBox, spriteFor } from '../art.ts';
+import { spriteFor, thingBox } from '../art.ts';
 import { bakeIndoor } from './indoor.ts';
 import { drawPlace, type Spot } from '../map/art.ts';
 import { BRIDGE_HEIGHT, bridgeDeck } from '../map/bridges.ts';
@@ -135,7 +135,7 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
     if (sp && img && sp.w) {
       const k = art!.k;
       // (plants keep their shape; furniture is drawn at its own size in its box, as on the map)
-      const b = fit ? { x: -bw / 2, y: -(bw * sp.h) / sp.w / 2, w: bw, h: (bw * sp.h) / sp.w } : pictureBox(sp, bw, bh);
+      const b = fit ? { x: -bw / 2, y: -(bw * sp.h) / sp.w / 2, w: bw, h: (bw * sp.h) / sp.w } : thingBox(keys[0], sp, bw, bh);
       return (c, dx, dy) => {
         c.save();
         c.translate(x + dx, y + dy);

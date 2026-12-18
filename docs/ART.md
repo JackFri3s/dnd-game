@@ -188,13 +188,17 @@ paths. How the pieces fit together:
   and a threshold stone in each doorway. A baked picture (the `inshade` slot) lays on worn paths from the doors,
   stains by the tables, deep shade along the walls (broad, darkest in the corners, and a tight dark line at the
   wall's foot) and the furniture's contact and drop shadows plus a broad faint shade round each piece (from the
-  pictures' outlines). Furniture pictures keep their natural size (`pictureBox`, never blown up past it):
+  pictures' outlines). Furniture pictures keep their natural size (`pictureBox`, never blown up past it), and
+  are matched by the space they really fill (`realFrame` in client/src/art.ts: the packs' bar named 5 × 1 is
+  about 3 long, their long table named 5 × 2 about 3 × 1), so generators give boxes that size; deep pieces
+  against a wall (an oven) are moved off the wall's band (`thingBox`):
   benches, chairs and stools are drawn up to their table or bar, a bar's faded end goes against the wall; a
   stone chimney breast stands out from the wall behind each hearth.
   The light (board/light.ts): by day a building's own map is warm and dim inside (`INDOOR_DAY`, only within its
   walls) with a soft pool of daylight in from each window and a warm one round the fires; at night it is dim
   (`INDOOR_NIGHT`) with warm pools round the fires and a candle on most tables and the bar (drawn only: what can
-  be seen is the fog's and vision's business).
+  be seen is the fog's and vision's business), kept inside the walls (`indoor` in the light spec): none on the
+  grass. In a village, a building with its roof lifted gets the same lamps after dark.
 - **Doors and windows** are pack pictures fitted to the doorway (doors stretched to the wall's
   thickness so they read across the table); open doors swing on their hinge. A window is built into
   its wall: a timber frame through the wall's whole thickness (sill and jambs, outlined), the glass

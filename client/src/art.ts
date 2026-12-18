@@ -112,8 +112,10 @@ export function spriteFor(a: LoadedArt, keys: string[], seed: number, salt: stri
     let list = a.index.things[key];
     if (!list?.length) continue;
     // Furniture: the pictures made for a box its shape (a 2 × 1 table, not a square one squashed), if any.
+    // (by the space it really fills first: a bar named 5 × 1 is drawn about 3 long)
     if (size && list.length > 1) {
-      const fit = list.filter((n) => sameShape(a.index.sprites[n], size.w, size.h));
+      const real = list.filter((n) => sameShape(a.index.sprites[n], size.w, size.h, true));
+      const fit = real.length ? real : list.filter((n) => sameShape(a.index.sprites[n], size.w, size.h));
       if (fit.length) list = fit;
     }
     // A variant set by the map (neighbours of a kind get different ones), taken modulo the pictures.
@@ -123,19 +125,48 @@ export function spriteFor(a: LoadedArt, keys: string[], seed: number, salt: stri
   return null;
 }
 
-/** Whether a picture was drawn for a space the shape of a w × h box. */
-const sameShape = (sp: ArtSprite, w: number, h: number) => !!sp.fw && !!sp.fh && w > 0 && h > 0 && Math.abs(Math.log(sp.fw / sp.fh / (w / h))) < 0.3;
+/**
+ * The space a picture really fills, in whole squares: its named frame, except along a side where
+ * what's drawn falls a square or so short of it (the packs' 5 × 1 bar is about 3.4 long, their
+ * 5 × 2 long table 3.3 × 1.1): there its drawn size, rounded.
+ */
+function realFrame(sp: ArtSprite): { w: number; h: number } {
+  const side = (drawn: number, named: number) => (drawn <= named - 0.75 ? Math.max(1, Math.round(drawn)) : named);
+  return { w: side(sp.w / sp.u, sp.fw), h: side(sp.h / sp.u, sp.fh) };
+}
+
+/** Whether a picture was drawn for a space the shape of a w × h box (`real`: the space it really fills). */
+function sameShape(sp: ArtSprite, w: number, h: number, real = false, tol = 0.3) {
+  if (!sp.fw || !sp.fh || !(w > 0) || !(h > 0)) return false;
+  const f = real ? realFrame(sp) : { w: sp.fw, h: sp.fh };
+  return Math.abs(Math.log(f.w / f.h / (w / h))) < tol;
+}
 
 /**
  * Where a piece of furniture's picture goes in its box (w × h around its middle, before its
  * turn). Drawn for a space of the box's shape: at its own size, the space stretched to the box,
- * so a chair that fills half its square stays half a square. Otherwise (a long table's picture
- * with room round it): what's drawn, as big as fits in the box, in its middle. Never blown up
- * much past the picture's own size (things keep their true size against each other).
+ * so a chair that fills half its square stays half a square. Drawn smaller than its named space
+ * (see realFrame) and the box that shape: at its own size, in the box's middle. Otherwise (a long
+ * table's picture with room round it): what's drawn, as big as fits in the box, in its middle.
+ * Never blown up much past the picture's own size (things keep their true size against each other).
  */
-export function pictureBox(sp: ArtSprite, w: number, h: number): { x: number; y: number; w: number; h: number } {
+/** Things that stand with their back to a wall (their back at -y, before their turn). */
+const WALL_BACKED = new Set(['furniture:oven', 'furniture:stores', 'furniture:workbench', 'furniture:counter', 'furniture:cupboard', 'furniture:shelf', 'furniture:wine rack', 'furniture:keg', 'furniture:rack', 'furniture:tool rack']);
+
+/**
+ * pictureBox for a thing (`key`, as `furniture:oven`): a deep picture of a thing against a wall
+ * is moved out from it a little, so it doesn't cover the wall (the oven's bricks on the stones).
+ */
+export function thingBox(key: string | undefined, sp: ArtSprite, w: number, h: number) {
+  const b = pictureBox(sp, w, h);
+  if (!key || !WALL_BACKED.has(key)) return b;
+  const into = -h / 2 + 0.18 - b.y;
+  return into > 0 ? { ...b, y: b.y + Math.min(0.25, into) } : b;
+}
+
+function pictureBox(sp: ArtSprite, w: number, h: number): { x: number; y: number; w: number; h: number } {
   if (!sp.u || !sp.w || !sp.h) return { x: -w / 2, y: -h / 2, w, h };
-  if (sp.fw && sp.fh && Math.abs(Math.log(sp.fw / sp.fh / (w / h))) < 0.35) {
+  if (sameShape(sp, w, h, false, 0.35)) {
     // (never blown up: a 1 × 1 table in a 2 × 2 box stays a 1 × 1 table, in its middle)
     const up = Math.min(w / sp.fw, h / sp.fh) > 1.2;
     const sx = up ? 1 : w / sp.fw;
@@ -144,6 +175,12 @@ export function pictureBox(sp: ArtSprite, w: number, h: number): { x: number; y:
   }
   const cw = sp.w / sp.u;
   const ch = sp.h / sp.u;
+  if (sameShape(sp, w, h, true, 0.35)) {
+    // (its own size, a little smaller where the box is: never bigger than it is)
+    const f = realFrame(sp);
+    const k = Math.min(1, w / f.w, h / f.h);
+    return { x: (-cw * k) / 2, y: (-ch * k) / 2, w: cw * k, h: ch * k };
+  }
   const k = Math.min(w / cw, h / ch, 1.15);
   return { x: (-cw * k) / 2, y: (-ch * k) / 2, w: cw * k, h: ch * k };
 }

@@ -6,7 +6,7 @@ import type { Baked } from '../board/shadows.ts';
 import { HOURS, sunOf, type Hour } from '../board/light.ts';
 import { groundOf, type Ground, type Pic } from '../map/textured.ts';
 import { furnitureKey, placeSalt } from '../../../shared/art.ts';
-import { hasArt, pictureBox, spriteFor, useArt, type LoadedArt } from '../art.ts';
+import { hasArt, spriteFor, thingBox, useArt, type LoadedArt } from '../art.ts';
 import { DRAWN_AS, HEAP_OF, ROWS, bitsOf, drawnAt, squaresOf } from '../map/clutter.ts';
 import { Sprite } from './ArtSprites.tsx';
 import type { IconName } from './Icon.tsx';
@@ -337,8 +337,8 @@ function SpotPictures({ art, seed, spots, opacity }: { art: LoadedArt; seed: num
 const sizeOf = (f: { s?: number }) => (typeof f.s === 'number' && Number.isFinite(f.s) ? Math.min(1.15, Math.max(0.85, f.s)) : 1);
 
 /** A picture in a thing's box, turned with it (furniture at its own size, rugs filling it). */
-function BoxPicture({ art, n, x, y, w, h, a, fill, flip }: { art: LoadedArt; n: number; x: number; y: number; w: number; h: number; a: number; fill?: boolean; flip?: boolean }) {
-  const b = fill ? { x: -w / 2, y: -h / 2, w, h } : pictureBox(art.index.sprites[n], w, h);
+function BoxPicture({ art, n, x, y, w, h, a, fill, flip, thing }: { art: LoadedArt; n: number; x: number; y: number; w: number; h: number; a: number; fill?: boolean; flip?: boolean; thing?: string }) {
+  const b = fill ? { x: -w / 2, y: -h / 2, w, h } : thingBox(thing, art.index.sprites[n], w, h);
   return (
     <g transform={`translate(${x} ${y}) rotate(${deg(a)})${flip ? ' scale(-1 1)' : ''}`}>
       <Sprite n={n} x={b.x} y={b.y} w={b.w} h={b.h} />
@@ -369,7 +369,7 @@ function ItemView({ item, art, seed, under }: { item: Item; art: LoadedArt | nul
       const bits = item.k === 'furniture' ? bitsOf(f as typeof item.f, seed) : [];
       return (
         <>
-          <BoxPicture art={art} n={n} x={f.x} y={f.y} w={f.w * k} h={f.h * k} a={f.a} fill={item.k === 'rug'} flip={item.k === 'furniture' && item.flip} />
+          <BoxPicture art={art} n={n} x={f.x} y={f.y} w={f.w * k} h={f.h * k} a={f.a} fill={item.k === 'rug'} flip={item.k === 'furniture' && item.flip} thing={item.k === 'furniture' ? furnitureKey(item.f.kind) : undefined} />
           {bits.map((b, i) => {
             const m = spriteFor(art, [b.key], seed, placeSalt(b.x, b.y));
             return m === null ? null : <BoxPicture key={i} art={art} n={m} x={b.x} y={b.y} w={b.w} h={b.h} a={b.a} />;

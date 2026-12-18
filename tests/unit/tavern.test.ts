@@ -67,3 +67,42 @@ test('a common room comes out the same every time', () => {
   generatePlace('village', 777, ctx);
   assert.equal(JSON.stringify(commonRooms(11)), a);
 });
+
+test("pieces are as long as the packs' pictures, and the bar has its stores behind it", () => {
+  for (const seed of SEEDS)
+    for (const { inside } of commonRooms(seed)) {
+      for (const f of inside) {
+        if (f.kind === 'bar' || f.kind === 'bench') assert.ok(f.h === 1 && (f.w === 2 || f.w === 3), `seed ${seed}: a ${f.kind} ${f.w} × ${f.h}`);
+        if (f.kind === 'long table') assert.ok(f.w === 3 && f.h === 1, `seed ${seed}: a long table ${f.w} × ${f.h}`);
+        if (f.kind === 'table') assert.ok(f.w * f.h <= 2, `seed ${seed}: a table ${f.w} × ${f.h}`);
+        if (f.kind === 'firewood') assert.ok(f.w === 2 && f.h === 1, `seed ${seed}: firewood ${f.w} × ${f.h}`);
+      }
+      // (the counter, then the keeper's walk, then kegs, racks and shelves against the wall)
+      const bars = inside.filter((f) => f.kind === 'bar');
+      const back = inside.filter((f) => ['keg', 'wine rack', 'shelf', 'cupboard', 'barrel'].includes(f.kind));
+      assert.ok(bars.some((b) => back.some((s) => Math.hypot(s.x - b.x, s.y - b.y) <= 2.6)), `seed ${seed}: stores behind the bar`);
+    }
+});
+
+test('a village inn seats its guests at a few tables', () => {
+  const sizes: number[] = [];
+  for (const seed of [1, 5, 9, 42, 777, 1234, 31337, 2024]) {
+    const p = generatePlace('village', seed, ctx);
+    for (const b of p.features) {
+      if (b.t !== 'building' || b.type !== 'inn') continue;
+      const fl = p.features.filter((f): f is Floor => f.t === 'floor' && f.room === 'common room' && f.bid === b.id);
+      if (!fl.length) continue;
+      // (in the common room: the kitchen's work table doesn't count)
+      const inPoly = (q: { x: number; y: number }, poly: { x: number; y: number }[]) => {
+        let c = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++)
+          if (poly[i].y > q.y !== poly[j].y > q.y && q.x < ((poly[j].x - poly[i].x) * (q.y - poly[i].y)) / (poly[j].y - poly[i].y) + poly[i].x) c = !c;
+        return c;
+      };
+      const tables = p.features.filter((f) => f.t === 'furniture' && (f.kind === 'table' || f.kind === 'long table') && fl.some((r) => inPoly(f, r.poly)));
+      sizes.push(tables.length);
+    }
+  }
+  assert.ok(sizes.length >= 5, `${sizes.length} inns`);
+  assert.ok(sizes.every((n) => n >= 2), `tables per inn: ${sizes.join(' ')}`);
+});

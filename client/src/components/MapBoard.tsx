@@ -635,12 +635,12 @@ export function MapBoard({
     const e = engineRef.current;
     if (!e) return;
     const carried = JSON.parse(carriedLights) as [number, number, number][];
-    const spec = place ? lightFor(place, hourOf(state.settings.time, state.settings.daylight), carried.map(([x, y, light]) => ({ x, y, light }))) : null;
+    const spec = place ? lightFor(place, hourOf(state.settings.time, state.settings.daylight), carried.map(([x, y, light]) => ({ x, y, light })), openRoofs) : null;
     e.overlay.setLight(spec);
     // (the textured map's darkened screen edges, as on the approved test scene)
     e.setVignette(tex ? (spec?.vignette ?? null) : null);
     e.request();
-  }, [engineState, place, state.settings.time, state.settings.daylight, carriedLights, tex]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [engineState, place, state.settings.time, state.settings.daylight, carriedLights, tex, openRoofs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- what changes during play, for the PixiJS layers ----
   // (the tap area covers the way's picture: a cave's mouth, stairs, a trapdoor)

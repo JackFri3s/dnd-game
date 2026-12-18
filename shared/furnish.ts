@@ -96,25 +96,44 @@ export class Kit {
   /** Whether everything kept clear in the room (doorways, the foot of the stairs) can still be reached. */
   passable() {
     const { r } = this;
-    const clear: number[] = [];
-    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (this.g.cellAt(x, y) === CLEAR) clear.push((y - r.y) * r.w + (x - r.x));
-    if (clear.length < 2) return true;
-    const seen = new Uint8Array(r.w * r.h);
-    const todo = [clear[0]];
-    seen[clear[0]] = 1;
-    while (todo.length) {
-      const i = todo.pop()!;
-      const x = i % r.w;
-      const y = (i - x) / r.w;
-      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
-        if (nx < 0 || ny < 0 || nx >= r.w || ny >= r.h) continue;
-        const j = ny * r.w + nx;
-        if (seen[j] || this.g.cellAt(nx + r.x, ny + r.y) === SOLID) continue;
+    const W = r.w;
+    const N = W * r.h;
+    const cells = new Uint8Array(N);
+    let first = -1;
+    let clear = 0;
+    for (let y = 0; y < r.h; y++)
+      for (let x = 0; x < W; x++) {
+        const c = this.g.cellAt(x + r.x, y + r.y);
+        cells[y * W + x] = c;
+        if (c === CLEAR) {
+          clear++;
+          if (first < 0) first = y * W + x;
+        }
+      }
+    if (clear < 2) return true;
+    // (a flood from the first clear square, without making arrays as it goes)
+    const seen = new Uint8Array(N);
+    const todo = new Int32Array(N);
+    let n = 0;
+    todo[n++] = first;
+    seen[first] = 1;
+    let found = 1;
+    while (n) {
+      const i = todo[--n];
+      const x = i % W;
+      for (let d = 0; d < 4; d++) {
+        let j: number;
+        if (d === 0) j = x + 1 < W ? i + 1 : -1;
+        else if (d === 1) j = x > 0 ? i - 1 : -1;
+        else if (d === 2) j = i + W < N ? i + W : -1;
+        else j = i - W;
+        if (j < 0 || seen[j] || cells[j] === SOLID) continue;
         seen[j] = 1;
-        todo.push(j);
+        if (cells[j] === CLEAR && ++found === clear) return true;
+        todo[n++] = j;
       }
     }
-    return clear.every((i) => seen[i]);
+    return found === clear;
   }
 
   /** Puts a piece (fw × fh as made) on a spot; false if its squares aren't free or it would cut the room off. */
@@ -335,7 +354,7 @@ export class Kit {
     const far = this.doors[0];
     const s = this.wall('hearth', 2, 1, far ? { near: far, far: true } : {});
     if (!s) return null;
-    this.near('firewood', 1, 1, s, 2, 0.2);
+    this.near('firewood', 2, 1, s, 2.5, 0.2);
     if (this.rng.chance(rug)) {
       const f = FACE[s.side];
       const across = s.side % 2 === 0;
@@ -412,7 +431,7 @@ function bedroom(k: Kit, room: string) {
 function homeRoom(k: Kit, room: string) {
   const { rng } = k;
   k.hearth(0.6);
-  k.free('table', 2, rng.chance(0.5) ? 2 : 1, { seat: 'chair', p: 0.75 });
+  k.free('table', 2, 1, { seat: 'chair', p: 0.75 });
   if (room === 'living room' && rng.chance(0.6)) k.wall('bed', 1, 2);
   k.wall('cupboard', 2, 1);
   if (rng.chance(0.7)) k.wall('chest', 1, 1);
@@ -428,7 +447,7 @@ function forge(k: Kit) {
   const want = corner ? { x: corner.X + 0.5, y: corner.Y + 0.5 } : door;
   const f = k.wall('forge', 2, 2, want ? { near: want, far: !corner } : {});
   if (f) {
-    k.near('bellows', 2, 1, f, 2.6);
+    k.near('bellows', 3, 1, f, 3);
     const anvil = k.inFront('anvil', f, 1, 0.4) ?? k.inFront('anvil', f, 0, 0.4) ?? k.loose('anvil', 1, 1, mid(f), 3.5, 0.4);
     if (anvil) k.loose('quench', 1, 1, mid(anvil), 2.3, 0.2);
     k.near('coal', 1, 1, f, 3, 0.4);

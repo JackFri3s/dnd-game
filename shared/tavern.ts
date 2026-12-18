@@ -116,12 +116,12 @@ function roomy(k: Kit, cells: Cell[], gap: boolean, seats?: Set<number>) {
   // (all free first: the quick way out for most places tried)
   for (const [x, y] of cells) if (!k.inRoom(x, y) || k.cell(x, y) !== FREE) return false;
   if (!gap) return true;
-  const own = new Set(cells.map(([x, y]) => x * 4096 + y));
+  // (the set's own squares are all free, so only others' things count)
   for (const [x, y] of cells)
     for (const [dx, dy] of NEIGHBOURS) {
       const nx = x + dx;
       const ny = y + dy;
-      if (own.has(nx * 4096 + ny) || !k.inRoom(nx, ny)) continue;
+      if (!k.inRoom(nx, ny)) continue;
       const c = k.cell(nx, ny);
       if (c === SOLID || (c === SEAT && !(seats?.has(x * 4096 + y) && benchAt(k, nx, ny)))) return false;
     }
@@ -193,8 +193,9 @@ function laid(X: number, Y: number, turned: boolean) {
   };
 }
 
-/** Benches along a run of `len` squares: one or two pieces (the packs' benches are 2 and 3 long). */
-const benchRuns = (len: number): number[] => (len <= 3 ? [len] : len === 4 ? [2, 2] : len === 5 ? [3, 2] : [3, 3]);
+/** Pieces along a run of `len` squares, 2 or 3 long each (the packs' benches and bar counters). */
+const pieceRuns = (len: number): number[] => (len <= 3 ? [len] : len === 4 ? [2, 2] : len === 5 ? [3, 2] : [3, 3]);
+const benchRuns = pieceRuns;
 
 /**
  * A long table with benches both sides (or chairs on one), now and then a chair at its end;
@@ -241,18 +242,19 @@ function longTable(k: Kit, X: number, Y: number, turned: boolean, L: number, wal
 }
 
 /** A small table (1 × 1, 2 × 1 or 2 × 2) with chairs round it, at least two. */
-function smallTable(k: Kit, X: number, Y: number, turned: boolean, tw: number, th: number): Piece[] {
+function smallTable(k: Kit, X: number, Y: number, turned: boolean, tw: number, th: number, tight = false): Piece[] {
   const { rng } = k;
   const put = laid(X, Y, turned);
   const out: Piece[] = [put('table', 1, 1, tw, th, null)];
   const spots: [number, number, [number, number]][] = [];
   for (let u = 1; u <= tw; u++) spots.push([u, 0, [0, 1]], [u, th + 1, [0, -1]]);
   for (let v = 1; v <= th; v++) spots.push([0, v, [1, 0]], [tw + 1, v, [-1, 0]]);
-  // (only where a chair can stand: free, and not against another set)
+  // (only where a chair can stand: free, and not against another set unless the room is small)
   const ok = spots.filter(([u, v]) => {
     const x = turned ? X + v : X + u;
     const y = turned ? Y + u : Y + v;
     if (!k.inRoom(x, y) || k.cell(x, y) !== FREE) return false;
+    if (tight) return true;
     for (const [dx, dy] of NEIGHBOURS) {
       const c = k.inRoom(x + dx, y + dy) ? k.cell(x + dx, y + dy) : FREE;
       if (c === SOLID || c === SEAT) return false;
@@ -272,9 +274,9 @@ type Bay = 'booth' | 'small' | 'long';
  * A row of alcoves along a wall spot (2 deep), each its own set between low partitions with
  * posts: a booth (bench, table, bench running out from the wall: 3 wide), a small table against
  * the wall with chairs on three sides (3 wide), or a long table against the wall with its bench
- * (3 or 4 wide: the pictures are 1 × 3 and 1 × 4).
+ * (3 or 4 wide: the table is about 3 long, with a chair at its end in a 4-wide bay).
  */
-function alcoves(s: Spot, bays: [Bay, number][]): Piece[] {
+function alcoves(s: Spot, bays: [Bay, number][], ends = true): Piece[] {
   const { o, u, n: nv } = frameOf(s);
   const at = (t: number, i: number) => ({ x: o.x + u.x * t + nv.x * i, y: o.y + u.y * t + nv.y * i });
   const box = (t: number, len: number, i0: number, dep: number): Pick<Piece, 'X' | 'Y' | 'w' | 'h'> => {
@@ -286,7 +288,7 @@ function alcoves(s: Spot, bays: [Bay, number][]): Piece[] {
   // (pieces made along x: along the wall turned to u, running out from it turned to n)
   const along = Math.atan2(u.y, u.x);
   const outward = Math.atan2(nv.y, nv.x);
-  const ends = [0];
+  const cuts = [0];
   let t = 0;
   for (const [bay, w] of bays) {
     if (bay === 'booth') {
@@ -299,18 +301,28 @@ function alcoves(s: Spot, bays: [Bay, number][]): Piece[] {
       out.push({ kind: 'chair', ...box(t + 2, 1, 0, 1), a: facing(-u.x, -u.y), fw: 1, fh: 1, seat: true });
       out.push({ kind: 'chair', ...box(t + 1, 1, 1, 1), a: facing(-nv.x, -nv.y), fw: 1, fh: 1, seat: true });
     } else {
-      out.push({ kind: 'long table', ...box(t, w, 0, 1), a: along, fw: w, fh: 1 });
-      let b = 0;
-      for (const n of benchRuns(w)) {
-        out.push({ kind: 'bench', ...box(t + b, n, 1, 1), a: facing(-nv.x, -nv.y), fw: n, fh: 1, seat: true });
-        b += n;
-      }
+      // (a 3-long table against the wall, its bench, and in a 4-wide bay a chair at its end)
+      out.push({ kind: 'long table', ...box(t, 3, 0, 1), a: along, fw: 3, fh: 1 });
+      out.push({ kind: 'bench', ...box(t, 3, 1, 1), a: facing(-nv.x, -nv.y), fw: 3, fh: 1, seat: true });
+      if (w === 4) out.push({ kind: 'chair', ...box(t + 3, 1, 0, 1), a: facing(-u.x, -u.y), fw: 1, fh: 1, seat: true });
     }
     t += w;
-    ends.push(t);
+    cuts.push(t);
   }
-  for (const e of ends) out.push({ kind: 'partition', X: 0, Y: 0, w: 0, h: 0, a: outward, fw: 2, fh: 0.2, edge: at(e, 1) });
+  if (ends) for (const e of cuts) out.push({ kind: 'partition', X: 0, Y: 0, w: 0, h: 0, a: outward, fw: 2, fh: 0.2, edge: at(e, 1) });
   return out;
+}
+
+/**
+ * An island out in the room: a half wall `len` long with a row of alcoves on each side of it
+ * (4 deep in all), at (X, Y), along x or turned along y. The same bays both sides.
+ */
+function island(X: number, Y: number, turned: boolean, len: number, bays: [Bay, number][]): Piece[] {
+  const a: Spot = turned ? { X, Y, w: 2, h: len, a: 0, side: 1 } : { X, Y, w: len, h: 2, a: 0, side: 2 };
+  const b: Spot = turned ? { X: X + 2, Y, w: 2, h: len, a: 0, side: 3 } : { X, Y: Y + 2, w: len, h: 2, a: 0, side: 0 };
+  const spine: Piece = { kind: 'partition', X: 0, Y: 0, w: 0, h: 0, a: turned ? Math.PI / 2 : 0, fw: len, fh: 0.2, edge: turned ? { x: X + 2, y: Y + len / 2 } : { x: X + len / 2, y: Y + 2 } };
+  // (a half wall only down its spine: more of them, round every bay, read as a maze)
+  return [...alcoves(a, bays, false), ...alcoves(b, bays, false), spine];
 }
 
 /** Bays filling a run of `len` squares exactly (null if they can't). */
@@ -360,7 +372,8 @@ function bar(k: Kit, kitchen: Point | null, front: Point | null): { s: Spot; gap
     }
   }
   cands.sort((a, b) => b.score - a.score);
-  for (const { s, L, gapAtStart } of cands.slice(0, 12)) {
+  // (first only places where the arm fits too; then, in a cramped room, without it)
+  for (const { s, L, gapAtStart, needArm } of [true, false].flatMap((needArm) => cands.slice(0, 12).map((c) => ({ ...c, needArm })))) {
     const g = gapAtStart ? 0 : L - 1;
     const [gx, gy] = k.cellOf(s, g, 3);
     // The walk behind the bar (and the gap at its end) can be crossed but holds nothing; the
@@ -369,25 +382,52 @@ function bar(k: Kit, kitchen: Point | null, front: Point | null): { s: Spot; gap
     k.g.mark(...k.cellOf(s, g, 2), 1, 1, SEAT);
     const was = k.cell(gx, gy);
     k.g.mark(gx, gy, 1, 1, CLEAR);
-    if (!k.inRow('bar', s, gapAtStart ? 1 : 0, L - 1, 2)) {
+    // The counter in pieces as long as the packs' (about 2 and 3 squares), all or none.
+    const t0 = gapAtStart ? 1 : 0;
+    const counter: Cell[] = [];
+    for (let t = t0; t < t0 + L - 1; t++) counter.push(k.cellOf(s, t, 2));
+    // (and the shelves behind it; where its far end stands open, the arm that closes the
+    // keeper's walk: a bar open at both ends would stand loose in the room, so then the next place)
+    for (let t = 0; t < L; t++) counter.push(k.cellOf(s, t, 0));
+    const endT0 = gapAtStart ? L : -1;
+    if (needArm && k.inRoom(...k.cellOf(s, endT0, 1))) counter.push(k.cellOf(s, endT0, 1), k.cellOf(s, endT0, 2));
+    const fits = counter.every(([x, y]) => k.inRoom(x, y) && k.cell(x, y) === FREE);
+    if (fits) for (const [x, y] of counter) k.g.mark(x, y, 1, 1, SOLID);
+    const ok = fits && k.passable();
+    if (fits) for (const [x, y] of counter) k.g.mark(x, y, 1, 1, FREE);
+    if (!ok) {
       for (let t = 0; t < L; t++) k.g.mark(...k.cellOf(s, t, 1), 1, 1, FREE);
       k.g.mark(...k.cellOf(s, g, 2), 1, 1, FREE);
       k.g.mark(gx, gy, 1, 1, was);
       continue;
     }
-    // Against the wall behind: kegs and a rack or cupboard (two squares each), a barrel to fill.
-    const back = rng.shuffle(['keg', 'keg', 'wine rack', 'cupboard']);
+    // (all of one wood: the same `v` picks the same picture set on the screens)
+    const wood = rng.int(0, 7);
+    const ofWood = () => {
+      const f = k.added[k.added.length - 1];
+      if (f?.t === 'furniture' && f.kind === 'bar') f.v = wood;
+    };
+    for (let t = t0, i = 0, runs = pieceRuns(L - 1); i < runs.length; t += runs[i++]) if (k.inRow('bar', s, t, runs[i], 2)) ofWood();
+    // Against the wall behind, all along: kegs side by side, a wine rack, shelves of bottles, a cupboard.
+    const back = rng.shuffle(['kegs', 'kegs', 'wine rack', 'shelf', 'cupboard']);
     for (let t = 0, i = 0; t < L; ) {
-      if (t + 2 <= L) {
-        k.inRow(back[i++ % back.length], s, t, 2, 0);
+      const what = back[i++ % back.length];
+      if (t + 2 <= L && what !== 'cupboard') {
+        if (what === 'kegs') for (const j of [0, 1]) k.inRow('keg', s, t + j, 1, 0);
+        else k.inRow(what, s, t, 2, 0);
         t += 2;
       } else {
-        k.inRow('barrel', s, t, 1, 0);
+        k.inRow(t + 1 < L ? 'cupboard' : rng.pick(['barrel', 'keg']), s, t, 1, 0);
         t += 1;
       }
     }
     // Stools along the front, most of them.
     for (let t = gapAtStart ? 1 : 0; t < (gapAtStart ? L : L - 1); t++) if (rng.chance(0.8)) k.seat('stool', ...k.cellOf(s, t, 3), s.a + Math.PI);
+    // (open floor before the bar: room to stand with a drink)
+    for (let t = 0; t < L && k.area() >= 64; t++) {
+      const [x, y] = k.cellOf(s, t, 4);
+      if (k.inRoom(x, y) && k.cell(x, y) === FREE) k.g.mark(x, y, 1, 1, CLEAR);
+    }
     // Where the far end stands open, the counter turns back to close the keeper's walk: an L,
     // with a stool or two at its side.
     const endT = gapAtStart ? L : -1;
@@ -399,7 +439,7 @@ function bar(k: Kit, kitchen: Point | null, front: Point | null): { s: Spot; gap
         const [x1, y1] = k.cellOf(s, 1, 0);
         const sign = gapAtStart ? 1 : -1;
         const f = { x: (x1 - x0) * sign, y: (y1 - y0) * sign };
-        k.add({ t: 'furniture', kind: 'bar', x: (arm[0][0] + arm[1][0]) / 2 + 0.5, y: (arm[0][1] + arm[1][1]) / 2 + 0.5, w: 2, h: 1, a: facing(f.x, f.y) }, 0);
+        k.add({ t: 'furniture', kind: 'bar', x: (arm[0][0] + arm[1][0]) / 2 + 0.5, y: (arm[0][1] + arm[1][1]) / 2 + 0.5, w: 2, h: 1, a: facing(f.x, f.y), v: wood }, 0);
         for (const i of [1, 2]) if (rng.chance(0.7)) k.seat('stool', ...k.cellOf(s, endT + sign, i), facing(-f.x, -f.y));
       } else for (const [x, y] of arm) k.g.mark(x, y, 1, 1, FREE);
     }
@@ -410,7 +450,7 @@ function bar(k: Kit, kitchen: Point | null, front: Point | null): { s: Spot; gap
 }
 
 /** The hearth on a wall away from the bar and the door: firewood by it, the apron kept clear, a rug and two chairs facing it. */
-function hearth(k: Kit, barSpot: Spot | null, front: Point | null): Cell | null {
+function hearth(k: Kit, barSpot: Spot | null, front: Point | null): Spot | null {
   const { rng } = k;
   const spots = k.wallSpots(2, 1).filter((s) => {
     for (let i = 1; i <= 2; i++) for (let t = 0; t < 2; t++) if (k.cell(...k.cellOf(s, t, i)) !== FREE) return false;
@@ -433,8 +473,17 @@ function hearth(k: Kit, barSpot: Spot | null, front: Point | null): Cell | null 
       if (k.cell(x, y) === FREE) k.g.mark(x, y, 1, 1, CLEAR);
     }
     // Firewood beside it, against the same wall.
-    for (const t of rng.shuffle([-1, 2])) if (k.inRoom(...k.cellOf(s, t, 0)) && k.inRow('firewood', s, t, 1, 0)) break;
-    // Two chairs facing the fire past its apron, turned a little to it; on a rug in a big room.
+    // (a stack two squares long, as the packs' are)
+    for (const t of rng.shuffle([-2, 2])) if (k.inRoom(...k.cellOf(s, t, 0)) && k.inRoom(...k.cellOf(s, t + 1, 0)) && k.inRow('firewood', s, t, 2, 0)) break;
+    return s;
+  }
+  return null;
+}
+
+/** Two chairs facing the fire past its apron, turned a little to it; on a rug in a big room. */
+function fireside(k: Kit, s: Spot) {
+  const { rng } = k;
+  {
     const rugT = rng.chance(0.5) ? -1 : 0;
     const cells: Cell[] = [];
     for (let i = 2; i <= 3; i++) for (let t = rugT; t < rugT + 3; t++) cells.push(k.cellOf(s, t, i));
@@ -453,9 +502,7 @@ function hearth(k: Kit, barSpot: Spot | null, front: Point | null): Cell | null 
         if (k.inRoom(x, y)) k.seat('armchair', x, y, s.a + Math.PI + turn);
       }
     }
-    return k.cellOf(s, 0, 1);
   }
-  return null;
 }
 
 /** Clear ways from the front door to the other doors, the bar's gap and the hearth. */
@@ -510,13 +557,15 @@ export function commonRoom(k: Kit) {
   const keep: Cell[] = [];
   for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (k.cell(x, y) === CLEAR && !(front && Math.abs(x - front[0]) + Math.abs(y - front[1]) <= 2)) keep.push([x, y]);
   const b = bar(k, kitchenLink?.at ?? null, frontPt);
-  const apron = hearth(k, b?.s ?? null, frontPt);
+  // (a small room seats its guests first: the chairs by the fire only where there's room left)
+  const tight = r.w * r.h < 64;
+  const fire = hearth(k, b?.s ?? null, frontPt);
+  if (fire && !tight) fireside(k, fire);
   // Ways through the room: to each other door, the stairs, the bar's gap, the hearth's apron.
   // (the doors and the bar: the stairs and the fire are reached from these anyway)
   // (only the main one, door to bar, is laid down: the rest stay open as the sets go in, see placeSet)
   ways(k, front, b?.gap ? [b.gap] : []);
   void keep;
-  void apron;
   const barSpot = b?.s ?? null;
 
   // Seating, in sets, each a square clear of the rest.
@@ -539,31 +588,62 @@ export function commonRoom(k: Kit) {
     const my = c.reduce((s, q) => s + q[1], 0) / c.length + 0.5;
     return -Math.hypot(mx - (r.x + r.w / 2), my - (r.y + r.h / 2)) * 0.25;
   };
-  // Long tables, the heart of the room: out in it with benches both sides, or one pushed against
-  // a wall; all running the same way, in rows.
-  const longest = Math.min(4, Math.max(r.w, r.h) - 3);
+  // (all running the same way, in rows)
   let rows: boolean | null = null;
   const turnedOf = (ps: Piece[]) => ps[0].w < ps[0].h;
   const inRows = (ps: Piece[]) => (rows === null || turnedOf(ps) === rows ? 1.5 : -1.5);
-  for (let i = 0; i < 3 && used() < 0.6; i++) {
-    if (!rng.chance(i ? 0.8 : 0.95)) break;
-    let placed = false;
-    for (let L = longest; L >= 3 && !placed; L--) {
-      const tries: [(X: number, Y: number, t: boolean) => Piece[], (ps: Piece[]) => number, [number, number, number, number]][] = [
-        [(X, Y, t) => longTable(k, X, Y, t, L), (ps) => middle(ps) + awayFromDoor(ps) + inRows(ps), [1, 0, L - 1, 2]],
-        [(X, Y, t) => longTable(k, X, Y, t, L, 0), (ps) => awayFromDoor(ps) + inRows(ps), [0, 0, L, 2]],
-        [(X, Y, t) => longTable(k, X, Y, t, L, 1), (ps) => awayFromDoor(ps) + inRows(ps), [0, 0, L, 2]],
-      ];
-      for (const [make, score, core] of rng.chance(0.65) ? tries : [tries[1], tries[2], tries[0]]) {
-        const ps = bestSet(k, make, score, true, core);
-        if (ps) {
-          rows ??= turnedOf(ps);
-          placed = true;
-          break;
+  // (the alcoves along the walls, then sets out in the room: in a big room islands of alcoves first)
+  const longTables = () => {
+    // Long tables, the heart of the room: out in it with benches both sides, or one pushed against
+    // a wall; all running the same way, in rows.
+    // (the packs' long table is about 3 × 1: longer rows are made of alcoves and islands)
+    const longest = Math.min(3, Math.max(r.w, r.h) - 3);
+    for (let i = 0; i < 3 && used() < 0.6; i++) {
+      if (!rng.chance(i ? 0.8 : 0.95)) break;
+      let placed = false;
+      for (let L = longest; L >= 3 && !placed; L--) {
+        const tries: [(X: number, Y: number, t: boolean) => Piece[], (ps: Piece[]) => number, [number, number, number, number]][] = [
+          [(X, Y, t) => longTable(k, X, Y, t, L), (ps) => middle(ps) + awayFromDoor(ps) + inRows(ps), [1, 0, L - 1, 2]],
+          [(X, Y, t) => longTable(k, X, Y, t, L, 0), (ps) => awayFromDoor(ps) + inRows(ps), [0, 0, L, 2]],
+          [(X, Y, t) => longTable(k, X, Y, t, L, 1), (ps) => awayFromDoor(ps) + inRows(ps), [0, 0, L, 2]],
+        ];
+        for (const [make, score, core] of rng.chance(0.65) ? tries : [tries[1], tries[2], tries[0]]) {
+          const ps = bestSet(k, make, score, true, core);
+          if (ps) {
+            rows ??= turnedOf(ps);
+            placed = true;
+            break;
+          }
         }
       }
     }
-  }
+  };
+  const islands = () => {
+    // Islands of alcoves out in the open middle (half walls with tables both sides), walkways a
+    // square wide between them.
+    if (Math.min(r.w, r.h) >= 7) {
+      for (let n = 0; n < 4 && used() < 0.55; n++) {
+        const cands: { ps: Piece[]; v: number }[] = [];
+        for (const turned of [false, true])
+          for (let L = Math.min(7, (turned ? r.h : r.w) - 2); L >= 3; L--) {
+            const bays = baysFor(k, L);
+            if (!bays) continue;
+            for (let Y = r.y + 1; Y + (turned ? L : 4) <= r.y + r.h - 1; Y++)
+              for (let X = r.x + 1; X + (turned ? 4 : L) <= r.x + r.w - 1; X++) {
+                if (!k.fits(X, Y, turned ? 4 : L, turned ? L : 4)) continue;
+                const ps = island(X, Y, turned, L, bays);
+                if (!roomy(k, cellsOf(ps), true, seatsOf(ps))) continue;
+                cands.push({ ps, v: L * 0.8 + middle(ps) + awayFromDoor(ps) + (rows === null || turned === rows ? 1.5 : -1.5) + rng() });
+              }
+          }
+        cands.sort((a, c) => c.v - a.v);
+        const got = cands.slice(0, 8).find((c) => placeSet(k, c.ps, true));
+        if (!got) break;
+        // (its spine, the last piece, runs along y when the island is turned)
+        rows ??= got.ps[got.ps.length - 1].a !== 0;
+      }
+    }
+  };
   // Alcoves along the free walls, between half walls: booths, small tables, long tables.
   if (Math.min(r.w, r.h) >= 6) {
     for (let row = 0; row < 3; row++) {
@@ -585,12 +665,23 @@ export function commonRoom(k: Kit) {
       if (!cands.slice(0, 8).some((c) => placeSet(k, c.ps, true))) break;
     }
   }
+  if (area >= 110) {
+    islands();
+    longTables();
+  } else {
+    longTables();
+    islands();
+  }
   // Small tables with chairs, where they fit.
   for (let i = 0; i < 8 && used() < 0.6; i++) {
     const [tw, th] = rng.pick([[2, 1], [2, 1], [1, 1]] as [number, number][]);
-    const small = (w: number, h: number) => bestSet(k, (X, Y, t) => smallTable(k, X, Y, t, w, h), (ps) => byWall(ps) + awayFromDoor(ps), true, [1, 1, w, h]);
+    // (a square's way round each set; in a small room, a set may stand closer if nothing else fits)
+    const small = (w: number, h: number) =>
+      bestSet(k, (X, Y, t) => smallTable(k, X, Y, t, w, h), (ps) => byWall(ps) + awayFromDoor(ps), true, [1, 1, w, h]) ??
+      (tight && used() < 0.55 ? bestSet(k, (X, Y, t) => smallTable(k, X, Y, t, w, h, true), (ps) => byWall(ps) + awayFromDoor(ps), false, [1, 1, w, h]) : null);
     if (!small(tw, th) && !small(1, 1)) break;
   }
+  if (fire && tight) fireside(k, fire);
   // The stores in one place, by the bar: a few barrels and a keg, a sack tipped over now and then.
   if (barSpot && rng.chance(0.7)) {
     const c = k.corners().sort((a, b) => Math.hypot(a.X - barSpot.X, a.Y - barSpot.Y) - Math.hypot(b.X - barSpot.X, b.Y - barSpot.Y))[0];

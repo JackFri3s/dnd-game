@@ -134,6 +134,8 @@ export interface LightSpec {
   roofs: { x: number; y: number }[][];
   /** Only inside these outlines is the tint laid (a building's own map by day: not the yard round it). */
   inside?: { x: number; y: number }[][];
+  /** Lamplight indoors (round lights, as `lights`), kept inside the walls (`within`): none spills onto the grass. */
+  indoor?: { lights: LightSpec['lights']; within: { x: number; y: number }[][] };
   vignette: Hour['vignette'] | null;
   /**
    * The sun on creatures standing on the map (outdoors): which way and how dark their shadow on
@@ -169,7 +171,23 @@ const CANDLED = new Set(['table', 'long table', 'bar', 'counter', 'side table', 
 /** A little hash of a window's place: at night only some houses have their lamps still lit. */
 const lit = (x: number, y: number) => (Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1) < 0.7;
 
-export function lightFor(place: Place, hour: Hour, carried: { x: number; y: number; light?: number }[]): LightSpec {
+/** The outline of each part of a building (round parts as 16 corners). */
+const outlines = (b: Building) => partsOf(b).map((p) => (p.round ? Array.from({ length: 16 }, (_, i) => ({ x: p.x + Math.cos((i / 16) * Math.PI * 2) * (p.w / 2), y: p.y + Math.sin((i / 16) * Math.PI * 2) * (p.w / 2) })) : partCorners(p)));
+
+/** Lamps lit on the tables, the bar and the desks among `features` (a pool of light and a little bloom each). */
+function candles(features: Feature[], lights: LightSpec['lights'], glows: LightSpec['glows']) {
+  for (const f of features) {
+    if (f.t !== 'furniture' || !CANDLED.has(f.kind) || !lit(f.x, f.y)) continue;
+    lights.push({ x: f.x, y: f.y, rx: 2.6, ry: 2.6, a: 0, k: 0.8, kind: 'fire' });
+    glows.push({ x: f.x, y: f.y, rx: 0.45, ry: 0.45, a: 0, color: BLOOM, alpha: 0.35 });
+  }
+}
+
+/**
+ * The light of a place at an hour. `openRoofs` (building ids, comma separated): buildings with
+ * their roof lifted (the party inside), lit inside at night like a building's own map.
+ */
+export function lightFor(place: Place, hour: Hour, carried: { x: number; y: number; light?: number }[], openRoofs = ''): LightSpec {
   const outdoors = place.kind !== 'building' && !alwaysDark(place);
   const box = { x: -10, y: -10, w: place.size.w + 20, h: place.size.h + 20 };
   const glows: LightSpec['glows'] = [];
@@ -179,19 +197,19 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
     // Inside and underground: the fires glow as they always have (the fog makes the rest dark).
     const fireK = Math.max(0.35, hour.lamps);
     for (const l of sources) {
-      const r = Math.min(8, l.r) * 0.75;
+      // (in a building only a little bloom round the flame: its light is the lamps below, inside the walls)
+      const r = Math.min(place.kind === 'building' ? 1.6 : 8, l.r) * 0.75;
       glows.push({ x: l.x, y: l.y, rx: r, ry: r, a: 0, color: FIRE, alpha: 0.32 * fireK });
     }
     // A building at night: lamplight only, dim between the pools of the fires and of the
     // candles on the tables and the bar (only drawn: what anyone can see is the fog's business).
+    // (kept inside the walls: none on the grass round the building)
     if (place.kind === 'building' && hour.name === 'night') {
-      for (const l of sources) lights.push({ x: l.x, y: l.y, rx: Math.min(8, l.r) * 0.85, ry: Math.min(8, l.r) * 0.85, a: 0, k: 1, kind: 'fire' });
-      for (const f of place.features) {
-        if (f.t !== 'furniture' || !CANDLED.has(f.kind) || !lit(f.x, f.y)) continue;
-        lights.push({ x: f.x, y: f.y, rx: 2.6, ry: 2.6, a: 0, k: 0.8, kind: 'fire' });
-        glows.push({ x: f.x, y: f.y, rx: 0.45, ry: 0.45, a: 0, color: BLOOM, alpha: 0.35 });
-      }
-      return { ambient: INDOOR_NIGHT, box, wash: [], sunGlow: null, lights, glows, roofs: [], vignette: hour.vignette, sun: null };
+      const lamps: LightSpec['lights'] = [];
+      for (const l of sources) lamps.push({ x: l.x, y: l.y, rx: Math.min(8, l.r) * 0.85, ry: Math.min(8, l.r) * 0.85, a: 0, k: 1, kind: 'fire' });
+      candles(place.features, lamps, glows);
+      const within = place.features.flatMap((f) => (f.t === 'building' ? outlines(f) : []));
+      return { ambient: INDOOR_NIGHT, box, wash: [], sunGlow: null, lights, glows, roofs: [], indoor: { lights: lamps, within }, vignette: hour.vignette, sun: null };
     }
     // A building by day: dim and warm inside, with a soft pool of daylight in from each window.
     if (place.kind === 'building') {
@@ -211,8 +229,7 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
       }
       // (and the fires, a little: a warm pool round the hearth)
       for (const l of sources) lights.push({ x: l.x, y: l.y, rx: Math.min(6, l.r) * 0.6, ry: Math.min(6, l.r) * 0.6, a: 0, k: 0.35, kind: 'fire' });
-      const inside: { x: number; y: number }[][] = [];
-      for (const b of buildings.values()) for (const p of partsOf(b)) inside.push(p.round ? Array.from({ length: 16 }, (_, i) => ({ x: p.x + Math.cos((i / 16) * Math.PI * 2) * (p.w / 2), y: p.y + Math.sin((i / 16) * Math.PI * 2) * (p.w / 2) })) : partCorners(p));
+      const inside = [...buildings.values()].flatMap(outlines);
       return { ambient: INDOOR_DAY, box, wash: [], sunGlow: null, lights, glows, roofs: [], inside, vignette: hour.vignette, sun: null };
     }
     return { ambient: null, box, wash: [], sunGlow: null, lights, glows, roofs: [], vignette: null, sun: null };
@@ -285,10 +302,27 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
   const gain: [number, number, number] = grade ? [grade.brightness * grade.gain[0], grade.brightness * grade.gain[1], grade.brightness * grade.gain[2]] : [1, 1, 1];
   const sun = { dx: hour.shadow.dx, dy: hour.shadow.dy, alpha: hour.shadow.alpha, gain };
   const roofs: LightSpec['roofs'] = [];
-  for (const f of place.features)
-    if (f.t === 'building' && !f.ruined)
-      for (const p of partsOf(f)) roofs.push(p.round ? Array.from({ length: 16 }, (_, i) => ({ x: p.x + Math.cos((i / 16) * Math.PI * 2) * (p.w / 2), y: p.y + Math.sin((i / 16) * Math.PI * 2) * (p.w / 2) })) : partCorners(p));
-  return { ambient: hour.ambient, box, wash: hour.wash, sunGlow: hour.sunGlow, lights, glows, roofs, vignette: hour.vignette, sun };
+  for (const f of place.features) if (f.t === 'building' && !f.ruined) roofs.push(...outlines(f));
+  // A building with its roof lifted, after dark: lamps on its tables and bar, kept inside its walls.
+  let indoor: LightSpec['indoor'];
+  if (openRoofs && hour.lamps > 0.3) {
+    const open = new Set(openRoofs.split(','));
+    const lamps: LightSpec['lights'] = [];
+    const within: { x: number; y: number }[][] = [];
+    for (const b of place.features) {
+      if (b.t !== 'building' || !b.id || !open.has(b.id)) continue;
+      const parts = outlines(b);
+      within.push(...parts);
+      candles(
+        place.features.filter((f) => f.t === 'furniture' && inBuilding(b, f)),
+        lamps,
+        glows,
+      );
+      for (const l of sources) if (inBuilding(b, l)) lamps.push({ x: l.x, y: l.y, rx: Math.min(8, l.r) * 0.85, ry: Math.min(8, l.r) * 0.85, a: 0, k: 1, kind: 'fire' });
+    }
+    if (lamps.length) indoor = { lights: lamps.map((l) => ({ ...l, k: l.k * hour.lamps })), within };
+  }
+  return { ambient: hour.ambient, box, wash: hour.wash, sunGlow: hour.sunGlow, lights, glows, roofs, indoor, vignette: hour.vignette, sun };
 }
 
 /**
@@ -333,12 +367,15 @@ export function lightMap(spec: LightSpec): HTMLCanvasElement | null {
     g.fillStyle = gr;
     g.fillRect(box.x, box.y, box.w, box.h);
   }
-  // The lights on their own picture, kept off the roofs, then added.
-  const lc = lightsPicture(spec, spec.lights, px);
-  if (!lc) return c;
+  // The lights on their own picture, kept off the roofs, then added; the lamps indoors on another, kept inside the walls.
   g.setTransform(1, 0, 0, 1, 0, 0);
-  g.drawImage(lc, 0, 0);
-  lc.width = 0;
+  for (const [list, keep] of [[spec.lights, null], [spec.indoor?.lights ?? [], spec.indoor?.within ?? null]] as const) {
+    if (keep && !list.length) continue;
+    const lc = lightsPicture(spec, list, px, keep);
+    if (!lc) continue;
+    g.drawImage(lc, 0, 0);
+    lc.width = 0;
+  }
   return c;
 }
 
@@ -347,7 +384,7 @@ export function lightMap(spec: LightSpec): HTMLCanvasElement | null {
  * pixels a unit), kept off the roofs. The light out of windows and doors is drawn apart, crisp
  * at any zoom (`beamShapes`).
  */
-function lightsPicture(spec: LightSpec, lights: LightSpec['lights'], px: number): HTMLCanvasElement | null {
+function lightsPicture(spec: LightSpec, lights: LightSpec['lights'], px: number, keep: readonly { x: number; y: number }[][] | null = null): HTMLCanvasElement | null {
   const { box } = spec;
   const lc = document.createElement('canvas');
   lc.width = Math.ceil(box.w * px);
@@ -373,11 +410,13 @@ function lightsPicture(spec: LightSpec, lights: LightSpec['lights'], px: number)
     g.fill();
     g.restore();
   }
-  if (lights.length && spec.roofs.length) {
-    lg.globalCompositeOperation = 'destination-out';
+  // (indoors: only what falls inside the walls; outdoors: nothing on the roofs)
+  const cut = keep ?? spec.roofs;
+  if (lights.length && cut.length) {
+    lg.globalCompositeOperation = keep ? 'destination-in' : 'destination-out';
     lg.fillStyle = '#000';
     lg.beginPath();
-    for (const r of spec.roofs) {
+    for (const r of cut) {
       lg.moveTo(r[0].x, r[0].y);
       for (const q of r.slice(1)) lg.lineTo(q.x, q.y);
       lg.closePath();
