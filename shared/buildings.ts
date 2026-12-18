@@ -12,6 +12,8 @@ import type { Point } from './geometry.ts';
 import type { BuildingPart, BuildingType, Feature, FloorMaterial, Roof } from './places.ts';
 import { makeRng, type Rng } from './random.ts';
 import { r2, traceOutlines } from './shapes.ts';
+import { CLEAR, Kit, SOLID, altar, furnishRoom, yard, type Grid, type OuterEdge } from './furnish.ts';
+import { hashKey } from './art.ts';
 
 export type Shape = 'rect' | 'L' | 'T' | 'U' | 'cross' | 'apse' | 'tower' | 'bay' | 'round';
 
@@ -57,6 +59,8 @@ export interface BuildingSpec {
   seed?: number;
   /** Stairs up to a floor above. */
   upstairs?: boolean;
+  /** Things against its outside walls (a building standing alone: villages dress their own yards). */
+  yard?: boolean;
   /** Make the floor above instead of the ground floor. */
   floor?: 'upper';
 }
@@ -81,6 +85,8 @@ export interface MadeBuilding {
   upstairs?: Point;
   /** Outlines of the pieces, for keeping other things away. */
   footprint: Point[][];
+  /** With `yard`: what stands against its outside walls (not tied to the building). */
+  outside?: Feature[];
 }
 
 const ROOMS: Record<BuildingType, string[]> = {
@@ -172,46 +178,8 @@ const MATERIAL: Record<string, FloorMaterial> = {
   "lord's chamber": 'wood',
 };
 
-/** Furniture per room: kind, width, depth (whole squares), and whether it stands against a wall. */
-const FURNITURE: Record<string, [string, number, number, boolean?][]> = {
-  'common room': [['bar', 3, 1, true], ['hearth', 2, 1, true], ['table', 2, 2], ['table', 2, 2], ['table', 2, 1], ['table', 2, 1], ['barrel', 1, 1, true], ['barrel', 1, 1, true]],
-  kitchen: [['oven', 2, 1, true], ['counter', 2, 1, true], ['table', 2, 1], ['barrel', 1, 1, true], ['sack', 1, 1, true]],
-  bedroom: [['bed', 1, 2, true], ['chest', 1, 1, true], ['bed', 1, 2, true]],
-  storeroom: [['crate', 1, 1, true], ['crate', 1, 1, true], ['barrel', 1, 1, true], ['barrel', 1, 1, true], ['shelf', 2, 1, true], ['sack', 1, 1, true]],
-  'main room': [['hearth', 2, 1, true], ['table', 2, 1], ['shelf', 2, 1, true], ['chest', 1, 1, true]],
-  barn: [['hay', 2, 1], ['hay', 2, 1], ['stall', 2, 3, true], ['stall', 2, 3, true], ['barrel', 1, 1, true]],
-  stable: [['stall', 2, 3, true], ['stall', 2, 3, true], ['stall', 2, 3, true], ['hay', 2, 1]],
-  forge: [['forge', 2, 2, true], ['anvil', 1, 1], ['barrel', 1, 1, true], ['rack', 2, 1, true]],
-  workshop: [['workbench', 2, 1, true], ['rack', 2, 1, true], ['crate', 1, 1, true]],
-  'living room': [['table', 2, 1], ['bed', 1, 2, true], ['hearth', 2, 1, true]],
-  vestry: [['chest', 1, 1, true], ['shelf', 2, 1, true], ['desk', 2, 1]],
-  library: [['shelf', 3, 1, true], ['shelf', 3, 1, true], ['desk', 2, 1]],
-  'shop floor': [['counter', 3, 1], ['shelf', 3, 1, true], ['shelf', 2, 1, true], ['barrel', 1, 1, true]],
-  'great hall': [['long table', 5, 2], ['throne', 1, 1, true], ['hearth', 2, 1, true]],
-  office: [['desk', 2, 1], ['shelf', 2, 1, true], ['chest', 1, 1, true]],
-  'tower room': [['chest', 1, 1, true]],
-  landing: [['chest', 1, 1, true]],
-  'guest room': [['bed', 1, 2, true], ['chest', 1, 1, true], ['table', 1, 1, true]],
-  "innkeeper's room": [['bed', 2, 2, true], ['desk', 2, 1, true], ['chest', 1, 1, true]],
-  gallery: [['shelf', 3, 1, true], ['table', 2, 1]],
-  study: [['desk', 2, 1], ['shelf', 2, 1, true], ['chest', 1, 1, true]],
-  hayloft: [['hay', 2, 1], ['hay', 2, 1], ['sack', 1, 1, true]],
-  loft: [['chest', 1, 1, true], ['shelf', 2, 1, true]],
-  'ruined room': [['rubble', 2, 2], ['rubble', 1, 1], ['table', 2, 1]],
-  'collapsed room': [['rubble', 2, 2], ['rubble', 1, 1]],
-  'guard room': [['table', 2, 1], ['rack', 2, 1, true], ['chest', 1, 1, true], ['barrel', 1, 1, true]],
-  armoury: [['rack', 2, 1, true], ['rack', 2, 1, true], ['crate', 1, 1, true], ['anvil', 1, 1]],
-  barracks: [['bed', 1, 2, true], ['bed', 1, 2, true], ['bed', 1, 2, true], ['bed', 1, 2, true], ['chest', 1, 1, true]],
-  'mill floor': [['millstone', 3, 3], ['sack', 1, 1, true], ['sack', 1, 1, true], ['sack', 1, 1, true], ['barrel', 1, 1, true]],
-  'tack room': [['rack', 2, 1, true], ['chest', 1, 1, true], ['sack', 1, 1, true]],
-  lookout: [['chest', 1, 1, true]],
-  "lord's chamber": [['bed', 2, 2, true], ['desk', 2, 1], ['chest', 1, 1, true]],
-};
-
 /** Rooms that get most of their part (the rest is split between the others). */
 const BIG_ROOMS = new Set(['common room', 'nave', 'great hall', 'shop floor', 'forge', 'mill floor', 'stable', 'main room']);
-
-export const RUG_COLORS = ['#8b3a3a', '#3a5a8b', '#6b4f2a', '#4f6b3a', '#7a4a7a'];
 
 /** Which shape suits a kind of building (some variety, more for richer places). */
 export function pickShape(rng: Rng, type: BuildingType): Shape {
@@ -415,12 +383,6 @@ function sharedEdge(a: Box, b: Box): number[] | null {
   return null;
 }
 
-// What a square inside a building holds while it's being furnished.
-const FREE = 0;
-const SOLID = 1; // furniture, stairs, pillars: nothing else goes here and nobody walks through
-const CLEAR = 2; // in front of doors and stairs: kept free
-const SEAT = 3; // a chair: taken, but people get past
-
 export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
   const rng = spec.seed !== undefined ? makeRng(spec.seed) : shared;
   const upper = spec.floor === 'upper';
@@ -438,6 +400,13 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
   const turn = (a: number) => (frame.grid ? quarter(a) : a);
   const dirWorld = (a: number) => turn(Math.atan2(Math.cos(a) * u.y + Math.sin(a) * n.y, Math.cos(a) * u.x + Math.sin(a) * n.x));
   const angleU = turn(Math.atan2(u.y, u.x));
+  // A piece turned by a has its back towards (sin a, -cos a): the world angle with its back the same way.
+  const mirrored = u.x * n.y - u.y * n.x < 0;
+  const backWorld = (a: number) => {
+    const bx = Math.sin(a);
+    const by = -Math.cos(a);
+    return turn(Math.atan2(bx * u.x + by * n.x, -(bx * u.y + by * n.y)));
+  };
   const parts = partsFor(rng, spec, W, D);
   const main = parts[0];
   const inside: Feature[] = [];
@@ -567,6 +536,8 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
     const k = ks.find((k) => touching.every((x) => x <= k - 1 || x >= k + doorWidth + 1)) ?? ks.find((k) => touching.every((x) => x <= k || x >= k + doorWidth)) ?? lo;
     frontX = k;
     mark(k, 0, doorWidth, 1, CLEAR);
+    // (and room to come in: the squares round the inside of the door stay free of furniture)
+    for (let y = 0; y <= 1; y++) for (let x = k - 1; x <= k + doorWidth; x++) if (covered(x, y) && cellAt(x, y) === 0) mark(x, y, 1, 1, CLEAR);
     doorsAt.push({ x: k + doorWidth / 2, y: 0 });
     inside.push(tag({ t: 'door', x: k + doorWidth / 2, y: 0, a: 0, w: doorWidth + extra + overlap }));
   }
@@ -636,141 +607,28 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
     else if (ax === bx && Number.isInteger(ax)) for (let y = Math.ceil(Math.min(ay, by)); y < Math.floor(Math.max(ay, by)); y++) wallSides.add(`v${ax},${y}`);
   }
 
-  /** Puts a piece in squares (X, Y, w × h as it stands), turned by a; false if they aren't free or it would cut the room off. */
-  const placeAt = (kind: string, X: number, Y: number, w: number, h: number, a: number, r: Box, fw: number, fh: number) => {
-    for (let y = Y; y < Y + h; y++) for (let x = X; x < X + w; x++) if (x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h || cellAt(x, y) !== FREE) return false;
-    const before = state.slice();
-    mark(X, Y, w, h, SOLID);
-    if (!passable(r)) {
-      state.set(before);
-      return false;
-    }
-    inside.push(tag({ t: 'furniture', kind, x: X + w / 2, y: Y + h / 2, w: fw, h: fh, a }));
-    return true;
-  };
-
-  /** Whether everything kept clear in a room (doorways, the foot of the stairs) can still be reached. */
-  const passable = (r: Box) => {
-    const clear: [number, number][] = [];
-    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (cellAt(x, y) === CLEAR) clear.push([x, y]);
-    if (clear.length < 2) return true;
-    const seen = new Set([clear[0].join(',')]);
-    const todo = [clear[0]];
-    while (todo.length) {
-      const [x, y] = todo.pop()!;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nx = x + dx;
-        const ny = y + dy;
-        const k = `${nx},${ny}`;
-        if (nx < r.x || ny < r.y || nx >= r.x + r.w || ny >= r.y + r.h || seen.has(k) || cellAt(nx, ny) === SOLID) continue;
-        seen.add(k);
-        todo.push([nx, ny]);
-      }
-    }
-    return clear.every((c) => seen.has(c.join(',')));
-  };
-
-  /** Floor decoration, pillars, pews and furniture for one room. */
-  const furnish = (r: Room) => {
-    const room = r.name;
-    // Pillars in big halls (they block movement), in two lines along the room.
-    if ((room === 'nave' || room === 'great hall') && Math.min(r.w, r.h) >= 9 && Math.max(r.w, r.h) >= 7) {
-      const long = r.h >= r.w;
-      const len = long ? r.h : r.w;
-      for (let t = 2; t <= len - 3; t += 3) {
-        for (const s of [1, (long ? r.w : r.h) - 2]) {
-          const X = long ? r.x + s : r.x + t;
-          const Y = long ? r.y + t : r.y + s;
-          if (cellAt(X, Y) !== FREE) continue;
-          mark(X, Y, 1, 1, SOLID);
-          if (!passable(r)) {
-            mark(X, Y, 1, 1, FREE);
-            continue;
-          }
-          inside.push(tag({ t: 'column', x: X + 0.5, y: Y + 0.5, r: 0.4 }));
-          localWalls.push([X, Y, X + 1, Y], [X + 1, Y, X + 1, Y + 1], [X + 1, Y + 1, X, Y + 1], [X, Y + 1, X, Y]);
-        }
-      }
-    }
-    if (room === 'nave') {
-      // The altar at the back, pews in rows facing it with an aisle down the middle.
-      const aw = Math.min(3, r.w - 2);
-      if (aw >= 2 && spec.shape !== 'apse') placeAt('altar', r.x + Math.floor((r.w - aw) / 2), r.y + r.h - 1, aw, 1, Math.PI, r, aw, 1);
-      const inset = Math.min(r.w, r.h) >= 9 ? 2 : 1;
-      const pw = Math.min(3, Math.floor((r.w - inset * 2 - 1) / 2));
-      if (pw >= 2) for (let Y = r.y + 2; Y <= r.y + r.h - 4; Y += 2) for (const X of [r.x + inset, r.x + r.w - inset - pw]) placeAt('pew', X, Y, pw, 1, Math.PI, r, pw, 1);
-    }
-    if (rng.chance(room.includes('bedroom') || room === 'main room' || room === 'great hall' || room === 'nave' ? 0.6 : 0.15) && r.w > 4 && r.h > 4) {
-      const w = Math.min(r.w - 2, rng.int(2, 4));
-      const h = Math.min(r.h - 2, rng.int(2, 3));
-      const X = rng.int(r.x + 1, r.x + r.w - w - 1);
-      const Y = rng.int(r.y + 1, r.y + r.h - h - 1);
-      const color = rng.pick(RUG_COLORS);
-      // Not under a pillar or the stairs.
-      let clear = true;
-      for (let y = Y; y < Y + h; y++) for (let x = X; x < X + w; x++) if (cellAt(x, y) === SOLID) clear = false;
-      if (clear) inside.push(tag({ t: 'rug', x: X + w / 2, y: Y + h / 2, w, h, a: 0, color }));
-    }
-
-    /** Chairs round a table (a desk: one, in front), each facing it. */
-    const seats = (kind: string, X: number, Y: number, w: number, h: number, turned: boolean) => {
-      const spots: [number, number, number][] = [];
-      if (kind === 'desk') spots.push(turned ? [X + w, Y, Math.PI / 2] : [X, Y + h, Math.PI]);
-      else {
-        for (let x = X; x < X + w; x++) spots.push([x, Y - 1, 0], [x, Y + h, Math.PI]);
-        for (let y = Y; y < Y + h; y++) spots.push([X - 1, y, -Math.PI / 2], [X + w, y, Math.PI / 2]);
-      }
-      for (const [x, y, a] of spots) {
-        if (x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h || cellAt(x, y) !== FREE || !rng.chance(kind === 'desk' ? 0.9 : 0.6)) continue;
-        mark(x, y, 1, 1, SEAT);
-        inside.push(tag({ t: 'furniture', kind: 'chair', x: x + 0.5, y: y + 0.5, w: 1, h: 1, a }));
-      }
-    };
-
-    const place = (kind: string, fw: number, fh: number, atWall: boolean) => {
-      for (let tries = 0; tries < 30; tries++) {
-        if (atWall) {
-          // Its back to a wall: along the room's near, far, right or left side.
-          const side = rng.int(0, 3);
-          const along = side % 2 === 0 ? r.w : r.h;
-          if (fw > along || fh > (side % 2 === 0 ? r.h : r.w)) continue;
-          const s = rng.int(0, along - fw);
-          const run = Array.from({ length: fw }, (_, i) => i);
-          let spot: [number, number, number, number, number, string[]];
-          if (side === 0) spot = [r.x + s, r.y, fw, fh, 0, run.map((i) => `h${r.x + s + i},${r.y}`)];
-          else if (side === 2) spot = [r.x + s, r.y + r.h - fh, fw, fh, Math.PI, run.map((i) => `h${r.x + s + i},${r.y + r.h}`)];
-          else if (side === 1) spot = [r.x + r.w - fh, r.y + s, fh, fw, Math.PI / 2, run.map((i) => `v${r.x + r.w},${r.y + s + i}`)];
-          else spot = [r.x, r.y + s, fh, fw, -Math.PI / 2, run.map((i) => `v${r.x},${r.y + s + i}`)];
-          const [X, Y, w, h, a, back] = spot;
-          if (!back.every((k) => wallSides.has(k))) continue;
-          if (placeAt(kind, X, Y, w, h, a, r, fw, fh)) return true;
-        } else {
-          // Out in the room, a square from the walls; long pieces may stand either way.
-          const turned = fw !== fh && rng.chance(0.35);
-          const w = turned ? fh : fw;
-          const h = turned ? fw : fh;
-          if (w + 2 > r.w || h + 2 > r.h) {
-            if (turned) continue;
-            return false;
-          }
-          const X = rng.int(r.x + 1, r.x + r.w - w - 1);
-          const Y = rng.int(r.y + 1, r.y + r.h - h - 1);
-          if (!placeAt(kind, X, Y, w, h, turned ? Math.PI / 2 : 0, r, fw, fh)) continue;
-          if (kind === 'table' || kind === 'long table' || kind === 'desk') seats(kind, X, Y, w, h, turned);
-          return true;
-        }
-      }
-      return false;
-    };
-
-    for (const [kind, fw0, fh, atWall] of FURNITURE[room] ?? []) {
-      // Tables too long for the room are made a square or two shorter.
-      for (let fw = fw0; fw >= Math.max(1, fw0 - (kind.includes('table') ? 2 : 0)); fw--) if (place(kind, fw, fh, !!atWall)) break;
-    }
-  };
-
   // ---- floors and furniture, room by room ----
-  for (const r of rooms) {
+  // (Furniture has random numbers of its own, one stream per room: changing what goes in a
+  // room never moves a wall, a window, the next room's things or the village around.)
+  const tilts = new WeakMap<Feature, number>();
+  const grid: Grid = {
+    cellAt,
+    mark,
+    wallSides,
+    add: (f, tilt) => {
+      const t = tag(f);
+      inside.push(t);
+      if (tilt) tilts.set(t, tilt);
+    },
+    column: (X, Y) => {
+      inside.push(tag({ t: 'column', x: X + 0.5, y: Y + 0.5, r: 0.4 }));
+      localWalls.push([X, Y, X + 1, Y], [X + 1, Y, X + 1, Y + 1], [X + 1, Y + 1, X, Y + 1], [X, Y + 1, X, Y]);
+    },
+  };
+  const furnishSeed = `${spec.seed ?? `${id}@${Math.round(spec.c.x * 10)},${Math.round(spec.c.y * 10)}`}:${upper ? 'up' : 'down'}`;
+  const kitFor = (r: Room, i: number) =>
+    new Kit(grid, r, makeRng(hashKey(`${furnishSeed}:${i}`)), doorsAt.filter((d) => d.x >= r.x && d.x <= r.x + r.w && d.y >= r.y && d.y <= r.y + r.h));
+  rooms.forEach((r, ri) => {
     inside.push(tag({ t: 'floor', poly: [{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }], room: r.name, material: MATERIAL[r.name] ?? 'wood' }));
     if (bay) {
       // The piece of the bay this room opens onto: the same floor.
@@ -785,13 +643,12 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
     }
     if (r.open) {
       // A chancel: the altar against its back wall.
-      const aw = Math.min(3, r.w - 2);
-      if (r.y >= D && aw >= 2) placeAt('altar', r.x + Math.floor((r.w - aw) / 2), r.y + r.h - 1, aw, 1, Math.PI, r, aw, 1);
-      continue;
+      if (r.y >= D) altar(kitFor(r, ri));
+      return;
     }
     inside.push(tag({ t: 'label', x: r.x + r.w / 2, y: r.y + r.h / 2, text: r.name }));
-    furnish(r);
-  }
+    furnishRoom(kitFor(r, ri), grid, r.name, { apse: spec.shape === 'apse' });
+  });
 
   // ---- windows along the outside, one square wide, between the doors and inside walls ----
   if (spec.type !== 'ruin' && spec.type !== 'farm') {
@@ -820,6 +677,35 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
         inside.push(tag({ t: 'window', x: p.x, y: p.y, a: Math.atan2(b.y - a.y, b.x - a.x), w: 1 }));
       }
     }
+  }
+
+  // ---- against the outside walls (alone only), with random numbers of their own ----
+  const outside: Feature[] = [];
+  if (spec.yard && !upper && !spec.ruined) {
+    const edges: OuterEdge[] = [];
+    for (const l of loops)
+      for (let i = 0; i < l.length; i++) {
+        const a = l[i];
+        const b = l[(i + 1) % l.length];
+        if (a.x !== b.x && a.y !== b.y) continue;
+        if (bay && bay.pts.some((p) => p.x === a.x && p.y === a.y) && bay.pts.some((p) => p.x === b.x && p.y === b.y)) continue;
+        // (the square on one side of the wall is inside: the way out is to the other)
+        const inFirst = a.y === b.y ? covered(Math.floor(Math.min(a.x, b.x)), a.y - 1) : covered(a.x - 1, Math.floor(Math.min(a.y, b.y)));
+        edges.push({ a, b, out: a.y === b.y ? { x: 0, y: inFirst ? 1 : -1 } : { x: inFirst ? 1 : -1, y: 0 } });
+      }
+    const near = (p: Point, X: number, Y: number, d: number) => Math.hypot(X + 0.5 - p.x, Y + 0.5 - p.y) < d;
+    const blocked = (X: number, Y: number) =>
+      covered(X, Y) ||
+      doorsAt.some((d) => near(d, X, Y, 2.3)) ||
+      (Y < 0 && Y >= -3 && X >= frontX - 1 && X <= frontX + doorWidth) ||
+      (!!bay && X + 1 > bay.c.x - bay.r - 0.5 && X < bay.c.x + bay.r + 0.5 && Y + 1 > bay.c.y - bay.r - 0.5 && Y < bay.c.y + bay.r + 0.5);
+    const fires = inside.filter((f): f is Extract<Feature, { t: 'furniture' }> => f.t === 'furniture' && (f.kind === 'hearth' || f.kind === 'forge' || f.kind === 'oven'));
+    const tilt = new Map<Feature, number>();
+    yard(makeRng(hashKey(`${furnishSeed}:yard`)), spec.type, edges, blocked, fires, (f, t) => {
+      outside.push(f);
+      if (t) tilt.set(f, t);
+    });
+    for (const [f, t] of tilt) tilts.set(f, t);
   }
 
   if (spec.ruined) {
@@ -862,7 +748,13 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
         return { ...f, poly: f.poly.map(toWorld) };
       case 'door':
       case 'window':
-      case 'furniture':
+      case 'furniture': {
+        // (turned so its back stays against its wall, also where the frame is mirrored, as for
+        // a building alone with its front at the bottom; a tilt the other way there too)
+        const t = (tilts.get(f) ?? 0) * (mirrored ? -1 : 1);
+        const a = backWorld(f.a);
+        return { ...f, ...toWorld(f), a: t ? Math.round((a + t) * 1000) / 1000 : a };
+      }
       case 'rug':
       case 'stairs':
         return { ...f, ...toWorld(f), a: dirWorld(f.a) };
@@ -946,6 +838,7 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
     ...(cellar ? { cellar: onSquareInside(cellar) } : {}),
     ...(stairs ? { upstairs: onSquareInside(stairs) } : {}),
     footprint: shown.map((p) => frame.corners(p).map((q) => ({ x: q.x + shift.x, y: q.y + shift.y }))),
+    ...(outside.length ? { outside: outside.map(world) } : {}),
   };
 }
 

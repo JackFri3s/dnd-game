@@ -61,7 +61,7 @@ export const SIZE_SQUARES: Record<string, number> = { Tiny: 1, Small: 1, Medium:
  * The name of the art index this build of the game reads. A new art build that looks different
  * gets a new name, so screens still running the old game keep reading the old index and atlases.
  */
-export const ART_INDEX = 'index-10.json';
+export const ART_INDEX = 'index-11.json';
 
 export const ART_CREDIT = 'Map art and tokens from Forgotten Adventures, www.forgotten-adventures.net';
 
@@ -117,6 +117,10 @@ export const FURNITURE_KINDS = [
   // More of what stands about a village (shared/pieces.ts).
   'basket', 'ladder', 'coop', 'plant pot', 'pottery', 'sign board', 'grindstone', 'farm tools', 'fishing net', 'fish basket',
   'beehive', 'milk churn', 'scarecrow', 'water butt', 'covered barrel',
+  // Rooms furnished by purpose (shared/furnish.ts): seats at the bar, cupboards and side tables
+  // with things on them, the forge's helpers, and heaps of stores (a 2×2 corner heap, a 2×1 run).
+  // ('barrels' and 'crates', rows of them, are drawn one picture a square.)
+  'stool', 'cupboard', 'side table', 'wine rack', 'keg', 'cauldron', 'bellows', 'quench', 'tool rack', 'coal', 'heap', 'stores',
   // Life: animals and townsfolk standing about (pictures only: they don't block anyone).
   'chicken', 'cat', 'dog', 'goat', 'pig', 'sheep', 'horse', 'ox', 'townsfolk',
 ] as const;
@@ -145,6 +149,10 @@ export const MAP_THINGS = [
   'chimney', 'smoke',
   // Along streams (client/src/map/stream.ts): cattails among the reeds, mossy stones, foam, a fallen log.
   'reeds', 'stone', 'foam', 'log',
+  // Small things drawn on furniture from the seed, never stored (client/src/map/clutter.ts):
+  // mugs, plates and food along a bar or counter, tools on a workbench, coal and slag on the
+  // floor round a forge.
+  'top-bar', 'top-tools', 'coal-bits',
 ] as const;
 
 /**

@@ -7,6 +7,7 @@ import { HOURS, sunOf, type Hour } from '../board/light.ts';
 import { groundOf, type Ground, type Pic } from '../map/textured.ts';
 import { furnitureKey, placeSalt } from '../../../shared/art.ts';
 import { hasArt, spriteFor, useArt, type LoadedArt } from '../art.ts';
+import { DRAWN_AS, HEAP_OF, ROWS, bitsOf, squaresOf } from '../map/clutter.ts';
 import { Sprite } from './ArtSprites.tsx';
 import type { IconName } from './Icon.tsx';
 
@@ -339,10 +340,33 @@ function ItemView({ item, art, seed, under }: { item: Item; art: LoadedArt | nul
   // Furniture and rugs: a picture from the art when it has one.
   if (art && (item.k === 'furniture' || item.k === 'rug')) {
     const f = item.f;
+    // A row of barrels or crates: one picture a square.
+    if (item.k === 'furniture' && ROWS[item.f.kind]) {
+      const parts = squaresOf(item.f, ROWS[item.f.kind], seed);
+      return (
+        <>
+          {parts.map((p, i) => (
+            <ItemView key={i} item={{ k: 'furniture', f: p }} art={art} seed={seed} under={under} />
+          ))}
+        </>
+      );
+    }
     const v = item.k === 'furniture' ? item.f.v : undefined;
     const n = spriteFor(art, [item.k === 'rug' ? 'rug' : furnitureKey(item.f.kind)], seed, placeSalt(f.x, f.y), v);
     const k = item.k === 'furniture' ? sizeOf(item.f) : 1;
-    if (n !== null) return <BoxPicture n={n} x={f.x} y={f.y} w={f.w * k} h={f.h * k} a={f.a} />;
+    if (n !== null) {
+      // (and the small things on it or round it, from the seed)
+      const bits = item.k === 'furniture' ? bitsOf(item.f, seed) : [];
+      return (
+        <>
+          <BoxPicture n={n} x={f.x} y={f.y} w={f.w * k} h={f.h * k} a={f.a} />
+          {bits.map((b, i) => {
+            const m = spriteFor(art, [b.key], seed, placeSalt(b.x, b.y));
+            return m === null ? null : <BoxPicture key={i} n={m} x={b.x} y={b.y} w={b.w} h={b.h} a={b.a} />;
+          })}
+        </>
+      );
+    }
   }
   if (item.k === 'label') {
     const number = /^\d+$/.test(item.f.text);
@@ -417,6 +441,10 @@ const DRAWN_SIZE: Record<string, [number, number, boolean?]> = {
 const CAMP_THINGS_BELOW = new Set(['tent', 'campfire', 'bedroll', 'log', 'weapons', 'cart']);
 
 function Furniture({ f, under }: { f: Extract<Feature, { t: 'furniture' }>; under: boolean }) {
+  // Newer kinds borrow a drawn shape; rows and heaps are drawn as the things in them.
+  if (DRAWN_AS[f.kind]) return <Furniture f={{ ...f, kind: DRAWN_AS[f.kind] }} under={under} />;
+  const parts = ROWS[f.kind] ? squaresOf(f, ROWS[f.kind], 0) : HEAP_OF[f.kind] ? squaresOf(f, 'crate', 0).map((p, i) => ({ ...p, kind: HEAP_OF[f.kind][i % HEAP_OF[f.kind].length] })) : null;
+  if (parts) return <>{parts.map((p, i) => <Furniture key={i} f={p} under={under} />)}</>;
   // (Older maps have their furniture at its own size: drawn as it is.)
   const [kw, kh, back] = (Number.isInteger(f.w) && Number.isInteger(f.h) && DRAWN_SIZE[f.kind]) || [1, 1];
   const w = f.w * kw * sizeOf(f);

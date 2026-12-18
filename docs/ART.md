@@ -156,6 +156,12 @@ paths. How the pieces fit together:
   stream): an end piece at each bank with the path's earth over it, long and short pieces fitted
   between. Drawn above the water and its shade; the deck casts its shadow of the hour on the water
   (it stands above it). Without the art: drawn planks or logs, rails and posts, and a soft shadow.
+- **Clutter by purpose** (`shared/furnish.ts`, `client/src/map/clutter.ts`): rooms are furnished round an anchor
+  (bar, hearth, forge, oven, bed) with its helpers close by, runs along the walls and heaps in the corners
+  (`heap` 2×2 and `stores` 2×1 are one record each, pictures of ready-made heaps). Small things are not stored:
+  the screens draw them from the seed (food and mugs along a bar or counter, tools on a workbench, coal and
+  slag round a forge); rows of barrels or crates (`barrels`, `crates`) are one record drawn a picture a square.
+  Without the art the newer kinds borrow an older drawn shape (`DRAWN_AS`).
 - **Doors and windows** are pack pictures fitted to the doorway (doors stretched to the wall's
   thickness so they read across the table); open doors swing on their hinge. Doors inside a
   building stay hidden while its roof is on.
@@ -243,6 +249,6 @@ Open the game with `?art=local` on each screen (remembered on that device; `?art
 5. Commit `wrangler.jsonc` and the new types, let CI pass, deploy as usual.
 
 A new build makes new atlas names (they are named by their content), so devices download only
-what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-10.json` now): when a build
+what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-11.json` now): when a build
 looks different, give the index a new name, so screens still running the old game keep the old
 index and its atlases. Old atlases can be deleted only once no deployed game reads their index.

@@ -617,6 +617,62 @@
    "aspect": 3,
    "keep": 3
   },
+  "top-bar": {
+   "files": [
+    "core:!Core_Settlements/Clutter/!Arranged_Clutter/Table_Arrangements/Table_Arrangement_A10_1x1.webp",
+    "core:!Core_Settlements/Clutter/!Arranged_Clutter/Table_Arrangements/Table_Arrangement_A13_1x1.webp",
+    "core:!Core_Settlements/Clutter/!Arranged_Clutter/Table_Arrangements/Table_Arrangement_A157_1x1.webp",
+    "core:!Core_Settlements/Clutter/!Arranged_Clutter/Table_Arrangements/Table_Arrangement_A160_1x1.webp",
+    "core:!Core_Settlements/Clutter/!Arranged_Clutter/Table_Arrangements/Table_Arrangement_A164_1x1.webp",
+    "core:!Core_Settlements/Clutter/!Arranged_Clutter/Table_Arrangements/Table_Arrangement_A167_1x1.webp",
+    "core:!Core_Settlements/Clutter/!Arranged_Clutter/Table_Arrangements/Table_Arrangement_A172_1x1.webp",
+    "core:!Core_Settlements/Clutter/!Arranged_Clutter/Table_Arrangements/Table_Arrangement_A176_1x1.webp",
+    "core:!Core_Settlements/Clutter/!Arranged_Clutter/Table_Arrangements/Table_Arrangement_A182_1x1.webp",
+    "core:!Core_Settlements/Clutter/!Arranged_Clutter/Table_Arrangements/Table_Arrangement_A185_1x1.webp",
+    "core:!Core_Settlements/Clutter/!Arranged_Clutter/Table_Arrangements/Table_Arrangement_A189_1x1.webp",
+    "core:!Core_Settlements/Clutter/!Arranged_Clutter/Table_Arrangements/Table_Arrangement_A192_1x1.webp",
+    "core:!Core_Settlements/Clutter/!Arranged_Clutter/Table_Arrangements/Table_Arrangement_A196_1x1.webp",
+    "core:!Core_Settlements/Clutter/!Arranged_Clutter/Table_Arrangements/Table_Arrangement_A20_1x1.webp",
+    "core:!Core_Settlements/Clutter/!Arranged_Clutter/Table_Arrangements/Table_Arrangement_A2_1x1.webp",
+    "core:!Core_Settlements/Clutter/!Arranged_Clutter/Table_Arrangements/Table_Arrangement_A6_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 5,
+   "scale": 0.75
+  },
+  "top-tools": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Smithing_Tools/Hammers/Blacksmith_Hammer_Wood_Ashen_C1_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Smithing_Tools/Hammers/Blacksmith_Hammer_Wood_Ashen_C2_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Smithing_Tools/Tongs_and_Clamps/Clamp_Metal_Gray_A1_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Smithing_Tools/Tongs_and_Clamps/Clamp_Metal_Gray_A2_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Toolboxes/Filled/Toolbox_Metal_Gray_Filled_A1_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Toolboxes/Filled/Toolbox_Metal_Gray_Filled_A2_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Toolboxes/Filled/Toolbox_Wood_Ashen_Filled_A1_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Toolboxes/Filled/Toolbox_Wood_Ashen_Filled_A2_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 5,
+   "scale": 0.6
+  },
+  "coal-bits": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Mining/Mine_Carts/Mine_Cart_Fills/Coal/Coal_Spill_01_A_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Mining/Mine_Carts/Mine_Cart_Fills/Coal/Coal_Spill_02_A_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Smelting/Slags_and_Chunks/Slag_Cold_A1_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Smelting/Slags_and_Chunks/Slag_Cold_A3_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Smelting/Slags_and_Chunks/Slag_Cold_A4_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Smelting/Slags_and_Chunks/Slag_Cold_A5_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Smelting/Slags_and_Chunks/Slag_Cold_A7_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Smelting/Slags_and_Chunks/Slag_Cold_A8_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 5,
+   "scale": 0.5
+  },
   "furniture:table": {
    "files": [
     "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Ashen_Filled_A1_2x1.webp",
@@ -684,14 +740,14 @@
   },
   "furniture:workbench": {
    "files": [
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Ashen_Filled_A1_2x1.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Ashen_Filled_B1_2x1.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_A1_2x1.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_B1_2x1.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Light_Filled_B1_2x1.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Red_Filled_A1_2x1.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Red_Filled_B1_2x1.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Walnut_Filled_A1_2x1.webp"
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Ashen_E_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Ashen_I_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Dark_F_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Dark_K_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Light_H_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Red_E_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Red_J_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Walnut_G_2x1.webp"
    ],
    "as": "object",
    "aspect": 2.4,
@@ -1356,6 +1412,180 @@
    "as": "object",
    "aspect": 2,
    "keep": 2
+  },
+  "furniture:stool": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Seating/Stools/Stool_Wood_Ashen_A_1x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Stools/Stool_Wood_Dark_A_1x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Stools/Stool_Wood_Light_B_1x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Stools/Stool_Wood_Red_B_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3
+  },
+  "furniture:cupboard": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Cupboards_and_Wardrobes/Filled/Cupboard_Wood_Ashen_Filled_A1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Cupboards_and_Wardrobes/Filled/Cupboard_Wood_Ashen_Filled_B3_2x1.webp",
+    "core:!Core_Settlements/Furniture/Cupboards_and_Wardrobes/Filled/Cupboard_Wood_Ashen_Filled_D2_2x1.webp",
+    "core:!Core_Settlements/Furniture/Cupboards_and_Wardrobes/Filled/Cupboard_Wood_Dark_Filled_B1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Cupboards_and_Wardrobes/Filled/Cupboard_Wood_Dark_Filled_C3_2x1.webp",
+    "core:!Core_Settlements/Furniture/Cupboards_and_Wardrobes/Filled/Cupboard_Wood_Light_Filled_A2_2x1.webp",
+    "core:!Core_Settlements/Furniture/Cupboards_and_Wardrobes/Filled/Cupboard_Wood_Light_Filled_C1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Cupboards_and_Wardrobes/Filled/Cupboard_Wood_Light_Filled_D3_2x1.webp",
+    "core:!Core_Settlements/Furniture/Cupboards_and_Wardrobes/Filled/Cupboard_Wood_Red_Filled_B2_2x1.webp",
+    "core:!Core_Settlements/Furniture/Cupboards_and_Wardrobes/Filled/Cupboard_Wood_Red_Filled_D1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Cupboards_and_Wardrobes/Filled/Cupboard_Wood_Walnut_Filled_A3_2x1.webp",
+    "core:!Core_Settlements/Furniture/Cupboards_and_Wardrobes/Filled/Cupboard_Wood_Walnut_Filled_C2_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 2.6,
+   "keep": 4
+  },
+  "furniture:side table": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Ashen_Filled_C1_1x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Ashen_Filled_C2_1x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Dark_Filled_C1_1x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Dark_Filled_C2_1x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Light_Filled_C1_1x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Light_Filled_C2_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3
+  },
+  "furniture:wine rack": {
+   "files": [
+    "core:!Core_Settlements/Clutter/Glassware/Wine_Racks/Wine_Rack_Wood_Ashen_A_2x1.webp",
+    "core:!Core_Settlements/Clutter/Glassware/Wine_Racks/Wine_Rack_Wood_Dark_A_2x1.webp",
+    "core:!Core_Settlements/Clutter/Glassware/Wine_Racks/Wine_Rack_Wood_Light_C_2x1.webp",
+    "core:!Core_Settlements/Clutter/Glassware/Wine_Racks/Wine_Rack_Wood_Red_C_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 4,
+   "keep": 2
+  },
+  "furniture:keg": {
+   "files": [
+    "core:!Core_Settlements/Decor/Storage/Barrels/Keg_Wood_Ashen_A_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Barrels/Keg_Wood_Dark_C_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Barrels/Keg_Wood_Light_E_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Barrels/Keg_Wood_Red_G_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1.4,
+   "keep": 2
+  },
+  "furniture:cauldron": {
+   "files": [
+    "core:!Core_Settlements/Clutter/Food/Prepared_Meals/Cauldrons/Cauldron_Metal_Gray_Filled_A1_1x1.webp",
+    "core:!Core_Settlements/Clutter/Food/Prepared_Meals/Cauldrons/Cauldron_Metal_Gray_Filled_A2_1x1.webp",
+    "core:!Core_Settlements/Clutter/Food/Prepared_Meals/Cauldrons/Cauldron_Metal_Gray_Filled_A3_1x1.webp",
+    "core:!Core_Settlements/Clutter/Food/Prepared_Meals/Cauldrons/Cauldron_Metal_Gray_Filled_A4_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 2
+  },
+  "furniture:bellows": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Bellows/Bellows_Large_Wood_Ashen_B_3x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Bellows/Bellows_Large_Wood_Dark_B_3x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Bellows/Bellows_Large_Wood_Light_B_3x2.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Bellows/Bellows_Large_Wood_Red_B_3x2.webp"
+   ],
+   "as": "object",
+   "aspect": 2,
+   "keep": 2
+  },
+  "furniture:quench": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Troughs/Trough_Metal_Gray_Water_Blue_A1_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Troughs/Trough_Metal_Gray_Water_Clear_A1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 0.8,
+   "keep": 2
+  },
+  "furniture:tool rack": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Smithing_Tools/Hammers/Hammer_Rack_Metal_Gray_Filled_A1_Ashen_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Smithing_Tools/Hammers/Hammer_Rack_Metal_Gray_Filled_A1_Dark_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Smithing_Tools/Hammers/Hammer_Rack_Metal_Gray_Filled_A1_Light_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Smithing/Smithing_Tools/Hammers/Hammer_Rack_Metal_Rusty_Filled_A1_Ashen_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 2
+  },
+  "furniture:coal": {
+   "files": [
+    "core:!Core_Settlements/Decor/Storage/Sacks/Sack_Black_Open_Coal_A1_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Sacks/Sack_Black_Open_Coal_B1_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Sacks/Sack_Brown_Open_Coal_A1_1x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Sacks/Sack_Brown_Open_Coal_B1_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Fireplaces/Fireplace_Accessories/Coal_Box_Wood_Dark_Metal_Gray_A1_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Fireplaces/Fireplace_Accessories/Coal_Box_Wood_Dark_Metal_Gray_A2_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3
+  },
+  "furniture:heap": {
+   "files": [
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_D10_2x2.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_D12_2x2.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_D14_2x2.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_D16_2x2.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_D18_2x2.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_D1_2x2.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_D21_2x2.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_D23_2x2.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_D25_2x2.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_D27_2x2.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_D29_2x2.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_D30_2x2.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_D32_2x2.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_D34_2x2.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_D3_2x2.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_D44_2x2.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_D50_2x2.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_D54_2x2.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_D6_2x2.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_D8_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 5
+  },
+  "furniture:stores": {
+   "files": [
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_B21_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_B23_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_B25_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_B27_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_B29_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_B31_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_B33_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_B35_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_B37_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_B39_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_B42_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_B44_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_B51_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_B55_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_B57_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_B60_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_B62_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_B66_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_B69_2x1.webp",
+    "core:!Core_Settlements/Decor/Storage/Arranged_Storage/Storage_Arrangement_B71_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 2,
+   "keep": 6
   },
   "furniture:chicken": {
    "files": [

@@ -77,7 +77,7 @@ function generateBuilding(seed: number, type: BuildingType, name: string, ctx: P
   const cellar = (type === 'inn' || type === 'hall' || type === 'ruin' || type === 'temple' || type === 'house') && rng.chance(type === 'house' ? 0.25 : 0.6);
   // Made around (0, 0) with its front at the bottom, then moved into the map.
   const upstairs = type !== 'ruin' && hasUpstairs(type, W, D);
-  const made = makeBuilding(rng, { id: 'b1', type, c: { x: 0, y: 0 }, u: { x: 1, y: 0 }, n: { x: 0, y: -1 }, W, D, shape: pickShape(rng, type), roof: 'wood', ruined: type === 'ruin', cellar, upstairs, seed: rng.int(1, 1e9) });
+  const made = makeBuilding(rng, { id: 'b1', type, c: { x: 0, y: 0 }, u: { x: 1, y: 0 }, n: { x: 0, y: -1 }, W, D, shape: pickShape(rng, type), roof: 'wood', ruined: type === 'ruin', cellar, upstairs, seed: rng.int(1, 1e9), yard: true });
   const { size, move, features } = placeAlone(made);
   const out = move(made.door.outside);
   const entrances: Entrance[] = [{ id: 'exit', name: 'Outside', kind: 'exit', x: out.x, y: out.y, targetId: null }];
@@ -107,7 +107,7 @@ function placeAlone(made: MadeBuilding) {
   const dy = Math.ceil(margin - Math.min(...all.map((p) => p.y)));
   const size = { w: Math.ceil(Math.max(...all.map((p) => p.x)) + dx + margin), h: Math.ceil(Math.max(...all.map((p) => p.y)) + dy + margin + 1) };
   const move = (p: Point) => ({ x: r2(p.x + dx), y: r2(p.y + dy) });
-  const features = [made.building, ...made.inside].map((f) => shiftFeature(f, dx, dy));
+  const features = [made.building, ...made.inside, ...(made.outside ?? [])].map((f) => shiftFeature(f, dx, dy));
   return { size, move, features };
 }
 

@@ -3,7 +3,8 @@
 //   node scripts/shots.mjs --base http://localhost:4199 --out DIR [options] SHOT... | --file shots.json
 //
 // A shot is "key=value ..." (or an object in the JSON list):
-//   kind=village seed=42 size=medium   the place to generate (kind and size as the DM's menu)
+//   kind=village seed=42 size=medium   the place to generate (kind and size as the DM's menu;
+//                                      building=inn|smithy|... for kind=building)
 //   view=whole | square | X,Y          the whole place, its square (or middle), or a point in squares
 //   zoom=60                            screen pixels per square (not for view=whole)
 //   hour=noon | morning | dusk | night
@@ -46,7 +47,7 @@ const HOURS = { noon: { time: 'day', daylight: 'midday' }, morning: { time: 'day
 const parse = (s) => Object.fromEntries(s.split(/\s+/).filter(Boolean).map((kv) => kv.split('=')));
 const shots = (file ? JSON.parse(readFileSync(file, 'utf8')) : args.map(parse)).map((s) => ({ kind: 'village', size: 'medium', view: 'square', hour: 'noon', zoom: 60, ...s, seed: Number(s.seed ?? 1) }));
 if (!shots.length) throw new Error('No shots: give "seed=1 view=square ..." or --file shots.json');
-const nameOf = (s, seed = s.seed) => s.name ? (SHEET ? `${s.name}-${seed}` : s.name) : `${s.kind}-${seed}-${typeof s.view === 'string' ? s.view.replace(',', '_') : `${s.view.x}_${s.view.y}`}-${s.hour}`;
+const nameOf = (s, seed = s.seed) => s.name ? (SHEET ? `${s.name}-${seed}` : s.name) : `${s.building ?? s.kind}-${seed}-${typeof s.view === 'string' ? s.view.replace(',', '_') : `${s.view.x}_${s.view.y}`}-${s.hour}`;
 mkdirSync(OUT, { recursive: true });
 
 const browser = await chromium.launch();
@@ -93,9 +94,9 @@ async function run(base, tag) {
   let place = null;
   for (const s of shots)
     for (const seed of SHEET ? Array.from({ length: SHEET }, (_, i) => s.seed + i) : [s.seed]) {
-      const key = `${s.kind}/${seed}/${s.size}`;
+      const key = `${s.kind}/${s.building ?? ''}/${seed}/${s.size}`;
       if (key !== current) {
-        await send({ type: 'place:generate', kind: s.kind, seed, context: { description: '', mood: 'peaceful', size: s.size, level: 1 }, go: true });
+        await send({ type: 'place:generate', kind: s.kind, ...(s.building ? { building: s.building } : {}), seed, context: { description: '', mood: 'peaceful', size: s.size, level: 1 }, go: true });
         await dm.waitForTimeout(3000);
         await send({ type: 'campaign:settings', settings: { fog: false } });
         await dm.waitForTimeout(800);

@@ -74,6 +74,12 @@ function offScale(place: Pick<Place, 'features' | 'entrances' | 'start' | 'encou
 }
 
 /** What isn't square to the grid in a place that should be (a single building, a dungeon). */
+/** An angle near a quarter turn (within 0.45 radians) as that quarter turn. */
+const squared = (a: number) => {
+  const q = (Math.round(a / (Math.PI / 2)) * Math.PI) / 2;
+  return Math.abs(a - q) <= 0.45 ? q : a;
+};
+
 function offGrid(place: Pick<Place, 'features' | 'walls' | 'entrances' | 'start' | 'encounters' | 'kind'>): string[] {
   const bad: string[] = [];
   const say = (what: string, f: unknown) => bad.length < 12 && bad.push(`${what}: ${JSON.stringify(f).slice(0, 160)}`);
@@ -103,7 +109,8 @@ function offGrid(place: Pick<Place, 'features' | 'walls' | 'entrances' | 'start'
       case 'stairs':
       case 'furniture':
       case 'rug':
-        if (f.t === 'stairs' ? !box(f.x, f.y, f.h, f.w, f.a) : !box(f.x, f.y, f.w, f.h, f.a)) say(f.t, f);
+        // (furniture may stand a little askew in its squares: within a quarter turn's 0.45 radians)
+        if (f.t === 'stairs' ? !box(f.x, f.y, f.h, f.w, f.a) : !box(f.x, f.y, f.w, f.h, f.t === 'furniture' ? squared(f.a) : f.a)) say(f.t, f);
         break;
       case 'column':
         if (!(f.round ? whole(f.x) && whole(f.y) && f.r === 1 : square(f) && f.r <= 0.5)) say('column', f);
