@@ -173,10 +173,19 @@ paths. How the pieces fit together:
   walls, a half wall only now and then at an end (booths, a table with two chairs each side, a small table with
   three chairs, a long table with its bench), and in a big room islands down a half wall, each side its own mix;
   small tables with their chairs where room is left
-  (`partition` records, drawn as thin timber walls). Stores in one corner near the bar, and a lived-in touch or
-  two (a chair turned and pushed back, a mug left on a bench or a table; two of the six table pictures are
-  cleared). Fewer kinds of thing, more of the right kind. Inns' common rooms are only about 8 × 9, which limits
-  how many alcoves fit.
+  (`partition` records, drawn as thin timber walls). Stores in one corner by the kitchen door (else the bar).
+  Never grid-perfect (`lived` in tavern.ts, from the seed): each set turned a few degrees, each table, bench and
+  chair a little more on its own (chairs 5–20 degrees, one in ten turned well away as if someone just got up,
+  stools at the bar every which way), all kept within 0.45 of square so the grid's rules hold; the drawing
+  (`drawnAt` in client/src/map/clutter.ts) nudges seats a few hundredths of a square off their marks, pushes a
+  turned-away chair back and turns it further, and draws one chair in twenty-five knocked over (`chair-fallen`)
+  and now and then a mug on its side, a dropped cloak or a broom by a chair (`floor-litter`). What blocks and
+  gives cover stays on its squares. Seats are drawn before tables, so a tucked-in chair's front goes under the
+  table's edge as in the references. Tables are the packs' laden ones at their natural size (small tables about
+  1.6–1.85 × 1.1, square ones 1.1; the bare ones only elsewhere). A kitchen has a laid work table with stools
+  out in its middle and a cooking station (the pack's oven and grill, `Cooking_Station_A_3x2`) along a wall
+  where 3 squares are free (else an oven); its floor is red herringbone brick in a fine place (`floor:brick`).
+  A raised fireside is lit a shade warmer than the floor below (`i-floor-glow`).
 - **Inside a building** (`drawInside`, `board/indoor.ts`), as the references' taverns (Hearthside Tavern):
   walls are the pack's wall strips laid whole along each wall, as its path tool lays them (`LAID` in art.ts: each
   band's pattern starts at its inner edge, so the courses sit in the wall). An inn's outside walls (`frame`) are
@@ -297,6 +306,6 @@ Open the game with `?art=local` on each screen (remembered on that device; `?art
 5. Commit `wrangler.jsonc` and the new types, let CI pass, deploy as usual.
 
 A new build makes new atlas names (they are named by their content), so devices download only
-what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-14.json` now): when a build
+what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-15.json` now): when a build
 looks different, give the index a new name, so screens still running the old game keep the old
 index and its atlases. Old atlases can be deleted only once no deployed game reads their index.

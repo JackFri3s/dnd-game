@@ -162,7 +162,8 @@ function standingOf(type: BuildingType, W: number, D: number): 'rough' | 'plain'
  */
 function floorOf(room: string, standing: 'rough' | 'plain' | 'fine'): { material: FloorMaterial; boards?: Boards } {
   let material = MATERIAL[room] ?? 'wood';
-  if (room === 'kitchen') material = standing === 'fine' ? 'tile' : 'flag';
+  // (a kitchen: brick laid herringbone, warm and easy to scrub; flagstones in a rough place)
+  if (room === 'kitchen') material = standing === 'rough' ? 'flag' : 'brick';
   if (room === 'storeroom' && standing !== 'rough') material = 'flag';
   if (material !== 'wood') return { material };
   const main = room === 'common room' || room === 'great hall' || room === 'shop floor' || room === 'main room' || room === "lord's chamber";

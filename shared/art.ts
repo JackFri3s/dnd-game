@@ -61,7 +61,7 @@ export const SIZE_SQUARES: Record<string, number> = { Tiny: 1, Small: 1, Medium:
  * The name of the art index this build of the game reads. A new art build that looks different
  * gets a new name, so screens still running the old game keep reading the old index and atlases.
  */
-export const ART_INDEX = 'index-14.json';
+export const ART_INDEX = 'index-15.json';
 
 export const ART_CREDIT = 'Map art and tokens from Forgotten Adventures, www.forgotten-adventures.net';
 
@@ -157,6 +157,8 @@ export const MAP_THINGS = [
   'top-bar', 'top-tools', 'coal-bits', 'top-mug',
   // Hams and sausages hung from the beams by a kitchen's oven; what's being made on its counters.
   'top-hung', 'top-kitchen',
+  // A chair knocked over, now and then in place of one (drawn only).
+  'chair-fallen', 'floor-litter',
 ] as const;
 
 /**
@@ -177,6 +179,8 @@ export const TEXTURES = [
   'floor:wood3',
   // Parquet, square panels of short boards (a fine place's common room).
   'floor:wood4',
+  // Brick laid herringbone (kitchens).
+  'floor:brick',
   'roof:wood', 'roof:slate', 'roof:thatch', 'roof:tile-red', 'roof:tile-brown',
   'field:soil', 'field:green', 'field:gold',
   'wall:wood', 'wall:stone', 'wall:dungeon', 'wall:low', 'wall:fence', 'wall:town', 'wall:post',

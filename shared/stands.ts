@@ -206,7 +206,8 @@ export function varyLooks(rng: Rng, features: Feature[]) {
         if (clash < worst) [worst, best] = [clash, v];
       }
     }
-    f.v = best;
+    // (a table laid by its room, an inn's, stays laid: the art's laden pictures are its first four)
+    f.v = f.kind === 'table' && f.v !== undefined && f.v < 4 ? best % 4 : best;
     // (and never turned exactly alike)
     if (f.w === 1 && f.h === 1 && others.some((o) => Math.abs(o.a - f.a) < 0.05)) f.a = r2(f.a + (rng.chance(0.5) ? 1 : -1) * rng.range(0.12, 0.25));
     done.add(f);

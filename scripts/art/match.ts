@@ -165,7 +165,9 @@ export const MAP_RULES: Record<string, MapRule> = {
   // Tables laid with food and drink: 2 × 1 and 1 × 1 (an inn's sets, shared/tavern.ts); long ones
   // with a narrow top (the benches stand close along it).
   // (most laid, two cleared)
-  [furnitureKey('table')]: { cat: c('Furniture/Tables/(Rectangle|Square)_Tables(/Filled)?'), name: /^Table_(Rectangle_Wood_(Walnut|Dark)_Filled_[AB]1_2x1|Rectangle_Wood_Walnut_[EG]_2x1|Square_Wood_(Dark|Ashen)_Filled_C[12]_1x1)$/, take: 16, keep: 6, aspect: 2, perSize: true },
+  // (as big as the reference tavern's against their chairs: laden tables about 1.85 × 1.15 and
+  // 1.1 square, the packs' named 2 × 2; then two bare ones)
+  [furnitureKey('table')]: { cat: c('Furniture/Tables/(Rectangle|Square)_Tables(/Filled)?'), name: /^Table_(Rectangle_Wood_Dark_Filled_(C[23]|E2|F1)_2x2|Rectangle_Wood_Walnut_[EG]_2x1|Square_Wood_Dark_Filled_B[1-4]_2x2)$/, take: 16, keep: 7, aspect: 2, perSize: true },
   [furnitureKey('long table')]: { cat: c('Furniture/Tables/Rectangle_Tables/Filled'), name: /^Table_Rectangle_Wood_(Dark|Ashen)_Filled_[HI][12]_[45]x2$/, take: 8, keep: 3, aspect: 5 },
   [furnitureKey('counter')]: { cat: c('Furniture/Tables/Bars_and_Counters'), name: /^Bar_Wood_\w+_A2_3x1$/, take: 5, keep: 3, aspect: 3 },
   [furnitureKey('bar')]: { cat: c('Furniture/Tables/Bars_and_Counters'), name: /^Bar_Wood_(Walnut|Dark)_A[12]_[35]x1$/, take: 4, keep: 4, aspect: 4, perSize: true },
@@ -183,7 +185,8 @@ export const MAP_RULES: Record<string, MapRule> = {
   [furnitureKey('shelf')]: { cat: c('Furniture/Shelves(/Filled|/Bookshelves)?'), name: /^(Shelf_Wood_\w+_Filled_A\d|Bookshelf_Wood_\w+_[A-D]1?)_2x1$/, take: 12, keep: 5, aspect: 4 },
   [furnitureKey('rack')]: { cat: c('Combat/Weapons/Weapon_Racks'), name: /^Weapon_Rack_\w+_A\d_1x2$/, take: 6, keep: 3, aspect: 4, turn: 1 },
   [furnitureKey('hearth')]: { cat: c('Structures/Building/Fireplaces/Fireplaces_Chimneyless'), name: /^Fireplace_Chimneyless_Stone_\w+_A1_Wood_\w+_1x2$/, take: 6, keep: 3, aspect: 2, turn: 1 },
-  [furnitureKey('oven')]: { cat: c('Furniture/Cooking_Appliances'), name: /^Oven_Brick_\w+_A\d_2x2$/, take: 4, keep: 2, aspect: 1.33 },
+  // (and a cooking station, a bread oven with a grill beside it, for a 3-long oven)
+  [furnitureKey('oven')]: { cat: c('Furniture/Cooking_Appliances'), name: /^(Oven_Brick_\w+_A\d_2x2|Cooking_Station_A_3x2)$/, take: 5, keep: 2, aspect: 1.33, perSize: true },
   [furnitureKey('forge')]: { cat: c('Workplace_Equipment/Smithing/Forges'), name: /^Forge_Lit_Stone_\w+_(Small|Large)_(Square|SemiCircle)_A1_\dx\d$/, take: 6, keep: 3, aspect: 1.25 },
   [furnitureKey('anvil')]: { cat: c('Workplace_Equipment/Smithing/Smithing_Tools/Benchtop_Tools'), name: /^Anvil_Metal_\w+_A1_1x1$/, take: 3, keep: 2, aspect: 1.67, turn: 1 },
   [furnitureKey('altar')]: { cat: c('Furniture/Altars'), name: /^Altar_Stone_\w+_[A-D]_2x1$/, take: 8, keep: 4, aspect: 2 },
@@ -253,6 +256,10 @@ export const MAP_RULES: Record<string, MapRule> = {
   'top-bar': { cat: c('Clutter/!Arranged_Clutter/Table_Arrangements'), name: /^Table_Arrangement_A\d+_1x1$/, take: 16, keep: 5, aspect: 1, scale: 0.75 },
   'top-tools': { cat: /^!Core_Settlements\/Workplace_Equipment\/(Toolboxes\/Filled|Smithing\/Smithing_Tools\/(Hammers|Tongs_and_Clamps))$/, name: /^(Toolbox_(Metal_Gray|Wood_Ashen)_Filled_A[12]|Blacksmith_Hammer_Wood_Ashen_C[12]|Clamp_Metal_Gray_A[12])_1x1$/, take: 8, keep: 5, aspect: 1, scale: 0.6 },
   // Hams and strings of sausages hung from the beams by a kitchen's fire (seen from above).
+  // Dropped on an inn's floor by a chair now and then: a cloak, a broom.
+  'floor-litter': { cat: /^!Core_Settlements\/(Clutter\/Clothing\/Jackets_and_Cloaks|Workplace_Equipment\/Cleaning\/Brooms)$/, name: /^(Cloak_Cloth_(Brown|Green)_B1|Broom_Wood_Dark_A2)_1x1$/, take: 3, keep: 3, aspect: 1 },
+  // A chair knocked over now and then (drawn from the seed in place of a chair).
+  'chair-fallen': { cat: c('Furniture/Seating/Chairs/Fallen'), name: /^Chair_Fallen_Wood_(Walnut|Dark)_A[12]_1x1$/, take: 4, keep: 3, aspect: 1 },
   'top-hung': { cat: c('Clutter/Food/Meats/(Butchered_Meats|Sausages)'), name: /^(Butchered_Meat_Pork_Hung_[A-D]1|Hung_Sausages_A[12])_1x1$/, take: 6, keep: 6, aspect: 1 },
   // What's being made on a kitchen's counters: boards of chopped food, a pan of something.
   'top-kitchen': { cat: /^!Core_Settlements\/Clutter\/(Kitchenware\/Kitchen_Accessories\/Filled_Cutting_Boards|Food\/Prepared_Meals\/Pans_and_Pots)$/, name: /^(Cutting_Board_Walnut_Filled_[A-F]\d|Pan_Metal_Gray_Filled_[AB]\d)_1x1$/, take: 8, keep: 6, aspect: 1, scale: 0.8 },
@@ -297,6 +304,8 @@ export const TEXTURE_RULES: Record<string, TextureRule> = {
   // big enough tiles that no repeat shows across a room. Staggered boards, wide boards, herringbone.
   'floor:wood': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_F_Walnut$/, kind: 'tile', units: 6, turn: 1, over: [/^Wood_Floor_Scratches_Overlay_AG1$/, /^Wood_Damage_Overlay_AG2$/], tone: { brightness: 1.3, saturation: 1.08, contrast: 1.14 } },
   'floor:planks': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_B_Ashen$/, kind: 'tile', units: 9, turn: 1, tone: { contrast: 1.12 } },
+  // Brick laid herringbone, a kitchen's floor (warm, easy to scrub).
+  'floor:brick': { cat: T('Stone_Floors'), name: /^Herringbone_A_Red$/, kind: 'tile', units: 2.2, tone: { saturation: 0.72, brightness: 0.8, contrast: 1.08 } },
   'floor:stone': { cat: T('Stone_Floors'), name: /^Rectangular_Tiles_A_01$/, kind: 'tile', units: 3 },
   'floor:flag': { cat: T('Stone_Floors'), name: /^Large_Flagstone_A_01$/, kind: 'tile', units: 4 },
   'floor:tile': { cat: T('Stone_Square_Tiles'), name: /^Stone_Square_Tiles_01_A$/, kind: 'tile', units: 5 },

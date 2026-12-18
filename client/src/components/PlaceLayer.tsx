@@ -7,7 +7,7 @@ import { HOURS, sunOf, type Hour } from '../board/light.ts';
 import { groundOf, type Ground, type Pic } from '../map/textured.ts';
 import { furnitureKey, placeSalt } from '../../../shared/art.ts';
 import { hasArt, spriteFor, thingBox, useArt, type LoadedArt } from '../art.ts';
-import { DRAWN_AS, HEAP_OF, ROWS, bitsOf, drawnAt, squaresOf } from '../map/clutter.ts';
+import { DRAWN_AS, HEAP_OF, ROWS, bitsOf, drawnAt, fallenChair, squaresOf } from '../map/clutter.ts';
 import { Sprite } from './ArtSprites.tsx';
 import type { IconName } from './Icon.tsx';
 
@@ -362,7 +362,8 @@ function ItemView({ item, art, seed, under }: { item: Item; art: LoadedArt | nul
       );
     }
     const v = item.k === 'furniture' ? item.f.v : undefined;
-    const n = spriteFor(art, [item.k === 'rug' ? 'rug' : furnitureKey(item.f.kind)], seed, placeSalt(f.x, f.y), v, item.k === 'furniture' ? f : undefined);
+    const fallen = item.k === 'furniture' && fallenChair(item.f, seed);
+    const n = spriteFor(art, [...(fallen ? ['chair-fallen'] : []), item.k === 'rug' ? 'rug' : furnitureKey(item.f.kind)], seed, placeSalt(f.x, f.y), fallen ? undefined : v, item.k === 'furniture' && !fallen ? f : undefined);
     const k = item.k === 'furniture' ? sizeOf(item.f) : 1;
     if (n !== null) {
       // (and the small things on it or round it, from the seed)

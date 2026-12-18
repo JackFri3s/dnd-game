@@ -713,22 +713,43 @@
    "keep": 6,
    "scale": 0.8
   },
+  "chair-fallen": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Seating/Chairs/Fallen/Chair_Fallen_Wood_Dark_A1_1x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Chairs/Fallen/Chair_Fallen_Wood_Dark_A2_1x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Chairs/Fallen/Chair_Fallen_Wood_Walnut_A1_1x1.webp",
+    "core:!Core_Settlements/Furniture/Seating/Chairs/Fallen/Chair_Fallen_Wood_Walnut_A2_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3
+  },
+  "floor-litter": {
+   "files": [
+    "core:!Core_Settlements/Clutter/Clothing/Jackets_and_Cloaks/Cloak_Cloth_Brown_B1_1x1.webp",
+    "core:!Core_Settlements/Clutter/Clothing/Jackets_and_Cloaks/Cloak_Cloth_Green_B1_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Cleaning/Brooms/Broom_Wood_Dark_A2_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3
+  },
   "furniture:table": {
    "files": [
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_A1_2x1.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_B1_2x1.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Walnut_Filled_A1_2x1.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Walnut_Filled_B1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_C2_2x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_C3_2x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_E2_2x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_F1_2x2.webp",
     "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Walnut_E_2x1.webp",
     "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Walnut_G_2x1.webp",
-    "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Ashen_Filled_C1_1x1.webp",
-    "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Ashen_Filled_C2_1x1.webp",
-    "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Dark_Filled_C1_1x1.webp",
-    "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Dark_Filled_C2_1x1.webp"
+    "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Dark_Filled_B1_2x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Dark_Filled_B2_2x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Dark_Filled_B3_2x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Dark_Filled_B4_2x2.webp"
    ],
    "as": "object",
    "aspect": 2,
-   "keep": 6,
+   "keep": 7,
    "perSize": true
   },
   "furniture:long table": {
@@ -981,14 +1002,16 @@
   },
   "furniture:oven": {
    "files": [
-    "core:!Core_Settlements/Furniture/Cooking_Appliances/Oven_Brick_Earthy_A1_2x2.webp",
-    "core:!Core_Settlements/Furniture/Cooking_Appliances/Oven_Brick_Red_A2_2x2.webp",
+    "core:!Core_Settlements/Furniture/Cooking_Appliances/Cooking_Station_A_3x2.webp",
+    "core:!Core_Settlements/Furniture/Cooking_Appliances/Oven_Brick_Earthy_A2_2x2.webp",
+    "core:!Core_Settlements/Furniture/Cooking_Appliances/Oven_Brick_Redrock_A1_2x2.webp",
     "core:!Core_Settlements/Furniture/Cooking_Appliances/Oven_Brick_Sandstone_A1_2x2.webp",
     "core:!Core_Settlements/Furniture/Cooking_Appliances/Oven_Brick_Slate_A2_2x2.webp"
    ],
    "as": "object",
    "aspect": 1.33,
-   "keep": 2
+   "keep": 2,
+   "perSize": true
   },
   "furniture:forge": {
    "files": [
@@ -4678,6 +4701,16 @@
     "core:!Core_Settlements/Textures/Wooden_Floors/Wood_Floor_Scratches_Overlay_I1.webp",
     "core:!Core_Settlements/Textures/Wooden_Floors/Wood_Damage_Overlay_I2.webp"
    ]
+  },
+  "floor:brick": {
+   "file": "core:!Core_Settlements/Textures/Stone_Floors/Herringbone_A_Red.jpg",
+   "kind": "tile",
+   "units": 2.2,
+   "tone": {
+    "saturation": 0.72,
+    "brightness": 0.8,
+    "contrast": 1.08
+   }
   },
   "roof:wood": {
    "file": "core:!Core_Settlements/Textures/Roof/Roof_Texture_Wood_Dark_Shingle_A1.webp",

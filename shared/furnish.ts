@@ -402,7 +402,16 @@ const mid = (s: Spot): Point => ({ x: s.X + s.w / 2, y: s.Y + s.h / 2 });
 
 function kitchen(k: Kit) {
   const { rng } = k;
-  const oven = k.wall('oven', 2, 1) ?? k.hearth(0);
+  // The work table out in the middle, laid with what's being made (the packs' laden tables come
+  // first): before the rest, so it gets the floor.
+  const prep = k.free('table', 2, 1, { seat: 'stool', p: 0.3 });
+  const table = prep && k.added.find((f) => f.t === 'furniture' && f.kind === 'table' && Math.abs(f.x - (prep.X + prep.w / 2)) < 0.01 && Math.abs(f.y - (prep.Y + prep.h / 2)) < 0.01);
+  if (table && table.t === 'furniture') {
+    table.v = rng.int(0, 2);
+    k.g.setTilt(table, rng.range(-0.06, 0.06));
+  }
+  // (a cooking station, oven and grill side by side, where a wall has room; else an oven)
+  const oven = k.wall('oven', 3, 1) ?? k.wall('oven', 2, 1) ?? k.hearth(0);
   // The cooking corner: the pot by the fire, a counter to work at, wood, sacks and baskets to hand.
   if (oven) {
     k.near('cauldron', 1, 1, oven, 2.5, 0.3);
@@ -413,10 +422,6 @@ function kitchen(k: Kit) {
   // Crockery on shelves and in cupboards along the walls.
   k.wall('shelf', 2, 1);
   for (let i = rng.int(1, 2); i > 0; i--) k.wall('cupboard', 2, 1);
-  // The work table in the middle, laid with what's being made (the packs' laden tables come first).
-  const prep = k.free('table', 2, 1, { seat: 'stool', p: 0.4 });
-  const table = prep && k.added.find((f) => f.t === 'furniture' && f.kind === 'table' && Math.abs(f.x - (prep.X + prep.w / 2)) < 0.01 && Math.abs(f.y - (prep.Y + prep.h / 2)) < 0.01);
-  if (table && table.t === 'furniture') table.v = rng.int(0, 3);
   for (const c of k.corners().slice(0, rng.int(1, 3))) k.heap(c, ['sack', 'sack', 'barrel', 'basket', 'crate'], rng.int(2, 3), { stores: rng.chance(0.4) });
   k.fill([['sack', 1, 1], ['barrel', 1, 1], ['basket', 1, 1], ['bucket', 1, 1], ['cupboard', 2, 1], ['counter', 2, 1]], 0.6);
 }

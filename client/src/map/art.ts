@@ -399,6 +399,7 @@ const FLOOR_PATTERN: Record<FloorMaterial, string> = {
   flag: 'url(#mat-flag)',
   earth: 'url(#mat-earth)',
   tile: 'url(#mat-tile)',
+  brick: 'url(#mat-tile)',
   cave: 'url(#mat-cave)',
 };
 
@@ -437,7 +438,7 @@ function stoneInside(features: Feature[]) {
     if (f.t !== 'floor') continue;
     const b = boxOf(f.poly);
     all += b.w * b.h;
-    if (f.material === 'stone' || f.material === 'flag' || f.material === 'tile') stone += b.w * b.h;
+    if (f.material === 'stone' || f.material === 'flag' || f.material === 'tile' || f.material === 'brick') stone += b.w * b.h;
   }
   return all > 0 && stone > all / 2;
 }
@@ -494,6 +495,8 @@ function floorLayers(f: Extract<Feature, { t: 'floor' }>): Layer[] {
       : []),
     { d, className: 'i-floor-edge' },
     ...out,
+    // (lit by the fire: its boards a shade lighter and warmer than the floor below)
+    { d, className: 'i-floor-glow', when: 'tex' },
     { d, className: 'i-floor-lip' },
   ];
 }
@@ -651,10 +654,13 @@ function drawInside(
   };
   // (partitions are low walls: drawn with the walls below)
   const parts: number[][] = [];
-  for (const f of by('furniture')) {
+  // (seats first: tucked in, their fronts go under the table's edge, as in the references)
+  const furniture = by('furniture');
+  const seat = (f: Extract<Feature, { t: 'furniture' }>) => f.kind === 'chair' || f.kind === 'stool' || f.kind === 'bench';
+  for (const f of [...furniture.filter(seat), ...furniture.filter((f) => !seat(f))]) {
     if (f.kind !== 'partition') {
       // (a bar's pictures fade out at their left end, to run into a wall: that end goes to the wall)
-      items.push({ k: 'furniture', f, base: turnOf(f), ...(f.kind === 'bar' ? { flip: nearWall(f, 1) < nearWall(f, -1) - 0.01 } : {}), ...(f.kind === 'oven' || f.kind === 'counter' ? roomOf(f) : {}) });
+      items.push({ k: 'furniture', f, base: turnOf(f), ...(f.kind === 'bar' ? { flip: nearWall(f, 1) < nearWall(f, -1) - 0.01 } : {}), ...(f.kind === 'oven' || f.kind === 'counter' || f.kind === 'chair' ? roomOf(f) : {}) });
       continue;
     }
     const u = { x: (Math.cos(f.a) * f.w) / 2, y: (Math.sin(f.a) * f.w) / 2 };

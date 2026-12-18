@@ -45,18 +45,27 @@ const SEATS = new Set(['chair', 'armchair', 'stool']);
 /**
  * Where a piece is drawn: benches and chairs drawn up to their table (the pictures are narrower
  * than their square), a seat turned well off square (someone just got up: shared/tavern.ts)
- * pushed back a little instead; everything else where it is.
+ * pushed back a little instead, one turned the most the grid allows pushed back further and turned
+ * more; seats kept turned at all (an inn's) a little off their marks; everything else where it is.
+ * (Drawing only: what blocks stays on its squares.)
  */
 export function drawnAt(f: Furniture, base = 0): Furniture {
   // (the pictures are narrower than their square: drawn up to the table's or the bar's edge)
-  const pull = f.kind === 'bench' ? 0.3 : f.kind === 'chair' ? 0.2 : f.kind === 'stool' ? 0.32 : 0;
+  const pull = f.kind === 'bench' ? 0.22 : f.kind === 'chair' ? 0.2 : f.kind === 'stool' ? 0.32 : 0;
   if (!pull && !SEATS.has(f.kind)) return f;
   // (square to its building, which may stand turned in a village: `base`)
   const q = base + (Math.PI / 2) * Math.round((f.a - base) / (Math.PI / 2));
   const off = f.a - q;
-  // (its back is towards (sin q, -cos q))
-  const by = Math.abs(off) < 0.33 ? -pull : 0.08;
-  return by ? { ...f, x: f.x + Math.sin(q) * by, y: f.y - Math.cos(q) * by } : f;
+  // (its back is towards (sin q, -cos q); a little off its mark each, from its own turn: two
+  // numbers in [-1, 1))
+  const j = (k: number) => ((Math.abs(Math.sin(f.a * k + f.x * 1.7 + f.y * 2.3)) * 1000) % 2) - 1;
+  const loose = off === 0 ? 0 : f.kind === 'stool' ? 0.12 : f.kind === 'bench' ? 0.04 : 0.05;
+  // (a chair kept turned 0.44, the most the grid allows: someone just got up, it's turned further)
+  const away = f.kind === 'chair' && Math.abs(off) > 0.43;
+  const by = (Math.abs(off) < 0.33 || f.kind === 'stool' ? -pull : away ? 0.25 : 0.08) + (f.kind === 'bench' ? Math.abs(j(37)) * loose * 2 : j(37) * loose);
+  const side = j(53) * loose;
+  const a = away ? f.a + Math.sign(off) * (0.15 + Math.abs(j(71)) * 0.5) : f.a;
+  return by || side ? { ...f, a, x: f.x + Math.sin(q) * by + Math.cos(q) * side, y: f.y - Math.cos(q) * by + Math.sin(q) * side } : f;
 }
 
 /** The turn of the building each piece stands in (by its `bid`): 0 for one standing square. */
@@ -71,6 +80,9 @@ export function buildingTurns(features: readonly { t: string }[]): (f: Furniture
 
 /** A number in [0, 1) from the seed, the thing's place and a counter. */
 const rand = (seed: number, f: { x: number; y: number }, i: number) => hashKey(`${placeSalt(f.x, f.y)}:${i}`, seed) / 4294967296;
+
+/** A chair knocked over now and then (one in about twenty-five), drawn lying beside its place. */
+export const fallenChair = (f: Furniture, seed: number) => f.kind === 'chair' && rand(seed, f, 77) < 0.04;
 
 /** The middles of the squares of a piece `w` long (along its own x), as furniture of `kind` (1×1). */
 export function squaresOf(f: Furniture, kind: string, seed: number): Furniture[] {
@@ -133,6 +145,16 @@ export function bitsOf(f: Furniture, seed: number, room?: { x: number; y: number
     // A mug left on a bench, now and then.
     const s = (rand(seed, f, 2) - 0.5) * (f.w - 0.6);
     out.push({ key: 'top-mug', x: f.x + ux * s, y: f.y + uy * s, w: 1, h: 1, a: rand(seed, f, 3) * Math.PI * 2 });
+  } else if (f.kind === 'chair' && room && !fallenChair(f, seed) && rand(seed, f, 1) < 0.09) {
+    // Now and then something on the floor by a chair: a mug on its side, a dropped cloak, a broom.
+    const side = rand(seed, f, 2) < 0.5 ? -1 : 1;
+    const back = 0.15 + rand(seed, f, 4) * 0.2;
+    const x = f.x + ux * side * 0.6 - fx * back;
+    const y = f.y + uy * side * 0.6 - fy * back;
+    if (pointInPoly({ x, y }, room)) {
+      const mug = rand(seed, f, 3) < 0.55;
+      out.push({ key: mug ? 'top-mug' : 'floor-litter', x, y, w: mug ? 0.85 : 0.8, h: mug ? 0.85 : 0.8, a: rand(seed, f, 5) * Math.PI * 2 });
+    }
   } else if (f.kind === 'workbench') {
     // A toolbox at one end, a hammer or clamp at the other.
     const end = rand(seed, f, 3) < 0.5 ? -1 : 1;

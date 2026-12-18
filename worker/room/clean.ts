@@ -470,7 +470,7 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
           t: 'floor',
           poly: pts(f.poly, 3),
           ...(f.room ? { room: str(f.room) } : {}),
-          material: one(f.material, ['wood', 'stone', 'flag', 'earth', 'tile', 'cave'] as const, 'wood'),
+          material: one(f.material, ['wood', 'stone', 'flag', 'earth', 'tile', 'cave', 'brick'] as const, 'wood'),
           ...(typeof f.boards === 'string' && ['planks', 'wood', 'wood2', 'wood3', 'wood4'].includes(f.boards) ? { boards: f.boards as Boards } : {}),
           ...(f.raised === true ? { raised: true } : {}),
           ...step,
@@ -538,7 +538,7 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
         out.push({ t: 'window', x: n(f.x, bound.w), y: n(f.y, bound.h), a: angle(f.a), w: size(f.w) });
         break;
       case 'cells':
-        if (typeof f.d === 'string' && f.d.length < 400000 && /^[MLZHVQAmlzhvqa0-9.,\- ]*$/.test(f.d)) out.push({ t: 'cells', d: f.d, material: one(f.material, ['wood', 'stone', 'flag', 'earth', 'tile', 'cave'] as const, 'cave') });
+        if (typeof f.d === 'string' && f.d.length < 400000 && /^[MLZHVQAmlzhvqa0-9.,\- ]*$/.test(f.d)) out.push({ t: 'cells', d: f.d, material: one(f.material, ['wood', 'stone', 'flag', 'earth', 'tile', 'cave', 'brick'] as const, 'cave') });
         break;
       case 'label':
         out.push({ t: 'label', x: n(f.x, bound.w), y: n(f.y, bound.h), text: str(f.text) });

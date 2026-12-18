@@ -28,12 +28,15 @@ and make players want to explore. Read this before any work on generators or map
   before the fireside chairs. Pieces are as long as the packs' pictures (bars and benches 2 or 3,
   long tables 3, firewood 2); common room tables are laid: the packs' laden long table (about
   3.3 × 1.15, as in the reference tavern) with chairs drawn up both sides or a bench along one.
-  A kitchen hangs hams and sausages by its oven and over its counters, which hold boards of chopped food.
+  A kitchen has a laid work table out in its middle and a cooking station (oven and grill) along a
+  wall, hams and sausages hung by it and over its counters, which hold boards of chopped food.
+  Nothing stands grid-perfect in a common room: sets and seats are turned a little (within what the
+  grid allows), now and then a chair turned away or knocked over, something dropped by a chair.
 - **Floors by use and standing** (`floorOf` in shared/buildings.ts), never just for variety: rough planks
   in a roadside alehouse, boards in a village inn, parquet (square panels of short boards) in a town
   tavern, herringbone on its raised fireside; flagstones where
-  barrels and wet work are (behind the bar, under the barrel stores, kitchens, stores), a tiled
-  kitchen in a fine place, earth in barns and stables. A big common room's fireside is a step up. Bedrooms hold beds,
+  barrels and wet work are (behind the bar, under the barrel stores, kitchens, stores), a red
+  brick kitchen in a fine place, earth in barns and stables. A big common room's fireside is a step up. Bedrooms hold beds,
   chests, side tables and cupboards, no dining sets. Inns come in sizes by place, from the seed
   (`innScale`, shared/village/builders.ts): a roadside alehouse in a hamlet, a fair inn in a village,
   a big tavern in a town (a standalone inn map: small, medium or large by the map size).

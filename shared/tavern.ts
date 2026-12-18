@@ -171,22 +171,54 @@ function placeSet(k: Kit, ps: Piece[], gap: boolean) {
     for (const p of ps) if (!p.edge) k.g.mark(p.X, p.Y, p.w, p.h, FREE);
     return false;
   }
-  const { r } = k;
+  const { r, rng } = k;
   const inside = (x: number, y: number) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
+  // Nothing grid-perfect: the whole set turned a few degrees (its half walls stay true), each
+  // piece then a little more on its own (see `lived`). (On its squares still: what blocks and gives
+  // cover is whole squares; the drawing nudges seats about, client/src/map/clutter.ts drawnAt.)
+  const turn = rng.chance(0.75) ? rng.range(-0.06, 0.06) : 0;
   for (const p of ps) {
     // (a half wall where a wall already is, along the room's side: none)
     if (p.edge) {
       const nx = -Math.sin(p.a) * 0.5;
       const ny = Math.cos(p.a) * 0.5;
       if (!inside(p.edge.x + nx, p.edge.y + ny) || !inside(p.edge.x - nx, p.edge.y - ny)) continue;
+      k.add({ t: 'furniture', kind: p.kind, x: p.edge.x, y: p.edge.y, w: p.fw, h: p.fh, a: p.a });
+      continue;
     }
-    const c = p.edge ?? { x: p.X + p.w / 2, y: p.Y + p.h / 2 };
-    // Seats a little out of line now and then; tables and benches square to the room.
-    const tilt = p.seat && p.fw === 1 ? k.tilt(0.3, 0.12) : 0;
+    const c = { x: p.X + p.w / 2, y: p.Y + p.h / 2 };
     const v = p.v ?? (p.kind === 'table' ? laden(k) : undefined);
-    k.add({ t: 'furniture', kind: p.kind, x: c.x, y: c.y, w: p.fw, h: p.fh, a: p.a, ...(v !== undefined ? { v } : {}) }, tilt);
+    const f = k.add({ t: 'furniture', kind: p.kind, x: c.x, y: c.y, w: p.fw, h: p.fh, a: p.a, ...(v !== undefined ? { v } : {}) }, turn || undefined);
+    setTurn.set(f, turn);
   }
   return true;
+}
+
+/** The turn each set gave its pieces (`lived` adds the pieces' own to it). */
+const setTurn = new WeakMap<object, number>();
+
+/**
+ * Lived in, never grid-perfect (from the room's seed): tables nudged a degree or two more, benches
+ * not quite parallel, chairs turned 5 to 25 degrees and drawn out a little, now and then one turned
+ * well away and pushed back as if someone just got up; stools at the bar unevenly spaced and turned.
+ * Only drawing: what blocks and gives cover stays on its squares.
+ */
+function lived(k: Kit) {
+  const { rng } = k;
+  for (const f of k.added) {
+    if (f.t !== 'furniture') continue;
+    const base = setTurn.get(f) ?? 0;
+    if (f.kind === 'table' || f.kind === 'long table') k.g.setTilt(f, base + rng.range(-0.035, 0.035));
+    else if (f.kind === 'bench') k.g.setTilt(f, base + rng.range(-0.05, 0.05));
+    else if (f.kind === 'chair') {
+      // (turned well away, 0.44: someone just got up; drawn turned further and pushed back, see
+      // drawnAt. What's kept stays within 0.45 of square, as the grid's rules want.)
+      const away = rng.chance(0.1);
+      const t = away ? 0.44 : rng.range(0.09, 0.34);
+      k.g.setTilt(f, (away ? 0 : base) + (rng.chance(0.5) ? t : -t));
+    } else if (f.kind === 'stool') k.g.setTilt(f, rng.range(-0.44, 0.44));
+    else if (f.kind === 'armchair') k.g.setTilt(f, rng.range(-0.25, 0.25));
+  }
 }
 
 /** Lays out pieces given along (u) and across (v) a set, at (X, Y), standing along x or turned along y. */
@@ -287,7 +319,8 @@ function smallTable(k: Kit, X: number, Y: number, turned: boolean, tw: number, t
     }
     return true;
   });
-  const chosen = ok.filter(() => rng.chance(0.75));
+  // (a little table seats two or three, never four crowding it)
+  const chosen = ok.filter(() => rng.chance(0.75)).slice(0, tw * th === 1 ? 3 : 6);
   for (const s of rng.shuffle(ok)) if (chosen.length < 2 && !chosen.includes(s)) chosen.push(s);
   for (const [u, v, face] of chosen) out.push(put('chair', u, v, 1, 1, face, true));
   // (a table nobody can sit at isn't one: no set)
@@ -642,6 +675,13 @@ export function commonRoom(k: Kit) {
     return d < 1.5 ? -5 : Math.min(d, 4) * 0.3;
   };
   const byWall = (ps: Piece[]) => cellsOf(ps).filter(([x, y]) => x === r.x || y === r.y || x === r.x + r.w - 1 || y === r.y + r.h - 1).length * 0.15;
+  // (the best tables, the long ones, by the fire)
+  const byFire = (ps: Piece[]) => {
+    if (!fire) return 0;
+    const c = cellsOf(ps);
+    const d = Math.min(...c.map(([x, y]) => Math.hypot(x + 0.5 - fire.X - fire.w / 2, y + 0.5 - fire.Y - fire.h / 2)));
+    return Math.max(0, 6 - d) * 0.35;
+  };
   const middle = (ps: Piece[]) => {
     const c = cellsOf(ps);
     const mx = c.reduce((s, q) => s + q[0], 0) / c.length + 0.5;
@@ -658,13 +698,13 @@ export function commonRoom(k: Kit) {
     // a wall; all running the same way, in rows.
     // (the packs' long table is about 3 × 1: longer rows are made of alcoves and islands)
     const longest = Math.min(3, Math.max(r.w, r.h) - 3);
-    for (let i = 0; i < 3 && used() < 0.6; i++) {
+    for (let i = 0; i < 4 && used() < (area >= 110 ? 0.66 : 0.6); i++) {
       if (!rng.chance(i ? 0.8 : 0.95)) break;
       let placed = false;
       for (let L = longest; L >= 3 && !placed; L--) {
         const tries: [(X: number, Y: number, t: boolean) => Piece[], (ps: Piece[]) => number, [number, number, number, number]][] = [
-          [(X, Y, t) => longTable(k, X, Y, t, L), (ps) => middle(ps) + awayFromDoor(ps) + inRows(ps), [1, 0, L - 1, 2]],
-          [(X, Y, t) => wideTable(k, X, Y, t), (ps) => middle(ps) + awayFromDoor(ps) + inRows(ps), [1, 0, 3, 3]],
+          [(X, Y, t) => longTable(k, X, Y, t, L), (ps) => middle(ps) + byFire(ps) + awayFromDoor(ps) + inRows(ps), [1, 0, L - 1, 2]],
+          [(X, Y, t) => wideTable(k, X, Y, t), (ps) => middle(ps) + byFire(ps) + awayFromDoor(ps) + inRows(ps), [1, 0, 3, 3]],
           [(X, Y, t) => longTable(k, X, Y, t, L, 0), (ps) => awayFromDoor(ps) + inRows(ps), [0, 0, L, 2]],
           [(X, Y, t) => longTable(k, X, Y, t, L, 1), (ps) => awayFromDoor(ps) + inRows(ps), [0, 0, L, 2]],
         ];
@@ -685,7 +725,7 @@ export function commonRoom(k: Kit) {
     // Islands of alcoves out in the open middle (half walls with tables both sides), walkways a
     // square wide between them.
     if (Math.min(r.w, r.h) >= 7) {
-      for (let n = 0; n < 4 && used() < 0.55; n++) {
+      for (let n = 0; n < 4 && used() < 0.6; n++) {
         const cands: { ps: Piece[]; v: number }[] = [];
         for (const turned of [false, true])
           for (let L = Math.min(7, (turned ? r.h : r.w) - 2); L >= 3; L--) {
@@ -739,8 +779,8 @@ export function commonRoom(k: Kit) {
     islands();
   }
   // Small tables with chairs, where they fit.
-  for (let i = 0; i < 8 && used() < 0.6; i++) {
-    const [tw, th] = rng.pick([[2, 1], [2, 1], [1, 1]] as [number, number][]);
+  for (let i = 0; i < 10 && used() < (area >= 110 ? 0.66 : 0.6); i++) {
+    const [tw, th] = rng.pick([[2, 1], [2, 1], [2, 1], [1, 1]] as [number, number][]);
     // (a square's way round each set; in a small room, a set may stand closer if nothing else fits)
     const small = (w: number, h: number) =>
       bestSet(k, (X, Y, t) => smallTable(k, X, Y, t, w, h), (ps) => byWall(ps) + awayFromDoor(ps), true, [1, 1, w, h]) ??
@@ -748,27 +788,17 @@ export function commonRoom(k: Kit) {
     if (!small(tw, th) && !small(1, 1)) break;
   }
   if (fire && tight) fireside(k, fire);
-  // The stores in one place, by the bar: a few barrels and a keg, a sack tipped over now and then.
-  if (barSpot && rng.chance(0.7)) {
-    const c = k.corners().sort((a, b) => Math.hypot(a.X - barSpot.X, a.Y - barSpot.Y) - Math.hypot(b.X - barSpot.X, b.Y - barSpot.Y))[0];
+  // The stores in one place, by the kitchen door (else the bar): a few barrels and a keg, a sack
+  // tipped over now and then, out of the guests' way.
+  const back = kitchenLink?.at ?? (barSpot ? { x: barSpot.X + barSpot.w / 2, y: barSpot.Y + barSpot.h / 2 } : null);
+  if (back && rng.chance(0.7)) {
+    const c = k.corners().sort((a, b) => Math.hypot(a.X - back.x, a.Y - back.y) - Math.hypot(b.X - back.x, b.Y - back.y))[0];
     if (c && !(front && Math.hypot(c.X - front[0], c.Y - front[1]) < 3)) {
       k.heap(c, ['barrel', 'barrel', 'sack'], rng.int(2, 3));
       // (on flagstones, as barrels are kept)
       k.patch(c.dx > 0 ? c.X : c.X - 1, c.dy > 0 ? c.Y : c.Y - 1, 2, 2, 'flag');
     }
   }
-  pushBack(k);
+  lived(k);
 }
 
-/** One chair pushed back from its table and turned, as if someone just got up. */
-function pushBack(k: Kit) {
-  const { rng } = k;
-  const tables = new Set(['table', 'long table']);
-  const all = k.added.filter((f) => f.t === 'furniture');
-  const chairs = all.filter((f) => f.t === 'furniture' && f.kind === 'chair');
-  if (!chairs.length || !rng.chance(0.85)) return;
-  const c = rng.pick(chairs);
-  if (c.t !== 'furniture' || !all.some((t) => t.t === 'furniture' && tables.has(t.kind) && Math.hypot(t.x - c.x, t.y - c.y) < 2)) return;
-  // (turned well off square: the screens draw it pushed back a little too, see map/clutter.ts)
-  k.g.setTilt(c, rng.pick([-1, 1]) * rng.range(0.36, 0.42));
-}

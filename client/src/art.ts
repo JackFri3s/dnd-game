@@ -151,7 +151,7 @@ function sameShape(sp: ArtSprite, w: number, h: number, real = false, tol = 0.3)
  * Never blown up much past the picture's own size (things keep their true size against each other).
  */
 /** How far seats are drawn forward of their square's middle (they face +y, before their turn). */
-const SEAT_PULL: Record<string, number> = { 'furniture:chair': 0.15, 'furniture:bench': 0.12, 'furniture:stool': 0.1 };
+const SEAT_PULL: Record<string, number> = { 'furniture:chair': 0.04, 'furniture:bench': 0, 'furniture:stool': 0.1 };
 
 /** How long the faded end of the packs' bar pieces is (squares). */
 const BAR_FADE = 0.2;
