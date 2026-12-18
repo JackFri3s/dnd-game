@@ -26,7 +26,11 @@ and make players want to explore. Read this before any work on generators or map
   alcoves between half walls (along the walls, and in a big room back to back down a half wall out
   in the middle) and small tables, with walkways about a square wide; a small room seats its guests
   before the fireside chairs. Pieces are as long as the packs' pictures (bars and benches 2 or 3,
-  long tables 3, firewood 2). Bedrooms hold beds,
+  long tables 3, firewood 2); common room tables are laid, and wide ones are two pushed together.
+- **Floors by use and standing** (`floorOf` in shared/buildings.ts), never just for variety: rough planks
+  in a roadside alehouse, boards in a village inn, herringbone in a town tavern; flagstones where
+  barrels and wet work are (behind the bar, under the barrel stores, kitchens, stores), a tiled
+  kitchen in a fine place, earth in barns and stables. A big common room's fireside is a step up. Bedrooms hold beds,
   chests, side tables and cupboards, no dining sets. Inns come in sizes by place, from the seed
   (`innScale`, shared/village/builders.ts): a roadside alehouse in a hamlet, a fair inn in a village,
   a big tavern in a town (a standalone inn map: small, medium or large by the map size).

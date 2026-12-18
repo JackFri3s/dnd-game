@@ -20,6 +20,8 @@ export const PUDDLE_KINDS: PuddleKind[] = ['water', 'mud', 'blood', 'deep', 'ice
 
 /** What a floor is made of (interiors, caves and dungeons). */
 export type FloorMaterial = 'wood' | 'stone' | 'flag' | 'earth' | 'tile' | 'cave';
+/** Wooden floors: rough planks, plain boards, wide boards, herringbone. */
+export type Boards = 'planks' | 'wood' | 'wood2' | 'wood3';
 export type Roof = 'wood' | 'slate' | 'thatch';
 /** What a roof is covered with, for drawing it (`roof` is the older, coarser choice). */
 export type RoofLook = 'thatch' | 'tile-red' | 'tile-brown' | 'shingle' | 'slate';
@@ -144,7 +146,9 @@ export type Feature = (
   | { t: 'tower'; x: number; y: number; r: number } // a round tower on a town wall
   | { t: 'well'; x: number; y: number }
   | { t: 'stall'; x: number; y: number; w: number; h: number; a: number; color: string } // market stall
-  | { t: 'floor'; poly: Point[]; room?: string; material?: FloorMaterial } // building interiors
+  // building interiors; `boards`: how a wooden floor is laid (by the room's use and the building's standing)
+  // (`raised`: a platform a step up, `step` its step: middle, width along it, turn)
+  | { t: 'floor'; poly: Point[]; room?: string; material?: FloorMaterial; boards?: Boards; raised?: boolean; step?: { x: number; y: number; w: number; a: number } }
   | { t: 'cells'; d: string; material?: FloorMaterial } // cave and dungeon floor, as SVG path data
   /**
    * v: which picture of its kind to draw (the art's variant, taken modulo how many there are;

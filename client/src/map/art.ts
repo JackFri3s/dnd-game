@@ -459,13 +459,39 @@ function floorLayers(f: Extract<Feature, { t: 'floor' }>): Layer[] {
   const mat = f.material ?? 'wood';
   const c = centreOf(f.poly);
   const h = Math.abs(Math.sin(c.x * 12.9898 + c.y * 78.233) * 43758.5453) % 1;
-  const tex = mat === 'wood' ? WOOD_FLOORS.find(([, p]) => h < p)![0] : `floor:${mat}`;
+  // (the boards the generator chose for the room's use; older maps: one of three from the place)
+  const tex = mat === 'wood' ? (f.boards ? `floor:${f.boards}` : WOOD_FLOORS.find(([, p]) => h < p)![0]) : `floor:${mat}`;
   const rot = floorAngle(f.poly) + ((h * 7) % 1 < 0.3 ? Math.PI / 2 : 0);
   const d = polyD(f.poly);
-  return [
-    { d, className: 'i-floor', fill: FLOOR_PATTERN[mat], tex, rot, org: FLOOR_ORG[Math.floor(((h * 29) % 1) * 4)] },
+  const org = FLOOR_ORG[Math.floor(((h * 29) % 1) * 4)];
+  const out: Layer[] = [
+    { d, className: 'i-floor', fill: FLOOR_PATTERN[mat], tex, rot, org },
     { d, className: `i-floor-tone i-floor-tone-${Math.floor(((h * 13) % 1) * 4)}`, when: 'tex' },
     { d, className: 'i-floor-seam', when: 'tex' },
+  ];
+  if (!f.raised) return out;
+  // A platform a step up: its shade cast on the floor below, a lit lip along its edge, and its
+  // step (the same boards, a little darker, its own shade and edge) out from the middle of its front.
+  const st = f.step;
+  const stepD = st
+    ? polyD(
+        [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(([u, v]) => ({
+          x: st.x + Math.cos(st.a) * u * st.w - Math.sin(st.a) * v * 0.36,
+          y: st.y + Math.sin(st.a) * u * st.w + Math.cos(st.a) * v * 0.36,
+        })),
+      )
+    : null;
+  return [
+    { d, className: 'i-floor-drop' },
+    ...out,
+    { d, className: 'i-floor-lip' },
+    ...(stepD
+      ? [
+          { d: stepD, className: 'i-floor-drop' },
+          { d: stepD, className: 'i-floor', fill: FLOOR_PATTERN[mat], tex, rot, org },
+          { d: stepD, className: 'i-floor-step' },
+        ]
+      : []),
   ];
 }
 

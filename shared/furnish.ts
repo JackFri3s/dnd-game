@@ -9,7 +9,7 @@
 // never moves a wall, a door or anything in the village around the building.
 
 import type { Point } from './geometry.ts';
-import type { Feature } from './places.ts';
+import type { Feature, FloorMaterial } from './places.ts';
 import type { Rng } from './random.ts';
 import { commonRoom } from './tavern.ts';
 
@@ -342,6 +342,17 @@ export class Kit {
     }
   }
 
+  /** A patch of another floor (flagstones under the barrels), squares X, Y, w × h inside the room. */
+  patch(X: number, Y: number, w: number, h: number, material: FloorMaterial, more: Partial<Extract<Feature, { t: 'floor' }>> = {}) {
+    const { r } = this;
+    const x0 = Math.max(r.x, X);
+    const y0 = Math.max(r.y, Y);
+    const x1 = Math.min(r.x + r.w, X + w);
+    const y1 = Math.min(r.y + r.h, Y + h);
+    if (x1 <= x0 || y1 <= y0) return;
+    this.add({ ...more, t: 'floor', poly: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], material });
+  }
+
   /** A rug on squares that hold nothing solid. */
   rug(X: number, Y: number, w: number, h: number) {
     for (let y = Y; y < Y + h; y++) for (let x = X; x < X + w; x++) if (!this.inRoom(x, y) || this.g.cellAt(x, y) === SOLID) return false;
@@ -392,12 +403,20 @@ const mid = (s: Spot): Point => ({ x: s.X + s.w / 2, y: s.Y + s.h / 2 });
 function kitchen(k: Kit) {
   const { rng } = k;
   const oven = k.wall('oven', 2, 1) ?? k.hearth(0);
+  // The cooking corner: the pot by the fire, a counter to work at, wood, sacks and baskets to hand.
   if (oven) {
     k.near('cauldron', 1, 1, oven, 2.5, 0.3);
     k.near('counter', 2, 1, oven, 4);
+    k.near('firewood', 2, 1, oven, 3.5, 0.1);
+    for (const kind of rng.shuffle(['sack', 'basket', 'bucket']).slice(0, 2)) k.near(kind, 1, 1, oven, 3.5, 0.4);
   }
+  // Crockery on shelves and in cupboards along the walls.
+  k.wall('shelf', 2, 1);
   for (let i = rng.int(1, 2); i > 0; i--) k.wall('cupboard', 2, 1);
-  k.free('table', 2, 1, { seat: 'stool', p: 0.4 });
+  // The work table in the middle, laid with what's being made (the packs' laden tables come first).
+  const prep = k.free('table', 2, 1, { seat: 'stool', p: 0.4 });
+  const table = prep && k.added.find((f) => f.t === 'furniture' && f.kind === 'table' && Math.abs(f.x - (prep.X + prep.w / 2)) < 0.01 && Math.abs(f.y - (prep.Y + prep.h / 2)) < 0.01);
+  if (table && table.t === 'furniture') table.v = rng.int(0, 3);
   for (const c of k.corners().slice(0, rng.int(1, 3))) k.heap(c, ['sack', 'sack', 'barrel', 'basket', 'crate'], rng.int(2, 3), { stores: rng.chance(0.4) });
   k.fill([['sack', 1, 1], ['barrel', 1, 1], ['basket', 1, 1], ['bucket', 1, 1], ['cupboard', 2, 1], ['counter', 2, 1]], 0.6);
 }

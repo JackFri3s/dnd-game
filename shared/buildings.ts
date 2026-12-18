@@ -9,7 +9,7 @@
 // straight in) and for single-building places.
 
 import type { Point } from './geometry.ts';
-import type { BuildingPart, BuildingType, Feature, FloorMaterial, Roof } from './places.ts';
+import type { BuildingPart, BuildingType, Feature, Boards, FloorMaterial, Roof } from './places.ts';
 import { makeRng, type Rng } from './random.ts';
 import { r2, traceOutlines } from './shapes.ts';
 import { CLEAR, Kit, SOLID, altar, furnishRoom, yard, type Grid, type OuterEdge } from './furnish.ts';
@@ -141,6 +141,33 @@ const UPPER_WING_ROOMS: Partial<Record<BuildingType, string[]>> = {
   hall: ['library', 'bedroom'],
   keep: ['barracks', 'library'],
 };
+
+/**
+ * A building's standing, from its kind and size: a roadside alehouse or a cottage is rough, a
+ * town's big tavern, a hall or a keep fine; floors follow it (see floorOf).
+ */
+function standingOf(type: BuildingType, W: number, D: number): 'rough' | 'plain' | 'fine' {
+  const a = W * D;
+  if (type === 'farm' || type === 'stable' || type === 'ruin' || type === 'mill') return 'rough';
+  if (type === 'hall' || type === 'keep' || type === 'temple') return 'fine';
+  if (type === 'inn') return a < 110 ? 'rough' : a >= 180 ? 'fine' : 'plain';
+  return a < 45 ? 'rough' : a >= 90 ? 'fine' : 'plain';
+}
+
+/**
+ * A room's floor by what happens there and the building's standing, never just for variety:
+ * flagstones where barrels and wet work are (kitchens of plain places, stores, cellars), a tiled
+ * kitchen in a fine place, packed earth in barns and stables; rough planks in a rough place,
+ * boards in a plain one, herringbone in a fine one's main rooms and wide boards in its others.
+ */
+function floorOf(room: string, standing: 'rough' | 'plain' | 'fine'): { material: FloorMaterial; boards?: Boards } {
+  let material = MATERIAL[room] ?? 'wood';
+  if (room === 'kitchen') material = standing === 'fine' ? 'tile' : 'flag';
+  if (room === 'storeroom' && standing !== 'rough') material = 'flag';
+  if (material !== 'wood') return { material };
+  const main = room === 'common room' || room === 'great hall' || room === 'shop floor' || room === 'main room' || room === "lord's chamber";
+  return { material, boards: standing === 'rough' ? 'planks' : standing === 'fine' ? (main ? 'wood3' : 'wood2') : 'wood' };
+}
 
 const MATERIAL: Record<string, FloorMaterial> = {
   'common room': 'wood',
@@ -627,6 +654,7 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
       localWalls.push([X, Y, X + 1, Y], [X + 1, Y, X + 1, Y + 1], [X + 1, Y + 1, X, Y + 1], [X, Y + 1, X, Y]);
     },
   };
+  const standing = standingOf(spec.type, W, D);
   const furnishSeed = `${spec.seed ?? `${id}@${Math.round(spec.c.x * 10)},${Math.round(spec.c.y * 10)}`}:${upper ? 'up' : 'down'}`;
   // (each doorway of a room, and the room beyond it)
   const onEdge = (d: Point, b: Box) => d.x >= b.x && d.x <= b.x + b.w && d.y >= b.y && d.y <= b.y + b.h;
@@ -638,7 +666,8 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
       doorsAt.filter((d) => onEdge(d, r)).map((at) => ({ at, to: rooms.find((o) => o !== r && onEdge(at, o))?.name ?? 'outside' })),
     );
   rooms.forEach((r, ri) => {
-    inside.push(tag({ t: 'floor', poly: [{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }], room: r.name, material: MATERIAL[r.name] ?? 'wood' }));
+    const floor = floorOf(r.name, standing);
+    inside.push(tag({ t: 'floor', poly: [{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }], room: r.name, ...floor }));
     if (bay) {
       // The piece of the bay this room opens onto: the same floor.
       const side = bayPart!.bay!.side;
@@ -647,7 +676,7 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
       if (touches && hi > bay.lo + 1e-9 && lo < bay.hi - 1e-9) {
         const axis = side === 'back' ? { x: 1, y: 0 } : { x: 0, y: 1 };
         const piece = clipHalf(clipHalf(bay.pts, { x: lo * axis.x, y: lo * axis.y }, axis), { x: hi * axis.x, y: hi * axis.y }, { x: -axis.x, y: -axis.y });
-        if (piece.length >= 3) inside.push(tag({ t: 'floor', poly: piece, room: r.name, material: MATERIAL[r.name] ?? 'wood' }));
+        if (piece.length >= 3) inside.push(tag({ t: 'floor', poly: piece, room: r.name, ...floor }));
       }
     }
     if (r.open) {

@@ -150,15 +150,22 @@ function sameShape(sp: ArtSprite, w: number, h: number, real = false, tol = 0.3)
  * table's picture with room round it): what's drawn, as big as fits in the box, in its middle.
  * Never blown up much past the picture's own size (things keep their true size against each other).
  */
+/** How far seats are drawn forward of their square's middle (they face +y, before their turn). */
+const SEAT_PULL: Record<string, number> = { 'furniture:chair': 0.15, 'furniture:bench': 0.12, 'furniture:stool': 0.1 };
+
 /** Things that stand with their back to a wall (their back at -y, before their turn). */
 const WALL_BACKED = new Set(['furniture:oven', 'furniture:stores', 'furniture:workbench', 'furniture:counter', 'furniture:cupboard', 'furniture:shelf', 'furniture:wine rack', 'furniture:keg', 'furniture:rack', 'furniture:tool rack']);
 
 /**
- * pictureBox for a thing (`key`, as `furniture:oven`): a deep picture of a thing against a wall
- * is moved out from it a little, so it doesn't cover the wall (the oven's bricks on the stones).
+ * pictureBox for a thing (`key`, as `furniture:oven`): seats drawn up to what they face, and a deep
+ * picture of a thing against a wall moved out from it a little, so it doesn't cover the wall (the
+ * oven's bricks on the stones).
  */
 export function thingBox(key: string | undefined, sp: ArtSprite, w: number, h: number) {
   const b = pictureBox(sp, w, h);
+  // (seats are drawn up tight to what they face: their table, the bar)
+  const pull = key ? SEAT_PULL[key] : undefined;
+  if (pull) return { ...b, y: b.y + pull };
   if (!key || !WALL_BACKED.has(key)) return b;
   const into = -h / 2 + 0.18 - b.y;
   return into > 0 ? { ...b, y: b.y + Math.min(0.25, into) } : b;

@@ -28,7 +28,15 @@ interface Piece {
   seat?: boolean;
   /** (a thin thing on a square's edge, not on squares: partitions) */
   edge?: { x: number; y: number };
+  /** Which picture (see the furniture's `v`). */
+  v?: number;
 }
+
+/**
+ * The tables of a common room are laid with food: the packs' laden tables are the first four of
+ * each size (their bare ones after), and two pushed together are of one wood (0 and 1, 2 and 3).
+ */
+const laden = (k: Kit) => k.rng.int(0, 3);
 
 /** The turn of a seat facing (fx, fy): its back the other way. */
 const facing = (fx: number, fy: number) => Math.atan2(-fx, fy);
@@ -175,7 +183,8 @@ function placeSet(k: Kit, ps: Piece[], gap: boolean) {
     const c = p.edge ?? { x: p.X + p.w / 2, y: p.Y + p.h / 2 };
     // Seats a little out of line now and then; tables and benches square to the room.
     const tilt = p.seat && p.fw === 1 ? k.tilt(0.3, 0.12) : 0;
-    k.add({ t: 'furniture', kind: p.kind, x: c.x, y: c.y, w: p.fw, h: p.fh, a: p.a }, tilt);
+    const v = p.v ?? (p.kind === 'table' ? laden(k) : undefined);
+    k.add({ t: 'furniture', kind: p.kind, x: c.x, y: c.y, w: p.fw, h: p.fh, a: p.a, ...(v !== undefined ? { v } : {}) }, tilt);
   }
   return true;
 }
@@ -238,6 +247,20 @@ function longTable(k: Kit, X: number, Y: number, turned: boolean, L: number, wal
   if (end !== null) out.push(put('chair', end === -1 ? 0 : u0 + L, 1, 1, 1, end === -1 ? [1, 0] : [-1, 0], true));
   // Most long tables have a half wall behind one bench, splitting the room into bays.
   if (rng.chance(0.7)) out.push(rng.chance(0.5) ? half(u0, 0, L, false) : half(u0, 3, L, false));
+  return out;
+}
+
+/**
+ * A wide laden table, as the references': two tables pushed together (2 long, 2 deep), two
+ * chairs down each side and, most times, one at each end (4 × 4 squares in all).
+ */
+function wideTable(k: Kit, X: number, Y: number, turned: boolean): Piece[] {
+  const { rng } = k;
+  const put = laid(X, Y, turned);
+  const v = rng.pick([0, 2]);
+  const out: Piece[] = [{ ...put('table', 1, 1, 2, 1, null), v }, { ...put('table', 1, 2, 2, 1, null), v: v + 1 }];
+  for (const u of [1, 2]) out.push(put('chair', u, 0, 1, 1, [0, 1], true), put('chair', u, 3, 1, 1, [0, -1], true));
+  for (const [u, face] of [[0, [1, 0]], [3, [-1, 0]]] as [number, [number, number]][]) if (rng.chance(0.8)) out.push(put('chair', u, rng.pick([1, 2]), 1, 1, face, true));
   return out;
 }
 
@@ -408,6 +431,12 @@ function bar(k: Kit, kitchen: Point | null, front: Point | null): { s: Spot; gap
       if (f?.t === 'furniture' && f.kind === 'bar') f.v = wood;
     };
     for (let t = t0, i = 0, runs = pieceRuns(L - 1); i < runs.length; t += runs[i++]) if (k.inRow('bar', s, t, runs[i], 2)) ofWood();
+    // Flagstones under the keeper's walk and the kegs (spills and rolled barrels), a little past its ends.
+    {
+      const [ax, ay] = k.cellOf(s, -1, 0);
+      const [bx, by] = k.cellOf(s, L, 1);
+      k.patch(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax) + 1, Math.abs(by - ay) + 1, 'flag');
+    }
     // Against the wall behind, all along: kegs side by side, a wine rack, shelves of bottles, a cupboard.
     const back = rng.shuffle(['kegs', 'kegs', 'wine rack', 'shelf', 'cupboard']);
     for (let t = 0, i = 0; t < L; ) {
@@ -496,6 +525,19 @@ function fireside(k: Kit, s: Spot) {
         k.seat('armchair', x, y, s.a + Math.PI + turn);
       }
       for (const [x, y] of cells) if (k.cell(x, y) === FREE) k.g.mark(x, y, 1, 1, CLEAR);
+      // In a big room the fireside is a step up: a platform from the hearth out past the chairs,
+      // its step in the middle of its front (kept clear).
+      if (k.area() >= 110) {
+        const { n } = frameOf(s);
+        const [ax, ay] = k.cellOf(s, rugT, 0);
+        const [bx, by] = k.cellOf(s, rugT + 2, 3);
+        const [sx, sy] = k.cellOf(s, rugT + 1, 4);
+        if (k.inRoom(sx, sy) && k.cell(sx, sy) !== SOLID) {
+          if (k.cell(sx, sy) === FREE) k.g.mark(sx, sy, 1, 1, CLEAR);
+          const step = { x: sx + 0.5 - n.x * 0.32, y: sy + 0.5 - n.y * 0.32, w: 1.3, a: s.a };
+          k.patch(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax) + 1, Math.abs(by - ay) + 1, 'wood', { boards: 'wood2', raised: true, step });
+        }
+      }
     } else {
       for (const [t, turn] of [[0, -0.3], [1, 0.3]] as [number, number][]) {
         const [x, y] = k.cellOf(s, t, 2);
@@ -604,10 +646,13 @@ export function commonRoom(k: Kit) {
       for (let L = longest; L >= 3 && !placed; L--) {
         const tries: [(X: number, Y: number, t: boolean) => Piece[], (ps: Piece[]) => number, [number, number, number, number]][] = [
           [(X, Y, t) => longTable(k, X, Y, t, L), (ps) => middle(ps) + awayFromDoor(ps) + inRows(ps), [1, 0, L - 1, 2]],
+          [(X, Y, t) => wideTable(k, X, Y, t), (ps) => middle(ps) + awayFromDoor(ps), [1, 0, 2, 4]],
           [(X, Y, t) => longTable(k, X, Y, t, L, 0), (ps) => awayFromDoor(ps) + inRows(ps), [0, 0, L, 2]],
           [(X, Y, t) => longTable(k, X, Y, t, L, 1), (ps) => awayFromDoor(ps) + inRows(ps), [0, 0, L, 2]],
         ];
-        for (const [make, score, core] of rng.chance(0.65) ? tries : [tries[1], tries[2], tries[0]]) {
+        // (out in the room a wide table as often as a long one; else one against a wall)
+        const order = rng.chance(0.65) ? (rng.chance(0.5) ? [tries[1], tries[0]] : [tries[0], tries[1]]) : [tries[2], tries[3]];
+        for (const [make, score, core] of [...order, ...tries.filter((t) => !order.includes(t))]) {
           const ps = bestSet(k, make, score, true, core);
           if (ps) {
             rows ??= turnedOf(ps);
@@ -685,7 +730,11 @@ export function commonRoom(k: Kit) {
   // The stores in one place, by the bar: a few barrels and a keg, a sack tipped over now and then.
   if (barSpot && rng.chance(0.7)) {
     const c = k.corners().sort((a, b) => Math.hypot(a.X - barSpot.X, a.Y - barSpot.Y) - Math.hypot(b.X - barSpot.X, b.Y - barSpot.Y))[0];
-    if (c && !(front && Math.hypot(c.X - front[0], c.Y - front[1]) < 3)) k.heap(c, ['barrel', 'barrel', 'sack'], rng.int(2, 3));
+    if (c && !(front && Math.hypot(c.X - front[0], c.Y - front[1]) < 3)) {
+      k.heap(c, ['barrel', 'barrel', 'sack'], rng.int(2, 3));
+      // (on flagstones, as barrels are kept)
+      k.patch(c.dx > 0 ? c.X : c.X - 1, c.dy > 0 ? c.Y : c.Y - 1, 2, 2, 'flag');
+    }
   }
   pushBack(k);
 }

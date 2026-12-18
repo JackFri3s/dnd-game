@@ -4,7 +4,7 @@ import { SKILLS } from '../../shared/checks.ts';
 import type { Point } from '../../shared/geometry.ts';
 import { asSpellScroll } from '../../shared/magic.ts';
 import { DAMAGE_TYPES, type HomebrewKind, SCHOOLS, WEAPON_PROPERTIES } from '../../shared/homebrew.ts';
-import { BRIDGE_KINDS, BUILDING_TYPES, PATCH_KINDS, PUDDLE_KINDS, ROOF_LOOKS, FENCE_LOOKS, SQUARE_SHAPES, STREAM_BITS, STREAM_WHYS, TREE_KINDS, type BridgeKind, type FenceLook, type StreamBit, type Npc, type PlaceContext, type RoofLook, type SquareShape, type TreeKind } from '../../shared/places.ts';
+import { BRIDGE_KINDS, BUILDING_TYPES, PATCH_KINDS, PUDDLE_KINDS, ROOF_LOOKS, FENCE_LOOKS, SQUARE_SHAPES, STREAM_BITS, STREAM_WHYS, TREE_KINDS, type Boards, type BridgeKind, type FenceLook, type StreamBit, type Npc, type PlaceContext, type RoofLook, type SquareShape, type TreeKind } from '../../shared/places.ts';
 import { type Character, MAX_NAME_LENGTH, type SoundSettings, type SpellCast, type StoredPlace, type TokenStats } from '../../shared/protocol.ts';
 import { type Quest, type QuestStatus, STATUS_TEXT } from '../../shared/quests.ts';
 import { ABILITIES, type Ability, BACKGROUND_TOOL_CHOICE, type CharacterItem } from '../../shared/rules.ts';
@@ -461,9 +461,22 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
       case 'puddle':
         out.push({ t: 'puddle', poly: pts(f.poly, 3), kind: one(f.kind, PUDDLE_KINDS, 'water') });
         break;
-      case 'floor':
-        out.push({ t: 'floor', poly: pts(f.poly, 3), ...(f.room ? { room: str(f.room) } : {}), material: one(f.material, ['wood', 'stone', 'flag', 'earth', 'tile', 'cave'] as const, 'wood') });
+      case 'floor': {
+        const st = (f.step && typeof f.step === 'object' ? f.step : {}) as Record<string, unknown>;
+        const step = [st.x, st.y, st.w, st.a].every((v) => typeof v === 'number' && Number.isFinite(v))
+          ? { step: { x: st.x as number, y: st.y as number, w: Math.min(4, Math.max(0.5, st.w as number)), a: st.a as number } }
+          : {};
+        out.push({
+          t: 'floor',
+          poly: pts(f.poly, 3),
+          ...(f.room ? { room: str(f.room) } : {}),
+          material: one(f.material, ['wood', 'stone', 'flag', 'earth', 'tile', 'cave'] as const, 'wood'),
+          ...(typeof f.boards === 'string' && ['planks', 'wood', 'wood2', 'wood3'].includes(f.boards) ? { boards: f.boards as Boards } : {}),
+          ...(f.raised === true ? { raised: true } : {}),
+          ...step,
+        });
         break;
+      }
       case 'building': {
         const parts = Array.isArray(f.parts)
           ? (f.parts as Record<string, unknown>[]).slice(0, 12).map((p) => ({ x: n(p?.x, bound.w), y: n(p?.y, bound.h), w: size(p?.w), h: size(p?.h), a: angle(p?.a), ...(p?.round ? { round: true } : {}) }))
