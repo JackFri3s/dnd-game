@@ -230,7 +230,7 @@ export interface PropReason {
 /**
  * Every thing standing about outdoors in a village, with its reasons for being there: a door, a
  * wall, a stall, the well, a fence (a yard or a pen), a field, the road (signs, carts), or a stand
- * (folk). Things with no reason, or whose kind is out of place, are what to fix.
+ * (folk), the market (wares on the square). Things with no reason, or whose kind is out of place, are what to fix.
  */
 export function propReasons(features: Feature[], entrances: Entrance[], stands: Stand[] = []): PropReason[] {
   const s = survey(features, entrances);
@@ -249,6 +249,8 @@ export function propReasons(features: Feature[], entrances: Entrance[], stands: 
     if (s.fields.some((x) => pointInPoly(f, x.poly) || polyDist(f, x.poly, true) < 1.6)) why.push('field');
     if ((BY_ROAD.has(f.kind) || CARTS.has(f.kind)) && (s.roads.some((r) => polyDist(f, r.pts, false) < r.w / 2 + 3) || s.squares.some((q) => pointInPoly(f, q.poly)))) why.push('road');
     if (f.kind === 'townsfolk' && standNear.within(f, 0.3).length) why.push('stand');
+    // (wares, beasts and carts brought to the market square: the market is their reason)
+    if (f.bid === 'sq' && (CLUTTER.has(f.kind) || ANIMALS.has(f.kind) || CARTS.has(f.kind) || f.kind === 'trough') && s.squares.some((q) => pointInPoly(f, q.poly))) why.push('market');
     let odd: string | undefined;
     const has = (k: string) => why.includes(k);
     if (f.kind === 'bucket' && !(has('well') || has('door') || has('fence') || has('yard') || has('by a stall') || s.things.within(f, 3).some((o) => o.kind === 'trough' || o.kind === 'water butt' || o.kind === 'milk churn'))) odd = 'a bucket with no water near';

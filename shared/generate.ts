@@ -28,6 +28,7 @@ import { fillGaps } from './village/infill.ts';
 import { outskirts } from './village/outskirts.ts';
 import { finish } from './village/finish.ts';
 import { wear } from './village/wear.ts';
+import { stream } from './village/stream.ts';
 
 export type GeneratedPlace = Omit<Place, 'id' | 'parentId' | 'parentEntranceId'>;
 
@@ -49,8 +50,21 @@ function generateVillage(seed: number, ctx: PlaceContext, name?: string, town = 
   const v7 = Object.assign(v6, dressYards(v6));
   fillGaps(v7);
   outskirts(v7);
+  stream(v7);
   wear(v7);
-  return finish(v7);
+  const place = finish(v7);
+  // (numbers to hundredths, angles to thousandths: the same map, a third smaller to send)
+  place.features = place.features.map((x) => tidy(x));
+  place.walls = place.walls.map((wl) => wl.map(r2));
+  return place;
+}
+
+/** A copy with its numbers rounded: to hundredths, angles (a) to thousandths. */
+function tidy<T>(v: T, key = ''): T {
+  if (typeof v === 'number') return (key === 'a' ? Math.round(v * 1000) / 1000 : r2(v)) as T;
+  if (Array.isArray(v)) return v.map((x) => tidy(x, key)) as T;
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, tidy(x, k)])) as T;
+  return v;
 }
 
 // ---------------------------------------------------------------------------

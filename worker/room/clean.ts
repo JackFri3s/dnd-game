@@ -4,7 +4,7 @@ import { SKILLS } from '../../shared/checks.ts';
 import type { Point } from '../../shared/geometry.ts';
 import { asSpellScroll } from '../../shared/magic.ts';
 import { DAMAGE_TYPES, type HomebrewKind, SCHOOLS, WEAPON_PROPERTIES } from '../../shared/homebrew.ts';
-import { BUILDING_TYPES, PATCH_KINDS, PUDDLE_KINDS, ROOF_LOOKS, FENCE_LOOKS, SQUARE_SHAPES, TREE_KINDS, type FenceLook, type Npc, type PlaceContext, type RoofLook, type SquareShape, type TreeKind } from '../../shared/places.ts';
+import { BUILDING_TYPES, PATCH_KINDS, PUDDLE_KINDS, ROOF_LOOKS, FENCE_LOOKS, SQUARE_SHAPES, STREAM_BITS, STREAM_WHYS, TREE_KINDS, type FenceLook, type StreamBit, type Npc, type PlaceContext, type RoofLook, type SquareShape, type TreeKind } from '../../shared/places.ts';
 import { type Character, MAX_NAME_LENGTH, type SoundSettings, type SpellCast, type StoredPlace, type TokenStats } from '../../shared/protocol.ts';
 import { type Quest, type QuestStatus, STATUS_TEXT } from '../../shared/quests.ts';
 import { ABILITIES, type Ability, BACKGROUND_TOOL_CHOICE, type CharacterItem } from '../../shared/rules.ts';
@@ -434,9 +434,20 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
         out.push({ t: 'road', pts: line, w: size(f.w), ...(ws ? { ws } : {}), ...(f.path ? { path: true } : {}) });
         break;
       }
-      case 'water':
+      case 'water': {
+        // (a stream's width along it, and what is in and along it, each with its reason)
+        const line = pts(f.pts, 2);
+        const ws = Array.isArray(f.ws) && f.ws.length === line.length ? f.ws.map(size) : undefined;
+        const bits = Array.isArray(f.bits)
+          ? (f.bits.slice(0, 600) as Record<string, unknown>[])
+              .filter((b) => b && STREAM_BITS.includes(b.k as StreamBit['k']) && STREAM_WHYS.includes(b.why as StreamBit['why']))
+              .map((b): StreamBit => ({ k: b.k as StreamBit['k'], ...pt(b as { x: unknown; y: unknown }), r: size(b.r), ...(b.a !== undefined ? { a: angle(b.a) } : {}), why: b.why as StreamBit['why'] }))
+          : [];
+        out.push({ t: 'water', pts: line, w: size(f.w), ...(ws ? { ws } : {}), ...(bits.length ? { bits } : {}) });
+        break;
+      }
       case 'fence':
-        out.push({ t: f.t, pts: pts(f.pts, 2), ...(f.t === 'fence' ? { ...(f.stone ? { stone: true } : {}), ...(FENCE_LOOKS.includes(f.look as FenceLook) ? { look: f.look as FenceLook } : {}) } : { w: size(f.w) }) } as StoredPlace['features'][number]);
+        out.push({ t: 'fence', pts: pts(f.pts, 2), ...(f.stone ? { stone: true } : {}), ...(FENCE_LOOKS.includes(f.look as FenceLook) ? { look: f.look as FenceLook } : {}) });
         break;
       case 'square':
         out.push({ t: 'square', poly: pts(f.poly, 3), ...(SQUARE_SHAPES.includes(f.shape as SquareShape) ? { shape: f.shape as SquareShape } : {}), ...(typeof f.edge === 'number' ? { edge: num(f.edge, 0, 1) } : {}), ...(Array.isArray(f.core) && f.core.length >= 3 ? { core: pts(f.core, 3) } : {}) });

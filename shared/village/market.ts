@@ -55,9 +55,13 @@ export function dressSquare(village: Fronted) {
       lots.add(Array.from({ length: 10 }, (_, k) => ({ x: wellAt.x + Math.cos((k / 10) * Math.PI * 2) * 2.4, y: wellAt.y + Math.sin((k / 10) * Math.PI * 2) * 2.4 })), LOT.prop);
       const rowAt = roads[0].w / 2 + 1.8;
       let rowCarts = 0;
+      // (the rows no longer than a village market needs, however big the square; no more stalls
+      // than a village has stallholders)
+      const row = Math.min(sqL, 9.5);
+      const stallsNow = () => props.features.filter((f) => f.t === 'furniture' && f.bid === sq && /stall/.test(f.kind)).length;
       for (const side of rng.chance(0.5) ? [1, -1] : [-1, 1]) {
-        const end = sqL - 0.5;
-        for (let t = -sqL + rng.range(0.6, 1.2); t < end - 2; ) {
+        const end = row - 0.5;
+        for (let t = -row + rng.range(0.6, 1.2); t < end - 2 && stallsNow() < 10; ) {
           // (whatever still fits before the end of the row)
           const piece = pickPiece(rng, 'stall row', (p) => t + p.size[0] <= end && !(rowCarts && /cart|wagon/.test(p.name)));
           if (!piece) break;
@@ -74,10 +78,11 @@ export function dressSquare(village: Fronted) {
           } else t += 0.6;
         }
       }
-      // (a second row of stalls back to back with the first, facing the houses across a walk)
+      // (a second row of stalls back to back with the first, facing the houses across a walk,
+      // while the market still wants stalls)
       for (const side of [1, -1]) {
-        const end = sqL - 0.8;
-        for (let t = -sqL + rng.range(0.8, 2); t < end - 2; ) {
+        const end = row - 0.8;
+        for (let t = -row + rng.range(0.8, 2); t < end - 2 && stallsNow() < 9; ) {
           const piece = pickPiece(rng, 'stall row', (p) => t + p.size[0] <= end && /stall/.test(p.name) && p.size[1] <= 2);
           if (!piece) break;
           const u = side > 0 ? { x: -au.x, y: -au.y } : au;
@@ -92,10 +97,10 @@ export function dressSquare(village: Fronted) {
         if (layOn('square', onSq(Math.cos(a) * rr * sqL, Math.sin(a) * rr * sqD), axis + rng.range(-0.4, 0.4) + (rng.chance(0.5) ? Math.PI : 0))) put++;
       }
       // (round the edge, facing in: a few more stalls first, then wares, carts and folk)
-      let stalls = props.features.filter((f) => f.t === 'furniture' && f.bid === sq && /stall/.test(f.kind)).length;
+      let stalls = stallsNow();
       let carts = props.features.some((f) => f.t === 'furniture' && f.bid === sq && /cart|wagon/.test(f.kind));
       for (let k = 0, put = 0; k < 130 && put < 9; k++) {
-        const stage = (put < 2 || stalls < 8) && k < 60 ? /stall/ : !carts && k < 85 ? /cart|wagon/ : /./;
+        const stage = (put < 2 || stalls < 8) && k < 60 && stallsNow() < 9 ? /stall/ : !carts && k < 85 ? /cart|wagon/ : /./;
         const i = rng.int(0, square.length - 1);
         const a0 = square[i];
         const b0 = square[(i + 1) % square.length];
@@ -107,7 +112,7 @@ export function dressSquare(village: Fronted) {
         const piece = pickPiece(rng, 'square edge', (p) => stage.test(p.name));
         if (piece && layAskew(piece, { x: e.x + n.x * rng.range(0.3, 0.8), y: e.y + n.y * rng.range(0.3, 0.8) }, u, n, /cart|wagon/.test(piece.name) ? 0.45 : 0.2)) {
           put++;
-          if (/stall/.test(piece.name)) stalls++;
+          stalls = stallsNow();
           if (/cart|wagon/.test(piece.name)) carts = true;
         }
       }

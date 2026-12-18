@@ -33,6 +33,30 @@ export type TreeKind = 'leafy' | 'pine' | 'birch' | 'dead' | 'palm' | 'willow' |
  */
 export type SquareShape = 'long' | 'rounded' | 'oval' | 'wedge' | 'L' | 'widening';
 /** How a fence is built: a timber rail fence, a hedge, or a low dry-stone wall. */
+/**
+ * Something in or along a stream, at (x, y), about r squares in size (a log, reeds, mud: r is half
+ * its length, lying along a), and why it is there:
+ * - rock: in the water. why bend (the outside of a bend, where the current cuts) or run (a fast
+ *   narrow stretch).
+ * - log: a fallen tree lying out from the bank into the water (why tree: one stood by the bank).
+ * - reeds: a reed bed at the edge of slow water (why slow: the inside of a bend, where it pools).
+ * - bush: a bush leaning out over the bank (why wood: by a wood; bank: on its own).
+ * - mud: a bank trodden bare to the water (why lane: a lane or a path comes down to it; pasture:
+ *   beasts drink there; ford: either side of the ford).
+ * - ford: the shallows where a track wades across (centre; a: the way across; r: half its length).
+ * - stones: a stepping stone at the ford (why ford).
+ */
+export type StreamBit = {
+  k: 'rock' | 'log' | 'reeds' | 'bush' | 'mud' | 'ford' | 'stones';
+  x: number;
+  y: number;
+  r: number;
+  a?: number;
+  why: 'bend' | 'run' | 'tree' | 'slow' | 'wood' | 'bank' | 'lane' | 'pasture' | 'ford' | 'track';
+};
+export const STREAM_BITS: readonly StreamBit['k'][] = ['rock', 'log', 'reeds', 'bush', 'mud', 'ford', 'stones'];
+export const STREAM_WHYS: readonly StreamBit['why'][] = ['bend', 'run', 'tree', 'slow', 'wood', 'bank', 'lane', 'pasture', 'ford', 'track'];
+
 export type FenceLook = 'rail' | 'hedge' | 'drystone';
 export const FENCE_LOOKS: readonly FenceLook[] = ['rail', 'hedge', 'drystone'];
 export const SQUARE_SHAPES: readonly SquareShape[] = ['long', 'rounded', 'oval', 'wedge', 'L', 'widening'];
@@ -75,7 +99,11 @@ export type Feature = (
    */
   | { t: 'square'; poly: Point[]; shape?: SquareShape; edge?: number; core?: Point[] }
   | { t: 'field'; poly: Point[]; a?: number; crop?: 'soil' | 'green' | 'gold' } // a: furrow direction
-  | { t: 'water'; pts: Point[]; w: number } // a river
+  /**
+   * A river or a stream (w: its width). ws: its width at each point of pts (villages: pools at the
+   * bends, narrow runs, wide and shallow at a ford). bits: what is in and along it, each with why.
+   */
+  | { t: 'water'; pts: Point[]; w: number; ws?: number[]; bits?: StreamBit[] }
   | { t: 'bridge'; a: Point; b: Point; w: number }
   | {
       t: 'building';

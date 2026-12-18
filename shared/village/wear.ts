@@ -86,6 +86,28 @@ class Raster {
   }
 }
 
+/** Points along a line about `step` apart (its own points kept). */
+const resample = (pts: Point[], step: number) => {
+  const out: Point[] = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const [a, b] = [pts[i - 1], pts[i]];
+    const n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / step));
+    for (let k = 1; k <= n; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
+  }
+  return out;
+};
+
+/** The index of the piece of a line nearest a point on it. */
+const nearestIndex = (pts: Point[], q: Point) => {
+  let best = 0;
+  let bd = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const d = distToSegment(q, pts[i], pts[i + 1]);
+    if (d < bd) [bd, best] = [d, i];
+  }
+  return best;
+};
+
 /** A building's footprint: its pieces (or its outline). */
 const footprint = (b: Extract<Feature, { t: 'building' }>): Point[][] => (b.parts?.length ? b.parts.map((p) => rect(p.x, p.y, p.w, p.h, p.a)) : [b.poly]);
 
@@ -179,7 +201,83 @@ export function wear(village: Yarded) {
     }
   }
 
-  // ---- roads: wider where carts turn or wait (where roads meet, at doors, before the inn),
+  // ---- roads that make sense: a lane running on past the last door it serves stops there; one
+  // that only doubles a road close by (and serves no door that road doesn't) goes ----
+  const doors = entrances.filter((e) => e.kind === 'building');
+  {
+    const ways = () => features.filter((f): f is Extract<Feature, { t: 'road' }> => f.t === 'road' && !f.path);
+    const sq = sqFeature?.poly;
+    const lanes = ways().filter((r) => r.w < 2);
+    for (const r of lanes) {
+      const others = ways().filter((o) => o !== r);
+      const served = (p: Point) => doors.some((e) => Math.hypot(e.x - p.x, e.y - p.y) < 6.5);
+      const along = resample(r.pts, 1);
+      const meets = (p: Point) => p.x < 3 || p.y < 3 || p.x > w - 3 || p.y > h - 3 || others.some((o) => distToPolyline(p, o.pts) < o.w / 2 + 1.2) || features.some((f) => f.t === 'water' && distToPolyline(p, f.pts) < f.w / 2 + 3.5) || (sq ? pointInPoly(p, sq) || distToPolyline(p, [...sq, sq[0]]) < 1.5 : false);
+      // (alongside another road for most of its length, running the same way: a second way to the
+      // same place; not counting where it leaves or joins one)
+      let beside = 0;
+      for (let i = 4; i < along.length - 4; i++) {
+        const p = along[i];
+        const dir = Math.atan2(along[i + 1].y - along[i - 1].y, along[i + 1].x - along[i - 1].x);
+        for (const o of others) {
+          const n = nearestOnLine(p, o.pts);
+          if (n.d > o.w / 2 + 7) continue;
+          const j = nearestIndex(o.pts, n.q);
+          const od = Math.atan2(o.pts[j + 1].y - o.pts[j].y, o.pts[j + 1].x - o.pts[j].x);
+          if (Math.abs(Math.cos(dir - od)) > 0.8) {
+            beside++;
+            break;
+          }
+        }
+      }
+      const own = doors.filter((e) => distToPolyline(e, r.pts) < 4.5 && others.every((o) => distToPolyline(e, o.pts) > o.w / 2 + 6));
+      if (beside > along.length * 0.7 && !own.length) {
+        features.splice(features.indexOf(r), 1);
+        continue;
+      }
+      // (a free end with no door near it: back to the last door, a stride on)
+      for (const end of [1, 0]) {
+        const pts = end ? along : [...along].reverse();
+        if (meets(pts[pts.length - 1])) continue;
+        let k = pts.length - 1;
+        while (k > 0 && !served(pts[k]) && !meets(pts[k])) k--;
+        const keep = pts.slice(0, Math.min(pts.length, k + 3));
+        if (keep.length < 4) {
+          features.splice(features.indexOf(r), 1);
+          break;
+        }
+        const line = simplifyLine(end ? keep : [...keep].reverse(), 0.06);
+        r.pts = line.map((p) => ({ x: r2(p.x), y: r2(p.y) }));
+        along.splice(0, along.length, ...resample(r.pts, 1));
+      }
+    }
+  }
+
+  // ---- roads end where they meet the square: its open ground runs up to the houses, the roads
+  // run out into it a stride and stop ----
+  if (sqFeature) {
+    const sq = sqFeature.poly;
+    const loop = [...sq, sq[0]];
+    for (const r of features.filter((f): f is Extract<Feature, { t: 'road' }> => f.t === 'road' && !f.path)) {
+      const along = resample(r.pts, 0.5);
+      const deep = along.map((p) => pointInPoly(p, sq) && distToPolyline(p, loop) > 1.2);
+      if (!deep.some(Boolean)) continue;
+      const pieces: Point[][] = [];
+      let cur: Point[] = [];
+      for (const [i, p] of along.entries()) {
+        if (deep[i]) {
+          if (cur.length) pieces.push(cur);
+          cur = [];
+        } else cur.push(p);
+      }
+      if (cur.length) pieces.push(cur);
+      const kept = pieces.filter((q) => q.length >= 5).map((q) => simplifyLine(q, 0.06).map((p) => ({ x: r2(p.x), y: r2(p.y) })));
+      const at = features.indexOf(r);
+      features.splice(at, 1, ...kept.map((pts) => ({ ...r, pts })));
+    }
+  }
+
+  // ---- roads: wider where carts turn or wait (briefly, where roads meet and before the inn),
   // narrower where they squeeze between buildings; never wider than the room there is ----
   const blocks = new Raster(w, h);
   for (const b of buildings) for (const p of footprint(b)) blocks.poly(p);
@@ -190,44 +288,44 @@ export function wear(village: Yarded) {
     else if (f.t === 'furniture' && f.bid) blocks.poly(rect(f.x, f.y, f.w * 0.8, f.h * 0.8, f.a));
   }
   const room = blocks.distance();
-  const roads = features.filter((f): f is Extract<Feature, { t: 'road' }> => f.t === 'road' && f.w >= 2 && !f.path);
-  const doors = entrances.filter((e) => e.kind === 'building');
+  const roads = features.filter((f): f is Extract<Feature, { t: 'road' }> => f.t === 'road' && !f.path);
   const inns = doors.filter((e) => e.building === 'inn');
+  const sqLoop = sqFeature ? [...sqFeature.poly, sqFeature.poly[0]] : null;
   const noise = makeNoise(seed ^ 0x77e1);
   const boxes = roads.map((o) => boxOf(o.pts, 7));
   for (const r of roads) {
     // (its own points, and more between them about every two squares)
-    const along: Point[] = [r.pts[0]];
-    for (let i = 1; i < r.pts.length; i++) {
-      const [a, b] = [r.pts[i - 1], r.pts[i]];
-      const n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 2));
-      for (let k = 1; k <= n; k++) along.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
-    }
+    const along = resample(r.pts, 2);
     const pts: Point[] = [];
     const ws: number[] = [];
     for (const p of along) {
-      let want = r.w * (1 + 0.3 * (noise(p.x, p.y, 9) - 0.5));
+      let want = r.w * (1 + 0.24 * (noise(p.x, p.y, 9) - 0.5));
       // (where another road comes in, the corner is cut and worn wide)
       for (const [j, o] of roads.entries()) {
         const bx = boxes[j];
         if (o === r || p.x < bx[0] || p.y < bx[1] || p.x > bx[2] || p.y > bx[3]) continue;
         const d = distToPolyline(p, o.pts);
-        if (d < 7) want += r.w * 0.45 * Math.max(0, 1 - Math.max(0, d - o.w / 2) / 5);
+        if (d < 5) want += r.w * 0.35 * Math.max(0, 1 - Math.max(0, d - o.w / 2) / 3);
+      }
+      // (and where it opens into the square: its mouth)
+      if (sqLoop) {
+        const d = distToPolyline(p, sqLoop);
+        if (d < 4) want += r.w * 0.35 * (1 - d / 4);
       }
       for (const e of doors) {
         const d = Math.hypot(e.x - p.x, e.y - p.y) - r.w / 2;
-        if (d < 3) want += 0.35 * (1 - Math.max(0, d) / 3);
+        if (d < 2) want += 0.25 * (1 - Math.max(0, d) / 2);
       }
       for (const e of inns) {
         const d = Math.hypot(e.x - p.x, e.y - p.y) - r.w / 2;
-        if (d < 8) want += 1.6 * (1 - Math.max(0, d) / 8);
+        if (d < 5) want += 1.1 * (1 - Math.max(0, d) / 5);
       }
       // (between buildings close on both sides: squeezed)
       const space = blocks.at(room, p);
       if (space < r.w / 2 + 1) want *= 0.85;
-      want = Math.min(want, 2 * (space - 0.2), r.w * 1.9);
+      want = Math.min(want, 2 * (space - 0.2), r.w * 1.6);
       pts.push(p);
-      ws.push(Math.max(want, Math.max(1.4, r.w * 0.6)));
+      ws.push(Math.max(want, Math.max(1.1, r.w * 0.7)));
     }
     // (eased along, so it swells and narrows over a few strides, not in steps)
     const eased = ws.map((_, k) => {

@@ -70,9 +70,10 @@ export function fillGaps(village: Yarded) {
           else props.put('wheelbarrow', { x: p.x + Math.cos(a) * 1.2, y: p.y + Math.sin(a) * 1.2 }, 1, 2, a + Math.PI / 2 + rng.range(-0.4, 0.4), bid);
           props.heap({ x: p.x - Math.cos(a) * 1.5, y: p.y - Math.sin(a) * 1.5 }, a, bid, rng.int(1, 3));
         } else {
-          // A paddock: a fenced bit of grass with hay for the animals.
+          // A paddock: a fenced bit of grass with hay for the animals (by the fence, where it's
+          // forked over).
           features.push({ t: 'fence', pts: plotBent.fence, bid });
-          props.put('hay', local(fr, rng.range(-gw / 4, gw / 4), gd / 2), 2, 1, a + rng.range(-0.3, 0.3), bid);
+          props.put('hay', local(fr, rng.range(-gw / 4, gw / 4), Math.min(gd / 2, 1.4)), 2, 1, a + rng.range(-0.3, 0.3), bid);
           if (gw >= 5) props.put('trough', local(fr, gw / 2 - 1.4, 0.9), 2, 1, a, bid);
         }
         lots.add(poly, LOT.yard);

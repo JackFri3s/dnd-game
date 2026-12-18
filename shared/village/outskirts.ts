@@ -3,13 +3,14 @@
 import { dist, type Point } from '../geometry.ts';
 import { makeRng } from '../random.ts';
 import type { BuildingType, Feature } from '../places.ts';
-import { centreOf, distToPolyline, edges, onSquare, r2, rect, rockOn, walker } from '../shapes.ts';
+import { centreOf, distToPolyline, edges, onSquare, r2, rockOn } from '../shapes.ts';
 import { NATURE, pickTree, villagePatches } from '../biome-land.ts';
-import { LOT, convex, fieldFeatures, fieldsAlong, groundWarp, pickCrop, probesOf, type Farmland } from '../settle.ts';
+import { LOT } from '../settle.ts';
+import { dressFarmland, keepOff, patchwork } from '../farmland.ts';
 import type { Yarded } from './yards.ts';
 
 export function outskirts(village: Yarded) {
-  const { R, arrive, c, clampIn, crossing, ctx, entrances, f, features, gardenTrees, grid, h, hedges, keepDir, lookRng, lots, noise, ring, ringDist, river, riverW, rng, roads, seed, sqR, town, w, walls, warp } = village;
+  const { R, arrive, c, clampIn, crossing, ctx, entrances, f, features, gardenTrees, grid, h, hedges, keepDir, lookRng, lots, noise, ring, ringDist, river, riverW, rng, roads, seed, sqR, town, w, walls } = village;
   // ---- a palisade (towns: a stone wall with towers), gates where roads and the river go through ----
   if (ring.length) {
     const steps = ring;
@@ -76,59 +77,51 @@ export function outskirts(village: Yarded) {
     }
   }
 
-  // ---- farmland on the outskirts: fields of uneven size along the roads, following their
-  // bends, one or two deep, with tracks between them; some left fallow as fenced pasture ----
+  // ---- farmland on the outskirts: the open land round the village divided into fields from the
+  // roads and the stream out, up to the woods (see farmland.ts) ----
+  const biome = ctx.biome;
+  const woods = biome ? NATURE[biome].woods + (f.ruined ? -0.06 : 0) : f.ruined ? 0.5 : 0.56;
+  const forestAt = (p: Point) => {
+    const edge = Math.min(p.x, p.y, w - p.x, h - p.y);
+    return noise(p.x, p.y, 34) + (edge < 14 ? (14 - edge) / 45 : 0) - (dist(p, c) < R * 1.3 ? 0.25 : 0);
+  };
   if (f.farming || rng.chance(0.6)) {
-    const land: Farmland = { features: [], hedges: [], tracks: [], fields: [] };
-    // (a big field's edges swing gently over its length as well as bending a little, so none
-    // reads ruler-straight from afar; neighbours bend alike, keeping their shared edges)
-    const swing = groundWarp(seed ^ 0x3f1d, 1, 11);
-    const fieldWarp = (p: Point, k = 1) => warp(swing(p, k), k);
-    const outside = (p: Point) => (town ? ringDist(p) > R + 5 : dist(p, c) > R * 1.15);
-    const fieldOk = (poly: Point[]) => {
-      if (!convex(poly)) return false;
-      const probes = probesOf(poly);
-      if (probes.some((p) => p.x < 2 || p.y < 2 || p.x > w - 2 || p.y > h - 2 || !outside(p))) return false;
-      if (!grid.free(probes) || lots.hits(poly, 0.3) || dist(centreOf(poly), arrive) < 6) return false;
-      lots.add(poly, LOT.field);
-      return true;
+    const fr = makeRng(seed ^ 0xfa2d);
+    const outside = (p: Point) => (town ? ringDist(p) > R + 5 : dist(p, c) > R * 0.95);
+    // (clear of houses, yards and the square by a few squares, of the stream by its banks)
+    const near = keepOff(grid, w, h, [2, 3, 4, 7]);
+    // (nor over anything standing about outdoors)
+    const things = new Set<number>();
+    for (const x of features)
+      if (x.t === 'furniture') for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) things.add(Math.floor(x.y + dy) * 10000 + Math.floor(x.x + dx));
+    const open = (x: number, y: number) => {
+      const p = { x: x + 0.5, y: y + 0.5 };
+      return x >= 2 && y >= 2 && x < w - 3 && y < h - 3 && grid.get(p.x, p.y) === 0 && near(x, y) > 3 && !things.has(y * 10000 + x) && outside(p) && forestAt(p) < woods + 0.15 && dist(p, arrive) > 6;
     };
-    for (const r of roads) {
-      if (r.lane) continue;
-      const walk = walker(r.pts);
-      // Stretches of the road out in the country, each made into fields on both sides.
-      let from = -1;
-      for (let d = 0; d <= walk.length; d += 2) {
-        const p = walk.at(Math.min(d, walk.length)).p;
-        const ok = outside(p) && p.x > 4 && p.y > 4 && p.x < w - 4 && p.y < h - 4;
-        if (ok && from < 0) from = d;
-        if ((!ok || d + 2 > walk.length) && from >= 0) {
-          if (d - from > 14) for (const side of [1, -1]) fieldsAlong(rng, walk.at, from + rng.range(0, 3), d - rng.range(0, 3), side, r.w, fieldOk, land, { tiers: rng.chance(0.55) ? 2 : 1 });
-          from = -1;
+    const guides = [...roads.filter((r) => !r.lane).map((r) => ({ pts: r.pts, w: r.w })), ...(river ? [{ pts: river, w: riverW + 3 }] : [])];
+    const passable = (x: number, y: number) => [0, 1].includes(grid.get(x, y)) && near(Math.floor(x), Math.floor(y)) > 1.5 && !things.has(Math.floor(y) * 10000 + Math.floor(x));
+    const land = patchwork(fr, w, h, guides, open, passable);
+    const nearGuide = (p: Point) => Math.min(...guides.map((g) => distToPolyline(p, g.pts) - g.w / 2));
+    const dressed = dressFarmland(fr, land, nearGuide);
+    for (const x of dressed.features) {
+      if (x.t === 'field') {
+        grid.markPoly(x.poly, 5);
+        lots.add(x.poly, LOT.field);
+        // (now and then a scarecrow in a sown field; its own rng, so the layout stays the same)
+        if ((x.crop === 'green' || x.crop === 'gold') && lookRng.chance(0.3)) {
+          const mid = centreOf(x.poly);
+          features.push({ t: 'furniture', kind: 'scarecrow', x: r2(mid.x + lookRng.range(-1, 1)), y: r2(mid.y + lookRng.range(-1, 1)), w: 2, h: 1, a: r2(lookRng.range(-0.3, 0.3)), bid: 'field' });
         }
       }
+      features.push(x);
     }
-    for (const poly of land.fields) {
-      const crop = pickCrop(rng);
-      fieldFeatures(rng, poly, crop, land, fieldWarp);
-      grid.markPoly(poly, 5);
-      // (now and then a scarecrow in a sown field; its own rng, so the layout stays the same)
-      if ((crop === 'green' || crop === 'gold') && lookRng.chance(0.3)) {
-        const mid = poly.reduce((m, q) => ({ x: m.x + q.x / poly.length, y: m.y + q.y / poly.length }), { x: 0, y: 0 });
-        features.push({ t: 'furniture', kind: 'scarecrow', x: r2(mid.x + lookRng.range(-1, 1)), y: r2(mid.y + lookRng.range(-1, 1)), w: 2, h: 1, a: r2(lookRng.range(-0.3, 0.3)), bid: 'field' });
-      }
-    }
+    for (const p of land.plots) if (p.kind === 'pasture') grid.markPoly(p.poly, 5);
+    for (const p of land.plots) if (p.kind === 'orchard') grid.markPoly(p.poly, 7);
+    for (const t of dressed.trees) features.push({ t: 'tree', x: r2(t.x), y: r2(t.y), r: r2(fr.range(0.9, 1.25)) });
     for (const t of land.tracks) {
-      // (a track stays on the map and on its own bank)
-      const along = Array.from({ length: 9 }, (_, k) => ({ x: t[0].x + ((t[1].x - t[0].x) * k) / 8, y: t[0].y + ((t[1].y - t[0].y) * k) / 8 }));
-      if (along.some((p) => p.x < 2 || p.y < 2 || p.x > w - 2 || p.y > h - 2 || (river && distToPolyline(p, river) < riverW / 2 + 1.5))) continue;
-      // (never through a building, a yard or the things in it)
-      if (lots.hits(rect((t[0].x + t[1].x) / 2, (t[0].y + t[1].y) / 2, dist(t[0], t[1]), 1, Math.atan2(t[1].y - t[0].y, t[1].x - t[0].x)), 0.3, [LOT.building, LOT.yard, LOT.prop])) continue;
-      features.push({ t: 'road', pts: t, w: 1, path: true });
+      features.push({ t: 'road', pts: t, w: 1.3, path: true });
       grid.markLine(t, 0.8, 1);
     }
-    features.push(...land.features);
-    for (const p of land.hedges) hedges.push(p);
   }
 
   // ---- a cave or an old mine in a corner, among rocks ----
@@ -157,7 +150,6 @@ export function outskirts(village: Yarded) {
 
   // ---- trees: woods towards the edges, a few on their own, and in gardens ----
   // (in a biome: its trees, and its ground round about: pools and marsh, dunes, drifts...)
-  const biome = ctx.biome;
   const wild = biome ? makeRng(seed ^ 0xb10e) : null;
   if (biome && wild)
     for (const patch of villagePatches(wild, biome, w, h, (poly) => grid.free(poly) && !poly.some((q) => dist(q, c) < R))) {
@@ -181,17 +173,14 @@ export function outskirts(village: Yarded) {
   };
   for (const g of gardenTrees) tryTree(g, rng.range(0.9, 1.4), true);
   for (const g of hedges) tryTree(g, rng.range(0.55, 0.8), true);
-  const woods = biome ? NATURE[biome].woods + (f.ruined ? -0.06 : 0) : f.ruined ? 0.5 : 0.56;
   // (towns: their big maps' woods in fewer, bigger crowns, so the map stays small enough to send)
   const step = town ? 3 : 2.5;
   const big = step / 2.5;
   for (let y = step * 0.6; y < h - 1; y += step)
     for (let x = step * 0.6; x < w - 1; x += step) {
       const p = { x: x + rng.range(-step * 0.4, step * 0.4), y: y + rng.range(-step * 0.4, step * 0.4) };
-      const edge = Math.min(p.x, p.y, w - p.x, h - p.y);
       const dc = dist(p, c);
-      const forest = noise(p.x, p.y, 34) + (edge < 14 ? (14 - edge) / 45 : 0) - (dc < R * 1.3 ? 0.25 : 0);
-      if (forest > woods) tryTree(p, rng.range(1.3, 2.1) * big);
+      if (forestAt(p) > woods) tryTree(p, rng.range(1.3, 2.1) * big);
       else if (rng.chance(dc > R * 0.7 ? 0.035 : 0.015)) tryTree(p, rng.range(0.9, 1.5));
     }
   features.push(...trees);

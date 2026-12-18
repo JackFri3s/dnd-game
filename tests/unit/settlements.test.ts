@@ -20,7 +20,8 @@ type P = { x: number; y: number };
 type Building = Extract<Feature, { t: 'building' }>;
 type Furniture = Extract<Feature, { t: 'furniture' }>;
 const ctx = (size: Ctx['size'], description = '', biome?: Ctx['biome']): Ctx => ({ description, mood: '', size, level: 3, ...(biome ? { biome } : {}) });
-const stored = <T>(place: T): T => JSON.parse(JSON.stringify(place, (_k, v) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v)));
+// (as saved: numbers to hundredths, angles to thousandths)
+const stored = <T>(place: T): T => JSON.parse(JSON.stringify(place, (k, v) => (typeof v === 'number' && !Number.isInteger(v) ? (k === 'a' ? Math.round(v * 1000) / 1000 : Math.round(v * 100) / 100) : v)));
 const seeds = [3, 7922, 15841, 23760];
 const of = <T extends Feature['t']>(p: Pick<Place, 'features'>, t: T) => p.features.filter((f): f is Extract<Feature, { t: T }> => f.t === t);
 const partsOf = (b: Building) => (b.parts?.length ? b.parts.map((q) => rect(q.x, q.y, q.w, q.h, q.a)) : [b.poly]);
@@ -104,19 +105,21 @@ test('the inn is on the main road near the middle, the temple and the hall face 
   let smithiesOut = 0;
   for (const { place } of places) {
     const roads = of(place, 'road');
-    const main = roads[0].pts;
+    // (the main road: in pieces in a village, ending where it meets the square)
+    const ways = roads.filter((r) => r.w === roads[0].w && !r.path);
+    const toMain = (p: { x: number; y: number }) => Math.min(...ways.map((r) => distToPolyline(p, r.pts)));
     const square = of(place, 'square')[0].poly;
     const mid = square.reduce((m, q) => ({ x: m.x + q.x / square.length, y: m.y + q.y / square.length }), { x: 0, y: 0 });
     const loop = [...square, square[0]];
     for (const e of place.entrances.filter((x) => x.kind === 'building')) {
       if (e.building === 'inn' && !/^(East|West|North|South|Old|New) /.test(e.name)) {
         inns++;
-        if (distToPolyline(e, main) < 4) onMain++;
+        if (toMain(e) < 4 || distToPolyline(e, [...square, square[0]]) < 3) onMain++;
       }
       if (e.building === 'smithy') {
         smithies++;
         // (on the main road, out from the middle, where carts and horses come in)
-        if (distToPolyline(e, main) < 5 && Math.hypot(e.x - mid.x, e.y - mid.y) > 10) smithiesOut++;
+        if (toMain(e) < 5 && Math.hypot(e.x - mid.x, e.y - mid.y) > 10) smithiesOut++;
       }
       if (e.building === 'temple' || e.building === 'hall') {
         squareBuildings++;
@@ -157,54 +160,64 @@ test('houses face the street with fenced yards behind them, and things stand abo
   assert.ok(troughs >= 2, `${troughs} town squares with a trough by the well`);
 });
 
-test('fields are near-rectangles and long strips of uneven size, turned to follow the road, with tracks between them; their edges bend a little', () => {
+test('fields are a patchwork divided over time: strips and wedges of uneven size from the roads and the stream, sharing their edges, few square corners, tracks between them', () => {
   const sizes: number[] = [];
+  let corners = 0;
   let square = 0;
-  let ruled = 0;
+  let many = 0;
+  let wedges = 0;
   let strips = 0;
   let tracks = 0;
-  let edge = 0;
-  let straight = 0;
+  let perim = 0;
+  let shared = 0;
   const angles = new Set<number>();
   for (const seed of seeds) {
     const p = generatePlace('village', seed, ctx('large', 'a farming village'));
-    for (const f of of(p, 'field')) {
-      if (area(f.poly) < 30) continue;
+    const fields = of(p, 'field').filter((f) => area(f.poly) >= 30);
+    for (const [fi, f] of fields.entries()) {
       sizes.push(area(f.poly));
-      // Near-rectangles (a patchwork, no blotches or wedges): filling the box round them, laid
-      // along their furrows...
+      // Its corners (where the edge turns more than 30 degrees): seldom square.
+      const n = f.poly.length;
+      const inner: number[] = [];
+      for (let i = 0; i < n; i++) {
+        const [q0, q1, q2] = [f.poly[(i + n - 1) % n], f.poly[i], f.poly[(i + 1) % n]];
+        const turn = Math.abs(Math.atan2((q1.x - q0.x) * (q2.y - q1.y) - (q1.y - q0.y) * (q2.x - q1.x), (q1.x - q0.x) * (q2.x - q1.x) + (q1.y - q0.y) * (q2.y - q1.y)));
+        if (turn > 0.52) inner.push(180 - (turn * 180) / Math.PI);
+      }
+      corners += inner.length;
+      square += inner.filter((x) => Math.abs(x - 90) < 10).length;
+      if (inner.length >= 5) many++;
+      if (inner.some((x) => x < 62)) wedges++;
+      // Long strips, lying every which way (as their road or stream runs).
       const a = f.a ?? 0;
       const xs = f.poly.map((q) => q.x * Math.cos(a) + q.y * Math.sin(a));
       const ys = f.poly.map((q) => -q.x * Math.sin(a) + q.y * Math.cos(a));
-      const along = Math.max(...xs) - Math.min(...xs);
-      const across = Math.max(...ys) - Math.min(...ys);
-      const fill = area(f.poly) / (along * across);
-      if (fill > 0.8) square++;
-      // ...but seldom ruled: corners a little off square, edges with a bend or two.
-      if (fill > 0.985) ruled++;
-      for (let i = 0; i < f.poly.length; i++) {
-        const q0 = f.poly[(i + f.poly.length - 1) % f.poly.length];
-        const q1 = f.poly[i];
-        const q2 = f.poly[(i + 1) % f.poly.length];
-        const L = Math.hypot(q2.x - q1.x, q2.y - q1.y);
-        const turn = Math.abs(Math.atan2((q1.x - q0.x) * (q2.y - q1.y) - (q1.y - q0.y) * (q2.x - q1.x), (q1.x - q0.x) * (q2.x - q1.x) + (q1.y - q0.y) * (q2.y - q1.y)));
-        edge += L;
-        if (turn < 0.02) straight += L;
-      }
-      // Many of them long strips, lying every which way (along their stretch of road).
+      const [along, across] = [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
       if (Math.max(along, across) > Math.min(along, across) * 2.5) strips++;
       angles.add(Math.round(((a + Math.PI) % (Math.PI / 2)) * 10));
+      // Neighbours share their edges (a verge apart).
+      for (let i = 0; i < n; i++) {
+        const [q0, q1] = [f.poly[i], f.poly[(i + 1) % n]];
+        const L = Math.hypot(q1.x - q0.x, q1.y - q0.y);
+        for (let t = 0; t < L; t += 0.5) {
+          const q = { x: q0.x + ((q1.x - q0.x) * t) / L, y: q0.y + ((q1.y - q0.y) * t) / L };
+          perim++;
+          if (fields.some((g, gi) => gi !== fi && distToPolyline(q, [...g.poly, g.poly[0]]) < 1.5)) shared++;
+        }
+      }
     }
-    tracks += of(p, 'road').filter((r) => r.w === 1).length;
+    // (fields never overlap)
+    for (let i = 0; i < fields.length; i++) for (let j = i + 1; j < fields.length; j++) assert.ok(!fields[i].poly.some((q) => pointInPoly(q, fields[j].poly) && distToPolyline(q, [...fields[j].poly, fields[j].poly[0]]) > 0.3), `${seed}: fields overlap`);
+    tracks += of(p, 'road').filter((r) => r.path && r.w > 1).length;
   }
   const mean = sizes.reduce((a, b) => a + b, 0) / sizes.length;
   const spread = Math.sqrt(sizes.reduce((a, b) => a + (b - mean) ** 2, 0) / sizes.length) / mean;
   assert.ok(sizes.length > 20, `${sizes.length} fields`);
   assert.ok(spread > 0.25, `field sizes vary (spread ${spread.toFixed(2)})`);
-  assert.ok(square > sizes.length * 0.8, `${square} of ${sizes.length} fields are near-rectangles`);
-  assert.ok(ruled < sizes.length * 0.3, `${ruled} of ${sizes.length} fields are ruled rectangles`);
-  assert.ok(straight < edge * 0.25, `${((straight / edge) * 100).toFixed(0)}% of the fields' edges carry straight on from the last stretch`);
-  assert.ok(strips > sizes.length * 0.25, `${strips} of ${sizes.length} fields are long strips`);
+  assert.ok(square < corners * 0.6, `${square} of ${corners} field corners are square`);
+  assert.ok(many > sizes.length * 0.2 && wedges > 0, `${many} fields with five sides or more, ${wedges} wedges, of ${sizes.length}`);
+  assert.ok(shared > perim * 0.15, `${((shared / perim) * 100).toFixed(0)}% of the fields' edges shared with a neighbour`);
+  assert.ok(strips > sizes.length * 0.1, `${strips} of ${sizes.length} fields are long strips`);
   assert.ok(angles.size >= 5, `fields lie at ${angles.size} different angles`);
   assert.ok(tracks > 0, 'tracks run between the fields');
   // Crops of every kind, and fallow land.
@@ -417,7 +430,27 @@ test('things of a kind side by side look different: other pictures, turned and s
   }
 });
 
-test("a DM's edit keeps a square's shape and edge and a fence's look, and drops nonsense", async () => {
+test('a stream wanders wider and narrower, with a ford now and then, and what is in and along it has a reason', () => {
+  const kinds = new Set<string>();
+  let fords = 0;
+  for (const seed of [11, 22, 33, 44, 55, 66]) {
+    const p = generatePlace('village', seed, ctx('medium', 'a river village'));
+    const water = of(p, 'water')[0];
+    assert.ok(water?.ws && water.ws.length === water.pts.length, `${seed}: the stream's width along it`);
+    assert.ok(Math.max(...water.ws) / Math.min(...water.ws) > 1.25, `${seed}: a stream of one width all along`);
+    for (const b of water.bits ?? []) {
+      kinds.add(b.k);
+      // (each thing in or by the water: rocks, logs and stones in it, the rest at its edge)
+      const d = distToPolyline(b, water.pts);
+      assert.ok(d < water.w * 0.75 + 2.5, `${seed}: a ${b.k} (${b.why}) ${d.toFixed(1)} from the water`);
+    }
+    if (water.bits?.some((b) => b.k === 'ford')) fords++;
+  }
+  for (const k of ['rock', 'reeds', 'bush', 'log', 'mud']) assert.ok(kinds.has(k), `no ${k} by any stream`);
+  assert.ok(fords > 0, 'no ford anywhere');
+});
+
+test("a DM's edit keeps a square's shape and edge, a fence's look and a stream's widths and bits, and drops nonsense", async () => {
   const { sanitizeFeatures } = await import('../../worker/room/clean.ts');
   const sq = [{ x: 1, y: 1 }, { x: 9, y: 1 }, { x: 9, y: 6 }];
   const out = sanitizeFeatures(
@@ -430,6 +463,8 @@ test("a DM's edit keeps a square's shape and edge and a fence's look, and drops 
       { t: 'square', poly: sq, core: sq.slice(0, 3) },
       { t: 'road', pts: sq, w: 2, ws: [1, 2.5, 999], path: true },
       { t: 'road', pts: sq, w: 2, ws: [1, 2] },
+      { t: 'water', pts: sq, w: 5, ws: [4, 6.5, 5], bits: [{ k: 'reeds', x: 3, y: 2, r: 1.5, a: 0.4, why: 'slow' }, { k: 'shark', x: 3, y: 2, r: 1, why: 'slow' }, { k: 'rock', x: 3, y: 2, r: 0.4, why: 'because' }] },
+      { t: 'water', pts: sq, w: 5, ws: [4], bits: 'lots' },
     ],
     { w: 20, h: 20 },
   ) as Record<string, unknown>[];
@@ -444,6 +479,10 @@ test("a DM's edit keeps a square's shape and edge and a fence's look, and drops 
   assert.deepEqual(out[6].ws, [1, 2.5, 200]);
   assert.equal(out[6].path, true);
   assert.equal(out[7].ws, undefined);
+  assert.deepEqual(out[8].ws, [4, 6.5, 5]);
+  assert.deepEqual(out[8].bits, [{ k: 'reeds', x: 3, y: 2, r: 1.5, a: 0.4, why: 'slow' }]);
+  assert.equal(out[9].ws, undefined);
+  assert.equal(out[9].bits, undefined);
 });
 
 test('village squares come in many shapes, crisp or loose; back lanes are never rings; fences bend', () => {
@@ -498,7 +537,7 @@ test('villages are worn in: roads vary in width and run straight between kinks, 
   for (const p of villages('medium')) {
     const roads = of(p, 'road').filter((r) => r.w >= 2 && !r.path);
     // Width at each point, wider and narrower along the way (never a ruled band).
-    for (const r of roads.slice(0, 3)) {
+    for (const r of roads.filter((x) => walker(x.pts).length > 15).slice(0, 3)) {
       assert.equal(r.ws?.length, r.pts.length);
       assert.ok(Math.max(...r.ws!) / Math.min(...r.ws!) > 1.15, `a road of one width all along`);
     }

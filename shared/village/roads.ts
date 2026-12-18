@@ -10,8 +10,13 @@ import type { Start } from './start.ts';
 /** A road or a lane: its middle line and its width (lanes are the narrow ones between blocks). */
 export type Way = { pts: Point[]; w: number; lane?: boolean };
 
+// Village widths: the main road two to three squares (a cart each way), side roads about two,
+// lanes and back ways a square and a half (towns keep their old ones).
+const WIDE = { main: 2.6, road: 2.1, lane: 1.4 };
+
 export function layRoads(village: Start) {
   const { R, c, clampIn, ctx, f, h, insideRing, ringOf, rng, shapeRng, sqShape, town, w } = village;
+  const W = town ? { main: 3, road: 2.5, lane: 2 } : WIDE;
   // ---- roads: a main road through the village, branches, and lanes (whole squares wide) ----
   const roads: Way[] = [];
   const mainA = rng.range(-0.4, 0.4);
@@ -19,7 +24,7 @@ export function layRoads(village: Start) {
   const track = (a: Point, b: Point, wobble: number, run: number, old: [number, number]) => (town ? wobblyPath(rng, a, b, ...old) : kinkedPath(rng, a, b, wobble, run));
   const ease = (pts: Point[]) => (town ? chaikin(pts, 3) : pts);
   const mainPts = [...track(toEdge(c, mainA + Math.PI, w, h), c, 3.5, 15, [5, 9]), ...track(c, toEdge(c, mainA, w, h), 3.5, 15, [5, 9]).slice(1)];
-  roads.push({ pts: ease(mainPts), w: 3 });
+  roads.push({ pts: ease(mainPts), w: W.main });
   const usedAngles = [mainA, mainA + Math.PI];
   const branches = town ? rng.int(3, 5) : ctx.size === 'small' ? rng.int(1, 2) : ctx.size === 'medium' ? rng.int(2, 3) : rng.int(3, 4);
   // (a wedge-shaped square: the first side road forks off from the middle, square off the main road)
@@ -44,14 +49,16 @@ export function layRoads(village: Start) {
       from = sAt.p;
     }
     const end = rng.chance(0.7) ? toEdge(from, a, w, h) : clampIn({ x: from.x + Math.cos(a) * R * rng.range(town ? 1.8 : 1.4, town ? 2.6 : 2.2), y: from.y + Math.sin(a) * R * rng.range(town ? 1.8 : 1.4, town ? 2.6 : 2.2) }, 4);
-    roads.push({ pts: ease(track(from, end, 3, 12, [4, 8])), w: 2.5 });
+    roads.push({ pts: ease(track(from, end, 3, 12, [4, 8])), w: W.road });
   }
   // The square in the middle (its size first: lanes and the river keep off it).
   // (a long market place along the main road, sized for its stalls: half its length and depth)
   const sqL0 = town ? rng.range(12, 14) : f.market ? rng.range(8.5, 9.5) : rng.range(7.5, 8.5);
   const sqD0 = town ? rng.range(9.2, 10) : f.market ? rng.range(7.6, 8) : rng.range(7.2, 7.6);
   // (half its length along the main road, and half its depth across it)
-  const [sqL, sqD] = town
+  // (villages: the square is the heart of the place, roomy enough to gather the whole village)
+  const grow = town ? 1 : { small: 1.2, medium: 1.36, large: 1.4 }[ctx.size];
+  const [sqL, sqD] = (town
     ? [sqL0, sqD0]
     : sqShape === 'long'
       ? [shapeRng.range(10.5, 12.5), shapeRng.range(6.2, 7)]
@@ -63,7 +70,7 @@ export function layRoads(village: Start) {
             ? [shapeRng.range(9.5, 11), shapeRng.range(6.5, 7.2)]
             : sqShape === 'widening'
               ? [shapeRng.range(10, 12), shapeRng.range(6.5, 7.5)]
-              : [sqL0, sqD0];
+              : [sqL0, sqD0]).map((v) => v * grow);
   // (how far out it reaches from the middle at most)
   const sqR = town ? sqL : sqShape === 'wedge' || sqShape === 'L' ? Math.max(sqL, sqD * 2) : sqShape === 'widening' ? sqL * 1.3 : sqL;
 
@@ -154,7 +161,7 @@ export function layRoads(village: Start) {
     const len = (pts.length - 1) * 1.5;
     if (len < 10 || crowded > pts.length * 0.3 || (town && !joined && len < R * 0.4)) continue;
     starts.push(s.p);
-    roads.push({ pts: town ? chaikin(pts, 2) : easeCorners(simplifyLine(pts, 0.05), 1.8), w: 2, lane: true });
+    roads.push({ pts: town ? chaikin(pts, 2) : easeCorners(simplifyLine(pts, 0.05), 1.8), w: W.lane, lane: true });
     lanes++;
   }
 
@@ -198,7 +205,7 @@ export function layRoads(village: Start) {
         pts.push(p);
       }
       // (not alongside another road where it leaves the square)
-      if (pts.length >= 8 && pts.slice(0, 5).every((q) => roads.every((o) => roadNear(q, o, 6).d > o.w / 2 + 4))) roads.push({ pts: easeCorners(simplifyLine(pts, 0.05), 1.8), w: 2, lane: true });
+      if (pts.length >= 8 && pts.slice(0, 5).every((q) => roads.every((o) => roadNear(q, o, 6).d > o.w / 2 + 4))) roads.push({ pts: easeCorners(simplifyLine(pts, 0.05), 1.8), w: W.lane, lane: true });
     }
   }
 

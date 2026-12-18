@@ -8,12 +8,12 @@ import type { GeneratedPlace } from '../generate.ts';
 import type { Feature, Stand } from '../places.ts';
 import { inBuilding } from '../places.ts';
 import { findStands, placeFolk, varyLooks } from '../stands.ts';
-import { boxOf, distToPolyline, nearestOnLine, onSquare, r2, rect, walker } from '../shapes.ts';
+import { boxOf, distToPolyline, nearestOnLine, onSquare, pointInPoly, r2, rect, walker } from '../shapes.ts';
 import { LOT, simplifyLine } from '../settle.ts';
 import type { Yarded } from './yards.ts';
 
 export function finish(village: Yarded): GeneratedPlace {
-  const { arrive, clampIn, ctx, entrances, f, features, h, lots, npcs, river, riverW, rng, roads, seed, town, villageName, w, walls } = village;
+  const { arrive, clampIn, ctx, entrances, f, features, h, lots, npcs, river, riverW, rng, seed, town, villageName, w, walls } = village;
   // ---- villagers without a building of their own ----
   const extra = f.dark ? rng.int(1, 2) : rng.int(2, 4);
   const roles = ['guard', 'farmhand', 'hunter', 'child who knows everything', 'old storyteller', 'traveller passing through', ...(river ? ['fisher', 'ferry keeper'] : []), ...(f.mining ? ['miner'] : [])];
@@ -24,7 +24,9 @@ export function finish(village: Yarded): GeneratedPlace {
   // them); its own rng, so the layout stays the same ----
   {
     const jr = makeRng(seed ^ 0x3c3c);
-    const ways = roads.filter((r) => r.w >= 2);
+    // (the roads as worn: lanes that went are gone, and none run across the square)
+    const ways = features.filter((x): x is Extract<Feature, { t: 'road' }> => x.t === 'road' && !x.path && x.w >= 2);
+    const sq = features.find((x): x is Extract<Feature, { t: 'square' }> => x.t === 'square')?.poly;
     const boxes = ways.map((r) => boxOf(r.pts, 0));
     for (let i = 0; i < ways.length; i++)
       for (let j = i + 1; j < ways.length; j++) {
@@ -66,7 +68,7 @@ export function finish(village: Yarded): GeneratedPlace {
               return { x: (e1.x + e2.x) / 2, y: (e1.y + e2.y) / 2 };
             });
             // (only where there is grass between them: not where a third road already covers it)
-            if (mids.filter((q) => ways.every((x) => distToPolyline(q, x.pts) > x.w / 2)).length < mids.length * 0.5) continue;
+            if (mids.filter((q) => ways.every((x) => distToPolyline(q, x.pts) > x.w / 2)).length < mids.length * 0.5 || (sq && mids.some((q) => pointInPoly(q, sq)))) continue;
             const strip = rect((mids[0].x + mids[mids.length - 1].x) / 2, (mids[0].y + mids[mids.length - 1].y) / 2, dist(mids[0], mids[mids.length - 1]) + wide, wide, Math.atan2(mids[mids.length - 1].y - mids[0].y, mids[mids.length - 1].x - mids[0].x));
             if (lots.hits(strip, 0, [LOT.building, LOT.prop]) || (river && mids.some((p) => distToPolyline(p, river) < riverW / 2 + wide / 2 + 0.5))) continue;
             const line = simplifyLine(mids, 0.1).map((p) => ({ x: r2(p.x), y: r2(p.y) }));
