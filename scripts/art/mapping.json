@@ -738,8 +738,8 @@
    "files": [
     "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_C2_2x2.webp",
     "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_C3_2x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_E2_2x2.webp",
-    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_F1_2x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Light_Filled_C2_2x2.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Light_Filled_C3_2x2.webp",
     "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Walnut_E_2x1.webp",
     "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Walnut_G_2x1.webp",
     "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Dark_Filled_B1_2x2.webp",
@@ -4677,15 +4677,14 @@
   "floor:wood3": {
    "file": "core:!Core_Settlements/Textures/Wooden_Floors/Wooden_Flooring_K_Walnut.jpg",
    "kind": "tile",
-   "units": 5,
+   "units": 2.2,
    "tone": {
-    "brightness": 1.32,
-    "saturation": 1.1,
-    "contrast": 1.12
+    "brightness": 1.38,
+    "saturation": 1.12,
+    "contrast": 1.4
    },
    "over": [
-    "core:!Core_Settlements/Textures/Wooden_Floors/Wood_Floor_Scratches_Overlay_H1.webp",
-    "core:!Core_Settlements/Textures/Wooden_Floors/Wood_Damage_Overlay_H2.webp"
+    "core:!Core_Settlements/Textures/Wooden_Floors/Wood_Floor_Scratches_Overlay_H1.webp"
    ]
   },
   "floor:wood4": {

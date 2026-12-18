@@ -654,17 +654,40 @@ function drawInside(
   };
   // (partitions are low walls: drawn with the walls below)
   const parts: number[][] = [];
-  // (seats first: tucked in, their fronts go under the table's edge, as in the references)
   const furniture = by('furniture');
-  const seat = (f: Extract<Feature, { t: 'furniture' }>) => f.kind === 'chair' || f.kind === 'stool' || f.kind === 'bench';
-  for (const f of [...furniture.filter(seat), ...furniture.filter((f) => !seat(f))]) {
-    if (f.kind !== 'partition') {
-      // (a bar's pictures fade out at their left end, to run into a wall: that end goes to the wall)
-      items.push({ k: 'furniture', f, base: turnOf(f), ...(f.kind === 'bar' ? { flip: nearWall(f, 1) < nearWall(f, -1) - 0.01 } : {}), ...(f.kind === 'oven' || f.kind === 'counter' || f.kind === 'chair' ? roomOf(f) : {}) });
-      continue;
+  for (const f of furniture)
+    if (f.kind === 'partition') {
+      const u = { x: (Math.cos(f.a) * f.w) / 2, y: (Math.sin(f.a) * f.w) / 2 };
+      parts.push([f.x - u.x, f.y - u.y, f.x + u.x, f.y + u.y]);
     }
-    const u = { x: (Math.cos(f.a) * f.w) / 2, y: (Math.sin(f.a) * f.w) / 2 };
-    parts.push([f.x - u.x, f.y - u.y, f.x + u.x, f.y + u.y]);
+  // (a table backed onto a half wall stands clear of it, never over it)
+  const offParts = (f: Extract<Feature, { t: 'furniture' }>) => {
+    if ((f.kind !== 'table' && f.kind !== 'long table') || !parts.length) return f;
+    const c = Math.cos(f.a);
+    const sn = Math.sin(f.a);
+    let x = f.x;
+    let y = f.y;
+    for (const [ux, uy, half, gap] of [[c, sn, f.w / 2, 0.2], [-c, -sn, f.w / 2, 0.2], [-sn, c, f.h / 2, 0.14], [sn, -c, f.h / 2, 0.14]]) {
+      const p = { x: f.x + ux * half, y: f.y + uy * half };
+      const near = parts.some(([x1, y1, x2, y2]) => {
+        const L2 = (x2 - x1) ** 2 + (y2 - y1) ** 2 || 1;
+        const t = Math.max(0, Math.min(1, ((p.x - x1) * (x2 - x1) + (p.y - y1) * (y2 - y1)) / L2));
+        return Math.hypot(p.x - x1 - t * (x2 - x1), p.y - y1 - t * (y2 - y1)) < 0.3;
+      });
+      if (near) {
+        x -= ux * gap;
+        y -= uy * gap;
+      }
+    }
+    return x === f.x && y === f.y ? f : { ...f, x, y };
+  };
+  // (seats first: tucked in, their fronts go under the table's edge, as in the references)
+  const seat = (f: Extract<Feature, { t: 'furniture' }>) => f.kind === 'chair' || f.kind === 'stool' || f.kind === 'bench';
+  for (const f0 of [...furniture.filter(seat), ...furniture.filter((f) => !seat(f))]) {
+    if (f0.kind === 'partition') continue;
+    const f = offParts(f0);
+    // (a bar's pictures fade out at their left end, to run into a wall: that end goes to the wall)
+    items.push({ k: 'furniture', f, base: turnOf(f), ...(f.kind === 'bar' ? { flip: nearWall(f, 1) < nearWall(f, -1) - 0.01 } : {}), ...(f.kind === 'oven' || f.kind === 'counter' || f.kind === 'chair' ? roomOf(f) : {}) });
   }
 
   // Columns, with a shadow.

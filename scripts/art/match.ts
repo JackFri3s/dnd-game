@@ -167,7 +167,7 @@ export const MAP_RULES: Record<string, MapRule> = {
   // (most laid, two cleared)
   // (as big as the reference tavern's against their chairs: laden tables about 1.85 × 1.15 and
   // 1.1 square, the packs' named 2 × 2; then two bare ones)
-  [furnitureKey('table')]: { cat: c('Furniture/Tables/(Rectangle|Square)_Tables(/Filled)?'), name: /^Table_(Rectangle_Wood_Dark_Filled_(C[23]|E2|F1)_2x2|Rectangle_Wood_Walnut_[EG]_2x1|Square_Wood_Dark_Filled_B[1-4]_2x2)$/, take: 16, keep: 7, aspect: 2, perSize: true },
+  [furnitureKey('table')]: { cat: c('Furniture/Tables/(Rectangle|Square)_Tables(/Filled)?'), name: /^Table_(Rectangle_Wood_(Dark|Light)_Filled_C[23]_2x2|Rectangle_Wood_Walnut_[EG]_2x1|Square_Wood_Dark_Filled_B[1-4]_2x2)$/, take: 16, keep: 7, aspect: 2, perSize: true },
   [furnitureKey('long table')]: { cat: c('Furniture/Tables/Rectangle_Tables/Filled'), name: /^Table_Rectangle_Wood_(Dark|Ashen)_Filled_[HI][12]_[45]x2$/, take: 8, keep: 3, aspect: 5 },
   [furnitureKey('counter')]: { cat: c('Furniture/Tables/Bars_and_Counters'), name: /^Bar_Wood_\w+_A2_3x1$/, take: 5, keep: 3, aspect: 3 },
   [furnitureKey('bar')]: { cat: c('Furniture/Tables/Bars_and_Counters'), name: /^Bar_Wood_(Walnut|Dark)_A[12]_[35]x1$/, take: 4, keep: 4, aspect: 4, perSize: true },
@@ -335,7 +335,7 @@ export const TEXTURE_RULES: Record<string, TextureRule> = {
   // Timber walls between rooms and the low partitions between booths: one dark beam.
   'wall:beam': { cat: WALLS('Walls_and_Curbs/Wall_Wood_B'), name: /^Wall_Wood_Walnut_B_Straight_Path$/, kind: 'strip', units: 0.2, whole: true },
   'floor:wood2': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_E_Walnut$/, kind: 'tile', units: 6, turn: 1, over: [/^Wood_Floor_Scratches_Overlay_AG2$/, /^Wood_Damage_Overlay_AG3$/], tone: { brightness: 1.22, saturation: 1.05, contrast: 1.12 } },
-  'floor:wood3': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_K_Walnut$/, kind: 'tile', units: 5, over: [/^Wood_Floor_Scratches_Overlay_H1$/, /^Wood_Damage_Overlay_H2$/], tone: { brightness: 1.32, saturation: 1.1, contrast: 1.12 } },
+  'floor:wood3': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_K_Walnut$/, kind: 'tile', units: 2.2, over: [/^Wood_Floor_Scratches_Overlay_H1$/], tone: { brightness: 1.38, saturation: 1.12, contrast: 1.4 } },
   // Parquet: square panels of short boards, each way in turn, about a square each (the reference
   // tavern's main floor: a fine place's common room).
   'floor:wood4': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_H_Walnut$/, kind: 'tile', units: 5, over: [/^Wood_Floor_Scratches_Overlay_I1$/, /^Wood_Damage_Overlay_I2$/], tone: { brightness: 1.3, saturation: 1.1, contrast: 1.14 } },

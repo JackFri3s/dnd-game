@@ -207,6 +207,9 @@ const MATERIAL: Record<string, FloorMaterial> = {
 };
 
 /** Rooms that get most of their part (the rest is split between the others). */
+/** Things that stand tall against a wall: no window behind them. */
+const TALL = new Set(['shelf', 'cupboard', 'wine rack', 'rack', 'tool rack', 'stores', 'heap', 'oven', 'forge', 'hearth', 'bellows']);
+
 const BIG_ROOMS = new Set(['common room', 'nave', 'great hall', 'shop floor', 'forge', 'mill floor', 'stable', 'main room']);
 
 /** Which shape suits a kind of building (some variety, more for richer places). */
@@ -690,6 +693,19 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
   });
 
   // ---- windows along the outside, one square wide, between the doors and inside walls ----
+  // (never behind something tall against the wall, a shelf, a cupboard, an oven: then the next
+  // square along, or none)
+  const tall = inside.filter((f): f is Extract<Feature, { t: 'furniture' }> => f.t === 'furniture' && TALL.has(f.kind));
+  const hides = (x: number, y: number) =>
+    tall.some((f) => {
+      const c = Math.cos(f.a);
+      const sn = Math.sin(f.a);
+      const u = (x - f.x) * c + (y - f.y) * sn;
+      const v = -(x - f.x) * sn + (y - f.y) * c;
+      return Math.abs(u) < f.w / 2 + 0.3 && Math.abs(v) < f.h / 2 + 0.05;
+    });
+  // (the squares either side of a window at p in a wall along (dx, dy))
+  const hidden = (p: Point, dx: number, dy: number) => hides(p.x - dy * 0.5, p.y + dx * 0.5) || hides(p.x + dy * 0.5, p.y - dx * 0.5);
   if (spec.type !== 'ruin' && spec.type !== 'farm') {
     for (const l of loops) {
       for (let i = 0; i < l.length; i++) {
@@ -700,8 +716,15 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
         const dx = Math.sign(b.x - a.x);
         const dy = Math.sign(b.y - a.y);
         for (let s = 1.5; s <= len - 1.5; s += rng.int(3, 4)) {
-          const p = { x: a.x + dx * s, y: a.y + dy * s };
-          if (doorsAt.some((d) => Math.hypot(d.x - p.x, d.y - p.y) < 2) || innerEnds.some((e) => Math.hypot(e.x - p.x, e.y - p.y) < 1)) continue;
+          const at = (t: number) => ({ x: a.x + dx * t, y: a.y + dy * t });
+          const ok = (t: number) => {
+            const p = at(t);
+            return t >= 1.5 && t <= len - 1.5 && !doorsAt.some((d) => Math.hypot(d.x - p.x, d.y - p.y) < 2) && !innerEnds.some((e) => Math.hypot(e.x - p.x, e.y - p.y) < 1);
+          };
+          if (!ok(s)) continue;
+          const t = [s, s + 1, s - 1].find((t) => ok(t) && !hidden(at(t), dx, dy));
+          if (t === undefined) continue;
+          const p = at(t);
           inside.push(tag({ t: 'window', x: p.x, y: p.y, a: dx ? 0 : Math.PI / 2, w: 1 }));
         }
       }
@@ -733,9 +756,12 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
         edges.push({ a, b, out: a.y === b.y ? { x: 0, y: inFirst ? 1 : -1 } : { x: inFirst ? 1 : -1, y: 0 } });
       }
     const near = (p: Point, X: number, Y: number, d: number) => Math.hypot(X + 0.5 - p.x, Y + 0.5 - p.y) < d;
+    const windows = inside.filter((f) => f.t === 'window') as Point[];
     const blocked = (X: number, Y: number) =>
       covered(X, Y) ||
       doorsAt.some((d) => near(d, X, Y, 2.3)) ||
+      // (nor in front of a window)
+      windows.some((w) => near(w, X, Y, 0.8)) ||
       (Y < 0 && Y >= -3 && X >= frontX - 1 && X <= frontX + doorWidth) ||
       (!!bay && X + 1 > bay.c.x - bay.r - 0.5 && X < bay.c.x + bay.r + 0.5 && Y + 1 > bay.c.y - bay.r - 0.5 && Y < bay.c.y + bay.r + 0.5);
     const fires = inside.filter((f): f is Extract<Feature, { t: 'furniture' }> => f.t === 'furniture' && (f.kind === 'hearth' || f.kind === 'forge' || f.kind === 'oven'));

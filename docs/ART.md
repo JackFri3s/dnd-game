@@ -182,10 +182,17 @@ paths. How the pieces fit together:
   and now and then a mug on its side, a dropped cloak or a broom by a chair (`floor-litter`). What blocks and
   gives cover stays on its squares. Seats are drawn before tables, so a tucked-in chair's front goes under the
   table's edge as in the references. Tables are the packs' laden ones at their natural size (small tables about
-  1.6–1.85 × 1.1, square ones 1.1; the bare ones only elsewhere). A kitchen has a laid work table with stools
+  1.85 × 1.15, dark and light wood, square ones 1.1; the bare ones only elsewhere); a table backed onto a
+  half wall is drawn a little clear of it (`offParts` in map/art.ts). A room of some size is filled as a busy
+  tavern: after the sets with a square's way round them, small tables whose chairs stand back to back with the
+  next set's (never a table's corner against another's), the walks from the doors kept open; the squares
+  beside the front door may hold a table, the doorway and the square straight in stay clear. No window is
+  put behind something tall against the wall (shelf, cupboard, oven, heap: shared/buildings.ts `TALL`),
+  nor anything stood outside in front of one. A kitchen has a laid work table with stools
   out in its middle and a cooking station (the pack's oven and grill, `Cooking_Station_A_3x2`) along a wall
   where 3 squares are free (else an oven); its floor is red herringbone brick in a fine place (`floor:brick`).
-  A raised fireside is lit a shade warmer than the floor below (`i-floor-glow`).
+  A raised fireside has small herringbone (`floor:wood3`, planks about 0.7 square, more contrast) lit a
+  shade warmer than the floor below (`i-floor-glow`).
 - **Inside a building** (`drawInside`, `board/indoor.ts`), as the references' taverns (Hearthside Tavern):
   walls are the pack's wall strips laid whole along each wall, as its path tool lays them (`LAID` in art.ts: each
   band's pattern starts at its inner edge, so the courses sit in the wall). An inn's outside walls (`frame`) are
@@ -306,6 +313,6 @@ Open the game with `?art=local` on each screen (remembered on that device; `?art
 5. Commit `wrangler.jsonc` and the new types, let CI pass, deploy as usual.
 
 A new build makes new atlas names (they are named by their content), so devices download only
-what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-15.json` now): when a build
+what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-16.json` now): when a build
 looks different, give the index a new name, so screens still running the old game keep the old
 index and its atlases. Old atlases can be deleted only once no deployed game reads their index.

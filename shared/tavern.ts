@@ -6,8 +6,9 @@
 // 3. clear ways from the front door to every other door, the bar and the fire (kept empty);
 // 4. tables in sets that make sense: long tables with benches both sides (or chairs on one),
 //    small tables with chairs round them, booths along a wall between low partitions, each set
-//    a square clear of the next, so there is open floor on purpose;
-// 5. the stores in one place near the bar, and a few lived-in touches (a chair pushed back).
+//    a square clear of the next; then the last of the floor filled as in a busy tavern, small
+//    tables whose chairs stand back to back with the next set's (the walks stay open);
+// 5. the stores in one place by the kitchen door, and a lived-in look (see `lived`).
 // Few kinds of thing, more of the right kind: a tavern is mostly tables and the bar.
 
 import type { Point } from './geometry.ts';
@@ -131,8 +132,13 @@ function roomy(k: Kit, cells: Cell[], gap: boolean, seats?: Set<number>) {
       const ny = y + dy;
       if (!k.inRoom(nx, ny)) continue;
       const c = k.cell(nx, ny);
-      if (c === SOLID || (c === SEAT && !(seats?.has(x * 4096 + y) && benchAt(k, nx, ny)))) return false;
+      if (c === SOLID || (c === SEAT && !loose && !(seats?.has(x * 4096 + y) && benchAt(k, nx, ny)))) return false;
     }
+  // (packed close, no table's corner against another's either)
+  if (loose)
+    for (const [x, y] of cells)
+      for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]])
+        if (k.inRoom(x + dx, y + dy) && k.cell(x + dx, y + dy) === SOLID && !cells.some(([cx, cy]) => cx === x + dx && cy === y + dy)) return false;
   return true;
 }
 
@@ -155,6 +161,12 @@ function seatsOf(ps: Piece[]) {
 }
 
 const NEIGHBOURS: Cell[] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+/**
+ * Filling the last of the floor (see commonRoom): a set may then stand with its chairs against
+ * another set's chairs (back to back, as in a full tavern), though never against its table.
+ */
+let loose = false;
 
 function cellsOf(ps: Piece[]): Cell[] {
   const out: Cell[] = [];
@@ -315,7 +327,7 @@ function smallTable(k: Kit, X: number, Y: number, turned: boolean, tw: number, t
     if (tight) return true;
     for (const [dx, dy] of NEIGHBOURS) {
       const c = k.inRoom(x + dx, y + dy) ? k.cell(x + dx, y + dy) : FREE;
-      if (c === SOLID || c === SEAT) return false;
+      if (c === SOLID || (c === SEAT && !loose)) return false;
     }
     return true;
   });
@@ -641,9 +653,30 @@ function bestSet(k: Kit, make: (X: number, Y: number, turned: boolean) => Piece[
 
 export function commonRoom(k: Kit) {
   const { rng, r } = k;
+  loose = false;
   const links = k.links;
   const frontDoor = k.doors[0] && links.find((l) => l.at === k.doors[0])?.to === 'outside' ? k.doors[0] : null;
-  const front = frontDoor ? (entryCells(k, frontDoor)[0] ?? null) : null;
+  const entry = frontDoor ? entryCells(k, frontDoor) : [];
+  const front = entry[0] ?? null;
+  // (the way in kept clear: the doorway and the squares straight in from it; the squares
+  // beside it, kept for every building, may hold a table here, as in a busy tavern)
+  if (frontDoor && entry.length) {
+    const near = (a: number, b: number) => Math.abs(a - b) < 0.05;
+    const inward = (d: Point): Cell => (near(d.y, r.y) ? [0, 1] : near(d.y, r.y + r.h) ? [0, -1] : near(d.x, r.x) ? [1, 0] : [-1, 0]);
+    // (every doorway's squares and the ones straight in from them stay clear: the other doors' too)
+    const keepCells = k.doors.flatMap((d) => {
+      const [ix, iy] = inward(d);
+      return entryCells(k, d).flatMap(([ex, ey]): Cell[] => [[ex, ey], [ex + ix, ey + iy]]);
+    });
+    const kept = (x: number, y: number) => keepCells.some(([kx, ky]) => kx === x && ky === y);
+    for (const [ex, ey] of entry)
+      for (let dy = -1; dy <= 2; dy++)
+        for (let dx = -1; dx <= 2; dx++) {
+          const x = ex + dx;
+          const y = ey + dy;
+          if (k.inRoom(x, y) && k.cell(x, y) === CLEAR && !kept(x, y)) k.g.mark(x, y, 1, 1, FREE);
+        }
+  }
   const frontPt = front ? { x: front[0] + 0.5, y: front[1] + 0.5 } : null;
   const kitchenLink = links.find((l) => l.to === 'kitchen') ?? links.find((l) => l.to === 'storeroom');
   // (what's kept clear already: both sides of each doorway, the foot of the stairs)
@@ -778,7 +811,9 @@ export function commonRoom(k: Kit) {
     longTables();
     islands();
   }
-  // Small tables with chairs, where they fit.
+  // Small tables with chairs, where they fit (in a room of some size, chairs may stand back to
+  // back with the next set's, as in a full tavern).
+  loose = !tight;
   for (let i = 0; i < 10 && used() < (area >= 110 ? 0.66 : 0.6); i++) {
     const [tw, th] = rng.pick([[2, 1], [2, 1], [2, 1], [1, 1]] as [number, number][]);
     // (a square's way round each set; in a small room, a set may stand closer if nothing else fits)
@@ -787,6 +822,14 @@ export function commonRoom(k: Kit) {
       (tight && used() < 0.55 ? bestSet(k, (X, Y, t) => smallTable(k, X, Y, t, w, h, true), (ps) => byWall(ps) + awayFromDoor(ps), false, [1, 1, w, h]) : null);
     if (!small(tw, th) && !small(1, 1)) break;
   }
+  // Then the last of the open floor, as full as a busy tavern: small tables whose chairs may stand
+  // back to back with the next set's (the walks to the doors, the bar and the stairs stay open).
+  for (let i = 0; i < 6 && used() < (tight ? 0.56 : 0.64); i++) {
+    loose = true;
+    const [tw, th] = rng.pick([[2, 1], [2, 1], [1, 1]] as [number, number][]);
+    if (!bestSet(k, (X, Y, t) => smallTable(k, X, Y, t, tw, th), (ps) => byWall(ps) + awayFromDoor(ps), true, [1, 1, tw, th])) break;
+  }
+  loose = false;
   if (fire && tight) fireside(k, fire);
   // The stores in one place, by the kitchen door (else the bar): a few barrels and a keg, a sack
   // tipped over now and then, out of the guests' way.

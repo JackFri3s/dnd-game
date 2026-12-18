@@ -56,7 +56,8 @@ test('a common room leaves open floor', () => {
     for (const { b, inside } of commonRooms(seed)) {
       const area = (b.x1 - b.x0) * (b.y1 - b.y0);
       const used = inside.filter((f) => f.kind !== 'partition').reduce((s, f) => s + f.w * f.h, 0);
-      assert.ok(used / area < 0.6, `seed ${seed}: ${Math.round((used / area) * 100)}% of the floor taken`);
+      // (as full as the reference tavern, its chairs back to back, but walks and room to come in)
+      assert.ok(used / area < 0.66, `seed ${seed}: ${Math.round((used / area) * 100)}% of the floor taken`);
     }
 });
 

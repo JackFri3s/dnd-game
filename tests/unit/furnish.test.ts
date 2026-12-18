@@ -136,6 +136,35 @@ test('every doorway and the stairs can be reached from the way in', () => {
   }
 });
 
+test('nothing stands in a doorway, nor anything tall in front of a window', () => {
+  // (the squares either side of each door and window; tall things: shelves, cupboards, ovens, heaps)
+  const TALL = new Set(['shelf', 'cupboard', 'wine rack', 'rack', 'tool rack', 'stores', 'heap', 'oven', 'forge', 'hearth', 'bellows']);
+  const covers = (f: Furniture, x: number, y: number) => {
+    const u = (x - f.x) * Math.cos(f.a) + (y - f.y) * Math.sin(f.a);
+    const v = -(x - f.x) * Math.sin(f.a) + (y - f.y) * Math.cos(f.a);
+    return Math.abs(u) < f.w / 2 - 0.05 && Math.abs(v) < f.h / 2 - 0.05;
+  };
+  const bad: string[] = [];
+  for (const type of ['inn', 'house', 'smithy', 'shop', 'temple', 'hall'] as const)
+    for (const size of ['small', 'medium', 'large'] as const)
+      for (const seed of SEEDS.slice(0, 12)) {
+        const p = generatePlace('building', seed, { ...ctx, size }, 'x', type);
+        const furniture = things(p).filter((f) => f.kind !== 'partition' && f.kind !== 'townsfolk');
+        for (const o of p.features) {
+          if (o.t !== 'door' && o.t !== 'window') continue;
+          const n = { x: -Math.sin(o.a) * 0.5, y: Math.cos(o.a) * 0.5 };
+          for (let t = -(o.w - 1) / 2; t <= (o.w - 1) / 2 + 1e-9; t++)
+            for (const side of [-1, 1]) {
+              const x = o.x + Math.cos(o.a) * t + n.x * side;
+              const y = o.y + Math.sin(o.a) * t + n.y * side;
+              const hit = furniture.find((f) => covers(f, x, y) && (o.t === 'door' || TALL.has(f.kind)));
+              if (hit && bad.length < 8) bad.push(`${type} ${size} ${seed}: ${hit.kind} in front of a ${o.t}`);
+            }
+        }
+      }
+  assert.deepEqual(bad, []);
+});
+
 test('things outside stand against the walls, clear of the door', () => {
   let outside = 0;
   for (const seed of SEEDS.slice(0, 20)) {
