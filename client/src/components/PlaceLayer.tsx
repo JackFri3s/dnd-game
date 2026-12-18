@@ -366,7 +366,7 @@ function ItemView({ item, art, seed, under }: { item: Item; art: LoadedArt | nul
     const k = item.k === 'furniture' ? sizeOf(item.f) : 1;
     if (n !== null) {
       // (and the small things on it or round it, from the seed)
-      const bits = item.k === 'furniture' ? bitsOf(f as typeof item.f, seed) : [];
+      const bits = item.k === 'furniture' ? bitsOf(f as typeof item.f, seed, item.room, item.kitchen) : [];
       return (
         <>
           <BoxPicture art={art} n={n} x={f.x} y={f.y} w={f.w * k} h={f.h * k} a={f.a} fill={item.k === 'rug'} flip={item.k === 'furniture' && item.flip} thing={item.k === 'furniture' ? furnitureKey(item.f.kind) : undefined} />

@@ -1474,9 +1474,10 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 /* (where one room's floor meets the next: a dark joint, as boards butt against a threshold) */
 .i-floor-seam { fill: none; stroke: #120c08; stroke-width: 0.07; stroke-opacity: 0.85; stroke-linejoin: round; }
 /* (a raised floor: its shade on the floor below, the lit lip of its edge, its step) */
-.i-floor-drop { fill: none; stroke: #0b0705; stroke-width: 0.42; stroke-opacity: 0.55; stroke-linejoin: round; }
-.i-floor-lip { fill: none; stroke: #c99a64; stroke-width: 0.06; stroke-opacity: 0.7; stroke-linejoin: round; }
-.i-floor-step { fill: #000; fill-opacity: 0.18; stroke: #120c08; stroke-width: 0.06; stroke-linejoin: round; }
+.i-floor-drop { fill: none; stroke: #0b0705; stroke-width: 0.62; stroke-opacity: 0.62; stroke-linejoin: round; }
+.i-floor-edge { fill: none; stroke: #1a0f08; stroke-width: 0.2; stroke-linejoin: round; }
+.i-floor-lip { fill: none; stroke: #e6b878; stroke-width: 0.075; stroke-opacity: 0.95; stroke-linejoin: round; }
+.i-floor-step { fill: #000; fill-opacity: 0.12; stroke: #120c08; stroke-width: 0.07; stroke-linejoin: round; }
 /* (a window's timber frame through the wall, under its glass) */
 .i-window-frame { stroke: #140f0b; stroke-width: 0.05; stroke-linejoin: miter; }
 .i-floor-tone-0 { fill: #f6ede2; }

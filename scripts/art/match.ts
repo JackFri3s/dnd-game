@@ -252,6 +252,10 @@ export const MAP_RULES: Record<string, MapRule> = {
   'top-mug': { cat: c('Clutter/Kitchenware/Mugs/(Walnut|Dark)'), name: /^Mug_(Wood_(Walnut|Dark)_[CG]_Beer|Side_Wood_Walnut_[AB])_1x1$/, take: 4, keep: 3, aspect: 1 },
   'top-bar': { cat: c('Clutter/!Arranged_Clutter/Table_Arrangements'), name: /^Table_Arrangement_A\d+_1x1$/, take: 16, keep: 5, aspect: 1, scale: 0.75 },
   'top-tools': { cat: /^!Core_Settlements\/Workplace_Equipment\/(Toolboxes\/Filled|Smithing\/Smithing_Tools\/(Hammers|Tongs_and_Clamps))$/, name: /^(Toolbox_(Metal_Gray|Wood_Ashen)_Filled_A[12]|Blacksmith_Hammer_Wood_Ashen_C[12]|Clamp_Metal_Gray_A[12])_1x1$/, take: 8, keep: 5, aspect: 1, scale: 0.6 },
+  // Hams and strings of sausages hung from the beams by a kitchen's fire (seen from above).
+  'top-hung': { cat: c('Clutter/Food/Meats/(Butchered_Meats|Sausages)'), name: /^(Butchered_Meat_Pork_Hung_[A-D]1|Hung_Sausages_A[12])_1x1$/, take: 6, keep: 6, aspect: 1 },
+  // What's being made on a kitchen's counters: boards of chopped food, a pan of something.
+  'top-kitchen': { cat: /^!Core_Settlements\/Clutter\/(Kitchenware\/Kitchen_Accessories\/Filled_Cutting_Boards|Food\/Prepared_Meals\/Pans_and_Pots)$/, name: /^(Cutting_Board_Walnut_Filled_[A-F]\d|Pan_Metal_Gray_Filled_[AB]\d)_1x1$/, take: 8, keep: 6, aspect: 1, scale: 0.8 },
   'coal-bits': { cat: /^!Core_Settlements\/Workplace_Equipment\/(Mining\/Mine_Carts\/Mine_Cart_Fills\/Coal|Smithing\/Smelting\/Slags_and_Chunks)$/, name: /^(Coal_Spill_0[12]_[A-D]|Slag_Cold_A[1-9])_1x1$/, take: 8, keep: 5, aspect: 1, scale: 0.5 },
   [furnitureKey('sarcophagus')]: { cat: c('Burial_and_Graves/Sarcophagi'), name: /^Sarcophagus_Stone_\w+_A1_2x3$/, take: 5, keep: 3, aspect: 0.5 },
   [furnitureKey('bones')]: { cat: /^Horror\/!Wilderness\/Decor\/Bones\/Humanoid_Skeletons$/, name: /^Bones_White_Arranged_A\d_2x2$/, take: 6, keep: 4, aspect: 1.4 },
@@ -291,8 +295,8 @@ export const TEXTURE_RULES: Record<string, TextureRule> = {
   'ground:dirt2': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_A_01$/, kind: 'tile', units: 5 },
   // Indoor boards (as the references' taverns): dark, worn walnut with scratches and chips laid in,
   // big enough tiles that no repeat shows across a room. Staggered boards, wide boards, herringbone.
-  'floor:wood': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_F_Walnut$/, kind: 'tile', units: 6, turn: 1, over: [/^Wood_Floor_Scratches_Overlay_AG1$/, /^Wood_Damage_Overlay_AG2$/], tone: { brightness: 1.22, saturation: 0.8 } },
-  'floor:planks': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_B_Ashen$/, kind: 'tile', units: 9, turn: 1 },
+  'floor:wood': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_F_Walnut$/, kind: 'tile', units: 6, turn: 1, over: [/^Wood_Floor_Scratches_Overlay_AG1$/, /^Wood_Damage_Overlay_AG2$/], tone: { brightness: 1.3, saturation: 1.08, contrast: 1.14 } },
+  'floor:planks': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_B_Ashen$/, kind: 'tile', units: 9, turn: 1, tone: { contrast: 1.12 } },
   'floor:stone': { cat: T('Stone_Floors'), name: /^Rectangular_Tiles_A_01$/, kind: 'tile', units: 3 },
   'floor:flag': { cat: T('Stone_Floors'), name: /^Large_Flagstone_A_01$/, kind: 'tile', units: 4 },
   'floor:tile': { cat: T('Stone_Square_Tiles'), name: /^Stone_Square_Tiles_01_A$/, kind: 'tile', units: 5 },
@@ -321,8 +325,11 @@ export const TEXTURE_RULES: Record<string, TextureRule> = {
   'wall:frame': { cat: WALLS('Walls_and_Curbs/Wall_StoneWood_D'), name: /^Wall_StoneWood_Sandstone_Dark_D_Straight_Path$/, kind: 'strip', units: 0.34, whole: true, tone: { saturation: 0.55, brightness: 1.05 } },
   // Timber walls between rooms and the low partitions between booths: one dark beam.
   'wall:beam': { cat: WALLS('Walls_and_Curbs/Wall_Wood_B'), name: /^Wall_Wood_Walnut_B_Straight_Path$/, kind: 'strip', units: 0.2, whole: true },
-  'floor:wood2': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_E_Walnut$/, kind: 'tile', units: 6, turn: 1, over: [/^Wood_Floor_Scratches_Overlay_AG2$/, /^Wood_Damage_Overlay_AG3$/], tone: { brightness: 1.14, saturation: 0.8 } },
-  'floor:wood3': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_K_Walnut$/, kind: 'tile', units: 5, over: [/^Wood_Floor_Scratches_Overlay_H1$/, /^Wood_Damage_Overlay_H2$/], tone: { brightness: 1.18, saturation: 0.8 } },
+  'floor:wood2': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_E_Walnut$/, kind: 'tile', units: 6, turn: 1, over: [/^Wood_Floor_Scratches_Overlay_AG2$/, /^Wood_Damage_Overlay_AG3$/], tone: { brightness: 1.22, saturation: 1.05, contrast: 1.12 } },
+  'floor:wood3': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_K_Walnut$/, kind: 'tile', units: 5, over: [/^Wood_Floor_Scratches_Overlay_H1$/, /^Wood_Damage_Overlay_H2$/], tone: { brightness: 1.32, saturation: 1.1, contrast: 1.12 } },
+  // Parquet: square panels of short boards, each way in turn, about a square each (the reference
+  // tavern's main floor: a fine place's common room).
+  'floor:wood4': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_H_Walnut$/, kind: 'tile', units: 5, over: [/^Wood_Floor_Scratches_Overlay_I1$/, /^Wood_Damage_Overlay_I2$/], tone: { brightness: 1.3, saturation: 1.1, contrast: 1.14 } },
   'wall:post': { cat: T('Wood'), name: /^Wood_Texture_A_Walnut$/, kind: 'tile', units: 1.2 },
   'rock:cave': { cat: new RegExp(M + 'Rock$'), name: /^Rock_A_01$/, kind: 'tile', units: 6 },
   'rock:dungeon': { cat: new RegExp(M + 'Rock$'), name: /^Rock_Texture_H_01$/, kind: 'tile', units: 5 },

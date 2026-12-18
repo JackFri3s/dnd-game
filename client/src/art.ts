@@ -153,6 +153,9 @@ function sameShape(sp: ArtSprite, w: number, h: number, real = false, tol = 0.3)
 /** How far seats are drawn forward of their square's middle (they face +y, before their turn). */
 const SEAT_PULL: Record<string, number> = { 'furniture:chair': 0.15, 'furniture:bench': 0.12, 'furniture:stool': 0.1 };
 
+/** How long the faded end of the packs' bar pieces is (squares). */
+const BAR_FADE = 0.2;
+
 /** Things that stand with their back to a wall (their back at -y, before their turn). */
 const WALL_BACKED = new Set(['furniture:oven', 'furniture:stores', 'furniture:workbench', 'furniture:counter', 'furniture:cupboard', 'furniture:shelf', 'furniture:wine rack', 'furniture:keg', 'furniture:rack', 'furniture:tool rack']);
 
@@ -163,6 +166,14 @@ const WALL_BACKED = new Set(['furniture:oven', 'furniture:stores', 'furniture:wo
  */
 export function thingBox(key: string | undefined, sp: ArtSprite, w: number, h: number) {
   const b = pictureBox(sp, w, h);
+  // A straight run of bar is laid as one counter: each piece reaches its box's ends and a little
+  // past (no gap at the joins), its faded end (the picture's left, made to tuck under the piece
+  // before it) past its start.
+  if (key === 'furniture:bar' && sp.u && sp.w > sp.h * 1.5 && w >= 1.5) {
+    const cw = sp.w / sp.u;
+    const len = ((w + 0.1) / Math.max(0.5, cw - BAR_FADE)) * cw;
+    return { ...b, x: w / 2 + 0.05 - len, w: len };
+  }
   // (seats are drawn up tight to what they face: their table, the bar)
   const pull = key ? SEAT_PULL[key] : undefined;
   if (pull) return { ...b, y: b.y + pull };
@@ -173,7 +184,11 @@ export function thingBox(key: string | undefined, sp: ArtSprite, w: number, h: n
 
 function pictureBox(sp: ArtSprite, w: number, h: number): { x: number; y: number; w: number; h: number } {
   if (!sp.u || !sp.w || !sp.h) return { x: -w / 2, y: -h / 2, w, h };
-  if (sameShape(sp, w, h, false, 0.35)) {
+  // (a picture drawn well short of its named space, as the packs' long tables named 5 × 2 and
+  // about 3.3 × 1.15: by the space it really fills, never squeezed into its named frame's share)
+  const real = realFrame(sp);
+  const short = real.w !== sp.fw || real.h !== sp.fh;
+  if (!short && sameShape(sp, w, h, false, 0.35)) {
     // (never blown up: a 1 × 1 table in a 2 × 2 box stays a 1 × 1 table, in its middle)
     const up = Math.min(w / sp.fw, h / sp.fh) > 1.2;
     const sx = up ? 1 : w / sp.fw;
@@ -182,10 +197,10 @@ function pictureBox(sp: ArtSprite, w: number, h: number): { x: number; y: number
   }
   const cw = sp.w / sp.u;
   const ch = sp.h / sp.u;
-  if (sameShape(sp, w, h, true, 0.35)) {
+  if (short || sameShape(sp, w, h, true, 0.35)) {
     // (its own size, a little smaller where the box is: never bigger than it is)
-    const f = realFrame(sp);
-    const k = Math.min(1, w / f.w, h / f.h);
+    // (and drawn within its box, give or take what hangs over its edges: a long table's food)
+    const k = Math.min(1, w / real.w, h / real.h, (w + 0.15) / cw, (h + 0.15) / ch);
     return { x: (-cw * k) / 2, y: (-ch * k) / 2, w: cw * k, h: ch * k };
   }
   const k = Math.min(w / cw, h / ch, 1.15);

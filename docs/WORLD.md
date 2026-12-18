@@ -23,12 +23,15 @@ and make players want to explore. Read this before any work on generators or map
 - **Rooms are planned, one purpose each.** An inn's common room is laid out before it's furnished
   (shared/tavern.ts): the bar (an L where its end stands open) with the keeper's space behind, the
   hearth with seats facing it, the way from the door to the bar kept clear, then long tables, rows of
-  alcoves between half walls (along the walls, and in a big room back to back down a half wall out
-  in the middle) and small tables, with walkways about a square wide; a small room seats its guests
+  alcoves (along the walls, and in a big room back to back down a half wall out in the middle,
+  each side its own mix; a half wall only at one side of a set, never a stall round it) and small tables, with walkways about a square wide; a small room seats its guests
   before the fireside chairs. Pieces are as long as the packs' pictures (bars and benches 2 or 3,
-  long tables 3, firewood 2); common room tables are laid, and wide ones are two pushed together.
+  long tables 3, firewood 2); common room tables are laid: the packs' laden long table (about
+  3.3 × 1.15, as in the reference tavern) with chairs drawn up both sides or a bench along one.
+  A kitchen hangs hams and sausages by its oven and over its counters, which hold boards of chopped food.
 - **Floors by use and standing** (`floorOf` in shared/buildings.ts), never just for variety: rough planks
-  in a roadside alehouse, boards in a village inn, herringbone in a town tavern; flagstones where
+  in a roadside alehouse, boards in a village inn, parquet (square panels of short boards) in a town
+  tavern, herringbone on its raised fireside; flagstones where
   barrels and wet work are (behind the bar, under the barrel stores, kitchens, stores), a tiled
   kitchen in a fine place, earth in barns and stables. A big common room's fireside is a step up. Bedrooms hold beds,
   chests, side tables and cupboards, no dining sets. Inns come in sizes by place, from the seed

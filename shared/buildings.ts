@@ -158,7 +158,7 @@ function standingOf(type: BuildingType, W: number, D: number): 'rough' | 'plain'
  * A room's floor by what happens there and the building's standing, never just for variety:
  * flagstones where barrels and wet work are (kitchens of plain places, stores, cellars), a tiled
  * kitchen in a fine place, packed earth in barns and stables; rough planks in a rough place,
- * boards in a plain one, herringbone in a fine one's main rooms and wide boards in its others.
+ * boards in a plain one, parquet in a fine one's main rooms and wide boards in its others.
  */
 function floorOf(room: string, standing: 'rough' | 'plain' | 'fine'): { material: FloorMaterial; boards?: Boards } {
   let material = MATERIAL[room] ?? 'wood';
@@ -166,7 +166,7 @@ function floorOf(room: string, standing: 'rough' | 'plain' | 'fine'): { material
   if (room === 'storeroom' && standing !== 'rough') material = 'flag';
   if (material !== 'wood') return { material };
   const main = room === 'common room' || room === 'great hall' || room === 'shop floor' || room === 'main room' || room === "lord's chamber";
-  return { material, boards: standing === 'rough' ? 'planks' : standing === 'fine' ? (main ? 'wood3' : 'wood2') : 'wood' };
+  return { material, boards: standing === 'rough' ? 'planks' : standing === 'fine' ? (main ? 'wood4' : 'wood2') : 'wood' };
 }
 
 const MATERIAL: Record<string, FloorMaterial> = {

@@ -169,8 +169,10 @@ paths. How the pieces fit together:
   the way from the front door to the bar's gap is kept empty (walls cost more to walk along, so it keeps off them).
   Then tables in sets that make sense, each a square clear of the next (1-square walkways; benches may stand back
   to back): long tables with benches both sides, most with a half wall behind one bench, or pushed against a wall
-  between two half walls; then rows of alcoves along the free walls between half walls with posts (booths, a small
-  table with three chairs, a long table with its bench); small tables with their chairs where room is left
+  between two half walls, or a laden long table with chairs drawn up round it; then rows of alcoves along the free
+  walls, a half wall only now and then at an end (booths, a table with two chairs each side, a small table with
+  three chairs, a long table with its bench), and in a big room islands down a half wall, each side its own mix;
+  small tables with their chairs where room is left
   (`partition` records, drawn as thin timber walls). Stores in one corner near the bar, and a lived-in touch or
   two (a chair turned and pushed back, a mug left on a bench or a table; two of the six table pictures are
   cleared). Fewer kinds of thing, more of the right kind. Inns' common rooms are only about 8 × 9, which limits
@@ -188,11 +190,16 @@ paths. How the pieces fit together:
   and a threshold stone in each doorway. A baked picture (the `inshade` slot) lays on worn paths from the doors,
   stains by the tables, deep shade along the walls (broad, darkest in the corners, and a tight dark line at the
   wall's foot) and the furniture's contact and drop shadows plus a broad faint shade round each piece (from the
-  pictures' outlines). Furniture pictures keep their natural size (`pictureBox`, never blown up past it), and
+  pictures' outlines). The light over the rooms is kept pale (`INDOOR_DAY`) and the floors' own baked shade
+  warm and darker, so the furniture stands bright and crisp on them; floors are graded richer (more
+  colour and contrast, `tone` in match.ts): a fine place's common room has parquet (`floor:wood4`),
+  its raised fireside herringbone, with a dark riser, a lit lip and a step. Furniture pictures keep their
+  natural size (`pictureBox`, never blown up past it, nor squeezed into a share of their named frame), and
   are matched by the space they really fill (`realFrame` in client/src/art.ts: the packs' bar named 5 × 1 is
   about 3 long, their long table named 5 × 2 about 3 × 1), so generators give boxes that size; deep pieces
   against a wall (an oven) are moved off the wall's band (`thingBox`):
-  benches, chairs and stools are drawn up to their table or bar, a bar's faded end goes against the wall; a
+  benches, chairs and stools are drawn up to their table or bar, a bar's faded end goes against the wall and
+  its pieces reach a little past their boxes, so a run reads as one counter; a
   stone chimney breast stands out from the wall behind each hearth.
   The light (board/light.ts): by day a building's own map is warm and dim inside (`INDOOR_DAY`, only within its
   walls) with a soft pool of daylight in from each window and a warm one round the fires; at night it is dim
@@ -216,6 +223,9 @@ paths. How the pieces fit together:
   there). Yards get a few things against the walls, never on the front: barrels, crates, sacks,
   firewood, a wheelbarrow; farms, stables and mills hay, a cart or a lean-to. It's drawing only:
   it never blocks anything.
+- **Sharpness**: tiles are painted with the browser's best smoothing (`imageSmoothingQuality = 'high'`
+  in board/paint.ts), so the 160 px pictures keep their fine lines when drawn at a TV's 30–90 px a
+  square; it costs no measurable tile time.
 - **Speed**: with textures, a screen draws only the pictures (trees, decor, furniture) in the part
   of the map it has painted (`placeView`, in 16-square cells), no small plants when zoomed far
   out, and no furniture under a roof that is on. The plain map draws everything, as before.
@@ -287,6 +297,6 @@ Open the game with `?art=local` on each screen (remembered on that device; `?art
 5. Commit `wrangler.jsonc` and the new types, let CI pass, deploy as usual.
 
 A new build makes new atlas names (they are named by their content), so devices download only
-what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-13.json` now): when a build
+what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-14.json` now): when a build
 looks different, give the index a new name, so screens still running the old game keep the old
 index and its atlases. Old atlases can be deleted only once no deployed game reads their index.

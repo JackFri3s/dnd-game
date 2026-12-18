@@ -251,16 +251,19 @@ function longTable(k: Kit, X: number, Y: number, turned: boolean, L: number, wal
 }
 
 /**
- * A wide laden table, as the references': two tables pushed together (2 long, 2 deep), two
- * chairs down each side and, most times, one at each end (4 × 4 squares in all).
+ * A laden long table as the references' (the packs' laden long table, about 3 × 1.1): chairs drawn
+ * up down both sides, or a bench along one, and most times a chair at an end (5 × 3 squares in all).
  */
 function wideTable(k: Kit, X: number, Y: number, turned: boolean): Piece[] {
   const { rng } = k;
   const put = laid(X, Y, turned);
-  const v = rng.pick([0, 2]);
-  const out: Piece[] = [{ ...put('table', 1, 1, 2, 1, null), v }, { ...put('table', 1, 2, 2, 1, null), v: v + 1 }];
-  for (const u of [1, 2]) out.push(put('chair', u, 0, 1, 1, [0, 1], true), put('chair', u, 3, 1, 1, [0, -1], true));
-  for (const [u, face] of [[0, [1, 0]], [3, [-1, 0]]] as [number, [number, number]][]) if (rng.chance(0.8)) out.push(put('chair', u, rng.pick([1, 2]), 1, 1, face, true));
+  const out: Piece[] = [put('long table', 1, 1, 3, 1, null)];
+  const bench = rng.chance(0.35) ? rng.pick([0, 2]) : -1;
+  for (const [v, face] of [[0, [0, 1]], [2, [0, -1]]] as [number, [number, number]][]) {
+    if (v === bench) out.push(put('bench', 1, v, 3, 1, face, true));
+    else for (const u of [1, 2, 3]) if (u === 2 || rng.chance(0.85)) out.push(put('chair', u, v, 1, 1, face, true));
+  }
+  for (const [u, face] of [[0, [1, 0]], [4, [-1, 0]]] as [number, [number, number]][]) if (rng.chance(0.45)) out.push(put('chair', u, 1, 1, 1, face, true));
   return out;
 }
 
@@ -291,15 +294,17 @@ function smallTable(k: Kit, X: number, Y: number, turned: boolean, tw: number, t
   return chosen.length >= Math.min(2, tw * th + 1) ? out : [{ ...out[0], X: -999 }];
 }
 
-type Bay = 'booth' | 'small' | 'long';
+type Bay = 'booth' | 'chairs' | 'small' | 'long';
 
 /**
- * A row of alcoves along a wall spot (2 deep), each its own set between low partitions with
- * posts: a booth (bench, table, bench running out from the wall: 3 wide), a small table against
+ * A row of alcoves along a wall spot (2 deep): a booth (bench, table, bench running out from the
+ * wall: 3 wide), the same table with two chairs each side, a small table against
  * the wall with chairs on three sides (3 wide), or a long table against the wall with its bench
- * (3 or 4 wide: the table is about 3 long, with a chair at its end in a 4-wide bay).
+ * (3 or 4 wide: the table is about 3 long, with a chair at its end in a 4-wide bay). A half wall
+ * only where `cut` says (by the bay's edge: 0 the row's start, bays.length its end), so a set has
+ * a wall at one side, not a stall round it.
  */
-function alcoves(s: Spot, bays: [Bay, number][], ends = true): Piece[] {
+function alcoves(s: Spot, bays: [Bay, number][], cut: (i: number) => boolean = () => false): Piece[] {
   const { o, u, n: nv } = frameOf(s);
   const at = (t: number, i: number) => ({ x: o.x + u.x * t + nv.x * i, y: o.y + u.y * t + nv.y * i });
   const box = (t: number, len: number, i0: number, dep: number): Pick<Piece, 'X' | 'Y' | 'w' | 'h'> => {
@@ -318,6 +323,12 @@ function alcoves(s: Spot, bays: [Bay, number][], ends = true): Piece[] {
       out.push({ kind: 'bench', ...box(t, 1, 0, 2), a: facing(u.x, u.y), fw: 2, fh: 1, seat: true });
       out.push({ kind: 'table', ...box(t + 1, 1, 0, 2), a: outward, fw: 2, fh: 1 });
       out.push({ kind: 'bench', ...box(t + 2, 1, 0, 2), a: facing(-u.x, -u.y), fw: 2, fh: 1, seat: true });
+    } else if (bay === 'chairs') {
+      out.push({ kind: 'table', ...box(t + 1, 1, 0, 2), a: outward, fw: 2, fh: 1 });
+      for (const i of [0, 1]) {
+        out.push({ kind: 'chair', ...box(t, 1, i, 1), a: facing(u.x, u.y), fw: 1, fh: 1, seat: true });
+        out.push({ kind: 'chair', ...box(t + 2, 1, i, 1), a: facing(-u.x, -u.y), fw: 1, fh: 1, seat: true });
+      }
     } else if (bay === 'small') {
       out.push({ kind: 'table', ...box(t + 1, 1, 0, 1), a: along, fw: 1, fh: 1 });
       out.push({ kind: 'chair', ...box(t, 1, 0, 1), a: facing(u.x, u.y), fw: 1, fh: 1, seat: true });
@@ -332,28 +343,28 @@ function alcoves(s: Spot, bays: [Bay, number][], ends = true): Piece[] {
     t += w;
     cuts.push(t);
   }
-  if (ends) for (const e of cuts) out.push({ kind: 'partition', X: 0, Y: 0, w: 0, h: 0, a: outward, fw: 2, fh: 0.2, edge: at(e, 1) });
+  cuts.forEach((e, i) => cut(i) && out.push({ kind: 'partition', X: 0, Y: 0, w: 0, h: 0, a: outward, fw: 2, fh: 0.2, edge: at(e, 1) }));
   return out;
 }
 
 /**
  * An island out in the room: a half wall `len` long with a row of alcoves on each side of it
- * (4 deep in all), at (X, Y), along x or turned along y. The same bays both sides.
+ * (4 deep in all), at (X, Y), along x or turned along y; each side its own bays.
  */
-function island(X: number, Y: number, turned: boolean, len: number, bays: [Bay, number][]): Piece[] {
+function island(X: number, Y: number, turned: boolean, len: number, bays: [Bay, number][], other: [Bay, number][] = bays): Piece[] {
   const a: Spot = turned ? { X, Y, w: 2, h: len, a: 0, side: 1 } : { X, Y, w: len, h: 2, a: 0, side: 2 };
   const b: Spot = turned ? { X: X + 2, Y, w: 2, h: len, a: 0, side: 3 } : { X, Y: Y + 2, w: len, h: 2, a: 0, side: 0 };
   const spine: Piece = { kind: 'partition', X: 0, Y: 0, w: 0, h: 0, a: turned ? Math.PI / 2 : 0, fw: len, fh: 0.2, edge: turned ? { x: X + 2, y: Y + len / 2 } : { x: X + len / 2, y: Y + 2 } };
   // (a half wall only down its spine: more of them, round every bay, read as a maze)
-  return [...alcoves(a, bays, false), ...alcoves(b, bays, false), spine];
+  return [...alcoves(a, bays), ...alcoves(b, other), spine];
 }
 
 /** Bays filling a run of `len` squares exactly (null if they can't). */
-function baysFor(k: Kit, len: number): [Bay, number][] | null {
+function baysFor(k: Kit, len: number, island = false): [Bay, number][] | null {
   const out: [Bay, number][] = [];
   let left = len;
   while (left > 0) {
-    const fits: [Bay, number][] = ([['booth', 3], ['booth', 3], ['small', 3], ['long', 3], ['long', 4]] as [Bay, number][]).filter(([, w]) => w === left || left - w >= 3);
+    const fits: [Bay, number][] = ([['booth', 3], ['chairs', 3], ['chairs', 3], ['small', 3], ['long', 3], ['long', 4]] as [Bay, number][]).filter(([bay, w]) => (w === left || left - w >= 3) && !(island && bay === 'long'));
     if (!fits.length) return null;
     const pick = k.rng.pick(fits);
     out.push(pick);
@@ -529,13 +540,20 @@ function fireside(k: Kit, s: Spot) {
       // its step in the middle of its front (kept clear).
       if (k.area() >= 110) {
         const { n } = frameOf(s);
+        // (a square of bare boards past the rug where there's room, so its edge and step show)
+        const open = (i: number) => [0, 1, 2].every((t) => {
+          const [x, y] = k.cellOf(s, rugT + t, i);
+          return k.inRoom(x, y) && (k.cell(x, y) === FREE || k.cell(x, y) === CLEAR);
+        });
+        const deep = open(4) && open(5) ? 4 : 3;
+        if (deep === 4) for (const t of [0, 1, 2]) k.g.mark(...k.cellOf(s, rugT + t, 4), 1, 1, CLEAR);
         const [ax, ay] = k.cellOf(s, rugT, 0);
-        const [bx, by] = k.cellOf(s, rugT + 2, 3);
-        const [sx, sy] = k.cellOf(s, rugT + 1, 4);
+        const [bx, by] = k.cellOf(s, rugT + 2, deep);
+        const [sx, sy] = k.cellOf(s, rugT + 1, deep + 1);
         if (k.inRoom(sx, sy) && k.cell(sx, sy) !== SOLID) {
           if (k.cell(sx, sy) === FREE) k.g.mark(sx, sy, 1, 1, CLEAR);
           const step = { x: sx + 0.5 - n.x * 0.32, y: sy + 0.5 - n.y * 0.32, w: 1.3, a: s.a };
-          k.patch(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax) + 1, Math.abs(by - ay) + 1, 'wood', { boards: 'wood2', raised: true, step });
+          k.patch(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax) + 1, Math.abs(by - ay) + 1, 'wood', { boards: 'wood3', raised: true, step });
         }
       }
     } else {
@@ -646,7 +664,7 @@ export function commonRoom(k: Kit) {
       for (let L = longest; L >= 3 && !placed; L--) {
         const tries: [(X: number, Y: number, t: boolean) => Piece[], (ps: Piece[]) => number, [number, number, number, number]][] = [
           [(X, Y, t) => longTable(k, X, Y, t, L), (ps) => middle(ps) + awayFromDoor(ps) + inRows(ps), [1, 0, L - 1, 2]],
-          [(X, Y, t) => wideTable(k, X, Y, t), (ps) => middle(ps) + awayFromDoor(ps), [1, 0, 2, 4]],
+          [(X, Y, t) => wideTable(k, X, Y, t), (ps) => middle(ps) + awayFromDoor(ps) + inRows(ps), [1, 0, 3, 3]],
           [(X, Y, t) => longTable(k, X, Y, t, L, 0), (ps) => awayFromDoor(ps) + inRows(ps), [0, 0, L, 2]],
           [(X, Y, t) => longTable(k, X, Y, t, L, 1), (ps) => awayFromDoor(ps) + inRows(ps), [0, 0, L, 2]],
         ];
@@ -671,12 +689,14 @@ export function commonRoom(k: Kit) {
         const cands: { ps: Piece[]; v: number }[] = [];
         for (const turned of [false, true])
           for (let L = Math.min(7, (turned ? r.h : r.w) - 2); L >= 3; L--) {
-            const bays = baysFor(k, L);
-            if (!bays) continue;
+            // (tables running out from the half wall: none along it, back to back through it)
+            const bays = baysFor(k, L, true);
+            const other = baysFor(k, L, true);
+            if (!bays || !other) continue;
             for (let Y = r.y + 1; Y + (turned ? L : 4) <= r.y + r.h - 1; Y++)
               for (let X = r.x + 1; X + (turned ? 4 : L) <= r.x + r.w - 1; X++) {
                 if (!k.fits(X, Y, turned ? 4 : L, turned ? L : 4)) continue;
-                const ps = island(X, Y, turned, L, bays);
+                const ps = island(X, Y, turned, L, bays, other);
                 if (!roomy(k, cellsOf(ps), true, seatsOf(ps))) continue;
                 cands.push({ ps, v: L * 0.8 + middle(ps) + awayFromDoor(ps) + (rows === null || turned === rows ? 1.5 : -1.5) + rng() });
               }
@@ -701,7 +721,8 @@ export function commonRoom(k: Kit) {
           if (!free) continue;
           const bays = baysFor(k, L);
           if (!bays) continue;
-          const ps = alcoves(sp, bays);
+          // (a half wall at an end of the row now and then, and between two bays seldom)
+          const ps = alcoves(sp, bays, (i) => rng.chance(i === 0 || i === bays.length ? 0.4 : 0.2));
           if (!roomy(k, cellsOf(ps), true, seatsOf(ps))) continue;
           const far = frontPt ? Math.min(5, Math.hypot(sp.X + sp.w / 2 - frontPt.x, sp.Y + sp.h / 2 - frontPt.y)) * 0.3 : 0;
           cands.push({ ps, v: L + far + rng() });

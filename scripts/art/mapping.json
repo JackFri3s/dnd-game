@@ -684,6 +684,35 @@
    "aspect": 1,
    "keep": 3
   },
+  "top-hung": {
+   "files": [
+    "core:!Core_Settlements/Clutter/Food/Meats/Butchered_Meats/Butchered_Meat_Pork_Hung_A1_1x1.webp",
+    "core:!Core_Settlements/Clutter/Food/Meats/Butchered_Meats/Butchered_Meat_Pork_Hung_B1_1x1.webp",
+    "core:!Core_Settlements/Clutter/Food/Meats/Butchered_Meats/Butchered_Meat_Pork_Hung_C1_1x1.webp",
+    "core:!Core_Settlements/Clutter/Food/Meats/Butchered_Meats/Butchered_Meat_Pork_Hung_D1_1x1.webp",
+    "core:!Core_Settlements/Clutter/Food/Meats/Sausages/Hung_Sausages_A1_1x1.webp",
+    "core:!Core_Settlements/Clutter/Food/Meats/Sausages/Hung_Sausages_A2_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 6
+  },
+  "top-kitchen": {
+   "files": [
+    "core:!Core_Settlements/Clutter/Food/Prepared_Meals/Pans_and_Pots/Pan_Metal_Gray_Filled_A1_1x1.webp",
+    "core:!Core_Settlements/Clutter/Kitchenware/Kitchen_Accessories/Filled_Cutting_Boards/Cutting_Board_Walnut_Filled_A1_1x1.webp",
+    "core:!Core_Settlements/Clutter/Kitchenware/Kitchen_Accessories/Filled_Cutting_Boards/Cutting_Board_Walnut_Filled_A6_1x1.webp",
+    "core:!Core_Settlements/Clutter/Kitchenware/Kitchen_Accessories/Filled_Cutting_Boards/Cutting_Board_Walnut_Filled_C1_1x1.webp",
+    "core:!Core_Settlements/Clutter/Kitchenware/Kitchen_Accessories/Filled_Cutting_Boards/Cutting_Board_Walnut_Filled_C6_1x1.webp",
+    "core:!Core_Settlements/Clutter/Kitchenware/Kitchen_Accessories/Filled_Cutting_Boards/Cutting_Board_Walnut_Filled_D4_1x1.webp",
+    "core:!Core_Settlements/Clutter/Kitchenware/Kitchen_Accessories/Filled_Cutting_Boards/Cutting_Board_Walnut_Filled_E3_1x1.webp",
+    "core:!Core_Settlements/Clutter/Kitchenware/Kitchen_Accessories/Filled_Cutting_Boards/Cutting_Board_Walnut_Filled_F2_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 6,
+   "scale": 0.8
+  },
   "furniture:table": {
    "files": [
     "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_A1_2x1.webp",
@@ -4564,8 +4593,9 @@
    "units": 6,
    "turn": 1,
    "tone": {
-    "brightness": 1.22,
-    "saturation": 0.8
+    "brightness": 1.3,
+    "saturation": 1.08,
+    "contrast": 1.14
    },
    "over": [
     "core:!Core_Settlements/Textures/Wooden_Floors/Wood_Floor_Scratches_Overlay_AG1.webp",
@@ -4601,7 +4631,10 @@
    "file": "core:!Core_Settlements/Textures/Wooden_Floors/Wooden_Flooring_B_Ashen.jpg",
    "kind": "tile",
    "units": 9,
-   "turn": 1
+   "turn": 1,
+   "tone": {
+    "contrast": 1.12
+   }
   },
   "floor:wood2": {
    "file": "core:!Core_Settlements/Textures/Wooden_Floors/Wooden_Flooring_E_Walnut.jpg",
@@ -4609,8 +4642,9 @@
    "units": 6,
    "turn": 1,
    "tone": {
-    "brightness": 1.14,
-    "saturation": 0.8
+    "brightness": 1.22,
+    "saturation": 1.05,
+    "contrast": 1.12
    },
    "over": [
     "core:!Core_Settlements/Textures/Wooden_Floors/Wood_Floor_Scratches_Overlay_AG2.webp",
@@ -4622,12 +4656,27 @@
    "kind": "tile",
    "units": 5,
    "tone": {
-    "brightness": 1.18,
-    "saturation": 0.8
+    "brightness": 1.32,
+    "saturation": 1.1,
+    "contrast": 1.12
    },
    "over": [
     "core:!Core_Settlements/Textures/Wooden_Floors/Wood_Floor_Scratches_Overlay_H1.webp",
     "core:!Core_Settlements/Textures/Wooden_Floors/Wood_Damage_Overlay_H2.webp"
+   ]
+  },
+  "floor:wood4": {
+   "file": "core:!Core_Settlements/Textures/Wooden_Floors/Wooden_Flooring_H_Walnut.jpg",
+   "kind": "tile",
+   "units": 5,
+   "tone": {
+    "brightness": 1.3,
+    "saturation": 1.1,
+    "contrast": 1.14
+   },
+   "over": [
+    "core:!Core_Settlements/Textures/Wooden_Floors/Wood_Floor_Scratches_Overlay_I1.webp",
+    "core:!Core_Settlements/Textures/Wooden_Floors/Wood_Damage_Overlay_I2.webp"
    ]
   },
   "roof:wood": {

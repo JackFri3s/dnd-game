@@ -471,7 +471,7 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
           poly: pts(f.poly, 3),
           ...(f.room ? { room: str(f.room) } : {}),
           material: one(f.material, ['wood', 'stone', 'flag', 'earth', 'tile', 'cave'] as const, 'wood'),
-          ...(typeof f.boards === 'string' && ['planks', 'wood', 'wood2', 'wood3'].includes(f.boards) ? { boards: f.boards as Boards } : {}),
+          ...(typeof f.boards === 'string' && ['planks', 'wood', 'wood2', 'wood3', 'wood4'].includes(f.boards) ? { boards: f.boards as Boards } : {}),
           ...(f.raised === true ? { raised: true } : {}),
           ...step,
         });

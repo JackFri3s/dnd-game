@@ -281,6 +281,9 @@ export class TilePainter {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    // (pictures are made at 160 px a square and drawn at 16 to 512: the browser's best filter
+    // when shrinking them, so their fine lines stay crisp instead of breaking into noise)
+    ctx.imageSmoothingQuality = 'high';
     const base: M = [px, 0, 0, px, -x * px, -y * px];
     const seen = new Set<Piece>();
     const found: Piece[] = [];
@@ -430,6 +433,7 @@ export class TilePainter {
     const CH = ctx.canvas.height;
     if (!this.scratch || this.scratch.width < CW || this.scratch.height < CH) this.scratch = this.makeCanvas(CW, CH);
     const s = this.scratch.getContext('2d') as Ctx;
+    s.imageSmoothingQuality = 'high';
     s.setTransform(1, 0, 0, 1, 0, 0);
     s.globalAlpha = 1;
     s.globalCompositeOperation = 'source-over';

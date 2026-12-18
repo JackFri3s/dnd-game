@@ -5,6 +5,7 @@
 
 import type { Feature } from '../../../shared/places.ts';
 import { hashKey, placeSalt } from '../../../shared/art.ts';
+import { pointInPoly } from '../../../shared/shapes.ts';
 
 type Furniture = Extract<Feature, { t: 'furniture' }>;
 
@@ -90,15 +91,33 @@ export function squaresOf(f: Furniture, kind: string, seed: number): Furniture[]
   return out;
 }
 
-/** The small things on or round a piece of furniture (none for most). */
-export function bitsOf(f: Furniture, seed: number): Bit[] {
+/**
+ * The small things on or round a piece of furniture (none for most); `room`: the floor it stands
+ * on, if known, and whether it's a kitchen.
+ */
+export function bitsOf(f: Furniture, seed: number, room?: { x: number; y: number }[], kitchen = false): Bit[] {
   const ux = Math.cos(f.a);
   const uy = Math.sin(f.a);
   // (the way it faces: away from the wall at its back)
   const fx = -uy;
   const fy = ux;
   const out: Bit[] = [];
-  if (f.kind === 'bar' || f.kind === 'counter') {
+  if (f.kind === 'counter' && kitchen) {
+    // A kitchen's counter: boards of chopped food and a pan along it, and hams and sausages hung
+    // from the beam over its back.
+    for (let i = 0; i < Math.round(f.w); i++) {
+      if (rand(seed, f, i) > 0.85) continue;
+      const s = i - (f.w - 1) / 2 + (rand(seed, f, i + 20) - 0.5) * 0.25;
+      out.push({ key: 'top-kitchen', x: f.x + ux * s + fx * 0.08, y: f.y + uy * s + fy * 0.08, w: 0.9, h: 0.9, a: f.a + (rand(seed, f, i + 40) - 0.5) * 0.6 });
+    }
+    const n = 2 + Math.floor(rand(seed, f, 7) * 3);
+    for (let i = 0; i < n; i++) {
+      const s = ((i + 0.5) / n - 0.5) * (f.w - 0.4) + (rand(seed, f, i + 120) - 0.5) * 0.1;
+      const o = -f.h / 2 + 0.5;
+      const k = 0.75 + rand(seed, f, i + 130) * 0.2;
+      out.push({ key: 'top-hung', x: f.x + ux * s + fx * o, y: f.y + uy * s + fy * o, w: k, h: k, a: f.a + (rand(seed, f, i + 140) - 0.5) * 0.7 });
+    }
+  } else if (f.kind === 'bar' || f.kind === 'counter') {
     for (let i = 0; i < Math.round(f.w); i++) {
       if (rand(seed, f, i) > 0.7) continue;
       const s = i - (f.w - 1) / 2 + (rand(seed, f, i + 20) - 0.5) * 0.3;
@@ -120,6 +139,21 @@ export function bitsOf(f: Furniture, seed: number): Bit[] {
     const half = f.w / 2 - 0.45;
     out.push({ key: 'top-tools', x: f.x + ux * half * end, y: f.y + uy * half * end, w: 0.8, h: 0.8, a: f.a + (rand(seed, f, 4) - 0.5) * 0.6 });
     out.push({ key: 'top-tools', x: f.x - ux * half * end * 0.6, y: f.y - uy * half * end * 0.6, w: 0.65, h: 0.65, a: f.a + rand(seed, f, 5) * Math.PI * 2 });
+  } else if (f.kind === 'oven') {
+    // Hams and strings of sausages hung from the beam by the oven, to smoke: a row along the wall
+    // at one side of it, now and then a shorter one at the other.
+    const first = rand(seed, f, 3) < 0.5 ? -1 : 1;
+    for (const [side, n] of [[first, 3 + Math.floor(rand(seed, f, 4) * 2)], [-first, rand(seed, f, 5) < 0.5 ? 2 : 0]]) {
+      for (let i = 0; i < n; i++) {
+        const s = side * (f.w / 2 + 0.3 + i * 0.36 + (rand(seed, f, i + 80) - 0.5) * 0.08);
+        const o = -f.h / 2 + 0.32 + (rand(seed, f, i + 90) - 0.5) * 0.12;
+        const k = 0.75 + rand(seed, f, i + 100) * 0.2;
+        // (only inside its own room, a little clear of the wall at the row's end)
+        const far = s + side * 0.3;
+        if (!room || !pointInPoly({ x: f.x + ux * far + fx * o, y: f.y + uy * far + fy * o }, room)) break;
+        out.push({ key: 'top-hung', x: f.x + ux * s + fx * o, y: f.y + uy * s + fy * o, w: k, h: k, a: f.a + (rand(seed, f, i + 110) - 0.5) * 0.7 });
+      }
+    }
   } else if (f.kind === 'forge') {
     const n = 4 + Math.floor(rand(seed, f, 0) * 4);
     for (let i = 0; i < n; i++) {

@@ -48,10 +48,11 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
   const noise = makeNoise(place.seed ^ 0x2f1);
   const inFloors = (f: { bid?: string }) => !!f.bid;
 
-  // ---- the floors' own shade (light grey: multiplied, it darkens them a little) ----
+  // ---- the floors' own shade (warm: multiplied, it darkens them and deepens their brown, so
+  // what stands on them reads bright; the light over the room is kept pale, see board/light.ts) ----
   const out = canvas();
   const g = ctx(out);
-  g.fillStyle = 'rgb(222,216,210)';
+  g.fillStyle = 'rgb(212,194,174)';
   g.beginPath();
   for (const f of floors) path(g, f.poly);
   g.fill();

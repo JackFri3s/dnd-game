@@ -7,7 +7,7 @@
 import type { Point } from '../../../shared/geometry.ts';
 import { PUDDLE_KINDS, allWalls, inBuilding, looseWalls, type Feature, type FloorMaterial, type Place } from '../../../shared/places.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
-import { centreOf, distToPolyline, rect } from '../../../shared/shapes.ts';
+import { centreOf, distToPolyline, pointInPoly, rect } from '../../../shared/shapes.ts';
 import { LIGHT, add, boxOf, circleD, hatchConvex, len, lineD, n2, offsetLine, polyD, smoothBlob, sub } from './svg.ts';
 import { partD, roofOf } from './roofs.ts';
 import { undergroundLayers } from './underground.ts';
@@ -88,7 +88,7 @@ export interface Drawing {
 }
 
 export type Item =
-  | { k: 'furniture'; f: Extract<Feature, { t: 'furniture' }>; flip?: boolean; base?: number }
+  | { k: 'furniture'; f: Extract<Feature, { t: 'furniture' }>; flip?: boolean; base?: number; room?: Point[]; kitchen?: boolean }
   | { k: 'rug'; f: Extract<Feature, { t: 'rug' }> }
   | { k: 'stall'; f: Extract<Feature, { t: 'stall' }> }
   | { k: 'label'; f: Extract<Feature, { t: 'label' }>; big: boolean }
@@ -481,17 +481,20 @@ function floorLayers(f: Extract<Feature, { t: 'floor' }>): Layer[] {
         })),
       )
     : null;
+  // (the step under the platform's edge; the edge itself a dark riser with a lit lip on top)
   return [
     { d, className: 'i-floor-drop' },
-    ...out,
-    { d, className: 'i-floor-lip' },
     ...(stepD
       ? [
           { d: stepD, className: 'i-floor-drop' },
           { d: stepD, className: 'i-floor', fill: FLOOR_PATTERN[mat], tex, rot, org },
           { d: stepD, className: 'i-floor-step' },
+          { d: stepD, className: 'i-floor-lip' },
         ]
       : []),
+    { d, className: 'i-floor-edge' },
+    ...out,
+    { d, className: 'i-floor-lip' },
   ];
 }
 
@@ -641,12 +644,17 @@ function drawInside(
       }
     return best;
   };
+  // (the room an oven stands in: what hangs by it stays inside its walls)
+  const roomOf = (f: Point) => {
+    const fl = by('floor').find((q) => !q.raised && q.room && pointInPoly(f, q.poly));
+    return fl ? { room: fl.poly, kitchen: fl.room === 'kitchen' } : {};
+  };
   // (partitions are low walls: drawn with the walls below)
   const parts: number[][] = [];
   for (const f of by('furniture')) {
     if (f.kind !== 'partition') {
       // (a bar's pictures fade out at their left end, to run into a wall: that end goes to the wall)
-      items.push({ k: 'furniture', f, base: turnOf(f), ...(f.kind === 'bar' ? { flip: nearWall(f, 1) < nearWall(f, -1) - 0.01 } : {}) });
+      items.push({ k: 'furniture', f, base: turnOf(f), ...(f.kind === 'bar' ? { flip: nearWall(f, 1) < nearWall(f, -1) - 0.01 } : {}), ...(f.kind === 'oven' || f.kind === 'counter' ? roomOf(f) : {}) });
       continue;
     }
     const u = { x: (Math.cos(f.a) * f.w) / 2, y: (Math.sin(f.a) * f.w) / 2 };

@@ -160,9 +160,13 @@ const FIRE = 0xffaa5a;
 const BLOOM = 0xffbe6e;
 const PANE = 0xffb45a;
 /** Inside at night, away from the lamps (multiplied). */
-const INDOOR_NIGHT = rgbHex(112, 104, 136);
-/** Inside by day, away from the windows: warm and dim, as the references' taverns (multiplied). */
-const INDOOR_DAY = rgbHex(224, 206, 182);
+const INDOOR_NIGHT = rgbHex(118, 100, 112);
+/**
+ * Inside by day, away from the windows: a little warm and dim (multiplied over everything). The
+ * floors' own shade is darker (board/indoor.ts), so the furniture stands out bright and crisp on
+ * them, as in the references' taverns.
+ */
+const INDOOR_DAY = rgbHex(246, 236, 220);
 /** Daylight through a window onto the floor (added onto INDOOR_DAY: back to about full colour). */
 const DAYLIGHT = [66, 78, 100] as const;
 /** Where a candle or lamp stands at night. */
@@ -178,7 +182,7 @@ const outlines = (b: Building) => partsOf(b).map((p) => (p.round ? Array.from({ 
 function candles(features: Feature[], lights: LightSpec['lights'], glows: LightSpec['glows']) {
   for (const f of features) {
     if (f.t !== 'furniture' || !CANDLED.has(f.kind) || !lit(f.x, f.y)) continue;
-    lights.push({ x: f.x, y: f.y, rx: 2.6, ry: 2.6, a: 0, k: 0.8, kind: 'fire' });
+    lights.push({ x: f.x, y: f.y, rx: 3.1, ry: 3.1, a: 0, k: 0.85, kind: 'fire' });
     glows.push({ x: f.x, y: f.y, rx: 0.45, ry: 0.45, a: 0, color: BLOOM, alpha: 0.35 });
   }
 }

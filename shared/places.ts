@@ -20,8 +20,8 @@ export const PUDDLE_KINDS: PuddleKind[] = ['water', 'mud', 'blood', 'deep', 'ice
 
 /** What a floor is made of (interiors, caves and dungeons). */
 export type FloorMaterial = 'wood' | 'stone' | 'flag' | 'earth' | 'tile' | 'cave';
-/** Wooden floors: rough planks, plain boards, wide boards, herringbone. */
-export type Boards = 'planks' | 'wood' | 'wood2' | 'wood3';
+/** Wooden floors: rough planks, plain boards, wide boards, herringbone, parquet. */
+export type Boards = 'planks' | 'wood' | 'wood2' | 'wood3' | 'wood4';
 export type Roof = 'wood' | 'slate' | 'thatch';
 /** What a roof is covered with, for drawing it (`roof` is the older, coarser choice). */
 export type RoofLook = 'thatch' | 'tile-red' | 'tile-brown' | 'shingle' | 'slate';
