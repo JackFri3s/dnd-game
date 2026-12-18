@@ -13,7 +13,7 @@ import { makeBuilding } from '../../shared/buildings.ts';
 import { makeRng } from '../../shared/random.ts';
 import { allWalls, doorLine, ensureDoorIds, inBuilding, insideDoor, looseWalls, type Feature, type Place } from '../../shared/places.ts';
 import { pointInPoly } from '../../shared/shapes.ts';
-import { drawPlace } from '../../client/src/map/art.ts';
+import { drawPlace, roofedOver } from '../../client/src/map/art.ts';
 import { stepBlocked } from '../../shared/grid.ts';
 
 type Ctx = Place['context'];
@@ -428,4 +428,19 @@ test('in caves and dungeons every way in or out and every group of monsters can 
       const reach = new Set(walkable(withDoors(place, true), place.start, 1e6, onBoard).map((p) => `${p.x},${p.y}`));
       for (const p of [...place.entrances, ...(place.encounters ?? [])]) assert.ok(reach.has(`${p.x},${p.y}`), `${kind} ${size} ${seed}: ${JSON.stringify(p).slice(0, 80)} can't be reached`);
     }
+});
+
+test("a building's own map has no roof, so its furniture is never hidden under one", () => {
+  for (const seed of [1, 2, 3]) {
+    const place = generatePlace('building', seed, ctx('medium'), 'X', 'house') as Place;
+    assert.ok(place.features.some((f) => f.t === 'furniture'), 'a house has furniture');
+    // (Nobody from the party inside: nothing lifts a roof.)
+    assert.deepEqual(roofedOver(place, drawPlace(place), new Set()), [], 'no building counts as roofed over');
+  }
+  // In a village the roofs are on until someone goes in.
+  const village = generatePlace('village', 3, ctx('medium')) as Place;
+  const drawing = drawPlace(village);
+  const houses = roofedOver(village, drawing, new Set());
+  assert.ok(houses.length > 0, 'village houses have their roofs on');
+  assert.equal(roofedOver(village, drawing, new Set([houses[0].id!])).length, houses.length - 1, 'a lifted roof shows its insides');
 });

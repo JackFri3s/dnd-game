@@ -1,6 +1,6 @@
 import { memo, useMemo, type ReactNode } from 'react';
 import { doorState, inBuilding, type Door, type DoorState, type Entrance, type Feature, type Place } from '../../../shared/places.ts';
-import { drawPlace, type Item, type Layer, type Spot } from '../map/art.ts';
+import { drawPlace, roofedOver, type Item, type Layer, type Spot } from '../map/art.ts';
 import { roofSun } from '../map/roofs.ts';
 import type { Baked } from '../board/shadows.ts';
 import { HOURS, sunOf, type Hour } from '../board/light.ts';
@@ -127,9 +127,9 @@ export const PlaceLayer = memo(function PlaceLayer({
   }, [pictured, viewKey]);
   const covered = useMemo(() => {
     if (!cull || seeThrough) return null;
-    return place.features.filter((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building' && !!f.id && !open.has(f.id));
+    return roofedOver(place, drawing, open);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [place, open, seeThrough, !!cull]);
+  }, [place, drawing, open, seeThrough, !!cull]);
   const items = useMemo(
     () =>
       !cull

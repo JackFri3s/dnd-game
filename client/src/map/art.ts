@@ -828,6 +828,16 @@ function withExits(place: Place, d: Drawing): Drawing {
 }
 
 /** How a place looks (worked out once per version of the place). */
+/**
+ * The buildings whose roof is on (drawn and not lifted): their furniture is hidden under it.
+ * Only buildings with a roof drawn count: a building's own map (and a ruin) has none, so what's
+ * inside is always in sight, wherever the party stands.
+ */
+export function roofedOver(place: Place, drawing: Drawing, open: Set<string>) {
+  const roofed = new Set(drawing.roofs?.map((r) => r.id));
+  return place.features.filter((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building' && !!f.id && roofed.has(f.id) && !open.has(f.id));
+}
+
 export function drawPlace(place: Place): Drawing {
   let drawing = cache.get(place);
   if (!drawing) {
