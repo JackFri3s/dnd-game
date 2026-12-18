@@ -186,7 +186,7 @@ function villageDrawing(place: Place): Drawing {
   // Roads: edges first, then the surfaces, so crossings join up (with textures: the dirt above).
   const roads = by('road');
   // (footpaths: narrow and faint, with no edge)
-  const footpath = (r: Extract<Feature, { t: 'road' }>) => (r as { path?: unknown }).path === true;
+  const footpath = (r: Extract<Feature, { t: 'road' }>) => r.path === true;
   layers.push(...roads.filter((r) => !footpath(r)).map((r): Layer => ({ d: polyD(r.pts, false), className: 'v-road-edge', width: r.w + 0.5, when: 'plain' })));
   layers.push(...roads.map((r): Layer => ({ d: polyD(r.pts, false), className: footpath(r) ? 'v-road v-footpath' : 'v-road', width: r.w, when: 'plain' })));
   for (const s of by('square')) layers.push({ d: polyD(s.poly), className: 'v-square', when: 'plain' });

@@ -329,22 +329,22 @@ const sample = (fl: Field, x: number, y: number) => {
   return i < 0 || j < 0 || i >= fl.cw || j >= fl.ch ? 0 : fl.v[j * fl.cw + i];
 };
 
-/** A square's worn core (where the map gives one: the middle, most trodden part), read loosely. */
+/** A square's worn core (where the map gives one: the middle, most trodden part), if a usable one. */
 const coreOf = (sq: Extract<Feature, { t: 'square' }>) => {
-  const c = (sq as { core?: unknown }).core;
-  return Array.isArray(c) && c.length >= 3 && c.every((q) => Number.isFinite(q?.x) && Number.isFinite(q?.y)) ? (c as Point[]) : null;
+  const c = sq.core;
+  return c && c.length >= 3 && c.every((q) => Number.isFinite(q.x) && Number.isFinite(q.y)) ? c : null;
 };
 
 type Road = Extract<Feature, { t: 'road' }>;
 /** A footpath trodden across the grass (the map says so), not a cart road. */
-const isPath = (r: Road) => (r as { path?: unknown }).path === true;
+const isPath = (r: Road) => r.path === true;
 /**
  * A road's width at each point: the map's (`ws`) where it gives them, else its width varied a
  * little along the way (worn wider and narrower), so no road is a ruled band.
  */
 function widthsOf(r: Road, noise: (x: number, y: number, s: number) => number): number[] {
-  const ws = (r as { ws?: unknown }).ws;
-  if (Array.isArray(ws) && ws.length === r.pts.length && ws.every((v) => typeof v === 'number' && v > 0 && v < 20)) return ws as number[];
+  const ws = r.ws;
+  if (ws && ws.length === r.pts.length && ws.every((v) => v > 0 && v < 20)) return ws;
   return r.pts.map((p) => r.w * (1 + (noise(p.x * 0.7 + 300, p.y * 0.7, 1) - 0.5) * 0.3));
 }
 /**
