@@ -62,7 +62,18 @@ export function footprint(type: BuildingType, seed: number, where: keyof typeof 
 }
 
 /** What was built, for the yards and the things outside. */
-export type Built = { frame: Frame; type: BuildingType; bid: string; door: number; rich: boolean; poor: boolean; barn?: boolean };
+export type Built = {
+  frame: Frame;
+  type: BuildingType;
+  bid: string;
+  door: number;
+  rich: boolean;
+  poor: boolean;
+  barn?: boolean;
+  /** Its lean-tos' outlines, and how far back it reaches without them (its yard goes round them). */
+  leans?: Point[][];
+  backMain?: number;
+};
 
 /** A place beside a road (or the square) where a building could stand, on one side of it. */
 export type Spot = { p: Point; dir: number; side: number; w: number; main: boolean; sq?: boolean };
@@ -258,8 +269,9 @@ export function builders(village: Squared) {
     const fc = centreOf(m);
     const back = Math.max(D, ...made.footprint.flat().map((q) => (q.x - fc.x) * fn.x + (q.y - fc.y) * fn.y + D / 2));
     const frame: Frame = { c: fc, u: fu, n: fn, W, D, back };
+    const backMain = Math.max(D, ...made.footprint.filter((q) => !made.leans?.includes(q)).flat().map((q) => (q.x - fc.x) * fn.x + (q.y - fc.y) * fn.y + D / 2));
     const door = (made.door.at.x - frame.c.x) * fu.x + (made.door.at.y - frame.c.y) * fu.y;
-    const b: Built = { frame, type, bid: made.building.id!, door, rich: !!opts.rich, poor: !!opts.poor, barn: opts.barn };
+    const b: Built = { frame, type, bid: made.building.id!, door, rich: !!opts.rich, poor: !!opts.poor, barn: opts.barn, ...(made.leans ? { leans: made.leans, backMain } : {}) };
     if (!ruined) built.push(b);
     return b;
   };

@@ -7,7 +7,7 @@
 import type { Feature, Place } from '../../../shared/places.ts';
 import { inBuilding } from '../../../shared/places.ts';
 import { outerDoors } from '../map/art.ts';
-import { partCorners, partsOf } from '../map/houses.ts';
+import { partShape, partsOf } from '../map/houses.ts';
 import { alwaysDark, lightsOf, litAtNight, type TimeOfDay } from '../../../shared/vision.ts';
 import type { Daylight } from '../../../shared/protocol.ts';
 
@@ -176,7 +176,7 @@ const CANDLED = new Set(['table', 'long table', 'bar', 'counter', 'side table', 
 const lit = (x: number, y: number) => (Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1) < 0.7;
 
 /** The outline of each part of a building (round parts as 16 corners). */
-const outlines = (b: Building) => partsOf(b).map((p) => (p.round ? Array.from({ length: 16 }, (_, i) => ({ x: p.x + Math.cos((i / 16) * Math.PI * 2) * (p.w / 2), y: p.y + Math.sin((i / 16) * Math.PI * 2) * (p.w / 2) })) : partCorners(p)));
+const outlines = (b: Building) => partsOf(b).map((p) => (p.round ? Array.from({ length: 16 }, (_, i) => ({ x: p.x + Math.cos((i / 16) * Math.PI * 2) * (p.w / 2), y: p.y + Math.sin((i / 16) * Math.PI * 2) * (p.w / 2) })) : partShape(p)));
 
 /** Lamps lit on the tables, the bar and the desks among `features` (a pool of light and a little bloom each). */
 function candles(features: Feature[], lights: LightSpec['lights'], glows: LightSpec['glows']) {

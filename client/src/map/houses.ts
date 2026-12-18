@@ -6,10 +6,10 @@
 import type { Point } from '../../../shared/geometry.ts';
 import type { Feature, RoofLook } from '../../../shared/places.ts';
 import { hashKey } from '../../../shared/art.ts';
-import { rect } from '../../../shared/shapes.ts';
+import { partOutline, rect } from '../../../shared/shapes.ts';
 
 type Building = Extract<Feature, { t: 'building' }>;
-export type Part = { x: number; y: number; w: number; h: number; a: number; round?: boolean; roof?: 'hip' | 'gable' };
+export type Part = { x: number; y: number; w: number; h: number; a: number; round?: boolean; roof?: 'hip' | 'gable' | 'lean'; cut?: number[] };
 
 export interface HouseLook {
   roof: RoofLook;
@@ -33,6 +33,8 @@ export function partsOf(b: Building): Part[] {
 }
 
 export const partCorners = (p: Part) => rect(p.x, p.y, p.w, p.h, p.a);
+/** A piece's outline: its rectangle with any cut corners. */
+export const partShape = (p: Part) => partOutline(p);
 
 const cache = new WeakMap<Building, HouseLook>();
 

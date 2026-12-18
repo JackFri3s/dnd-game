@@ -80,8 +80,13 @@ export interface BuildingPart {
   h: number;
   a: number;
   round?: boolean;
-  /** Roof shape for this piece (a round piece always has a cone). */
-  roof?: 'hip' | 'gable';
+  /**
+   * Roof shape for this piece (a round piece always has a cone). lean: a lean-to, one slope down
+   * from its first side (corners 0-1 of `rect`, against the building) to the far one.
+   */
+  roof?: 'hip' | 'gable' | 'lean';
+  /** Corners cut off at 45 degrees: how far along the walls from each corner (rect's order), 0 for none. */
+  cut?: number[];
 }
 
 /**
@@ -424,7 +429,9 @@ export function inBuilding(b: Extract<Feature, { t: 'building' }>, p: Point): bo
     if (part.round) return Math.hypot(dx, dy) < part.w / 2;
     const lx = dx * Math.cos(part.a) + dy * Math.sin(part.a);
     const ly = -dx * Math.sin(part.a) + dy * Math.cos(part.a);
-    return Math.abs(lx) < part.w / 2 && Math.abs(ly) < part.h / 2;
+    if (!(Math.abs(lx) < part.w / 2 && Math.abs(ly) < part.h / 2)) return false;
+    // (not in a cut corner)
+    return !part.cut?.some((k, i) => k > 0 && part.w / 2 - (i === 1 || i === 2 ? lx : -lx) + part.h / 2 - (i >= 2 ? ly : -ly) < k);
   });
 }
 

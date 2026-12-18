@@ -141,14 +141,14 @@ export class Lots {
     }
     return false;
   }
-  /** Whether `poly` comes within `margin` of something (of the tags `only`, if given). */
-  hits(poly: Point[], margin: number, only?: number[]): boolean {
+  /** Whether `poly` comes within `margin` of something (of the tags `only`, if given; never the outlines in `except`). */
+  hits(poly: Point[], margin: number, only?: number[], except?: Point[][]): boolean {
     const box = boxOf(poly, margin);
     const [x0, y0, x1, y1] = this.span(box);
     for (let y = y0; y <= y1; y++)
       for (let x = x0; x <= x1; x++) {
         for (const lot of this.cells.get(x * 4099 + y) ?? []) {
-          if (only && !only.includes(lot.tag)) continue;
+          if ((only && !only.includes(lot.tag)) || except?.includes(lot.poly)) continue;
           if (lot.box[0] > box[2] || lot.box[2] < box[0] || lot.box[1] > box[3] || lot.box[3] < box[1]) continue;
           if (polysOverlap(lot.poly, poly, margin)) return true;
         }

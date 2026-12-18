@@ -10,7 +10,7 @@ import { generatePlace } from '../../shared/generate.ts';
 import { ensureDoorIds, inBuilding, publicPlace, ROOF_LOOKS, type Feature, type Place } from '../../shared/places.ts';
 import { propReasons } from '../../shared/stands.ts';
 import { stepBlocked } from '../../shared/grid.ts';
-import { distToPolyline, pointInPoly, rect, walker } from '../../shared/shapes.ts';
+import { distToPolyline, partOutline, pointInPoly, rect, walker } from '../../shared/shapes.ts';
 import { area, fieldsAlong, pickCrop, polysOverlap, type Farmland } from '../../shared/settle.ts';
 import { makeRng } from '../../shared/random.ts';
 import { coverageOf, openGrassIn } from '../../shared/coverage.ts';
@@ -24,7 +24,8 @@ const ctx = (size: Ctx['size'], description = '', biome?: Ctx['biome']): Ctx => 
 const stored = <T>(place: T): T => JSON.parse(JSON.stringify(place, (k, v) => (typeof v === 'number' && !Number.isInteger(v) ? (k === 'a' ? Math.round(v * 1000) / 1000 : Math.round(v * 100) / 100) : v)));
 const seeds = [3, 7922, 15841, 23760];
 const of = <T extends Feature['t']>(p: Pick<Place, 'features'>, t: T) => p.features.filter((f): f is Extract<Feature, { t: T }> => f.t === t);
-const partsOf = (b: Building) => (b.parts?.length ? b.parts.map((q) => rect(q.x, q.y, q.w, q.h, q.a)) : [b.poly]);
+// (each piece's real outline: a cut corner is outside)
+const partsOf = (b: Building) => (b.parts?.length ? b.parts.map((q) => partOutline(q)) : [b.poly]);
 /** Furniture standing outdoors (not inside any building). */
 const outdoors = (p: Place) => {
   const buildings = of(p, 'building');

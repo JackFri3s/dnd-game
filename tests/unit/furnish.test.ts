@@ -21,7 +21,9 @@ const inRoom = (fl: Floor, f: { x: number; y: number }) => {
   return f.x > b.x0 && f.x < b.x1 && f.y > b.y0 && f.y < b.y1;
 };
 const things = (p: { features: Feature[] }) => p.features.filter((f): f is Furniture => f.t === 'furniture');
-const rooms = (p: { features: Feature[] }, name: string) => p.features.filter((f): f is Floor => f.t === 'floor' && f.room === name && f.poly.length === 4);
+// (a room's own floor, with its name in the middle; not the piece of a bay it opens onto)
+const rooms = (p: { features: Feature[] }, name: string) =>
+  p.features.filter((f): f is Floor => f.t === 'floor' && f.room === name && p.features.some((l) => l.t === 'label' && l.text === name && inRoom(f, l)));
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
 test('a forge has its bellows, anvil and quench tub close by', () => {

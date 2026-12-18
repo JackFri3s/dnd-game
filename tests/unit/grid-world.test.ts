@@ -46,7 +46,9 @@ function offScale(place: Pick<Place, 'features' | 'entrances' | 'start' | 'encou
         for (const p of f.parts ?? []) {
           // (A bay is 3 or 4 squares across, a round end as deep as the building; its circle is the one inside its walls.)
           if (p.round ? !(p.w > 2.6 && p.w <= Math.max(4, f.spec?.D ?? 0)) : !(whole(p.w) && whole(p.h))) say('building part', p);
-          if (Math.abs(p.a - (f.parts![0].a ?? 0)) > 0.01) say('parts turned differently', p);
+          // (a lean-to's roof slopes away from the wall it leans on: it may be a quarter turn round)
+          const turn = p.a - (f.parts![0].a ?? 0);
+          if (p.roof === 'lean' ? Math.abs(turn / (Math.PI / 2) - Math.round(turn / (Math.PI / 2))) > 0.01 : Math.abs(turn) > 0.01) say('parts turned differently', p);
         }
         break;
       case 'door': {
@@ -85,6 +87,9 @@ function offGrid(place: Pick<Place, 'features' | 'walls' | 'entrances' | 'start'
   const bad: string[] = [];
   const say = (what: string, f: unknown) => bad.length < 12 && bad.push(`${what}: ${JSON.stringify(f).slice(0, 160)}`);
   const onLines = (w: number[]) => w.every(whole) && (w[0] === w[2] || w[1] === w[3]);
+  const half = (v: number) => Math.abs(v - Math.floor(v) - 0.5) < 0.01;
+  const cutWall = (w: number[]) =>
+    Math.abs(Math.abs(w[2] - w[0]) - Math.abs(w[3] - w[1])) < 0.01 && [0, 2].every((i) => (whole(w[i]) && half(w[i + 1])) || (half(w[i]) && whole(w[i + 1])));
   const box = (x: number, y: number, w: number, h: number, a: number) => {
     if (!quarterTurn(a) || !whole(w) || !whole(h)) return false;
     const [bw, bh] = upright(a) ? [w, h] : [h, w];
@@ -96,16 +101,21 @@ function offGrid(place: Pick<Place, 'features' | 'walls' | 'entrances' | 'start'
       case 'building':
         for (const p of f.parts ?? []) if (!p.round && !box(p.x, p.y, p.w, p.h, p.a)) say('building part', p);
         // (A bay's walls go round; the rest are on grid lines.)
-        for (const w of f.walls ?? []) if (!onLines(w) && !(rounded.has(f.id!) && !w.every(whole))) say('building wall', w);
+        // (A cut corner runs at 45 degrees from half way along a square's side to half way along another's, never through a square's middle.)
+        // (and the walls either side of it end where it starts, half way along a square)
+        const cutAt = (w: number[]) => (w[0] === w[2] ? whole(w[0]) && [w[1], w[3]].every((v) => whole(v) || half(v)) : w[1] === w[3] && whole(w[1]) && [w[0], w[2]].every((v) => whole(v) || half(v)));
+        for (const w of f.walls ?? []) if (!onLines(w) && !(rounded.has(f.id!) && !w.every(whole)) && !cutWall(w) && !cutAt(w)) say('building wall', w);
         break;
       case 'floor':
-        if (!rounded.has(f.bid ?? '') && !f.poly.every((p) => whole(p.x) && whole(p.y))) say('floor', f.poly);
+        // (a room's corner may be cut: half way along its squares' sides)
+        if (!rounded.has(f.bid ?? '') && !f.poly.every((p) => (whole(p.x) || half(p.x)) && (whole(p.y) || half(p.y)) && !(half(p.x) && half(p.y)))) say('floor', f.poly);
         break;
       case 'door':
         if (!(quarterTurn(f.a) && (f.w === 1 || f.w === 2) && (upright(f.a) ? whole(f.y) && whole(f.x - f.w / 2) : whole(f.x) && whole(f.y - f.w / 2)))) say('door', f);
         break;
       case 'window':
-        if (!rounded.has(f.bid ?? '') && !(quarterTurn(f.a) && (upright(f.a) ? whole(f.y) && half(f.x) : whole(f.x) && half(f.y)))) say('window', f);
+        // (or in a cut corner, at 45 degrees)
+        if (!rounded.has(f.bid ?? '') && !(quarterTurn(f.a) && (upright(f.a) ? whole(f.y) && half(f.x) : whole(f.x) && half(f.y))) && !quarterTurn(f.a + Math.PI / 4)) say('window', f);
         break;
       case 'stairs':
       case 'furniture':
@@ -333,7 +343,11 @@ test('the same seed makes the same place (the preview is what the server makes)'
 
 test('sizes feel right: a cottage, an inn common room, a 30 ft move across a room', () => {
   const rooms = (type: 'inn' | 'house') =>
-    seeds.flatMap((seed) => (generatePlace('building', seed, ctx('medium'), 'X', type).features as Feature[]).filter((f): f is Extract<Feature, { t: 'floor' }> => f.t === 'floor' && f.poly.length === 4));
+    seeds.flatMap((seed) => {
+      const fs = generatePlace('building', seed, ctx('medium'), 'X', type).features as Feature[];
+      // (a room's own floor, with its name in the middle; not the piece of a bay it opens onto)
+      return fs.filter((f): f is Extract<Feature, { t: 'floor' }> => f.t === 'floor' && fs.some((l) => l.t === 'label' && l.text === f.room && f.poly.some((p) => p.x < l.x) && f.poly.some((p) => p.x > l.x) && f.poly.some((p) => p.y < l.y) && f.poly.some((p) => p.y > l.y)));
+    });
   const span = (f: Extract<Feature, { t: 'floor' }>) => {
     const xs = f.poly.map((p) => p.x);
     const ys = f.poly.map((p) => p.y);
@@ -345,7 +359,8 @@ test('sizes feel right: a cottage, an inn common room, a 30 ft move across a roo
   }
   for (const f of rooms('house')) {
     const [a] = span(f);
-    assert.ok(a >= 3, `no room narrower than 3 squares (${f.room})`);
+    // (a lean-to's woodshed or pantry may be two squares deep)
+    assert.ok(a >= (f.room === 'woodshed' || f.room === 'pantry' ? 2 : 3), `no room narrower than 3 squares (${f.room})`);
   }
   const house = generatePlace('building', 5, ctx('medium'), 'X', 'house');
   const b = house.features.find((f) => f.t === 'building') as Building;
@@ -388,9 +403,10 @@ test('a bay or round end: walls round it, a floor in it, windows in it, and the 
       // Everything inside the walls is under the roof (inside the building).
       for (const [x1, y1, x2, y2] of made.building.walls!) {
         const m = { x: (x1 + x2) / 2, y: (y1 + y2) / 2 };
-        const c = made.building.parts![0];
-        const inward = { x: m.x + (c.x - m.x) * 0.05, y: m.y + (c.y - m.y) * 0.05 };
-        assert.ok(inBuilding(made.building, inward), `${shape} ${seed}: inside the wall at ${m.x},${m.y} is inside`);
+        // (one side of every wall is indoors)
+        const l = Math.hypot(x2 - x1, y2 - y1) || 1;
+        const side = (k: number) => ({ x: m.x - ((y2 - y1) / l) * 0.08 * k, y: m.y + ((x2 - x1) / l) * 0.08 * k });
+        assert.ok(inBuilding(made.building, side(1)) || inBuilding(made.building, side(-1)), `${shape} ${seed}: inside the wall at ${m.x},${m.y} is inside`);
       }
     }
   assert.ok(bays >= 12, `${bays} bays made`);

@@ -16,6 +16,26 @@ export const rect = (cx: number, cy: number, w: number, h: number, a: number): P
   ].map(([x, y]) => ({ x: cx + x * c - y * s, y: cy + x * s + y * c }));
 };
 
+/**
+ * The outline of a building's piece: its rectangle (see `rect`) with any corners cut off at 45
+ * degrees (`cut[i]`: how far along each wall from corner i, in rect's order; 0 or none: square).
+ */
+export function partOutline(p: { x: number; y: number; w: number; h: number; a: number; cut?: number[] }): Point[] {
+  const c = rect(p.x, p.y, p.w, p.h, p.a);
+  if (!p.cut?.some((k) => k > 0)) return c;
+  return c.flatMap((q, i) => {
+    const k = p.cut![i] ?? 0;
+    if (!(k > 0)) return [q];
+    const prev = c[(i + 3) % 4];
+    const next = c[(i + 1) % 4];
+    const toward = (o: Point) => {
+      const l = dist(q, o) || 1;
+      return { x: q.x + ((o.x - q.x) / l) * k, y: q.y + ((o.y - q.y) / l) * k };
+    };
+    return [toward(prev), toward(next)];
+  });
+}
+
 export function pointInPoly(p: Point, poly: Point[]) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {

@@ -9,7 +9,12 @@ import type { Feature, Place } from '../../shared/places.ts';
 const ctx = { level: 3, size: 'medium' } as Place['context'];
 type Building = Extract<Feature, { t: 'building' }>;
 const partsOf = (p: { features: Feature[] }) => (p.features.find((f) => f.t === 'building') as Building).parts!;
-const span = (parts: { w: number; h: number }[]) => parts.map((q) => `${q.w.toFixed(1)}x${q.h.toFixed(1)}`).join(' ');
+// (the same outline, cut corners and all (which corner is which depends on how the map is turned); a lean-to is one storey, so it has no floor above)
+const span = (parts: { w: number; h: number; roof?: string; cut?: number[] }[]) =>
+  parts
+    .filter((q) => q.roof !== 'lean')
+    .map((q) => `${q.w.toFixed(1)}x${q.h.toFixed(1)}${q.cut ? `/${[...q.cut].sort().join(',')}` : ''}`)
+    .join(' ');
 
 test('an inn on its own map has stairs up, and the floor above matches it', () => {
   const inn = generatePlace('building', 7, ctx, 'The Wet Dog', 'inn');
@@ -43,7 +48,7 @@ test('a village: big buildings have stairs up, and each leads to its own floor',
       assert.ok(b?.spec, 'the building keeps how it was made');
       assert.ok(['inn', 'hall', 'shop', 'house'].includes(b.type));
       const upper = generateFor(e, v, seed, {});
-      assert.equal(span(partsOf(upper)), span(b.parts!.map((p) => ({ w: p.w, h: p.h }))));
+      assert.equal(span(partsOf(upper)), span(b.parts!));
     }
   }
   assert.ok(found > 0, 'some stairs up');

@@ -35,6 +35,20 @@ interface LocalPart {
    * is on the wall; `segs` straight walls make its half (4: a five-sided bay, more: round).
    */
   bay?: { side: 'left' | 'right' | 'back'; segs: number };
+  /** A lean-to (an outshot built against a wall later: a store, a woodshed), on that side of the main part; one storey. */
+  lean?: 'left' | 'right' | 'back';
+}
+
+/**
+ * A corner cut off at 45 degrees (local): the corner p, the walls' directions from it (e1 along
+ * the wall before it, e2 the one after), and how far along each the cut starts. Cuts are a square
+ * and a half or two and a half long, so the cut wall runs between square centres, never through one.
+ */
+interface Cut {
+  p: Point;
+  e1: Point;
+  e2: Point;
+  c: number;
 }
 
 export interface BuildingSpec {
@@ -85,6 +99,8 @@ export interface MadeBuilding {
   upstairs?: Point;
   /** Outlines of the pieces, for keeping other things away. */
   footprint: Point[][];
+  /** Those of them that are lean-tos (one storey, built into the yard behind). */
+  leans?: Point[][];
   /** With `yard`: what stands against its outside walls (not tied to the building). */
   outside?: Feature[];
 }
@@ -204,6 +220,8 @@ const MATERIAL: Record<string, FloorMaterial> = {
   'tack room': 'earth',
   lookout: 'stone',
   "lord's chamber": 'wood',
+  pantry: 'flag',
+  woodshed: 'earth',
 };
 
 /** Rooms that get most of their part (the rest is split between the others). */
@@ -212,16 +230,19 @@ const TALL = new Set(['shelf', 'cupboard', 'wine rack', 'rack', 'tool rack', 'st
 
 const BIG_ROOMS = new Set(['common room', 'nave', 'great hall', 'shop floor', 'forge', 'mill floor', 'stable', 'main room']);
 
-/** Which shape suits a kind of building (some variety, more for richer places). */
+/**
+ * Which shape suits a kind of building (some variety, more for richer places). No courtyard U
+ * any more (it read as a drawn box, not a building); old maps may still have one.
+ */
 export function pickShape(rng: Rng, type: BuildingType): Shape {
   const r = rng();
   switch (type) {
     case 'temple':
       return r < 0.45 ? 'cross' : r < 0.85 ? 'apse' : 'tower';
     case 'inn':
-      return r < 0.4 ? 'U' : r < 0.7 ? 'L' : r < 0.85 ? 'T' : 'bay';
+      return r < 0.45 ? 'L' : r < 0.7 ? 'T' : r < 0.9 ? 'bay' : 'rect';
     case 'hall':
-      return r < 0.35 ? 'tower' : r < 0.7 ? 'T' : 'U';
+      return r < 0.35 ? 'tower' : r < 0.7 ? 'T' : 'L';
     case 'farm':
       return r < 0.5 ? 'L' : r < 0.8 ? 'rect' : 'bay';
     case 'smithy':
@@ -231,7 +252,7 @@ export function pickShape(rng: Rng, type: BuildingType): Shape {
     case 'ruin':
       return r < 0.7 ? 'rect' : 'L';
     case 'keep':
-      return r < 0.5 ? 'tower' : r < 0.8 ? 'U' : 'T';
+      return r < 0.5 ? 'tower' : r < 0.8 ? 'T' : 'L';
     case 'stable':
       return r < 0.6 ? 'L' : 'rect';
     case 'mill':
@@ -253,15 +274,22 @@ function partsFor(rng: Rng, spec: BuildingSpec, W: number, D: number): LocalPart
   const side = rng.chance(0.5) ? 1 : -1;
   switch (spec.shape) {
     case 'L': {
-      const ww = Math.min(W, Math.max(3, Math.round(W * rng.range(0.4, 0.55))));
-      const wd = Math.max(3, Math.round(D * rng.range(0.6, 0.9)));
-      return [main, { x: side > 0 ? W - ww : 0, y: D, w: ww, h: wd, rooms: wingRooms() }];
+      // A wing out the back, built on later: narrower than the house, flush with a side or a
+      // square or two in from it, a room or two deep.
+      const ww = Math.max(3, Math.min(W - 2, Math.round(W * rng.range(0.4, 0.7))));
+      const wd = Math.max(3, Math.round(D * rng.range(0.4, 0.85)));
+      const inset = W - ww >= 3 && rng.chance(0.35) ? rng.int(1, Math.min(2, W - ww - 2)) : 0;
+      return [main, { x: side > 0 ? W - ww - inset : inset, y: D, w: ww, h: wd, rooms: wingRooms() }];
     }
     case 'T': {
-      let ww = Math.min(W, Math.max(3, Math.round(W * rng.range(0.35, 0.5))));
-      if ((W - ww) % 2) ww += ww < W ? 1 : -1;
-      const wd = Math.max(3, Math.round(D * rng.range(0.6, 0.9)));
-      return [main, { x: (W - ww) / 2, y: D, w: ww, h: wd, rooms: wingRooms() }];
+      // A back wing off the middle, never quite centred.
+      const ww = Math.max(3, Math.min(W - 2, Math.round(W * rng.range(0.3, 0.5))));
+      const slack = W - ww;
+      let x = Math.round(slack / 2 + rng.range(0.15, 0.4) * slack * side);
+      if (slack >= 4) x = Math.max(1, Math.min(slack - 1, x));
+      else x = Math.max(0, Math.min(slack, x));
+      const wd = Math.max(3, Math.round(D * rng.range(0.4, 0.8)));
+      return [main, { x, y: D, w: ww, h: wd, rooms: wingRooms() }];
     }
     case 'U': {
       const ww = Math.min(Math.floor((W - 2) / 2), Math.max(3, Math.round(W * 0.3)));
@@ -300,7 +328,14 @@ function partsFor(rng: Rng, spec: BuildingSpec, W: number, D: number): LocalPart
       const at = Math.round(mid * 2) / 2;
       const segs = spec.shape === 'round' ? Math.max(5, Math.round((Math.PI * r) / 1.15)) : 4;
       const box = onBack ? { x: at - r, y: D - r } : { x: (side > 0 ? W : 0) - r, y: at - r };
-      return [main, { ...box, w: 2 * r, h: 2 * r, rooms: [], bay: { side: onBack ? 'back' : side > 0 ? 'right' : 'left', segs } }];
+      const bayPart: LocalPart = { ...box, w: 2 * r, h: 2 * r, rooms: [], bay: { side: onBack ? 'back' : side > 0 ? 'right' : 'left', segs } };
+      // (a bay on a side often has a short back wing on the other side)
+      if (!onBack && spec.shape === 'bay' && type !== 'temple' && W >= 7 && rng.chance(0.5)) {
+        const ww = Math.max(3, Math.min(W - 3, Math.round(W * rng.range(0.35, 0.6))));
+        const wd = Math.max(3, Math.round(D * rng.range(0.35, 0.7)));
+        return [main, { x: side > 0 ? 0 : W - ww, y: D, w: ww, h: wd, rooms: wingRooms() }, bayPart];
+      }
+      return [main, bayPart];
     }
     default:
       return [main];
@@ -308,6 +343,149 @@ function partsFor(rng: Rng, spec: BuildingSpec, W: number, D: number): LocalPart
 }
 
 type Box = { x: number; y: number; w: number; h: number };
+
+/** How often a kind of building has corners cut (the chance of any, and at most how many). */
+const CUTS: Partial<Record<BuildingType, [number, number]>> = {
+  inn: [0.85, 2],
+  house: [0.55, 2],
+  shop: [0.6, 2],
+  hall: [0.6, 2],
+  smithy: [0.45, 1],
+  farm: [0.35, 1],
+  stable: [0.25, 1],
+  temple: [0.7, 2],
+  ruin: [0.3, 1],
+};
+/** How often a kind of building has a lean-to, and what goes in one (the first ones fit a narrow one). */
+const LEANS: Partial<Record<BuildingType, [number, string[]]>> = {
+  inn: [0.65, ['woodshed', 'pantry', 'storeroom']],
+  house: [0.45, ['woodshed', 'pantry', 'storeroom']],
+  shop: [0.5, ['woodshed', 'storeroom']],
+  smithy: [0.55, ['woodshed', 'storeroom']],
+  farm: [0.5, ['woodshed', 'storeroom']],
+  hall: [0.3, ['woodshed', 'storeroom']],
+  stable: [0.35, ['woodshed', 'tack room']],
+};
+/** Kinds that usually stand apart, so a lean-to may go on a side wall too (not only the back). */
+const LEAN_SIDES = new Set<BuildingType>(['inn', 'smithy', 'farm', 'stable', 'hall']);
+
+const overlapsBox = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/**
+ * What makes a building less of a box, decided from the shape alone (the same on every floor):
+ * corners cut off at 45 degrees (the front corners of an inn as often as not, an apse's back
+ * corners), away from the stairs, a bay and the doorway, and lean-tos against the main part's back
+ * or side walls (ground floor only: `leans` are left off the floor above by the caller).
+ */
+function trimsFor(rng: Rng, spec: BuildingSpec, parts: LocalPart[], W: number, D: number, doorWidth: number): { cuts: Cut[]; leans: LocalPart[] } {
+  const { type } = spec;
+  const boxes = parts.filter((p) => !p.bay);
+  const bayPart = parts.find((p) => p.bay);
+  const main = boxes[0];
+  const covered = (X: number, Y: number) => boxes.some((p) => X >= p.x && X < p.x + p.w && Y >= p.y && Y < p.y + p.h);
+  const x0 = Math.min(...boxes.map((p) => p.x));
+  const y0 = Math.min(...boxes.map((p) => p.y));
+  const x1 = Math.max(...boxes.map((p) => p.x + p.w));
+  const y1 = Math.max(...boxes.map((p) => p.y + p.h));
+  const loops = traceOutlines(x1 - x0, y1 - y0, (gx, gy) => covered(gx + x0, gy + y0)).map((l) => l.map((p) => ({ x: p.x + x0, y: p.y + y0 })));
+  // (where stairs may go on any floor: up in the main part's back corner, down to a cellar)
+  const sx = bayPart?.bay?.side === 'right' ? 0 : W - 1;
+  const back = boxes.length > 1 && !boxes[boxes.length - 1].open && boxes[boxes.length - 1].rooms[0] !== 'tower room' ? boxes[boxes.length - 1] : main;
+  const keep: Point[] = [
+    { x: sx + 0.5, y: D - 1 },
+    { x: (back === main && sx === back.x ? back.x + 1 : back.x) + 0.5, y: back.y + back.h - 1 },
+  ];
+  const bayC = bayPart ? { x: bayPart.x + bayPart.w / 2, y: bayPart.y + bayPart.h / 2, r: bayPart.w / 2 } : null;
+  const tower = boxes.find((p) => p.rooms[0] === 'tower room');
+  const cuts: Cut[] = [];
+  const [chance, most] = CUTS[type] ?? [0, 0];
+  if (spec.shape !== 'cross' && rng.chance(chance)) {
+    type Corner = { p: Point; a: Point; b: Point; la: number; lb: number };
+    const corners: Corner[] = [];
+    for (const l of loops) {
+      for (let i = 0; i < l.length; i++) {
+        const a = l[(i + l.length - 1) % l.length];
+        const p = l[i];
+        const b = l[(i + 1) % l.length];
+        if ((p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x) <= 0) continue; // not a corner that sticks out
+        const near = (q: Point, d: number) => Math.hypot(q.x - p.x, q.y - p.y) < d;
+        if (keep.some((q) => near(q, 3.6)) || (bayC && near(bayC, bayC.r + 3.5))) continue;
+        if (tower && p.x >= tower.x - 1 && p.x <= tower.x + tower.w + 1 && p.y >= tower.y - 1 && p.y <= tower.y + tower.h + 1) continue;
+        // (a church's only at the back of its apse)
+        if (type === 'temple' && !(spec.shape === 'apse' && p.y > D)) continue;
+        corners.push({ p, a, b, la: Math.hypot(a.x - p.x, a.y - p.y), lb: Math.hypot(b.x - p.x, b.y - p.y) });
+      }
+    }
+    // (what's left of each wall once its corners are cut: at least two squares; the front, room for the door)
+    const used = new Map<string, number>();
+    const key = (p: Point, q: Point) => (p.x < q.x || (p.x === q.x && p.y < q.y) ? `${p.x},${p.y},${q.x},${q.y}` : `${q.x},${q.y},${p.x},${p.y}`);
+    const need = (p: Point, q: Point) => (p.y === 0 && q.y === 0 ? doorWidth + 4 : 2);
+    // (an inn or a shop has one of its front corners cut first, as often as not; then any corner)
+    const shuffled = rng.shuffle(corners);
+    const front = type === 'inn' || type === 'shop' ? shuffled.find((k) => k.p.y === 0) : undefined;
+    const order = front ? [front, ...shuffled.filter((k) => k !== front)] : shuffled;
+    const n = rng.int(1, most);
+    for (const k of order) {
+      if (cuts.length >= n) break;
+      // (a long cut only where the big room is, at the main part's front right, so small rooms keep their floor)
+      const big = Math.min(k.la, k.lb) >= 9 && k.p.x === W && k.p.y === 0 && W >= D && BIG_ROOMS.has(ROOMS[type][0]);
+      const c = big && rng.chance(0.7) ? 2.5 : 1.5;
+      const ka = key(k.a, k.p);
+      const kb = key(k.p, k.b);
+      if (k.la - (used.get(ka) ?? 0) - c < need(k.a, k.p) || k.lb - (used.get(kb) ?? 0) - c < need(k.p, k.b)) continue;
+      used.set(ka, (used.get(ka) ?? 0) + c);
+      used.set(kb, (used.get(kb) ?? 0) + c);
+      const unit = (q: Point) => ({ x: Math.sign(q.x - k.p.x), y: Math.sign(q.y - k.p.y) });
+      cuts.push({ p: k.p, e1: unit(k.a), e2: unit(k.b), c });
+    }
+  }
+  // Lean-tos: against a free stretch of the main part's back wall (or a side, for a building that
+  // stands apart), flush with a corner or the wing, or well clear of them; never on a cut corner.
+  const leans: LocalPart[] = [];
+  const [lchance, rooms] = LEANS[type] ?? [0, []];
+  const cutAt = (x: number, y: number) => cuts.some((c) => c.p.x === x && c.p.y === y);
+  const count = rng.chance(lchance) ? (type === 'inn' && rng.chance(0.35) ? 2 : 1) : 0;
+  for (let i = 0; i < count; i++) {
+    const deep = rng.pick([2, 3, 3]);
+    const sides = LEAN_SIDES.has(type) && rng.chance(0.45) ? rng.shuffle(['left', 'right', 'back'] as const) : (['back'] as const);
+    let done = false;
+    for (const s of sides) {
+      if (done) break;
+      // The wall's free stretches (in t along it), not covered by any part or the bay.
+      const len = s === 'back' ? W : D;
+      const at = (t: number, depth: number, L: number): Box => (s === 'back' ? { x: t, y: D, w: L, h: depth } : s === 'right' ? { x: W, y: t, w: depth, h: L } : { x: -depth, y: t, w: depth, h: L });
+      const free: number[] = [];
+      for (let t = 0; t < len; t++) {
+        const cell = at(t, 1, 1);
+        free.push(boxes.some((p) => overlapsBox(p, cell)) || leans.some((p) => overlapsBox(p, cell)) || (bayPart && overlapsBox(bayPart, { x: cell.x - 0.5, y: cell.y - 0.5, w: 2, h: 2 })) ? 0 : 1);
+      }
+      const runs: [number, number][] = [];
+      for (let t = 0; t < len; t++) if (free[t] && (t === 0 || !free[t - 1])) runs.push([t, free.indexOf(0, t) < 0 ? len : free.indexOf(0, t)]);
+      const options: Box[] = [];
+      for (let [lo, hi] of runs) {
+        // (the ends of the wall: a cut corner there keeps it clear; on a side, clear of the front)
+        const end = (t: number) => (s === 'back' ? { x: t, y: D } : { x: s === 'right' ? W : 0, y: t });
+        if (cutAt(end(lo).x, end(lo).y)) lo += 3;
+        if (cutAt(end(hi).x, end(hi).y)) hi -= 3;
+        if (s !== 'back') lo = Math.max(lo, 2);
+        for (let L = Math.min(5, hi - lo); L >= 3; L--) {
+          const starts = Array.from({ length: hi - lo - L + 1 }, (_, k) => lo + k).filter((t) => t === lo || t === hi - L || (t >= lo + 2 && t + L <= hi - 2));
+          for (const t of starts) {
+            const b = at(t, deep, L);
+            if (![...boxes, ...leans].some((p) => overlapsBox(p, b)) && !(bayPart && overlapsBox(bayPart, b))) options.push(b);
+          }
+          if (options.length) break;
+        }
+      }
+      if (!options.length) continue;
+      const b = rng.pick(options);
+      const room = deep === 2 ? rooms[0] : rng.pick(rooms);
+      leans.push({ ...b, rooms: [room], lean: s });
+      done = true;
+    }
+  }
+  return { cuts, leans };
+}
 
 /** Splits a box into rooms on whole squares (none narrower than 3), sorted from the front. */
 function splitRooms(rng: Rng, box: Box, count: number): Box[] {
@@ -433,19 +611,27 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
   const angleU = turn(Math.atan2(u.y, u.x));
   // A piece turned by a has its back towards (sin a, -cos a): the world angle with its back the same way.
   const mirrored = u.x * n.y - u.y * n.x < 0;
-  const backWorld = (a: number) => {
+  const backWorld = (a: number, keep = false) => {
     const bx = Math.sin(a);
     const by = -Math.cos(a);
-    return turn(Math.atan2(bx * u.x + by * n.x, -(bx * u.y + by * n.y)));
+    const w = Math.atan2(bx * u.x + by * n.x, -(bx * u.y + by * n.y));
+    return keep ? Math.round(w * 1000) / 1000 : turn(w);
   };
-  const parts = partsFor(rng, spec, W, D);
+  // (Its shape has random numbers of its own, from its seed, the same on every floor: changing
+  // the rooms or the furniture never moves a wall.)
+  const base = `${spec.seed ?? `${id}@${Math.round(spec.c.x * 10)},${Math.round(spec.c.y * 10)}`}`;
+  const srng = makeRng(hashKey(`${base}:shape`));
+  const doorWidth = spec.type === 'inn' || spec.type === 'hall' || spec.type === 'temple' || spec.type === 'keep' ? 2 : 1;
+  const parts = partsFor(srng, spec, W, D);
+  const { cuts, leans } = trimsFor(srng, spec, parts, W, D, doorWidth);
+  // (a lean-to is one storey: none on the floor above, nor on a ruin)
+  if (!upper && !spec.ruined) parts.push(...leans);
   const main = parts[0];
   const inside: Feature[] = [];
   const localWalls: number[][] = [];
   const doorsAt: Point[] = []; // local centres of doorways
   const innerEnds: Point[] = []; // local, where inside walls meet the outside
   const tag = <T extends Feature>(f: T): T => ({ ...f, bid: id });
-  const doorWidth = spec.type === 'inn' || spec.type === 'hall' || spec.type === 'temple' || spec.type === 'keep' ? 2 : 1;
   // A doorway in a wall at an angle to the grid is a fifth of a square wider: some step from
   // square to square (straight or diagonal) always goes through it.
   const extra = frame.grid ? 0 : 0.2;
@@ -501,6 +687,45 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
     for (let y = Y; y < Y + h; y++) for (let x = X; x < X + w; x++) if (x >= x0 - 1 && y >= y0 - 1 && x <= x1 && y <= y1) state[(y - y0 + 1) * GW + (x - x0 + 1)] = v;
   };
 
+  // ---- cut corners: the corner of the outline replaced by a wall at 45 degrees; the squares it
+  // cuts into hold nothing (nothing stands against a wall at an angle) ----
+  const sq = (k: Cut, i: number, j: number) => ({ X: Math.min(k.p.x + k.e1.x * i + k.e2.x * j, k.p.x + k.e1.x * (i + 1) + k.e2.x * (j + 1)), Y: Math.min(k.p.y + k.e1.y * i + k.e2.y * j, k.p.y + k.e1.y * (i + 1) + k.e2.y * (j + 1)) });
+  for (const k of cuts) {
+    for (const l of loops) {
+      const i = l.findIndex((q) => q.x === k.p.x && q.y === k.p.y);
+      if (i < 0) continue;
+      l.splice(i, 1, { x: k.p.x + k.e1.x * k.c, y: k.p.y + k.e1.y * k.c }, { x: k.p.x + k.e2.x * k.c, y: k.p.y + k.e2.y * k.c });
+    }
+    for (let i = 0; i < 3; i++) for (let j = 0; i + j < k.c; j++) mark(sq(k, i, j).X, sq(k, i, j).Y, 1, 1, SOLID);
+  }
+  /** The part of an inside wall (axis-aligned) that isn't cut off with a corner; null when none is left. */
+  const clipCuts = (w: number[]): number[] | null => {
+    let [ax, ay, bx, by] = w;
+    for (const k of cuts) {
+      const nx = k.e1.x + k.e2.x;
+      const ny = k.e1.y + k.e2.y;
+      const off = (x: number, y: number) => {
+        const dx = x - k.p.x;
+        const dy = y - k.p.y;
+        return dx * k.e1.x + dy * k.e1.y >= -1e-9 && dx * k.e2.x + dy * k.e2.y >= -1e-9 ? dx * nx + dy * ny - k.c : 1;
+      };
+      const sa = off(ax, ay);
+      const sb = off(bx, by);
+      if (sa < 0 && sb < 0) return null;
+      if (sa < 0 || sb < 0) {
+        // (where it meets the cut wall)
+        const t = Math.abs(bx - ax) + Math.abs(by - ay);
+        const dirx = Math.sign(bx - ax);
+        const diry = Math.sign(by - ay);
+        const along = (k.c - ((ax - k.p.x) * nx + (ay - k.p.y) * ny)) / (dirx * nx + diry * ny || 1);
+        const q = { x: ax + dirx * Math.max(0, Math.min(t, along)), y: ay + diry * Math.max(0, Math.min(t, along)) };
+        if (sa < 0) [ax, ay] = [q.x, q.y];
+        else [bx, by] = [q.x, q.y];
+      }
+    }
+    return [ax, ay, bx, by];
+  };
+
   // ---- stairs: up in the main part's back right corner (the floor above has its stairs down
   // in the same squares), down to a cellar in the back part's back left corner ----
   // (In the back left corner instead when a bay or round end is on the right.)
@@ -513,8 +738,9 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
   }
   let cellar: Point | undefined;
   if (spec.cellar && !upper) {
-    const last = boxes[boxes.length - 1];
-    const back = boxes.length > 1 && !last.open && last.rooms[0] !== 'tower room' ? last : main;
+    const core = boxes.filter((p) => !p.lean);
+    const last = core[core.length - 1];
+    const back = core.length > 1 && !last.open && last.rooms[0] !== 'tower room' ? last : main;
     const cx = back === main && stairs && sx === back.x ? back.x + 1 : back.x;
     cellar = { x: cx + 0.5, y: back.y + back.h - 1.5 };
     inside.push(tag({ t: 'stairs', x: cx + 0.5, y: back.y + back.h - 1, w: 1, h: 2, a: Math.PI / 2 }));
@@ -563,7 +789,9 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
     const touching = seams.filter((e) => e[0] === e[2] && Math.min(e[1], e[3]) === 0).map((e) => e[0]);
     const lo = W - doorWidth >= 2 ? 1 : 0;
     const hi = W - doorWidth >= 2 ? W - doorWidth - 1 : W - doorWidth;
-    const ks = Array.from({ length: Math.max(0, hi - lo + 1) }, (_, i) => lo + i).sort((a, b) => Math.abs(a + doorWidth / 2 - W / 2) - Math.abs(b + doorWidth / 2 - W / 2));
+    const ks = Array.from({ length: Math.max(0, hi - lo + 1) }, (_, i) => lo + i)
+      .filter((k) => Array.from({ length: doorWidth }, (_, i) => cellAt(k + i, 0)).every((c) => c !== SOLID))
+      .sort((a, b) => Math.abs(a + doorWidth / 2 - W / 2) - Math.abs(b + doorWidth / 2 - W / 2));
     const k = ks.find((k) => touching.every((x) => x <= k - 1 || x >= k + doorWidth + 1)) ?? ks.find((k) => touching.every((x) => x <= k || x >= k + doorWidth)) ?? lo;
     frontX = k;
     mark(k, 0, doorWidth, 1, CLEAR);
@@ -601,8 +829,11 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
     const t = choices.length ? rng.pick(choices) : (all.filter((t) => ok(t, false))[0] ?? Math.floor(len / 2));
     const c = at(t);
     const g = extra / 2;
-    if (horizontal) localWalls.push(...[[e[0], e[1], e[0] + t - g, e[1]], [e[0] + t + 1 + g, e[1], e[2], e[3]]].filter((w) => w[2] > w[0] + 1e-9));
-    else localWalls.push(...[[e[0], e[1], e[0], e[1] + t - g], [e[0], e[1] + t + 1 + g, e[2], e[3]]].filter((w) => w[3] > w[1] + 1e-9));
+    const pieces = horizontal ? [[e[0], e[1], e[0] + t - g, e[1]], [e[0] + t + 1 + g, e[1], e[2], e[3]]].filter((w) => w[2] > w[0] + 1e-9) : [[e[0], e[1], e[0], e[1] + t - g], [e[0], e[1] + t + 1 + g, e[2], e[3]]].filter((w) => w[3] > w[1] + 1e-9);
+    for (const w of pieces) {
+      const kept = clipCuts(w);
+      if (kept && Math.abs(kept[2] - kept[0]) + Math.abs(kept[3] - kept[1]) > 1e-6) localWalls.push(kept);
+    }
     for (const [x, y] of sides(t)) mark(x, y, 1, 1, CLEAR);
     inside.push(tag({ t: 'door', x: c.x, y: c.y, a: horizontal ? 0 : Math.PI / 2, w: 1 + extra + overlap, ...(rng.chance(0.55) ? { open: true } : {}) }));
     doorsAt.push(c);
@@ -659,7 +890,7 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
     },
   };
   const standing = standingOf(spec.type, W, D);
-  const furnishSeed = `${spec.seed ?? `${id}@${Math.round(spec.c.x * 10)},${Math.round(spec.c.y * 10)}`}:${upper ? 'up' : 'down'}`;
+  const furnishSeed = `${base}:${upper ? 'up' : 'down'}`;
   // (each doorway of a room, and the room beyond it)
   const onEdge = (d: Point, b: Box) => d.x >= b.x && d.x <= b.x + b.w && d.y >= b.y && d.y <= b.y + b.h;
   const kitFor = (r: Room, i: number) =>
@@ -671,7 +902,12 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
     );
   rooms.forEach((r, ri) => {
     const floor = floorOf(r.name, standing);
-    inside.push(tag({ t: 'floor', poly: [{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }], room: r.name, ...floor }));
+    let poly: Point[] = [{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }];
+    for (const k of cuts) {
+      const q = { x: k.p.x + (k.e1.x + k.e2.x) * 0.25, y: k.p.y + (k.e1.y + k.e2.y) * 0.25 };
+      if (q.x > r.x && q.x < r.x + r.w && q.y > r.y && q.y < r.y + r.h) poly = clipHalf(poly, { x: k.p.x + k.e1.x * k.c, y: k.p.y + k.e1.y * k.c }, { x: k.e1.x + k.e2.x, y: k.e1.y + k.e2.y });
+    }
+    inside.push(tag({ t: 'floor', poly, room: r.name, ...floor }));
     if (bay) {
       // The piece of the bay this room opens onto: the same floor.
       const side = bayPart!.bay!.side;
@@ -715,7 +951,9 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
         if (len < 3 || (a.x !== b.x && a.y !== b.y)) continue;
         const dx = Math.sign(b.x - a.x);
         const dy = Math.sign(b.y - a.y);
-        for (let s = 1.5; s <= len - 1.5; s += rng.int(3, 4)) {
+        // (a wall that ends at a cut corner starts half way along a square: windows stay in the middle of one)
+        const s0 = Number.isInteger(dx ? a.x : a.y) ? 1.5 : 2;
+        for (let s = s0; s <= len - 1.5; s += rng.int(3, 4)) {
           const at = (t: number) => ({ x: a.x + dx * t, y: a.y + dy * t });
           const ok = (t: number) => {
             const p = at(t);
@@ -728,6 +966,14 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
           inside.push(tag({ t: 'window', x: p.x, y: p.y, a: dx ? 0 : Math.PI / 2, w: 1 }));
         }
       }
+    }
+    // A long cut corner has a window in its middle.
+    for (const k of cuts) {
+      if (k.c < 2.5) continue;
+      const a = { x: k.p.x + k.e1.x * k.c, y: k.p.y + k.e1.y * k.c };
+      const b = { x: k.p.x + k.e2.x * k.c, y: k.p.y + k.e2.y * k.c };
+      const p = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if (!doorsAt.some((d) => Math.hypot(d.x - p.x, d.y - p.y) < 2)) inside.push(tag({ t: 'window', x: p.x, y: p.y, a: Math.atan2(b.y - a.y, b.x - a.x), w: 1 }));
     }
     // Bays have windows all round (round ends: every other stretch of wall).
     if (bay) {
@@ -744,13 +990,46 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
   // ---- against the outside walls (alone only), with random numbers of their own ----
   const outside: Feature[] = [];
   if (spec.yard && !upper && !spec.ruined) {
+    // A porch along the front of an inn, a shop or a house standing alone: planks a step up, two
+    // squares deep, round the door and along part of the front, with a step down from the door.
+    // (In a village the screens draw a doorstep instead.)
+    const prng = makeRng(hashKey(`${furnishSeed}:porch`));
+    const porchChance = spec.type === 'inn' ? 0.75 : spec.type === 'shop' ? 0.5 : spec.type === 'house' || spec.type === 'farm' ? 0.3 : 0;
+    if (prng.chance(porchChance)) {
+      const lo = Math.ceil(cuts.find((k) => k.p.x === 0 && k.p.y === 0)?.c ?? 0);
+      const hi = W - Math.ceil(cuts.find((k) => k.p.x === W && k.p.y === 0)?.c ?? 0);
+      const L = Math.max(doorWidth + 2, Math.min(hi - lo, Math.round((hi - lo) * prng.range(0.45, 0.85))));
+      const first = Math.max(lo, frontX + doorWidth + 1 - L);
+      const last = Math.min(hi - L, frontX - 1);
+      if (last >= first && L <= hi - lo) {
+        const x = prng.int(first, last);
+        const dx = frontX + doorWidth / 2;
+        inside.push(
+          tag({
+            t: 'floor',
+            poly: [{ x, y: -2 }, { x: x + L, y: -2 }, { x: x + L, y: 0 }, { x, y: 0 }],
+            room: 'porch',
+            material: 'wood',
+            boards: 'planks',
+            raised: true,
+            step: { x: dx, y: -2.18, w: doorWidth + 0.6, a: 0 },
+          }),
+        );
+      }
+    }
     const edges: OuterEdge[] = [];
     for (const l of loops)
       for (let i = 0; i < l.length; i++) {
-        const a = l[i];
-        const b = l[(i + 1) % l.length];
-        if (a.x !== b.x && a.y !== b.y) continue;
-        if (bay && bay.pts.some((p) => p.x === a.x && p.y === a.y) && bay.pts.some((p) => p.x === b.x && p.y === b.y)) continue;
+        const a0 = l[i];
+        const b0 = l[(i + 1) % l.length];
+        if (a0.x !== b0.x && a0.y !== b0.y) continue;
+        if (bay && bay.pts.some((p) => p.x === a0.x && p.y === a0.y) && bay.pts.some((p) => p.x === b0.x && p.y === b0.y)) continue;
+        // (the stretch of whole squares: a cut corner ends a wall half way along one)
+        const [a, b] = [a0, b0].map((p, j, ab) => {
+          const o = ab[1 - j];
+          return { x: o.x > p.x ? Math.ceil(p.x) : o.x < p.x ? Math.floor(p.x) : p.x, y: o.y > p.y ? Math.ceil(p.y) : o.y < p.y ? Math.floor(p.y) : p.y };
+        });
+        if (Math.abs(b.x - a.x) + Math.abs(b.y - a.y) < 1) continue;
         // (the square on one side of the wall is inside: the way out is to the other)
         const inFirst = a.y === b.y ? covered(Math.floor(Math.min(a.x, b.x)), a.y - 1) : covered(a.x - 1, Math.floor(Math.min(a.y, b.y)));
         edges.push({ a, b, out: a.y === b.y ? { x: 0, y: inFirst ? 1 : -1 } : { x: inFirst ? 1 : -1, y: 0 } });
@@ -810,14 +1089,16 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
   const world = (f: Feature): Feature => {
     switch (f.t) {
       case 'floor':
-        return { ...f, poly: f.poly.map(toWorld) };
+        // (a raised floor's step too)
+        return { ...f, poly: f.poly.map(toWorld), ...(f.step ? { step: { ...f.step, ...toWorld(f.step), a: dirWorld(f.step.a) } } : {}) };
       case 'door':
       case 'window':
       case 'furniture': {
         // (turned so its back stays against its wall, also where the frame is mirrored, as for
         // a building alone with its front at the bottom; a tilt the other way there too)
         const t = (tilts.get(f) ?? 0) * (mirrored ? -1 : 1);
-        const a = backWorld(f.a);
+        // (a window in a wall at 45 degrees keeps its angle)
+        const a = backWorld(f.a, f.t === 'window' && Math.abs(Math.sin(2 * f.a)) > 0.9);
         return { ...f, ...toWorld(f), a: t ? Math.round((a + t) * 1000) / 1000 : a };
       }
       case 'rug':
@@ -832,11 +1113,45 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
     }
   };
   const shown = parts.filter((p) => !p.bay || bay);
+  // (the cut corners of a part: the cut whose corner is its own corner, on its inside)
+  const cutsOf = (p: LocalPart) =>
+    p.bay
+      ? []
+      : cuts.filter((k) => {
+          const q = { x: k.p.x + (k.e1.x + k.e2.x) * 0.25, y: k.p.y + (k.e1.y + k.e2.y) * 0.25 };
+          return (k.p.x === p.x || k.p.x === p.x + p.w) && (k.p.y === p.y || k.p.y === p.y + p.h) && q.x > p.x && q.x < p.x + p.w && q.y > p.y && q.y < p.y + p.h;
+        });
+  const localOutline = (p: LocalPart): Point[] => {
+    const own = cutsOf(p);
+    return [{ x: p.x, y: p.y }, { x: p.x + p.w, y: p.y }, { x: p.x + p.w, y: p.y + p.h }, { x: p.x, y: p.y + p.h }].flatMap((q, i, all) => {
+      const k = own.find((k) => k.p.x === q.x && k.p.y === q.y);
+      if (!k) return [q];
+      const toward = (o: Point) => ({ x: q.x + Math.sign(o.x - q.x) * k.c, y: q.y + Math.sign(o.y - q.y) * k.c });
+      return [toward(all[(i + 3) % 4]), toward(all[(i + 1) % 4])];
+    });
+  };
+  // (which of rect's corners, 0 to 3, a part's local corner is in the world: its y may be flipped)
+  const flipY = -Math.sin(angleU) * n.x + Math.cos(angleU) * n.y < 0;
   const worldParts: BuildingPart[] = shown.map((p) => {
     const at = toWorld({ x: p.x + p.w / 2, y: p.y + p.h / 2 });
     // (A bay's circle is the one inside its straight stretches of wall: what's in it is indoors.)
     const inner = p.bay ? r2(p.w * Math.cos(Math.PI / (2 * p.bay.segs)) - 0.01) : 0;
-    return p.bay ? { x: r2(at.x), y: r2(at.y), w: inner, h: inner, a: angleU, round: true } : { x: r2(at.x), y: r2(at.y), w: p.w, h: p.h, a: angleU };
+    if (p.bay) return { x: r2(at.x), y: r2(at.y), w: inner, h: inner, a: angleU, round: true };
+    if (p.lean) {
+      // (its roof slopes away from the wall it leans on: rect's first side against it)
+      const o = p.lean === 'back' ? n : p.lean === 'right' ? u : { x: -u.x, y: -u.y };
+      const back = p.lean === 'back';
+      return { x: r2(at.x), y: r2(at.y), w: back ? p.w : p.h, h: back ? p.h : p.w, a: Math.atan2(o.y, o.x) - Math.PI / 2, roof: 'lean' };
+    }
+    const own = cutsOf(p);
+    if (!own.length) return { x: r2(at.x), y: r2(at.y), w: p.w, h: p.h, a: angleU };
+    const cut = [0, 0, 0, 0];
+    for (const k of own) {
+      const sx = k.p.x > p.x ? 1 : -1;
+      const sy = (k.p.y > p.y ? 1 : -1) * (flipY ? -1 : 1);
+      cut[sy < 0 ? (sx < 0 ? 0 : 1) : sx > 0 ? 2 : 3] = k.c;
+    }
+    return { x: r2(at.x), y: r2(at.y), w: p.w, h: p.h, a: angleU, cut };
   });
   const walls = localWalls.map(([ax, ay, bx, by]) => {
     const a = toWorld({ x: ax, y: ay });
@@ -876,6 +1191,7 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
       }
     return best;
   };
+  const footprint = shown.map((p) => localOutline(p).map(toWorld));
   const fx = frontX + 0.5;
   // The way in: the square centre nearest to a square and a half in front of the door (when
   // the building is at an angle, the square centres don't line up with its walls).
@@ -902,7 +1218,8 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
     door: { at: toWorld({ x: frontX + doorWidth / 2, y: 0 }), outside: toWorld({ x: fx, y: -0.5 }), inside: toWorld({ x: fx, y: 0.5 }), front },
     ...(cellar ? { cellar: onSquareInside(cellar) } : {}),
     ...(stairs ? { upstairs: onSquareInside(stairs) } : {}),
-    footprint: shown.map((p) => frame.corners(p).map((q) => ({ x: q.x + shift.x, y: q.y + shift.y }))),
+    footprint,
+    ...(footprint.some((_, i) => shown[i].lean) ? { leans: footprint.filter((_, i) => shown[i].lean) } : {}),
     ...(outside.length ? { outside: outside.map(world) } : {}),
   };
 }
@@ -914,6 +1231,7 @@ export function shiftFeature(f: Feature, dx: number, dy: number): Feature {
     case 'building':
       return { ...f, poly: f.poly.map(sp), ...(f.parts ? { parts: f.parts.map((p) => ({ ...p, ...sp(p) })) } : {}), ...(f.walls ? { walls: f.walls.map(([a, b, c, d]) => [r2(a + dx), r2(b + dy), r2(c + dx), r2(d + dy)]) } : {}) };
     case 'floor':
+      return { ...f, poly: f.poly.map(sp), ...(f.step ? { step: { ...f.step, ...sp(f.step) } } : {}) };
     case 'puddle':
     case 'field':
     case 'rock':

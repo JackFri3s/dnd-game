@@ -5,14 +5,14 @@ import type { Point } from '../../../shared/geometry.ts';
 import type { Feature, Place } from '../../../shared/places.ts';
 import { centreOf, rect } from '../../../shared/shapes.ts';
 import { LIGHT, add, circleD, len, lineD, norm, polyD, sub } from './svg.ts';
-import { ROOF_TEX, houseLook, partCorners, partsOf, type Part } from './houses.ts';
+import { ROOF_TEX, houseLook, partCorners, partShape, partsOf, type Part } from './houses.ts';
 import type { Layer, Spot } from './art.ts';
 
 type Building = Extract<Feature, { t: 'building' }>;
 
 /** The outline of a piece as a path (moved by `off`). */
 export function partD(p: Part, off: Point = { x: 0, y: 0 }) {
-  return p.round ? circleD(p.x + off.x, p.y + off.y, p.w / 2) : polyD(partCorners(p).map((q) => add(q, off)));
+  return p.round ? circleD(p.x + off.x, p.y + off.y, p.w / 2) : polyD(partShape(p).map((q) => add(q, off)));
 }
 
 /** One face of a roof: its outline, the way it faces (out and down the slope), its eave. */
@@ -42,7 +42,14 @@ function roofGeometry(part: Part): { facets: Facet[]; ridge: [Point, Point][]; g
     return { facets, ridge, gables: [] };
   }
   const corners = partCorners(part);
-  const [p0, p1, p2, p3] = len(sub(corners[1], corners[0])) >= len(sub(corners[2], corners[1])) ? corners : [corners[1], corners[2], corners[3], corners[0]];
+  if (part.roof === 'lean') {
+    // A lean-to: one slope from the wall it leans on (corners 0-1) down to its far side.
+    const [q0, q1, q2, q3] = corners;
+    const dir = norm(sub(q3, q0));
+    return { facets: [{ poly: [q0, q1, q2, q3], dir, eave: [q2, q3] }], ridge: [], gables: [[q1, q2], [q3, q0]] };
+  }
+  const turned = len(sub(corners[1], corners[0])) < len(sub(corners[2], corners[1]));
+  const [p0, p1, p2, p3] = turned ? [corners[1], corners[2], corners[3], corners[0]] : corners;
   const L = len(sub(p1, p0));
   const W = len(sub(p2, p1));
   const u = norm(sub(p1, p0));
@@ -56,8 +63,44 @@ function roofGeometry(part: Part): { facets: Facet[]; ridge: [Point, Point][]; g
     { poly: [p2, p3, r1, r2], dir: facing([p2, p3]), eave: [p2, p3] },
   ];
   if (!gable) facets.push({ poly: [p1, p2, r2], dir: facing([p1, p2]), eave: [p1, p2] }, { poly: [p3, p0, r1], dir: facing([p3, p0]), eave: [p3, p0] });
-  const ridge: [Point, Point][] = [[r1, r2]];
+  let ridge: [Point, Point][] = [[r1, r2]];
   if (!gable) ridge.push([p0, r1], [p3, r1], [p1, r2], [p2, r2]);
+  // Cut corners (hipped roofs): a small face of their own over the cut, as steep as the others,
+  // meeting the corner's hip part way up.
+  const cut = part.cut;
+  if (cut && !gable) {
+    const order = turned ? [1, 2, 3, 0] : [0, 1, 2, 3];
+    [p0, p1, p2, p3].forEach((P, i) => {
+      const k = cut[order[i]] ?? 0;
+      if (!(k > 0)) return;
+      const R = i === 0 || i === 3 ? r1 : r2;
+      const prev = [p0, p1, p2, p3][(i + 3) % 4];
+      const next = [p0, p1, p2, p3][(i + 1) % 4];
+      const A = add(P, norm(sub(prev, P)), k);
+      const B = add(P, norm(sub(next, P)), k);
+      const hip = len(sub(R, P));
+      const H = add(P, sub(R, P), Math.min(0.95, (k * 2.414) / (hip || 1)));
+      for (const f of facets) {
+        const j = f.poly.indexOf(P);
+        if (j < 0) continue;
+        const before = f.poly[(j + f.poly.length - 1) % f.poly.length];
+        const after = f.poly[(j + 1) % f.poly.length];
+        // (toward a corner: the cut's end on that wall; toward the ridge: up the hip)
+        const onEdge = (q: Point, e: Point) => {
+          const d = sub(q, P);
+          const v = sub(e, P);
+          return Math.abs(d.x * v.y - d.y * v.x) < 1e-6 && d.x * v.x + d.y * v.y > 0;
+        };
+        const toward = (q: Point) => (onEdge(q, prev) ? A : onEdge(q, next) ? B : H);
+        f.poly = [...f.poly.slice(0, j), toward(before), toward(after), ...f.poly.slice(j + 1)];
+        if (f.eave[0] === P) f.eave = [toward(f.eave[1]), f.eave[1]];
+        else if (f.eave[1] === P) f.eave = [f.eave[0], toward(f.eave[0])];
+      }
+      facets.push({ poly: [A, B, H], dir: norm(sub(P, H)), eave: [A, B] });
+      ridge = ridge.map(([a, b]) => (a === P ? [H, b] : b === P ? [a, H] : [a, b]));
+      ridge.push([A, H], [B, H]);
+    });
+  }
   return { facets, ridge, gables: gable ? [[p1, p2], [p3, p0]] : [] };
 }
 

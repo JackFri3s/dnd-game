@@ -7,6 +7,7 @@
 
 import type { Point } from './geometry.ts';
 import { allWalls, doorLine, doorState, inBuilding, lowWalls, type BuildingType, type DoorState, type Feature, type Place, type PlaceKind } from './places.ts';
+import { partOutline } from './shapes.ts';
 
 export type TimeOfDay = 'day' | 'night';
 export type Weather = 'clear' | 'rain' | 'fog' | 'snow';
@@ -298,15 +299,7 @@ function aroundBuilding(b: Building): Point[] {
         along(Array.from({ length: n }, (_, k) => ({ x: c.x + Math.cos((k / n) * Math.PI * 2) * r, y: c.y + Math.sin((k / n) * Math.PI * 2) * r })), c);
         continue;
       }
-      const cos = Math.cos(part.a);
-      const sin = Math.sin(part.a);
-      const corners = [
-        [-1, -1],
-        [1, -1],
-        [1, 1],
-        [-1, 1],
-      ].map(([sx, sy]) => ({ x: c.x + ((sx * part.w) / 2) * cos - ((sy * part.h) / 2) * sin, y: c.y + ((sx * part.w) / 2) * sin + ((sy * part.h) / 2) * cos }));
-      along(corners, c);
+      along(partOutline(part), c);
     }
   // Points that fall inside another piece of the same building aren't outside.
   return out.filter((p) => !inBuilding(b, p));

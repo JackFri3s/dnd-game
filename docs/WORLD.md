@@ -20,6 +20,12 @@ and make players want to explore. Read this before any work on generators or map
   cobbles in the middle, worn dirt around, grass creeping in, roads merging in with no outline.
   Fields are strips and wedges along roads and the land, sharing edges; fences only where needed and
   always joined to something.
+- **Buildings are built up, not drawn** (`pickShape`, `partsFor`, `trimsFor` in shared/buildings.ts): a main
+  block with a back wing narrower than it and off its middle (no courtyard U), corners cut at 45 degrees
+  (1.5 or 2.5 squares, so the cut runs between square centres; the long cut only over a big room), lean-tos
+  against the back or a side (one storey: a woodshed, a pantry, a store; their roofs slope from the wall),
+  and on a lone inn, shop or house a porch of planks a step up. All from the building's own random numbers,
+  the same on every floor; in a village the yard goes round a lean-to.
 - **Rooms are planned, one purpose each.** An inn's common room is laid out before it's furnished
   (shared/tavern.ts): the bar (an L where its end stands open) with the keeper's space behind, the
   hearth with seats facing it, the way from the door to the bar kept clear, then long tables, rows of

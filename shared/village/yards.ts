@@ -114,14 +114,16 @@ export function dressYards(village: Dressed) {
         if (b.type === 'temple') continue;
         // The yard behind, from the back of the house to the back of the plot.
         const back = fr.back ?? fr.D;
-        const yHouse = (local(fr, 0, back).x - plot.mid.x) * plot.n.x + (local(fr, 0, back).y - plot.mid.y) * plot.n.y;
+        // (from the back of the house: a lean-to stands in the yard)
+        const behind = b.backMain ?? back;
+        const yHouse = (local(fr, 0, behind).x - plot.mid.x) * plot.n.x + (local(fr, 0, behind).y - plot.mid.y) * plot.n.y;
         let yard: Point[] | null = null;
         for (let y0 = yHouse + 0.25; y0 < plot.D - 3 && !yard; y0 += 1) {
           const q = backPart(plot, y0);
           // (cut short where something stands at the back: a barn, the next road)
           for (let k = 1; q && k >= 0.35 && !yard; k -= 0.15) {
             const t = [q[0], q[1], { x: q[1].x + (q[2].x - q[1].x) * k, y: q[1].y + (q[2].y - q[1].y) * k }, { x: q[0].x + (q[3].x - q[0].x) * k, y: q[0].y + (q[3].y - q[0].y) * k }];
-            if (dist(t[0], t[3]) >= 2.5 && (v.kind === 'farm' || !lots.hits(t, 0.05, [LOT.building])) && !lots.hits(t, -0.1, [LOT.yard]) && plotOpen(t)) yard = t;
+            if (dist(t[0], t[3]) >= 2.5 && (v.kind === 'farm' || !lots.hits(t, 0.05, [LOT.building], b.leans)) && !lots.hits(t, -0.1, [LOT.yard]) && plotOpen(t)) yard = t;
           }
         }
         if (!yard) continue;

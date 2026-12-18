@@ -106,10 +106,11 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
   wg.lineCap = 'round';
   wg.lineJoin = 'round';
   for (const fl of floors) {
-    if (fl.poly.length !== 4) continue;
+    // (rooms: four corners, or a few more where a corner is cut)
+    if (fl.poly.length < 4 || fl.poly.length > 6) continue;
     const ds = doors.filter((d) => onEdge(d, fl.poly));
     if (!ds.length) continue;
-    const c = { x: fl.poly.reduce((s, p) => s + p.x, 0) / 4, y: fl.poly.reduce((s, p) => s + p.y, 0) / 4 };
+    const c = { x: fl.poly.reduce((s, p) => s + p.x, 0) / fl.poly.length, y: fl.poly.reduce((s, p) => s + p.y, 0) / fl.poly.length };
     const bar = furniture.find((f) => f.kind === 'bar' && inside(f, fl.poly));
     // (in front of the bar: a square out from it)
     const heart = bar ? { x: bar.x - Math.sin(bar.a) * 1.1, y: bar.y + Math.cos(bar.a) * 1.1 } : c;

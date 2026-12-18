@@ -4,7 +4,7 @@
 import type { Point } from '../geometry.ts';
 import type { Feature } from '../places.ts';
 import { makeNoise, makeRng } from '../random.ts';
-import { boxOf, distToPolyline, distToSegment, nearestOnLine, overlaps, pointInPoly, r2, rect, traceOutlines } from '../shapes.ts';
+import { boxOf, distToPolyline, distToSegment, nearestOnLine, overlaps, partOutline, pointInPoly, r2, rect, traceOutlines } from '../shapes.ts';
 import { simplifyLine } from '../settle.ts';
 import type { Yarded } from './yards.ts';
 
@@ -109,7 +109,7 @@ const nearestIndex = (pts: Point[], q: Point) => {
 };
 
 /** A building's footprint: its pieces (or its outline). */
-const footprint = (b: Extract<Feature, { t: 'building' }>): Point[][] => (b.parts?.length ? b.parts.map((p) => rect(p.x, p.y, p.w, p.h, p.a)) : [b.poly]);
+const footprint = (b: Extract<Feature, { t: 'building' }>): Point[][] => (b.parts?.length ? b.parts.map((p) => partOutline(p)) : [b.poly]);
 
 export function wear(village: Yarded) {
   const { crisp, entrances, features, h, seed, square, town, w } = village;

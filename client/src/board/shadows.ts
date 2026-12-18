@@ -19,7 +19,7 @@ import { bakeIndoor } from './indoor.ts';
 import { drawPlace, type Spot } from '../map/art.ts';
 import { BRIDGE_HEIGHT, bridgeDeck } from '../map/bridges.ts';
 import { FENCE_BULK, fenceLook } from '../map/fences.ts';
-import { houseLook, partCorners, partsOf } from '../map/houses.ts';
+import { houseLook, partShape, partsOf, type Part } from '../map/houses.ts';
 import { groundOf } from '../map/textured.ts';
 import type { Hour } from './light.ts';
 
@@ -71,7 +71,7 @@ function circlePts(x: number, y: number, r: number): Pt[] {
 }
 
 /** The ridge line of a part (a hip's is shorter than the eaves; a gable's runs end to end). */
-function ridgeOf(p: { x: number; y: number; w: number; h: number; a: number; roof?: 'hip' | 'gable' }): [Pt, Pt] {
+function ridgeOf(p: Part): [Pt, Pt] {
   const long = p.w >= p.h;
   const L = long ? p.w : p.h;
   const W = long ? p.h : p.w;
@@ -211,9 +211,12 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
         const top = circlePts(p.x + sv.x * look.ridge, p.y + sv.y * look.ridge, 0.2);
         poly(tc, hull([...s, ...s.map((q) => ({ x: q.x + sv.x * look.eave, y: q.y + sv.y * look.eave })), ...top]));
       } else {
-        const s = partCorners(p);
-        const r = ridgeOf(p).map((q) => ({ x: q.x + sv.x * look.ridge, y: q.y + sv.y * look.ridge }));
-        poly(tc, hull([...s, ...s.map((q) => ({ x: q.x + sv.x * look.eave, y: q.y + sv.y * look.eave })), ...r]));
+        const s = partShape(p);
+        // (a lean-to stands lower: its high side under the main roof's eave)
+        const lean = p.roof === 'lean';
+        const r = lean ? [] : ridgeOf(p).map((q) => ({ x: q.x + sv.x * look.ridge, y: q.y + sv.y * look.ridge }));
+        const eave = lean ? look.eave * 0.75 : look.eave;
+        poly(tc, hull([...s, ...s.map((q) => ({ x: q.x + sv.x * eave, y: q.y + sv.y * eave })), ...r]));
       }
       any = true;
     }
@@ -367,7 +370,7 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
   colourise(tall, css);
   // (contact shadows: the outlines of buildings and things, softened)
   sc.beginPath();
-  for (const b of buildings) if (!b.ruined) for (const p of partsOf(b)) (p.round ? poly(sc, circlePts(p.x, p.y, p.w / 2)) : poly(sc, partCorners(p)));
+  for (const b of buildings) if (!b.ruined) for (const p of partsOf(b)) (p.round ? poly(sc, circlePts(p.x, p.y, p.w / 2)) : poly(sc, partShape(p)));
   sc.fill();
   colourise(sil, 'rgb(20,16,12)');
   const out = white();

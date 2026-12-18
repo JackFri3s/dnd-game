@@ -479,7 +479,7 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
       }
       case 'building': {
         const parts = Array.isArray(f.parts)
-          ? (f.parts as Record<string, unknown>[]).slice(0, 12).map((p) => ({ x: n(p?.x, bound.w), y: n(p?.y, bound.h), w: size(p?.w), h: size(p?.h), a: angle(p?.a), ...(p?.round ? { round: true } : {}) }))
+          ? (f.parts as Record<string, unknown>[]).slice(0, 12).map((p) => ({ x: n(p?.x, bound.w), y: n(p?.y, bound.h), w: size(p?.w), h: size(p?.h), a: angle(p?.a), ...(p?.round ? { round: true } : {}), ...(p?.roof === 'hip' || p?.roof === 'gable' || p?.roof === 'lean' ? { roof: p.roof as 'hip' | 'gable' | 'lean' } : {}), ...(Array.isArray(p?.cut) && p.cut.length === 4 ? { cut: (p.cut as unknown[]).map((k) => Math.max(0, Math.min(5, Number(k) || 0))) } : {}) }))
           : undefined;
         const bwalls = Array.isArray(f.walls)
           ? (f.walls as unknown[]).slice(0, 600).flatMap((w) => (Array.isArray(w) && w.length === 4 && w.every((v) => Number.isFinite(v)) ? [w.map((v, i) => Math.round(clampTo(Number(v), i % 2 ? bound.h : bound.w) * 100) / 100)] : []))

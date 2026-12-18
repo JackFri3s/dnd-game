@@ -529,6 +529,7 @@ const OTHER_ROOMS: Record<string, { list: [string, number, number, boolean?][]; 
   'mill floor': { list: [['millstone', 3, 3], ['sack', 1, 1, true], ['sack', 1, 1, true], ['barrel', 1, 1, true]], corners: ['sack', 'sack', 'barrel'] },
   'tack room': { list: [['rack', 2, 1, true], ['chest', 1, 1, true], ['sack', 1, 1, true]], corners: ['sack', 'bucket', 'barrel'] },
   lookout: { list: [['chest', 1, 1, true]], corners: ['crate', 'barrel'] },
+  woodshed: { list: [['firewood', 2, 1, true], ['firewood', 2, 1, true], ['firewood', 2, 1, true], ['farm tools', 1, 1, true]], corners: ['sack', 'basket', 'crate'] },
 };
 
 function otherRoom(k: Kit, room: string) {
@@ -590,6 +591,7 @@ export function furnishRoom(k: Kit, g: Grid, room: string, o: { apse: boolean })
     case 'kitchen':
       return kitchen(k);
     case 'storeroom':
+    case 'pantry':
       return storeroom(k);
     case 'bedroom':
     case 'guest room':

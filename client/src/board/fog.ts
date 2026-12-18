@@ -6,6 +6,7 @@
 import type { Point } from '../../../shared/geometry.ts';
 import type { Feature, Place } from '../../../shared/places.ts';
 import { inBuilding } from '../../../shared/places.ts';
+import { partOutline } from '../../../shared/shapes.ts';
 import type { RoomState } from '../../../shared/protocol.ts';
 import { CELL, REGION, alwaysDark, exploredBit, fromB64, knownRoofs, lightsOf, litAtNight, roofedBuildings, seenRoofs, sightBlockers, visibility, type Sight, type Viewer } from '../../../shared/vision.ts';
 
@@ -118,18 +119,10 @@ function partPath(ctx: Ctx, p: Part, grow: number) {
     ctx.arc(p.x, p.y, p.w / 2 + grow, 0, Math.PI * 2);
     return;
   }
-  const c = Math.cos(p.a);
-  const s = Math.sin(p.a);
-  const hw = p.w / 2 + grow;
-  const hh = p.h / 2 + grow;
-  const pts = [
-    [-hw, -hh],
-    [hw, -hh],
-    [hw, hh],
-    [-hw, hh],
-  ].map(([x, y]) => [p.x + x * c - y * s, p.y + x * s + y * c]);
-  ctx.moveTo(pts[0][0], pts[0][1]);
-  for (const q of pts.slice(1)) ctx.lineTo(q[0], q[1]);
+  // (its rectangle grown a little, with its cut corners)
+  const pts = partOutline({ ...p, w: p.w + grow * 2, h: p.h + grow * 2 });
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (const q of pts.slice(1)) ctx.lineTo(q.x, q.y);
   ctx.closePath();
 }
 
