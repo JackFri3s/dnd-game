@@ -5,7 +5,7 @@ import { makeRng } from '../random.ts';
 import type { BuildingType, Feature } from '../places.ts';
 import { centreOf, distToPolyline, edges, onSquare, r2, rect, rockOn, walker } from '../shapes.ts';
 import { NATURE, pickTree, villagePatches } from '../biome-land.ts';
-import { LOT, convex, fieldFeatures, fieldsAlong, pickCrop, probesOf, type Farmland } from '../settle.ts';
+import { LOT, convex, fieldFeatures, fieldsAlong, groundWarp, pickCrop, probesOf, type Farmland } from '../settle.ts';
 import type { Yarded } from './yards.ts';
 
 export function outskirts(village: Yarded) {
@@ -80,6 +80,10 @@ export function outskirts(village: Yarded) {
   // bends, one or two deep, with tracks between them; some left fallow as fenced pasture ----
   if (f.farming || rng.chance(0.6)) {
     const land: Farmland = { features: [], hedges: [], tracks: [], fields: [] };
+    // (a big field's edges swing gently over its length as well as bending a little, so none
+    // reads ruler-straight from afar; neighbours bend alike, keeping their shared edges)
+    const swing = groundWarp(seed ^ 0x3f1d, 1, 11);
+    const fieldWarp = (p: Point, k = 1) => warp(swing(p, k), k);
     const outside = (p: Point) => (town ? ringDist(p) > R + 5 : dist(p, c) > R * 1.15);
     const fieldOk = (poly: Point[]) => {
       if (!convex(poly)) return false;
@@ -106,7 +110,7 @@ export function outskirts(village: Yarded) {
     }
     for (const poly of land.fields) {
       const crop = pickCrop(rng);
-      fieldFeatures(rng, poly, crop, land, warp);
+      fieldFeatures(rng, poly, crop, land, fieldWarp);
       grid.markPoly(poly, 5);
       // (now and then a scarecrow in a sown field; its own rng, so the layout stays the same)
       if ((crop === 'green' || crop === 'gold') && lookRng.chance(0.3)) {
@@ -120,7 +124,7 @@ export function outskirts(village: Yarded) {
       if (along.some((p) => p.x < 2 || p.y < 2 || p.x > w - 2 || p.y > h - 2 || (river && distToPolyline(p, river) < riverW / 2 + 1.5))) continue;
       // (never through a building, a yard or the things in it)
       if (lots.hits(rect((t[0].x + t[1].x) / 2, (t[0].y + t[1].y) / 2, dist(t[0], t[1]), 1, Math.atan2(t[1].y - t[0].y, t[1].x - t[0].x)), 0.3, [LOT.building, LOT.yard, LOT.prop])) continue;
-      features.push({ t: 'road', pts: t, w: 1 });
+      features.push({ t: 'road', pts: t, w: 1, path: true });
       grid.markLine(t, 0.8, 1);
     }
     features.push(...land.features);

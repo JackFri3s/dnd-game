@@ -428,13 +428,18 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
       case 'rail':
         out.push({ t: 'rail', pts: pts(f.pts, 2) });
         break;
-      case 'road':
+      case 'road': {
+        const line = pts(f.pts, 2);
+        const ws = Array.isArray(f.ws) && f.ws.length === line.length ? f.ws.map(size) : undefined;
+        out.push({ t: 'road', pts: line, w: size(f.w), ...(ws ? { ws } : {}), ...(f.path ? { path: true } : {}) });
+        break;
+      }
       case 'water':
       case 'fence':
         out.push({ t: f.t, pts: pts(f.pts, 2), ...(f.t === 'fence' ? { ...(f.stone ? { stone: true } : {}), ...(FENCE_LOOKS.includes(f.look as FenceLook) ? { look: f.look as FenceLook } : {}) } : { w: size(f.w) }) } as StoredPlace['features'][number]);
         break;
       case 'square':
-        out.push({ t: 'square', poly: pts(f.poly, 3), ...(SQUARE_SHAPES.includes(f.shape as SquareShape) ? { shape: f.shape as SquareShape } : {}), ...(typeof f.edge === 'number' ? { edge: num(f.edge, 0, 1) } : {}) });
+        out.push({ t: 'square', poly: pts(f.poly, 3), ...(SQUARE_SHAPES.includes(f.shape as SquareShape) ? { shape: f.shape as SquareShape } : {}), ...(typeof f.edge === 'number' ? { edge: num(f.edge, 0, 1) } : {}), ...(Array.isArray(f.core) && f.core.length >= 3 ? { core: pts(f.core, 3) } : {}) });
         break;
       case 'rock':
         out.push({ t: f.t, poly: pts(f.poly, 3) });

@@ -1,8 +1,10 @@
 // A village's roads: the main road through it, side roads, lanes making blocks of houses, back
-// lanes round the square, and the river's line.
+// lanes out from the square, and the river's line. Worn by use, not drawn: straight runs between
+// small kinks, never sweeping arcs or rings round the square.
 
 import { dist, type Point } from '../geometry.ts';
-import { angleDiff, boxOf, chaikin, distToPolyline, nearestOnLine, toEdge, walker, wobblyPath } from '../shapes.ts';
+import { angleDiff, boxOf, chaikin, distToPolyline, easeCorners, kinkedPath, nearestOnLine, toEdge, walker, wobblyPath } from '../shapes.ts';
+import { simplifyLine } from '../settle.ts';
 import type { Start } from './start.ts';
 
 /** A road or a lane: its middle line and its width (lanes are the narrow ones between blocks). */
@@ -13,8 +15,11 @@ export function layRoads(village: Start) {
   // ---- roads: a main road through the village, branches, and lanes (whole squares wide) ----
   const roads: Way[] = [];
   const mainA = rng.range(-0.4, 0.4);
-  const mainPts = [...wobblyPath(rng, toEdge(c, mainA + Math.PI, w, h), c, 5, 9), ...wobblyPath(rng, c, toEdge(c, mainA, w, h), 5, 9).slice(1)];
-  roads.push({ pts: chaikin(mainPts, 3), w: 3 });
+  // (towns, for now: their streets as they were, gently curving)
+  const track = (a: Point, b: Point, wobble: number, run: number, old: [number, number]) => (town ? wobblyPath(rng, a, b, ...old) : kinkedPath(rng, a, b, wobble, run));
+  const ease = (pts: Point[]) => (town ? chaikin(pts, 3) : pts);
+  const mainPts = [...track(toEdge(c, mainA + Math.PI, w, h), c, 3.5, 15, [5, 9]), ...track(c, toEdge(c, mainA, w, h), 3.5, 15, [5, 9]).slice(1)];
+  roads.push({ pts: ease(mainPts), w: 3 });
   const usedAngles = [mainA, mainA + Math.PI];
   const branches = town ? rng.int(3, 5) : ctx.size === 'small' ? rng.int(1, 2) : ctx.size === 'medium' ? rng.int(2, 3) : rng.int(3, 4);
   // (a wedge-shaped square: the first side road forks off from the middle, square off the main road)
@@ -39,7 +44,7 @@ export function layRoads(village: Start) {
       from = sAt.p;
     }
     const end = rng.chance(0.7) ? toEdge(from, a, w, h) : clampIn({ x: from.x + Math.cos(a) * R * rng.range(town ? 1.8 : 1.4, town ? 2.6 : 2.2), y: from.y + Math.sin(a) * R * rng.range(town ? 1.8 : 1.4, town ? 2.6 : 2.2) }, 4);
-    roads.push({ pts: chaikin(wobblyPath(rng, from, end, 4, 8), 3), w: 2.5 });
+    roads.push({ pts: ease(track(from, end, 3, 12, [4, 8])), w: 2.5 });
   }
   // The square in the middle (its size first: lanes and the river keep off it).
   // (a long market place along the main road, sized for its stalls: half its length and depth)
@@ -127,7 +132,9 @@ export function layRoads(village: Start) {
     let crowded = 0;
     const most = town ? R * 1.3 : R * rng.range(0.5, 0.9);
     for (let step = 0; step * 1.5 < most; step++) {
-      a += rng.range(-0.07, 0.07);
+      // (straight on, with a kink now and then where it was trodden round something)
+      if (town) a += rng.range(-0.07, 0.07);
+      else if (step > 2 && rng.chance(0.1)) a += (rng.chance(0.5) ? 1 : -1) * rng.range(0.12, 0.35);
       p = { x: p.x + Math.cos(a) * 1.5, y: p.y + Math.sin(a) * 1.5 };
       if (p.x < 4 || p.y < 4 || p.x > w - 4 || p.y > h - 4) break;
       if (town ? !insideRing(p, 5) : dist(p, c) > R * 1.35) break;
@@ -147,7 +154,7 @@ export function layRoads(village: Start) {
     const len = (pts.length - 1) * 1.5;
     if (len < 10 || crowded > pts.length * 0.3 || (town && !joined && len < R * 0.4)) continue;
     starts.push(s.p);
-    roads.push({ pts: chaikin(pts, 2), w: 2, lane: true });
+    roads.push({ pts: town ? chaikin(pts, 2) : easeCorners(simplifyLine(pts, 0.05), 1.8), w: 2, lane: true });
     lanes++;
   }
 
@@ -169,52 +176,29 @@ export function layRoads(village: Start) {
       if (a1 - a0 > 1.35) gaps.push([a0, a1]);
     }
     for (const [g0, g1] of gaps) {
-      // A back lane round behind the houses on the square, from the road on one side of the
-      // wedge part way round (on to the road on the other side if the wedge is narrow, else
-      // ending as a spur out to the fields), never a ring drawn with compasses: it wanders in and
-      // out and its middle is not the square's.
-      const rr = sqR + rng.range(13, 16);
-      const span = Math.min(g1 - g0, rng.range(1.5, 2.1));
-      const fromEnd = rng.chance(0.5);
-      const [a0, a1] = fromEnd ? [g1 - span, g1] : [g0, g0 + span];
-      const swell = rng.range(2.4, 3.6);
-      const ph = rng.range(0, Math.PI * 2);
-      const drift = rng.range(-3, 3);
-      const pts: Point[] = [];
-      const steps = Math.max(3, Math.ceil(((a1 - a0) * rr) / 1.5));
-      let wob = 0;
-      for (let k = 0; k <= steps; k++) {
-        wob = Math.max(-1.2, Math.min(1.2, wob + rng.range(-0.25, 0.25)));
-        const u = k / steps;
-        const a = a0 + (a1 - a0) * u;
-        // (the free end bends outwards a little, as a lane off to the fields would)
-        const out = (fromEnd ? 1 - u : u) > 0.75 ? ((fromEnd ? 1 - u : u) - 0.75) * 10 : 0;
-        const r = rr + wob + swell * Math.sin(u * Math.PI * 1.6 + ph) + drift * (fromEnd ? 1 - u : u) + out;
-        const p = { x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r };
-        if (p.x < 4 || p.y < 4 || p.x > w - 4 || p.y > h - 4 || (river && distToPolyline(p, river) < riverW / 2 + 2.5)) {
-          if (pts.length > 1) break;
-          pts.length = 0;
-          continue;
+      // A lane out from the square through the gap, on until it meets another road or reaches the
+      // fields: fairly straight, a kink now and then.
+      let a = (g0 + g1) / 2 + rng.range(-0.2, 0.2);
+      // (from about the square's edge, not across it)
+      // (a wedge's point or an L's arm reaches further out on the fork's side)
+      const arm = Math.sin(a - mainA) * forkSide > 0.3 ? (sqShape === 'wedge' ? 1.9 : sqShape === 'L' ? 1.7 : 1) : 1;
+      const r0 = (0.9 * arm) / Math.hypot(Math.cos(a - mainA) / sqL, Math.sin(a - mainA) / sqD);
+      let p = { x: c.x + Math.cos(a) * r0, y: c.y + Math.sin(a) * r0 };
+      const pts: Point[] = [p];
+      const most = R * rng.range(0.9, 1.25);
+      for (let step = 0; step < 60; step++) {
+        if (step > 3 && rng.chance(0.12)) a += (rng.chance(0.5) ? 1 : -1) * rng.range(0.1, 0.3);
+        p = { x: p.x + Math.cos(a) * 1.5, y: p.y + Math.sin(a) * 1.5 };
+        if (p.x < 4 || p.y < 4 || p.x > w - 4 || p.y > h - 4 || dist(p, c) > most || (river && distToPolyline(p, river) < riverW / 2 + 2.5)) break;
+        const other = dist(p, c) > sqR + 4 ? roads.find((o) => roadNear(p, o, 2).d < o.w / 2 + 0.8) : undefined;
+        if (other) {
+          pts.push(roadNear(p, other, 2).q);
+          break;
         }
         pts.push(p);
       }
-      if (pts.length < 6) continue;
-      // (each end joins the nearest road, if there's one close by)
-      for (const end of [0, 1]) {
-        const p = end ? pts[pts.length - 1] : pts[0];
-        let best: { d: number; q: Point } | null = null;
-        for (const o of roads) {
-          const n = roadNear(p, o, 8);
-          if (n.d < 8 && (!best || n.d < best.d)) best = n;
-        }
-        if (best) {
-          if (end) pts.push(best.q);
-          else pts.unshift(best.q);
-        }
-      }
-      // (trimmed back if it runs along another road too closely)
-      const trimmed = pts.filter((p, k) => k === 0 || k === pts.length - 1 || roads.every((o) => roadNear(p, o, 4).d > o.w / 2 + 3));
-      if (trimmed.length >= 6) roads.push({ pts: chaikin(trimmed, 2), w: 2, lane: true });
+      // (not alongside another road where it leaves the square)
+      if (pts.length >= 8 && pts.slice(0, 5).every((q) => roads.every((o) => roadNear(q, o, 6).d > o.w / 2 + 4))) roads.push({ pts: easeCorners(simplifyLine(pts, 0.05), 1.8), w: 2, lane: true });
     }
   }
 

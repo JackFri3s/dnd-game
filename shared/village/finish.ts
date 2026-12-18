@@ -68,7 +68,7 @@ export function finish(village: Yarded): GeneratedPlace {
             // (only where there is grass between them: not where a third road already covers it)
             if (mids.filter((q) => ways.every((x) => distToPolyline(q, x.pts) > x.w / 2)).length < mids.length * 0.5) continue;
             const strip = rect((mids[0].x + mids[mids.length - 1].x) / 2, (mids[0].y + mids[mids.length - 1].y) / 2, dist(mids[0], mids[mids.length - 1]) + wide, wide, Math.atan2(mids[mids.length - 1].y - mids[0].y, mids[mids.length - 1].x - mids[0].x));
-            if (lots.hits(strip, 0, [LOT.building]) || (river && mids.some((p) => distToPolyline(p, river) < riverW / 2 + wide / 2 + 0.5))) continue;
+            if (lots.hits(strip, 0, [LOT.building, LOT.prop]) || (river && mids.some((p) => distToPolyline(p, river) < riverW / 2 + wide / 2 + 0.5))) continue;
             const line = simplifyLine(mids, 0.1).map((p) => ({ x: r2(p.x), y: r2(p.y) }));
             if (line.length >= 2) features.push({ t: 'road', pts: line, w: r2(wide) });
           }
