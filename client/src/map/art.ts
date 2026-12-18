@@ -465,8 +465,8 @@ function apron(f: Extract<Feature, { t: 'furniture' }>): Point[] {
   const ux = Math.cos(f.a);
   const uy = Math.sin(f.a);
   const back = { x: f.x - fx * f.h * 0.5, y: f.y - fy * f.h * 0.5 };
-  const half = f.w / 2 + 0.4;
-  const deep = f.h + 0.6;
+  const half = f.w / 2 + 0.6;
+  const deep = f.h + 0.9;
   const pts: Point[] = [];
   for (let i = 0; i <= 10; i++) {
     const t = (i / 10) * Math.PI;
@@ -511,8 +511,20 @@ function drawInside(
   for (const f of by('cells')) layers.push({ d: f.d, className: 'i-floor i-cells', fill: FLOOR_PATTERN[f.material ?? cellsMaterial], tex: `floor:${f.material ?? cellsMaterial}` });
   // Stone under the fires (an apron in front of each hearth) and a threshold stone in each doorway.
   let stones = '';
+  // (and a stone chimney breast behind each hearth, built out from the wall: drawn with the walls)
+  const breasts: number[][] = [];
   for (const f of by('furniture')) {
     if (f.kind !== 'hearth' || !f.bid) continue;
+    {
+      const fx = -Math.sin(f.a);
+      const fy = Math.cos(f.a);
+      const ux = Math.cos(f.a);
+      const uy = Math.sin(f.a);
+      const bx = f.x - fx * (f.h / 2 - 0.12);
+      const by2 = f.y - fy * (f.h / 2 - 0.12);
+      const half = f.w / 2 + 0.45;
+      breasts.push([bx - ux * half, by2 - uy * half, bx + ux * half, by2 + uy * half]);
+    }
     // (kept to its room's floor: a hearth by a corner gets a flat side)
     const box = by('floor')
       .map((fl) => ({ x0: Math.min(...fl.poly.map((q) => q.x)), x1: Math.max(...fl.poly.map((q) => q.x)), y0: Math.min(...fl.poly.map((q) => q.y)), y1: Math.max(...fl.poly.map((q) => q.y)) }))
@@ -623,7 +635,7 @@ function drawInside(
   // The walls themselves, in thick ink (with textures: planks or stone laid along them).
   layers.push({ d: wallsD(walls), className: 'i-wall', when: 'plain' }, { d: wallsD(parts), className: 'i-partition', when: 'plain' });
   for (const set of wallSets) layers.push(...wallLayers(set.walls, set.mat));
-  layers.push(...wallLayers(parts, 'part'));
+  layers.push(...wallLayers(parts, 'part'), ...wallLayers(breasts, 'stone'));
 
   // Windows sit in the walls (doors are drawn live: they open and close).
   let windows = '';

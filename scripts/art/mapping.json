@@ -99,7 +99,7 @@
    ],
    "as": "object",
    "aspect": 1.4,
-   "keep": 5
+   "keep": 4
   },
   "debris": {
    "files": [
@@ -690,6 +690,8 @@
     "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Dark_Filled_B1_2x1.webp",
     "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Walnut_Filled_A1_2x1.webp",
     "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Walnut_Filled_B1_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Walnut_E_2x1.webp",
+    "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Table_Rectangle_Wood_Walnut_G_2x1.webp",
     "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Ashen_Filled_C1_1x1.webp",
     "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Ashen_Filled_C2_1x1.webp",
     "core:!Core_Settlements/Furniture/Tables/Square_Tables/Filled/Table_Square_Wood_Dark_Filled_C1_1x1.webp",
@@ -697,7 +699,7 @@
    ],
    "as": "object",
    "aspect": 2,
-   "keep": 4,
+   "keep": 6,
    "perSize": true
   },
   "furniture:long table": {

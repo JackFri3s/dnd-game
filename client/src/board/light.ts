@@ -155,6 +155,10 @@ interface Beam {
 const FIRE = 0xffaa5a;
 const BLOOM = 0xffbe6e;
 const PANE = 0xffb45a;
+/** Inside at night, away from the lamps (multiplied). */
+const INDOOR_NIGHT = rgbHex(112, 104, 136);
+/** Where a candle or lamp stands at night. */
+const CANDLED = new Set(['table', 'long table', 'bar', 'counter', 'side table', 'desk']);
 
 /** A little hash of a window's place: at night only some houses have their lamps still lit. */
 const lit = (x: number, y: number) => (Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1) < 0.7;
@@ -171,6 +175,17 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
     for (const l of sources) {
       const r = Math.min(8, l.r) * 0.75;
       glows.push({ x: l.x, y: l.y, rx: r, ry: r, a: 0, color: FIRE, alpha: 0.32 * fireK });
+    }
+    // A building at night: lamplight only, dim between the pools of the fires and of the
+    // candles on the tables and the bar (only drawn: what anyone can see is the fog's business).
+    if (place.kind === 'building' && hour.name === 'night') {
+      for (const l of sources) lights.push({ x: l.x, y: l.y, rx: Math.min(8, l.r) * 0.85, ry: Math.min(8, l.r) * 0.85, a: 0, k: 1, kind: 'fire' });
+      for (const f of place.features) {
+        if (f.t !== 'furniture' || !CANDLED.has(f.kind) || !lit(f.x, f.y)) continue;
+        lights.push({ x: f.x, y: f.y, rx: 2.6, ry: 2.6, a: 0, k: 0.8, kind: 'fire' });
+        glows.push({ x: f.x, y: f.y, rx: 0.45, ry: 0.45, a: 0, color: BLOOM, alpha: 0.35 });
+      }
+      return { ambient: INDOOR_NIGHT, box, wash: [], sunGlow: null, lights, glows, roofs: [], vignette: hour.vignette, sun: null };
     }
     return { ambient: null, box, wash: [], sunGlow: null, lights, glows, roofs: [], vignette: null, sun: null };
   }

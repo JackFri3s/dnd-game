@@ -166,19 +166,25 @@ paths. How the pieces fit together:
   planned before it is furnished, like the references' taverns. The bar runs along a wall near the kitchen door
   with the keeper's walk behind it (kegs, a wine rack, a cupboard against the wall) and stools in front; the hearth
   sits on another wall with a stone apron and, in a big room, a rug and two armchairs turned to the fire; clear
-  ways run from the front door to every other door and the bar's gap and are kept empty. Then tables in sets that
-  make sense, each a square clear of the next: long tables with benches both sides (or one pushed against a wall
-  with one bench), all running the same way; small tables with their chairs; booths along a wall between low
-  partitions (`partition` records, drawn as thin timber walls). Stores in one corner near the bar, and a lived-in
-  touch or two (a chair turned and pushed back, a mug left on a bench). Fewer kinds of thing, more of the right kind.
+  the way from the front door to the bar's gap is kept empty (walls cost more to walk along, so it keeps off them).
+  Then tables in sets that make sense, each a square clear of the next (1-square walkways; benches may stand back
+  to back): long tables with benches both sides, most with a half wall behind one bench, or pushed against a wall
+  between two half walls; then rows of alcoves along the free walls between half walls with posts (booths, a small
+  table with three chairs, a long table with its bench); small tables with their chairs where room is left
+  (`partition` records, drawn as thin timber walls). Stores in one corner near the bar, and a lived-in touch or
+  two (a chair turned and pushed back, a mug left on a bench or a table; two of the six table pictures are
+  cleared). Fewer kinds of thing, more of the right kind. Inns' common rooms are only about 8 × 9, which limits
+  how many alcoves fit.
 - **Inside a building** (`drawInside`, `board/indoor.ts`): outer walls thick and textured (`frame`: stone between
   timber posts for inns, stone for stone buildings, wood otherwise), thinner timber walls between rooms (`inner`).
   Floors are never one flat pattern: each room picks its planks (three woods), turns them now and then and gets
   its own tone, so rooms read apart; a stone apron before each hearth and a threshold stone in each doorway. A
   baked picture (the `inshade` slot) lays on worn paths from the doors, stains by the tables, dark along the inside
   of the walls and the furniture's contact and drop shadows (from the pictures' outlines). Furniture pictures
-  keep their natural size (`pictureBox`): benches and chairs are drawn up to their table, a bar's faded end goes
-  against the wall.
+  keep their natural size (`pictureBox`): benches, chairs and stools are drawn up to their table or bar, a bar's
+  faded end goes against the wall; a stone chimney breast stands out from the wall behind each hearth.
+  At night a building's inside is dim (`INDOOR_NIGHT`, board/light.ts) with warm pools round the fires and a
+  candle on most tables and the bar (drawn only: what can be seen is the fog's and vision's business).
 - **Doors and windows** are pack pictures fitted to the doorway (doors stretched to the wall's
   thickness so they read across the table); open doors swing on their hinge. Doors inside a
   building stay hidden while its roof is on.

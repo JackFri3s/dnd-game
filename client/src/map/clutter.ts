@@ -47,13 +47,14 @@ const SEATS = new Set(['chair', 'armchair', 'stool']);
  * pushed back a little instead; everything else where it is.
  */
 export function drawnAt(f: Furniture, base = 0): Furniture {
-  const pull = f.kind === 'bench' ? 0.2 : f.kind === 'chair' ? 0.1 : 0;
+  // (the pictures are narrower than their square: drawn up to the table's or the bar's edge)
+  const pull = f.kind === 'bench' ? 0.3 : f.kind === 'chair' ? 0.2 : f.kind === 'stool' ? 0.32 : 0;
   if (!pull && !SEATS.has(f.kind)) return f;
   // (square to its building, which may stand turned in a village: `base`)
   const q = base + (Math.PI / 2) * Math.round((f.a - base) / (Math.PI / 2));
   const off = f.a - q;
   // (its back is towards (sin q, -cos q))
-  const by = Math.abs(off) < 0.3 ? -pull : 0.22;
+  const by = Math.abs(off) < 0.33 ? -pull : 0.08;
   return by ? { ...f, x: f.x + Math.sin(q) * by, y: f.y - Math.cos(q) * by } : f;
 }
 
@@ -105,6 +106,10 @@ export function bitsOf(f: Furniture, seed: number): Bit[] {
       const mug = f.kind === 'bar' && rand(seed, f, i + 60) < 0.7;
       out.push({ key: mug ? 'top-mug' : 'top-bar', x: f.x + ux * s, y: f.y + uy * s, w: mug ? 1 : 0.8, h: mug ? 1 : 0.8, a: f.a + (rand(seed, f, i + 40) - 0.5) * 0.8 });
     }
+  } else if (f.kind === 'table' && rand(seed, f, 1) < 0.3) {
+    // A mug left on a small table now and then (on a cleared one: someone's still drinking).
+    const s = (rand(seed, f, 2) - 0.5) * (f.w - 0.7);
+    out.push({ key: 'top-mug', x: f.x + ux * s, y: f.y + uy * s, w: 1, h: 1, a: rand(seed, f, 3) * Math.PI * 2 });
   } else if (f.kind === 'bench' && rand(seed, f, 1) < 0.3) {
     // A mug left on a bench, now and then.
     const s = (rand(seed, f, 2) - 0.5) * (f.w - 0.6);

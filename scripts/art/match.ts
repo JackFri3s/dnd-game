@@ -106,7 +106,7 @@ export const MAP_RULES: Record<string, MapRule> = {
   well: { cat: c('Structures/Water_Structures/Wells'), name: /^Well_Stone_\w+_[A-D]\d?_2x2$/, take: 6, keep: 3, aspect: 1 },
   column: { cat: c('Structures/Building/Pillars/Stone'), name: /^Pillar_Stone_\w+_[A-Z]1_1x1$/, take: 6, keep: 3, aspect: 1 },
   statue: { cat: c('Structures/Statues'), name: /^Statue_Marble_White_Hooded_Figure_(Bowl|Hands_Cupped|Hands_Out)_2x2$/, take: 3, keep: 3, aspect: 1 },
-  rug: { cat: c('Decor/Rugs_and_Carpets/Rugs/Rectangle/Rectangle_(Large|Medium)'), name: /^Rug_Rectangle_\w+_A1_\dx\d$/, not: /Black/, take: 10, keep: 5, aspect: 1.4 },
+  rug: { cat: c('Decor/Rugs_and_Carpets/Rugs/Rectangle/Rectangle_(Large|Medium)'), name: /^Rug_Rectangle_\w+_A1_\dx\d$/, not: /Black/, take: 10, keep: 4, aspect: 1.4 },
   debris: { cat: c('Structures/Rubble/Rubble_Piles/Stone'), name: /^Rubble_Pile_Stone_Earthy_A\d+_(1x1|2x2)$/, take: 8, keep: 4, aspect: 1 },
   // Over the grass: tufts, long grass, ferns, bushes, flowers and old stumps.
   tuft: { cat: /^Woodlands\/!Wilderness\/Flora\/Grass$/, name: /^Grass_Patch_Green[12]_A\d+_1x1$/, take: 10, keep: 8, aspect: 1.6 },
@@ -162,7 +162,8 @@ export const MAP_RULES: Record<string, MapRule> = {
   'bridge-log-short': { cat: c('Structures/Bridges/Log_Bridges'), name: /^Log_Bridge_Wood_Ashen_Straight_B2_2x4$/, take: 1, keep: 1, aspect: 0.5, scale: 0.5 },
   // Tables laid with food and drink: 2 × 1 and 1 × 1 (an inn's sets, shared/tavern.ts); long ones
   // with a narrow top (the benches stand close along it).
-  [furnitureKey('table')]: { cat: c('Furniture/Tables/(Rectangle|Square)_Tables/Filled'), name: /^Table_(Rectangle_Wood_(Walnut|Dark)_Filled_[AB]1_2x1|Square_Wood_(Dark|Ashen)_Filled_C[12]_1x1)$/, take: 16, keep: 4, aspect: 2, perSize: true },
+  // (most laid, two cleared)
+  [furnitureKey('table')]: { cat: c('Furniture/Tables/(Rectangle|Square)_Tables(/Filled)?'), name: /^Table_(Rectangle_Wood_(Walnut|Dark)_Filled_[AB]1_2x1|Rectangle_Wood_Walnut_[EG]_2x1|Square_Wood_(Dark|Ashen)_Filled_C[12]_1x1)$/, take: 16, keep: 6, aspect: 2, perSize: true },
   [furnitureKey('long table')]: { cat: c('Furniture/Tables/Rectangle_Tables/Filled'), name: /^Table_Rectangle_Wood_(Dark|Ashen)_Filled_[HI][12]_[45]x2$/, take: 8, keep: 3, aspect: 5 },
   [furnitureKey('counter')]: { cat: c('Furniture/Tables/Bars_and_Counters'), name: /^Bar_Wood_\w+_A2_3x1$/, take: 5, keep: 3, aspect: 3 },
   [furnitureKey('bar')]: { cat: c('Furniture/Tables/Bars_and_Counters'), name: /^Bar_Wood_(Walnut|Dark)_A[12]_[35]x1$/, take: 4, keep: 4, aspect: 4, perSize: true },
