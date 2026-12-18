@@ -121,6 +121,10 @@ paths. How the pieces fit together:
   worn lip just inside its edge, mud (not round wells: on cobbles it read as a smudge), darker
   grass at the walls, the grass a little less blue (the test scene's saturation), broad light
   and dark everywhere.
+  Roads are drawn about as wide as the map's `ws` (the bare earth a little narrower, the trodden
+  fray a little wider), so a road never looks wider than it is. A square's open ground reaches
+  the house fronts: patchy cobbles densest in its `core` and in patches beyond, worn earth, and
+  trodden grass at the rim and in the corners (no ring of road colour).
   The browser stretches the pictures smoothly: no filters. Slots in the layer list (`slot:
   'grass2' | 'worn' | 'dirt' | 'cobbles' | 'shade' | 'decor'`) say where they are drawn. Outside
   doors and front doors come from `outerDoors` in art.ts.
@@ -129,12 +133,20 @@ paths. How the pieces fit together:
   dressed stone for temples, keeps, towers and halls). Dungeons get thick stone without posts,
   caves a soft dark rim. These are only drawings: what blocks movement and sight are the walls in
   the place's data.
+- **Fields** (`map/fields.ts`): any outline (strips, wedges, five-sided, curved). Soil turned along
+  its furrows; crops get rows drawn (a dark furrow and a lit crest) along the field's long
+  direction, or along its curved side. No outline: a field without a hedge or wall fades into the
+  grass, with tufts over its edge. Hedges and walls are the map's own fences, along shared lines.
+- **Streams** (`map/stream.ts`): the water through an uneven mask, wider and narrower (`ws`), light
+  shallows by the banks and a darker middle, a dark wet rim, mud on the banks in places; the
+  map's `bits` (rocks with foam and a wake, logs, reed beds of long grass and cattails, bushes
+  leaning out, bare mud, fords with stepping stones), or seeded ones on older maps; ripples with
+  the current.
 - **Fences** (`map/fences.ts`): along any polyline, built by hand: rail fences with posts a little
   uneven in spacing, size and turn, rails slightly bowed, now and then a rail missing or fallen
   beside it and a post leaning out; low dry-stone walls and hedges (rows of bush pictures)
   wander a little along their line. A fence's `look` (`'rail' | 'hedge' | 'drystone'`) picks one;
-  without it a garden's fence is dry stone and the rest are rails. Fields get a wall, a hedge or a
-  rail fence (some none), with a gap for a gate. All seeded from the fence's place.
+  without it a garden's fence is dry stone and the rest are rails. All seeded from the fence's place.
 - **Doors and windows** are pack pictures fitted to the doorway (doors stretched to the wall's
   thickness so they read across the table); open doors swing on their hinge. Doors inside a
   building stay hidden while its roof is on.
@@ -164,9 +176,10 @@ paths. How the pieces fit together:
 - **The hour** (`HOURS` in `board/light.ts`, the numbers of the approved test scene's `TIMES`):
   where shadows fall, how long and in what colour (midday short and up to the right, morning long
   to the left, evening long to the right, night faint), the tint over the map (a small light map,
-  multiplied, warmer on the sun's side and lifted to full colour round fires, lamp posts, lit
-  windows and a lamp by each lit house's front door, larger for inns and halls; the light stays
-  off the roofs), the evening's washes, the colour grade (baked into the tiles as a `grade` op, relative
+  multiplied, warmer on the sun's side and lifted to full colour round fires and lamp posts; the
+  light out of lit windows and front doors is a short, sharp-edged fan per pane, drawn as shapes
+  (`beamShapes`, a mesh added onto the light map, the two multiplied together through one filter)
+  so its edges stay crisp at any zoom, shortened where the next house stands close), the evening's washes, the colour grade (baked into the tiles as a `grade` op, relative
   to the art's noon grade, with a gain per channel for the evening's warm soft-light wash) and the
   darkened screen edges (the textured map only). Creatures' tokens stand in the same light: each
   picture takes the light map's colour where it stands (and the grade's brightness), and its soft
@@ -221,6 +234,6 @@ Open the game with `?art=local` on each screen (remembered on that device; `?art
 5. Commit `wrangler.jsonc` and the new types, let CI pass, deploy as usual.
 
 A new build makes new atlas names (they are named by their content), so devices download only
-what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-8.json` now): when a build
+what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-9.json` now): when a build
 looks different, give the index a new name, so screens still running the old game keep the old
 index and its atlases. Old atlases can be deleted only once no deployed game reads their index.

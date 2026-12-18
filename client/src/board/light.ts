@@ -193,8 +193,15 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
       return { b, x0: Math.min(...xs) - 3, x1: Math.max(...xs) + 3, y0: Math.min(...ys) - 3, y1: Math.max(...ys) + 3 };
     });
     const indoors = (p: { x: number; y: number }) => all.some((o) => p.x > o.x0 && p.x < o.x1 && p.y > o.y0 && p.y < o.y1 && inBuilding(o.b, p));
-    const outFrom = (x: number, y: number, nx: number, ny: number, far: number) => {
-      for (const k of [far, far * 0.55]) if (!indoors({ x: x + nx * k, y: y + ny * k })) return k;
+    // (a short throw, shortened where the next house stands close: the light stays off its roof)
+    const throwOf = (x: number, y: number, nx: number, ny: number, len: number, w: number) => {
+      const tx = -ny * w * 0.5;
+      const ty = nx * w * 0.5;
+      for (const k of [len, len * 0.7, len * 0.45]) {
+        const ex = x + nx * k;
+        const ey = y + ny * k;
+        if (![{ x: ex, y: ey }, { x: ex + tx, y: ey + ty }, { x: ex - tx, y: ey - ty }, { x: x + nx * k * 0.5, y: y + ny * k * 0.5 }].some(indoors)) return k;
+      }
       return null;
     };
     for (const f of place.features) {
@@ -210,13 +217,13 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
         ny = -ny;
       }
       const big = f.w > 1.2;
-      // (an inn or a hall, open late, throws more light)
+      // (an inn or a hall, open late, throws a little more light)
       const more = litAtNight(b) ? 1.15 : 1;
-      const k = outFrom(f.x, f.y, nx, ny, 1.6 * more);
-      if (k === null) continue;
       const w0 = Math.max(0.7, Math.min(1.6, f.w * 0.8));
-      const beam = { w0, w1: w0 + 1.0, len: 2 * k, panes: big ? 3 : 2 };
-      lights.push({ x: f.x + nx * k, y: f.y + ny * k, rx: beam.w1 / 2, ry: k, a: Math.atan2(ny, nx), k: Math.min(1, hour.lamps * 1.15), kind: 'window', beam });
+      const len = throwOf(f.x, f.y, nx, ny, (big ? 2.4 : 2.1) * more, w0 + 0.9);
+      if (len === null) continue;
+      const beam = { w0, w1: w0 + 0.9 * (len / 2.1), len, panes: big ? 3 : 2 };
+      lights.push({ x: f.x + nx * (len / 2 + 0.04), y: f.y + ny * (len / 2 + 0.04), rx: beam.w1 / 2, ry: len / 2, a: Math.atan2(ny, nx), k: Math.min(1, hour.lamps * 1.15), kind: 'window', beam });
       glows.push({ x: f.x + nx * 0.1, y: f.y + ny * 0.1, rx: big ? 1.1 : 0.7, ry: 0.45, a: f.a, color: PANE, alpha: 0.42 * hour.lamps });
     }
   }
@@ -226,8 +233,8 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
       if (!d.front) continue;
       const late = litAtNight(d.building);
       if (hour.name === 'night' && !late && !lit(d.x + 0.5, d.y)) continue;
-      const len = late ? 4 : 3.4;
-      const beam = { w0: 0.95, w1: 2.1, len, panes: 1 };
+      const len = late ? 3.0 : 2.6;
+      const beam = { w0: 0.95, w1: 2.0, len, panes: 1 };
       lights.push({ x: d.x + d.out.x * len * 0.5, y: d.y + d.out.y * len * 0.5, rx: beam.w1 / 2, ry: len / 2, a: Math.atan2(d.out.y, d.out.x), k: Math.min(1, hour.lamps * (late ? 1.05 : 0.9)), kind: 'window', beam });
       glows.push({ x: d.x + d.out.x * 0.3, y: d.y + d.out.y * 0.3, rx: 0.5, ry: 0.5, a: 0, color: BLOOM, alpha: 0.3 * hour.lamps });
     }
@@ -281,7 +288,11 @@ export function lightMap(spec: LightSpec): HTMLCanvasElement | null {
   return c;
 }
 
-/** The lights on the ground on a see-through picture (`px` pixels a unit), kept off the roofs. */
+/**
+ * The round lights on the ground (fires, lamps, carried lights) on a see-through picture (`px`
+ * pixels a unit), kept off the roofs. The light out of windows and doors is drawn apart, crisp
+ * at any zoom (`beamShapes`).
+ */
 function lightsPicture(spec: LightSpec, lights: LightSpec['lights'], px: number): HTMLCanvasElement | null {
   const { box } = spec;
   const lc = document.createElement('canvas');
@@ -290,39 +301,9 @@ function lightsPicture(spec: LightSpec, lights: LightSpec['lights'], px: number)
   const lg = lc.getContext('2d');
   if (!lg) return null;
   lg.setTransform(px, 0, 0, px, -box.x * px, -box.y * px);
+  lights = lights.filter((l) => !l.beam);
   for (const l of lights) {
     const g = lg;
-    if (l.beam) {
-      // A fan per pane from the wall outwards (x along the light, y across it).
-      const { w0, w1, len, panes } = l.beam;
-      g.save();
-      g.translate(l.x, l.y);
-      g.rotate(l.a);
-      g.translate(-len / 2, 0);
-      const gr = g.createLinearGradient(0, 0, len, 0);
-      gr.addColorStop(0, `rgba(255,178,96,${0.95 * l.k})`);
-      gr.addColorStop(0.35, `rgba(255,178,96,${0.6 * l.k})`);
-      gr.addColorStop(1, 'rgba(255,178,96,0)');
-      g.fillStyle = gr;
-      g.beginPath();
-      // (the bars between panes: thin dark gaps, wider further out)
-      for (let i = 0; i < panes; i++) {
-        const gap0 = panes > 1 ? 0.035 : 0;
-        const gap1 = panes > 1 ? 0.09 : 0;
-        const a0 = -w0 / 2 + (w0 * i) / panes + (i ? gap0 : 0);
-        const b0 = -w0 / 2 + (w0 * (i + 1)) / panes - (i < panes - 1 ? gap0 : 0);
-        const a1 = -w1 / 2 + (w1 * i) / panes + (i ? gap1 : 0);
-        const b1 = -w1 / 2 + (w1 * (i + 1)) / panes - (i < panes - 1 ? gap1 : 0);
-        g.moveTo(0, a0);
-        g.lineTo(0, b0);
-        g.lineTo(len, b1);
-        g.lineTo(len, a1);
-        g.closePath();
-      }
-      g.fill();
-      g.restore();
-      continue;
-    }
     g.save();
     g.translate(l.x, l.y);
     g.rotate(l.a);
@@ -351,13 +332,57 @@ function lightsPicture(spec: LightSpec, lights: LightSpec['lights'], px: number)
   return lc;
 }
 
+/** How the light out of a window or door fades along its throw (0 at the wall, 1 at its end): as the test scene. */
+export const BEAM_FADE: [number, number][] = [
+  [0, 0.95],
+  [0.35, 0.55],
+  [1, 0],
+];
+export const BEAM_COLOUR = [255, 178, 96] as const;
+
 /**
- * The light out of windows and doors once more, to lay over the map with a screen blend: lamplight
- * looks brighter than daylight at night (as the test scene's). Null when there is none.
+ * The light out of windows and doors as sharp-edged shapes (map units): a fan per pane from the
+ * wall outwards, each four corners (wall side first) and how bright it is (k). Drawn as shapes,
+ * not into the soft light picture, so its edges stay crisp at any zoom.
  */
-export function beamGlow(spec: LightSpec): HTMLCanvasElement | null {
-  if (spec.ambient === null || typeof document === 'undefined') return null;
-  const beams = spec.lights.filter((l) => l.beam);
-  if (!beams.length) return null;
-  return lightsPicture(spec, beams, Math.max(1, Math.min(2, 1024 / Math.max(spec.box.w, spec.box.h))));
+export function beamShapes(spec: LightSpec): { k: number; quad: [number, number, number, number, number, number, number, number] }[] {
+  const out: { k: number; quad: [number, number, number, number, number, number, number, number] }[] = [];
+  for (const l of spec.lights) {
+    if (!l.beam) continue;
+    const { w0, w1, len, panes } = l.beam;
+    const c = Math.cos(l.a);
+    const s = Math.sin(l.a);
+    // (x along the light from the wall, y across it)
+    const at = (x: number, y: number): [number, number] => [l.x + (x - len / 2) * c - y * s, l.y + (x - len / 2) * s + y * c];
+    for (let i = 0; i < panes; i++) {
+      // (the bars between panes: thin dark gaps, wider further out)
+      const gap0 = panes > 1 ? 0.035 : 0;
+      const gap1 = panes > 1 ? 0.09 : 0;
+      const a0 = -w0 / 2 + (w0 * i) / panes + (i ? gap0 : 0);
+      const b0 = -w0 / 2 + (w0 * (i + 1)) / panes - (i < panes - 1 ? gap0 : 0);
+      const a1 = -w1 / 2 + (w1 * i) / panes + (i ? gap1 : 0);
+      const b1 = -w1 / 2 + (w1 * (i + 1)) / panes - (i < panes - 1 ? gap1 : 0);
+      out.push({ k: l.k, quad: [...at(0, a0), ...at(0, b0), ...at(len, b1), ...at(len, a1)] });
+    }
+  }
+  return out;
+}
+
+/** How much window and door light falls on a point (0…1, for the creatures standing in it). */
+export function beamAt(spec: LightSpec, x: number, y: number): number {
+  let best = 0;
+  for (const l of spec.lights) {
+    if (!l.beam) continue;
+    const dx = x - l.x;
+    const dy = y - l.y;
+    if (dx * dx + dy * dy > l.ry * l.ry + l.rx * l.rx) continue;
+    const c = Math.cos(l.a);
+    const s = Math.sin(l.a);
+    const u = (dx * c + dy * s + l.beam.len / 2) / l.beam.len;
+    const v = -dx * s + dy * c;
+    if (u < 0 || u > 1 || Math.abs(v) > (l.beam.w0 + (l.beam.w1 - l.beam.w0) * u) / 2) continue;
+    const f = u < 0.35 ? 0.95 - (0.4 * u) / 0.35 : 0.55 * (1 - (u - 0.35) / 0.65);
+    best = Math.max(best, f * l.k);
+  }
+  return best;
 }

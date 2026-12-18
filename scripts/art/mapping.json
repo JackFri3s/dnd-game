@@ -523,6 +523,60 @@
    "aspect": 1,
    "keep": 1
   },
+  "reeds": {
+   "files": [
+    "core:Swamp/!Wilderness/Flora/Water_Plants/Cattails/Cattail_Brown_A10_1x1.webp",
+    "core:Swamp/!Wilderness/Flora/Water_Plants/Cattails/Cattail_Brown_A2_1x1.webp",
+    "core:Swamp/!Wilderness/Flora/Water_Plants/Cattails/Cattail_Brown_A4_1x1.webp",
+    "core:Swamp/!Wilderness/Flora/Water_Plants/Cattails/Cattail_Brown_A8_1x1.webp",
+    "core:Swamp/!Wilderness/Flora/Water_Plants/Cattails/Cattail_Yellow_A10_1x1.webp",
+    "core:Swamp/!Wilderness/Flora/Water_Plants/Cattails/Cattail_Yellow_A2_1x1.webp",
+    "core:Swamp/!Wilderness/Flora/Water_Plants/Cattails/Cattail_Yellow_A4_1x1.webp",
+    "core:Swamp/!Wilderness/Flora/Water_Plants/Cattails/Cattail_Yellow_A8_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 5
+  },
+  "stone": {
+   "files": [
+    "core:Woodlands/!Wilderness/Decor/Rocks/Stones/Stone_Mossy_B10_1x1.webp",
+    "core:Woodlands/!Wilderness/Decor/Rocks/Stones/Stone_Mossy_B13_1x1.webp",
+    "core:Woodlands/!Wilderness/Decor/Rocks/Stones/Stone_Mossy_B16_1x1.webp",
+    "core:Woodlands/!Wilderness/Decor/Rocks/Stones/Stone_Mossy_B19_1x1.webp",
+    "core:Woodlands/!Wilderness/Decor/Rocks/Stones/Stone_Mossy_B22_1x1.webp",
+    "core:Woodlands/!Wilderness/Decor/Rocks/Stones/Stone_Mossy_B25_1x1.webp",
+    "core:Woodlands/!Wilderness/Decor/Rocks/Stones/Stone_Mossy_B3_1x1.webp",
+    "core:Woodlands/!Wilderness/Decor/Rocks/Stones/Stone_Mossy_B6_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 5
+  },
+  "foam": {
+   "files": [
+    "core:Aquatic/!Wilderness/Water/Foam/Water_Foam_Medium_A1_1x1.webp",
+    "core:Aquatic/!Wilderness/Water/Foam/Water_Foam_Medium_A3_1x1.webp",
+    "core:Aquatic/!Wilderness/Water/Foam/Water_Foam_Medium_A6_1x1.webp",
+    "core:Aquatic/!Wilderness/Water/Foam/Water_Foam_Medium_A9_1x1.webp",
+    "core:Aquatic/!Wilderness/Water/Foam/Water_Foam_Medium_C2_1x1.webp",
+    "core:Aquatic/!Wilderness/Water/Foam/Water_Foam_Medium_C5_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 4
+  },
+  "log": {
+   "files": [
+    "core:Woodlands/!Wilderness/Flora/Trees/Logs/Log_Ashen_A2_6x2.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Logs/Log_Ashen_A5_6x2.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Logs/Log_Dark_A2_6x2.webp",
+    "core:Woodlands/!Wilderness/Flora/Trees/Logs/Log_Dark_A5_6x2.webp"
+   ],
+   "as": "object",
+   "aspect": 3,
+   "keep": 3
+  },
   "furniture:table": {
    "files": [
     "core:!Core_Settlements/Furniture/Tables/Rectangle_Tables/Filled/Table_Rectangle_Wood_Ashen_Filled_A1_2x1.webp",
@@ -4189,15 +4243,8 @@
    "kind": "tile",
    "units": 2.2,
    "tone": {
-    "brightness": 1.22
-   }
-  },
-  "ground:cobble2": {
-   "file": "core:!Core_Settlements/Textures/Stone_Floors/Cobblestone_Square_B_03.jpg",
-   "kind": "tile",
-   "units": 2.2,
-   "tone": {
-    "brightness": 1.22
+    "brightness": 1.14,
+    "contrast": 1.3
    }
   },
   "ground:grass2": {
@@ -4214,6 +4261,15 @@
    "file": "core:Woodlands/!Wilderness/Textures/Dirt/Dirt_A_01.jpg",
    "kind": "tile",
    "units": 5
+  },
+  "ground:cobble2": {
+   "file": "core:!Core_Settlements/Textures/Stone_Floors/Cobblestone_Square_B_03.jpg",
+   "kind": "tile",
+   "units": 2.2,
+   "tone": {
+    "brightness": 1.14,
+    "contrast": 1.3
+   }
   },
   "floor:wood": {
    "file": "core:!Core_Settlements/Textures/Wooden_Floors/Wooden_Flooring_A_Walnut.jpg",

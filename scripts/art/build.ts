@@ -180,9 +180,11 @@ async function loadTexture(root: string, f: PackFile, t: MappedTexture): Promise
     let out = sharp(await block.png().toBuffer()).resize(w * 3, h * rep, { kernel: 'lanczos3', fit: 'fill' });
     out = sharp(await out.png().toBuffer()).extract({ left: w, top: rep === 3 ? h : 0, width: w, height: h });
     if (t.tone) {
-      const { brightness = 1, saturation = 1, hue = 0, gamma } = t.tone;
+      const { brightness = 1, saturation = 1, hue = 0, gamma, contrast } = t.tone;
       out = sharp(await out.png().toBuffer()).modulate({ brightness, saturation, hue });
       if (gamma) out = out.gamma(gamma);
+      // (contrast round the middle grey: darker joints, lighter stones)
+      if (contrast) out = sharp(await out.png().toBuffer()).linear(contrast, 128 * (1 - contrast));
     }
     out = sharp(await out.png().toBuffer()).removeAlpha().modulate(GRADE).linear([CONTRAST, CONTRAST, CONTRAST], [CONTRAST_OFFSET, CONTRAST_OFFSET, CONTRAST_OFFSET]);
     return out.webp({ quality, effort: 5 }).toBuffer();

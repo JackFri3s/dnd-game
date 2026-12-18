@@ -4,12 +4,12 @@
 // changes (the map's camera only moves the whole layer). Colours come from the stylesheet
 // (css.ts), so themes and looks apply.
 
-import { Container, Graphics, ImageSource, Sprite, Text, Texture, type TextStyleOptions } from 'pixi.js';
+import { Container, Graphics, ImageSource, AlphaFilter, MeshSimple, Sprite, Text, Texture, type TextStyleOptions } from 'pixi.js';
 import type { Point } from '../../../shared/geometry.ts';
 import type { CssProbe, Look } from './css.ts';
 import { circleLoop, dashLoops, fillLoop, flatten, solidLoop, type Loop } from './shapes.ts';
 import type { FogPicture } from './fog.ts';
-import { beamGlow, lightMap, type LightSpec } from './light.ts';
+import { BEAM_COLOUR, BEAM_FADE, beamAt, beamShapes, lightMap, type LightSpec } from './light.ts';
 import { iconPath, type IconName } from '../components/Icon.tsx';
 
 /** Shapes are built this many times bigger and scaled down (curves get enough points). */
@@ -114,6 +114,53 @@ const turnGlow = () =>
     [0.45, 'rgba(255,190,100,0.45)'],
     [1, 'rgba(255,170,80,0)'],
   ]);
+
+/** The fade of window and door light along its throw (warm, see-through at its end), made once. */
+let beamFade: Texture | null = null;
+function beamTexture(): Texture {
+  if (beamFade) return beamFade;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 2;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createLinearGradient(0, 0, 128, 0);
+  for (const [at, a] of BEAM_FADE) grad.addColorStop(at, `rgba(${BEAM_COLOUR.join(',')},${a})`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 2);
+  beamFade = new Texture({ source: new ImageSource({ resource: c, scaleMode: 'linear' }) });
+  return beamFade;
+}
+
+/**
+ * The light out of windows and doors as sharp-edged shapes: one mesh per brightness, each fan a
+ * quad with the fade laid along its throw (null: none).
+ */
+function beamMeshes(spec: LightSpec): MeshSimple[] {
+  const byK = new Map<number, number[]>();
+  for (const b of beamShapes(spec)) {
+    const k = Math.round(b.k * 20) / 20;
+    if (k <= 0) continue;
+    const list = byK.get(k) ?? [];
+    list.push(...b.quad);
+    byK.set(k, list);
+  }
+  const out: MeshSimple[] = [];
+  for (const [k, q] of byK) {
+    const n = q.length / 8;
+    const vertices = new Float32Array(q);
+    const uvs = new Float32Array(n * 8);
+    const indices = new Uint32Array(n * 6);
+    for (let i = 0; i < n; i++) {
+      // (wall side at u 0, the far end at 1)
+      uvs.set([0, 0.5, 0, 0.5, 1, 0.5, 1, 0.5], i * 8);
+      indices.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+    }
+    const mesh = new MeshSimple({ texture: beamTexture(), vertices, uvs, indices });
+    mesh.alpha = Math.min(1, k);
+    out.push(mesh);
+  }
+  return out;
+}
 
 const g = () => {
   const x = new Graphics();
@@ -531,8 +578,10 @@ export class Overlay {
     const j = Math.max(0, Math.min(L.h - 1, Math.floor((y - L.y) * L.px)));
     const k = (j * L.w + i) * 4;
     const [gr, gg, gb] = this.sun.gain;
-    const ch = (v: number, f: number) => Math.max(0, Math.min(255, Math.round(v * f)));
-    return (ch(L.data[k], gr) << 16) | (ch(L.data[k + 1], gg) << 8) | ch(L.data[k + 2], gb);
+    // (window and door light is drawn apart, as shapes: added here)
+    const b = this.lightSpec ? beamAt(this.lightSpec, x, y) : 0;
+    const ch = (v: number, f: number, add: number) => Math.max(0, Math.min(255, Math.round((v + add * b) * f)));
+    return (ch(L.data[k], gr, BEAM_COLOUR[0]) << 16) | (ch(L.data[k + 1], gg, BEAM_COLOUR[1]) << 8) | ch(L.data[k + 2], gb, BEAM_COLOUR[2]);
   }
 
   private drawToken(c: Container, t: TokenSpec, css: CssProbe): Lit {
@@ -712,39 +761,49 @@ export class Overlay {
     this.light.update(JSON.stringify(spec), (c) => {
       this.lightTexture?.destroy(true);
       this.lightTexture = null;
-      this.beamTexture?.destroy(true);
-      this.beamTexture = null;
       this.lightPixels = null;
+      this.lightSpec = null;
       this.sun = spec?.sun ?? null;
       if (this.last) this.drawTokens(this.last);
       if (!spec) return;
       const { box } = spec;
-      // The hour's tint, lifted where lights fall (one soft picture, multiplied).
+      // The hour's tint, lifted where lights fall: one soft picture for the fires and lamps, and
+      // the light out of windows and doors as crisp shapes added onto it; the two together
+      // multiplied over the map (as one: a filter gathers them; not the passthrough one, whose shader text this Pixi version misreads).
       const map = lightMap(spec);
       if (map) {
         this.lightTexture = new Texture({ source: new ImageSource({ resource: map, scaleMode: 'linear' }) });
         // (read back once, for the creatures standing in it)
         const data = map.getContext('2d')?.getImageData(0, 0, map.width, map.height).data;
         if (data) this.lightPixels = { data, x: box.x, y: box.y, w: map.width, h: map.height, px: map.width / box.w };
+        this.lightSpec = spec;
         if (this.last) this.drawTokens(this.last);
         const tint = new Sprite(this.lightTexture);
         tint.position.set(box.x, box.y);
         tint.width = box.w;
         tint.height = box.h;
-        tint.blendMode = 'multiply';
-        c.addChild(tint);
-      }
-      // Light out of windows and doors once more, brighter than the ground it falls on.
-      const beams = beamGlow(spec);
-      if (beams) {
-        this.beamTexture = new Texture({ source: new ImageSource({ resource: beams, scaleMode: 'linear' }) });
-        const glow = new Sprite(this.beamTexture);
-        glow.position.set(box.x, box.y);
-        glow.width = box.w;
-        glow.height = box.h;
-        glow.blendMode = 'screen';
-        glow.alpha = 0.5;
-        c.addChild(glow);
+        const beams = beamMeshes(spec);
+        if (beams.length) {
+          const lit = new Container();
+          lit.addChild(tint);
+          for (const m of beams) {
+            m.blendMode = 'add';
+            lit.addChild(m);
+          }
+          const gather = new AlphaFilter({ alpha: 1 });
+          gather.blendMode = 'multiply';
+          lit.filters = [gather];
+          c.addChild(lit);
+          // Lamplight looks brighter than daylight at night (as the test scene's): once more, screened.
+          for (const m of beamMeshes(spec)) {
+            m.blendMode = 'screen';
+            m.alpha *= 0.25;
+            c.addChild(m);
+          }
+        } else {
+          tint.blendMode = 'multiply';
+          c.addChild(tint);
+        }
       }
       // (soft-light washes are folded into the light map; screen ones go on top)
       for (const wash of spec.wash) {
@@ -773,7 +832,7 @@ export class Overlay {
     });
   }
   private lightTexture: Texture | null = null;
-  private beamTexture: Texture | null = null;
+  private lightSpec: LightSpec | null = null;
   private lightPixels: { data: Uint8ClampedArray; x: number; y: number; w: number; h: number; px: number } | null = null;
   private sun: LightSpec['sun'] = null;
 

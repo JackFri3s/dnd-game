@@ -18,13 +18,14 @@ const deg = (a: number) => (a * 180) / Math.PI;
  * the joints and in the gaps of missing stones, and their shade.
  */
 type GroundPattern = { key: string; deg: number; ox: number; oy: number };
-const GROUND_TEX = ['ground:grass', 'ground:worn', 'ground:dirt', 'ground:cobble', 'ground:cobble2'];
+const GROUND_TEX = ['ground:grass', 'ground:worn', 'ground:dirt', 'ground:cobble', 'ground:cobble2', 'ground:water'];
 /** Every mask picture the ground uses, with an id each. */
 function groundMasks(g: Ground, id: string): [string, Pic][] {
   const out: [string, Pic][] = [];
   if (g.grass2) out.push([`grass2-${id}`, g.grass2]);
   if (g.worn) out.push([`worn-${id}`, g.worn]);
   if (g.dirt) out.push([`dirt-${id}`, g.dirt]);
+  if (g.stream) out.push([`water-${id}`, g.stream.water], [`shallow-${id}`, g.stream.shallow], [`bank-${id}`, g.stream.bank]);
   g.cobbles.forEach((c, k) => {
     out.push([`cob-${k}-${id}`, c.base], [`cgrass-${k}-${id}`, c.grass], [`grime-${k}-${id}`, c.grime], [`joints-${k}-${id}`, c.joints]);
     c.laid.forEach((l, j) => out.push([`laid-${k}-${j}-${id}`, l.mask]));
@@ -165,6 +166,7 @@ export const PlaceLayer = memo(function PlaceLayer({
         return <rect key={i} className={`t-${l.slot}`} x={pic.x} y={pic.y} width={pic.w} height={pic.h} fill={`url(#${patternId(key, 0)})`} mask={`url(#${l.slot}-${maskId})`} />;
       }
       if (ground && tex && l.slot === 'cobbles') return <CobbleLayers key={i} ground={ground} tex={tex} maskId={maskId} />;
+      if (ground?.stream && tex && l.slot === 'water') return <StreamLayers key={i} ground={ground} tex={tex} maskId={maskId} />;
       if (l.slot === 'shade' && ground?.shade) return <image key={i} className="t-shade" href={ground.shade} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />;
       if (l.slot === 'decor' && art && pictured.has('decor')) return <SpotPictures key={i} art={art} seed={place.seed} spots={visible.get('decor')!} />;
       return null;
@@ -282,6 +284,26 @@ function CobbleLayers({ ground, tex, maskId }: { ground: Ground; tex: LoadedArt;
         );
       })}
     </>
+  );
+}
+
+/**
+ * A place's streams (map/stream.ts): the mud of the banks, the water through its uneven mask,
+ * light shallows near the banks, ripples and foam. Its depth and wet rim are in the ground's shade.
+ */
+function StreamLayers({ ground, tex, maskId }: { ground: Ground; tex: LoadedArt; maskId: string }) {
+  const s = ground.stream!;
+  const water = texKey(tex, 'ground:water');
+  const dirt = texKey(tex, 'ground:dirt');
+  const box = (p: Pic) => ({ x: p.x, y: p.y, width: p.w, height: p.h });
+  return (
+    <g className="t-stream">
+      {dirt && <rect {...box(s.bank)} fill={`url(#${patternId(dirt, 0)})`} mask={`url(#bank-${maskId})`} />}
+      {water && <rect {...box(s.water)} fill={`url(#${patternId(water, 0)})`} mask={`url(#water-${maskId})`} />}
+      <rect className="t-shallow" {...box(s.shallow)} mask={`url(#shallow-${maskId})`} />
+      {s.ripples && <path className="t-ripples" d={s.ripples} />}
+      {s.foam && <path className="t-foam" d={s.foam} />}
+    </g>
   );
 }
 

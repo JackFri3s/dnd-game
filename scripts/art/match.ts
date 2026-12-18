@@ -44,7 +44,7 @@ export interface MappedTexture {
   /** Quarter turns clockwise first (so boards and furrows run along x). */
   turn?: number;
   /** A colour change for this texture only (sharp's modulate, then a gamma; the cobbles are lifted a little). */
-  tone?: { brightness?: number; saturation?: number; hue?: number; gamma?: number };
+  tone?: { brightness?: number; saturation?: number; hue?: number; gamma?: number; contrast?: number };
 }
 
 export interface Mapping {
@@ -111,6 +111,11 @@ export const MAP_RULES: Record<string, MapRule> = {
   leaves: { cat: /^Woodlands\/!Wilderness\/Flora\/Leaves$/, name: /^Fallen_Leaf_\w+_A\d+_1x1$/, take: 10, keep: 6, aspect: 1 },
   twig: { cat: /^Woodlands\/!Wilderness\/Flora\/Sticks_Twigs_Branches\/Twigs$/, name: /^Twig_Wood_Ashen_A\d+_1x1$/, take: 6, keep: 4, aspect: 1 },
   'flower-small': { cat: /^Woodlands\/!Wilderness\/Flora\/Flowers$/, name: /^Flower_(White|Yellow|Purple|Blue|Red)_A\d_1x1$/, take: 10, keep: 6, aspect: 1 },
+  // Along streams: cattail heads among the reeds, mossy stones, foam at rocks, a fallen log.
+  reeds: { cat: /^Swamp\/!Wilderness\/Flora\/Water_Plants\/Cattails$/, name: /^Cattail_(Brown|Yellow)_A([2-4]|[7-9]|10|12)_1x1$/, take: 8, keep: 5, aspect: 1 },
+  stone: { cat: /^Woodlands\/!Wilderness\/Decor\/Rocks\/Stones$/, name: /^Stone_Mossy_B\d+_1x1$/, take: 8, keep: 5, aspect: 1 },
+  foam: { cat: /^Aquatic\/!Wilderness\/Water\/Foam$/, name: /^Water_Foam_Medium_[AC]\d_1x1$/, take: 6, keep: 4, aspect: 1 },
+  log: { cat: /^Woodlands\/!Wilderness\/Flora\/Trees\/Logs$/, name: /^Log_(Dark|Ashen)_A\d_6x2$/, take: 4, keep: 3, aspect: 3 },
   'rubble-small': { cat: c('Structures/Rubble/Rubble_Pieces/Stone'), name: /^Rubble_Stone_Earthy_A\d+_1x1$/, take: 8, keep: 5, aspect: 1 },
   // Ways in and out.
   'cave-mouth': { cat: /^(Woodlands|Mountain)\/!Wilderness\/Decor\/Rocks\/Stalagmites$/, name: /^Stalagmite_Hole_Rock_(Mossy|Earthy)_A\d+_1x1$/, take: 4, keep: 2, aspect: 1 },
@@ -258,9 +263,10 @@ export const TEXTURE_RULES: Record<string, TextureRule> = {
   'field:green': { cat: T('Crops'), name: /^Crops_Wheat_Green_A$/, kind: 'tile', units: 5 },
   'field:gold': { cat: T('Crops'), name: /^Crops_Wheat_Yellow_A$/, kind: 'tile', units: 5 },
   // Cobbles at the test scene's scale, a little lighter (the earth's colour is multiplied over
-  // them, as in the test scene); a second laying of the same fans for re-laid patches.
-  'ground:cobble': { cat: T('Stone_Floors'), name: /^Cobblestone_Square_B_01$/, kind: 'tile', units: 2.2, tone: { brightness: 1.22 } },
-  'ground:cobble2': { cat: T('Stone_Floors'), name: /^Cobblestone_Square_B_03$/, kind: 'tile', units: 2.2, tone: { brightness: 1.22 } },
+  // them, as in the test scene) and with more contrast between stones and joints; a second
+  // laying of the same fans for re-laid patches.
+  'ground:cobble': { cat: T('Stone_Floors'), name: /^Cobblestone_Square_B_01$/, kind: 'tile', units: 2.2, tone: { brightness: 1.14, contrast: 1.3 } },
+  'ground:cobble2': { cat: T('Stone_Floors'), name: /^Cobblestone_Square_B_03$/, kind: 'tile', units: 2.2, tone: { brightness: 1.14, contrast: 1.3 } },
   'wall:wood': { cat: WALLS('Walls_and_Curbs/Wall_Wood_D'), name: /^Wall_Wood_Walnut_D_Straight_Path$/, kind: 'strip', units: 0.3 },
   'wall:stone': { cat: WALLS('Walls_and_Curbs/Wall_Stone_C'), name: /^Wall_Stone_Earthy_C_Straight_Path$/, kind: 'strip', units: 0.4 },
   'wall:dungeon': { cat: WALLS('Walls_and_Curbs/Wall_Stone_D'), name: /^Wall_Stone_Earthy_D_Straight_Path$/, kind: 'strip', units: 0.5 },

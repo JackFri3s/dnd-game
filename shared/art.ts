@@ -61,7 +61,7 @@ export const SIZE_SQUARES: Record<string, number> = { Tiny: 1, Small: 1, Medium:
  * The name of the art index this build of the game reads. A new art build that looks different
  * gets a new name, so screens still running the old game keep reading the old index and atlases.
  */
-export const ART_INDEX = 'index-8.json';
+export const ART_INDEX = 'index-9.json';
 
 export const ART_CREDIT = 'Map art and tokens from Forgotten Adventures, www.forgotten-adventures.net';
 
@@ -139,6 +139,8 @@ export const MAP_THINGS = [
   'crop', 'cart', 'bridge', 'wheelbarrow', 'firewood', 'lean-to', 'hay',
   // Roofs: stone chimneys and their smoke.
   'chimney', 'smoke',
+  // Along streams (client/src/map/stream.ts): cattails among the reeds, mossy stones, foam, a fallen log.
+  'reeds', 'stone', 'foam', 'log',
 ] as const;
 
 /**

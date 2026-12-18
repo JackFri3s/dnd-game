@@ -15,20 +15,16 @@ import type { Point } from '../../../shared/geometry.ts';
 import { looseWalls, type Feature, type Place } from '../../../shared/places.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 import { furnitureKey } from '../../../shared/art.ts';
-import { outerDoors, rowsOf, type OuterDoor, type Spot } from './art.ts';
+import { outerDoors, type OuterDoor, type Spot } from './art.ts';
+import { rowsOf } from './fields.ts';
+import { streamOf, type Stream } from './stream.ts';
 import { texTint } from './biome-art.ts';
 import { partsOf, type Part } from './houses.ts';
 import { offsetLine } from './svg.ts';
 import { boxOf, distToPolyline, pointInPoly } from '../../../shared/shapes.ts';
+import { blur, clamp01, fieldNoise, maskPic, mulInto, onGrid, pic, shapeCanvas, sstep, strokeRoad, toImage, type Pic } from './raster.ts';
 
-/** A picture laid over a part of the place (map units): a mask, or a shade to multiply. */
-export interface Pic {
-  href: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+export type { Pic };
 
 /** A patch of cobbles re-laid another way (turned and shifted), so the fans never repeat. */
 interface Laid {
@@ -69,6 +65,8 @@ export interface Ground {
    * its dark worn lip, mud, darker grass by the walls and broad light and dark across the land.
    */
   shade: string | null;
+  /** The streams' water, shallows, banks, ripples and foam (map/stream.ts). */
+  stream: Stream | null;
   /** Plants, crops and clutter, drawn as pictures (group 'decor'). */
   decor: Spot[];
 }
@@ -137,53 +135,6 @@ function buckets<T>(items: T[], box: (t: T) => [number, number, number, number])
   return (p: Point) => cells.get(key(Math.floor(p.x / 4), Math.floor(p.y / 4))) ?? none;
 }
 
-/** Blurs a one-channel picture in place (a box blur, run twice: close to a soft gaussian). */
-function blur(v: Float32Array, w: number, h: number, r: number) {
-  if (r < 1) return;
-  const tmp = new Float32Array(v.length);
-  const pass = (src: Float32Array, dst: Float32Array, horizontal: boolean) => {
-    const n = horizontal ? w : h;
-    const lines = horizontal ? h : w;
-    for (let l = 0; l < lines; l++) {
-      let sum = 0;
-      const at = (i: number) => {
-        const k = Math.max(0, Math.min(n - 1, i));
-        return horizontal ? src[l * w + k] : src[k * w + l];
-      };
-      for (let i = -r; i <= r; i++) sum += at(i);
-      for (let i = 0; i < n; i++) {
-        dst[horizontal ? l * w + i : i * w + l] = sum / (2 * r + 1);
-        sum += at(i + r + 1) - at(i - r);
-      }
-    }
-  };
-  for (let k = 0; k < 2; k++) {
-    pass(v, tmp, true);
-    pass(tmp, v, false);
-  }
-}
-
-/** A canvas to draw a one-channel shape picture on, `res` pixels per map unit. */
-function shapeCanvas(cw: number, ch: number, res: number) {
-  const canvas = document.createElement('canvas');
-  canvas.width = cw;
-  canvas.height = ch;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  ctx.setTransform(res, 0, 0, res, 0, 0);
-  ctx.fillStyle = '#fff';
-  ctx.strokeStyle = '#fff';
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  const read = () => {
-    const data = ctx.getImageData(0, 0, cw, ch).data;
-    const v = new Float32Array(cw * ch);
-    // (the alpha: white drawn see-through keeps its colour channels at full white)
-    for (let i = 0; i < v.length; i++) v[i] = data[i * 4 + 3] / 255;
-    return v;
-  };
-  return { ctx, read };
-}
-
 const polyPath = (ctx: CanvasRenderingContext2D, poly: Point[]) => {
   ctx.beginPath();
   poly.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
@@ -210,109 +161,6 @@ const partPath = (ctx: CanvasRenderingContext2D, p: Part, grow = 0, off: Point =
   });
   ctx.closePath();
 };
-
-function toImage(cw: number, ch: number, fill: (i: number, px: Uint8ClampedArray) => void, jpeg = false) {
-  const canvas = document.createElement('canvas');
-  canvas.width = cw;
-  canvas.height = ch;
-  const ctx = canvas.getContext('2d')!;
-  const img = ctx.createImageData(cw, ch);
-  for (let i = 0; i < cw * ch; i++) fill(i, img.data);
-  ctx.putImageData(img, 0, 0);
-  return jpeg ? canvas.toDataURL('image/jpeg', 0.92) : canvas.toDataURL();
-}
-
-/** The soft ground of an outdoor place (villages, open land). */
-const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
-/** 0 below a, 1 above b, smooth in between. */
-const sstep = (a: number, b: number, x: number) => {
-  const t = clamp01((x - a) / (b - a));
-  return t * t * (3 - 2 * t);
-};
-
-/**
- * Value noise with a lattice one unit apart, and its sum over octaves (fbm, 0…1): as the approved
- * test scene's ground masks, so their edges break up the same way.
- */
-function fieldNoise(seed: number) {
-  const hash = (x: number, y: number) => {
-    let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 982451653)) | 0;
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    h ^= h >>> 16;
-    return (h >>> 0) / 4294967296;
-  };
-  const value = (x: number, y: number) => {
-    const ix = Math.floor(x);
-    const iy = Math.floor(y);
-    let fx = x - ix;
-    let fy = y - iy;
-    fx = fx * fx * (3 - 2 * fx);
-    fy = fy * fy * (3 - 2 * fy);
-    const a = hash(ix, iy);
-    const b = hash(ix + 1, iy);
-    const c = hash(ix, iy + 1);
-    const d = hash(ix + 1, iy + 1);
-    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
-  };
-  const fbm = (x: number, y: number, oct = 4) => {
-    let s = 0;
-    let a = 0.5;
-    let f = 1;
-    let t = 0;
-    for (let o = 0; o < oct; o++) {
-      s += a * value(x * f + o * 17.3, y * f - o * 9.1);
-      t += a;
-      a *= 0.5;
-      f *= 2.03;
-    }
-    return s / t;
-  };
-  return { value, fbm };
-}
-
-/**
- * A smooth function of the place sampled on a grid `step` units apart over a box, blended in
- * between: broad noise needn't be worked out for every pixel.
- */
-function onGrid(fn: (x: number, y: number) => number, x0: number, y0: number, w: number, h: number, step: number) {
-  const gw = Math.ceil(w / step) + 2;
-  const gh = Math.ceil(h / step) + 2;
-  const g = new Float32Array(gw * gh);
-  for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) g[j * gw + i] = fn(x0 + i * step, y0 + j * step);
-  return (x: number, y: number) => {
-    const fx = Math.max(0, (x - x0) / step);
-    const fy = Math.max(0, (y - y0) / step);
-    const i = Math.min(gw - 2, Math.floor(fx));
-    const j = Math.min(gh - 2, Math.floor(fy));
-    const tx = Math.min(1, fx - i);
-    const ty = Math.min(1, fy - j);
-    const a = g[j * gw + i];
-    const b = g[j * gw + i + 1];
-    const c = g[(j + 1) * gw + i];
-    const d = g[(j + 1) * gw + i + 1];
-    return a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty;
-  };
-}
-
-/** A picture over the box x, y, w, h (map units), cw × ch pixels, each pixel's colour from `fill`. */
-function pic(x: number, y: number, w: number, h: number, cw: number, ch: number, fill: (i: number, px: Uint8ClampedArray) => void): Pic {
-  return { href: toImage(cw, ch, fill, true), x, y, w, h };
-}
-/** A mask picture: its brightness is the mask (an opaque JPEG: quick to make, small to send). */
-function maskPic(x: number, y: number, w: number, h: number, cw: number, ch: number, v: (i: number) => number): Pic {
-  return pic(x, y, w, h, cw, ch, (i, px) => {
-    px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = Math.round(clamp01(v(i)) * 255);
-    px[i * 4 + 3] = 255;
-  });
-}
-
-/** Multiplies a colour factor (0…1 a channel) into f at i, by a share a: mix(1, colour, a). */
-function mulInto(f: Float32Array, i: number, r: number, g: number, b: number, a: number) {
-  if (a <= 0) return;
-  f[i * 3] *= 1 - a * (1 - r / 255);
-  f[i * 3 + 1] *= 1 - a * (1 - g / 255);
-  f[i * 3 + 2] *= 1 - a * (1 - b / 255);
-}
 
 /** A square's field (the box it covers, at `res` pixels a unit) and its sampling. */
 interface Field {
@@ -348,24 +196,37 @@ function widthsOf(r: Road, noise: (x: number, y: number, s: number) => number): 
   return r.pts.map((p) => r.w * (1 + (noise(p.x * 0.7 + 300, p.y * 0.7, 1) - 0.5) * 0.3));
 }
 /**
- * Strokes a road on a shape canvas with its width changing along the way (`k` times its width
- * at each point, plus `add`): short pieces with round ends, so it joins up smoothly.
+ * A square's open ground onto the dirt's shape canvas: its outline blurred over a square or so,
+ * so the earth is worn bare inside and gives way to trodden grass at the rim and in the corners
+ * (the noise on the dirt's edge breaks it into patches). Only the square's box is worked out.
  */
-function strokeRoad(ctx: CanvasRenderingContext2D, pts: Point[], ws: number[], k: number, add = 0) {
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i];
-    const b = pts[i + 1];
-    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)));
-    for (let j = 0; j < n; j++) {
-      const t0 = j / n;
-      const t1 = (j + 1) / n;
-      ctx.lineWidth = Math.max(0.2, (ws[i] + (ws[i + 1] - ws[i]) * (t0 + t1) * 0.5) * k + add);
-      ctx.beginPath();
-      ctx.moveTo(a.x + (b.x - a.x) * t0, a.y + (b.y - a.y) * t0);
-      ctx.lineTo(a.x + (b.x - a.x) * t1, a.y + (b.y - a.y) * t1);
-      ctx.stroke();
-    }
+function squareGround(ctx: CanvasRenderingContext2D, poly: Point[], res: number, cw: number, ch: number) {
+  const [bx0, by0, bx1, by1] = boxOf(poly, 3);
+  const x0 = Math.max(0, Math.floor(bx0 * res));
+  const y0 = Math.max(0, Math.floor(by0 * res));
+  const w = Math.min(cw, Math.ceil(bx1 * res)) - x0;
+  const h = Math.min(ch, Math.ceil(by1 * res)) - y0;
+  if (w <= 2 || h <= 2) return;
+  const shape = shapeCanvas(w, h, res);
+  shape.ctx.translate(-x0 / res, -y0 / res);
+  polyPath(shape.ctx, poly);
+  shape.ctx.fill();
+  const v = shape.read();
+  blur(v, w, h, Math.max(1, Math.round(res * 1.5)));
+  const img = new ImageData(w, h);
+  for (let i = 0; i < v.length; i++) {
+    img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = 255;
+    // (0.64 well inside: bare; about 0.38 at the outline: the trodden, grassy edge)
+    img.data[i * 4 + 3] = v[i] > 0.01 ? Math.round((0.12 + 0.52 * v[i]) * 255) : 0;
   }
+  const tmp = document.createElement('canvas');
+  tmp.width = w;
+  tmp.height = h;
+  tmp.getContext('2d')!.putImageData(img, 0, 0);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(tmp, x0, y0);
+  ctx.restore();
 }
 
 /**
@@ -406,6 +267,26 @@ function cobblesOf(sq: Extract<Feature, { t: 'square' }>, place: Place, k: numbe
   blur(f, cw, ch, Math.max(1, Math.round(res * (core ? 0.8 : 1.5) * (0.6 + 0.4 * loose))));
   const L = core ? 0.5 : 0.5 + 0.2 * loose;
   const seed = place.seed * 31 + k * 977;
+  // Round the worn core, patches of stones still laid here and there over the rest of the open
+  // ground (densest near the core, none at the rim).
+  if (core) {
+    const outer = shapeCanvas(cw, ch, res);
+    outer.ctx.translate(-x0, -y0);
+    polyPath(outer.ctx, sq.poly);
+    outer.ctx.fill();
+    const g = outer.read();
+    blur(g, cw, ch, Math.max(1, Math.round(res * 1.6)));
+    const NP = fieldNoise(seed + 97);
+    const patchAt = onGrid((x, y) => NP.fbm(x * 0.3, y * 0.3, 3), x0, y0, bw, bh, 0.25);
+    for (let y = 0; y < ch; y++)
+      for (let x = 0; x < cw; x++) {
+        const i = y * cw + x;
+        if (g[i] < 0.6) continue;
+        const near = f[i];
+        const p = sstep(0.6, 0.9, g[i]) * sstep(0.5 - 0.12 * near, 0.62 - 0.12 * near, patchAt(x0 + x / res, y0 + y / res)) * 0.9;
+        if (p > f[i]) f[i] = p;
+      }
+  }
   const N = fieldNoise(seed + 31);
   const NG = fieldNoise(seed + 41);
   const NW = fieldNoise(seed + 211);
@@ -468,7 +349,7 @@ function cobblesOf(sq: Extract<Feature, { t: 'square' }>, place: Place, k: numbe
       joints[i] = Math.max(0, sstep(0.45, 0.55, ev) - e1) * a0 * 0.8;
       // Shade: the stones darkened to the earth's colour (less where earth is washed over them),
       // a darker rim where the edge breaks, the re-laid patches' seams, the lip, worn stretches.
-      mulInto(shade, i, 186, 166, 140, 0.22 * a0 * (1 - grime[i]));
+      mulInto(shade, i, 168, 150, 128, 0.3 * a0 * (1 - grime[i]));
       for (const L of LAY) mulInto(shade, i, 40, 32, 24, 0.3 * L.lip[i]);
       mulInto(shade, i, 40, 30, 20, 0.3 * Math.exp(-(((v - 0.52) / 0.025) ** 2)));
       mulInto(shade, i, 110, 96, 80, 0.18 * sstep(1.01, 1.29, 1 + (wornAt(ux, uy) - 0.5) * 2.2) * a0);
@@ -573,13 +454,9 @@ function makeGround(place: Place): Ground {
   const dirtShape = shapeCanvas(cw, ch, res);
   {
     const { ctx } = dirtShape;
-    // (the open ground of a square: trodden, patchy; it is bare round the stones, added below)
-    ctx.globalAlpha = 0.6;
-    for (const s of squares) {
-      polyPath(ctx, s.poly);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
+    // The open ground of a square, right up to the house fronts: worn earth inside, trodden and
+    // grassy at the rim and in the corners (it is bare round the stones, added below).
+    for (const s of squares) squareGround(ctx, s.poly, res, cw, ch);
     for (const wl of by('well')) {
       ctx.beginPath();
       ctx.arc(wl.x, wl.y, 2.2, 0, Math.PI * 2);
@@ -619,17 +496,14 @@ function makeGround(place: Place): Ground {
         ctx.globalAlpha = 0.8;
         strokeRoad(ctx, r.pts, ws, 0.4);
       } else {
-        ctx.globalAlpha = 0.45;
-        strokeRoad(ctx, r.pts, ws, 1.35);
+        // (with the blur below, the bare earth comes out about as wide as the map's width and
+        // the trodden fray only a little wider: a road looks as wide as it is)
+        ctx.globalAlpha = 0.35;
+        strokeRoad(ctx, r.pts, ws, 1.1);
         ctx.globalAlpha = 1;
-        strokeRoad(ctx, r.pts, ws, 0.92);
+        strokeRoad(ctx, r.pts, ws, 0.85);
       }
       ctx.globalAlpha = 1;
-    }
-    for (const r of by('water')) {
-      ctx.lineWidth = r.w + 2.6;
-      linePath(ctx, r.pts);
-      ctx.stroke();
     }
     for (const e of place.entrances) {
       ctx.beginPath();
@@ -667,7 +541,8 @@ function makeGround(place: Place): Ground {
     for (let y = gy0; y < gy1; y++)
       for (let x = gx0; x < gx1; x++) {
         const i = y * cw + x;
-        const v = sstep(0.12, 0.5, sample(wf, x / res, y / res)) * 1.05;
+        // (a narrow ring: further out, the square's own ground, patchy, takes over)
+        const v = sstep(0.25, 0.55, sample(wf, x / res, y / res)) * 0.95;
         if (v > field[i]) field[i] = v;
       }
   }
@@ -770,12 +645,26 @@ function makeGround(place: Place): Ground {
   const tint = texTint(place)(0, 0);
   const broad = coarseNoise(noise, 1 / 0.22, w + 900, h, 0.5);
   const fac = new Float32Array(cw * ch * 3).fill(1);
+  const stream = streamOf(place);
   for (let y = 0; y < ch; y++)
     for (let x = 0; x < cw; x++) {
       const i = y * cw + x;
       const ux = x / res;
       const uy = y / res;
       const cob = cobbleFields.length && worn[i] > 0 ? cobbleAt(ux, uy) : 0;
+      // Streams: the water murky green and darker in the middle, a dark wet rim, the banks' mud
+      // the earth's colour (and no grass tint over them).
+      let wet = 0;
+      if (stream) {
+        const st = stream.at(ux, uy);
+        wet = Math.max(st.water, st.bank);
+        if (wet > 0 || st.wet > 0) {
+          mulInto(fac, i, 160, 206, 186, 0.85 * st.water);
+          mulInto(fac, i, 50, 80, 88, 0.55 * st.deep);
+          mulInto(fac, i, 150, 132, 112, 0.42 * st.bank);
+          mulInto(fac, i, 40, 32, 22, 0.7 * st.wet);
+        }
+      }
       mulInto(fac, i, 158, 142, 126, 0.38 * worn[i] * (1 - cob));
       mulInto(fac, i, 48, 34, 18, 0.42 * lip[i] * (1 - cob));
       if (mud[i] > 0.01) mulInto(fac, i, 92, 72, 52, (cobbleFields.length ? 0.35 - 0.2 * cobbleAt(ux, uy) : 0.35) * clamp01((mud[i] + (noise(ux * 1.3 + 900, uy * 1.3, 1) - 0.5) * 0.9 - 0.35) * 3));
@@ -783,7 +672,7 @@ function makeGround(place: Place): Ground {
       mulInto(fac, i, 150, 170, 130, 0.2 * foot[i] * (1 - worn[i]) * (1 - tint));
       // The grass a touch deeper (less blue: the test scene's saturation), and a little less
       // yellow than the texture alone, which reads golden over a whole village.
-      mulInto(fac, i, 226, 252, 84, 0.85 * (1 - worn[i]));
+      mulInto(fac, i, 226, 252, 84, 0.85 * (1 - worn[i]) * (1 - wet));
       mulInto(fac, i, 70, 58, 40, 0.12 * sstep(0.4, 0.84, 1 + (broad(ux + 900, uy) - 0.5) * 2.4));
     }
   const shade = toImage(
@@ -817,7 +706,8 @@ function makeGround(place: Place): Ground {
     dirt: all(dirt),
     cobbles,
     shade,
-    decor: decorOf(place, dirt, res, cw, parts, doors, paths, edges),
+    stream,
+    decor: [...decorOf(place, dirt, res, cw, parts, doors, paths, edges), ...(stream?.decor ?? [])],
   };
 }
 
@@ -1014,6 +904,27 @@ function decorOf(place: Place, dirt: Float32Array, res: number, cw: number, part
       }
   }
 
+  // ---- fields with no hedge or wall: grass grown over their edge, so they fade into the meadow ----
+  {
+    const fenceLines = by('fence').map((f) => f.pts);
+    const r4 = makeRng(place.seed ^ 0xf1e1);
+    let n = 0;
+    for (const f of fields)
+      for (let i = 0; i < f.poly.length && n < 1500; i++) {
+        const a = f.poly[i];
+        const b = f.poly[(i + 1) % f.poly.length];
+        const L = Math.hypot(b.x - a.x, b.y - a.y);
+        for (let t = r4() * 0.5; t < L; t += 0.5) {
+          const p = { x: a.x + ((b.x - a.x) * t) / L + (r4() - 0.5) * 0.4, y: a.y + ((b.y - a.y) * t) / L + (r4() - 0.5) * 0.4 };
+          const roll = r4();
+          const kind = r4();
+          if (roll > 0.62 || !inMap(p, 0.5) || dirtAt(p) > 0.3 || onPath(p) || fenceLines.some((l) => distToPolyline(p, l) < 0.7)) continue;
+          add(kind < 0.55 ? ['tuft'] : kind < 0.85 ? ['grass', 'tuft'] : ['fern', 'tuft'], p, 0.7 + r4() * 0.5, (r4() - 0.5) * 0.8);
+          n++;
+        }
+      }
+  }
+
   // ---- gardens: rows of cabbages and lettuces in the small tilled plots ----
   let crops = 0;
   for (const f of fields) {
@@ -1122,7 +1033,7 @@ export function groundOf(place: Place): Ground {
     const outdoors = place.kind === 'village' || place.kind === 'wild';
     // (timed for the checks: performance entry "ground")
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
-    g = outdoors && typeof document !== 'undefined' ? makeGround(place) : { grass2: null, grass2Tex: 'ground:grass2', worn: null, dirt: null, cobbles: [], shade: null, decor: [] };
+    g = outdoors && typeof document !== 'undefined' ? makeGround(place) : { grass2: null, grass2Tex: 'ground:grass2', worn: null, dirt: null, cobbles: [], shade: null, stream: null, decor: [] };
     if (outdoors && typeof performance !== 'undefined' && performance.measure) performance.measure('ground', { start: t0 });
     cache.set(place, g);
   }

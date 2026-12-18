@@ -45,9 +45,9 @@ const LIFT = new Set(['clothes line', 'lamp post', 'sign', 'scarecrow']);
  * Things whose shadow is cast from their picture's own outline (open shapes: a stall's canopy, a
  * cart's shafts, a lamp post); the rest are near enough a box or a disc, and quicker.
  */
-const OUTLINED = new Set(['market stall', 'small stall', 'stall', 'wagon', 'farm cart', 'cart', 'handcart', 'wheelbarrow', 'lean-to', 'clothes line', 'lamp post', 'sign', 'sign board', 'bench', 'scarecrow', 'ladder', 'farm tools', 'horse', 'ox', 'goat', 'sheep', 'pig', 'dog', 'cat', 'chicken', 'townsfolk', 'coop', 'tent']);
+const OUTLINED = new Set(['market stall', 'small stall', 'stall', 'wagon', 'farm cart', 'cart', 'handcart', 'wheelbarrow', 'lean-to', 'clothes line', 'lamp post', 'sign', 'sign board', 'bench', 'scarecrow', 'ladder', 'farm tools', 'horse', 'ox', 'goat', 'sheep', 'pig', 'dog', 'cat', 'chicken', 'townsfolk', 'coop', 'tent', 'log', 'stone', 'rock']);
 /** Decor by its first key: how tall. */
-const DECOR_HEIGHT: Record<string, number> = { bush: 0.45, stump: 0.4, cart: 0.9, hay: 0.8, 'lean-to': 1.3, firewood: 0.5, wheelbarrow: 0.5 };
+const DECOR_HEIGHT: Record<string, number> = { bush: 0.45, stump: 0.4, rock: 0.4, stone: 0.15, log: 0.35, cart: 0.9, hay: 0.8, 'lean-to': 1.3, firewood: 0.5, wheelbarrow: 0.5 };
 
 interface Thing {
   /** Draws its outline (black) moved by dx, dy. */
@@ -172,7 +172,7 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
     for (const s of groundOf(place).decor as Spot[]) {
       const k = s.keys[0].replace(/^furniture:/, '');
       const ht = DECOR_HEIGHT[k] ?? (s.keys[0].startsWith('furniture:') ? (HEIGHT[k] ?? 0.5) : 0);
-      if (ht > 0) low.push({ draw: sprite(s.keys, s.x, s.y, s.w, s.h * (s.fit ? 1 : 1), s.a, !!s.fit, k === 'bush' || k === 'stump' ? 'round' : 'box', OUTLINED.has(k)), ht, lift: false });
+      if (ht > 0) low.push({ draw: sprite(s.keys, s.x, s.y, s.w, s.h * (s.fit ? 1 : 1), s.a, !!s.fit, k === 'bush' || k === 'stump' || k === 'stone' || k === 'rock' ? 'round' : 'box', OUTLINED.has(k)), ht, lift: false });
     }
   }
   const sweep = (c: Ctx, t: Thing) => {

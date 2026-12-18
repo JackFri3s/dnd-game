@@ -13,6 +13,7 @@ import { partD, roofOf } from './roofs.ts';
 import { undergroundLayers } from './underground.ts';
 import { FENCE_BULK, dryStoneLayers, fenceLook, hedgeLayers, railFenceLayers, type FenceLook } from './fences.ts';
 import { partsOf } from './houses.ts';
+import { fieldLayers as fieldDrawing, rowsOf } from './fields.ts';
 import { biomeOf, type Biome } from '../../../shared/biomes.ts';
 import { cliffLayers, decorLayers, groundImage, patchLayers, treeLayers } from './biome-art.ts';
 
@@ -41,7 +42,7 @@ export interface Layer {
    * 'dirt' (roads, squares and paths), 'cobbles' (the squares' stones), 'shade' (the ground's
    * colour and soft shade, multiplied), 'decor' (tufts, bushes, crops and clutter).
    */
-  slot?: 'dirt' | 'shade' | 'decor' | 'grass2' | 'worn' | 'cobbles' | 'sun' | 'over' | 'roofsun' | 'smoke';
+  slot?: 'dirt' | 'shade' | 'decor' | 'grass2' | 'worn' | 'cobbles' | 'water' | 'sun' | 'over' | 'roofsun' | 'smoke';
   /** A picture instead of a path (the ground's colours), stretched over this box. */
   image?: { href: string; x: number; y: number; w: number; h: number };
 }
@@ -149,22 +150,9 @@ function villageDrawing(place: Place): Drawing {
   }
   for (const crop of ['soil', 'green', 'gold']) if (fieldFill[crop]) layers.push({ d: fieldFill[crop], className: `v-field v-field-${crop}`, when: 'plain' });
   layers.push({ d: furrows, className: 'v-furrows', when: 'plain' });
-  // With textures: tilled soil or standing crops, their rows along the furrows (laid over the
-  // grass, below: each field a clean shape with a crisp dark rim).
-  const fieldTex = new Map<string, string>();
-  let fieldRims = '';
-  // (edges a little uneven, the same wherever two fields meet: no ruled lines)
-  const rough = roughener(place.seed);
-  for (const f of by('field')) {
-    const k = `${f.crop ?? 'soil'}|${Math.round((rowsOf(f) * 180) / Math.PI)}`;
-    fieldTex.set(k, (fieldTex.get(k) ?? '') + polyD(rough(f.poly)));
-    fieldRims += polyD(rough(grow(f.poly, 0.14)));
-  }
-  const fieldLayers: Layer[] = [{ d: fieldRims, className: 'v-field-rim', fill: 'rgba(52, 38, 20, 0.7)', when: 'tex' }];
-  for (const [k, d] of fieldTex) {
-    const [crop, deg] = k.split('|');
-    fieldLayers.push({ d, className: 'v-field-tex', tex: `field:${crop}`, rot: (Number(deg) * Math.PI) / 180, when: 'tex' });
-  }
+  // With textures (map/fields.ts): a dark rim, soil or crops, and their rows along the field's
+  // long direction or its curved side. Edges a little uneven, the same wherever two fields meet.
+  const fieldLayers = fieldDrawing(by('field'), roughener(place.seed));
 
   // Patches of ground: sea, sand, marsh, mud, scree, dunes, ponds, ice, snowdrifts, lava, sinkholes.
   layers.push(...patchLayers(place));
@@ -179,9 +167,11 @@ function villageDrawing(place: Place): Drawing {
   for (const f of by('water')) {
     const d = polyD(f.pts, false);
     // (streams out in the land: a narrow bank)
-    layers.push({ d, className: 'v-shore', width: f.w + (f.w < 2.5 ? 1 : 3.5), when: 'plain' }, { d, className: 'v-bank', width: f.w + 0.6 }, { d, className: 'v-water', width: f.w, tex: 'ground:water' });
-    layers.push({ d: polyD(offsetLine(f.pts, f.w * 0.22), false) + polyD(offsetLine(f.pts, -f.w * 0.28), false), className: 'v-water-light' });
+    layers.push({ d, className: 'v-shore', width: f.w + (f.w < 2.5 ? 1 : 3.5), when: 'plain' }, { d, className: 'v-bank', width: f.w + 0.6, when: 'plain' }, { d, className: 'v-water', width: f.w, when: 'plain' });
+    layers.push({ d: polyD(offsetLine(f.pts, f.w * 0.22), false) + polyD(offsetLine(f.pts, -f.w * 0.28), false), className: 'v-water-light', when: 'plain' });
   }
+  // (with textures: the streams as map/stream.ts builds them)
+  if (by('water').length) layers.push({ d: '', className: '', slot: 'water', when: 'tex' });
 
   // Roads: edges first, then the surfaces, so crossings join up (with textures: the dirt above).
   const roads = by('road');
@@ -300,7 +290,6 @@ function villageDrawing(place: Place): Drawing {
       const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / (vx * vx + vy * vy || 1)));
       return Math.hypot(p.x - a.x - t * vx, p.y - a.y - t * vy) < 0.08;
     });
-  const walled = new Set<Extract<Feature, { t: 'field' }>>();
   const lines: Record<FenceLook, Point[][]> = { rail: [], hedge: [], drystone: [] };
   for (const f of by('fence')) {
     if (f.stone) {
@@ -309,41 +298,18 @@ function villageDrawing(place: Place): Drawing {
       continue;
     }
     const garden = fieldList.find((fl) => f.pts.every((p) => onEdge(p, fl.poly)));
-    if (garden) walled.add(garden);
     const look = fenceLook(f) ?? (garden ? 'drystone' : 'rail');
     if (look !== 'hedge') fences += polyD(f.pts, false);
     lines[look].push(f.pts);
   }
-  // With textures: fields get a low dry-stone wall, a hedge or a rail fence along their edges (some
-  // are left open), with a gap for a gate. Only drawn: they don't stop anyone.
-  const fieldRng = makeRng(place.seed ^ 0x3e1d);
-  const fieldLines: Record<FenceLook, Point[][]> = { rail: [], hedge: [], drystone: [] };
-  for (const f of fieldList) {
-    const roll = fieldRng();
-    const gate = Math.floor(fieldRng() * f.poly.length);
-    if (roll < 0.25 || f.poly.length < 3 || walled.has(f)) continue;
-    const n = f.poly.length;
-    // Round from the far side of the gate back to it.
-    const a = f.poly[gate];
-    const b = f.poly[(gate + 1) % n];
-    const L = Math.hypot(b.x - a.x, b.y - a.y);
-    const at = (k: number) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
-    const line = Array.from({ length: n }, (_, j) => f.poly[(gate + 1 + j) % n]);
-    if (L > 3) line.unshift(at((L / 2 + 0.8) / L)), line.push(at((L / 2 - 0.8) / L));
-    fieldLines[roll < 0.6 ? 'drystone' : roll < 0.72 ? 'hedge' : 'rail'].push(line);
-  }
   layers.push({ d: fences, className: 'v-fence', when: 'plain' });
-  const rail = [...lines.rail, ...fieldLines.rail];
+  const rail = lines.rail;
   layers.push(...railFenceLayers(rail, place.seed));
-  const dry = dryStoneLayers([...lines.drystone, ...fieldLines.drystone], place.seed);
+  const dry = dryStoneLayers(lines.drystone, place.seed);
   layers.push(...dry.layers);
-  const hedges = hedgeLayers([...lines.hedge, ...fieldLines.hedge], place.seed);
+  const hedges = hedgeLayers(lines.hedge, place.seed);
   layers.push(...hedges.layers);
   spots.push(...hedges.spots);
-  const segsOf = (ls: Point[][]) => ls.flatMap((l) => l.slice(1).map((q, i) => [l[i].x, l[i].y, q.x, q.y]));
-  const fieldFence = segsOf(fieldLines.rail);
-  const fieldHedge = segsOf(fieldLines.hedge);
-  const fieldStone = segsOf(fieldLines.drystone);
   // Town walls: a thick stone wall with a walkway and battlements, round towers on it.
   layers.push({ d: stone, className: 'v-townwall', when: 'plain' }, { d: stone, className: 'v-townwall-top', when: 'plain' }, { d: stone, className: 'v-townwall-crenel', when: 'plain' });
   layers.push(...wallLayers(townSegs, 'town'));
@@ -358,9 +324,7 @@ function villageDrawing(place: Place): Drawing {
   for (const l of by('label')) if (!l.bid) top.push({ k: 'label', f: l, big: true });
 
   const casters = [
-    { segs: fieldFence, ...FENCE_BULK.rail },
-    { segs: fieldHedge, ...FENCE_BULK.hedge },
-    { segs: [...fieldStone, ...looseWalls(place)], ...FENCE_BULK.drystone },
+    { segs: looseWalls(place), ...FENCE_BULK.drystone },
   ];
   spots.push(...roofSpots);
   return { layers, items, roofs, top, spots, shading: shadingImage(place), casters };
@@ -671,37 +635,6 @@ export function outerDoors(place: Place): OuterDoor[] {
 }
 
 /**
- * Which way a field's rows run: along a strip's length (its narrowest box: long and thin), else
- * the way the map says (`a`).
- */
-export function rowsOf(f: { poly: Point[]; a?: number }): number {
-  let best = { area: Infinity, a: 0, ratio: 1 };
-  const n = f.poly.length;
-  for (let i = 0; i < n; i++) {
-    const p = f.poly[i];
-    const q = f.poly[(i + 1) % n];
-    const a = Math.atan2(q.y - p.y, q.x - p.x);
-    const c = Math.cos(a);
-    const s = Math.sin(a);
-    let u0 = Infinity;
-    let u1 = -Infinity;
-    let v0 = Infinity;
-    let v1 = -Infinity;
-    for (const r of f.poly) {
-      const u = r.x * c + r.y * s;
-      const v = -r.x * s + r.y * c;
-      u0 = Math.min(u0, u);
-      u1 = Math.max(u1, u);
-      v0 = Math.min(v0, v);
-      v1 = Math.max(v1, v);
-    }
-    const area = (u1 - u0) * (v1 - v0);
-    if (area < best.area) best = { area, a: u1 - u0 >= v1 - v0 ? a : a + Math.PI / 2, ratio: Math.max(u1 - u0, v1 - v0) / Math.max(0.01, Math.min(u1 - u0, v1 - v0)) };
-  }
-  return best.ratio > 1.6 || f.a === undefined ? best.a : f.a;
-}
-
-/**
  * Makes outlines a little uneven: points every ~0.8 squares, each moved by a smooth noise of where
  * it is (so an edge two fields share moves the same way for both).
  */
@@ -718,15 +651,6 @@ function roughener(seed: number, amount = 0.14) {
     });
     return out;
   };
-}
-
-/** A convex-ish outline moved out (or in, m < 0) by m from its middle, corner by corner. */
-function grow(poly: Point[], m: number): Point[] {
-  const c = poly.reduce((a, p) => ({ x: a.x + p.x / poly.length, y: a.y + p.y / poly.length }), { x: 0, y: 0 });
-  return poly.map((p) => {
-    const d = Math.hypot(p.x - c.x, p.y - c.y) || 1;
-    return { x: p.x + ((p.x - c.x) / d) * m * 1.3, y: p.y + ((p.y - c.y) / d) * m * 1.3 };
-  });
 }
 
 /** With textures: a step or a porch of planks outside every front door (drawing only; nothing blocks). */

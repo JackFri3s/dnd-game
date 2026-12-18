@@ -1411,9 +1411,16 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .v-porch { stroke: #2a1d12; stroke-width: 0.05; }
 .v-porch-tread { fill: none; stroke: #1a120b; stroke-width: 0.06; stroke-linecap: butt; }
 .v-porch-step-shadow { fill: none; stroke: rgba(20, 14, 8, 0.4); stroke-width: 0.12; stroke-linecap: butt; }
-.v-field-tex { stroke: #241a10; stroke-width: 0.1; stroke-opacity: 0.7; stroke-linejoin: round; }
+.v-field-tex { stroke: none; }
+/* Fields of any shape (map/fields.ts): no outline (they fade into the grass), rows of crops or furrows on top. */
+.v-rows { fill: none; stroke: rgba(24, 20, 8, 0.42); stroke-linecap: round; stroke-linejoin: round; }
+.v-rows-lit { fill: none; stroke: rgba(236, 226, 150, 0.12); stroke-linecap: round; stroke-linejoin: round; }
 .v-roof-tex { stroke: none; }
 /* The squares' cobbles (map/textured.ts): earth packed into the joints, missing stones. */
+/* Streams (map/stream.ts): light shallows near the banks, ripples with the current, foam at rocks. */
+.t-shallow { fill: rgb(196, 188, 136); stroke: none; }
+.t-ripples { fill: none; stroke: rgba(226, 238, 232, 0.32); stroke-width: 0.07; stroke-linecap: round; }
+.t-foam { fill: none; stroke: rgba(240, 246, 242, 0.55); stroke-width: 0.12; stroke-linecap: round; }
 .t-joints { mix-blend-mode: lighten; }
 .t-joints rect { fill: rgb(112, 94, 68); stroke: none; }
 .t-pits-shade { fill: rgba(46, 32, 18, 0.55); stroke: rgba(14, 10, 6, 0.5); stroke-width: 0.035; stroke-linejoin: round; }
