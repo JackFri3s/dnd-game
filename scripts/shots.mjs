@@ -116,7 +116,9 @@ async function run(base, tag) {
       const path = `${OUT}/${tag ? `${tag}-` : ''}${nameOf(s, seed)}.png`;
       await table.screenshot({ path });
       (files[nameOf(s, seed)] ??= []).push(path);
-      console.log(path);
+      // (and the tiles painted so far on the Main Screen: how many, ms each on average)
+      const tiles = await table.evaluate(() => document.querySelector('[data-tiles]')?.getAttribute('data-tiles') ?? '');
+      console.log(`${path}${tiles ? `  tiles: ${tiles.replace(' ', ', ms each ')}` : ''}`);
     }
   for (const c of contexts) await c.close();
   return files;

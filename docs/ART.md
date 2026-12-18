@@ -130,7 +130,7 @@ paths. How the pieces fit together:
   doors and front doors come from `outerDoors` in art.ts.
 - **Walls** (`wallLayers`): a dark outline along the wall line, a band of wall texture on top
   turned to each wall, and square posts at the ends and joins (timber posts for wooden buildings,
-  dressed stone for temples, keeps, towers and halls). Dungeons get thick stone without posts,
+  dressed stone for temples, keeps, towers and halls; inside buildings see below). Dungeons get thick stone without posts,
   caves a soft dark rim. These are only drawings: what blocks movement and sight are the walls in
   the place's data.
 - **Fields** (`map/fields.ts`): any outline (strips, wedges, five-sided, curved). Soil turned along
@@ -175,19 +175,30 @@ paths. How the pieces fit together:
   two (a chair turned and pushed back, a mug left on a bench or a table; two of the six table pictures are
   cleared). Fewer kinds of thing, more of the right kind. Inns' common rooms are only about 8 × 9, which limits
   how many alcoves fit.
-- **Inside a building** (`drawInside`, `board/indoor.ts`): outer walls thick and textured (`frame`: stone between
-  timber posts for inns, stone for stone buildings, wood otherwise), thinner timber walls between rooms (`inner`).
-  Floors are never one flat pattern: each room picks its planks (three woods), turns them now and then and gets
-  its own tone, so rooms read apart; a stone apron before each hearth and a threshold stone in each doorway. A
-  baked picture (the `inshade` slot) lays on worn paths from the doors, stains by the tables, dark along the inside
-  of the walls and the furniture's contact and drop shadows (from the pictures' outlines). Furniture pictures
-  keep their natural size (`pictureBox`): benches, chairs and stools are drawn up to their table or bar, a bar's
-  faded end goes against the wall; a stone chimney breast stands out from the wall behind each hearth.
-  At night a building's inside is dim (`INDOOR_NIGHT`, board/light.ts) with warm pools round the fires and a
-  candle on most tables and the bar (drawn only: what can be seen is the fog's and vision's business).
+- **Inside a building** (`drawInside`, `board/indoor.ts`), as the references' taverns (Hearthside Tavern):
+  walls are the pack's wall strips laid whole along each wall, as its path tool lays them (`LAID` in art.ts: each
+  band's pattern starts at its inner edge, so the courses sit in the wall). An inn's outside walls (`frame`) are
+  pale dressed stone with a dark timber sill on the inside face (outside walls run with the inside on their
+  left, so the sill always faces in), about a third of a square thick, with a small post only at corners and
+  joins; walls between rooms and booths' partitions are one dark timber beam (`wall:beam`). Stone buildings keep
+  stone, other houses timber with posts. Floors: dark, worn walnut boards (staggered boards, wide boards, now and
+  then herringbone) with the pack's scratch and chip overlays baked into the tiles, 5–6 squares a tile so no
+  repeat shows; each room picks its boards, turns them now and then, starts them at one of a few offsets and
+  gets its own tone, with a dark seam where one room's floor meets the next; a stone apron before each hearth
+  and a threshold stone in each doorway. A baked picture (the `inshade` slot) lays on worn paths from the doors,
+  stains by the tables, deep shade along the walls (broad, darkest in the corners, and a tight dark line at the
+  wall's foot) and the furniture's contact and drop shadows plus a broad faint shade round each piece (from the
+  pictures' outlines). Furniture pictures keep their natural size (`pictureBox`, never blown up past it):
+  benches, chairs and stools are drawn up to their table or bar, a bar's faded end goes against the wall; a
+  stone chimney breast stands out from the wall behind each hearth.
+  The light (board/light.ts): by day a building's own map is warm and dim inside (`INDOOR_DAY`, only within its
+  walls) with a soft pool of daylight in from each window and a warm one round the fires; at night it is dim
+  (`INDOOR_NIGHT`) with warm pools round the fires and a candle on most tables and the bar (drawn only: what can
+  be seen is the fog's and vision's business).
 - **Doors and windows** are pack pictures fitted to the doorway (doors stretched to the wall's
-  thickness so they read across the table); open doors swing on their hinge. Doors inside a
-  building stay hidden while its roof is on.
+  thickness so they read across the table); open doors swing on their hinge. A window is built into
+  its wall: a timber frame through the wall's whole thickness (sill and jambs, outlined), the glass
+  picture in it. Doors inside a building stay hidden while its roof is on.
 - **Roofs** (as the approved test scene): hipped or gabled (`roof` on each part), covered by the
   building's `roofLook` (thatch, red tile, brown tile, wood shingle, slate; older places get one
   from the map's seed, `map/houses.ts`). Each face is lit or shaded by how it faces the sun of the
@@ -248,8 +259,8 @@ npm run art:match                                     # → scripts/art/mapping.
 npm run art:build                                     # → art-build/art/: atlases + the index
 ```
 The builder makes every level (the index describes Ultra; `x.hi.webp`, `x.sd.webp`, `x.lo.webp` are
-High, Medium and Low), prints each file's size and checks each level's budget (`BUDGET`: Ultra 24 MB,
-High 15, Medium 8, Low 3.5 in
+High, Medium and Low), prints each file's size and checks each level's budget (`BUDGET`: Ultra 25 MB,
+High 15.5, Medium 8.5, Low 3.5 in
 all; it fails when over). Fewer variants (`keep`/`take` in `match.ts`) make it smaller.
 
 ### Trying it on this computer
@@ -272,6 +283,6 @@ Open the game with `?art=local` on each screen (remembered on that device; `?art
 5. Commit `wrangler.jsonc` and the new types, let CI pass, deploy as usual.
 
 A new build makes new atlas names (they are named by their content), so devices download only
-what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-12.json` now): when a build
+what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-13.json` now): when a build
 looks different, give the index a new name, so screens still running the old game keep the old
 index and its atlases. Old atlases can be deleted only once no deployed game reads their index.

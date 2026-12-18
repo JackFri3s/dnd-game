@@ -96,7 +96,8 @@ export const PlaceLayer = memo(function PlaceLayer({
       const key = texKey(tex, l.tex);
       if (!key || l.when === 'plain') return;
       const d = texDeg(key, l.rot);
-      used.set(patternId(key, d), { key, deg: d, ox: 0, oy: 0 });
+      const [ox, oy] = l.org ?? [0, 0];
+      used.set(patternId(key, d, ox, oy), { key, deg: d, ox, oy });
     };
     drawing.layers.forEach(look);
     drawing.roofs?.forEach((r) => r.layers.forEach(look));
@@ -181,7 +182,7 @@ export const PlaceLayer = memo(function PlaceLayer({
     if (l.image) return <image key={i} className={l.className} href={l.image.href} x={l.image.x} y={l.image.y} width={l.image.w} height={l.image.h} preserveAspectRatio="none" />;
     if (!l.d) return null;
     const key = tex ? texKey(tex, l.tex) : null;
-    const paint = key ? `url(#${patternId(key, texDeg(key, l.rot))})` : null;
+    const paint = key ? `url(#${patternId(key, texDeg(key, l.rot), ...(l.org ?? []))})` : null;
     const style = paint ? (l.width ? { stroke: paint } : { fill: paint }) : l.fill ? { fill: l.fill } : undefined;
     // (a tone laid over the floors is multiplied: the map's painter blends groups, not paths)
     if (l.className.startsWith('i-floor-tone'))
@@ -255,10 +256,10 @@ const texDeg = (key: string, rot?: number) => {
 const texKey = (tex: LoadedArt, key: string | undefined): string | null => {
   if (!key) return null;
   if (tex.tex[key]) return key;
-  const alt = key.startsWith('roof:tile') ? 'roof:wood' : key === 'wall:frame' ? 'wall:stone' : key === 'floor:wood2' ? 'floor:wood' : null;
+  const alt = key.startsWith('roof:tile') ? 'roof:wood' : key === 'wall:frame' ? 'wall:stone' : key === 'wall:beam' ? 'wall:wood' : key === 'floor:wood2' || key === 'floor:wood3' ? 'floor:wood' : null;
   return alt && tex.tex[alt] ? alt : null;
 };
-const patternId = (key: string, d: number, ox = 0, oy = 0) => `tx-${key.replace(/[^a-z0-9]/g, '-')}-${d}${ox || oy ? `-${Math.round(ox * 10)}-${Math.round(oy * 10)}` : ''}`;
+const patternId = (key: string, d: number, ox = 0, oy = 0) => `tx-${key.replace(/[^a-z0-9]/g, '-')}-${d}${ox || oy ? `-${Math.round(ox * 100)}-${Math.round(oy * 100)}` : ''}`;
 
 /**
  * A square's cobbles (map/textured.ts): the stones through their mask, re-laid patches, grass in

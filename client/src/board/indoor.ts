@@ -150,28 +150,38 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
   }
   g.restore();
 
-  // Dark where the floor meets the walls.
+  // Dark where the floor meets the walls: a broad shade a square or so out (deepest in the
+  // corners, where two walls' shade overlaps), and a tight, dark line right at the wall's foot.
   const walls = place.features.flatMap((f) => (f.t === 'building' && f.walls ? f.walls : []));
   const ao = canvas();
   const ag = ctx(ao);
-  ag.strokeStyle = 'rgb(40,28,18)';
-  ag.lineCap = 'square';
-  ag.lineWidth = 0.75;
-  ag.beginPath();
-  for (const [x1, y1, x2, y2] of walls) {
-    ag.moveTo(x1, y1);
-    ag.lineTo(x2, y2);
-  }
-  ag.stroke();
+  const wallLines = (width: number) => {
+    ag.setTransform(1, 0, 0, 1, 0, 0);
+    ag.clearRect(0, 0, W, H);
+    ag.setTransform(px, 0, 0, px, 0, 0);
+    ag.strokeStyle = 'rgb(34,22,12)';
+    ag.lineCap = 'square';
+    ag.lineWidth = width;
+    ag.beginPath();
+    for (const [x1, y1, x2, y2] of walls) {
+      ag.moveTo(x1, y1);
+      ag.lineTo(x2, y2);
+    }
+    ag.stroke();
+  };
   g.save();
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalCompositeOperation = 'multiply';
-  g.filter = `blur(${Math.max(1, 0.28 * px)}px)`;
-  g.globalAlpha = 0.6;
-  g.drawImage(ao, 0, 0);
-  g.filter = `blur(${Math.max(0.6, 0.08 * px)}px)`;
-  g.globalAlpha = 0.35;
-  g.drawImage(ao, 0, 0);
+  for (const [width, blur, alpha] of [
+    [1.8, 0.55, 0.5],
+    [0.8, 0.2, 0.55],
+    [0.5, 0.06, 0.45],
+  ]) {
+    wallLines(width);
+    g.filter = `blur(${Math.max(0.6, blur * px)}px)`;
+    g.globalAlpha = alpha;
+    g.drawImage(ao, 0, 0);
+  }
   g.restore();
   ao.width = 0;
 
@@ -203,10 +213,13 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
   g.globalCompositeOperation = 'multiply';
   // (the drop: down and to the right, longer for tall things)
   for (const [c, d, blur, alpha] of [
-    [sil, 0.14, 0.1, 0.45],
-    [tall, 0.3, 0.16, 0.5],
-    [sil, 0.04, 0.05, 0.5],
-    [tall, 0.06, 0.06, 0.55],
+    [sil, 0.14, 0.1, 0.5],
+    [tall, 0.3, 0.16, 0.58],
+    [sil, 0.04, 0.05, 0.62],
+    [tall, 0.06, 0.06, 0.66],
+    // (a broad, faint shade round everything that stands on the floor: the references' deep shade under furniture)
+    [sil, 0.06, 0.32, 0.3],
+    [tall, 0.1, 0.4, 0.35],
   ] as [HTMLCanvasElement, number, number, number][]) {
     g.filter = `blur(${Math.max(0.6, blur * px)}px)`;
     g.globalAlpha = alpha;

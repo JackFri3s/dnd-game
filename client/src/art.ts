@@ -130,18 +130,21 @@ const sameShape = (sp: ArtSprite, w: number, h: number) => !!sp.fw && !!sp.fh &&
  * Where a piece of furniture's picture goes in its box (w × h around its middle, before its
  * turn). Drawn for a space of the box's shape: at its own size, the space stretched to the box,
  * so a chair that fills half its square stays half a square. Otherwise (a long table's picture
- * with room round it): what's drawn, as big as fits in the box, in its middle.
+ * with room round it): what's drawn, as big as fits in the box, in its middle. Never blown up
+ * much past the picture's own size (things keep their true size against each other).
  */
 export function pictureBox(sp: ArtSprite, w: number, h: number): { x: number; y: number; w: number; h: number } {
   if (!sp.u || !sp.w || !sp.h) return { x: -w / 2, y: -h / 2, w, h };
   if (sp.fw && sp.fh && Math.abs(Math.log(sp.fw / sp.fh / (w / h))) < 0.35) {
-    const sx = w / sp.fw;
-    const sy = h / sp.fh;
+    // (never blown up: a 1 × 1 table in a 2 × 2 box stays a 1 × 1 table, in its middle)
+    const up = Math.min(w / sp.fw, h / sp.fh) > 1.2;
+    const sx = up ? 1 : w / sp.fw;
+    const sy = up ? 1 : h / sp.fh;
     return { x: -(sp.cx / sp.u) * sx, y: -(sp.cy / sp.u) * sy, w: (sp.w / sp.u) * sx, h: (sp.h / sp.u) * sy };
   }
   const cw = sp.w / sp.u;
   const ch = sp.h / sp.u;
-  const k = Math.min(w / cw, h / ch);
+  const k = Math.min(w / cw, h / ch, 1.15);
   return { x: (-cw * k) / 2, y: (-ch * k) / 2, w: cw * k, h: ch * k };
 }
 

@@ -49,6 +49,8 @@ export interface MappedTexture {
   turn?: number;
   /** Strips: keep the whole drawn strip, its outline too (stone blocks with their joints). */
   whole?: boolean;
+  /** Tiles: worn-in overlays (pack files with see-through backgrounds: scratches, chips) laid over it first. */
+  over?: string[];
   /** A colour change for this texture only (sharp's modulate, then a gamma; the cobbles are lifted a little). */
   tone?: { brightness?: number; saturation?: number; hue?: number; gamma?: number; contrast?: number };
 }
@@ -260,9 +262,11 @@ export const MAP_RULES: Record<string, MapRule> = {
 // Textures
 // ---------------------------------------------------------------------------
 
-interface TextureRule extends Omit<MappedTexture, 'file'> {
+interface TextureRule extends Omit<MappedTexture, 'file' | 'over'> {
   cat: RegExp;
   name: RegExp;
+  /** Overlays by file name (in the same folder). */
+  over?: RegExp[];
 }
 
 const W = '^Woodlands/!Wilderness/Textures/';
@@ -285,7 +289,9 @@ export const TEXTURE_RULES: Record<string, TextureRule> = {
   'ground:grass2': { cat: new RegExp(W + 'Grass$'), name: /^Grass_B_01$/, kind: 'tile', units: 6 },
   'ground:worn': { cat: new RegExp(W + 'Dirt$'), name: /^Grassy_Dirt_A_01$/, kind: 'tile', units: 5 },
   'ground:dirt2': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_A_01$/, kind: 'tile', units: 5 },
-  'floor:wood': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_A_Walnut$/, kind: 'tile', units: 5, turn: 1 },
+  // Indoor boards (as the references' taverns): dark, worn walnut with scratches and chips laid in,
+  // big enough tiles that no repeat shows across a room. Staggered boards, wide boards, herringbone.
+  'floor:wood': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_F_Walnut$/, kind: 'tile', units: 6, turn: 1, over: [/^Wood_Floor_Scratches_Overlay_AG1$/, /^Wood_Damage_Overlay_AG2$/], tone: { brightness: 1.22, saturation: 0.8 } },
   'floor:planks': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_B_Ashen$/, kind: 'tile', units: 9, turn: 1 },
   'floor:stone': { cat: T('Stone_Floors'), name: /^Rectangular_Tiles_A_01$/, kind: 'tile', units: 3 },
   'floor:flag': { cat: T('Stone_Floors'), name: /^Large_Flagstone_A_01$/, kind: 'tile', units: 4 },
@@ -311,8 +317,12 @@ export const TEXTURE_RULES: Record<string, TextureRule> = {
   'wall:town': { cat: WALLS('Walls_and_Curbs/Wall_Stone_C'), name: /^Wall_Stone_Slate_C_Straight_Path$/, kind: 'strip', units: 0.8 },
   'wall:low': { cat: WALLS('Railings_and_Fences/Fence_Stone_A'), name: /^Fence_Stone_Earthy_A_Straight_A_3x1$/, kind: 'strip', units: 0.35 },
   'wall:fence': { cat: WALLS('Railings_and_Fences/Fence_Wood_A'), name: /^Fence_Wood_Walnut_A_Straight_A_1x3$/, kind: 'strip', units: 0.16, turn: 1 },
-  'wall:frame': { cat: WALLS('Walls_and_Curbs/Wall_Stone_C'), name: /^Wall_Stone_Earthy_C_Straight_Path$/, kind: 'strip', units: 0.44, whole: true },
-  'floor:wood2': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_G_Walnut$/, kind: 'tile', units: 6, turn: 1 },
+  // An inn's outside walls: pale dressed stone with a timber sill along the inside (the strip's top).
+  'wall:frame': { cat: WALLS('Walls_and_Curbs/Wall_StoneWood_D'), name: /^Wall_StoneWood_Sandstone_Dark_D_Straight_Path$/, kind: 'strip', units: 0.34, whole: true, tone: { saturation: 0.55, brightness: 1.05 } },
+  // Timber walls between rooms and the low partitions between booths: one dark beam.
+  'wall:beam': { cat: WALLS('Walls_and_Curbs/Wall_Wood_B'), name: /^Wall_Wood_Walnut_B_Straight_Path$/, kind: 'strip', units: 0.2, whole: true },
+  'floor:wood2': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_E_Walnut$/, kind: 'tile', units: 6, turn: 1, over: [/^Wood_Floor_Scratches_Overlay_AG2$/, /^Wood_Damage_Overlay_AG3$/], tone: { brightness: 1.14, saturation: 0.8 } },
+  'floor:wood3': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_K_Walnut$/, kind: 'tile', units: 5, over: [/^Wood_Floor_Scratches_Overlay_H1$/, /^Wood_Damage_Overlay_H2$/], tone: { brightness: 1.18, saturation: 0.8 } },
   'wall:post': { cat: T('Wood'), name: /^Wood_Texture_A_Walnut$/, kind: 'tile', units: 1.2 },
   'rock:cave': { cat: new RegExp(M + 'Rock$'), name: /^Rock_A_01$/, kind: 'tile', units: 6 },
   'rock:dungeon': { cat: new RegExp(M + 'Rock$'), name: /^Rock_Texture_H_01$/, kind: 'tile', units: 5 },
@@ -323,8 +333,9 @@ export const TEXTURE_RULES: Record<string, TextureRule> = {
 export function matchTexture(files: PackFile[], rule: TextureRule): MappedTexture | null {
   const found = files.filter((f) => f.pack === 'core' && rule.cat.test(f.category) && rule.name.test(f.name)).sort(byName);
   if (!found.length) return null;
-  const { cat: _c, name: _n, ...rest } = rule;
-  return { file: ref(found[0]), ...rest };
+  const { cat: _c, name: _n, over, ...rest } = rule;
+  const overs = (over ?? []).map((re) => files.filter((f) => f.pack === 'core' && rule.cat.test(f.category) && re.test(f.name)).sort(byName)[0]).filter(Boolean);
+  return { file: ref(found[0]), ...rest, ...(overs.length ? { over: overs.map(ref) } : {}) };
 }
 
 /** Pictures for one map thing, by its rule. */

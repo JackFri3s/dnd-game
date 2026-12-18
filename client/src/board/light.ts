@@ -127,11 +127,13 @@ export interface LightSpec {
    * Light on the ground (map units), lifting the hour's tint back to full colour where it falls:
    * fires, lamps and carried lights (round), light out of windows and doors (a beam).
    */
-  lights: { x: number; y: number; rx: number; ry: number; a: number; k: number; kind: 'fire' | 'window'; beam?: Beam }[];
+  lights: { x: number; y: number; rx: number; ry: number; a: number; k: number; kind: 'fire' | 'window'; beam?: Beam; rgb?: readonly [number, number, number] }[];
   /** Glows added on top (bloom round flames, glowing window panes), or all the light indoors. */
   glows: { x: number; y: number; rx: number; ry: number; a: number; color: number; alpha: number }[];
   /** The roofs (outlines), which the lights on the ground don't reach. */
   roofs: { x: number; y: number }[][];
+  /** Only inside these outlines is the tint laid (a building's own map by day: not the yard round it). */
+  inside?: { x: number; y: number }[][];
   vignette: Hour['vignette'] | null;
   /**
    * The sun on creatures standing on the map (outdoors): which way and how dark their shadow on
@@ -157,6 +159,10 @@ const BLOOM = 0xffbe6e;
 const PANE = 0xffb45a;
 /** Inside at night, away from the lamps (multiplied). */
 const INDOOR_NIGHT = rgbHex(112, 104, 136);
+/** Inside by day, away from the windows: warm and dim, as the references' taverns (multiplied). */
+const INDOOR_DAY = rgbHex(224, 206, 182);
+/** Daylight through a window onto the floor (added onto INDOOR_DAY: back to about full colour). */
+const DAYLIGHT = [66, 78, 100] as const;
 /** Where a candle or lamp stands at night. */
 const CANDLED = new Set(['table', 'long table', 'bar', 'counter', 'side table', 'desk']);
 
@@ -186,6 +192,28 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
         glows.push({ x: f.x, y: f.y, rx: 0.45, ry: 0.45, a: 0, color: BLOOM, alpha: 0.35 });
       }
       return { ambient: INDOOR_NIGHT, box, wash: [], sunGlow: null, lights, glows, roofs: [], vignette: hour.vignette, sun: null };
+    }
+    // A building by day: dim and warm inside, with a soft pool of daylight in from each window.
+    if (place.kind === 'building') {
+      const buildings = new Map<string, Building>();
+      for (const f of place.features) if (f.t === 'building' && f.id) buildings.set(f.id, f);
+      for (const f of place.features) {
+        if (f.t !== 'window' || !f.bid) continue;
+        const b = buildings.get(f.bid);
+        let nx = -Math.sin(f.a);
+        let ny = Math.cos(f.a);
+        if (b && !inBuilding(b, { x: f.x + nx * 0.6, y: f.y + ny * 0.6 })) {
+          nx = -nx;
+          ny = -ny;
+        }
+        const deep = 2.4 + Math.min(0.8, f.w * 0.3);
+        lights.push({ x: f.x + nx * deep * 0.45, y: f.y + ny * deep * 0.45, rx: deep, ry: Math.max(0.9, f.w * 0.75 + 0.35), a: Math.atan2(ny, nx), k: 1, kind: 'fire', rgb: DAYLIGHT });
+      }
+      // (and the fires, a little: a warm pool round the hearth)
+      for (const l of sources) lights.push({ x: l.x, y: l.y, rx: Math.min(6, l.r) * 0.6, ry: Math.min(6, l.r) * 0.6, a: 0, k: 0.35, kind: 'fire' });
+      const inside: { x: number; y: number }[][] = [];
+      for (const b of buildings.values()) for (const p of partsOf(b)) inside.push(p.round ? Array.from({ length: 16 }, (_, i) => ({ x: p.x + Math.cos((i / 16) * Math.PI * 2) * (p.w / 2), y: p.y + Math.sin((i / 16) * Math.PI * 2) * (p.w / 2) })) : partCorners(p));
+      return { ambient: INDOOR_DAY, box, wash: [], sunGlow: null, lights, glows, roofs: [], inside, vignette: hour.vignette, sun: null };
     }
     return { ambient: null, box, wash: [], sunGlow: null, lights, glows, roofs: [], vignette: null, sun: null };
   }
@@ -279,7 +307,18 @@ export function lightMap(spec: LightSpec): HTMLCanvasElement | null {
   const css = (n: number, a = 1) => `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
   g.setTransform(px, 0, 0, px, -box.x * px, -box.y * px);
   g.fillStyle = css(spec.ambient);
-  g.fillRect(box.x, box.y, box.w, box.h);
+  if (spec.inside) {
+    g.fillStyle = '#fff';
+    g.fillRect(box.x, box.y, box.w, box.h);
+    g.fillStyle = css(spec.ambient);
+    g.beginPath();
+    for (const r of spec.inside) {
+      g.moveTo(r[0].x, r[0].y);
+      for (const q of r.slice(1)) g.lineTo(q.x, q.y);
+      g.closePath();
+    }
+    g.fill('nonzero');
+  } else g.fillRect(box.x, box.y, box.w, box.h);
   // (a soft-light wash: given by the grade's gain per channel instead, see tileGrade)
   g.globalCompositeOperation = 'lighter';
   if (spec.sunGlow) {
@@ -324,9 +363,10 @@ function lightsPicture(spec: LightSpec, lights: LightSpec['lights'], px: number)
     g.rotate(l.a);
     g.scale(1, l.ry / l.rx);
     const gr = g.createRadialGradient(0, 0, 0, 0, 0, l.rx);
-    gr.addColorStop(0, `rgba(255,170,90,${0.95 * l.k})`);
-    gr.addColorStop(0.35, `rgba(255,170,90,${0.5 * l.k})`);
-    gr.addColorStop(1, 'rgba(255,170,90,0)');
+    const c = (l.rgb ?? [255, 170, 90]).join(',');
+    gr.addColorStop(0, `rgba(${c},${0.95 * l.k})`);
+    gr.addColorStop(0.35, `rgba(${c},${0.5 * l.k})`);
+    gr.addColorStop(1, `rgba(${c},0)`);
     g.fillStyle = gr;
     g.beginPath();
     g.arc(0, 0, l.rx, 0, Math.PI * 2);
