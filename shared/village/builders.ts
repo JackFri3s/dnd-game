@@ -3,6 +3,7 @@
 
 import { dist, type Point } from '../geometry.ts';
 import { innName, makeRng, personName } from '../random.ts';
+import { hashKey } from '../art.ts';
 import { freshName, makeNpc } from '../folk.ts';
 import type { Way } from './roads.ts';
 import type { BuildingType, Roof, RoofLook } from '../places.ts';
@@ -40,6 +41,25 @@ export const BIG: Partial<Record<BuildingType, [number, number]>> = {
   stable: [10, 7],
   tower: [5, 5],
 };
+
+/**
+ * How big an inn is for where it stands, from the seed (not the village's rng, so nothing else
+ * moves): a roadside alehouse in a hamlet, a fair inn in a village, a big tavern in a town (its
+ * common room about twice a hamlet's). `n` tells a town's inns apart.
+ */
+export const INN_SCALE: Record<'small' | 'medium' | 'large' | 'town', [number, number]> = { small: [0.85, 1], medium: [1, 1.2], large: [1.05, 1.3], town: [1.3, 1.6] };
+export function innScale(seed: number, where: keyof typeof INN_SCALE, n = 0): number {
+  const [lo, hi] = INN_SCALE[where];
+  return lo + ((hi - lo) * hashKey(`inn-size:${n}`, seed)) / 4294967296;
+}
+
+/** A building's footprint (along the road × depth): an inn's as big as its place calls for. */
+export function footprint(type: BuildingType, seed: number, where: keyof typeof INN_SCALE, n = 0): [number, number] {
+  const [w, d] = BIG[type]!;
+  if (type !== 'inn') return [w, d];
+  const k = innScale(seed, where, n);
+  return [w * k, d * k];
+}
 
 /** What was built, for the yards and the things outside. */
 export type Built = { frame: Frame; type: BuildingType; bid: string; door: number; rich: boolean; poor: boolean; barn?: boolean };

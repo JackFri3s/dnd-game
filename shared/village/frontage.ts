@@ -2,7 +2,7 @@
 
 import { dist, type Point } from '../geometry.ts';
 import type { Way } from './roads.ts';
-import { BIG, type Built } from './builders.ts';
+import { footprint, type Built } from './builders.ts';
 import type { BuildingType } from '../places.ts';
 import { angleDiff, boxOf, centreOf, distToPolyline, overlaps, pointInPoly, rect, walker } from '../shapes.ts';
 import { inPlot, plotAt, type Plot } from '../plots.ts';
@@ -104,7 +104,7 @@ export function linePlots(village: Builders) {
           }
           // (a small village's inn faces its square: there's little main road to spare)
           const type: BuildingType = (second ? null : take((x) => x === 'temple' || x === 'hall' || x === 'shop' || (x === 'inn' && ctx.size === 'small'))) ?? 'house';
-          const big = type !== 'house' ? BIG[type]!.map((v) => Math.round(v * 0.85 * rng.range(0.95, 1.05))) : null;
+          const big = type !== 'house' ? footprint(type, village.seed, town ? 'town' : ctx.size, village.count).map((v) => Math.round(v * 0.85 * rng.range(0.95, 1.05))) : null;
           let put: Built | null = null;
           let W = 0;
           let D = 0;
@@ -219,7 +219,7 @@ export function linePlots(village: Builders) {
           'house';
         if (type === 'house' && zone === 2 && f.farming && rng.chance(0.45)) type = 'farm';
         else if (type === 'house' && zone >= 1 && rng.chance(zone === 2 ? 0.08 : 0.02)) type = 'garden';
-        const big = type !== 'garden' && type !== 'house' && type !== 'farm' ? BIG[type]!.map((v) => v * 0.85) : null;
+        const big = type !== 'garden' && type !== 'house' && type !== 'farm' ? footprint(type, village.seed, town ? 'town' : ctx.size, village.count).map((v) => v * 0.85) : null;
         const W = big ? Math.round(big[0] * rng.range(0.92, 1.05)) : type === 'farm' ? rng.int(8, 10) : type === 'garden' ? rng.int(6, 9) : zone === 0 ? rng.int(6, 9) : zone === 1 ? rng.int(5, 8) : rng.int(5, 6);
         const D = big ? Math.round(big[1] * rng.range(0.92, 1.05)) : type === 'farm' ? rng.int(6, 7) : zone <= 1 ? rng.int(5, 6) : 5;
         const joinedRow = zone === 0 ? rng.chance(0.45) : zone === 1 && rng.chance(0.2);

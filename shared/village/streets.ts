@@ -3,7 +3,7 @@
 import { dist } from '../geometry.ts';
 import { makeNoise } from '../random.ts';
 import type { Way } from './roads.ts';
-import { BIG } from './builders.ts';
+import { footprint } from './builders.ts';
 import type { BuildingType } from '../places.ts';
 import { walker } from '../shapes.ts';
 import { local } from '../settle.ts';
@@ -12,7 +12,7 @@ import type { Fronted } from './frontage.ts';
 export function fillStreets(village: Fronted) {
   const { R, build, c, f, important, leftover, max, ringDist, rng, roads, seed, spotsFor, squareLoop, town, tryAt } = village;
   for (const type of town ? important : leftover) {
-    const [bw, bd] = BIG[type]!.map((v) => Math.round(v * (town && type === 'temple' ? 1.35 : 1) * rng.range(0.92, 1.1)));
+    const [bw, bd] = footprint(type, seed, town ? 'town' : village.ctx.size, village.count).map((v) => Math.round(v * (town && type === 'temple' ? 1.35 : 1) * rng.range(0.92, 1.1)));
     // (villages: a smaller one if the full size finds no room)
     for (const k of town ? [1] : [1, 0.75, 0.6]) {
       let done = false;

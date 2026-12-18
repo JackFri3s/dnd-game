@@ -163,7 +163,15 @@ function placeSet(k: Kit, ps: Piece[], gap: boolean) {
     for (const p of ps) if (!p.edge) k.g.mark(p.X, p.Y, p.w, p.h, FREE);
     return false;
   }
+  const { r } = k;
+  const inside = (x: number, y: number) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
   for (const p of ps) {
+    // (a half wall where a wall already is, along the room's side: none)
+    if (p.edge) {
+      const nx = -Math.sin(p.a) * 0.5;
+      const ny = Math.cos(p.a) * 0.5;
+      if (!inside(p.edge.x + nx, p.edge.y + ny) || !inside(p.edge.x - nx, p.edge.y - ny)) continue;
+    }
     const c = p.edge ?? { x: p.X + p.w / 2, y: p.Y + p.h / 2 };
     // Seats a little out of line now and then; tables and benches square to the room.
     const tilt = p.seat && p.fw === 1 ? k.tilt(0.3, 0.12) : 0;
@@ -241,9 +249,15 @@ function smallTable(k: Kit, X: number, Y: number, turned: boolean, tw: number, t
   for (let u = 1; u <= tw; u++) spots.push([u, 0, [0, 1]], [u, th + 1, [0, -1]]);
   for (let v = 1; v <= th; v++) spots.push([0, v, [1, 0]], [tw + 1, v, [-1, 0]]);
   // (only where a chair can stand: free, and not against another set)
-  const ok = spots.filter(([u, v, face]) => {
-    const p = put('chair', u, v, 1, 1, face);
-    return roomy(k, [[p.X, p.Y]], true);
+  const ok = spots.filter(([u, v]) => {
+    const x = turned ? X + v : X + u;
+    const y = turned ? Y + u : Y + v;
+    if (!k.inRoom(x, y) || k.cell(x, y) !== FREE) return false;
+    for (const [dx, dy] of NEIGHBOURS) {
+      const c = k.inRoom(x + dx, y + dy) ? k.cell(x + dx, y + dy) : FREE;
+      if (c === SOLID || c === SEAT) return false;
+    }
+    return true;
   });
   const chosen = ok.filter(() => rng.chance(0.75));
   for (const s of rng.shuffle(ok)) if (chosen.length < 2 && !chosen.includes(s)) chosen.push(s);
@@ -258,7 +272,7 @@ type Bay = 'booth' | 'small' | 'long';
  * A row of alcoves along a wall spot (2 deep), each its own set between low partitions with
  * posts: a booth (bench, table, bench running out from the wall: 3 wide), a small table against
  * the wall with chairs on three sides (3 wide), or a long table against the wall with its bench
- * (4 or 5 wide).
+ * (3 or 4 wide: the pictures are 1 × 3 and 1 × 4).
  */
 function alcoves(s: Spot, bays: [Bay, number][]): Piece[] {
   const { o, u, n: nv } = frameOf(s);
@@ -304,7 +318,7 @@ function baysFor(k: Kit, len: number): [Bay, number][] | null {
   const out: [Bay, number][] = [];
   let left = len;
   while (left > 0) {
-    const fits: [Bay, number][] = ([['booth', 3], ['booth', 3], ['small', 3], ['long', 4], ['long', 5]] as [Bay, number][]).filter(([, w]) => w === left || left - w >= 3);
+    const fits: [Bay, number][] = ([['booth', 3], ['booth', 3], ['small', 3], ['long', 3], ['long', 4]] as [Bay, number][]).filter(([, w]) => w === left || left - w >= 3);
     if (!fits.length) return null;
     const pick = k.rng.pick(fits);
     out.push(pick);
@@ -374,6 +388,21 @@ function bar(k: Kit, kitchen: Point | null, front: Point | null): { s: Spot; gap
     }
     // Stools along the front, most of them.
     for (let t = gapAtStart ? 1 : 0; t < (gapAtStart ? L : L - 1); t++) if (rng.chance(0.8)) k.seat('stool', ...k.cellOf(s, t, 3), s.a + Math.PI);
+    // Where the far end stands open, the counter turns back to close the keeper's walk: an L,
+    // with a stool or two at its side.
+    const endT = gapAtStart ? L : -1;
+    const arm: Cell[] = [k.cellOf(s, endT, 1), k.cellOf(s, endT, 2)];
+    if (arm.every(([x, y]) => k.inRoom(x, y) && k.cell(x, y) === FREE)) {
+      for (const [x, y] of arm) k.g.mark(x, y, 1, 1, SOLID);
+      if (k.passable()) {
+        const [x0, y0] = k.cellOf(s, 0, 0);
+        const [x1, y1] = k.cellOf(s, 1, 0);
+        const sign = gapAtStart ? 1 : -1;
+        const f = { x: (x1 - x0) * sign, y: (y1 - y0) * sign };
+        k.add({ t: 'furniture', kind: 'bar', x: (arm[0][0] + arm[1][0]) / 2 + 0.5, y: (arm[0][1] + arm[1][1]) / 2 + 0.5, w: 2, h: 1, a: facing(f.x, f.y) }, 0);
+        for (const i of [1, 2]) if (rng.chance(0.7)) k.seat('stool', ...k.cellOf(s, endT + sign, i), facing(-f.x, -f.y));
+      } else for (const [x, y] of arm) k.g.mark(x, y, 1, 1, FREE);
+    }
     return { s, gap: [gx, gy] };
   }
   const s = k.wall('bar', 3, 1, front ? { near: front, far: true } : {});
@@ -452,6 +481,8 @@ function bestSet(k: Kit, make: (X: number, Y: number, turned: boolean) => Piece[
         const x = turned ? X + cv + j : X + cu + i;
         const y = turned ? Y + cu + i : Y + cv + j;
         if (!k.inRoom(x, y) || k.cell(x, y) !== FREE) return false;
+        // (nothing solid of another set beside it either: roomy would turn it down anyway)
+        if (gap) for (const [dx, dy] of NEIGHBOURS) if (k.inRoom(x + dx, y + dy) && k.cell(x + dx, y + dy) === SOLID) return false;
       }
     return true;
   };
@@ -510,7 +541,7 @@ export function commonRoom(k: Kit) {
   };
   // Long tables, the heart of the room: out in it with benches both sides, or one pushed against
   // a wall; all running the same way, in rows.
-  const longest = Math.min(5, Math.max(r.w, r.h) - 3);
+  const longest = Math.min(4, Math.max(r.w, r.h) - 3);
   let rows: boolean | null = null;
   const turnedOf = (ps: Piece[]) => ps[0].w < ps[0].h;
   const inRows = (ps: Piece[]) => (rows === null || turnedOf(ps) === rows ? 1.5 : -1.5);
@@ -537,8 +568,12 @@ export function commonRoom(k: Kit) {
   if (Math.min(r.w, r.h) >= 6) {
     for (let row = 0; row < 3; row++) {
       const cands: { ps: Piece[]; v: number }[] = [];
-      for (let L = Math.min(13, Math.max(r.w, r.h)); L >= 3; L--)
+      // (longest first: once there are enough, the shorter ones wouldn't win anyway)
+      for (let L = Math.min(13, Math.max(r.w, r.h)); L >= 3 && cands.length < 8; L--)
         for (const sp of k.wallSpots(L, 2)) {
+          let free = true;
+          for (let t = 0; t < L && free; t++) for (let i = 0; i < 2 && free; i++) free = k.cell(...k.cellOf(sp, t, i)) === FREE;
+          if (!free) continue;
           const bays = baysFor(k, L);
           if (!bays) continue;
           const ps = alcoves(sp, bays);

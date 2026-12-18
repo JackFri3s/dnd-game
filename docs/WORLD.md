@@ -20,6 +20,13 @@ and make players want to explore. Read this before any work on generators or map
   cobbles in the middle, worn dirt around, grass creeping in, roads merging in with no outline.
   Fields are strips and wedges along roads and the land, sharing edges; fences only where needed and
   always joined to something.
+- **Rooms are planned, one purpose each.** An inn's common room is laid out before it's furnished
+  (shared/tavern.ts): the bar (an L where its end stands open) with the keeper's space behind, the
+  hearth with seats facing it, the way from the door to the bar kept clear, then long tables, rows of
+  alcoves between half walls and small tables, with walkways about a square wide. Bedrooms hold beds,
+  chests, side tables and cupboards, no dining sets. Inns come in sizes by place, from the seed
+  (`innScale`, shared/village/builders.ts): a roadside alehouse in a hamlet, a fair inn in a village,
+  a big tavern in a town (a standalone inn map: small, medium or large by the map size).
 - **Small details tell stories.** A rubble pile, a missing rail, washing across a lane, a ruin by a
   lone tower, moss where walls meet the ground, cart tracks where wagons turn.
 - **Many kinds of place.** Lone buildings, a wall with a gate, bridges, camps, farmsteads, not only

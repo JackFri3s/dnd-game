@@ -19,7 +19,7 @@ import { start } from './village/start.ts';
 import { layRoads } from './village/roads.ts';
 import { bridgeRiver } from './village/river.ts';
 import { laySquare } from './village/square.ts';
-import { BIG, builders } from './village/builders.ts';
+import { BIG, builders, innScale } from './village/builders.ts';
 import { linePlots } from './village/frontage.ts';
 import { fillStreets } from './village/streets.ts';
 import { dressSquare } from './village/market.ts';
@@ -73,7 +73,9 @@ function tidy<T>(v: T, key = ''): T {
 
 function generateBuilding(seed: number, type: BuildingType, name: string, ctx: PlaceContext): GeneratedPlace {
   const rng = makeRng(seed);
-  const [W, D] = (BIG[type] ?? (type === 'farm' ? [9, 6] : [7, 6])).map((v) => Math.round(v * rng.range(0.95, 1.1)));
+  // (an inn as big as the place asks for: a large one a town's tavern)
+  const inn = type === 'inn' ? innScale(seed, ctx.size === 'large' ? 'town' : ctx.size === 'small' ? 'small' : 'medium') : 1;
+  const [W, D] = (BIG[type] ?? (type === 'farm' ? [9, 6] : [7, 6])).map((v) => Math.round(v * rng.range(0.95, 1.1) * inn));
   const cellar = (type === 'inn' || type === 'hall' || type === 'ruin' || type === 'temple' || type === 'house') && rng.chance(type === 'house' ? 0.25 : 0.6);
   // Made around (0, 0) with its front at the bottom, then moved into the map.
   const upstairs = type !== 'ruin' && hasUpstairs(type, W, D);

@@ -394,7 +394,7 @@ function storeroom(k: Kit) {
 function bedroom(k: Kit, room: string) {
   const { rng } = k;
   const grand = room === "innkeeper's room" || room === "lord's chamber";
-  const beds = room === 'barracks' ? 4 : room === 'bedroom' ? Math.max(1, Math.min(3, Math.round(k.area() / 13 + rng.range(-0.3, 0.3)))) : 1;
+  const beds = room === 'barracks' ? 4 : room === 'bedroom' ? Math.max(1, Math.min(6, Math.round(k.area() / 13 + rng.range(-0.3, 0.3)))) : 1;
   for (let i = 0; i < beds; i++) {
     const bed = grand ? k.wall('bed', 2, 2) : k.wall('bed', 1, 2);
     if (!bed) break;
@@ -403,11 +403,10 @@ function bedroom(k: Kit, room: string) {
   }
   if (grand) k.wall('desk', 2, 1);
   if (k.area() >= 12 && rng.chance(0.6)) k.wall('cupboard', 2, 1);
-  // A big room gets a table to sit at, and a rug.
-  if (k.area() >= 24 && room !== 'barracks') k.free('table', rng.chance(0.5) ? 2 : 1, 1, { seat: 'chair', p: 0.6 });
-  if (rng.chance(0.4)) for (const c of k.corners().slice(0, 1)) k.heap(c, ['basket', 'chest', 'sack', 'plant pot'], 1);
+  // (a room to sleep in: beds and what goes with them, no tables to eat at; a rug in a big one)
+  if (rng.chance(0.4)) for (const c of k.corners().slice(0, 1)) k.heap(c, ['basket', 'chest'], 1);
   if (rng.chance(0.5) && k.r.w > 4 && k.r.h > 4) k.rug(k.r.x + 1 + rng.int(0, k.r.w - 4), k.r.y + 1 + rng.int(0, k.r.h - 4), 2, 2);
-  k.fill([['chest', 1, 1], ['basket', 1, 1], ['side table', 1, 1], ['plant pot', 1, 1], ['cupboard', 2, 1], ['shelf', 2, 1]], 0.4, 6);
+  k.fill([['chest', 1, 1], ['side table', 1, 1], ['cupboard', 2, 1]], 0.4, 4);
 }
 
 function homeRoom(k: Kit, room: string) {
