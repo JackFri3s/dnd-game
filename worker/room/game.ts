@@ -340,7 +340,13 @@ export class Game {
     const key = `undo:${String(Math.max(Date.now() * 100, last + 1)).padStart(16, '0')}`;
     log.push({ key, entry });
     const dropped = log.splice(0, Math.max(0, log.length - UNDO_KEPT));
-    await this.ctx.storage.put(key, entry);
+    try {
+      await this.ctx.storage.put(key, entry);
+    } catch (e) {
+      // (too big to keep: the change itself still stands, it just can't be undone)
+      console.warn('undo entry not stored', e);
+      log.pop();
+    }
     if (dropped.length) await this.ctx.storage.delete(dropped.map((d) => d.key));
     this.sendUndo(room);
   }
