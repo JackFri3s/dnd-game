@@ -10,7 +10,7 @@ import { CELL, REGION } from '../../../shared/vision.ts';
 import { AREA_SHAPES, castOf, cleanName, cleanTitle, num, requirePerson, requireRole, sanitizeStats } from '../clean.ts';
 import type { Game } from '../game.ts';
 import { endConcentration, hasCondition, hpOf, planUse, releaseGrapple, removeFromCombat, speedOf } from '../rules.ts';
-import { addToken, freeSpot, roomySpot, takeToken } from '../tokens.ts';
+import { addToken, freeSpot, roomySpot, takeToken, uniqueName } from '../tokens.ts';
 import { notice, springTrap } from '../traps.ts';
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
 
@@ -157,19 +157,9 @@ export const mapRequests = {
     const { game, room, me } = ctx;
     requireRole(me, 'dm');
     const kind = msg.kind === 'npc' || msg.kind === 'monster' ? msg.kind : 'monster';
-    let name = cleanName(msg.name) || (kind === 'npc' ? 'NPC' : 'Monster');
-    // Two tokens with one name can't be told apart: a person gets their full name, others a number.
-    const names = new Set(Object.values(room.tokens).map((t) => t.name));
-    if (names.has(name)) {
-      const npc = kind === 'npc' && typeof msg.npcId === 'string' ? room.places[room.placeId].npcs.find((n) => n.id === msg.npcId) : undefined;
-      const full = npc && cleanName(npc.name);
-      if (full && !names.has(full)) name = full;
-      else {
-        let n = 2;
-        while (names.has(`${name} ${n}`)) n++;
-        name = `${name} ${n}`;
-      }
-    }
+    const npc = typeof msg.npcId === 'string' ? room.places[room.placeId].npcs.find((n) => n.id === msg.npcId) : undefined;
+    // (a person whose first name is taken gets their full name)
+    const name = uniqueName(room, cleanName(msg.name) || (kind === 'npc' ? 'NPC' : 'Monster'), kind === 'npc' && npc ? cleanName(npc.name) : undefined);
     const wanted = msg.x !== undefined && msg.y !== undefined ? { x: num(msg.x, 0, room.board.w), y: num(msg.y, 0, room.board.h) } : room.view;
     // Put by the party (no spot given), or an NPC: a little apart from the party. A spot the DM chose: as close to it as fits.
     // Its size decides how many squares it takes (a Large ogre: 2 × 2).
@@ -185,11 +175,10 @@ export const mapRequests = {
     });
     if (stats) token.stats = stats;
     if (msg.speedFt !== undefined) token.speedFt = num(msg.speedFt, 0, 300);
-    const person = typeof msg.npcId === 'string' ? room.places[room.placeId].npcs.find((n) => n.id === msg.npcId) : undefined;
-    if (person) {
-      token.npcId = person.id;
+    if (npc) {
+      token.npcId = npc.id;
       // Their job's look (an innkeeper, a guard…) for their picture; the job itself is no secret.
-      token.look = npcGroup(person.role);
+      token.look = npcGroup(npc.role);
     }
     // While preparing, what the DM puts down stays hidden until revealed.
     if (room.table.prep) token.hidden = true;

@@ -72,6 +72,19 @@ export function roomySpot(room: StoredRoom, start: Point, span = 1) {
   return crowded(spot) || crossesWall(place, start, spot) ? freeSpot(room, start, undefined, span) : spot;
 }
 
+/**
+ * A name no other token has: two tokens with one name can't be told apart. A person gets their
+ * full name (`full`) if that is free, anything else a number ("Goblin 2").
+ */
+export function uniqueName(room: StoredRoom, name: string, full?: string): string {
+  const names = new Set(Object.values(room.tokens).map((t) => t.name));
+  if (!names.has(name)) return name;
+  if (full && !names.has(full)) return full;
+  let n = 2;
+  while (names.has(`${name} ${n}`)) n++;
+  return `${name} ${n}`;
+}
+
 export function addToken(
   room: StoredRoom,
   t: Pick<Token, 'name' | 'kind' | 'color' | 'ownerId' | 'x' | 'y'>,

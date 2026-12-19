@@ -676,6 +676,7 @@ export interface Requests {
   'token:light': { args: { tokenId: string; light: number }; result: null }; // light a torch (feet of bright light; 0 = none)
   'fog:reset': { args: { reveal: boolean }; result: null }; // DM: forget what was explored here, or show all of it
   // DM: add or remove NPC/monster tokens
+  'folk:wake': { args: { placeId: string; x: number; y: number }; result: { tokenId: string; npcId: string } }; // DM: someone standing about becomes a real person
   'token:add': { args: { name: string; color: string; kind: TokenKind; x?: number; y?: number; stats?: TokenStats; speedFt?: number; npcId?: string }; result: { tokenId: string } };
   // DM (any token) or the token's player: hit points and conditions
   'token:hp': { args: { tokenId: string; change: number; temp?: number }; result: null }; // negative = damage

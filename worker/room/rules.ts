@@ -1,4 +1,4 @@
-import srd from '../../client/src/rules/srd-2024.json';
+import srd from '../../client/src/rules/srd-2024.json' with { type: 'json' };
 import { type Cover, coverBetween } from '../../shared/cover.ts';
 import { rollBuffDice } from '../../shared/effects.ts';
 import { xpForCr } from '../../shared/encounters.ts';

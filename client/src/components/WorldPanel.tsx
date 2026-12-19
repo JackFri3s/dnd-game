@@ -281,7 +281,9 @@ function HereTab({
   const kindOf = (e: Entrance) => (e.building && BUILDING_TYPES.find((b) => b.type === e.building)?.label) || ENTRANCE_LABEL[e.kind];
   const ways = looking ? sortedWays.filter((e) => `${e.name} ${kindOf(e)}`.toLowerCase().includes(looking)) : sortedWays.slice(0, LIST);
   const homeOf = (n: Npc) => place.entrances.find((e) => e.id === n.entranceId);
-  const people = place.npcs.length > LIST ? [...place.npcs].sort((a, b) => far(homeOf(a) ?? place.start) - far(homeOf(b) ?? place.start)).slice(0, LIST) : place.npcs;
+  // (someone on the map is where their token is: townsfolk brought to life have no home)
+  const whereIs = (n: Npc) => state.tokens.find((t) => t.npcId === n.id) ?? homeOf(n) ?? place.start;
+  const people = place.npcs.length > LIST ? [...place.npcs].sort((a, b) => far(whereIs(a)) - far(whereIs(b))).slice(0, LIST) : place.npcs;
   const [allPeople, setAllPeople] = useState(false);
   const here = party.length;
   const parent = place.parentId ? state.places.find((p) => p.id === place.parentId) : undefined;

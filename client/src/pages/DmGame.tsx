@@ -267,6 +267,20 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             setPanel('world');
           }}
           selectedTrapId={trapId}
+          onTapFolk={
+            preview || editing || !state.place
+              ? undefined
+              : (at) =>
+                  // Someone in the scenery becomes a real person: their token is chosen, ready to move or talk through.
+                  store.request('folk:wake', { placeId: state.place!.id, ...at }).then(
+                    ({ tokenId }) => {
+                      setError(null);
+                      setSelectedId(tokenId);
+                      setPanel('add');
+                    },
+                    (e: Error) => setError(e.message),
+                  )
+          }
           movedFt={movedFt}
           currentTokenId={current?.id ?? null}
           showHp
@@ -440,7 +454,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
                 <span className="portrait small" style={{ background: selected.color }} aria-hidden="true">{selected.name.trim().charAt(0).toUpperCase()}</span>
                 <div className="grow">
                   <strong>{selected.name}</strong>
-                  <div className="hint" data-testid="selected-owner">{selected.kind === 'player' ? playerLine(selected, owner, !!state.table.flat) : selected.stats?.monster ? 'monster' : selected.kind}</div>
+                  <div className="hint" data-testid="selected-owner">{selected.kind === 'player' ? playerLine(selected, owner, !!state.table.flat) : (selected.npcId && state.place?.npcs.find((n) => n.id === selected.npcId)?.role) || (selected.stats?.monster && !selected.npcId ? 'monster' : selected.kind)}</div>
                 </div>
                 {selected.stats && (
                   <span className="seals">

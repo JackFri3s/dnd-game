@@ -1,3 +1,5 @@
+import { npcGroup } from '../../../shared/art.ts';
+import { COMMONER_STATS, MAX_NPCS, folkAt, wakeFolk } from '../../../shared/folk.ts';
 import { clampToBoard } from '../../../shared/geometry.ts';
 import { generateFor, generatePlace } from '../../../shared/generate.ts';
 import { type Feature, type GenerateKind, PLACE_KINDS, ensureDoorIds, inBuilding, insideDoor } from '../../../shared/places.ts';
@@ -6,6 +8,7 @@ import { REGION as TRAVEL_REGION } from '../../../shared/travel.ts';
 import { BUILDING_KINDS, clampTo, cleanTitle, num, requirePerson, requireRole, roundNumbers, sanitizeContext, sanitizeFeatures, sanitizeNpcs } from '../clean.ts';
 import { MAX_PLACES, goTo, newPlaceId, regionSeed, rootOf, travel } from '../places.ts';
 import { setDown } from '../../../shared/arrive.ts';
+import { addToken, freeSpot, uniqueName } from '../tokens.ts';
 import { addSurprises } from '../traps.ts';
 import { GameError, type Handlers } from '../types.ts';
 
@@ -154,6 +157,31 @@ export const worldRequests = {
     if (!target || !room.places[target]) throw new GameError(entrance.kind === 'exit' ? 'This place has nothing outside it yet.' : 'Nothing has been made behind this yet.');
     goTo(game, room, target);
     return game.commit(room);
+  },
+
+  'folk:wake': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    requireRole(me, 'dm');
+    const place = room.places[msg.placeId];
+    if (!place) throw new GameError('Place not found.');
+    // (their token goes on the map the party is on)
+    if (place.id !== room.placeId) throw new GameError('The party is somewhere else.');
+    const i = folkAt(place.features, { x: num(msg.x, -1e6, 1e6), y: num(msg.y, -1e6, 1e6) });
+    const figure = place.features[i];
+    if (figure?.t !== 'furniture') throw new GameError('There is nobody standing there.');
+    if (place.npcs.length >= MAX_NPCS) throw new GameError('This place has as many people as it can keep.');
+    const npc = wakeFolk(place, figure);
+    place.npcs.push(npc);
+    // The figure in the scenery goes: the person is a token now (never both).
+    place.features.splice(i, 1);
+    game.touchPlace(room, place.id);
+    const token = addToken(room, { name: uniqueName(room, npc.name.split(' ')[0], npc.name), kind: 'npc', color: '#808080', ownerId: null, ...freeSpot(room, figure) });
+    token.npcId = npc.id;
+    // Their job's look (an innkeeper, a guard…) for their picture; ordinary people's numbers for a fight.
+    token.look = npcGroup(npc.role);
+    token.stats = structuredClone(COMMONER_STATS);
+    await game.commit(room);
+    return { tokenId: token.id, npcId: npc.id } satisfies Requests['folk:wake']['result'];
   },
 
   'place:update': async (ctx, msg) => {
