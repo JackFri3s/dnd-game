@@ -1,4 +1,4 @@
-import srd from '../../../client/src/rules/srd-2024.json';
+import srd from '../../../client/src/rules/srd-2024.json' with { type: 'json' };
 import { SPELL_EFFECTS } from '../../../shared/effects.ts';
 import { levelForXp } from '../../../shared/encounters.ts';
 import { inRange } from '../../../shared/geometry.ts';

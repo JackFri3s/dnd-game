@@ -104,6 +104,8 @@ interface Props {
   /** What people just said, by token: shown as speech bubbles. */
   bubbles?: Record<string, string>;
   selectedTrapId?: string | null;
+  /** DM: tapping someone standing about in the scenery (townsfolk), to bring them to life. */
+  onTapFolk?: (at: Point) => void;
   /**
    * How much of each edge is covered by controls floating over the map (pixels): the camera's
    * centre is then the middle of the part that shows, not of the whole board.
@@ -166,6 +168,7 @@ export function MapBoard({
   onTapTrap,
   bubbles,
   selectedTrapId,
+  onTapFolk,
   inset,
   creditRight,
   moveAnywhere,
@@ -756,6 +759,9 @@ export function MapBoard({
   const tapDoor = onTapMap || tool ? undefined : onTapDoor;
   const tapTrap = onTapMap || tool ? undefined : onTapTrap;
   const tapEntrance = onTapMap ? undefined : onTapEntrance;
+  const tapFolk = onTapMap || tool ? undefined : onTapFolk;
+  // (only where someone can tap them: the scenery stays out of the hit layer elsewhere)
+  const folk = useMemo(() => (place && tapFolk ? place.features.flatMap((f) => (f.t === 'furniture' && f.kind === 'townsfolk' ? [{ x: f.x, y: f.y }] : [])) : []), [place, !!tapFolk]); // eslint-disable-line react-hooks/exhaustive-deps
   const box = (x: number, y: number, w: number, h: number, extra?: React.CSSProperties): React.CSSProperties => ({ left: x * U, top: y * U, width: w * U, height: h * U, ...extra });
 
   return (
@@ -856,6 +862,20 @@ export function MapBoard({
               />
             );
           })}
+        {tapFolk &&
+          folk.map((f) => (
+            <div
+              key={`${f.x},${f.y}`}
+              className="folk"
+              style={box(f.x - 0.45, f.y - 0.45, 0.9, 0.9)}
+              title="Bring to life"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                tapFolk({ x: f.x, y: f.y });
+              }}
+              data-testid="folk"
+            />
+          ))}
         {place && (
           <div className="entrances">
             {place.entrances

@@ -7,7 +7,7 @@ export const UNDOABLE = new Set<string>([
   'token:move', 'token:add', 'token:remove', 'token:hp', 'token:conditions', 'token:exhaustion', 'token:assign',
   'combat:start', 'combat:begin', 'combat:next', 'combat:end', 'combat:use', 'combat:rage', 'combat:concentrate',
   'combat:attack', 'combat:save', 'combat:heal', 'combat:initiative', 'area:add', 'area:remove', 'place:map', 'character:save', 'xp:award',
-  'rest:long', 'character:grant-level', 'combat:deathsave',
+  'rest:long', 'character:grant-level', 'combat:deathsave', 'folk:wake',
 ]);
 
 export interface UndoSnapshot {
@@ -16,7 +16,8 @@ export interface UndoSnapshot {
   combat: Combat | null;
   areas: Area[];
   placeId: string;
-  place?: { id: string; features: StoredPlace['features']; walls: StoredPlace['walls']; entrances: StoredPlace['entrances'] };
+  /** The map (and, for townsfolk brought to life, the people on its cards) as it was. */
+  place?: { id: string; features: StoredPlace['features']; walls: StoredPlace['walls']; entrances: StoredPlace['entrances']; npcs?: StoredPlace['npcs'] };
   label: string;
 }
 
@@ -57,6 +58,7 @@ function undoLabel(room: StoredRoom, msg: ClientMessage): string {
     case 'area:add': return `placing ${cleanTitle((m.area as { label?: unknown })?.label) || 'an area'}`;
     case 'area:remove': return 'removing an area';
     case 'place:map': return 'map changes';
+    case 'folk:wake': return 'bringing someone to life';
     case 'character:save': return 'character changes';
     default: return 'last change';
   }
@@ -64,14 +66,20 @@ function undoLabel(room: StoredRoom, msg: ClientMessage): string {
 
 /** What a DM request may change, copied before it runs. */
 export function undoSnapshot(room: StoredRoom, msg: ClientMessage): UndoSnapshot {
-  const place = msg.type === 'place:map' ? room.places[msg.placeId] : undefined;
+  const place = msg.type === 'place:map' || msg.type === 'folk:wake' ? room.places[msg.placeId] : undefined;
   return {
     tokens: structuredClone(room.tokens),
     characters: structuredClone(room.characters),
     combat: structuredClone(room.combat),
     areas: structuredClone(room.areas),
     placeId: room.placeId,
-    place: place && { id: place.id, features: structuredClone(place.features), walls: structuredClone(place.walls), entrances: structuredClone(place.entrances) },
+    place: place && {
+      id: place.id,
+      features: structuredClone(place.features),
+      walls: structuredClone(place.walls),
+      entrances: structuredClone(place.entrances),
+      ...(msg.type === 'folk:wake' ? { npcs: structuredClone(place.npcs) } : {}),
+    },
     label: undoLabel(room, msg),
   };
 }
@@ -113,5 +121,6 @@ export function restoreUndo(room: StoredRoom, entry: UndoEntry): string | null {
   if (room.highlight && !room.tokens[room.highlight.tokenId]) room.highlight = null;
   if (!entry.place || !room.places[entry.place.id]) return null;
   Object.assign(room.places[entry.place.id], { features: entry.place.features, walls: entry.place.walls, entrances: entry.place.entrances });
+  if (entry.place.npcs) room.places[entry.place.id].npcs = entry.place.npcs;
   return entry.place.id;
 }

@@ -1,6 +1,7 @@
 import { BIOMES } from '../../shared/biomes.ts';
 import srd from '../../client/src/rules/srd-2024.json' with { type: 'json' };
 import { SKILLS } from '../../shared/checks.ts';
+import { MAX_NPCS } from '../../shared/folk.ts';
 import type { Point } from '../../shared/geometry.ts';
 import { asSpellScroll } from '../../shared/magic.ts';
 import { DAMAGE_TYPES, type HomebrewKind, SCHOOLS, WEAPON_PROPERTIES } from '../../shared/homebrew.ts';
@@ -390,7 +391,7 @@ export function sanitizeContext(raw: unknown): PlaceContext {
 }
 
 export function sanitizeNpcs(raw: unknown): Npc[] {
-  return (Array.isArray(raw) ? raw : []).slice(0, 80).map((n, i) => ({
+  return (Array.isArray(raw) ? raw : []).slice(0, MAX_NPCS).map((n, i) => ({
     id: str(n?.id, 40) || `n${Date.now().toString(36)}${i}`,
     name: str(n?.name, 60) || 'Someone',
     role: str(n?.role, 60),
