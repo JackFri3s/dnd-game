@@ -96,6 +96,15 @@ function rayHit(o: Point, dx: number, dy: number, [x1, y1, x2, y2]: Seg) {
   return t > 1e-6 && u >= -1e-9 && u <= 1 + 1e-9 ? t : Infinity;
 }
 
+/** How far a point is from a segment (the nearest any ray from it can hit the segment). */
+function segDistance(o: Point, [x1, y1, x2, y2]: Seg) {
+  const sx = x2 - x1;
+  const sy = y2 - y1;
+  const len2 = sx * sx + sy * sy;
+  const k = len2 ? Math.max(0, Math.min(1, ((o.x - x1) * sx + (o.y - y1) * sy) / len2)) : 0;
+  return Math.hypot(x1 + sx * k - o.x, y1 + sy * k - o.y);
+}
+
 /** The area seen from `o` out to `radius`, as a polygon. */
 export function visibility(o: Point, segs: Seg[], radius: number): Point[] {
   const close = near(segs, o, radius);
@@ -111,6 +120,9 @@ export function visibility(o: Point, segs: Seg[], radius: number): Point[] {
       angles.push(a - 1e-4, a, a + 1e-4);
     }
   angles.sort((a, b) => a - b);
+  // The walls nearest first: a ray stops looking once the next wall is further than what it hit
+  // (the same answer as trying them all, much sooner in a village full of walls).
+  const order = close.map((s) => ({ s, d: segDistance(o, s) })).sort((a, b) => a.d - b.d);
   const out: Point[] = [];
   let last = NaN;
   for (const a of angles) {
@@ -119,7 +131,10 @@ export function visibility(o: Point, segs: Seg[], radius: number): Point[] {
     const dx = Math.cos(a);
     const dy = Math.sin(a);
     let t = radius;
-    for (const s of close) t = Math.min(t, rayHit(o, dx, dy, s));
+    for (const { s, d } of order) {
+      if (d - 1e-9 >= t) break;
+      t = Math.min(t, rayHit(o, dx, dy, s));
+    }
     out.push({ x: Math.round((o.x + dx * t) * 100) / 100, y: Math.round((o.y + dy * t) * 100) / 100 });
   }
   return out;

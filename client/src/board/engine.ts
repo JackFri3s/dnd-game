@@ -2,7 +2,7 @@
 // the layers that change (overlay.ts), drawn only when something changed (no frames while
 // nothing moves). Downloaded when a map is first shown.
 
-import { Application, ImageSource, Sprite, Texture } from 'pixi.js';
+import { Application, ImageSource, Sprite, Texture, Ticker } from 'pixi.js';
 import { CssProbe } from './css.ts';
 import { Overlay } from './overlay.ts';
 import { cappedResolution } from './paint.ts';
@@ -74,6 +74,9 @@ export class MapEngine {
       autoStart: false,
       preference: 'webgl',
     });
+    // (PixiJS's own pointer events are not used, the map's are: its ticker would ask for a frame every frame)
+    Ticker.system.autoStart = false;
+    Ticker.system.stop();
     const canvas = app.canvas;
     canvas.style.display = 'block';
     canvas.style.position = 'absolute';
@@ -159,12 +162,29 @@ export class MapEngine {
 
   request() {
     this.dirty = true;
+    this.idle = 0;
+    this.wake();
+  }
+
+  /**
+   * The loop runs while something happens (drawing, tiles still to paint, ghosts fading) and
+   * stops after a quiet half second, so a still map costs the device nothing (the panel over it
+   * scrolls without the map's frames in the way). request() starts it again; a slow beat checks
+   * now and then anyway.
+   */
+  private idle = 0;
+  private beat: ReturnType<typeof setTimeout> | undefined;
+  private wake() {
+    if (this.running && !this.frame) this.frame = requestAnimationFrame(this.loop);
   }
 
   private loop = (now: number) => {
+    this.frame = 0;
     if (!this.running) return;
     this.tiles.ask(now);
-    if (this.tiles.animate(now)) this.dirty = true;
+    const fading = this.tiles.animate(now);
+    if (fading) this.dirty = true;
+    const drew = this.dirty;
     if (this.dirty) {
       this.dirty = false;
       const t0 = performance.now();
@@ -179,12 +199,21 @@ export class MapEngine {
       const s = this.tiles.stats;
       if (painted === 'yes') this.host.dataset.tiles = `${s.made} ${s.made ? Math.round(s.paintMs / s.made) : 0}`;
     }
-    this.frame = requestAnimationFrame(this.loop);
+    this.idle = drew || fading || painted === 'no' ? 0 : this.idle + 1;
+    if (this.idle < 30) this.wake();
+    else {
+      clearTimeout(this.beat);
+      this.beat = setTimeout(() => {
+        this.idle = 29;
+        this.wake();
+      }, 1000);
+    }
   };
 
   destroy() {
     this.running = false;
     cancelAnimationFrame(this.frame);
+    clearTimeout(this.beat);
     this.tiles.destroy();
     this.overlay.destroy();
     this.css.destroy();

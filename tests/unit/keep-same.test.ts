@@ -28,3 +28,17 @@ test('keepSame notices keys that come and go, and type changes', () => {
   assert.deepEqual(keepSame({ a: [1] }, { a: null }), { a: null });
   assert.deepEqual(keepSame([1, 2, 3], [1, 2]), [1, 2]);
 });
+
+test('keepSame keeps the other items when one is taken out of or put into a list', () => {
+  const prev = [{ a: 1 }, { a: 2 }, { a: 3 }, { a: 4 }];
+  const out = keepSame(prev, JSON.parse(JSON.stringify([prev[0], prev[1], prev[3]])));
+  assert.deepEqual(out, [{ a: 1 }, { a: 2 }, { a: 4 }]);
+  assert.equal(out[0], prev[0]);
+  assert.equal(out[1], prev[1]);
+  assert.equal(out[2], prev[3]);
+  const grown = keepSame(prev, JSON.parse(JSON.stringify([prev[0], { a: 9 }, ...prev.slice(1)])));
+  assert.deepEqual(grown, [{ a: 1 }, { a: 9 }, { a: 2 }, { a: 3 }, { a: 4 }]);
+  assert.equal(grown[0], prev[0]);
+  assert.equal(grown[4], prev[3]);
+  assert.equal(grown[2], prev[1]);
+});

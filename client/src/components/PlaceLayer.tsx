@@ -56,6 +56,7 @@ export const PlaceLayer = memo(function PlaceLayer({
   view,
   sun,
   hour,
+  gone = '',
 }: {
   place: Place;
   openRoofs?: string;
@@ -66,6 +67,8 @@ export const PlaceLayer = memo(function PlaceLayer({
   hour?: Hour;
   /** With the textures on: only the pictures in this part are drawn (see placeView). */
   view?: PlaceView;
+  /** People in the scenery who became tokens since this place was drawn ("x,y;x,y"): left out. */
+  gone?: string;
 }) {
   const drawing = useMemo(() => drawPlace(place), [place]);
   const open = useMemo(() => new Set(openRoofs.split(',')), [openRoofs]);
@@ -133,17 +136,20 @@ export const PlaceLayer = memo(function PlaceLayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place, drawing, open, seeThrough, !!cull]);
   const items = useMemo(
-    () =>
-      !cull
-        ? drawing.items
-        : drawing.items.filter((it) => {
+    () => {
+      const away = new Set(gone ? gone.split(';') : []);
+      const here = away.size ? drawing.items.filter((it) => !(it.k === 'furniture' && it.f.kind === 'townsfolk' && away.has(`${it.f.x},${it.f.y}`))) : drawing.items;
+      return !cull
+        ? here
+        : here.filter((it) => {
             if (it.k !== 'furniture' && it.k !== 'rug') return true;
             const f = it.f;
             if (!inView(f.x, f.y, Math.max(f.w, f.h))) return false;
             return !covered?.some((b) => inBuilding(b, f));
-          }),
+          });
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [drawing, viewKey, covered],
+    [drawing, viewKey, covered, gone],
   );
   const sunHour = hour ?? HOURS.midday;
   // (the light of the hour on the roofs: with textures only)

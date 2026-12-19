@@ -12,7 +12,8 @@ export function keepSame<T>(prev: unknown, next: T): T {
   if (typeof prev !== 'object' || typeof next !== 'object' || prev === null || next === null) return next;
   if (Array.isArray(next)) {
     if (!Array.isArray(prev)) return next;
-    let same = prev.length === next.length;
+    if (prev.length !== next.length) return keepEnds(prev, next) as T;
+    let same = true;
     const out = next.map((v, i) => {
       const k = keepSame(prev[i], v);
       if (k !== prev[i]) same = false;
@@ -34,4 +35,25 @@ export function keepSame<T>(prev: unknown, next: T): T {
   }
   if (same && Object.keys(p).length !== count) same = false;
   return (same ? prev : out) as T;
+}
+
+/**
+ * Lists of different lengths (something added or taken out): the same items at the start and
+ * at the end are kept, so taking one thing out of a long list keeps all the others.
+ */
+function keepEnds(prev: unknown[], next: unknown[]): unknown[] {
+  const out = next.slice();
+  const min = Math.min(prev.length, next.length);
+  let head = 0;
+  for (; head < min; head++) {
+    const k = keepSame(prev[head], next[head]);
+    out[head] = k;
+    if (k !== prev[head]) break;
+  }
+  for (let m = 1; m <= min - head; m++) {
+    const k = keepSame(prev[prev.length - m], next[next.length - m]);
+    if (k !== prev[prev.length - m]) break;
+    out[next.length - m] = k;
+  }
+  return out;
 }

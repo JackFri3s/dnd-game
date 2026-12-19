@@ -174,7 +174,24 @@ export function MapBoard({
   moveAnywhere,
   onEngine,
 }: Props) {
-  const sight = useSight(state, fog ?? 'dm', meId);
+  // What the party sees, and the fog, follow the game a moment later: a token that was moved or a
+  // door that was opened shows at once, and the sight and the fog catch up just after that frame
+  // (on a new map at once, so nothing of the old one shows).
+  const [lagged, setLagged] = useState(state);
+  useEffect(() => {
+    if (lagged === state) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => (timer = setTimeout(() => setLagged(state))));
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
+  const latest = lagged.placeId === state.placeId && lagged.place === state.place ? lagged : state;
+  // (sight and fog look at the drawn map: someone stepping out of the scenery changes neither)
+  const seenPlace = useDrawn(latest.place).place;
+  const seen = seenPlace === latest.place ? latest : { ...latest, place: seenPlace };
+  const sight = useSight(seen, fog ?? 'dm', meId);
   const fogLook = state.settings.fogLook ?? 'land';
   const art = useArt();
   // Players' screens show only the creatures their characters can see.
@@ -559,7 +576,10 @@ export function MapBoard({
   // Weather outdoors, on the Main Screen and phones (not over the insides of buildings: see WeatherLayer).
   const weather = fog && fog !== 'dm' && state.place && state.settings.weather !== 'clear' && !['cave', 'dungeon', 'building'].includes(state.place.kind) ? state.settings.weather : null;
 
-  const place = state.place;
+  // The map as drawn: the same drawing (and shadows, and tiles) when only people stepped out of
+  // the scenery to become tokens; those figures are left out of it (`drawn.gone`).
+  const drawn = useDrawn(state.place);
+  const place = drawn.place;
 
   // ---- the shadows of the hour: one picture per map and time of day, in the tiles ----
   const hour = hourOf(state.settings.time, state.settings.daylight);
@@ -599,17 +619,18 @@ export function MapBoard({
     const sceneKey = `${place?.id ?? ''}:${place?.seed ?? ''}:${styleTick}`;
     e.tiles.setScene(walked, sceneKey !== lastScene.current);
     lastScene.current = sceneKey;
-  }, [engineState, place, state.board, state.doors, art, openRoofs, roofs, selectedDoorId, showLocks, gridOn, styleTick, sunUrl, hour.name]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [engineState, place, drawn.gone, state.board, state.doors, art, openRoofs, roofs, selectedDoorId, showLocks, gridOn, styleTick, sunUrl, hour.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- the fog of war: one picture, painted again when what is seen changes ----
-  const explored = useMemo(() => exploredPictures(state.explored), [state.explored]);
+  const explored = useMemo(() => exploredPictures(seen.explored), [seen.explored]);
   const fogCanvas = useRef<HTMLCanvasElement | null>(null);
   // (of the creatures, the fog only cares where the party is and the lights carried: a monster
   // walking in the dark doesn't paint it again)
-  const fogTokens = JSON.stringify(state.tokens.filter((t) => t.kind === 'player' || t.light).map((t) => [t.kind === 'player', t.x, t.y, t.light ?? 0]));
+  const fogTokens = JSON.stringify(seen.tokens.filter((t) => t.kind === 'player' || t.light).map((t) => [t.kind === 'player', t.x, t.y, t.light ?? 0]));
   useLayoutEffect(() => {
     const e = engineRef.current;
     if (!e) return;
+    const place = seen.place;
     // ("The whole map, but no creatures": no veil; the creatures nobody sees are left out)
     if (!place || !fog || !sight || fogLook === 'open') {
       e.overlay.setFog(null);
@@ -629,13 +650,17 @@ export function MapBoard({
     const n = read('fog-night');
     // (outdoors the night's blue comes with the light of the hour)
     const colours: FogColours = { unexplored: u.css, unexploredAlpha: u.alpha, remembered: r.css, rememberedAlpha: r.alpha, night: n.css, nightAlpha: land ? 0 : n.alpha };
-    const pic = paintFog(fogCanvas.current, state, sight, explored, colours);
-    if (pic) fogCanvas.current = pic.canvas;
-    // (counted on the page, for checks that the fog isn't painted again for nothing)
-    if (boxRef.current) boxRef.current.dataset.fogPaints = String(Number(boxRef.current.dataset.fogPaints ?? 0) + 1);
-    e.overlay.setFog(pic);
-    e.request();
-  }, [engineState, place, fog, fogLook, sight, explored, fogTokens, state.doors, state.settings.time, styleTick]); // eslint-disable-line react-hooks/exhaustive-deps
+    // (in a task of its own, after the sight was worked out: neither holds the screen up for long)
+    const timer = setTimeout(() => {
+      const pic = paintFog(fogCanvas.current, seen, sight, explored, colours);
+      if (pic) fogCanvas.current = pic.canvas;
+      // (counted on the page, for checks that the fog isn't painted again for nothing)
+      if (boxRef.current) boxRef.current.dataset.fogPaints = String(Number(boxRef.current.dataset.fogPaints ?? 0) + 1);
+      e.overlay.setFog(pic);
+      e.request();
+    });
+    return () => clearTimeout(timer);
+  }, [engineState, seen.place, fog, fogLook, sight, explored, fogTokens, seen.doors, seen.settings.time, styleTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- the light of the hour: a tint over the map, glowing fires and windows ----
   const carriedLights = JSON.stringify(state.tokens.filter((t) => t.light).map((t) => [t.x, t.y, t.light]));
@@ -765,7 +790,7 @@ export function MapBoard({
   const tapEntrance = onTapMap ? undefined : onTapEntrance;
   const tapFolk = onTapMap || tool ? undefined : onTapFolk;
   // (only where someone can tap them: the scenery stays out of the hit layer elsewhere)
-  const folk = useMemo(() => (place && tapFolk ? place.features.flatMap((f) => (f.t === 'furniture' && f.kind === 'townsfolk' ? [{ x: f.x, y: f.y }] : [])) : []), [place, !!tapFolk]); // eslint-disable-line react-hooks/exhaustive-deps
+  const folk = useMemo(() => (state.place && tapFolk ? state.place.features.flatMap((f) => (f.t === 'furniture' && f.kind === 'townsfolk' ? [{ x: f.x, y: f.y }] : [])) : []), [state.place, !!tapFolk]); // eslint-disable-line react-hooks/exhaustive-deps
   const box = (x: number, y: number, w: number, h: number, extra?: React.CSSProperties): React.CSSProperties => ({ left: x * U, top: y * U, width: w * U, height: h * U, ...extra });
 
   return (
@@ -790,7 +815,7 @@ export function MapBoard({
             </radialGradient>
           </defs>
           <rect className="board-bg" x={0} y={0} width={state.board.w} height={state.board.h} rx={0.2} />
-          {place && <PlaceLayer place={place} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} view={ALL_VIEW} sun={sunUrl} hour={sunHour} />}
+          {place && <PlaceLayer place={place} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} view={ALL_VIEW} sun={sunUrl} hour={sunHour} gone={drawn.gone} />}
           <rect className="board-vignette" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-vignette)" />
           {place && <DoorLayer place={place} doors={state.doors ?? {}} selectedId={selectedDoorId} showLocks={showLocks} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} />}
         </svg>
@@ -1084,6 +1109,38 @@ function spellElement(name: string): 'fire' | 'cold' | 'storm' | 'poison' | 'dar
 }
 
 /** Baked shadows, kept for the last few maps and hours (each a picture address). */
+type DrawnPlace = NonNullable<RoomState['place']>;
+
+/**
+ * The place to draw: the one drawn before when the only change is people in the scenery who
+ * became tokens (their figures taken out of the features) or the place's people (npcs), so
+ * waking someone doesn't draw the whole village, its shadows and its tiles again. `gone` lists
+ * the figures to leave out ("x,y;x,y").
+ */
+function useDrawn(place: DrawnPlace | undefined): { place: DrawnPlace | undefined; gone: string } {
+  const last = useRef<{ real: DrawnPlace | undefined; out: { place: DrawnPlace | undefined; gone: string } } | null>(null);
+  const l = last.current;
+  if (l && l.real === place) return l.out;
+  const away = l?.real && place ? folkGone(l.real, place) : null;
+  const out = away && l ? (away.length ? { place: l.out.place, gone: [l.out.gone, ...away].filter(Boolean).join(';') } : l.out) : { place, gone: '' };
+  last.current = { real: place, out };
+  return out;
+}
+
+/** The figures taken out of `prev` to make `next` when nothing else that is drawn changed, else null. */
+function folkGone(prev: DrawnPlace, next: DrawnPlace): string[] | null {
+  const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
+  for (const k of keys) if (k !== 'features' && k !== 'npcs' && (prev as unknown as Record<string, unknown>)[k] !== (next as unknown as Record<string, unknown>)[k]) return null;
+  const away: string[] = [];
+  let j = 0;
+  for (const f of prev.features) {
+    if (next.features[j] === f) j++;
+    else if (f.t === 'furniture' && f.kind === 'townsfolk') away.push(`${f.x},${f.y}`);
+    else return null;
+  }
+  return j === next.features.length ? away : null;
+}
+
 const baked: { place: unknown; hour: string; art: unknown; url: Promise<Baked | null> }[] = [];
 function shadowsOf(place: NonNullable<RoomState['place']>, hour: ReturnType<typeof hourOf>, art: LoadedArt | null): Promise<Baked | null> {
   const have = baked.find((b) => b.place === place && b.hour === hour.name && b.art === art);

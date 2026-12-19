@@ -35,6 +35,22 @@ export interface FogPicture {
 /** Explored cells as a soft picture per region (see smoothCells), made once per change. */
 const SMOOTH = 4;
 
+/** The explored cells just around a region (the two rows and columns its picture blurs in), as text. */
+function edges(rx: number, ry: number, isSet: (cx: number, cy: number) => boolean) {
+  const x0 = rx * REGION;
+  const y0 = ry * REGION;
+  let out = '';
+  for (let cy = y0 - 2; cy < y0 + REGION + 2; cy++)
+    for (let cx = x0 - 2; cx < x0 + REGION + 2; cx++) {
+      if (cx >= x0 && cx < x0 + REGION && cy >= y0 && cy < y0 + REGION) continue;
+      out += isSet(cx, cy) ? '1' : '0';
+    }
+  return out;
+}
+
+/** The pictures made lately, by region (see exploredPictures). */
+const smoothed = new Map<string, { around: string; canvas: HTMLCanvasElement }>();
+
 export function exploredPictures(explored: Record<string, string> | undefined): { x: number; y: number; canvas: HTMLCanvasElement }[] {
   if (!explored || typeof document === 'undefined') return [];
   const decoded = new Map<string, Uint8Array>();
@@ -45,8 +61,16 @@ export function exploredPictures(explored: Record<string, string> | undefined): 
     return !!bits && exploredBit(bits, i);
   };
   const out: { x: number; y: number; canvas: HTMLCanvasElement }[] = [];
+  if (smoothed.size > 600) smoothed.clear();
   for (const key of decoded.keys()) {
     const [rx, ry] = key.split(',').map(Number);
+    // (a region's picture depends on it and the edges of its neighbours: made again only when one of them changed)
+    const around = `${explored[key]}|${edges(rx, ry, cellSet)}`;
+    const known = smoothed.get(key);
+    if (known?.around === around) {
+      out.push({ x: rx * REGION * CELL, y: ry * REGION * CELL, canvas: known.canvas });
+      continue;
+    }
     const alpha = smoothCells(rx * REGION, ry * REGION, cellSet);
     const size = REGION * SMOOTH;
     const canvas = document.createElement('canvas');
@@ -57,6 +81,7 @@ export function exploredPictures(explored: Record<string, string> | undefined): 
     const img = ctx.createImageData(size, size);
     for (let i = 0; i < size * size; i++) img.data[i * 4 + 3] = alpha[i];
     ctx.putImageData(img, 0, 0);
+    smoothed.set(key, { around, canvas });
     out.push({ x: rx * REGION * CELL, y: ry * REGION * CELL, canvas });
   }
   return out;
@@ -191,8 +216,9 @@ export function paintFog(
   const range = sight.sight.range;
 
   const box = { x: -10, y: -10, w: place.size.w + 20, h: place.size.h + 20 };
-  // Pixels a unit: enough for soft, round edges; at most 2048 pixels across.
-  const px = Math.max(2, Math.min(12, 2048 / Math.max(box.w, box.h)));
+  // Pixels a unit: enough for soft, round edges (the picture is stretched smoothly); at most 1536
+  // pixels across, so painting it and handing it to the graphics card stays quick on phones.
+  const px = Math.max(2, Math.min(8, 1536 / Math.max(box.w, box.h)));
   const W = Math.ceil(box.w * px);
   const H = Math.ceil(box.h * px);
   const frame = (ctx: Ctx) => ctx.setTransform(px, 0, 0, px, -box.x * px, -box.y * px);
