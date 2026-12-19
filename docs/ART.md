@@ -16,7 +16,7 @@ The maps should look hand-made, like a game master's prepared map, and read well
   clutter. Moody and dark, so tokens and the movement, range and spell colours stay the brightest
   things on the map. The two styles above stay as they are: they are what every screen shows
   without the art, and the textured look is drawn from the same layers.
-- The UI around the map comes in two looks, **Parchment** (default) and **Candlelight** (`data-look='candlelight'`); see docs/UI.md. Map labels, entrance names and creature tags sit on paper slips (`.slip`, `--slip*` variables) that match the look.
+- The UI around the map comes in two looks, **Parchment** (default) and **Candlelight** (`data-look='candlelight'`); see docs/UI.md. Creature tags sit on paper slips (`.slip`, `--slip*` variables) that match the look. Nothing else is written on the map (no room, building, ward or entrance names: they cluttered it); the place title card sits in a corner and the DM finds names in the Places panel.
 
 ## Rules
 - **Light comes from the top left** on the painted maps (`LIGHT` in art.ts): lit faces lighter, shadows down and right. The textured map follows the sun of the hour instead (see "The hour" below).

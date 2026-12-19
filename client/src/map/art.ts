@@ -79,8 +79,6 @@ export interface Drawing {
   items: Item[];
   /** Roofs, one group per building, drawn over its inside (so one can be lifted). */
   roofs?: { id: string; layers: Layer[] }[];
-  /** Drawn on top of everything (names). */
-  top?: Item[];
   /** Things that can be pictures from the art packs, instead of their layers (see `Layer.art`). */
   spots: Spot[];
   /** Walls that are only drawn (round fields), for the shadows of the hour: wall lines, width, height. */
@@ -91,8 +89,7 @@ export type Item =
   | { k: 'furniture'; f: Extract<Feature, { t: 'furniture' }>; flip?: boolean; base?: number; room?: Point[]; kitchen?: boolean }
   | { k: 'rug'; f: Extract<Feature, { t: 'rug' }> }
   | { k: 'stall'; f: Extract<Feature, { t: 'stall' }> }
-  | { k: 'label'; f: Extract<Feature, { t: 'label' }>; big: boolean }
-  | { k: 'buildingLabel'; x: number; y: number; text: string; id: string };
+
 
 // ---------------------------------------------------------------------------
 // Villages: painted, seen from above
@@ -239,7 +236,6 @@ function villageDrawing(place: Place): Drawing {
   // Roofs: one group per building, so a roof can be lifted when someone is inside.
   const roofs: { id: string; layers: Layer[] }[] = [];
   const roofSpots: Spot[] = [];
-  const top: Item[] = [];
   let ruins = '';
   buildings.forEach((b, i) => {
     if (b.ruined) {
@@ -250,10 +246,6 @@ function villageDrawing(place: Place): Drawing {
     const roof = roofOf(b, place.seed, b.id ?? `old${i}`);
     roofs.push({ id: b.id ?? `old${i}`, layers: roof.layers });
     roofSpots.push(...roof.spots);
-    if (b.label) {
-      const c = centreOf(b.poly);
-      top.push({ k: 'buildingLabel', x: c.x, y: c.y, text: b.label, id: b.id ?? `old${i}` });
-    }
   });
   layers.push({ d: ruins, className: 'v-ruin' });
 
@@ -312,13 +304,12 @@ function villageDrawing(place: Place): Drawing {
   }
   layers.push({ d: towers, className: 'v-tower', tex: 'wall:town' }, { d: towerTops, className: 'v-tower-top', tex: 'floor:flag' });
   layers.push(...lowWalls(place));
-  for (const l of by('label')) if (!l.bid) top.push({ k: 'label', f: l, big: true });
 
   const casters = [
     { segs: looseWalls(place), ...FENCE_BULK.drystone },
   ];
   spots.push(...roofSpots);
-  return { layers, items, roofs, top, spots, shading: shadingImage(place), casters };
+  return { layers, items, roofs, spots, shading: shadingImage(place), casters };
 }
 
 /**
@@ -724,7 +715,6 @@ function drawInside(
   layers.push({ d: frames, className: 'i-window-frame', tex: 'wall:post', when: 'tex' });
   layers.push({ d: windows, className: 'i-window', art: 'window' });
 
-  for (const l of by('label')) if (l.bid || !features.some((f) => f.t === 'building')) items.push({ k: 'label', f: l, big: false });
   return { layers, items, spots };
 }
 

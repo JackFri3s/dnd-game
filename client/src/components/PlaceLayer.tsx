@@ -234,10 +234,6 @@ export const PlaceLayer = memo(function PlaceLayer({
             </g>
           ),
         )}
-        {/* (a building's name goes with its roof: not over the party inside) */}
-        {drawing.top?.map((item, i) =>
-          item.k === 'buildingLabel' && open.has(item.id) ? null : <ItemView key={`t${i}`} item={item} art={null} seed={place.seed} under={under} />,
-        )}
       </g>
     </g>
   );
@@ -378,25 +374,6 @@ function ItemView({ item, art, seed, under }: { item: Item; art: LoadedArt | nul
         </>
       );
     }
-  }
-  if (item.k === 'label') {
-    const number = /^\d+$/.test(item.f.text);
-    return item.big ? (
-      <text className="place-label pl-title" x={item.f.x} y={item.f.y} fontSize={2.2} dy="0.6">
-        {item.f.text}
-      </text>
-    ) : (
-      <text className="place-label pl-room" x={item.f.x} y={item.f.y} fontSize={number ? 0.8 : 0.42} dy="0.3">
-        {number ? item.f.text : item.f.text.toUpperCase()}
-      </text>
-    );
-  }
-  if (item.k === 'buildingLabel') {
-    return (
-      <text className="place-label pl-small" x={item.x} y={item.y} fontSize={0.42} dy="0.15">
-        {item.text}
-      </text>
-    );
   }
   if (item.k === 'rug') {
     const { x, y, w, h, a, color } = item.f;
@@ -1131,10 +1108,10 @@ function FloorPatterns() {
 
 /**
  * Where each group of monsters has its name (how far below or above its mark): just under
- * the ring, or above it, or further down, so that no two names and no room number overlap.
+ * the ring, or above it, or further down, so that no two names overlap.
  */
 export function encounterLabelRows(place: Place): number[] {
-  const taken: [number, number, number, number][] = place.features.flatMap((f) => (f.t === 'label' ? [[f.x - 0.5, f.y - 0.6, f.x + 0.5, f.y + 0.4] as [number, number, number, number]] : []));
+  const taken: [number, number, number, number][] = [];
   const clash = (b: [number, number, number, number]) => taken.some((t) => b[0] < t[2] && t[0] < b[2] && b[1] < t[3] && t[1] < b[3]);
   return (place.encounters ?? []).map((m) => {
     const half = ((String(m.count).length + 3 + m.monster.length) * 0.5 * 0.55) / 2;

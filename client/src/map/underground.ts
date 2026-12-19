@@ -312,7 +312,7 @@ function floorTexture(place: Place, loops: Point[][], cells: Extract<Feature, { 
         todo.push(n);
       }
     }
-    const goals = [...place.entrances, ...place.features.filter((f): f is Extract<Feature, { t: 'label' }> => f.t === 'label')];
+    const goals = [...place.entrances, ...(place.encounters ?? [])];
     for (const g of goals) {
       let i = Math.floor(g.y) * W + Math.floor(g.x);
       if (i < 0 || i >= W * H || from[i] === -2) continue;

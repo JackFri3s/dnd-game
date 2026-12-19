@@ -107,7 +107,6 @@ export function finish(village: Yarded): GeneratedPlace {
     features.push(...placeFolk(pr, stands));
     varyLooks(pr, features);
   }
-  features.push({ t: 'label', x: w / 2, y: 4, text: villageName });
   return {
     ...(stands ? { stands } : {}),
     name: villageName,

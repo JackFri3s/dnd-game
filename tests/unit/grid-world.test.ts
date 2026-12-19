@@ -345,8 +345,10 @@ test('sizes feel right: a cottage, an inn common room, a 30 ft move across a roo
   const rooms = (type: 'inn' | 'house') =>
     seeds.flatMap((seed) => {
       const fs = generatePlace('building', seed, ctx('medium'), 'X', type).features as Feature[];
-      // (a room's own floor, with its name in the middle; not the piece of a bay it opens onto)
-      return fs.filter((f): f is Extract<Feature, { t: 'floor' }> => f.t === 'floor' && fs.some((l) => l.t === 'label' && l.text === f.room && f.poly.some((p) => p.x < l.x) && f.poly.some((p) => p.x > l.x) && f.poly.some((p) => p.y < l.y) && f.poly.some((p) => p.y > l.y)));
+      // (a room's own floor, its corners on whole or half squares; not the piece of a bay it opens
+      // onto, nor a porch or a raised fireside)
+      const onSquares = (v: number) => Math.abs(v * 2 - Math.round(v * 2)) < 0.01;
+      return fs.filter((f): f is Extract<Feature, { t: 'floor' }> => f.t === 'floor' && !!f.room && !f.raised && f.poly.every((q) => onSquares(q.x) && onSquares(q.y)));
     });
   const span = (f: Extract<Feature, { t: 'floor' }>) => {
     const xs = f.poly.map((p) => p.x);

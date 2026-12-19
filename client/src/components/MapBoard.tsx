@@ -732,7 +732,6 @@ export function MapBoard({
       };
     }),
     // (the DM sees every exit's name; the table and the phones once the party is near it)
-    names: place && camera.scale > 14 ? entranceNames(place, camera.scale, state.tokens, fog === 'dm' || !fog ? null : state.tokens.filter((t) => t.kind === 'player')) : [],
     bubbles: bubbles ? speechBubbles(state.tokens, bubbles) : [],
     distance:
       drag && dragInfo && dragEnd
@@ -1020,27 +1019,6 @@ function dragText(info: { blocked: boolean; why: string; ft: number; difficult: 
   return info.blocked
     ? mapText(/closed door/.test(info.why) ? 'Open the door first (tap it)' : info.why.startsWith('A ') || info.why.startsWith('There') ? 'No way through' : 'Someone is there')
     : [formatDistance(Math.round(info.ft), unit), squaresText(info.ft), info.difficult ? 'rough ground' : '', info.over ? 'over speed' : ''].filter(Boolean).map(mapText).join(' · ');
-}
-
-/**
- * The entrances' names, drawn over the creatures: under each marker, or over it when someone
- * stands just below, so a name is never hidden under a token.
- */
-function entranceNames(place: NonNullable<RoomState['place']>, scale: number, tokens: Point[], party: Point[] | null) {
-  // (small and quiet, about 12 pixels tall at any zoom, just past the thing itself: a cave's
-  // mouth or stairs are about 2 squares)
-  const fontSize = 12 / scale;
-  const NEAR = 8;
-  return place.entrances
-    .filter((e) => !e.embedded && (!party || party.some((p) => Math.hypot(p.x - e.x, p.y - e.y) <= NEAR)))
-    .map((e) => {
-      const r = e.kind === 'cave' || e.kind === 'up' ? 1.1 : e.kind === 'deeper' ? 0.7 : 0.3;
-      const name = mapText(e.name);
-      const half = (name.length * fontSize * 0.6) / 2; // about half the text's width
-      const shift = Math.max(0, half + 0.1 - e.x) - Math.max(0, e.x + half + 0.1 - place.size.w);
-      const below = tokens.some((t) => Math.abs(t.x - (e.x + shift)) < half + 0.45 && t.y - e.y > 0.2 && t.y - e.y < r + 0.45 + fontSize + 0.45);
-      return { text: name, x: e.x + shift, y: below ? e.y - (r + 0.2) - fontSize * 0.35 : e.y + r + 0.45 - fontSize * 0.35, size: fontSize };
-    });
 }
 
 /** Speech bubbles over the people who just spoke (map units; wrapped by hand). */

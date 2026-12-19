@@ -164,7 +164,6 @@ export function makeSite(a: SiteArgs): Site | null {
     s.walls.push(...roundEdges(poly));
     return poly;
   };
-  const label = (text: string) => s.features.push({ t: 'label', x: r1(at.x), y: r1(at.y - 1), text, bid });
   const name = rng.pick(NAMES[kind]);
   const flavour = readContext(ctx, rng);
   const fight = (table: [string, number][] | undefined, chance: number, p: Point = at) => {
@@ -209,11 +208,8 @@ export function makeSite(a: SiteArgs): Site | null {
       thing('firewood', { x: fireAt[0].x + 2.2, y: fireAt[0].y + 0.4 }, 2, 1, rng.range(-0.3, 0.3));
       if (rng.chance(0.4)) thing('cart', around(R + 1.6, rng.range(0, Math.PI * 2)), 2, 3);
       const bandits = dark || rng.chance(0.4);
-      if (bandits) {
-        fight(MONSTERS.camp, 1, around(1.5, 0));
-        label(rng.pick(['Bandit camp', 'Raiders’ camp', name]));
-      } else {
-        label(rng.pick(['Travellers’ camp', name]));
+      if (bandits) fight(MONSTERS.camp, 1, around(1.5, 0));
+      else {
         for (let n = 0; n < rng.int(1, 3); n++) s.npcs.push(makeNpc(rng, rng.pick(['traveller passing through', 'pilgrim', 'merchant on the road', 'hunter', 'wandering bard']), flavour));
       }
       break;
@@ -230,7 +226,6 @@ export function makeSite(a: SiteArgs): Site | null {
       thing('firewood', around(2.4, ang - 1.6), 1, 1);
       thing('log', around(1.5, ang + Math.PI), 2, 1, ang + Math.PI / 2);
       if (rng.chance(0.5)) thing('bones', around(3, ang + 2.8), 1, 1);
-      label(biome === 'snow' ? 'Trappers’ camp' : name);
       if (rng.chance(0.6)) s.npcs.push(makeNpc(rng, biome === 'snow' ? 'trapper' : 'hunter', flavour));
       else fight(BEASTS[biome], 0.8, around(4, ang + Math.PI));
       break;
@@ -249,7 +244,6 @@ export function makeSite(a: SiteArgs): Site | null {
         s.footprint.push(rock(p, rng.range(0.9, 1.3), 6));
       }
       thing('altar', at, 2, 1, turn);
-      label(name);
       fight(MONSTERS.stones, dark ? 0.5 : 0.15);
       break;
     }
@@ -287,7 +281,6 @@ export function makeSite(a: SiteArgs): Site | null {
         const p = around(rng.range(0, R * 0.6), rng.range(0, Math.PI * 2));
         s.footprint.push(rock(p, rng.range(0.9, 1.6)));
       }
-      label(name);
       fight(BEASTS[biome], 0.25);
       break;
     }
@@ -300,7 +293,6 @@ export function makeSite(a: SiteArgs): Site | null {
       s.features.push({ t: 'column', x: r1(at.x + Math.cos(ang - Math.PI / 2) * 1.4), y: r1(at.y + Math.sin(ang - Math.PI / 2) * 1.4), r: 0.55, round: true, bid });
       for (const side of [-1, 1]) thing('urn', { x: at.x + Math.cos(ang) * side * 1.6, y: at.y + Math.sin(ang) * side * 1.6 }, 1, 1);
       if (rng.chance(0.5)) thing('mushrooms', around(2.5, ang + 2), 1, 1);
-      label(name);
       if (dark) fight(MONSTERS.graves, 0.4);
       break;
     }
@@ -316,7 +308,6 @@ export function makeSite(a: SiteArgs): Site | null {
       s.features.push({ t: 'debris', x: r1(c.x + rng.range(-2, 2)), y: r1(c.y + rng.range(-2, 2)), r: 0.8, bid });
       if (rng.chance(0.6)) thing('bones', { x: c.x + rng.range(-2.5, 2.5), y: c.y + rng.range(-2.5, 2.5) }, 1, 1);
       if (rng.chance(0.4)) s.features.push({ t: 'puddle', poly: blob(rng, { x: c.x + rng.range(-2, 2), y: c.y + rng.range(-2, 2) }, 0.6, 7).map((p) => ({ x: r1(p.x), y: r1(p.y) })), kind: 'blood', bid });
-      label(name);
       fight(rng.chance(0.5) ? MONSTERS.camp : BEASTS[biome], 0.7, { x: c.x + 3, y: c.y + 3 });
       break;
     }
@@ -337,7 +328,6 @@ export function makeSite(a: SiteArgs): Site | null {
         const p = around(rng.range(1, R), rng.range(0, Math.PI * 2));
         s.features.push({ t: 'debris', x: r1(p.x), y: r1(p.y), r: r1(rng.range(0.7, 1.3)), bid });
       }
-      label(name);
       fight(MONSTERS.battle, dark ? 0.8 : 0.45);
       break;
     }
@@ -349,7 +339,6 @@ export function makeSite(a: SiteArgs): Site | null {
       patch('glow', at, R + 1, 11);
       const n = Math.round(R * 4);
       for (let k = 0; k < n; k++) thing('mushrooms', around(R, (k / n) * Math.PI * 2 + rng.range(-0.08, 0.08)), 1, 1);
-      label(name);
       fight(MONSTERS.fairy, 0.55);
       break;
     }
@@ -370,7 +359,6 @@ export function makeSite(a: SiteArgs): Site | null {
         const p = around(rng.range(R * 0.6, R), rng.range(0, Math.PI * 2));
         if (a.free(p, 2.5)) s.footprint.push(patch('dune', p, rng.range(1.8, 3), 8));
       }
-      label(name);
       fight(MONSTERS.caravan, 0.75);
       break;
     }
@@ -393,7 +381,6 @@ export function makeSite(a: SiteArgs): Site | null {
         thing('campfire', around(R + 2, ang + 0.6), 1, 1);
         s.npcs.push(makeNpc(rng, rng.pick(['nomad trader', 'water seller', 'desert guide']), flavour));
       } else fight(MONSTERS.oasis, 0.6);
-      label(name);
       break;
     }
     case 'wreck': {
@@ -415,7 +402,6 @@ export function makeSite(a: SiteArgs): Site | null {
       s.footprint.push(hull);
       for (let k = 0; k < rng.int(4, 7); k++) thing(rng.pick(['crate', 'barrel', 'barrel', 'sack']), around(rng.range(3, 6), rng.range(0, Math.PI * 2)), 1, 1);
       for (let k = 0; k < 2; k++) s.features.push({ t: 'debris', x: r1(at.x + rng.range(-5, 5)), y: r1(at.y + rng.range(-5, 5)), r: 0.9, bid });
-      label(name);
       fight(MONSTERS.wreck, 0.6);
       break;
     }
@@ -431,7 +417,6 @@ export function makeSite(a: SiteArgs): Site | null {
         s.footprint.push(pit);
       }
       patch('scree', around(5, rng.range(0, Math.PI * 2)), 1.6, 7);
-      label(name);
       fight(MONSTERS.sinkholes, 0.4);
       // A way down, now and then.
       if (rng.chance(0.4)) s.entrances.push({ id: `${id}k`, name: 'Sinkhole', kind: 'cave', x: Math.floor(at.x) + 0.5, y: Math.floor(at.y + 3.5) + 0.5, targetId: null });
@@ -448,7 +433,6 @@ export function makeSite(a: SiteArgs): Site | null {
         s.features.push({ t: 'tree', x: r1(p.x), y: r1(p.y), r: r1(rng.range(1, 2.4)), kind: 'mushroom' });
       }
       for (let k = 0; k < rng.int(3, 6); k++) thing('mushrooms', around(rng.range(0, 5), rng.range(0, Math.PI * 2)), 1, 1);
-      label(name);
       fight(MONSTERS.grove, 0.55);
       break;
     }
@@ -460,7 +444,6 @@ export function makeSite(a: SiteArgs): Site | null {
         const p = around(rng.range(0, 4.5), rng.range(0, Math.PI * 2));
         s.features.push({ t: 'tree', x: r1(p.x), y: r1(p.y), r: r1(rng.range(0.6, 1.4)), kind: 'crystal' });
       }
-      label(name);
       fight(MONSTERS.crystals, 0.45);
       break;
     }
@@ -474,7 +457,6 @@ export function makeSite(a: SiteArgs): Site | null {
         const p = around(rng.range(4, 6), rng.range(0, Math.PI * 2));
         if (a.free(p, 1.2)) s.footprint.push(rock(p, rng.range(1, 2)));
       }
-      label(name);
       fight(MONSTERS.vent, 0.6);
       break;
     }
@@ -490,7 +472,6 @@ export function makeSite(a: SiteArgs): Site | null {
         thing('sack', { x: side.x + 1.2, y: side.y }, 1, 1);
         thing('rack', { x: side.x - 1.4, y: side.y + 0.6 }, 2, 1);
       }
-      label(name);
       fight(MONSTERS.frozen, 0.5);
       break;
     }
@@ -510,7 +491,6 @@ export function makeSite(a: SiteArgs): Site | null {
         }
       thing('bones', { x: at.x + u.x * 6, y: at.y + u.y * 6 }, 2, 2, ang);
       for (let k = 0; k < rng.int(2, 5); k++) thing('bones', around(rng.range(2, 6), rng.range(0, Math.PI * 2)), 1, 1);
-      label(name);
       fight(MONSTERS.bones, 0.5);
       break;
     }
@@ -554,7 +534,6 @@ export function makeSite(a: SiteArgs): Site | null {
       s.walls.push(...pts.slice(1).map((p, i) => [pts[i].x, pts[i].y, p.x, p.y]));
       const tree = around(3, ang + Math.PI);
       s.features.push({ t: 'tree', x: r1(tree.x), y: r1(tree.y), r: 1.6, kind: 'dead' });
-      label(name);
       fight(MONSTERS.graves, dark ? 0.8 : 0.35);
       break;
     }

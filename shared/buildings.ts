@@ -924,7 +924,6 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
       if (r.y >= D) altar(kitFor(r, ri));
       return;
     }
-    inside.push(tag({ t: 'label', x: r.x + r.w / 2, y: r.y + r.h / 2, text: r.name }));
     furnishRoom(kitFor(r, ri), grid, r.name, { apse: spec.shape === 'apse' });
   });
 
@@ -1106,7 +1105,6 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
         return { ...f, ...toWorld(f), a: dirWorld(f.a) };
       case 'column':
       case 'debris':
-      case 'label':
         return { ...f, ...toWorld(f) };
       default:
         return f;

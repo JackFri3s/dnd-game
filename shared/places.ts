@@ -169,7 +169,6 @@ export type Feature = (
   | { t: 'rug'; x: number; y: number; w: number; h: number; a: number; color: string }
   | { t: 'stairs'; x: number; y: number; w: number; h: number; a: number } // steps go down towards angle a
   | { t: 'debris'; x: number; y: number; r: number }
-  | { t: 'label'; x: number; y: number; text: string }
 ) & { bid?: string };
 
 export interface Entrance {
@@ -340,8 +339,7 @@ export function publicPlace(p: Place): Place {
   const { encounters: _, doors: __, explored: ___, traps: ____, loot: _____, shops: ______, stands: _______, ...rest } = p;
   // Secret doors nobody has found yet are just wall to the players.
   const hiddenDoors = p.features.filter((f): f is Door => f.t === 'door' && isHiddenDoor(p.doors, f));
-  // Room names are the DM's notes; only a village's name is written on the map itself.
-  const features = p.features.filter((f) => (f.t !== 'label' || ((p.kind === 'village' || p.kind === 'wild') && !f.bid)) && !(f.t === 'door' && hiddenDoors.includes(f)));
+  const features = p.features.filter((f) => !(f.t === 'door' && hiddenDoors.includes(f)));
   return { ...rest, features, walls: hiddenDoors.length ? [...p.walls, ...hiddenDoors.map(doorLine)] : p.walls, npcs: [], entrances: p.entrances.filter((e) => !e.hidden) };
 }
 

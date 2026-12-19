@@ -1,5 +1,5 @@
 // What changes during play, drawn with PixiJS over the tiles: ranges, spell areas, traps,
-// entrances, the Main Screen's frame, the path of a dragged token, the tokens, names, speech
+// entrances, the Main Screen's frame, the path of a dragged token, the tokens, speech
 // bubbles, the fog and the distance tag. Each part is drawn again only when what it shows
 // changes (the map's camera only moves the whole layer). Colours come from the stylesheet
 // (css.ts), so themes and looks apply.
@@ -68,7 +68,6 @@ export interface OverlaySpec {
   frame: { x: number; y: number; w: number; h: number } | null;
   path: { squares: string; line: Point[]; over: boolean } | null;
   tokens: TokenSpec[];
-  names: { text: string; x: number; y: number; size: number }[];
   bubbles: { id: string; x: number; y: number; lines: string[]; below: boolean; w: number; h: number; fs: number }[];
   labels: { text: string; x: number; y: number; rot: number; size: number }[];
   distance: { text: string; x: number; y: number; over: boolean } | null;
@@ -250,7 +249,6 @@ export class Overlay {
   private path = new Part();
   private tokensLayer = new Container();
   private tokens = new Map<string, { c: Container; key: string; lit: Lit }>();
-  private names = new Part();
   private bubbles = new Part();
   private labels = new Part();
   private fogLayer = new Container();
@@ -277,7 +275,6 @@ export class Overlay {
       this.frame.c,
       this.path.c,
       this.tokensLayer,
-      this.names.c,
       this.bubbles.c,
       this.labels.c,
       this.fogLayer,
@@ -293,7 +290,7 @@ export class Overlay {
 
   /** The stylesheet changed: everything is drawn again. */
   restyle() {
-    for (const p of [this.highlights, this.areas, this.traps, this.entrances, this.frame, this.path, this.names, this.bubbles, this.labels, this.distance, this.fx]) p.clear();
+    for (const p of [this.highlights, this.areas, this.traps, this.entrances, this.frame, this.path, this.bubbles, this.labels, this.distance, this.fx]) p.clear();
     for (const t of this.tokens.values()) t.key = '';
     if (this.last) this.update(this.last);
   }
@@ -355,7 +352,7 @@ export class Overlay {
         const gr = g();
         const ent = css.get(state);
         // The way itself is in the map's art (map/art.ts exitSpots); without the art, it's drawn
-        // here as a thing. No icons: a name nearby says what it is (see `names`).
+        // here as a thing.
         if (e.object) {
           const o = exitObject(e.kind, e.x, e.y, e.id);
           o.alpha = ent.opacity;
@@ -407,25 +404,6 @@ export class Overlay {
     });
 
     this.drawTokens(spec);
-
-    this.names.update(JSON.stringify(spec.names), (c) => {
-      // On a small slip, like the creatures' tags.
-      const look = css.get('g.entrance-names>text.entrance-name');
-      const slip = css.get('g.entrance-names>rect.slip');
-      for (const n of spec.names) {
-        const half = (n.text.length * n.size * 0.6) / 2;
-        const bg = g();
-        bg.roundRect((n.x - half - n.size * 0.4) * S, (n.y - n.size * 0.75) * S, (2 * half + n.size * 0.8) * S, n.size * 1.5 * S, n.size * 0.15 * S);
-        const f = fillOf(slip);
-        if (f) bg.fill(f);
-        const st = strokeOf(slip, slip.width);
-        if (st) bg.stroke(st);
-        c.addChild(bg);
-        const t = label(n.text, n.size, look);
-        t.position.set(n.x, n.y);
-        c.addChild(t);
-      }
-    });
 
     this.bubbles.update(JSON.stringify(spec.bubbles), (c) => {
       const box = css.get('g.speech-bubbles>rect.bubble-box');

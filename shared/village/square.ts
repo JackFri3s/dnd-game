@@ -133,7 +133,6 @@ export function laySquare(village: Bridged) {
       bridges.push({ a, b, w: 2 });
       features.push({ t: 'bridge', a, b, w: 2 });
     }
-    if (piers.length) features.push({ t: 'label', x: piers[0][0].x, y: piers[0][0].y + 3, text: 'The Docks' });
   }
   if (ringLine.length) grid.markLine(ringLine, 2.5, 1);
 

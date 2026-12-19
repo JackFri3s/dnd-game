@@ -1,8 +1,8 @@
-// Round the edge: the palisade or town wall, the wards' names, farmland, a cave, woods and boulders.
+// Round the edge: the palisade or town wall, farmland, a cave, woods and boulders.
 
 import { dist, type Point } from '../geometry.ts';
 import { makeRng } from '../random.ts';
-import type { BuildingType, Feature } from '../places.ts';
+import type { Feature } from '../places.ts';
 import { centreOf, distToPolyline, edges, onSquare, r2, rockOn } from '../shapes.ts';
 import { NATURE, pickTree, villagePatches } from '../biome-land.ts';
 import { LOT } from '../settle.ts';
@@ -10,7 +10,7 @@ import { dressFarmland, keepOff, patchwork } from '../farmland.ts';
 import type { Yarded } from './yards.ts';
 
 export function outskirts(village: Yarded) {
-  const { R, arrive, c, clampIn, crossing, ctx, entrances, f, features, gardenTrees, grid, h, hedges, keepDir, lookRng, lots, noise, ring, ringDist, river, riverW, rng, roads, seed, sqR, town, w, walls } = village;
+  const { R, arrive, c, crossing, ctx, entrances, f, features, gardenTrees, grid, h, hedges, lookRng, lots, noise, ring, ringDist, river, riverW, rng, roads, seed, town, w, walls } = village;
   // ---- a palisade (towns: a stone wall with towers), gates where roads and the river go through ----
   if (ring.length) {
     const steps = ring;
@@ -48,32 +48,6 @@ export function outskirts(village: Yarded) {
       const at: number[] = [2, pts.length - 3];
       for (let k = 14; k < pts.length - 9; k += 13) at.push(k);
       for (const k of at) tower(pts[k]);
-    }
-  }
-
-  // ---- towns: the wards ----
-  if (town) {
-    // Each ward's name just beside the building it's named after.
-    const beside = (type: BuildingType): Point | null => {
-      const b = features.find((x): x is Extract<Feature, { t: 'building' }> => x.t === 'building' && x.type === type);
-      if (!b) return null;
-      const all = (b.parts?.length ? b.parts.map((q) => ({ x: q.x, y: q.y + q.h / 2 })) : b.poly).concat(b.poly);
-      return { x: centreOf(b.poly).x, y: Math.max(...all.map((q) => q.y)) + 3 };
-    };
-    const keepLabel = beside('keep');
-    const templeLabel = beside('temple');
-    const wards: [string, Point][] = [
-      ...(keepLabel ? ([['Castle Ward', keepLabel]] as [string, Point][]) : []),
-      [rng.pick(['Old Town', 'Lowtown', "Tanners' Row", 'The Shambles']), { x: c.x - Math.cos(keepDir) * R * 0.75, y: c.y - Math.sin(keepDir) * R * 0.65 }],
-      ['Market Square', { x: c.x, y: c.y - sqR * 0.55 }],
-      ...(templeLabel ? ([['Temple Ward', templeLabel]] as [string, Point][]) : []),
-    ];
-    const put: Point[] = [];
-    for (const [text, at] of wards) {
-      const p = clampIn(at, 6);
-      if (put.some((o) => Math.abs(o.x - p.x) < 16 && Math.abs(o.y - p.y) < 5)) continue;
-      put.push(p);
-      features.push({ t: 'label', ...p, text });
     }
   }
 

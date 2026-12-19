@@ -70,7 +70,11 @@ function migrateWorld<T extends Partial<World>>(w: T): T {
     if (o.q !== undefined) a.origin = fromHex(o.q, o.r!);
     if (t.q !== undefined) a.target = fromHex(t.q, t.r!);
   }
-  for (const p of Object.values(w.places ?? {})) ensureDoorIds(p.features);
+  for (const p of Object.values(w.places ?? {})) {
+    // (names written on the map, from before they were dropped: rooms, wards, the village's own)
+    if (p.features.some((f) => (f as { t: string }).t === 'label')) p.features = p.features.filter((f) => (f as { t: string }).t !== 'label');
+    ensureDoorIds(p.features);
+  }
   // Worlds from the time of the endless open land: separate places with edges.
   convertOldLand(w);
   // Worlds from before places existed: their board becomes the first place.

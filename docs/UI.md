@@ -29,7 +29,7 @@
   - Panels and phone menus are paper **sheets**; floating cards (hero, dock, plates over the map, roll card, toasts) get
     a rough **deckle** edge (`::before` with `filter: url(#deckle)`, defined in `index.html`). At most one corner
     flourish per panel. AC and HP show as red wax **seals** (`.seal`). Place names get a drop cap (`.place-name`);
-    map labels and creature tags sit on matching paper **slips** (`.slip`).
+    creature tags sit on matching paper **slips** (`.slip`).
   - **Type:** IM Fell English for headings (`--font-head`), EB Garamond for words (`--font-body`), Inter for numbers
     and small text (`--font-ui`). Bundled in `client/src/fonts/` (no font CDN). Sizes only from the scale
     `--fs-xs` (12.5 px) … `--fs-huge`; body text 16 px. Spacing `--sp-1`…`--sp-5`, radii `--r-s`, `--r`, `--r-l`, `--r-pill`.

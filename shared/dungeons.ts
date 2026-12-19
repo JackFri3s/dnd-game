@@ -1483,12 +1483,6 @@ export function generateUnderground(seed: number, name: string | undefined, ctx:
     features.push({ t: 'debris', x: r2(p.x + rng.range(-0.25, 0.25)), y: r2(p.y + rng.range(-0.25, 0.25)), r: r2(rng.range(0.15, 0.32)) });
   }
 
-  // Room numbers (the DM's notes).
-  order.forEach((r, k) => {
-    const m = middleOf(r);
-    features.push({ t: 'label', x: r2(m.x), y: r2(m.y), text: String(k + 1) });
-  });
-
   // 6. Monsters suited to the party's level and the place.
   const text = `${ctx.description} ${ctx.mood}`.toLowerCase();
   let table = st.monsters;

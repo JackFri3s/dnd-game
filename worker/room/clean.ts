@@ -540,9 +540,6 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
       case 'cells':
         if (typeof f.d === 'string' && f.d.length < 400000 && /^[MLZHVQAmlzhvqa0-9.,\- ]*$/.test(f.d)) out.push({ t: 'cells', d: f.d, material: one(f.material, ['wood', 'stone', 'flag', 'earth', 'tile', 'cave', 'brick'] as const, 'cave') });
         break;
-      case 'label':
-        out.push({ t: 'label', x: n(f.x, bound.w), y: n(f.y, bound.h), text: str(f.text) });
-        break;
     }
     // Things that belong to a building keep saying so.
     if (out.length > before && typeof f.bid === 'string') out[out.length - 1].bid = f.bid.slice(0, 20);

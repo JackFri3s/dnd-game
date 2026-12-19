@@ -164,7 +164,6 @@ export const worldRequests = {
     if (msg.name !== undefined) {
       const name = cleanTitle(msg.name);
       if (name) {
-        for (const f of place.features) if (f.t === 'label' && f.text === place.name) f.text = name;
         // the entrance that leads here takes the new name too
         const parent = place.parentId ? room.places[place.parentId] : undefined;
         const door = parent?.entrances.find((e) => e.id === place.parentEntranceId);

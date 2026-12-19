@@ -1563,15 +1563,10 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .fu-carving { fill: none; stroke: #6f695e; stroke-width: 0.05; }
 .fu-bones line { stroke: #efe8d6; stroke-width: 0.1; stroke-linecap: round; }
 .fu-rubble path { fill: #a39d90; stroke: #3d3a33; stroke-width: 0.04; }
-.place-label { fill: #2a1f17; text-anchor: middle; font-family: var(--font-display); font-weight: 700; paint-order: stroke; stroke: rgb(255 255 255 / 0.7); stroke-width: 0.12; }
-.place-label.pl-title { letter-spacing: 0.15em; stroke-width: 0.35; font-family: var(--font-head); }
-.place-label.pl-room { fill: #6b6458; stroke: #ebe7dd; stroke-width: 0.06; letter-spacing: 0.08em; }
-.place-label.pl-small { fill: #fff8e8; stroke: #2a1f17; stroke-width: 0.09; font-weight: 600; }
 .entrance .entrance-dot { fill: var(--bg); stroke: var(--path); stroke-width: 0.1; }
 .entrance.selected .entrance-dot { fill: var(--path); }
 .entrance.hidden { opacity: 0.6; }
 .entrance.hidden .entrance-dot { stroke-dasharray: 0.15 0.1; }
-.entrance-name { fill: var(--text); text-anchor: middle; font-family: var(--font-ui); font-weight: 600; paint-order: stroke; stroke: var(--bg); stroke-width: 0.1; pointer-events: none; }
 .entrance.tappable { cursor: pointer; }
 .map-board.aiming .entrances { pointer-events: none; }
 .encounter-ring { fill: var(--range); fill-opacity: 0.08; stroke: var(--range); stroke-width: 0.08; stroke-dasharray: 0.3 0.2; }
@@ -1911,15 +1906,12 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 
 /* ---------- Slips: map labels and creature tags share one look (parchment, or dark vellum by candlelight) ---------- */
 .slip { fill: var(--slip); stroke: var(--slip-line); stroke-width: 0.025; }
-.token-tag .token-label, .condition-label, .entrance-name { fill: var(--slip-text); stroke: none; font-family: var(--font-body); font-weight: 600; text-anchor: middle; pointer-events: none; }
+.token-tag .token-label, .condition-label { fill: var(--slip-text); stroke: none; font-family: var(--font-body); font-weight: 600; text-anchor: middle; pointer-events: none; }
 .condition-tag.dying .slip { fill: var(--range-fill); stroke: none; }
 .condition-tag.dying .condition-label { fill: #fff; }
-.entrance-names .slip { stroke-width: 0.03; }
 /* The 5 ft squares: faint dark lines, the same in both looks (the map doesn't change with the look). */
 .grid-line { stroke: #3a230b; stroke-opacity: 0.22; }
 svg:has(.place.tex) .grid-line { stroke: #efe4c4; stroke-opacity: 0.2; }
-.place-label { font-weight: 400; }
-.place-label.pl-small { font-family: var(--font-body); font-weight: 600; }
 .board-vignette { pointer-events: none; }
 svg:has(.place.tex) .board-vignette { opacity: 0.35; }
 .calib-hex { fill: var(--surface); stroke: var(--text); }
