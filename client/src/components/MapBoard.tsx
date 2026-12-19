@@ -601,6 +601,9 @@ export function MapBoard({
   // ---- the fog of war: one picture, painted again when what is seen changes ----
   const explored = useMemo(() => exploredPictures(state.explored), [state.explored]);
   const fogCanvas = useRef<HTMLCanvasElement | null>(null);
+  // (of the creatures, the fog only cares where the party is and the lights carried: a monster
+  // walking in the dark doesn't paint it again)
+  const fogTokens = JSON.stringify(state.tokens.filter((t) => t.kind === 'player' || t.light).map((t) => [t.kind === 'player', t.x, t.y, t.light ?? 0]));
   useLayoutEffect(() => {
     const e = engineRef.current;
     if (!e) return;
@@ -625,9 +628,11 @@ export function MapBoard({
     const colours: FogColours = { unexplored: u.css, unexploredAlpha: u.alpha, remembered: r.css, rememberedAlpha: r.alpha, night: n.css, nightAlpha: land ? 0 : n.alpha };
     const pic = paintFog(fogCanvas.current, state, sight, explored, colours);
     if (pic) fogCanvas.current = pic.canvas;
+    // (counted on the page, for checks that the fog isn't painted again for nothing)
+    if (boxRef.current) boxRef.current.dataset.fogPaints = String(Number(boxRef.current.dataset.fogPaints ?? 0) + 1);
     e.overlay.setFog(pic);
     e.request();
-  }, [engineState, place, fog, fogLook, sight, explored, state.tokens, state.doors, state.settings.time, styleTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [engineState, place, fog, fogLook, sight, explored, fogTokens, state.doors, state.settings.time, styleTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- the light of the hour: a tint over the map, glowing fires and windows ----
   const carriedLights = JSON.stringify(state.tokens.filter((t) => t.light).map((t) => [t.x, t.y, t.light]));

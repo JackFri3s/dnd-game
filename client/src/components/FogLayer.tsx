@@ -15,18 +15,30 @@ function viewersFor(state: RoomState, mode: FogMode, meId?: string): Token[] {
   return mine.length ? mine : party;
 }
 
-export function useSight(state: RoomState, mode: FogMode, meId?: string): { sight: Sight; viewers: Viewer[] } | null {
+/** What the viewers can see (`wanted` false: nothing is worked out, for screens that need it only now and then). */
+export function useSight(state: RoomState, mode: FogMode, meId?: string, wanted = true): { sight: Sight; viewers: Viewer[] } | null {
   const place = state.place;
-  const on = !!place && state.settings.fog;
-  const tokens = viewersFor(state, mode, meId);
+  const on = wanted && !!place && state.settings.fog;
+  const tokens = on ? viewersFor(state, mode, meId) : [];
   const viewers: Viewer[] = tokens.map((t) => ({ x: t.x, y: t.y, darkvision: state.darkvision?.[t.id] ?? 0, light: t.light ?? 0 }));
-  const carried = state.tokens.filter((t) => t.kind !== 'player' && t.light);
-  const key = JSON.stringify([viewers, carried.map((t) => [t.x, t.y, t.light]), state.doors, state.settings.time, state.settings.weather]);
-  return useMemo(
-    () => (on && place && viewers.length ? { sight: sightOf({ ...place, doors: state.doors }, viewers, state.settings.time, state.settings.weather, state.doors, carried), viewers } : null),
-    [on, place, key], // eslint-disable-line react-hooks/exhaustive-deps
-  );
+  const carried = on ? state.tokens.filter((t) => t.kind !== 'player' && t.light) : [];
+  const key = on ? JSON.stringify([viewers, carried.map((t) => [t.x, t.y, t.light]), state.doors, state.settings.time, state.settings.weather]) : '';
+  return useMemo(() => {
+    if (!on || !place || !viewers.length) return null;
+    // (the map, the DM's aiming and notes all ask for the same eyes: worked out once for them all)
+    let byKey = shared.get(place);
+    if (!byKey) shared.set(place, (byKey = new Map()));
+    let found = byKey.get(key);
+    if (!found) {
+      found = { sight: sightOf({ ...place, doors: state.doors }, viewers, state.settings.time, state.settings.weather, state.doors, carried), viewers };
+      byKey.set(key, found);
+      if (byKey.size > 6) byKey.delete(byKey.keys().next().value!);
+    }
+    return found;
+  }, [on, place, key]); // eslint-disable-line react-hooks/exhaustive-deps
 }
+/** What was worked out lately, by map and by whose eyes (see useSight). */
+const shared = new WeakMap<object, Map<string, { sight: Sight; viewers: Viewer[] }>>();
 
 /** For the DM: why the party can't see a creature (fog of war hides it from the players' screens). */
 export function unseenText(why: Unseen) {

@@ -63,8 +63,8 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
   const [aim, setAim] = useState<Aim | null>(null);
   const [error, setError] = useState<string | null>(null);
   const token = aim ? state.tokens.find((t) => t.id === aim.tokenId) : undefined;
-  // What the caster's player can see (the DM, aiming a monster, sees everything).
-  const sight = useSight(state, 'mine', token?.ownerId ?? undefined);
+  // What the caster's player can see (the DM, aiming a monster, sees everything): only needed while aiming.
+  const sight = useSight(state, 'mine', token?.ownerId ?? undefined, !!token?.ownerId);
 
   const preview: AreaPreview | null =
     aim && token && aim.target

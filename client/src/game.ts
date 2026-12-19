@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { getSettings } from './settings.ts';
 import { artLevel, startArt } from './art.ts';
+import { keepSame } from './keepSame.ts';
 import type { Member, RequestName, Requests, Role, RoomState } from '../../shared/protocol.ts';
 import {
   GameConnection,
@@ -140,7 +141,9 @@ export class GameStore {
         const prev = this.snap.state;
         if (!state.place && prev?.place && prev.placeId === state.placeId) state = { ...state, place: prev.place };
         if (!state.explored && prev?.explored && prev.placeId === state.placeId) state = { ...state, explored: prev.explored };
-        this.set({ state });
+        // (what did not change stays the very same object: see keepSame)
+        const next = keepSame(prev, state);
+        if (next !== prev) this.set({ state: next });
       },
       onNotice: (text) => {
         if (conn !== this.conn) return;
