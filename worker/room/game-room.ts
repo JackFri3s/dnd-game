@@ -119,7 +119,7 @@ export class GameRoom extends DurableObject<Env> {
       const room = await this.game.load();
       const before = room && room.members[clientId]?.role === 'dm' && UNDOABLE.has(msg.type) ? undoSnapshot(room, msg) : null;
       const data = await this.handle(ws, clientId, msg);
-      if (before && this.game.room) this.game.recordUndo(this.game.room, before);
+      if (before && this.game.room) await this.game.recordUndo(this.game.room, before);
       send(ws, { type: 'reply', id: msg.id, ok: true, data });
     } catch (err) {
       if (!(err instanceof GameError)) console.error(err);

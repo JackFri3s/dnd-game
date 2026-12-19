@@ -12,6 +12,8 @@ import { knownPlaces, regionSeed } from './places.ts';
 import { applyWorld, emptyWorld, newCampaignKey, withDefaults, worldOf } from './world.ts';
 
 /** A game nobody has connected to for this long is deleted. */
+/** How many of the DM's changes can be undone. */
+const UNDO_KEPT = 20;
 const INACTIVE_GAME_TTL_MS = 180 * 24 * 60 * 60 * 1000; // ~6 months
 
 /** How long an instant spell's area stays on the map after it is resolved (it flares, then goes). */
@@ -39,8 +41,12 @@ export class Game {
   private sight: Sight | null = null;
   /** Rolls and questions waiting for someone to answer on their device. */
   asks = new Map<string, { memberId: string; resolve: (values: unknown[] | null) => void }>();
-  /** The DM's recent changes, newest last (kept while the game is running). */
-  undoLog: UndoEntry[] = [];
+  /**
+   * The DM's recent changes, newest last, each stored under its own key (undo:…). Not only in
+   * memory: a game nobody touches for a few seconds goes to sleep and forgets what it held, and
+   * the DM's Undo must still work after that. null: not read from storage yet.
+   */
+  private undoLog: { key: string; entry: UndoEntry }[] | null = null;
 
   constructor(
     private ctx: DurableObjectState,
@@ -134,8 +140,7 @@ export class Game {
 
   /** A whole new world was loaded (campaign opened, save point restored...): every place is saved again. */
   replacedWorld(room: StoredRoom, oldIds: string[]) {
-    this.undoLog = [];
-    this.sendUndo(room);
+    this.clearUndo(room);
     for (const id of oldIds) if (!room.places[id]) this.removedPlaces.add(id);
     for (const id of Object.keys(room.places)) this.changedPlaces.add(id);
   }
@@ -304,32 +309,56 @@ export class Game {
 
   // ---------- the DM's undo log ----------
 
-  recordUndo(room: StoredRoom, before: UndoSnapshot) {
+  /** The undo log, read from storage after the game has slept. */
+  private async undos() {
+    if (!this.undoLog) {
+      const stored = await this.ctx.storage.list<UndoEntry>({ prefix: 'undo:' });
+      this.undoLog = [...stored].map(([key, entry]) => ({ key, entry }));
+    }
+    return this.undoLog;
+  }
+
+  /** Nothing can be undone any more (the party moved on, another world was loaded). */
+  clearUndo(room: StoredRoom) {
+    this.undoLog = [];
+    this.sendUndo(room);
+    // (only the keys there now: one written after this is a new change, and stays)
+    void this.ctx.storage.list({ prefix: 'undo:' }).then((old) => old.size && this.ctx.storage.delete([...old.keys()]));
+  }
+
+  async recordUndo(room: StoredRoom, before: UndoSnapshot) {
     if (room.placeId !== before.placeId) {
       // The party moved to another place: older changes can't be undone safely any more.
-      this.undoLog = [];
-      this.sendUndo(room);
+      this.clearUndo(room);
       return;
     }
     const entry = undoEntry(room, before);
     if (!entry) return;
-    this.undoLog = [...this.undoLog.slice(-19), entry];
+    const log = await this.undos();
+    // (keys in order, newest highest, from the clock: never the key of an older one being cleared away)
+    const last = log.length ? Number(log[log.length - 1].key.slice(5)) : 0;
+    const key = `undo:${String(Math.max(Date.now() * 100, last + 1)).padStart(16, '0')}`;
+    log.push({ key, entry });
+    const dropped = log.splice(0, Math.max(0, log.length - UNDO_KEPT));
+    await this.ctx.storage.put(key, entry);
+    if (dropped.length) await this.ctx.storage.delete(dropped.map((d) => d.key));
     this.sendUndo(room);
   }
 
   async applyUndo(room: StoredRoom) {
-    const entry = this.undoLog.pop();
-    if (!entry) throw new GameError('Nothing to undo.');
-    const placeId = restoreUndo(room, entry);
+    const item = (await this.undos()).pop();
+    if (!item) throw new GameError('Nothing to undo.');
+    await this.ctx.storage.delete(item.key);
+    const placeId = restoreUndo(room, item.entry);
     if (placeId) this.touchPlace(room, placeId);
     await this.commit(room);
     this.sendUndo(room);
-    return entry.label;
+    return item.entry.label;
   }
 
   /** Tells the DM's devices what they can undo. */
   private sendUndo(room: StoredRoom) {
-    const items = this.undoLog.map((e) => ({ label: e.label, at: e.at })).reverse();
+    const items = (this.undoLog ?? []).map(({ entry: e }) => ({ label: e.label, at: e.at })).reverse();
     this.sendTo(room, (m) => m.role === 'dm', { type: 'undo', items });
   }
 

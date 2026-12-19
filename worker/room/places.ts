@@ -26,7 +26,7 @@ export const regionShown = (room: StoredRoom) => shownRegion(room, partyLevels(r
 /** The party moves to another place; monsters and NPCs stay behind in theirs. */
 export function goTo(game: Game, room: StoredRoom, destId: string) {
   if (destId === room.placeId) return;
-  game.undoLog = [];
+  game.clearUndo(room);
   if (room.combat) throw new GameError('End the fight before moving on.');
   const here = room.places[room.placeId];
   const dest = room.places[destId];

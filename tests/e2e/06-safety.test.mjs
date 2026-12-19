@@ -19,6 +19,8 @@ export default async function (t) {
   };
   await addOgre();
   await dm.locator('[data-testid="dm-undo"][aria-label="Undo: adding Ogre"]').waitFor();
+  // (after a quiet while the game sleeps on the server and wakes for the next request: Undo still works)
+  await dm.waitForTimeout(15000);
   await dm.getByTestId('dm-undo').click();
   await table.getByTestId('token-Ogre').waitFor({ state: 'detached' });
   await addOgre();

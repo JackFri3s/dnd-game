@@ -86,8 +86,15 @@ export default async function (t) {
   const full = (await card.locator('strong').innerText()).trim();
 
   // Undo puts them back in the scenery; tapping the same figure again gives the same person.
-  await dm.getByTestId('dm-undo').click();
-  await dm.getByTestId(`token-${name}`).waitFor({ state: 'detached' });
+  const undo = dm.getByTestId('dm-undo');
+  const label = async () => `undo: ${await undo.getAttribute('aria-label')}; error: ${await dm.locator('.error').allInnerTexts()}`;
+  await until(async () => (await undo.getAttribute('aria-label')) === 'Undo: bringing someone to life', 'the undo is for bringing them to life').catch(async (e) => {
+    throw new Error(`${e.message} (${await label()})`);
+  });
+  await undo.click();
+  await dm.getByTestId(`token-${name}`).waitFor({ state: 'detached', timeout: 10000 }).catch(async (e) => {
+    throw new Error(`${e.message.split('\n')[0]} (${await label()})`);
+  });
   await until(async () => (await dm.getByTestId('folk').count()) === folk, 'the figure is back');
   check((await wake()) === name, 'the same figure is the same person');
 
