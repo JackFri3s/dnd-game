@@ -83,17 +83,6 @@ export function containersOf(place: Pick<Place, 'features'>): Container[] {
 /** Close enough to search it: within 5 ft of its edge. */
 export const canReach = (c: Container, p: { x: number; y: number }) => Math.hypot(c.x - p.x, c.y - p.y) <= c.r + 1.2;
 
-/** The searchable thing nearest a point (within `within` units), e.g. where the DM tapped. */
-export function containerNear(place: Pick<Place, 'features'>, p: { x: number; y: number }, within = 1.5): Container | null {
-  let best: Container | null = null;
-  let bestD = Infinity;
-  for (const c of containersOf(place)) {
-    const d = Math.hypot(c.x - p.x, c.y - p.y) - c.r;
-    if (d < within && d < bestD) [best, bestD] = [c, d];
-  }
-  return best;
-}
-
 /** What a container holds once decided (by the DM, or rolled when it's first searched). */
 export interface Loot {
   gold: number;

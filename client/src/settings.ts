@@ -19,9 +19,11 @@ export interface Settings {
   dice: 'screen' | 'real';
   /** How sharp the map art is on this device ('auto': picked from the device). */
   graphics: 'auto' | ArtLevel;
+  /** The DM's own map: roofs drawn see-through (as before), or taken off to see inside plainly. */
+  dmRoofs: 'on' | 'off';
 }
 
-const DEFAULTS: Settings = { unit: 'ft', look: 'parchment', sound: 'on', dice: 'screen', graphics: 'auto' };
+const DEFAULTS: Settings = { unit: 'ft', look: 'parchment', sound: 'on', dice: 'screen', graphics: 'auto', dmRoofs: 'on' };
 const listeners = new Set<() => void>();
 
 let current: Settings = (() => {
@@ -33,6 +35,7 @@ let current: Settings = (() => {
     if (saved.look !== 'parchment' && saved.look !== 'candlelight') saved.look = (style === 'fantasy' && styleChosen) || theme === 'dark' ? 'candlelight' : 'parchment';
     if (saved.graphics !== 'auto' && !isArtLevel(saved.graphics)) saved.graphics = 'auto';
     if (saved.sound !== 'on' && saved.sound !== 'off') saved.sound = 'on';
+    if (saved.dmRoofs !== 'on' && saved.dmRoofs !== 'off') saved.dmRoofs = 'on';
     return saved;
   } catch {
     return DEFAULTS;

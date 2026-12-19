@@ -5,7 +5,7 @@ import type { TrapKind } from '../../../shared/traps.ts';
 import type { Member, RoomState, Token, TokenKind } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
 import { KeptOutList, RemoveButtons } from '../components/KeepOut.tsx';
-import { settingsLink, usePanelSide } from '../settings.ts';
+import { settingsLink, usePanelSide, useSettings } from '../settings.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { MainScreenControls } from '../components/MainScreenControls.tsx';
@@ -24,7 +24,7 @@ import { seatNumber } from '../seats.ts';
 import type { PlacePreview } from '../components/WorldPanel.tsx';
 import { MapEditorPanel, useMapEditor } from '../components/MapEditor.tsx';
 import { EncounterBuilder, LootBar, NearbyBar, PartyLootPanel, ShopScreen } from '../components/Treasure.tsx';
-import { containerNear, type Container } from '../../../shared/treasure.ts';
+import type { Container } from '../../../shared/treasure.ts';
 import { StoryPanel, useBubbles } from '../components/Story.tsx';
 
 // The World tab (map generators, travel), saving and custom content are downloaded when first opened.
@@ -78,11 +78,11 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const [partyTab, setPartyTab] = useState<'characters' | 'players' | 'loot'>('characters');
   // Asks the World panel to open its travel map (counts up each time).
   const [travelAsk, setTravelAsk] = useState(0);
-  const [treasureTool, setTreasureTool] = useState(false);
   const [lootBox, setLootBox] = useState<Container | null>(null);
   const [shopFor, setShopFor] = useState<string | null>(null);
   const [campaignTab, setCampaignTab] = useState<'saves' | 'custom' | 'house'>('saves');
   const [showStats, setShowStats] = useState(true);
+  const { dmRoofs } = useSettings();
   const highlight = useLocalHighlight();
   const side = usePanelSide();
   const [error, setError] = useState<string | null>(null);
@@ -241,16 +241,9 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           }
           selectedDoorId={doorId}
           showLocks
-          roofs="see-through"
+          roofs={dmRoofs === 'off' ? 'off' : 'see-through'}
           onTapMap={
-            treasureTool && state.place
-              ? (at) => {
-                  const box = containerNear(state.place!, at);
-                  setLootBox(box);
-                  if (!box) setError('No chest, barrel, crate or desk there.');
-                  else setError(null);
-                }
-              : placingTrap
+            placingTrap
               ? (at) => {
                   store.request('trap:add', { kind: placingTrap, x: at.x, y: at.y }).then(({ trapId: id }) => setTrapId(id), () => {});
                   setPlacingTrap(null);
@@ -267,6 +260,14 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             setPanel('world');
           }}
           selectedTrapId={trapId}
+          onTapContainer={
+            preview || editing
+              ? undefined
+              : (box) => {
+                  setLootBox(box);
+                  setPanel('world');
+                }
+          }
           onTapFolk={
             preview || editing || !state.place
               ? undefined
@@ -578,21 +579,10 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           />
         )}
 
-        {panel === 'world' && (
-          <div className="stack-sm treasure-tool">
-            <button
-              className={`button wrap ${treasureTool ? 'on' : ''}`}
-              aria-pressed={treasureTool}
-              onClick={() => {
-                setTreasureTool(!treasureTool);
-                setLootBox(null);
-              }}
-              data-testid="treasure-tool"
-            >
-              <Icon name="coins" size={18} />
-                {treasureTool ? 'Tap a chest, barrel, crate or desk… (tap here to stop)' : 'Treasure: what’s in a chest or desk'}
-            </button>
-            {lootBox && <LootBar key={lootBox.key} store={store} state={state} container={lootBox} rules={rules} onClose={() => setLootBox(null)} />}
+        {/* A chest, barrel, crate or desk tapped on the map: what's inside. */}
+        {panel === 'world' && lootBox && (
+          <div className="loot-slot">
+            <LootBar key={lootBox.key} store={store} state={state} container={lootBox} rules={rules} onClose={() => setLootBox(null)} />
           </div>
         )}
         {panel === 'world' && (

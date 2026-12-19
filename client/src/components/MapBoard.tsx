@@ -31,6 +31,7 @@ import type { Trap } from '../../../shared/traps.ts';
 import { doorState, inBuilding, type Door } from '../../../shared/places.ts';
 import { alwaysDark } from '../../../shared/vision.ts';
 import { TRAPS } from '../../../shared/traps.ts';
+import { containersOf, type Container } from '../../../shared/treasure.ts';
 import { shownView } from '../camera.ts';
 import { downState } from '../down.ts';
 import { useArt } from '../art.ts';
@@ -90,8 +91,8 @@ interface Props {
   selectedDoorId?: string | null;
   /** DM: show which doors are locked. */
   showLocks?: boolean;
-  /** Roofs: lifted where the party is inside (default), or see-through everywhere (DM). */
-  roofs?: 'party' | 'see-through';
+  /** Roofs: lifted where the party is inside (default), see-through everywhere or off everywhere (the DM's choice). */
+  roofs?: 'party' | 'see-through' | 'off';
   /** Fog of war: whose eyes count ('mine': a player's own character; 'party': the Main Screen; 'dm': all, faintly). */
   fog?: FogMode;
   meId?: string;
@@ -106,6 +107,8 @@ interface Props {
   selectedTrapId?: string | null;
   /** DM: tapping someone standing about in the scenery (townsfolk), to bring them to life. */
   onTapFolk?: (at: Point) => void;
+  /** DM: tapping a chest, barrel, crate or desk, to see or decide what's inside. */
+  onTapContainer?: (box: Container) => void;
   /**
    * How much of each edge is covered by controls floating over the map (pixels): the camera's
    * centre is then the middle of the part that shows, not of the whole board.
@@ -169,6 +172,7 @@ export function MapBoard({
   bubbles,
   selectedTrapId,
   onTapFolk,
+  onTapContainer,
   inset,
   creditRight,
   moveAnywhere,
@@ -544,13 +548,14 @@ export function MapBoard({
 
   const seatSide = (ownerId: string | null) => facingSide(state.members.find((m) => m.id === ownerId));
 
-  // Buildings someone from the party is in: their roofs come off.
+  // Buildings someone from the party is in: their roofs come off (or every roof, when the DM
+  // has taken them off his own map to see inside).
   const openRoofs = useMemo(() => {
     const place = state.place;
     if (!place || roofs === 'see-through') return '';
     const party = state.tokens.filter((t) => t.kind === 'player');
     return place.features
-      .filter((f): f is Extract<typeof f, { t: 'building' }> => f.t === 'building' && !!f.id && party.some((t) => inBuilding(f, t)))
+      .filter((f): f is Extract<typeof f, { t: 'building' }> => f.t === 'building' && !!f.id && (roofs === 'off' || party.some((t) => inBuilding(f, t))))
       .map((b) => b.id)
       .sort()
       .join(',');
@@ -766,6 +771,8 @@ export function MapBoard({
   const tapFolk = onTapMap || tool ? undefined : onTapFolk;
   // (only where someone can tap them: the scenery stays out of the hit layer elsewhere)
   const folk = useMemo(() => (place && tapFolk ? place.features.flatMap((f) => (f.t === 'furniture' && f.kind === 'townsfolk' ? [{ x: f.x, y: f.y }] : [])) : []), [place, !!tapFolk]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tapContainer = onTapMap || tool ? undefined : onTapContainer;
+  const containers = useMemo(() => (place && tapContainer ? containersOf(place) : []), [place, !!tapContainer]); // eslint-disable-line react-hooks/exhaustive-deps
   const box = (x: number, y: number, w: number, h: number, extra?: React.CSSProperties): React.CSSProperties => ({ left: x * U, top: y * U, width: w * U, height: h * U, ...extra });
 
   return (
@@ -832,6 +839,24 @@ export function MapBoard({
           </div>
         ))}
         {preview && areaPreview && <div className="map-mark" style={box(areaPreview.origin.x - 0.5, areaPreview.origin.y - 0.5, 1, 1)} data-testid="area-preview" />}
+        {/* Chests and the like first: doors, traps, townsfolk and tokens over them win the tap. */}
+        {tapContainer &&
+          containers.map((c) => {
+            const r = Math.min(Math.max(c.r, 0.4), 0.9);
+            return (
+              <div
+                key={c.key}
+                className="container-hit"
+                style={box(c.x - r, c.y - r, 2 * r, 2 * r)}
+                title="What’s inside"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  tapContainer(c);
+                }}
+                data-testid={`container-${c.kind}`}
+              />
+            );
+          })}
         {place &&
           doorList.map((d) => {
             const { open, locked, broken, secret, found } = doorState(state.doors ?? {}, d);
