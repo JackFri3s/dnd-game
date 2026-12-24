@@ -16,7 +16,7 @@ https://dnd.chasingthemoon.org; `main` deploys automatically.
 - Screenshots: `scripts/shots.mjs` (see `.claude/skills/round-check/SKILL.md` for the round routine).
 - Browser tests: `npm run build`, start `npm run serve:test` (port 4173), then `BASE=http://localhost:4173 node tests/e2e/run.mjs [filter]`.
   Sign-in tests need `.dev.vars` with `EMAIL_TEST_MODE=on` **before** the build.
-  `WORKERS=2` runs tests side by side (as CI does), `REPEAT=5` runs each test 5 times to find flaky ones.
+  `WORKERS=2` runs tests side by side, `SHARD=1/3` runs a third of them (CI runs the three parts on their own machines), `REPEAT=5` runs each test 5 times to find flaky ones.
   If local runs get slow, the local test data in `.wrangler/state` has grown: move it away and restart the server.
 - Tap speed (DM's phone, player's phone and Main Screen at 4x slower CPU): `npm run build`, start `npm run serve:test`, then
   `node scripts/tap-speed.mjs --base http://localhost:4173 --place village|inn --budget` (fails when a tap takes over 300 ms).

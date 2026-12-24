@@ -1,9 +1,10 @@
 // Runs the browser tests against a running copy of the game.
-//   BASE=http://localhost:4173 [WORKERS=2] [REPEAT=5] node tests/e2e/run.mjs [name-filter]
+//   BASE=http://localhost:4173 [WORKERS=2] [REPEAT=5] [SHARD=1/3] node tests/e2e/run.mjs [name-filter]
 // Each test gets fresh browser windows; the run fails if any test fails or a page
 // throws an error. Screenshots of failures go to tests/e2e/output/.
 // WORKERS runs that many tests at the same time (each test plays its own game, so they
 // don't meet); REPEAT runs each test that many times, to catch tests that fail now and then.
+// SHARD=2/3 runs the second of three equal parts (CI gives each part its own machine).
 
 import { chromium } from 'playwright';
 import { mkdirSync, readdirSync } from 'node:fs';
@@ -18,7 +19,12 @@ const filter = process.argv[2] ?? '';
 const out = join(here, 'output');
 mkdirSync(out, { recursive: true });
 
-const files = readdirSync(here).filter((f) => f.endsWith('.test.mjs') && f.includes(filter)).sort();
+const [part, parts] = (process.env.SHARD || '1/1').split('/').map(Number);
+if (!(part >= 1 && part <= parts)) throw new Error(`SHARD should look like 1/3, not ${process.env.SHARD}`);
+const files = readdirSync(here)
+  .filter((f) => f.endsWith('.test.mjs') && f.includes(filter))
+  .sort()
+  .filter((_, i) => i % parts === part - 1);
 const queue = Array.from({ length: repeat }, (_, r) => files.map((file) => ({ file, run: r + 1 }))).flat();
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 

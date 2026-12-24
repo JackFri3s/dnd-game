@@ -20,9 +20,9 @@ CI runs on pushes to any branch. If the commit is not on a pushed branch yet: `g
 curl -s "https://api.github.com/repos/JackFri3s/dnd-game/actions/runs?head_sha=<sha>" \
   | python3 -c "import sys,json; r=json.load(sys.stdin)['workflow_runs']; print([(x['name'],x['status'],x['conclusion']) for x in r])"
 ```
-- Wait with a background loop (no foreground `sleep`); a full run takes about 8–12 minutes.
+- Wait with a background loop (no foreground `sleep`).
 - `conclusion` must be `success`. On `failure`, look at the failed job (`gh run view <id> --log-failed` or the
-  `test-output` artifact), fix it, and start again from step 1. Never deploy past a red run.
+  `test-output-1`, `-2` or `-3` artifact), fix it, and start again from step 1. Never deploy past a red run.
 
 ## 4. Push to main
 ```bash

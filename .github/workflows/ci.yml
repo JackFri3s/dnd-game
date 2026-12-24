@@ -1,4 +1,4 @@
-# Checks every push: types, build, and the browser tests (DM, players and Main Screen
+# Checks every push: types, unit tests, and the browser tests (DM, players and Main Screen
 # playing together against a local copy of the game, Durable Objects included).
 name: Checks
 
@@ -7,9 +7,30 @@ on:
   pull_request:
 
 jobs:
-  test:
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      # Unused files, exports and packages (knip.json); unused locals are caught by typecheck.
+      - run: npm run lint:unused
+      - run: npm run test:unit
+
+  # The browser tests in three parts, each on its own machine, one test at a time: a test opens
+  # up to five screens that all draw the map, and two at once made slow machines miss their time.
+  browser:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,10 +39,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run typecheck
-      # Unused files, exports and packages (knip.json); unused locals are caught by typecheck.
-      - run: npm run lint:unused
-      - run: npm run test:unit
       # Sign-in links come back from the test server instead of being emailed (localhost
       # only). Written before the build, which bakes it into the local worker's settings.
       - run: echo "EMAIL_TEST_MODE=on" > .dev.vars
@@ -31,15 +48,14 @@ jobs:
           npm run serve:test > preview.log 2>&1 &
           for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:4173/ && exit 0; sleep 1; done
           cat preview.log; exit 1
-      # Two tests at a time: each plays its own game, and the suite takes about half as long.
       - run: npm run test:e2e
         env:
-          WORKERS: 2
+          SHARD: ${{ matrix.part }}/3
       - name: Keep screenshots of failures and the server's log
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: test-output
+          name: test-output-${{ matrix.part }}
           path: |
             tests/e2e/output/
             preview.log
