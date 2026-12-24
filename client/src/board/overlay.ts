@@ -225,20 +225,23 @@ function shape(gr: Graphics, loops: Loop[], look: Look, opts: { width?: number; 
   }
 }
 
-/** The DM's mark on something the players can't see: a red dashed ring with an eye at the top. */
+/** The DM's mark on something the players can't see: a red dashed ring with an eye on it. */
 function hiddenMark(x: number, y: number, r: number, css: CssProbe): Container {
   const c = new Container();
   c.position.set(x, y);
   const gr = g();
   shape(gr, [circleLoop(0, 0, r)], css.get('circle.hidden-ring'), { noFill: true });
-  c.addChild(gr, hiddenEye(0, -r, Math.min(0.8, r * 0.9), css));
+  c.addChild(gr, hiddenEye(0, 0, r, css));
   return c;
 }
 
-/** A white eye with a black pupil, `w` map units wide. */
-function hiddenEye(x: number, y: number, w: number, css: CssProbe): Graphics {
+/** A white eye in a small red circle, at the top right of a ring of radius `r` round (x, y). */
+function hiddenEye(x: number, y: number, r: number, css: CssProbe): Graphics {
   const gr = g();
-  gr.position.set(x, y);
+  gr.position.set(x + r * Math.SQRT1_2, y - r * Math.SQRT1_2);
+  const badge = Math.min(0.3, 0.15 + r * 0.13);
+  shape(gr, [circleLoop(0, 0, badge)], css.get('circle.hidden-badge'), { width: badge * 0.14 });
+  const w = badge * 1.5;
   const [a, b] = [(w / 2) * S, w * 0.52 * S];
   gr.moveTo(-a, 0).quadraticCurveTo(0, -b, a, 0).quadraticCurveTo(0, b, -a, 0).closePath();
   const white = css.get('path.hidden-eye');
@@ -406,7 +409,7 @@ export class Overlay {
           c.addChild(mark);
         }
         // (its ring is red and dashed already: only the eye)
-        if (!t.found) c.addChild(hiddenEye(t.x, t.y - Math.max(t.r, 0.45), 0.62, css));
+        if (!t.found) c.addChild(hiddenEye(t.x, t.y, Math.max(t.r, 0.45), css));
         if (t.label) {
           const look = css.get(`${state}>text.trap-label`);
           const tl = label(t.label, 0.24, look, { strokeWidth: look.width });

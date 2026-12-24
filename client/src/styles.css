@@ -1608,6 +1608,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .fu-bones line { stroke: #efe8d6; stroke-width: 0.1; stroke-linecap: round; }
 .fu-rubble path { fill: #a39d90; stroke: #3d3a33; stroke-width: 0.04; }
 .hidden-ring { fill: none; stroke: #e2705c; stroke-width: 0.06; stroke-dasharray: 0.2 0.14; }
+.hidden-badge { fill: #c4402e; stroke: #15100d; }
 .hidden-eye { fill: #fbf7ee; stroke: #15100d; }
 .entrance.hidden { opacity: 0.6; }
 .entrance.tappable { cursor: pointer; }
