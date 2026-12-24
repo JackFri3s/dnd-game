@@ -899,7 +899,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .diamond.spell-slot.on { background: var(--spell); }
 .diamonds { display: inline-flex; gap: 9px; padding: 0 4px; }
 /* (on touch screens far enough apart that each one's bigger tap area doesn't cover the next) */
-@media (max-width: 600px), (pointer: coarse) { .diamonds { gap: 18px; padding: 0 10px; } }
+@media (max-width: 600px), (pointer: coarse) { .diamonds { flex-wrap: wrap; max-width: 154px; gap: 18px; padding: 0 10px; } }
 .hp-box { display: flex; gap: var(--sp-3); }
 .hp-main { flex: 1; display: flex; flex-direction: column; align-items: center; }
 .hp-side { display: grid; grid-template-columns: auto; align-content: start; justify-items: center; padding-left: var(--sp-3); border-left: 1px solid var(--line); gap: 0; }
@@ -910,6 +910,8 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .hp-edit input { width: 54px; margin: 0; padding: 5px 6px; text-align: center; }
 .kv { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px dashed var(--line-strong); font-size: var(--fs-m); }
 .death-row { display: flex; align-items: center; justify-content: center; gap: 10px; padding: var(--sp-2) 0 2px; }
+/* (fingers: the two rows apart, like the marks in them) */
+@media (max-width: 600px), (pointer: coarse) { .death-row { padding: 10px 0; } }
 .death-row .field-label { width: 70px; }
 .stat-strip { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 .stat { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 2px; padding: 6px 4px; text-align: center; min-height: 62px; }
