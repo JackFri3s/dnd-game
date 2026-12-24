@@ -2,7 +2,7 @@
 // when a character may level up. Pure functions: the server uses them to decide, the
 // character sheet to show what's left, the tests to check them.
 import { levelForXp } from './encounters.ts';
-import type { Character, Tracker } from './rules.ts';
+import type { Character, SlotTable, Tracker } from './rules.ts';
 
 /** One size of Hit Die a character has: how many, and how many are spent. */
 export interface HitDiePool {
@@ -70,15 +70,38 @@ export function afterShortRest(trackers: Tracker[], used: Record<string, number>
 }
 
 /**
- * A Short Rest (1 hour): features that recharge come back, and a Warlock's Pact Magic slots
- * (only when Warlock is the only spellcasting class: with others the slots are mixed in).
- * Hit Dice are spent one by one, separately.
+ * How many of the spent slots are Pact Magic. A Warlock with another spellcasting class may
+ * have both kinds at the same level: Pact Magic goes first, as it comes back sooner. Never
+ * more than there are, nor fewer than the other slots leave over (the sheet can be edited).
  */
-export function shortRest(c: Character, trackers: Tracker[], onlyWarlock: boolean): Character {
+export function pactSpent(c: Pick<Character, 'spellSlotsUsed' | 'pactUsed'>, table: SlotTable | null): number {
+  if (!table?.pact) return 0;
+  const { level, count } = table.pact;
+  const used = c.spellSlotsUsed[level - 1] ?? 0;
+  const others = (table.slots[level - 1] ?? 0) - count;
+  return Math.min(count, used, Math.max(used - others, c.pactUsed ?? used));
+}
+
+/** Spends one slot of a level, counting whether it was Pact Magic. */
+export function spendSlot(c: Pick<Character, 'spellSlotsUsed' | 'pactUsed'>, level: number, table: SlotTable | null): Pick<Character, 'spellSlotsUsed' | 'pactUsed'> {
+  const spellSlotsUsed = Array.from({ length: 9 }, (_, i) => (c.spellSlotsUsed[i] ?? 0) + (i === level - 1 ? 1 : 0));
+  if (!table?.pact) return { spellSlotsUsed };
+  const spent = pactSpent(c, table);
+  return { spellSlotsUsed, pactUsed: table.pact.level === level ? Math.min(table.pact.count, spent + 1) : spent };
+}
+
+/**
+ * A Short Rest (1 hour): features that recharge come back, and a Warlock's Pact Magic slots
+ * (not the slots of other spellcasting classes). Hit Dice are spent one by one, separately.
+ */
+export function shortRest(c: Character, trackers: Tracker[], table: SlotTable | null): Character {
+  const pact = table?.pact;
+  const back = pactSpent(c, table);
   return {
     ...c,
     autoUsed: afterShortRest(trackers, c.autoUsed ?? {}),
-    spellSlotsUsed: onlyWarlock ? c.spellSlotsUsed.map(() => 0) : c.spellSlotsUsed,
+    // (levels without slots: left over from before the pact slots grew a level)
+    ...(pact ? { spellSlotsUsed: c.spellSlotsUsed.map((n, i) => (i === pact.level - 1 ? n - back : table.slots[i] ? n : 0)), pactUsed: 0 } : {}),
   };
 }
 
@@ -95,6 +118,7 @@ export function longRest(c: Character): Character {
     autoUsed: Object.fromEntries(Object.keys(c.autoUsed ?? {}).map((k) => [k, 0])),
     trackers: (c.trackers ?? []).map((t) => ({ ...t, used: 0 })),
     spellSlotsUsed: c.spellSlotsUsed.map(() => 0),
+    ...(c.pactUsed ? { pactUsed: 0 } : {}),
     deathSaves: { successes: 0, failures: 0 },
   };
 }

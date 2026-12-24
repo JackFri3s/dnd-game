@@ -131,6 +131,13 @@ export function planTrip(seed: number, miles: number, pace: Pace, ground: Ground
   return { miles, hours: Math.round(hours * 10) / 10, days: day, nights: day - 1, encounters: out, arrive: { day, hour: Math.round((8 + lastHours) * 2) / 2 } };
 }
 
+/** When a night's camp ends between two moments of a trip (minutes since setting off at 8 in the morning). */
+export function campMornings(from: number, to: number): number[] {
+  const day = 24 * 60;
+  const first = Math.floor(from / day) + 1;
+  return Array.from({ length: Math.max(0, Math.floor(to / day) - first + 1) }, (_, i) => (first + i) * day);
+}
+
 const hourText = (h: number) => `${String(Math.floor(h) % 24).padStart(2, '0')}:${h % 1 ? '30' : '00'}`;
 
 export function tripText(t: Trip) {

@@ -221,6 +221,7 @@ export function TravelPanel({ store, state, run, busy }: { store: GameStore; sta
             <p>
               <strong>{dest.name}</strong>: {tripText(plan)}
             </p>
+            {plan.nights > 0 && <p className="hint">Each night in camp is a Long Rest for the party.</p>}
             {plan.encounters.length > 0 ? (
               <ul className="list compact">
                 {plan.encounters.map((e, i) => (

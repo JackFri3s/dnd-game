@@ -7,7 +7,7 @@ import { IGNORES_COVER, LASTING, ONLY_ON, PULSING, PUSHES_FT, REVIVIFY_ROUNDS, S
 import { castOf, cleanName, cleanTitle, num, requireDmOrOwner, requirePerson, sanitizeStats } from '../clean.ts';
 import { diceList } from '../dice.ts';
 import { AREA_FLARE_MS, type Game } from '../game.ts';
-import { acOf, addCondition, isLightWeapon, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, isTurnOf, markUsed, planAmmo, planUse, profOf, pushAway, rollSave, saveMode, sheetOf, spellDcOf, spellInfo, stabilize, useUpMarks, weaponMasteryOf } from '../rules.ts';
+import { acOf, addCondition, isLightWeapon, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, isTurnOf, markUsed, planAmmo, planUse, profOf, pushAway, rollSave, saveMode, sheetOf, spellDcOf, spellInfo, stabilize, useSlot, useUpMarks, weaponMasteryOf } from '../rules.ts';
 import { addToken, freeSpot, rollerOf } from '../tokens.ts';
 import { playersSee } from '../players.ts';
 import { type Ctx, GameError, type Handlers, type StoredMember, type StoredRoom } from '../types.ts';
@@ -65,7 +65,7 @@ async function offerShield(game: Game, room: StoredRoom, target: Token, question
   if (level < 0) return false;
   const choice = await game.askChoice(target.ownerId, `${question} ${level + 1} spell slot.`, [{ id: 'shield', label: 'Cast Shield' }]);
   if (choice !== 'shield') return false;
-  c.spellSlotsUsed[level] = (c.spellSlotsUsed[level] ?? 0) + 1;
+  useSlot(room, c, level + 1);
   // It lasts until the start of its next turn (outside a fight: just this attack).
   if (room.combat) target.shielded = true;
   if (room.combat) markUsed(room.combat, target.id, { reaction: true });

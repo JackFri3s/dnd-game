@@ -422,6 +422,8 @@ export interface PendingTrip {
   encounters: boolean;
   /** The encounters up to this one have happened. */
   after: number;
+  /** Minutes travelled before it was broken off. */
+  passed?: number;
 }
 
 /** A letter, a note or a picture the DM gives to the players. */

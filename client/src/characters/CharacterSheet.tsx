@@ -15,7 +15,7 @@ import {
   MULTICLASS_TRAINING,
 } from '../../../shared/rules.ts';
 import { formatDistance, formatRange, useSettings } from '../settings.ts';
-import { hitDicePools } from '../../../shared/rest.ts';
+import { hitDicePools, pactSpent } from '../../../shared/rest.ts';
 import { Icon } from '../components/Icon.tsx';
 
 /** Resting in a game: the server rolls the Hit Dice and decides (a Long Rest needs the DM's yes). */
@@ -117,6 +117,16 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
     rules.features.filter((f) => f.class === x.classIndex && f.level <= x.level && !/subclass$/.test(f.index) && (!f.subclass || f.subclass === x.subclassIndex)),
   );
   const pools = hitDicePools(d.hitDice, c);
+  // Spell slots by level; a Warlock's Pact Magic has a row of its own, as it comes back sooner.
+  const pactGone = pactSpent(c, d.spellcasting);
+  const slotRows = (d.spellcasting?.slots ?? []).flatMap((total, lvl) => {
+    const pact = d.spellcasting?.pact?.level === lvl + 1 ? d.spellcasting.pact.count : 0;
+    const gone = pact ? pactGone : 0;
+    return [
+      { lvl, pact: false, count: total - pact, used: (c.spellSlotsUsed[lvl] ?? 0) - gone },
+      { lvl, pact: true, count: pact, used: gone },
+    ].filter((r) => r.count > 0);
+  });
   const feats = d.feats.map((f) => rules.feats.find((x) => x.index === f)).filter((f): f is NonNullable<typeof f> => !!f);
   const firstSentence = (text: string) => text.split(/(?<=\.)\s/)[0];
 
@@ -478,29 +488,28 @@ export function CharacterSheet({ character, rules, editable, onSave, onEdit, onL
               )}
               {d.spellcasting && d.spellcasting.slots.some((n) => n > 0) && (
                 <div className="slots">
-                  {d.spellcasting.slots.map((count, lvl) =>
-                    count > 0 ? (
-                      <div key={lvl} className="slot-row">
-                        <span className="field-label">Level {lvl + 1}</span>
-                        <span className="diamonds">
-                          {Array.from({ length: count }, (_, i) => (
-                            <button
-                              key={i}
-                              className={`diamond spell-slot ${i < c.spellSlotsUsed[lvl] ? 'on' : ''}`}
-                              disabled={!editable}
-                              onClick={() => {
-                                const used = [...c.spellSlotsUsed];
-                                used[lvl] = i < used[lvl] ? i : i + 1;
-                                save({ ...c, spellSlotsUsed: used });
-                              }}
-                              aria-label={`Level ${lvl + 1} slot ${i + 1}${i < c.spellSlotsUsed[lvl] ? ' (used)' : ''}`}
-                            />
-                          ))}
-                        </span>
-                      </div>
-                    ) : null,
-                  )}
-
+                  {slotRows.map((r) => (
+                    <div key={`${r.lvl}${r.pact}`} className="slot-row">
+                      <span className="field-label">Level {r.lvl + 1}</span>
+                      <span className="diamonds">
+                        {Array.from({ length: r.count }, (_, i) => (
+                          <button
+                            key={i}
+                            className={`diamond spell-slot ${i < r.used ? 'on' : ''}`}
+                            disabled={!editable}
+                            onClick={() => {
+                              const n = i < r.used ? i : i + 1;
+                              const used = [...c.spellSlotsUsed];
+                              used[r.lvl] += n - r.used;
+                              save({ ...c, spellSlotsUsed: used, ...(d.spellcasting!.pact ? { pactUsed: r.pact ? n : pactGone } : {}) });
+                            }}
+                            aria-label={`Level ${r.lvl + 1} ${r.pact ? 'Pact Magic ' : ''}slot ${i + 1}${i < r.used ? ' (used)' : ''}`}
+                          />
+                        ))}
+                      </span>
+                      {r.pact && <span className="hint" data-testid="pact-slots">Pact Magic: back after a Short Rest</span>}
+                    </div>
+                  ))}
                 </div>
               )}
               {editable && (c.choices.spellbook ?? []).length > 0 && d.spellcasting && (

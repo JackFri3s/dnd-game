@@ -47,12 +47,10 @@ In this order, each group tested, checked by a playtester and deployed before th
 Later: monsters drawn with bodies and size, sprites for items and a grid inventory with the
 character's paper doll.
 
-Rules left for later: Bard instruments and the Monk's
-tool at level 1; Eldritch Invocations and Metamagic choices; Circle of the Land spells; free
+Rules left for later: Bard instruments and the Monk's tool at level 1; Eldritch Invocations and Metamagic choices; Circle of the Land spells; free
 casts tied to casting; advantage from traits like Fey Ancestry; features not yet automated
-(Reckless Attack, Cunning Action…); Breath Weapon lines; Warlock slots on a Short Rest when
-multiclassed; camping giving a Long Rest; Spirit Guardians when a creature enters; Hold Person's
-extra targets; Sleep immunities; the concentration question for summons.
+(Reckless Attack, Cunning Action…); Breath Weapon lines; Spirit Guardians when
+a creature enters; Hold Person's extra targets; Sleep immunities; the concentration question for summons.
 
 ## The overnight plan (done)
 

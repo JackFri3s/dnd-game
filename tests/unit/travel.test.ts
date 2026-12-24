@@ -1,7 +1,7 @@
 // Travel pace (SRD 5.2.1): miles per hour and per day, camps, and encounters on the way.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateRoadside, planTrip, tripText } from '../../shared/travel.ts';
+import { campMornings, generateRoadside, planTrip, tripText } from '../../shared/travel.ts';
 
 test('a short trip at normal pace takes hours, no camp', () => {
   const t = planTrip(1, 9, 'normal', 'road', [3], false);
@@ -38,4 +38,14 @@ test('a stretch of road with the encounter waiting ahead', () => {
   assert.equal(p.encounters?.[0].count, 3);
   assert.ok(p.encounters![0].x > p.start.x + 20);
   assert.ok(p.features.some((f) => f.t === 'road'));
+});
+test('nights in camp: one for each morning on the road, counted once when a fight breaks the trip', () => {
+  const h = 60;
+  assert.deepEqual(campMornings(0, 8 * h), []);
+  assert.deepEqual(campMornings(0, 50 * h), [24 * h, 48 * h]);
+  // Broken off in the first night (10 in the evening): that night's rest comes after the fight.
+  assert.deepEqual(campMornings(0, 14 * h), []);
+  assert.deepEqual(campMornings(14 * h, 50 * h), [24 * h, 48 * h]);
+  // Broken off on the second morning: the first night is not counted again.
+  assert.deepEqual(campMornings(26 * h, 50 * h), [48 * h]);
 });

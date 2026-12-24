@@ -11,6 +11,7 @@ import { withMagic } from '../../shared/magic.ts';
 import { ammoFor, ammoLeft, noAmmoText, withoutOne } from '../../shared/ammo.ts';
 import { ABILITIES, type Ability, type Character, type RulesData, type RulesItem, carriedWeight, classLevels, derive, mod, profBonus } from '../../shared/rules.ts';
 import { MASTERY_TEXT, WEAPON_MASTERY, type Mastery, masteredWeapons, weaponAbility } from '../../shared/mastery.ts';
+import { spendSlot } from '../../shared/rest.ts';
 import { attacksPerAction, castingCost, useAttack, useBonusAction, useSpell } from '../../shared/turns.ts';
 import { SPIRITUAL_WEAPON, spellRounds } from '../../shared/spells.ts';
 import { num } from './clean.ts';
@@ -229,10 +230,7 @@ export function planUse(room: StoredRoom, me: StoredMember | undefined, token: T
   if (typeof next === 'string' && player) throw new GameError(next);
   return () => {
     if (inFight && typeof next !== 'string') combat!.used[token.id] = next;
-    if (c && slotLevel) {
-      c.spellSlotsUsed = Array.from({ length: 9 }, (_, i) => c.spellSlotsUsed[i] ?? 0);
-      c.spellSlotsUsed[slotLevel - 1] += 1;
-    }
+    if (c && slotLevel) useSlot(room, c, slotLevel);
   };
 }
 
@@ -273,11 +271,22 @@ export function planAmmo(room: StoredRoom, me: StoredMember | undefined, attacke
   };
 }
 
+/** A character spends a spell slot (only a Warlock's sheet says which slots are Pact Magic). */
+export function useSlot(room: StoredRoom, c: Character, level: number) {
+  const warlock = classLevels(c).some((x) => x.classIndex === 'warlock');
+  Object.assign(c, spendSlot(c, level, warlock ? sheetOf(room, c).spellcasting : null));
+}
+
 /** Whether a character is in a fight that has begun (no resting then). */
 export function characterInFight(room: StoredRoom, c: Character) {
   const combat = room.combat;
   if (!combat || combat.round <= 0) return false;
   return combat.order.some((e) => room.tokens[e.tokenId]?.characterId === c.id);
+}
+
+/** The token standing for a character, if it is on the map. */
+export function tokenOf(room: StoredRoom, c: Character) {
+  return Object.values(room.tokens).find((t) => t.characterId === c.id);
 }
 
 /** The character a token stands for, if any. */

@@ -6,10 +6,10 @@ import { generateRoadside, milesBetween, planTrip, tripText } from '../../shared
 import { roundNumbers } from './clean.ts';
 import { pinOf, regionShown as shownRegion, rootOf } from './region.ts';
 import type { Game } from './game.ts';
-import { partyLevel, partyLevels } from './tokens.ts';
+import { partyCharacterIds, partyLevel, partyLevels } from './tokens.ts';
 import { GameError, type StoredRoom } from './types.ts';
 import { addLog } from './world.ts';
-import { passTime } from './time.ts';
+import { timeOnTheRoad } from './time.ts';
 
 export const MAX_PLACES = 300;
 
@@ -79,14 +79,16 @@ export function travel(game: Game, room: StoredRoom, trip: PendingTrip, stopAt?:
     for (const p of Object.values(room.places)) if (p.roadside && p.id !== id && p.id !== room.placeId) removePlace(game, room, p.id);
     room.settings.time = e.when === 'night' ? 'night' : 'day';
     // Time on the road (from 8 in the morning of day 1) runs down spells with a duration.
-    passTime(game, room, ((e.day - 1) * 24 + (e.when === 'morning' ? 2 : e.when === 'afternoon' ? 6 : 14)) * 60);
+    const passed = ((e.day - 1) * 24 + (e.when === 'morning' ? 2 : e.when === 'afternoon' ? 6 : 14)) * 60;
+    timeOnTheRoad(game, room, partyCharacterIds(room), 0, passed);
     goTo(game, room, id);
-    room.trip = { ...trip, after: stopAt };
+    room.trip = { ...trip, after: stopAt, passed };
     addLog(room, `On the way to ${dest.name} (day ${e.day}, ${e.when === 'night' ? 'in the night' : `in the ${e.when}`}), the party met ${e.text}.`);
     return;
   }
   const hour = plan.arrive.hour;
-  passTime(game, room, Math.max(1, (plan.arrive.day - 1) * 24 + hour - 8) * 60);
+  // (after a fight on the way: only the rest of it)
+  timeOnTheRoad(game, room, partyCharacterIds(room), trip.passed ?? 0, Math.max(1, (plan.arrive.day - 1) * 24 + hour - 8) * 60);
   room.settings.time = hour >= 6 && hour < 20 ? 'day' : 'night';
   const left = room.placeId;
   goTo(game, room, trip.to);

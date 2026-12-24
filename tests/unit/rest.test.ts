@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { derive, emptyCharacter, type Character, type RulesData } from '../../shared/rules.ts';
 import {
-  afterShortRest, deathSaveOutcome, hitDicePools, hitDieHealing, levelUpProblem, longRest, restProblem, secondWindHealing, shortRest, spendHitDie, usesLeft,
+  afterShortRest, deathSaveOutcome, hitDicePools, hitDieHealing, levelUpProblem, longRest, pactSpent, restProblem, secondWindHealing, shortRest, spendHitDie, spendSlot, usesLeft,
 } from '../../shared/rest.ts';
 import { useBonusAction } from '../../shared/turns.ts';
 
@@ -94,9 +94,38 @@ test('Rage, Channel Divinity and Wild Shape: one use back on a Short Rest, all o
 });
 
 test('a Short Rest gives a lone Warlock their Pact Magic slots, not a Wizard', () => {
-  const warlock = make({ classIndex: 'warlock', spellSlotsUsed: [1, 0, 0, 0, 0, 0, 0, 0, 0] });
-  assert.equal(shortRest(warlock, [], true).spellSlotsUsed[0], 0);
-  assert.equal(shortRest(warlock, [], false).spellSlotsUsed[0], 1);
+  const rested = (over: Parameters<typeof make>[0]) => {
+    const c = make(over);
+    return shortRest(c, [], derive(c, rules).spellcasting).spellSlotsUsed;
+  };
+  assert.equal(rested({ classIndex: 'warlock', spellSlotsUsed: [1, 0, 0, 0, 0, 0, 0, 0, 0] })[0], 0);
+  // (a slot spent before the pact slots grew to level 2 is no slot any more)
+  assert.deepEqual(rested({ classIndex: 'warlock', level: 3, spellSlotsUsed: [1, 2, 0, 0, 0, 0, 0, 0, 0] }).slice(0, 2), [0, 0]);
+  assert.equal(rested({ classIndex: 'wizard', spellSlotsUsed: [1, 0, 0, 0, 0, 0, 0, 0, 0] })[0], 1);
+});
+
+test('a multiclass Warlock gets only the Pact Magic slots back on a Short Rest', () => {
+  // Wizard 3 (four level 1, two level 2) and Warlock 2 (two level 1 pact slots).
+  let c = make({ classIndex: 'wizard', level: 5, multiclass: [{ classIndex: 'warlock', subclassIndex: null, level: 2 }], spellSlotsUsed: [0, 1, 0, 0, 0, 0, 0, 0, 0] });
+  const table = derive(c, rules).spellcasting!;
+  assert.deepEqual(table.slots.slice(0, 2), [6, 2]);
+  assert.deepEqual(table.pact, { level: 1, count: 2 });
+  const spend = (times: number) => { for (let i = 0; i < times; i++) c = { ...c, ...spendSlot(c, 1, table) }; };
+  // Pact slots go first: the third one spent is the wizard's.
+  spend(3);
+  assert.equal(pactSpent(c, table), 2);
+  c = shortRest(c, [], table);
+  assert.deepEqual(c.spellSlotsUsed.slice(0, 2), [1, 1], "the wizard's slots stay spent");
+  // One more, and another rest: the wizard's slot from before is still not given back.
+  spend(1);
+  c = shortRest(c, [], table);
+  assert.deepEqual(c.spellSlotsUsed.slice(0, 2), [1, 1]);
+  spend(1);
+  assert.deepEqual([longRest(c).spellSlotsUsed[0], longRest(c).pactUsed], [0, 0]);
+  // A character saved before this was counted: pact slots are taken to have gone first.
+  assert.equal(pactSpent({ spellSlotsUsed: [3, 0, 0, 0, 0, 0, 0, 0, 0] }, table), 2);
+  // Edited by hand to more than the wizard has: the rest must be pact slots.
+  assert.equal(pactSpent({ spellSlotsUsed: [6, 0, 0, 0, 0, 0, 0, 0, 0], pactUsed: 0 }, table), 2);
 });
 
 test('a Long Rest brings back everything: HP, all Hit Dice, slots, features; death saves reset', () => {

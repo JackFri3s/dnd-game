@@ -1,9 +1,10 @@
 // Travel: the DM picks a place on the regional map, sees how long the trip takes and what
 // may happen on the way, stops for a fight on the road, then carries on and arrives.
+// A trip of several days: the night in camp is a Long Rest.
 import { check, makePlace, startGame } from './helpers.mjs';
 
 export default async function (t) {
-  const { dm } = await startGame(t, { players: ['Ana'] });
+  const { dm, phones: [ana] } = await startGame(t, { players: ['Ana'] });
   await makePlace(dm, { kind: 'Village' });
   const village = (await dm.getByTestId('place-name').innerText()).trim();
   await makePlace(dm, { kind: 'Cave' });
@@ -34,4 +35,18 @@ export default async function (t) {
   await dm.getByTestId('place-name').filter({ hasText: new RegExp('^' + village + '$') }).waitFor();
   await dm.getByTestId('world-all').click();
   check(!(await dm.getByTestId('all-places').innerText()).includes('On the road'), 'the stretch of road is forgotten');
+
+  // Hurt, then two days through rough country: Ana arrives rested.
+  await dm.getByTestId('token-Ana').click();
+  await dm.getByLabel('HP amount').fill('7');
+  await dm.getByRole('button', { name: 'Damage', exact: true }).click();
+  await ana.getByTestId('my-hp').filter({ hasText: '5/12' }).waitFor();
+  await dm.getByTestId('tab-world').click();
+  await dm.getByTestId('world-travel').click();
+  await dm.getByTestId('travel-to').selectOption({ index: 1 });
+  await dm.getByTestId('travel-pace-slow').click();
+  await dm.getByLabel('Ground', { exact: true }).selectOption('rough');
+  await plan.filter({ hasText: /camping .*Each night in camp is a Long Rest/s }).waitFor();
+  await dm.getByTestId('travel-go').click();
+  await ana.getByTestId('my-hp').filter({ hasText: '12/12' }).waitFor();
 }

@@ -2,13 +2,13 @@ import { ammoText, toPickUp } from '../../../shared/ammo.ts';
 import { addItems } from '../../../shared/treasure.ts';
 import type { Character, DiceRoll, Requests } from '../../../shared/protocol.ts';
 import { classLevels } from '../../../shared/rules.ts';
-import { hitDicePools, hitDieHealing, longRest, restProblem, secondWindHealing, shortRest, spendHitDie, usesLeft } from '../../../shared/rest.ts';
+import { hitDicePools, hitDieHealing, restProblem, secondWindHealing, shortRest, spendHitDie, usesLeft } from '../../../shared/rest.ts';
 import { requireDmOrOwner, requirePerson, requireRole } from '../clean.ts';
-import { characterInFight, hasCondition, heal, planUse, reweigh, sheetOf } from '../rules.ts';
+import { characterInFight, hasCondition, heal, planUse, reweigh, sheetOf, tokenOf } from '../rules.ts';
 import { ownCharacter } from '../tokens.ts';
 import { type Ctx, GameError, type Handlers } from '../types.ts';
 import { addLog } from '../world.ts';
-import { passTime } from '../time.ts';
+import { longRestFor, passTime } from '../time.ts';
 
 /** How long after one Short Rest another still counts as the same rest (real time). */
 const SHARED_REST_MS = 10 * 60_000;
@@ -32,11 +32,6 @@ function myCharacter(ctx: Ctx, characterId: unknown): Character {
   return c;
 }
 
-/** The token standing for a character, if it is on the map. */
-function tokenOf(ctx: Ctx, c: Character) {
-  return Object.values(ctx.room.tokens).find((t) => t.characterId === c.id);
-}
-
 /** A roll for the history: one die plus a modifier, healing someone. */
 function healingRoll(byId: string, byName: string, label: string, sides: number, rolled: number, modifier: number, healed: number, target: string): DiceRoll {
   return {
@@ -53,7 +48,7 @@ export const restRequests = {
     const { game, room, me } = ctx;
     requirePerson(me);
     const c = myCharacter(ctx, msg.characterId);
-    const token = tokenOf(ctx, c);
+    const token = tokenOf(room, c);
     if (token && hasCondition(token, 'dead')) throw new GameError(`${c.name} is dead.`);
     const problem = restProblem(c, characterInFight(room, c));
     if (problem) throw new GameError(problem.replace('rest', 'spend Hit Dice'));
@@ -80,17 +75,14 @@ export const restRequests = {
   'rest:short': async (ctx, msg) => {
     const { game, room } = ctx;
     const c = myCharacter(ctx, msg.characterId);
-    const token = tokenOf(ctx, c);
+    const token = tokenOf(room, c);
     if (token && hasCondition(token, 'dead')) throw new GameError(`${c.name} is dead.`);
     const problem = restProblem(c, characterInFight(room, c));
     if (problem) throw new GameError(problem);
     // One Short Rest each: resting again in the same hour gives nothing back.
     if (room.shortRest && Date.now() <= room.shortRest.until && room.shortRest.by.includes(c.id)) throw new GameError(`${c.name} has just had a Short Rest.`);
     const sheet = sheetOf(room, c);
-    // Pact Magic slots come back on a Short Rest; with other spellcasting classes they're mixed in with the rest.
-    const casters = sheet.levels.filter((x) => x.cls?.spellcasting);
-    const onlyWarlock = casters.length > 0 && casters.every((x) => x.classIndex === 'warlock');
-    Object.assign(c, shortRest(c, sheet.trackers, onlyWarlock));
+    Object.assign(c, shortRest(c, sheet.trackers, sheet.spellcasting));
     game.notify(room, `${c.name} takes a Short Rest (1 hour).`);
     restHour(game, room).by.push(c.id);
     return game.commit(room);
@@ -144,42 +136,7 @@ export const restRequests = {
     if (room.combat && room.combat.round > 0) throw new GameError('End the fight first: nobody can rest during a fight.');
     const ids = [...new Set((Array.isArray(msg.characterIds) ? msg.characterIds : []).map(String))].filter((id) => room.characters[id]).slice(0, 30);
     if (!ids.length) throw new GameError('Choose who rests.');
-    const rested: string[] = [];
-    const restedIds: string[] = [];
-    const notes: string[] = [];
-    for (const id of ids) {
-      const c = room.characters[id];
-      const token = tokenOf(ctx, c);
-      if (c.deathSaves.failures >= 3 || (token && hasCondition(token, 'dead'))) {
-        notes.push(`${c.name} is dead`);
-        continue;
-      }
-      // A Long Rest needs at least 1 Hit Point at the start; a stable character wakes up with 1 HP on the way.
-      if (c.hp.current <= 0) {
-        if (token && hasCondition(token, 'stable')) {
-          heal(room, token, 1);
-          token.conditions = (token.conditions ?? []).filter((x) => x !== 'stable');
-          notes.push(`${c.name} woke up with 1 HP but couldn't rest properly`);
-        } else notes.push(`${c.name} is dying and can't rest`);
-        continue;
-      }
-      // One Long Rest in 24 hours: the next can start 16 hours after the last one ended.
-      const last = room.longRests?.[id];
-      if (last !== undefined && (room.clock ?? 0) - last < 16 * 60) {
-        notes.push(`${c.name} already had a Long Rest today (let time pass first)`);
-        continue;
-      }
-      Object.assign(c, longRest(c));
-      if (token) {
-        // A Long Rest lowers Exhaustion by 1; a Rage doesn't last 8 hours.
-        token.exhaustion = Math.max(0, (token.exhaustion ?? 0) - 1);
-        if (!token.exhaustion) token.conditions = (token.conditions ?? []).filter((x) => x !== 'exhaustion');
-        token.raging = false;
-      }
-      rested.push(c.name);
-      restedIds.push(id);
-    }
-    room.restAsks = (room.restAsks ?? []).filter((a) => !ids.includes(a.characterId));
+    const { rested, notes } = longRestFor(game, room, ids);
     // One person or several: whole sentences of their own (translations need both).
     const who = rested.length < 2 ? (rested[0] ?? '') : `${rested.slice(0, -1).join(', ')} and ${rested[rested.length - 1]}`;
     const back = 'all Hit Points, Hit Dice, spell slots and features are back.';
@@ -189,12 +146,6 @@ export const restRequests = {
       .join(' ');
     if (rested.length) addLog(room, `${rested.join(', ')} had a Long Rest.`);
     game.notify(room, text);
-    // Eight hours go by: spells and effects that run out end.
-    if (rested.length) {
-      passTime(game, room, 8 * 60);
-      delete room.shortRest;
-      room.longRests = { ...room.longRests, ...Object.fromEntries(restedIds.map((id) => [id, room.clock ?? 0])) };
-    }
     return game.commit(room);
   },
 

@@ -188,6 +188,7 @@ export function sanitizeCharacter(raw: unknown): Character {
       used: int(t?.used, 0, 99, 0),
     })),
     spellSlotsUsed: Array.from({ length: 9 }, (_, i) => int(c.spellSlotsUsed?.[i], 0, 9, 0)),
+    ...(c.pactUsed !== undefined ? { pactUsed: int(c.pactUsed, 0, 4, 0) } : {}),
     overrides: {
       ...(c.overrides?.ac !== undefined ? { ac: int(c.overrides.ac, 0, 40) } : {}),
       ...(c.overrides?.speed !== undefined ? { speed: int(c.overrides.speed, 0, 300) } : {}),

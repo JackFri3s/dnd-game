@@ -2330,5 +2330,11 @@
 "{} picks up {}.": "{} recoge {}.",
 "Wait until the fight is over.": "Espera a que termine el combate.",
 "There is no ammunition to pick up.": "No hay munición que recoger.",
-"{} can't search right now.": "{} no puede buscar ahora mismo."
+"{} can't search right now.": "{} no puede buscar ahora mismo.",
+"The party camped on the way and had a Long Rest: all Hit Points, Hit Dice, spell slots and features are back.": "El grupo acampó por el camino e hizo un descanso largo: recuperáis todos los puntos de golpe, dados de golpe, espacios de conjuro y rasgos.",
+"The party camped on the way and had a Long Rest: all Hit Points, Hit Dice, spell slots and features are back. {}": "El grupo acampó por el camino e hizo un descanso largo: recuperáis todos los puntos de golpe, dados de golpe, espacios de conjuro y rasgos. {}",
+"Each night in camp is a Long Rest for the party.": "Cada noche acampados es un descanso largo para el grupo.",
+"Pact Magic: back after a Short Rest": "Magia de pacto: vuelve tras un descanso corto",
+"Level {n} Pact Magic slot {n}": "Espacio {2} de Magia de pacto de nivel {1}",
+"Level {n} Pact Magic slot {n} (used)": "Espacio {2} de Magia de pacto de nivel {1} (usado)"
 }

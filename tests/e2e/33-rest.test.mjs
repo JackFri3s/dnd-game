@@ -1,4 +1,5 @@
 // Resting and recovery: Second Wind on the play screen, a Hit Die spent on the sheet, a
+// Short Rest brings a multiclass Warlock only the Pact Magic slots back, a
 // player's Long Rest waits for the DM's yes, levelling up needs XP or the DM, the DM rolls a
 // death save outside a fight, a Dragonborn's Breath Weapon counts its uses, and a potion
 // can't be drunk on someone else's turn.
@@ -20,10 +21,17 @@ export default async function (t) {
   const [ana, ben] = phones;
   await makeCharacter(ana, 'Ana', { level: 2, hp: 20, abilities: { Constitution: 14 } });
   await makeCharacter(ben, 'Ben', {
+    cls: 'wizard',
+    level: 2,
     species: 'dragonborn',
     hp: 30,
     items: [['potion of healing', 'Potion of Healing']],
-    extra: () => ben.locator('label', { hasText: 'Draconic Ancestor' }).locator('select').selectOption('draconic-ancestor-red'),
+    spells: [['mage armor', 'Mage Armor']],
+    extra: async () => {
+      await ben.locator('label', { hasText: 'Draconic Ancestor' }).locator('select').selectOption('draconic-ancestor-red');
+      await ben.getByTestId('multiclass').getByRole('button', { name: /Another class/ }).click();
+      await ben.getByTestId('multiclass').locator('select').first().selectOption('warlock');
+    },
   });
   await dm.getByTestId('start-campaign').click();
   await dm.getByTestId('dm-game').waitFor();
@@ -48,10 +56,21 @@ export default async function (t) {
   await ana.getByTestId('hit-dice-left').filter({ hasText: '1' }).waitFor();
   await until(async () => Number(await ana.getByTestId('hp').locator('strong').innerText()) > before, 'the Hit Die heals');
 
+  // Ben, a wizard and warlock, casts a spell: the Pact Magic slot goes first. He ticks off a
+  // wizard's slot too; a Short Rest brings back the first, not the second.
+  await ben.getByTestId('card-Mage Armor').click();
+  await ben.getByTestId('use-action').click();
+  await ben.getByTestId('open-character').click();
+  await ben.getByRole('button', { name: 'Level 1 Pact Magic slot 1 (used)' }).waitFor();
+  await ben.getByRole('button', { name: 'Level 1 slot 1', exact: true }).dispatchEvent('click');
+  await ben.getByRole('button', { name: 'Level 1 slot 1 (used)' }).waitFor();
+  await ben.getByTestId('short-rest').click();
+  await ben.getByRole('button', { name: 'Level 1 Pact Magic slot 1', exact: true }).waitFor();
+  check((await ben.getByRole('button', { name: 'Level 1 slot 1 (used)' }).count()) === 1, "the wizard's slot stays spent");
+
   // A Long Rest: both players ask, the DM gets one question and says yes for the whole party.
   await ana.getByTestId('long-rest').click();
   await ana.getByTestId('long-rest-asked').waitFor();
-  await ben.getByTestId('open-character').click();
   await ben.getByTestId('long-rest').click();
   await ben.getByTestId('long-rest-asked').waitFor();
   await ben.getByRole('button', { name: 'Close', exact: true }).first().click();

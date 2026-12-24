@@ -253,6 +253,8 @@ export interface Character {
   /** Your own features, traits or notes (homebrew). */
   customFeatures: { name: string; description: string }[];
   spellSlotsUsed: number[]; // per spell level 1..9
+  /** How many of those were a Warlock's Pact Magic slots (they come back on a Short Rest). Missing on older characters. */
+  pactUsed?: number;
   /** Ammunition used in the current or last fight (item index → pieces): half can be picked up afterwards. Kept by the server. */
   ammoUsed?: Record<string, number>;
   /** Numbers the player set by hand instead of the calculated ones. */
@@ -332,6 +334,12 @@ export const POINT_BUY_COST: Record<number, number> = { 8: 0, 9: 1, 10: 2, 11: 3
 export const mod = (score: number) => Math.floor((score - 10) / 2);
 export const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 export const profBonus = (level: number) => 2 + Math.floor((Math.max(1, level) - 1) / 4);
+
+/** Spell slots per level (1..9), and which of them are a Warlock's Pact Magic: all of one level. */
+export interface SlotTable {
+  slots: number[];
+  pact?: { level: number; count: number };
+}
 
 /** Feats a character has from every source. */
 export function allFeats(c: Character): string[] {
@@ -535,21 +543,25 @@ export function derive(c: Character, rules: RulesData) {
   // With several spellcasting classes, slots come from the multiclass table (full casters
   // count their levels, paladins and rangers half, rounded up); Pact Magic slots are added.
   const casters = levels.filter((x) => x.cls?.spellcasting);
+  const warlock = casters.find((x) => x.classIndex === 'warlock');
+  const pactRow = (warlock && rowOf(warlock)?.slots) ?? [];
   const spellAbility = casters[0]?.cls?.spellcasting ?? null;
   let slots: number[] = casters.length === 1 ? rowOf(casters[0])?.slots ?? [] : [];
   if (casters.length > 1) {
     const casterLevel = casters.reduce((a, x) => a + (FULL_CASTERS.includes(x.classIndex) ? x.level : HALF_CASTERS.includes(x.classIndex) ? Math.ceil(x.level / 2) : 0), 0);
     const table = rules.classes.find((k) => k.index === 'wizard')?.levels.find((l) => l.level === Math.min(20, casterLevel));
     slots = [...(casterLevel ? table?.slots ?? [] : [])];
-    const pact = casters.find((x) => x.classIndex === 'warlock');
-    if (pact) (rowOf(pact)?.slots ?? []).forEach((n, i) => (slots[i] = (slots[i] ?? 0) + n));
+    pactRow.forEach((n, i) => (slots[i] = (slots[i] ?? 0) + n));
   }
+  const pactAt = pactRow.findIndex((n) => n > 0);
+  const pact: SlotTable['pact'] = pactAt < 0 ? undefined : { level: pactAt + 1, count: pactRow[pactAt] };
   const spellcasting = spellAbility
     ? {
         ability: spellAbility,
         saveDc: 8 + prof + mods[spellAbility],
         attack: prof + mods[spellAbility],
         slots,
+        pact,
         cantrips: casters.reduce((a, x) => a + (rowOf(x)?.cantrips ?? 0), 0) + orderCantrips(ch, levels),
         prepared: casters.reduce((a, x) => a + (rowOf(x)?.prepared ?? 0), 0),
       }
