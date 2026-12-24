@@ -123,9 +123,10 @@ const pickGlow = () =>
  */
 const thingGlow = () =>
   spot('thing', [
-    [0, 'rgba(255,214,120,0.5)'],
-    [0.45, 'rgba(255,206,108,0.46)'],
-    [0.72, 'rgba(255,196,92,0.2)'],
+    [0, 'rgba(255,214,130,0.5)'],
+    [0.3, 'rgba(255,208,118,0.4)'],
+    [0.55, 'rgba(255,200,104,0.21)'],
+    [0.78, 'rgba(255,192,90,0.06)'],
     [1, 'rgba(255,186,76,0)'],
   ]);
 const turnGlow = () =>
@@ -353,7 +354,7 @@ export class Overlay {
       const reach = Math.max(0.5, 16 * px);
       for (const p of spec.picked)
         // (a wash of gold for pale ground, then the light itself, which keeps the thing's own lines)
-        for (const [blend, alpha] of [['normal', 0.55], ['add', 0.7]] as const) {
+        for (const [blend, alpha] of [['normal', 0.38], ['add', 0.55]] as const) {
           const light = new Sprite(thingGlow());
           light.anchor.set(0.5);
           light.position.set(p.x, p.y);
