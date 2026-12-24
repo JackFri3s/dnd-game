@@ -55,7 +55,13 @@ and make players want to explore. Read this before any work on generators or map
 
 - **Defences worth looking at.** The walls round villages, towns and cities (Noah, 24 Dec: plain and boring now)
   aim for `ref-38aec7ee` and `24-town-gate-wall`: battlements, a walkway, stairs up, towers, braziers, a real gatehouse. Players can go up and
-  fight from the top. Villages only sometimes have a wall (sharpened logs), never all of them.
+  fight from the top. About one village in four has a wall of sharpened
+  logs (more in dangerous country, always when the DM's words ask for it): bigger or richer ones with a walkway
+  all along, small ones with a few lookout platforms on ladders. Towns: straight stretches with square towers and
+  a gatehouse; cities thicker, with guard rooms. Lots of detail, as realistic as the references: not a clean drawing.
+- **Moodier light.** Noah (24 Dec): the references feel darker and more moody than our maps. Measured: ours are
+  about 25% brighter (mean light 0.25 against 0.20) and 75% more colourful (0.22 against 0.13), mostly the bright green grass.
+  Their light is uneven too: warm pools round fires, shade elsewhere. How far to go is waiting for Noah's pick.
 
 ## Plan (after the villages go live)
 1. Buildings of any shape, roofs per part, clutter by purpose.
