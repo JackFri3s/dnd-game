@@ -3,12 +3,12 @@
 import { dist, type Point } from '../geometry.ts';
 import { type Rng } from '../random.ts';
 import type { SquareShape } from '../places.ts';
-import { boxOf, distToPolyline, edges, overlaps, pointInPoly, r2, segmentGap, segmentIntersection, walker } from '../shapes.ts';
+import { distToPolyline, edges, pointInPoly, r2, segmentGap, walker } from '../shapes.ts';
 import { simplifyLine } from '../settle.ts';
 import type { Bridged } from './river.ts';
 
 export function laySquare(village: Bridged) {
-  const { R, bridges, c, crisp, features, forkSide, grid, ring, ringLine, river, riverW, rng, roads, shapeRng, sqD, sqL, sqR, sqShape, town, walls } = village;
+  const { R, bridges, c, crisp, features, forkSide, grid, river, riverW, rng, roads, shapeRng, sqD, sqL, sqR, sqShape, town, wall, walls } = village;
   // The square's lie: along the main road where it passes the middle.
   let axis = 0;
   {
@@ -37,12 +37,14 @@ export function laySquare(village: Bridged) {
   for (const b of bridges) features.push({ t: 'bridge', ...b });
   for (const r of roads) grid.markLine(r.pts, r.w / 2 + 0.5, 1);
 
-  // The party arrives along the main road, a little way in (towns: outside the gate), on open ground with the first houses ahead: no building
+  // The party arrives along the main road, a little way in (outside the gate, where there is a wall), on open ground with the first houses ahead: no building
   // is put up right round that spot.
   const arrive = (() => {
     const way = walker(roads[0].pts);
     let along = Math.min(14, way.length / 3);
     if (town) for (along = 4; along < way.length / 2 && dist(way.at(along).p, c) > R * 1.6; ) along += 1;
+    // (a walled village: the last bit of road before the gate)
+    else if (wall) for (along = 2; along < way.length / 2 && Math.min(...wall.gates.map((g) => dist(way.at(along + 1).p, g))) > 8; ) along += 1;
     return way.at(along).p;
   })();
   const ARRIVAL_CLEAR = 9;
@@ -87,35 +89,8 @@ export function laySquare(village: Bridged) {
   const wellAt = { x: r2(wellP.x), y: r2(wellP.y) };
   features.push({ t: 'well', x: wellAt.x, y: wellAt.y });
   walls.push(...edges(Array.from({ length: 8 }, (_, k) => ({ x: r2(wellAt.x + Math.cos(((k + 0.5) / 8) * Math.PI * 2) * 0.75), y: r2(wellAt.y + Math.sin(((k + 0.5) / 8) * Math.PI * 2) * 0.75) }))));
-  // Whether a short stretch a-b crosses one of `ways` or comes within `margin` of its side
-  // (each way in pieces with a box round it, so only the pieces nearby are looked at).
-  const pieceCache = new Map<{ pts: Point[]; w: number }[], { pts: Point[]; w: number; box: number[] }[]>();
-  const crossing = (list: { pts: Point[]; w: number }[], a: Point, b: Point, margin: number) => {
-    let pieces = pieceCache.get(list);
-    if (!pieces) {
-      pieces = list.flatMap((r) => {
-        const out: { pts: Point[]; w: number; box: number[] }[] = [];
-        for (let i = 0; i < r.pts.length - 1; i += 6) {
-          const pts = r.pts.slice(i, i + 7);
-          out.push({ pts, w: r.w, box: boxOf(pts, r.w / 2 + 2) });
-        }
-        return out;
-      });
-      pieceCache.set(list, pieces);
-    }
-    const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    const box = [Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y)];
-    return pieces.some((r) => overlaps(r.box, box) && (r.pts.some((p, j) => j < r.pts.length - 1 && !!segmentIntersection(a, b, p, r.pts[j + 1])) || (margin > 0 && distToPolyline(m, r.pts) < r.w / 2 + margin)));
-  };
-  // ---- towns: gates are where roads and the river go through the wall; docks ----
-  const gates: Point[] = [];
-  if (town) {
-    for (let i = 0; i < ring.length; i++) {
-      const a = ring[i];
-      const b = ring[(i + 1) % ring.length];
-      if (crossing(roads, a, b, 0)) gates.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-    }
-  }
+  // ---- towns: gates are where roads go through the wall; docks ----
+  const gates: Point[] = town ? (wall?.gates ?? []).filter((g) => g.over === 'road').map((g) => ({ x: g.x, y: g.y })) : [];
   const piers: Point[][] = [];
   if (town && river) {
     const walk = walker(river);
@@ -134,9 +109,8 @@ export function laySquare(village: Bridged) {
       features.push({ t: 'bridge', a, b, w: 2 });
     }
   }
-  if (ringLine.length) grid.markLine(ringLine, 2.5, 1);
 
-  return { ARRIVAL_CLEAR, arrive, gates, piers, square, an, au, axis, onSq, wellAt, crossing };
+  return { ARRIVAL_CLEAR, arrive, gates, piers, square, an, au, axis, onSq, wellAt };
 }
 
 export type Squared = Bridged & ReturnType<typeof laySquare>;

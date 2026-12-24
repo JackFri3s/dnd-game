@@ -2,6 +2,7 @@
 // knows, and what the Main Screen and the players may see of the map (no DM secrets).
 // Only shared code here, so it can be tested on its own.
 
+import { isTown } from '../../shared/places.ts';
 import type { RegionShown } from '../../shared/protocol.ts';
 import { defaultPin, milesBetween, planTrip } from '../../shared/travel.ts';
 import type { StoredRoom } from './types.ts';
@@ -40,7 +41,7 @@ export function regionShown(room: StoredRoom, levels: number[]): RegionShown | n
     .filter((p) => known[p.id])
     .map((p) => {
       const at = pinOf(room, p.id);
-      return { id: p.id, name: p.name, kind: p.kind, ...(p.kind === 'village' && p.features.some((f) => f.t === 'fence' && f.stone) ? { town: true } : {}), x: at.x, y: at.y };
+      return { id: p.id, name: p.name, kind: p.kind, ...(isTown(p) ? { town: true } : {}), x: at.x, y: at.y };
     });
   let road: RegionShown['road'];
   if (trip) {

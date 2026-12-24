@@ -1,4 +1,4 @@
-// Round the edge: the palisade or town wall, farmland, a cave, woods and boulders.
+// Round the edge: the wall, farmland, a cave, woods and boulders.
 
 import { dist, type Point } from '../geometry.ts';
 import { makeRng } from '../random.ts';
@@ -10,46 +10,9 @@ import { dressFarmland, keepOff, patchwork } from '../farmland.ts';
 import type { Yarded } from './yards.ts';
 
 export function outskirts(village: Yarded) {
-  const { R, arrive, c, crossing, ctx, entrances, f, features, gardenTrees, grid, h, hedges, lookRng, lots, noise, ring, ringDist, river, riverW, rng, roads, seed, town, w, walls } = village;
-  // ---- a palisade (towns: a stone wall with towers), gates where roads and the river go through ----
-  if (ring.length) {
-    const steps = ring;
-    const n = steps.length;
-    const ways = [...roads, ...(river ? [{ pts: river, w: riverW + 1 }] : [])];
-    const gate = steps.map((a, i) => crossing(ways, a, steps[(i + 1) % n], 1));
-    // Start just after a gate, so no run wraps round the start.
-    const start = gate.findIndex((g, i) => g && !gate[(i + 1) % n]);
-    const runs: Point[][] = [];
-    if (start < 0) {
-      if (!gate.some(Boolean)) runs.push([...steps, steps[0]]);
-    } else {
-      let run: Point[] = [];
-      for (let k = 1; k <= n; k++) {
-        const i = (start + k) % n; // step i runs from steps[i] to steps[i + 1]
-        if (gate[i]) {
-          if (run.length > 1) runs.push(run);
-          run = [];
-        } else {
-          if (!run.length) run.push(steps[i]);
-          run.push(steps[(i + 1) % n]);
-        }
-      }
-      if (run.length > 1) runs.push(run);
-    }
-    const tower = (p: Point) => {
-      features.push({ t: 'tower', x: p.x, y: p.y, r: 2 });
-      walls.push(...edges(Array.from({ length: 8 }, (_, k) => ({ x: r2(p.x + Math.cos(((k + 0.5) / 8) * Math.PI * 2) * 2), y: r2(p.y + Math.sin(((k + 0.5) / 8) * Math.PI * 2) * 2) }))));
-    };
-    for (const pts of runs) {
-      features.push({ t: 'fence', pts, ...(town ? { stone: true } : {}) });
-      for (let i = 0; i < pts.length - 1; i++) walls.push([pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y]);
-      if (!town || pts.length < 7) continue;
-      // Towers beside the gates and along long stretches (about every 20 squares).
-      const at: number[] = [2, pts.length - 3];
-      for (let k = 14; k < pts.length - 9; k += 13) at.push(k);
-      for (const k of at) tower(pts[k]);
-    }
-  }
+  const { R, arrive, c, ctx, entrances, f, features, gardenTrees, grid, h, hedges, lookRng, lots, noise, ringDist, river, riverW, rng, roads, seed, town, w, wall, walls } = village;
+  // ---- the wall round it (planned in walls.ts, before anything was built) ----
+  if (wall) features.push(wall);
 
   // ---- farmland on the outskirts: the open land round the village divided into fields from the
   // roads and the stream out, up to the woods (see farmland.ts) ----

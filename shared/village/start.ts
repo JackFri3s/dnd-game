@@ -7,6 +7,7 @@ import { readContext } from '../folk.ts';
 import { Occupancy } from './occupancy.ts';
 import type { Entrance, Feature, Npc, PlaceContext, SquareShape } from '../places.ts';
 import { distToPolyline, pointInPoly, r2 } from '../shapes.ts';
+import { villageDefence, type Defence } from './walls.ts';
 
 const TOWN = {
   // Capped so a town stays well under what one message can carry (the editor sends the whole map).
@@ -26,9 +27,13 @@ export function start(seed: number, ctx: PlaceContext, name: string | undefined,
   const f = readContext(ctx, rng);
   // Towns: a stone wall, a market, a keep; streets packed with houses.
   if (town) {
-    f.walled = true;
     f.market = true;
   }
+  const text = `${ctx.description} ${ctx.mood}`.toLowerCase();
+  // How it is walled (villages: by their own random numbers, so one without a wall is as it always was).
+  const defence: Defence | null = town
+    ? /\bcity\b/.test(text) ? 'city' : 'town'
+    : villageDefence(makeRng(seed ^ 0x3a11), { asked: f.walled, text, size: ctx.size, rich: f.market, level: ctx.level });
   const noise = makeNoise(seed);
   const { w, h, R, max } = (town ? TOWN : VILLAGE)[ctx.size];
   const villageName = name || placeName(rng);
@@ -43,7 +48,7 @@ export function start(seed: number, ctx: PlaceContext, name: string | undefined,
   // Where a town wall or a palisade goes: round the middle, following the lie of the land.
   const wobble = [rng.range(0, Math.PI * 2), rng.range(0, Math.PI * 2), rng.range(0.03, 0.07), rng.range(0.02, 0.05)];
   const ringOf = (rx: number, ry: number, m: number) => wallRing(c, rx, ry, wobble, w, h, m);
-  const ring = town ? ringOf(R * 1.4, R * 1.25, 3) : f.walled ? ringOf(R * 1.45, R * 1.3, 2) : [];
+  const ring = town ? ringOf(R * 1.4, R * 1.25, 3) : defence ? ringOf(R * 1.45, R * 1.3, 4) : [];
   const ringLine = ring.length ? [...ring, ring[0]] : [];
   const insideRing = (p: Point, m: number) => pointInPoly(p, ring) && distToPolyline(p, ringLine) > m;
 
@@ -57,7 +62,7 @@ export function start(seed: number, ctx: PlaceContext, name: string | undefined,
   return {
     seed, ctx, town, rng, f, noise, w, h, R, max, villageName, c, clampIn,
     grid, features, walls, entrances, npcs,
-    ring, ringLine, ringOf, insideRing, shapeRng, sqShape, crisp,
+    defence, ring, ringOf, insideRing, shapeRng, sqShape, crisp,
     // (counted as the stages go: buildings put up, farms with a farmer, inns and where the first is)
     count: 0,
     farms: 0,

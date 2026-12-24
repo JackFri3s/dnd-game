@@ -2,9 +2,9 @@
 
 import { dist, type Point } from '../geometry.ts';
 import { distToPolyline, distToSegment, segmentGap, segmentIntersection } from '../shapes.ts';
-import type { Roads } from './roads.ts';
+import type { Walled } from './walls.ts';
 
-export function bridgeRiver(village: Roads) {
+export function bridgeRiver(village: Walled) {
   const { features, grid, river, riverW, roads } = village;
   // ---- the river, with bridges where roads cross it ----
   if (river) {
@@ -130,4 +130,4 @@ export function bridgeRiver(village: Roads) {
   return { bridges };
 }
 
-export type Bridged = Roads & ReturnType<typeof bridgeRiver>;
+export type Bridged = Walled & ReturnType<typeof bridgeRiver>;

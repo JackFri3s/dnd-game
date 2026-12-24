@@ -131,6 +131,7 @@ function convertLand(p: OldPlace): Point {
         if (inMap(f.a) && inMap(f.b)) features.push(f);
         break;
       case 'cells':
+      case 'rampart':
         features.push(f);
         break;
       default:

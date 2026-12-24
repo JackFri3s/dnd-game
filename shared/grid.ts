@@ -15,6 +15,7 @@
 
 import type { BoardSize, Point } from './geometry.ts';
 import { allWalls, doorLine, doorState, type Door, type Place } from './places.ts';
+import { squareKey, wallTops } from './rampart.ts';
 
 const FEET_PER_SQUARE = 5;
 
@@ -190,6 +191,9 @@ function crosses(ax: number, ay: number, bx: number, by: number, cx: number, cy:
 /** What stops a short step from a to b (a wall or a closed door), using the buckets. */
 export function stepBlocked(place: Pick<Place, 'walls' | 'features' | 'doors'> | undefined, a: Point, b: Point): 'wall' | 'door' | null {
   if (!place) return null;
+  // (into a square the wall round a village fills: also where its line runs through the middle of one)
+  const solid = wallTops(place.features)?.solid;
+  if (solid?.has(squareKey(b.x, b.y)) && !solid.has(squareKey(a.x, a.y))) return 'wall';
   const idx = blockIndex(place);
   for (let by = Math.floor(Math.min(a.y, b.y) / BUCKET); by <= Math.floor(Math.max(a.y, b.y) / BUCKET); by++)
     for (let bx = Math.floor(Math.min(a.x, b.x) / BUCKET); bx <= Math.floor(Math.max(a.x, b.x) / BUCKET); bx++) {

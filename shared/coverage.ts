@@ -3,6 +3,7 @@
 // don't need it.
 import type { Point } from './geometry.ts';
 import type { Feature } from './places.ts';
+import { rampartSolids } from './rampart.ts';
 import { boxOf, hull, pointInPoly } from './shapes.ts';
 
 export interface Coverage {
@@ -35,8 +36,8 @@ export function coverageOf(features: Feature[], size: { w: number; h: number }):
   const { w, h } = size;
   const grid = new Uint8Array(w * h); // 0 outside, 1 nothing, 2 building, 3 street, 4 yard, 5 water
   const buildings = features.filter((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building');
-  // (a town wall: in pieces between its gates; inside is inside all of them)
-  const wallPts = features.flatMap((f) => (f.t === 'fence' && f.stone ? f.pts : []));
+  // (a town's wall: in pieces between its gates; inside is inside all of them)
+  const wallPts = features.flatMap((f) => (f.t === 'fence' && f.stone ? f.pts : f.t === 'rampart' && f.kind === 'stone' ? f.lines.flat() : []));
   const wall = wallPts.length > 8 ? { pts: hull(wallPts) } : null;
   const shrunk = wall ? null : settledMask(buildings.map((b) => b.poly), w, h);
   for (let y = 0; y < h; y++)
@@ -82,8 +83,11 @@ export function coverageOf(features: Feature[], size: { w: number; h: number }):
       case 'field':
         paint(boxOf(f.poly, 1), 4, (p) => pointInPoly(p, f.poly));
         break;
+      case 'rampart':
+        for (const poly of rampartSolids(f)) paint(boxOf(poly, 1), 2, (p) => pointInPoly(p, poly));
+        break;
       case 'fence':
-        // (a town wall: its walk and towers)
+        // (an older town's wall)
         if (f.stone) {
           paint(boxOf(f.pts, 2), 2, line(f.pts, 1.6));
           break;

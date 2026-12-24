@@ -6,6 +6,7 @@ import type { UndergroundKind } from './underground.ts';
 import type { Trap } from './traps.ts';
 import { dist, type Point } from './geometry.ts';
 import type { Loot } from './treasure.ts';
+import { inRampart, wallTops } from './rampart.ts';
 import { distToPolyline, pointInPoly } from './shapes.ts';
 
 /** 'wild': open land (a forest clearing, a road through the hills, a stretch of coast). */
@@ -148,7 +149,33 @@ export type Feature = (
   | { t: 'cliff'; pts: Point[]; high?: boolean } // a ridge's edge (climbing it is hard going), high: a cliff (blocks); the high side is on the left
   | { t: 'rock'; poly: Point[] }
   | { t: 'fence'; pts: Point[]; stone?: boolean; look?: FenceLook } // stone: a town wall; look: how it's built (else the screens pick)
-  | { t: 'tower'; x: number; y: number; r: number } // a round tower on a town wall
+  | { t: 'tower'; x: number; y: number; r: number } // a round tower on a town wall (older maps: now part of the 'rampart')
+  /**
+   * The wall round a village, a town or a city, all of it in one (older maps have fences and round
+   * towers instead). What the rules make of it is worked out in shared/rampart.ts.
+   * kind: 'stone' with battlements, or 'logs', sharpened at the top.
+   * lines: the middle of each stretch of wall from gate to gate, the inside always on the same
+   *   hand (at (-uy, ux) for a stretch that runs along (ux, uy)). thick: how thick it stands there.
+   * walk: people can walk along the top, between the parapet outside and the open inner edge
+   *   (none: a bare row of logs, with lookouts). high: how high they stand up there, in feet.
+   * towers: square towers (stone) or lookout platforms (logs): middle, w along the wall, d across it.
+   * gates: a gatehouse: middle, a the wall's direction, w the way through, len its whole length
+   *   along the wall (a block either side of the way through), d how deep it is; top: the walk goes
+   *   on over it; over: it spans a road or the river; rooms: its blocks are guard rooms.
+   * ups: the ways up: the box it is drawn in (a: the way it climbs) and the squares it takes, from
+   *   the foot on the ground, over the steps (stairs), to the first square of the walk.
+   */
+  | {
+      t: 'rampart';
+      kind: 'stone' | 'logs';
+      thick: number;
+      high: number;
+      walk?: boolean;
+      lines: Point[][];
+      towers: { x: number; y: number; w: number; d: number; a: number }[];
+      gates: { x: number; y: number; a: number; w: number; len: number; d: number; over: 'road' | 'river'; top?: boolean; rooms?: boolean }[];
+      ups: { kind: 'stairs' | 'ladder'; x: number; y: number; w: number; d: number; a: number; path: Point[] }[];
+    }
   | { t: 'well'; x: number; y: number }
   | { t: 'stall'; x: number; y: number; w: number; h: number; a: number; color: string } // market stall
   // building interiors; `boards`: how a wooden floor is laid (by the room's use and the building's standing)
@@ -334,8 +361,11 @@ export const summarize = (p: Place): PlaceSummary => ({
   kind: p.kind,
   parentId: p.parentId,
   ...(p.roadside ? { roadside: true } : {}),
-  ...(p.kind === 'village' && p.features.some((f) => f.t === 'fence' && f.stone) ? { town: true } : {}),
+  ...(isTown(p) ? { town: true } : {}),
 });
+
+/** A village map with a stone wall round it (older towns: a stone fence). */
+export const isTown = (p: Pick<Place, 'kind' | 'features'>) => p.kind === 'village' && p.features.some((f) => (f.t === 'fence' && f.stone) || (f.t === 'rampart' && f.kind === 'stone'));
 
 /** What players and the Main Screen may see of a place: no secrets, no hidden doors, no planned monsters. */
 export function publicPlace(p: Place): Place {
@@ -447,12 +477,12 @@ export function inBuilding(b: Extract<Feature, { t: 'building' }>, p: Point): bo
 
 const wallCache = new WeakMap<Feature[], number[][]>();
 
-/** Every wall of a place: its own, and those of its buildings. */
+/** Every wall of a place: its own, those of its buildings, and the wall round it. */
 export function allWalls(place: Pick<Place, 'walls' | 'features'>): number[][] {
   const features = place.features ?? [];
   let built = wallCache.get(features);
   if (!built) {
-    built = features.flatMap((f) => (f.t === 'building' && f.walls ? f.walls : []));
+    built = [...features.flatMap((f) => (f.t === 'building' && f.walls ? f.walls : [])), ...(wallTops(features)?.walls ?? [])];
     wallCache.set(features, built);
   }
   return built.length ? [...place.walls, ...built] : place.walls;
@@ -559,6 +589,7 @@ export function goodFooting(place: Pick<Place, 'walls' | 'features'>, p: Point, 
     if (f.t === 'column' && Math.hypot(f.x - p.x, f.y - p.y) < f.r + half) return false;
     if (f.t === 'door' && segmentDistance(p, doorLine(f)) < half - 0.001) return false;
   }
+  if (inRampart(place.features, p)) return false;
   // A wall through the square (one along its edge is fine).
   return !allWalls(place).some((w) => segmentDistance(p, w) < half - 0.001);
 }

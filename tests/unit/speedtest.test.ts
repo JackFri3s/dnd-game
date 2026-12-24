@@ -20,8 +20,8 @@ test('the speed test town is the Large Town from seed 424242, the same every tim
   const a = speedTestPlace();
   assert.equal(a.seed, TOWN_SEED);
   assert.deepEqual(a.size, { w: 275, h: 198 });
-  // (125 since buildings got lean-tos and cut corners: a few fewer fit along the streets)
-  assert.equal(a.features.filter((f) => f.t === 'building').length, 125);
+  // (fewer since the wall got thick enough to walk on, with room for the stairs inside it)
+  assert.equal(a.features.filter((f) => f.t === 'building').length, 107);
   assert.ok(a.features.every((f) => f.t !== 'door' || f.id), 'every door has an id, as on the server');
   assert.equal(JSON.stringify(speedTestPlace()), JSON.stringify(a));
 });
