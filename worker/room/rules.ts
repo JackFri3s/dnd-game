@@ -27,7 +27,9 @@ export function coverOf(room: StoredRoom, from: Step, target: Token, except: str
   const others = Object.values(room.tokens)
     .filter((t) => t.id !== target.id && !except.includes(t.id) && t.summon?.spell !== SPIRITUAL_WEAPON)
     .map((t) => ({ id: t.id, x: t.x, y: t.y, up: t.up, name: t.name }));
-  return coverBetween(place, place?.doors, from, target, others);
+  // (a spell's point on the wall is up there)
+  const up = from.up ?? heightAt(place?.features, from, false);
+  return coverBetween(place, place?.doors, { x: from.x, y: from.y, up }, target, others);
 }
 
 export function darkvisionOf(room: StoredRoom, t: Token) {

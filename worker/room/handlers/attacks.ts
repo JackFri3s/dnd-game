@@ -1,7 +1,7 @@
 import { type Cover, coverBonus, coverText } from '../../../shared/cover.ts';
 import { REVIVALS, SPELL_EFFECTS, SUMMONINGS } from '../../../shared/effects.ts';
-import { type Point, crowds, dist, fromCaster, inRange, onBoard, toUnits } from '../../../shared/geometry.ts';
-import { snapToSquare, spanOf, spanOfSize } from '../../../shared/grid.ts';
+import { crowds, dist, fromCaster, inRange, onBoard, toUnits } from '../../../shared/geometry.ts';
+import { type Step, snapToSquare, spanOf, spanOfSize } from '../../../shared/grid.ts';
 import { heightAt } from '../../../shared/rampart.ts';
 import type { Area, DiceRoll, Requests, RollOutcome, SpellCast, TimedEffect, Token } from '../../../shared/protocol.ts';
 import { IGNORES_COVER, LASTING, ONLY_ON, PULSING, PUSHES_FT, REVIVIFY_ROUNDS, SAVE_MEANS, SPIRITUAL_WEAPON, SPIRITUAL_WEAPON_MOVE_FT, TELEPORTS, attackRollsOf, damageLine, missileDarts, rollLine, spellRounds, spiritualWeaponDice } from '../../../shared/spells.ts';
@@ -602,9 +602,10 @@ export const attacksRequests = {
     const from = weapon!.x === target.x && weapon!.y === target.y ? caster : weapon!;
     const d = dist(from, target) || 1;
     const reachOut = (spanOf(target) || 1) / 2 + 0.5;
-    const spot = freeSpot(room, { x: target.x + ((from.x - target.x) / d) * reachOut, y: target.y + ((from.y - target.y) / d) * reachOut }, weapon!.id);
+    const spot = freeSpot(room, { x: target.x + ((from.x - target.x) / d) * reachOut, y: target.y + ((from.y - target.y) / d) * reachOut, up: target.up }, weapon!.id);
     weapon!.x = spot.x;
     weapon!.y = spot.y;
+    weapon!.up = spot.up;
     const { roll } = await attackWith(ctx, caster, target, {
       label: SPIRITUAL_WEAPON, toHit: msg.toHit, melee: true, damageType: 'force',
       damage: [{ count: Number(spiritualWeaponDice(slotLevel).split('d')[0]), sides: 8 }], damageBonus: msg.damageBonus,
@@ -701,7 +702,7 @@ export const attacksRequests = {
     );
     // DEX saves get the cover bonus against the effect's point of origin (not against Sacred Flame).
     const area = msg.areaId ? room.areas.find((a) => a.id === msg.areaId) : undefined;
-    const origin: Point | null = area ? (fromCaster({ shape: area.shape, sizeFt: area.sizeFt }, area.rangeFt) ? area.origin : area.target) : attacker;
+    const origin: Step | null = area ? (fromCaster({ shape: area.shape, sizeFt: area.sizeFt }, area.rangeFt) ? { ...area.origin, up: attacker?.up } : area.target) : attacker;
     const coverCounts = ability === 'dex' && !IGNORES_COVER.includes(spell);
     const lasting = { ...msg.lasting, ...LASTING[spell] };
     for (const [i, target] of targets.entries()) {

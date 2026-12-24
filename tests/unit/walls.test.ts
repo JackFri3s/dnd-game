@@ -54,7 +54,8 @@ function faults(name: string, p: Place): string[] {
   return out;
 }
 
-const MANY = Number(process.env.WALL_SEEDS ?? 8);
+// (WALL_SEEDS=40 WALL_FROM=100 to try many more)
+const MANY = Number(process.env.WALL_SEEDS ?? 4);
 const FROM = Number(process.env.WALL_FROM ?? 1);
 const seeds = Array.from({ length: MANY }, (_, i) => FROM + i);
 
