@@ -388,9 +388,9 @@ export class Game {
     const place = room.places[room.placeId];
     if (!place) return null;
     const party = Object.values(room.tokens).filter((t) => t.kind === 'player' && !t.hidden);
-    const viewers: Viewer[] = party.map((t) => ({ x: t.x, y: t.y, darkvision: darkvisionOf(room, t), light: t.light ?? 0 }));
+    const viewers: Viewer[] = party.map((t) => ({ x: t.x, y: t.y, up: t.up, darkvision: darkvisionOf(room, t), light: t.light ?? 0 }));
     const carried = Object.values(room.tokens).filter((t) => t.kind !== 'player' && t.light && !t.hidden);
-    const key = JSON.stringify([room.placeId, room.placeRev, viewers, carried.map((t) => [t.x, t.y, t.light]), place.doors ?? {}, room.settings.time, room.settings.weather]);
+    const key = JSON.stringify([room.placeId, room.placeRev, viewers, carried.map((t) => [t.x, t.y, t.light, t.up]), place.doors ?? {}, room.settings.time, room.settings.weather]);
     if (key === this.lastSight && this.sight) return this.sight;
     this.lastSight = key;
     this.sight = sightOf(place, viewers, room.settings.time, room.settings.weather, place.doors, carried);

@@ -3,9 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generatePlace } from '../../shared/generate.ts';
+import { coverBetween } from '../../shared/cover.ts';
 import { reachableSpots, squaresBetween } from '../../shared/grid.ts';
 import { planMove } from '../../shared/movement.ts';
 import type { Token } from '../../shared/protocol.ts';
+import { sightOf } from '../../shared/vision.ts';
 import { pushAway } from '../../worker/room/rules.ts';
 import type { StoredRoom } from '../../worker/room/types.ts';
 import { ensureDoorIds, type Feature, type Place } from '../../shared/places.ts';
@@ -166,6 +168,33 @@ test('a ladder is climbed: each foot costs 1 extra foot', () => {
   assert.equal(wayBeside(w.place.features, w.tokens[0])?.going, 'up');
   assert.equal(wayBeside(w.place.features, { x: 11.5, y: 20.5, up: 10 })?.going, 'down');
   assert.equal(wayBeside(w.place.features, { x: 20.5, y: 22.5 }), null);
+});
+
+test('sight goes over the wall from the top, both ways; on the ground it stops there', () => {
+  const { place } = world();
+  const eye = (x: number, y: number, up?: number) => sightOf(place, [{ x, y, up, darkvision: 0, light: 0 }], 'day', 'clear');
+  const outside = { x: 10.5, y: 10.5 };
+  const inside = { x: 10.5, y: 30.5 };
+  const guard = { x: 10.5, y: 20.5, up: 15 };
+  assert.ok(!eye(inside.x, inside.y).sees(outside));
+  assert.ok(eye(inside.x, inside.y).sees(guard) && eye(outside.x, outside.y).sees(guard));
+  assert.ok(eye(guard.x, guard.y, 15).sees(outside) && eye(guard.x, guard.y, 15).sees(inside));
+  // The one on the bridge and the one under it don't see each other; from outside both show.
+  const bridge = { x: 30.5, y: 20.5, up: 15 };
+  const below = { x: 30.5, y: 20.5 };
+  assert.ok(!eye(bridge.x, bridge.y, 15).sees(below) && !eye(below.x, below.y).sees(bridge));
+  assert.ok(eye(30.5, 8.5).sees(bridge) && eye(30.5, 8.5).sees(below));
+});
+
+test('behind the battlements: half cover from those below outside, none from the village side, none for those shot at from the top', () => {
+  const { place } = world();
+  const guard = { x: 10.5, y: 20.5, up: 15 };
+  const cover = (a: Parameters<typeof coverBetween>[2], b: Parameters<typeof coverBetween>[3]) => coverBetween(place, undefined, a, b).level;
+  assert.equal(cover({ x: 10.5, y: 8.5 }, guard), 2);
+  assert.equal(cover({ x: 10.5, y: 18.5 }, guard), 2, 'right under the wall too');
+  assert.equal(cover({ x: 10.5, y: 30.5 }, guard), 0);
+  assert.equal(cover(guard, { x: 10.5, y: 8.5 }), 0);
+  assert.equal(cover({ x: 10.5, y: 8.5 }, { x: 10.5, y: 30.5 }), 'total');
 });
 
 test('pushed off the inner edge one falls and is hurt; the battlements hold one outwards', () => {

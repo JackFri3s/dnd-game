@@ -1,6 +1,7 @@
 import { TOKEN_RADIUS, type Point } from './geometry.ts';
 import { lowWalls, type DoorState, type Feature, type Place, type PlaceKind } from './places.ts';
-import { sightBlockers } from './vision.ts';
+import { underWalk, wallTops } from './rampart.ts';
+import { fromUp, sightBlockers } from './vision.ts';
 import { pointInPoly, rect } from './shapes.ts';
 
 // Cover (2024 rules): an obstacle between the attacker and the target.
@@ -25,6 +26,8 @@ type Shape =
 interface Obstacle {
   shape: Shape;
   level: 2 | 5 | 'wall';
+  /** So low that nobody looking down from a wall, or up at it, has it in the way. */
+  low?: boolean;
   name: string;
   box: [number, number, number, number]; // minX, minY, maxX, maxY
 }
@@ -49,7 +52,7 @@ const boxOf = (pts: Point[]): Obstacle['box'] => [
 ];
 
 function featureObstacle(f: Feature): Obstacle | null {
-  const poly = (pts: Point[], level: Obstacle['level'], name: string): Obstacle => ({ shape: { k: 'poly', pts }, level, name, box: boxOf(pts) });
+  const poly = (pts: Point[], level: Obstacle['level'], name: string, low?: boolean): Obstacle => ({ shape: { k: 'poly', pts }, level, low, name, box: boxOf(pts) });
   const circle = (x: number, y: number, r: number, level: Obstacle['level'], name: string): Obstacle => ({
     shape: { k: 'circle', x, y, r },
     level,
@@ -65,9 +68,9 @@ function featureObstacle(f: Feature): Obstacle | null {
     }
     case 'furniture':
       if (TOO_SMALL.has(f.kind)) return null;
-      return poly(rect(f.x, f.y, f.w, f.h, f.a), TALL.has(f.kind) ? 5 : 2, `a ${f.kind}`);
+      return poly(rect(f.x, f.y, f.w, f.h, f.a), TALL.has(f.kind) ? 5 : 2, `a ${f.kind}`, true);
     case 'stall':
-      return poly(rect(f.x, f.y, f.w, f.h, f.a), 2, 'a market stall');
+      return poly(rect(f.x, f.y, f.w, f.h, f.a), 2, 'a market stall', true);
     case 'tree':
       // The trunk, not the leaves: old big trees are thick enough to hide behind.
       return circle(f.x, f.y, Math.max(0.35, f.r * 0.3), f.r >= 2.4 ? 5 : 2, f.r >= 2.4 ? 'a thick tree trunk' : 'a tree');
@@ -76,7 +79,7 @@ function featureObstacle(f: Feature): Obstacle | null {
     case 'rock':
       return poly(f.poly, 5, 'a boulder');
     case 'well':
-      return circle(f.x, f.y, 0.8, 2, 'a well');
+      return { ...circle(f.x, f.y, 0.8, 2, 'a well'), low: true };
     case 'tower':
       return circle(f.x, f.y, f.r, 'wall', 'a tower');
     case 'building':
@@ -96,7 +99,7 @@ function featureObstacles(features: Feature[]): Obstacle[] {
       if (f.t === 'fence') {
         for (let i = 1; i < f.pts.length; i++) {
           const s = [f.pts[i - 1].x, f.pts[i - 1].y, f.pts[i].x, f.pts[i].y];
-          out.push({ shape: { k: 'seg', s }, level: f.stone ? 'wall' : 2, name: f.stone ? 'the town wall' : 'a fence', box: [Math.min(s[0], s[2]), Math.min(s[1], s[3]), Math.max(s[0], s[2]), Math.max(s[1], s[3])] });
+          out.push({ shape: { k: 'seg', s }, level: f.stone ? 'wall' : 2, low: !f.stone, name: f.stone ? 'the town wall' : 'a fence', box: [Math.min(s[0], s[2]), Math.min(s[1], s[3]), Math.max(s[0], s[2]), Math.max(s[1], s[3])] });
         }
         continue;
       }
@@ -118,6 +121,9 @@ function segsCross(ax: number, ay: number, bx: number, by: number, cx: number, c
   return t > 0.001 && t < 0.999 && u >= 0 && u <= 1;
 }
 
+/** Whether a line goes out through a side of the wall round a village (the side it comes in by doesn't stop it). */
+const goesOut = ([x1, y1, x2, y2]: number[], a: Point, b: Point) => (b.x - a.x) * (y2 - y1) - (b.y - a.y) * (x2 - x1) > 0;
+
 function segCircle(a: Point, b: Point, c: { x: number; y: number; r: number }) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -127,7 +133,7 @@ function segCircle(a: Point, b: Point, c: { x: number; y: number; r: number }) {
 }
 
 function crosses(shape: Shape, a: Point, b: Point): boolean {
-  if (shape.k === 'seg') return segsCross(a.x, a.y, b.x, b.y, shape.s[0], shape.s[1], shape.s[2], shape.s[3]);
+  if (shape.k === 'seg') return (shape.s.length < 5 || goesOut(shape.s, a, b)) && segsCross(a.x, a.y, b.x, b.y, shape.s[0], shape.s[1], shape.s[2], shape.s[3]);
   if (shape.k === 'circle') return segCircle(a, b, shape);
   const p = shape.pts;
   for (let i = 0; i < p.length; i++) {
@@ -166,18 +172,24 @@ export interface Body {
   id: string;
   x: number;
   y: number;
+  /** Up on the wall. */
+  up?: number;
   name: string;
 }
 
 /**
  * The cover `target` has against an attack from `from` (or an effect spreading from that point).
  * `others` are creatures that might be in the way.
+ *
+ * Up on the wall round a village one shoots over it. Its battlements hide at least half of whoever
+ * stands behind them: Half Cover (a wall's crenels aren't arrow slits, so not Three-Quarters). Being
+ * higher up gives nothing else.
  */
 export function coverBetween(
   place: (Pick<Place, 'walls' | 'features' | 'doors'> & { kind?: PlaceKind }) | null | undefined,
   doors: Record<string, DoorState> | undefined,
-  from: Point,
-  target: Point,
+  from: Point & { up?: number },
+  target: Point & { up?: number },
   others: Body[] = [],
 ): Cover {
   if (!place) return { level: 0, by: [] };
@@ -194,17 +206,22 @@ export function coverBetween(
   const maxY = Math.max(from.y, target.y) + pad;
   const inBox = (b: Obstacle['box']) => b[2] >= minX && b[0] <= maxX && b[3] >= minY && b[1] <= maxY;
 
-  const walls: Obstacle[] = sightBlockers(place, doors)
+  const tops = wallTops(place.features);
+  const high = !!tops && !!(from.up || target.up);
+  // (someone under the bridge over a gate, and someone on it or along the wall)
+  if (high && (underWalk(tops, from) || underWalk(tops, target))) return { level: 'total', by: ['the wall'] };
+  const segs = sightBlockers(place, doors);
+  const walls: Obstacle[] = (high ? [...fromUp(segs), ...(from.up ? [] : tops.facesUp)] : segs)
     .filter((s) => Math.max(s[0], s[2]) >= minX && Math.min(s[0], s[2]) <= maxX && Math.max(s[1], s[3]) >= minY && Math.min(s[1], s[3]) <= maxY)
     .map((s) => ({ shape: { k: 'seg', s }, level: 'wall', name: 'a wall', box: [0, 0, 0, 0] }));
   const things: Obstacle[] = [
-    ...featureObstacles(place.features).filter((o) => inBox(o.box)),
+    ...featureObstacles(place.features).filter((o) => inBox(o.box) && !(high && o.low)),
     // Low walls outdoors: seen over, but half cover.
-    ...[...lowWalls(place)]
+    ...(high ? [] : [...lowWalls(place)])
       .map((s): Obstacle => ({ shape: { k: 'seg', s }, level: 2, name: 'a low wall', box: [Math.min(s[0], s[2]), Math.min(s[1], s[3]), Math.max(s[0], s[2]), Math.max(s[1], s[3])] }))
       .filter((o) => inBox(o.box)),
     ...others
-      .filter((o) => o.x >= minX && o.x <= maxX && o.y >= minY && o.y <= maxY)
+      .filter((o) => !!o.up === !!target.up && !!o.up === !!from.up && o.x >= minX && o.x <= maxX && o.y >= minY && o.y <= maxY)
       .map((o): Obstacle => ({ shape: { k: 'circle', x: o.x, y: o.y, r: TOKEN_RADIUS * 0.9 }, level: 2, name: o.name, box: [0, 0, 0, 0] })),
   ].filter(
     (o) =>
@@ -212,6 +229,8 @@ export function coverBetween(
       // (you lean over it); something the target stands on doesn't hide it either.
       distTo(o.shape, from) > TOKEN_RADIUS + 0.35 && distTo(o.shape, target) > 0.05,
   );
+  // The battlements, between someone up there and an attacker below (however close under them).
+  if (target.up && !from.up) for (const s of tops?.battlements ?? []) if (inBox([Math.min(s[0], s[2]), Math.min(s[1], s[3]), Math.max(s[0], s[2]), Math.max(s[1], s[3])])) things.push({ shape: { k: 'seg', s }, level: 2, name: 'the battlements', box: [0, 0, 0, 0] });
 
   // Where the attacker can shoot from: the middle of its space, or leaning to either side.
   const origins = [0, -0.4, 0.4]

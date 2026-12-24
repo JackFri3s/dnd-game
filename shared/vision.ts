@@ -7,6 +7,7 @@
 
 import type { Point } from './geometry.ts';
 import { allWalls, doorLine, doorState, inBuilding, lowWalls, type BuildingType, type DoorState, type Feature, type Place, type PlaceKind } from './places.ts';
+import { underWalk, wallTops } from './rampart.ts';
 import { partOutline } from './shapes.ts';
 
 export type TimeOfDay = 'day' | 'night';
@@ -18,7 +19,9 @@ export const MAX_SIGHT = 60;
 const NIGHT_SIGHT = 16;
 const WEATHER_SIGHT: Record<Weather, number> = { clear: MAX_SIGHT, rain: 30, snow: 24, fog: 8 };
 
-type Seg = number[]; // [x1, y1, x2, y2]
+type Seg = number[]; // [x1, y1, x2, y2], and a fifth number: it only stops a look going out through it (rampart.ts)
+/** Somewhere to look from or at; `up`: up on the wall round a village or a town. */
+type At = Point & { up?: number };
 
 export interface Viewer {
   x: number;
@@ -27,11 +30,14 @@ export interface Viewer {
   darkvision: number;
   /** Bright light the viewer carries, in feet (dim light as far again). */
   light: number;
+  /** Up on the wall: it sees over it, and is seen up there. */
+  up?: number;
 }
 
 export interface LightSource {
   x: number;
   y: number;
+  up?: number;
   r: number; // map units, bright + dim
 }
 
@@ -41,7 +47,11 @@ export interface LightSource {
 
 const blockCache = new WeakMap<Feature[], { doors: string; walls: Seg[]; segs: Seg[] }>();
 
-/** Walls (with windows cut out of them, and not the low walls one sees over outdoors) and closed doors. */
+/**
+ * Walls (with windows cut out of them, and not the low walls one sees over outdoors) and closed doors,
+ * as someone on the ground sees them: the wall round a village as far as its far side, so the top
+ * of it and who stands there show, and nothing behind it. From up there: `fromUp`.
+ */
 export function sightBlockers(place: Pick<Place, 'walls' | 'features' | 'doors'> & { kind?: PlaceKind }, doors?: Record<string, DoorState>): Seg[] {
   const states = doors ?? place.doors;
   const key = JSON.stringify(states ?? {});
@@ -50,11 +60,17 @@ export function sightBlockers(place: Pick<Place, 'walls' | 'features' | 'doors'>
   const windows = place.features.filter((f): f is Extract<Feature, { t: 'window' }> => f.t === 'window');
   const out: Seg[] = [];
   const low = lowWalls(place);
-  for (const w of allWalls(place)) if (!low.has(w)) out.push(...cutWindows(w, windows));
+  const wall = wallTops(place.features);
+  const round = new Set(wall?.walls);
+  for (const w of allWalls(place)) if (!low.has(w) && !round.has(w)) out.push(...cutWindows(w, windows));
+  if (wall) out.push(...wall.faces);
   for (const f of place.features) if (f.t === 'door' && !doorState(states, f).open) out.push(doorLine(f));
   blockCache.set(place.features, { doors: key, walls: place.walls, segs: out });
   return out;
 }
+
+/** The same for someone up on the wall: over it, in both directions (houses are higher than it). */
+export const fromUp = (segs: Seg[]) => segs.filter((s) => s.length < 5);
 
 function cutWindows(w: Seg, windows: Extract<Feature, { t: 'window' }>[]): Seg[] {
   const [x1, y1, x2, y2] = w;
@@ -86,11 +102,11 @@ const near = (segs: Seg[], o: Point, r: number) =>
   segs.filter(([x1, y1, x2, y2]) => Math.max(x1, x2) >= o.x - r && Math.min(x1, x2) <= o.x + r && Math.max(y1, y2) >= o.y - r && Math.min(y1, y2) <= o.y + r);
 
 /** Distance along a ray from o (direction dx, dy) to a segment, or Infinity. */
-function rayHit(o: Point, dx: number, dy: number, [x1, y1, x2, y2]: Seg) {
+function rayHit(o: Point, dx: number, dy: number, [x1, y1, x2, y2, out]: Seg) {
   const sx = x2 - x1;
   const sy = y2 - y1;
   const den = dx * sy - dy * sx;
-  if (Math.abs(den) < 1e-12) return Infinity;
+  if (Math.abs(den) < 1e-12 || (out && den < 0)) return Infinity;
   const t = ((x1 - o.x) * sy - (y1 - o.y) * sx) / den;
   const u = ((x1 - o.x) * dy - (y1 - o.y) * dx) / den;
   return t > 1e-6 && u >= -1e-9 && u <= 1 + 1e-9 ? t : Infinity;
@@ -165,10 +181,10 @@ export function alwaysDark(place: Pick<Place, 'kind'>) {
 /** Furniture that gives light: fires and candles. Radius in map units (bright + dim). */
 const FURNITURE_LIGHT: Record<string, number> = { hearth: 8, forge: 8, oven: 4, altar: 3, brazier: 8, campfire: 8, sconce: 8 };
 
-export function lightsOf(place: Pick<Place, 'features'>, carried: { x: number; y: number; light?: number }[]): LightSource[] {
+export function lightsOf(place: Pick<Place, 'features'>, carried: { x: number; y: number; light?: number; up?: number }[]): LightSource[] {
   const out: LightSource[] = [];
   for (const f of place.features) if (f.t === 'furniture' && FURNITURE_LIGHT[f.kind]) out.push({ x: f.x, y: f.y, r: FURNITURE_LIGHT[f.kind] });
-  for (const t of carried) if (t.light && t.light > 0) out.push({ x: t.x, y: t.y, r: (t.light * 2) / 5 });
+  for (const t of carried) if (t.light && t.light > 0) out.push({ x: t.x, y: t.y, r: (t.light * 2) / 5, ...(t.up ? { up: t.up } : {}) });
   return out;
 }
 
@@ -219,12 +235,12 @@ export interface Sight {
   /** How far one sees in the open (outdoors: time of day and weather), or null indoors. */
   range: number | null;
   /** Whether the point can be seen by anyone. */
-  sees(p: Point): boolean;
+  sees(p: At): boolean;
   /**
    * Why nobody sees the point (null if someone does): a wall or closed door is in the
    * way, it's dark there, or it's too far (in this weather, at night). For the DM.
    */
-  why(p: Point): Unseen | null;
+  why(p: At): Unseen | null;
 }
 
 export type Unseen = 'wall' | 'dark' | 'far';
@@ -240,9 +256,20 @@ export function sightOf(
   weather: Weather,
   doors?: Record<string, DoorState>,
   /** Others carrying light (a monster's torch can be seen from afar). */
-  carried: { x: number; y: number; light?: number }[] = [],
+  carried: { x: number; y: number; light?: number; up?: number }[] = [],
 ): Sight {
   const segs = sightBlockers(place, doors);
+  const wall = wallTops(place.features);
+  const over = wall ? fromUp(segs) : segs;
+  // (from the ground to someone up there: the gates are filled too, one stands on the bridge over them)
+  const toUp = wall ? [...over, ...wall.facesUp] : segs;
+  const under = (p: At) => !!wall && underWalk(wall, p);
+  /** What stands between two points, by who is up on the wall. */
+  const clear = (from: At & { segs: Seg[]; segsUp: Seg[] }, p: At) => {
+    if (!wall || !from.up === !p.up) return lineOfSight(from.segs, from, p);
+    // (the bridge over a gate hides who is under it from who is up there, and the other way round)
+    return !under(from) && !under(p) && lineOfSight(from.up ? from.segs : from.segsUp, from, p);
+  };
   const outdoor = place.kind === 'village' || place.kind === 'wild' || place.kind === 'blank';
   const range = outdoor ? sightRange(time, weather) : MAX_SIGHT;
   const dark = darkness(place, time);
@@ -250,17 +277,18 @@ export function sightOf(
   const indoors = outdoor ? underRoof(place) : () => true;
   const eyes = viewers.map((v) => {
     // Lit places can be seen from afar (a campfire at night), so walls as far as anyone can see count.
-    return { v, reach: MAX_SIGHT, segs: near(segs, v, MAX_SIGHT + 1) };
+    const own = near(v.up ? over : segs, v, MAX_SIGHT + 1);
+    return { v, reach: MAX_SIGHT, segs: own, at: { ...v, segs: own, segsUp: wall ? near(toUp, v, MAX_SIGHT + 1) : own } };
   });
   const lights = lightsOf(place, [...viewers, ...carried])
     .filter((l) => eyes.some((e) => Math.hypot(l.x - e.v.x, l.y - e.v.y) < e.reach + l.r))
-    .map((l) => ({ ...l, segs: near(segs, l, l.r + 1) }));
+    .map((l) => ({ ...l, segs: near(l.up ? over : segs, l, l.r + 1), segsUp: wall ? near(toUp, l, l.r + 1) : [] }));
   const polys = eyes.map((e) => visibility(e.v, e.segs, MAX_SIGHT));
-  const lit = (p: Point) => lights.some((l) => Math.hypot(p.x - l.x, p.y - l.y) <= l.r && lineOfSight(l.segs, l, p));
-  const sees = (p: Point) =>
-    eyes.some(({ v, reach, segs: close }) => {
+  const lit = (p: At) => lights.some((l) => Math.hypot(p.x - l.x, p.y - l.y) <= l.r && clear(l, p));
+  const sees = (p: At) =>
+    eyes.some(({ v, reach, at }) => {
       const d = Math.hypot(p.x - v.x, p.y - v.y);
-      if (d > reach || !lineOfSight(close, v, p)) return false;
+      if (d > reach || !clear(at, p)) return false;
       if (d <= v.darkvision / 5 || d <= 1.5) return true;
       if (!dark(p) && (d <= range || (indoors(v) && indoors(p)))) return true;
       return lit(p);
@@ -269,9 +297,9 @@ export function sightOf(
     polys,
     range: outdoor ? range : null,
     sees,
-    why(p: Point) {
+    why(p: At) {
       if (!viewers.length || sees(p)) return null;
-      const inView = eyes.some(({ v, reach, segs: close }) => Math.hypot(p.x - v.x, p.y - v.y) <= reach && lineOfSight(close, v, p));
+      const inView = eyes.some(({ v, reach, at }) => Math.hypot(p.x - v.x, p.y - v.y) <= reach && clear(at, p));
       if (!inView) return eyes.some(({ v, reach }) => Math.hypot(p.x - v.x, p.y - v.y) <= reach) ? 'wall' : 'far';
       return dark(p) ? 'dark' : 'far';
     },
