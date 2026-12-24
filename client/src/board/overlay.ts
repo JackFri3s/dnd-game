@@ -55,15 +55,25 @@ export interface TokenSpec {
   hp: { current: number; max: number } | null;
 }
 
+export interface Picked {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  a: number;
+}
+
 export interface OverlaySpec {
   /** One screen pixel in map units (line widths that stay the same on screen). */
   px: number;
   highlights: { kind: string; near: string; far: string; local: boolean }[];
   areas: { id: string; d: string; shape: string; fx: string | null; fxAt: number; label: string; at: Point; rot: number }[];
   preview: { d: string; shape: string } | null;
-  traps: { id: string; x: number; y: number; r: number; pit: boolean; found: boolean; disarmed: boolean; selected: boolean; label: string | null }[];
+  traps: { id: string; x: number; y: number; r: number; pit: boolean; found: boolean; disarmed: boolean; label: string | null }[];
   /** `object`: drawn as what it is (stairs, a cave's mouth) at its size, rather than as a marker. */
-  entrances: { id: string; x: number; y: number; icon: IconName; kind: string; hidden: boolean; selected: boolean; r: number; object: boolean }[];
+  entrances: { id: string; x: number; y: number; icon: IconName; kind: string; hidden: boolean; r: number; object: boolean }[];
+  /** The things tapped (a door, a chest, a way in...): a soft glow over each one's own box (turned by `a`). */
+  picked: Picked[];
   encounters: { x: number; y: number; dy: number; text: string }[];
   frame: { x: number; y: number; w: number; h: number } | null;
   path: { squares: string; line: Point[]; over: boolean } | null;
@@ -106,6 +116,17 @@ const pickGlow = () =>
     [0.38, 'rgba(255,244,214,0.55)'],
     [0.7, 'rgba(255,236,196,0.18)'],
     [1, 'rgba(255,230,190,0)'],
+  ]);
+/**
+ * The same light for a thing picked, stretched to its shape. Gold, so it also shows on snow and
+ * pale floors (where light alone can't), and thin enough to see the thing through it.
+ */
+const thingGlow = () =>
+  spot('thing', [
+    [0, 'rgba(255,214,120,0.5)'],
+    [0.45, 'rgba(255,206,108,0.46)'],
+    [0.72, 'rgba(255,196,92,0.2)'],
+    [1, 'rgba(255,186,76,0)'],
   ]);
 const turnGlow = () =>
   spot('glow', [
@@ -243,6 +264,7 @@ export class Overlay {
   private light = new Part();
   private highlights = new Part();
   private areas = new Part();
+  private picked = new Part();
   private traps = new Part();
   private entrances = new Part();
   private frame = new Part();
@@ -270,6 +292,7 @@ export class Overlay {
       this.highlights.c,
       this.areas.c,
       this.fx.c,
+      this.picked.c,
       this.traps.c,
       this.entrances.c,
       this.frame.c,
@@ -290,7 +313,7 @@ export class Overlay {
 
   /** The stylesheet changed: everything is drawn again. */
   restyle() {
-    for (const p of [this.highlights, this.areas, this.traps, this.entrances, this.frame, this.path, this.bubbles, this.labels, this.distance, this.fx]) p.clear();
+    for (const p of [this.highlights, this.areas, this.picked, this.traps, this.entrances, this.frame, this.path, this.bubbles, this.labels, this.distance, this.fx]) p.clear();
     for (const t of this.tokens.values()) t.key = '';
     if (this.last) this.update(this.last);
   }
@@ -325,9 +348,27 @@ export class Overlay {
     });
     this.flares(spec);
 
+    this.picked.update(spec.picked.length ? JSON.stringify([spec.picked, px]) : '', (c) => {
+      // (how far the light reaches past the thing: at least 16 pixels, so it shows when zoomed out)
+      const reach = Math.max(0.5, 16 * px);
+      for (const p of spec.picked)
+        // (a wash of gold for pale ground, then the light itself, which keeps the thing's own lines)
+        for (const [blend, alpha] of [['normal', 0.55], ['add', 0.7]] as const) {
+          const light = new Sprite(thingGlow());
+          light.anchor.set(0.5);
+          light.position.set(p.x, p.y);
+          light.rotation = p.a;
+          light.width = p.w * 1.2 + 2 * reach;
+          light.height = p.h * 1.2 + 2 * reach;
+          light.blendMode = blend;
+          light.alpha = alpha;
+          c.addChild(light);
+        }
+    });
+
     this.traps.update(JSON.stringify(spec.traps), (c) => {
       for (const t of spec.traps) {
-        const state = `g.trap.${t.found ? 'found' : 'unfound'}${t.disarmed ? '.disarmed' : ''}${t.selected ? '.selected' : ''}`;
+        const state = `g.trap.${t.found ? 'found' : 'unfound'}${t.disarmed ? '.disarmed' : ''}`;
         const ring = css.get(`${state}>circle.${t.pit ? 'trap-pit' : 'trap-area'}`);
         const gr = g();
         shape(gr, [circleLoop(t.x, t.y, Math.max(t.r, 0.45))], ring);
@@ -348,7 +389,7 @@ export class Overlay {
 
     this.entrances.update(JSON.stringify([spec.entrances, spec.encounters]), (c) => {
       for (const e of spec.entrances) {
-        const state = `g.entrance.${e.kind}${e.hidden ? '.hidden' : ''}${e.selected ? '.selected' : ''}`;
+        const state = `g.entrance.${e.kind}${e.hidden ? '.hidden' : ''}`;
         const gr = g();
         const ent = css.get(state);
         // The way itself is in the map's art (map/art.ts exitSpots); without the art, it's drawn
@@ -358,15 +399,7 @@ export class Overlay {
           o.alpha = ent.opacity;
           c.addChild(o);
         }
-        // (the DM's marks: a light when picked, a faint dashed edge when hidden from the players)
-        if (e.selected) {
-          const light = new Sprite(pickGlow());
-          light.anchor.set(0.5);
-          light.position.set(e.x, e.y);
-          light.width = light.height = 3;
-          light.blendMode = 'screen';
-          c.addChild(light);
-        }
+        // (the DM's mark: a faint dashed edge when hidden from the players)
         if (e.hidden) {
           const dot = css.get(`${state}>circle.entrance-dot`);
           shape(gr, [circleLoop(e.x, e.y, 1.15)], dot, { width: 0.05, fillAlpha: 0, strokeAlpha: ent.opacity * 0.7, dash: [0.2, 0.14] });
