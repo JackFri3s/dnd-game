@@ -21,8 +21,9 @@ import {
   squaresOfArea,
   type Point,
 } from '../../../shared/geometry.ts';
-import { cellsOf, snapToSquare, spanOf, squaresCovered, squaresPath, squaresText } from '../../../shared/grid.ts';
+import { type Step, cellsOf, snapToSquare, spanOf, squaresCovered, squaresPath, squaresText } from '../../../shared/grid.ts';
 import { planMove, reachable, type MoveWorld } from '../../../shared/movement.ts';
+import { heightAt } from '../../../shared/rampart.ts';
 import { SIDE_ROTATION, facingSide } from '../seats.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 import type { Entrance } from '../../../shared/places.ts';
@@ -223,9 +224,9 @@ export function MapBoard({
     y: Math.max(0, size.h + (inset?.top ?? 0) - (inset?.bottom ?? 0)) / 2,
   };
   // A token being dragged: where it started and where the finger/mouse is now (map units).
-  const [drag, setDrag] = useState<{ id: string; from: Point; at: Point } | null>(null);
+  const [drag, setDrag] = useState<{ id: string; from: Step; at: Point } | null>(null);
   // Moves sent to the server but not yet confirmed, shown right away.
-  const [pending, setPending] = useState<Record<string, Point>>({});
+  const [pending, setPending] = useState<Record<string, Step>>({});
   const [frameDrag, setFrameDrag] = useState<{ start: Point; offset: Point } | null>(null);
   const frameGrab = useRef<Point | null>(null);
   const pointers = useRef(new Map<number, Point>()); // screen positions, for panning/pinching
@@ -367,7 +368,7 @@ export function MapBoard({
       y: (clientY - rect.top - mid.y) / c.scale + c.y,
     };
   };
-  const posOf = (t: Token): Point => pending[t.id] ?? t;
+  const posOf = (t: Token): Step => pending[t.id] ?? t;
 
   // ---- movement and range highlights, in squares ----
   // What a move needs to know: the map with its doors as they are now, spell areas, creatures.
@@ -434,6 +435,7 @@ export function MapBoard({
   const dragToken = drag ? state.tokens.find((t) => t.id === drag.id) : null;
   const dragSpan = dragToken ? spanOf(dragToken) || 1 : 1;
   const dragEnd = drag ? snapToSquare(drag.at, dragSpan, state.board) : null;
+  const dragUp = drag && dragEnd ? heightAt(state.place?.features, dragEnd, !!drag.from.up, dragSpan) || undefined : undefined;
   const dragKey = drag && dragEnd ? `${drag.id}:${dragEnd.x},${dragEnd.y}` : '';
   const dragInfo = useMemo(() => {
     if (!drag || !dragToken || !dragEnd) return null;
@@ -543,7 +545,9 @@ export function MapBoard({
     setDrag(null);
     if (dist(to, posOf(token)) < 0.01 || !onBoard(raw, state.board) || blocked) return;
     // (shown there right away, unless it has no way there: then it stays while the server answers)
-    if (!noWay) setPending((p) => ({ ...p, [token.id]: to }));
+    // (on the wall or on the ground, as the server will say)
+    const up = heightAt(state.place?.features, to, !!posOf(token).up, spanOf(token) || 1) || undefined;
+    if (!noWay) setPending((p) => ({ ...p, [token.id]: { ...to, up } }));
     onMoveToken(token, to).catch(() =>
       setPending((p) => {
         const next = { ...p };
@@ -635,7 +639,7 @@ export function MapBoard({
   const explored = useMemo(() => exploredPictures(seen.explored), [seen.explored]);
   // (of the creatures, the fog only cares where the party is and the lights carried: a monster
   // walking in the dark doesn't paint it again)
-  const fogTokens = JSON.stringify(seen.tokens.filter((t) => t.kind === 'player' || t.light).map((t) => [t.kind === 'player', t.x, t.y, t.light ?? 0]));
+  const fogTokens = JSON.stringify(seen.tokens.filter((t) => t.kind === 'player' || t.light).map((t) => [t.kind === 'player', t.x, t.y, t.light ?? 0, t.up ?? 0]));
   useLayoutEffect(() => {
     const e = engineRef.current;
     if (!e) return;
@@ -693,10 +697,12 @@ export function MapBoard({
   // (the tap area covers the way's picture: a cave's mouth, stairs, a trapdoor)
   const entranceR = Math.max(0.9, Math.min(1.4, 12 / camera.scale));
   const encounterRows = useMemo(() => (place ? encounterLabelRows(place) : []), [place]);
-  const tokenList = (art ? [...state.tokens].sort((a, b) => tokenSquares(b) - tokenSquares(a)) : state.tokens).filter((t) => !unseen(t));
+  const tokenList = (art ? [...state.tokens].sort((a, b) => tokenSquares(b) - tokenSquares(a)) : state.tokens).filter((t) => !unseen(t))
+    // (whoever is up on the wall over whoever walks under it)
+    .sort((a, b) => Number(!!a.up) - Number(!!b.up));
   const tokenInfo = tokenList.map((token) => {
     const dragging = drag?.id === token.id;
-    const at = dragging && dragEnd ? dragEnd : posOf(token);
+    const at: Step = dragging && dragEnd ? { ...dragEnd, up: dragUp } : posOf(token);
     const rotation = faceSeats && token.kind === 'player' ? SIDE_ROTATION[seatSide(token.ownerId)] : 0;
     const conditions = token.conditions ?? [];
     const spells = spellsOn(token, state.tokens);
@@ -802,6 +808,7 @@ export function MapBoard({
         spells: spells.length,
         cover: coverMarks?.[token.id] ? String(coverMarks[token.id]) : null,
         unseen: !!why,
+        up: !!at.up,
         hp: showHp && token.stats?.hp ? { current: token.stats.hp.current, max: token.stats.hp.max } : null,
       };
     }),
@@ -1095,6 +1102,7 @@ export function MapBoard({
               <span className="spell-mark" data-testid={`spells-${token.name}`} title={spells.map((x) => x.spell).join(', ')} />
             )}
             {coverMarks?.[token.id] ? <span className={`cover-mark cover-${coverMarks[token.id]}`} data-testid={`cover-${token.name}`} title={coverText(coverMarks[token.id])} /> : null}
+            {at.up ? <span className="wall-mark" data-testid={`on-wall-${token.name}`} title="Up on the wall" /> : null}
             {why && <span className="unseen-mark" data-testid={`unseen-${token.name}`} data-why={why} title={unseenText(why)} />}
           </div>
         ))}

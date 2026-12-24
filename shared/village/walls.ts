@@ -279,7 +279,7 @@ function stairs(wall: Rampart, pts: Point[], from: number, taken: Point[][]): Po
     const last = path[steps];
     const land = [0, 1, 2, 3, 4, 5, 6, 7]
       .map((i) => ({ x: last.x + Math.round(Math.cos((i * Math.PI) / 4)), y: last.y + Math.round(Math.sin((i * Math.PI) / 4)) }))
-      .filter((q) => tops.has(key(q)))
+      .filter((q) => tops.has(key(q)) && solid.has(key(q)))
       .sort((a, b) => dist(a, { x: last.x + step.x, y: last.y + step.y }) - dist(b, { x: last.x + step.x, y: last.y + step.y }))[0];
     if (!land) continue;
     const mid = { x: p.x + (step.x * (steps + 1)) / 2, y: p.y + (step.y * (steps + 1)) / 2 };
@@ -321,6 +321,7 @@ function ladder(wall: Rampart, pts: Point[], from: number, lookout: boolean): Po
     const { tops, solid } = squaresOf(wall);
     const foot = onSquare({ x: p.x + out.x * (edge + 0.75), y: p.y + out.y * (edge + 0.75) });
     const land = [...tops.keys()]
+      .filter((key) => solid.has(key))
       .map((key) => ({ x: (key % 65536) + 0.5, y: Math.floor(key / 65536) + 0.5 }))
       .filter((q) => Math.max(Math.abs(q.x - foot.x), Math.abs(q.y - foot.y)) < 2.1)
       .sort((a, b) => dist(a, foot) - dist(b, foot))[0];

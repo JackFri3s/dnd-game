@@ -9,7 +9,7 @@
 
 import type { Point } from './geometry.ts';
 import type { Feature } from './places.ts';
-import { edges, pointInPoly, r2, rect } from './shapes.ts';
+import { edges, pointInPoly, r2, rect, segmentIntersection } from './shapes.ts';
 
 export type Rampart = Extract<Feature, { t: 'rampart' }>;
 
@@ -36,7 +36,7 @@ export function alongside(pts: Point[], d: number): Point[] {
 }
 
 /** The strip beside a line between two distances from it, one piece per stretch. */
-function strip(pts: Point[], from: number, to: number): Point[][] {
+export function strip(pts: Point[], from: number, to: number): Point[][] {
   const a = alongside(pts, from);
   const b = alongside(pts, to);
   return a.slice(1).map((q, i) => [a[i], q, b[i + 1], b[i]]);
@@ -88,12 +88,12 @@ function roomWalls(g: Gate): number[][] {
 }
 
 /** The outside edge of the wall walk, where the battlements stand: cover from those below. */
-function battlements(f: Rampart): number[][] {
+export function battlements(f: Rampart): number[][] {
   const lines = (pts: Point[]) => pts.slice(1).map((q, i) => [pts[i].x, pts[i].y, q.x, q.y]);
   return [
     ...f.lines.flatMap((pts) => lines(alongside(pts, -f.thick / 2))),
-    // (a tower's battlements go all round; a lookout's logs too)
-    ...f.towers.flatMap((t) => edges(rect(t.x, t.y, t.w, t.d, t.a))),
+    // (a tower's battlements go all round; a lookout is open on the inside, where its ladder is)
+    ...f.towers.flatMap((t) => edges(rect(t.x, t.y, t.w, t.d, t.a)).filter((_, i) => f.kind === 'stone' || i !== 2)),
     ...f.gates.filter((g) => g.top).map((g) => {
       const [a, b] = [gatePoint(g, -g.len / 2, -g.d / 2), gatePoint(g, g.len / 2, -g.d / 2)];
       return [a.x, a.y, b.x, b.y];
@@ -283,6 +283,16 @@ export function settleHeight(features: Feature[] | undefined, t: Point & { up?: 
 
 /** Whether the wall fills this square on the ground (nobody can be put down there but on top). */
 export const inRampart = (features: Feature[] | undefined, p: Point) => !!wallTops(features)?.solid.has(squareKey(p.x, p.y));
+
+/** Whether the battlements stand between two points up there (nobody is pushed over them). */
+export const overBattlements = (features: Feature[] | undefined, a: Point, b: Point) =>
+  !!wallTops(features)?.battlements.some(([x1, y1, x2, y2]) => !!segmentIntersection(a, b, { x: x1, y: y1 }, { x: x2, y: y2 }));
+
+/** Whether someone on the ground stands right under the walk (in a gate, under the bridge over it). */
+export function underWalk(t: WallTops, p: Point & { up?: number }): boolean {
+  const k = squareKey(p.x, p.y);
+  return !p.up && t.tops.has(k) && !t.solid.has(k);
+}
 
 export interface WayUp {
   kind: 'stairs' | 'ladder';

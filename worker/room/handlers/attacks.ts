@@ -2,6 +2,7 @@ import { type Cover, coverBonus, coverText } from '../../../shared/cover.ts';
 import { REVIVALS, SPELL_EFFECTS, SUMMONINGS } from '../../../shared/effects.ts';
 import { type Point, crowds, dist, fromCaster, inRange, onBoard, toUnits } from '../../../shared/geometry.ts';
 import { snapToSquare, spanOf, spanOfSize } from '../../../shared/grid.ts';
+import { heightAt } from '../../../shared/rampart.ts';
 import type { Area, DiceRoll, Requests, RollOutcome, SpellCast, TimedEffect, Token } from '../../../shared/protocol.ts';
 import { IGNORES_COVER, LASTING, ONLY_ON, PULSING, PUSHES_FT, REVIVIFY_ROUNDS, SAVE_MEANS, SPIRITUAL_WEAPON, SPIRITUAL_WEAPON_MOVE_FT, TELEPORTS, attackRollsOf, damageLine, missileDarts, rollLine, spellRounds, spiritualWeaponDice } from '../../../shared/spells.ts';
 import { castOf, cleanName, cleanTitle, num, requireDmOrOwner, requirePerson, sanitizeStats } from '../clean.ts';
@@ -122,8 +123,8 @@ async function masteryEffect(
     case 'push': {
       const size = target.stats?.size ?? characterOf(room, target)?.summary.load?.size ?? 'Medium';
       if (size === 'Huge' || size === 'Gargantuan') return { damage: 0, note: `Push: ${target.name} is too big to push` };
-      const ft = pushAway(room, attacker, target, 2);
-      return { damage: 0, note: ft ? `Push: ${target.name} is pushed ${ft} ft away` : `Push: something is in the way, ${target.name} isn't moved` };
+      const pushed = pushAway(room, attacker, target, 2);
+      return { damage: 0, note: pushed ? `Push: ${target.name} ${pushed.startsWith('pushed') ? 'is ' : ''}${pushed}` : `Push: something is in the way, ${target.name} isn't moved` };
     }
     case 'cleave': {
       if (!combat || !o.myTurn || !o.melee || o.cleaving || combat.used[attacker.id]?.cleave) return none;
@@ -396,7 +397,9 @@ export const attacksRequests = {
     if (reach && !asked) throw new GameError('Choose where to appear.');
     // It lands on squares, counted from where it stands like any range.
     const span = spanOf(token) || 1;
-    const to = asked && snapToSquare(asked, span, room.board);
+    const flat = asked && snapToSquare(asked, span, room.board);
+    // (onto a wall too)
+    const to = flat && { ...flat, up: heightAt(room.places[room.placeId]?.features, flat, false, span) || undefined };
     if (asked && to) {
       if (!onBoard(asked, room.board)) throw new GameError('That is off the map.');
       if (!inRange(token, { ...token, ...to }, reach)) throw new GameError(`That is more than ${reach} ft away.`);
@@ -722,13 +725,13 @@ export const attacksRequests = {
         }
       }
       // Thunderwave: pushed away from the caster.
-      const pushed = !saved && attacker && PUSHES_FT[spell] ? pushAway(room, attacker, target, toUnits(PUSHES_FT[spell])) : 0;
+      const pushed = !saved && attacker && PUSHES_FT[spell] ? pushAway(room, attacker, target, toUnits(PUSHES_FT[spell])) : '';
       const means = SAVE_MEANS[spell]?.[saved ? 'saved' : 'failed'];
       outcomes.push({
         target: target.name,
         result: saved ? 'saved' : 'failed',
         damage: dealt.dealt,
-        note: [cover?.level === 'total' ? `out of reach behind ${cover.by[0]}` : '', cover?.level && cover.level !== 'total' ? `${coverText(cover.level)} from ${cover.by.join(', ')}` : '', r.mode ? (r.mode === 'adv' ? 'advantage' : 'disadvantage') : '', !saved && condition ? condition : '', pushed ? `pushed ${pushed} ft` : '', means ?? '', dealt.note].filter(Boolean).join(', '),
+        note: [cover?.level === 'total' ? `out of reach behind ${cover.by[0]}` : '', cover?.level && cover.level !== 'total' ? `${coverText(cover.level)} from ${cover.by.join(', ')}` : '', r.mode ? (r.mode === 'adv' ? 'advantage' : 'disadvantage') : '', !saved && condition ? condition : '', pushed, means ?? '', dealt.note].filter(Boolean).join(', '),
         detail: [
           r.autoFail ? 'fails automatically' : rollLine({ d20: r.d20, bonus: r.bonus + (cover?.level && cover.level !== 'total' ? cover.level : 0), extras: r.buffNotes, total: r.total, against: `DC ${dc}` }),
           amount > 0 && damageRolls.length ? `damage ${damageLine(damageRolls, damageBonus, total)}${amount !== total ? `, halved to ${amount}` : ''}` : '',

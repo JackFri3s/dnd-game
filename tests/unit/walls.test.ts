@@ -3,9 +3,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generatePlace } from '../../shared/generate.ts';
-import { reachableSpots } from '../../shared/grid.ts';
+import { reachableSpots, squaresBetween } from '../../shared/grid.ts';
+import { planMove } from '../../shared/movement.ts';
+import type { Token } from '../../shared/protocol.ts';
+import { pushAway } from '../../worker/room/rules.ts';
+import type { StoredRoom } from '../../worker/room/types.ts';
 import { ensureDoorIds, type Feature, type Place } from '../../shared/places.ts';
-import { gatePoint, squareKey, wallTops, type Rampart } from '../../shared/rampart.ts';
+import { gatePoint, squareKey, wallTops, wayBeside, type Rampart } from '../../shared/rampart.ts';
 import { pointInPoly } from '../../shared/shapes.ts';
 
 const make = (kind: 'town' | 'village', seed: number, description = '', size: 'small' | 'medium' | 'large' = 'medium', level = 1): Place => {
@@ -14,28 +18,6 @@ const make = (kind: 'town' | 'village', seed: number, description = '', size: 's
   return p;
 };
 const wallOf = (p: Place) => p.features.find((f): f is Rampart => f.t === 'rampart');
-
-/** The squares up there that hang together, as groups of keys. */
-function groups(p: Place): Set<number>[] {
-  const { tops } = wallTops(p.features)!;
-  const left = new Set(tops.keys());
-  const out: Set<number>[] = [];
-  while (left.size) {
-    const [first] = left;
-    const group = new Set([first]);
-    left.delete(first);
-    for (const k of group)
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const n = k + dy * 65536 + dx;
-        if (left.has(n) && Math.abs(tops.get(n)! - tops.get(k)!) <= 5) {
-          left.delete(n);
-          group.add(n);
-        }
-      }
-    out.push(group);
-  }
-  return out;
-}
 
 /** Everything that must hold for one walled place; returns what is wrong. */
 function faults(name: string, p: Place): string[] {
@@ -56,9 +38,10 @@ function faults(name: string, p: Place): string[] {
     if (u.path.slice(1).some((q) => !tops.tops.has(squareKey(q.x, q.y)))) out.push(`${name}: the ${u.kind} at ${u.x},${u.y} lead nowhere`);
     if (tops.solid.has(squareKey(u.path[0].x, u.path[0].y))) out.push(`${name}: the foot of the ${u.kind} at ${u.x},${u.y} is in the wall`);
   }
-  const ends = new Set(wall.ups.map((u) => squareKey(u.path[u.path.length - 1].x, u.path[u.path.length - 1].y)));
-  // (a corner square or two may hang over an angle, never a stretch of the walk)
-  for (const g of groups(p)) if (g.size > 4 && ![...ends].some((k) => g.has(k))) out.push(`${name}: ${g.size} squares of the walk have no way up`);
+  // Up the stairs and ladders and along the top: everywhere (a corner square or two may hang over an angle).
+  const climbed = new Set(reachableSpots({ board: p.size, place: p, tops }, p.start, 1, 5000).flatMap((s) => (s.at.up ? [squareKey(s.at.x, s.at.y)] : [])));
+  const cut = [...tops.tops.keys()].filter((k) => !climbed.has(k));
+  if (cut.length > tops.tops.size * 0.01) out.push(`${name}: ${cut.length} squares of the walk can't be reached, first ${cut[0] % 65536},${Math.floor(cut[0] / 65536)}`);
   // Nothing but the ways through it stands in the wall.
   const inside = [...tops.solid].filter((k) => reached.has(k));
   if (inside.length) out.push(`${name}: one can walk into the wall at ${inside.length} squares, first ${inside[0] % 65536},${Math.floor(inside[0] / 65536)}`);
@@ -129,4 +112,75 @@ test("a DM's edit and a saved map keep the wall as it is", async () => {
     const kept = sanitizeFeatures(saved, p.size).find((f) => f.t === 'rampart');
     assert.deepEqual(kept, saved.find((f) => f.t === 'rampart'));
   }
+});
+
+// ---------------------------------------------------------------------------
+// Up on the wall
+// ---------------------------------------------------------------------------
+
+/** A straight stone wall from west to east with one gate, the village to the south, stairs and a bend-free walk. */
+const WALL: Rampart = {
+  t: 'rampart', kind: 'stone', thick: 3, high: 15, walk: true,
+  lines: [[{ x: 0, y: 20.5 }, { x: 25, y: 20.5 }], [{ x: 35, y: 20.5 }, { x: 60, y: 20.5 }]],
+  towers: [{ x: 50, y: 20.5, w: 5, d: 5, a: 0 }],
+  gates: [{ x: 30, y: 20.5, a: 0, w: 4, len: 10, d: 5, over: 'road', top: true }],
+  ups: [{ kind: 'stairs', x: 16, y: 22.75, w: 4, d: 1.5, a: 0, path: [{ x: 13.5, y: 22.5 }, { x: 14.5, y: 22.5 }, { x: 15.5, y: 22.5 }, { x: 16.5, y: 22.5 }, { x: 17.5, y: 21.5 }] }],
+};
+const world = (...tokens: Partial<Token>[]) => {
+  const place = { id: 'p1', kind: 'village', seed: 1, name: 'V', size: { w: 60, h: 40 }, walls: [], features: [WALL], entrances: [], npcs: [], start: { x: 5, y: 30 }, context: { description: '', mood: '', size: 'small', level: 1 } } as unknown as Place;
+  const list = tokens.map((t, i) => ({ id: `t${i}`, name: `T${i}`, label: 'T', color: '#fff', kind: 'player', ownerId: null, speedFt: 30, x: 5.5, y: 30.5, ...t }) as Token);
+  return { board: { w: 60, h: 40 }, place, areas: [], tokens: list };
+};
+
+test('one goes up by the stairs, over the gate, and down again; nobody walks through the wall', () => {
+  const w = world({ x: 13.5, y: 22.5 });
+  const [t] = w.tokens;
+  const up = planMove(w, t, { x: 17.5, y: 20.5 });
+  assert.ok(!('error' in up));
+  assert.equal(up.to.up, 15);
+  // (the stairs are Difficult Terrain: 3 steps of 2 squares, then the walk)
+  assert.equal(up.route.squares, 8);
+  Object.assign(t, up.to);
+  const over = planMove(w, t, { x: 30.5, y: 20.5 });
+  assert.ok(!('error' in over) && over.to.up === 15 && over.route.squares === 13);
+  // From the walk to the ground outside there is only the way round, by the stairs and the gate.
+  const down = planMove(w, t, { x: 17.5, y: 15.5 });
+  assert.ok(!('error' in down) && !down.to.up && down.route.squares > 30);
+  // Someone on the ground walks under the bridge while another stands on it.
+  const both = world({ x: 30.5, y: 24.5 }, { x: 30.5, y: 20.5, up: 15, kind: 'monster' });
+  const under = planMove(both, both.tokens[0], { x: 30.5, y: 20.5 });
+  assert.ok(!('error' in under) && !under.to.up && under.route.squares === 4);
+  assert.equal(squaresBetween({ ...both.tokens[0], x: 30.5, y: 20.5 }, both.tokens[1]), 3, '15 ft apart');
+  // Two up there can't share a square.
+  const full = world({ x: 28.5, y: 20.5, up: 15 }, { x: 30.5, y: 20.5, up: 15 });
+  assert.ok('error' in planMove(full, full.tokens[0], { x: 30.5, y: 20.5 }));
+});
+
+test('a ladder is climbed: each foot costs 1 extra foot', () => {
+  const logs: Rampart = { ...WALL, kind: 'logs', thick: 2.4, high: 10, towers: [], gates: [], lines: [[{ x: 0, y: 20 }, { x: 60, y: 20 }]], ups: [{ kind: 'ladder', x: 10.5, y: 21.4, w: 0.9, d: 0.8, a: -1.571, path: [{ x: 10.5, y: 22.5 }, { x: 10.5, y: 20.5 }] }] };
+  const w = world({ x: 10.5, y: 22.5 });
+  w.place.features = [logs];
+  const up = planMove(w, w.tokens[0], { x: 10.5, y: 20.5 });
+  assert.ok(!('error' in up));
+  assert.equal(up.route.squares, 4, '10 feet up: 20 feet of movement');
+  assert.equal(wayBeside(w.place.features, w.tokens[0])?.going, 'up');
+  assert.equal(wayBeside(w.place.features, { x: 11.5, y: 20.5, up: 10 })?.going, 'down');
+  assert.equal(wayBeside(w.place.features, { x: 20.5, y: 22.5 }), null);
+});
+
+test('pushed off the inner edge one falls and is hurt; the battlements hold one outwards', () => {
+  const roomWith = (t: Partial<Token>) => {
+    const w = world({ kind: 'monster', stats: { hp: { current: 30, max: 30, temp: 0 } } as Token['stats'], ...t });
+    return { room: { tokens: Object.fromEntries(w.tokens.map((x) => [x.id, x])), characters: {}, places: { p1: w.place }, placeId: 'p1', board: w.board, combat: null, areas: [] } as unknown as StoredRoom, token: w.tokens[0] };
+  };
+  const a = roomWith({ x: 10.5, y: 21.5, up: 15 });
+  assert.match(pushAway(a.room, { x: 10.5, y: 20.5 }, a.token, 1), /^falls 15 ft off the wall: [1-6] bludgeoning damage, prone$/);
+  assert.ok(!a.token.up && a.token.y > 22, JSON.stringify(a.token));
+  assert.ok(a.token.stats!.hp.current < 30 && a.token.conditions!.includes('prone'));
+  const b = roomWith({ x: 10.5, y: 20.5, up: 15 });
+  assert.equal(pushAway(b.room, { x: 10.5, y: 21.5 }, b.token, 2), '');
+  assert.equal(b.token.up, 15);
+  const c = roomWith({ x: 10.5, y: 20.5, up: 15 });
+  assert.equal(pushAway(c.room, { x: 9.5, y: 20.5 }, c.token, 2), 'pushed 10 ft');
+  assert.equal(c.token.up, 15);
 });

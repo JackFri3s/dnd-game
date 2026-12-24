@@ -1680,6 +1680,9 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .unseen-mark circle { fill: #2b2f3a; stroke: #f4ead2; stroke-width: 0.03; }
 .unseen-mark text { text-anchor: middle; fill: #f4ead2; font-weight: 700; }
 
+/* Up on the wall round a village or a town */
+.wall-mark circle { fill: #6b6255; stroke: #f4ead2; stroke-width: 0.03; }
+
 /* Traps and secret doors */
 .trap .trap-area { fill: rgba(200, 50, 30, 0.18); stroke: #b33a22; stroke-width: 0.06; stroke-dasharray: 0.15 0.1; }
 .trap.unfound .trap-area { fill: rgba(200, 50, 30, 0.08); stroke: #e2705c; }
@@ -1966,6 +1969,7 @@ svg:has(.place.tex) .board-vignette { opacity: 0.35; }
 .trap .trap-icon { stroke: #b33a22; }
 .spell-mark .map-icon { stroke: #fff; }
 .cover-mark .map-icon { stroke: #fff; stroke-width: 3; }
+.wall-mark .map-icon { stroke: #f4ead2; }
 .unseen-mark .map-icon { stroke: #f4ead2; stroke-width: 2.2; }
 .travel-party { fill: #fff; stroke: #fff; stroke-width: 1.5; }
 /* The Main Screen is read from across the table: its turn order and dice are bigger. */

@@ -9,7 +9,8 @@ import type { LocalHighlight } from './Actions.tsx';
 import { ABILITIES, ABILITY_NAMES, classLevels, mod, signed, type Ability, type RulesData, type RulesMonster } from '../../../shared/rules.ts';
 import { attacksPerAction } from '../../../shared/turns.ts';
 import { dist, inRange, type Point } from '../../../shared/geometry.ts';
-import { snapToSquare, spanOf, standsAt } from '../../../shared/grid.ts';
+import { type Step, snapToSquare, spanOf, standsAt } from '../../../shared/grid.ts';
+import { heightAt } from '../../../shared/rampart.ts';
 import type { GameStore } from '../game.ts';
 import { monsterSkills } from '../../../shared/checks.ts';
 import type { Door } from '../../../shared/places.ts';
@@ -162,10 +163,12 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
   }
 
   /** Called with the point tapped on the map: picks the token there. */
-  async function tap(at: Point) {
+  async function tap(at: Step) {
     if (!pending) return;
     if (pending.kind === 'teleport') return teleport(at);
-    const target = state.tokens.find((t) => standsAt(t, at) && (t.id !== pending.attackerId || pending.kind === 'heal' || pending.kind === 'buff'));
+    // (over a gate, one can stand above another: the one tapped, else whoever is there)
+    const there = state.tokens.filter((t) => standsAt(t, at) && (t.id !== pending.attackerId || pending.kind === 'heal' || pending.kind === 'buff'));
+    const target = there.find((t) => !!t.up === !!at.up) ?? there[0];
     if (pending.kind === 'buff') {
       // Tap to pick (or unpick) up to `max` creatures, then Cast.
       if (!target) return setError('Tap the creatures it works on.');
@@ -292,7 +295,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
   // The cover each creature in range has from the attacker (attacks and DEX saves).
   const attacker = pending ? state.tokens.find((t) => t.id === pending.attackerId) : undefined;
   const coverKey = pending && attacker && (pending.kind === 'attack' || (pending.kind === 'save' && pending.ability === 'dex'))
-    ? JSON.stringify([pending.attackerId, pending.kind === 'attack' ? (pending.longFt ?? pending.rangeFt) : pending.rangeFt, state.tokens.map((t) => [t.id, t.x, t.y]), state.doors])
+    ? JSON.stringify([pending.attackerId, pending.kind === 'attack' ? (pending.longFt ?? pending.rangeFt) : pending.rangeFt, state.tokens.map((t) => [t.id, t.x, t.y, t.up]), state.doors])
     : null;
   const coverMarks = useMemo(() => {
     if (!coverKey || !pending || !attacker || !state.place) return null;
@@ -300,7 +303,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     const out: Record<string, CoverLevel> = {};
     for (const t of state.tokens) {
       if (t.id === attacker.id || !inRange(attacker, t, reach)) continue;
-      const others = state.tokens.filter((o) => o.id !== t.id && o.id !== attacker.id).map((o) => ({ id: o.id, x: o.x, y: o.y, name: o.name }));
+      const others = state.tokens.filter((o) => o.id !== t.id && o.id !== attacker.id).map((o) => ({ id: o.id, x: o.x, y: o.y, up: o.up, name: o.name }));
       const c = coverBetween({ ...state.place, doors: state.doors }, state.doors, attacker, t, others);
       if (c.level) out[t.id] = c.level;
     }
@@ -358,7 +361,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     const caster = state.tokens.find((t) => t.id === pending.attackerId);
     // On squares, counted like any range (the server checks the same).
     const spot = caster ? snapToSquare(at, spanOf(caster) || 1, state.board) : at;
-    if (caster && !inRange(caster, { ...caster, ...spot }, pending.rangeFt)) return setError(`That is more than ${pending.rangeFt} ft away.`);
+    if (caster && !inRange(caster, { ...caster, ...spot, up: heightAt(state.place?.features, spot, false) }, pending.rangeFt)) return setError(`That is more than ${pending.rangeFt} ft away.`);
     try {
       await store.request('combat:cast', { tokenId: pending.attackerId, cast: pending.cast, to: at });
       await pending.onDone?.();
@@ -585,7 +588,7 @@ export function outcomeText(r: string) {
 // ---------------------------------------------------------------------------
 
 /** How far a creature can still move this turn (Slow, what it carries, Exhaustion and Dash count, as on the server). */
-function moveLeft(state: RoomState, token: Token) {
+export function moveLeft(state: RoomState, token: Token) {
   const { movedFt, used } = combatInfo(state);
   const ch = token.characterId ? state.characters.find((c) => c.id === token.characterId) : undefined;
   // Slow (weapon mastery): 10 ft less until the attacker's next turn.

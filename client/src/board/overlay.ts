@@ -52,6 +52,8 @@ export interface TokenSpec {
   /** Cover from the attacker (as shared/cover.ts: 2, 5 or 'total'), while aiming. */
   cover: string | null;
   unseen: boolean;
+  /** Up on the wall. */
+  up: boolean;
   hp: { current: number; max: number } | null;
 }
 
@@ -810,6 +812,7 @@ export class Overlay {
     };
     if (t.spells > 0) badge(-0.42, -0.42, 'g.spell-mark', 0.17, t.spells > 1 ? { text: String(t.spells), size: 0.19 } : { icon: 'sparkle', size: 0.24 });
     if (t.cover) badge(0.42, -0.42, `g.cover-mark.cover-${t.cover}`, 0.2, t.cover === 'total' ? { icon: 'close', size: 0.22 } : { text: t.cover === '5' ? '¾' : '½', size: 0.2 });
+    if (t.up) badge(-0.42, 0.42, 'g.wall-mark', 0.2, { icon: 'castle', size: 0.26 });
     if (t.unseen) badge(0.42, 0.42, 'g.unseen-mark', 0.2, { icon: 'eyeOff', size: 0.26 });
     if (t.hp) {
       const bar = g();

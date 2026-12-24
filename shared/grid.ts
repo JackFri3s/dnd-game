@@ -15,7 +15,7 @@
 
 import type { BoardSize, Point } from './geometry.ts';
 import { allWalls, doorLine, doorState, type Door, type Place } from './places.ts';
-import { squareKey, wallTops } from './rampart.ts';
+import { squareKey, wallTops, type WallTops } from './rampart.ts';
 
 const FEET_PER_SQUARE = 5;
 
@@ -32,7 +32,10 @@ export function spanOfSize(size?: string): number {
  * Something on the map: a creature (tokens have a speed, and monsters a size) or just a
  * point (a door, the point a spell is aimed at).
  */
-export type Spot = Point & { speedFt?: number; stats?: { size?: string } };
+export type Spot = Point & { speedFt?: number; stats?: { size?: string }; up?: number };
+
+/** A spot on a way: `up`: up on the wall, that many feet above the ground. */
+export type Step = Point & { up?: number };
 
 /** Squares across a creature (Medium: 1, Large: 2…, Tiny: ½); 0 for a point. */
 export function spanOf(p: Spot): number {
@@ -116,11 +119,16 @@ function gapToPoint(v: number, a0: number, a1: number) {
 /**
  * Squares between two things, by the grid rule: from a square next to one, into the other's
  * space (diagonals count 1 like any other square). Next to each other: 1; sharing a square: 0.
+ * Someone up on a wall is that much higher too, counted the same way.
  */
 export function squaresBetween(a: Spot, b: Spot): number {
+  return Math.max(squaresAcross(a, b), Math.round(Math.abs((a.up ?? 0) - (b.up ?? 0)) / FEET_PER_SQUARE));
+}
+
+function squaresAcross(a: Spot, b: Spot): number {
   const sa = spanOf(a);
   const sb = spanOf(b);
-  if (!sa && sb) return squaresBetween(b, a);
+  if (!sa && sb) return squaresAcross(b, a);
   const A = cellsOf(a, sa);
   if (sb) {
     const B = cellsOf(b, sb);
@@ -216,6 +224,8 @@ export function stepBlocked(place: Pick<Place, 'walls' | 'features' | 'doors'> |
 /** Another creature on the way: whether the mover may pass through its space, and if that costs double. */
 export interface Obstacle {
   box: Box;
+  /** Up on the wall: in nobody's way on the ground, and the other way round. */
+  up?: boolean;
   /** "You can pass through the space of an ally, an Incapacitated creature, a Tiny creature, or a creature two sizes larger or smaller." */
   pass: boolean;
   /** "Another creature's space is Difficult Terrain for you unless that creature is Tiny or your ally." */
@@ -228,6 +238,9 @@ export interface MoveRules {
   place?: Pick<Place, 'walls' | 'features' | 'doors'>;
   /** Whether the square around a point is Difficult Terrain. */
   difficult?: (p: Point) => boolean;
+  /** The wall one can go up on, and whether a square up there is Difficult Terrain (a spell). */
+  tops?: WallTops | null;
+  difficultUp?: (p: Point) => boolean;
   others?: Obstacle[];
 }
 
@@ -241,7 +254,7 @@ export function obstacleFor(moverSpan: number, other: { span: number; ally: bool
 
 /** A way across the squares: the creature's centre at each square, and what it cost (in squares). */
 export interface Route {
-  steps: Point[];
+  steps: Step[];
   squares: number;
 }
 
@@ -250,6 +263,8 @@ const DIRS = [
   [1, 1], [1, -1], [-1, 1], [-1, -1],
 ];
 const KEY = 65536;
+/** Added to a square's key when it is the one up on the wall. */
+const UP = 2 ** 29;
 
 interface Searched {
   /** Squares to get there, and where from (keys are the top-left square of the creature's space). */
@@ -257,7 +272,7 @@ interface Searched {
   prev: Map<number, number>;
   cellSpan: number;
   /** The centre of a creature whose space starts at that square. */
-  centre: (k: number) => Point;
+  centre: (k: number) => Step;
   start: number;
 }
 
@@ -265,17 +280,23 @@ interface Searched {
  * Searches the squares a creature can walk to, cheapest first (A* towards `goal` if one is
  * given). `maxSquares`: how far it may go; `maxNodes`: a limit on the work (huge open maps).
  */
-function search(rules: MoveRules, from: Point, span: number, maxSquares: number, goal?: Point, maxNodes = 60000): Searched {
+function search(rules: MoveRules, from: Step, span: number, maxSquares: number, goal?: Step, maxNodes = 60000): Searched {
   const cs = Math.max(1, Math.round(span)); // a Tiny creature walks a whole square at a time
   const sx = span < 1 ? Math.floor(from.x) : Math.round(from.x - cs / 2);
   const sy = span < 1 ? Math.floor(from.y) : Math.round(from.y - cs / 2);
   const W = Math.floor(rules.board.w + 1e-6);
   const H = Math.floor(rules.board.h + 1e-6);
-  const centre = (k: number): Point => ({ x: (k % KEY) + cs / 2, y: Math.floor(k / KEY) + cs / 2 });
-  const start = sy * KEY + sx;
+  // (stairs, ladders and the walk along a wall are for creatures one square across)
+  const tops = cs === 1 ? rules.tops : null;
+  const centre = (k: number): Step => {
+    const flat = k % UP;
+    return { x: (flat % KEY) + cs / 2, y: Math.floor(flat / KEY) + cs / 2, ...(k >= UP ? { up: tops!.tops.get(flat)! } : {}) };
+  };
+  const level = (p: Step, k: number) => (p.up && tops?.tops.has(k) ? k + UP : k);
+  const start = level(from, sy * KEY + sx);
   const gx = goal ? (span < 1 ? Math.floor(goal.x) : Math.round(goal.x - cs / 2)) : 0;
   const gy = goal ? (span < 1 ? Math.floor(goal.y) : Math.round(goal.y - cs / 2)) : 0;
-  const goalKey = goal ? gy * KEY + gx : -1;
+  const goalKey = goal ? level(goal, gy * KEY + gx) : -1;
   const h = (x: number, y: number) => (goal ? Math.max(Math.abs(x - gx), Math.abs(y - gy)) : 0);
 
   const cost = new Map<number, number>([[start, 0]]);
@@ -293,17 +314,39 @@ function search(rules: MoveRules, from: Point, span: number, maxSquares: number,
     if (done.has(k)) continue;
     done.add(k);
     if (k === goalKey || ++nodes > maxNodes) break;
-    const x = k % KEY;
-    const y = Math.floor(k / KEY);
+    const up = k >= UP;
+    const flat = k % UP;
+    const x = flat % KEY;
+    const y = Math.floor(flat / KEY);
     const g = cost.get(k)!;
+    const visit = (nk: number, squares: number, far: number) => {
+      const ng = g + squares;
+      if (ng > maxSquares || done.has(nk)) return;
+      const nt = tie.get(k)! + far;
+      const old = cost.get(nk);
+      if (old !== undefined && (old < ng || (old === ng && tie.get(nk)! <= nt))) return;
+      cost.set(nk, ng);
+      tie.set(nk, nt);
+      prev.set(nk, k);
+      const to = nk % UP;
+      heap.push(ng + h(to % KEY, Math.floor(to / KEY)) + nt * 0.0001, nk);
+    };
+    // Up or down the stairs or a ladder, from its foot or its top (unless someone is in the way there).
+    const link = up ? tops!.down.get(flat) : tops?.up.get(flat);
+    if (link) {
+      const there = boxAt(link.to % KEY, Math.floor(link.to / KEY));
+      if (!others.some((o) => !!o.up !== up && !o.pass && overlaps(there, o.box))) visit(up ? link.to : link.to + UP, link.squares, 1);
+    }
     for (const [dx, dy] of DIRS) {
       const nx = x + dx;
       const ny = y + dy;
       if (nx < 0 || ny < 0 || nx + cs > W || ny + cs > H) continue;
-      const nk = ny * KEY + nx;
+      const flatTo = ny * KEY + nx;
+      const nk = up ? flatTo + UP : flatTo;
       if (done.has(nk)) continue;
+      if (up && !stepsAlong(tops!, flat, flatTo, dx, dy)) continue;
       // Walls and closed doors: every square of the creature's space has to get through.
-      if (rules.place) {
+      if (rules.place && !up) {
         let blocked = false;
         for (let j = 0; j < cs && !blocked; j++)
           for (let i = 0; i < cs && !blocked; i++) {
@@ -316,7 +359,7 @@ function search(rules: MoveRules, from: Point, span: number, maxSquares: number,
       let rough = false;
       let stopped = false;
       for (const o of others) {
-        if (!overlaps(box, o.box)) continue;
+        if (!!o.up !== up || !overlaps(box, o.box)) continue;
         if (!o.pass) {
           stopped = true;
           break;
@@ -324,8 +367,10 @@ function search(rules: MoveRules, from: Point, span: number, maxSquares: number,
         if (o.rough) rough = true;
       }
       if (stopped) continue;
+      // (up there: the stairs, "a slope of 20 degrees or more", and spells)
+      if (up) rough ||= tops!.steps.has(flatTo) || !!rules.difficultUp?.({ x: nx + 0.5, y: ny + 0.5 });
       // Difficult Terrain: any square newly entered that is difficult makes the step cost 2.
-      if (!rough && rules.difficult) {
+      else if (!rough && rules.difficult) {
         for (let j = 0; j < cs && !rough; j++)
           for (let i = 0; i < cs && !rough; i++) {
             const cx = nx + i;
@@ -334,32 +379,32 @@ function search(rules: MoveRules, from: Point, span: number, maxSquares: number,
             if (rules.difficult({ x: cx + 0.5, y: cy + 0.5 })) rough = true;
           }
       }
-      const ng = g + (rough ? 2 : 1);
-      if (ng > maxSquares) continue;
-      const nt = tie.get(k)! + (dx && dy ? 1.4142 : 1);
-      const old = cost.get(nk);
-      if (old !== undefined && (old < ng || (old === ng && tie.get(nk)! <= nt))) continue;
-      cost.set(nk, ng);
-      tie.set(nk, nt);
-      prev.set(nk, k);
-      heap.push(ng + h(nx, ny) + nt * 0.0001, nk);
+      visit(nk, rough ? 2 : 1, dx && dy ? 1.4142 : 1);
     }
   }
   return { cost, prev, cellSpan: cs, centre, start };
 }
 
+/** Whether one can step from one square up on the wall to the next: no higher than a step of the stairs, and not over a corner. */
+function stepsAlong(t: WallTops, from: number, to: number, dx: number, dy: number): boolean {
+  const height = t.tops.get(to);
+  if (height === undefined || Math.abs(height - t.tops.get(from)!) > FEET_PER_SQUARE) return false;
+  return !dx || !dy || t.steps.has(from) || t.steps.has(to) || t.tops.has(from + dx) || t.tops.has(from + dy * KEY);
+}
+
 /** Whether a creature may stop at a spot (no one else's space there: "You can't willingly end a move in a space occupied by another creature"). */
-export const freeToStop = (spot: Point, span: number, others: { box: Box }[]) => !others.some((o) => overlaps(boxOf(spot, span), o.box));
+export const freeToStop = (spot: Step, span: number, others: { box: Box; up?: boolean }[]) => !others.some((o) => !!o.up === !!spot.up && overlaps(boxOf(spot, span), o.box));
 
 /**
  * The cheapest way for a creature (centre `from`, `span` squares across) to get to `to`, or null
  * if there is none within `maxSquares`. The last step is the exact spot asked for (snapped).
  */
-export function findRoute(rules: MoveRules, from: Point, to: Point, span = 1, maxSquares = Infinity, maxNodes?: number): Route | null {
+export function findRoute(rules: MoveRules, from: Step, to: Step, span = 1, maxSquares = Infinity, maxNodes?: number): Route | null {
   const end = snapToSquare(to, span, rules.board);
-  const s = search(rules, from, span, maxSquares, end, maxNodes);
+  const s = search(rules, from, span, maxSquares, { ...end, up: to.up }, maxNodes);
   const cs = s.cellSpan;
-  const goal = span < 1 ? Math.floor(end.y) * KEY + Math.floor(end.x) : Math.round(end.y - cs / 2) * KEY + Math.round(end.x - cs / 2);
+  const flat = span < 1 ? Math.floor(end.y) * KEY + Math.floor(end.x) : Math.round(end.y - cs / 2) * KEY + Math.round(end.x - cs / 2);
+  const goal = to.up && cs === 1 && rules.tops?.tops.has(flat) ? flat + UP : flat;
   const squares = s.cost.get(goal);
   if (squares === undefined) return null;
   const keys = [goal];
@@ -367,18 +412,18 @@ export function findRoute(rules: MoveRules, from: Point, to: Point, span = 1, ma
   const steps = keys.map((k) => s.centre(k));
   // Tiny creatures: from and to their own quarter of the square.
   if (span < 1) {
-    steps[0] = { x: from.x, y: from.y };
-    steps[steps.length - 1] = end;
+    steps[0] = { ...steps[0], x: from.x, y: from.y };
+    steps[steps.length - 1] = { ...steps[steps.length - 1], ...end };
   }
   return { steps, squares };
 }
 
 /** The spots a creature can move to within `maxSquares` (where it may stop), with what each costs. */
-export function reachableSpots(rules: MoveRules, from: Point, span = 1, maxSquares: number): { at: Point; squares: number }[] {
+export function reachableSpots(rules: MoveRules, from: Step, span = 1, maxSquares: number): { at: Step; squares: number }[] {
   const s = search(rules, from, span, maxSquares);
-  const out: { at: Point; squares: number }[] = [];
+  const out: { at: Step; squares: number }[] = [];
   for (const [k, squares] of s.cost) {
-    const at = span < 1 ? { x: (k % KEY) + 0.5, y: Math.floor(k / KEY) + 0.5 } : s.centre(k);
+    const at = s.centre(k); // (a Tiny creature: the middle of the square)
     // (where someone else stands can be passed through, not stopped in; a Tiny creature finds a free quarter)
     if (k === s.start || span < 1 || freeToStop(at, span, rules.others ?? [])) out.push({ at, squares });
   }
