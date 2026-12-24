@@ -11,6 +11,7 @@ import { centreOf, distToPolyline, pointInPoly, rect } from '../../../shared/sha
 import { LIGHT, add, boxOf, circleD, hatchConvex, len, lineD, n2, offsetLine, polyD, smoothBlob, sub } from './svg.ts';
 import { partD, roofOf } from './roofs.ts';
 import { undergroundLayers } from './underground.ts';
+import { rampartLayers } from './rampart.ts';
 import { FENCE_BULK, dryStoneLayers, fenceLook, hedgeLayers, railFenceLayers, type FenceLook } from './fences.ts';
 import { partsOf } from './houses.ts';
 import { buildingTurns } from './clutter.ts';
@@ -294,7 +295,8 @@ function villageDrawing(place: Place): Drawing {
   const hedges = hedgeLayers(lines.hedge, place.seed);
   layers.push(...hedges.layers);
   spots.push(...hedges.spots);
-  // Town walls: a thick stone wall with a walkway and battlements, round towers on it.
+  layers.push(...rampartLayers(by('rampart')));
+  // The walls of older towns: a thick stone line with battlements, round towers on it.
   layers.push({ d: stone, className: 'v-townwall', when: 'plain' }, { d: stone, className: 'v-townwall-top', when: 'plain' }, { d: stone, className: 'v-townwall-crenel', when: 'plain' });
   layers.push(...wallLayers(townSegs, 'town'));
   let towers = '';

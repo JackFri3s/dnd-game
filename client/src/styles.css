@@ -1281,6 +1281,21 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .v-townwall { fill: none; stroke: #2a1f17; stroke-width: 1.9; stroke-linejoin: round; }
 .v-townwall-top { fill: none; stroke: #9c968a; stroke-width: 1.55; stroke-linejoin: round; }
 .v-townwall-crenel { fill: none; stroke: #6f6a60; stroke-width: 0.45; stroke-dasharray: 0.5 0.4; }
+/* The wall round a village, a town or a city (map/rampart.ts) */
+.v-rampart { stroke: #2a1f17; stroke-width: 0.2; stroke-linejoin: round; }
+.v-rampart.v-rampart-stone { fill: #8d877b; }
+.v-rampart.v-rampart-logs { fill: #6b4e33; }
+.v-rampart-walk.v-rampart-stone { fill: #aaa497; }
+.v-rampart-walk.v-rampart-logs { fill: #96744c; }
+.v-rampart-bridge { fill-opacity: 0.72; stroke: #2a1f17; stroke-width: 0.12; }
+.v-rampart-bridge.v-rampart-stone { fill: #aaa497; }
+.v-rampart-bridge.v-rampart-logs { fill: #96744c; }
+.v-rampart-mouth { fill: none; stroke: #17110c; stroke-width: 0.35; }
+.v-rampart-steps { fill: none; stroke: #3c352b; stroke-width: 0.08; }
+.v-rampart-ladder { fill: none; stroke: #d8b983; stroke-width: 0.13; stroke-linecap: round; }
+.v-rampart-crenel { fill: none; stroke-width: 0.5; }
+.v-rampart-crenel.v-rampart-stone { stroke: #d2ccbd; stroke-dasharray: 0.6 0.4; }
+.v-rampart-crenel.v-rampart-logs { stroke: #4a3421; stroke-width: 0.45; stroke-dasharray: 0.42 0.08; }
 /* Walls the DM drew outdoors: low dry-stone walls */
 .v-lowwall-shadow { fill: none; stroke: #1b2a14; stroke-opacity: 0.28; stroke-width: 0.6; stroke-linecap: round; }
 .v-lowwall { fill: none; stroke: #2a1f17; stroke-width: 0.6; stroke-linecap: round; stroke-linejoin: round; }

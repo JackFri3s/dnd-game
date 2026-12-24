@@ -13,6 +13,7 @@
 
 import type { Point } from '../../../shared/geometry.ts';
 import { looseWalls, type Feature, type Place } from '../../../shared/places.ts';
+import { inRampart } from '../../../shared/rampart.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 import { furnitureKey } from '../../../shared/art.ts';
 import { outerDoors, type OuterDoor, type Spot } from './art.ts';
@@ -800,6 +801,7 @@ function decorOf(place: Place, dirt: Float32Array, res: number, cw: number, part
   const thingsAt = buckets(by('furniture'), (f) => { const r = Math.max(f.w, f.h) / 2; return [f.x - r, f.y - r, f.x + r, f.y + r]; });
   const blocked = (p: Point, m: number) =>
     partsNear(p).some((part) => inPart(p, part, m)) ||
+    inRampart(place.features, p) ||
     fieldsAt(p).some((f) => pointInPoly(p, f.poly)) ||
     water.some((r) => distToPolyline(p, r.pts) < r.w / 2 + 0.6) ||
     rocksAt(p).some((r) => pointInPoly(p, r.poly)) ||

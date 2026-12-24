@@ -39,7 +39,8 @@ function clean(pts: Point[]) {
 
 /**
  * Stations along a line, about `step` apart, a little uneven: always at the ends and at the bends
- * (sharper than ~15 degrees), with the direction of the piece each one is on.
+ * (sharper than ~15 degrees), with the direction of the piece each one is on. Along a gentle curve
+ * of short pieces too (an older village's palisade): else its posts and rails cut across the curve.
  */
 function stations(pts: Point[], step: number, jitter: number, rng: () => number) {
   const out: { p: Point; dir: number; corner: boolean }[] = [];
@@ -51,6 +52,7 @@ function stations(pts: Point[], step: number, jitter: number, rng: () => number)
     const prev = i > 0 ? Math.atan2(a.y - pts[i - 1].y, a.x - pts[i - 1].x) : null;
     const turn = prev === null ? Math.PI : Math.abs(((dir - prev + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
     if (i === 0 || turn > 0.26) out.push({ p: a, dir, corner: true });
+    else if (Math.hypot(a.x - out[out.length - 1].p.x, a.y - out[out.length - 1].p.y) > step * 0.7) out.push({ p: a, dir, corner: false });
     const n = Math.max(1, Math.round(L / step));
     for (let k = 1; k < n; k++) {
       const t = (k + (rng() - 0.5) * jitter) / n;
