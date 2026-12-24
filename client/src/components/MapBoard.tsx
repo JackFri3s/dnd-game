@@ -28,7 +28,7 @@ import { formatDistance, useSettings } from '../settings.ts';
 import type { Entrance } from '../../../shared/places.ts';
 import { DoorLayer, ENTRANCE_ICON, PlaceLayer, encounterLabelRows, shownDoors, type PlaceView } from './PlaceLayer.tsx';
 import type { Trap } from '../../../shared/traps.ts';
-import { doorState, inBuilding, type Door } from '../../../shared/places.ts';
+import { doorState, inBuilding, isHiddenDoor, type Door } from '../../../shared/places.ts';
 import { alwaysDark } from '../../../shared/vision.ts';
 import { TRAPS } from '../../../shared/traps.ts';
 import { containersOf, type Container } from '../../../shared/treasure.ts';
@@ -761,6 +761,7 @@ export function MapBoard({
     entrances: place
       ? place.entrances.filter((e) => !e.embedded).map((e) => ({ id: e.id, x: e.x, y: e.y, icon: ENTRANCE_ICON[e.kind], kind: e.kind, hidden: !!e.hidden, r: entranceR, object: !tex && (e.kind === 'cave' || e.kind === 'deeper' || e.kind === 'up') }))
       : [],
+    secretDoors: showLocks ? doorList.filter((d) => isHiddenDoor(state.doors, d)).map((d) => ({ x: d.x, y: d.y, w: d.w, a: d.a })) : [],
     picked,
     encounters: place?.encounters?.map((m, i) => ({ x: m.x, y: m.y, dy: encounterRows[i] ?? 1.75, text: `${m.count} × ${m.monster.replace(/-/g, ' ')}` })) ?? [],
     frame: tableArea ? { x: tableArea.center.x - tableArea.w / 2, y: tableArea.center.y - tableArea.h / 2, w: tableArea.w, h: tableArea.h } : null,

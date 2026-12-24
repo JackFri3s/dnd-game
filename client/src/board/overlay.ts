@@ -72,6 +72,8 @@ export interface OverlaySpec {
   traps: { id: string; x: number; y: number; r: number; pit: boolean; found: boolean; disarmed: boolean; label: string | null }[];
   /** `object`: drawn as what it is (stairs, a cave's mouth) at its size, rather than as a marker. */
   entrances: { id: string; x: number; y: number; icon: IconName; kind: string; hidden: boolean; r: number; object: boolean }[];
+  /** Doors the party hasn't found (the DM's map only). */
+  secretDoors: { x: number; y: number; w: number; a: number }[];
   /** The things tapped (a door, a chest, a way in...): a soft glow over each one's own box (turned by `a`). */
   picked: Picked[];
   encounters: { x: number; y: number; dy: number; text: string }[];
@@ -235,11 +237,28 @@ function hiddenMark(x: number, y: number, r: number, css: CssProbe): Container {
   return c;
 }
 
+/** The same mark on a secret door: the dashes close round the door, the eye at its top right corner. */
+function hiddenDoorMark(d: { x: number; y: number; w: number; a: number }, css: CssProbe): Container {
+  const c = new Container();
+  c.position.set(d.x, d.y);
+  const [cos, sin] = [Math.cos(d.a), Math.sin(d.a)];
+  const [w, h] = [d.w / 2 + 0.16, 0.34];
+  const points = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) => ({ x: x * cos - y * sin, y: x * sin + y * cos }));
+  const gr = g();
+  shape(gr, [{ pts: points.flatMap((p) => [p.x, p.y]), closed: true }], css.get('circle.hidden-ring'), { noFill: true });
+  const at = points.reduce((a, b) => (b.x - b.y > a.x - a.y ? b : a));
+  c.addChild(gr, eyeBadge(at.x, at.y, 0.24, css));
+  return c;
+}
+
 /** A white eye in a small red circle, at the top right of a ring of radius `r` round (x, y). */
 function hiddenEye(x: number, y: number, r: number, css: CssProbe): Graphics {
+  return eyeBadge(x + r * Math.SQRT1_2, y - r * Math.SQRT1_2, Math.min(0.3, 0.15 + r * 0.13), css);
+}
+
+function eyeBadge(x: number, y: number, badge: number, css: CssProbe): Graphics {
   const gr = g();
-  gr.position.set(x + r * Math.SQRT1_2, y - r * Math.SQRT1_2);
-  const badge = Math.min(0.3, 0.15 + r * 0.13);
+  gr.position.set(x, y);
   shape(gr, [circleLoop(0, 0, badge)], css.get('circle.hidden-badge'), { width: badge * 0.14 });
   const w = badge * 1.5;
   const [a, b] = [(w / 2) * S, w * 0.52 * S];
@@ -419,7 +438,8 @@ export class Overlay {
       }
     });
 
-    this.entrances.update(JSON.stringify([spec.entrances, spec.encounters]), (c) => {
+    this.entrances.update(JSON.stringify([spec.entrances, spec.encounters, spec.secretDoors]), (c) => {
+      for (const d of spec.secretDoors) c.addChild(hiddenDoorMark(d, css));
       for (const e of spec.entrances) {
         const state = `g.entrance.${e.kind}${e.hidden ? '.hidden' : ''}`;
         const ent = css.get(state);

@@ -339,8 +339,17 @@ export function publicPlace(p: Place): Place {
   const { encounters: _, doors: __, explored: ___, traps: ____, loot: _____, shops: ______, stands: _______, ...rest } = p;
   // Secret doors nobody has found yet are just wall to the players.
   const hiddenDoors = p.features.filter((f): f is Door => f.t === 'door' && isHiddenDoor(p.doors, f));
-  const features = p.features.filter((f) => !(f.t === 'door' && hiddenDoors.includes(f)));
-  return { ...rest, features, walls: hiddenDoors.length ? [...p.walls, ...hiddenDoors.map(doorLine)] : p.walls, npcs: [], entrances: p.entrances.filter((e) => !e.hidden) };
+  // (on whole hundredths, so they lie dead straight in their wall, and part of the building they're
+  // in, so they're drawn as the same kind of wall: nothing on the map gives them away)
+  const filled = hiddenDoors.map((d) => ({ d, line: doorLine(d).map((v) => Math.round(v * 100) / 100) }));
+  const inside = (d: Door) => !!d.bid && p.features.some((f) => f.t === 'building' && f.id === d.bid && !!f.walls);
+  const features = !filled.length ? p.features : p.features.filter((f) => !(f.t === 'door' && hiddenDoors.includes(f))).map((f) => {
+    if (f.t !== 'building' || !f.walls || !f.id) return f;
+    const own = filled.filter(({ d }) => d.bid === f.id);
+    return own.length ? { ...f, walls: [...f.walls, ...own.map((o) => o.line)] } : f;
+  });
+  const loose = filled.filter(({ d }) => !inside(d)).map((o) => o.line);
+  return { ...rest, features, walls: loose.length ? [...p.walls, ...loose] : p.walls, npcs: [], entrances: p.entrances.filter((e) => !e.hidden) };
 }
 
 /** A secret door the party hasn't found. */

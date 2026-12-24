@@ -1629,9 +1629,11 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .doors.outside .door .door-leaf:not(.pic) { fill: #5a3c25; }
 .door .door-swing { fill: none; stroke: #1f1b17; stroke-width: 0.04; stroke-dasharray: 0.12 0.1; opacity: 0.6; }
 .door .door-leaf.pic { fill: none; stroke: none; }
-.door.secret use { opacity: 0.55; }
+/* (the ring with the eye round it says the rest: board/overlay.ts) */
+.door.secret { opacity: 0.55; }
 .door.tappable { cursor: pointer; }
 .door.locked .door-leaf { stroke: var(--range); stroke-width: 0.1; }
+.door.locked .door-leaf.pic { stroke-width: 0.045; }
 .door-lock { fill: var(--range); }
 .map-board.aiming .doors, .map-board.editing .doors { pointer-events: none; }
 .roof.see-through { opacity: 0.32; }
@@ -1686,7 +1688,6 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .trap .trap-pit { fill: #1b1611; stroke: #4a3a28; stroke-width: 0.08; }
 .trap .trap-label { text-anchor: middle; fill: #5a1d10; font-weight: 600; paint-order: stroke; stroke: #f4ead2; stroke-width: 0.06; }
 .trap.tappable { cursor: pointer; }
-.door.secret .door-leaf { stroke-dasharray: 0.12 0.08; opacity: 0.55; }
 .bubble-box { fill: #fffdf6; stroke: #2a2a2a; stroke-width: 0.04; }
 .bubble-text { fill: #1a1a1a; font-family: inherit; }
 .area-fx { fill-opacity: 0; pointer-events: none; animation: spell-flare 1.6s ease-out forwards; }
