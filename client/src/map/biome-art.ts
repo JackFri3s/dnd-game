@@ -85,6 +85,10 @@ export function groundImage(place: Place, overTexture = false): { href: string; 
 const TEX_TINT: Record<Biome, number> = {
   woodland: 0, grassland: 0.3, coast: 0.45, swamp: 0.5, mountain: 0.6, snow: 0.86, desert: 0.84, jungle: 0.3, volcanic: 0.8, feywild: 0.4, underdark: 0.86,
 };
+/** With the pictures, those colours calmer and darker, to go with the ground's (docs/ART.md, "Colour"): how bright. */
+const TEX_DIM: Record<Biome, number> = {
+  woodland: 0.6, grassland: 0.6, coast: 0.62, swamp: 0.55, mountain: 0.62, snow: 0.74, desert: 0.68, jungle: 0.58, volcanic: 0.85, feywild: 0.65, underdark: 0.9,
+};
 const tintCache = new WeakMap<Place, { href: string; x: number; y: number; w: number; h: number } | null>();
 function hasTint(place: Place) {
   const b = place.context.biome;
@@ -118,6 +122,8 @@ function makeGround(place: Place, overTexture: boolean) {
   const biome = place.context.biome ?? 'woodland';
   const pal = GROUND[biome];
   const alpha = overTexture ? TEX_TINT[biome] : 1;
+  const dim = overTexture ? TEX_DIM[biome] : 1;
+  const sat = overTexture ? 0.72 : 1;
   if (alpha < 0.01) return null;
   const mix = (a: number, b: number, t: number) => a + (b - a) * t;
   const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -143,9 +149,8 @@ function makeGround(place: Place, overTexture: boolean) {
         col[c] = Math.max(0, Math.min(255, v * grain));
       }
       const i = (y * cw + x) * 4;
-      img.data[i] = col[0];
-      img.data[i + 1] = col[1];
-      img.data[i + 2] = col[2];
+      const grey = (col[0] * 2 + col[1] * 7 + col[2]) / 10;
+      for (let c = 0; c < 3; c++) img.data[i + c] = (grey + (col[c] - grey) * sat) * dim;
       img.data[i + 3] = Math.round(alpha * 255);
     }
   ctx.putImageData(img, 0, 0);

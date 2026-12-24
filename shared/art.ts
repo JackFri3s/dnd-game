@@ -61,7 +61,7 @@ export const SIZE_SQUARES: Record<string, number> = { Tiny: 1, Small: 1, Medium:
  * The name of the art index this build of the game reads. A new art build that looks different
  * gets a new name, so screens still running the old game keep reading the old index and atlases.
  */
-export const ART_INDEX = 'index-16.json';
+export const ART_INDEX = 'index-17.json';
 
 export const ART_CREDIT = 'Map art and tokens from Forgotten Adventures, www.forgotten-adventures.net';
 
@@ -167,8 +167,8 @@ export const MAP_THINGS = [
  * walls (laid along each wall line), `rock:*` the solid rock around caves and dungeons.
  */
 export const TEXTURES = [
-  'ground:grass', 'ground:meadow', 'ground:dirt', 'ground:water', 'ground:cobble',
-  // Patches of lighter, drier grass; the trodden edge of the dirt; a second dirt in patches.
+  'ground:grass', 'ground:wild', 'ground:dirt', 'ground:water', 'ground:cobble',
+  // Rough wild grass (`ground:wild`) away from the houses; patches of drier grass; the trodden edge of the dirt; a second dirt in patches.
   'ground:grass2', 'ground:worn', 'ground:dirt2',
   // A second laying of cobbles, for re-laid patches in the squares.
   'ground:cobble2',

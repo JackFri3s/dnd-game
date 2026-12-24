@@ -52,9 +52,10 @@ interface Cobbles {
 }
 
 export interface Ground {
-  /** The second grass in broad, very soft patches (a mask) and its texture. */
+  /** The second grass in broad, very soft patches (a mask). */
   grass2: Pic | null;
-  grass2Tex: 'ground:grass2' | 'ground:meadow';
+  /** Rough wild grass where nobody lives, giving way to the soft grass round the houses (a mask). */
+  wild: Pic | null;
   /** The trodden, grassy edge round the dirt (a mask). */
   worn: Pic | null;
   /** Where the bare dirt shows (a mask: a crisp, ragged line). */
@@ -675,10 +676,8 @@ function makeGround(place: Place): Ground {
       if (mud[i] > 0.01) mulInto(fac, i, 92, 72, 52, (cobbleFields.length ? 0.35 - 0.2 * cobbleAt(ux, uy) : 0.35) * clamp01((mud[i] + (noise(ux * 1.3 + 900, uy * 1.3, 1) - 0.5) * 0.9 - 0.35) * 3));
       if (ruts[i] > 0.01) mulInto(fac, i, 70, 52, 34, 0.32 * ruts[i] * dirt[i] * (1 - cob) * sstep(0.5, 0.64, noise(ux * 0.45 + 700, uy * 0.45, 1)));
       mulInto(fac, i, 150, 170, 130, 0.2 * foot[i] * (1 - worn[i]) * (1 - tint));
-      // The grass a touch deeper (less blue: the test scene's saturation), and a little less
-      // yellow than the texture alone, which reads golden over a whole village.
-      mulInto(fac, i, 226, 252, 84, 0.85 * (1 - worn[i]) * (1 - wet));
-      mulInto(fac, i, 70, 58, 40, 0.12 * sstep(0.4, 0.84, 1 + (broad(ux + 900, uy) - 0.5) * 2.4));
+      // Broad light and dark across the land.
+      mulInto(fac, i, 70, 58, 40, 0.3 * sstep(0.4, 0.84, 1 + (broad(ux + 900, uy) - 0.5) * 2.4));
     }
   const shade = toImage(
     cw,
@@ -703,10 +702,29 @@ function makeGround(place: Place): Ground {
     return sstep(0.25, 0.75, 1 + (G.fbm(ux * 0.16, uy * 0.16) - 0.5) * 2.2 + (G.value(ux * 0.6, uy * 0.6) - 0.5) * 0.6) * 0.85;
   });
 
+  // ---- wild grass: everywhere but round the houses and the square, the two running into each
+  // other in ragged patches, and a soft patch now and then out in the wild ----
+  const homeShape = shapeCanvas(gw, gh, gr);
+  for (const p of parts) {
+    partPath(homeShape.ctx, p, 4.5);
+    homeShape.ctx.fill();
+  }
+  for (const s of squares) {
+    linePath(homeShape.ctx, [...s.poly, s.poly[0]]);
+    homeShape.ctx.fill();
+  }
+  const home = homeShape.read();
+  blur(home, gw, gh, Math.max(1, Math.round(gr * 2)));
+  const wild = maskPic(0, 0, gw / gr, gh / gr, gw, gh, (i) => {
+    const ux = (i % gw) / gr;
+    const uy = Math.floor(i / gw) / gr;
+    return sstep(0.4, 0.7, 0.85 - home[i] + (G.fbm(ux * 0.2 + 40, uy * 0.2) - 0.5) * 1.1 + (G.value(ux * 0.9, uy * 0.9 + 30) - 0.5) * 0.25);
+  });
+
   const all = (v: Float32Array, k = 1) => maskPic(0, 0, cw / res, ch / res, cw, ch, (i) => v[i] * k);
   return {
     grass2,
-    grass2Tex: place.kind === 'village' ? 'ground:grass2' : 'ground:meadow',
+    wild,
     worn: all(worn, 0.9),
     dirt: all(dirt),
     cobbles,
@@ -1038,7 +1056,7 @@ export function groundOf(place: Place): Ground {
     const outdoors = place.kind === 'village' || place.kind === 'wild';
     // (timed for the checks: performance entry "ground")
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
-    g = outdoors && typeof document !== 'undefined' ? makeGround(place) : { grass2: null, grass2Tex: 'ground:grass2', worn: null, dirt: null, cobbles: [], shade: null, stream: null, decor: [] };
+    g = outdoors && typeof document !== 'undefined' ? makeGround(place) : { grass2: null, wild: null, worn: null, dirt: null, cobbles: [], shade: null, stream: null, decor: [] };
     if (outdoors && typeof performance !== 'undefined' && performance.measure) performance.measure('ground', { start: t0 });
     cache.set(place, g);
   }

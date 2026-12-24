@@ -241,6 +241,15 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
   // Outdoors, as the test scene: the hour's tint, lifted where lamps, fires and windows light
   // the ground (fires show a little by day too), and a soft bloom round the flames.
   const fireK = Math.max(0.25, hour.lamps);
+  // (by day a wide, warm pool round a fire out in the open too: the hour's tint is nearly white, so
+  // lifting it hardly shows; not under a roof, and not round a torch in someone's hand)
+  if (hour.lamps < 0.3) {
+    const roofed = place.features.filter((f): f is Building => f.t === 'building' && !f.ruined);
+    for (const l of lightsOf(place, [])) {
+      const r = Math.min(8, l.r) * 0.7;
+      if (!roofed.some((b) => inBuilding(b, l))) glows.push({ x: l.x, y: l.y, rx: r, ry: r, a: 0, color: FIRE, alpha: 0.26 });
+    }
+  }
   for (const l of sources) {
     const r = Math.min(8, l.r);
     lights.push({ x: l.x, y: l.y, rx: r, ry: r, a: 0, k: fireK, kind: 'fire' });

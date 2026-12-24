@@ -19,11 +19,12 @@ const deg = (a: number) => (a * 180) / Math.PI;
  * the joints and in the gaps of missing stones, and their shade.
  */
 type GroundPattern = { key: string; deg: number; ox: number; oy: number };
-const GROUND_TEX = ['ground:grass', 'ground:worn', 'ground:dirt', 'ground:cobble', 'ground:cobble2', 'ground:water'];
+const GROUND_TEX = ['ground:grass', 'ground:grass2', 'ground:wild', 'ground:worn', 'ground:dirt', 'ground:cobble', 'ground:cobble2', 'ground:water'];
 /** Every mask picture the ground uses, with an id each. */
 function groundMasks(g: Ground, id: string): [string, Pic][] {
   const out: [string, Pic][] = [];
   if (g.grass2) out.push([`grass2-${id}`, g.grass2]);
+  if (g.wild) out.push([`wild-${id}`, g.wild]);
   if (g.worn) out.push([`worn-${id}`, g.worn]);
   if (g.dirt) out.push([`dirt-${id}`, g.dirt]);
   if (g.stream) out.push([`water-${id}`, g.stream.water], [`shallow-${id}`, g.stream.shallow], [`bank-${id}`, g.stream.bank]);
@@ -109,7 +110,6 @@ export const PlaceLayer = memo(function PlaceLayer({
       if (k) used.set(patternId(k, deg, ox, oy), { key: k, deg, ox, oy });
     };
     if (ground) {
-      want(ground.grass2Tex);
       GROUND_TEX.forEach((k) => want(k));
       for (const c of ground.cobbles) for (const l of c.laid) want(l.tex, l.deg, l.ox, l.oy);
     }
@@ -168,9 +168,9 @@ export const PlaceLayer = memo(function PlaceLayer({
       return <SpotPictures key={i} art={art} seed={place.seed} spots={visible.get(l.art)!} opacity={sunHour.name === 'night' ? 0.25 : 0.38} />;
     }
     if (l.slot) {
-      if (ground && tex && (l.slot === 'grass2' || l.slot === 'worn' || l.slot === 'dirt')) {
+      if (ground && tex && (l.slot === 'grass2' || l.slot === 'wild' || l.slot === 'worn' || l.slot === 'dirt')) {
         const pic = ground[l.slot];
-        const key = texKey(tex, l.slot === 'grass2' ? ground.grass2Tex : `ground:${l.slot}`);
+        const key = texKey(tex, `ground:${l.slot}`);
         if (!pic || !key) return null;
         return <rect key={i} className={`t-${l.slot}`} x={pic.x} y={pic.y} width={pic.w} height={pic.h} fill={`url(#${patternId(key, 0)})`} mask={`url(#${l.slot}-${maskId})`} />;
       }

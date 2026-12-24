@@ -109,7 +109,8 @@ paths. How the pieces fit together:
 - **Soft ground** (`client/src/map/textured.ts`, once per place, from its seed; ported from the
   approved test scene's ground, so its textures, scale, layer order, masks and edges match): mask
   pictures (greyscale JPEGs, their brightness the mask) of a second grass in broad, very soft
-  patches; the trodden, grassy edge of the dirt; the dirt itself (squares, roads, banks, trodden
+  patches; rough wild grass (`ground:wild`) everywhere but round the houses and the square, the
+  two running into each other in ragged patches; the trodden, grassy edge of the dirt; the dirt itself (squares, roads, banks, trodden
   ground at every outside door, a curved path from each front door to the nearest road; grass
   kept along the house walls), each from one blurred shape broken up by noise at two sizes, so
   the edges are soft, irregular and textured, never blobs. Per square, at a finer resolution:
@@ -119,14 +120,14 @@ paths. How the pieces fit together:
   their shade. Any outline works (oval, wedge, L, a widened road); a square's `edge` (0 loose to
   1 crisp, default 0.3) sets how neat its edge is. One opaque picture multiplied over the ground: the dirt's reddish brown, a dark
   worn lip just inside its edge, mud (not round wells: on cobbles it read as a smudge), darker
-  grass at the walls, the grass a little less blue (the test scene's saturation), broad light
+  grass at the walls, broad light
   and dark everywhere.
   Roads are drawn about as wide as the map's `ws` (the bare earth a little narrower, the trodden
   fray a little wider), so a road never looks wider than it is. A square's open ground reaches
   the house fronts: patchy cobbles densest in its `core` and in patches beyond, worn earth, and
   trodden grass at the rim and in the corners (no ring of road colour).
   The browser stretches the pictures smoothly: no filters. Slots in the layer list (`slot:
-  'grass2' | 'worn' | 'dirt' | 'cobbles' | 'shade' | 'decor'`) say where they are drawn. Outside
+  'grass2' | 'wild' | 'worn' | 'dirt' | 'cobbles' | 'shade' | 'decor'`) say where they are drawn. Outside
   doors and front doors come from `outerDoors` in art.ts.
 - **Walls** (`wallLayers`): a dark outline along the wall line, a band of wall texture on top
   turned to each wall, and square posts at the ends and joins (timber posts for wooden buildings,
@@ -246,12 +247,12 @@ paths. How the pieces fit together:
   of the map it has painted (`placeView`, in 16-square cells), no small plants when zoomed far
   out, and no furniture under a roof that is on. The plain map draws everything, as before.
   A large town on a phone slowed down four times takes about 1.2–1.5 s to draw.
-- Colour: the pack pictures keep their own bright colours. The build gives every picture the same
-  light noon grade (`GRADE`/`CONTRAST` in `build.ts`: a little brighter, more saturated and crisper,
-  as in the approved test scene); a rule's `tone` changes one picture only (the cobbles are lifted
-  a little, as the earth's colour is multiplied over them). The grass is the test scene's deep
-  olive (`Grass_G`), the earth a reddish brown; the average colour of grass, earth, cobbles and
-  roofs matches the test scene's within a few percent at each hour.
+- Colour: dark and calm, measured from Noah's references (24 Dec 2026). The build gives every
+  picture a light grade (`GRADE`/`CONTRAST` in `build.ts`), then calms things and plants (`CALM`; trees and bushes stay lighter than the grass);
+  creatures and people keep their full colours, so they stand out. The grass and earth are moved
+  to measured middle colours (`middle` in `match.ts`: dark olive with brown in it, earthy brown
+  dirt); a rule's `tone` changes one picture only (roofs, crops, cobbles). Fires throw a warm
+  pool by day too.
 - **The hour** (`HOURS` in `board/light.ts`, the numbers of the approved test scene's `TIMES`):
   where shadows fall, how long and in what colour (midday short and up to the right, morning long
   to the left, evening long to the right, night faint), the tint over the map (a small light map,
@@ -313,6 +314,6 @@ Open the game with `?art=local` on each screen (remembered on that device; `?art
 5. Commit `wrangler.jsonc` and the new types, let CI pass, deploy as usual.
 
 A new build makes new atlas names (they are named by their content), so devices download only
-what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-16.json` now): when a build
+what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-17.json` now): when a build
 looks different, give the index a new name, so screens still running the old game keep the old
 index and its atlases. Old atlases can be deleted only once no deployed game reads their index.

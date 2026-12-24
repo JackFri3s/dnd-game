@@ -4558,19 +4558,43 @@
  },
  "textures": {
   "ground:grass": {
-   "file": "core:Woodlands/!Wilderness/Textures/Grass/Grass_G_01.jpg",
+   "file": "core:Woodlands/!Wilderness/Textures/Grass/Grass_Short_A_01.jpg",
    "kind": "tile",
-   "units": 6
+   "units": 6,
+   "middle": {
+    "rgb": [
+     68,
+     73,
+     20
+    ],
+    "contrast": 1
+   }
   },
-  "ground:meadow": {
-   "file": "core:Woodlands/!Wilderness/Textures/Grass/Grass_F_01.jpg",
+  "ground:wild": {
+   "file": "core:Woodlands/!Wilderness/Textures/Grass/Grass_Rough_A_01.jpg",
    "kind": "tile",
-   "units": 6
+   "units": 6,
+   "middle": {
+    "rgb": [
+     58,
+     57,
+     17
+    ],
+    "contrast": 0.72
+   }
   },
   "ground:dirt": {
    "file": "core:Woodlands/!Wilderness/Textures/Dirt/Dirt_B_01.jpg",
    "kind": "tile",
-   "units": 5
+   "units": 5,
+   "middle": {
+    "rgb": [
+     116,
+     95,
+     54
+    ],
+    "contrast": 1
+   }
   },
   "ground:water": {
    "file": "core:Aquatic/!Wilderness/Textures/Water/Water_A_01.jpg",
@@ -4582,32 +4606,58 @@
    "kind": "tile",
    "units": 2.2,
    "tone": {
-    "brightness": 1.14,
-    "contrast": 1.3
+    "brightness": 1.02,
+    "saturation": 0.75,
+    "contrast": 1.25
    }
   },
   "ground:grass2": {
-   "file": "core:Woodlands/!Wilderness/Textures/Grass/Grass_B_01.jpg",
+   "file": "core:Woodlands/!Wilderness/Textures/Grass/Grass_A_08.jpg",
    "kind": "tile",
-   "units": 6
+   "units": 6,
+   "middle": {
+    "rgb": [
+     76,
+     69,
+     27
+    ],
+    "contrast": 0.9
+   }
   },
   "ground:worn": {
    "file": "core:Woodlands/!Wilderness/Textures/Dirt/Grassy_Dirt_A_01.jpg",
    "kind": "tile",
-   "units": 5
+   "units": 5,
+   "middle": {
+    "rgb": [
+     70,
+     62,
+     30
+    ],
+    "contrast": 1.1
+   }
   },
   "ground:dirt2": {
    "file": "core:Woodlands/!Wilderness/Textures/Dirt/Dirt_A_01.jpg",
    "kind": "tile",
-   "units": 5
+   "units": 5,
+   "middle": {
+    "rgb": [
+     104,
+     86,
+     52
+    ],
+    "contrast": 1
+   }
   },
   "ground:cobble2": {
    "file": "core:!Core_Settlements/Textures/Stone_Floors/Cobblestone_Square_B_03.jpg",
    "kind": "tile",
    "units": 2.2,
    "tone": {
-    "brightness": 1.14,
-    "contrast": 1.3
+    "brightness": 1.02,
+    "saturation": 0.75,
+    "contrast": 1.25
    }
   },
   "floor:wood": {
@@ -4714,27 +4764,47 @@
   "roof:wood": {
    "file": "core:!Core_Settlements/Textures/Roof/Roof_Texture_Wood_Dark_Shingle_A1.webp",
    "kind": "tile",
-   "units": 4
+   "units": 4,
+   "tone": {
+    "saturation": 0.85,
+    "brightness": 0.88
+   }
   },
   "roof:slate": {
    "file": "core:!Core_Settlements/Textures/Roof/Roof_Texture_Slate_Black_A1.webp",
    "kind": "tile",
-   "units": 4
+   "units": 4,
+   "tone": {
+    "saturation": 0.8,
+    "brightness": 0.9
+   }
   },
   "roof:thatch": {
    "file": "core:!Core_Settlements/Textures/Roof/Roof_Texture_Hay_02_A2.webp",
    "kind": "tile",
-   "units": 4
+   "units": 4,
+   "tone": {
+    "saturation": 0.75,
+    "brightness": 0.82
+   }
   },
   "roof:tile-red": {
    "file": "core:!Core_Settlements/Textures/Roof/Roof_Texture_Tile_Red_A2.webp",
    "kind": "tile",
-   "units": 4
+   "units": 4,
+   "tone": {
+    "saturation": 0.68,
+    "brightness": 0.82
+   }
   },
   "roof:tile-brown": {
    "file": "core:!Core_Settlements/Textures/Roof/Roof_Texture_Tile_Brown_C2.webp",
    "kind": "tile",
-   "units": 4
+   "units": 4,
+   "tone": {
+    "saturation": 0.78,
+    "brightness": 0.85
+   }
   },
   "field:soil": {
    "file": "core:!Core_Settlements/Textures/Cultivated_Soil/Cultivated_A_01.jpg",
@@ -4745,12 +4815,20 @@
   "field:green": {
    "file": "core:!Core_Settlements/Textures/Crops/Crops_Wheat_Green_A.jpg",
    "kind": "tile",
-   "units": 5
+   "units": 5,
+   "tone": {
+    "saturation": 0.75,
+    "brightness": 0.85
+   }
   },
   "field:gold": {
    "file": "core:!Core_Settlements/Textures/Crops/Crops_Wheat_Yellow_A.jpg",
    "kind": "tile",
-   "units": 5
+   "units": 5,
+   "tone": {
+    "saturation": 0.75,
+    "brightness": 0.85
+   }
   },
   "wall:wood": {
    "file": "core:!Core_Settlements/Structures/Building/Walls_and_Curbs/Wall_Wood_D/Wall_Wood_Walnut_D_Straight_Path.webp",

@@ -53,6 +53,11 @@ export interface MappedTexture {
   over?: string[];
   /** A colour change for this texture only (sharp's modulate, then a gamma; the cobbles are lifted a little). */
   tone?: { brightness?: number; saturation?: number; hue?: number; gamma?: number; contrast?: number };
+  /**
+   * The ground: the picture shifted so its middle colour is this one (0-255, as it shows in the
+   * game: no other grade), its light and dark kept `contrast` as strong. Measured from the references.
+   */
+  middle?: { rgb: [number, number, number]; contrast: number };
 }
 
 export interface Mapping {
@@ -286,20 +291,20 @@ const T = (path: string) => new RegExp(`${CS}Textures/${path}$`);
 const WALLS = (path: string) => new RegExp(`${CS}Structures/Building/${path}$`);
 
 /**
- * The repeating pictures, at the packs' own bright colours (the build gives all art the same
- * light noon grade). The first file (sorted) matching a rule is used.
+ * The repeating pictures. The ground, roofs and crops are calmer and darker than the packs' own
+ * colours, as the references are (docs/ART.md, "Colour"). The first file (sorted) matching a rule is used.
  */
 export const TEXTURE_RULES: Record<string, TextureRule> = {
-  // Deep olive grass, as in the approved test scene (its own scale: 6 squares a picture).
-  'ground:grass': { cat: new RegExp(W + 'Grass$'), name: /^Grass_G_01$/, kind: 'tile', units: 6 },
-  // Deeper green in broad patches over it (around yards and paths).
-  'ground:meadow': { cat: new RegExp(W + 'Grass$'), name: /^Grass_F_01$/, kind: 'tile', units: 6 },
-  'ground:dirt': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_B_01$/, kind: 'tile', units: 5 },
-  // Lighter, drier grass in small ragged patches; the trodden, grassy edge of the dirt; a
+  // Dark olive grass with brown in it, as the references: short and soft round the houses...
+  'ground:grass': { cat: new RegExp(W + 'Grass$'), name: /^Grass_Short_A_01$/, kind: 'tile', units: 6, middle: { rgb: [68, 73, 20], contrast: 1 } },
+  // ...and rough blades with earth showing through where nobody lives.
+  'ground:wild': { cat: new RegExp(W + 'Grass$'), name: /^Grass_Rough_A_01$/, kind: 'tile', units: 6, middle: { rgb: [58, 57, 17], contrast: 0.72 } },
+  'ground:dirt': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_B_01$/, kind: 'tile', units: 5, middle: { rgb: [116, 95, 54], contrast: 1 } },
+  // Drier grass over bare earth in broad patches; the trodden, grassy edge of the dirt; a
   // warmer dirt in patches on the roads.
-  'ground:grass2': { cat: new RegExp(W + 'Grass$'), name: /^Grass_B_01$/, kind: 'tile', units: 6 },
-  'ground:worn': { cat: new RegExp(W + 'Dirt$'), name: /^Grassy_Dirt_A_01$/, kind: 'tile', units: 5 },
-  'ground:dirt2': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_A_01$/, kind: 'tile', units: 5 },
+  'ground:grass2': { cat: new RegExp(W + 'Grass$'), name: /^Grass_A_08$/, kind: 'tile', units: 6, middle: { rgb: [76, 69, 27], contrast: 0.9 } },
+  'ground:worn': { cat: new RegExp(W + 'Dirt$'), name: /^Grassy_Dirt_A_01$/, kind: 'tile', units: 5, middle: { rgb: [70, 62, 30], contrast: 1.1 } },
+  'ground:dirt2': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_A_01$/, kind: 'tile', units: 5, middle: { rgb: [104, 86, 52], contrast: 1 } },
   // Indoor boards (as the references' taverns): dark, worn walnut with scratches and chips laid in,
   // big enough tiles that no repeat shows across a room. Staggered boards, wide boards, herringbone.
   'floor:wood': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_F_Walnut$/, kind: 'tile', units: 6, turn: 1, over: [/^Wood_Floor_Scratches_Overlay_AG1$/, /^Wood_Damage_Overlay_AG2$/], tone: { brightness: 1.3, saturation: 1.08, contrast: 1.14 } },
@@ -311,19 +316,19 @@ export const TEXTURE_RULES: Record<string, TextureRule> = {
   'floor:tile': { cat: T('Stone_Square_Tiles'), name: /^Stone_Square_Tiles_01_A$/, kind: 'tile', units: 5 },
   'floor:earth': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_C_01$/, kind: 'tile', units: 5 },
   'floor:cave': { cat: new RegExp(M + 'Rock$'), name: /^Cave_Floor_01_A$/, kind: 'tile', units: 5 },
-  'roof:wood': { cat: T('Roof'), name: /^Roof_Texture_Wood_Dark_Shingle_A1$/, kind: 'tile', units: 4 },
-  'roof:slate': { cat: T('Roof'), name: /^Roof_Texture_Slate_Black_A1$/, kind: 'tile', units: 4 },
-  'roof:thatch': { cat: T('Roof'), name: /^Roof_Texture_Hay_02_A2$/, kind: 'tile', units: 4 },
-  'roof:tile-red': { cat: T('Roof'), name: /^Roof_Texture_Tile_Red_A2$/, kind: 'tile', units: 4 },
-  'roof:tile-brown': { cat: T('Roof'), name: /^Roof_Texture_Tile_Brown_C2$/, kind: 'tile', units: 4 },
+  'roof:wood': { cat: T('Roof'), name: /^Roof_Texture_Wood_Dark_Shingle_A1$/, kind: 'tile', units: 4, tone: { saturation: 0.85, brightness: 0.88 } },
+  'roof:slate': { cat: T('Roof'), name: /^Roof_Texture_Slate_Black_A1$/, kind: 'tile', units: 4, tone: { saturation: 0.8, brightness: 0.9 } },
+  'roof:thatch': { cat: T('Roof'), name: /^Roof_Texture_Hay_02_A2$/, kind: 'tile', units: 4, tone: { saturation: 0.75, brightness: 0.82 } },
+  'roof:tile-red': { cat: T('Roof'), name: /^Roof_Texture_Tile_Red_A2$/, kind: 'tile', units: 4, tone: { saturation: 0.68, brightness: 0.82 } },
+  'roof:tile-brown': { cat: T('Roof'), name: /^Roof_Texture_Tile_Brown_C2$/, kind: 'tile', units: 4, tone: { saturation: 0.78, brightness: 0.85 } },
   'field:soil': { cat: T('Cultivated_Soil'), name: /^Cultivated_A_01$/, kind: 'tile', units: 5, turn: 1 },
-  'field:green': { cat: T('Crops'), name: /^Crops_Wheat_Green_A$/, kind: 'tile', units: 5 },
-  'field:gold': { cat: T('Crops'), name: /^Crops_Wheat_Yellow_A$/, kind: 'tile', units: 5 },
+  'field:green': { cat: T('Crops'), name: /^Crops_Wheat_Green_A$/, kind: 'tile', units: 5, tone: { saturation: 0.75, brightness: 0.85 } },
+  'field:gold': { cat: T('Crops'), name: /^Crops_Wheat_Yellow_A$/, kind: 'tile', units: 5, tone: { saturation: 0.75, brightness: 0.85 } },
   // Cobbles at the test scene's scale, a little lighter (the earth's colour is multiplied over
   // them, as in the test scene) and with more contrast between stones and joints; a second
   // laying of the same fans for re-laid patches.
-  'ground:cobble': { cat: T('Stone_Floors'), name: /^Cobblestone_Square_B_01$/, kind: 'tile', units: 2.2, tone: { brightness: 1.14, contrast: 1.3 } },
-  'ground:cobble2': { cat: T('Stone_Floors'), name: /^Cobblestone_Square_B_03$/, kind: 'tile', units: 2.2, tone: { brightness: 1.14, contrast: 1.3 } },
+  'ground:cobble': { cat: T('Stone_Floors'), name: /^Cobblestone_Square_B_01$/, kind: 'tile', units: 2.2, tone: { brightness: 1.02, saturation: 0.75, contrast: 1.25 } },
+  'ground:cobble2': { cat: T('Stone_Floors'), name: /^Cobblestone_Square_B_03$/, kind: 'tile', units: 2.2, tone: { brightness: 1.02, saturation: 0.75, contrast: 1.25 } },
   'wall:wood': { cat: WALLS('Walls_and_Curbs/Wall_Wood_D'), name: /^Wall_Wood_Walnut_D_Straight_Path$/, kind: 'strip', units: 0.3 },
   'wall:stone': { cat: WALLS('Walls_and_Curbs/Wall_Stone_C'), name: /^Wall_Stone_Earthy_C_Straight_Path$/, kind: 'strip', units: 0.4 },
   'wall:dungeon': { cat: WALLS('Walls_and_Curbs/Wall_Stone_D'), name: /^Wall_Stone_Earthy_D_Straight_Path$/, kind: 'strip', units: 0.5 },

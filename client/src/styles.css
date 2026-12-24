@@ -1332,6 +1332,42 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .b-ice-cracks { fill: none; stroke: #7fa6b8; stroke-width: 0.06; stroke-linejoin: round; }
 .b-drift-shade { fill: #b9c6d4; }
 .b-drift { fill: #fbfcfd; stroke: #dde5ee; stroke-width: 0.1; }
+/* With the pictures: the same patches calmer and darker, to go with the ground (docs/ART.md, "Colour"). */
+.tex .b-sand-rim { stroke: #938a70; }
+.tex .b-sand { fill: #978e75; }
+.tex .b-dirt-rim { stroke: #645946; }
+.tex .b-dirt { fill: #6a604b; }
+.tex .b-moss-rim { stroke: #3f5333; }
+.tex .b-moss { fill: #425634; }
+.tex .b-snow-rim { stroke: #b3b5b7; }
+.tex .b-snow { fill: #b5b7b9; }
+.tex .b-sea-foam { stroke: #787977; }
+.tex .b-sea { fill: #384c51; }
+.tex .b-sea-deep { fill: #273941; }
+.tex .b-waves { stroke: #5b686b; }
+.tex .b-marsh-rim { stroke: #333b2c; }
+.tex .b-marsh { fill: #414935; }
+.tex .b-marsh-pool { fill: #2b3a37; stroke: #1e2621; }
+.tex .b-mud-rim { stroke: #352c22; }
+.tex .b-mud { fill: #483d2d; }
+.tex .b-mud-wet { fill: #382f24; }
+.tex .b-thicket-rim { stroke: #202c1c; }
+.tex .b-thicket { fill: #293723; }
+.tex .b-scree-rim { stroke: #666259; }
+.tex .b-scree { fill: #6e6a61; }
+.tex .b-dune-shade { fill: #7e6c4e; }
+.tex .b-dune { fill: #938466; }
+.tex .b-dune-light { fill: #a0957b; }
+.tex .b-ripples { stroke: #726044; }
+.tex .b-pond-bank { stroke: #41392b; }
+.tex .b-pond { fill: #30454b; stroke: #1c252a; }
+.tex .b-pond-light { fill: #506165; }
+.tex .b-ice-rim { stroke: #778a93; }
+.tex .b-ice { fill: #9ba9ae; stroke: #576f79; }
+.tex .b-ice-light { fill: #b4b9ba; }
+.tex .b-ice-cracks { stroke: #637a85; }
+.tex .b-drift-shade { fill: #8b929b; }
+.tex .b-drift { fill: #bababb; stroke: #a5a9af; }
 .b-lava-crust { fill: none; stroke: #1c1311; stroke-linejoin: round; }
 .b-lava { fill: #c9401c; }
 .b-lava-heart { fill: #f39a2e; fill-opacity: 0.85; }

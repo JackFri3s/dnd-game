@@ -45,11 +45,11 @@ export interface Layer {
   when?: 'plain' | 'tex';
   /**
    * With textures only: where the soft ground pieces go, worked out apart (see map/textured.ts):
-   * 'grass2' (a second grass in broad, soft patches), 'worn' (the grassy edge of the dirt),
+   * 'grass2' (a second grass in broad, soft patches), 'wild' (rough grass away from the houses), 'worn' (the grassy edge of the dirt),
    * 'dirt' (roads, squares and paths), 'cobbles' (the squares' stones), 'shade' (the ground's
    * colour and soft shade, multiplied), 'decor' (tufts, bushes, crops and clutter).
    */
-  slot?: 'dirt' | 'shade' | 'decor' | 'grass2' | 'worn' | 'cobbles' | 'water' | 'sun' | 'over' | 'roofsun' | 'smoke' | 'inshade';
+  slot?: 'dirt' | 'shade' | 'decor' | 'grass2' | 'wild' | 'worn' | 'cobbles' | 'water' | 'sun' | 'over' | 'roofsun' | 'smoke' | 'inshade';
   /** A picture instead of a path (the ground's colours), stretched over this box. */
   image?: { href: string; x: number; y: number; w: number; h: number };
 }
@@ -104,6 +104,9 @@ function villageDrawing(place: Place): Drawing {
   const items: Item[] = [];
 
   layers.push({ d: polyD([{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }]), className: 'v-grass', tex: 'ground:grass' });
+  // With textures (map/textured.ts): a second grass in broad, soft patches, and rough wild grass away
+  // from the houses (under the country's colours, sand, snow, ponds and the rest).
+  for (const slot of ['grass2', 'wild'] as const) layers.push({ d: '', className: '', slot, when: 'tex' });
   // The ground's colours by biome, mottled (painted maps).
   const ground = groundImage(place);
   if (ground) layers.push({ d: '', className: 'v-ground', image: ground, when: 'plain' });
@@ -161,9 +164,7 @@ function villageDrawing(place: Place): Drawing {
   // Patches of ground: sea, sand, marsh, mud, scree, dunes, ponds, ice, snowdrifts, lava, sinkholes.
   layers.push(...patchLayers(place));
 
-  // With textures (map/textured.ts, as the approved test scene): a second grass in broad, soft
-  // patches, the fields, the trodden grassy edge of the dirt, the dirt, then the cobbles.
-  layers.push({ d: '', className: '', slot: 'grass2', when: 'tex' });
+  // With textures (map/textured.ts, as the approved test scene): the fields, the trodden grassy edge of the dirt, the dirt, then the cobbles.
   layers.push(...fieldLayers);
   for (const slot of ['worn', 'dirt', 'cobbles'] as const) layers.push({ d: '', className: '', slot, when: 'tex' });
 

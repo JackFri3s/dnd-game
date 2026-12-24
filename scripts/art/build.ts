@@ -42,6 +42,17 @@ const GRADE = { brightness: 1.1, saturation: 1.12 };
 const CONTRAST = 1.06;
 const CONTRAST_OFFSET = -128 * (CONTRAST - 1);
 
+/**
+ * Then calmer, as the references: things a little, plants more and warmer (less blue); trees and
+ * bushes lighter than the grass, so they stand out of it. Creatures
+ * and people keep their full colours, so they stand out on the map.
+ */
+const CALM = { thing: { saturation: 0.82, gain: [0.9, 0.9, 0.9] }, plant: { saturation: 0.85, gain: [0.874, 0.806, 0.605] }, tree: { saturation: 0.85, gain: [1.16, 1.06, 0.78] } };
+const PLANTS = new Set(['tuft', 'grass', 'fern', 'leaves', 'crop', 'reeds']);
+const TREES = new Set(['tree', 'tree-small', 'tree-pine', 'bush']);
+type Look = keyof typeof CALM | null;
+const lookOf = (key: string, f: PackFile): Look => (f.pack === 'tokens' ? null : PLANTS.has(key) ? 'plant' : TREES.has(key) ? 'tree' : 'thing');
+
 interface Picture {
   ref: string;
   data: Buffer; // raw RGBA
@@ -60,7 +71,7 @@ function filePps(f: PackFile): number {
 }
 
 /** Loads, turns, resizes and trims one pack file. */
-async function loadPicture(root: string, f: PackFile, thing: MappedThing): Promise<Picture | null> {
+async function loadPicture(root: string, f: PackFile, thing: MappedThing, look: Look): Promise<Picture | null> {
   const turn = ((thing.turn ?? 0) % 4 + 4) % 4;
   const pps = filePps(f);
   let k = (PPU / pps) * (thing.scale ?? 1);
@@ -71,6 +82,7 @@ async function loadPicture(root: string, f: PackFile, thing: MappedThing): Promi
   let img = sharp(join(root, f.path)).ensureAlpha().resize(w, h, { kernel: 'lanczos3' });
   if (thing.tone) img = img.modulate({ brightness: thing.tone.brightness ?? 1, saturation: thing.tone.saturation ?? 1 });
   img = sharp(await img.png().toBuffer()).modulate(GRADE).linear([CONTRAST, CONTRAST, CONTRAST, 1], [CONTRAST_OFFSET, CONTRAST_OFFSET, CONTRAST_OFFSET, 0]);
+  if (look) img = sharp(await img.png().toBuffer()).modulate({ saturation: CALM[look].saturation }).linear([...CALM[look].gain, 1], [0, 0, 0, 0]);
   if (turn) img = sharp(await img.png().toBuffer()).rotate(turn * 90);
   const { data, info } = await img.raw().toBuffer({ resolveWithObject: true });
   // Cut away the empty (transparent) edges.
@@ -201,6 +213,13 @@ async function loadTexture(root: string, f: PackFile, t: MappedTexture, overs: s
       // (contrast round the middle grey: darker joints, lighter stones)
       if (contrast) out = sharp(await out.png().toBuffer()).linear(contrast, 128 * (1 - contrast));
     }
+    if (t.middle) {
+      // (every pixel moved by the same step from the middle colour, by its mean light)
+      const { channels } = await sharp(cut, { raw: { width: cw, height: ch, channels: 3 } }).stats();
+      const { rgb, contrast } = t.middle;
+      const k = (contrast * (rgb[0] + rgb[1] + rgb[2])) / channels.reduce((s, c) => s + c.mean, 0);
+      return sharp(await out.png().toBuffer()).removeAlpha().linear([k, k, k], rgb.map((v, i) => v - channels[i].mean * k)).webp({ quality, effort: 5 }).toBuffer();
+    }
     out = sharp(await out.png().toBuffer()).removeAlpha().modulate(GRADE).linear([CONTRAST, CONTRAST, CONTRAST], [CONTRAST_OFFSET, CONTRAST_OFFSET, CONTRAST_OFFSET]);
     return out.webp({ quality, effort: 5 }).toBuffer();
   };
@@ -220,9 +239,10 @@ export async function buildArt(mapping: Mapping, packs: PackIndex): Promise<{ in
       const f = byRef.get(ref);
       const root = f && packs.roots[f.pack];
       if (!f || !root) continue;
+      const look = lookOf(key, f);
       // The same file turned differently is a different picture.
-      const id = `${ref}@${thing.turn ?? 0}@${JSON.stringify(thing.tone ?? {})}`;
-      if (!loaded.has(id)) loaded.set(id, await loadPicture(root, f, thing).catch((e) => (console.warn(`Skipped ${ref}: ${e.message}`), null)));
+      const id = `${ref}@${thing.turn ?? 0}@${JSON.stringify(thing.tone ?? {})}@${look}`;
+      if (!loaded.has(id)) loaded.set(id, await loadPicture(root, f, thing, look).catch((e) => (console.warn(`Skipped ${ref}: ${e.message}`), null)));
       const pic = loaded.get(id);
       if (pic) pics.push(pic);
     }
@@ -248,11 +268,14 @@ export async function buildArt(mapping: Mapping, packs: PackIndex): Promise<{ in
     );
     const png = await canvas.png().toBuffer();
     const made = {} as Record<ArtLevel, Buffer>;
-    for (const level of LEVELS) {
-      const { k } = ART_LEVELS[level];
-      const img = k === 1 ? sharp(png) : sharp(png).resize(Math.round(ATLAS * k), Math.round(height * k), { kernel: 'lanczos3' });
-      made[level] = await img.webp({ quality: QUALITY[level], alphaQuality: 90, effort: 5 }).toBuffer();
-    }
+    // (the levels side by side: this is the slow part)
+    await Promise.all(
+      LEVELS.map(async (level) => {
+        const { k } = ART_LEVELS[level];
+        const img = k === 1 ? sharp(png) : sharp(png).resize(Math.round(ATLAS * k), Math.round(height * k), { kernel: 'lanczos3' });
+        made[level] = await img.webp({ quality: QUALITY[level], alphaQuality: 90, effort: 5 }).toBuffer();
+      }),
+    );
     // Named by content: a new build gets new names, so screens can keep old ones cached for good.
     const name = `atlas-${a}-${createHash('sha256').update(made.ultra).digest('hex').slice(0, 10)}.webp`;
     for (const level of LEVELS) {
