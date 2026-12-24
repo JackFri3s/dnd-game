@@ -53,6 +53,9 @@ and make players want to explore. Read this before any work on generators or map
 - **Light and mood.** Sharp window light at night, glowing forges, dark around caves; the same place
   by day, night and season.
 
+- **Defences worth looking at.** The walls round villages, towns and cities (Noah, 24 Dec: plain and boring now)
+  aim for `ref-38aec7ee` and `24-town-gate-wall`: battlements, a walkway, stairs up, towers, braziers, a real gatehouse.
+
 ## Plan (after the villages go live)
 1. Buildings of any shape, roofs per part, clutter by purpose.
 2. Small special places from rules, plus the map-type picker and Random.

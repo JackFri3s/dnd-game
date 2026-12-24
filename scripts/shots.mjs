@@ -8,6 +8,7 @@
 //   view=whole | square | X,Y          the whole place, its square (or middle), or a point in squares
 //   zoom=60                            screen pixels per square (not for view=whole)
 //   hour=noon | morning | dusk | night
+//   about=palisade                     a word or two the DM would write (palisade walls a village)
 //   name=...                           the file name (default from the fields); ref=PATH puts a
 //                                      reference picture beside it
 // Options:
@@ -96,7 +97,7 @@ async function run(base, tag) {
     for (const seed of SHEET ? Array.from({ length: SHEET }, (_, i) => s.seed + i) : [s.seed]) {
       const key = `${s.kind}/${s.building ?? ''}/${seed}/${s.size}`;
       if (key !== current) {
-        await send({ type: 'place:generate', kind: s.kind, ...(s.building ? { building: s.building } : {}), seed, context: { description: '', mood: 'peaceful', size: s.size, level: 1 }, go: true });
+        await send({ type: 'place:generate', kind: s.kind, ...(s.building ? { building: s.building } : {}), seed, context: { description: s.about ?? '', mood: 'peaceful', size: s.size, level: 1 }, go: true });
         await dm.waitForTimeout(3000);
         await send({ type: 'campaign:settings', settings: { fog: false } });
         await dm.waitForTimeout(800);

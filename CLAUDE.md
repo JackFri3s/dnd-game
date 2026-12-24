@@ -53,4 +53,7 @@ https://dnd.chasingthemoon.org; `main` deploys automatically.
   cheap; decisions, code and anything about bugs, rules or secrets stay with the main session or its own agent.
 
 ## To-do list
-The project's shared to-do list is the artifact https://claude.ai/artifact/6NeaFmrN9aMHKyiaUHdwdD (collection `items`; fields title, area, status `todo` | `doing` | `waiting` | `done`, note, order, created, doneAt). Read it at the start of a session to see what's planned and in progress. Set an item to `doing` when work starts and to `done` when it's live, and add new items for new work. After every step (a push, a check result, a deploy, a decision) bring the "START HERE" item and the items being worked on up to date, saying plainly what is live and what isn't. Write with `if_version`.
+The project's shared to-do list is the artifact https://claude.ai/artifact/6NeaFmrN9aMHKyiaUHdwdD (collection `items`; fields title, area
+`world` | `art` | `rules` | `ideas` | `speed` | `bugs` | `waiting`, status `todo` | `doing` | `waiting` | `done`, note, detail, next, order, created, doneAt).
+Noah reads it, so keep it calm: a short plain title, `note` at most one short sentence, everything technical in `detail` (folded away). `next` 1, 2, 3… puts an
+item under "Next". The item `handoff1` ("START HERE") is the status line at the top: its `note` is for Noah, its `detail` for the next session. Read it at the start of a session to see what's planned and in progress. Set an item to `doing` when work starts and to `done` when it's live, and add new items for new work. After every step (a push, a check result, a deploy, a decision) bring the "START HERE" item and the items being worked on up to date, saying plainly what is live and what isn't. Write with `if_version`.
