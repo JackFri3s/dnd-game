@@ -18,6 +18,9 @@ export function hasWebGL(): boolean {
   }
 }
 
+/** How often PixiJS may look for graphics memory to clear (ms); it decides itself when it is time. */
+const SWEEP = 5000;
+
 export class MapEngine {
   readonly tiles: TileLayer;
   readonly overlay: Overlay;
@@ -74,7 +77,8 @@ export class MapEngine {
       autoStart: false,
       preference: 'webgl',
     });
-    // (PixiJS's own pointer events are not used, the map's are: its ticker would ask for a frame every frame)
+    // (PixiJS's own ticker would ask for a frame every frame: stopped, and its one job here, clearing
+    // graphics memory no longer used, is done by the loop now and then: see SWEEP)
     Ticker.system.autoStart = false;
     Ticker.system.stop();
     const canvas = app.canvas;
@@ -173,6 +177,7 @@ export class MapEngine {
    * now and then anyway.
    */
   private idle = 0;
+  private swept = 0;
   private beat: ReturnType<typeof setTimeout> | undefined;
   private wake() {
     if (this.running && !this.frame) this.frame = requestAnimationFrame(this.loop);
@@ -181,6 +186,10 @@ export class MapEngine {
   private loop = (now: number) => {
     this.frame = 0;
     if (!this.running) return;
+    if (now - this.swept > SWEEP) {
+      this.swept = now;
+      Ticker.system.update();
+    }
     this.tiles.ask(now);
     const fading = this.tiles.animate(now);
     if (fading) this.dirty = true;
