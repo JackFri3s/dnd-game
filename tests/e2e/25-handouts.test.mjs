@@ -1,6 +1,6 @@
 // At the table: handouts (a letter with a picture shown on the Main Screen, a map given to one
 // player), private messages between the DM and a player, sound settings, and playing from home.
-import { check, quietFor, startGame } from './helpers.mjs';
+import { check, quietFor, startGame, until } from './helpers.mjs';
 
 // A tiny picture: 2×2 red pixels (PNG).
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==', 'base64');
@@ -64,6 +64,44 @@ export default async function (t) {
   await dm.getByTestId('sound-music').selectOption('off');
   await table.keyboard.press('Shift');
   await table.locator('[data-testid="sound-playing"][data-sound="tavern off"]').waitFor({ state: 'attached' });
+
+  // The DM's device plays along only if the DM wants: the same recordings, at its own volume.
+  const files = (page) => page.evaluate(() => document.querySelector('[data-testid="sound-playing"]')?.dataset.files ?? null);
+  const same = (what, want) =>
+    until(async () => {
+      const [there, here] = [await files(table), await files(dm)];
+      return here !== null && there === here && want(there.split(' '));
+    }, what);
+  // (left to chance, each device would pick another one)
+  await table.evaluate(() => (Math.random = () => 0));
+  await dm.evaluate(() => (Math.random = () => 0.999));
+  const asked = [];
+  dm.on('request', (r) => r.url().includes('/api/sound/') && asked.push(r.url()));
+  await quietFor(dm);
+  check((await files(dm)) === null && !asked.length, 'nothing plays or is downloaded on the DM’s device while it is off');
+  await dm.getByTestId('sound-here').check();
+  await same('the DM hears the same place as the Main Screen', ([place, fire, music]) => place && fire && !music);
+  check(asked.length > 0, 'the recordings are downloaded once it is on');
+  await dm.getByTestId('sound-music').selectOption('battle');
+  await same('the same music starts on both', ([, , music]) => music);
+  await dm.getByTestId('sound-here-volume').fill('0.3');
+  await dm.getByTestId('sound-ambience').selectOption('none');
+  await dm.getByTestId('sound-music').selectOption('off');
+  await same('both go quiet', (all) => all.every((f) => !f));
+  await dm.getByTestId('sound-ambience').selectOption('forest');
+  // Remembered after a reload: it starts at the first tap.
+  await dm.reload();
+  await dm.getByTestId('tab-table').click();
+  await same('it plays again after a reload', ([place]) => place);
+  check((await dm.getByTestId('sound-here-volume').inputValue()) === '0.3', 'the volume of this device is remembered');
+  check((await p.getByTestId('sound-playing').count()) === 0, 'the player’s phone stays quiet');
+  // Without the Main Screen's sound the DM's device goes on by itself; switched off it stops.
+  await table.evaluate(() => localStorage.setItem('dnd.settings', JSON.stringify({ sound: 'off' })));
+  await table.reload();
+  await dm.getByTestId('sound-ambience').selectOption('cave');
+  await until(async () => (await files(dm))?.includes('snd-') && (await files(table)) === null, 'the DM’s device plays on its own');
+  await dm.getByTestId('sound-here').uncheck();
+  await until(async () => (await files(dm)) === null, 'switched off, it stops');
   await dm.getByTestId('tab-table').click();
 
   // Playing from home: the Main Screen's view and its handouts on the phone.

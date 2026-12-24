@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { type DiceRoll, type RoomState } from '../../../shared/protocol.ts';
-import { sound } from '../sound.ts';
 import { SIDE_ROTATION, facingSide } from '../seats.ts';
 import { healedText, outcomeText } from './Combat.tsx';
 
@@ -61,16 +60,6 @@ export function RollToasts({ state, flat, avoid }: { state: RoomState; flat?: bo
     return () => clearTimeout(t);
   });
   useEffect(() => setNow(Date.now()), [state.rolls]);
-
-  // Dice clatter for each new roll (when the sound is on).
-  const heard = useRef(new Set<string>());
-  useEffect(() => {
-    for (const r of fresh) {
-      if (heard.current.has(r.id)) continue;
-      heard.current.add(r.id);
-      sound.dice(r.groups.reduce((n, g) => n + g.rolls.length, 0));
-    }
-  });
 
   if (!fresh.length) return null;
   // Group by side of the table so several rolls stack neatly.

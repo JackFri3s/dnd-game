@@ -1,6 +1,6 @@
 import type { Point } from '../../shared/geometry.ts';
 import type { Homebrew } from '../../shared/homebrew.ts';
-import type { Area, CampaignSettings, Character, ClientMessage, Combat, DiceRoll, Handout, Highlight, LogEntry, Member, Message, PartyStash, PendingTrip, PendingXp, Phase, Recap, RestAsk, RequestName, StoredPlace, TableSettings, Token } from '../../shared/protocol.ts';
+import type { Area, CampaignSettings, Character, ClientMessage, Combat, DiceRoll, Handout, Highlight, LogEntry, Member, Message, PartyStash, PendingTrip, PendingXp, Phase, Playing, Recap, RestAsk, RequestName, StoredPlace, TableSettings, Token } from '../../shared/protocol.ts';
 import type { Quest } from '../../shared/quests.ts';
 import type { Conversation } from '../../shared/talk.ts';
 import type { Game } from './game.ts';
@@ -58,6 +58,8 @@ export interface StoredRoom {
   known?: Record<string, boolean>;
   /** The regional map is on the Main Screen (not saved). */
   regionShown?: boolean;
+  /** The recordings the Main Screen (this device id) plays now (not saved with the campaign). */
+  playing?: { by: string; files: Playing } | null;
   /** Game time that has passed (minutes), and when each character's last Long Rest ended. */
   clock?: number;
   longRests?: Record<string, number>;

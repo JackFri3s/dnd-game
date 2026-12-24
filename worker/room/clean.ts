@@ -6,7 +6,7 @@ import type { Point } from '../../shared/geometry.ts';
 import { asSpellScroll } from '../../shared/magic.ts';
 import { DAMAGE_TYPES, type HomebrewKind, SCHOOLS, WEAPON_PROPERTIES } from '../../shared/homebrew.ts';
 import { BRIDGE_KINDS, BUILDING_TYPES, PATCH_KINDS, PUDDLE_KINDS, ROOF_LOOKS, FENCE_LOOKS, SQUARE_SHAPES, STREAM_BITS, STREAM_WHYS, TREE_KINDS, type Boards, type BridgeKind, type FenceLook, type StreamBit, type Npc, type PlaceContext, type RoofLook, type SquareShape, type TreeKind } from '../../shared/places.ts';
-import { type Character, MAX_NAME_LENGTH, type SoundSettings, type SpellCast, type StoredPlace, type TokenStats } from '../../shared/protocol.ts';
+import { type Character, MAX_NAME_LENGTH, type Playing, type SoundSettings, type SpellCast, type StoredPlace, type TokenStats } from '../../shared/protocol.ts';
 import { type Quest, type QuestStatus, STATUS_TEXT } from '../../shared/quests.ts';
 import { ABILITIES, type Ability, BACKGROUND_TOOL_CHOICE, type CharacterItem } from '../../shared/rules.ts';
 import { roundGp } from '../../shared/treasure.ts';
@@ -81,6 +81,14 @@ export function cleanSound(s: SoundSettings): SoundSettings {
     ...(typeof s.volume === 'number' && Number.isFinite(s.volume) ? { volume: Math.max(0, Math.min(1, s.volume)) } : {}),
     ...(typeof s.dice === 'boolean' ? { dice: s.dice } : {}),
   };
+}
+
+/** The recordings a Main Screen says it plays: only names a recording can have (worker/sound.ts). */
+export function cleanPlaying(p: unknown): Playing | null {
+  if (!p || typeof p !== 'object') return null;
+  const { place, extra, music } = p as Record<string, unknown>;
+  const file = (v: unknown) => (typeof v === 'string' && /^snd-[a-z0-9-]{1,60}\.mp3$/.test(v) ? v : undefined);
+  return { place: file(place), extra: file(extra), music: file(music) };
 }
 
 export function cleanHouse(h: Record<string, unknown>) {

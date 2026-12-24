@@ -7,6 +7,11 @@ and then, music and dice. Which play when: `client/src/sounds.ts`. Playing them:
 - Every visit to a place draws a new background from its shuffled pile: everything once before anything
   again, never the same twice in a row. A background that ends fades into the next.
 - "Automatic" follows the party: the building they stand in, market stalls or water nearby, weather, hour.
+- The DM can hear it too: "Also play sound on this device" under the Main Screen menu's sound controls, off by
+  default and remembered on that device, with its own volume (times the game's). Nothing is downloaded while it's off.
+  The Main Screen tells the game which recordings it plays (`sound:playing`, passed on to the DM only) and the
+  DM's device plays those; if the Main Screen plays nothing, it picks its own. Not in exact step.
+- Small sounds go by the clock (`littleSound`), so both devices play the same ones without asking.
 - Loudness is the same for all: backgrounds and small sounds -24 LUFS, music -18.
 
 ## Where the files are

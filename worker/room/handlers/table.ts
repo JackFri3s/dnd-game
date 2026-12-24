@@ -1,4 +1,4 @@
-import { cleanHouse, cleanSound, num, requireRole } from '../clean.ts';
+import { cleanHouse, cleanPlaying, cleanSound, num, requireRole } from '../clean.ts';
 import { dailyLife } from '../places.ts';
 import { DAY_NIGHT_MINUTES, passTime } from '../time.ts';
 import { GameError } from '../types.ts';
@@ -30,6 +30,19 @@ export const tableRequests = {
     // Only the game's own record changes (not the campaign): no campaign save needed.
     await game.save();
     game.broadcast(room);
+    return null;
+  },
+
+  'sound:playing': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    requireRole(me, 'table');
+    const files = cleanPlaying(msg.playing);
+    const next = files && { by: me!.id, files };
+    if (JSON.stringify(next) === JSON.stringify(room.playing ?? null)) return null;
+    room.playing = next;
+    await game.save();
+    // Only the DM's device can play along: the phones needn't hear of it.
+    game.broadcast(room, undefined, 'dm');
     return null;
   },
 

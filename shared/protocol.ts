@@ -116,6 +116,14 @@ export interface SoundSettings {
   dice?: boolean;
 }
 
+/** The recordings the Main Screen plays now, by layer (none: that layer is quiet). */
+export interface Playing {
+  place?: string;
+  /** Along with the place (the fire of an inn). */
+  extra?: string;
+  music?: string;
+}
+
 /** Optional and house rules, switched on by the DM. */
 export interface HouseRules {
   /** Carrying weight: ignored, the 2024 capacity (over STR × 15: Speed 5 ft), or the older variant (−10/−20 ft). */
@@ -563,6 +571,8 @@ export interface RoomState {
   messages: Message[];
   /** DM only: players removed and kept out of this game until the DM lets them back in. */
   keptOut?: { id: string; name: string }[];
+  /** DM only: what the Main Screen plays, so the DM's device can play the same (null: it plays nothing). */
+  playing?: Playing | null;
 }
 
 /** Standard CSS pixels per mm (96 per inch): used until the Main Screen is calibrated. */
@@ -605,6 +615,7 @@ export interface Requests {
     result: null;
   };
   // Main Screen reports its size so the DM can see what it shows
+  'sound:playing': { args: { playing: Playing | null }; result: null }; // Main Screen: the recordings it plays now
   'table:viewport': { args: { w: number; h: number; shown?: { x: number; y: number; scale: number } | null }; result: null };
   // DM: show this on the Main Screen (switches it to "directed"); scale only without miniatures
   'view:set': { args: { x: number; y: number; scale?: number }; result: null };

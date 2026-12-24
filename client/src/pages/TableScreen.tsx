@@ -228,6 +228,7 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
   useWakeLock(true);
   useFullscreenKey();
   const bubbles = useBubbles(state);
+  const wantsSound = useSettings().sound !== 'off';
   const [screen, setScreen] = useState({ w: window.innerWidth, h: window.innerHeight });
   useEffect(() => {
     const onResize = () => setScreen({ w: window.innerWidth, h: window.innerHeight });
@@ -298,7 +299,7 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
         </span>
         {state.settings?.miniatures && !state.table.calibrated ? <span className="hint">Not calibrated: the DM can calibrate for miniatures.</span> : <ScaleBar pxPer5ft={scale} />}
       </div>
-      <TableSound state={state} />
+      <TableSound state={state} wanted={wantsSound} report={(playing) => store.request('sound:playing', { playing })} />
     </main>
   );
 }

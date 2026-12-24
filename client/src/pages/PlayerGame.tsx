@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Entrance } from '../../../shared/places.ts';
 import type { Member, RoomState } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
-import { settingsLink, usePanelSide } from '../settings.ts';
+import { settingsLink, usePanelSide, useSettings } from '../settings.ts';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { ActionPanel, AimBar, useAim, useLocalHighlight } from '../components/Actions.tsx';
 import { Vitals, isDown } from '../components/Vitals.tsx';
@@ -68,6 +68,7 @@ export function PlayerGame({
   const lastFromDm = Math.max(0, ...state.messages.filter((m) => m.fromDm).map((m) => m.at));
   const [unreadMessages, readMessages] = useSeen(`dnd.seen.msg.${state.code}`, lastFromDm);
   // Playing from home: the Main Screen's view, its dice and handouts, and sound, on this device.
+  const wantsSound = useSettings().sound !== 'off';
   const [home, setHome] = useState(() => read('dnd.home') === 'on');
   const [tableView, setTableView] = useState(home);
   const [handoutClosed, setHandoutClosed] = useState<string | null>(null);
@@ -549,7 +550,7 @@ export function PlayerGame({
       {showHandouts && <PlayerHandouts state={state} onClose={() => setShowHandouts(false)} />}
       {newHandout && <HandoutPopup handout={newHandout} code={state.code} onClose={seenHandouts} />}
       {home && <RollToasts state={state} flat />}
-      {home && <TableSound state={state} />}
+      {home && <TableSound state={state} wanted={wantsSound} />}
       {home && state.showing && handoutClosed !== state.showing.id && <TableHandout state={state} onClose={() => setHandoutClosed(state.showing!.id)} />}
       {state.recap && recapSeen !== state.recap.title + state.recap.lines.length && <RecapOverlay state={state} onClose={() => setRecapSeen(state.recap!.title + state.recap!.lines.length)} />}
     </div>

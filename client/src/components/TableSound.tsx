@@ -1,25 +1,37 @@
-import { useEffect, useRef, useState } from 'react';
-import type { RoomState } from '../../../shared/protocol.ts';
-import { useSettings } from '../settings.ts';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Playing, RoomState } from '../../../shared/protocol.ts';
 import { sound } from '../sound.ts';
 import { fightEnd, soundScene, spotOf } from '../sounds.ts';
 
 /** How long the party stays somewhere before its sounds change (ms): not at every step over a doorstep. */
 const SETTLE = 2500;
+/** Trying again to tell the game what plays (ms). */
+const REPORT_AGAIN = 5000;
 /** What counts as a tap for the browser's sound rule: a finger only when it lifts, a mouse at once. */
 const TAPS = ['pointerdown', 'pointerup', 'click', 'keydown'] as const;
 
 /**
- * Plays the game's sound on this device (the Main Screen, or a player at home), unless it is
- * turned off in Settings. Browsers only allow sound after a tap or a key: the first one
+ * Plays the game's sound on this device (the Main Screen, a player at home, or the DM's
+ * if they want) while `wanted`. Browsers only allow sound after a tap or a key: the first one
  * anywhere starts it, so the Main Screen needs no button for it.
+ *
+ * `volume`: how loud on this device, times the game's volume. `report` (Main Screen): tells the
+ * game which recordings play. `along` (the DM's device): those recordings, to play the same ones;
+ * null while the Main Screen plays nothing, then this device picks its own.
  */
-export function TableSound({ state }: { state: RoomState }) {
-  const wanted = useSettings().sound !== 'off';
+export function TableSound({ state, wanted = true, volume = 1, along = null, report }: { state: RoomState; wanted?: boolean; volume?: number; along?: Playing | null; report?: (playing: Playing | null) => Promise<unknown> }) {
   const [running, setRunning] = useState(sound.running);
+  const [playing, setPlaying] = useState<Playing>({});
+  useEffect(() => {
+    sound.onChange = () => setPlaying(sound.playing);
+    return () => {
+      sound.onChange = null;
+      sound.stop();
+    };
+  }, []);
 
   // Where the party is, once they've been there a moment (another place on the map: at once).
-  const now = spotOf(state);
+  const now = useMemo(() => spotOf(state), [state.place, state.tokens, state.members, state.settings]); // eslint-disable-line react-hooks/exhaustive-deps
   const [spot, setSpot] = useState(now);
   const placeId = state.place?.id;
   const heardIn = useRef(placeId);
@@ -36,7 +48,12 @@ export function TableSound({ state }: { state: RoomState }) {
       setRunning(false);
       return;
     }
-    if (running) return;
+    if (running) {
+      // A phone that was locked, or in another app, may have stopped the sound: start it again.
+      const back = () => !document.hidden && !sound.running && setRunning(false);
+      document.addEventListener('visibilitychange', back);
+      return () => document.removeEventListener('visibilitychange', back);
+    }
     // (until it runs: the browser may turn the first tries down)
     const go = () => void sound.start().then(() => sound.running && setRunning(true));
     go(); // works if the browser already allows it
@@ -47,8 +64,8 @@ export function TableSound({ state }: { state: RoomState }) {
   }, [wanted, running]);
 
   useEffect(() => {
-    if (wanted && running) sound.set(scene);
-  }, [wanted, running, scene.ambience, scene.visit, scene.music, scene.volume, scene.dice]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (wanted && running) sound.set({ ...scene, volume: scene.volume * volume }, along);
+  }, [wanted, running, along, volume, scene.ambience, scene.visit, scene.music, scene.volume, scene.dice]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A fight that ends well, or badly, gets its own piece (after the scene is set: it plays over that music).
   const last = useRef(state);
@@ -58,6 +75,26 @@ export function TableSound({ state }: { state: RoomState }) {
     if (end) sound.moment(end);
   }, [state]);
 
-  // (a mark for the browser tests: sound has started)
-  return running ? <span hidden data-testid="sound-playing" data-sound={`${scene.ambience} ${scene.music}`} /> : null;
+  // Dice clatter for each new roll (not for those from before this screen appeared).
+  const heard = useRef(new Set(state.rolls.map((r) => r.id)));
+  useEffect(() => {
+    for (const r of state.rolls) {
+      if (heard.current.has(r.id)) continue;
+      heard.current.add(r.id);
+      sound.dice(r.groups.reduce((n, g) => n + g.rolls.length, 0));
+    }
+  }, [state.rolls]);
+
+  // The Main Screen says what it plays (again a little later, if the game couldn't be reached).
+  const on = wanted && running;
+  useEffect(() => {
+    if (!report) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const tell = () => void report(on ? playing : null).catch(() => (timer = setTimeout(tell, REPORT_AGAIN)));
+    timer = setTimeout(tell, 50);
+    return () => clearTimeout(timer);
+  }, [on, playing.place, playing.extra, playing.music]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // (a mark for the browser tests: sound has started, and what plays)
+  return on ? <span hidden data-testid="sound-playing" data-sound={`${scene.ambience} ${scene.music}`} data-files={`${playing.place ?? ''} ${playing.extra ?? ''} ${playing.music ?? ''}`} /> : null;
 }
