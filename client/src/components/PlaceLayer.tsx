@@ -1,6 +1,6 @@
 import { memo, useMemo, type ReactNode } from 'react';
 import { doorState, inBuilding, type Door, type DoorState, type Entrance, type Feature, type Place } from '../../../shared/places.ts';
-import { drawPlace, roofedOver, type Item, type Layer, type Spot } from '../map/art.ts';
+import { drawPlace, outerDoors, roofedOver, type Item, type Layer, type Spot } from '../map/art.ts';
 import { roofSun } from '../map/roofs.ts';
 import type { Baked } from '../board/shadows.ts';
 import { HOURS, sunOf, type Hour } from '../board/light.ts';
@@ -1165,6 +1165,14 @@ export function DoorLayer({
 }) {
   const inside = place.kind !== 'village' && place.kind !== 'wild';
   const list = useMemo(() => shownDoors(place, openRoofs, seeThrough), [place, openRoofs, seeThrough]);
+  // How far out from the middle of its wall each outside door stands (in the door's own frame).
+  const outward = useMemo(() => {
+    const at = new Map(outerDoors(place).map((o) => [`${o.x},${o.y}`, o.out]));
+    return new Map(list.flatMap((d) => {
+      const o = at.get(`${d.x},${d.y}`);
+      return o ? [[d, 0.09 * Math.sign(-Math.sin(d.a) * o.x + Math.cos(d.a) * o.y)] as const] : [];
+    }));
+  }, [place, list]);
   // With the art: a door picture (iron-bound in caves and dungeons), the drawn leaf kept on top
   // only as an outline for locks and the selection.
   const art = useArt();
@@ -1177,19 +1185,21 @@ export function DoorLayer({
         const angle = deg(d.a);
         const n = art && !broken ? spriteFor(art, doorKeys, place.seed, placeSalt(d.x, d.y)) : null;
         const sp = n !== null && art ? art.index.sprites[n] : null;
-        // The pack doors are thin bars: drawn about as thick as the wall so they read from across the table.
-        const ph = sp && sp.w ? Math.max(thick * 1.6, (d.w * sp.h) / sp.w) : thick;
-        const leaf = (len: number, extra?: string) =>
+        // The pictures are doors seen from above: a little thicker than life, to read from across the
+        // table. Wide doorways get two leaves; outside doors stand at the wall's outer face (the
+        // roof covers the inner one).
+        const two = !!sp && d.w >= 1.6;
+        const len = two ? d.w / 2 : d.w;
+        const h = sp ? Math.min(0.24, (len * 1.35 * sp.h) / sp.w) : thick;
+        const out = outward.get(d) ?? 0;
+        const leaf = (hinge: -1 | 1, turn: number) =>
           sp ? (
-            <g transform={extra}>
-              {/* the pictures keep their shape, so the bar is stretched across the wall here */}
-              <g transform={`scale(1 ${(ph * sp.w) / (len * sp.h)})`}>
-                <Sprite n={n!} x={-d.w / 2} y={(-len * sp.h) / sp.w / 2} w={len} h={(len * sp.h) / sp.w} />
-              </g>
-              <rect className="door-leaf pic" x={-d.w / 2} y={-thick / 2} width={len} height={thick} />
+            <g key={hinge} transform={`translate(${(hinge * d.w) / 2} ${out}) rotate(${turn}) scale(${-hinge} ${(h * sp.w) / (len * sp.h)})`}>
+              <Sprite n={n!} x={0} y={(-len * sp.h) / sp.w / 2} w={len} h={(len * sp.h) / sp.w} />
+              <rect className="door-leaf pic" x={0} y={(-len * sp.h) / sp.w / 2} width={len} height={(len * sp.h) / sp.w} />
             </g>
           ) : (
-            <rect className="door-leaf" x={-d.w / 2} y={-thick / 2} width={len} height={thick} transform={extra} />
+            <rect key={hinge} className="door-leaf" x={-d.w / 2} y={-thick / 2} width={turn ? d.w * 0.95 : d.w} height={thick} transform={turn ? `rotate(${turn} ${-d.w / 2} 0)` : undefined} />
           );
         return (
           <g
@@ -1206,11 +1216,15 @@ export function DoorLayer({
               </>
             ) : open ? (
               <>
-                <path className="door-swing" d={`M${d.w / 2},0 A${d.w},${d.w} 0 0 0 ${-d.w / 2 + d.w * Math.cos(1.4)},${-d.w * Math.sin(1.4)}`} />
-                {leaf(d.w * 0.95, `rotate(-80 ${-d.w / 2} 0)`)}
+                {!sp && <path className="door-swing" d={`M${d.w / 2},0 A${d.w},${d.w} 0 0 0 ${-d.w / 2 + d.w * Math.cos(1.4)},${-d.w * Math.sin(1.4)}`} />}
+                {leaf(-1, -80)}
+                {two && leaf(1, 80)}
               </>
             ) : (
-              leaf(d.w)
+              <>
+                {leaf(-1, 0)}
+                {two && leaf(1, 0)}
+              </>
             )}
             {showLocks && locked && <circle className="door-lock" r={0.16} />}
           </g>

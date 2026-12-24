@@ -221,13 +221,14 @@ export function patchLayers(place: Place): Layer[] {
   const by = (k: PatchKind) => patches.filter((p) => p.kind === k);
   const blobs = (list: Patch[], k = 1, dx = 0, dy = 0) => list.map((p) => smoothBlob(k === 1 && !dx && !dy ? p.poly : scaled(p.poly, k, dx, dy))).join('');
   const out: Layer[] = [];
-  const push = (d: string, className: string, width?: number) => d && out.push({ d, className, ...(width ? { width } : {}) });
+  const push = (d: string, className: string, width?: number, tex?: string) => d && out.push({ d, className, ...(width ? { width } : {}), ...(tex ? { tex } : {}) });
 
   // Soft ground: moss, worn dirt, ash, snow, sand, a glow (soft edges: a wide faint rim).
   for (const k of ['sand', 'dirt', 'moss', 'ash', 'snow', 'glow'] as const) {
     const d = blobs(by(k));
-    push(d, `b-soft b-${k}-rim`, 1.6);
-    push(d, `b-soft b-${k}`);
+    const tex = k === 'dirt' ? 'ground:dirt' : undefined;
+    push(d, `b-soft b-${k}-rim`, 1.6, tex);
+    push(d, `b-soft b-${k}`, undefined, tex);
   }
   // The sea: foam at the shore, deep water, waves.
   const sea = by('sea');

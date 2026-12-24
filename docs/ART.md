@@ -204,7 +204,7 @@ paths. How the pieces fit together:
   then herringbone) with the pack's scratch and chip overlays baked into the tiles, 5–6 squares a tile so no
   repeat shows; each room picks its boards, turns them now and then, starts them at one of a few offsets and
   gets its own tone, with a dark seam where one room's floor meets the next; a stone apron before each hearth
-  and a threshold stone in each doorway. A baked picture (the `inshade` slot) lays on worn paths from the doors,
+  and a sill in each doorway, no wider than the wall (stone under outside doors, wood between rooms). A baked picture (the `inshade` slot) lays on worn paths from the doors,
   stains by the tables, deep shade along the walls (broad, darkest in the corners, and a tight dark line at the
   wall's foot) and the furniture's contact and drop shadows plus a broad faint shade round each piece (from the
   pictures' outlines). The light over the rooms is kept pale (`INDOOR_DAY`) and the floors' own baked shade
@@ -223,8 +223,10 @@ paths. How the pieces fit together:
   (`INDOOR_NIGHT`) with warm pools round the fires and a candle on most tables and the bar (drawn only: what can
   be seen is the fog's and vision's business), kept inside the walls (`indoor` in the light spec): none on the
   grass. In a village, a building with its roof lifted gets the same lamps after dark.
-- **Doors and windows** are pack pictures fitted to the doorway (doors stretched to the wall's
-  thickness so they read across the table); open doors swing on their hinge. A window is built into
+- **Doors and windows** are pack pictures at their own shape, a little thicker than life so they read
+  across the table. Doors stand between two jambs of the wall's own timber or stone (`wallAt`; none
+  round a secret door), in two leaves from 1.6 squares wide, and swing on their hinges; outside doors
+  sit at the wall's outer face, so the roof doesn't hide them. A window is built into
   its wall: a timber frame through the wall's whole thickness (sill and jambs, outlined), the glass
   picture in it. Doors inside a building stay hidden while its roof is on.
 - **Roofs** (as the approved test scene): hipped or gabled (`roof` on each part), covered by the

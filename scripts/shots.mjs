@@ -10,12 +10,14 @@
 //   hour=noon | morning | dusk | night
 //   about=palisade                     a word or two the DM would write (palisade walls a village)
 //   biome=snow                       the country (shared/biomes.ts: snow, desert, swamp...)
+//   doors=open                       every second door near the middle of the view stands open
 //   name=...                           the file name (default from the fields); ref=PATH puts a
 //                                      reference picture beside it
 // Options:
 //   --before URL   the same shots from a second build, saved as before | after
 //   --sheet N      each shot for N seeds from its seed on, in one grid picture
 //   --small        960x540 pictures (an agent's own checks); default 1920x1080 for people
+//   --sharp        twice as fine (3840x2160), for pictures people look at closely
 //   --quality ultra|high|medium|low (default ultra) · --art local|none (default local: art-build/art)
 // Waits for data-painted="yes" before each picture. Needs `npm run build` and a server running.
 import { chromium } from 'playwright';
@@ -43,6 +45,7 @@ const QUALITY = opt('quality', 'ultra');
 const ART = opt('art', 'local');
 const file = opt('file', null);
 const SMALL = flag('small');
+const SHARP = flag('sharp');
 const [W, H] = SMALL ? [960, 540] : [1920, 1080];
 const HOURS = { noon: { time: 'day', daylight: 'midday' }, morning: { time: 'day', daylight: 'morning' }, dusk: { time: 'day', daylight: 'evening' }, night: { time: 'night' } };
 
@@ -60,7 +63,7 @@ async function run(base, tag) {
   const wrap = {
     newContext: async (o = {}) => {
       const table = o.viewport?.width >= 1280 && !o.acceptDownloads;
-      const c = await browser.newContext(table ? { ...o, viewport: { width: W, height: H }, deviceScaleFactor: 1 } : o);
+      const c = await browser.newContext(table ? { ...o, viewport: { width: W, height: H }, deviceScaleFactor: SHARP ? 2 : 1 } : o);
       contexts.push(c);
       await c.addInitScript(({ art, quality }) => {
         try {
@@ -113,6 +116,10 @@ async function run(base, tag) {
         : s.view === 'square' ? [mid, s.zoom * k]
         : [typeof s.view === 'string' ? { x: +s.view.split(',')[0], y: +s.view.split(',')[1] } : s.view, s.zoom * k];
       await send({ type: 'campaign:settings', settings: HOURS[s.hour] });
+      if (s.doors === 'open') {
+        const near = place.features.filter((f) => f.t === 'door' && f.id && !f.locked && !f.open && Math.hypot(f.x - at.x, f.y - at.y) < 9);
+        for (const d of near.filter((_, i) => i % 2 === 0)) await send({ type: 'door:toggle', id: d.id });
+      }
       await send({ type: 'view:set', x: at.x, y: at.y, scale });
       await painted();
       const path = `${OUT}/${tag ? `${tag}-` : ''}${nameOf(s, seed)}.png`;

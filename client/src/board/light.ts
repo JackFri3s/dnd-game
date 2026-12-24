@@ -157,6 +157,8 @@ interface Beam {
 }
 
 const FIRE = 0xffaa5a;
+/** The pool round an open fire by day: deeper, so it reads warm over pale earth. */
+const EMBER = 0xff7a24;
 const BLOOM = 0xffbe6e;
 const PANE = 0xffb45a;
 /** Inside at night, away from the lamps (multiplied). */
@@ -247,7 +249,7 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
     const roofed = place.features.filter((f): f is Building => f.t === 'building' && !f.ruined);
     for (const l of lightsOf(place, [])) {
       const r = Math.min(8, l.r) * 0.7;
-      if (!roofed.some((b) => inBuilding(b, l))) glows.push({ x: l.x, y: l.y, rx: r, ry: r, a: 0, color: FIRE, alpha: 0.26 });
+      if (!roofed.some((b) => inBuilding(b, l))) glows.push({ x: l.x, y: l.y, rx: r, ry: r, a: 0, color: EMBER, alpha: 0.34 });
     }
   }
   for (const l of sources) {

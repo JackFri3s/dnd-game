@@ -794,12 +794,15 @@ function decorOf(place: Place, dirt: Float32Array, res: number, cw: number, part
   const treesAt = buckets(trees, (t) => [t.x - t.r, t.y - t.r, t.x + t.r, t.y + t.r]);
   const doorsAt = buckets(doors, (o) => [o.x - 3, o.y - 3, o.x + 3, o.y + 3]);
   const allDoors = by('door');
+  // (fires, tents, logs to sit on, carts: nothing grows on top of them)
+  const thingsAt = buckets(by('furniture'), (f) => { const r = Math.max(f.w, f.h) / 2; return [f.x - r, f.y - r, f.x + r, f.y + r]; });
   const blocked = (p: Point, m: number) =>
     partsNear(p).some((part) => inPart(p, part, m)) ||
     fieldsAt(p).some((f) => pointInPoly(p, f.poly)) ||
     water.some((r) => distToPolyline(p, r.pts) < r.w / 2 + 0.6) ||
     rocksAt(p).some((r) => pointInPoly(p, r.poly)) ||
     wells.some((wl) => Math.hypot(p.x - wl.x, p.y - wl.y) < 1.6) ||
+    thingsAt(p).some((f) => Math.hypot(p.x - f.x, p.y - f.y) < Math.max(f.w, f.h) / 2) ||
     stalls.some((s) => Math.hypot(p.x - s.x, p.y - s.y) < Math.max(s.w, s.h)) ||
     place.entrances.some((e) => Math.hypot(p.x - e.x, p.y - e.y) < 1.4);
   // Doorways and the ground in front of them stay clear (tokens stand there).

@@ -388,11 +388,11 @@
   },
   "door-wood": {
    "files": [
-    "core:!Core_Settlements/Structures/Building/Doors/Door_Wood_Walnut_A_1x1.webp",
-    "core:!Core_Settlements/Structures/Building/Doors/Door_Wood_Walnut_B_1x1.webp"
+    "core:!Core_Settlements/Structures/Building/Doors/Door_Wood_Dark_D_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Doors/Door_Wood_Dark_F_1x1.webp"
    ],
    "as": "object",
-   "aspect": 8,
+   "aspect": 4,
    "keep": 2
   },
   "door-stone": {
@@ -1148,6 +1148,17 @@
    "aspect": 1.25,
    "keep": 4
   },
+  "furniture:bedroll": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Bedding/Bedrolls_and_Sleeping_Bags/Sleeping_Bag_Brown_B1_1x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Bedrolls_and_Sleeping_Bags/Sleeping_Bag_Green_B1_1x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Bedrolls_and_Sleeping_Bags/Sleeping_Bag_Red_B1_1x2.webp",
+    "core:!Core_Settlements/Furniture/Bedding/Bedrolls_and_Sleeping_Bags/Sleeping_Bag_Tan_B1_1x2.webp"
+   ],
+   "as": "object",
+   "aspect": 0.5,
+   "keep": 4
+  },
   "furniture:campfire": {
    "files": [
     "core:!Core_Settlements/Lightsources/Campfires_and_Firepits/Campfire_Stone_Earthy_A1_Lit_1x1.webp"
@@ -1156,15 +1167,41 @@
    "aspect": 1,
    "keep": 1
   },
+  "furniture:log": {
+   "files": [
+    "core:Mountain/!Wilderness/Flora/Trees/Logs/Fir_Log_Dark_B1_1x4.webp",
+    "core:Mountain/!Wilderness/Flora/Trees/Logs/Fir_Log_Dark_B3_1x4.webp",
+    "core:Mountain/!Wilderness/Flora/Trees/Logs/Fir_Log_Dark_B4_1x4.webp",
+    "core:Mountain/!Wilderness/Flora/Trees/Logs/Fir_Log_Mossy_B1_1x4.webp",
+    "core:Mountain/!Wilderness/Flora/Trees/Logs/Fir_Log_Mossy_B3_1x4.webp",
+    "core:Mountain/!Wilderness/Flora/Trees/Logs/Fir_Log_Mossy_B4_1x4.webp"
+   ],
+   "as": "object",
+   "aspect": 4,
+   "keep": 3,
+   "turn": 1
+  },
   "furniture:tent": {
    "files": [
-    "core:!Core_Settlements/Structures/Shelters/Tents/Tent_Canvas/Tent_Canvas_Cloth_Olive_C_2x2.webp",
-    "core:!Core_Settlements/Structures/Shelters/Tents/Tent_Canvas/Tent_Canvas_Cloth_Olive_D_2x2.webp",
-    "core:!Core_Settlements/Structures/Shelters/Tents/Tent_Canvas/Tent_Canvas_Cloth_Tan_C_2x2.webp",
-    "core:!Core_Settlements/Structures/Shelters/Tents/Tent_Canvas/Tent_Canvas_Cloth_Tan_D_2x2.webp"
+    "core:!Core_Settlements/Structures/Shelters/Tents/Arranged_Tents/Arranged_Tent_B10_2x2.webp",
+    "core:!Core_Settlements/Structures/Shelters/Tents/Arranged_Tents/Arranged_Tent_B11_2x2.webp",
+    "core:!Core_Settlements/Structures/Shelters/Tents/Arranged_Tents/Arranged_Tent_B5_2x2.webp",
+    "core:!Core_Settlements/Structures/Shelters/Tents/Arranged_Tents/Arranged_Tent_B6_2x2.webp",
+    "core:!Core_Settlements/Structures/Shelters/Tents/Arranged_Tents/Arranged_Tent_B7_2x2.webp",
+    "core:!Core_Settlements/Structures/Shelters/Tents/Arranged_Tents/Arranged_Tent_B8_2x2.webp",
+    "core:!Core_Settlements/Structures/Shelters/Tents/Arranged_Tents/Arranged_Tent_B9_2x2.webp"
    ],
    "as": "object",
    "aspect": 1,
+   "keep": 3
+  },
+  "furniture:cart": {
+   "files": [
+    "core:!Core_Settlements/Vehicles/Carts_and_Wagons/Cart_Wood_Dark_D1_2x3.webp",
+    "core:!Core_Settlements/Vehicles/Carts_and_Wagons/Cart_Wood_Walnut_D1_2x3.webp"
+   ],
+   "as": "object",
+   "aspect": 0.67,
    "keep": 1
   },
   "furniture:market stall": {

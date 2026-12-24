@@ -11,7 +11,6 @@ Map things:
 - Whole roofs for the game's building shapes (hip roofs, L-shaped roofs, gables with ridges):
   the packs have roof textures and a few roof pieces only
 - Gates and round towers for town walls (the walls themselves use the stone wall texture)
-- Doors for the game's double doors and arches (a single door picture is stretched to fit)
 - Puddles on roads (the drawn puddles stay)
 
 Monsters (SRD 5.2.1):

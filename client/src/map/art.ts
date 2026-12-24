@@ -567,7 +567,14 @@ function drawInside(
       .find((b) => f.x > b.x0 && f.x < b.x1 && f.y > b.y0 && f.y < b.y1);
     stones += polyD(apron(f).map((q) => (box ? { x: Math.max(box.x0, Math.min(box.x1, q.x)), y: Math.max(box.y0, Math.min(box.y1, q.y)) } : q)));
   }
-  for (const d of by('door')) if (d.bid) stones += polyD(rect(d.x, d.y, d.w + 0.06, 0.62, d.a));
+  // (outside doors stand on stone, a little proud of the wall; the ones between rooms on a sill of wood)
+  const doorways = by('door').filter((d) => !d.secret).map((d) => ({ d, mat: wallAt(d, wallSets) }));
+  let sills = '';
+  for (const { d, mat } of doorways) {
+    if (mat === 'inner') sills += polyD(rect(d.x, d.y, d.w + 0.06, WALL_T.inner, d.a));
+    else if (d.bid) stones += polyD(rect(d.x, d.y, d.w + 0.06, WALL_T[mat] + 0.12, d.a));
+  }
+  layers.push({ d: sills, className: 'i-sill', tex: 'wall:post', when: 'tex' });
   layers.push({ d: stones, className: 'i-stone-edge', when: 'tex' }, { d: stones, className: 'i-stone', tex: 'floor:flag', when: 'tex' });
   // The floors' light and shade: worn paths, stains, dark along the walls, the furniture's shadows (board/indoor.ts).
   layers.push({ d: '', className: '', slot: 'inshade', when: 'tex' });
@@ -714,6 +721,19 @@ function drawInside(
     spots.push({ group: 'window', keys: ['window'], x: wi.x, y: wi.y, w: wi.w + 0.04, h: 0.3, a: wi.a, fit: true });
   }
   layers.push({ d: frames, className: 'i-window-frame', tex: 'wall:post', when: 'tex' });
+  // Doors stand in frames of their own wall's timber or stone: a jamb at each side.
+  const jambs = { 'wall:post': '', 'floor:flag': '' };
+  for (const { d, mat } of doorways) {
+    if (mat === 'cave') continue;
+    const stone = mat === 'stone' || mat === 'dungeon';
+    const [w, h] = [stone ? 0.2 : 0.14, WALL_T[mat] + 0.1];
+    const along = { x: Math.cos(d.a), y: Math.sin(d.a) };
+    for (const k of [-1, 1]) {
+      const p = add(d, along, k * (d.w / 2 + w / 2 - 0.05));
+      jambs[stone ? 'floor:flag' : 'wall:post'] += polyD(rect(p.x, p.y, w, h, d.a));
+    }
+  }
+  for (const [tex, d] of Object.entries(jambs)) layers.push({ d, className: 'i-window-frame', tex, when: 'tex' });
   layers.push({ d: windows, className: 'i-window', art: 'window' });
 
   return { layers, items, spots };
@@ -753,6 +773,19 @@ function wallSetsOf(buildings: Building[]): { walls: number[][]; mat: WallMat }[
     }
   }
   return [...sets].map(([mat, walls]) => ({ walls, mat }));
+}
+
+/** What the wall a door stands in is built of: the wall in line with it that ends nearest. */
+function wallAt(d: { x: number; y: number; a: number; w: number }, sets: { walls: number[][]; mat: WallMat }[]): WallMat {
+  let best: WallMat = 'inner';
+  let near = d.w / 2 + 0.4;
+  for (const { walls, mat } of sets)
+    for (const [x1, y1, x2, y2] of walls) {
+      if (Math.abs(Math.sin(Math.atan2(y2 - y1, x2 - x1) - d.a)) > 0.1) continue;
+      const r = Math.min(Math.hypot(x1 - d.x, y1 - d.y), Math.hypot(x2 - d.x, y2 - d.y));
+      if (r < near) [near, best] = [r, mat];
+    }
+  return best;
 }
 
 /** A door in a building's outside wall, with the way out of it (a unit vector). */

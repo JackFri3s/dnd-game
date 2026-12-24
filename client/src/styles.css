@@ -1529,6 +1529,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 /* Hearth aprons and threshold stones. */
 .i-stone-edge { fill: none; stroke: #1a130d; stroke-width: 0.1; stroke-linejoin: round; }
 .i-stone { stroke: none; }
+.i-sill { stroke: #140f0b; stroke-width: 0.04; }
 .i-partition { fill: none; stroke: #1f1b17; stroke-width: 0.14; stroke-linecap: square; }
 .i-cells { fill-rule: evenodd; }
 .i-wall { fill: none; stroke: #1f1b17; stroke-width: 0.32; stroke-linecap: round; stroke-linejoin: round; }
@@ -1623,7 +1624,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .token.hidden-token .token-ring { stroke-dasharray: 0.12 0.08; }
 /* Doors: drawn live, so they can open and close */
 .door .door-leaf { fill: #9a6b40; stroke: #1f1b17; stroke-width: 0.07; }
-.doors.outside .door .door-leaf { fill: #5a3c25; }
+.doors.outside .door .door-leaf:not(.pic) { fill: #5a3c25; }
 .door .door-swing { fill: none; stroke: #1f1b17; stroke-width: 0.04; stroke-dasharray: 0.12 0.1; opacity: 0.6; }
 .door .door-leaf.pic { fill: none; stroke: none; }
 .door.secret use { opacity: 0.55; }
