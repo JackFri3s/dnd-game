@@ -151,6 +151,8 @@ export const PlaceLayer = memo(function PlaceLayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [drawing, viewKey, covered, gone],
   );
+  // (each thing keeps its key when another is left out, so the others aren't drawn and read again)
+  const places = useMemo(() => new Map(drawing.items.map((it, i) => [it, i])), [drawing]);
   const sunHour = hour ?? HOURS.midday;
   // (the light of the hour on the roofs: with textures only)
   const roofLight = useMemo(() => (tex && place.kind === 'village' ? roofSun(place, sunOf(sunHour), { x: sunHour.shadow.dx, y: sunHour.shadow.dy }) : new Map<string, Layer[]>()), [tex, place, sunHour]);
@@ -227,8 +229,8 @@ export const PlaceLayer = memo(function PlaceLayer({
         {place.kind !== 'village' && place.kind !== 'wild' && place.kind !== 'blank' && <rect className={place.kind === 'cave' || place.kind === 'dungeon' ? 'i-void' : 'i-paper'} x={0} y={0} width={w} height={h} />}
         {drawing.layers.map(layer)}
         {drawing.shading && !tex && <image href={drawing.shading} x={0} y={0} width={w} height={h} preserveAspectRatio="none" className="v-shading" />}
-        {items.map((item, i) => (
-          <ItemView key={i} item={item} art={art} seed={place.seed} under={under} />
+        {items.map((item) => (
+          <ItemView key={places.get(item)} item={item} art={art} seed={place.seed} under={under} />
         ))}
         {/* The tall things' shadows falling on the low things standing in them (stalls, carts). */}
         {sun?.over && <image className="v-sun" href={sun.over} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />}

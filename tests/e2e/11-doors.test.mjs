@@ -88,8 +88,19 @@ async function villageDoor(dm, table) {
   );
   await dm.mouse.click(spot.x, spot.y);
   await dm.getByTestId('door-card').waitFor();
-  await dm.getByTestId('door-open').click();
-  await dm.locator(`[data-testid="${spot.id}"].open`).waitFor();
+  // It shows open on the DM's screen at once, before any answer can have come from the server.
+  const atOnce = await dm.evaluate(async (id) => {
+    document.querySelector('[data-testid="door-open"]').click();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    return document.querySelector(`[data-testid="${id}"]`).classList.contains('open');
+  }, spot.id);
+  check(atOnce, 'the door shows open the moment the DM opens it');
+  // Many quick taps: once the answers are in, it is as the server has it (as after a reload).
+  for (let i = 0; i < 5; i++) await dm.getByTestId('door-open').click();
+  await quietFor(dm, 800);
+  check((await dm.getByTestId(spot.id).getAttribute('class')).includes('closed'), 'after six taps the door is closed again');
+  await dm.reload();
+  await dm.locator(`[data-testid="${spot.id}"].closed`).waitFor();
 }
 
 // Ana can force the locked door (Athletics; a few tries at most) — it breaks open for good.

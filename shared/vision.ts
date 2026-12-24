@@ -13,7 +13,7 @@ export type TimeOfDay = 'day' | 'night';
 export type Weather = 'clear' | 'rain' | 'fog' | 'snow';
 
 /** How far anyone can see at all (map units; 1 = 5 ft). */
-const MAX_SIGHT = 60;
+export const MAX_SIGHT = 60;
 /** Outdoors at night, by moonlight. */
 const NIGHT_SIGHT = 16;
 const WEATHER_SIGHT: Record<Weather, number> = { clear: MAX_SIGHT, rain: 30, snow: 24, fog: 8 };
@@ -286,8 +286,15 @@ export function sightOf(
 
 type Building = Extract<Feature, { t: 'building' }>;
 
-/** Points just outside a building's walls, about one unit apart. */
+/** Points just outside a building's walls, about one unit apart (kept with the building). */
 function aroundBuilding(b: Building): Point[] {
+  let points = around.get(b);
+  if (!points) around.set(b, (points = pointsAround(b)));
+  return points;
+}
+const around = new WeakMap<Building, Point[]>();
+
+function pointsAround(b: Building): Point[] {
   const out: Point[] = [];
   const along = (ring: Point[], c: Point) => {
     for (let i = 0; i < ring.length; i++) {

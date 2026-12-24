@@ -8,7 +8,7 @@ import type { Feature, Place } from '../../../shared/places.ts';
 import { inBuilding } from '../../../shared/places.ts';
 import { partOutline } from '../../../shared/shapes.ts';
 import type { RoomState } from '../../../shared/protocol.ts';
-import { CELL, REGION, alwaysDark, exploredBit, fromB64, knownRoofs, lightsOf, litAtNight, roofedBuildings, seenRoofs, sightBlockers, visibility, type Sight, type Viewer } from '../../../shared/vision.ts';
+import { CELL, MAX_SIGHT, REGION, alwaysDark, exploredBit, fromB64, knownRoofs, lightsOf, litAtNight, roofedBuildings, seenRoofs, sightBlockers, visibility, type Sight, type Viewer } from '../../../shared/vision.ts';
 
 type Building = Extract<Feature, { t: 'building' }>;
 type Part = { x: number; y: number; w: number; h: number; a: number; round?: boolean };
@@ -110,12 +110,14 @@ function smoothCells(cx0: number, cy0: number, isSet: (cx: number, cy: number) =
     for (const step of [1, n]) {
       for (let line = 0; line < n; line++) {
         const start = step === 1 ? line * n : line;
-        const at = (k: number) => a[start + Math.min(n - 1, Math.max(0, k)) * step];
-        let sum = 0;
-        for (let k = -R; k <= R; k++) sum += at(k);
-        for (let k = 0; k < n; k++) {
-          b[start + k * step] = sum / (2 * R + 1);
-          sum += at(k + R + 1) - at(k - R);
+        // (past the ends, the end's own value goes on)
+        const first = a[start];
+        const last = a[start + (n - 1) * step];
+        let sum = first * R;
+        for (let k = 0; k <= R; k++) sum += a[start + k * step];
+        for (let k = 0, i = start; k < n; k++, i += step) {
+          b[i] = sum / (2 * R + 1);
+          sum += (k + R + 1 < n ? a[i + (R + 1) * step] : last) - (k >= R ? a[i - R * step] : first);
         }
       }
       [a, b] = [b, a];
@@ -187,12 +189,16 @@ function scratch(i: number, w: number, h: number): [HTMLCanvasElement, Ctx] {
   return [c, ctx];
 }
 
+/** What each fog picture was painted from: its text, and the map and explored pictures themselves. */
+const paintedFrom = new WeakMap<FogPicture, { place: Place; explored: unknown; text: string }>();
+
 /**
- * Paints the fog for a place into `out` (made or reused). `explored` from exploredPictures.
- * Returns null when there is nothing to fog.
+ * Paints the fog for a place on the canvas of `last` (null: a new one). `explored` from
+ * exploredPictures. Returns `last` itself when it would come out the same (a door opened that
+ * nobody can see), and null when there is nothing to fog.
  */
 export function paintFog(
-  out: HTMLCanvasElement | null,
+  last: FogPicture | null,
   state: RoomState,
   sight: { sight: Sight; viewers: Viewer[] },
   explored: { x: number; y: number; canvas: HTMLCanvasElement }[],
@@ -209,11 +215,19 @@ export function paintFog(
   const open = all.filter(isOpen);
   const seen = seenRoofs(roofs, sight.sight, sight.viewers);
   const known = knownRoofs(roofs, state.explored);
-  const segs = sightBlockers({ ...place, doors: state.doors }, state.doors);
-  const lights = lightsOf(place, state.tokens)
-    .filter((l) => sight.viewers.some((v) => Math.hypot(l.x - v.x, l.y - v.y) < 60 + l.r))
-    .map((l) => ({ ...l, poly: visibility(l, segs, l.r) }));
   const range = sight.sight.range;
+  // By day in clear weather all in view is seen (eyes reach no further): the lights add nothing.
+  const allLit = dark !== 'all' && !dark.length && (range === null || range >= MAX_SIGHT);
+  const segs = allLit ? [] : sightBlockers({ ...place, doors: state.doors }, state.doors);
+  const lights = allLit
+    ? []
+    : lightsOf(place, state.tokens)
+        .filter((l) => sight.viewers.some((v) => Math.hypot(l.x - v.x, l.y - v.y) < 60 + l.r))
+        .map((l) => ({ ...l, poly: visibility(l, segs, l.r) }));
+  const ids = (list: Building[]) => list.map((b) => all.indexOf(b));
+  const text = JSON.stringify([sight.sight.polys, range, sight.viewers, lights, ids(open), ids(seen), ids(known), night, colours]);
+  const was = last && paintedFrom.get(last);
+  if (was && was.place === place && was.explored === explored && was.text === text) return last;
 
   const box = { x: -10, y: -10, w: place.size.w + 20, h: place.size.h + 20 };
   // Pixels a unit: enough for soft, round edges (the picture is stretched smoothly); at most 1536
@@ -229,6 +243,14 @@ export function paintFog(
   sight.viewers.forEach((viewer, i) => {
     const poly = sight.sight.polys[i];
     if (!poly) return;
+    if (allLit) {
+      frame(v);
+      v.fillStyle = '#000';
+      v.beginPath();
+      polyPath(v, poly);
+      v.fill();
+      return;
+    }
     // Lit by the day (or moon): the range (or everywhere), less the dark buildings.
     a.setTransform(1, 0, 0, 1, 0, 0);
     a.globalCompositeOperation = 'source-over';
@@ -311,7 +333,7 @@ export function paintFog(
   k.drawImage(vc, 0, 0);
 
   // The fog: dark where unknown, dimmed where not seen now, and the night's blue over all.
-  const canvas = out ?? document.createElement('canvas');
+  const canvas = last?.canvas ?? document.createElement('canvas');
   if (canvas.width !== W || canvas.height !== H) {
     canvas.width = W;
     canvas.height = H;
@@ -344,5 +366,7 @@ export function paintFog(
     f.fillRect(0, 0, W, H);
     f.globalAlpha = 1;
   }
-  return { canvas, x: box.x, y: box.y, w: box.w, h: box.h };
+  const picture = { canvas, x: box.x, y: box.y, w: box.w, h: box.h };
+  paintedFrom.set(picture, { place, explored, text });
+  return picture;
 }

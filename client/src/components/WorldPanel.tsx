@@ -767,10 +767,10 @@ function DoorCard({ store, state, doorId, onClose }: { store: GameStore; state: 
         </button>
       ) : null}
       {!broken && <div className="button-row">
-        <button className="button primary" onClick={() => run(store.request('door:toggle', { doorId }))} data-testid="door-open">
+        <button className="button primary" onClick={() => run(store.door('door:toggle', { doorId }, { open: !open }))} data-testid="door-open">
           {open ? 'Close it' : 'Open it'}
         </button>
-        <button className="button" onClick={() => run(store.request('door:lock', { doorId, locked: !locked }))} data-testid="door-lock">
+        <button className="button" onClick={() => run(store.door('door:lock', { doorId, locked: !locked }, { locked: !locked, ...(locked ? {} : { open: false }) }))} data-testid="door-lock">
           {locked ? 'Unlock' : 'Lock'}
         </button>
         <button className="button" onClick={() => run(store.request('door:secret', { doorId, secret: !(secret && !found) }))} data-testid="door-secret">

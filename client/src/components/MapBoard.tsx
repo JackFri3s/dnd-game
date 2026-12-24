@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import type { MapEngine } from '../board/engine.ts';
 import type { OverlaySpec, TokenSpec } from '../board/overlay.ts';
 import { SvgWalker } from '../board/walk.ts';
-import { exploredPictures, paintFog, type FogColours } from '../board/fog.ts';
+import { exploredPictures, paintFog, type FogColours, type FogPicture } from '../board/fog.ts';
 import { hourOf, lightFor, tileGrade } from '../board/light.ts';
 import { bakeShadows, type Baked } from '../board/shadows.ts';
 import type { LoadedArt } from '../art.ts';
@@ -205,6 +205,8 @@ export function MapBoard({
   const engineRef = useRef<MapEngine | null>(null);
   const [engineState, setEngineState] = useState<'loading' | 'ready' | 'no-webgl' | 'failed'>('loading');
   const walker = useMemo(() => new SvgWalker(), []);
+  const fogPicture = useRef<FogPicture | null>(null);
+  const fogDoors = useRef(state.doors);
   const [styleTick, setStyleTick] = useState(0);
   const [size, setSize] = useState({ w: 0, h: 0 });
   // While panning or zooming, the camera lives here: the map is drawn from it each frame, and
@@ -256,6 +258,8 @@ export function MapBoard({
     );
     return () => {
       dead = true;
+      walker.stop();
+      fogPicture.current = null;
       engineRef.current?.destroy();
       engineRef.current = null;
     };
@@ -626,7 +630,6 @@ export function MapBoard({
 
   // ---- the fog of war: one picture, painted again when what is seen changes ----
   const explored = useMemo(() => exploredPictures(seen.explored), [seen.explored]);
-  const fogCanvas = useRef<HTMLCanvasElement | null>(null);
   // (of the creatures, the fog only cares where the party is and the lights carried: a monster
   // walking in the dark doesn't paint it again)
   const fogTokens = JSON.stringify(seen.tokens.filter((t) => t.kind === 'player' || t.light).map((t) => [t.kind === 'player', t.x, t.y, t.light ?? 0]));
@@ -636,6 +639,7 @@ export function MapBoard({
     const place = seen.place;
     // ("The whole map, but no creatures": no veil; the creatures nobody sees are left out)
     if (!place || !fog || !sight || fogLook === 'open') {
+      fogPicture.current = null;
       e.overlay.setFog(null);
       e.request();
       return;
@@ -653,15 +657,19 @@ export function MapBoard({
     const n = read('fog-night');
     // (outdoors the night's blue comes with the light of the hour)
     const colours: FogColours = { unexplored: u.css, unexploredAlpha: u.alpha, remembered: r.css, rememberedAlpha: r.alpha, night: n.css, nightAlpha: land ? 0 : n.alpha };
-    // (in a task of its own, after the sight was worked out: neither holds the screen up for long)
+    // (in a task of its own, after the sight was worked out: neither holds the screen up for long;
+    // after a door the door itself comes first, painted meanwhile by the tiles' worker)
+    const door = fogDoors.current !== seen.doors;
+    fogDoors.current = seen.doors;
     const timer = setTimeout(() => {
-      const pic = paintFog(fogCanvas.current, seen, sight, explored, colours);
-      if (pic) fogCanvas.current = pic.canvas;
+      const pic = paintFog(fogPicture.current, seen, sight, explored, colours);
+      if (pic === fogPicture.current) return;
+      fogPicture.current = pic;
       // (counted on the page, for checks that the fog isn't painted again for nothing)
       if (boxRef.current) boxRef.current.dataset.fogPaints = String(Number(boxRef.current.dataset.fogPaints ?? 0) + 1);
       e.overlay.setFog(pic);
       e.request();
-    });
+    }, door ? 80 : 0);
     return () => clearTimeout(timer);
   }, [engineState, seen.place, fog, fogLook, sight, explored, fogTokens, seen.doors, seen.settings.time, styleTick]); // eslint-disable-line react-hooks/exhaustive-deps
 

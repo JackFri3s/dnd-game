@@ -77,7 +77,7 @@ export interface Stroke {
 }
 
 /** A shape that cuts what is drawn (SVG path data in its frame `m`). */
-interface Clip {
+export interface Clip {
   d: string;
   m: M;
 }

@@ -4,7 +4,7 @@
 import type { Biome } from './biomes.ts';
 import type { UndergroundKind } from './underground.ts';
 import type { Trap } from './traps.ts';
-import type { Point } from './geometry.ts';
+import { dist, type Point } from './geometry.ts';
 import type { Loot } from './treasure.ts';
 import { distToPolyline, pointInPoly } from './shapes.ts';
 
@@ -281,6 +281,9 @@ export function doorState(doors: Record<string, DoorState> | undefined, d: Door)
   if (s?.broken) return { open: true, locked: false, broken: true, damage: s.damage ?? 0, secret, found };
   return { open: s?.open ?? !!d.open, locked: s?.locked ?? !!d.locked, broken: false, damage: s?.damage ?? 0, secret, found };
 }
+
+/** Whether someone standing at `p` can reach the door. */
+export const reachesDoor = (p: Point, d: Door) => dist(p, d) <= d.w / 2 + 1.3;
 
 /** The line a closed door blocks: [x1, y1, x2, y2]. */
 export const doorLine = (d: Door) => [d.x - (Math.cos(d.a) * d.w) / 2, d.y - (Math.sin(d.a) * d.w) / 2, d.x + (Math.cos(d.a) * d.w) / 2, d.y + (Math.sin(d.a) * d.w) / 2];

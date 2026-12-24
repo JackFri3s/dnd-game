@@ -1,7 +1,7 @@
 import { spellsOn } from '../../../shared/spells.ts';
 import { toUnits } from '../../../shared/geometry.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Entrance } from '../../../shared/places.ts';
+import { doorState, reachesDoor, type Entrance } from '../../../shared/places.ts';
 import type { Member, RoomState } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
 import { settingsLink, usePanelSide } from '../settings.ts';
@@ -275,7 +275,10 @@ export function PlayerGame({
             onTapDoor={(door) => {
               if (targeting.pending?.kind === 'attack') return void targeting.tapDoor(door);
               if (!myToken) return;
-              store.request('door:toggle', { doorId: door.id!, tokenId: myToken.id }).then(
+              // (closing shows at once; opening waits for the server: only it knows whether the door is locked)
+              const ask = { doorId: door.id!, tokenId: myToken.id };
+              const closing = doorState(state.doors, door).open && reachesDoor(myToken, door);
+              (closing ? store.door('door:toggle', ask, { open: false }) : store.request('door:toggle', ask)).then(
                 () => (setError(null), setStuckDoor(null)),
                 (e: Error) => {
                   setError(e.message);

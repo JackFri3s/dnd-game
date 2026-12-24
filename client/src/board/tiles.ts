@@ -7,12 +7,13 @@
 // - Tiles far away are freed (their textures reused): at most `maxTiles` are kept.
 // - When the map changes (a door, a roof, the hour), only the tiles it touches are painted
 //   again; the old ones stay on screen until every new one on screen has arrived, then the new
-//   ones fade in together (no patchwork of old and new while the light changes).
+//   ones fade in together (no patchwork of old and new while the light changes). A small change
+//   (a door) shows at once as a patch over the old tiles, which are painted again once it's quiet.
 
 import { Container, ImageSource, Sprite, Texture } from 'pixi.js';
 import type { Box, Op } from './ops.ts';
-import { stepFor } from './paint.ts';
-import type { PainterAnswer, PainterAsk, TileJob } from './painter.ts';
+import { PATCH_REST, boxesMeet, stepFor } from './paint.ts';
+import type { Patch, PainterAnswer, PainterAsk, TileJob } from './painter.ts';
 import type { Walked } from './walk.ts';
 
 /** Tile size in pixels. */
@@ -39,6 +40,8 @@ interface Tile {
   texture: Texture<ImageSource>;
   sprite: Sprite;
   stale: boolean;
+  /** Stale only where patches show the change already: no hurry, and nothing to fade. */
+  patched: boolean;
   /** Its new picture, waiting for the rest of the screen's (see `flush`). */
   next: ImageBitmap | null;
 }
@@ -110,6 +113,9 @@ export class TileLayer {
   readonly container = new Container();
   private tiles = new Map<string, Tile>();
   private spare: Texture<ImageSource>[] = [];
+  private patches: { box: Box; sprite: Sprite }[] = [];
+  /** Until when tiles under patches wait (see PATCH_REST). */
+  private restUntil = 0;
   private overview: Sprite | null = null;
   private overviewArea: Box = { x0: 0, y0: 0, x1: 1, y1: 1 };
   private area: Box = { x0: 0, y0: 0, x1: 1, y1: 1 };
@@ -143,6 +149,10 @@ export class TileLayer {
     this.container.interactiveChildren = false;
   }
 
+  /** Each thing as text, kept with it: what the walker didn't read again isn't written out again. */
+  private texts = new WeakMap<Op, string>();
+  private patternsSent = '';
+
   /** The map's drawing now (as read by walk.ts): only what changed is sent. */
   setScene(w: Walked, reset = false) {
     if (reset) {
@@ -162,7 +172,8 @@ export class TileLayer {
     const added: { id: number; op: Op }[] = [];
     const ids = new Map<string, number>();
     for (const op of w.ops) {
-      const base = JSON.stringify(op);
+      let base = this.texts.get(op);
+      if (base === undefined) this.texts.set(op, (base = JSON.stringify(op)));
       const n = (seen.get(base) ?? 0) + 1;
       seen.set(base, n);
       const key = n > 1 ? `${base}#${n}` : base;
@@ -184,7 +195,10 @@ export class TileLayer {
     this.scenesAsked++;
     const big = typeof screen === 'undefined' ? 0 : Math.max(screen.width, screen.height) * this.resolution;
     const sharpMax = Math.min(OVERVIEW_SHARP, Math.max(OVERVIEW_MAX, Math.ceil(big / 256) * 256));
-    this.painter.ask({ t: 'scene', order, added, patterns: w.patterns, images, tile: TILE, overviewMax: OVERVIEW_MAX, sharpMax, reset });
+    const patterns = JSON.stringify(w.patterns);
+    const samePatterns = patterns === this.patternsSent;
+    this.patternsSent = patterns;
+    this.painter.ask({ t: 'scene', order, added, patterns: samePatterns ? null : w.patterns, images, tile: TILE, overviewMax: OVERVIEW_MAX, sharpMax, reset, step: stepFor(this.cam.scale, this.resolution), seen: this.seen() });
   }
   private lastOrder: number[] = [];
 
@@ -202,13 +216,22 @@ export class TileLayer {
       this.area = a.area;
       this.stats.sceneMs = a.ms;
       if (a.dirty === 'all') {
-        for (const t of this.tiles.values()) t.stale = true;
+        for (const t of this.tiles.values()) [t.stale, t.patched] = [true, false];
       } else {
         for (const t of this.tiles.values()) {
           const w = TILE / 2 ** t.step;
           const b = { x0: t.i * w, y0: t.j * w, x1: (t.i + 1) * w, y1: (t.j + 1) * w };
-          if (a.dirty.some((d) => d.x1 > b.x0 && d.x0 < b.x1 && d.y1 > b.y0 && d.y0 < b.y1)) t.stale = true;
+          if (!a.dirty.some((d) => boxesMeet(d, b))) continue;
+          t.patched = !!a.patches && (t.patched || !t.stale);
+          t.stale = true;
         }
+      }
+      if (a.patches) {
+        this.restUntil = performance.now() + PATCH_REST;
+        setTimeout(() => this.ask(performance.now()), PATCH_REST + 20);
+        for (const p of a.patches) this.addPatch(p);
+        this.layout();
+        if (a.patches.length) this.onChange();
       }
       this.lastAsk = '';
       this.ready = true;
@@ -224,7 +247,7 @@ export class TileLayer {
         old.destroy({ texture: true, textureSource: true });
       }
       this.layout();
-      this.onChange();
+      this.changed(this.overview);
       this.onReady();
     } else if (a.t === 'tile') {
       this.stats.paintMs += a.ms;
@@ -233,6 +256,19 @@ export class TileLayer {
     } else {
       console.warn('map tiles:', a.why);
     }
+  }
+
+  private addPatch({ bitmap, box }: Patch) {
+    // (over an older one of the same place: that one goes)
+    const inside = (o: Box) => o.x0 >= box.x0 && o.y0 >= box.y0 && o.x1 <= box.x1 && o.y1 <= box.y1;
+    for (const p of this.patches.filter((o) => inside(o.box))) this.dropPatch(p);
+    this.patches.push({ box, sprite: new Sprite(new Texture({ source: new ImageSource({ resource: bitmap, scaleMode: 'linear' }) })) });
+  }
+
+  private dropPatch(p: { box: Box; sprite: Sprite }) {
+    this.patches = this.patches.filter((o) => o !== p);
+    (p.sprite.texture.source.resource as ImageBitmap | null)?.close?.();
+    p.sprite.destroy({ texture: true, textureSource: true });
   }
 
   private tileWorld(step: number) {
@@ -247,8 +283,10 @@ export class TileLayer {
       old.next?.close();
       old.next = bitmap;
       old.stale = false;
+      const same = old.patched;
       this.layout();
-      this.onChange();
+      // (under a patch it looks as it did: nothing to draw)
+      if (!same) this.changed(old.sprite);
       return;
     }
     let texture = this.spare.pop();
@@ -257,7 +295,7 @@ export class TileLayer {
       texture.source.resource = bitmap;
       texture.source.update();
     } else texture = new Texture({ source: new ImageSource({ resource: bitmap, scaleMode: 'linear' }) });
-    this.tiles.set(key, { step, i, j, texture, sprite: new Sprite(texture), stale: false, next: null });
+    this.tiles.set(key, { step, i, j, texture, sprite: new Sprite(texture), stale: false, patched: false, next: null });
     this.stats.made++;
     const max = this.maxTilesFor(this.screen);
     if (this.tiles.size > max) {
@@ -271,7 +309,13 @@ export class TileLayer {
     }
     this.stats.mostKept = Math.max(this.stats.mostKept, this.tiles.size);
     this.layout();
-    this.onChange();
+    const made = this.tiles.get(key);
+    if (made) this.changed(made.sprite);
+  }
+
+  /** Asks for the screen to be drawn again when this is on it (not for the tiles ready around it). */
+  private changed(s: Sprite) {
+    if (this.container.children.includes(s)) this.onChange();
   }
 
   private forget(key: string, t: Tile) {
@@ -298,7 +342,7 @@ export class TileLayer {
     let any = false;
     for (const p of here) {
       const t = this.tiles.get(`${step}/${p.i}/${p.j}`);
-      if (t?.stale) waiting = true;
+      if (t?.stale && !t.patched) waiting = true;
       if (t?.next) any = true;
     }
     if (waiting) return;
@@ -307,7 +351,7 @@ export class TileLayer {
     const now = performance.now();
     for (const [key, t] of this.tiles) {
       if (!t.next) continue;
-      if (shown.has(key)) {
+      if (shown.has(key) && !t.patched) {
         // (the ghost takes the old picture's source; the tile gets a new one)
         this.ghosts.push({ tile: t, sprite: new Sprite(new Texture({ source: t.texture.source })), start: now });
         t.texture.source = new ImageSource({ resource: t.next, scaleMode: 'linear' });
@@ -317,6 +361,7 @@ export class TileLayer {
         t.texture.source.update();
       }
       t.next = null;
+      t.patched &&= t.stale;
     }
   }
 
@@ -343,6 +388,7 @@ export class TileLayer {
   }
 
   private dropTiles() {
+    for (const p of [...this.patches]) this.dropPatch(p);
     for (const [k, t] of [...this.tiles]) this.forget(k, t);
     this.container.removeChildren();
     this.lastAsk = '';
@@ -390,7 +436,7 @@ export class TileLayer {
     const want: TileJob[] = this.tilesOver(step, this.seen(), still ? 1 : 0)
       .filter((p) => {
         const have = this.tiles.get(key(p));
-        return !have || have.stale;
+        return !have || (have.stale && !(have.patched && now < this.restUntil));
       })
       .sort((a, b) => dist(a) - dist(b))
       .slice(0, ASK_AHEAD)
@@ -421,6 +467,11 @@ export class TileLayer {
     const list: Sprite[] = [];
     const here = this.tilesOver(step, r);
     this.flush(here, step);
+    // (a patch goes once the tiles under it are painted again)
+    for (const p of [...this.patches]) {
+      const under = this.tilesOver(step, p.box).map((k) => this.tiles.get(`${step}/${k.i}/${k.j}`));
+      if (under.length && under.every((t) => t && !t.stale && !t.next)) this.dropPatch(p);
+    }
     const missing = here.some((p) => !this.tiles.has(`${step}/${p.i}/${p.j}`));
     if (missing) {
       if (this.overview) {
@@ -453,6 +504,23 @@ export class TileLayer {
       g.sprite.height = g.tile.sprite.height;
       list.push(g.sprite);
     }
+    // (a patch lies as its part of the tiles does, whose edges are on whole pixels: nothing shifts
+    // when the tiles take over)
+    const within = (v: number, at: (edge: number) => number) => {
+      const k = Math.floor(v / t);
+      const from = at(k * t);
+      return from + (v / t - k) * (at((k + 1) * t) - from);
+    };
+    const atX = (x: number) => toPx(mx + (x - cam.x) * cam.scale);
+    const atY = (y: number) => toPx(my + (y - cam.y) * cam.scale);
+    for (const { box: b, sprite } of this.patches) {
+      const x = within(b.x0, atX);
+      const y = within(b.y0, atY);
+      sprite.position.set(x, y);
+      sprite.width = within(b.x1, atX) - x;
+      sprite.height = within(b.y1, atY) - y;
+      list.push(sprite);
+    }
     const kids = this.container.children;
     if (list.length !== kids.length || list.some((s, n) => kids[n] !== s)) {
       this.container.removeChildren();
@@ -478,6 +546,7 @@ export class TileLayer {
   destroy() {
     this.painter.stop();
     for (const g of [...this.ghosts]) this.unghost(g);
+    for (const p of [...this.patches]) this.dropPatch(p);
     for (const t of this.tiles.values()) t.next?.close();
     const textures = [...[...this.tiles.values()].map((t) => t.texture), ...this.spare, ...(this.overview ? [this.overview.texture] : [])];
     this.container.destroy({ children: true });

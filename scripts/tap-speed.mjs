@@ -10,7 +10,8 @@
 //   frozen  the longest stretch each device was busy (no frames, no taps) in the 1.5 s after it
 // --budget fails (exit 1) when an answer never comes or takes over ANSWER ms, or a device
 // freezes for over FROZEN ms. --profile NAME saves CPU profiles of that tap.
-// Needs `npm run build` and a server running.
+// Needs `npm run build` and a server running (with the packs' art in art-build/ the map has it, as
+// on the live site: the taps start once it is loaded and painted).
 import { chromium, devices } from 'playwright';
 import { writeFileSync } from 'node:fs';
 import { addMonster, centre, makePlace, startGame } from '../tests/e2e/helpers.mjs';
@@ -62,7 +63,11 @@ await dm.getByTestId('tab-world').click();
 
 const pages = { dm, phone: ana, main: table };
 for (const p of Object.values(pages)) {
-  await p.waitForFunction(() => document.querySelector('[data-painted="yes"]'), null, { timeout: 60000 }).catch(() => {});
+  await p.getByTestId('art-credit').first().waitFor({ state: 'attached', timeout: 15000 }).catch(() => {});
+}
+for (const p of Object.values(pages)) {
+  // (painted, and nothing being worked out any more, as the hour's shadows, for a few seconds)
+  await p.waitForFunction(() => document.querySelector('[data-painted="yes"]') && performance.now() - Math.max(0, ...window.__taps.long.map((l) => l.at + l.ms)) > 3000, null, { timeout: 60000, polling: 200 }).catch(() => {});
   const cdp = await p.context().newCDPSession(p);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   p.cdp = cdp;
@@ -182,9 +187,11 @@ if (where === 'village' && (await dm.getByTestId('folk').count())) {
 }
 // (a door the Main Screen shows too, where opening it is seen: not one under a roof)
 const shown = new Set(await table.locator('[data-testid^="door-d"]').evaluateAll((els) => els.map((e) => e.dataset.testid)));
-const door = await nearest(dm, [...shown].map((id) => `[data-testid="${id}"].tappable`).join(',') || DOOR, 'Ana');
-if (door) {
-  const id = await door.getAttribute('data-testid');
+const nearDoor = await nearest(dm, [...shown].map((id) => `[data-testid="${id}"].tappable`).join(',') || DOOR, 'Ana');
+if (nearDoor) {
+  // (from here on by its own id: looking through that long list costs the page a second by itself)
+  const id = await nearDoor.getAttribute('data-testid');
+  const door = dm.locator(`[data-testid="${id}"].tappable`);
   await measure('dm', 'tap a door', () => tapEl(dm, door), [[dm, q('[data-testid="door-card"]')]]);
   const was = id ? await table.getByTestId(id).getAttribute('class').catch(() => '') : '';
   if (id && (await dm.getByTestId('door-card').count())) await measure('dm', 'open/close a door', () => dm.getByTestId('door-open').click(), [[table, `${q(`[data-testid="${id}"]`)}?.getAttribute('class') !== ${JSON.stringify(was)}`]]);
