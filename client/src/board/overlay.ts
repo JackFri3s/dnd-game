@@ -225,6 +225,32 @@ function shape(gr: Graphics, loops: Loop[], look: Look, opts: { width?: number; 
   }
 }
 
+/** The DM's mark on something the players can't see: a red dashed ring with an eye at the top. */
+function hiddenMark(x: number, y: number, r: number, css: CssProbe): Container {
+  const c = new Container();
+  c.position.set(x, y);
+  const gr = g();
+  shape(gr, [circleLoop(0, 0, r)], css.get('circle.hidden-ring'), { noFill: true });
+  c.addChild(gr, hiddenEye(0, -r, Math.min(0.8, r * 0.9), css));
+  return c;
+}
+
+/** A white eye with a black pupil, `w` map units wide. */
+function hiddenEye(x: number, y: number, w: number, css: CssProbe): Graphics {
+  const gr = g();
+  gr.position.set(x, y);
+  const [a, b] = [(w / 2) * S, w * 0.52 * S];
+  gr.moveTo(-a, 0).quadraticCurveTo(0, -b, a, 0).quadraticCurveTo(0, b, -a, 0).closePath();
+  const white = css.get('path.hidden-eye');
+  const f = fillOf(white);
+  if (f) gr.fill(f);
+  const st = strokeOf(white, w * 0.09);
+  if (st) gr.stroke({ ...st, join: 'round' });
+  gr.circle(0, 0, w * 0.17 * S).fill({ color: st?.color ?? 0, alpha: 1 });
+  gr.circle(-w * 0.055 * S, -w * 0.06 * S, w * 0.045 * S).fill(f ?? 0xffffff);
+  return gr;
+}
+
 /** A short line of text in map units (drawn at a 48 pixel font and scaled down). */
 function label(text: string, size: number, look: Look, opts: { anchorY?: number; weight?: string; strokeWidth?: number; strokeLook?: Look | null; family?: string } = {}) {
   const fill = look.fill ?? { color: 0xffffff, alpha: 1 };
@@ -379,6 +405,8 @@ export class Overlay {
           mark.position.set(t.x, t.y);
           c.addChild(mark);
         }
+        // (its ring is red and dashed already: only the eye)
+        if (!t.found) c.addChild(hiddenEye(t.x, t.y - Math.max(t.r, 0.45), 0.62, css));
         if (t.label) {
           const look = css.get(`${state}>text.trap-label`);
           const tl = label(t.label, 0.24, look, { strokeWidth: look.width });
@@ -391,7 +419,6 @@ export class Overlay {
     this.entrances.update(JSON.stringify([spec.entrances, spec.encounters]), (c) => {
       for (const e of spec.entrances) {
         const state = `g.entrance.${e.kind}${e.hidden ? '.hidden' : ''}`;
-        const gr = g();
         const ent = css.get(state);
         // The way itself is in the map's art (map/art.ts exitSpots); without the art, it's drawn
         // here as a thing.
@@ -400,12 +427,7 @@ export class Overlay {
           o.alpha = ent.opacity;
           c.addChild(o);
         }
-        // (the DM's mark: a faint dashed edge when hidden from the players)
-        if (e.hidden) {
-          const dot = css.get(`${state}>circle.entrance-dot`);
-          shape(gr, [circleLoop(e.x, e.y, 1.15)], dot, { width: 0.05, fillAlpha: 0, strokeAlpha: ent.opacity * 0.7, dash: [0.2, 0.14] });
-          c.addChild(gr);
-        }
+        if (e.hidden) c.addChild(hiddenMark(e.x, e.y, 1.15, css));
       }
       for (const m of spec.encounters) {
         const gr = g();
@@ -764,6 +786,14 @@ export class Overlay {
         if (ff) bar.fill(ff);
       }
       c.addChild(bar);
+    }
+    if (t.hidden) {
+      // (the creature is faded, the DM's mark on it isn't)
+      for (const k of c.children) k.alpha *= c.alpha;
+      c.alpha = 1;
+      const mark = hiddenMark(0, 0, 0.62, css);
+      mark.rotation = rot;
+      c.addChild(mark);
     }
     return lit;
   }

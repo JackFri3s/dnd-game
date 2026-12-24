@@ -1607,9 +1607,9 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .fu-carving { fill: none; stroke: #6f695e; stroke-width: 0.05; }
 .fu-bones line { stroke: #efe8d6; stroke-width: 0.1; stroke-linecap: round; }
 .fu-rubble path { fill: #a39d90; stroke: #3d3a33; stroke-width: 0.04; }
-.entrance .entrance-dot { fill: var(--bg); stroke: var(--path); stroke-width: 0.1; }
+.hidden-ring { fill: none; stroke: #e2705c; stroke-width: 0.06; stroke-dasharray: 0.2 0.14; }
+.hidden-eye { fill: #fbf7ee; stroke: #15100d; }
 .entrance.hidden { opacity: 0.6; }
-.entrance.hidden .entrance-dot { stroke-dasharray: 0.15 0.1; }
 .entrance.tappable { cursor: pointer; }
 .map-board.aiming .entrances { pointer-events: none; }
 .encounter-ring { fill: var(--range); fill-opacity: 0.08; stroke: var(--range); stroke-width: 0.08; stroke-dasharray: 0.3 0.2; }
@@ -1679,7 +1679,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 
 /* Traps and secret doors */
 .trap .trap-area { fill: rgba(200, 50, 30, 0.18); stroke: #b33a22; stroke-width: 0.06; stroke-dasharray: 0.15 0.1; }
-.trap.unfound .trap-area { fill: rgba(200, 50, 30, 0.08); stroke-opacity: 0.6; }
+.trap.unfound .trap-area { fill: rgba(200, 50, 30, 0.08); stroke: #e2705c; }
 .trap.unfound .trap-icon, .trap.unfound .trap-label { opacity: 0.6; }
 .trap.disarmed .trap-area { fill: rgba(90, 90, 90, 0.15); stroke: #666; }
 .trap .trap-pit { fill: #1b1611; stroke: #4a3a28; stroke-width: 0.08; }
