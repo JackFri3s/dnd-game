@@ -5,7 +5,7 @@ import type { Camera } from './MapBoard.tsx';
 import { CalibrationControls } from './CalibrationControls.tsx';
 import { Icon } from './Icon.tsx';
 import { autoFocus, shownView } from '../camera.ts';
-import { AMBIENCES, MUSICS, SOUND_DEFAULTS, soundScene } from '../sound.ts';
+import { AMBIENCES, MUSICS, SOUND_DEFAULTS, soundScene } from '../sounds.ts';
 import type { SoundSettings } from '../../../shared/protocol.ts';
 
 /**
@@ -145,7 +145,7 @@ function SoundControls({ state, set }: { state: RoomState; set: (s: SoundSetting
       <label className="field">
         <span>Sounds of the place</span>
         <select value={s.ambience} onChange={(e) => set({ ambience: e.target.value as SoundSettings['ambience'] })} data-testid="sound-ambience">
-          <option value="auto">Automatic (now: {label(AMBIENCES, now.ambience).toLowerCase()})</option>
+          <option value="auto">Automatic (now: {label(AMBIENCES, now.ambience)})</option>
           {AMBIENCES.map((a) => (
             <option key={a.id} value={a.id}>
               {a.label}
@@ -156,7 +156,7 @@ function SoundControls({ state, set }: { state: RoomState; set: (s: SoundSetting
       <label className="field">
         <span>Music</span>
         <select value={s.music} onChange={(e) => set({ music: e.target.value as SoundSettings['music'] })} data-testid="sound-music">
-          <option value="auto">Automatic (now: {label(MUSICS, now.music).toLowerCase()})</option>
+          <option value="auto">Automatic (now: {label(MUSICS, now.music)})</option>
           {MUSICS.map((m) => (
             <option key={m.id} value={m.id}>
               {m.label}

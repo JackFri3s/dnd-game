@@ -13,7 +13,7 @@ export type PanelSide = 'bottom' | 'right';
 export interface Settings {
   unit: DistanceUnit;
   look: Look;
-  /** Sound on this device (the Main Screen, or a player at home): dice, doors, music. */
+  /** Sound on this device (the Main Screen, or a player at home): places, music, dice. */
   sound: 'on' | 'off';
   /** Roll real dice and type in the results, or let the screen roll. */
   dice: 'screen' | 'real';

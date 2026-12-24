@@ -63,7 +63,7 @@ export default async function (t) {
   await dm.getByTestId('sound-ambience').selectOption('tavern');
   await dm.getByTestId('sound-music').selectOption('off');
   await table.keyboard.press('Shift');
-  await table.getByTestId('sound-playing').waitFor({ state: 'attached' });
+  await table.locator('[data-testid="sound-playing"][data-sound="tavern off"]').waitFor({ state: 'attached' });
   await dm.getByTestId('tab-table').click();
 
   // Playing from home: the Main Screen's view and its handouts on the phone.

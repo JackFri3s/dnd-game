@@ -6,6 +6,7 @@ export { Account } from './accounts.ts';
 import type { ErrorReport } from './ops.ts';
 import { accountId, normalEmail, sendSignInEmail } from './accounts.ts';
 import { ART_FILE, artBucket, artFile, isTicket } from './art.ts';
+import { SOUND_PATH, soundFile } from './sound.ts';
 
 // The Worker is the front door: it serves the game API and sends each
 // game's connections to that game's own GameRoom (a Durable Object).
@@ -202,6 +203,10 @@ export default {
       }
       return artFile(bucket, art[1]);
     }
+
+    // A recording for the Main Screen (worker/sound.ts).
+    const recording = url.pathname.match(SOUND_PATH);
+    if (recording && request.method === 'GET') return soundFile(env, recording[1]);
 
     // A device connects to a game.
     const ws = url.pathname.match(WS_PATH);

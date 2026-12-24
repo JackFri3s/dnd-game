@@ -3,6 +3,7 @@ import { AccountRow } from './SignIn.tsx';
 import { LANGS, getLang, setLang } from '../i18n.ts';
 import { artLevel } from '../art.ts';
 import { settingsBack, useSettings, updateSettings, type Look, type Settings } from '../settings.ts';
+import { KEVIN_MACLEOD } from '../sounds.ts';
 import { Icon } from '../components/Icon.tsx';
 
 const LOOKS: { id: Look; label: string }[] = [
@@ -74,7 +75,7 @@ export function SettingsPage() {
           <Pick on={settings.unit === 'ft'} onClick={() => updateSettings({ unit: 'ft' })}>Feet</Pick>
           <Pick on={settings.unit === 'm'} onClick={() => updateSettings({ unit: 'm' })}>Metres</Pick>
         </Row>
-        <Row name="Sound" note="On the Main Screen: dice, doors, music">
+        <Row name="Sound" note="On the Main Screen: places, music, dice">
           <Pick on={settings.sound !== 'off'} onClick={() => updateSettings({ sound: 'on' })} testId="sound-on">On</Pick>
           <Pick on={settings.sound === 'off'} onClick={() => updateSettings({ sound: 'off' })} testId="sound-off">Off</Pick>
         </Row>
@@ -97,6 +98,15 @@ export function SettingsPage() {
           ))}
         </Row>
         <AccountRow />
+        <details className="hint" data-testid="sound-credits">
+          <summary>Who made the music and sounds</summary>
+          <p>
+            <span translate="no">{KEVIN_MACLEOD.map((t) => `“${t}”`).join(', ')}</span>: by{' '}
+            <span translate="no">Kevin MacLeod</span> (<a href="https://incompetech.com" target="_blank" rel="noreferrer">incompetech.com</a>), licensed under{' '}
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">Creative Commons: By Attribution 4.0</a>. The volume was changed.
+          </p>
+          <p>The other music and the sounds of places were given away freely by musicians and recordists on freesound.org and opengameart.org. Thank you!</p>
+        </details>
 
         <div className="grow" />
         <hr />

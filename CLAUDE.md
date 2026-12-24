@@ -7,9 +7,9 @@ https://dnd.chasingthemoon.org; `main` deploys automatically.
 ## Layout
 - `shared/`: code used by both the server and the screens: rules, generators (`generate.ts`, which runs the village stages in `village/`, `buildings.ts`, `land.ts`), geometry helpers in `shapes.ts` (reuse them, don't write new copies), travel, cover, vision, protocol types (`protocol.ts`).
 - `worker/`: Cloudflare Worker + Durable Objects. `room/` is the game: `game-room.ts` (the Durable Object and the request table), `game.ts` (load, save, broadcast), `players.ts` (`forPlayers`), `clean.ts` (input checks), `rules.ts`, and `handlers/` (one file per area: session, table, map, doors, combat, attacks, characters, world, story, saves); `campaign.ts` saves and images; `accounts.ts` email sign-in.
-- `client/src/`: React 19. `pages/` (DmGame, PlayerGame, TableScreen…), `components/`, `map/art.ts` (map drawing), `styles.css`, `sound.ts`, `rules/` (SRD data).
+- `client/src/`: React 19. `pages/` (DmGame, PlayerGame, TableScreen…), `components/`, `map/art.ts` (map drawing), `styles.css`, `sound.ts` and `sounds.ts`, `rules/` (SRD data).
 - `tests/unit` (node:test), `tests/e2e` (Playwright, several devices playing together).
-- `PLAN.md` (what's being built), `DESIGN.md` (decisions), `docs/ART.md`, `docs/UI.md`, `docs/WORLD.md` (the world we're aiming for, the plan and where Noah's reference maps are: read it before any generator or map-art work).
+- `PLAN.md` (what's being built), `DESIGN.md` (decisions), `docs/ART.md`, `docs/SOUND.md` (the recordings: where they are, come from and when they play), `docs/UI.md`, `docs/WORLD.md` (the world we're aiming for, the plan and where Noah's reference maps are: read it before any generator or map-art work).
 
 ## Commands
 - Typecheck: `npm run typecheck` · Unused code: `npm run lint:unused` (knip, also in CI) · Unit tests: `npm run test:unit`
@@ -53,4 +53,4 @@ https://dnd.chasingthemoon.org; `main` deploys automatically.
   cheap; decisions, code and anything about bugs, rules or secrets stay with the main session or its own agent.
 
 ## To-do list
-The project's shared to-do list is the artifact https://claude.ai/artifact/6NeaFmrN9aMHKyiaUHdwdD (collection `items`; fields title, area, status `todo` | `doing` | `waiting` | `done`, note, order, created, doneAt). Read it at the start of a session to see what's planned and in progress. Set an item to `doing` when work starts and to `done` when it's live, and add new items for new work. Write with `if_version`.
+The project's shared to-do list is the artifact https://claude.ai/artifact/6NeaFmrN9aMHKyiaUHdwdD (collection `items`; fields title, area, status `todo` | `doing` | `waiting` | `done`, note, order, created, doneAt). Read it at the start of a session to see what's planned and in progress. Set an item to `doing` when work starts and to `done` when it's live, and add new items for new work. After every step (a push, a check result, a deploy, a decision) bring the "START HERE" item and the items being worked on up to date, saying plainly what is live and what isn't. Write with `if_version`.

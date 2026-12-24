@@ -70,9 +70,9 @@ export function cleanKey(value: unknown): string {
   return key;
 }
 
-const AMBIENCES = ['village', 'forest', 'tavern', 'cave', 'night', 'rain', 'storm', 'sea', 'none', 'auto'] as const;
+const AMBIENCES = ['village', 'market', 'tavern', 'home', 'smithy', 'temple', 'forest', 'river', 'swamp', 'sea', 'snow', 'cave', 'night', 'rain', 'storm', 'none', 'auto'] as const;
 
-const MUSICS = ['calm', 'mystery', 'tense', 'battle', 'sad', 'off', 'auto'] as const;
+const MUSICS = ['town', 'inn', 'travel', 'night', 'mystery', 'tense', 'battle', 'sad', 'off', 'auto'] as const;
 
 export function cleanSound(s: SoundSettings): SoundSettings {
   return {

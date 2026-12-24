@@ -5,21 +5,22 @@ import react from '@vitejs/plugin-react';
 import { cloudflare } from '@cloudflare/vite-plugin';
 
 /**
- * Trying the art on this computer (docs/ART.md): while `npm run dev` or `vite preview` runs, the
- * files built into art-build/art/ are served at /api/art/ (where the real server serves them from
- * private storage), to this computer and the local network only. A screen asks for them after
+ * Trying the art and the sounds on this computer (docs/ART.md, docs/SOUND.md): while `npm run dev` or `vite preview` runs, the
+ * files in art-build/art/ and art-build/sounds/ are served at /api/art/ and /api/sound/ (where the real server serves them from
+ * private storage), to this computer and the local network only. A screen asks for the art after
  * opening the game with `?art=local`. Only a dev/preview server hook: never part of the build.
  */
 function localArt(): Plugin {
-  const dir = resolve(import.meta.dirname, 'art-build/art');
+  const dir = resolve(import.meta.dirname, 'art-build');
   const local = (ip = '') => /^(::1|127\.|::ffff:127\.|10\.|::ffff:10\.|192\.168\.|::ffff:192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::ffff:172\.(1[6-9]|2\d|3[01])\.|fe80:)/.test(ip);
   const serve = (server: ViteDevServer | PreviewServer) => {
     server.middlewares.use((req, res, next) => {
-      const m = req.url?.match(/^\/api\/art\/([\w-]+(?:\.(?:sd|hi|lo))?\.webp|index(?:-\d{1,3})?\.json)(\?.*)?$/);
-      if (!m || !local(req.socket.remoteAddress) || !existsSync(join(dir, m[1]))) return next();
-      res.setHeader('content-type', m[1].endsWith('.json') ? 'application/json' : 'image/webp');
+      const m = req.url?.match(/^\/api\/(?:(art)\/([\w-]+(?:\.(?:sd|hi|lo))?\.webp|index(?:-\d{1,3})?\.json)|(sound)\/(snd-[\w-]+\.mp3))(?:\?.*)?$/);
+      const file = m && join(dir, m[1] ? 'art' : 'sounds', m[2] ?? m[4]);
+      if (!file || !local(req.socket.remoteAddress) || !existsSync(file)) return next();
+      res.setHeader('content-type', file.endsWith('.json') ? 'application/json' : file.endsWith('.mp3') ? 'audio/mpeg' : 'image/webp');
       res.setHeader('cache-control', 'no-store');
-      res.end(readFileSync(join(dir, m[1])));
+      res.end(readFileSync(file));
     });
   };
   return { name: 'local-art', configureServer: serve, configurePreviewServer: serve };

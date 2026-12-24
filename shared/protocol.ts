@@ -100,12 +100,12 @@ export interface CampaignSettings {
   house?: HouseRules;
   /** Who answers when a player talks to someone: the DM, or the people themselves (the DM can always step in). */
   voices?: 'dm' | 'auto';
-  /** What the Main Screen plays: sounds of the place, music, and how loud (see client/src/sound.ts). */
+  /** What the Main Screen plays: sounds of the place, music, and how loud (see client/src/sounds.ts). */
   sound?: SoundSettings;
 }
 
-export type Ambience = 'village' | 'forest' | 'tavern' | 'cave' | 'night' | 'rain' | 'storm' | 'sea' | 'none';
-export type Music = 'calm' | 'mystery' | 'tense' | 'battle' | 'sad' | 'off';
+export type Ambience = 'village' | 'market' | 'tavern' | 'home' | 'smithy' | 'temple' | 'forest' | 'river' | 'swamp' | 'sea' | 'snow' | 'cave' | 'night' | 'rain' | 'storm' | 'none';
+export type Music = 'town' | 'inn' | 'travel' | 'night' | 'mystery' | 'tense' | 'battle' | 'sad' | 'off';
 export interface SoundSettings {
   /** 'auto': picked from the place, the time, the weather and whether there's a fight. */
   ambience?: Ambience | 'auto';
