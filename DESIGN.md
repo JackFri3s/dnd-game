@@ -206,6 +206,13 @@ areas. In a fight they count down turn by turn; outside one, `passTime()` (`work
 counts them down when time moves on: travel, day turning to night (counted as 8 hours), and the
 DM's "Let time pass" buttons. Rests should call it too.
 
+### 8a. Where fights, animations and the app are going (Noah, December 2026)
+These are first directions, not final designs: build a playable version, let Noah test it, improve it, and repeat until it feels right.
+- **Fights: tap who, then what.** You tap a creature (or yourself) and see only what you can do to it. D&D's possibilities are endless, so there is always room for something that isn't on any list.
+- **Animations: lively, but detailed and immersive.** More than quick effects: every kind of attack and spell should feel like itself. A tap still answers first.
+- **No tutorial for now.** The game is still far simpler than D&D itself; none of the ideas fit. Don't bring it back until the game has grown.
+- **Installable app: also opens your character offline.** The first direction, to be improved.
+
 ## 9. Saving: exact restore
 
 - **Campaign vs game:** a *campaign* is the saved world (maps, tokens, characters, ...). A *game* is one evening's connection (the 4-letter code on the Main Screen). The DM opens a campaign in a game; every change is written to the campaign immediately. A campaign can only be open in one game at a time.
