@@ -1,6 +1,6 @@
 import { spellsOn } from '../../../shared/spells.ts';
 import { mapText } from '../i18n.ts';
-import { folkGone, unseenText, useSight, type FogMode } from './FogLayer.tsx';
+import { folkGone, mapSeen, unseenText, useSight, type FogMode } from './FogLayer.tsx';
 import { WeatherLayer } from './WeatherLayer.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { MapEngine } from '../board/engine.ts';
@@ -632,7 +632,6 @@ export function MapBoard({
   }, [engineState, place, gone, state.board, state.doors, art, openRoofs, roofs, showLocks, gridOn, styleTick, sunUrl, hour.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- the fog of war: one picture, painted again when what is seen changes ----
-  const explored = useMemo(() => exploredPictures(seen.explored), [seen.explored]);
   // (of the creatures, the fog only cares where the party is and the lights carried: a monster
   // walking in the dark doesn't paint it again)
   const fogTokens = JSON.stringify(seen.tokens.filter((t) => t.kind === 'player' || t.light).map((t) => [t.kind === 'player', t.x, t.y, t.light ?? 0]));
@@ -665,7 +664,7 @@ export function MapBoard({
     const door = fogDoors.current !== seen.doors;
     fogDoors.current = seen.doors;
     const timer = setTimeout(() => {
-      const pic = paintFog(fogPicture.current, seen, sight, explored, colours);
+      const pic = paintFog(fogPicture.current, seen, sight, exploredPictures(seen.explored, mapSeen(place), seen.doors), colours);
       if (pic === fogPicture.current) return;
       fogPicture.current = pic;
       // (counted on the page, for checks that the fog isn't painted again for nothing)
@@ -674,7 +673,7 @@ export function MapBoard({
       e.request();
     }, door ? 80 : 0);
     return () => clearTimeout(timer);
-  }, [engineState, seen.place, fog, fogLook, sight, explored, fogTokens, seen.doors, seen.settings.time, styleTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [engineState, seen.place, fog, fogLook, sight, seen.explored, fogTokens, seen.doors, seen.settings.time, styleTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- the light of the hour: a tint over the map, glowing fires and windows ----
   const carriedLights = JSON.stringify(state.tokens.filter((t) => t.light).map((t) => [t.x, t.y, t.light]));

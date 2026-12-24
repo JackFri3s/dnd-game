@@ -62,7 +62,7 @@ export default async function (t) {
   await dm.getByTestId('door-secret').click();
   await dm.getByTestId('door-card').filter({ hasText: 'secret' }).waitFor();
   await ana.getByTestId(other).waitFor({ state: 'detached' });
-  check((await table.getByTestId(other).count()) === 0, 'the Main Screen does not show a secret door');
+  await table.getByTestId(other).waitFor({ state: 'detached' });
   await dm.getByTestId('door-secret').click();
   await ana.getByTestId(other).waitFor();
 

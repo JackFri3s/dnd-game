@@ -3,7 +3,7 @@ import type { Requests, RoomState } from '../../../shared/protocol.ts';
 import type { Point } from '../../../shared/geometry.ts';
 import { doorStrength } from '../../../shared/checks.ts';
 import { TRAPS, TRAP_KINDS, type TrapKind } from '../../../shared/traps.ts';
-import { doorState, insideDoor, BUILDING_TYPES, MOODS, PLACE_KINDS, type BuildingType, type Entrance, type Npc, type Place, type PlaceContext, type PlaceKind, type PlaceSummary, type GenerateKind } from '../../../shared/places.ts';
+import { doorState, insideDoor, isTown, BUILDING_TYPES, MOODS, PLACE_KINDS, type BuildingType, type Entrance, type Npc, type Place, type PlaceContext, type PlaceKind, type PlaceSummary, type GenerateKind } from '../../../shared/places.ts';
 import { NPC_ROLES, generateFor, generatePlace, randomNpc } from '../../../shared/generate.ts';
 import { BIOMES, type Biome } from '../../../shared/biomes.ts';
 import { newSeed } from '../../../shared/random.ts';
@@ -20,6 +20,8 @@ export interface PlacePreview {
 }
 
 const KIND_LABEL: Record<PlaceKind, string> = { wild: 'Open land', village: 'Village', building: 'Building', cave: 'Cave', dungeon: 'Dungeon', blank: 'Empty map' };
+/** What a place is called in lists and captions. */
+const kindLabel = (kind: PlaceKind, town = false) => (town ? 'Town' : KIND_LABEL[kind]);
 const ENTRANCE_LABEL: Record<Entrance['kind'], string> = { building: 'Door', cave: 'Cave', deeper: 'Stairs down', up: 'Stairs up', exit: 'Way out' };
 
 /**
@@ -121,7 +123,7 @@ export function WorldPanel({
           <div className="grow">
             <strong>{p.name}</strong>
             <div className="hint">
-              Preview · {KIND_LABEL[p.kind].toLowerCase()} · {p.size.w * 5} × {p.size.h * 5} ft · only you can see this
+              {`Preview · ${kindLabel(p.kind, isTown(p)).toLowerCase()} · ${p.size.w * 5} × ${p.size.h * 5} ft · only you can see this`}
             </div>
           </div>
         </div>
@@ -354,7 +356,7 @@ function HereTab({
           </strong>
         )}
         <span className="hint">
-          {KIND_LABEL[place.kind]}
+          {kindLabel(place.kind, isTown(place))}
           {parent ? ` in ${parent.name}` : ''} · {place.context.mood}
           {here ? ` · ${here} ${here === 1 ? 'character' : 'characters'} here` : ''}
         </span>
@@ -709,7 +711,7 @@ function AllPlaces({ store, state, run, busy }: { store: GameStore; state: RoomS
         <li key={p.id} style={{ paddingLeft: depth * 16 }}>
           <span className="grow">
             {p.name}
-            <span className="hint"> · {KIND_LABEL[p.kind].toLowerCase()}</span>
+            <span className="hint"> · {kindLabel(p.kind, p.town).toLowerCase()}</span>
           </span>
           {p.id === state.placeId ? (
             <span className="pill">Party is here</span>

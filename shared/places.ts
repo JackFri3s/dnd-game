@@ -328,13 +328,16 @@ export const BUILDING_TYPES: { type: BuildingType; label: string }[] = [
 
 export const MOODS = ['peaceful', 'festive', 'busy', 'haunted', 'abandoned', 'war-torn', 'mysterious', 'dangerous'];
 
+/** A town: a village map with a stone wall round it. */
+export const isTown = (p: Pick<Place, 'kind' | 'features'>) => p.kind === 'village' && p.features.some((f) => f.t === 'fence' && f.stone);
+
 export const summarize = (p: Place): PlaceSummary => ({
   id: p.id,
   name: p.name,
   kind: p.kind,
   parentId: p.parentId,
   ...(p.roadside ? { roadside: true } : {}),
-  ...(p.kind === 'village' && p.features.some((f) => f.t === 'fence' && f.stone) ? { town: true } : {}),
+  ...(isTown(p) ? { town: true } : {}),
 });
 
 /** What players and the Main Screen may see of a place: no secrets, no hidden doors, no planned monsters. */

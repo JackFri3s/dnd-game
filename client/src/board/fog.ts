@@ -5,10 +5,10 @@
 
 import type { Point } from '../../../shared/geometry.ts';
 import type { Feature, Place } from '../../../shared/places.ts';
-import { inBuilding } from '../../../shared/places.ts';
+import { doorLine, inBuilding } from '../../../shared/places.ts';
 import { partOutline } from '../../../shared/shapes.ts';
 import type { RoomState } from '../../../shared/protocol.ts';
-import { CELL, MAX_SIGHT, REGION, alwaysDark, exploredBit, fromB64, knownRoofs, lightsOf, litAtNight, roofedBuildings, seenRoofs, sightBlockers, visibility, type Sight, type Viewer } from '../../../shared/vision.ts';
+import { CELL, MAX_SIGHT, REGION, alwaysDark, exploredBit, exploredFrom, fromB64, knownRoofs, lightsOf, lineOfSight, litAtNight, middle, near, roofedBuildings, seenRoofs, sightBlockers, visibility, type Sight, type Viewer } from '../../../shared/vision.ts';
 
 type Building = Extract<Feature, { t: 'building' }>;
 type Part = { x: number; y: number; w: number; h: number; a: number; round?: boolean };
@@ -34,27 +34,58 @@ export interface FogPicture {
 
 /** Explored cells as a soft picture per region (see smoothCells), made once per change. */
 const SMOOTH = 4;
+/** Pixels per cell of the finished picture, cut sharp along the walls. */
+const SHARP = 8;
+/** How far a cell's softness spreads from its middle (map units). */
+const SPREAD = 3.6;
 
-/** The explored cells just around a region (the two rows and columns its picture blurs in), as text. */
+/** The explored cells just around a region (the rows and columns that show in its picture), as text. */
 function edges(rx: number, ry: number, isSet: (cx: number, cy: number) => boolean) {
   const x0 = rx * REGION;
   const y0 = ry * REGION;
   let out = '';
-  for (let cy = y0 - 2; cy < y0 + REGION + 2; cy++)
-    for (let cx = x0 - 2; cx < x0 + REGION + 2; cx++) {
+  for (let cy = y0 - 3; cy < y0 + REGION + 3; cy++)
+    for (let cx = x0 - 3; cx < x0 + REGION + 3; cx++) {
       if (cx >= x0 && cx < x0 + REGION && cy >= y0 && cy < y0 + REGION) continue;
       out += isSet(cx, cy) ? '1' : '0';
     }
   return out;
 }
 
-/** The pictures made lately, by region (see exploredPictures). */
-const smoothed = new Map<string, { around: string; canvas: HTMLCanvasElement }>();
+/** The walls and doors round a region, as text to tell when they change, and those near each cell (worked out once). */
+interface Walls {
+  segs: number[][];
+  text: string;
+  near: Map<number, number[][]>;
+}
+const regionWalls = new WeakMap<Place, { all: number[][]; regions: Map<string, Walls> }>();
+function wallsRound(place: Place, doors: RoomState['doors'], key: string, rx: number, ry: number): Walls {
+  let known = regionWalls.get(place);
+  if (!known) {
+    // (every door as if closed: what was seen past one has cells of its own, and so opening a
+    // door never makes these pictures again)
+    const all = [...sightBlockers({ ...place, doors }, doors), ...place.features.flatMap((f) => (f.t === 'door' ? [doorLine(f)] : []))];
+    regionWalls.set(place, (known = { all, regions: new Map() }));
+  }
+  let found = known.regions.get(key);
+  if (!found) {
+    const size = REGION * CELL;
+    const segs = near(known.all, { x: (rx + 0.5) * size, y: (ry + 0.5) * size }, size / 2 + 8);
+    known.regions.set(key, (found = { segs, text: segs.join('|'), near: new Map() }));
+  }
+  return found;
+}
 
-export function exploredPictures(explored: Record<string, string> | undefined): { x: number; y: number; canvas: HTMLCanvasElement }[] {
-  if (!explored || typeof document === 'undefined') return [];
+/** The pictures made lately, by region (see exploredPictures). */
+const smoothed = new Map<string, { around: string; canvas: HTMLCanvasElement; views: Views }>();
+
+/** What exploredPictures gave last, and for what. */
+let lastPictures: { explored: Record<string, string> | undefined; place: Place; out: { x: number; y: number; canvas: HTMLCanvasElement }[] } | null = null;
+
+export function exploredPictures(explored: Record<string, string> | undefined, place: Place, doors: RoomState['doors']): { x: number; y: number; canvas: HTMLCanvasElement }[] {
+  if (lastPictures && lastPictures.explored === explored && lastPictures.place === place) return lastPictures.out;
   const decoded = new Map<string, Uint8Array>();
-  for (const [key, data] of Object.entries(explored)) decoded.set(key, fromB64(data));
+  for (const [key, data] of Object.entries(explored ?? {})) decoded.set(key, fromB64(data));
   const cellSet = (cx: number, cy: number) => {
     const bits = decoded.get(`${Math.floor(cx / REGION)},${Math.floor(cy / REGION)}`);
     const i = (((cy % REGION) + REGION) % REGION) * REGION + (((cx % REGION) + REGION) % REGION);
@@ -64,27 +95,96 @@ export function exploredPictures(explored: Record<string, string> | undefined): 
   if (smoothed.size > 600) smoothed.clear();
   for (const key of decoded.keys()) {
     const [rx, ry] = key.split(',').map(Number);
-    // (a region's picture depends on it and the edges of its neighbours: made again only when one of them changed)
-    const around = `${explored[key]}|${edges(rx, ry, cellSet)}`;
+    // (a region's picture depends on it, the edges of its neighbours and the walls: made again only when one of them changed)
+    const walls = wallsRound(place, doors, key, rx, ry);
+    const around = `${explored![key]}|${edges(rx, ry, cellSet)}|${walls.text}`;
     const known = smoothed.get(key);
     if (known?.around === around) {
       out.push({ x: rx * REGION * CELL, y: ry * REGION * CELL, canvas: known.canvas });
       continue;
     }
-    const alpha = smoothCells(rx * REGION, ry * REGION, cellSet);
-    const size = REGION * SMOOTH;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) continue;
-    const img = ctx.createImageData(size, size);
-    for (let i = 0; i < size * size; i++) img.data[i * 4 + 3] = alpha[i];
-    ctx.putImageData(img, 0, 0);
-    smoothed.set(key, { around, canvas });
-    out.push({ x: rx * REGION * CELL, y: ry * REGION * CELL, canvas });
+    const made = regionPicture(rx * REGION, ry * REGION, cellSet, walls, known);
+    smoothed.set(key, { around, ...made });
+    out.push({ x: rx * REGION * CELL, y: ry * REGION * CELL, canvas: made.canvas });
   }
+  lastPictures = { explored, place, out };
   return out;
+}
+
+/** What can be seen from a region's explored cells, kept so that a step only adds the new ones. */
+interface Views {
+  walls: string;
+  ctx: Ctx;
+  /** The looks drawn on it, by where they're from. */
+  from: Set<string>;
+  /** Cells just behind a wall of what was seen. */
+  behind: Set<string>;
+}
+
+/**
+ * One region's picture: its explored cells, softened, and cut to what can be seen from them, so
+ * it never spreads past a wall (that would show there is something behind a secret door).
+ */
+function regionPicture(cx0: number, cy0: number, isSet: (cx: number, cy: number) => boolean, walls: Walls, last: { canvas: HTMLCanvasElement; views: Views } | undefined): { canvas: HTMLCanvasElement; views: Views } {
+  const looks = new Map<string, { eye: Point; close: number[][]; cx: number; cy: number }>();
+  for (let cy = cy0 - 2, n = 0; cy < cy0 + REGION + 2; cy++) {
+    let row: number[][] | undefined;
+    for (let cx = cx0 - 2; cx < cx0 + REGION + 2; cx++, n++) {
+      if (!isSet(cx, cy)) continue;
+      let close = walls.near.get(n);
+      if (!close) {
+        const m = middle(cx, cy);
+        row ??= walls.segs.filter((s) => Math.max(s[1], s[3]) >= m.y - SPREAD && Math.min(s[1], s[3]) <= m.y + SPREAD);
+        walls.near.set(n, (close = near(row, m, SPREAD)));
+      }
+      for (const eye of exploredFrom(cx, cy, close, isSet)) looks.set(`${eye.x},${eye.y}`, { eye, close, cx, cy });
+    }
+  }
+  // (started over when the walls changed or something was forgotten)
+  const views: Views = last?.views.walls === walls.text && [...last.views.from].every((k) => looks.has(k)) ? last.views : { walls: walls.text, ctx: regionCanvas(cx0, cy0), from: new Set(), behind: new Set() };
+  const v = views.ctx;
+  v.beginPath();
+  for (const [key, { eye, close, cx, cy }] of looks) {
+    if (views.from.has(key)) continue;
+    views.from.add(key);
+    if (!close.length) {
+      v.rect(eye.x - SPREAD, eye.y - SPREAD, SPREAD * 2, SPREAD * 2);
+      continue;
+    }
+    polyPath(v, visibility(eye, close, SPREAD));
+    // Next to a wall the cell behind it counts as well: the room stays as clear up to its wall.
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        if (isSet(cx + dx, cy + dy)) continue;
+        const to = middle(cx + dx, cy + dy);
+        // (a little further than its middle, which may lie right on the wall)
+        if (!lineOfSight(close, eye, { x: to.x + dx * 0.2, y: to.y + dy * 0.2 })) views.behind.add(`${cx + dx},${cy + dy}`);
+      }
+  }
+  v.fill();
+
+  const size = REGION * SMOOTH;
+  const alpha = smoothCells(cx0, cy0, (cx, cy) => isSet(cx, cy) || views.behind.has(`${cx},${cy}`));
+  const [sc, s] = scratch(4, size, size);
+  const img = s.createImageData(size, size);
+  for (let i = 0; i < size * size; i++) img.data[i * 4 + 3] = alpha[i];
+  s.putImageData(img, 0, 0);
+  const ctx = last?.canvas.getContext('2d') ?? regionCanvas(cx0, cy0);
+  ctx.globalCompositeOperation = 'copy';
+  ctx.drawImage(sc, cx0 * CELL, cy0 * CELL, REGION * CELL, REGION * CELL);
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.drawImage(v.canvas, cx0 * CELL, cy0 * CELL, REGION * CELL, REGION * CELL);
+  return { canvas: ctx.canvas, views };
+}
+
+/** An empty canvas over one region, drawn on in map units. */
+function regionCanvas(cx0: number, cy0: number): Ctx {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = REGION * SHARP;
+  const ctx = canvas.getContext('2d')!;
+  const px = SHARP / CELL;
+  ctx.setTransform(px, 0, 0, px, -cx0 * SHARP, -cy0 * SHARP);
+  return ctx;
 }
 
 /**
