@@ -8,7 +8,7 @@
 //   answer  ms from the tap until its answer shows on the device that tapped (a card, the token
 //           where it was dropped, the door opening on the Main Screen)
 //   frozen  the longest stretch each device was busy (no frames, no taps) in the 1.5 s after it
-// --budget fails (exit 1) when an answer takes longer than its budget (ANSWER ms) or a device
+// --budget fails (exit 1) when an answer never comes or takes over ANSWER ms, or a device
 // freezes for over FROZEN ms. --profile NAME saves CPU profiles of that tap.
 // Needs `npm run build` and a server running.
 import { chromium, devices } from 'playwright';
@@ -27,6 +27,8 @@ const json = opt('json', null);
 const budget = args.includes('--budget');
 // --profile NAME: CPU profiles of every device during that tap, saved as PROFILE-<device>.cpuprofile
 const profileName = opt('profile', null);
+// --only TEXT: just the taps with TEXT in their name (a quick look at one of them)
+const only = opt('only', '');
 
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 /** Every page keeps its long tasks (the browser's own measure of "busy, can't answer"). */
@@ -103,13 +105,16 @@ async function nearest(p, selector, token) {
   return i < 0 ? null : p.locator(selector).nth(i);
 }
 
+/** The doors on the hit layer (the drawing's own doors have no id and take no taps). */
+const DOOR = '[data-testid^="door-d"].tappable';
 const rows = [];
 /**
  * Runs one tap. `answers` are [page, JS condition] pairs: the answer has shown when every
  * condition holds (checked on each frame of that page). The time is from the finger touching
  * the screen to the frame the last answer showed in (the clocks of the pages are the same).
  */
-async function measure(who, name, act, answers, { from = 'start', budget: allowed = ANSWER } = {}) {
+async function measure(who, name, act, answers, { from = 'start' } = {}) {
+  if (!name.includes(only)) return;
   const p = pages[who];
   await p.waitForTimeout(500);
   const starts = {};
@@ -138,7 +143,7 @@ async function measure(who, name, act, answers, { from = 'start', budget: allowe
   if (profiling) for (const [k, q] of Object.entries(pages)) writeFileSync(`PROFILE-${k}.cpuprofile`, JSON.stringify((await q.cdp.send('Profiler.stop')).profile));
   const frozen = {};
   for (const [k, q] of Object.entries(pages)) frozen[k] = Math.round(await q.evaluate((s) => Math.max(0, ...window.__taps.long.filter((l) => l.at >= s).map((l) => l.ms)), starts[k]));
-  const row = { who, name, answer, allowed, ...Object.fromEntries(Object.entries(frozen).map(([k, v]) => [`frozen_${k}`, v])), how };
+  const row = { who, name, answer, ...Object.fromEntries(Object.entries(frozen).map(([k, v]) => [`frozen_${k}`, v])), how };
   rows.push(row);
   console.log(`${who.padEnd(6)} ${name.padEnd(26)} answer ${String(answer ?? '-').padStart(5)} ms   frozen: dm ${String(frozen.dm).padStart(4)}  phone ${String(frozen.phone).padStart(4)}  main ${String(frozen.main).padStart(4)}   ${how}`);
 }
@@ -168,39 +173,24 @@ await deselect();
 }
 await deselect();
 if (where === 'village' && (await dm.getByTestId('folk').count())) {
+  const first = await nearest(dm, '[data-testid="folk"]', 'Ana');
+  await measure('dm', 'ring someone tapped', () => tapEl(dm, first), [[dm, q('.folk.waking, .selected-head')]]);
+  await deselect();
   const folk = await nearest(dm, '[data-testid="folk"]', 'Ana');
-  await measure('dm', 'bring someone to life', () => tapEl(dm, folk), [[dm, q('.selected-head')]], { budget: 800 }); // (the server makes the person, and sends the whole place again)
+  await measure('dm', 'bring someone to life', () => tapEl(dm, folk), [[dm, q('.selected-head')]]);
   await deselect();
 }
-const door = await nearest(dm, '.door', 'Ana');
+// (a door the Main Screen shows too, where opening it is seen: not one under a roof)
+const shown = new Set(await table.locator('[data-testid^="door-d"]').evaluateAll((els) => els.map((e) => e.dataset.testid)));
+const door = await nearest(dm, [...shown].map((id) => `[data-testid="${id}"].tappable`).join(',') || DOOR, 'Ana');
 if (door) {
   const id = await door.getAttribute('data-testid');
   await measure('dm', 'tap a door', () => tapEl(dm, door), [[dm, q('[data-testid="door-card"]')]]);
   const was = id ? await table.getByTestId(id).getAttribute('class').catch(() => '') : '';
   if (id && (await dm.getByTestId('door-card').count())) await measure('dm', 'open/close a door', () => dm.getByTestId('door-open').click(), [[table, `${q(`[data-testid="${id}"]`)}?.getAttribute('class') !== ${JSON.stringify(was)}`]]);
 }
-{
-  await dm.getByTestId('tab-world').click();
-  await dm.getByTestId('treasure-tool').click();
-  // (a chest, barrel, crate or desk drawn on the map, the one nearest the middle of the screen)
-  const spot = await dm.evaluate(() => {
-    const board = document.querySelector('.map-board');
-    const [cx, cy, s, mx, my] = (board?.getAttribute('data-camera') ?? '0,0,1,0,0').split(',').map(Number);
-    const r = board.getBoundingClientRect();
-    let best = null;
-    for (const g of document.querySelectorAll('.map-source .fu-chest, .map-source .fu-barrel, .map-source .fu-crate, .map-source .fu-desk')) {
-      const m = /translate\(([-\d.]+)[ ,]([-\d.]+)\)/.exec(g.getAttribute('transform') ?? '');
-      if (!m) continue;
-      const x = r.left + mx + (Number(m[1]) - cx) * s;
-      const y = r.top + my + (Number(m[2]) - cy) * s;
-      const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
-      if (x > r.left && y > r.top && x < r.right && y < r.bottom && (!best || d < best.d)) best = { x, y, d };
-    }
-    return best;
-  });
-  if (spot) await measure('dm', 'tap a chest (treasure)', () => touch(dm, spot), [[dm, q('[data-testid="loot-bar"], .error')]]);
-  await dm.getByTestId('treasure-tool').click();
-}
+const chest = await nearest(dm, '.container-hit', 'Ana');
+if (chest) await measure('dm', 'tap a chest', () => tapEl(dm, chest), [[dm, q('[data-testid="loot-bar"]')]]);
 const way = await nearest(dm, '.entrance', 'Ana');
 if (way) await measure('dm', 'tap a way in', () => tapEl(dm, way), [[dm, q('[data-testid="entrance-card"]')]]);
 
@@ -211,7 +201,7 @@ if (way) await measure('dm', 'tap a way in', () => tapEl(dm, way), [[dm, q('[dat
   const tableFrom = await at(table, 'Ana');
   await measure('phone', 'move own token', () => touch(ana, from, { x: from.x + size * 1.2, y: from.y }), [[ana, movedFrom('Ana', from)], [table, movedFrom('Ana', tableFrom)]], { from: 'end' });
 }
-const pdoor = await nearest(ana, '.door', 'Ana');
+const pdoor = await nearest(ana, DOOR, 'Ana');
 if (pdoor) {
   const id = await pdoor.getAttribute('data-testid');
   const was = id ? await ana.getByTestId(id).getAttribute('class').catch(() => '') : '';
@@ -219,12 +209,17 @@ if (pdoor) {
   if (id) await measure('phone', 'tap a door', () => tapEl(ana, pdoor), [[ana, `${q(`[data-testid="${id}"]`)}?.getAttribute('class') !== ${JSON.stringify(was)} || document.querySelectorAll('.error').length !== ${errors}`]]);
 }
 const pway = await nearest(ana, '.entrance', 'Ana');
-if (pway) await measure('phone', 'tap a way in', () => tapEl(ana, pway), [[ana, q('[data-testid="entrance-bar"], .error')]]);
+if (pway) {
+  // (the refusal of the door before this goes first: it would look like an answer)
+  await ana.locator('.error').first().waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
+  const errors = await ana.locator('.error').count();
+  await measure('phone', 'tap a way in', () => tapEl(ana, pway), [[ana, `${q('[data-testid="entrance-bar"]')} || document.querySelectorAll('.error').length > ${errors}`]]);
+}
 
 if (json) writeFileSync(json, JSON.stringify({ place: where, rows }, null, 1));
 if (t.errors.length) console.log('errors on a page:', t.errors.join(' | '));
 await browser.close();
-const over = rows.filter((r) => (r.answer !== null && r.answer > r.allowed) || Math.max(r.frozen_dm, r.frozen_phone, r.frozen_main) > FROZEN);
+const over = rows.filter((r) => r.answer === null || r.answer > ANSWER || Math.max(r.frozen_dm, r.frozen_phone, r.frozen_main) > FROZEN);
 if (budget && over.length) {
   console.log(`over the budget (answer ${ANSWER} ms, frozen ${FROZEN} ms): ${over.map((r) => `${r.who} ${r.name}`).join(', ')}`);
   process.exit(1);

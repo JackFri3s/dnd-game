@@ -18,6 +18,8 @@ https://dnd.chasingthemoon.org; `main` deploys automatically.
   Sign-in tests need `.dev.vars` with `EMAIL_TEST_MODE=on` **before** the build.
   `WORKERS=2` runs tests side by side (as CI does), `REPEAT=5` runs each test 5 times to find flaky ones.
   If local runs get slow, the local test data in `.wrangler/state` has grown: move it away and restart the server.
+- Tap speed (DM's phone, player's phone and Main Screen at 4x slower CPU): `npm run build`, start `npm run serve:test`, then
+  `node scripts/tap-speed.mjs --base http://localhost:4173 --place village|inn --budget` (fails when a tap takes over 300 ms).
 - After changing `wrangler.jsonc` bindings: `npm run types`.
 
 ## Rules of the house
@@ -38,6 +40,7 @@ https://dnd.chasingthemoon.org; `main` deploys automatically.
 - Secrets only through the secure credential form, never pasted into chat. Never send the user's email anywhere.
 - Ask Noah before putting visual or big changes live; show screenshots first.
 - No time estimates in days or weeks.
+- Every tap on the map (tokens of any kind, doors, townsfolk, chests, stairs) must answer at once on every device, phones included: measure tap response when touching the map or its state, and never let a change make it slower.
 
 ## Working with Noah (long-term project)
 - Noah is the user. He gives standing permission to create agents, skills, checks and tools that help the

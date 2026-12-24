@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { getSettings } from './settings.ts';
 import { artLevel, startArt } from './art.ts';
+import { withoutFigure } from '../../shared/folk.ts';
 import { keepSame } from './keepSame.ts';
 import type { Member, RequestName, Requests, Role, RoomState } from '../../shared/protocol.ts';
 import {
@@ -140,6 +141,8 @@ export class GameStore {
         // The map of the current place is only sent when it changes: keep the one we have.
         const prev = this.snap.state;
         if (!state.place && prev?.place && prev.placeId === state.placeId) state = { ...state, place: prev.place };
+        // (someone in the scenery came to life: that one change is made to the map this screen has)
+        if (state.woken && state.place) state = { ...state, place: withoutFigure(state.place, state.woken) };
         if (!state.explored && prev?.explored && prev.placeId === state.placeId) state = { ...state, explored: prev.explored };
         // (what did not change stays the very same object: see keepSame)
         const next = keepSame(prev, state);

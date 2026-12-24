@@ -1,6 +1,7 @@
 import type { CampaignSettings, RoomState } from '../../../shared/protocol.ts';
 import type { Weather } from '../../../shared/vision.ts';
 import type { GameStore } from '../game.ts';
+import { updateSettings, useSettings } from '../settings.ts';
 
 type Fog = 'land' | 'open' | 'none';
 const FOGS: { id: Fog; label: string; text: string }[] = [
@@ -40,6 +41,7 @@ export function SceneMenu({ store, state, run }: { store: GameStore; state: Room
   const set = (settings: Partial<CampaignSettings>) => run(store.request('campaign:settings', { settings }));
   const fog = fogOf(s);
   const time = timeOf(s);
+  const { dmRoofs } = useSettings();
   return (
     <div className="stack-sm scene-menu" data-testid="sight-controls">
       <h3 className="label-caps">Fog</h3>
@@ -104,6 +106,11 @@ export function SceneMenu({ store, state, run }: { store: GameStore; state: Room
       <label className="check grid-check">
         <input type="checkbox" checked={s.grid !== false} onChange={() => set({ grid: s.grid === false })} data-testid="grid-toggle" />
         Show the grid on every screen
+      </label>
+      {/* Kept on this device only: the Main Screen and the phones keep their roofs. */}
+      <label className="check">
+        <input type="checkbox" checked={dmRoofs === 'on'} onChange={() => updateSettings({ dmRoofs: dmRoofs === 'on' ? 'off' : 'on' })} data-testid="roofs-toggle" />
+        Show roofs on my map (only this screen)
       </label>
     </div>
   );

@@ -1,6 +1,6 @@
 import { spellsOn } from '../../../shared/spells.ts';
 import { mapText } from '../i18n.ts';
-import { unseenText, useSight, type FogMode } from './FogLayer.tsx';
+import { folkGone, unseenText, useSight, type FogMode } from './FogLayer.tsx';
 import { WeatherLayer } from './WeatherLayer.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { MapEngine } from '../board/engine.ts';
@@ -31,6 +31,7 @@ import type { Trap } from '../../../shared/traps.ts';
 import { doorState, inBuilding, type Door } from '../../../shared/places.ts';
 import { alwaysDark } from '../../../shared/vision.ts';
 import { TRAPS } from '../../../shared/traps.ts';
+import { containersOf, type Container } from '../../../shared/treasure.ts';
 import { shownView } from '../camera.ts';
 import { downState } from '../down.ts';
 import { useArt } from '../art.ts';
@@ -90,8 +91,8 @@ interface Props {
   selectedDoorId?: string | null;
   /** DM: show which doors are locked. */
   showLocks?: boolean;
-  /** Roofs: lifted where the party is inside (default), or see-through everywhere (DM). */
-  roofs?: 'party' | 'see-through';
+  /** Roofs: lifted where the party is inside (default), see-through everywhere or off everywhere (the DM's choice). */
+  roofs?: 'party' | 'see-through' | 'off';
   /** Fog of war: whose eyes count ('mine': a player's own character; 'party': the Main Screen; 'dm': all, faintly). */
   fog?: FogMode;
   meId?: string;
@@ -106,6 +107,10 @@ interface Props {
   selectedTrapId?: string | null;
   /** DM: tapping someone standing about in the scenery (townsfolk), to bring them to life. */
   onTapFolk?: (at: Point) => void;
+  /** Townsfolk being brought to life right now: ringed until they are a person. */
+  waking?: Point[];
+  /** DM: tapping a chest, barrel, crate or desk, to see or decide what's inside. */
+  onTapContainer?: (box: Container) => void;
   /**
    * How much of each edge is covered by controls floating over the map (pixels): the camera's
    * centre is then the middle of the part that shows, not of the whole board.
@@ -169,6 +174,8 @@ export function MapBoard({
   bubbles,
   selectedTrapId,
   onTapFolk,
+  waking,
+  onTapContainer,
   inset,
   creditRight,
   moveAnywhere,
@@ -177,16 +184,7 @@ export function MapBoard({
   // What the party sees, and the fog, follow the game a moment later: a token that was moved or a
   // door that was opened shows at once, and the sight and the fog catch up just after that frame
   // (on a new map at once, so nothing of the old one shows).
-  const [lagged, setLagged] = useState(state);
-  useEffect(() => {
-    if (lagged === state) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const frame = requestAnimationFrame(() => (timer = setTimeout(() => setLagged(state))));
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(timer);
-    };
-  }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lagged = useAfterFrame(state);
   const latest = lagged.placeId === state.placeId && lagged.place === state.place ? lagged : state;
   // (sight and fog look at the drawn map: someone stepping out of the scenery changes neither)
   const seenPlace = useDrawn(latest.place).place;
@@ -561,13 +559,14 @@ export function MapBoard({
 
   const seatSide = (ownerId: string | null) => facingSide(state.members.find((m) => m.id === ownerId));
 
-  // Buildings someone from the party is in: their roofs come off.
+  // Buildings someone from the party is in: their roofs come off (or every roof, when the DM
+  // has taken them off his own map to see inside).
   const openRoofs = useMemo(() => {
     const place = state.place;
     if (!place || roofs === 'see-through') return '';
     const party = state.tokens.filter((t) => t.kind === 'player');
     return place.features
-      .filter((f): f is Extract<typeof f, { t: 'building' }> => f.t === 'building' && !!f.id && party.some((t) => inBuilding(f, t)))
+      .filter((f): f is Extract<typeof f, { t: 'building' }> => f.t === 'building' && !!f.id && (roofs === 'off' || party.some((t) => inBuilding(f, t))))
       .map((b) => b.id)
       .sort()
       .join(',');
@@ -580,6 +579,10 @@ export function MapBoard({
   // the scenery to become tokens; those figures are left out of it (`drawn.gone`).
   const drawn = useDrawn(state.place);
   const place = drawn.place;
+  // (someone who came to life stands on their old figure: the token and the card first, the
+  // figure under it goes a frame later)
+  const late = useAfterFrame(drawn);
+  const gone = late.place === place ? late.gone : drawn.gone;
 
   // ---- the shadows of the hour: one picture per map and time of day, in the tiles ----
   const hour = hourOf(state.settings.time, state.settings.daylight);
@@ -619,7 +622,7 @@ export function MapBoard({
     const sceneKey = `${place?.id ?? ''}:${place?.seed ?? ''}:${styleTick}`;
     e.tiles.setScene(walked, sceneKey !== lastScene.current);
     lastScene.current = sceneKey;
-  }, [engineState, place, drawn.gone, state.board, state.doors, art, openRoofs, roofs, selectedDoorId, showLocks, gridOn, styleTick, sunUrl, hour.name]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [engineState, place, gone, state.board, state.doors, art, openRoofs, roofs, selectedDoorId, showLocks, gridOn, styleTick, sunUrl, hour.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- the fog of war: one picture, painted again when what is seen changes ----
   const explored = useMemo(() => exploredPictures(seen.explored), [seen.explored]);
@@ -791,6 +794,8 @@ export function MapBoard({
   const tapFolk = onTapMap || tool ? undefined : onTapFolk;
   // (only where someone can tap them: the scenery stays out of the hit layer elsewhere)
   const folk = useMemo(() => (state.place && tapFolk ? state.place.features.flatMap((f) => (f.t === 'furniture' && f.kind === 'townsfolk' ? [{ x: f.x, y: f.y }] : [])) : []), [state.place, !!tapFolk]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tapContainer = onTapMap || tool ? undefined : onTapContainer;
+  const containers = useMemo(() => (place && tapContainer ? containersOf(place) : []), [place, !!tapContainer]); // eslint-disable-line react-hooks/exhaustive-deps
   const box = (x: number, y: number, w: number, h: number, extra?: React.CSSProperties): React.CSSProperties => ({ left: x * U, top: y * U, width: w * U, height: h * U, ...extra });
 
   return (
@@ -815,7 +820,7 @@ export function MapBoard({
             </radialGradient>
           </defs>
           <rect className="board-bg" x={0} y={0} width={state.board.w} height={state.board.h} rx={0.2} />
-          {place && <PlaceLayer place={place} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} view={ALL_VIEW} sun={sunUrl} hour={sunHour} gone={drawn.gone} />}
+          {place && <PlaceLayer place={place} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} view={ALL_VIEW} sun={sunUrl} hour={sunHour} gone={gone} />}
           <rect className="board-vignette" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-vignette)" />
           {place && <DoorLayer place={place} doors={state.doors ?? {}} selectedId={selectedDoorId} showLocks={showLocks} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} />}
         </svg>
@@ -857,6 +862,24 @@ export function MapBoard({
           </div>
         ))}
         {preview && areaPreview && <div className="map-mark" style={box(areaPreview.origin.x - 0.5, areaPreview.origin.y - 0.5, 1, 1)} data-testid="area-preview" />}
+        {/* Chests and the like first: doors, traps, townsfolk and tokens over them win the tap. */}
+        {tapContainer &&
+          containers.map((c) => {
+            const r = Math.min(Math.max(c.r, 0.4), 0.9);
+            return (
+              <div
+                key={c.key}
+                className="container-hit"
+                style={box(c.x - r, c.y - r, 2 * r, 2 * r)}
+                title="What’s inside"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  tapContainer(c);
+                }}
+                data-testid={`container-${c.kind}`}
+              />
+            );
+          })}
         {place &&
           doorList.map((d) => {
             const { open, locked, broken, secret, found } = doorState(state.doors ?? {}, d);
@@ -895,7 +918,7 @@ export function MapBoard({
           folk.map((f) => (
             <div
               key={`${f.x},${f.y}`}
-              className="folk"
+              className={`folk ${waking?.some((w) => w.x === f.x && w.y === f.y) ? 'waking' : ''}`}
               style={box(f.x - 0.45, f.y - 0.45, 0.9, 0.9)}
               title="Bring to life"
               onPointerDown={(e) => {
@@ -1108,7 +1131,21 @@ function spellElement(name: string): 'fire' | 'cold' | 'storm' | 'poison' | 'dar
   return 'magic';
 }
 
-/** Baked shadows, kept for the last few maps and hours (each a picture address). */
+/** A value, one frame after it changed: for heavy work that can wait until what matters is on screen. */
+function useAfterFrame<T>(value: T): T {
+  const [late, setLate] = useState(value);
+  useEffect(() => {
+    if (late === value) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => (timer = setTimeout(() => setLate(value))));
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  return late;
+}
+
 type DrawnPlace = NonNullable<RoomState['place']>;
 
 /**
@@ -1127,20 +1164,7 @@ function useDrawn(place: DrawnPlace | undefined): { place: DrawnPlace | undefine
   return out;
 }
 
-/** The figures taken out of `prev` to make `next` when nothing else that is drawn changed, else null. */
-function folkGone(prev: DrawnPlace, next: DrawnPlace): string[] | null {
-  const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
-  for (const k of keys) if (k !== 'features' && k !== 'npcs' && (prev as unknown as Record<string, unknown>)[k] !== (next as unknown as Record<string, unknown>)[k]) return null;
-  const away: string[] = [];
-  let j = 0;
-  for (const f of prev.features) {
-    if (next.features[j] === f) j++;
-    else if (f.t === 'furniture' && f.kind === 'townsfolk') away.push(`${f.x},${f.y}`);
-    else return null;
-  }
-  return j === next.features.length ? away : null;
-}
-
+/** Baked shadows, kept for the last few maps and hours (each a picture address). */
 const baked: { place: unknown; hour: string; art: unknown; url: Promise<Baked | null> }[] = [];
 function shadowsOf(place: NonNullable<RoomState['place']>, hour: ReturnType<typeof hourOf>, art: LoadedArt | null): Promise<Baked | null> {
   const have = baked.find((b) => b.place === place && b.hour === hour.name && b.art === art);

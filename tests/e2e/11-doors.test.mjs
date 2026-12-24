@@ -1,5 +1,5 @@
 // Doors: closed doors stop players; players open doors next to them; the DM locks doors.
-import { centre, check, drag, makePlace, startGame, until } from './helpers.mjs';
+import { centre, check, drag, makePlace, quietFor, startGame, until } from './helpers.mjs';
 
 /** The door nearest to something on that page (a token, the way out). */
 async function nearestDoor(page, testId) {
@@ -65,6 +65,31 @@ export default async function (t) {
   check((await table.getByTestId(other).count()) === 0, 'the Main Screen does not show a secret door');
   await dm.getByTestId('door-secret').click();
   await ana.getByTestId(other).waitFor();
+
+  await villageDoor(dm, table);
+}
+
+// In a village too: the DM clicks a door where it is drawn, gets its card and opens it.
+async function villageDoor(dm, table) {
+  await makePlace(dm, { kind: 'Village' });
+  await table.locator('[data-place="village"]').waitFor();
+  await quietFor(dm, 800);
+  const spot = await until(
+    () =>
+      dm.evaluate(() => {
+        for (const el of document.querySelectorAll('[data-testid^="door-d"].tappable.closed')) {
+          const r = el.getBoundingClientRect();
+          const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+          if (document.elementFromPoint(x, y) === el) return { id: el.dataset.testid, x, y };
+        }
+        return null;
+      }),
+    'a closed door in the village that can be clicked',
+  );
+  await dm.mouse.click(spot.x, spot.y);
+  await dm.getByTestId('door-card').waitFor();
+  await dm.getByTestId('door-open').click();
+  await dm.locator(`[data-testid="${spot.id}"].open`).waitFor();
 }
 
 // Ana can force the locked door (Athletics; a few tries at most) — it breaks open for good.

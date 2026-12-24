@@ -146,6 +146,24 @@ export function folkAt(features: Feature[], at: Point): number {
   return best;
 }
 
+/** Someone in the scenery who came to life: where their figure stood, and (for the DM only) their card and token. */
+export interface Woken {
+  x: number;
+  y: number;
+  npc?: Npc;
+  tokenId?: string;
+}
+
+/** The place after that: the figure gone, the card added; everything else the very same objects. */
+export function withoutFigure<P extends Pick<Place, 'features' | 'npcs'>>(place: P, woken: Woken): P {
+  const i = place.features.findIndex((f) => f.t === 'furniture' && f.kind === 'townsfolk' && f.x === woken.x && f.y === woken.y);
+  return {
+    ...place,
+    features: i < 0 ? place.features : place.features.filter((_, j) => j !== i),
+    npcs: woken.npc ? [...place.npcs, woken.npc] : place.npcs,
+  };
+}
+
 /** A job for someone standing at `f`: from their spot (a stall, a door, a yard…) and what is there. */
 function jobFor(rng: Rng, place: Pick<Place, 'features' | 'stands'>, f: Townsfolk): string {
   const stand = (place.stands ?? []).find((s) => Math.hypot(s.x - f.x, s.y - f.y) < 0.2);

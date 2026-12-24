@@ -1,5 +1,5 @@
 // Places: a village whose buildings you walk into (the roof lifts on the Main
-// Screen), the innkeeper inside, walls, a cave with monsters, a player asking
+// Screen; the DM can take every roof off his own map), the innkeeper inside, walls, a cave with monsters, a player asking
 // to leave, and the campaign remembering where the party is.
 import { centre, check, drag, makePlace, startGame } from './helpers.mjs';
 
@@ -20,6 +20,15 @@ export default async function (t) {
   await inn.getByRole('button', { name: 'Walk in' }).click();
   await table.waitForFunction((n) => document.querySelectorAll('.roof').length === n - 1, roofs);
   check((await table.locator('[data-place="village"]').count()) === 1, 'still in the village');
+
+  // The DM takes the roofs off his own map to see inside every building: only his screen changes.
+  await dm.getByTestId('scene-menu').click();
+  await dm.getByTestId('roofs-toggle').click();
+  await dm.waitForFunction(() => document.querySelectorAll('.roof').length === 0);
+  check((await table.locator('.roof').count()) === roofs - 1, 'the Main Screen keeps its roofs');
+  await dm.getByTestId('roofs-toggle').click();
+  await dm.waitForFunction((n) => document.querySelectorAll('.roof').length === n, roofs);
+  await dm.getByTestId('scene-menu').click();
 
   // The innkeeper is found inside.
   const keeper = dm.locator('.expandable-head').filter({ hasText: /innkeeper/i }).first();

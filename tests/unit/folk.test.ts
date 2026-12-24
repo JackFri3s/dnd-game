@@ -2,7 +2,7 @@
 // a real person (a card and a token) with a job that fits where they stand.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COMMONER_STATS, folkAt, wakeFolk } from '../../shared/folk.ts';
+import { COMMONER_STATS, folkAt, wakeFolk, withoutFigure } from '../../shared/folk.ts';
 import { generatePlace } from '../../shared/generate.ts';
 import { publicPlace } from '../../shared/places.ts';
 import type { StoredPlace } from '../../shared/protocol.ts';
@@ -37,7 +37,7 @@ const folkOf = (p: StoredPlace) => p.features.filter((f) => f.t === 'furniture' 
 
 function wake(r: StoredRoom, me: StoredMember, at: { x: number; y: number }, placeId = r.placeId) {
   let touched = 0;
-  const game = { commit: async () => null, touchPlace: () => touched++ };
+  const game = { commit: async () => null, touchWoken: () => touched++ };
   const ctx = { game, room: r, me } as unknown as Ctx;
   const handler = worldRequests['folk:wake']!;
   return handler(ctx, { type: 'folk:wake', id: 1, placeId, x: at.x, y: at.y } as never).then((res) => ({ res: res as { tokenId: string; npcId: string }, touched }));
@@ -66,6 +66,20 @@ test('the DM brings a townsperson to life: a card, a token where they stood, and
   assert.ok(touched > 0, 'the map is sent again');
   // Players never get the card (only the token, like any person on the map).
   assert.deepEqual(publicPlace(place).npcs, []);
+});
+
+test('a screen that makes the change itself has the same map as one that gets it whole', async () => {
+  const r = room();
+  const had = structuredClone(r.places.p1);
+  const [f] = folkOf(had);
+  const at = { x: f.x, y: f.y };
+  const { res } = await wake(r, dm, f);
+  const npc = r.places.p1.npcs.find((n) => n.id === res.npcId)!;
+  assert.deepEqual(withoutFigure(had, { ...at, npc }), r.places.p1);
+  const shown = publicPlace(had);
+  assert.deepEqual(withoutFigure(shown, at), publicPlace(r.places.p1));
+  // (everything else stays the very same object, so the map isn't drawn again)
+  assert.equal(withoutFigure(shown, at).walls, shown.walls);
 });
 
 test('the same place and spot always give the same person', () => {

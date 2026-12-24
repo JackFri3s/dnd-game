@@ -1,6 +1,7 @@
 import { ART_TICKET_MS, artBucket, newTicket } from '../art.ts';
 import { publicPlace, summarize } from '../../shared/places.ts';
 import type { CampaignSummary, DiceRoll, Member, RoomState, ServerMessage, StoredPlace, World } from '../../shared/protocol.ts';
+import type { Woken } from '../../shared/folk.ts';
 import { markExplored, sightOf, type Sight, type Viewer } from '../../shared/vision.ts';
 import { randomInt } from './dice.ts';
 import { forPlayers, fullState, personal } from './players.ts';
@@ -39,6 +40,8 @@ export class Game {
   /** The party's sight, worked out again only when something it depends on changes. */
   lastSight = '';
   private sight: Sight | null = null;
+  /** The change that made this version of the current place, when it was only someone coming to life. */
+  private woken: { rev: number; change: Woken } | null = null;
   /** Rolls and questions waiting for someone to answer on their device. */
   asks = new Map<string, { memberId: string; resolve: (values: unknown[] | null) => void }>();
   /**
@@ -48,10 +51,14 @@ export class Game {
    */
   private undoLog: { key: string; entry: UndoEntry }[] | null = null;
 
-  constructor(
-    private ctx: DurableObjectState,
-    private env: Env,
-  ) {}
+  // (written out, not in the constructor's brackets: the unit tests run this file as it is)
+  private ctx: DurableObjectState;
+  private env: Env;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    this.ctx = ctx;
+    this.env = env;
+  }
 
   // ---------- storage ----------
 
@@ -129,6 +136,12 @@ export class Game {
   touchPlace(room: StoredRoom, id: string, resend = true) {
     this.changedPlaces.add(id);
     if (resend && id === room.placeId) room.placeRev++;
+  }
+
+  /** Someone in the scenery came to life: screens that have the map up to now get only that change. */
+  touchWoken(room: StoredRoom, id: string, woken: Woken) {
+    this.touchPlace(room, id);
+    this.woken = { rev: room.placeRev, change: woken };
   }
 
   /** Deletes a place (from the game, its storage and the campaign). */
@@ -408,13 +421,16 @@ export class Game {
     const { parked: _, explored, ...current } = room.places[room.placeId];
     const exploredRev = room.exploredRev ?? 0;
     const cache = new Map<string, string>();
-    const message = (dm: boolean, withPlace: boolean, withExplored: boolean, player?: string) => {
+    // (a small change to a map they already have, instead of the whole map again)
+    const woken = this.woken?.rev === room.placeRev ? this.woken.change : null;
+    const message = (dm: boolean, withPlace: 'all' | 'woken' | '', withExplored: boolean, player?: string) => {
       const key = `${dm}-${withPlace}-${withExplored}-${player ?? ''}`;
       if (!cache.has(key)) {
         const state: RoomState = {
           ...(dm ? forDm : base),
           ...(player ? personal(room, player) : {}),
-          ...(withPlace ? { place: dm ? current : publicPlace(current) } : {}),
+          ...(withPlace === 'all' ? { place: dm ? current : publicPlace(current) } : {}),
+          ...(withPlace === 'woken' && woken ? { woken: dm ? woken : { x: woken.x, y: woken.y } } : {}),
           ...(withExplored ? { explored: explored ?? {} } : {}),
         };
         cache.set(key, JSON.stringify({ type: 'room:state', state } satisfies ServerMessage));
@@ -426,8 +442,8 @@ export class Game {
       const att = s.deserializeAttachment() as Attachment;
       const member = room.members[att.clientId];
       if (!member) continue; // only devices that joined see the game
-      const withPlace = att.placeRev !== room.placeRev;
-      const withExplored = withPlace || att.exploredRev !== exploredRev;
+      const withPlace = att.placeRev === room.placeRev ? '' : woken && att.placeRev === room.placeRev - 1 ? 'woken' : 'all';
+      const withExplored = withPlace === 'all' || att.exploredRev !== exploredRev;
       try {
         s.send(message(member.role === 'dm', withPlace, withExplored, member.role === 'player' ? member.id : undefined));
         if (withPlace || withExplored) s.serializeAttachment({ ...att, placeRev: room.placeRev, exploredRev } satisfies Attachment);

@@ -29,15 +29,13 @@ export default async function (t) {
   await dm.locator('[data-testid="edit-undo"]:not([disabled])').waitFor();
   await dm.getByTestId('edit-done').click();
 
-  // The DM decides what's in the chest.
-  await dm.getByTestId('treasure-tool').click();
+  // The DM taps the chest on his map and decides what's in it.
   await dm.mouse.click(a.x + 40, a.y);
   await dm.getByTestId('loot-bar').waitFor();
   await dm.getByTestId('loot-gold').fill('25');
   await dm.getByTestId('loot-items').fill('Garnet (100 gp), 2 Torch');
   await dm.getByTestId('loot-save').click();
   await dm.getByTestId('loot-bar').filter({ hasText: 'You chose' }).waitFor();
-  await dm.getByTestId('treasure-tool').click();
 
   // Ana searches it.
   await p.getByTestId('search-chest').click();

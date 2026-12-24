@@ -1,6 +1,7 @@
 // Messages and data shared between the game server and every screen.
 
 import type { Ability, AreaShape, Character } from './rules.ts';
+import type { Woken } from './folk.ts';
 import type { Homebrew, HomebrewKind } from './homebrew.ts';
 import type { BuildingType, DoorState, Npc, Place, PlaceContext, PlaceSummary, GenerateKind } from './places.ts';
 import type { Ground, Pace } from './travel.ts';
@@ -504,6 +505,11 @@ export interface RoomState {
   placeId: string;
   placeRev: number;
   place?: Place;
+  /**
+   * Sent instead of `place` when all that changed since the last version is that someone in the
+   * scenery came to life: the screen makes that change to its map itself (see withoutFigure).
+   */
+  woken?: Woken;
   /** DM only: every place in the campaign. */
   places: PlaceSummary[];
   settings: CampaignSettings;

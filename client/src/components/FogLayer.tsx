@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import type { Place } from '../../../shared/places.ts';
 import type { RoomState, Token } from '../../../shared/protocol.ts';
 import { sightOf, type Sight, type Unseen, type Viewer } from '../../../shared/vision.ts';
 
@@ -17,7 +18,7 @@ function viewersFor(state: RoomState, mode: FogMode, meId?: string): Token[] {
 
 /** What the viewers can see (`wanted` false: nothing is worked out, for screens that need it only now and then). */
 export function useSight(state: RoomState, mode: FogMode, meId?: string, wanted = true): { sight: Sight; viewers: Viewer[] } | null {
-  const place = state.place;
+  const place = state.place && mapSeen(state.place);
   const on = wanted && !!place && state.settings.fog;
   const tokens = on ? viewersFor(state, mode, meId) : [];
   const viewers: Viewer[] = tokens.map((t) => ({ x: t.x, y: t.y, darkvision: state.darkvision?.[t.id] ?? 0, light: t.light ?? 0 }));
@@ -37,6 +38,37 @@ export function useSight(state: RoomState, mode: FogMode, meId?: string, wanted 
     return found;
   }, [on, place, key]); // eslint-disable-line react-hooks/exhaustive-deps
 }
+
+/** The figures taken out of `prev` to make `next` when nothing else that is drawn changed, else null. */
+export function folkGone(prev: Place, next: Place): string[] | null {
+  const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
+  for (const k of keys) if (k !== 'features' && k !== 'npcs' && (prev as unknown as Record<string, unknown>)[k] !== (next as unknown as Record<string, unknown>)[k]) return null;
+  const away: string[] = [];
+  let j = 0;
+  for (const f of prev.features) {
+    if (next.features[j] === f) j++;
+    else if (f.t === 'furniture' && f.kind === 'townsfolk') away.push(`${f.x},${f.y}`);
+    else return null;
+  }
+  return j === next.features.length ? away : null;
+}
+
+/**
+ * The map the party's eyes look at: the one before when only people stepped out of the scenery
+ * (they never block a view), so bringing someone to life doesn't work the sight out again.
+ */
+function mapSeen(place: Place): Place {
+  let seen = sameView.get(place);
+  if (!seen) {
+    seen = (lastSeen && folkGone(lastSeen, place) && sameView.get(lastSeen)) || place;
+    sameView.set(place, seen);
+  }
+  lastSeen = place;
+  return seen;
+}
+const sameView = new WeakMap<Place, Place>();
+let lastSeen: Place | null = null;
+
 /** What was worked out lately, by map and by whose eyes (see useSight). */
 const shared = new WeakMap<object, Map<string, { sight: Sight; viewers: Viewer[] }>>();
 
