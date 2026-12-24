@@ -2,7 +2,7 @@
 // display list and the tiles wanted, and answers with painted tiles. The same code runs in the
 // worker (painterWorker.ts) and, where a worker can't paint, on the page (a tile at a time).
 
-import { TilePainter } from './paint.ts';
+import { PATCH_REST, TilePainter, boxesMeet } from './paint.ts';
 import type { Box, ImageRes, Op, Pattern } from './ops.ts';
 
 export interface TileJob {
@@ -12,6 +12,16 @@ export interface TileJob {
   j: number;
 }
 
+/** A small picture of just the part of the map that changed (a door), shown over the tiles until they are painted again. */
+export interface Patch {
+  bitmap: ImageBitmap;
+  step: number;
+  box: Box;
+}
+/** A change is small when it is a few places, none bigger than this (pixels). */
+const PATCH_MAX = 1024;
+const PATCHES_MAX = 4;
+
 /** What the map asks the painter. */
 export type PainterAsk =
   /** The map changed: its ops in order (by id), the ops it hasn't seen, all patterns, new pictures. */
@@ -19,7 +29,8 @@ export type PainterAsk =
       t: 'scene';
       order: number[];
       added: { id: number; op: Op }[];
-      patterns: Pattern[];
+      /** Null: as they were. */
+      patterns: Pattern[] | null;
       images: { n: number; res: ImageRes; bitmap: ImageBitmap | null }[];
       tile: number;
       /** The first overview's width at most (quick, so the map shows at once)… */
@@ -28,14 +39,20 @@ export type PainterAsk =
       sharpMax: number;
       /** A new map: everything is painted again, its overview first. */
       reset: boolean;
+      /** The zoom step on screen and what it shows (small changes there are painted at once). */
+      step: number;
+      seen: Box;
     }
   /** The tiles wanted now, most wanted first (replaces the last list). */
   | { t: 'want'; tiles: TileJob[] };
 
 /** What the painter answers. */
 export type PainterAnswer =
-  /** A scene is filed: where it changed ('all' the first time), and the box it covers. */
-  | { t: 'scene'; dirty: Box[] | 'all'; area: Box; ms: number }
+  /**
+   * A scene is filed: where it changed ('all' the first time), and the box it covers. `patches`:
+   * pictures of every changed part on screen, when the change is small (else null).
+   */
+  | { t: 'scene'; dirty: Box[] | 'all'; area: Box; ms: number; patches: Patch[] | null }
   /** One small picture of the whole map (made after each change, once the wanted tiles are done). */
   | { t: 'overview'; bitmap: ImageBitmap; area: Box; ms: number }
   | { t: 'tile'; key: string; bitmap: ImageBitmap; ms: number }
@@ -91,6 +108,7 @@ export function tilePainter(send: (a: PainterAnswer) => void) {
   let ready = false;
   let busy = false;
   let overviewDue = false;
+  let resting: ReturnType<typeof setTimeout> | undefined;
   let tileCanvas: AnyCanvas | null = null;
   // Scenes are filed one after another (pictures load in between).
   let chain: Promise<void> = Promise.resolve();
@@ -107,6 +125,36 @@ export function tilePainter(send: (a: PainterAnswer) => void) {
     if (!ctx) throw new Error('no 2D canvas');
     painter.paint(ctx, px, a.x0, a.y0, w, h);
     send({ t: 'overview', bitmap: await toBitmap(c), area: { ...a }, ms: performance.now() - t0 });
+  };
+
+  /** The changed parts on screen, each painted by itself (null: too much changed for that). */
+  const patchesOf = async (dirty: Box[], step: number, seen: Box): Promise<Patch[] | null> => {
+    const boxes: Box[] = [];
+    for (const d of dirty) {
+      // (a thing as it was and as it is now lie over each other: one picture)
+      let b = { ...d };
+      for (let k = boxes.findIndex((o) => boxesMeet(o, b)); k >= 0; k = boxes.findIndex((o) => boxesMeet(o, b))) {
+        const [o] = boxes.splice(k, 1);
+        b = { x0: Math.min(o.x0, b.x0), y0: Math.min(o.y0, b.y0), x1: Math.max(o.x1, b.x1), y1: Math.max(o.y1, b.y1) };
+      }
+      boxes.push(b);
+    }
+    const px = 2 ** step;
+    if (!boxes.length || boxes.length > PATCHES_MAX || boxes.some((b) => Math.max(b.x1 - b.x0, b.y1 - b.y0) * px > PATCH_MAX)) return null;
+    const out: Patch[] = [];
+    for (const b of boxes) {
+      if (!boxesMeet(b, seen)) continue;
+      // (on whole tile pixels, so it falls exactly on the tiles)
+      const x = Math.floor(b.x0 * px) - 1;
+      const y = Math.floor(b.y0 * px) - 1;
+      const c = makeCanvas(Math.ceil(b.x1 * px) + 1 - x, Math.ceil(b.y1 * px) + 1 - y);
+      const ctx = c.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null;
+      if (!ctx) return null;
+      painter.paint(ctx, px, x / px, y / px, c.width / px, c.height / px);
+      const box = { x0: x / px, y0: y / px, x1: (x + c.width) / px, y1: (y + c.height) / px };
+      out.push({ bitmap: await toBitmap(c), step, box });
+    }
+    return out;
   };
 
   const next = () => {
@@ -144,15 +192,23 @@ export function tilePainter(send: (a: PainterAnswer) => void) {
         bitmaps[n] = bitmap ?? (await loadImage(res));
       }),
     );
-    painter.setBitmaps(bitmaps, declared);
+    if (ask.images.length) painter.setBitmaps(bitmaps, declared);
     const first = !ready || ask.reset;
     const dirty = painter.update(ask.order, ask.added, ask.patterns);
-    send({ t: 'scene', dirty: first ? 'all' : dirty, area: { ...painter.area }, ms: performance.now() - t0 });
+    const patches = first ? null : await patchesOf(dirty, ask.step, ask.seen);
+    send({ t: 'scene', dirty: first ? 'all' : dirty, area: { ...painter.area }, ms: performance.now() - t0, patches });
+    clearTimeout(resting);
     if (first) {
       ready = true;
       // The overview first, so the map shows at once (a sharper one follows when there's time).
       await overview(overviewMax);
       overviewDue = sharpMax > overviewMax;
+    } else if (patches) {
+      // (the whole map's little picture can wait: nobody taps the next door for it)
+      resting = setTimeout(() => {
+        overviewDue = true;
+        next();
+      }, PATCH_REST);
     } else overviewDue = true;
     next();
   };

@@ -4,9 +4,10 @@
 // own computed style, so themes and looks apply as they do anywhere else.
 //
 // Styles are read once per kind of element (same tag, classes, inline style and ancestors), so a
-// big town with thousands of shapes asks the browser only a few hundred times.
+// big town with thousands of shapes asks the browser only a few hundred times. What was read of
+// each element is kept until the page changes something in it, so opening a door reads only the doors.
 
-import { ID, mul, type Gradient, type ImageRes, type M, type Op, type Paint, type Pattern, type Stroke } from './ops.ts';
+import { ID, mul, type Clip, type Gradient, type ImageRes, type M, type Op, type Paint, type Pattern, type Stroke } from './ops.ts';
 
 interface Style {
   shown: boolean;
@@ -42,6 +43,8 @@ export interface Walked {
 }
 
 const SKIP = new Set(['defs', 'clipPath', 'mask', 'pattern', 'symbol', 'title', 'desc', 'style', 'linearGradient', 'radialGradient', 'filter', 'metadata', 'script', 'foreignObject']);
+/** Things others point at (by id): when one changes, everything is read again. */
+const SHARED = 'defs, clipPath, mask, pattern, symbol, linearGradient, radialGradient, filter';
 const ATTRS = ['class', 'style', 'fill', 'stroke', 'stroke-width', 'opacity', 'fill-opacity', 'stroke-opacity', 'font-size', 'stroke-dasharray', 'display'];
 
 const num = (v: string | null, d = 0) => {
@@ -152,14 +155,54 @@ export class SvgWalker {
   private patternNow = new Map<Element, number>();
   private stale = false;
   private doc: Document | null = null;
-  /** Elements met while walking (for the caller to measure). */
-  count = 0;
+  /** What each element gave last time, until something in it changes (see `note`). */
+  private kept = new WeakMap<Element, Op[]>();
+  /** Elements whose own look changed: everything inside is read again. */
+  private restyled = new Set<Element>();
+  private watch: MutationObserver | null = null;
+  private root: Element | null = null;
+  private rootSig = '';
+  /** Reading what a pattern or `use` points at (read afresh for each use, so not kept). */
+  private pointed = false;
 
   /** The stylesheet changed (theme, look): read every style again. */
   forget() {
     this.styles.clear();
     this.sigs = new WeakMap();
+    this.kept = new WeakMap();
     this.stale = true;
+  }
+
+  stop() {
+    this.watch?.disconnect();
+    this.watch = null;
+    this.root = null;
+  }
+
+  /** Watches the drawing (and what lies beside it: the art's pictures it points at). */
+  private follow(root: Element) {
+    if (this.root === root) return;
+    this.stop();
+    this.root = root;
+    this.kept = new WeakMap();
+    this.watch = new MutationObserver((r) => this.note(r));
+    this.watch.observe(root.parentElement ?? root, { subtree: true, childList: true, attributes: true, characterData: true });
+  }
+
+  /** Forgets what was read of the elements these changes touch. */
+  private note(changes: MutationRecord[]) {
+    const root = this.root;
+    const shared = (n: Node) => n instanceof Element && (n.matches(SHARED) || !!n.querySelector(SHARED));
+    for (const c of changes) {
+      const el = c.target instanceof Element ? c.target : c.target.parentElement;
+      if (!el || !root?.contains(el) || el.closest(SHARED) || [...c.addedNodes, ...c.removedNodes].some(shared)) {
+        this.kept = new WeakMap();
+        this.restyled.clear();
+        continue;
+      }
+      if (c.type === 'attributes') this.restyled.add(el);
+      for (let e: Element | null = el; e && e !== root; e = e.parentElement) this.kept.delete(e);
+    }
   }
 
   /**
@@ -167,7 +210,7 @@ export class SvgWalker {
    * their numbers from one reading to the next (new ones are added at the end), so things that
    * didn't change read the same.
    */
-  walk(root: Element, base: M = ID): Walked {
+  walk(root: Element): Walked {
     if (this.stale) {
       this.patterns = [];
       this.patternIds.clear();
@@ -177,9 +220,15 @@ export class SvgWalker {
     this.sigs = new WeakMap();
     this.patternNow.clear();
     this.doc = root.ownerDocument;
-    this.count = 0;
+    this.follow(root);
+    this.note(this.watch!.takeRecords());
+    // (classes on the page around the drawing count too)
+    const around = this.sig(root);
+    if (around !== this.rootSig) this.kept = new WeakMap();
+    this.rootSig = around;
     const ops: Op[] = [];
-    for (const c of root.children) this.element(c, base, ops);
+    for (const c of root.children) this.element(c, ID, ops);
+    this.restyled.clear();
     return { ops, patterns: this.patterns, images: this.images };
   }
 
@@ -283,7 +332,7 @@ export class SvgWalker {
     ) {
       p.image = this.image(hrefOf(only), false, w, h);
     } else {
-      for (const c of kids) this.element(c, ID, p.ops);
+      for (const c of kids) this.pointedAt(c, ID, p.ops);
     }
     // (the same pattern keeps its number from one reading to the next)
     const key = JSON.stringify(p);
@@ -297,10 +346,29 @@ export class SvgWalker {
     return n;
   }
 
-  private element(el: Element, parent: M, out: Op[]) {
+  /** Reads an element into `out`: where nothing changed, as it was read before (`again`: not even then). */
+  private element(el: Element, parent: M, out: Op[], again = false) {
+    again ||= this.restyled.has(el);
+    if (this.pointed) return this.read(el, parent, out, again);
+    let ops = again ? undefined : this.kept.get(el);
+    if (!ops) {
+      ops = [];
+      this.read(el, parent, ops, again);
+      this.kept.set(el, ops);
+    }
+    for (const op of ops) out.push(op);
+  }
+
+  private pointedAt(el: Element, m: M, out: Op[]) {
+    const was = this.pointed;
+    this.pointed = true;
+    this.element(el, m, out);
+    this.pointed = was;
+  }
+
+  private read(el: Element, parent: M, out: Op[], again: boolean) {
     const tag = el.tagName;
     if (SKIP.has(tag)) return;
-    this.count++;
     const st = this.style(el);
     if (!st.shown) return;
     let m = parent;
@@ -319,27 +387,33 @@ export class SvgWalker {
       into = group.ops;
     }
     if (isGroup) {
-      for (const c of el.children) this.element(c, m, into);
+      for (const c of el.children) this.element(c, m, into, again);
     } else {
       this.leaf(el, st, m, into);
     }
     if (group && group.ops.length && group.clip && !group.mask && group.alpha === 1 && group.blend === 'source-over') {
       // Only cut to a shape: each thing carries the cut (see Op), so big groups stay findable by place.
-      const clip = group.clip;
-      for (const o of group.ops) out.push(o.k !== 'group' && !o.clip ? { ...o, clip } : { k: 'group', alpha: 1, blend: 'source-over', clip, mask: null, ops: [o] });
+      for (const o of group.ops) out.push(this.cutTo(group.clip, o));
     } else if (group && group.ops.length) {
       // (one shape in a see-through group is just a see-through shape)
       const one = group.ops.length === 1 && !group.clip && !group.mask && group.blend === 'source-over' ? group.ops[0] : null;
       if (one && (one.k === 'path' || one.k === 'text')) {
-        one.fillAlpha *= group.alpha;
-        if (one.stroke) one.stroke.alpha *= group.alpha;
-        out.push(one);
+        out.push({ ...one, fillAlpha: one.fillAlpha * group.alpha, stroke: one.stroke && { ...one.stroke, alpha: one.stroke.alpha * group.alpha } });
       } else if (one && one.k === 'image') {
-        one.alpha *= group.alpha;
-        out.push(one);
+        out.push({ ...one, alpha: one.alpha * group.alpha });
       } else out.push(group);
     }
   }
+
+  /** A thing cut to a shape: the very same one as last time for the same thing and shape. */
+  private cutTo(clip: Clip, o: Op): Op {
+    const was = this.cuts.get(o);
+    if (was && was.clip!.d === clip.d && was.clip!.m.every((v, i) => v === clip.m[i])) return was;
+    const cut: Op = o.k !== 'group' && !o.clip ? { ...o, clip } : { k: 'group', alpha: 1, blend: 'source-over', clip, mask: null, ops: [o] };
+    this.cuts.set(o, cut);
+    return cut;
+  }
+  private cuts = new WeakMap<Op, Op>();
 
   private clip(id: string, m: M): { d: string; m: M } | null {
     const el = this.byId(id);
@@ -402,7 +476,7 @@ export class SvgWalker {
         const ih = num(im.getAttribute('height'));
         out.push({ k: 'image', img: this.image(hrefOf(im), false, iw, ih), src: [vb[0], vb[1], vb[2], vb[3]], x: 0, y: 0, w, h, m: um, alpha, blend: st.blend });
       } else {
-        this.element(ref, um, out);
+        this.pointedAt(ref, um, out);
       }
       return;
     }

@@ -13,6 +13,9 @@ type AnyCanvas = OffscreenCanvas | HTMLCanvasElement;
 const MIN_STEP = 4;
 const MAX_STEP = 9;
 
+/** How long after a small change the tiles and the overview under its patches wait to be painted again (ms). */
+export const PATCH_REST = 1200;
+
 /** The zoom step for a camera scale (pixels a square) and pixel ratio: the nearest to one tile pixel a screen pixel. */
 export function stepFor(scale: number, resolution: number): number {
   return Math.min(MAX_STEP, Math.max(MIN_STEP, Math.round(Math.log2(scale * resolution))));
@@ -180,6 +183,7 @@ function opBox(op: Op): Box {
 }
 
 const union = (a: Box, b: Box): Box => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) });
+export const boxesMeet = (a: Box, b: Box) => a.x1 > b.x0 && a.x0 < b.x1 && a.y1 > b.y0 && a.y0 < b.y1;
 const grow = (b: Box, r: number): Box => ({ x0: b.x0 - r, y0: b.y0 - r, x1: b.x1 + r, y1: b.y1 + r });
 const meets = (b: Box, x: number, y: number, w: number, h: number) => b.x1 > x && b.y1 > y && b.x0 < x + w && b.y0 < y + h;
 const empty = (b: Box) => !(b.x1 > b.x0 && b.y1 > b.y0);
@@ -216,11 +220,11 @@ export class TilePainter {
 
   /**
    * The map now: its ops in drawing order (by id) and the ops not seen before. Returns the boxes
-   * that changed (where tiles must be painted again).
+   * that changed (where tiles must be painted again). `patterns`: null when they are as they were.
    */
-  update(order: number[], added: { id: number; op: Op }[], patterns: Pattern[]): Box[] {
+  update(order: number[], added: { id: number; op: Op }[], patterns: Pattern[] | null): Box[] {
     const dirty: Box[] = [];
-    if (JSON.stringify(patterns) !== JSON.stringify(this.patterns)) {
+    if (patterns) {
       this.patterns = patterns;
       this.patternCache.clear();
     }
@@ -228,31 +232,33 @@ export class TilePainter {
     for (const [id, s] of this.stored)
       if (!keep.has(id)) {
         this.stored.delete(id);
-        if (!empty(s.box)) dirty.push(s.box);
+        if (empty(s.box)) continue;
+        dirty.push(s.box);
+        for (const p of s.pieces)
+          for (const key of cellsOf(p.box)) {
+            const left = this.cells.get(key)?.filter((q) => q !== p);
+            if (left?.length) this.cells.set(key, left);
+            else this.cells.delete(key);
+          }
       }
     for (const { id, op } of added) {
       const s = this.file(id, op);
       this.stored.set(id, s);
-      if (!empty(s.box)) dirty.push(s.box);
+      if (empty(s.box)) continue;
+      dirty.push(s.box);
+      for (const p of s.pieces)
+        for (const key of cellsOf(p.box)) {
+          const list = this.cells.get(key);
+          if (list) list.push(p);
+          else this.cells.set(key, [p]);
+        }
     }
     this.order = order.filter((id) => this.stored.has(id));
     this.rank = new Map(this.order.map((id, i) => [id, i]));
-    // The cells are made again (cheap: the parts themselves are kept).
-    this.cells.clear();
     let area = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
     for (const id of this.order) {
       const s = this.stored.get(id)!;
-      if (empty(s.box)) continue;
-      area = union(area, s.box);
-      for (const p of s.pieces) {
-        for (let cy = Math.floor(p.box.y0 / CELL); cy <= Math.floor(p.box.y1 / CELL); cy++)
-          for (let cx = Math.floor(p.box.x0 / CELL); cx <= Math.floor(p.box.x1 / CELL); cx++) {
-            const key = cellKey(cx, cy);
-            let list = this.cells.get(key);
-            if (!list) this.cells.set(key, (list = []));
-            list.push(p);
-          }
-      }
+      if (!empty(s.box)) area = union(area, s.box);
     }
     this.area = empty(area) ? { x0: 0, y0: 0, x1: 1, y1: 1 } : area;
     return dirty;
@@ -660,6 +666,12 @@ export class TilePainter {
 }
 
 const cellKey = (cx: number, cy: number) => (cy + 4096) * 8192 + (cx + 4096);
+/** The cells of the index a box touches. */
+function cellsOf(b: Box): number[] {
+  const out: number[] = [];
+  for (let cy = Math.floor(b.y0 / CELL); cy <= Math.floor(b.y1 / CELL); cy++) for (let cx = Math.floor(b.x0 / CELL); cx <= Math.floor(b.x1 / CELL); cx++) out.push(cellKey(cx, cy));
+  return out;
+}
 
 function toDom(m: M): DOMMatrix {
   return new DOMMatrix([m[0], m[1], m[2], m[3], m[4], m[5]]);

@@ -1,7 +1,7 @@
 import { doorStrength, skillName } from '../../../shared/checks.ts';
 import { dist } from '../../../shared/geometry.ts';
 import { spanOf } from '../../../shared/grid.ts';
-import { type Door, doorState, isHiddenDoor } from '../../../shared/places.ts';
+import { type Door, doorState, isHiddenDoor, reachesDoor } from '../../../shared/places.ts';
 import type { Requests, StoredPlace, Token } from '../../../shared/protocol.ts';
 import { TRAPS, TRAP_KINDS, type Trap, type TrapKind, armed } from '../../../shared/traps.ts';
 import { cleanTitle, num, requirePerson, requireRole, roundNumbers } from '../clean.ts';
@@ -29,7 +29,7 @@ export const doorsRequests = {
     if (me.role === 'player') {
       // A player's character has to be next to the door, and it mustn't be locked.
       const mine = Object.values(room.tokens).filter((t) => t.ownerId === me.id && (!msg.tokenId || t.id === msg.tokenId));
-      if (!mine.some((t) => dist(t, door) <= door.w / 2 + 1.3)) throw new GameError('Too far away to reach the door.');
+      if (!mine.some((t) => reachesDoor(t, door))) throw new GameError('Too far away to reach the door.');
       if (state.locked) {
         game.notifyRole(room, 'dm', `${mine[0]?.name ?? me.name} tried a locked door.`);
         throw new GameError("It's locked.");
@@ -53,7 +53,7 @@ export const doorsRequests = {
     const token = room.tokens[msg.tokenId];
     if (!door || !token) throw new GameError('Door not found.');
     if (me.role === 'player' && token.ownerId !== me.id) throw new GameError('You can only do this with your own character.');
-    if (dist(token, door) > door.w / 2 + 1.3) throw new GameError('Too far away to reach the door.');
+    if (!reachesDoor(token, door)) throw new GameError('Too far away to reach the door.');
     const state = doorState(place.doors, door);
     if (state.broken || state.open) throw new GameError('The door is already open.');
     const pick = msg.how === 'pick';

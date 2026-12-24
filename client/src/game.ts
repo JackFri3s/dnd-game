@@ -3,6 +3,7 @@ import { getSettings } from './settings.ts';
 import { artLevel, startArt } from './art.ts';
 import { withoutFigure } from '../../shared/folk.ts';
 import { keepSame } from './keepSame.ts';
+import type { DoorState } from '../../shared/places.ts';
 import type { Member, RequestName, Requests, Role, RoomState } from '../../shared/protocol.ts';
 import {
   GameConnection,
@@ -38,6 +39,9 @@ export class GameStore {
   private snap: GameSnapshot = EMPTY;
   private listeners = new Set<() => void>();
   private conn: GameConnection | null = null;
+  /** The game as the server last sent it, and the doors this screen shows ahead of it (see `door`). */
+  private sent: RoomState | null = null;
+  private ahead = new Map<string, Partial<DoorState>>();
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(readonly role: Role) {}
@@ -93,6 +97,37 @@ export class GameStore {
     return this.conn.request(type, args);
   }
 
+  /**
+   * Asks for a door to be opened, closed or locked, and shows it so on this screen at once. The
+   * server still decides: its answer takes over, and a refusal puts the door back as it was.
+   */
+  async door<K extends 'door:toggle' | 'door:lock'>(type: K, args: Requests[K]['args'], look: Partial<DoorState>): Promise<Requests[K]['result']> {
+    const { doorId } = args;
+    const answer = this.request(type, args);
+    this.ahead.set(doorId, look);
+    this.show();
+    try {
+      return await answer;
+    } finally {
+      // (the new state comes before the answer; a second tap since then keeps its own look)
+      if (this.ahead.get(doorId) === look) {
+        this.ahead.delete(doorId);
+        this.show();
+      }
+    }
+  }
+
+  /** Shows the game as last sent, with the doors that are ahead of it. What did not change stays the very same object: see keepSame. */
+  private show() {
+    if (!this.sent) return;
+    const doors = { ...this.sent.doors };
+    for (const [id, look] of this.ahead) doors[id] = { ...doors[id], ...look };
+    const prev = this.snap.state;
+    const next = keepSame(prev, { ...this.sent, doors });
+    this.sent = { ...next, doors: this.sent.doors };
+    if (next !== prev) this.set({ state: next });
+  }
+
   /** Loads the art from the packs, if the game has it (see art.ts): once, after joining. */
   private loadArt(code: string) {
     void startArt(() => this.request('art:ticket', {}), code, artLevel(this.role === 'table'));
@@ -139,14 +174,13 @@ export class GameStore {
       onState: (state) => {
         if (conn !== this.conn) return;
         // The map of the current place is only sent when it changes: keep the one we have.
-        const prev = this.snap.state;
+        const prev = this.sent;
         if (!state.place && prev?.place && prev.placeId === state.placeId) state = { ...state, place: prev.place };
         // (someone in the scenery came to life: that one change is made to the map this screen has)
         if (state.woken && state.place) state = { ...state, place: withoutFigure(state.place, state.woken) };
         if (!state.explored && prev?.explored && prev.placeId === state.placeId) state = { ...state, explored: prev.explored };
-        // (what did not change stays the very same object: see keepSame)
-        const next = keepSame(prev, state);
-        if (next !== prev) this.set({ state: next });
+        this.sent = state;
+        this.show();
       },
       onNotice: (text) => {
         if (conn !== this.conn) return;
@@ -162,6 +196,8 @@ export class GameStore {
       onEnd: (reason) => {
         if (conn !== this.conn) return;
         this.conn = null;
+        this.sent = null;
+        this.ahead.clear();
         if (reason !== 'replaced') saveSession(null, this.role);
         const notice =
           reason === 'kicked'
@@ -179,6 +215,8 @@ export class GameStore {
   private disconnect() {
     this.conn?.close();
     this.conn = null;
+    this.sent = null;
+    this.ahead.clear();
   }
 }
 
