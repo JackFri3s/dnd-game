@@ -322,6 +322,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
         damage: d.dice,
         damageBonus: d.bonus,
         damageType: d.type,
+        ...(pending.weapon ? { weapon: pending.weapon } : {}),
       });
       await pending.onDone?.();
       setResult(roll);

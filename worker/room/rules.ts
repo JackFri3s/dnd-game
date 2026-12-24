@@ -8,7 +8,8 @@ import { encumbrance } from '../../shared/magic.ts';
 import { type Combat, type DiceRoll, HOUSE_DEFAULTS, type SpellCast, type Token, type TurnUse } from '../../shared/protocol.ts';
 import { mergeHomebrew } from '../../shared/homebrew.ts';
 import { withMagic } from '../../shared/magic.ts';
-import { ABILITIES, type Ability, type Character, type RulesData, type RulesItem, classLevels, derive, mod, profBonus } from '../../shared/rules.ts';
+import { ammoFor, ammoLeft, noAmmoText, withoutOne } from '../../shared/ammo.ts';
+import { ABILITIES, type Ability, type Character, type RulesData, type RulesItem, carriedWeight, classLevels, derive, mod, profBonus } from '../../shared/rules.ts';
 import { MASTERY_TEXT, WEAPON_MASTERY, type Mastery, masteredWeapons, weaponAbility } from '../../shared/mastery.ts';
 import { attacksPerAction, castingCost, useAttack, useBonusAction, useSpell } from '../../shared/turns.ts';
 import { SPIRITUAL_WEAPON, spellRounds } from '../../shared/spells.ts';
@@ -245,6 +246,31 @@ const RULES: RulesData = { ...(srd as unknown as RulesData), items: withMagic((s
  */
 export function sheetOf(room: StoredRoom, c: Character) {
   return derive(c, mergeHomebrew(RULES, room.homebrew));
+}
+
+/** After items or coins change on the server: what the character carries now. */
+export function reweigh(c: Character) {
+  if (!c.summary?.load) return;
+  c.summary.load = { ...c.summary.load, carried: carriedWeight(c.items, c.gold, RULES.items) };
+}
+
+/**
+ * The arrow, bolt or bullet an attack with this weapon fires, checked before anything is rolled.
+ * Players need one; the DM may always shoot. Returns a function that uses it up (and in a fight
+ * counts it, so half can be picked up afterwards).
+ */
+export function planAmmo(room: StoredRoom, me: StoredMember | undefined, attacker: Token, weapon: unknown): () => void {
+  const c = characterOf(room, attacker);
+  const kind = c && typeof weapon === 'string' ? ammoFor(mergeHomebrew(RULES, room.homebrew).items.find((r) => r.index === weapon)) : null;
+  if (!c || !kind) return () => {};
+  const none = ammoLeft(c.items, kind) <= 0;
+  if (none && me?.role === 'player') throw new GameError(noAmmoText(kind));
+  return () => {
+    if (none) return;
+    c.items = withoutOne(c.items, kind);
+    reweigh(c);
+    if (characterInFight(room, c)) c.ammoUsed = { ...c.ammoUsed, [kind.index]: (c.ammoUsed?.[kind.index] ?? 0) + 1 };
+  };
 }
 
 /** Whether a character is in a fight that has begun (no resting then). */

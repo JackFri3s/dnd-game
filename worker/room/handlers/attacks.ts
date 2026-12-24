@@ -7,7 +7,7 @@ import { IGNORES_COVER, LASTING, ONLY_ON, PULSING, PUSHES_FT, REVIVIFY_ROUNDS, S
 import { castOf, cleanName, cleanTitle, num, requireDmOrOwner, requirePerson, sanitizeStats } from '../clean.ts';
 import { diceList } from '../dice.ts';
 import { AREA_FLARE_MS, type Game } from '../game.ts';
-import { acOf, addCondition, isLightWeapon, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, isTurnOf, markUsed, planUse, profOf, pushAway, rollSave, saveMode, sheetOf, spellDcOf, spellInfo, stabilize, useUpMarks, weaponMasteryOf } from '../rules.ts';
+import { acOf, addCondition, isLightWeapon, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, isTurnOf, markUsed, planAmmo, planUse, profOf, pushAway, rollSave, saveMode, sheetOf, spellDcOf, spellInfo, stabilize, useUpMarks, weaponMasteryOf } from '../rules.ts';
 import { addToken, freeSpot, rollerOf } from '../tokens.ts';
 import { playersSee } from '../players.ts';
 import { type Ctx, GameError, type Handlers, type StoredMember, type StoredRoom } from '../types.ts';
@@ -199,6 +199,7 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
       if (combat?.used[attacker.id]?.cleaveFrom) delete combat.used[attacker.id].cleaveFrom;
     };
   }
+  const spendAmmo = attackCast || opts.from ? () => {} : planAmmo(room, me, attacker, msg.weapon);
   // Help: an ally distracted the target (used up by this attack).
   const helper = room.combat?.helped?.[target.id];
   const helped = !!helper && helper !== attacker.id;
@@ -213,6 +214,7 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
   // Attacking gives a hidden creature away (after this attack).
   const wasHidden = attacker.stealth !== undefined;
   spendAttack();
+  spendAmmo();
   const toHit = Math.round(num(msg.toHit, -10, 40)) - exhaustionPenalty(attacker);
   const attackLabel = `${attacker.name}: ${cleanTitle(msg.label) || 'Attack'}${adv.mode === 'adv' ? ' (advantage: roll two d20, the higher counts)' : adv.mode === 'dis' ? ' (disadvantage: roll two d20, the lower counts)' : ''}`;
   const [d20s] = await game.askDice(room, me!.id, attackLabel, [{ sides: 20, count: adv.mode ? 2 : 1 }]);

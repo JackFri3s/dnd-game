@@ -37,6 +37,8 @@ export interface StoredRoom {
   xpPending?: PendingXp | null;
   /** The Short Rest under way: until when (real time, ms) others share its hour, and who has rested (not saved). */
   shortRest?: { until: number; by: string[] };
+  /** Someone has picked up ammunition since the last fight: the others share that minute (not saved). */
+  pickedUp?: boolean;
   /** Players waiting for the DM to say yes to a Long Rest (not saved). */
   restAsks?: RestAsk[];
   quests?: Quest[];

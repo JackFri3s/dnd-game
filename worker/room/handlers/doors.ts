@@ -6,7 +6,7 @@ import type { Requests, StoredPlace, Token } from '../../../shared/protocol.ts';
 import { TRAPS, TRAP_KINDS, type Trap, type TrapKind, armed } from '../../../shared/traps.ts';
 import { cleanTitle, num, requirePerson, requireRole, roundNumbers } from '../clean.ts';
 import { d20Roll, diceList } from '../dice.ts';
-import { checkBonus, exhaustionPenalty, isTurnOf, markUsed } from '../rules.ts';
+import { checkBonus, exhaustionPenalty, isTurnOf, markUsed, planAmmo } from '../rules.ts';
 import { discover, setDoor, springTrap } from '../traps.ts';
 import { GameError, type Handlers } from '../types.ts';
 
@@ -87,6 +87,7 @@ export const doorsRequests = {
     const state = doorState(place.doors, door);
     if (state.broken) throw new GameError('The door is already broken.');
     const strength = doorStrength(place.kind);
+    planAmmo(room, me, attacker, msg.weapon)();
     const toHit = Math.round(num(msg.toHit, -10, 40)) - exhaustionPenalty(attacker);
     const [[d20]] = await game.askDice(room, me.id, `${attacker.name}: ${cleanTitle(msg.label) || 'attack'} the door`, [{ sides: 20, count: 1 }]);
     const hit = d20 === 20 || (d20 !== 1 && d20 + toHit >= strength.ac);

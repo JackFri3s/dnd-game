@@ -6,13 +6,13 @@ import { DAMAGE_TYPES, checkHomebrew } from '../../../shared/homebrew.ts';
 import { MAX_ATTUNED, magicOf, withMagic } from '../../../shared/magic.ts';
 import type { Character, DiceRoll, Requests } from '../../../shared/protocol.ts';
 import { makeRng } from '../../../shared/random.ts';
-import { type CharacterItem, type RulesItem, carriedWeight } from '../../../shared/rules.ts';
+import { type CharacterItem, type RulesItem } from '../../../shared/rules.ts';
 import { levelUpProblem } from '../../../shared/rest.ts';
 import { boughtItems, bundleOf, haggleResult, isOpen, sellPrice, shopAt, stockFor, withDeal } from '../../../shared/shops.ts';
 import { type Loot, addItems, canReach, coinsText, containersOf, lootText, rollCarried, rollLoot, roundGp } from '../../../shared/treasure.ts';
 import { cleanItem, num, requireCampaign, requireDmOrOwner, requirePerson, requireRole, sanitizeCharacter, sanitizeHomebrew } from '../clean.ts';
 import { shopMoods } from '../places.ts';
-import { addCondition, checkBonus, deleteToken, hasCondition, heal, hpOf, isTurnOf, markUsed, planUse } from '../rules.ts';
+import { addCondition, checkBonus, deleteToken, hasCondition, heal, hpOf, isTurnOf, markUsed, planUse, reweigh } from '../rules.ts';
 import { claimCheck, sameName } from '../../../shared/party.ts';
 import { ownCharacter, partyCharacterIds, partyLevel, syncCharacterToken, takeToken } from '../tokens.ts';
 import { type Ctx, GameError, type Handlers, type Msg } from '../types.ts';
@@ -21,12 +21,6 @@ import { d20Roll } from '../dice.ts';
 
 /** The rules' items with their prices and weights (for shops, selling and carrying). */
 const ITEMS: RulesItem[] = withMagic((srd as unknown as { items: RulesItem[] }).items);
-
-/** After items or coins change on the server: what the character carries now. */
-function reweigh(c: Character) {
-  if (!c.summary?.load) return;
-  c.summary.load = { ...c.summary.load, carried: carriedWeight(c.items, c.gold, ITEMS) };
-}
 
 /** Moves `qty` of item `at` from one list to another (stacking); returns what moved. */
 function moveItem(from: CharacterItem[], at: number | undefined, qty: number | undefined, to: CharacterItem[], newFirst = false): CharacterItem | null {
@@ -314,6 +308,8 @@ export const charactersRequests = {
       // The DM keeps the current player, or makes an unplayed (pre-made) character.
       incoming.ownerId = existing ? existing.ownerId : null;
     }
+    // What was fired in the last fight is counted here, not on anyone's screen.
+    if (existing?.ammoUsed) incoming.ammoUsed = existing.ammoUsed;
     // At most three attuned items.
     let attuned = 0;
     for (const i of incoming.items) if (i.attuned && ++attuned > MAX_ATTUNED) delete i.attuned;

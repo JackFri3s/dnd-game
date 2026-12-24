@@ -179,6 +179,9 @@ export const combatRequests = {
     const surprised = (Array.isArray(msg.surprised) ? msg.surprised : []).filter((id) => ids.includes(id));
     // A fight ends any Short Rest under way: resting afterwards is a new rest.
     delete room.shortRest;
+    // What's left of the last fight's ammunition is lost: from here on it's this fight's.
+    delete room.pickedUp;
+    for (const c of Object.values(room.characters)) delete c.ammoUsed;
     room.combat = { round: 0, turn: 0, order: ids.map((tokenId) => ({ tokenId, init: null })), moved: {}, used: {}, ...(surprised.length ? { surprised } : {}) };
     // Monsters and NPCs roll straight away; players roll on their phones.
     for (const entry of room.combat.order) {

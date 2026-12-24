@@ -686,7 +686,7 @@ export interface Requests {
   'door:repair': { args: { doorId: string }; result: null }; // DM: mend a broken door
   'door:force': { args: { doorId: string; tokenId: string; how: 'force' | 'pick' }; result: { roll: DiceRoll; success: boolean } };
   'door:smash': {
-    args: { doorId: string; attackerId: string; label: string; toHit: number; damage: { count: number; sides: number }[]; damageBonus: number; damageType: string };
+    args: { doorId: string; attackerId: string; label: string; toHit: number; damage: { count: number; sides: number }[]; damageBonus: number; damageType: string; weapon?: string };
     result: { roll: DiceRoll };
   };
   'token:move': { args: { tokenId: string; x: number; y: number }; result: null };
@@ -723,6 +723,8 @@ export interface Requests {
   'rest:hitdie': { args: { characterId: string; sides: number }; result: { roll: DiceRoll } };
   /** A Short Rest (1 hour) for one character: features that recharge come back. Not in a fight. */
   'rest:short': { args: { characterId: string }; result: null };
+  /** After a fight: spend a minute to pick up half the ammunition this character used in it. */
+  'ammo:pickup': { args: { characterId: string }; result: null };
   /** A player asks the DM for a Long Rest. */
   'rest:ask': { args: { characterId: string }; result: null };
   /** DM: these characters finish a Long Rest (8 hours, at most one in 24 hours). */

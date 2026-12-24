@@ -16,6 +16,7 @@ import type { AreaPreview } from './MapBoard.tsx';
 import { DAMAGE_TYPES } from '../../../shared/homebrew.ts';
 import { asSpellScroll, scrollNumbers, speedWithLoad } from '../../../shared/magic.ts';
 import { LASTING, PULSING, SPIRITUAL_WEAPON, TELEPORTS, attackRollsOf, concentrationQuestion, missileDarts, sameSide, spiritualWeaponDice } from '../../../shared/spells.ts';
+import { ammoText, noAmmoText, toPickUp } from '../../../shared/ammo.ts';
 import { MASTERY_TEXT } from '../../../shared/mastery.ts';
 
 // ---------------------------------------------------------------------------
@@ -377,6 +378,7 @@ export function ActionPanel({
   };
   const secondWind = left('second-wind');
   const breathUses = left('breath-weapon');
+  const picks = toPickUp(character?.ammoUsed);
 
   /** Select a card: show its range here (not on the table yet). */
   function select(sel: Selected, h: Highlight | null) {
@@ -559,6 +561,7 @@ export function ActionPanel({
             </strong>
             <span className="hint">
               {weapon && `${weapon.save ?? `${signed(weapon.toHit)} to hit`} · ${weapon.damage} · ${weapon.range}`}
+              {weapon?.ammo && !!weapon.ammo.left && ` · ${ammoText(weapon.ammo.left, weapon.ammo)}`}
               {weapon && 'how' in weapon && ` · ${'nick' in weapon ? 'part of your Attack action (Nick)' : 'takes your Bonus Action'}`}
               {spell &&
                 [
@@ -618,7 +621,7 @@ export function ActionPanel({
                 {sameAsShared ? 'Hide from the table' : 'Show the table'}
               </button>
             )}
-            {weapon && targeting && (
+            {weapon && targeting && (dmTools || weapon.ammo?.left !== 0) && (
               <button className="button primary" onClick={() => attackWithWeapon(weapon)} data-testid="use-action">
                 {weapon.save ? 'Aim' : 'Attack a target'}
               </button>
@@ -641,6 +644,17 @@ export function ActionPanel({
               </button>
             )}
           </div>
+          {/* (last, in the button's place: a short actions card scrolls to its end) */}
+          {weapon?.ammo && !weapon.ammo.left && <p className="hint" data-testid="no-ammo">{noAmmoText(weapon.ammo)}</p>}
+        </div>
+      )}
+
+      {/* After a fight: half the arrows used in it can be found again. */}
+      {character && !state.combat && picks.length > 0 && character.hp.current > 0 && (
+        <div className="nearby-bar">
+          <button className="chip on" onClick={() => run(store.request('ammo:pickup', { characterId: character.id }))} data-testid="pick-up-ammo">
+            {`Pick up ${picks.map((x) => ammoText(x.qty, x.kind)).join(', ')} (1 minute)`}
+          </button>
         </div>
       )}
 
@@ -695,6 +709,7 @@ export function ActionPanel({
                 <span className="hint">
                   {w.longFt ? `${fmt(w.normalFt!)}/${fmt(w.longFt)}` : fmt(w.reachFt)}
                   {'how' in w ? ` · ${w.how}` : w.mastery ? ` · ${MASTERY_TEXT[w.mastery].name}` : ''}
+                  {w.ammo ? ` · ${w.ammo.left ? ammoText(w.ammo.left, w.ammo) : `no ${w.ammo.many}`}` : ''}
                   {w.name === 'Breath Weapon' && breathUses ? ` · ${breathUses.left}/${breathUses.max} left` : ''}
                 </span>
               </button>

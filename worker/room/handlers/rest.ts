@@ -1,8 +1,10 @@
+import { ammoText, toPickUp } from '../../../shared/ammo.ts';
+import { addItems } from '../../../shared/treasure.ts';
 import type { Character, DiceRoll, Requests } from '../../../shared/protocol.ts';
 import { classLevels } from '../../../shared/rules.ts';
 import { hitDicePools, hitDieHealing, longRest, restProblem, secondWindHealing, shortRest, spendHitDie, usesLeft } from '../../../shared/rest.ts';
 import { requireDmOrOwner, requirePerson, requireRole } from '../clean.ts';
-import { characterInFight, hasCondition, heal, planUse, sheetOf } from '../rules.ts';
+import { characterInFight, hasCondition, heal, planUse, reweigh, sheetOf } from '../rules.ts';
 import { ownCharacter } from '../tokens.ts';
 import { type Ctx, GameError, type Handlers } from '../types.ts';
 import { addLog } from '../world.ts';
@@ -91,6 +93,23 @@ export const restRequests = {
     Object.assign(c, shortRest(c, sheet.trackers, onlyWarlock));
     game.notify(room, `${c.name} takes a Short Rest (1 hour).`);
     restHour(game, room).by.push(c.id);
+    return game.commit(room);
+  },
+
+  'ammo:pickup': async (ctx, msg) => {
+    const { game, room } = ctx;
+    const c = myCharacter(ctx, msg.characterId);
+    if (room.combat) throw new GameError('Wait until the fight is over.');
+    if (c.hp.current <= 0) throw new GameError(`${c.name} can't search right now.`);
+    const found = toPickUp(c.ammoUsed);
+    if (!found.length) throw new GameError('There is no ammunition to pick up.');
+    addItems(c.items, found.map(({ kind, qty }) => ({ index: kind.index, name: kind.name, qty })));
+    delete c.ammoUsed;
+    reweigh(c);
+    game.notify(room, `${c.name} picks up ${found.map((x) => ammoText(x.qty, x.kind)).join(', ')}.`);
+    // Everyone searches at the same time: one minute goes by, however many tap.
+    if (!room.pickedUp) passTime(game, room, 1);
+    room.pickedUp = true;
     return game.commit(room);
   },
 
