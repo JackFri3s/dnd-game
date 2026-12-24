@@ -326,6 +326,8 @@ export class Overlay {
   private fogSprite: Sprite | null = null;
   private fogTexture: Texture | null = null;
   private distance = new Part();
+  private warmup = new Container<Sprite>();
+  private warmFrames = 0;
   private fx = new Part();
   private pics = new Map<string, Texture | 'loading' | 'failed'>();
   private fxUntil = 0;
@@ -351,13 +353,27 @@ export class Overlay {
       this.labels.c,
       this.fogLayer,
       this.distance.c,
+      this.warmup,
     );
+    // The graphics chip prepares each kind of light the first time it's drawn, which can hold the
+    // screen up for a moment: done with specks nobody sees while the map loads, not at the first tap.
+    for (const texture of [pickGlow(), turnGlow(), thingGlow()])
+      for (const blend of ['normal', 'add', 'screen'] as const) {
+        const speck = new Sprite(texture);
+        speck.alpha = 0.01;
+        speck.blendMode = blend;
+        this.warmup.addChild(speck);
+      }
   }
 
   /** Where the camera is: map units to screen pixels. */
   place(cam: { x: number; y: number; scale: number }, mid: { x: number; y: number }) {
     this.world.scale.set(cam.scale);
     this.world.position.set(mid.x - cam.x * cam.scale, mid.y - cam.y * cam.scale);
+    if (this.warmup.destroyed) return;
+    if (this.warmFrames++ > 2) return this.warmup.destroy({ children: true });
+    this.warmup.position.set(cam.x, cam.y);
+    for (const speck of this.warmup.children) speck.setSize(3 / cam.scale);
   }
 
   /** The stylesheet changed: everything is drawn again. */
