@@ -2336,5 +2336,15 @@
 "Each night in camp is a Long Rest for the party.": "Cada noche acampados es un descanso largo para el grupo.",
 "Pact Magic: back after a Short Rest": "Magia de pacto: vuelve tras un descanso corto",
 "Level {n} Pact Magic slot {n}": "Espacio {2} de Magia de pacto de nivel {1}",
-"Level {n} Pact Magic slot {n} (used)": "Espacio {2} de Magia de pacto de nivel {1} (usado)"
+"Level {n} Pact Magic slot {n} (used)": "Espacio {2} de Magia de pacto de nivel {1} (usado)",
+"Preview": "Vista previa",
+"only you can see this": "solo tú puedes verlo",
+"{n} × {n} ft": "{n} × {n} pies",
+"village": "aldea",
+"town": "pueblo",
+"building": "edificio",
+"cave": "cueva",
+"dungeon": "mazmorra",
+"open land": "campo abierto",
+"empty map": "mapa vacío"
 }

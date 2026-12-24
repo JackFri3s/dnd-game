@@ -57,7 +57,7 @@ export function folkGone(prev: Place, next: Place): string[] | null {
  * The map the party's eyes look at: the one before when only people stepped out of the scenery
  * (they never block a view), so bringing someone to life doesn't work the sight out again.
  */
-function mapSeen(place: Place): Place {
+export function mapSeen(place: Place): Place {
   let seen = sameView.get(place);
   if (!seen) {
     seen = (lastSeen && folkGone(lastSeen, place) && sameView.get(lastSeen)) || place;

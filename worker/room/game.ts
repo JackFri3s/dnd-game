@@ -2,7 +2,7 @@ import { ART_TICKET_MS, artBucket, newTicket } from '../art.ts';
 import { publicPlace, summarize } from '../../shared/places.ts';
 import type { CampaignSummary, DiceRoll, Member, RoomState, ServerMessage, StoredPlace, World } from '../../shared/protocol.ts';
 import type { Woken } from '../../shared/folk.ts';
-import { markExplored, sightOf, type Sight, type Viewer } from '../../shared/vision.ts';
+import { markExplored, sightBlockers, sightOf, type Sight, type Viewer } from '../../shared/vision.ts';
 import { randomInt } from './dice.ts';
 import { forPlayers, fullState, personal } from './players.ts';
 import { darkvisionOf } from './rules.ts';
@@ -396,7 +396,7 @@ export class Game {
     this.sight = sightOf(place, viewers, room.settings.time, room.settings.weather, place.doors, carried);
     // What the party sees now stays explored.
     place.explored ??= {};
-    if (markExplored(place.explored, this.sight, viewers, this.sight.range ?? 60)) {
+    if (markExplored(place.explored, this.sight, viewers, this.sight.range ?? 60, sightBlockers(place, place.doors))) {
       room.exploredRev = (room.exploredRev ?? 0) + 1;
       this.touchPlace(room, place.id, false);
     }

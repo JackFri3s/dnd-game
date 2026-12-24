@@ -1,7 +1,7 @@
-import { type Point, clampToBoard, freeSpotNear } from '../../shared/geometry.ts';
-import { ensureDoorIds, insideDoor } from '../../shared/places.ts';
+import { type Point, clampToBoard } from '../../shared/geometry.ts';
+import { ensureDoorIds, inBuilding, insideDoor, type Entrance, type Feature } from '../../shared/places.ts';
 import { setDown } from '../../shared/arrive.ts';
-import type { PendingTrip, StoredPlace } from '../../shared/protocol.ts';
+import type { PendingTrip, StoredPlace, Token } from '../../shared/protocol.ts';
 import { generateRoadside, milesBetween, planTrip, tripText } from '../../shared/travel.ts';
 import { roundNumbers } from './clean.ts';
 import { pinOf, regionShown as shownRegion, rootOf } from './region.ts';
@@ -127,7 +127,11 @@ export function dailyLife(room: StoredRoom) {
   const place = room.places[room.placeId];
   const night = room.settings.time === 'night';
   const inn = place.entrances.find((e) => e.building === 'inn' && e.embedded);
-  const taken = () => Object.values(room.tokens).map((t) => ({ x: t.x, y: t.y }));
+  // (as the party when it walks in: on a free square inside, clear of the furniture, or by the door)
+  const putIn = (t: Token, e: Entrance) => {
+    const building = place.features.find((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building' && !!e.bid && f.id === e.bid);
+    setDown(place, [{ at: insideDoor(place, e), within: building && ((p) => inBuilding(building, p)) }, { at: e }], [t], Object.values(room.tokens), room.board);
+  };
   for (const t of Object.values(room.tokens)) {
     if (!t.npcId) continue;
     const npc = place.npcs.find((n) => n.id === t.npcId);
@@ -135,12 +139,12 @@ export function dailyLife(room: StoredRoom) {
     if (!home || !(home.building === 'shop' || home.building === 'smithy')) continue;
     if (night && !t.away) {
       t.away = true;
-      if (inn) Object.assign(t, freeSpotNear(insideDoor(place, inn), taken(), room.board));
+      if (inn) putIn(t, inn);
       else t.hidden = true;
     } else if (!night && t.away) {
       delete t.away;
       if (!inn) delete t.hidden;
-      Object.assign(t, freeSpotNear(insideDoor(place, home), taken(), room.board));
+      putIn(t, home);
     }
   }
 }

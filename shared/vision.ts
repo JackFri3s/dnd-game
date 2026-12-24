@@ -82,7 +82,7 @@ function cutWindows(w: Seg, windows: Extract<Feature, { t: 'window' }>[]): Seg[]
   return out;
 }
 
-const near = (segs: Seg[], o: Point, r: number) =>
+export const near = (segs: Seg[], o: Point, r: number) =>
   segs.filter(([x1, y1, x2, y2]) => Math.max(x1, x2) >= o.x - r && Math.min(x1, x2) <= o.x + r && Math.max(y1, y2) >= o.y - r && Math.min(y1, y2) <= o.y + r);
 
 /** Distance along a ray from o (direction dx, dy) to a segment, or Infinity. */
@@ -141,7 +141,7 @@ export function visibility(o: Point, segs: Seg[], radius: number): Point[] {
 }
 
 /** Whether nothing blocks the line from a to b. */
-function lineOfSight(segs: Seg[], a: Point, b: Point): boolean {
+export function lineOfSight(segs: Seg[], a: Point, b: Point): boolean {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const len = Math.hypot(dx, dy);
@@ -389,16 +389,57 @@ export function fromB64(s: string): Uint8Array {
   return out;
 }
 
-/** Marks what the viewers see now as explored. Returns whether anything new was seen. */
-export function markExplored(explored: Record<string, string>, sight: Sight, viewers: Viewer[], reach: number): boolean {
+export const middle = (cx: number, cy: number): Point => ({ x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL });
+
+/**
+ * The two sides of a cell whose middle lies right on a wall or door: a spot just off it on each,
+ * and the next cell that way (`open`: with nothing in between). Null for every other cell.
+ */
+function sidesOf(m: Point, segs: Seg[]) {
+  const wall = segs.find((s) => segDistance(m, s) < 0.05);
+  if (!wall) return null;
+  const [x1, y1, x2, y2] = wall;
+  const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+  return [1, -1]
+    .map((way) => ({ x: ((y1 - y2) / len) * way, y: ((x2 - x1) / len) * way }))
+    .map((n) => {
+      const eye = { x: m.x + n.x * 0.1, y: m.y + n.y * 0.1 };
+      const next = { cx: Math.floor(m.x / CELL) + Math.round(n.x), cy: Math.floor(m.y / CELL) + Math.round(n.y) };
+      const to = middle(next.cx, next.cy);
+      // (just short of its middle: that may lie on a wall as well)
+      return { eye, next, to, open: lineOfSight(segs, eye, { x: eye.x + (to.x - eye.x) * 0.98, y: eye.y + (to.y - eye.y) * 0.98 }) };
+    })
+    .filter(({ eye }) => segs.every((s) => segDistance(eye, s) > 0.05));
+}
+
+/**
+ * From where an explored cell was looked at: its middle. When that lies on a wall, the bit alone
+ * doesn't tell which side of the wall was seen: a side counts when the next cell that way is
+ * explored too, or when a second wall is so near (a very narrow passage) that there is none.
+ */
+export function exploredFrom(cx: number, cy: number, segs: Seg[], isSet: (cx: number, cy: number) => boolean): Point[] {
+  const m = middle(cx, cy);
+  const sides = sidesOf(m, segs);
+  return sides ? sides.filter((s) => !s.open || isSet(s.next.cx, s.next.cy)).map((s) => s.eye) : [m];
+}
+
+/**
+ * Marks what the viewers see now as explored. Returns whether anything new was seen. `segs` are
+ * the walls: a cell with its middle right on one is left out when the next cell on the side it's
+ * seen from tells it all, or a room on either side of a passage would give the passage away.
+ */
+export function markExplored(explored: Record<string, string>, sight: Sight, viewers: Viewer[], reach: number, segs: Seg[] = []): boolean {
   let changed = false;
   const regions = new Map<string, Uint8Array>();
   for (const v of viewers) {
     const r = Math.min(reach, MAX_SIGHT);
-    for (let cy = Math.floor((v.y - r) / CELL); cy <= Math.floor((v.y + r) / CELL); cy++)
+    const walls = near(segs, v, r + CELL * 2);
+    for (let cy = Math.floor((v.y - r) / CELL); cy <= Math.floor((v.y + r) / CELL); cy++) {
+      const y = middle(0, cy).y;
+      const row = walls.filter((s) => Math.max(s[1], s[3]) >= y - CELL * 2 && Math.min(s[1], s[3]) <= y + CELL * 2);
       for (let cx = Math.floor((v.x - r) / CELL); cx <= Math.floor((v.x + r) / CELL); cx++) {
         if (cx < 0 || cy < 0) continue;
-        const p = { x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL };
+        const p = middle(cx, cy);
         if (Math.hypot(p.x - v.x, p.y - v.y) > r) continue;
         const key = `${Math.floor(cx / REGION)},${Math.floor(cy / REGION)}`;
         let bits = regions.get(key);
@@ -409,9 +450,13 @@ export function markExplored(explored: Record<string, string>, sight: Sight, vie
         const i = (cy % REGION) * REGION + (cx % REGION);
         if (bits[i >> 3] & (1 << (i & 7))) continue;
         if (!sight.sees(p)) continue;
+        const close = near(row, p, CELL * 2);
+        const sides = sidesOf(p, close);
+        if (sides?.length && !sides.some((s) => (!s.open || close.some((w) => segDistance(s.to, w) < 0.05)) && sight.sees(s.eye))) continue;
         bits[i >> 3] |= 1 << (i & 7);
         changed = true;
       }
+    }
   }
   if (changed) for (const [key, bits] of regions) explored[key] = toB64(bits);
   return changed;
