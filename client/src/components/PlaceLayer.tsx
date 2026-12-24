@@ -1150,14 +1150,12 @@ export function shownDoors(place: Place, openRoofs: string, seeThrough: boolean)
 export function DoorLayer({
   place,
   doors,
-  selectedId,
   showLocks,
   openRoofs = '',
   seeThrough = true,
 }: {
   place: Place;
   doors: Record<string, DoorState>;
-  selectedId?: string | null;
   showLocks?: boolean;
   /** As for PlaceLayer: doors inside a building only show once its roof is off (or see-through). */
   openRoofs?: string;
@@ -1174,7 +1172,7 @@ export function DoorLayer({
     }));
   }, [place, list]);
   // With the art: a door picture (iron-bound in caves and dungeons), the drawn leaf kept on top
-  // only as an outline for locks and the selection.
+  // only as an outline for locks.
   const art = useArt();
   const doorKeys = place.kind === 'cave' || place.kind === 'dungeon' ? ['door-stone', 'door-wood'] : ['door-wood'];
   return (
@@ -1204,7 +1202,7 @@ export function DoorLayer({
         return (
           <g
             key={d.id ?? `${d.x},${d.y}`}
-            className={`door ${broken ? 'broken' : open ? 'open' : 'closed'} ${showLocks && locked ? 'locked' : ''} ${showLocks && secret && !found ? 'secret' : ''} ${selectedId === d.id ? 'selected' : ''}`}
+            className={`door ${broken ? 'broken' : open ? 'open' : 'closed'} ${showLocks && locked ? 'locked' : ''} ${showLocks && secret && !found ? 'secret' : ''}`}
             transform={`translate(${d.x} ${d.y}) rotate(${angle})`}
           >
             {broken ? (

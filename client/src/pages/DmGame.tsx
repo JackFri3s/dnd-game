@@ -125,6 +125,14 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const [entranceId, setEntranceId] = useState<string | null>(null);
   const [doorId, setDoorId] = useState<string | null>(null);
   const [trapId, setTrapId] = useState<string | null>(null);
+  /** One thing on the map is picked at a time: its card opens and it glows, the last one's goes. */
+  const pickThing = (it: { entrance?: string; door?: string; trap?: string; box?: Container }) => {
+    setEntranceId(it.entrance ?? null);
+    setDoorId(it.door ?? null);
+    setTrapId(it.trap ?? null);
+    setLootBox(it.box ?? null);
+    setPanel('world');
+  };
   const [placingTrap, setPlacingTrap] = useState<TrapKind | null>(null);
   const [editing, setEditing] = useState(false);
   const editor = useMapEditor(store, state.place, camera.scale);
@@ -245,10 +253,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           onTapEntrance={
             preview || editing
               ? undefined
-              : (e) => {
-                  setEntranceId(e.id);
-                  setPanel('world');
-                }
+              : (e) => pickThing({ entrance: e.id })
           }
           selectedEntranceId={entranceId}
           onTapDoor={
@@ -256,9 +261,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
               ? undefined
               : (door) => {
                   if (targeting.pending?.kind === 'attack') return targeting.tapDoor(door);
-                  setDoorId(door.id ?? null);
-                  setEntranceId(null);
-                  setPanel('world');
+                  pickThing({ door: door.id });
                 }
           }
           selectedDoorId={doorId}
@@ -276,19 +279,13 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
                   ? targeting.tap
                   : undefined
           }
-          onTapTrap={(t) => {
-            setTrapId(t.id);
-            setDoorId(null);
-            setPanel('world');
-          }}
+          onTapTrap={(t) => pickThing({ trap: t.id })}
           selectedTrapId={trapId}
+          selectedContainerKey={panel === 'world' ? lootBox?.key : null}
           onTapContainer={
             preview || editing
               ? undefined
-              : (box) => {
-                  setLootBox(box);
-                  setPanel('world');
-                }
+              : (box) => pickThing({ box })
           }
           onTapFolk={
             preview || editing || !state.place

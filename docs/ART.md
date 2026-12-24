@@ -283,7 +283,8 @@ paths. How the pieces fit together:
 - Ways in and out are things in the map (`exitSpots` in `map/art.ts`): a hole in the rock for a
   cave, stairs or a trapdoor; with a small name nearby (for players, only when the party is close).
 - Creatures have no rings: a soft shadow under each, a pale light under the one picked (your own
-  on a phone), a warm glow under the one whose turn it is.
+  on a phone), a warm glow under the one whose turn it is. Things have none either: a door, chest, way in
+  or trap that is tapped gets a soft gold glow in its own shape (`picked` in `board/overlay.ts`).
 
 ### Building the art
 Unpack the two packs somewhere outside the repository (only read as data: nothing in them is run).

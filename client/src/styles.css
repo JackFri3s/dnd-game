@@ -1152,11 +1152,13 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .map-hits .door { pointer-events: none; }
 .map-hits .door.tappable, .map-hits .entrance.tappable, .map-hits .trap.tappable { pointer-events: auto; cursor: pointer; }
 .map-hits .entrance, .map-hits .trap { border-radius: 50%; pointer-events: none; }
-/* DM: people standing about in the scenery can be brought to life: a ring shows who on hover. */
+/* DM: people standing about in the scenery can be brought to life. Under a mouse, they and the chests glow softly
+   (a finger leaves no hover behind); what is tapped glows on the map itself (board/overlay.ts). */
 .map-hits .folk { border-radius: 50%; pointer-events: auto; cursor: pointer; }
-.map-hits .folk:hover, .map-hits .folk.waking { box-shadow: 0 0 0 calc(3px * var(--inv)) var(--path); }
 .map-hits .container-hit { border-radius: 50%; pointer-events: auto; cursor: pointer; }
-.map-hits .container-hit:hover { box-shadow: 0 0 0 calc(3px * var(--inv)) var(--path); }
+@media (hover: hover) {
+  .map-hits .folk:hover, .map-hits .container-hit:hover { background: radial-gradient(closest-side, rgb(255 226 150 / 0.5), rgb(255 200 96 / 0.22) 62%, transparent); }
+}
 .map-hits .map-edit { pointer-events: none; overflow: visible; }
 .table-frame { width: 0; height: 0; }
 .table-frame > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(var(--inv)); pointer-events: auto; font: 600 13px var(--font-ui); height: 30px; border-radius: 4px; display: flex; align-items: center; white-space: nowrap; }
@@ -1606,7 +1608,6 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .fu-bones line { stroke: #efe8d6; stroke-width: 0.1; stroke-linecap: round; }
 .fu-rubble path { fill: #a39d90; stroke: #3d3a33; stroke-width: 0.04; }
 .entrance .entrance-dot { fill: var(--bg); stroke: var(--path); stroke-width: 0.1; }
-.entrance.selected .entrance-dot { fill: var(--path); }
 .entrance.hidden { opacity: 0.6; }
 .entrance.hidden .entrance-dot { stroke-dasharray: 0.15 0.1; }
 .entrance.tappable { cursor: pointer; }
@@ -1631,7 +1632,6 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .door.tappable { cursor: pointer; }
 .door.locked .door-leaf { stroke: var(--range); stroke-width: 0.1; }
 .door-lock { fill: var(--range); }
-.door.selected .door-leaf { stroke: var(--path); stroke-width: 0.12; }
 .map-board.aiming .doors, .map-board.editing .doors { pointer-events: none; }
 .roof.see-through { opacity: 0.32; }
 
@@ -1685,7 +1685,6 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .trap .trap-pit { fill: #1b1611; stroke: #4a3a28; stroke-width: 0.08; }
 .trap .trap-label { text-anchor: middle; fill: #5a1d10; font-weight: 600; paint-order: stroke; stroke: #f4ead2; stroke-width: 0.06; }
 .trap.tappable { cursor: pointer; }
-.trap.selected .trap-area { stroke-width: 0.12; stroke-dasharray: none; }
 .door.secret .door-leaf { stroke-dasharray: 0.12 0.08; opacity: 0.55; }
 .bubble-box { fill: #fffdf6; stroke: #2a2a2a; stroke-width: 0.04; }
 .bubble-text { fill: #1a1a1a; font-family: inherit; }
@@ -1962,7 +1961,6 @@ svg:has(.place.tex) .board-vignette { opacity: 0.35; }
 /* Line icons on the map (Icon.tsx MapIcon): stroked in the mark's colour. */
 .entrance-icon, .trap-icon, .map-icon, .travel-party { fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .entrance-icon { stroke: var(--path); }
-.entrance.selected .entrance-icon { stroke: #fff; }
 .trap .trap-icon { stroke: #b33a22; }
 .spell-mark .map-icon { stroke: #fff; }
 .cover-mark .map-icon { stroke: #fff; stroke-width: 3; }

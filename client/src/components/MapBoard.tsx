@@ -4,7 +4,7 @@ import { folkGone, unseenText, useSight, type FogMode } from './FogLayer.tsx';
 import { WeatherLayer } from './WeatherLayer.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { MapEngine } from '../board/engine.ts';
-import type { OverlaySpec, TokenSpec } from '../board/overlay.ts';
+import type { OverlaySpec, Picked, TokenSpec } from '../board/overlay.ts';
 import { SvgWalker } from '../board/walk.ts';
 import { exploredPictures, paintFog, type FogColours } from '../board/fog.ts';
 import { hourOf, lightFor, tileGrade } from '../board/light.ts';
@@ -107,10 +107,12 @@ interface Props {
   selectedTrapId?: string | null;
   /** DM: tapping someone standing about in the scenery (townsfolk), to bring them to life. */
   onTapFolk?: (at: Point) => void;
-  /** Townsfolk being brought to life right now: ringed until they are a person. */
+  /** Townsfolk being brought to life right now: they glow until they are a person. */
   waking?: Point[];
   /** DM: tapping a chest, barrel, crate or desk, to see or decide what's inside. */
   onTapContainer?: (box: Container) => void;
+  /** The chest (or the like) whose contents are open: it glows. */
+  selectedContainerKey?: string | null;
   /**
    * How much of each edge is covered by controls floating over the map (pixels): the camera's
    * centre is then the middle of the part that shows, not of the whole board.
@@ -175,6 +177,7 @@ export function MapBoard({
   selectedTrapId,
   onTapFolk,
   waking,
+  selectedContainerKey,
   onTapContainer,
   inset,
   creditRight,
@@ -622,7 +625,7 @@ export function MapBoard({
     const sceneKey = `${place?.id ?? ''}:${place?.seed ?? ''}:${styleTick}`;
     e.tiles.setScene(walked, sceneKey !== lastScene.current);
     lastScene.current = sceneKey;
-  }, [engineState, place, gone, state.board, state.doors, art, openRoofs, roofs, selectedDoorId, showLocks, gridOn, styleTick, sunUrl, hour.name]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [engineState, place, gone, state.board, state.doors, art, openRoofs, roofs, showLocks, gridOn, styleTick, sunUrl, hour.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- the fog of war: one picture, painted again when what is seen changes ----
   const explored = useMemo(() => exploredPictures(seen.explored), [seen.explored]);
@@ -698,6 +701,32 @@ export function MapBoard({
     const span = spanOf(token) || 1;
     return { token, dragging, at, rotation, spells, out, conditionText, why, pic, span };
   });
+  // Doors on this screen (only tappable ones catch taps).
+  const doorList = useMemo(() => (place ? shownDoors(place, openRoofs, roofs === 'see-through') : []), [place, openRoofs, roofs]);
+  const tapContainer = onTapMap || tool ? undefined : onTapContainer;
+  const containers = useMemo(() => (place && tapContainer ? containersOf(place) : []), [place, !!tapContainer]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The things tapped: each glows in its own shape (creatures have their own light under them).
+  const picked: Picked[] = [];
+  if (place) {
+    const door = selectedDoorId ? doorList.find((d) => d.id === selectedDoorId) : undefined;
+    if (door) {
+      const { open, broken } = doorState(state.doors ?? {}, door);
+      // (an open door's leaf stands turned on its hinge, as DoorLayer draws it)
+      const turn = open && !broken ? (-80 * Math.PI) / 180 : 0;
+      const at = { x: -door.w / 2 + (Math.cos(turn) * door.w) / 2, y: (Math.sin(turn) * door.w) / 2 };
+      const [cos, sin] = [Math.cos(door.a), Math.sin(door.a)];
+      picked.push({ x: door.x + at.x * cos - at.y * sin, y: door.y + at.x * sin + at.y * cos, w: door.w, h: 0.3, a: door.a + turn });
+    }
+    const way = place.entrances.find((e) => e.id === selectedEntranceId && !e.embedded);
+    if (way) picked.push({ x: way.x, y: way.y, w: 1.3, h: 1.3, a: 0 });
+    const trap = state.traps?.find((t) => t.id === selectedTrapId);
+    if (trap) picked.push({ x: trap.x, y: trap.y, w: trap.r, h: trap.r, a: 0 });
+    const box = selectedContainerKey ? containers.find((c) => c.key === selectedContainerKey) : undefined;
+    const thing = box && place.features.find((f) => f.t === 'furniture' && f.kind === box.kind && f.x === box.x && f.y === box.y);
+    // (the pictures keep their shape, so they fill a little less than their box)
+    if (thing?.t === 'furniture') picked.push({ x: thing.x, y: thing.y, w: thing.w * 0.75, h: thing.h * 0.75, a: thing.a });
+    for (const p of waking ?? []) picked.push({ x: p.x, y: p.y, w: 0.4, h: 0.4, a: 0 });
+  }
   const spec: OverlaySpec = {
     px,
     tex,
@@ -725,14 +754,14 @@ export function MapBoard({
             pit,
             found: !!t.found,
             disarmed: !!t.disarmed,
-            selected: selectedTrapId === t.id,
             label: dm || t.found ? `${TRAPS[t.kind].name}${t.disarmed ? ' (disarmed)' : t.sprung && !pit ? ' (sprung)' : ''}` : null,
           };
         })
       : [],
     entrances: place
-      ? place.entrances.filter((e) => !e.embedded).map((e) => ({ id: e.id, x: e.x, y: e.y, icon: ENTRANCE_ICON[e.kind], kind: e.kind, hidden: !!e.hidden, selected: selectedEntranceId === e.id, r: entranceR, object: !tex && (e.kind === 'cave' || e.kind === 'deeper' || e.kind === 'up') }))
+      ? place.entrances.filter((e) => !e.embedded).map((e) => ({ id: e.id, x: e.x, y: e.y, icon: ENTRANCE_ICON[e.kind], kind: e.kind, hidden: !!e.hidden, r: entranceR, object: !tex && (e.kind === 'cave' || e.kind === 'deeper' || e.kind === 'up') }))
       : [],
+    picked,
     encounters: place?.encounters?.map((m, i) => ({ x: m.x, y: m.y, dy: encounterRows[i] ?? 1.75, text: `${m.count} × ${m.monster.replace(/-/g, ' ')}` })) ?? [],
     frame: tableArea ? { x: tableArea.center.x - tableArea.w / 2, y: tableArea.center.y - tableArea.h / 2, w: tableArea.w, h: tableArea.h } : null,
     path: drag && dragInfo ? { squares: squaresPath(squaresCovered(dragInfo.steps.slice(1), dragSpan)), line: dragInfo.steps, over: dragInfo.over || dragInfo.blocked } : null,
@@ -786,16 +815,12 @@ export function MapBoard({
     e.request();
   });
 
-  // Doors on this screen (only tappable ones catch taps).
-  const doorList = useMemo(() => (place ? shownDoors(place, openRoofs, roofs === 'see-through') : []), [place, openRoofs, roofs]);
   const tapDoor = onTapMap || tool ? undefined : onTapDoor;
   const tapTrap = onTapMap || tool ? undefined : onTapTrap;
   const tapEntrance = onTapMap ? undefined : onTapEntrance;
   const tapFolk = onTapMap || tool ? undefined : onTapFolk;
   // (only where someone can tap them: the scenery stays out of the hit layer elsewhere)
   const folk = useMemo(() => (state.place && tapFolk ? state.place.features.flatMap((f) => (f.t === 'furniture' && f.kind === 'townsfolk' ? [{ x: f.x, y: f.y }] : [])) : []), [state.place, !!tapFolk]); // eslint-disable-line react-hooks/exhaustive-deps
-  const tapContainer = onTapMap || tool ? undefined : onTapContainer;
-  const containers = useMemo(() => (place && tapContainer ? containersOf(place) : []), [place, !!tapContainer]); // eslint-disable-line react-hooks/exhaustive-deps
   const box = (x: number, y: number, w: number, h: number, extra?: React.CSSProperties): React.CSSProperties => ({ left: x * U, top: y * U, width: w * U, height: h * U, ...extra });
 
   return (
@@ -822,7 +847,7 @@ export function MapBoard({
           <rect className="board-bg" x={0} y={0} width={state.board.w} height={state.board.h} rx={0.2} />
           {place && <PlaceLayer place={place} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} view={ALL_VIEW} sun={sunUrl} hour={sunHour} gone={gone} />}
           <rect className="board-vignette" x={0} y={0} width={state.board.w} height={state.board.h} fill="url(#board-vignette)" />
-          {place && <DoorLayer place={place} doors={state.doors ?? {}} selectedId={selectedDoorId} showLocks={showLocks} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} />}
+          {place && <DoorLayer place={place} doors={state.doors ?? {}} showLocks={showLocks} openRoofs={openRoofs} seeThrough={roofs === 'see-through'} />}
         </svg>
       </div>
       {/* The map itself (PixiJS draws into a canvas here). */}
@@ -869,7 +894,7 @@ export function MapBoard({
             return (
               <div
                 key={c.key}
-                className="container-hit"
+                className={`container-hit ${selectedContainerKey === c.key ? 'selected' : ''}`}
                 style={box(c.x - r, c.y - r, 2 * r, 2 * r)}
                 title="What’s inside"
                 onPointerDown={(e) => {
