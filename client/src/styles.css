@@ -793,7 +793,6 @@ button.turn-use-box:hover { background: var(--accent-soft); }
   .skill-row, .expandable-head { min-height: 40px; }
   button.diamond { position: relative; }
   button.diamond::after { content: ''; position: absolute; inset: -11px; }
-  .diamonds { gap: 18px; padding: 0 10px; }
 }
 @media (max-height: 760px) {
   .player-layout.panel-bottom .game-controls { max-height: 24dvh; }
@@ -899,6 +898,8 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .diamond.spell-slot { border-color: var(--spell); }
 .diamond.spell-slot.on { background: var(--spell); }
 .diamonds { display: inline-flex; gap: 9px; padding: 0 4px; }
+/* (on touch screens far enough apart that each one's bigger tap area doesn't cover the next) */
+@media (max-width: 600px), (pointer: coarse) { .diamonds { gap: 18px; padding: 0 10px; } }
 .hp-box { display: flex; gap: var(--sp-3); }
 .hp-main { flex: 1; display: flex; flex-direction: column; align-items: center; }
 .hp-side { display: grid; grid-template-columns: auto; align-content: start; justify-items: center; padding-left: var(--sp-3); border-left: 1px solid var(--line); gap: 0; }
