@@ -49,6 +49,8 @@ https://dnd.chasingthemoon.org; `main` deploys automatically.
   away, so every session and agent follows it without him repeating it. Keep both short and current.
 - Save tokens: tight briefs with file pointers, continue existing agents, run only the relevant tests while
   working and the full suite once at the end, check your own screenshots small.
+- Bulk reading (long logs, docs, web pages, many files for a small answer) goes to the `reader` agent, which is
+  cheap; decisions, code and anything about bugs, rules or secrets stay with the main session or its own agent.
 
 ## To-do list
 The project's shared to-do list is the artifact https://claude.ai/artifact/6NeaFmrN9aMHKyiaUHdwdD (collection `items`; fields title, area, status `todo` | `doing` | `waiting` | `done`, note, order, created, doneAt). Read it at the start of a session to see what's planned and in progress. Set an item to `doing` when work starts and to `done` when it's live, and add new items for new work. Write with `if_version`.
