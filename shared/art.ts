@@ -61,7 +61,7 @@ export const SIZE_SQUARES: Record<string, number> = { Tiny: 1, Small: 1, Medium:
  * The name of the art index this build of the game reads. A new art build that looks different
  * gets a new name, so screens still running the old game keep reading the old index and atlases.
  */
-export const ART_INDEX = 'index-17.json';
+export const ART_INDEX = 'index-18.json';
 
 export const ART_CREDIT = 'Map art and tokens from Forgotten Adventures, www.forgotten-adventures.net';
 
@@ -131,7 +131,7 @@ export const FURNITURE_KINDS = [
 export const MAP_THINGS = [
   'tree', 'tree-small', 'rock', 'well', 'market-stall', 'column', 'statue', 'rug', 'debris',
   // Scattered over the grass (drawing only: they never block anything).
-  'tuft', 'grass', 'fern', 'bush', 'flowers', 'stump',
+  'tuft', 'grass', 'fern', 'bush', 'flowers', 'stump', 'agave',
   // Small things scattered thick over the ground: pebbles, fallen leaves, twigs, little flowers,
   // and loose stones on dungeon floors.
   'pebbles', 'leaves', 'twig', 'flower-small', 'rubble-small',
@@ -172,6 +172,8 @@ export const TEXTURES = [
   'ground:grass2', 'ground:worn', 'ground:dirt2',
   // A second laying of cobbles, for re-laid patches in the squares.
   'ground:cobble2',
+  // Dry country: sand, wind-rippled sand, sun-cracked ground (the first two are also the snow, see client/src/board/coat.ts).
+  'ground:sand', 'ground:ripple', 'ground:cracked',
   'floor:wood', 'floor:stone', 'floor:flag', 'floor:earth', 'floor:tile', 'floor:cave', 'floor:planks',
   // Wide boards (a second wooden floor, so rooms side by side read apart).
   'floor:wood2',

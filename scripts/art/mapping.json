@@ -194,6 +194,18 @@
    "aspect": 1,
    "keep": 3
   },
+  "agave": {
+   "files": [
+    "core:Jungle/!Wilderness/Flora/Plants/Plants_Large/Plant_Large_Green_C1_2x2.webp",
+    "core:Jungle/!Wilderness/Flora/Plants/Plants_Large/Plant_Large_Green_C2_2x2.webp",
+    "core:Jungle/!Wilderness/Flora/Plants/Plants_Large/Plant_Large_Green_C5_2x2.webp",
+    "core:Jungle/!Wilderness/Flora/Plants/Plants_Large/Plant_Large_Green_C6_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 4,
+   "scale": 0.75
+  },
   "pebbles": {
    "files": [
     "core:Mountain/!Wilderness/Decor/Rocks/Pebbles/Pebble_Stone_Earthy_A11_1x1.webp",
@@ -4695,6 +4707,48 @@
     "brightness": 1.02,
     "saturation": 0.75,
     "contrast": 1.25
+   }
+  },
+  "ground:sand": {
+   "file": "core:Volcanic/!Wilderness/Textures/Sand/Sand_06_A.jpg",
+   "kind": "tile",
+   "units": 5,
+   "scale": 0.7,
+   "middle": {
+    "rgb": [
+     148,
+     122,
+     80
+    ],
+    "contrast": 0.7
+   }
+  },
+  "ground:ripple": {
+   "file": "core:Volcanic/!Wilderness/Textures/Sand/Sand_06_G.jpg",
+   "kind": "tile",
+   "units": 7,
+   "scale": 0.5,
+   "middle": {
+    "rgb": [
+     146,
+     119,
+     77
+    ],
+    "contrast": 0.5
+   }
+  },
+  "ground:cracked": {
+   "file": "core:Woodlands/!Wilderness/Textures/Dirt/Cracked_Dirt_A_01.jpg",
+   "kind": "tile",
+   "units": 5,
+   "scale": 0.7,
+   "middle": {
+    "rgb": [
+     146,
+     121,
+     82
+    ],
+    "contrast": 0.85
    }
   },
   "floor:wood": {

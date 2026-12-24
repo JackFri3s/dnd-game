@@ -83,7 +83,7 @@ export function groundImage(place: Place, overTexture = false): { href: string; 
 
 /** Over the pack's grass picture, how strongly each biome's colours cover it (green country: not at all). */
 const TEX_TINT: Record<Biome, number> = {
-  woodland: 0, grassland: 0.3, coast: 0.45, swamp: 0.5, mountain: 0.6, snow: 0.86, desert: 0.84, jungle: 0.3, volcanic: 0.8, feywild: 0.4, underdark: 0.86,
+  woodland: 0, grassland: 0.3, coast: 0.45, swamp: 0.5, mountain: 0.6, snow: 0.12, desert: 0.12, jungle: 0.3, volcanic: 0.8, feywild: 0.4, underdark: 0.86,
 };
 /** With the pictures, those colours calmer and darker, to go with the ground's (docs/ART.md, "Colour"): how bright. */
 const TEX_DIM: Record<Biome, number> = {
@@ -503,7 +503,8 @@ export function treeLayers(place: Place, shadowOff: Point): { layers: Layer[]; s
   for (const t of trees) {
     const kind = t.kind ?? 'leafy';
     const side = t.r * 2.2;
-    // (The packs have no cactus or crystal pictures: those stay painted.)
+    // (The packs have no cacti or crystals: spiky agaves stand for the first, crystals stay painted.)
+    if (kind === 'cactus') spots.push({ group: 'cactus', keys: ['agave'], x: t.x, y: t.y, w: t.r * 2.6, h: t.r * 2.6, a: hashOf(place.seed, Math.round(t.x * 10), Math.round(t.y * 10)) * 6.28, fit: true });
     if (kind === 'cactus' || kind === 'crystal') continue;
     spots.push({ group: 'tree', keys: kind === 'leafy' ? (t.r < 1.1 ? ['tree-small', 'tree'] : ['tree']) : TREE_ART[kind], x: t.x, y: t.y, w: side, h: side, a: 0 });
   }
@@ -626,7 +627,7 @@ export function treeLayers(place: Place, shadowOff: Point): { layers: Layer[]; s
           ribs += lineD({ x: t.x, y: t.y }, { x: t.x + Math.cos(a) * t.r * 0.5, y: t.y + Math.sin(a) * t.r * 0.5 });
         }
       }
-      layers.push({ d: body, className: 'b-cactus' }, { d: ribs, className: 'b-cactus-ribs' });
+      layers.push({ d: body, className: 'b-cactus', art: 'cactus' }, { d: ribs, className: 'b-cactus-ribs', art: 'cactus' });
     } else if (kind === 'crystal') {
       // Clusters of shards, lit on one face.
       let shards = '';

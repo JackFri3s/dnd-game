@@ -19,6 +19,7 @@ import { bakeIndoor } from './indoor.ts';
 import { drawPlace, type Spot } from '../map/art.ts';
 import { BRIDGE_HEIGHT, bridgeDeck } from '../map/bridges.ts';
 import { FENCE_BULK, fenceLook } from '../map/fences.ts';
+import { climateOf } from '../map/climate.ts';
 import { houseLook, partShape, partsOf, type Part } from '../map/houses.ts';
 import { groundOf } from '../map/textured.ts';
 import type { Hour } from './light.ts';
@@ -204,7 +205,7 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
   tc.beginPath();
   for (const b of buildings) {
     if (b.ruined) continue;
-    const look = houseLook(b, place.seed);
+    const look = houseLook(b, place.seed, climateOf(place));
     for (const p of partsOf(b)) {
       if (p.round) {
         const s = circlePts(p.x, p.y, p.w / 2);
@@ -254,10 +255,14 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
   if (trees.length) {
     const crowns = canvas(W, H);
     const t = ctxOf(crowns);
+    // (on snow and sand the flecks of sun would stand out as rings: only a hint of them. The spiky
+    // plants of the desert are low.)
+    const flecks = climateOf(place) ? 0.3 : 1;
+    const height = (f: { r: number; kind?: string }) => (f.kind === 'cactus' ? 0.6 : Math.min(4.2, 2 + f.r * 1.1));
     for (const f of trees) {
       if (f.kind === 'dead' || f.kind === 'charred') continue;
       // (a round crown swept from half way up to the top: one thick line with round ends)
-      const ht = Math.min(4.2, 2 + f.r * 1.1);
+      const ht = height(f);
       const from = ht * 0.55;
       t.lineCap = 'round';
       t.lineWidth = f.r * 1.84;
@@ -277,7 +282,7 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
     const r = makeRng(place.seed ^ 0x5a17);
     t.globalCompositeOperation = 'destination-out';
     for (const f of trees) {
-      const ht = Math.min(4.2, 2 + f.r * 1.1) * 0.8;
+      const ht = height(f) * 0.8;
       const cx = f.x + sv.x * ht;
       const cy = f.y + sv.y * ht;
       const R = f.r * 0.85;
@@ -286,7 +291,7 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
         const a = r() * Math.PI * 2;
         const d = R * Math.sqrt(r());
         const rr = 0.05 + Math.pow(r(), 2.2) * 0.32;
-        t.globalAlpha = 0.55 + r() * 0.45;
+        t.globalAlpha = (0.55 + r() * 0.45) * flecks;
         t.beginPath();
         t.ellipse(cx + Math.cos(a) * d, cy + Math.sin(a) * d, rr * (1 + Math.abs(sv.x) * 0.3), rr, Math.atan2(sv.y, sv.x), 0, Math.PI * 2);
         t.fill();

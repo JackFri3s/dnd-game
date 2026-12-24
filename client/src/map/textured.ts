@@ -19,6 +19,7 @@ import { outerDoors, type OuterDoor, type Spot } from './art.ts';
 import { rowsOf } from './fields.ts';
 import { streamOf, type Stream } from './stream.ts';
 import { texTint } from './biome-art.ts';
+import { climateOf, dressDecor } from './climate.ts';
 import { partsOf, type Part } from './houses.ts';
 import { offsetLine } from './svg.ts';
 import { boxOf, distToPolyline, pointInPoly } from '../../../shared/shapes.ts';
@@ -650,7 +651,11 @@ function makeGround(place: Place): Ground {
     }
   }
   const ruts = rutShape.read();
-  const tint = texTint(place)(0, 0);
+  const climate = climateOf(place);
+  // (no dark-green shade on snow and sand; the land's broad shade blue on snow, brown on sand)
+  const tint = climate ? 1 : texTint(place)(0, 0);
+  const dusk = climate === 'snow' ? [112, 122, 142] : climate === 'desert' ? [104, 80, 50] : [70, 58, 40];
+  const slush = climate === 'snow' ? [128, 126, 130] : [176, 156, 126];
   const broad = coarseNoise(noise, 1 / 0.22, w + 900, h, 0.5);
   const fac = new Float32Array(cw * ch * 3).fill(1);
   const stream = streamOf(place);
@@ -673,13 +678,19 @@ function makeGround(place: Place): Ground {
           mulInto(fac, i, 40, 32, 22, 0.7 * st.wet);
         }
       }
-      mulInto(fac, i, 158, 142, 126, 0.38 * worn[i] * (1 - cob));
-      mulInto(fac, i, 48, 34, 18, 0.42 * lip[i] * (1 - cob));
+      if (climate) {
+        // (the road's edge softer: slush and drifted sand, no dark lip)
+        mulInto(fac, i, slush[0], slush[1], slush[2], 0.34 * worn[i] * (1 - cob));
+        mulInto(fac, i, 60, 56, 58, 0.2 * lip[i] * (1 - cob));
+      } else {
+        mulInto(fac, i, 158, 142, 126, 0.38 * worn[i] * (1 - cob));
+        mulInto(fac, i, 48, 34, 18, 0.42 * lip[i] * (1 - cob));
+      }
       if (mud[i] > 0.01) mulInto(fac, i, 92, 72, 52, (cobbleFields.length ? 0.35 - 0.2 * cobbleAt(ux, uy) : 0.35) * clamp01((mud[i] + (noise(ux * 1.3 + 900, uy * 1.3, 1) - 0.5) * 0.9 - 0.35) * 3));
       if (ruts[i] > 0.01) mulInto(fac, i, 70, 52, 34, 0.32 * ruts[i] * dirt[i] * (1 - cob) * sstep(0.5, 0.64, noise(ux * 0.45 + 700, uy * 0.45, 1)));
       mulInto(fac, i, 150, 170, 130, 0.2 * foot[i] * (1 - worn[i]) * (1 - tint));
       // Broad light and dark across the land.
-      mulInto(fac, i, 70, 58, 40, 0.3 * sstep(0.4, 0.84, 1 + (broad(ux + 900, uy) - 0.5) * 2.4));
+      mulInto(fac, i, dusk[0], dusk[1], dusk[2], 0.3 * sstep(0.4, 0.84, 1 + (broad(ux + 900, uy) - 0.5) * 2.4));
     }
   const shade = toImage(
     cw,
@@ -701,7 +712,9 @@ function makeGround(place: Place): Ground {
   const grass2 = maskPic(0, 0, gw / gr, gh / gr, gw, gh, (i) => {
     const ux = (i % gw) / gr;
     const uy = Math.floor(i / gw) / gr;
-    return sstep(0.25, 0.75, 1 + (G.fbm(ux * 0.16, uy * 0.16) - 0.5) * 2.2 + (G.value(ux * 0.6, uy * 0.6) - 0.5) * 0.6) * 0.85;
+    const v = (G.fbm(ux * 0.16, uy * 0.16) - 0.5) * 2.2 + (G.value(ux * 0.6, uy * 0.6) - 0.5) * 0.6;
+    // (dead grass through thin snow, cracked ground through the sand: only here and there)
+    return climate ? sstep(0.3, 0.75, v) * (climate === 'snow' ? 0.6 : 0.8) : sstep(0.25, 0.75, 1 + v) * 0.85;
   });
 
   // ---- wild grass: everywhere but round the houses and the square, the two running into each
@@ -720,7 +733,9 @@ function makeGround(place: Place): Ground {
   const wild = maskPic(0, 0, gw / gr, gh / gr, gw, gh, (i) => {
     const ux = (i % gw) / gr;
     const uy = Math.floor(i / gw) / gr;
-    return sstep(0.4, 0.7, 0.85 - home[i] + (G.fbm(ux * 0.2 + 40, uy * 0.2) - 0.5) * 1.1 + (G.value(ux * 0.9, uy * 0.9 + 30) - 0.5) * 0.25);
+    // (wind ripples on snow and sand: in broad drifts, with smooth ground between, never all over)
+    const drifts = climate ? sstep(0.42, 0.66, G.fbm(ux * 0.07 + 11, uy * 0.1 + 5)) * 0.8 : 1;
+    return drifts * sstep(0.4, 0.7, 0.85 - home[i] + (G.fbm(ux * 0.2 + 40, uy * 0.2) - 0.5) * 1.1 + (G.value(ux * 0.9, uy * 0.9 + 30) - 0.5) * 0.25);
   });
 
   const all = (v: Float32Array, k = 1) => maskPic(0, 0, cw / res, ch / res, cw, ch, (i) => v[i] * k);
@@ -732,7 +747,7 @@ function makeGround(place: Place): Ground {
     cobbles,
     shade,
     stream,
-    decor: [...decorOf(place, dirt, res, cw, parts, doors, paths, edges), ...(stream?.decor ?? [])],
+    decor: dressDecor(climate, place.seed, [...decorOf(place, dirt, res, cw, parts, doors, paths, edges), ...(stream?.decor ?? [])]),
   };
 }
 

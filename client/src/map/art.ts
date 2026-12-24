@@ -17,6 +17,8 @@ import { buildingTurns } from './clutter.ts';
 import { bridgeLayers } from './bridges.ts';
 import { fieldLayers as fieldDrawing, rowsOf } from './fields.ts';
 import { biomeOf, type Biome } from '../../../shared/biomes.ts';
+import type { Coat } from '../board/coat.ts';
+import { climateOf, dressLayers, dressWalls, snowCaps } from './climate.ts';
 import { cliffLayers, decorLayers, groundImage, patchLayers, treeLayers } from './biome-art.ts';
 
 export interface Layer {
@@ -35,6 +37,8 @@ export interface Layer {
    * of its CSS colour (stroked with it, for layers with a `width`), turned by `rot` radians.
    */
   tex?: string;
+  /** The texture made over for snow or desert (map/climate.ts). */
+  coat?: Coat;
   rot?: number;
   /**
    * Where the texture's pattern starts (map units; default the map's corner): a wall's strip
@@ -100,6 +104,8 @@ function villageDrawing(place: Place): Drawing {
   const noise = makeNoise(place.seed + 7);
   const { w, h } = place.size;
   const by = <T extends Feature['t']>(t: T) => place.features.filter((f): f is Extract<Feature, { t: T }> => f.t === t);
+  const climate = climateOf(place);
+  // (the land's own layers, dressed for its climate at the end; the insides of houses aren't)
   const layers: Layer[] = [];
   const items: Item[] = [];
 
@@ -159,7 +165,7 @@ function villageDrawing(place: Place): Drawing {
   layers.push({ d: furrows, className: 'v-furrows', when: 'plain' });
   // With textures (map/fields.ts): a dark rim, soil or crops, and their rows along the field's
   // long direction or its curved side. Edges a little uneven, the same wherever two fields meet.
-  const fieldLayers = fieldDrawing(by('field'), roughener(place.seed));
+  const fieldLayers = fieldDrawing(climate === 'snow' ? by('field').map((f) => ({ ...f, crop: f.crop === 'gold' ? 'gold' : 'soil' })) : by('field'), roughener(place.seed));
 
   // Patches of ground: sea, sand, marsh, mud, scree, dunes, ponds, ice, snowdrifts, lava, sinkholes.
   layers.push(...patchLayers(place));
@@ -230,7 +236,9 @@ function villageDrawing(place: Place): Drawing {
   // Insides of the buildings (under their roofs): floors, furniture, walls, windows.
   const insides = place.features.filter((f) => f.bid);
   const inner = drawInside(insides, buildings.flatMap((b) => b.walls ?? []), rng, 'wood', wallSetsOf(buildings), buildingTurns(buildings));
+  const insideAt = layers.length;
   layers.push(...inner.layers);
+  const insideTo = layers.length;
   items.push(...inner.items);
   spots.push(...inner.spots);
 
@@ -244,7 +252,7 @@ function villageDrawing(place: Place): Drawing {
       for (const part of partsOf(b)) ruins += partD(part);
       return;
     }
-    const roof = roofOf(b, place.seed, b.id ?? `old${i}`);
+    const roof = roofOf(b, place.seed, b.id ?? `old${i}`, climate);
     roofs.push({ id: b.id ?? `old${i}`, layers: roof.layers });
     roofSpots.push(...roof.spots);
   });
@@ -310,7 +318,9 @@ function villageDrawing(place: Place): Drawing {
     { segs: looseWalls(place), ...FENCE_BULK.drystone },
   ];
   spots.push(...roofSpots);
-  return { layers, items, roofs, spots, shading: shadingImage(place), casters };
+  const over = layers.slice(insideTo);
+  const dressed = climate ? [...dressLayers(climate, layers.slice(0, insideAt)), ...dressWalls(climate, layers.slice(insideAt, insideTo)), ...dressLayers(climate, over), ...snowCaps(climate, over)] : layers;
+  return { layers: dressed, items, roofs, spots, shading: shadingImage(place), casters };
 }
 
 /**
