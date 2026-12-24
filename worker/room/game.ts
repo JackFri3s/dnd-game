@@ -411,11 +411,13 @@ export class Game {
   /**
    * Sends the latest game state to every connected device (except a closing one).
    * The map of the current place is only sent to devices that don't have this version yet,
-   * and players and the Main Screen get it without the DM's secrets.
+   * and players and the Main Screen get it without the DM's secrets. `only`: just that role.
    */
-  broadcast(room: StoredRoom, except?: WebSocket) {
+  broadcast(room: StoredRoom, except?: WebSocket, only?: Member['role']) {
+    // (a Main Screen that is gone plays nothing)
+    const playing = room.playing && this.isConnected(room.playing.by, except) ? room.playing.files : null;
     const sight = this.partySight(room);
-    const forDm = { ...this.state(room, except), places: Object.values(room.places).map(summarize), travel: { pins: room.pins ?? {}, trip: room.trip ?? null, region: regionSeed(room), known: knownPlaces(room), shown: !!room.regionShown }, keptOut: room.keptOut ?? [] };
+    const forDm = { ...this.state(room, except), places: Object.values(room.places).map(summarize), travel: { pins: room.pins ?? {}, trip: room.trip ?? null, region: regionSeed(room), known: knownPlaces(room), shown: !!room.regionShown }, keptOut: room.keptOut ?? [], playing };
     // Players and the Main Screen don't get what's hidden from them (or what the party can't see).
     const base = forPlayers(forDm, room, sight);
     const { parked: _, explored, ...current } = room.places[room.placeId];
@@ -442,6 +444,7 @@ export class Game {
       const att = s.deserializeAttachment() as Attachment;
       const member = room.members[att.clientId];
       if (!member) continue; // only devices that joined see the game
+      if (only && member.role !== only) continue;
       const withPlace = att.placeRev === room.placeRev ? '' : woken && att.placeRev === room.placeRev - 1 ? 'woken' : 'all';
       const withExplored = withPlace === 'all' || att.exploredRev !== exploredRev;
       try {

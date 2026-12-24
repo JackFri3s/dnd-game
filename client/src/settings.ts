@@ -15,6 +15,9 @@ export interface Settings {
   look: Look;
   /** Sound on this device (the Main Screen, or a player at home): places, music, dice. */
   sound: 'on' | 'off';
+  /** The DM's device plays what the Main Screen plays too, and how loud here (0–1, times the game's volume). */
+  dmSound: 'on' | 'off';
+  dmVolume: number;
   /** Roll real dice and type in the results, or let the screen roll. */
   dice: 'screen' | 'real';
   /** How sharp the map art is on this device ('auto': picked from the device). */
@@ -23,7 +26,7 @@ export interface Settings {
   dmRoofs: 'on' | 'off';
 }
 
-const DEFAULTS: Settings = { unit: 'ft', look: 'parchment', sound: 'on', dice: 'screen', graphics: 'auto', dmRoofs: 'on' };
+const DEFAULTS: Settings = { unit: 'ft', look: 'parchment', sound: 'on', dmSound: 'off', dmVolume: 0.8, dice: 'screen', graphics: 'auto', dmRoofs: 'on' };
 const listeners = new Set<() => void>();
 
 let current: Settings = (() => {
@@ -35,6 +38,8 @@ let current: Settings = (() => {
     if (saved.look !== 'parchment' && saved.look !== 'candlelight') saved.look = (style === 'fantasy' && styleChosen) || theme === 'dark' ? 'candlelight' : 'parchment';
     if (saved.graphics !== 'auto' && !isArtLevel(saved.graphics)) saved.graphics = 'auto';
     if (saved.sound !== 'on' && saved.sound !== 'off') saved.sound = 'on';
+    if (saved.dmSound !== 'on') saved.dmSound = 'off';
+    if (typeof saved.dmVolume !== 'number' || !(saved.dmVolume >= 0 && saved.dmVolume <= 1)) saved.dmVolume = DEFAULTS.dmVolume;
     if (saved.dmRoofs !== 'on' && saved.dmRoofs !== 'off') saved.dmRoofs = 'on';
     return saved;
   } catch {

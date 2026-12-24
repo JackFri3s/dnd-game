@@ -9,6 +9,7 @@ import { KeptOutList, RemoveButtons } from '../components/KeepOut.tsx';
 import { settingsLink, usePanelSide, useSettings } from '../settings.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
+import { TableSound } from '../components/TableSound.tsx';
 import { MainScreenControls } from '../components/MainScreenControls.tsx';
 import { SceneMenu, sceneSummary } from '../components/SceneMenu.tsx';
 import { keepOnMap, shownView } from '../camera.ts';
@@ -102,7 +103,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const [shopFor, setShopFor] = useState<string | null>(null);
   const [campaignTab, setCampaignTab] = useState<'saves' | 'custom' | 'house'>('saves');
   const [showStats, setShowStats] = useState(true);
-  const { dmRoofs } = useSettings();
+  const { dmRoofs, dmSound, dmVolume } = useSettings();
   const highlight = useLocalHighlight();
   const side = usePanelSide();
   const [error, setError] = useState<string | null>(null);
@@ -203,6 +204,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const { combat } = state;
   return (
     <div className={`game-layout dm-layout panel-${side}`} data-testid="dm-game">
+      {dmSound === 'on' && <TableSound state={state} volume={dmVolume} along={state.playing} />}
       <div className="game-board" ref={boardRef}>
         {preview && <div className="preview-banner">Preview of {preview.place.name}: only you can see it</div>}
         <MapBoard

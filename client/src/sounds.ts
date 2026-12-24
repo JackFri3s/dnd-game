@@ -1,4 +1,5 @@
 import type { Ambience, Music, RoomState, SoundSettings } from '../../shared/protocol.ts';
+import { hashKey } from '../../shared/art.ts';
 import { inBuilding, type BuildingType } from '../../shared/places.ts';
 import { distToPolyline } from '../../shared/shapes.ts';
 import { partyTokens } from './camera.ts';
@@ -134,6 +135,28 @@ export class Pile {
     this.left = this.left.filter((f) => f !== file);
     return (this.last = file);
   }
+}
+
+/** Small sounds: one in every so long (ms), and the quiet kept before the next. */
+export const LITTLE_EVERY = 19_000;
+const LITTLE_QUIET = 8000;
+
+/**
+ * The small sound of a stretch of time (Date.now() / LITTLE_EVERY, whole), and how far into it (ms).
+ * Picked from the clock, not by chance, so the DM's device plays the same ones as the Main Screen.
+ */
+export function littleSound(a: Ambience, stretch: number): { file: string; after: number; volume: number; pan: number } | null {
+  const files = LITTLE[a];
+  if (!files) return null;
+  // Every file once in each round, in an order of that round (two files just take turns).
+  const n = files.length;
+  const order = (round: number) => [...files].sort((x, y) => hashKey(x, round) - hashKey(y, round));
+  const round = Math.floor(stretch / n);
+  const now = order(n > 2 ? round : 0);
+  // (never the same twice in a row)
+  if (n > 2 && now[0] === order(round - 1)[n - 1]) [now[0], now[1]] = [now[1], now[0]];
+  const chance = (what: string) => (hashKey(`${what} ${a} ${stretch}`) % 1000) / 1000;
+  return { file: now[stretch % n], after: chance('after') * (LITTLE_EVERY - LITTLE_QUIET), volume: 0.3 + chance('volume') * 0.5, pan: chance('pan') * 1.4 - 0.7 };
 }
 
 /** The background of a place (one plays, then another). */

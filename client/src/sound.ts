@@ -1,7 +1,7 @@
-import type { Ambience, Music } from '../../shared/protocol.ts';
-import { DICE, EXTRAS, LITTLE, MOMENTS, MUSIC, PLACES, Pile, type Moment, type Scene } from './sounds.ts';
+import type { Ambience, Music, Playing } from '../../shared/protocol.ts';
+import { DICE, EXTRAS, LITTLE_EVERY, littleSound, MOMENTS, MUSIC, PLACES, Pile, type Moment, type Scene } from './sounds.ts';
 
-// Sound for the Main Screen: recordings of places, small sounds now and then, music and dice
+// Sound for the Main Screen (and the DM's device, if they want): recordings of places, small sounds now and then, music and dice
 // (which ones and when: sounds.ts). Two players a layer, so one recording fades into the next.
 // Browsers only allow sound after a tap or a key (see TableSound.tsx).
 
@@ -9,6 +9,8 @@ import { DICE, EXTRAS, LITTLE, MOMENTS, MUSIC, PLACES, Pile, type Moment, type S
 const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';
 /** Looking again when a recording didn't arrive (ms). */
 const RETRY = 30_000;
+/** Playing along with the Main Screen: how long to wait for its next recording before playing this one again (s). */
+const ALONG_WAIT = 60;
 
 const fetchSound = async (file: string) => {
   const res = await fetch(`/api/sound/${file}`);
@@ -23,10 +25,13 @@ class Layer {
   /** Goes up with every change, so what was still on its way for the last one is dropped. */
   private turn = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** The recording it plays, or played last (none: told to be quiet). */
+  file: string | undefined;
 
   constructor(
     private ctx: AudioContext,
     out: AudioNode,
+    private onFile: () => void,
   ) {
     this.sides = [0, 1].map(() => {
       const el = new Audio();
@@ -49,6 +54,11 @@ class Layer {
     }
   }
 
+  private setFile(file: string | undefined) {
+    this.file = file;
+    this.onFile();
+  }
+
   private fadeOut(s: (typeof this.sides)[number], fade: number) {
     s.gain.gain.cancelScheduledValues(this.ctx.currentTime);
     s.gain.gain.setTargetAtTime(0, this.ctx.currentTime, fade / 3);
@@ -68,6 +78,7 @@ class Layer {
     clearTimeout(this.timer);
     const turn = ++this.turn;
     const file = next();
+    this.setFile(file);
     let blob: Blob | null = null;
     try {
       blob = file ? await fetchSound(file) : null;
@@ -99,6 +110,7 @@ class Layer {
   stop(fade: number) {
     clearTimeout(this.timer);
     this.turn++;
+    this.setFile(undefined);
     for (const s of this.sides) if (s.url) this.fadeOut(s, fade);
   }
 }
@@ -111,16 +123,27 @@ class SoundEngine {
   private extra!: Layer;
   private music!: Layer;
   private scene: Scene | null = null;
+  /** What the Main Screen plays, on a device that plays along with it (null: this device picks). */
+  private along: Playing | null = null;
+  /** Started from a tap, and not stopped since. */
+  private on = false;
+  /** Told whenever a layer goes to another recording (see TableSound.tsx). */
+  onChange: (() => void) | null = null;
   private piles = new Map<string, Pile>();
   private buffers = new Map<string, Promise<AudioBuffer>>();
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   get running() {
-    return this.ctx?.state === 'running';
+    return this.on && this.ctx?.state === 'running';
+  }
+
+  get playing(): Playing {
+    return { place: this.place?.file, extra: this.extra?.file, music: this.music?.file };
   }
 
   /** Call from a tap: browsers only allow sound after one. */
   async start() {
+    this.on = true;
     if (!this.ctx) {
       if (!window.AudioContext) return;
       const ctx = new AudioContext();
@@ -136,30 +159,53 @@ class SoundEngine {
       };
       const places = bus(1.1);
       this.small = bus(1);
-      this.place = new Layer(ctx, places);
-      this.extra = new Layer(ctx, places);
-      this.music = new Layer(ctx, bus(0.75));
+      const changed = () => this.onChange?.();
+      this.place = new Layer(ctx, places, changed);
+      this.extra = new Layer(ctx, places, changed);
+      this.music = new Layer(ctx, bus(0.75), changed);
     }
     for (const l of [this.place, this.extra, this.music]) l.unlock();
     await this.ctx.resume();
   }
 
   stop() {
+    this.on = false;
     if (!this.ctx) return;
-    this.scene = null;
+    this.scene = this.along = null;
     clearTimeout(this.timer);
     for (const l of [this.place, this.extra, this.music]) l.stop(0.3);
     void this.ctx.suspend();
   }
 
-  set(scene: Scene) {
+  /** What to play. `along`: exactly these recordings, the ones the Main Screen plays. */
+  set(scene: Scene, along: Playing | null = null) {
     if (!this.ctx) return;
     const old = this.scene;
     this.scene = scene;
+    this.along = along;
     this.master.gain.setTargetAtTime(scene.volume, this.ctx.currentTime, 0.3);
+    if (scene.ambience !== old?.ambience) this.setLittle(scene.ambience);
+    if (along) return this.playAlong(along, scene.music === 'battle' ? 1.5 : 3);
     // A new place, or somewhere else in it: another recording from the pile.
     if (scene.ambience !== old?.ambience || scene.visit !== old.visit) this.setPlace(scene.ambience);
     if (scene.music !== old?.music) this.setMusic(scene.music);
+  }
+
+  /** The Main Screen's recordings: a layer changes when the Main Screen's does. */
+  private playAlong(along: Playing, musicFade: number) {
+    for (const l of ['place', 'extra', 'music'] as const) {
+      if (this[l].file === along[l]) continue;
+      if (!along[l]) this[l].stop(2);
+      // (once the Main Screen is gone, this device goes on with its own pick)
+      else void this[l].play(() => (this.along ? this.along[l] : this.own(l)), l === 'music' ? musicFade : 3, () => (this.along ? ALONG_WAIT : 0));
+    }
+  }
+
+  /** This device's own pick for a layer, for the scene as it is now. */
+  private own(layer: keyof Playing) {
+    const { ambience, music } = this.scene!;
+    if (layer === 'music') return music === 'off' ? undefined : this.pick(`music ${music}`, MUSIC[music]);
+    return this.pick(`${layer} ${ambience}`, (layer === 'place' ? PLACES : EXTRAS)[ambience]);
   }
 
   private pick(key: string, files: readonly string[] = []) {
@@ -169,42 +215,45 @@ class SoundEngine {
   }
 
   private setPlace(a: Ambience) {
-    clearTimeout(this.timer);
     if (a === 'none') {
       this.place.stop(2);
       this.extra.stop(2);
       return;
     }
-    void this.place.play(() => this.pick(`place ${a}`, PLACES[a]), 3);
-    const extra = EXTRAS[a];
-    if (extra) void this.extra.play(() => this.pick(`extra ${a}`, extra), 3);
+    void this.place.play(() => this.own('place'), 3);
+    if (EXTRAS[a]) void this.extra.play(() => this.own('extra'), 3);
     else this.extra.stop(2);
-    const little = LITTLE[a];
-    if (!little) return;
-    const wait = () => {
+  }
+
+  /** Small sounds now and then, by the clock (see littleSound). */
+  private setLittle(a: Ambience) {
+    clearTimeout(this.timer);
+    const wait = (stretch: number) => {
+      const next = littleSound(a, stretch);
+      if (!next) return;
+      const ms = stretch * LITTLE_EVERY + next.after - Date.now();
+      if (ms < 0) return wait(stretch + 1);
       this.timer = setTimeout(() => {
-        const file = this.pick(`little ${a}`, little);
-        if (file && !document.hidden) void this.once(file, 0.3 + Math.random() * 0.5, Math.random() * 1.4 - 0.7);
-        wait();
-      }, 8000 + Math.random() * 22_000);
+        if (!document.hidden) void this.once(next.file, next.volume, next.pan);
+        wait(stretch + 1);
+      }, ms);
     };
-    wait();
+    wait(Math.floor(Date.now() / LITTLE_EVERY));
   }
 
   private setMusic(m: Music) {
     if (m === 'off') return this.music.stop(2);
     // (a fight's music goes on without a break; elsewhere a little quiet between two pieces)
-    void this.music.play(() => this.pick(`music ${m}`, MUSIC[m]), m === 'battle' ? 1.5 : 3, m === 'battle' ? undefined : () => 10 + Math.random() * 25);
+    void this.music.play(() => this.own('music'), m === 'battle' ? 1.5 : 3, m === 'battle' ? undefined : () => 10 + Math.random() * 25);
   }
 
   /** The end of a fight: a short piece, then on with the music of the place. */
   moment(kind: Moment) {
-    if (!this.ctx || !this.running || !this.scene || this.scene.music === 'off') return;
-    const { music } = this.scene;
+    if (!this.ctx || !this.running || !this.scene || this.scene.music === 'off' || this.along) return;
     let played = false;
     void this.music.play(
       () => {
-        if (played) return this.pick(`music ${music}`, MUSIC[music as Exclude<Music, 'off'>]);
+        if (played) return this.own('music');
         played = true;
         return this.pick(`moment ${kind}`, MOMENTS[kind]);
       },

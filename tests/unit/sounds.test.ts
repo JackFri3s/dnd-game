@@ -1,10 +1,12 @@
 // Which sounds play when (client/src/sounds.ts), and the shuffled piles.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fightEnd, LITTLE, MOMENTS, MUSIC, MUSICS, AMBIENCES, Pile, PLACES, soundScene, spotOf } from '../../client/src/sounds.ts';
+import { fightEnd, LITTLE, LITTLE_EVERY, littleSound, MOMENTS, MUSIC, MUSICS, AMBIENCES, Pile, PLACES, soundScene, spotOf } from '../../client/src/sounds.ts';
 import { generatePlace } from '../../shared/generate.ts';
 import type { RoomState } from '../../shared/protocol.ts';
-import { cleanSound } from '../../worker/room/clean.ts';
+import { cleanPlaying, cleanSound } from '../../worker/room/clean.ts';
+import { forPlayers } from '../../worker/room/players.ts';
+import type { StoredRoom } from '../../worker/room/types.ts';
 
 const ctx = { description: '', mood: 'peaceful', size: 'medium' as const, level: 1 };
 const state = (kind: 'village' | 'town' | 'wild' | 'cave' | 'building', more: Record<string, unknown> = {}, building: 'inn' | 'house' = 'house') =>
@@ -92,4 +94,29 @@ test('the end of a fight: victory, defeat, or neither', () => {
   assert.equal(fightEnd(s(fled, combat), s(fled, null)), null);
   const lost = [hero(0, 0, ['unconscious']), foe([])];
   assert.equal(fightEnd(s(lost, combat), s(lost, null)), 'defeat');
+});
+
+test('small sounds go by the clock: the same on every device, all of them heard, never twice in a row', () => {
+  for (const [a, files] of Object.entries(LITTLE)) {
+    let last = '';
+    const heard = new Set<string>();
+    for (let stretch = 90_000_000; stretch < 90_000_000 + files.length * 20; stretch++) {
+      const s = littleSound(a as keyof typeof LITTLE, stretch)!;
+      assert.deepEqual(littleSound(a as keyof typeof LITTLE, stretch), s);
+      assert.notEqual(s.file, last, `${a}: not the same twice in a row`);
+      assert.ok(s.after >= 0 && s.after < LITTLE_EVERY && s.volume <= 0.8 && Math.abs(s.pan) <= 0.7);
+      heard.add((last = s.file));
+    }
+    assert.equal(heard.size, new Set(files).size, `${a}: all of them`);
+  }
+  assert.equal(littleSound('none', 5), null);
+});
+
+test('what the Main Screen says it plays is checked, and only the DM gets it', () => {
+  const music = MUSIC.town[0];
+  assert.deepEqual({ ...cleanPlaying({ music, place: '../secret.mp3', extra: 7, more: 'x' }) }, { place: undefined, extra: undefined, music });
+  assert.equal(cleanPlaying(null), null);
+  assert.equal(cleanPlaying('snd-a.mp3'), null);
+  const full = state('village', { quests: [], talks: [], doors: {}, playing: { music } });
+  assert.ok(!('playing' in forPlayers(full, { tokens: {} } as unknown as StoredRoom, null)));
 });
