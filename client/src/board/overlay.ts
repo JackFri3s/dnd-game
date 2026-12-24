@@ -791,8 +791,14 @@ export class Overlay {
         c.addChild(g);
       }
       const tex = spot('light', [
+        // (a smooth fall-off: no ring where one slope meets the next)
         [0, 'rgba(255,255,255,1)'],
-        [0.35, 'rgba(255,255,255,0.55)'],
+        [0.12, 'rgba(255,255,255,0.93)'],
+        [0.25, 'rgba(255,255,255,0.74)'],
+        [0.4, 'rgba(255,255,255,0.48)'],
+        [0.55, 'rgba(255,255,255,0.26)'],
+        [0.7, 'rgba(255,255,255,0.11)'],
+        [0.85, 'rgba(255,255,255,0.03)'],
         [1, 'rgba(255,255,255,0)'],
       ]);
       for (const l of spec.glows) {
@@ -804,7 +810,7 @@ export class Overlay {
         s.rotation = l.a;
         s.tint = l.color;
         s.alpha = l.alpha;
-        s.blendMode = spec.ambient === null ? 'add' : 'screen';
+        s.blendMode = l.warms ? 'multiply' : spec.ambient === null ? 'add' : 'screen';
         c.addChild(s);
       }
     });

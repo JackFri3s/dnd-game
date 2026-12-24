@@ -128,8 +128,8 @@ export interface LightSpec {
    * fires, lamps and carried lights (round), light out of windows and doors (a beam).
    */
   lights: { x: number; y: number; rx: number; ry: number; a: number; k: number; kind: 'fire' | 'window'; beam?: Beam; rgb?: readonly [number, number, number] }[];
-  /** Glows added on top (bloom round flames, glowing window panes), or all the light indoors. */
-  glows: { x: number; y: number; rx: number; ry: number; a: number; color: number; alpha: number }[];
+  /** Glows added on top (bloom round flames, glowing window panes), or all the light indoors; `warms`: tints the ground instead. */
+  glows: { x: number; y: number; rx: number; ry: number; a: number; color: number; alpha: number; warms?: boolean }[];
   /** The roofs (outlines), which the lights on the ground don't reach. */
   roofs: { x: number; y: number }[][];
   /** Only inside these outlines is the tint laid (a building's own map by day: not the yard round it). */
@@ -157,8 +157,8 @@ interface Beam {
 }
 
 const FIRE = 0xffaa5a;
-/** The pool round an open fire by day: deeper, so it reads warm over pale earth. */
-const EMBER = 0xff7a24;
+/** Firelight: what it leaves of the ground's colours (multiplied, so nothing turns hazy). */
+const WARMED = rgbHex(255, 196, 138);
 const BLOOM = 0xffbe6e;
 const PANE = 0xffb45a;
 /** Inside at night, away from the lamps (multiplied). */
@@ -243,19 +243,22 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
   // Outdoors, as the test scene: the hour's tint, lifted where lamps, fires and windows light
   // the ground (fires show a little by day too), and a soft bloom round the flames.
   const fireK = Math.max(0.25, hour.lamps);
-  // (by day a wide, warm pool round a fire out in the open too: the hour's tint is nearly white, so
-  // lifting it hardly shows; not under a roof, and not round a torch in someone's hand)
-  if (hour.lamps < 0.3) {
-    const roofed = place.features.filter((f): f is Building => f.t === 'building' && !f.ruined);
-    for (const l of lightsOf(place, [])) {
-      const r = Math.min(8, l.r) * 0.7;
-      if (!roofed.some((b) => inBuilding(b, l))) glows.push({ x: l.x, y: l.y, rx: r, ry: r, a: 0, color: EMBER, alpha: 0.34 });
-    }
+  // Under a closed roof a fire keeps its light to itself: it doesn't glow through the tiles.
+  const lifted = new Set(openRoofs?.split(','));
+  const closed = place.features.filter((f): f is Building => f.t === 'building' && !f.ruined && !lifted.has(f.id ?? ''));
+  const covered = (l: { x: number; y: number }) => closed.some((b) => inBuilding(b, l));
+  // A fire warms the colours round it (not a torch in someone's hand), and by day the ground close
+  // by glows a little: the day's tint is nearly white, so lifting it hardly shows.
+  for (const l of lightsOf(place, [])) {
+    if (covered(l)) continue;
+    const r = Math.min(8, l.r) * 0.6;
+    glows.push({ x: l.x, y: l.y, rx: r, ry: r, a: 0, color: WARMED, alpha: 0.7, warms: true });
+    if (hour.lamps < 0.3) glows.push({ x: l.x, y: l.y, rx: r * 0.5, ry: r * 0.5, a: 0, color: FIRE, alpha: 0.3 });
   }
   for (const l of sources) {
     const r = Math.min(8, l.r);
     lights.push({ x: l.x, y: l.y, rx: r, ry: r, a: 0, k: fireK, kind: 'fire' });
-    glows.push({ x: l.x, y: l.y, rx: r * 0.45, ry: r * 0.45, a: 0, color: BLOOM, alpha: Math.max(0.3, hour.lamps) * 0.42 });
+    if (!covered(l)) glows.push({ x: l.x, y: l.y, rx: r * 0.45, ry: r * 0.45, a: 0, color: BLOOM, alpha: Math.max(0.15, hour.lamps) * 0.42 });
   }
   if (hour.lamps > 0.3) {
     const buildings = new Map<string, Building>();

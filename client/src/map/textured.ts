@@ -458,6 +458,8 @@ function makeGround(place: Place): Ground {
     // The open ground of a square, right up to the house fronts: worn earth inside, trodden and
     // grassy at the rim and in the corners (it is bare round the stones, added below).
     for (const s of squares) squareGround(ctx, s.poly, res, cw, ch);
+    // (the trodden ground of a camp or a clearing the same way: no hard edge)
+    for (const p of by('patch')) if (p.kind === 'dirt') squareGround(ctx, p.poly, res, cw, ch);
     for (const wl of by('well')) {
       ctx.beginPath();
       ctx.arc(wl.x, wl.y, 2.2, 0, Math.PI * 2);

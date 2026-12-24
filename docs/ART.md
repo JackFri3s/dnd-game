@@ -253,8 +253,9 @@ paths. How the pieces fit together:
   picture a light grade (`GRADE`/`CONTRAST` in `build.ts`), then calms things and plants (`CALM`; trees and bushes stay lighter than the grass);
   creatures and people keep their full colours, so they stand out. The grass and earth are moved
   to measured middle colours (`middle` in `match.ts`: dark olive with brown in it, earthy brown
-  dirt); a rule's `tone` changes one picture only (roofs, crops, cobbles). Fires throw a warm
-  pool by day too.
+  dirt); a rule's `tone` changes one picture only (roofs, crops, cobbles). An open fire warms
+  the colours round it at every hour (`WARMED` in `board/light.ts`, multiplied: never a haze laid over them)
+  and fades out smoothly; under a closed roof it keeps its light to itself.
 - **The hour** (`HOURS` in `board/light.ts`, the numbers of the approved test scene's `TIMES`):
   where shadows fall, how long and in what colour (midday short and up to the right, morning long
   to the left, evening long to the right, night faint), the tint over the map (a small light map,
