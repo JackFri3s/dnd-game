@@ -290,11 +290,6 @@ export class DmIndex extends DurableObject<Env> {
     await this.ctx.storage.put('keys', (await this.own()).filter((k) => k !== key));
     await (await this.account())?.removeCampaign(key);
   }
-  /** The DM removed it from a game: that campaign is no longer on it, nor what comes from an account. */
-  async drop(key: string) {
-    await this.ctx.storage.put('keys', (await this.own()).filter((k) => k !== key));
-    await this.unlink();
-  }
   /** Signed in: this device's campaigns go to the account, and the account's show here. */
   async link(accountId: string) {
     await this.ctx.storage.put('account', accountId);

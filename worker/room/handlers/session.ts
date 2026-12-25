@@ -117,8 +117,6 @@ export const sessionRequests = {
     const target = room.members[msg.memberId];
     // Players, and a co-DM (by the main DM).
     if (!target || !(target.role === 'player' || (target.role === 'dm' && target.coDm && !me.coDm))) throw new GameError('Player not found.');
-    // (kept out as co-DM: the campaign is no longer on their device either)
-    if (msg.keepOut === true && target.deviceId && room.campaign) await game.dmIndex(target.deviceId).drop(room.campaign.key);
     delete room.members[target.id];
     parkTokensOf(room, target.id);
     // Kept out: joining again from that device is refused until the DM lets them back in.
