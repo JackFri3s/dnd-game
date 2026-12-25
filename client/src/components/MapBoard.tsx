@@ -872,18 +872,21 @@ export function MapBoard({
     const n = read('fog-night');
     // (outdoors the night's blue comes with the light of the hour)
     const colours: FogColours = { unexplored: u.css, unexploredAlpha: u.alpha, remembered: r.css, rememberedAlpha: r.alpha, night: n.css, nightAlpha: land ? 0 : n.alpha };
-    // (in a task of its own, after the sight was worked out: neither holds the screen up for long;
+    // (in tasks of their own, after the sight was worked out: none holds the screen up for long;
     // after a door the door itself comes first, painted meanwhile by the tiles' worker)
     const door = fogDoors.current !== seen.doors;
     fogDoors.current = seen.doors;
-    const timer = setTimeout(() => {
-      const pic = paintFog(fogPicture.current, seen, sight, exploredPictures(seen.explored, mapSeen(place), seen.doors), colours);
-      if (pic === fogPicture.current) return;
-      fogPicture.current = pic;
-      // (counted on the page, for checks that the fog isn't painted again for nothing)
-      if (boxRef.current) boxRef.current.dataset.fogPaints = String(Number(boxRef.current.dataset.fogPaints ?? 0) + 1);
-      e.overlay.setFog(pic);
-      e.request();
+    let timer = setTimeout(() => {
+      const explored = exploredPictures(seen.explored, mapSeen(place), seen.doors);
+      timer = setTimeout(() => {
+        const pic = paintFog(fogPicture.current, seen, sight, explored, colours);
+        if (pic === fogPicture.current) return;
+        fogPicture.current = pic;
+        // (counted on the page, for checks that the fog isn't painted again for nothing)
+        if (boxRef.current) boxRef.current.dataset.fogPaints = String(Number(boxRef.current.dataset.fogPaints ?? 0) + 1);
+        e.overlay.setFog(pic);
+        e.request();
+      });
     }, door ? 80 : 0);
     return () => clearTimeout(timer);
   }, [engineState, seen.place, fog, fogLook, sight, seen.explored, fogTokens, seen.doors, seen.settings.time, styleTick]); // eslint-disable-line react-hooks/exhaustive-deps
