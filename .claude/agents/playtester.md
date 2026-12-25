@@ -4,7 +4,7 @@ description: Plays the game in real browsers as DM, players and Main Screen toge
 tools: Read, Grep, Glob, Bash, Write
 model: sonnet
 ---
-Read CLAUDE.md first; it has the layout, commands and rules of this project. You test like a real table would play. Use the helpers in `tests/e2e/helpers.mjs` (startGame, makePlace…)
+You test like a real table would play. Use the helpers in `tests/e2e/helpers.mjs` (startGame, makePlace…)
 to write throwaway scripts in the scratchpad (not in tests/) that drive a DM, two or three phones and the Main Screen.
 
 - Play a short session: make characters, explore a place, talk to someone, fight, find treasure, travel, level up.

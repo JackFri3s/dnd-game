@@ -5,6 +5,8 @@ import { WeatherLayer } from './WeatherLayer.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { MapEngine } from '../board/engine.ts';
 import type { OverlaySpec, Picked, TokenSpec } from '../board/overlay.ts';
+import { elementOf } from '../board/elements.ts';
+import { tagSizes } from '../board/tags.ts';
 import { SvgWalker } from '../board/walk.ts';
 import { exploredPictures, paintFog, type FogColours, type FogPicture } from '../board/fog.ts';
 import { hourOf, lightFor, tileGrade } from '../board/light.ts';
@@ -60,7 +62,11 @@ export interface MapTool {
 }
 
 /** An area being aimed (not placed yet), drawn dashed. */
-export type AreaPreview = Omit<Area, 'id' | 'placedBy' | 'at'>;
+/** What goes out from a creature on every side reads as a round light (its corner squares stay in it). */
+const softCorners = (a: { shape: Area['shape'] }) => (a.shape === 'emanation' ? 1 : 0);
+
+/** `damage`: what it does, for its colour ("8d6 Fire"). */
+export type AreaPreview = Omit<Area, 'id' | 'placedBy' | 'at'> & { damage?: string };
 
 interface Props {
   state: RoomState;
@@ -367,6 +373,11 @@ export function MapBoard({
     live.current = next;
     placeLayers();
   }
+  /** The hand takes over from a glide still under way. */
+  function stopGlide() {
+    if (glide.current) cancelAnimationFrame(glide.current.frame);
+    glide.current = null;
+  }
   function endGesture() {
     gesturing.current = false;
     placeLayers();
@@ -427,7 +438,7 @@ export function MapBoard({
     !!localHighlight && !!state.highlight && localHighlight.tokenId === state.highlight.tokenId && localHighlight.kind === state.highlight.kind && localHighlight.feet === state.highlight.feet;
   const local = useMemo(() => (sameAsShared ? null : squaresFor(localHighlight)), [sameAsShared, localHighlight, moveWorld, pending, movedFt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ---- spell areas (the squares they cover), and the one being aimed ----
+  // ---- spell areas (their true shape; who is in them goes by the squares, see geometry.ts), and the one being aimed ----
   const areaShapes = useMemo(
     () => {
       // Each spell's name sits on the top edge of its area, not on the caster's token, and
@@ -447,13 +458,13 @@ export function MapBoard({
         const label = { x: top.x, y: top.y - 0.12 };
         while (labels.some((l) => Math.abs(l.x - label.x) < 2 && Math.abs(l.y - label.y) < 0.4)) label.y -= 0.42;
         labels.push(label);
-        return { area: a, d: squaresPath(squaresOfArea(a, state.tokens)), shape: geometryPath(g), label };
+        return { area: a, d: geometryPath(g, softCorners(a)), label };
       });
     },
     [state.areas, state.tokens],
   );
   const preview = useMemo(
-    () => (areaPreview ? { d: squaresPath(squaresOfArea(areaPreview, state.tokens)), shape: geometryPath(geometryOfArea(areaPreview, state.tokens)) } : null),
+    () => (areaPreview ? { d: geometryPath(geometryOfArea(areaPreview, state.tokens), softCorners(areaPreview)), element: elementOf(areaPreview.damage || areaPreview.label) } : null),
     [areaPreview, state.tokens],
   );
 
@@ -506,10 +517,7 @@ export function MapBoard({
     (e.target as Element).setPointerCapture?.(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     gesturing.current = true;
-    if (glide.current) {
-      cancelAnimationFrame(glide.current.frame);
-      glide.current = null;
-    }
+    stopGlide();
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
       pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), scale: live.current.scale };
@@ -570,6 +578,7 @@ export function MapBoard({
   }
   function onWheel(e: React.WheelEvent) {
     if (!onCameraChange) return;
+    stopGlide();
     const c = live.current;
     const scale = clamp(c.scale * Math.exp(-e.deltaY * 0.0015), MIN_SCALE, MAX_SCALE);
     const at = toMap(e.clientX, e.clientY);
@@ -794,6 +803,13 @@ export function MapBoard({
     const bloodied = !!state.combat && !out && isHurt(state, token);
     return { token, dragging, at, rotation, spells, out, conditionText, bloodied, why, pic, span };
   });
+  const tagSize = tagSizes(
+    tokenInfo.map(({ token, dragging, at, span }) => {
+      const tapped = selectedTokenId === token.id || (!!chosen && 'tokenIds' in chosen && chosen.tokenIds.includes(token.id));
+      return { id: token.id, x: at.x, y: at.y, span, label: token.label, rank: dragging || tapped || currentTokenId === token.id ? 0 : token.kind === 'player' ? 1 : 2 };
+    }),
+    camera.scale,
+  );
   // Doors on this screen (only tappable ones catch taps).
   const doorList = useMemo(() => (place ? shownDoors(place, openRoofs, roofs === 'see-through') : []), [place, openRoofs, roofs]);
   const tapContainer = onTapMap || tool ? undefined : onTapContainer;
@@ -828,10 +844,10 @@ export function MapBoard({
     px,
     tex,
     highlights: [highlight, local].flatMap((h, i) => (h ? [{ kind: h.kind, near: h.near, far: h.far, local: i === 1 }] : [])),
-    areas: areaShapes.map(({ area, d, shape, label: at }) => {
+    areas: areaShapes.map(({ area, d, label: at }) => {
       const caster = state.tokens.find((t) => t.id === area.tokenId);
       const rot = faceSeats && caster?.kind === 'player' ? SIDE_ROTATION[seatSide(caster.ownerId)] : 0;
-      return { id: area.id, d, shape, fx: Date.now() - area.at < 4000 ? spellElement(area.label) : null, fxAt: area.at, label: area.label, at, rot };
+      return { id: area.id, d, element: elementOf(area.label), fxAt: area.at, label: area.label, at, rot };
     }),
     labels: areaShapes.map(({ area, label: at }) => {
       const caster = state.tokens.find((t) => t.id === area.tokenId);
@@ -886,9 +902,11 @@ export function MapBoard({
           sp && art
             ? { url: art.urls[sp.a], sx: sp.x * art.k, sy: sp.y * art.k, sw: sp.w * art.k, sh: sp.h * art.k, x: -sp.cx * k, y: -sp.cy * k, w: sp.w * k, h: sp.h * k, key: `${pic}` }
             : null,
-        inArea: inArea?.some((x) => x.id === token.id) ? (inArea.find((x) => x.id === token.id)!.ally ? 'ally' : 'foe') : null,
+        inArea: inArea?.some((x) => x.id === token.id) ? (inArea.find((x) => x.id === token.id)!.ally ? 'ally' : (preview?.element ?? 'magic')) : null,
         condition: conditionText ? { text: conditionText, dying: out === 'dying' } : null,
-        bloodied: bloodied ? mapText('Bloodied') : null,
+        tag: tagSize.get(token.id) ?? 1,
+        // (zoomed out the word would be too small to read)
+        bloodied: bloodied ? (camera.scale * span < 45 ? '' : mapText('Bloodied')) : null,
         spells: spells.length,
         cover: coverMarks?.[token.id] ? String(coverMarks[token.id]) : null,
         unseen: !!why,
@@ -1181,7 +1199,7 @@ export function MapBoard({
             )}
             {out === 'out' && <i className="down-cross" />}
             {out === 'dying' && <i className="dying-ring" data-testid={`dying-${token.name}`} />}
-            {inArea?.some((x) => x.id === token.id) && <i className="in-area-ring" data-testid={`in-area-${token.name}`} />}
+            {inArea?.some((x) => x.id === token.id) && <i data-testid={`in-area-${token.name}`} />}
             {conditionText && <span className="condition-label">{conditionText}</span>}
             {bloodied && <span className="condition-label" data-testid={`bloodied-${token.name}`}>Bloodied</span>}
             {spells.length > 0 && (
@@ -1257,18 +1275,6 @@ function speechBubbles(tokens: Token[], bubbles: Record<string, string>) {
 
 function clamp(v: number, min: number, max: number) {
   return Math.min(max, Math.max(min, v));
-}
-
-/** The look of a spell's flare, from its name. */
-function spellElement(name: string): 'fire' | 'cold' | 'storm' | 'poison' | 'dark' | 'light' | 'magic' {
-  const n = name.toLowerCase();
-  if (/fire|flame|burn|scorch|inferno|meteor|heat|ember|incendiary/.test(n)) return 'fire';
-  if (/cold|ice|frost|freez|sleet|snow|chill/.test(n)) return 'cold';
-  if (/lightning|thunder|shock|storm|wave/.test(n)) return 'storm';
-  if (/poison|stinking|cloud|acid|insect|plague/.test(n)) return 'poison';
-  if (/necrotic|blight|death|darkness|hunger|shadow|fear/.test(n)) return 'dark';
-  if (/radiant|sacred|holy|sun|moon|daylight|spirit|guardian|bless|heal|faerie/.test(n)) return 'light';
-  return 'magic';
 }
 
 /** A value, one frame after it changed: for heavy work that can wait until what matters is on screen. */

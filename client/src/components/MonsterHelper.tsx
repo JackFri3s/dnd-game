@@ -13,7 +13,7 @@ import { combatInfo, hpOfToken, multiattackSequence, parseDamageText } from './C
 
 export interface Plan {
   target: Token;
-  attack: { label: string; toHit: number; damage: string; extra?: { count: number; sides: number; type: string }[]; rangeFt: number; melee: boolean }[];
+  attack: { label: string; toHit: number; damage: string; extra?: { count: number; sides: number; type: string }[]; rangeFt: number; longFt?: number; melee: boolean }[];
   name: string;
   /** Where to move first (null: stay). */
   moveTo: Point | null;
@@ -44,6 +44,7 @@ export function planFor(state: RoomState, me: Token, monster: RulesMonster, want
     damage: `${a.damage![0].dice} ${a.damage![0].type}`,
     extra: a.damage!.slice(1).filter((x) => !x.conditional).map((x) => ({ ...parseDamageText(x.dice).dice[0], type: x.type })).filter((x) => x.count),
     rangeFt: a.range?.normal ?? a.reach ?? 5,
+    longFt: a.range?.long,
     melee: !!a.reach && !a.range,
   });
   const multi = monster.actions.find((a) => a.name === 'Multiattack');
@@ -107,7 +108,7 @@ export function planFor(state: RoomState, me: Token, monster: RulesMonster, want
 /** One of a plan's attacks, as the server wants it. */
 export function strikeOf(s: Plan['attack'][number]) {
   const d = parseDamageText(s.damage);
-  return { label: s.label, toHit: s.toHit, damage: d.dice, damageBonus: d.bonus, damageType: d.type, melee: s.melee, ...(s.extra?.length ? { extra: s.extra } : {}) };
+  return { label: s.label, toHit: s.toHit, damage: d.dice, damageBonus: d.bonus, damageType: d.type, melee: s.melee, rangeFt: s.rangeFt, longFt: s.longFt, ...(s.extra?.length ? { extra: s.extra } : {}) };
 }
 
 export function MonsterHelper({ store, state, token, monster, onRoll }: { store: GameStore; state: RoomState; token: Token; monster: RulesMonster; onRoll: (r: DiceRoll) => void }) {

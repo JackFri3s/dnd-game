@@ -8,13 +8,14 @@ import type { ReactionCard, RollOutcome, Token } from '../../shared/protocol.ts'
 import { SAVE_MEANS } from '../../shared/spells.ts';
 import type { Game } from './game.ts';
 import { playersSee } from './players.ts';
-import { characterOf, hasCondition, hpOf, markUsed, rollSave, spellDcOf, useSlot } from './rules.ts';
+import type { Sight } from '../../shared/vision.ts';
+import { characterOf, coverOf, hasCondition, hpOf, markUsed, rollSave, spellDcOf, useSlot } from './rules.ts';
 import type { StoredRoom } from './types.ts';
 
 const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
 
 /** Whether a creature can take a Reaction now. */
-function canReact(room: StoredRoom, t: Token): boolean {
+export function canReact(room: StoredRoom, t: Token): boolean {
   if (t.left || room.combat?.used[t.id]?.reaction || (hpOf(room, t)?.current ?? 1) <= 0) return false;
   return !hasCondition(t, 'unconscious', 'dead', 'incapacitated', 'paralyzed', 'stunned', 'petrified');
 }
@@ -49,7 +50,10 @@ export async function offerShield(game: Game, room: StoredRoom, target: Token, b
     no: 'Take the hit',
   };
   if ((await game.askReaction(room, target, card))?.choice !== 'yes') return false;
-  useSlot(room, characterOf(room, target)!, slot.level);
+  // (a lot can have changed while they were deciding)
+  const now = room.tokens[target.id] === target && canReact(room, target) ? slotFor(room, target, 'shield', 1) : null;
+  if (!now) return false;
+  useSlot(room, characterOf(room, target)!, now.level);
   // It lasts until the start of its next turn (outside a fight: just this attack).
   if (room.combat) target.shielded = true;
   if (room.combat) markUsed(room.combat, target.id, { reaction: true });
@@ -78,8 +82,10 @@ export async function offerCounterspell(game: Game, room: StoredRoom, caster: To
       yes: 'Counterspell',
       no: 'Let it happen',
     });
-    if (answer?.choice !== 'yes') continue;
-    useSlot(room, characterOf(room, t)!, slot.level);
+    if (room.tokens[caster.id] !== caster) return false;
+    const now = answer?.choice === 'yes' && room.tokens[t.id] === t && canReact(room, t) ? slotFor(room, t, 'counterspell', 3) : null;
+    if (!now) continue;
+    useSlot(room, characterOf(room, t)!, now.level);
     if (room.combat) markUsed(room.combat, t.id, { reaction: true });
     const r = rollSave(room, caster, 'con');
     const saved = r.total >= dc && !r.autoFail;
@@ -87,20 +93,27 @@ export async function offerCounterspell(game: Game, room: StoredRoom, caster: To
     const roll = game.recordRoll(room, {
       id: crypto.randomUUID(), byId: t.ownerId, byName: t.name, label: `${t.name} casts Counterspell`,
       groups: [], modifier: 0, total: 0, at: Date.now(), outcomes: [outcome],
-    });
+    }, undefined, t);
     game.struck(room, roll, t, { with: 'Counterspell', how: 'spell' });
     if (!saved) return true;
   }
   return false;
 }
 
-/** The enemies whose reach a creature leaves on its way, with the last step still inside it. */
-export function reachLeft(room: StoredRoom, mover: Token, steps: Step[]): { by: Token; at: Step }[] {
-  return Object.values(room.tokens).flatMap((other) => {
-    const enemies = (mover.kind === 'player') !== (other.kind === 'player') && other.kind !== 'npc' && mover.kind !== 'npc';
-    if (other.id === mover.id || !enemies || other.hidden || !canReact(room, other) || !leavesReach(other, mover, steps)) return [];
-    // (walking past a foe, in and out of its reach, counts too: so square by square)
-    const out = steps.findIndex((_, i) => leavesReach(other, mover, steps.slice(0, i + 1)));
-    return [{ by: other, at: steps[Math.max(0, out - 1)] }];
-  });
+/** The enemies that may strike as a creature leaves their reach, in the order it does, with the last step still inside. */
+export function reachLeft(room: StoredRoom, mover: Token, steps: Step[], sight: Sight | null): { by: Token; at: Step }[] {
+  return Object.values(room.tokens)
+    .flatMap((other) => {
+      const enemies = (mover.kind === 'player') !== (other.kind === 'player') && other.kind !== 'npc' && mover.kind !== 'npc';
+      if (other.id === mover.id || !enemies || other.hidden || !canReact(room, other) || !leavesReach(other, mover, steps)) return [];
+      // (only a creature you can see; asking would also give an unseen one away)
+      if (other.kind === 'player' && !playersSee(sight, mover)) return [];
+      // (walking past a foe, in and out of its reach, counts too: so square by square)
+      const out = Math.max(1, steps.findIndex((_, i) => leavesReach(other, mover, steps.slice(0, i + 1))));
+      const at = steps[out - 1];
+      // (not through a wall)
+      return coverOf(room, other, { ...mover, x: at.x, y: at.y, up: at.up }, [mover.id]).level === 'total' ? [] : [{ by: other, at, out }];
+    })
+    .sort((a, b) => a.out - b.out)
+    .map(({ by, at }) => ({ by, at }));
 }

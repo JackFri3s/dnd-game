@@ -1,4 +1,4 @@
-import type { Area, Character, ClientMessage, Combat, StoredPlace, Token } from '../../shared/protocol.ts';
+import type { Area, Attempt, Character, ClientMessage, Combat, StoredPlace, Token } from '../../shared/protocol.ts';
 import { cleanName, cleanTitle } from './clean.ts';
 import type { StoredRoom } from './types.ts';
 
@@ -15,6 +15,7 @@ export interface UndoSnapshot {
   characters: Record<string, Character>;
   combat: Combat | null;
   areas: Area[];
+  attempts: Attempt[];
   placeId: string;
   /** The map (and, for townsfolk brought to life, the people on its cards) as it was. */
   place?: { id: string; features: StoredPlace['features']; walls: StoredPlace['walls']; entrances: StoredPlace['entrances']; npcs?: StoredPlace['npcs'] };
@@ -28,6 +29,7 @@ export interface UndoEntry {
   characters: Record<string, Character | null>;
   combat?: Combat | null;
   areas?: Area[];
+  attempts?: Attempt[];
   place?: UndoSnapshot['place'];
 }
 
@@ -74,6 +76,7 @@ export function undoSnapshot(room: StoredRoom, msg: ClientMessage): UndoSnapshot
     characters: structuredClone(room.characters),
     combat: structuredClone(room.combat),
     areas: structuredClone(room.areas),
+    attempts: structuredClone(room.attempts ?? []),
     placeId: room.placeId,
     place: place && {
       id: place.id,
@@ -102,9 +105,10 @@ export function undoEntry(room: StoredRoom, before: UndoSnapshot): UndoEntry | n
     characters: changed(before.characters, room.characters),
     ...(JSON.stringify(before.combat) !== JSON.stringify(room.combat) ? { combat: before.combat } : {}),
     ...(JSON.stringify(before.areas) !== JSON.stringify(room.areas) ? { areas: before.areas } : {}),
+    ...(JSON.stringify(before.attempts) !== JSON.stringify(room.attempts ?? []) ? { attempts: before.attempts } : {}),
     ...(before.place ? { place: before.place } : {}),
   };
-  const nothing = !Object.keys(entry.tokens).length && !Object.keys(entry.characters).length && !('combat' in entry) && !('areas' in entry) && !entry.place;
+  const nothing = !Object.keys(entry.tokens).length && !Object.keys(entry.characters).length && !('combat' in entry) && !('areas' in entry) && !('attempts' in entry) && !entry.place;
   return nothing ? null : entry;
 }
 
@@ -120,6 +124,7 @@ export function restoreUndo(room: StoredRoom, entry: UndoEntry): string | null {
   }
   if ('combat' in entry) room.combat = entry.combat ?? null;
   if (entry.areas) room.areas = entry.areas;
+  if (entry.attempts) room.attempts = entry.attempts;
   if (room.highlight && !room.tokens[room.highlight.tokenId]) room.highlight = null;
   if (!entry.place || !room.places[entry.place.id]) return null;
   Object.assign(room.places[entry.place.id], { features: entry.place.features, walls: entry.place.walls, entrances: entry.place.entrances });

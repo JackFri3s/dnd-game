@@ -22,40 +22,39 @@ https://dnd.chasingthemoon.org; `main` deploys automatically.
   `node scripts/tap-speed.mjs --base http://localhost:4173 --place village|inn --budget` (fails when a tap takes over 300 ms).
 - After changing `wrangler.jsonc` bindings: `npm run types`.
 
-## Rules of the house
-- Typecheck and all tests green before committing; deploy only commits whose CI run passed (`git push origin <sha>:main`).
-- The server decides; screens only ask. Every request is checked in its handler in `worker/room/handlers/` (role, ranges, sizes; helpers in `clean.ts`).
-- Players must never receive DM secrets: anything new in the state goes through `forPlayers()`.
-- One WebSocket message is at most 1 MiB, one saved value at most 2 MB: keep maps and pictures small.
-- Generators are deterministic from a seed (previews must match what the server makes).
-- Plain, friendly English in the UI; no jargon. Game terms as in the 2024 rules.
-- For complicated or visual changes, design with the user first: discuss what they want (ask for references),
-  show options or mockups, and build only once they pick a direction. Small, clear fixes can go straight ahead.
-- Gotcha: newer Chrome's `scrollIntoView` returns a promise, so never return it from an effect.
-- No model names in code, commits or docs.
-- No emojis or symbol icons in the UI: use the line icons in Icon.tsx or plain words.
-- When a feature is replaced, remove the old code, styles and tests with it.
-- Forgotten Adventures art never goes into this public repo: check nothing under .webp/.png/.jpg is staged
-  (the app icons `public/icon-*.png` are fine). R2 uploads use new object names only, never overwrite or delete.
-- Secrets only through the secure credential form, never pasted into chat. Never send the user's email anywhere.
-- Ask Noah before putting visual or big changes live; show screenshots first.
-- No time estimates in days or weeks.
-- Every tap on the map (tokens of any kind, doors, townsfolk, chests, stairs) must answer at once on every device, phones included: measure tap response when touching the map or its state, and never let a change make it slower.
+## Rules that must hold
+- Nothing goes live without Noah's yes. Show him pictures first. Live means pushed to `main`, and only a commit whose CI run passed.
+- Players never receive DM secrets: anything new in the state or in a message goes through `forPlayers()`.
+- The server decides, screens only ask: every request is checked in its handler (role, ranges, sizes; helpers in `clean.ts`).
+- Forgotten Adventures art never goes into this public repo (only the app icons `public/icon-*.png` are images here). Uploads to R2 get
+  new names; nothing there is overwritten or deleted.
+- Secrets only through the secure credential form. Noah's email goes nowhere.
+- A tap on the map answers at once on every device, phones included. Measure when a change touches the map or its state.
+- A WebSocket message is at most 1 MiB, a saved value at most 2 MB.
+- Generators give the same result from the same seed, so previews match what the server makes.
 
-## Working with Noah (long-term project)
-- Noah is the user. He gives standing permission to create agents, skills, checks and tools that help the
-  project stay clean, fast and on track: make them when useful and tell him what was added and why.
-- Anything lasting he decides (rules, goals, preferences) goes into this file or `docs/WORLD.md` straight
-  away, so every session and agent follows it without him repeating it. Keep both short and current.
-- Save tokens: tight briefs with file pointers, continue existing agents, run only the relevant tests while
-  working and the full suite once at the end, check your own screenshots small.
-- Test runs, speed measurements, retaken screenshots and waiting for checks go to the `tester` agent, which is cheap (Noah, 25 Dec).
-  Building agents run only the few tests of what they changed; the full suite runs once, after merging, by `tester`.
-- Bulk reading (long logs, docs, web pages, many files for a small answer) goes to the `reader` agent, which is
-  cheap; decisions, code and anything about bugs, rules or secrets stay with the main session or its own agent.
+## How we build
+- Bigger or visual changes: agree on the direction with Noah first, with mockups or films. Small, clear fixes go straight ahead.
+- Plain, friendly English in the UI, game terms as in the 2024 rules, and Spanish in the same change. Line icons from `Icon.tsx`, no emojis.
+- Replacing a feature removes its old code, styles and tests.
+- No model names in code, commits or docs (agent files need theirs).
+- `scrollIntoView` returns a promise in newer Chrome: don't return it from an effect.
+
+## Working with Noah
+- Noah decides. Tell him plainly what changed, what is live and what isn't, with sharp, separate pictures.
+  No time estimates in days or weeks.
+- What he decides for good goes into this file, `DESIGN.md` or `docs/WORLD.md`, so he never has to say it twice.
+- He has given standing permission for agents, skills and checks that keep the project clean and fast. Tell him what was added.
+- Save usage: give work to the cheapest agent that can do it well. Each file in `.claude/agents/` sets its own strength; every new one gets a `model` line.
+  - Cheap: `tester` (all longer test runs, measurements and waiting for CI), `reader` (a lot to read), `explainer` (how does X work).
+  - Middle: `fixer` (small, clear fixes), `writer`, `merger`, `rules-keeper`, `playtester`, `sound-designer`.
+  - Strongest: `coder`, `design`, `world-builder`, `performance`, `bug-hunter`, and `advisor` for a second opinion on a hard choice.
+  - Builders run typecheck and only the tests of what they changed before committing. The full suite runs once, after merging.
 
 ## To-do list
-The project's shared to-do list is the artifact https://claude.ai/artifact/6NeaFmrN9aMHKyiaUHdwdD (collection `items`; fields title, area
-`world` | `art` | `rules` | `ideas` | `speed` | `bugs` | `waiting`, status `todo` | `doing` | `waiting` | `done`, note, detail, next, order, created, doneAt).
-Noah reads it, so keep it calm: a short plain title, `note` at most one short sentence, everything technical in `detail` (folded away). `next` 1, 2, 3… puts an
-item under "Next". The item `handoff1` ("START HERE") is the status line at the top: its `note` is for Noah, its `detail` for the next session. Read it at the start of a session to see what's planned and in progress. Set an item to `doing` when work starts and to `done` when it's live, and add new items for new work. After every step (a push, a check result, a deploy, a decision) bring the "START HERE" item and the items being worked on up to date, saying plainly what is live and what isn't. Write with `if_version`.
+The artifact https://claude.ai/artifact/6NeaFmrN9aMHKyiaUHdwdD, collection `items`, is the shared list and Noah reads it. The item `handoff1`
+("START HERE") says where things stand: its `note` for Noah, its `detail` for the next session. Read it at the start, and keep it and the items you
+work on current after each push, check result, decision or deploy.
+- Fields: title, area (`world` | `art` | `rules` | `ideas` | `speed` | `bugs` | `waiting`), status (`todo` | `doing` | `waiting` | `done`), note, detail,
+  next (1, 2, 3… puts it under "Next"), order, created, doneAt. `done` means live.
+- Keep it calm: a short plain title, a `note` of one short sentence, everything technical in `detail`. Write with `if_version`.

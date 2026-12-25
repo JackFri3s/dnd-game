@@ -9,14 +9,15 @@ import { KeptOutList, RemoveButtons } from '../components/KeepOut.tsx';
 import { settingsLink, usePanelSide, useSettings } from '../settings.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
 import { WaitingBar } from '../components/Reaction.tsx';
-import { AskForRoll, AttemptResult, DmAttempts } from '../components/Attempts.tsx';
+import { AskForRoll, AttemptResult, ClearOf, DmAttempts } from '../components/Attempts.tsx';
 import { useGroupOnMap } from '../components/GroupTurn.tsx';
 import { StrikeLine, useStrikes } from '../components/Strikes.tsx';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { TableSound } from '../components/TableSound.tsx';
 import { MainScreenControls } from '../components/MainScreenControls.tsx';
 import { SceneMenu, sceneSummary } from '../components/SceneMenu.tsx';
-import { keepOnMap, shownView } from '../camera.ts';
+import { keepOnMap, seeAll, shownView } from '../camera.ts';
+import { downState } from '../down.ts';
 import { DarkHint } from '../components/DarkHint.tsx';
 import { unseenText, useSight } from '../components/FogLayer.tsx';
 import { RealDiceToggle } from '../components/RealDiceToggle.tsx';
@@ -184,6 +185,26 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
     setEntranceId(null);
   }, [state.placeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Everyone in the fight in view, as close as that allows. */
+  const showFight = () => {
+    const el = boardRef.current;
+    const ids = state.combat?.order.map((e) => e.tokenId) ?? [];
+    const fighters = state.tokens.filter((t) => ids.includes(t.id) && downState(t, state) !== 'out');
+    if (!el || !fighters.length) return;
+    // (the buttons along the top and the line at the bottom stay clear of them)
+    const room = { w: el.clientWidth - 40, h: el.clientHeight - 130 };
+    setCamera(onMap(seeAll(fighters, room, { most: 64, least: 12, pad: 1.5 })));
+  };
+  // Once by itself, when the fight begins. After that the map only moves when the DM asks.
+  const begun = !!state.combat?.round;
+  const wasBegun = useRef(begun);
+  useEffect(() => {
+    if (begun && !wasBegun.current) showFight();
+    wasBegun.current = begun;
+  }, [begun]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Where a creature stands on the board, in screen pixels. */
+  const spotOf = (t: Token) => ({ x: (t.x - camera.x) * camera.scale + (boardRef.current?.clientWidth ?? 0) / 2, y: (t.y - camera.y) * camera.scale + (boardRef.current?.clientHeight ?? 0) / 2 });
+
   // The latest view, for code that runs after an await (the party may have moved meanwhile).
   const viewRef = useRef(state.view);
   viewRef.current = state.view;
@@ -227,7 +248,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
         <div className="attempt-edge">
           <AttemptResult state={state} />
         </div>
-        <DmAttempts store={store} state={state} run={run} />
+        <DmAttempts store={store} state={state} run={run} spotOf={spotOf} />
         {preview && <div className="preview-banner">Preview of {preview.place.name}: only you can see it</div>}
         <MapBoard
           moveAnywhere
@@ -334,11 +355,17 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           bubbles={preview ? undefined : bubbles}
         />
         {/* Over the map: the fight (top left), and the few things the DM needs all the time (top right). */}
-        <div className="hud dm-top">
+        <div className={`hud dm-top ${combat?.round ? 'fighting' : ''}`}>
           {combat && (
             <button className="plate fight-chip" onClick={() => setPanel('combat')} data-testid="fight-chip">
               <Icon name="swords" size={18} />
               {combat.round ? `Fight · Round ${combat.round}` : 'Fight · rolling initiative'}
+            </button>
+          )}
+          {!!combat?.round && (
+            <button className="plate tool" onClick={showFight} title="Show the fight" aria-label="Show the fight" data-testid="show-fight">
+              <Icon name="target" size={18} />
+              <span className="tool-words">Show the fight</span>
             </button>
           )}
           <div className="grow" />
@@ -388,9 +415,11 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           </div>
         )}
         {popover === 'ask' && (
-          <div className="hud dm-pop" ref={popRef}>
-            <AskForRoll store={store} state={state} onDone={() => setPopover(null)} />
-          </div>
+          <ClearOf outer={popRef} spots={state.tokens.filter((t) => t.kind === 'player' && !t.left).map(spotOf)} others={state.tokens.filter((t) => t.kind !== 'player' && !t.left).map(spotOf)}>
+            <div className="hud">
+              <AskForRoll store={store} state={state} onDone={() => setPopover(null)} />
+            </div>
+          </ClearOf>
         )}
         {popover === 'table' && (
           <div className="hud dm-pop" ref={popRef}>

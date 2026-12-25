@@ -53,6 +53,7 @@ export const mapRequests = {
     const spot = plan.to;
     // In combat, movement is counted per turn; players may only move on their own turn.
     const combat = room.combat;
+    let movedBefore = 0;
     if (combat && combat.round > 0) {
       const current = combat.order[combat.turn]?.tokenId;
       if (me.role === 'player' && current !== token.id) throw new GameError("It's not your turn.");
@@ -74,6 +75,7 @@ export const mapRequests = {
         }
         if (prone) token.conditions = (token.conditions ?? []).filter((c) => c !== 'prone');
         combat.moved[token.id] = moved;
+        movedBefore = before;
       }
     }
     // Walking into a trap sets it off (a pit stops you in it): the first one on the way.
@@ -89,16 +91,24 @@ export const mapRequests = {
     const pit = trap && (trap.kind === 'pit' || trap.kind === 'spiked-pit');
     const end = pit ? freeSpot(room, { x: trap!.x, y: trap!.y }, token.id, spanOf(token) || 1) : spot;
     // Leaving an enemy's reach on its own turn without Disengaging: they may strike first, from
-    // where it still stood next to them. Brought down, it gets no further.
+    // where it still stood next to them. Brought down or pushed, it gets no further, and has
+    // only used the movement up to there.
     if (isTurnOf(combat, token.id) && !combat.used[token.id]?.disengage) {
-      for (const { by, at } of reachLeft(room, token, [...steps.slice(0, -1), end])) {
+      const from = { x: token.x, y: token.y, up: token.up };
+      const world = { board: room.board, place, areas: room.areas, tokens: Object.values(room.tokens) };
+      for (const { by, at } of reachLeft(room, token, [...steps.slice(0, -1), end], game.partySight(room))) {
+        const there = planMove(world, { ...token, ...from }, at, true);
+        const used = 'route' in there ? there.route.squares * 5 : 0;
+        Object.assign(token, { x: at.x, y: at.y, up: at.up });
         await offerStrike(ctx, by, token);
         if (room.tokens[token.id] !== token || room.placeId !== place.id) return game.commit(room);
-        if ((hpOf(room, token)?.current ?? 1) <= 0 || hasCondition(token, 'unconscious', 'dead')) {
-          Object.assign(token, freeSpot(room, at, token.id, spanOf(token) || 1));
-          return game.commit(room);
-        }
+        const down = (hpOf(room, token)?.current ?? 1) <= 0 || hasCondition(token, 'unconscious', 'dead');
+        if (!down && token.x === at.x && token.y === at.y) continue;
+        if (down) Object.assign(token, freeSpot(room, at, token.id, spanOf(token) || 1));
+        if (room.combat === combat) combat.moved[token.id] = Math.min(combat.moved[token.id] ?? 0, movedBefore + used);
+        return game.commit(room);
       }
+      Object.assign(token, from);
     }
     // (the square it came from last: whoever is dragged up or down the wall ends there)
     const behind = steps[steps.length - 2];

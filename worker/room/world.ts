@@ -151,6 +151,10 @@ export function applyWorld(room: StoredRoom, world: World): string[] {
   room.region = Number.isInteger(world.region) && world.region! >= 0 && world.region! < 2 ** 31 ? world.region : undefined;
   room.clock = Number.isFinite(world.clock) ? Number(world.clock) : 0;
   room.longRests = world.longRests ?? {};
+  // Ideas and requests to rest belong to the world that was open.
+  delete room.attempts;
+  delete room.restAsks;
+  delete room.shortRest;
   return before.filter((id) => !room.places[id]);
 }
 

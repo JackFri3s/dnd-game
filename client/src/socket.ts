@@ -83,7 +83,7 @@ interface Handlers {
   onStatus: (status: ConnectionStatus) => void;
   onEnd: (reason: EndReason) => void; // the game won't reconnect by itself
   onNotice: (text: string) => void; // a message from the game, e.g. "campaign opened elsewhere"
-  onStrikes?: (strikes: Strike[]) => void; // who was just hit, missed or healed
+  onStrikes?: (strikes: Strike[], ended?: string) => void; // who was just hit, missed or healed
   onUndo?: (items: { label: string; at: number }[]) => void; // DM: what can be undone
   onDiceAsk?: (ask: DiceAsk) => void; // roll your real dice
   onWait?: (wait: WaitingFor) => void; // the fight waits for someone's Reaction
@@ -205,7 +205,7 @@ export class GameConnection {
       } else if (msg.type === 'busy') this.pending.get(msg.id)?.busy();
       else if (msg.type === 'room:state') this.handlers.onState(msg.state);
       else if (msg.type === 'notice') this.handlers.onNotice(msg.text);
-      else if (msg.type === 'strikes') this.handlers.onStrikes?.(msg.strikes);
+      else if (msg.type === 'strikes') this.handlers.onStrikes?.(msg.strikes, msg.ended);
       else if (msg.type === 'undo') this.handlers.onUndo?.(msg.items);
       else if (msg.type === 'dice:ask') this.handlers.onDiceAsk?.({ askId: msg.askId, label: msg.label, groups: msg.groups, ...(msg.reaction ? { reaction: msg.reaction } : {}) });
       else if (msg.type === 'dice:wait') this.handlers.onWait?.({ askId: msg.askId, name: msg.name, what: msg.what });
