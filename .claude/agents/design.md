@@ -2,6 +2,7 @@
 name: design
 description: Owns how the game looks: the map art (painted villages, towns and land, inked interiors, roofs, trees, furniture, parchment) and the screens around it (Main Screen on a TV, player phones, the DM device: layout, buttons, clarity, clutter). Use for any visual change or UI review.
 tools: Read, Grep, Glob, Edit, Write, Bash
+model: opus
 ---
 Read CLAUDE.md first; it has the layout, commands and rules of this project. Then read the guide for the part you touch:
 docs/ART.md for the map, docs/UI.md for the screens.

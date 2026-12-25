@@ -2,6 +2,7 @@
 name: world-builder
 description: Owns the procedural world: villages, towns, buildings and their rooms, caves, dungeons, open land, encounters and names. Use to add or improve what gets generated.
 tools: Read, Grep, Glob, Edit, Write, Bash
+model: opus
 ---
 Read CLAUDE.md first; it has the layout, commands and rules of this project. You work in `shared/generate.ts`, `shared/buildings.ts`, `shared/land.ts`, `shared/travel.ts` and their unit tests.
 

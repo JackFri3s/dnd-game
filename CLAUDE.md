@@ -49,10 +49,15 @@ https://dnd.chasingthemoon.org; `main` deploys automatically.
   away, so every session and agent follows it without him repeating it. Keep both short and current.
 - Save tokens: tight briefs with file pointers, continue existing agents, run only the relevant tests while
   working and the full suite once at the end, check your own screenshots small.
-- Test runs, speed measurements, retaken screenshots and waiting for checks go to the `tester` agent, which is cheap (Noah, 25 Dec).
-  Building agents run only the few tests of what they changed; the full suite runs once, after merging, by `tester`.
-- Bulk reading (long logs, docs, web pages, many files for a small answer) goes to the `reader` agent, which is
-  cheap; decisions, code and anything about bugs, rules or secrets stay with the main session or its own agent.
+- Who does what (Noah, 25 Dec: decided once, don't ask again). Each agent's file in `.claude/agents/` sets how strong and
+  costly it is; use the cheapest that fits and don't override it:
+  - Cheap: `tester` (test runs, speed measurements, retaken screenshots, waiting for checks), `reader` (bulk reading: long logs,
+    docs, web pages, many files for a small answer), `explainer` (how does X work; use it instead of the built-in search agents).
+  - Middle: `fixer` (small, clear fixes), `writer`, `merger`, `rules-keeper`, `playtester`, `sound-designer`.
+  - Strongest: `coder`, `design`, `world-builder`, `performance`, `bug-hunter`. Decisions, unknown causes and secrets stay here or
+    with the main session.
+  - Every new agent gets a fitting `model` line; never start one that would silently take over the main session's.
+  - Building agents run only the few tests of what they changed; the full suite runs once, after merging, by `tester`.
 
 ## To-do list
 The project's shared to-do list is the artifact https://claude.ai/artifact/6NeaFmrN9aMHKyiaUHdwdD (collection `items`; fields title, area
