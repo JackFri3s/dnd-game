@@ -38,7 +38,7 @@ const box = (at: At, t0: number, t1: number, q0: number, q1: number) => [at(t0, 
 
 /** The shape drawn for a picture without the art: round things, blocks and boards; the small stuff not at all. */
 const plainShape = (key: string, p: Point, w: number, h: number, a: number) =>
-  /brazier|barrel|spike|post|cauldron/.test(key) ? circleD(p.x, p.y, w * 0.47) : h && !/ivy|moss|spear|quiver|flag|rubble|winch|stairs/.test(key) ? polyD(rect(p.x, p.y, w * 0.94, h * 0.94, a)) : '';
+  /brazier|barrel|spike|post|cauldron/.test(key) ? circleD(p.x, p.y, w * 0.47) : h && !/ivy|moss|spear|quiver|flag|ballista|rubble|winch|stairs/.test(key) ? polyD(rect(p.x, p.y, w * 0.94, h * 0.94, a)) : '';
 
 /** Path data by layer name; what turns with the wall also by its direction. */
 class Pass {
@@ -87,6 +87,10 @@ class Pass {
 
 /** Everything of the walls of a place: its layers, in order, and the pictures that go with them. */
 export function rampartLayers(walls: Rampart[], place: Pick<Place, 'kind' | 'seed' | 'context'>): { layers: Layer[]; spots: Spot[] } {
+  if (!walls.length) return { layers: [], spots: [] };
+  // (worked out once a map: the map, its shadows and its light all ask)
+  const known = built.get(walls[0]);
+  if (known) return known;
   const layers: Layer[] = [];
   const spots: Spot[] = [];
   walls.forEach((f, i) => {
@@ -96,20 +100,27 @@ export function rampartLayers(walls: Rampart[], place: Pick<Place, 'kind' | 'see
     layers.push(...b.layers.filter((l) => l.d || l.art));
     spots.push(...b.spots);
   });
-  return { layers, spots };
+  const out = { layers, spots };
+  built.set(walls[0], out);
+  return out;
 }
+const built = new WeakMap<Rampart, { layers: Layer[]; spots: Spot[] }>();
 
 /** Where fires burn on the walls (braziers and cauldrons): only to draw their light at night. */
 export function wallFires(place: Pick<Place, 'kind' | 'features' | 'seed' | 'context'>): Point[] {
-  let out = fires.get(place.features);
-  if (!out) {
-    const walls = place.features.filter((f): f is Rampart => f.t === 'rampart');
-    out = rampartLayers(walls, place).spots.filter((s) => s.keys[0] === 'wall-brazier').map(({ x, y }) => ({ x, y }));
-    fires.set(place.features, out);
-  }
-  return out;
+  const walls = place.features.filter((f): f is Rampart => f.t === 'rampart');
+  return rampartLayers(walls, place).spots.filter((s) => s.keys[0] === 'wall-brazier').map(({ x, y }) => ({ x, y }));
 }
-const fires = new WeakMap<Place['features'], Point[]>();
+
+/** A tower or a gatehouse as a shape things can lie under, and a circle round it (to tell quickly). */
+interface Cover {
+  poly: Point[];
+  x: number;
+  y: number;
+  r: number;
+}
+const cover = (x: number, y: number, w: number, d: number, a: number): Cover => ({ poly: rect(x, y, w, d, a), x, y, r: Math.hypot(w, d) / 2 });
+const under = (p: Point, c: Cover) => (p.x - c.x) ** 2 + (p.y - c.y) ** 2 < c.r ** 2 && pointInPoly(p, c.poly);
 
 class Builder {
   readonly layers: Layer[] = [];
@@ -123,8 +134,8 @@ class Builder {
   readonly foot = new Pass('foot');
   readonly snow: boolean;
   /** The towers, and the gatehouses with them: what is built over the plain stretches. */
-  readonly towers: Point[][];
-  readonly over: Point[][];
+  readonly towers: Cover[];
+  readonly over: Cover[];
 
   constructor(f: Rampart, place: Pick<Place, 'kind' | 'seed' | 'context'>, i: number) {
     this.f = f;
@@ -133,8 +144,8 @@ class Builder {
     this.half = f.thick / 2;
     this.snow = climateOf(place) === 'snow';
     this.flag = Math.floor(this.rng() * 4);
-    this.towers = f.towers.map((t) => rect(t.x, t.y, t.w, t.d, t.a));
-    this.over = [...this.towers, ...f.gates.filter((g) => g.top).map((g) => rect(g.x, g.y, g.len, g.d, g.a))];
+    this.towers = f.towers.map((t) => cover(t.x, t.y, t.w, t.d, t.a));
+    this.over = [...this.towers, ...f.gates.filter((g) => g.top).map((g) => cover(g.x, g.y, g.len, g.d, g.a))];
   }
 
   // ---- little helpers ----
@@ -150,7 +161,7 @@ class Builder {
     if (this.snow && keys[0] === 'wall-moss') return;
     // (nothing under a gatehouse or a tower that stands over it)
     const above = pass.tag === 'wall' ? this.over : pass.tag === 'gate' ? this.towers : [];
-    if (above.some((q) => pointInPoly(p, q) || (name === 'gear' && rect(p.x, p.y, w + FACE, (h || w) + FACE, a).some((c) => pointInPoly(c, q))))) return;
+    if (above.some((q) => under(p, q) || (name === 'gear' && rect(p.x, p.y, w + FACE, (h || w) + FACE, a).some((c) => under(c, q))))) return;
     this.spots.push({ group: pass.group(name), keys, x: p.x, y: p.y, w, h, a, ...more });
     if (this.snow && /^(high|low|trunks|posts|buttress)$/.test(name)) this.cap(pass, p, w, h, a);
     pass.put(name, plainShape(keys[0], p, w, h, a));
@@ -803,6 +814,15 @@ export const standsUp = (s: Spot) => /^rampart-.*-(high|trunks)$/.test(s.group);
 
 /** The light of the hour on the battlements: each block's sides towards the sun bright, the others dark. */
 export function rampartSun(spots: Spot[], sun: Point): Layer[] {
+  const last = lit.get(spots);
+  if (last && last.x === sun.x && last.y === sun.y) return last.layers;
+  const layers = sunOn(spots, sun);
+  lit.set(spots, { ...sun, layers });
+  return layers;
+}
+const lit = new WeakMap<Spot[], Point & { layers: Layer[] }>();
+
+function sunOn(spots: Spot[], sun: Point): Layer[] {
   let lit = '';
   let dark = '';
   for (const s of spots) {

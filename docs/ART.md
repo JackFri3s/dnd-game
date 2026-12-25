@@ -134,6 +134,18 @@ paths. How the pieces fit together:
   dressed stone for temples, keeps, towers and halls; inside buildings see below). Dungeons get thick stone without posts,
   caves a soft dark rim. These are only drawings: what blocks movement and sight are the walls in
   the place's data.
+- **Town and village walls** (`map/rampart.ts`; their shape is in `shared/rampart.ts`): built piece by piece from
+  the seed, like the reference `ref-38aec7ee`. Stone, from the ground up: earth and grit along the foot with a soft
+  dark at the wall (in the ground itself, `wallFoot` in textured.ts), rubble and weeds, the outer face in two
+  courses with buttresses and ivy, slabs, an open kerb inside, and battlements: long pale blocks with lower dark
+  ones between, each its own picture. Only what the rules count as cover stands up; an open edge has a kerb. A
+  gatehouse has its arch, doors swung out, the portcullis in its slot, gratings over the way through, winch and
+  cauldron, banners in one colour a town. Logs: one trunk picture each, lashed to a rail, planks on beams behind.
+  Each piece (stretch, gatehouse, tower) is a `Pass` with its own layers, a tower's over a wall's, and nothing is
+  laid where a higher piece covers it. Guards' things stay by the edges, so whoever stands up there shows.
+  The battlements' shadows fall on the walk (`over` in shadows.ts), each block is lit from the hour's sun
+  (`rampartSun`), braziers glow at night (`wallFires`; drawing only, sight doesn't count them). A mood or
+  description of war or ruin breaks more blocks and burns the slabs (`WORN`).
 - **Fields** (`map/fields.ts`): any outline (strips, wedges, five-sided, curved). Soil turned along
   its furrows; crops get rows drawn (a dark furrow and a lit crest) along the field's long
   direction, or along its curved side. No outline: a field without a hedge or wall fades into the
@@ -312,6 +324,8 @@ woodland pictures (`client/src/map/climate.ts` says what becomes what; only vill
   the edge of the roof above them.
 - Trees in the snow: leafy ones stand bare, firs keep their snow.
 - The snow is a moody grey-white, never pure white: tokens and light must stand out on it.
+- Walls: sandy blocks in the desert; in the snow the stones and logs keep their own colour, with snow drawn on
+  each block and drifted along the edges (`cap`, `drift` in map/rampart.ts).
 
 ### Building the art
 Unpack the two packs somewhere outside the repository (only read as data: nothing in them is run).
