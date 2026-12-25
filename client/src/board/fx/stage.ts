@@ -4,6 +4,7 @@
 
 import { Container, Mesh, MeshGeometry, Sprite, type Texture } from 'pixi.js';
 import type { Point } from '../../../../shared/geometry.ts';
+import { pointInPoly } from '../../../../shared/shapes.ts';
 import { near, visibility, type Seg } from '../../../../shared/vision.ts';
 import { UNIT } from './table.ts';
 import type { Pictures } from './sheet.ts';
@@ -46,6 +47,8 @@ export interface Look {
   add?: boolean;
   /** Painted, but it shines by itself (the inside of a fire): the night doesn't darken it. */
   own?: boolean;
+  /** Blood: gone when that is switched off. */
+  blood?: boolean;
   /** Which part of the picture is at the point (0.5: its middle). */
   ax?: number;
   ay?: number;
@@ -70,7 +73,10 @@ class Pool {
   private cuts: Mesh<MeshGeometry>[] = [];
   private cut = 0;
 
-  constructor(private mul: boolean) {
+  private mul: boolean;
+
+  constructor(mul: boolean) {
+    this.mul = mul;
     this.c.addChild(this.plain, this.lit);
   }
 
@@ -169,7 +175,7 @@ export class Stage {
   dim = 0xffffff;
   /** No flashes, no flicker. */
   calm = false;
-  blood = true;
+  private blood = true;
   lights: Light[] = [];
   /** What the walls leave of the area being drawn (null: nothing in the way). */
   clip: Shape | null = null;
@@ -184,7 +190,10 @@ export class Stage {
   private roofsOf: Point[][] | null = null;
   private roofs: (Shape & { r: number })[] = [];
 
-  constructor(public pics: Pictures) {
+  readonly pics: Pictures;
+
+  constructor(pics: Pictures) {
+    this.pics = pics;
     for (const c of [this.under, this.over]) c.scale.set(1 / UNIT);
     this.under.addChild(this.marksLow.c, ...UNDER.map((l) => this.pools[l].c));
     this.over.addChild(this.marksHigh.c, ...OVER.map((l) => this.pools[l].c));
@@ -195,6 +204,16 @@ export class Stage {
     if (walls === this.walls) return;
     this.walls = walls;
     this.seen.clear();
+  }
+
+  /** Blood or none (what lies there already goes too). Whether that took some away. */
+  setBlood(on: boolean): boolean {
+    if (on === this.blood) return false;
+    this.blood = on;
+    if (on) return false;
+    this.marks = this.marks.map((m) => ({ ...m, kept: m.kept.filter((k) => !k.o.blood) })).filter((m) => m.kept.length);
+    this.layMarks();
+    return true;
   }
 
   /** What can be reached from a point within `r` (null: all of it, no wall is near). */
@@ -224,8 +243,8 @@ export class Stage {
 
   /** A picture. */
   s(layer: Layer, name: string | Texture, x: number, y: number, o: Look) {
-    if ((o.a ?? 1) <= 0.004 || o.w <= 0.1) return;
-    if (this.clip && !inside(this.clip, x, y)) return;
+    if ((o.a ?? 1) <= 0.004 || o.w <= 0.1 || (o.blood && !this.blood)) return;
+    if (this.clip && !pointInPoly({ x, y }, this.clip.pts)) return;
     const tex = typeof name === 'string' ? this.pics.get(name) : name;
     if (this.keeping) {
       // (only what lies on the ground stays, and nothing that glows)
@@ -255,7 +274,7 @@ export class Stage {
 
   /** Something that stays although it isn't on the ground (the fog of a Fog Cloud). */
   stays(name: string, x: number, y: number, o: Look) {
-    if (this.clip && !inside(this.clip, x, y)) return;
+    if (this.clip && !pointInPoly({ x, y }, this.clip.pts)) return;
     if (this.keeping) this.keeping.high.push({ tex: this.pics.get(name), x, y, o, clip: null });
     else this.s('top', name, x, y, o);
   }
@@ -290,7 +309,7 @@ export class Stage {
       // (what stands high takes the light too, a little less of it)
       if (i < 3 && l.r > 100)
         for (const roof of this.roofs) {
-          if (Math.hypot(roof.centre.x - l.x, roof.centre.y - l.y) > l.r + roof.r || inside(roof, l.x, l.y)) continue;
+          if (Math.hypot(roof.centre.x - l.x, roof.centre.y - l.y) > l.r + roof.r || pointInPoly(l, roof.pts)) continue;
           this.pools.light.shape(this.pics.light, l.x, l.y, { w: 2 * l.r, a: Math.min(1, 0.6 * strong[i] * dark), tint: l.colour }, roof, 0xffffff);
           this.pieces++;
         }
@@ -312,6 +331,10 @@ export class Stage {
     if (this.calm) return;
     if (this.clip) this.wide('fx', 'soft', x, y, { w: 2 * r, tint: colour, a, add: true });
     else this.glow(x, y, r, colour, a);
+  }
+  /** Which of its pictures something that changes shows now, `rate` times a second. Calm: always the same one. */
+  step(t: number, rate: number) {
+    return this.calm ? 0 : Math.floor(t * rate);
   }
   /** A flicker round one half. */
   flicker(t: number, seed: number) {
@@ -382,14 +405,4 @@ export class Stage {
     this.under.destroy({ children: true });
     this.over.destroy({ children: true });
   }
-}
-
-/** Whether a point is inside a shape seen from its middle. */
-function inside(s: Shape, x: number, y: number): boolean {
-  let hit = false;
-  for (let i = 0, j = s.pts.length - 1; i < s.pts.length; j = i++) {
-    const [a, b] = [s.pts[i], s.pts[j]];
-    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) hit = !hit;
-  }
-  return hit;
 }

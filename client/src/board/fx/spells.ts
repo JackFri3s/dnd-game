@@ -3,6 +3,7 @@
 // bolt, a ray, an area…) are the same for all of them, so there is an effect for every spell.
 
 import type { AreaGeometry, Point } from '../../../../shared/geometry.ts';
+import { pointInPoly } from '../../../../shared/shapes.ts';
 import { back, between, clamp, in3, inOut, luck, mix, out3, out5 } from './stage.ts';
 import { COLOURS, angle } from './pieces.ts';
 import { FIREBALL, UNIT, type Power, type Spell } from './table.ts';
@@ -27,8 +28,8 @@ function matter(a: Act, power: Power, x: number, y: number, w: number, t: number
       S.s('fx', 'soft', x, y, { w: w * 1.1, a: 0.3 * k, tint: c.light, add: true });
       return S.s('fx', 'spark12', x, y, { w: w * 0.9, rot: turn, a: 0.5 * k * S.flicker(t, seed), tint: c.hot, add: true });
     case 'lightning': {
-      const i = Math.floor(t * (S.calm ? 5 : 16) + seed * 3);
-      S.s('fx', ['zap1', 'zap3', 'zap4', 'spark1', 'spark4'][Math.floor(luck(i, seed) * 5)], x, y, { w: w * (0.9 + 0.5 * luck(i, seed + 1)), rot: luck(i, seed + 2) * 6.28, a: k * (0.3 + 0.4 * luck(i, seed + 3)), tint: 0xb4c8ff, add: true });
+      const i = S.step(t + seed / 5, 16);
+      S.s('fx', ['zap1', 'zap3', 'zap4', 'spark1', 'spark4'][Math.floor(luck(i, seed) * 5)], x, y, { w: w * (0.9 + 0.5 * luck(i, seed + 1)), rot: luck(i, seed + 2) * 6.28, a: k * (0.3 + 0.4 * luck(i, seed + 3)), tint: 0x86a4ff, add: true });
       return S.s('fx', 'soft', x, y, { w: w * 0.9, a: 0.3 * k, tint: c.light, add: true });
     }
     case 'thunder':
@@ -51,7 +52,7 @@ function matter(a: Act, power: Power, x: number, y: number, w: number, t: number
       S.s('over', ['smd6', 'smd9', 'smd13'][seed % 3], x, y, { w: w * 2.1, rot: turn + t * 0.8, a: 0.8 * k });
       S.s('over', ['puff12', 'puff14', 'puff16'][seed % 3], x + 6, y - 5, { w: w * 1.5, rot: turn - t * 0.7, a: 0.3 * k, tint: 0x4a2a7c });
       S.s('fx', 'soft', x, y, { w: w * 1.3, a: 0.16 * k, tint: c.deep, add: true });
-      return seed % 4 ? undefined : S.s('fx', ['bolt1', 'bolt2', 'bolt3'][Math.floor(t * 9 + seed) % 3], x, y, { w: w * 1.5, rot: turn + t * 0.6, a: 0.7 * k * S.flicker(t, seed), tint: c.spark, add: true });
+      return seed % 4 ? undefined : S.s('fx', ['bolt1', 'bolt2', 'bolt3'][(S.step(t, 9) + seed) % 3], x, y, { w: w * 1.5, rot: turn + t * 0.6, a: 0.7 * k * S.flicker(t, seed), tint: c.spark, add: true });
     case 'radiant':
       S.s('fx', 'soft', x, y, { w: w * 1.3, a: 0.4 * k, tint: c.light, add: true });
       S.s('fx', 'spark12', x, y, { w: w * 1.2, rot: turn + t, a: 0.8 * k * (0.6 + 0.6 * S.flicker(t, seed)), tint: c.hot, add: true });
@@ -82,8 +83,9 @@ export function flourish(a: Act, h: Hit, power: Power, ang: number) {
   const z = Math.max(1, q.r / 30);
   // (many at once: each gets less of it, the area around them is full of it already)
   const few = a.hits.length > 3 || !!scene.area ? 0.5 : 1;
-  q.flashColour = c.hot;
-  S.light(x, y, mix(230, 130, clamp(t * 3)) * z, c.light, few * (power === 'radiant' || power === 'fire' ? 0.6 : 1) * (t < 0.12 ? 2.4 : 1.6 * S.flicker(t, seed)) * k);
+  // (lightning keeps its blue: what is white all over has no shape)
+  q.flashColour = power === 'lightning' ? c.deep : c.hot;
+  S.light(x, y, mix(230, 130, clamp(t * 3)) * z, c.light, few * (power === 'thunder' ? 0.3 : power === 'radiant' || power === 'fire' ? 0.6 : 1) * (t < 0.12 ? 2.4 : 1.6 * S.flicker(t, seed)) * k);
   switch (power) {
     case 'fire':
       if (t < 0.36) {
@@ -111,14 +113,14 @@ export function flourish(a: Act, h: Hit, power: Power, ang: number) {
       return;
     case 'lightning':
       for (let i = 0; i < 3 * few; i++) matter(a, power, x + (luck(i, seed) - 0.5) * 14, y + (luck(i, seed + 1) - 0.5) * 14, 66 * z, t, i + seed, k);
-      F.sparks(x, y, t, ang, seed, 26 * few, c.spark);
+      F.sparks(x, y, t, ang, seed, 26 * few, c.light);
       F.sparks(x, y, t - 0.25, ang + 2, seed + 1, 16 * few, c.spark);
-      q.turn += 0.07 * Math.sin(t * 70) * k;
+      if (!S.calm) q.turn += 0.07 * Math.sin(t * 70) * k;
       return;
     case 'thunder':
-      for (let i = 0; i < 3; i++) F.wave(x, y, t - i * 0.09, 0.45, 76 * z, c.hot, 0.8);
+      for (let i = 0; i < 3; i++) F.wave(x, y, t - i * 0.12, 0.45, 76 * z, c.light, 0.6);
       F.dust(x, y, t, ang, 10 * few, 50 * z, seed, 0.6, c.smoke);
-      q.turn += 0.06 * Math.sin(t * 60) * k;
+      if (!S.calm) q.turn += 0.06 * Math.sin(t * 60) * k;
       return;
     case 'acid':
     case 'poison':
@@ -143,7 +145,7 @@ export function flourish(a: Act, h: Hit, power: Power, ang: number) {
       for (let i = 0; i < 3; i++) S.s('fx', 'ring', x, y - q.r * 0.2, { w: (24 + 62 * ((t * 1.5 + i / 3) % 1)) * z, sy: 0.8, a: 0.9 * k * (1 - ((t * 1.5 + i / 3) % 1)), tint: c.light, add: true });
       S.s('fx', 'arc1', x, y, { w: 58 * z, rot: t * 7, a: 0.8 * k, tint: c.hot, add: true });
       S.s('fx', 'arc7', x, y, { w: 46 * z, rot: -t * 9, a: 0.8 * k, tint: c.hot, add: true });
-      q.turn += 0.12 * Math.sin(t * 34) * k;
+      if (!S.calm) q.turn += 0.12 * Math.sin(t * 34) * k;
       return;
     case 'nature':
       for (let i = 0; i < 5 * few; i++) {
@@ -190,7 +192,7 @@ function afflict(a: Act, h: Hit) {
     // (frightened, blinded, poisoned, deafened: a shade that settles on them)
     const tint = what === 'poisoned' ? COLOURS.poison.smoke : 0x2a2130;
     for (let i = 0; i < 4; i++) S.s('over', SMOKES[i % 3], x + Math.cos(i * 1.57 + t * 2) * q.r * 0.35, y - q.r * 0.25 + Math.sin(i * 1.57 + t * 2) * q.r * 0.3, { w: 42 * z, rot: i + t, a: 0.6 * k, tint });
-    if (what === 'frightened') q.dx += Math.sin(t * 60) * 1.6 * k;
+    if (what === 'frightened' && !S.calm) q.dx += Math.sin(t * 60) * 1.6 * k;
   }
 }
 
@@ -254,7 +256,7 @@ function bolt(a: Act, m: Spell) {
       const u2 = i / 18;
       const d = u2 * 160;
       if (d > gone) break;
-      const j = Math.floor(t * 30);
+      const j = S.step(t, 30);
       S.s('fx', 'speck', x - Math.cos(ang) * d + (luck(i, j) - 0.5) * 14, y - Math.sin(ang) * d + (luck(i + 40, j) - 0.5) * 14, { w: 4.6 * (1 - u2 * 0.6), a: 1 - u2, tint: c.spark, add: true });
     }
     S.light(x, y, 200, c.light, 2);
@@ -264,7 +266,7 @@ function bolt(a: Act, m: Spell) {
 
 /** What magic does to the one it was for: past them, off their Shield, or all of it. */
 function arrives(a: Act, h: Hit, power: Power, ang: number, force = 1) {
-  lands(a, h, ang, { force, amount: power === 'force' || power === 'cold' ? 0.4 : 0, colour: COLOURS[power].hot });
+  lands(a, h, ang, { force, amount: power === 'force' || power === 'cold' ? 0.4 : 0, colour: COLOURS[power][power === 'lightning' ? 'light' : 'hot'] });
   const s = h.strike;
   if (s.result === 'miss') {
     if (!s.guard && h.t > 0 && h.t < 0.5) {
@@ -304,7 +306,7 @@ function ray(a: Act, m: Spell) {
       const [mx, my] = [(from.x + to.x) / 2, (from.y + to.y) / 2];
       // A hot core in a wide glow, with the power's own thread wound round it.
       for (const [wide, al, tint] of [[34, 0.4, c.deep], [15, 0.8, c.light], [5, 1, 0xffffff]]) S.s('fx', 'soft', mx, my, { w: D * 1.25, sy: wide / D / 1.25, rot: g, a: al * k, tint, add: true });
-      const step = Math.floor(t * (S.calm ? 6 : 20));
+      const step = S.step(t, 20);
       const n2 = Math.max(1, Math.round(D / 200));
       for (let j = 0; j < 2; j++)
         for (let i = 0; i < n2; i++) {
@@ -388,7 +390,7 @@ function grasp(a: Act, m: Spell) {
       const [fx, fy] = [at.x + p.dx, at.y + p.dy];
       const far = Math.hypot(h.b.x - fx, h.b.y - fy);
       const c = COLOURS[m.power];
-      for (let i = 0; i < 2; i++) S.s('fx', ['bolt1', 'bolt2', 'bolt3'][(Math.floor(t * 18) + i) % 3], (fx + h.b.x) / 2, (fy + h.b.y) / 2, { w: Math.max(40, far * 1.1), sy: i ? 1.6 : -1.6, rot: angle({ x: fx, y: fy }, h.b), a: k, tint: c.hot, add: true });
+      for (let i = 0; i < 2; i++) S.s('fx', ['bolt1', 'bolt2', 'bolt3'][(S.step(t, 18) + i) % 3], (fx + h.b.x) / 2, (fy + h.b.y) / 2, { w: Math.max(40, far * 1.1), sy: i ? 1.6 : -1.6, rot: angle({ x: fx, y: fy }, h.b), a: (i ? 0.5 : 0.9) * k, tint: i ? c.deep : c.light, add: true });
       S.glow(fx, fy, 30, c.light, 0.8 * k);
     }
   }
@@ -421,7 +423,7 @@ function strikeDown(a: Act, m: Spell) {
           S.s('fx', 'spark12', x + side + 26 * (1 - u), y - 130 * (1 - u) + 14, { w: 22, rot: u * 4, a: Math.sin(u * 3.14), tint: 0xffe8b0, add: true });
         }
       if (m.power === 'lightning') {
-        const j = Math.floor(t * (S.calm ? 5 : 18));
+        const j = S.step(t, 18);
         S.s('fx', 'fork2', x, y, { w: 150 * z, ay: 0.98, rot: (luck(j, 1) - 0.5) * 0.5, sx: j % 2 ? 1 : -1, sy: 1.5, a: k, tint: c.hot, add: true });
         S.s('fx', 'fork2', x, y, { w: 110 * z, ay: 0.98, rot: (luck(j, 2) - 0.5) * 0.7, sy: 1.8, a: k, tint: 0xffffff, add: true });
         S.s('decal', 'blastB', x, y, { w: 60 * z, a: 0.5 * clamp(h.t * 6) });
@@ -490,12 +492,7 @@ function spread(g: AreaGeometry, centre: Point, n: number, seed: number): { x: n
   const most = Math.max(...g.points.map((p) => Math.hypot(p.x - centre.x, p.y - centre.y))) || 1;
   for (let i = 0; i < n * 5 && out.length < n; i++) {
     const [x, y] = [mix(x0, x1, luck(i, seed + 1)), mix(y0, y1, luck(i, seed + 2))];
-    let within = false;
-    for (let k = 0, j = g.points.length - 1; k < g.points.length; j = k++) {
-      const [p, q] = [g.points[k], g.points[j]];
-      if (p.y > y !== q.y > y && x < ((q.x - p.x) * (y - p.y)) / (q.y - p.y) + p.x) within = !within;
-    }
-    if (within) out.push({ x: x * UNIT, y: y * UNIT, far: Math.hypot(x - centre.x, y - centre.y) / most });
+    if (pointInPoly({ x, y }, g.points)) out.push({ x: x * UNIT, y: y * UNIT, far: Math.hypot(x - centre.x, y - centre.y) / most });
   }
   return out;
 }
@@ -510,7 +507,7 @@ interface Field {
   ang: number;
   kind: 'round' | 'cone' | 'line' | 'square';
 }
-function fieldOf(a: Act): Field | null {
+export function fieldOf(a: Act): Field | null {
   const area = a.scene.area;
   if (!area) return null;
   const { g } = area;
@@ -691,11 +688,12 @@ function fill(a: Act, power: Power, f: Field, b: number) {
   } else if (f.kind === 'line' && b < 0.8) {
     const D = R * out3(clamp(run));
     const [mx, my] = [X + (Math.cos(ang) * D) / 2, Y + (Math.sin(ang) * D) / 2];
-    const n = Math.max(1, Math.round(D / 220));
+    // (as many as it has at its full length: lights that change places would flicker)
+    const n = Math.max(1, Math.round(R / 220));
     // (what runs or drifts comes in gushes, no beam)
     const gush = power === 'acid' || power === 'poison' || power === 'necrotic' || power === 'cold';
     for (const [w, al, tint] of gush ? [[90, 0.35, c.deep]] : [[70, 0.45, c.deep], [34, 0.85, c.light], [11, 1, 0xffffff]]) S.s('fx', 'soft', mx, my, { w: D * 1.2, sy: w / Math.max(1, D) / 1.2, rot: ang, a: al * over, tint, add: true });
-    const step = Math.floor(t * (S.calm ? 6 : 20));
+    const step = S.step(t, 20);
     if (gush)
       for (let i = 0; i < (R / 11) * S.q; i++) {
         const u = (luck(i, 51) + b * 2.2) % 1;
@@ -712,7 +710,9 @@ function fill(a: Act, power: Power, f: Field, b: number) {
     else for (let i = 0; i < n; i++) S.s('fx', 'line30', X + Math.cos(ang) * D * ((i + 0.5) / n), Y + Math.sin(ang) * D * ((i + 0.5) / n), { w: (D / n) * 1.1, sy: 3.4, rot: ang, a: over, add: true });
     for (let i = 0; i <= n; i++) S.light(X + (Math.cos(ang) * D * i) / n, Y + (Math.sin(ang) * D * i) / n, 240, c.light, 2 * over);
   } else if (f.kind === 'round' || f.kind === 'square') {
-    if (b < 0.16) S.flash(X, Y, R * 1.3, power === 'radiant' ? c.deep : c.hot, 0.5 * (1 - b / 0.16));
+    // (thunder is heard, not seen: rings of blue air and flying dirt, hardly any light)
+    const loud = power === 'thunder';
+    if (b < 0.16) S.flash(X, Y, R * 1.3, power === 'radiant' || loud ? c.deep : c.hot, (loud ? 0.2 : 0.5) * (1 - b / 0.16));
     // A ragged front of it runs out, and thunder comes in waves.
     const front = clamp(b / 0.5);
     if (front < 1)
@@ -720,13 +720,13 @@ function fill(a: Act, power: Power, f: Field, b: number) {
         const an = (i / (22 * S.q)) * 6.28 + luck(i, 61) * 0.3;
         const r = R * out3(front) * (0.8 + 0.2 * luck(i, 62));
         S.s('over', SMOKES[i % 3], X + Math.cos(an) * r, Y + Math.sin(an) * r, { w: 50 + 60 * luck(i, 63), rot: an, a: 0.7 * (1 - front), tint: c.smoke });
-        S.s('fx', 'soft', X + Math.cos(an) * r, Y + Math.sin(an) * r, { w: 70, a: 0.4 * (1 - front), tint: c.light, add: true });
+        S.s('fx', 'soft', X + Math.cos(an) * r, Y + Math.sin(an) * r, { w: 70, a: (loud ? 0.12 : 0.4) * (1 - front), tint: c.light, add: true });
       }
-    const rings = power === 'thunder' ? 5 : 1;
-    for (let i = 0; i < rings; i++) F.wave(X, Y, b - i * 0.1, 0.55, R * 1.02, i % 2 ? c.light : c.hot, power === 'thunder' ? 0.9 : 0.4, power === 'thunder' ? (i % 2 ? 'hoop4' : 'ring') : 'ring');
+    const rings = loud && !S.calm ? 4 : 1;
+    for (let i = 0; i < rings; i++) F.wave(X, Y, b - i * 0.14, 0.6, R * 1.02, loud ? (i % 2 ? c.deep : c.light) : c.hot, loud ? 0.7 : 0.4, loud && i % 2 ? 'hoop4' : 'ring');
     if (power === 'lightning' && b < 0.9) {
-      const step = Math.floor(t * (S.calm ? 5 : 15));
-      S.wide('fx', 'zaparea', X, Y, { w: R * 2 * out3(clamp(run)), rot: luck(step, 2) * 6.28, a: over * (0.5 + 0.5 * luck(step, 3)), tint: c.hot, add: true });
+      const step = S.step(t, 3);
+      S.wide('fx', 'zaparea', X, Y, { w: R * 2 * out3(clamp(run)), rot: luck(step, 2) * 6.28, a: 0.8 * over, tint: c.hot, add: true });
       S.wide('fx', 'zap1', X, Y, { w: R * 1.9 * out3(clamp(run)), rot: luck(step, 4) * 6.28, a: over, tint: 0xffffff, add: true });
     }
     if (power === 'radiant' && b < 1.2) {
@@ -740,7 +740,7 @@ function fill(a: Act, power: Power, f: Field, b: number) {
       S.wide('low', 'circB', X, Y, { w: R * 2 * k, rot: b, a: k, tint: c.light, add: true });
     }
   }
-  const soft = power === 'fire' || power === 'radiant' ? 0.55 : 1;
+  const soft = power === 'thunder' ? 0.35 : power === 'fire' || power === 'radiant' ? 0.55 : 1;
   if (f.kind !== 'line') S.light(f.kind === 'cone' ? X + Math.cos(ang) * R * 0.55 : X, f.kind === 'cone' ? Y + Math.sin(ang) * R * 0.55 : Y, R * (f.kind === 'cone' ? 1.2 : b < 0.2 ? 2.4 : 1.8), c.light, soft * (b < 0.12 ? 2.6 : mix(2, 0.8, clamp(b))) * (1 - between(b, 1.2, 2.6)) * (0.86 + 0.28 * S.flicker(t, 4)));
   // Lumps of it all over, the nearest first; each lives a little while.
   const area = f.kind === 'round' ? 3.14 * (R / UNIT) ** 2 : f.kind === 'cone' ? 0.5 * (R / UNIT) ** 2 : f.kind === 'line' ? (R / UNIT) * 1.4 : 2 * (R / UNIT) ** 2;
@@ -757,7 +757,7 @@ function fill(a: Act, power: Power, f: Field, b: number) {
   });
   // What flies about, and what drifts off.
   if (f.kind === 'cone' || f.kind === 'line') F.embers(X, Y, 60, b, 0.9, { r: R * 1.05, dir: ang, wide: f.kind === 'cone' ? 0.9 : 0.12, seed: 9, size: 4, rise: 10, tint: c.spark, halo: c.deep });
-  else F.embers(X, Y, 70, b, 1.4, { r: R * 1.1, rise: power === 'cold' ? -20 : 40, seed: 9, size: 4, tint: c.spark, halo: c.deep });
+  else F.embers(X, Y, power === 'thunder' ? 24 : 70, b, 1.4, { r: R * 1.1, rise: power === 'cold' ? -20 : 40, seed: 9, size: power === 'thunder' ? 2.5 : 4, tint: power === 'thunder' ? c.light : c.spark, halo: c.deep });
   const [cx, cy, cr] = f.kind === 'cone' ? [X + Math.cos(ang) * R * 0.6, Y + Math.sin(ang) * R * 0.6, R * 0.5] : f.kind === 'line' ? [X + Math.cos(ang) * R * 0.5, Y + Math.sin(ang) * R * 0.5, R * 0.45] : [X, Y, R];
   if (power !== 'radiant' && power !== 'psychic' && f.kind !== 'line') smoke(a, cx, cy, cr, b - 0.2, power === 'lightning' ? 6 : 12, 50, [c.smoke, power === 'fire' ? 0x6e645c : c.smoke]);
   // The ground remembers.
@@ -849,7 +849,7 @@ function looks(a: Act, m: Spell, f: Field, b: number) {
       const [count, tint] = m.look === 'blades' ? [16, COLOURS.force.hot] : [9, c.hot];
       S.wide('low', 'circA', X, Y, { w: R * 2 * out3(clamp(b * 2)), rot: b * 0.6, a: 0.7 * k, tint: c.light, add: true });
       for (let i = 0; i < count; i++) {
-        const an = (i / count) * 6.28 + b * (m.look === 'blades' ? 3 : 1.7);
+        const an = (i / count) * 6.28 + b * (S.calm ? 0.5 : m.look === 'blades' ? 3 : 1.7);
         const r = R * (m.look === 'blades' ? 0.55 + 0.35 * luck(i, 1) : 0.45 + 0.4 * luck(i, 1)) * out3(clamp(b * 2.4));
         const [x, y] = [X + Math.cos(an) * r, Y + Math.sin(an) * r];
         if (m.look === 'blades') S.tool('fx', 'longsword', x, y, 62, an + 1.571 + b * 5, { ay: 0.5, a: k, tint, add: true });

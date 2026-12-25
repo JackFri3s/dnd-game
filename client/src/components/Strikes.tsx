@@ -58,6 +58,19 @@ export function useStrikes(store: GameStore) {
   return fresh;
 }
 
+/** Whom a blow that is still on its way is about to fell: until it lands they stand, here as on the map. */
+export function useComing(strikes: SeenStrike[]): Set<string> {
+  const [, again] = useState(0);
+  const coming = strikes.filter((s) => s.fell && s.hit > Date.now());
+  const next = Math.min(...coming.map((s) => s.hit));
+  useEffect(() => {
+    if (next === Infinity) return;
+    const t = setTimeout(() => again((n) => n + 1), Math.max(0, next - Date.now()) + 20);
+    return () => clearTimeout(t);
+  }, [next]);
+  return new Set(coming.map((s) => s.to));
+}
+
 /** The rolls these strikes have told already: no card for them (magic that does nothing to anyone has only its card). */
 export const toldRolls = (strikes: SeenStrike[]) => strikes.filter((s) => s.how !== 'cast').map((s) => s.id);
 

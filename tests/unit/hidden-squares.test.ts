@@ -69,7 +69,7 @@ function game(tokens: Token[], walls: number[][] = []) {
   room.tokens = Object.fromEntries(tokens.map((t) => [t.id, t]));
   const g = new Game({ getWebSockets: () => [], storage: { put: async () => {}, delete: async () => {}, setAlarm: async () => {}, list: async () => new Map(), get: async () => undefined } } as never, {} as never);
   g.room = room;
-  const as = (who: string) => ({ game: g, room, me: room.members[who], clientId: who }) as unknown as Ctx;
+  const as = (who: string) => ({ game: g, room, me: room.members[who], memberId: who }) as unknown as Ctx;
   const seen = () => forPlayers(fullState(room, []), room, null).tokens;
   return { room, as, seen, g };
 }

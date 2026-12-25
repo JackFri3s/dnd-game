@@ -206,14 +206,71 @@ export class Campaign extends DurableObject<Env> {
   }
 }
 
+/** What a device keeps when it gets a key: its campaigns, and the account it is signed in to. */
+interface Belongings {
+  keys?: string[];
+  account?: string;
+}
+
 /**
- * The list of campaigns one DM device knows about. When the device is signed in to an
+ * What the server knows of one device (worker/devices.ts): whose place it has, who else has its
+ * place, and the list of campaigns it knows about. When the device is signed in to an
  * account, the account's campaigns are on it too, and new ones are added to the account.
  */
 export class DmIndex extends DurableObject<Env> {
   private account() {
     return this.ctx.storage.get<string>('account').then((id) => (id ? this.env.ACCOUNT.get(this.env.ACCOUNT.idFromName(id)) : null));
   }
+
+  // ---- as a device ----
+
+  /** Whose place it has (null: its own). */
+  async person(): Promise<string | null> {
+    return (await this.ctx.storage.get<string>('is')) ?? null;
+  }
+  /** It has this person's place from now on, and keeps its own list of campaigns (`had`: what comes along). */
+  async become(person: string, had: Belongings = {}) {
+    const own = await this.own();
+    const account = had.account ?? (await this.ctx.storage.get<string>('account'));
+    await this.ctx.storage.put({ is: person, keys: [...own, ...(had.keys ?? []).filter((k) => !own.includes(k))], ...(account ? { account } : {}) });
+  }
+
+  // ---- as a person ----
+
+  /**
+   * Someone comes with the id they had before device keys (`old`) and the id of their new key
+   * (null: a page from before that is still open). The first key to come gets it, for good.
+   * What they had, or null when it is someone else's.
+   */
+  async claim(old: string, ownId: string | null): Promise<Belongings | null> {
+    if (!(await this.ctx.storage.get('moved'))) {
+      // Their campaigns were kept under the old id.
+      const had = await this.env.DM_INDEX.get(this.env.DM_INDEX.idFromName(`dm:${old}`)).kept();
+      if (!(await this.ctx.storage.get('moved'))) await this.ctx.storage.put({ moved: true, ...had });
+    }
+    const first = await this.ctx.storage.get<string>('first');
+    if (first && first !== ownId) return null;
+    if (ownId) await this.ctx.storage.put('first', ownId);
+    return this.kept();
+  }
+  /** Whether this device has the person's place, and how it came to it. */
+  async knows(ownId: string): Promise<'first' | 'carried' | null> {
+    if ((await this.ctx.storage.get('first')) === ownId) return 'first';
+    return (await this.carried()).includes(ownId) ? 'carried' : null;
+  }
+  /** Carried over from one of their devices to another: those two stay, any they carried over to before are dropped. */
+  async share(from: string, to: string) {
+    await this.ctx.storage.put('carried', [...(await this.carried()).filter((d) => d === from && d !== to), to]);
+  }
+  private async carried(): Promise<string[]> {
+    return (await this.ctx.storage.get<string[]>('carried')) ?? [];
+  }
+  async kept(): Promise<Belongings> {
+    return Object.fromEntries(await this.ctx.storage.get(['keys', 'account']));
+  }
+
+  // ---- its campaigns ----
+
   private async own(): Promise<string[]> {
     return (await this.ctx.storage.get<string[]>('keys')) ?? [];
   }

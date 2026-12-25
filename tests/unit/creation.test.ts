@@ -14,7 +14,7 @@ import {
   swapAbilityBonus,
   switchBackground,
 } from '../../shared/creation.ts';
-import { claimCheck } from '../../shared/party.ts';
+import { claimProblem } from '../../shared/party.ts';
 import { neededChoices, openChoices } from '../../client/src/characters/choices.ts';
 import { sanitizeCharacter } from '../../worker/room/clean.ts';
 
@@ -164,20 +164,13 @@ test('Soldier: one kind of Gaming Set, chosen at creation', () => {
   assert.equal(sanitizeCharacter(chosen).choices.backgroundTool, 'Dragonchess');
 });
 
-test('taking a character back on a new phone', () => {
-  const me = { id: 'new-phone', name: 'Ana' };
+test('asking for a character on a new phone', () => {
   const thorin = { name: 'Thorin', ownerId: 'old-phone' };
-  // Same player name, old phone gone quiet: taken.
-  assert.deepEqual(claimCheck(thorin, me, { name: 'ana ', connected: false }, false), { result: 'take' });
-  // The old phone's player left the game, but the character has the player's name.
-  assert.deepEqual(claimCheck({ name: 'Ana', ownerId: 'old-phone' }, me, undefined, false), { result: 'take' });
-  // Another name: the DM is asked.
-  assert.deepEqual(claimCheck(thorin, me, { name: 'Bo', connected: false }, false), { result: 'ask' });
-  // Nobody's character (pre-made, retired): the DM is asked.
-  assert.deepEqual(claimCheck({ name: 'Ana', ownerId: null }, me, undefined, false), { result: 'ask' });
-  // Someone is playing it: no.
-  assert.ok('error' in claimCheck(thorin, me, { name: 'Ana', connected: true }, false));
-  // One character per player.
-  assert.ok('error' in claimCheck(thorin, me, { name: 'Ana', connected: false }, true));
-  assert.ok('error' in claimCheck({ name: 'Thorin', ownerId: 'new-phone' }, me, undefined, false));
+  // The old phone has gone quiet, or it is nobody's (pre-made, retired): the DM can be asked.
+  assert.equal(claimProblem(thorin, 'new-phone', false, false), null);
+  assert.equal(claimProblem({ name: 'Ana', ownerId: null }, 'new-phone', false, false), null);
+  // Someone is playing it, one character per player, already theirs: no.
+  assert.ok(claimProblem(thorin, 'new-phone', true, false));
+  assert.ok(claimProblem(thorin, 'new-phone', false, true));
+  assert.ok(claimProblem({ name: 'Thorin', ownerId: 'new-phone' }, 'new-phone', false, false));
 });

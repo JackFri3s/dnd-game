@@ -4,7 +4,7 @@
 // art at all, they are painted here too, simply.
 
 import { BufferImageSource, ImageSource, Rectangle, Texture } from 'pixi.js';
-import { loadEffectSheet } from '../../art.ts';
+import { loadEffectSheet, whenArt } from '../../art.ts';
 
 type Ctx = CanvasRenderingContext2D;
 type Paint = (g: Ctx, w: number, h: number, luck: () => number) => void;
@@ -436,26 +436,44 @@ function paintSimple(name: string): Texture {
   return texture(c);
 }
 
-/** The effects' pictures. `ready` is called when the art's sheet has come in. */
-export function pictures(ready: () => void): Pictures {
-  const light = (glow ??= paintGlow());
-  if (sheet === null) {
-    const asked = loadEffectSheet();
-    if (asked) {
-      sheet = 'loading';
-      asked.then(
-        ({ image, places, k }) => {
-          const whole = texture(image);
-          sheet = new Map(Object.entries(places).map(([name, [x, y, w, h]]) => [name, part(whole, x * k, y * k, w * k, h * k)]));
-          ready();
-        },
-        () => {
-          // (tried again with the next fight; until then the simple ones)
-          sheet = null;
-        },
-      );
-    }
+/** The maps that want to know when the sheet has come in. */
+const waiting = new Set<() => void>();
+let awaited = false;
+
+/**
+ * Asks for the art's sheet, unless it is here or on its way: when a map first shows an effect,
+ * again with every fight (a download can fail), and once more when the art itself comes in later.
+ * `ready` is called when it is there; until then the simple pictures do.
+ */
+export function askSheet(ready: () => void) {
+  if (sheet instanceof Map) return;
+  waiting.add(ready);
+  if (sheet) return;
+  const asked = loadEffectSheet();
+  if (!asked) {
+    if (!awaited) whenArt(() => ((awaited = false), waiting.forEach(askSheet)));
+    awaited = true;
+    return;
   }
+  sheet = 'loading';
+  asked.then(
+    ({ image, places, k }) => {
+      const whole = texture(image);
+      sheet = new Map(Object.entries(places).map(([name, [x, y, w, h]]) => [name, part(whole, x * k, y * k, w * k, h * k)]));
+      waiting.forEach((fn) => fn());
+      waiting.clear();
+    },
+    () => {
+      sheet = null;
+    },
+  );
+}
+/** A map that is gone waits for nothing. */
+export const forgetSheet = (ready: () => void) => waiting.delete(ready);
+
+/** The effects' pictures. */
+export function pictures(): Pictures {
+  const light = (glow ??= paintGlow());
   return {
     light,
     get(name) {
