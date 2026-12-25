@@ -58,6 +58,14 @@ function localArt(): boolean {
   }
 }
 
+/** Calls `fn` once, when the art has come in. */
+export function whenArt(fn: () => void) {
+  const stop = subscribe(() => {
+    stop();
+    fn();
+  });
+}
+
 /** This device's graphics quality: the one chosen in Settings, or picked from the device. */
 export function artLevel(mainScreen: boolean): ArtLevel {
   const chosen = getSettings().graphics;

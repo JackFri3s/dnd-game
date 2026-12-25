@@ -55,11 +55,15 @@ export const COLOURS: Record<Power, { light: number; hot: number; spark: number;
 const FLAMES = ['fire9', 'fire10', 'fire11', 'fire13', 'fire14', 'fire15'];
 
 export class Pieces {
-  constructor(private S: Stage) {}
+  private S: Stage;
+
+  constructor(S: Stage) {
+    this.S = S;
+  }
 
   /** A flame that lives: a few painted ones that take turns, each a little turned. */
   flame(x: number, y: number, w: number, t: number, seed: number, a = 1, set = FLAMES) {
-    const run = t * (this.S.calm ? 4 : 11) + seed * 7;
+    const run = t * (this.S.calm ? 1.2 : 11) + seed * 7;
     const i = Math.floor(run);
     const k = run - i;
     for (const [j, q] of [[i, 1 - k * 0.75], [i + 1, 0.25 + k * 0.75]])
@@ -119,17 +123,17 @@ export class Pieces {
 
   /** Drops thrown the way the blow went; where they land they stay. */
   blood(x: number, y: number, dir: number, t: number, amount = 1, seed = 0) {
-    if (t < 0 || !this.S.blood) return;
+    if (t < 0) return;
     for (let i = 0; i < 17 * amount * this.S.q; i++) {
       const an = dir + (luck(i, seed) - 0.5) * 1.15;
       const k = clamp(t / (0.2 + 0.2 * luck(i, seed + 2)));
       const d = (20 + 54 * luck(i, seed + 1) ** 1.3) * out3(k);
       const flies = k < 1;
       const w = 2.4 + 5 * luck(i, seed + 3) ** 2;
-      this.S.s(flies ? 'over' : 'decal', 'speck', x + Math.cos(an) * d, y + Math.sin(an) * d - Math.sin(k * 3.14) * 9, { w: w * (flies ? 1.25 : 1.2), sx: flies ? 3 : 1.5, rot: an, a: flies ? 1 : 0.85, tint: flies ? 0x780c08 : 0x560806 });
+      this.S.s(flies ? 'over' : 'decal', 'speck', x + Math.cos(an) * d, y + Math.sin(an) * d - Math.sin(k * 3.14) * 9, { w: w * (flies ? 1.25 : 1.2), sx: flies ? 3 : 1.5, rot: an, a: flies ? 1 : 0.85, tint: flies ? 0x780c08 : 0x560806, blood: true });
     }
     const k = between(t, 0.07, 0.2);
-    this.S.s('decal', `spl${1 + (Math.abs(seed) % 7)}`, x + Math.cos(dir) * 34, y + Math.sin(dir) * 34, { w: (33 + 10 * luck(seed, 3)) * Math.sqrt(amount) * (0.6 + 0.4 * k), rot: dir + luck(seed, 9) * 6, a: 0.82 * k, tint: 0x9a8078 });
+    this.S.s('decal', `spl${1 + (Math.abs(seed) % 7)}`, x + Math.cos(dir) * 34, y + Math.sin(dir) * 34, { w: (33 + 10 * luck(seed, 3)) * Math.sqrt(amount) * (0.6 + 0.4 * k), rot: dir + luck(seed, 9) * 6, a: 0.82 * k, tint: 0x9a8078, blood: true });
   }
 
   /** A star of light where something hits, and sparks off it. */
@@ -218,9 +222,9 @@ export class Pieces {
   }
   /** The pool that grows under it. */
   puddle(p: Body, ang: number, t: number, seed: number) {
-    if (!this.S.blood || t < 0.4) return;
+    if (t < 0.4) return;
     const g = out3(clamp((t - 0.45) / 2.6));
-    this.S.s('decal', `pud${[2, 10, 6][Math.abs(seed) % 3]}`, p.x + p.dx + Math.cos(ang) * 6, p.y + p.dy + 6, { w: 40 * Math.max(1, p.r / 32) * (0.25 + 0.75 * g), rot: ang + luck(seed, 8) * 3, a: 0.78 * clamp((t - 0.4) * 3), tint: 0xc89a90 });
+    this.S.s('decal', `pud${[2, 10, 6][Math.abs(seed) % 3]}`, p.x + p.dx + Math.cos(ang) * 6, p.y + p.dy + 6, { w: 40 * Math.max(1, p.r / 32) * (0.25 + 0.75 * g), rot: ang + luck(seed, 8) * 3, a: 0.78 * clamp((t - 0.4) * 3), tint: 0xc89a90, blood: true });
   }
 
   /** A shield held up between it and the blow. */

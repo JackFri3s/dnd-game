@@ -196,6 +196,8 @@ interface Figure {
   shown: TokenSpec;
   c: Container;
   under: Container;
+  /** Its name tag and what stands under it: above the effects, so they can be read in the middle of a fire. */
+  tags: Container;
   key: string;
   lit: Lit;
   x: number;
@@ -478,6 +480,7 @@ export class Overlay {
   /** Where the effects are drawn: under the creatures, and over them. */
   private fxUnder = new Container();
   private fxOver = new Container();
+  private tagsLayer = new Container();
   readonly effects = new Effects({
     place: (stage) => {
       this.fxUnder.addChild(stage.under);
@@ -509,6 +512,7 @@ export class Overlay {
       this.lightsLayer,
       this.tokensLayer,
       this.fxOver,
+      this.tagsLayer,
       this.bubbles.c,
       this.labels.c,
       this.fogLayer,
@@ -808,26 +812,26 @@ export class Overlay {
       let have = this.tokens.get(t.id);
       if (!have) {
         if (!elsewhere) this.effects.came(t.id);
-        have = { id: t.id, shown: t, c: new Container(), under: new Container(), key: '', lit: bare(), x: t.x, y: t.y, a: t.look, to: { x: t.x, y: t.y, a: t.look }, walk: null };
+        have = { id: t.id, shown: t, c: new Container(), under: new Container(), tags: new Container(), key: '', lit: bare(), x: t.x, y: t.y, a: t.look, to: { x: t.x, y: t.y, a: t.look }, walk: null };
         this.tokens.set(t.id, have);
         this.lightsLayer.addChild(have.under);
         this.tokensLayer.addChild(have.c);
+        this.tagsLayer.addChild(have.tags);
       }
-      if (this.tokensLayer.getChildIndex(have.c) !== order) this.tokensLayer.setChildIndex(have.c, Math.min(order, this.tokensLayer.children.length - 1));
+      if (this.tokensLayer.getChildIndex(have.c) !== order) for (const [layer, k] of [[this.tokensLayer, have.c], [this.tagsLayer, have.tags]]) layer.setChildIndex(k, Math.min(order, layer.children.length - 1));
       have.shown = t;
       this.send(have, t, spec, jump || this.effects.jumps(t.id));
-      for (const k of [have.c, have.under]) k.scale.set(t.span);
+      for (const k of [have.c, have.under, have.tags]) k.scale.set(t.span);
       if (have.key !== key) {
         have.key = key;
-        for (const k of [...have.c.removeChildren(), ...have.under.removeChildren()]) k.destroy({ children: true });
-        have.lit = this.drawToken(have.c, have.under, t, css);
+        for (const k of [...have.c.removeChildren(), ...have.under.removeChildren(), ...have.tags.removeChildren()]) k.destroy({ children: true });
+        have.lit = this.drawToken(have.c, have.under, have.tags, t, css);
       }
       this.pose(have);
     });
     for (const [id, have] of this.tokens)
       if (!keep.has(id)) {
-        have.c.destroy({ children: true });
-        have.under.destroy({ children: true });
+        for (const k of [have.c, have.under, have.tags]) k.destroy({ children: true });
         this.tokens.delete(id);
       }
   }
@@ -898,6 +902,7 @@ export class Overlay {
   private pose(f: Figure) {
     f.c.position.set(f.x, f.y);
     f.under.position.set(f.x, f.y);
+    f.tags.position.set(f.x, f.y);
     // What a blow does to it, or how it lies there.
     const p = this.effects.pose(f.id, !!f.shown.out);
     const [dx, dy] = p ? [p.dx / UNIT / f.shown.span, p.dy / UNIT / f.shown.span] : [0, 0];
@@ -960,13 +965,14 @@ export class Overlay {
     return (ch(L.data[k], gr, BEAM_COLOUR[0]) << 16) | (ch(L.data[k + 1], gg, BEAM_COLOUR[1]) << 8) | ch(L.data[k + 2], gb, BEAM_COLOUR[2]);
   }
 
-  /** Draws one creature. `under`: its light on the ground, below every creature, so it never washes out a neighbour or a name. */
-  private drawToken(c: Container, under: Container, t: TokenSpec, css: CssProbe): Lit {
+  /** Draws one creature. `under`: its light on the ground, below every creature, so it never washes out a neighbour or a name; `tags`: its name, above all of them. */
+  private drawToken(c: Container, under: Container, tags: Container, t: TokenSpec, css: CssProbe): Lit {
     const lit = bare();
     const cls = `g.token.${t.kind}${t.hidden ? '.hidden-token' : ''}${t.selected ? '.selected' : ''}${t.dragging ? '.dragging' : ''}${t.current ? '.current' : ''}${t.out === 'out' ? '.down' : ''}${t.out === 'dying' ? '.dying' : ''}${t.out === 'stable' ? '.stable' : ''}`;
     const whole = css.get(cls);
     // (on the DM's map, a creature the party can't see is faded)
     c.alpha = whole.opacity * (t.editing ? 0.45 : 1) * (t.unseen ? 0.62 : 1) * (t.ghost ? 0.5 : 1);
+    tags.alpha = c.alpha;
     // No rings: a pale light on the ground under the one picked (or dragged), and a warm glow
     // under the one whose turn it is.
     if (t.chosen) under.addChild(...goldLight(t.chosen, t.chosen));
@@ -1067,7 +1073,7 @@ export class Overlay {
       tag.addChild(label(t.label, TAG.font, css.get('g.token>g.token-tag>text.token-label')));
       // (struck through: they are out of it)
       if (t.out === 'out') tag.addChild(g().moveTo(-half * 0.8 * S, 0.01 * S).lineTo(half * 0.8 * S, -0.01 * S).stroke({ color: 0x5a1c12, width: 0.035 * S, alpha: 0.9 }));
-      c.addChild(tag);
+      tags.addChild(tag);
     } else {
       strokeRing();
       const body = css.get(`${cls}>circle.token-body`);
@@ -1129,7 +1135,7 @@ export class Overlay {
       inner.addChild(bg);
       const look = css.get(`${cl}>text.condition-label`);
       inner.addChild(label(t.condition.text, 0.17, look));
-      c.addChild(tag);
+      tags.addChild(tag);
     }
     if (t.bloodied) {
       // Under its name tag (lower when a condition stands there).
@@ -1144,7 +1150,7 @@ export class Overlay {
       if (look) bg.fill(look);
       inner.addChild(bg, label(t.bloodied, 0.17, css.get('g.condition-tag.dying>text.condition-label')));
       tag.addChild(inner);
-      c.addChild(tag);
+      tags.addChild(tag);
     }
     // Small round marks: a number or a fraction, or a line icon.
     const badge = (x: number, y: number, chain: string, r: number, mark: { text: string; size: number } | { icon: IconName; size: number }) => {

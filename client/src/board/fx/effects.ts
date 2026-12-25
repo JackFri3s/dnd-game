@@ -6,8 +6,8 @@ import type { Texture } from 'pixi.js';
 import type { Point } from '../../../../shared/geometry.ts';
 import type { Seg } from '../../../../shared/vision.ts';
 import { COLOURS, Pieces, type Body } from './pieces.ts';
-import { pictures } from './sheet.ts';
-import { magic } from './spells.ts';
+import { askSheet, forgetSheet, pictures } from './sheet.ts';
+import { fieldOf, magic } from './spells.ts';
 import { MOST, Stage, clamp, luck, mixColour } from './stage.ts';
 import { UNIT } from './table.ts';
 import { strike, type Act } from './weapons.ts';
@@ -58,6 +58,18 @@ const seedOf = (s: string) => {
   return h;
 };
 
+/** What the effects ask of the map they play on. */
+interface MapOf {
+  /** Puts the effects' two containers in their places on the map. */
+  place: (stage: Stage) => void;
+  standing: () => Standing[];
+  /** The light of the hour somewhere (squares). */
+  light: (x: number, y: number) => number;
+  /** Something should be drawn again. */
+  redraw: () => void;
+  still: () => boolean;
+}
+
 export class Effects {
   private stage: Stage | null = null;
   private pieces: Pieces | null = null;
@@ -65,8 +77,10 @@ export class Effects {
   private played = new Set<string>();
   private spec: EffectsSpec | null = null;
   private poses = new Map<string, Pose>();
-  /** How those who fell lie there. */
-  private lying = new Map<string, Pose>();
+  /** How those who fell lie there, and the scene that felled them (while it plays). */
+  private lying = new Map<string, Pose & { by?: Scene }>();
+  /** Those a running scene has felled, once the game says so too. */
+  private down = new Set<string>();
   private held = new Set<string>();
   private cameAt = new Map<string, number>();
   private warm = 0;
@@ -78,29 +92,17 @@ export class Effects {
   private rested = 0;
   private ending: ReturnType<typeof setTimeout> | undefined;
   private readying: ReturnType<typeof setTimeout> | undefined;
+  private map: MapOf;
 
-  constructor(
-    private map: {
-      /** Puts the effects' two containers in their places on the map. */
-      place: (stage: Stage) => void;
-      standing: () => Standing[];
-      /** The light of the hour somewhere (squares). */
-      light: (x: number, y: number) => number;
-      /** Something should be drawn again. */
-      redraw: () => void;
-      still: () => boolean;
-    },
-  ) {}
+  constructor(map: MapOf) {
+    this.map = map;
+  }
 
   /** The stage is only built when it is first needed. */
   private get ready(): Stage {
     if (!this.stage) {
-      this.stage = new Stage(
-        pictures(() => {
-          this.warm = 3;
-          this.map.redraw();
-        }),
-      );
+      this.stage = new Stage(pictures());
+      askSheet(this.sheetCame);
       this.pieces = new Pieces(this.stage);
       this.fit(this.stage);
       this.map.place(this.stage);
@@ -108,6 +110,11 @@ export class Effects {
     }
     return this.stage;
   }
+
+  private sheetCame = () => {
+    this.warm = 3;
+    this.map.redraw();
+  };
 
   /** For checks: how many play, the most pieces and squares of picture in one frame so far, and how many blows were drawn as they landed. */
   get load() {
@@ -119,11 +126,15 @@ export class Effects {
     this.spec = spec;
     // A fight begins: its pictures are fetched and painted while nobody is waiting for them.
     if (spec.fight && !this.stage && !this.readying) this.readying = setTimeout(() => void (this.ready, this.map.redraw()), 400);
+    if (spec.fight && !was?.fight && this.stage) askSheet(this.sheetCame);
     const now = Date.now();
     for (const s of spec.scenes) {
       if (this.played.has(s.key)) continue;
       this.played.add(s.key);
-      if (s.ends > now) this.running.push(s);
+      if (s.ends <= now) continue;
+      this.running.push(s);
+      // (who it is for looks as before until it lands: see `changed`)
+      for (const o of s.on) if (now < o.hit) this.held.add(o.to);
     }
     // (too many at once: those that have been seen end early, never one still to come)
     const seen = this.running.filter((s) => this.landed.has(s));
@@ -143,7 +154,7 @@ export class Effects {
     if (!spec) return;
     stage.setWalls(spec.walls);
     stage.setRoofs(spec.roofs);
-    stage.blood = spec.blood;
+    if (stage.setBlood(spec.blood)) this.map.redraw();
     stage.calm = spec.calm || this.map.still();
     const most = spec.small ? MOST.light : MOST.full;
     if (stage.most !== most || !this.fitted) stage.q = spec.small ? 0.5 : 1;
@@ -186,7 +197,8 @@ export class Effects {
 
   /** Whether an area is full of its own burst right now. */
   fills(id: string) {
-    return this.running.some((s) => s.area?.id === id && !s.late);
+    // (with less motion nothing fills it: its outline stays)
+    return !this.map.still() && this.running.some((s) => s.area?.id === id && !s.late);
   }
 
   /** It appears somewhere else at once (Misty Step): nobody walks there. */
@@ -202,6 +214,11 @@ export class Effects {
       this.lying.delete(id);
       return null;
     }
+    return this.falling(id) ? null : this.rests(id);
+  }
+
+  /** How somebody lies who fell before. */
+  private rests(id: string): Pose {
     let lies = this.lying.get(id);
     if (!lies) {
       // (it fell before this screen was looking)
@@ -212,14 +229,36 @@ export class Effects {
     return lies;
   }
 
-  private bodies(): Map<string, Body> {
-    // (who falls in a scene that still plays is moved by that scene, from where they stood)
+  /** The scene that is felling somebody right now: it moves them, from where they stood. */
+  private falling(id: string): Scene | undefined {
     const now = Date.now();
-    const falling = new Set(this.running.flatMap((s) => s.on.filter((o) => o.strike.fell && now >= o.hit).map((o) => o.to)));
+    const by = this.lying.get(id);
+    return this.running.find((s) => (!by || by.by === s) && s.on.some((o) => o.to === id && o.strike.fell && now >= o.hit));
+  }
+
+  /** Somebody felled a moment ago stands again (the DM took it back, or they were healed): that scene is over, without marks. */
+  private takeBack() {
+    if (!this.running.some((s) => s.on.some((o) => o.strike.fell))) return this.down.clear();
+    const now = Date.now();
+    const who = new Map(this.map.standing().map((s) => [s.id, s]));
+    this.running = this.running.filter((s) => {
+      for (const { to, strike, hit } of s.on) {
+        if (!strike.fell || now < hit) continue;
+        if (who.get(to)?.down) this.down.add(to);
+        else if (this.down.delete(to)) {
+          this.lying.delete(to);
+          return false;
+        }
+      }
+      return true;
+    });
+  }
+
+  private bodies(): Map<string, Body> {
     return new Map(
       this.map.standing().map((s): [string, Body] => [
         s.id,
-        { id: s.id, x: s.x * UNIT, y: s.y * UNIT, r: s.span * 30, look: s.a, bleeds: s.bleeds, pic: s.pic, w: s.w * UNIT, dx: 0, dy: 0, turn: 0, size: 1, flash: 0, flashColour: 0xffffff, fall: 0, burnt: false, alpha: 1, ...(s.down && !falling.has(s.id) ? this.pose(s.id, true) : {}) },
+        { id: s.id, x: s.x * UNIT, y: s.y * UNIT, r: s.span * 30, look: s.a, bleeds: s.bleeds, pic: s.pic, w: s.w * UNIT, dx: 0, dy: 0, turn: 0, size: 1, flash: 0, flashColour: 0xffffff, fall: 0, burnt: false, alpha: 1, ...(s.down && !this.falling(s.id) ? this.rests(s.id) : {}) },
       ]),
     );
   }
@@ -247,7 +286,14 @@ export class Effects {
 
   /** For those who asked their device for less motion: a soft light where it lands, and nothing flies about. */
   private quietly(a: Act) {
-    const power = a.scene.move.act === 'spell' ? a.scene.move.power : a.scene.move.power;
+    const { power } = a.scene.move;
+    const f = a.scene.late ? null : fieldOf(a);
+    if (f && a.t > a.land) {
+      const t = a.t - a.land;
+      a.S.clip = a.S.reach(f.X, f.Y, f.R * 1.02);
+      a.S.wide('fx', 'soft', f.X, f.Y, { w: 2.2 * f.R, a: 0.4 * clamp(t * 2) * (1 - clamp((t - 0.8) / 1.2)), tint: power ? COLOURS[power].light : 0xfff1cf, add: true });
+      a.S.clip = null;
+    }
     for (const h of a.hits) {
       if (h.t < 0) continue;
       const k = clamp(h.t * 4) * (1 - clamp((h.t - 0.3) / 0.7));
@@ -284,6 +330,7 @@ export class Effects {
     const at = Date.now();
     const before = this.held;
     this.pace(now);
+    this.takeBack();
     // (one that ended before it was ever drawn still gets its frame, unless that was long ago: the screen was off)
     const over = this.running.filter((x) => x.ends <= at && (this.landed.has(x) || at > x.ends + LATE));
     for (const s of over) this.finish(s);
@@ -312,7 +359,9 @@ export class Effects {
     this.poses.clear();
     for (const b of all) {
       if (b.dx || b.dy || b.turn || b.size !== 1 || b.fall || b.alpha !== 1) this.poses.set(b.id, b);
-      if (b.fall >= 1) this.lying.set(b.id, { dx: b.dx, dy: b.dy, turn: b.turn, size: b.size, alpha: 1, fall: 1, burnt: b.burnt });
+      // (only the scene that felled them says how they lie: a blow at someone lying there shifts them for a moment)
+      const by = b.fall >= 1 ? this.falling(b.id) : undefined;
+      if (by) this.lying.set(b.id, { dx: b.dx, dy: b.dy, turn: b.turn, size: b.size, alpha: 1, fall: 1, burnt: b.burnt, by });
     }
     // (someone fallen keeps lying as they fell when the scene is over)
     if (!this.running.length) this.poses.clear();
@@ -371,6 +420,7 @@ export class Effects {
   destroy() {
     clearTimeout(this.ending);
     clearTimeout(this.readying);
+    forgetSheet(this.sheetCame);
     this.stage?.destroy();
     this.stage = null;
   }

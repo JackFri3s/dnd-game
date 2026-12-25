@@ -1,5 +1,7 @@
 import { isBloodied } from '../../shared/options.ts';
 import type { Attempt, DiceRoll, Member, RoomPeek, RoomState, Strike, Token } from '../../shared/protocol.ts';
+import { SUMMONINGS } from '../../shared/effects.ts';
+import { TELEPORTS } from '../../shared/spells.ts';
 import type { Sight } from '../../shared/vision.ts';
 import { regionShown, shopMoods } from './places.ts';
 import { darkvisionOf } from './rules.ts';
@@ -98,12 +100,29 @@ export function rollSeen({ unseen, ...roll }: DiceRoll): DiceRoll | null {
   };
 }
 
+/** Whether a creature belongs to the players: a character, or what one of them summoned. */
+export const partys = (t: Token) => t.kind === 'player' || !!t.ownerId;
+
+/**
+ * Whether players notice that this creature works harmless magic on `on`: always one of their own;
+ * anyone else only when it shows on somebody else they see. What it does to itself stays with the
+ * DM: the innkeeper who quietly casts a spell isn't what they seem.
+ */
+export function magicShows(room: StoredRoom, sight: Sight | null, by: Token, on: string[]): boolean {
+  if (!playersSee(sight, by)) return false;
+  return partys(by) || on.some((id) => id !== by.id && !!room.tokens[id] && playersSee(sight, room.tokens[id]));
+}
+
 /** What players are told of what happened: only to creatures they see, and by whom only if they see that one too. */
 export function strikesSeen(strikes: Strike[], room: StoredRoom, sight: Sight | null): Strike[] {
   const seen = (id: string | undefined) => !!id && !!room.tokens[id] && playersSee(sight, room.tokens[id]);
   // (nor where the magic of someone unseen gathers or bursts: only what it does to those they see)
+  // (a teleport and a summoning they see happen; an area lies on their map)
+  const plain = (s: Strike) => !!s.areaId || (!!s.spell && (s.spell in TELEPORTS || s.spell in SUMMONINGS));
+  const quiet = (s: Strike) => s.how === 'cast' || (s.how === 'heal' && !!s.spell && seen(s.by));
+  const shows = (s: Strike) => !!s.by && !!room.tokens[s.by] && magicShows(room, sight, room.tokens[s.by], strikes.filter((o) => o.id === s.id).map((o) => o.to));
   return strikes
-    .filter((s) => seen(s.to) && (s.how !== 'cast' || seen(s.by)))
+    .filter((s) => seen(s.to) && (s.how !== 'cast' || seen(s.by)) && (!quiet(s) || plain(s) || shows(s)))
     .map(({ by, areaId, ...s }) => (seen(by) ? { ...s, by, ...(areaId ? { areaId } : {}) } : s));
 }
 
@@ -123,6 +142,15 @@ function withoutNumbers({ faceDm: _, ...t }: Token): Token {
   if (!t.stats || t.kind === 'player' || t.ownerId) return t;
   const { hp, ...stats } = t.stats;
   return { ...t, stats: stats as Token['stats'], ...(isBloodied(hp) ? { bloodied: true } : {}) };
+}
+
+/** What a creature that isn't the players' quietly works on itself stays with the DM; what shows on others, or lies on the map, players may know. */
+function withoutQuietMagic(t: Token, all: Token[]): Token {
+  if (partys(t) || (!t.concentration && !t.buffs)) return t;
+  const { concentration: c, buffs, ...rest } = t;
+  const shows = !!c && (!!c.areaId || c.conditions?.some((x) => x.tokenId !== t.id) || all.some((o) => o.buffs?.some((b) => b.by === t.id && b.spell === c.spell && (o.id !== t.id || b.mark))));
+  const known = buffs?.filter((b) => b.by !== t.id || b.mark);
+  return { ...rest, ...(shows ? { concentration: c } : {}), ...(known?.length ? { buffs: known } : {}) };
 }
 
 export function forPlayers(full: RoomState, room: StoredRoom, sight: Sight | null): RoomState {
@@ -150,7 +178,7 @@ export function forPlayers(full: RoomState, room: StoredRoom, sight: Sight | nul
   // Players learn a door is locked by trying it.
   const doors = Object.fromEntries(Object.entries(state.doors).map(([id, d]) => [id, { open: d.open, ...(d.broken ? { broken: true } : {}) }]));
   const traps = (state.traps ?? []).filter((t) => t.found || t.sprung);
-  const tokens = state.tokens.filter((t) => !hidden.has(t.id)).map(withoutNumbers);
+  const tokens = state.tokens.filter((t) => !hidden.has(t.id)).map((t, _i, seen) => withoutQuietMagic(withoutNumbers(t), seen));
   if (!hidden.size) return { ...state, places: [], tokens, doors, traps };
   let combat = state.combat;
   if (combat) {

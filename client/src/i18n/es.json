@@ -1676,6 +1676,7 @@
 "is already at full HP": "ya tiene todos sus PG",
 "is already at full HP ({})": "ya tiene todos sus PG ({})",
 "lost concentration on {} ({})": "pierde la concentración en {} ({})",
+"lost concentration ({})": "pierde la concentración ({})",
 "down to 0 HP": "baja a 0 PG",
 "fails automatically": "falla automáticamente",
 "fails automatically, DC {n}": "falla automáticamente, CD {n}",

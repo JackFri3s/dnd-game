@@ -60,6 +60,26 @@ test('magic for the picture: never whose or where, when it comes from someone th
   assert.equal(strikesSeen([cast('mira', 'mira')], room, null)[0].areaId, 'a1');
 });
 
+test('harmless magic of someone who isn’t theirs: told only when it shows on somebody else they see', () => {
+  const lurker = token('lurker', { hidden: true });
+  const inn = token('innkeeper', { kind: 'npc' });
+  const room = { tokens: Object.fromEntries([...tokens, lurker, inn].map((t) => [t.id, t])) } as unknown as StoredRoom;
+  const cast = (by: string, to: string, more: Partial<Strike> = {}): Strike => ({ id: 'r', by, to, with: 'Mage Armor', how: 'cast', spell: 'mage-armor', result: 'info', damage: 0, ...more });
+  const told = (...all: Strike[]) => strikesSeen(all, room, null).map((s) => s.to);
+  // The innkeeper who quietly casts on himself, or on someone in hiding, gives himself away to nobody.
+  assert.deepEqual(told(cast('innkeeper', 'innkeeper')), []);
+  assert.deepEqual(told(cast('innkeeper', 'innkeeper', { id: 'x' }), cast('innkeeper', 'lurker', { id: 'x' })), []);
+  assert.deepEqual(told(cast('innkeeper', 'innkeeper', { how: 'heal', spell: 'cure-wounds', healed: 4 })), []);
+  // On somebody they see, with an area, as damage, or gone and there again: that is plain to see.
+  assert.deepEqual(told(cast('innkeeper', 'innkeeper'), cast('innkeeper', 'hurt')), ['innkeeper', 'hurt']);
+  assert.deepEqual(told(cast('innkeeper', 'innkeeper', { spell: 'fog-cloud', areaId: 'a1' })), ['innkeeper']);
+  assert.deepEqual(told(cast('innkeeper', 'mira', { how: 'spell', spell: 'fire-bolt', result: 'hit', damage: 3 })), ['mira']);
+  assert.deepEqual(told(cast('innkeeper', 'innkeeper', { spell: 'misty-step' })), ['innkeeper']);
+  // Their own magic, and a potion's healing, they always see.
+  assert.deepEqual(told(cast('mira', 'mira')), ['mira']);
+  assert.deepEqual(told(cast('innkeeper', 'innkeeper', { how: 'heal', with: 'Potion of Healing', spell: undefined, healed: 4 })), ['innkeeper']);
+});
+
 test('an idea on its way to the players: no number to beat, and not what is planned', () => {
   const full = { tokens: [], quests: [], talks: [], doors: {}, traps: [], areas: [], attempts: [
     { id: 'a', at: 0, from: 'player', stage: 'roll', words: 'sand', who: [{ tokenId: 'mira' }], check: 'acrobatics', dc: 15, effect: { kind: 'prone', targetId: 'hurt' } },
@@ -74,4 +94,19 @@ test('an idea on its way to the players: no number to beat, and not what is plan
 test('who acts together stays with the DM: it could name a hidden creature', () => {
   const full = { tokens: [], quests: [], talks: [], doors: {}, traps: [], areas: [], combat: { round: 1, turn: 0, order: [{ tokenId: 'a', init: 9 }], moved: {}, used: {}, together: ['a', 'b'] } } as unknown as RoomState;
   assert.ok(!('together' in forPlayers(full, { tokens: {} } as unknown as StoredRoom, null).combat!));
+});
+
+test('what a creature quietly keeps up on itself is not in what players get; what it does to others is', () => {
+  const token = (id: string, more: object) => ({ id, name: id, kind: 'npc', x: 1, y: 1, conditions: [], ...more });
+  const view = (list: object[]) => {
+    const full = { tokens: list, quests: [], talks: [], doors: {}, traps: [], areas: [] } as unknown as RoomState;
+    return forPlayers(full, { tokens: Object.fromEntries(list.map((t) => [(t as { id: string }).id, t])), characters: {} } as unknown as StoredRoom, null).tokens;
+  };
+  const [keeper] = view([token('keeper', { concentration: { spell: 'Disguise' }, buffs: [{ spell: 'Disguise', by: 'keeper' }] })]);
+  assert.ok(!JSON.stringify(keeper).includes('Disguise'));
+  const [priest, ana] = view([token('priest', { concentration: { spell: 'Bane' } }), token('ana', { kind: 'player', buffs: [{ spell: 'Bane', by: 'priest' }] })]);
+  assert.equal(priest.concentration?.spell, 'Bane');
+  assert.equal(ana.buffs?.length, 1);
+  const [mine] = view([token('mine', { kind: 'player', concentration: { spell: 'Fly' } })]);
+  assert.equal(mine.concentration?.spell, 'Fly');
 });

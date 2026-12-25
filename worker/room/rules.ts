@@ -416,7 +416,8 @@ export function damage(room: StoredRoom, t: Token, amount: number, type: string,
     if ((hp && hp.current <= 0) || r.autoFail || r.total < dc) {
       // Say why, with the numbers, like a kept one.
       const why = hp && hp.current <= 0 ? 'down to 0 HP' : r.autoFail ? `fails automatically, DC ${dc}` : `${r.total} vs DC ${dc}`;
-      notes.push(`lost concentration on ${t.concentration.spell} (${why})`);
+      // (which spell a creature that isn't the players' was keeping up is for the DM alone)
+      notes.push(t.kind === 'player' || t.ownerId ? `lost concentration on ${t.concentration.spell} (${why})` : `lost concentration (${why})`);
       endConcentration(room, t);
     } else notes.push(`kept concentration (${r.total} vs DC ${dc})`);
   }

@@ -7,7 +7,7 @@ import { type Carry, carryCode, giveCarry, takeCarry } from './carry.ts';
 import { deviceIndex } from '../devices.ts';
 import { randomInt } from './dice.ts';
 import { updateIds, updateRoomIds } from './ids.ts';
-import { forPlayers, fullState, personal, playersSee, rollSeen, strikesSeen } from './players.ts';
+import { forPlayers, fullState, personal, partys, playersSee, rollSeen, strikesSeen } from './players.ts';
 import { darkvisionOf } from './rules.ts';
 import { seatParty, settleOnSquares } from './tokens.ts';
 import { faceEachOther } from './turning.ts';
@@ -335,6 +335,12 @@ export class Game {
     this.sendTo(room, () => true, { type: 'notice', text });
   }
 
+  /** Says something about a creature's magic: to everyone for one of the players', only to the DM for anyone else's. */
+  notifyMagic(room: StoredRoom, of: Token, text: string) {
+    if (partys(of) && playersSee(this.partySight(room), of)) this.notify(room, text);
+    else this.notifyRole(room, 'dm', text);
+  }
+
   notifyRole(room: StoredRoom, role: Member['role'], text: string) {
     this.sendTo(room, (m) => m.role === role, { type: 'notice', text });
   }
@@ -343,13 +349,13 @@ export class Game {
     this.sendTo(room, (m) => m.id === memberId, { type: 'notice', text });
   }
 
-  /** Keeps a roll in the game's roll history and shows it on every screen. */
-  recordRoll(room: StoredRoom, rolled: DiceRoll, initiativeEntry?: { init: number | null }, by?: Token | null): DiceRoll {
+  /** Keeps a roll in the game's roll history and shows it on every screen (`secret`: only on the DM's). */
+  recordRoll(room: StoredRoom, rolled: DiceRoll, initiativeEntry?: { init: number | null }, by?: Token | null, secret = false): DiceRoll {
     if (initiativeEntry) initiativeEntry.init = rolled.total;
     // Whom the players can't see right now: kept with the roll, so it stays out of theirs for good.
     const sight = this.partySight(room);
-    const targets = (rolled.outcomes ?? []).flatMap((o) => (o.targetId && room.tokens[o.targetId] && !playersSee(sight, room.tokens[o.targetId]) ? [o.targetId] : []));
-    const byUnseen = !!by && !playersSee(sight, by);
+    const targets = (rolled.outcomes ?? []).flatMap((o) => (o.targetId && room.tokens[o.targetId] && (secret || !playersSee(sight, room.tokens[o.targetId])) ? [o.targetId] : []));
+    const byUnseen = secret || (!!by && !playersSee(sight, by));
     const roll = targets.length || byUnseen ? { ...rolled, unseen: { ...(byUnseen ? { by: true } : {}), targets } } : rolled;
     room.rolls = [roll, ...room.rolls].slice(0, 20);
     this.sendTo(room, (m) => m.role === 'dm', { type: 'dice', roll });
@@ -378,9 +384,9 @@ export class Game {
     if (by && struck.length) faceEachOther(this.partySight(room), by, struck.map((s) => room.tokens[s.to]));
   }
 
-  /** Magic that neither hurts nor heals, for the screens to show: on these creatures, or on the caster. */
-  cast(room: StoredRoom, by: Token, what: Omit<StrikeWhat, 'how'>, on: Token[] = [by], id: string = crypto.randomUUID()) {
-    this.tell(room, on.map((t) => ({ id, by: by.id, to: t.id, ...what, how: 'cast', result: 'info', damage: 0 })));
+  /** Magic that neither hurts nor heals, for the screens to show: on these creatures (`resisted`: it did nothing to those), or on the caster. */
+  cast(room: StoredRoom, by: Token, what: Omit<StrikeWhat, 'how'>, on: Token[] = [by], id: string = crypto.randomUUID(), resisted: string[] = []) {
+    this.tell(room, on.map((t) => ({ id, by: by.id, to: t.id, ...what, how: 'cast', result: resisted.includes(t.id) ? 'saved' : 'info', damage: 0 })));
   }
 
   private tell(room: StoredRoom, all: Strike[]) {

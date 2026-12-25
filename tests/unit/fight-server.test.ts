@@ -273,3 +273,20 @@ test('a turn both the player and the DM end is ended once: nobody after it is sk
   // Someone else's turn is still not a player's to end.
   await assert.rejects(async () => combatRequests['combat:next'](t.as('ana'), { of: 'b1' } as never), /not your turn/);
 });
+
+test('Bane: who resists is told apart, and a quiet spell on itself stays with the DM', async () => {
+  const t = setup([ana(10.5, 10.5), tok('g1', 11.5, 10.5), tok('g2', 12.5, 10.5)]);
+  const cast = (casterId: string, spell: string, targetIds: string[]) => attacksRequests['spell:effect'](t.as('dm'), { casterId, spell, targetIds, slotLevel: 1 } as never);
+  t.room.tokens.ana.stats!.saves = { cha: 99 } as never;
+  await cast('g1', 'bane', ['ana', 'g2']);
+  const [m] = t.got('ana', 'strikes');
+  const outcomes = t.got('ana', 'dice')[0].roll.outcomes as { targetId: string; result: string }[];
+  // The picture says the same as the card.
+  for (const o of outcomes) assert.equal(m.strikes.find((s: { to: string }) => s.to === o.targetId).result === 'saved', o.result === 'saved', o.targetId);
+  // On itself: neither the picture nor the card reaches the players, the DM gets both.
+  const before = [t.got('ana', 'strikes').length, t.got('tv', 'dice').length];
+  await cast('g1', 'shield-of-faith', ['g1']);
+  assert.deepEqual([t.got('ana', 'strikes').length, t.got('tv', 'dice').length], before);
+  assert.equal(t.got('dm', 'strikes').length, 2);
+  assert.equal(forPlayers(fullState(t.room, []), t.room, null).rolls!.length, 1);
+});

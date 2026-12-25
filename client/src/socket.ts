@@ -124,13 +124,17 @@ export class GameConnection {
   private stopped = false;
   private askedAgain = false;
   private waiters: { resolve: () => void; reject: (e: Error) => void }[] = [];
+  readonly code: string;
+  private handlers: Handlers;
 
-  constructor(
-    readonly code: string,
-    private handlers: Handlers,
-    /** The game this device was in: "no such game" is asked once more before it is believed. */
-    private known = false,
-  ) {}
+  /** The game this device was in: "no such game" is asked once more before it is believed. */
+  private known: boolean;
+
+  constructor(code: string, handlers: Handlers, known = false) {
+    this.code = code;
+    this.handlers = handlers;
+    this.known = known;
+  }
 
   start() {
     this.connect();
