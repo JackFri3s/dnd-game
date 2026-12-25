@@ -1,5 +1,6 @@
-// The light on the ground over where someone can get to: the squares themselves never show,
-// only a soft shape round them with a gentle edge that stops at walls.
+// The light on the ground over where someone can get to: a pool of light round them that runs
+// round corners and fades out unevenly, never the squares themselves. (The furthest corners one
+// can still get to lie in the dark: the way there and its feet show when one is chosen.)
 // (Two pictures of it: one that makes the ground itself brighter, as light does, and a plain one
 // for maps without textures, where there is nothing to brighten.)
 
@@ -35,33 +36,123 @@ const smooth = (v: number, lo: number, hi: number) => {
   return k * k * (3 - 2 * k);
 };
 
-/** The light as a picture (white, to be tinted) and where it lies on the map. `walls`: lines it doesn't shine through. */
-export function fieldLight(squares: Set<string>, walls: number[][]): { canvas: HTMLCanvasElement; glow: Uint8Array; x: number; y: number; w: number; h: number } | null {
+/** What the light is made from. */
+export interface FieldSpec {
+  /** Where the creature can stop, and the squares of its friends between those. */
+  squares: Set<string>;
+  /** Lines it doesn't shine through. */
+  walls: number[][];
+  /** Things standing so high that the light falls beside them, not on them. */
+  tall: { x: number; y: number; w: number; h: number; a: number }[];
+  from: { x: number; y: number };
+  /** How far it can go, in squares. */
+  reach: number;
+}
+
+/** Cells a square, for how far the light has run round corners. */
+const C = 4;
+/** An even number for a spot of the map, always the same. */
+const speck = (x: number, y: number) => {
+  const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return v - Math.floor(v);
+};
+/** Slow waves over the ground, 0 to 1: the light's edge is nowhere quite even. */
+function waves(x: number, y: number): number {
+  const [i, j] = [Math.floor(x), Math.floor(y)];
+  const [u, v] = [smooth(x - i, 0, 1), smooth(y - j, 0, 1)];
+  return (speck(i, j) * (1 - u) + speck(i + 1, j) * u) * (1 - v) + (speck(i, j + 1) * (1 - u) + speck(i + 1, j + 1) * u) * v;
+}
+
+/** How far every cell is on foot, round walls, stalls and wagons (Infinity: not lit). */
+function runOut(open: Uint8Array, w: number, h: number, fx: number, fy: number, most: number): Float32Array {
+  const far = new Float32Array(w * h).fill(Infinity);
+  // (cells by how far they are, in steps of a twentieth of a square)
+  const rings: number[][] = [[]];
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    if (Math.hypot((i + 0.5) / C - fx, (j + 0.5) / C - fy) > 0.45) continue;
+    far[j * w + i] = 0;
+    rings[0].push(j * w + i);
+  }
+  for (let r = 0; r < rings.length; r++)
+    for (const k of rings[r] ?? []) {
+      if (Math.round(far[k] * 20) !== r) continue;
+      const [x, y] = [k % w, Math.floor(k / w)];
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const [nx, ny] = [x + dx, y + dy];
+        if ((!dx && !dy) || nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const n = ny * w + nx;
+        if (!open[n] || (dx && dy && (!open[y * w + nx] || !open[ny * w + x]))) continue;
+        const d = far[k] + (dx && dy ? 0.3 : 0.25);
+        if (d >= far[n] - 1e-4 || d > most) continue;
+        far[n] = d;
+        (rings[Math.round(d * 20)] ??= []).push(n);
+      }
+    }
+  return far;
+}
+
+/** The light as a picture (white, to be tinted) and where it lies on the map: a pool round the creature, fading out unevenly. */
+export function fieldLight({ squares, walls, tall, from, reach }: FieldSpec): { canvas: HTMLCanvasElement; glow: Uint8Array; x: number; y: number; w: number; h: number } | null {
   if (!squares.size) return null;
   const at = [...squares].map((k) => k.split(',').map(Number));
   const [xs, ys] = [at.map((p) => p[0]), at.map((p) => p[1])];
   const [x0, y0] = [Math.min(...xs) - PAD, Math.min(...ys) - PAD];
-  const [W, H] = [(Math.max(...xs) + 1 + PAD - x0) * Q, (Math.max(...ys) + 1 + PAD - y0) * Q];
-  const raw = new Float32Array(W * H);
-  for (const [x, y] of at) for (let j = 0; j < Q; j++) raw.fill(1, ((y - y0) * Q + j) * W + (x - x0) * Q, ((y - y0) * Q + j) * W + (x - x0 + 1) * Q);
-  // The staircase edge rounded off, then light that is strongest near the edge and faint in the middle.
-  const shape = blur(raw, W, H, 5).map((v) => smooth(v, 0.3, 0.6));
-  const near = blur(shape, W, H, 2);
-  const wide = blur(shape, W, H, 6);
+  const [across, down] = [Math.max(...xs) + 1 + PAD - x0, Math.max(...ys) + 1 + PAD - y0];
+  const [w, h] = [across * C, down * C];
+  const open = new Uint8Array(w * h);
+  for (const [x, y] of at) for (let j = 0; j < C; j++) open.fill(1, ((y - y0) * C + j) * w + (x - x0) * C, ((y - y0) * C + j) * w + (x - x0 + 1) * C);
+  const inTall = (x: number, y: number) =>
+    tall.some((s) => {
+      const [dx, dy, cos, sin] = [x - s.x, y - s.y, Math.cos(s.a), Math.sin(s.a)];
+      return Math.abs(dx * cos + dy * sin) < s.w / 2 && Math.abs(dy * cos - dx * sin) < s.h / 2;
+    });
+  if (tall.length) for (let k = 0; k < open.length; k++) if (open[k] && inTall(x0 + ((k % w) + 0.5) / C, y0 + (Math.floor(k / w) + 0.5) / C)) open[k] = 0;
+  for (const [ax, ay, bx, by] of walls) {
+    const n = Math.ceil(Math.hypot(bx - ax, by - ay) * C * 2);
+    for (let i = 0; i <= n; i++) {
+      const [x, y] = [Math.floor((ax + ((bx - ax) * i) / n - x0) * C), Math.floor((ay + ((by - ay) * i) / n - y0) * C)];
+      if (x >= 0 && y >= 0 && x < w && y < h) open[y * w + x] = 0;
+    }
+  }
+  const far = runOut(open, w, h, from.x - x0, from.y - y0, reach + 1);
+  const cells = new Float32Array(w * h);
+  for (let k = 0; k < cells.length; k++) {
+    const d = far[k];
+    if (d === Infinity) continue;
+    const [x, y] = [x0 + (k % w) / C, y0 + Math.floor(k / w) / C];
+    // (bays and tongues, wide and small ones; never past where one can get to)
+    const less = 1.7 * waves(x / 2.3, y / 2.3) + 0.5 * waves(x + 40, y + 40);
+    const end = Math.max(1, reach + 0.7 - less);
+    cells[k] = (1 - smooth(d, end - Math.min(2, end * 0.6), end)) * (0.7 + 0.3 * (1 - d / (reach + 1)));
+  }
+  const soft = blur(cells, w, h, 1);
+  const [W, H] = [across * Q, down * Q];
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
   const img = ctx.createImageData(W, H);
-  for (let i = 0; i < near.length; i++) {
-    const v = near[i];
-    const edge = Math.max(0, 1 - Math.abs(v - 0.5) * 2) ** 2;
-    img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = 255;
-    img.data[i * 4 + 3] = 255 * Math.min(1, 0.42 * v + 0.3 * edge + 0.5 * v * Math.max(0, 1 - wide[i] * 1.05));
-  }
+  for (let j = 0; j < H; j++)
+    for (let i = 0; i < W; i++) {
+      // (between the four cells round this pixel)
+      const [u, v] = [Math.max(0, ((i + 0.5) * C) / Q - 0.5), Math.max(0, ((j + 0.5) * C) / Q - 0.5)];
+      const [x, y] = [Math.min(w - 2, Math.floor(u)), Math.min(h - 2, Math.floor(v))];
+      const [p, q, k] = [Math.min(1, u - x), Math.min(1, v - y), y * w + x];
+      const o = (j * W + i) * 4;
+      img.data[o] = img.data[o + 1] = img.data[o + 2] = 255;
+      img.data[o + 3] = 255 * 0.8 * ((soft[k] * (1 - p) + soft[k + 1] * p) * (1 - q) + (soft[k + w] * (1 - p) + soft[k + w + 1] * p) * q);
+    }
   ctx.putImageData(img, 0, 0);
-  // Beyond a wall it is dark: the strip behind each wall next to the light is wiped.
   ctx.globalCompositeOperation = 'destination-out';
+  // It falls beside stalls and wagons, never on top of them.
+  for (const s of tall) {
+    ctx.save();
+    ctx.translate((s.x - x0) * Q, (s.y - y0) * Q);
+    ctx.rotate(s.a);
+    ctx.fillRect((-s.w / 2) * Q, (-s.h / 2) * Q, s.w * Q, s.h * Q);
+    ctx.restore();
+  }
+  // Beyond a wall it is dark: the strip behind each wall next to the light is wiped.
   const inside = (x: number, y: number) => squares.has(`${Math.floor(x)},${Math.floor(y)}`);
   for (const [ax, ay, bx, by] of walls) {
     if (Math.max(ax, bx) < x0 || Math.min(ax, bx) > x0 + W / Q || Math.max(ay, by) < y0 || Math.min(ay, by) > y0 + H / Q) continue;

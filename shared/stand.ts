@@ -1,5 +1,5 @@
 // How creatures stand in the picture: a little off the middle of their square, each turned its
-// own way, a gang leaning together, so nobody sees a grid. Only for drawing (and for tapping
+// own way, so nobody sees a grid. Only for drawing (and for tapping
 // what is drawn): the rules go by the squares. Worked out from who stands where, so every
 // screen shows the same, and only from the creatures that screen has: someone hidden can't
 // show in how the others stand.
@@ -14,10 +14,12 @@ import { placeFits } from './walk.ts';
 export interface Stance extends Point {
   /** Which way it looks, in degrees (0 right, 90 down). */
   a: number;
+  /** Drawn a touch bigger or smaller than others of its kind. */
+  size?: number;
 }
 
 /** A number from 0 to 1, always the same for the same words. */
-function luck(words: string): number {
+export function luck(words: string): number {
   let h = 2166136261;
   for (let i = 0; i < words.length; i++) h = Math.imul(h ^ words.charCodeAt(i), 16777619);
   h = Math.imul(h ^ (h >>> 15), 2246822507);
@@ -25,8 +27,10 @@ function luck(words: string): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/** At most this far off the middle: two neighbours leaning to each other still have room for their shoulders. */
-const MOST = 0.14;
+/** At most this far off the middle of their squares. */
+const MOST = 0.34;
+/** How far apart two neighbours' middles stay, for each square across: room for their shoulders. */
+const ROOM = 0.82;
 const degrees = (from: Point, to: Point) => (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI;
 
 const TABLES = new Set(['table', 'long table', 'bar', 'counter', 'side table', 'desk']);
@@ -54,30 +58,45 @@ export function tableBy(features: Feature[] | undefined, p: Point): Point | null
 
 /** Where everyone stands and looks. `tokens`: those this screen shows. */
 export function stances(tokens: Token[], place: Pick<Place, 'walls' | 'features' | 'doors'> | null | undefined, fight: boolean): Map<string, Stance> {
-  const out = new Map<string, Stance>();
   const here = tokens.filter((t) => !t.left);
-  for (const t of here) {
-    const span = spanOf(t) || 1;
-    const key = `${t.id}:${t.x},${t.y}`;
-    const at = { x: t.x, y: t.y };
-    if (t.off) Object.assign(at, { x: t.x + t.off.x, y: t.y + t.off.y });
-    // (someone standing between the squares walked there: that is the place)
-    else if (onSquares(t, span) && !t.up) {
-      let dx = (luck(`x${key}`) - 0.5) * 0.18;
-      let dy = (luck(`y${key}`) - 0.5) * 0.18;
-      const gang = t.kind === 'monster' ? here.filter((o) => o.id !== t.id && o.kind === 'monster' && !o.up && sameSide(t, o) && dist(o, t) < (span + (spanOf(o) || 1)) / 2 + 0.6) : [];
-      if (gang.length) {
-        dx += (gang.reduce((s, o) => s + o.x - t.x, 0) / gang.length) * 0.11;
-        dy += (gang.reduce((s, o) => s + o.y - t.y, 0) / gang.length) * 0.11;
+  const all = here
+    .map((t) => {
+      const span = spanOf(t) || 1;
+      const key = `${t.id}:${t.x},${t.y}`;
+      const at = { x: t.x + (t.off?.x ?? 0), y: t.y + (t.off?.y ?? 0) };
+      // (someone standing between the squares walked there: that is the place)
+      const loose = !t.off && !t.up && onSquares(t, span);
+      if (loose) {
+        const [turn, far] = [luck(`turn${key}`) * Math.PI * 2, (0.35 + 0.65 * luck(`far${key}`)) * MOST * Math.min(1, span)];
+        at.x += Math.cos(turn) * far;
+        at.y += Math.sin(turn) * far;
       }
-      const k = Math.min(1, MOST / Math.hypot(dx, dy)) * Math.min(1.5, Math.max(0.5, span));
-      const p = { x: t.x + dx * k, y: t.y + dy * k };
+      return { t, span, key, at, loose };
+    })
+    .sort((a, b) => (a.t.id < b.t.id ? -1 : 1));
+  // Nobody stands in anybody: those too close step apart, still within their own squares. (Those
+  // the players see never step aside for someone hidden: it would show where that one is.)
+  for (let round = 0; round < 8; round++)
+    for (const a of all)
+      for (const b of all) {
+        if (a === b || !a.loose || !!a.t.up !== !!b.t.up || (b.t.hidden && !a.t.hidden)) continue;
+        const d = dist(a.at, b.at) || 0.01;
+        const short = ((a.span + b.span) / 2) * ROOM - d;
+        if (short <= 0) continue;
+        const k = (short / d) * (b.loose ? 0.5 : 1);
+        a.at.x += (a.at.x - b.at.x) * k;
+        a.at.y += (a.at.y - b.at.y) * k;
+        const out = Math.hypot(a.at.x - a.t.x, a.at.y - a.t.y);
+        const most = MOST * Math.min(1, a.span);
+        if (out > most) Object.assign(a.at, { x: a.t.x + ((a.at.x - a.t.x) * most) / out, y: a.t.y + ((a.at.y - a.t.y) * most) / out });
+      }
+  return new Map(
+    all.map(({ t, span, key, at, loose }) => {
       // (not with a shoulder in the wall)
-      if (placeFits(place, p, span)) Object.assign(at, p);
-    }
-    out.set(t.id, { ...at, a: looks(t, here, place?.features, fight) + (luck(`a${key}`) - 0.5) * 18 });
-  }
-  return out;
+      const fits = loose ? ([1, 0.5, 0].map((k) => ({ x: t.x + (at.x - t.x) * k, y: t.y + (at.y - t.y) * k })).find((p) => placeFits(place, p, span)) ?? t) : at;
+      return [t.id, { x: fits.x, y: fits.y, a: looks(t, here, place?.features, fight) + (luck(`a${key}`) - 0.5) * 34, size: t.kind === 'monster' ? 0.93 + 0.14 * luck(`size${t.id}`) : 1 }];
+    }),
+  );
 }
 
 function looks(t: Token, here: Token[], features: Feature[] | undefined, fight: boolean): number {

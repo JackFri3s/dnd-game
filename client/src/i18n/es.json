@@ -2605,5 +2605,9 @@
 "{}'s turn": "Turno de {}",
 "An enemy is right beside you: Disadvantage": "Tienes un enemigo justo al lado: Desventaja",
 "an enemy within 5 ft": "un enemigo a 5 pies o menos",
-"{}: Disadvantage (an enemy within 5 ft)": "{}: Desventaja (un enemigo a 5 pies o menos)"
+"{}: Disadvantage (an enemy within 5 ft)": "{}: Desventaja (un enemigo a 5 pies o menos)",
+"There is no room to stand there.": "Ahí no hay sitio para ponerse.",
+"{} is there.": "{} está ahí.",
+"Someone is in the way.": "Hay alguien en medio.",
+"Someone is there.": "Ahí hay alguien."
 }

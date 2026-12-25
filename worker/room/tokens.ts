@@ -4,6 +4,8 @@ import { inParty, tokenForCharacter, tokensOfLeaver } from '../../shared/party.t
 import { crossesWall } from '../../shared/places.ts';
 import { putDown } from '../../shared/walk.ts';
 import { heightAt, inRampart, settleHeight } from '../../shared/rampart.ts';
+import { filled } from '../../shared/solid.ts';
+import { luck } from '../../shared/stand.ts';
 import { type Character, SEATS, type SeatId, type Token } from '../../shared/protocol.ts';
 import { characterOf, deleteToken, hasCondition, removeFromCombat } from './rules.ts';
 import { GameError, type StoredMember, type StoredRoom } from './types.ts';
@@ -40,7 +42,7 @@ export function freeSpot(room: StoredRoom, start: Step, exceptId?: string, span 
     return { ...spot, up: heightAt(place.features, spot, true, span) };
   }
   // Not on the other side of a wall from where it was wanted.
-  return freeSpotNear({ x: start.x, y: start.y }, taken, room.board, (p) => crossesWall(place, start, p) || inRampart(place.features, p), span);
+  return freeSpotNear({ x: start.x, y: start.y }, taken, room.board, (p) => crossesWall(place, start, p) || inRampart(place.features, p) || filled(place?.features, p), span);
 }
 
 const standing = (room: StoredRoom) => ({ board: room.board, place: room.places[room.placeId], tokens: Object.values(room.tokens) });
@@ -76,7 +78,9 @@ export function settleOnSquares(room: StoredRoom, seen: (t: Token) => boolean = 
     const others = Object.values(room.tokens).filter((o) => o.id !== t.id && !o.left && !loose.has(o));
     if (onSquares(t, spanOf(t) || 1) && !crowds(t, spanOf(t) || 1, others)) continue;
     const from = { x: t.x, y: t.y };
-    Object.assign(t, freeSpotNear(from, others, room.board, (p) => crossesWall(place, from, p), spanOf(t) || 1));
+    // (not on a stall or a wagon next to it, unless it was put up there)
+    const top = filled(features, from);
+    Object.assign(t, freeSpotNear(from, others, room.board, (p) => crossesWall(place, from, p) || (!top && filled(features, p)), spanOf(t) || 1));
     const [x, y] = [from.x - t.x, from.y - t.y].map((v) => Math.round(v * 1000) / 1000);
     if (Math.hypot(x, y) <= 1.5) t.off = { x, y };
     else delete t.off;
@@ -106,9 +110,26 @@ export function roomySpot(room: StoredRoom, start: Point, span = 1) {
   const crowded = (p: Point) => party.some((t) => beside(t, p)) || ways.some((e) => Math.hypot(e.x - p.x, e.y - p.y) < 1.3);
   if (heightAt(place?.features, start, false, span)) return freeSpot(room, start, undefined, span);
   const spot = room.combat
-    ? freeSpotNear(start, Object.values(room.tokens).filter((t) => !t.left), room.board, (p) => crossesWall(place, start, p) || inRampart(place?.features, p) || crowded(p), span)
+    ? freeSpotNear(start, Object.values(room.tokens).filter((t) => !t.left), room.board, (p) => crossesWall(place, start, p) || inRampart(place?.features, p) || filled(place?.features, p) || crowded(p), span)
     : putDown(standing(room), start, span, undefined, (p) => !crowded(p));
   return crowded(spot) || crossesWall(place, start, spot) ? freeSpot(room, start, undefined, span) : spot;
+}
+
+/**
+ * A spot for one more monster of a gang: they stand about loosely round each other, some close
+ * together, one ahead, one behind, never in rows. The same places for the same gang.
+ */
+export function gangSpot(room: StoredRoom, start: Point, span = 1, chosen = false) {
+  const put = (at: Point) => (chosen ? freeSpot(room, at, undefined, span) : roomySpot(room, at, span));
+  const place = room.places[room.placeId];
+  const gang = Object.values(room.tokens).filter((t) => t.kind === 'monster' && !t.left && !t.up && Math.hypot(t.x - start.x, t.y - start.y) < 7);
+  if (!gang.length) return put(start);
+  const middle = { x: gang.reduce((s, t) => s + t.x, 0) / gang.length, y: gang.reduce((s, t) => s + t.y, 0) / gang.length };
+  const key = `${room.placeId}:${gang.map((t) => t.id).join()}`;
+  const [turn, way] = [luck(`turn${key}`) * Math.PI * 2, 0.5 + 0.55 * Math.sqrt(gang.length) + luck(`way${key}`) * 0.8];
+  const at = { x: middle.x + Math.cos(turn) * way * Math.max(1, span), y: middle.y + Math.sin(turn) * way * Math.max(1, span) };
+  const open = at.x > 1 && at.y > 1 && at.x < room.board.w - 1 && at.y < room.board.h - 1 && !crossesWall(place, start, at);
+  return put(open ? at : start);
 }
 
 /**
