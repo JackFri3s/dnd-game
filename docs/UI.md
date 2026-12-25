@@ -12,6 +12,7 @@
   `shared/options.ts`) and the dock moves into
   the menu, so the map stays in view. Nothing should need precise taps on the map.
 - **Reactions**: one card for all of them (`Reaction.tsx`, asked by `worker/room/reactions.ts`): the fight waits, the DM can go on without.
+- **What just happened**: the scene on the map first (nothing over it), a number at the creature as the blow lands, then one short line at the bottom of the Main Screen (`Strikes.tsx`): at most three names, else "5 hurt · 4 go down!". The roll's card isn't shown as well. The line and numbers never wait for a tap, and a tap never waits for them.
 - **On the map in a fight**: name tags grow when zoomed out and go away where they would cover others (`board/tags.ts`); numbers at a creature stand in piles; the DM's map shows the whole fight once when it begins and with "Show the fight", never by itself after that; the DM's windows for ideas and rolls take a corner that is free of the creatures concerned (`ClearOf`).
 - **Installing** (`Install.tsx`): the invitation stands on the first page and in the player's lobby, never in the game; "No, thanks" is for good and Settings keeps it. A button where the browser offers one, Apple's steps on an iPhone or iPad.
 - **No connection** (`pages/Offline.tsx`): one quiet line on top ("No connection: this is from 21:40") and only things to read; no button that would need the server.

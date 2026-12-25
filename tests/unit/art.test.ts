@@ -74,6 +74,13 @@ test('textures are read with the index, bad ones dropped', () => {
   assert.equal(parseArtIndex({ ...goodIndex(), textures: { a: 1 } })!.textures, undefined);
 });
 
+test('the sheet of the fight effects is read with the index, a bad one dropped', () => {
+  const fx = { file: 'fx-0123456789.webp', w: 100, h: 50, at: { sword: [0, 0, 40, 20] } };
+  assert.deepEqual(parseArtIndex(JSON.parse(JSON.stringify({ ...goodIndex(), fx })))!.fx, fx);
+  assert.equal(parseArtIndex({ ...goodIndex(), fx: { ...fx, file: '../x.webp' } })!.fx, undefined);
+  assert.equal(parseArtIndex(goodIndex())!.fx, undefined);
+});
+
 test('every map thing and texture has a rule', () => {
   const noRule = ['market-stall']; // no picture in the packs yet (docs/ART-GAPS.md)
   for (const k of MAP_THINGS) if (!noRule.includes(k)) assert.ok(MAP_RULES[k], k);

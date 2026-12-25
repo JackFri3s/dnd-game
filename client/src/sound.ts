@@ -262,8 +262,13 @@ class SoundEngine {
     );
   }
 
+  /** Something lands in a fight: a few seconds of it, no more. */
+  blow(file: string, volume: number) {
+    if (this.ctx && this.running && this.scene) void this.once(file, volume, 0, this.small, 4);
+  }
+
   /** One short sound, once: how loud, and from the left (−1) or the right (1). */
-  private async once(file: string, volume: number, pan: number, out: AudioNode = this.small) {
+  private async once(file: string, volume: number, pan: number, out: AudioNode = this.small, most?: number) {
     const ctx = this.ctx!;
     let load = this.buffers.get(file);
     if (!load) {
@@ -283,6 +288,10 @@ class SoundEngine {
     side.pan.value = pan;
     src.connect(gain).connect(side).connect(out);
     src.start();
+    if (most && buffer.duration > most) {
+      gain.gain.setTargetAtTime(0, ctx.currentTime + most - 1, 0.35);
+      src.stop(ctx.currentTime + most + 0.5);
+    }
   }
 
   /** Dice thrown on the table: a throw or two, more for a handful. */

@@ -355,7 +355,8 @@ export interface Strike {
   to: string;
   /** "Longsword", "Fireball", the trap's name. */
   with: string;
-  how: 'melee' | 'ranged' | 'spell' | 'heal' | 'trap';
+  /** 'cast': magic that neither hurts nor heals (a blessing, a shield, where an area bursts): only for the picture. */
+  how: 'melee' | 'ranged' | 'spell' | 'heal' | 'trap' | 'cast';
   /** The rules weapon or spell (item or spell index), when it is one; the area the spell filled. */
   weapon?: string;
   spell?: string;
@@ -366,6 +367,12 @@ export interface Strike {
   damage: number;
   healed?: number;
   fell?: boolean;
+  /** What a failed saving throw brought on ("paralyzed"). */
+  condition?: string;
+  /** Magic Missile: how many darts flew at this creature. */
+  darts?: number;
+  /** What turned the blow aside: the spell Shield, or a shield on the arm. */
+  guard?: 'spell' | 'shield';
   /** Several monsters of one kind attacking together: the same for all of them. */
   together?: string;
 }

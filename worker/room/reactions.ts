@@ -94,7 +94,7 @@ export async function offerCounterspell(game: Game, room: StoredRoom, caster: To
       id: crypto.randomUUID(), byId: t.ownerId, byName: t.name, label: `${t.name} casts Counterspell`,
       groups: [], modifier: 0, total: 0, at: Date.now(), outcomes: [outcome],
     }, undefined, t);
-    game.struck(room, roll, t, { with: 'Counterspell', how: 'spell' });
+    game.struck(room, roll, t, { with: 'Counterspell', how: 'spell', spell: 'counterspell' });
     if (!saved) return true;
   }
   return false;

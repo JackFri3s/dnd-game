@@ -1203,11 +1203,15 @@ button.diamond:disabled { cursor: default; opacity: 1; }
   80% { opacity: 1; }
   100% { opacity: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .map-hits .strike-number { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .map-hits .strike-number { animation-name: strike-shown; } .strike-line { animation-duration: 0.01s; } }
+@keyframes strike-shown { from { opacity: 0; } 1% { opacity: 1; } 99% { opacity: 1; } to { opacity: 0; } }
 .strike-edge { position: absolute; width: max-content; left: 50%; bottom: 20px; translate: -50% 0; z-index: 15; max-width: min(72vw, 1100px); pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .strike-edge.fight { bottom: 156px; }
 .strike-edge.on-dm { max-width: 90%; }
 .strike-line { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 14px; padding: 6px 18px; border-radius: var(--r); background: rgb(20 12 6 / 0.78); color: #f3e5c4; font-size: var(--fs-l); }
+/* (it comes when the scene has been seen, see Strikes.tsx) */
+.strike-line { animation: strike-told 0.35s ease-out both; }
+@keyframes strike-told { from { opacity: 0; translate: 0 8px; } }
 .strike-line strong { font: 400 var(--fs-xl)/1.3 var(--font-head); }
 .strike-line em { opacity: 0.8; font-size: var(--fs-m); }
 .strike-who.hurt b, .strike-who.crit b, .strike-line .strike-fell { color: #ffb09c; }
@@ -1371,8 +1375,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .token-ring-top { fill: none; }
 .token-tag circle { stroke: rgb(0 0 0 / 0.4); stroke-width: 0.02; }
 .token-tag .token-label { font-size: 0.17px; }
-.token.down .token-pic, .token.down .token-tag { opacity: 0.35; }
-.token.dying .token-pic, .token.stable .token-pic { opacity: 0.6; }
+.token.down .token-tag { opacity: 0.62; }
 .art-credit-line { margin-top: var(--sp-3); font-size: 11px; text-align: center; }
 .art-credit { position: absolute; z-index: 1; font-size: 10px; line-height: 1.2; color: rgb(255 255 255 / 0.75); text-shadow: 0 0 3px rgb(0 0 0 / 0.8); pointer-events: none; max-width: 60%; }
 .table-frame .frame { fill: none; stroke: var(--frame); }
@@ -1380,7 +1383,6 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .turn-ring { fill: none; stroke: var(--range); stroke-width: 0.06; stroke-dasharray: 0.12 0.08; animation: turn-spin 6s linear infinite; }
 @keyframes turn-spin { to { stroke-dashoffset: -2; } }
 .token.down .token-body, .token.down .token-ring { opacity: 0.35; }
-.down-cross { stroke: var(--range); stroke-width: 0.08; stroke-linecap: round; }
 .token.dying .token-body, .token.dying .token-ring, .token.stable .token-body, .token.stable .token-ring { opacity: 0.6; }
 .dying-ring { fill: none; stroke: var(--range); stroke-width: 0.06; stroke-dasharray: 0.06 0.06; animation: dying-pulse 1.6s ease-in-out infinite; pointer-events: none; }
 @keyframes dying-pulse { 50% { stroke-opacity: 0.25; } }
@@ -2043,20 +2045,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .trap.tappable { cursor: pointer; }
 .bubble-box { fill: #fffdf6; stroke: #2a2a2a; stroke-width: 0.04; }
 .bubble-text { fill: #1a1a1a; font-family: inherit; }
-.area-fx { fill-opacity: 0; pointer-events: none; animation: spell-flare 1.6s ease-out forwards; }
-@keyframes spell-flare {
-  0% { fill-opacity: 0.85; stroke-opacity: 1; }
-  30% { fill-opacity: 0.55; }
-  100% { fill-opacity: 0; stroke-opacity: 0; }
-}
-.fx-fire { fill: #ff7a1a; stroke: #ffd23f; }
-.fx-cold { fill: #7fd4ff; stroke: #e6f7ff; }
-.fx-storm { fill: #ffe45c; stroke: #9fb4ff; }
-.fx-poison { fill: #7bd34f; stroke: #c3f59f; }
-.fx-dark { fill: #4b2a6b; stroke: #9b6bd1; }
-.fx-light { fill: #fff3b0; stroke: #ffffff; }
-.fx-magic { fill: #b08cff; stroke: #e7dcff; }
-@media (prefers-reduced-motion: reduce) { .area-fx { animation-duration: 0.01s; } .roll-settled { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .roll-settled { animation: none; } }
 .region-overlay { position: fixed; inset: 0; z-index: 18; display: grid; place-items: center; background: #15120e; }
 .region-table-map { width: min(100vw, 150vh); height: auto; display: block; }
 .travel-route.done { stroke-dasharray: none; opacity: 0.55; }

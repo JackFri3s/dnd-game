@@ -52,6 +52,17 @@ export interface ArtIndex {
   things: Record<string, number[]>;
   /** Texture key (see TEXTURES) → its repeating picture. Older indexes have none. */
   textures?: Record<string, ArtTexture>;
+  /** The pictures of the fight's effects, on one sheet of their own. Older indexes have none. */
+  fx?: ArtEffects;
+}
+
+/** The effects' sheet (scripts/art/effects.ts): downloaded when a fight starts, half its size on phones ('medium'). */
+interface ArtEffects {
+  file: string;
+  w: number;
+  h: number;
+  /** Each picture's place on the sharp sheet: x, y, width, height. */
+  at: Record<string, [number, number, number, number]>;
 }
 
 /** Squares a creature of each size takes (Tiny and Small creatures still get one square). */
@@ -61,7 +72,7 @@ export const SIZE_SQUARES: Record<string, number> = { Tiny: 1, Small: 1, Medium:
  * The name of the art index this build of the game reads. A new art build that looks different
  * gets a new name, so screens still running the old game keep reading the old index and atlases.
  */
-export const ART_INDEX = 'index-19.json';
+export const ART_INDEX = 'index-20.json';
 
 export const ART_CREDIT = 'Map art and tokens from Forgotten Adventures, www.forgotten-adventures.net';
 
@@ -293,6 +304,11 @@ export function parseArtIndex(data: unknown): ArtIndex | null {
       if (t && isFile(t.file) && isNum(t.w) && isNum(t.h) && t.w > 0 && t.h > 0 && t.w <= 100 && t.h <= 100) textures[key] = { file: t.file, w: t.w, h: t.h };
     }
   }
+  // The effects: a bad picture is left out (the game paints its own).
+  const f = d.fx;
+  const fx: ArtEffects | null = f && isFile(f.file) && isNum(f.w) && isNum(f.h) && f.w > 0 && f.h > 0 && f.at && typeof f.at === 'object'
+    ? { file: f.file, w: f.w, h: f.h, at: Object.fromEntries(Object.entries(f.at).filter(([, p]) => Array.isArray(p) && p.length === 4 && p.every(isNum) && p[0] >= 0 && p[1] >= 0 && p[2] > 0 && p[3] > 0 && p[0] + p[2] <= f.w && p[1] + p[3] <= f.h)) }
+    : null;
   return {
     version: 1,
     credit: typeof d.credit === 'string' ? d.credit.slice(0, 200) : ART_CREDIT,
@@ -302,5 +318,6 @@ export function parseArtIndex(data: unknown): ArtIndex | null {
     sprites: sprites.map((s) => s ?? { a: 0, x: 0, y: 0, w: 0, h: 0, u: 1, fw: 1, fh: 1, cx: 0, cy: 0 }),
     things,
     ...(Object.keys(textures).length ? { textures } : {}),
+    ...(fx ? { fx } : {}),
   };
 }

@@ -709,7 +709,7 @@ export function PlayerGame({
         <AttemptResult state={state} />
       </div>
       <RollAsk store={store} state={state} meId={me.id} />
-      {home && <RollToasts state={state} flat told={new Set(state.attempts?.flatMap((a) => a.rollIds ?? []))} />}
+      {home && <RollToasts state={state} flat told={state.attempts?.flatMap((a) => a.rollIds ?? [])} />}
       {home && <TableSound state={state} wanted={wantsSound} />}
       {home && state.showing && handoutClosed !== state.showing.id && <TableHandout state={state} onClose={() => setHandoutClosed(state.showing!.id)} />}
       {state.recap && recapSeen !== state.recap.title + state.recap.lines.length && <RecapOverlay state={state} onClose={() => setRecapSeen(state.recap!.title + state.recap!.lines.length)} />}
