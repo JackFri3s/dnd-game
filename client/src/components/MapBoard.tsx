@@ -376,8 +376,9 @@ export function MapBoard({
     const newPlace = gliding.current !== state.placeId;
     gliding.current = state.placeId;
     const same = (a: Camera, b: Camera) => a.x === b.x && a.y === b.y && a.scale === b.scale;
-    // (asked to look elsewhere right after a turn of the wheel: that counts, not where the wheel had got to)
-    if (!same(asked.current, camera) && gesturing.current && !pointers.current.size) {
+    // (asked to look somewhere right after a turn of the wheel: that counts, not where the wheel had got
+    // to, also when it is the very view asked for last time)
+    if (asked.current !== camera && gesturing.current && !pointers.current.size) {
       clearTimeout(wheelTimer.current);
       gesturing.current = false;
     }
