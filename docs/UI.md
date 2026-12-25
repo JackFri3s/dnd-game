@@ -7,7 +7,9 @@
   turns on "The Main Screen lies flat on the table": then players pick a seat and their names and dice face them.
 - **Player phone** (`PlayerGame.tsx`): one hand, thumbs. Big touch targets (44 px+). Your character on top, the
   place name, labelled buttons on the right edge (Torch, Me, Table), the actions sheet and the dock at the bottom.
-  In a fight the sheet stays small (the turn at its top, the cards in one row to swipe) and the dock moves into
+  In a fight the turn stays at the top of the sheet (End turn, what's used, feet left); you tap who or where
+  on the map and the sheet shows only what works there, best first (`FightSheet.tsx`, order and reasons in
+  `shared/options.ts`) and the dock moves into
   the menu, so the map stays in view. Nothing should need precise taps on the map.
 - **DM device** (`DmGame.tsx`): a tablet or laptop. The map with a toolbar over it (Undo, the **Scene** menu: fog,
   time of day, weather, grid, passing time; the **Main Screen** menu; Start a fight; the menu), and the panel with

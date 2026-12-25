@@ -1,7 +1,7 @@
 // Weapon Mastery: a fighter masters the warhammer (Push) and the mace (Sap). A hit with the
 // warhammer pushes the mimic away; in a fight a hit with the mace saps it, so its next
 // attack roll has disadvantage.
-import { addMonster, aim, check, dragNear, makeCharacter, nextTurnUntil, startGame, tapToken, toTurnOf } from './helpers.mjs';
+import { addMonster, aim, allActions, check, dragNear, makeCharacter, nextTurnUntil, startGame, tapToken, toTurnOf } from './helpers.mjs';
 
 /** Attacks the mimic with a weapon card and returns the result's text (closing it). */
 async function attack(p, card) {
@@ -66,6 +66,7 @@ export default async function (t) {
   let sapped = false;
   for (let round = 0; round < 12 && !sapped; round++) {
     await toTurnOf(dm, ana);
+    await allActions(ana);
     const text = await attack(ana, 'Mace');
     sapped = /Sap: Mimic has disadvantage/.test(text);
     await ana.getByTestId('end-turn').click();

@@ -223,6 +223,28 @@ if (pway) {
   await measure('phone', 'tap a way in', () => tapEl(ana, pway), [[ana, `${q('[data-testid="entrance-bar"]')} || document.querySelectorAll('.error').length > ${errors}`]]);
 }
 
+// ---- a turn in a fight, on the player's phone: tap an enemy, attack it, tap the ground ----
+await dm.getByRole('button', { name: 'Back to all creatures' }).click({ timeout: 2000 }).catch(() => {});
+await dm.getByTestId('tab-combat').dispatchEvent('click');
+await dm.getByTestId('start-combat').dispatchEvent('click');
+await ana.getByTestId('roll-initiative').dispatchEvent('click');
+await dm.waitForTimeout(1500);
+await dm.getByTestId('begin-combat').dispatchEvent('click');
+for (let i = 0; i < 8 && !(await ana.getByTestId('end-turn').count()); i++) {
+  await dm.getByTestId('next-turn').dispatchEvent('click');
+  await dm.waitForTimeout(1500);
+}
+if (await ana.getByTestId('end-turn').count()) {
+  const foe = ana.getByTestId('token-Goblin Warrior');
+  if (await foe.count()) {
+    await measure('phone', 'fight: tap an enemy', () => tapEl(ana, foe), [[ana, q('[data-testid="move-list"] .move-card')]]);
+    await ana.getByTestId('pick-back').dispatchEvent('click');
+  }
+  const own = await at(ana, 'Ana');
+  const size = (await ana.getByTestId('token-Ana').boundingBox()).width;
+  await measure('phone', 'fight: tap the ground', () => touch(ana, { x: own.x - size * 1.1, y: own.y }), [[ana, q('[data-testid="pick-title"]')]]);
+}
+
 if (json) writeFileSync(json, JSON.stringify({ place: where, rows }, null, 1));
 if (t.errors.length) console.log('errors on a page:', t.errors.join(' | '));
 await browser.close();

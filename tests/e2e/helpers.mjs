@@ -174,6 +174,13 @@ export function whichFirst(waits) {
 }
 
 /** Taps the middle of a token (once the map is still). */
+/** In a fight, on the phone: every card the character has ("All my actions and spells"). */
+export async function allActions(page) {
+  if (await page.getByTestId('fight-all').count()) return;
+  if (await page.getByTestId('pick-back').count()) await page.getByTestId('pick-back').click();
+  await page.getByTestId('all-actions').click();
+  await page.getByTestId('fight-all').waitFor();
+}
 export async function tapToken(page, name) {
   const at = await centre(page.getByTestId(`token-${name}`));
   await page.mouse.click(at.x, at.y);

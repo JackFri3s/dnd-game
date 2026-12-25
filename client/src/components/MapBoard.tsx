@@ -72,6 +72,10 @@ interface Props {
   tableFrame?: { onMove: (center: Point) => void; following?: boolean; onFollow?: () => void };
   /** Tapping the map (e.g. to aim a spell). */
   onTapMap?: (at: Point) => void;
+  /** Tapping empty ground while nothing is being aimed (a player's turn: "This spot"). */
+  onTapGround?: (at: Step) => void;
+  /** Who or where was tapped to act on: it glows. */
+  chosen?: { tokenId: string } | { at: Point } | null;
   /** A spell area being aimed. */
   areaPreview?: AreaPreview | null;
   /** How far a token has moved this turn (combat), to count its remaining movement. */
@@ -157,6 +161,8 @@ export function MapBoard({
   faceSeats,
   tableFrame,
   onTapMap,
+  onTapGround,
+  chosen,
   areaPreview,
   movedFt,
   currentTokenId,
@@ -504,7 +510,11 @@ export function MapBoard({
     if (pointers.current.size === 0 && gesturing.current) endGesture();
     if (start && Math.hypot(start.x - e.clientX, start.y - e.clientY) < 6) {
       if (onTapMap) onTapMap(toMap(e.clientX, e.clientY));
-      else onSelectToken?.(null);
+      else if (onTapGround) {
+        // (the middle of the square tapped, up on the wall if that's what is there)
+        const at = snapToSquare(clampToBoard(toMap(e.clientX, e.clientY), state.board), 1, state.board);
+        onTapGround({ ...at, up: heightAt(state.place?.features, at, false) || undefined });
+      } else onSelectToken?.(null);
     }
   }
   function onWheel(e: React.WheelEvent) {
@@ -739,6 +749,11 @@ export function MapBoard({
     // (the pictures keep their shape, so they fill a little less than their box)
     if (thing?.t === 'furniture') picked.push({ x: thing.x, y: thing.y, w: thing.w * 0.75, h: thing.h * 0.75, a: thing.a });
     for (const p of waking ?? []) picked.push({ x: p.x, y: p.y, w: 0.4, h: 0.4, a: 0 });
+  }
+  if (chosen && 'at' in chosen) picked.push({ x: chosen.at.x, y: chosen.at.y, w: 0.5, h: 0.5, a: 0 });
+  else if (chosen) {
+    const t = tokenInfo.find((x) => x.token.id === chosen.tokenId);
+    if (t) picked.push({ x: t.at.x, y: t.at.y, w: t.span * 0.9, h: t.span * 0.9, a: 0 });
   }
   const spec: OverlaySpec = {
     px,
@@ -1065,10 +1080,11 @@ export function MapBoard({
             </div>
           </>
         )}
+        {chosen && 'at' in chosen && <div className="map-mark" style={box(chosen.at.x - 0.5, chosen.at.y - 0.5, 1, 1)} data-testid="chosen-spot" />}
         {tokenInfo.map(({ token, dragging, at, rotation, spells, out, conditionText, why, pic, span }) => (
           <div
             key={token.id}
-            className={`token ${token.kind} ${token.hidden ? 'hidden-token' : ''} ${selectedTokenId === token.id ? 'selected' : ''} ${dragging ? 'dragging' : ''} ${canDrag(token) ? 'draggable' : ''} ${currentTokenId === token.id ? 'current' : ''} ${out === 'out' ? 'down' : ''} ${out === 'dying' ? 'dying' : ''} ${out === 'stable' ? 'stable' : ''}`}
+            className={`token ${token.kind} ${token.hidden ? 'hidden-token' : ''} ${selectedTokenId === token.id ? 'selected' : ''} ${dragging ? 'dragging' : ''} ${canDrag(token) ? 'draggable' : ''} ${currentTokenId === token.id ? 'current' : ''} ${out === 'out' ? 'down' : ''} ${out === 'dying' ? 'dying' : ''} ${out === 'stable' ? 'stable' : ''} ${chosen && 'tokenId' in chosen && chosen.tokenId === token.id ? 'chosen' : ''}`}
             style={box(at.x - span / 2, at.y - span / 2, span, span)}
             onPointerDown={(e) => onTokenPointerDown(e, token)}
             onPointerMove={(e) => onTokenPointerMove(e, token)}

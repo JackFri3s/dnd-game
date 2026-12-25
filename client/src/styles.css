@@ -590,18 +590,19 @@ label.check input, .check-row input { width: auto; margin: 0; }
 .turn-head > .grow { min-width: 0; display: grid; }
 .turn-title { min-width: 0; font: 400 var(--fs-xxl)/1.1 var(--font-head); color: var(--accent); }
 .turn-sub { color: var(--text-soft); font: var(--fs-s) var(--font-ui); }
+.use-chips .turn-feet { align-self: center; padding-left: 4px; font: 700 var(--fs-s) var(--font-ui); }
+.turn-sub .hurt { color: var(--range); }
 .turn-feet { font-weight: 700; color: var(--move); white-space: nowrap; }
 /* In a fight on a phone: small chips and options, so the cards keep their room. */
 .player-layout.in-combat .combat-bar .use-chips .use-button { height: 30px; min-height: 30px; }
-.player-layout.in-combat .turn-options-row { margin-bottom: 6px; }
-.player-layout.in-combat .turn-options-row .use-button { min-height: 34px; }
+.player-layout.in-combat .turn-options-row { margin-bottom: 0; }
 .combat-bar .end-turn { flex: none; min-height: 44px; padding: 6px 14px; }
 .combat-bar .chip-row { margin-top: 6px; }
 .combat-bar > .button.block { margin-top: var(--sp-2); }
 .combat-bar .use-chips { display: flex; gap: 6px; margin-top: var(--sp-1); }
 .combat-bar .use-chips .use-button {
-  position: relative; flex: 1 1 0; min-width: 0; height: 32px; min-height: 32px; flex-direction: row; gap: 5px;
-  padding: 0 var(--sp-2); border-radius: var(--r-pill); font-size: var(--fs-s); white-space: nowrap; overflow: visible;
+  position: relative; flex: 1 1 auto; min-width: 0; height: 32px; min-height: 32px; flex-direction: row; gap: 4px;
+  padding: 0 6px; border-radius: var(--r-pill); font-size: var(--fs-s); white-space: nowrap; overflow: visible;
 }
 .combat-bar .use-chips .use-button small { font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; }
 /* (a finger-sized area to tap around each small chip) */
@@ -613,6 +614,38 @@ label.check input, .check-row input { width: auto; margin: 0; }
 .turn-options-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 10px; }
 .turn-options-row .use-button { min-height: 44px; }
 .turn-options .error { margin: -4px 0 8px; }
+
+/* Tap who, then what: the creatures around you, and the cards of what works there */
+.fight-hint { margin: 2px 0 6px; }
+.near-row { display: flex; gap: 6px; margin: 0 calc(-1 * var(--sp-3)); padding: 0 var(--sp-3) 4px; overflow-x: auto; scrollbar-width: thin; }
+.near-chip { flex: 0 0 auto; display: grid; justify-items: center; gap: 1px; width: 82px; min-height: 64px; padding: 6px 4px; border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; box-shadow: var(--card-frame); }
+.near-chip.foe { border-top: 3px solid var(--range); }
+.near-chip.friend { border-top: 3px solid var(--ok); }
+.near-name { max-width: 100%; font: 400 var(--fs-s)/1.15 var(--font-head); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.near-chip small { font: var(--fs-xs) var(--font-ui); color: var(--text-soft); }
+.move-list { display: grid; gap: 6px; }
+.move-card { display: flex; align-items: center; gap: var(--sp-2); min-height: 52px; padding: 6px 12px; text-align: left; border: 1px solid var(--line-strong); border-left: 4px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; box-shadow: var(--card-frame); }
+.move-card .grow { display: grid; min-width: 0; }
+.move-card strong { font: 400 var(--fs-l)/1.2 var(--font-head); }
+.move-card span span { font: var(--fs-s)/1.3 var(--font-ui); color: var(--text-soft); }
+.move-card span span.error { color: var(--range); }
+.move-card b { flex: none; font: 400 var(--fs-m) var(--font-head); color: var(--accent); }
+.move-card.range { border-left-color: var(--range); }
+.move-card.spell { border-left-color: var(--spell); }
+.move-card.heal { border-left-color: var(--ok); }
+.move-card.heal strong { color: var(--ok); }
+.move-card.move { border-left-color: var(--move); }
+/* (greyed, but the reason has to be readable) */
+.move-card.cant { opacity: 1; min-height: 44px; border-style: dashed; border-left-style: solid; box-shadow: none; background: none; cursor: default; }
+.move-card.cant strong, .move-card.cant span span { color: var(--text-soft); }
+.fight-more { display: block; margin: 0 auto; min-height: 40px; }
+.slot-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 -10px; }
+.slot-row button { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-pill); background: none; color: var(--text); font: var(--fs-s) var(--font-ui); cursor: pointer; }
+.slot-row button.on { border-color: var(--spell); background: var(--accent-soft); }
+.slot-row button:disabled { opacity: 0.55; cursor: default; }
+.slot-row .hero-slot { display: inline-block; margin-left: 2px; }
+.roll-in-card { padding: 8px 12px; border: 1px solid var(--accent); border-radius: var(--r-s); background: var(--surface); box-shadow: var(--card-frame); font-size: var(--fs-m); cursor: pointer; }
+.roll-in-card .hint { margin: 0; }
 
 /* Labelled buttons on the map's right edge, and where you are */
 .map-buttons { right: 10px; display: flex; flex-direction: column; gap: var(--sp-2); }
@@ -642,16 +675,13 @@ label.check input, .check-row input { width: auto; margin: 0; }
 .dock { display: flex; gap: 2px; padding: 4px; }
 .dock.in-menu { width: 100%; padding: 0 0 var(--sp-2); }
 .dock.in-menu::before { display: none; }
-/* In a fight: a small sheet, its cards in one row to swipe through (the map matters most). */
-.player-layout.in-combat.panel-bottom .game-controls { max-height: 30dvh; }
-.player-layout.in-combat.panel-bottom .actions > .card-grid { display: contents; }
-.player-layout.in-combat.panel-bottom .actions { display: flex; gap: var(--sp-2); overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 4px; scrollbar-width: thin; }
-.player-layout.in-combat.panel-bottom .actions > .section-label { display: none; }
-.player-layout.in-combat.panel-bottom .actions .action-card { flex: 0 0 150px; scroll-snap-align: start; }
-.player-layout.in-combat.panel-bottom .actions > .concentration-row { flex: 0 0 auto; }
-/* (an action picked: only its bar, with what to do) */
-.player-layout.in-combat.panel-bottom .actions:has(> .action-bar) > :not(.action-bar) { display: none; }
-.player-layout.in-combat.panel-bottom .actions > .action-bar { flex: 1 0 100%; }
+/* In a fight: the turn stays at the top of the sheet, what can be done scrolls under it. With
+   someone tapped the sheet has one height, so going from one to the next doesn't move the map. */
+.player-layout.in-combat .game-controls { display: flex; flex-direction: column; overflow: hidden; }
+.player-layout.in-combat .game-controls > * { flex: none; }
+.player-layout.in-combat .sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 calc(-1 * var(--sp-3)); padding: 0 var(--sp-3) 4px; }
+.player-layout.in-combat.panel-bottom .game-controls { max-height: 46dvh; }
+.player-layout.in-combat.picked.panel-bottom .game-controls:not(.tucked) { height: 46dvh; max-height: 400px; }
 .player-layout.in-combat .sheet-handle { min-height: 24px; }
 .dock-btn {
   position: relative; flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
@@ -795,7 +825,7 @@ button.turn-use-box:hover { background: var(--accent-soft); }
   button.diamond::after { content: ''; position: absolute; inset: -11px; }
 }
 @media (max-height: 760px) {
-  .player-layout.panel-bottom .game-controls { max-height: 24dvh; }
+  .player-layout:not(.in-combat).panel-bottom .game-controls { max-height: 24dvh; }
   .player-layout.panel-bottom .game-menu { max-height: 40dvh; }
 }
 
