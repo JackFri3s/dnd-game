@@ -5008,7 +5008,11 @@
   "floor:earth": {
    "file": "core:Woodlands/!Wilderness/Textures/Dirt/Dirt_C_01.jpg",
    "kind": "tile",
-   "units": 5
+   "units": 5,
+   "tone": {
+    "brightness": 1.45,
+    "saturation": 0.95
+   }
   },
   "floor:tile": {
    "file": "core:!Core_Settlements/Textures/Stone_Square_Tiles/Stone_Square_Tiles_01_A.jpg",
@@ -5078,9 +5082,9 @@
    "kind": "tile",
    "units": 2.2,
    "tone": {
-    "saturation": 0.72,
-    "brightness": 0.8,
-    "contrast": 1.08
+    "saturation": 0.46,
+    "brightness": 0.86,
+    "contrast": 1.04
    }
   },
   "roof:wood": {

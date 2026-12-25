@@ -211,7 +211,7 @@ set('hang-tack', 2, 1, [['Hanging_Rail_Metal_Gray_A1_2x1', 0, 0.24, 0, 0.8], ['R
 set('hang-herbs', 2, 1, [['Hanging_Herbs_Wood_Light_B1_2x1', 0, 0, 0, 1.35]], [['Hanging_Herbs_Dried_Wood_Ashen_B2_2x1', 0, 0, 0, 1.35]]);
 
 /** Textures whose tone changed since the full build. */
-const TEXTURES_AGAIN = ['floor:wood', 'floor:wood2', 'floor:wood3', 'floor:wood4', 'floor:planks', 'wall:wood', 'wall:beam', 'wall:post'];
+const TEXTURES_AGAIN = ['floor:wood', 'floor:wood2', 'floor:wood3', 'floor:wood4', 'floor:planks', 'floor:earth', 'floor:brick', 'wall:wood', 'wall:beam', 'wall:post'];
 
 const packs = JSON.parse(readFileSync(PACK_INDEX, 'utf8')) as PackIndex;
 const root = packs.roots.core!;

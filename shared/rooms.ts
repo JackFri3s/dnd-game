@@ -637,6 +637,8 @@ export function altar(k: Kit) {
       // (tall candles further out, where there's room)
       for (const x of [X - 2, X + w + 1]) if (k.fits(x, Y, 1, 1)) k.put('candle stand', { X: x, Y, w: 1, h: 1, a: 0, side: -1 }, 1, 1);
       for (const x of [X - 1, X + w]) if (k.inRoom(x, Y)) k.put('urn', { X: x, Y, w: 1, h: 1, a: 0, side: -1 }, 1, 1, 0, rng.int(0, 1));
+      // (a carpet before it, to kneel on)
+      if (r.h >= 4 && r.w >= 5 && r.h <= 6) k.rug(X + w / 2 - 1.5, Y - 2.5, 3, 2);
       return;
     }
   k.place('altar', 2, 1, { far: door(k), use: true, v });
@@ -664,7 +666,7 @@ function nave(k: Kit, apse: boolean) {
     const lengths = Math.max(1, Math.round(far / (wide * 3)));
     const color = rng.pick(RUG_COLORS);
     const cut = (i: number) => Math.round((i * far) / lengths);
-    for (let i = 0; i < lengths; i++) k.rug(r.x + (r.w - wide) / 2, r.y + 2 + cut(i), wide, cut(i + 1) - cut(i), color);
+    for (let i = 0; i < lengths; i++) k.rug(r.x + (r.w - wide) / 2, r.y + 2 + cut(i), wide, cut(i + 1) - cut(i) + (i < lengths - 1 ? 0.16 : 0), color);
   }
   // (either side of the steps up to the altar; candles, bread and flowers brought by whoever comes in)
   for (const X of [r.x + inset, r.x + r.w - 1 - inset]) if (r.h >= 7 && k.fits(X, r.y + r.h - (apse ? 1 : 3), 1, 1)) k.put('candle stand', { X, Y: r.y + r.h - (apse ? 1 : 3), w: 1, h: 1, a: 0, side: -1 }, 1, 1);
@@ -736,7 +738,7 @@ function guardRoom(k: Kit) {
   k.tableSet({ sizes: [[2, 1], [1, 1]], n: 3, seat: 'stool', v: rng.pick(BARE) });
   if (k.used() < 0.36) sleep(k, { chest: 0.8, bunk: true });
   k.group(store(k, [['barrel'], ['sack', TIED], ['crate']], 2), { corner: 1.4 }, 0.44);
-  noBareWall(k, [['armor stand', 1], ['stores', 2, SET + 7], ['side table', 2, ON_TABLE.map], ['chest', 1], ['bucket', 1], ['barrel', 1]], 0.44);
+  noBareWall(k, [['armor stand', 1], ['stores', 2, SET + 7], ['side table', 2, ON_TABLE.map], ['chest', 1], ['bucket', 1], ['barrel', 1]], k.area() >= 24 ? 0.54 : 0.44);
 }
 
 function armoury(k: Kit) {

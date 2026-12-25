@@ -8,6 +8,7 @@
 import type { Point } from '../../../shared/geometry.ts';
 import type { BuildingType, Feature } from '../../../shared/places.ts';
 import { hashKey, placeSalt } from '../../../shared/art.ts';
+import { makeRng } from '../../../shared/random.ts';
 import { pointInPoly } from '../../../shared/shapes.ts';
 
 type Furniture = Extract<Feature, { t: 'furniture' }>;
@@ -90,7 +91,7 @@ function house(own: Feature[], walls: number[][], bid: string, type: BuildingTyp
   const taken = [
     // (pictures reach a little past their squares: a table's edge, coal spilt before the forge, what hangs off a bed)
     ...furniture.map((f) => {
-      const more = f.kind === 'forge' ? 0.85 : f.kind === 'long table' ? 0.65 : f.kind === 'table' || f.kind === 'bed' ? 0.45 : f.kind === 'pew' || f.kind === 'hearth' ? 0.3 : f.kind === 'side table' || f.kind === 'coal' || f.kind === 'altar' || f.kind === 'oven' ? 0.5 : 0.24;
+      const more = f.kind === 'forge' ? 1 : f.kind === 'long table' ? 0.65 : f.kind === 'table' || f.kind === 'bed' ? 0.45 : f.kind === 'pew' || f.kind === 'hearth' ? 0.3 : f.kind === 'side table' || f.kind === 'coal' || f.kind === 'altar' || f.kind === 'oven' || f.kind === 'cradle' ? 0.5 : 0.24;
       return corners({ ...f, w: f.w + more, h: f.h + more });
     }),
     ...of('stairs').map((s) => corners({ ...s, w: Math.max(s.w, s.h), h: Math.max(s.w, s.h) })),
@@ -107,8 +108,7 @@ function house(own: Feature[], walls: number[][], bid: string, type: BuildingTyp
     const { poly } = room;
     const c = { x: poly.reduce((s, p) => s + p.x, 0) / poly.length, y: poly.reduce((s, p) => s + p.y, 0) / poly.length };
     // (its own numbers, one after the other)
-    let i = 0;
-    const roll = () => hashKey(`${placeSalt(c.x, c.y)}:${n}:${i++}`, 71) / 4294967296;
+    const roll = makeRng(hashKey(`${placeSalt(c.x, c.y)}:${n}`, 71));
     const here = furniture.filter((f) => pointInPoly(f, poly));
     const area = Math.abs(poly.reduce((s, p, j) => s + p.x * poly[(j + 1) % poly.length].y - p.y * poly[(j + 1) % poly.length].x, 0)) / 2;
     const edges = walls.filter((w) => gapTo(c, w[0], w[1], w[2], w[3]) < 12).map((w) => corners(asBox(w)));
@@ -170,6 +170,13 @@ function house(own: Feature[], walls: number[][], bid: string, type: BuildingTyp
         }
       });
       return spots.sort((a, b) => a.d - b.d).some((z) => lay(kind, z.x, z.y, z.a));
+    };
+    /** Anywhere out on the floor. */
+    const about = (kind: string, n: number) => {
+      const xs = poly.map((p) => p.x);
+      const ys = poly.map((p) => p.y);
+      const [x0, y0] = [Math.min(...xs), Math.min(...ys)];
+      for (let j = 0; j < n; j++) for (let t = 0; t < 30; t++) if (lay(kind, x0 + roll() * (Math.max(...xs) - x0), y0 + roll() * (Math.max(...ys) - y0), roll() * Math.PI * 2, kind === 'lie-straw')) break;
     };
     const find = (...kinds: string[]) => here.find((f) => kinds.includes(f.kind));
 
@@ -243,7 +250,7 @@ function house(own: Feature[], walls: number[][], bid: string, type: BuildingTyp
     if (at === 'stable' || at === 'barn' || at === 'tack room') {
       along('hang-tack');
       for (const f of here.filter((q) => q.kind === 'stall' || q.kind === 'hay')) by('lie-straw', f, 12, 1.2);
-      if (area > 30) for (let j = 0; j < 3; j++) along('lie-straw');
+      about('lie-straw', Math.min(8, Math.round(area / 7)));
       along('lie-rope');
       along('lie-broom');
     }
@@ -260,6 +267,7 @@ function house(own: Feature[], walls: number[][], bid: string, type: BuildingTyp
       along('lie-rope');
     }
     if (at === 'shop floor') along('lie-broom');
+    if (at === 'woodshed') about('lie-chips', Math.min(4, Math.round(area / 5)));
     if (type !== 'mill' && /storeroom|woodshed|pantry/.test(at) && here.length) {
       if (type !== 'house') along('lie-rope');
       by('lie-straw', here[Math.floor(roll() * here.length)], 16);

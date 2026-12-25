@@ -348,11 +348,11 @@ export const TEXTURE_RULES: Record<string, TextureRule> = {
   'floor:wood': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_F_Walnut$/, kind: 'tile', units: 6, turn: 1, over: [/^Wood_Floor_Scratches_Overlay_AG1$/, /^Wood_Damage_Overlay_AG2$/], tone: { brightness: 1.56, saturation: 0.66, contrast: 1.14 } },
   'floor:planks': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_B_Ashen$/, kind: 'tile', units: 9, turn: 1, tone: { brightness: 1.0, saturation: 0.88, contrast: 1.12 } },
   // Brick laid herringbone, a kitchen's floor (warm, easy to scrub).
-  'floor:brick': { cat: T('Stone_Floors'), name: /^Herringbone_A_Red$/, kind: 'tile', units: 2.2, tone: { saturation: 0.72, brightness: 0.8, contrast: 1.08 } },
+  'floor:brick': { cat: T('Stone_Floors'), name: /^Herringbone_A_Red$/, kind: 'tile', units: 2.2, tone: { saturation: 0.46, brightness: 0.86, contrast: 1.04 } },
   'floor:stone': { cat: T('Stone_Floors'), name: /^Rectangular_Tiles_A_01$/, kind: 'tile', units: 3 },
   'floor:flag': { cat: T('Stone_Floors'), name: /^Large_Flagstone_A_01$/, kind: 'tile', units: 4 },
   'floor:tile': { cat: T('Stone_Square_Tiles'), name: /^Stone_Square_Tiles_01_A$/, kind: 'tile', units: 5 },
-  'floor:earth': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_C_01$/, kind: 'tile', units: 5 },
+  'floor:earth': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_C_01$/, kind: 'tile', units: 5, tone: { brightness: 1.45, saturation: 0.95 } },
   'floor:cave': { cat: new RegExp(M + 'Rock$'), name: /^Cave_Floor_01_A$/, kind: 'tile', units: 5 },
   'roof:wood': { cat: T('Roof'), name: /^Roof_Texture_Wood_Dark_Shingle_A1$/, kind: 'tile', units: 4, tone: { saturation: 0.85, brightness: 0.88 } },
   'roof:slate': { cat: T('Roof'), name: /^Roof_Texture_Slate_Black_A1$/, kind: 'tile', units: 4, tone: { saturation: 0.8, brightness: 0.9 } },

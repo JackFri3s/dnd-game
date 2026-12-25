@@ -185,9 +185,11 @@ paths. How the pieces fit together:
 - **Set pieces** (`scripts/art/rooms.ts`): a workbench with its vice, tongs and a blade half done, an anvil on its
   block, a forge under its hood, a made bed, a set cupboard. Each is several pack pictures laid together when the
   art is built, every part over its own small shadow, so the map draws one picture for all of it. The generator
-  asks for one with `v` from 12 on (`pictureOf` in clutter.ts: `set-…`). Houses and smithies have them so far.
-- **What lies about** (`client/src/map/lived.ts`, keys `lie-…` and `hang-…`, homes and smithies): a mat, boots, clothes on
-  their pegs, herbs, ash, coal, scrap, straw, a broom. Worked out from where the furniture stands, never stored,
+  asks for one with `v` from 12 on (`pictureOf` in clutter.ts: `set-…`). Beds, hearths, cupboards, stores
+  along a wall, millstones, side tables (what lies on one: `ON_TABLE` in rooms.ts, by trade, or books, a map, offerings).
+- **What lies about** (`client/src/map/lived.ts`, keys `lie-…` and `hang-…`, every building but a ruin): a mat, boots, clothes on
+  their pegs, herbs, ash, coal, scrap, a broom; straw and tack in a stable, banners, candles and cushions in a temple or a hall,
+  papers by a desk, grain in a mill, quivers and rope in a guard room, chips in a woodshed. Worked out from where the furniture stands, never stored,
   each on a free piece of floor or wall.
 - **Nothing sticks out** (`client/src/map/settle.ts`): the pictures are often a little bigger than their squares and
   walls have a thickness, so each picture is moved in from the walls and made a little smaller where it is hemmed in.
