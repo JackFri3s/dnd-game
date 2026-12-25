@@ -87,8 +87,8 @@ export interface Drawing {
   shading?: string;
   /** Things drawn one by one (furniture, labels...): few, but each different. */
   items: Item[];
-  /** Roofs, one group per building, drawn over its inside (so one can be lifted). */
-  roofs?: { id: string; layers: Layer[] }[];
+  /** Roofs, one group per building, drawn over its inside (so one can be lifted); `inside`: a room under a wall's walk, only shown while someone is in it. */
+  roofs?: { id: string; layers: Layer[]; inside?: boolean }[];
   /** Things that can be pictures from the art packs, instead of their layers (see `Layer.art`). */
   spots: Spot[];
   /** Walls that are only drawn (round fields), for the shadows of the hour: wall lines, width, height. */
@@ -254,7 +254,7 @@ function villageDrawing(place: Place): Drawing {
   spots.push(...inner.spots);
 
   // Roofs: one group per building, so a roof can be lifted when someone is inside.
-  const roofs: { id: string; layers: Layer[] }[] = [];
+  const roofs: NonNullable<Drawing['roofs']> = [];
   const roofSpots: Spot[] = [];
   let ruins = '';
   buildings.forEach((b, i) => {

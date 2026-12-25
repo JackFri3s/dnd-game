@@ -656,7 +656,7 @@ export function MapBoard({
     const party = state.tokens.filter((t) => t.kind === 'player');
     const houses = place.features.filter((f): f is Extract<typeof f, { t: 'building' }> => f.t === 'building' && !!f.id && (roofs === 'off' || party.some((t) => inBuilding(f, t))));
     // (and the roofs up on its walls, for whoever stands under one)
-    return [...houses.map((b) => b.id!), ...openWallRoofs(place, roofs === 'off' ? 'all' : state.tokens.filter((t) => t.up))]
+    return [...houses.map((b) => b.id!), ...openWallRoofs(place, roofs === 'off' ? 'all' : state.tokens)]
       .sort()
       .join(',');
   }, [state.place, state.tokens, roofs]);

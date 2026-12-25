@@ -68,6 +68,17 @@ export function gateBlocks(g: Gate): Point[][] {
   });
 }
 
+/** The bridge of boards over a wall's ditch, before its first road gate: from, to, and how wide. */
+export function ditchBridge(f: Rampart): { a: Point; b: Point; w: number } | null {
+  const g = f.gates.find((x) => x.over === 'road');
+  if (!g || !f.ditch?.length) return null;
+  // (the ditch passes right before it there)
+  const under = f.ditch.flatMap((l) => [l[0], l[l.length - 1]]).find((p) => Math.abs((p.x - g.x) * Math.cos(g.a) + (p.y - g.y) * Math.sin(g.a)) < 0.1);
+  if (!under) return null;
+  const q = Math.hypot(under.x - g.x, under.y - g.y);
+  return { a: gatePoint(g, 0, -q - 1.6), b: gatePoint(g, 0, -q + 1.6), w: g.w + 0.6 };
+}
+
 /** Everything of it that stands solid on the ground (a guard room's walls aren't: see `roomWalls`). */
 export function rampartSolids(f: Rampart): Point[][] {
   return [
@@ -77,6 +88,13 @@ export function rampartSolids(f: Rampart): Point[][] {
     ...f.ups.filter((u) => u.kind === 'stairs').map((u) => rect(u.x, u.y, u.w, u.d, u.a)),
   ];
 }
+
+/** The guard rooms of a gate, inside their walls. */
+export const guardRooms = (g: Gate): Point[][] => {
+  if (!g.rooms) return [];
+  const [near, far, deep] = [g.w / 2 + 0.3, g.len / 2 - 0.3, g.d / 2 - 0.3];
+  return [-1, 1].map((side) => [gatePoint(g, side * near, -deep), gatePoint(g, side * far, -deep), gatePoint(g, side * far, deep), gatePoint(g, side * near, deep)]);
+};
 
 /** A guard room beside a gate: its four walls, with a way in from the passage two squares wide. */
 function roomWalls(g: Gate): number[][] {

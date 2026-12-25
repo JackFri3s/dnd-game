@@ -1,11 +1,12 @@
 import { squaresOfArea, type Point } from './geometry.ts';
 import type { Spot } from './grid.ts';
 import { HARD_PATCHES, type Feature, type Place } from './places.ts';
+import { ditchBridge } from './rampart.ts';
 import type { Area } from './protocol.ts';
 import { pointInPoly } from './shapes.ts';
 
 // Difficult terrain: every foot of movement through it costs an extra foot.
-// Rubble, mud, deep water, ice and sewage, wading through a river (not on a bridge), marsh, thickets,
+// Rubble, mud, a dry ditch, deep water, ice and sewage, wading through a river (not on a bridge), marsh, thickets,
 // scree, deep sand, snowdrifts, swimming, climbing a ridge, and spells that make the
 // ground hard going (Web, Spike Growth, Entangle, Grease…).
 
@@ -55,6 +56,14 @@ function featureTests(features: Feature[]) {
         const r = f.w / 2;
         tests.push({ box: [Math.min(a.x, b.x) - r, Math.min(a.y, b.y) - r, Math.max(a.x, b.x) + r, Math.max(a.y, b.y) + r], test: (p) => distToSeg(p, a, b) < r });
       }
+    } else if (f.t === 'rampart' && f.ditch) {
+      for (const l of f.ditch)
+        for (let i = 1; i < l.length; i++) {
+          const [a, b] = [l[i - 1], l[i]];
+          tests.push({ box: [Math.min(a.x, b.x) - 1, Math.min(a.y, b.y) - 1, Math.max(a.x, b.x) + 1, Math.max(a.y, b.y) + 1], test: (p) => distToSeg(p, a, b) < 1 });
+        }
+      const over = ditchBridge(f);
+      if (over) bridges.push((p) => distToSeg(p, over.a, over.b) < over.w / 2 + 0.2);
     } else if (f.t === 'bridge') bridges.push((p) => distToSeg(p, f.a, f.b) < f.w / 2 + 0.2);
   }
   const cells = new Map<number, BoxTest[]>();

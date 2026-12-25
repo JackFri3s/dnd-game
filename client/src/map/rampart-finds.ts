@@ -24,6 +24,8 @@ export interface WallRoof {
   id: string;
   poly: Point[];
   layers: Layer[];
+  /** What is inside instead: a guard room under the walk, shown while someone on the ground is in it. */
+  inside?: boolean;
 }
 
 /** The colours of a town's cloth (as the flags of the art: blue, green, red, gold) and of the device on it. */
@@ -94,6 +96,9 @@ function roof(b: Builder, c: Point, a: number, w: number, h: number, kind: 'hip'
   );
   b.roofs.push({ id: `${b.tag}-roof${b.roofs.length}`, poly: rect(c.x, c.y, w, h, a), layers: layers.filter((l) => l.d) });
 }
+
+/** A low tiled roof on posts, for what must stay dry. */
+export const shelter = (b: Builder, c: Point, a: number, w: number, h: number) => roof(b, c, a, w, h, 'gable', b.tiles);
 
 /** Boards laid side by side: `turn` a quarter turn when they run across the frame. */
 function boards(b: Builder, p: Pass, at: At, a: number, t0: number, t1: number, q0: number, q1: number, across = true) {
@@ -291,19 +296,63 @@ function pigeon(b: Builder, p: Point, a: number) {
 }
 
 // ---------------------------------------------------------------------------
+// The guard rooms beside a city's gate
+// ---------------------------------------------------------------------------
+
+/** One guard room, seen with the walk over it taken away: `poly` as guardRooms has it (its first side towards the passage). */
+export function guardRoom(b: Builder, g: { a: number }, poly: Point[], kind: 'watch' | 'bunks', wall: Layer['coat']) {
+  const p = b.pass(`room${b.roofs.length}`);
+  const [w, h] = [Math.hypot(poly[1].x - poly[0].x, poly[1].y - poly[0].y), Math.hypot(poly[2].x - poly[1].x, poly[2].y - poly[1].y)];
+  const c = { x: (poly[0].x + poly[2].x) / 2, y: (poly[0].y + poly[2].y) / 2 };
+  const at = frame(c, g.a);
+  // (which way the passage is)
+  const e = (poly[0].x - c.x) * Math.cos(g.a) + (poly[0].y - c.y) * Math.sin(g.a) > 0 ? 1 : -1;
+  const [x, y] = [w / 2, h / 2];
+  const kit = (name: string, key: string, t: number, q: number, kw: number, kh: number, turn = 0, fit = false) => b.set(p, name, [key], at(t, q), kw, kh, g.a + turn, fit ? { fit } : {});
+  p.put('walls', polyD(box(at, -x - 0.35, x + 0.35, -y - 0.35, y + 0.35)));
+  p.lay('floor', g.a, polyD(box(at, -x, x, -y, y)) + polyD(box(at, e > 0 ? x - 0.05 : -x - 0.65, e > 0 ? x + 0.65 : -x + 0.05, -1, 1)));
+  p.put('rim', polyD(box(at, -x, x, -y, y)));
+  p.put('dark', [polyD(box(at, -x, x, -y, -y + 0.35)), polyD(box(at, -x, -x + 0.3, -y, y))].join(''));
+  const far = -e * (x - 0.5);
+  if (kind === 'watch') {
+    kit('gear', 'furniture:table', -e * 0.2, -1.6, 2, 1, Math.PI / 2);
+    for (const q of [-2.2, -1.1]) for (const s of [-1, 1]) kit('gear', 'furniture:stool', -e * 0.2 + s * 0.85, q, 0.6, 0.6);
+    kit('laid', 'top-mug', -e * 0.1, -1.9, 0.22, 0, 1, true);
+    kit('laid', 'top-bar', -e * 0.25, -1.2, 0.5, 0, 0.4, true);
+    kit('gear', 'furniture:hearth', 0, y - 0.45, 2, 1, Math.PI);
+    kit('gear', 'wall-rack', far, 0.6, 1.8, 0.6, (e * Math.PI) / 2);
+    kit('gear', 'furniture:barrel', far, -y + 0.5, 0.8, 0.8);
+    kit('gear', 'furniture:chest', far, y - 1.6, 1, 0.7, (e * Math.PI) / 2);
+  } else {
+    for (const q of [-y + 1.05, y - 1.05]) kit('gear', 'furniture:bed', far + e * 0.05, q, 1, 2, q > 0 ? Math.PI : 0);
+    kit('gear', 'furniture:bed', far + e * 1.35, -y + 1.05, 1, 2);
+    kit('gear', 'furniture:chest', far, 0, 1, 0.7, (e * Math.PI) / 2);
+    kit('gear', 'wall-winch', e * (x - 0.75), y - 0.9, 1.3, 1.2);
+    kit('gear', 'wall-shield', e * (x - 0.4), -y + 0.5, 0.65, 0.65, 0.4, true);
+    kit('gear', 'wall-quiver', e * (x - 0.95), -y + 0.45, 0.36, 0.7, 0.2, true);
+  }
+  b.roofs.push({
+    id: `${b.tag}-room${b.roofs.length}`,
+    poly,
+    inside: true,
+    layers: [{ ...p.flat('walls'), tex: 'floor:tile', coat: wall }, ...p.tiled('floor', 'floor:stone'), p.flat('dark'), p.flat('rim'), p.art('gear'), p.art('laid')].filter((l) => l.d || l.art),
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Along the walk
 // ---------------------------------------------------------------------------
 
-export type Find = 'hoarding' | 'covered' | 'sentry' | 'scaffold' | 'breach' | 'hides' | 'hatch' | 'crows' | 'banner';
+export type Find = 'hoarding' | 'covered' | 'sentry' | 'scaffold' | 'breach' | 'hides' | 'crows' | 'banner';
 
 export const FINDS: Record<Temper, Find[]> = {
-  kept: ['covered', 'banner', 'sentry', 'hatch', 'scaffold', 'crows'],
+  kept: ['covered', 'banner', 'sentry', 'scaffold', 'crows'],
   patched: ['breach', 'hides', 'scaffold', 'crows', 'hoarding', 'covered', 'sentry'],
-  garrison: ['hoarding', 'sentry', 'hatch', 'hides', 'banner', 'hoarding', 'covered'],
-  merchants: ['banner', 'covered', 'sentry', 'scaffold', 'hatch', 'hides'],
+  garrison: ['hoarding', 'sentry', 'hides', 'banner', 'hoarding', 'covered'],
+  merchants: ['banner', 'covered', 'sentry', 'scaffold', 'hides'],
 };
 /** How long each is along the wall (squares). */
-export const FIND_LONG: Record<Find, number> = { hoarding: 5.4, covered: 6, sentry: 3, scaffold: 5.6, breach: 6, hides: 5, hatch: 3, crows: 4, banner: 3 };
+export const FIND_LONG: Record<Find, number> = { hoarding: 5.4, covered: 6, sentry: 3, scaffold: 5.6, breach: 6, hides: 5, crows: 4, banner: 3 };
 
 /** What there is to come across along the outside of a wall: `t` its middle along a side. */
 export function find(b: Builder, kind: Find, at: At, a: number, t: number, deep: number, thick: number) {
@@ -380,16 +429,6 @@ export function find(b: Builder, kind: Find, at: At, a: number, t: number, deep:
       });
       for (const x of [-1.4, -0.6, 0.3]) put('gear', 'wall-shield', x, deep + 0.32, 0.6, 0.6, b.span(0, 6), true);
       put('gear', 'furniture:bucket', 1.2, deep + 0.35, 0.46, 0.46, 0, true);
-      break;
-    }
-    case 'hatch': {
-      // (down into the wall: shut and barred, a ladder beside it)
-      const q = thick - 1.05;
-      o.put('under', polyD(box(at, t - 0.62, t + 0.62, q - 0.55, q + 0.55)));
-      boards(b, o, at, a, t - 0.52, t + 0.52, q - 0.46, q + 0.46, false);
-      o.put('strap', [-0.3, 0.3].map((x) => lineD(at(t + x, q - 0.44), at(t + x, q + 0.44))).join(''));
-      put('gear', 'wall-ladder', 0.4, deep + 0.32, 0.6, 2.2, Math.PI / 2);
-      put('gear', 'furniture:crate', -1.4, deep + 0.42, 0.75, 0.75, 0.05, false, 1);
       break;
     }
     case 'crows':

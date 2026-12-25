@@ -11,12 +11,12 @@ import { hashKey } from '../../../shared/art.ts';
 import { dist, type Point } from '../../../shared/geometry.ts';
 import type { Place } from '../../../shared/places.ts';
 import { makeRng } from '../../../shared/random.ts';
-import { alongside, gatePoint, parapetOf, rampartRim, strip, wallTemper, type Rampart, type Rim, type Temper } from '../../../shared/rampart.ts';
+import { alongside, ditchBridge, gatePoint, guardRooms, parapetOf, rampartRim, strip, wallTemper, type Rampart, type Rim, type Temper } from '../../../shared/rampart.ts';
 import { distToSegment, pointInPoly, rect } from '../../../shared/shapes.ts';
 import type { CoatRef } from '../board/coat.ts';
 import { climateOf } from './climate.ts';
 import type { Layer, Spot } from './art.ts';
-import { CLOTH, DEVICE_COUNT, FINDS, FIND_LONG, TOWER_USES, banner, box, find, fallen, frame, tower, type At, type Find, type WallRoof } from './rampart-finds.ts';
+import { CLOTH, DEVICE_COUNT, FINDS, FIND_LONG, TOWER_USES, banner, box, find, fallen, frame, guardRoom, shelter, tower, type At, type Find, type WallRoof } from './rampart-finds.ts';
 import { LIGHT, circleD, len, lineD, norm, polyD, smoothBlob, sub } from './svg.ts';
 
 /** How wide the kerb is, on the side of the houses. */
@@ -111,9 +111,9 @@ export function rampartLayers(walls: Rampart[], place: Pick<Place, 'kind' | 'see
 const built = new WeakMap<Rampart, { as: string; layers: Layer[]; spots: Spot[]; roofs: WallRoof[] }>();
 
 /** The roofs on a place's walls that someone stands under (or all of them): by id, lifted as a house's is. */
-export function openWallRoofs(place: Pick<Place, 'kind' | 'features' | 'seed' | 'context'>, people: Point[] | 'all'): string[] {
+export function openWallRoofs(place: Pick<Place, 'kind' | 'features' | 'seed' | 'context'>, people: (Point & { up?: number })[] | 'all'): string[] {
   const walls = place.features.filter((f): f is Rampart => f.t === 'rampart');
-  return rampartLayers(walls, place).roofs.filter((r) => people === 'all' || people.some((p) => pointInPoly(p, r.poly))).map((r) => r.id);
+  return rampartLayers(walls, place).roofs.filter((r) => people === 'all' || people.some((p) => !p.up === !!r.inside && pointInPoly(p, r.poly))).map((r) => r.id);
 }
 
 /** Where fires burn on the walls (braziers and cauldrons): only to draw their light at night. */
@@ -139,6 +139,8 @@ export class Builder {
   readonly up = new Pass('stairs');
   /** What stands over the battlements: timber, canvas, banners. */
   readonly over = new Pass('over');
+  /** Pieces of its own (a guard room), each with its own pictures. */
+  pass = (name: string) => new Pass(`${this.tag}-${name}`);
   readonly temper: Temper;
   /** The town's own: its device, and the covering of the roofs on its walls. */
   readonly device: number;
@@ -272,15 +274,17 @@ export class Builder {
 
     // (a town's wall: its towers a few steps up from the walk, their floor nearer the light)
     const inWalk = f.lines.flatMap((l) => strip(l, deep - half + 0.1, half - KERB - 0.05));
-    for (const t of f.towers) {
+    const keeps = f.gates.filter((g) => g.rooms).map((g) => ({ ...g, w: g.len }));
+    for (const t of [...f.towers, ...keeps]) {
       const q = rect(t.x, t.y, t.w, t.d, t.a);
+      const level = (t as { rooms?: boolean }).rooms ? f.towers : keeps;
       top.put('raised', polyD(q));
       q.forEach((a, i) => {
         const b = q[(i + 1) % 4];
         const L = dist(a, b);
         const ang = Math.atan2(b.y - a.y, b.x - a.x);
         const at = frame(a, ang);
-        const on = (t: number) => inWalk.some((s) => pointInPoly(at(t, -0.3), s) && pointInPoly(at(t, -0.62), s));
+        const on = (t: number) => inWalk.some((s) => pointInPoly(at(t, -0.3), s) && pointInPoly(at(t, -0.62), s)) && !level.some((o) => pointInPoly(at(t, -0.3), rect(o.x, o.y, o.w, o.d, o.a)));
         for (let t0 = 0.05; t0 < L; t0 += 0.1) {
           if (!on(t0)) continue;
           let t1 = t0;
@@ -320,22 +324,23 @@ export class Builder {
     });
     const plan = this.plan(rim.flat(), deep);
 
-    // ---- weather: damp and moss along the battlements ----
+    // ---- weather: damp and moss along the battlements (further apart on a long wall) ----
+    const far = Math.max(1, rim.flat().reduce((sum, r) => sum + dist(r.a, r.b), 0) / 900);
     const openings = f.ups.filter((u) => u.kind === 'stairs').map((u) => u.path[u.path.length - 2]);
     for (const { a, b, out } of rim.flat()) {
       const L = len(sub(b, a));
       const at = frame(a, Math.atan2(b.y - a.y, b.x - a.x));
       // (the shady side: walls whose battlements keep the sun off)
       const shady = out && (b.x - a.x) / (L || 1) < 0.35;
-      for (let t = this.span(0, 3); t < L; t += this.span(2.8, 7)) this.stain('damp', at(t, out ? deep + this.span(-0.05, 0.25) : this.span(0.3, 0.5)), this.span(0.4, 0.95));
+      for (let t = this.span(0, 3); t < L; t += this.span(2.8, 7) * far) this.stain('damp', at(t, out ? deep + this.span(-0.05, 0.25) : this.span(0.3, 0.5)), this.span(0.4, 0.95));
       if (out) for (let t = this.span(0.2, 5); t < L; t += this.span(3, 9) * (shady ? 0.6 : 1.3)) this.set(top, 'growth', ['wall-moss'], at(t, deep + this.span(0, 0.1)), this.span(0.2, 0.42), 0, this.span(0, 6), { fit: true });
       if (this.worn > 0.3) for (let t = this.span(1, 8); t < L; t += this.span(5, 12)) this.stain('scorch', at(t, this.span(0.6, f.thick - 0.6)), this.span(0.5, 1.1));
       this.footOf(a, b, out ? 1.5 : 1);
       // (gravel along it, but not where the road goes through)
-      const ways = f.gates.filter((g) => g.over === 'road').flatMap((g) => {
+      const ways = f.gates.flatMap((g) => {
         const d = sub(g, a);
         const u = norm(sub(b, a));
-        return Math.abs(d.x * u.y - d.y * u.x) < g.d / 2 + (g.jut ?? 0) + 0.3 ? [[d.x * u.x + d.y * u.y - g.w / 2 - 0.3, d.x * u.x + d.y * u.y + g.w / 2 + 0.3]] : [];
+        return Math.abs(d.x * u.y - d.y * u.x) < g.d / 2 + (g.jut ?? 0) + 0.3 ? [[d.x * u.x + d.y * u.y - g.w / 2 - (g.over === 'road' ? 0.3 : 1.2), d.x * u.x + d.y * u.y + g.w / 2 + (g.over === 'road' ? 0.3 : 1.2)]] : [];
       });
       let from = 0;
       for (const [t0, t1] of [...ways.sort((x, y) => x[0] - y[0]), [L, L]]) {
@@ -422,6 +427,8 @@ export class Builder {
       foot.flat('door-dark'),
       foot.art('doors'),
       foot.art('jambs'),
+      foot.flat('grille'),
+      foot.flat('grille-bars'),
       foot.art('things'),
       foot.plain('embers'),
       ...this.stairLayers(),
@@ -476,6 +483,8 @@ export class Builder {
       top.art('laid'),
       top.plain('embers'),
       ...top.tiled('wedge', 'floor:tile', this.old('slabs', 0)),
+      top.flat('wedge-dim'),
+      top.flat('wedge-lit'),
       top.art('high'),
       ...top.snow('cap'),
       { d: '', className: '', slot: 'wallsun', art: top.group('high') },
@@ -497,7 +506,6 @@ export class Builder {
       o.flat('gaps'),
       o.flat('aged'),
       o.flat('pit'),
-      o.flat('strap'),
       { ...o.flat('cloth'), fill: cloth },
       o.flat('hide'),
       o.flat('hide2'),
@@ -593,6 +601,8 @@ export class Builder {
       const L = dist(r.a, r.b);
       const ang = Math.atan2(r.b.y - r.a.y, r.b.x - r.a.x);
       const at = frame(r.a, ang);
+      // (none under a gate's front, that hangs over the way in)
+      if (this.f.gates.some((g) => g.jut && g.top && L < g.w + 2 && dist(at(L / 2, 0), gatePoint(g, 0, -g.d / 2 - g.jut)) < g.w / 2 + 1)) return;
       const big = this.towerSide(r.a, r.b);
       const [k0, k1] = [lean[i], lean[(i + 1) % n]];
       const [mid, end] = big ? [-0.52, -1.02] : [-0.36, -0.7];
@@ -665,32 +675,26 @@ export class Builder {
   /** The town's colours: long banners on the towers by its gates. */
   private colours() {
     const { f } = this;
-    f.gates.forEach((g, i) => {
-      if (g.over !== 'road' || (i && this.temper !== 'kept' && this.temper !== 'merchants')) return;
+    f.gates.filter((g) => g.over === 'road').forEach((g, i) => {
+      if ((i && this.temper !== 'kept' && this.temper !== 'merchants')) return;
+      if (g.rooms) for (const e of [-1, 1]) banner(this, frame(g, g.a), g.a, e * (g.w / 2 + 2.5), -g.d / 2 - 0.12, -g.d / 2 - 2.3, 1.1);
       for (const t of f.towers) {
-        if (dist(t, g) > g.len / 2 + 7) continue;
+        if (dist(t, g) > g.len / 2 + (g.rooms ? 6 : 7)) continue;
         const own = frame(t, t.a);
         if (!this.gone.some((x) => dist(x.c, own(0, -t.d / 2)) < x.r + 0.1)) banner(this, own, t.a, 0, -t.d / 2 - 0.12, -t.d / 2 - 2.5, 1.25);
       }
     });
   }
 
-  /** A dry ditch out before the wall (some towns), stopping at every way in; at the first gate boards go over it. */
+  /** The dry ditch out before the wall, stakes in a garrison's, and the bridge over it. */
   private ditch() {
-    const { f, foot, half } = this;
-    if (this.temper === 'merchants' || this.rng() > (this.temper === 'garrison' ? 0.9 : 0.45)) return;
-    const off = half + 5.1;
-    const main = f.gates.find((g) => g.over === 'road');
-    for (const l of f.lines) {
-      const line = alongside(l, -off);
-      line.slice(1).forEach((b, i) => {
-        const a = line[i];
-        const L = dist(a, b);
-        const ang = Math.atan2(b.y - a.y, b.x - a.x);
-        const at = frame(a, ang);
-        if (this.temper !== 'garrison') return;
-        for (let t = this.span(0.5, 2); t < L; t += this.span(2, 3.4)) if (!this.inWay(at(t, 0), 3)) this.set(foot, 'stakes', ['wall-stakes'], at(t, 0.35), this.span(1.6, 2), 0, ang + this.span(-0.12, 0.12), { fit: true });
-      });
+    const { f, foot } = this;
+    for (const line of f.ditch ?? []) {
+      if (this.temper === 'garrison')
+        line.slice(1).forEach((b, i) => {
+          const at = frame(line[i], Math.atan2(b.y - line[i].y, b.x - line[i].x));
+          for (let t = this.span(0.5, 2); t < dist(line[i], b); t += this.span(2, 3.4)) if (!this.inWay(at(t, 0), 1.6)) this.set(foot, 'stakes', ['wall-stakes'], at(t, 0.35), this.span(1.6, 2), 0, Math.atan2(b.y - line[i].y, b.x - line[i].x) + this.span(-0.12, 0.12), { fit: true });
+        });
       // (its two banks wander, each on its own; the ends round off short of the road)
       const mids: { p: Point; n: Point }[] = [];
       line.slice(1).forEach((b, i) => {
@@ -699,7 +703,7 @@ export class Builder {
         const u = norm(sub(b, a));
         for (let k = i ? 1 : 0; k <= n; k++) mids.push({ p: { x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n }, n: { x: u.y, y: -u.x } });
       });
-      const keep = mids.filter(({ p }) => !f.gates.some((g) => g !== main && this.beside(g, p, 1.9)));
+      const keep = mids;
       if (keep.length < 4) continue;
       const wide = keep.map(() => [this.span(0.82, 1.3), this.span(0.82, 1.3)]);
       [1, 0.8, 0.6, 0.4, 0.2].forEach((k, n) => {
@@ -716,28 +720,26 @@ export class Builder {
           foot.put('bank-dark', lineD(bank[j], bank[k]));
         }
       });
-      for (const { p } of keep) if (this.some(0.8)) this.set(foot, 'bits', this.some(0.5) ? ['stone'] : ['pebbles'], { x: p.x + this.span(-0.5, 0.5), y: p.y + this.span(-0.5, 0.5) }, this.span(0.25, 0.6), 0, this.span(0, 6), { fit: true });
-      for (const { p, n: v } of keep) for (const e of [-1, 1]) if (this.some(0.6)) this.set(foot, 'weeds', [this.some(0.5) ? 'tuft' : 'grass'], { x: p.x + v.x * e * this.span(0.9, 1.4), y: p.y + v.y * e * this.span(0.9, 1.4) }, this.span(0.5, 0.95), 0, this.span(0, 6), { fit: true });
+      const over = ditchBridge(f);
+      const dry = keep.filter(({ p }) => !over || distToSegment(p, over.a, over.b) > over.w / 2 + 0.9);
+      for (const { p } of dry) if (this.some(0.8)) this.set(foot, 'bits', this.some(0.5) ? ['stone'] : ['pebbles'], { x: p.x + this.span(-0.5, 0.5), y: p.y + this.span(-0.5, 0.5) }, this.span(0.25, 0.6), 0, this.span(0, 6), { fit: true });
+      for (const { p, n: v } of dry) for (const e of [-1, 1]) if (this.some(0.6)) this.set(foot, 'weeds', [this.some(0.5) ? 'tuft' : 'grass'], { x: p.x + v.x * e * this.span(0.9, 1.4), y: p.y + v.y * e * this.span(0.9, 1.4) }, this.span(0.5, 0.95), 0, this.span(0, 6), { fit: true });
     }
-    if (!main) return;
+    const over = ditchBridge(f);
+    if (!over) return;
     // (a bridge of heavy boards, a rail on either side)
-    const at: At = (t, q) => gatePoint(main, t, q);
-    const [w, q0, q1] = [main.w / 2 + 0.3, -main.d / 2 - 6.7, -main.d / 2 - 3.5];
+    const a = Math.atan2(over.b.y - over.a.y, over.b.x - over.a.x) + Math.PI / 2;
+    const at = frame(over.a, a);
+    const [w, q0, q1] = [over.w / 2, -dist(over.a, over.b), 0];
     const quad = box(at, -w, w, q0, q1);
     foot.put('under', polyD(quad));
-    foot.lay('boards', main.a, polyD(quad));
+    foot.lay('boards', a, polyD(quad));
     for (let q = q0 + 0.3; q < q1 - 0.1; q += this.span(0.3, 0.42)) foot.put('gaps', lineD(at(-w, q), at(w, q + this.span(-0.03, 0.03))));
     for (const e of [-1, 1]) for (const k of [0.75, 0.4]) foot.put('worn-boards', polyD(box(at, e * 0.72 - k / 2, e * 0.72 + k / 2, q0, q1)));
     foot.put('worn-boards', polyD(quad));
-    for (const e of [-1, 1]) this.set(foot, 'rails', ['wall-log'], at(e * w, (q0 + q1) / 2), q1 - q0 + 0.4, 0.3, main.a + Math.PI / 2);
+    for (const e of [-1, 1]) this.set(foot, 'rails', ['wall-log'], at(e * w, (q0 + q1) / 2), q1 - q0 + 0.4, 0.3, a + Math.PI / 2);
     for (const e of [-1, 1]) for (const q of [q0, q1]) this.set(foot, 'rails', ['wall-post'], at(e * w, q), 0.44, 0.44, 0);
   }
-  /** Whether a point lies out before a gate, up to `room` beside its way. */
-  private beside(g: Rampart['gates'][number], p: Point, room: number) {
-    const d = sub(p, g);
-    return Math.abs(d.x * Math.cos(g.a) + d.y * Math.sin(g.a)) < g.w / 2 + room && dist(p, g) < 14;
-  }
-
   /**
    * The battlements: one even row round the outside. A square block on every corner, then blocks
    * and gaps of the same size all along a side, each gap closed by a lower, darker stone.
@@ -759,7 +761,7 @@ export class Builder {
       const square = Math.abs(Math.abs(turn) - Math.PI / 2) < 0.12;
       const lean = deep * Math.tan(Math.abs(turn) / 2);
       const along = (c.x - r.a.x) * v.x + (c.y - r.a.y) * v.y;
-      return { u, v, c, square, turn, lean, in: inner(deep), reach: square ? along + 0.42 : Math.max(lean + 0.2, 0.42), both: before.out && r.out, one: before.out !== r.out };
+      return { u, v, c, square, turn, lean, in: inner(deep), reach: square ? along + 0.42 : Math.abs(turn) < 1.2 ? lean + 0.12 : Math.max(lean + 0.2, 0.42), both: before.out && r.out, one: before.out !== r.out };
     });
     corner.forEach((k, i) => {
       if (!k.both && !k.one) return;
@@ -776,11 +778,15 @@ export class Builder {
         return this.stoneBlock(top, { x: k.c.x + (u.x - v.x) * d, y: k.c.y + (u.y - v.y) * d }, s, k.square ? s : deep * 1.5, ang, true);
       }
       // (a stone cut to the corner: square on to both its neighbours)
-      const w = k.reach - 0.01;
-      const [near, far] = k.turn > 0 ? [w, w - k.lean] : [w - k.lean, w];
-      const p = { x: loop[i].a.x + (loop[i].a.x - k.in.x) * 0.3, y: loop[i].a.y + (loop[i].a.y - k.in.y) * 0.3 };
-      const on = (o: Point, d: Point, l: number) => ({ x: o.x + d.x * l, y: o.y + d.y * l });
-      top.lay('wedge', Math.atan2(k.v.y, k.v.x), polyD([p, on(p, k.v, near), on(k.in, k.v, far), k.in, on(k.in, k.u, -far), on(p, k.u, -near)]));
+      const [w, o] = [k.reach - 0.02, big ? 0.24 : 0.17];
+      const p = loop[i].a;
+      const m = 1 + k.u.x * k.v.x + k.u.y * k.v.y;
+      const cut = (q: number) => ({ x: p.x - ((k.u.y + k.v.y) / m) * q, y: p.y + ((k.u.x + k.v.x) / m) * q });
+      const on = (d: Point, l: number, q: number) => ({ x: p.x + d.x * l - d.y * q, y: p.y + d.y * l + d.x * q });
+      const stone = [cut(-o), on(k.v, w, -o), on(k.v, w, deep), cut(deep), on(k.u, -w, deep), on(k.u, -w, -o)];
+      top.lay('wedge', Math.atan2(k.v.y, k.v.x), polyD(stone));
+      top.put('wedge-dim', polyD(stone));
+      top.put('wedge-lit', polyD([stone[5], stone[0], stone[1]], false));
     });
     loop.forEach((r, i) => {
       if (!r.out) return;
@@ -791,6 +797,8 @@ export class Builder {
       const [t0, t1] = [Math.max(0, corner[i].reach), L - Math.max(0, corner[(i + 1) % n].reach)];
       const room = t1 - t0;
       if (room < 0.12) return;
+      // (a short side, slanting to a gate's front: one stone fills it)
+      if (L < 2.2 && room < 1.5) return this.stoneBlock(top, at((t0 + t1) / 2, deep / 2 - 0.1), room * 0.97, deep * 1.45, ang);
       const m = Math.max(0, Math.round((room - gap) / (block + gap)));
       const k = m ? room / (m * block + (m + 1) * gap) : 1;
       const [bw, gw] = [block * k, m ? gap * k : room];
@@ -856,18 +864,23 @@ export class Builder {
       lay([at(-b, -d), at(jut - b, front), at(b - jut, front), at(b, -d)], g.a);
     }
     const deck = [at(-l, -d), at(l, -d), at(l, d), at(-l, d)];
-    if (g.over !== 'road') return lay(deck, g.a);
+    if (g.over !== 'road') {
+      lay(deck, g.a);
+      return this.waterGate(g, at);
+    }
 
     // ---- the gratings, slanting in with the bridge's front ----
     const n = g.w >= 3.5 ? 3 : 2;
     const each = g.w / n;
     const [q0, q1] = [-d + (jut ? 0.75 : 1.15), d - KERB - 0.6];
     let holes = '';
-    for (let i = 0; i < n; i++) {
+    // (a city's: two gates one behind the other, a row of gratings over each)
+    const rows: [number, number][] = g.rooms ? [[q0, q0 + 2.3], [q1 - 2.3, q1]] : [[q0, q1]];
+    for (const [row, [q0, q1]] of rows.entries()) for (let i = 0; i < n; i++) {
       const c = -w + each * (i + 0.5);
       const [t0, t1] = [c - each * 0.34, c + each * 0.34];
       const cut = each * 0.42;
-      const [cl, cr] = [i === 0 && n > 2 ? cut : 0, i === n - 1 && n > 2 ? cut : 0];
+      const [cl, cr] = [!row && i === 0 && n > 2 ? cut : 0, !row && i === n - 1 && n > 2 ? cut : 0];
       const hole = [at(t0 + cl, q0), at(t1 - cr, q0), ...(cr ? [at(t1, q0 + cr)] : []), at(t1, q1), at(t0, q1), ...(cl ? [at(t0, q0 + cl)] : [])];
       holes += polyD(hole);
       top.put('hole-dark', polyD(hole));
@@ -928,6 +941,21 @@ export class Builder {
     kit('furniture:firewood', -e * (w + 0.72), d - KERB - 0.3, 0.95, 0.44);
     kit('furniture:barrel', -e * (w + 1.5), d - KERB - 0.36, 0.58, 0.58);
     kit('wall-rack', e * (w + 0.9), d - KERB - 0.3, 1.4, 0.45, Math.PI);
+    if (g.rooms) {
+      // (between the two a fire, and over each guard room its chimney and what the watch keeps there)
+      this.stain('scorch', at(0, (q0 + q1) / 2), 0.9);
+      kit('wall-brazier', 0, (q0 + q1) / 2, 1, 1, 0, { fit: true });
+      kit('wall-winch', -e * (w - 0.6), d - KERB - 3.6, 1.2, 1.1);
+      for (const s of [-1, 1]) {
+        const m = s * (w + (l - w) / 2);
+        kit('chimney', m + s * 1.2, -d + 2.1, 1, 1);
+        kit('furniture:crate', m - 0.5, -d + 0.95, 0.85, 0.85, 0.1, { v: 1 });
+        kit('furniture:barrel', m + 0.42, -d + 0.9, 0.74, 0.74);
+        kit('furniture:stores', m, d - 1, 2, 1);
+        shelter(this, at(m, d - 1.2), g.a, l - w - 0.1, 2.5);
+      }
+      guardRooms(g).forEach((poly, i) => guardRoom(this, g, poly, i ? 'watch' : 'bunks', this.old('slabs', 0)));
+    }
     if (jut) {
       // (a table along the front, the watch's things on it)
       kit('furniture:bench', 0, front + parapetOf(this.f) + 0.27, Math.max(1.4, g.w - 1.9), 0.42);
@@ -943,6 +971,40 @@ export class Builder {
       this.top.put('scratch', lineD(at(x, y), at(x + Math.cos(a) * l, y + Math.sin(a) * l)));
     }
     this.set(this.top, 'litter', ['twig'], at(t + this.span(-0.6, 0.6), q + 0.1), 0.16, 0, this.span(0, 6), { fit: true });
+  }
+
+  /** Where the river goes through: stone quays, an arch with an iron grille down into the water, a hoist and its winch on top. */
+  private waterGate(g: Rampart['gates'][number], at: At) {
+    const { top, foot } = this;
+    const [d, w] = [g.d / 2, g.w / 2];
+    const front = -d - (g.jut ?? 0);
+    for (const [i, k] of [1.1, 0.6, 0.15].entries()) foot.put(`mouth${i}`, polyD(box(at, -w, w, front - k, d + k)));
+    for (const e of [-1, 1])
+      for (const [q0, q1] of [[front - 3.4, front], [d, d + 3.2]])
+        for (let q = q0; q < q1 - 0.2; ) {
+          const l = Math.min(q1 - q, this.span(0.7, 1.1));
+          this.set(foot, 'jambs', ['wall-block'], at(e * (w - 0.02 + this.span(-0.04, 0.04)), q + l / 2), 0.62, l * 0.97, g.a, { coat: this.hewn() });
+          this.set(foot, 'jambs', ['wall-merlon'], at(e * (w + 0.5), q + l / 2), l * 0.95, 0.42, g.a + Math.PI / 2, { coat: this.hewn() });
+          q += l;
+        }
+    const m = Math.max(5, Math.round(g.w / 0.5));
+    for (let i = 0; i < m; i++) this.set(foot, 'jambs', ['wall-block'], at(((i + 0.5) / m * 2 - 1) * w, d + 0.13), (g.w / m) * 0.97, 0.4, g.a, { coat: this.hewn() });
+    for (const q of [d + 0.62, front - 0.4]) {
+      foot.put('grille', lineD(at(-w + 0.25, q), at(w - 0.25, q)));
+      for (let t = -w + 0.45; t < w - 0.3; t += 0.36) foot.put('grille-bars', lineD(at(t, q - 0.17), at(t, q + 0.17)));
+      for (let i = 0; i < 3; i++) this.set(foot, 'bits', ['foam'], at(this.span(-w + 0.8, w - 0.8), q + (q > 0 ? 0.35 : -0.35)), this.span(0.6, 1.1), 0, this.span(0, 6), { fit: true });
+    }
+    // (up on the walk: the winch of the grille, and a hoist to lift goods out of the boats)
+    const deep = parapetOf(this.f);
+    const e = this.some(0.5) ? 1 : -1;
+    const kit = (key: string, t: number, q: number, a: number, b: number, turn = 0, more: Partial<Spot> = {}) => this.set(top, 'gear', [key], at(t, q), a, b, g.a + turn, more);
+    kit('wall-winch', -e * (w - 0.6), -d + 0.9, 1.2, 1.1);
+    kit('wall-winch', e * (w - 1), front + deep + 1, 1.1, 1);
+    kit('furniture:stores', 0, front + deep + 0.6, 2, 1);
+    kit('furniture:barrel', -e * 1.5, front + deep + 0.5, 0.74, 0.74);
+    this.set(this.over, 'poles', ['wall-log'], at(e * (w - 1), front - 0.3), 3.6, 0.3, g.a + Math.PI / 2 + 0.03);
+    this.set(this.over, 'poles', ['furniture:barrel'], at(e * (w - 1), front - 1.9), 0.74, 0.74, this.span(0, 6));
+    this.over.put('rope', lineD(at(e * (w - 1) - 0.36, front - 1.9), at(e * (w - 1) + 0.36, front - 1.9)) + lineD(at(e * (w - 1), front - 2.26), at(e * (w - 1), front - 1.5)));
   }
 
   /** What stands along the walk, in groups that belong together, always leaving a clear way past. */
@@ -1030,10 +1092,11 @@ export class Builder {
     for (let i = 0; i < n; i++) {
       const t = -w + each * i;
       p.put(`tread${i}`, polyD(box(at, t, t + each, -d, d)));
-      const wear = () => this.span(-0.012, 0.022) * (1 + this.age * 0.5);
-      const nose = [at(t, -d), at(t + wear(), -d * 0.35), at(t + wear() * 1.5, 0), at(t + wear(), d * 0.35), at(t, d)];
-      p.put('risers', polyD(nose, false));
-      p.put('noses', polyD(nose.map((q) => ({ x: q.x + Math.cos(u.a) * 0.07, y: q.y + Math.sin(u.a) * 0.07 })), false));
+      p.put('risers', lineD(at(t, -d), at(t, d)));
+      p.put('noses', lineD(at(t + 0.07, -d), at(t + 0.07, d)));
+      // (worn hollow where everybody steps)
+      const [m, k] = [this.span(-0.08, 0.08), d * this.span(0.42, 0.56)];
+      p.put('dips', polyD([at(t, m - k), at(t + each * 0.34, m - k * 0.45), at(t + each * 0.38, m), at(t + each * 0.34, m + k * 0.45), at(t, m + k)]));
     }
     p.put('worn', polyD([at(-w, 0), at(end * 0.3, d * 0.08), at(w, 0)], false));
     if (land) p.put('sill-line', lineD(at(end, -d), at(end, d)));
@@ -1054,6 +1117,7 @@ export class Builder {
       ...Array.from({ length: this.treads }, (_, i): Layer => ({ d: p.d.get(`tread${i}`) ?? '', className: 'v-rp-tread', fill: `rgba(12,8,4,${(0.5 * (1 - i / (this.treads - 1))).toFixed(2)})` })),
       ...[0.9, 0.45].map((width): Layer => ({ d: p.d.get('worn') ?? '', className: 'v-rp-path', width })),
       p.flat('noses'),
+      p.flat('dips'),
       p.flat('risers'),
       p.flat('steps-shade'),
       p.flat('sill-line'),

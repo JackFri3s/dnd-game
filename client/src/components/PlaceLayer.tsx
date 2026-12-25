@@ -253,7 +253,7 @@ export const PlaceLayer = memo(function PlaceLayer({
         {sun?.over && <image className="v-sun" href={sun.over} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />}
         {/* Roofs: lifted where someone is inside; the DM sees through them. */}
         {drawing.roofs?.map((r) =>
-          open.has(r.id) ? null : (
+          (r.inside ? !open.has(r.id) && !seeThrough : open.has(r.id)) ? null : (
             <g key={r.id} className={`roof ${seeThrough ? 'see-through' : ''}`} data-roof={r.id}>
               {r.layers.map((l, i) => (l.slot === 'roofsun' ? (roofLight.get(r.id) ?? []).map((q, j) => layer(q, i * 100 + j)) : layer(l, i)))}
             </g>

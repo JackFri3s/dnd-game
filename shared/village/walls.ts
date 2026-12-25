@@ -31,6 +31,8 @@ export function villageDefence(rng: Rng, o: { asked: boolean; text: string; size
 
 /** What a gate of a stone wall has beside it: how far from its way through the towers stand, how wide they are and how far they stand out. */
 const FLANK = { off: 5, w: 6, out: 3 };
+/** A city's gate stands as a keep of its own, `deep` squares more to either side of the wall; its towers beside it. */
+const GREAT = { off: 7.5, w: 6, out: 4, deep: 2 };
 /** The tower on a corner. */
 const CORNER = { w: 6.4, out: 3 };
 /** One along a side left bare. */
@@ -57,6 +59,7 @@ export function planWall(village: Roads) {
   if (!defence) return { wall: null as Rampart | null, wallKeep: [] as Keep[], gateYards: [] as GateYard[] };
   const make = BUILT[defence];
   const stone = make.kind === 'stone';
+  const city = defence === 'city';
   const sides = sidesOf(ring);
   const starts = sides.map((_, i) => sides.slice(0, i).reduce((t, s) => t + s.len, 0));
   const round = walker([...ring, ring[0]]);
@@ -70,7 +73,7 @@ export function planWall(village: Roads) {
     return { x: s.a.x + s.u.x * t - s.u.y * q, y: s.a.y + s.u.y * t + s.u.x * q };
   };
   const angle = (side: number) => Math.atan2(sides[side].u.y, sides[side].u.x);
-  const halfOf = (wide: number) => (stone ? wide / 2 + FLANK.off + FLANK.w / 2 : wide / 2 + make.block);
+  const halfOf = (wide: number) => (stone ? wide / 2 + (city ? GREAT : FLANK).off + FLANK.w / 2 : wide / 2 + make.block);
 
   const openings: Opening[] = [];
   const open = (side: number, t: number, wide: number, over: Opening['over']) => {
@@ -78,7 +81,7 @@ export function planWall(village: Roads) {
     const o: Opening = {
       side, t, w: wide, over, half: halfOf(wide),
       g: {
-        ...m, a: angle(side), w: wide, len: wide + 2 * make.block, d: make.thick, over,
+        ...m, a: angle(side), w: wide, len: wide + 2 * make.block, d: make.thick + (city && over === 'road' ? GREAT.deep * 2 : 0), over,
         ...(stone ? { jut: 1 } : {}), ...(make.walk ? { top: true } : {}), ...(over === 'road' && defence === 'city' ? { rooms: true } : {}),
       },
     };
@@ -97,9 +100,9 @@ export function planWall(village: Roads) {
     }
 
   // ---- a gate for every road that leaves: square through the wall, in the middle part of a side ----
-  const IN = Math.max(stone ? 7 : 4, make.thick / 2 + 2.5);
+  const IN = Math.max(city ? 9 : stone ? 7 : 4, make.thick / 2 + 2.5);
   /** (and inside, on over the wall street and through the yard behind the gate) */
-  const DEEP = stone ? 10.5 : IN;
+  const DEEP = stone ? (city ? 12.5 : 10.5) : IN;
   const roadGates = () => openings.filter((o) => o.over === 'road');
   const apart = (a: number, b: number) => ((((b - a) % T) + T * 1.5) % T) - T / 2; // (the short way round)
   const gateFor = (r: Way, side0: number, t0: number, inner: Point, spread: number) => {
@@ -278,10 +281,11 @@ export function planWall(village: Roads) {
     // (two of a kind beside every way through; a corner close by does for one)
     for (const o of openings)
       for (const e of [-1, 1]) {
-        const t = o.t + e * (o.w / 2 + FLANK.off);
+        const own = o.g.rooms ? GREAT : FLANK;
+        const t = o.t + e * (o.w / 2 + own.off);
         const clear = t > 0 && t < sides[o.side].len && standing[o.side].every((x) => Math.abs(x.t - t) > x.r + FLANK.w / 2 + 1.4);
         if (!clear) continue;
-        bay(on(o.side, t), angle(o.side), FLANK.w, FLANK.out, o.g.rooms ? 0.3 : undefined);
+        bay(on(o.side, t), angle(o.side), own.w, own.out);
         standing[o.side].push({ t, r: FLANK.w / 2 });
       }
     // (and along a side that is left bare)
@@ -323,7 +327,7 @@ export function planWall(village: Roads) {
   if (stone)
     roadGates().forEach((o, i) => {
       // (up behind its towers, the foot away from the gate: both sides of the main road's gates)
-      const off = o.w / 2 + FLANK.off - 1;
+      const off = o.w / 2 + (city ? GREAT : FLANK).off - 1;
       const first = o.t < sides[o.side].len / 2 ? 1 : -1;
       const got = near(o.side, o.t + first * off, first);
       if (i < 2 || !got) near(o.side, o.t - first * off, -first);
@@ -372,7 +376,7 @@ export function planWall(village: Roads) {
     sides.forEach((s, side) => {
       for (let t = rng.range(6, 9); t < s.len - 6; t += rng.range(8, 13)) {
         const ground = [on(side, t - 4, make.thick / 2), on(side, t + 4, make.thick / 2), on(side, t + 4, make.thick / 2 + 2.1), on(side, t - 4, make.thick / 2 + 2.1)];
-        if (openings.some((o) => o.side === side && Math.abs(o.t - t) < o.w / 2 + (o.over === 'road' ? 8.5 : 6)) || clear.some((q) => polysOverlap(q, ground, 0.3))) continue;
+        if (openings.some((o) => o.side === side && Math.abs(o.t - t) < o.w / 2 + (o.over === 'road' ? (city ? 11 : 8.5) : 6)) || clear.some((q) => polysOverlap(q, ground, 0.3))) continue;
         const e = rng.chance(0.5) ? 1 : -1;
         const things = deck[n++ % deck.length].map(([kind, dt, q, w, h, a = 0]) => ({ kind, ...on(side, t + e * dt, make.thick / 2 + q), w, h, a: angle(side) + a + rng.range(-0.04, 0.04), ...(kind === 'crate' ? { v: 1 } : {}) }));
         out.push({ poly: ground, things });
@@ -388,7 +392,13 @@ export function planWall(village: Roads) {
     return m.slice(1).map((q, i) => ({ pts: [m[i], q], box: boxOf([m[i], q], r + 1.5), r }));
   };
   // (outside, a strip kept bare, so nobody creeps up on it)
-  const bare = stone ? 3.2 : 1.8;
+  const bare = city ? 4 : stone ? 3.5 : 1.8;
+  if (stone) dig(wall, city ? 6.5 : 5.5, wallTemper(village.seed, `${ctx.mood} ${ctx.description}`), makeRng((village.seed ^ 0xd17c) >>> 0));
+  // (nor right before a gate: whoever comes up to it stands in the open)
+  const open4 = roadGates().map(({ g }) => {
+    const [l, q] = [g.w / 2 + (stone ? 4.5 : 3), -g.d / 2];
+    return [gatePoint(g, -l, q), gatePoint(g, l, q), gatePoint(g, l, q - (stone ? 13 : 7)), gatePoint(g, -l, q - (stone ? 13 : 7))];
+  });
   const gateYards: GateYard[] = stone ? roadGates().map((o, i) => gateYard(o, clear, i, makeRng((village.seed ^ (0x9a7e + i * 77)) >>> 0))) : [];
   if (stone) gateYards.push(...leaning());
   const wallKeep: Keep[] = [
@@ -397,13 +407,33 @@ export function planWall(village: Roads) {
     ...wall.gates.map((g) => outline(rect(g.x, g.y, g.len, g.d, g.a), 1.2)),
     ...clear.map((poly) => outline(poly, 0.4)),
     ...gateYards.map((y) => outline(y.poly, 0)),
+    ...open4.map((poly) => outline(poly, 0)),
   ];
   for (const l of wall.lines) for (const poly of strip(l, -wall.thick / 2 - bare * 2 + 0.4, wall.thick / 2 + 1)) grid.markPoly(poly, 1);
   for (const y of gateYards) grid.markPoly(y.poly, 1);
+  for (const poly of open4) grid.markPoly(poly, 1);
   for (const poly of rampartSolids(wall)) grid.markPoly(poly, 6, 1);
   for (const g of wall.gates) for (const b of gateBlocks(g)) grid.markPoly(b, 6, 1);
   for (const poly of clear) grid.markPoly(poly, 1);
   return { wall, wallKeep, gateYards };
+}
+
+/** A dry ditch out before the wall, for some: it stops short of every way in but the first gate, where boards go over it. */
+function dig(wall: Rampart, off: number, temper: Temper, rng: Rng) {
+  const main = wall.gates.find((g) => g.over === 'road');
+  if (!main || temper === 'merchants' || rng() > (temper === 'garrison' ? 0.9 : 0.45)) return;
+  const q = wall.thick / 2 + off;
+  const lines = wall.lines.map((l) => {
+    const pts = alongside(l, -q);
+    for (const end of [0, pts.length - 1]) {
+      const [p, next] = [pts[end], pts[end ? end - 1 : 1]];
+      const mid = gatePoint(main, 0, -q);
+      const L = dist(p, next);
+      pts[end] = dist(p, mid) < main.len / 2 + 0.7 ? mid : { x: p.x + ((next.x - p.x) * 0.6) / L, y: p.y + ((next.y - p.y) * 0.6) / L };
+    }
+    return pts.map((p) => ({ x: r2(p.x), y: r2(p.y) }));
+  });
+  wall.ditch = lines;
 }
 
 /** What leans on the inside of a wall, by the sort of place: kind, along, away from the wall, its size, turned. */
@@ -469,7 +499,7 @@ function gateYard(o: Opening, taken: Point[][], rank: number, rng: Rng): GateYar
     // (where the guards sit)
     thing('bench', -e * (j + 1.7), 0.55, 2, 1), thing('barrel', -e * (j + 3.2), 0.6, 1, 1),
     // (the town's notices, outside where everyone comes by)
-    thing('sign board', e * (j + 2.4), -g.d - 6.8, 2, 1),
+    thing('sign board', e * (j + 2.4), -g.d - 7.6, 2, 1),
     // (and water and hay for whoever waits)
     thing('trough', -e * (j + 1.9), 5.5, 2, 1, 0.05), thing('hay', -e * (j + 3.7), 5.9, 2, 1, -0.5),
   ];

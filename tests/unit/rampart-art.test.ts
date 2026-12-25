@@ -29,7 +29,7 @@ test('its pictures are ones the art knows, each with a layer to go in', () => {
   const known = new Set<string>(MAP_THINGS);
   for (const m of PLACES) {
     const { drawn } = m();
-    const groups = new Set(drawn.layers.map((l) => l.art).filter(Boolean));
+    const groups = new Set([...drawn.layers, ...drawn.roofs.flatMap((r) => r.layers)].map((l) => l.art).filter(Boolean));
     for (const s of drawn.spots) {
       assert.ok(s.keys.some((k) => known.has(k) || k.startsWith('furniture:') || k === monsterKey('raven')), `${s.keys} is not in the art`);
       assert.ok(groups.has(s.group), `${s.group} has no layer`);
@@ -64,7 +64,15 @@ test('a roof on the wall comes off for whoever stands under it, and only that on
   assert.ok(drawn.roofs.length > 1);
   const [first] = drawn.roofs;
   const mid = { x: first.poly.reduce((s, p) => s + p.x, 0) / 4, y: first.poly.reduce((s, p) => s + p.y, 0) / 4 };
-  assert.deepEqual(openWallRoofs(place, [mid]), [first.id]);
-  assert.deepEqual(openWallRoofs(place, []), []);
+  assert.deepEqual(openWallRoofs(place, [{ ...mid, up: 15 }]), [first.id]);
+  assert.deepEqual(openWallRoofs(place, [mid]), [], 'not for someone on the ground below');
   assert.equal(openWallRoofs(place, 'all').length, drawn.roofs.length);
+});
+
+test('a guard room by a city gate is shown to whoever is in it, not to those on the walk above', () => {
+  const { place, drawn } = make('town', 'medium', 'a city', 7);
+  const room = drawn.roofs.find((r) => r.inside)!;
+  const mid = { x: room.poly.reduce((s, p) => s + p.x, 0) / 4, y: room.poly.reduce((s, p) => s + p.y, 0) / 4 };
+  assert.deepEqual(openWallRoofs(place, [mid]), [room.id]);
+  assert.deepEqual(openWallRoofs(place, [{ ...mid, up: 20 }]), []);
 });
