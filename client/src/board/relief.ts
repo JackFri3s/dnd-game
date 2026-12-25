@@ -53,7 +53,7 @@ async function blurred(v: Float32Array, w: number, h: number, r: number, rest: R
     const flat = pass % 2 === 0;
     const [n, lines, along, across] = flat ? [w, h, 1, w] : [h, w, w, 1];
     for (let l = 0; l < lines; l++) {
-      if (l % 16 === 0) await rest();
+      if (l % 4 === 0) await rest();
       const o = l * across;
       let sum = 0;
       for (let i = -r; i <= r; i++) sum += a[o + Math.max(0, Math.min(n - 1, i)) * along];
@@ -84,8 +84,13 @@ export async function reliefPicture(place: Place, ground: Ground, climate: Exclu
     const s = shapeCanvas(cw, ch, res);
     draw(s.ctx);
     await rest(true);
-    const v = s.read();
-    await rest(true);
+    // (read a strip at a time: how much of each point is covered)
+    const v = new Float32Array(cw * ch);
+    for (let y = 0; y < ch; y += 32) {
+      const { data } = s.ctx.getImageData(0, y, cw, Math.min(32, ch - y));
+      for (let i = 3, o = y * cw; i < data.length; i += 4) v[o++] = data[i] / 255;
+      await rest();
+    }
     if (soft) await blurred(v, cw, ch, px(soft), rest);
     return v;
   };
@@ -118,11 +123,13 @@ export async function reliefPicture(place: Place, ground: Ground, climate: Exclu
   });
   // Green country's painted patches (beaches, mud, the sea) aren't as bright as its ground: they
   // keep their own light, and water lies flat.
-  const patches = green ? await shape(0.25, (g) => {
-    for (const p of by('patch')) outline(g, p.poly);
+  const painted = green ? by('patch') : [];
+  const wet = painted.filter((p) => p.kind === 'water' || p.kind === 'sea' || p.kind === 'deep' || p.kind === 'ice');
+  const patches = painted.length ? await shape(0.25, (g) => {
+    for (const p of painted) outline(g, p.poly);
   }) : null;
-  const waters = green ? await shape(0.25, (g) => {
-    for (const p of by('patch')) if (p.kind === 'water' || p.kind === 'sea' || p.kind === 'deep' || p.kind === 'ice') outline(g, p.poly);
+  const waters = wet.length ? await shape(0.25, (g) => {
+    for (const p of wet) outline(g, p.poly);
   }) : null;
   const small = await shape(0.28, (g) => {
     g.lineWidth = 0.55;
@@ -250,7 +257,7 @@ export async function reliefPicture(place: Place, ground: Ground, climate: Exclu
   const ctx = c.getContext('2d');
   if (!ctx) return null;
   const tones = TONES[climate];
-  const rows = 16;
+  const rows = 4;
   for (let y0 = 0; y0 < ch; y0 += rows) {
     const n = Math.min(rows, ch - y0);
     const img = ctx.createImageData(cw, n);
@@ -265,7 +272,7 @@ export async function reliefPicture(place: Place, ground: Ground, climate: Exclu
         const t = v > 0 ? flat + (1 - flat) * Math.tanh(v * 1.5) : flat + flat * Math.tanh(v * 1.25) * 0.92;
         const water = ground.stream ? ground.stream.at(x / res, y / res).water : 0;
         const k = ((y - y0) * cw + x) * 4;
-        const own = patches ? Math.max(patches[i], water) : 0;
+        const own = green ? Math.max(patches ? patches[i] : 0, water) : 0;
         const still = waters ? Math.max(waters[i], water) : water;
         for (let q = 0; q < 3; q++) {
           const at = (s: number) => tones.dark[q] + (tones.lit[q] - tones.dark[q]) * s;
