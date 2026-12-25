@@ -352,6 +352,16 @@ export class Effects {
     return (this.rested = this.running.length && this.slow > 120 ? Math.min(200, this.slow / 2) : 0);
   }
 
+  /**
+   * Somebody tapped: on a slow device the effect stands still for a moment, so the answer is drawn
+   * first (ms from now; 0: no need). It goes on by the clock, and never for long without a frame.
+   */
+  makeWay(now: number): number {
+    if (!this.running.length || this.slow < 60 || now - this.ticked > 500) return 0;
+    this.rested = now - this.ticked + 250;
+    return 250;
+  }
+
   /** Fewer pieces when the frames come slowly, more again when they don't. */
   private pace(now: number) {
     const S = this.stage!;

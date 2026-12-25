@@ -394,13 +394,12 @@ export interface Pictures {
   light: Texture;
 }
 
-const texture = (resource: HTMLCanvasElement | HTMLImageElement) => new Texture({ source: new ImageSource({ resource, scaleMode: 'linear', autoGenerateMipmaps: true }) });
+const texture = (resource: HTMLCanvasElement | ImageBitmap) => new Texture({ source: new ImageSource({ resource, scaleMode: 'linear', autoGenerateMipmaps: true }) });
 const part = (whole: Texture, x: number, y: number, w: number, h: number) => new Texture({ source: whole.source, frame: new Rectangle(x, y, w, h) });
 
 /** Every map's pictures: made once, kept while the page is open. */
 let own: { at: Map<string, Texture>; light: Texture } | null = null;
 let sheet: Map<string, Texture> | 'loading' | null = null;
-let page: { g: Ctx; texture: Texture; n: number } | null = null;
 const simple = new Map<string, Texture>();
 
 function paintOwn() {
@@ -435,25 +434,17 @@ function paintOwn() {
   return own;
 }
 
-/** A simple picture, painted the first time it is asked for. */
+/**
+ * A simple picture, painted the first time it is asked for. Each has a small texture of its own:
+ * on one big sheet, every new one sent the whole sheet to the graphics chip again.
+ */
 function paintSimple(name: string): Texture {
-  const CELL = 108;
-  const kind = SIMPLE.find(([re]) => re.test(name)) ?? SIMPLE.find(([re]) => re.test('puff'))!;
-  if (!page) {
-    const c = document.createElement('canvas');
-    c.width = c.height = CELL * 12;
-    page = { g: c.getContext('2d')!, texture: texture(c), n: 0 };
-  }
-  const [, w, h, paint] = kind;
-  const [x, y] = [(page.n % 12) * CELL + 2, Math.floor(page.n / 12) * CELL + 2];
-  page.n++;
-  const one = document.createElement('canvas');
-  one.width = w;
-  one.height = h;
-  paint(one.getContext('2d')!, w, h, rng(name.length * 77 + name.charCodeAt(name.length - 1) * 13));
-  page.g.drawImage(one, x, y);
-  page.texture.source.update();
-  return part(page.texture, x, y, w, h);
+  const [, w, h, paint] = SIMPLE.find(([re]) => re.test(name)) ?? SIMPLE.find(([re]) => re.test('puff'))!;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  paint(c.getContext('2d')!, w, h, rng(name.length * 77 + name.charCodeAt(name.length - 1) * 13));
+  return texture(c);
 }
 
 /** The effects' pictures. `ready` is called when the art's sheet has come in. */

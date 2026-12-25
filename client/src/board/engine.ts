@@ -58,8 +58,15 @@ export class MapEngine {
     app.stage.addChild(this.tiles.container, this.overlay.world);
     app.stage.eventMode = 'none';
     app.stage.interactiveChildren = false;
+    addEventListener('pointerdown', this.press, { capture: true, passive: true });
     this.frame = requestAnimationFrame(this.loop);
   }
+
+  /** A tap anywhere: its answer goes before the next frame of an effect. */
+  private press = () => {
+    const now = performance.now();
+    this.rested = Math.max(this.rested, now + this.overlay.effects.makeWay(now));
+  };
 
   /** Makes the map's canvas in `host` (throws when the device can't draw with WebGL). */
   static async create(host: HTMLElement, w: number, h: number): Promise<MapEngine> {
@@ -231,6 +238,7 @@ export class MapEngine {
 
   destroy() {
     this.running = false;
+    removeEventListener('pointerdown', this.press, { capture: true });
     cancelAnimationFrame(this.frame);
     clearTimeout(this.beat);
     this.tiles.destroy();
