@@ -1,7 +1,9 @@
+import { turnTo } from '../turning.ts';
+import { playersSee } from '../players.ts';
 import srd from '../../../client/src/rules/srd-2024.json' with { type: 'json' };
 import { SPELL_EFFECTS } from '../../../shared/effects.ts';
 import { levelForXp } from '../../../shared/encounters.ts';
-import { inRange } from '../../../shared/geometry.ts';
+import { dist, inRange } from '../../../shared/geometry.ts';
 import { DAMAGE_TYPES, checkHomebrew } from '../../../shared/homebrew.ts';
 import { MAX_ATTUNED, magicOf, withMagic } from '../../../shared/magic.ts';
 import type { Character, DiceRoll, Requests } from '../../../shared/protocol.ts';
@@ -44,6 +46,13 @@ async function trade(ctx: Ctx, msg: Msg<'shop:buy' | 'shop:sell' | 'shop:haggle'
   const shop = shopAt(place, token);
   if (!shop) throw new GameError('Go into a shop first.');
   if (!isOpen(shop.kind, room.settings.time)) throw new GameError(`${shop.name} is closed for the night.`);
+  // The shopkeeper, if one stands there, turns to the customer (and they to the shopkeeper).
+  const sight = game.partySight(room);
+  const keeper = Object.values(room.tokens).filter((t) => t.kind === 'npc' && !t.summon && !t.left && dist(t, token) < 5 && playersSee(sight, t)).sort((a, b) => dist(a, token) - dist(b, token))[0];
+  if (keeper) {
+    turnTo(sight, keeper, token);
+    turnTo(sight, token, keeper);
+  }
   const here = { deals: { ...(place.shops?.[shop.key]?.deals ?? {}) }, sold: { ...(place.shops?.[shop.key]?.sold ?? {}) } };
   const deal = (here.deals[c.id] ?? 0) + (shopMoods(room)[shop.key]?.[c.id] ?? 0);
   const save = () => {

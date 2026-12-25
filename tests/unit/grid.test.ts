@@ -163,9 +163,9 @@ test('opportunity attacks: leaving reach counts square by square', () => {
 
 const keys = (s: Set<string>) => [...s].sort();
 
-test('a sphere is centred on a corner of squares and covers the squares at least half inside', () => {
+test('a sphere covers the squares at least half inside', () => {
   // 10 ft radius: a 4 × 4 block without its corners.
-  const s = areaSquares({ shape: 'sphere', sizeFt: 10 }, { x: 0.5, y: 0.5 }, { x: 5.2, y: 4.9 }, 60);
+  const s = areaSquares({ shape: 'sphere', sizeFt: 10 }, { x: 0.5, y: 0.5 }, { x: 5, y: 5 }, 60);
   assert.equal(s.size, 12);
   assert.ok(s.has('4,4') && s.has('3,4') && s.has('6,5'));
   assert.ok(!s.has('3,3') && !s.has('6,6'));
@@ -194,8 +194,8 @@ test('a line is as long and wide as the spell says', () => {
   assert.ok(!d.has('7,5') && !d.has('5,7'));
 });
 
-test('a cube lies along the grid lines: at a point, or against the caster', () => {
-  const at = areaSquares({ shape: 'cube', sizeFt: 15 }, { x: 0.5, y: 0.5 }, { x: 5.2, y: 5.1 }, 60);
+test('a cube goes round a point, or against the caster', () => {
+  const at = areaSquares({ shape: 'cube', sizeFt: 15 }, { x: 0.5, y: 0.5 }, { x: 5.5, y: 5.5 }, 60);
   assert.equal(at.size, 9);
   // Thunderwave: a 15 ft cube against the caster's side it was aimed at.
   const wave = areaSquares({ shape: 'cube', sizeFt: 15 }, { x: 5.5, y: 5.5 }, { x: 9, y: 5.6 }, 0);

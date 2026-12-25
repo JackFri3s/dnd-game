@@ -3,7 +3,7 @@
 // squares a creature can reach and the path while it is dragged (the same answer on both).
 
 import { type BoardSize, type Point, inRange } from './geometry.ts';
-import { type MoveRules, type Obstacle, type Route, type Step, boxOf, findRoute, freeToStop, obstacleFor, reachableSpots, snapToSquare, spanOf } from './grid.ts';
+import { type MoveRules, type Obstacle, type Route, type Step, boxOf, findRoute, freeToStop, obstacleFor, reachableSpots, snapToSquare, spanOf, stepBlocked } from './grid.ts';
 import { blockedBy, type Place } from './places.ts';
 import type { Area, Token } from './protocol.ts';
 import { heightAt, wallTops } from './rampart.ts';
@@ -17,6 +17,8 @@ export interface MoveWorld {
   place?: Pick<Place, 'walls' | 'features' | 'doors'> | null;
   areas: Area[];
   tokens: Token[];
+  /** Walking freely: people only block the ground they really stand on. */
+  loose?: boolean;
 }
 
 const OUT = ['incapacitated', 'unconscious', 'paralyzed', 'stunned', 'petrified', 'dead'];
@@ -29,7 +31,7 @@ function othersFor(w: MoveWorld, mover: Token): (Obstacle & { token: Token })[] 
     .map((t) => {
       const s = spanOf(t);
       const incapacitated = (t.conditions ?? []).some((c) => OUT.includes(c));
-      return { token: t, box: boxOf(t, s), up: !!t.up, ...obstacleFor(span, { span: s, ally: sameSide(mover, t), incapacitated }) };
+      return { token: t, box: boxOf(t, w.loose ? s * 0.5 : s), up: !!t.up, ...obstacleFor(span, { span: s, ally: sameSide(mover, t), incapacitated }) };
     });
 }
 
@@ -86,9 +88,38 @@ export function planMove(w: MoveWorld, mover: Token, to: Point, dm = false): Mov
   return { error: straight === 'door' ? 'A closed door is in the way.' : straight === 'wall' ? 'A wall is in the way.' : 'There is no way through from here.', to: end };
 }
 
+/** The way over the squares for a creature that stands freely (walk.ts straightens it), or null. `avoid`: squares better walked round. */
+export function squareWay(w: MoveWorld, mover: Token, to: Point, avoid?: (p: Point) => boolean): Step[] | null {
+  const span = spanOf(mover) || 1;
+  const rules = moveRulesFor(w, mover);
+  // From and to the middle of a square that isn't behind a wall from where it really stands.
+  const lined = (p: Point) => {
+    const s = snapToSquare(p, span, w.board);
+    if (!w.place || !stepBlocked(w.place, p, s)) return s;
+    const near = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => snapToSquare({ x: s.x + dx, y: s.y + dy }, span, w.board)));
+    return near.sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).find((q) => !stepBlocked(w.place!, p, q)) ?? s;
+  };
+  const route = findRoute({ ...rules, ...(avoid ? { avoid } : {}) }, lined(mover), lined(to), span);
+  return route && (route.steps.length > 1 ? route.steps : [route.steps[0], route.steps[0]]);
+}
+
 /** The spots a creature can still reach this turn (`feet` of movement left). */
 export function reachable(w: MoveWorld, mover: Token, feet: number, dm = false) {
   return reachableSpots(moveRulesFor(w, mover, dm), mover, spanOf(mover) || 1, Math.floor(feet / 5 + 1e-6));
+}
+
+/**
+ * An enemy too close for a clean shot: "When you make a ranged attack roll with a weapon, a
+ * spell, or some other means, you have Disadvantage on the roll if you are within 5 feet of an
+ * enemy who can see you and doesn't have the Incapacitated condition."
+ */
+export function foeBeside(shooter: Token, tokens: Token[], place?: Pick<Place, 'walls' | 'features' | 'doors'> | null): Token | undefined {
+  if (shooter.conditions?.includes('invisible') || shooter.stealth !== undefined) return undefined;
+  return tokens.find(
+    (t) =>
+      t.id !== shooter.id && !t.left && (t.kind === 'monster') !== (shooter.kind === 'monster') && !sameSide(shooter, t) && inRange(shooter, t, 5) &&
+      !t.conditions?.some((c) => OUT.includes(c) || c === 'blinded') && (t.stats?.hp?.current ?? 1) > 0 && !blockedBy(place ?? undefined, shooter, t),
+  );
 }
 
 /**

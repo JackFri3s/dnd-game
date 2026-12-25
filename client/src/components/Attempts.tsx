@@ -241,10 +241,10 @@ export function ClearOf({ spots, others, children, outer }: { spots: { x: number
       settle();
       placed.current = true;
     }
-    // (opened further it takes more room)
-    const ro = new ResizeObserver(() => ((t = window.setTimeout(settle, 0))));
-    if (ref.current) ro.observe(ref.current);
-    return () => (clearTimeout(t), ro.disconnect());
+    // (opened further it takes more room: it moves before that is drawn, however slow the map's frames are)
+    const mo = new MutationObserver(settle);
+    if (ref.current) mo.observe(ref.current, { childList: true, subtree: true });
+    return () => (clearTimeout(t), mo.disconnect());
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   return <div className={`dm-attempts at-${corner}`} ref={ref}>{children}</div>;
 }

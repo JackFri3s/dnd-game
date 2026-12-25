@@ -1,12 +1,13 @@
 import { ART_TICKET_MS, artBucket, newTicket } from '../art.ts';
 import { publicPlace, summarize } from '../../shared/places.ts';
-import type { CampaignSummary, DiceRoll, Member, ReactionCard, RoomState, ServerMessage, StoredPlace, Strike, StrikeWith, Token, World } from '../../shared/protocol.ts';
+import type { Aiming, CampaignSummary, DiceRoll, Member, ReactionCard, RoomState, ServerMessage, StoredPlace, Strike, StrikeWith, Token, World } from '../../shared/protocol.ts';
 import type { Woken } from '../../shared/folk.ts';
 import { markExplored, sightBlockers, sightOf, type Sight, type Viewer } from '../../shared/vision.ts';
 import { randomInt } from './dice.ts';
 import { forPlayers, fullState, personal, playersSee, rollSeen, strikesSeen } from './players.ts';
 import { darkvisionOf } from './rules.ts';
 import { seatParty, settleOnSquares } from './tokens.ts';
+import { faceEachOther } from './turning.ts';
 import { GameError, type Attachment, type StoredMember, type StoredRoom } from './types.ts';
 import { restoreUndo, undoEntry, type UndoEntry, type UndoSnapshot } from './undo.ts';
 import { knownPlaces, regionSeed } from './places.ts';
@@ -95,7 +96,7 @@ export class Game {
         // (open land from before it had edges is converted: saved again, with the game)
         const oldLand = Object.values(stored.places).filter((p) => (p.kind as string) === 'land').map((p) => p.id);
         this.room = withDefaults(stored);
-        // Saved before the square grid: everyone steps onto the squares.
+        // (saved in the middle of a fight, before the squares: everyone steps onto them)
         settleOnSquares(this.room);
         // Places made or changed by the migration of an older game still need saving; those it left out, deleting.
         for (const id of Object.keys(this.room.places)) if (!before.has(id)) this.changedPlaces.add(id);
@@ -191,8 +192,8 @@ export class Game {
   /** Saves the game (and its campaign) and sends the new state to everyone. */
   async commit(room: StoredRoom, except?: WebSocket): Promise<null> {
     if (this.asOne) return null;
-    // Every creature stands on the squares (older saves, things put down before their size was known).
-    settleOnSquares(room);
+    // In a fight every creature stands on squares of its own.
+    settleOnSquares(room, (t) => playersSee(this.partySight(room), t));
     // Instant areas that have had their moment (in case the timer didn't run).
     if (room.areas.some((a) => a.done && Date.now() - a.done > AREA_FLARE_MS)) room.areas = room.areas.filter((a) => !a.done || Date.now() - a.done <= AREA_FLARE_MS);
     if (room.campaign) {
@@ -327,8 +328,20 @@ export class Game {
     );
     if (!all.length) return;
     this.sendTo(room, (m) => m.role === 'dm', { type: 'strikes', strikes: all });
-    const strikes = strikesSeen(all, room, this.partySight(room));
+    const sight = this.partySight(room);
+    if (by) faceEachOther(sight, by, all.map((s) => room.tokens[s.to]));
+    const strikes = strikesSeen(all, room, sight);
     if (strikes.length) this.sendTo(room, (m) => m.role !== 'dm', { type: 'strikes', strikes });
+  }
+
+  /**
+   * Shows what someone is choosing on the DM's screens and the Main Screen (what a player
+   * chooses, only there: the other phones stay quiet). Nothing of a creature the players can't see.
+   */
+  showAim(room: StoredRoom, by: Pick<StoredMember, 'id'>, aim: Aiming | null, token?: Token) {
+    const open = !aim || (!!token && playersSee(this.partySight(room), token));
+    this.sendTo(room, (m) => m.id !== by.id && m.role === 'dm', { type: 'aim', by: by.id, aim });
+    this.sendTo(room, (m) => m.id !== by.id && m.role === 'table', { type: 'aim', by: by.id, aim: open ? aim : null });
   }
 
   /** The group has made its last attack: the screens can add it all up. */

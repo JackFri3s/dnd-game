@@ -142,6 +142,8 @@ export class GameRoom extends DurableObject<Env> {
   async webSocketClose(ws: WebSocket) {
     const room = await this.game.load();
     this.game.checkAsks(ws);
+    const { clientId } = ws.deserializeAttachment() as Attachment;
+    if (room) this.game.showAim(room, { id: clientId }, null);
     if (room) this.game.broadcast(room, ws);
   }
 

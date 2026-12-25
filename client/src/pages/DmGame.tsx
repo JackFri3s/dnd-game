@@ -125,7 +125,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const aimState = useAim(store, state, highlight);
   const targeting = useTargeting(store, state, highlight);
   const strikes = useStrikes(store);
-  const { waits } = useGame(store);
+  const { waits, aims } = useGame(store);
   const { current, movedFt } = combatInfo(state);
   const monsters = useMonsters();
   const selectedMonster = selected?.stats?.monster ? monsters?.find((m) => m.index === selected.stats!.monster) : undefined;
@@ -348,6 +348,9 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           strikes={strikes}
           aims={panel === 'combat' ? group.aims : undefined}
           areaPreview={aimState.preview}
+          reachOf={current && !current.ownerId && current.kind !== 'player' && !preview && !editing ? current.id : null}
+          aimsOf={preview ? undefined : Object.values(aims)}
+          onAim={preview ? undefined : (aim) => store.request('aim:show', { aim }).catch(() => {})}
           onDragArea={aimState.aim ? aimState.tapMap : undefined}
           inArea={aimState.inside.map((x) => ({ id: x.token.id, ally: x.ally }))}
           coverMarks={targeting.coverMarks}

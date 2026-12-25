@@ -1,3 +1,4 @@
+import { useArt } from '../art.ts';
 import { sameSide, spellsOn } from '../../../shared/spells.ts';
 import { toUnits } from '../../../shared/geometry.ts';
 import { feetBetween } from '../../../shared/grid.ts';
@@ -371,7 +372,11 @@ export function PlayerGame({
             chosen={(!picking && pick?.kind !== 'crowd') || aimState.aim || !pick || pick.kind === 'all' ? null : pick.kind === 'token' ? { tokenIds: [pick.id] } : pick.kind === 'crowd' ? { tokenIds: pick.ids } : { at: pick.at }}
             onCrowd={(picking || targeting.pending) && !aimState.aim ? (ts, at) => (targeting.clearResult(), setPick({ kind: 'crowd', ids: ts.map((x) => x.id), at })) : undefined}
             strikes={strikes}
+            creditElsewhere={!menu && (!tucked || aiming)}
             areaPreview={aimState.preview}
+            goTo={picking && current?.id === myToken?.id && !aiming && pick?.kind === 'ground' ? { tokenId: myToken!.id, to: pick.at } : null}
+            reachOf={picking && current?.id === myToken?.id && !aiming && (!pick || pick.kind === 'ground') ? myToken!.id : null}
+            onAim={(aim) => store.request('aim:show', { aim }).catch(() => {})}
             onDragArea={aimState.aim ? aimState.tapMap : undefined}
             inArea={aimState.inside.map((x) => ({ id: x.token.id, ally: x.ally }))}
             coverMarks={targeting.coverMarks}
@@ -642,6 +647,7 @@ export function PlayerGame({
             )}
             </>
           )}
+          <ArtCredit />
           </div>
           )}
         </footer>
@@ -702,6 +708,12 @@ export function PlayerGame({
       {state.recap && recapSeen !== state.recap.title + state.recap.lines.length && <RecapOverlay state={state} onClose={() => setRecapSeen(state.recap!.title + state.recap!.lines.length)} />}
     </div>
   );
+}
+
+/** The art packs ask for this credit wherever their pictures are shown. */
+function ArtCredit() {
+  const art = useArt();
+  return art && <p className="hint art-credit-line" data-testid="art-credit">{art.index.credit}</p>;
 }
 
 /** The enemy closest to a character, if there is one within 60 ft (what the screen has to show on its turn). */

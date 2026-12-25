@@ -1,3 +1,4 @@
+import { foeBeside } from '../../../shared/movement.ts';
 import { type Cover, coverBonus, coverText } from '../../../shared/cover.ts';
 import { REVIVALS, SPELL_EFFECTS, SUMMONINGS } from '../../../shared/effects.ts';
 import { crowds, dist, fromCaster, inRange, onBoard, toUnits } from '../../../shared/geometry.ts';
@@ -200,7 +201,10 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
   const helper = room.combat?.helped?.[target.id];
   const helped = !!helper && helper !== attacker.id;
   if (helped) delete room.combat!.helped![target.id];
-  const adv = attackAdvantage(room, attacker, target, melee, msg.advantage ?? null, helped ? [`helped by ${room.tokens[helper!]?.name ?? 'an ally'}`] : [], longShot(room, attacker, target, msg) ? ['long range'] : []);
+  // (only an enemy the players can see: anything else would tell them someone hides beside them)
+  const sight = game.partySight(room);
+  const close = !melee && !opts.from && foeBeside(attacker, Object.values(room.tokens).filter((t) => attacker.kind === 'monster' || playersSee(sight, t)), room.places[room.placeId]);
+  const adv = attackAdvantage(room, attacker, target, melee, msg.advantage ?? null, helped ? [`helped by ${room.tokens[helper!]?.name ?? 'an ally'}`] : [], [...(longShot(room, attacker, target, msg) ? ['long range'] : []), ...(close ? ['an enemy within 5 ft'] : [])]);
   useUpMarks(attacker, target);
   // Guiding Bolt's glow helps one attack roll only.
   if (target.buffs?.some((b) => b.exposed)) {

@@ -89,7 +89,8 @@ export function onSquares(p: Point, span = 1): boolean {
 /** The whole squares a creature's space touches (a Tiny creature: the square it's in), as [x0, x1) × [y0, y1). */
 export function cellsOf(p: Point, span: number): Box {
   if (span <= 0) return { x0: Math.floor(p.x), y0: Math.floor(p.y), x1: Math.floor(p.x) + 1, y1: Math.floor(p.y) + 1 };
-  const b = boxOf(p, span);
+  // (standing freely, outside a fight: the squares it is nearest to)
+  const b = boxOf(snapToSquare(p, span), span);
   const x0 = Math.floor(b.x0 + 1e-6);
   const y0 = Math.floor(b.y0 + 1e-6);
   return { x0, y0, x1: Math.max(x0 + 1, Math.ceil(b.x1 - 1e-6)), y1: Math.max(y0 + 1, Math.ceil(b.y1 - 1e-6)) };
@@ -217,6 +218,27 @@ export function stepBlocked(place: Pick<Place, 'walls' | 'features' | 'doors'> |
   return null;
 }
 
+/** Whether a wall or a closed door runs closer than `r` to the line from a to b (or to the point a, when they are one). */
+export function tooClose(place: Pick<Place, 'walls' | 'features' | 'doors'>, a: Point, b: Point, r: number): boolean {
+  const idx = blockIndex(place);
+  const near = ([x1, y1, x2, y2]: number[]) => {
+    if (Math.min(x1, x2) - r > Math.max(a.x, b.x) || Math.max(x1, x2) + r < Math.min(a.x, b.x) || Math.min(y1, y2) - r > Math.max(a.y, b.y) || Math.max(y1, y2) + r < Math.min(a.y, b.y)) return false;
+    // (lines that don't cross are nearest at one of their ends)
+    return Math.min(toLine(a, x1, y1, x2, y2), toLine(b, x1, y1, x2, y2), toLine({ x: x1, y: y1 }, a.x, a.y, b.x, b.y), toLine({ x: x2, y: y2 }, a.x, a.y, b.x, b.y)) < r;
+  };
+  for (let by = Math.floor((Math.min(a.y, b.y) - r) / BUCKET); by <= Math.floor((Math.max(a.y, b.y) + r) / BUCKET); by++)
+    for (let bx = Math.floor((Math.min(a.x, b.x) - r) / BUCKET); bx <= Math.floor((Math.max(a.x, b.x) + r) / BUCKET); bx++) {
+      if (idx.byBucket.get(bucketKey(bx, by))?.some(near)) return true;
+      if (idx.doors.get(bucketKey(bx, by))?.some((d) => !doorState(place.doors, d).open && near(doorLine(d)))) return true;
+    }
+  return false;
+}
+function toLine(p: Point, x1: number, y1: number, x2: number, y2: number) {
+  const [dx, dy] = [x2 - x1, y2 - y1];
+  const t = Math.max(0, Math.min(1, ((p.x - x1) * dx + (p.y - y1) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p.x - x1 - dx * t, p.y - y1 - dy * t);
+}
+
 // ---------------------------------------------------------------------------
 // Moving square by square
 // ---------------------------------------------------------------------------
@@ -238,6 +260,8 @@ export interface MoveRules {
   place?: Pick<Place, 'walls' | 'features' | 'doors'>;
   /** Whether the square around a point is Difficult Terrain. */
   difficult?: (p: Point) => boolean;
+  /** Squares better walked round (furniture, for who walks freely). */
+  avoid?: (p: Point) => boolean;
   /** The wall one can go up on, and whether a square up there is Difficult Terrain (a spell). */
   tops?: WallTops | null;
   difficultUp?: (p: Point) => boolean;
@@ -379,7 +403,8 @@ function search(rules: MoveRules, from: Step, span: number, maxSquares: number, 
             if (rules.difficult({ x: cx + 0.5, y: cy + 0.5 })) rough = true;
           }
       }
-      visit(nk, rough ? 2 : 1, dx && dy ? 1.4142 : 1);
+      const round = !up && !!rules.avoid && !(nk === goalKey) && rules.avoid({ x: nx + cs / 2, y: ny + cs / 2 });
+      visit(nk, (rough ? 2 : 1) + (round ? 4 : 0), dx && dy ? 1.4142 : 1);
     }
   }
   return { cost, prev, cellSpan: cs, centre, start };
@@ -488,32 +513,6 @@ class Heap {
     }
     return top;
   }
-}
-
-// ---------------------------------------------------------------------------
-// Drawing many squares as one shape
-// ---------------------------------------------------------------------------
-
-/** SVG path data for a set of squares ("x,y" keys): one rectangle per row run, all in one path. */
-export function squaresPath(squares: Iterable<string>): string {
-  const rows = new Map<number, number[]>();
-  for (const k of squares) {
-    const [x, y] = k.split(',').map(Number);
-    const row = rows.get(y);
-    if (row) row.push(x);
-    else rows.set(y, [x]);
-  }
-  let d = '';
-  for (const [y, xs] of rows) {
-    xs.sort((a, b) => a - b);
-    for (let i = 0; i < xs.length; ) {
-      let j = i;
-      while (j + 1 < xs.length && xs[j + 1] === xs[j] + 1) j++;
-      d += `M${xs[i]},${y}h${xs[j] - xs[i] + 1}v1h${xs[i] - xs[j] - 1}Z`;
-      i = j + 1;
-    }
-  }
-  return d;
 }
 
 /** Whether a point (a tap on the map) is on a creature's space. */

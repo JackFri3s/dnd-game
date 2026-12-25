@@ -5,8 +5,9 @@
 // (css.ts), so themes and looks apply.
 
 import { OWN_SIDE, elementColours, type Element } from './elements.ts';
+import { fieldLight } from './field.ts';
 import { TAG } from './tags.ts';
-import { Container, Graphics, ImageSource, AlphaFilter, MeshSimple, Sprite, Text, Texture, type TextStyleOptions } from 'pixi.js';
+import { BufferImageSource, Container, Graphics, ImageSource, AlphaFilter, MeshSimple, Sprite, Text, Texture, type TextStyleOptions } from 'pixi.js';
 import type { Point } from '../../../shared/geometry.ts';
 import type { CssProbe, Look } from './css.ts';
 import { circleLoop, dashLoops, fillLoop, flatten, solidLoop, type Loop } from './shapes.ts';
@@ -41,7 +42,13 @@ export interface TokenSpec {
   label: string;
   kind: string;
   rotation: number;
+  /** Which way it looks (radians, 0 to the right). */
+  look: number;
   selected: boolean;
+  /** Only shows where someone means to go: pale, without a name. */
+  ghost?: boolean;
+  /** Tapped to act on: it stands in a golden light, this wide (squares of its own size); 0: not. */
+  chosen: number;
   dragging: boolean;
   hidden: boolean;
   current: boolean;
@@ -87,11 +94,18 @@ export interface OverlaySpec {
   picked: Picked[];
   encounters: { x: number; y: number; dy: number; text: string }[];
   frame: { x: number; y: number; w: number; h: number } | null;
-  path: { squares: string; line: Point[]; over: boolean } | null;
+  /** Where someone can get to: a soft light on the ground over these squares, kept behind the walls. */
+  fields: { key: string; squares: Set<string>; walls: number[][] }[];
+  /** The way someone means to go in a fight, and the squares right round where it ends. */
+  path: { line: Point[]; over: boolean; at: Point; span: number } | null;
   tokens: TokenSpec[];
+  /** The map the tokens stand on: on another one nobody walks to where they are. */
+  scene: string;
+  /** The way someone walks from where they are drawn to where they now stand. */
+  wayOf: (id: string, from: Point, to: Point) => Point[];
   bubbles: { id: string; x: number; y: number; lines: string[]; below: boolean; w: number; h: number; fs: number }[];
   labels: { text: string; x: number; y: number; rot: number; size: number }[];
-  distance: { text: string; x: number; y: number; over: boolean } | null;
+  distance: { lines: string[]; x: number; y: number; over: boolean } | null;
   /** A textured map (some colours differ). */
   tex: boolean;
 }
@@ -113,7 +127,7 @@ function spot(name: string, stops: [number, string][]): Texture {
   return t;
 }
 /** The parts of a creature's token that take the light of the hour. */
-type Lit = { pic: Sprite | null; shadow: Sprite | null };
+type Lit = { pic: Sprite | null; shadow: Sprite | null; /** What turns with the creature. */ turns: Sprite[] };
 const contactShadow = () =>
   spot('shadow', [
     [0, 'rgba(15,12,8,0.55)'],
@@ -140,6 +154,73 @@ const thingGlow = () =>
     [0.78, 'rgba(255,192,90,0.06)'],
     [1, 'rgba(255,186,76,0)'],
   ]);
+/** The light round something tapped: a wash of gold for pale ground, then the light itself, which keeps the thing's own lines. */
+const goldLight = (w: number, h: number) =>
+  ([['normal', 0.38], ['add', 0.55]] as const).map(([blend, alpha]) => {
+    const light = new Sprite(thingGlow());
+    light.anchor.set(0.5);
+    light.width = w;
+    light.height = h;
+    light.blendMode = blend;
+    light.alpha = alpha;
+    return light;
+  });
+
+/** A creature on the map: where it is drawn right now, where it should be, and the walk there. */
+interface Figure {
+  c: Container;
+  under: Container;
+  key: string;
+  lit: Lit;
+  x: number;
+  y: number;
+  a: number;
+  to: { x: number; y: number; a: number };
+  walk: Walk | null;
+}
+interface Walk {
+  pts: Point[];
+  /** How far along each point is. */
+  at: number[];
+  length: number;
+  /** When it set off (0: with the next frame) and how long it takes. */
+  start: number;
+  ms: number;
+}
+
+const wantsStill = typeof window === 'undefined' ? null : window.matchMedia?.('(prefers-reduced-motion: reduce)');
+/** This device asks for less motion: everyone is where they go at once. */
+const still = () => !!wantsStill?.matches;
+
+/** A walk along these points, its corners cut round. Brisk: a second and a half at most, however far. */
+function walkAlong(way: Point[]): Walk {
+  let pts = way.map(({ x, y }) => ({ x, y }));
+  for (let again = 0; again < 2 && pts.length > 2 && pts.length < 200; again++) {
+    const out = [pts[0]];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const [a, p, b] = [pts[i - 1], pts[i], pts[i + 1]];
+      for (const q of [a, b]) {
+        const d = Math.hypot(q.x - p.x, q.y - p.y);
+        const k = Math.min(0.28, 0.45 / (d || 1));
+        out.push({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k });
+      }
+    }
+    pts = [...out, pts[pts.length - 1]];
+  }
+  const at = [0];
+  for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  const length = at[at.length - 1];
+  return { pts, at, length, start: 0, ms: Math.min(1500, 220 + 170 * length) };
+}
+
+function pointOn(w: Walk, d: number): Point {
+  let i = 1;
+  while (i < w.at.length - 1 && w.at[i] < d) i++;
+  const [a, b] = [w.pts[i - 1], w.pts[i]];
+  const k = Math.min(1, Math.max(0, (d - w.at[i - 1]) / (w.at[i] - w.at[i - 1] || 1)));
+  return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+}
+
 /** White, to be tinted: under a creature without a picture that stands in the area being aimed. */
 const softGlow = () =>
   spot('soft', [
@@ -350,10 +431,14 @@ export class Overlay {
   private entrances = new Part();
   private frame = new Part();
   private path = new Part();
+  private fields = new Part();
+  private fieldPics = new Map<string, { texture: Texture; glow: Texture; x: number; y: number; w: number; h: number } | null>();
   /** The light on the ground under creatures (picked, on turn, in an area), below all of them. */
   private lightsLayer = new Container();
   private tokensLayer = new Container();
-  private tokens = new Map<string, { c: Container; under: Container; key: string; lit: Lit }>();
+  private tokens = new Map<string, Figure>();
+  private scene = '';
+  private ticked = 0;
   private bubbles = new Part();
   private labels = new Part();
   private fogLayer = new Container();
@@ -376,6 +461,7 @@ export class Overlay {
     this.world.addChild(
       this.light.c,
       this.highlights.c,
+      this.fields.c,
       this.areas.c,
       this.fx.c,
       this.picked.c,
@@ -414,7 +500,7 @@ export class Overlay {
 
   /** The stylesheet changed: everything is drawn again. */
   restyle() {
-    for (const p of [this.highlights, this.areas, this.picked, this.traps, this.entrances, this.frame, this.path, this.bubbles, this.labels, this.distance, this.fx]) p.clear();
+    for (const p of [this.highlights, this.areas, this.picked, this.traps, this.entrances, this.frame, this.path, this.fields, this.bubbles, this.labels, this.distance, this.fx]) p.clear();
     for (const t of this.tokens.values()) t.key = '';
     if (this.last) this.update(this.last);
   }
@@ -451,16 +537,9 @@ export class Overlay {
       // (how far the light reaches past the thing: at least 16 pixels, so it shows when zoomed out)
       const reach = Math.max(0.5, 16 * px);
       for (const p of spec.picked)
-        // (a wash of gold for pale ground, then the light itself, which keeps the thing's own lines)
-        for (const [blend, alpha] of [['normal', 0.38], ['add', 0.55]] as const) {
-          const light = new Sprite(thingGlow());
-          light.anchor.set(0.5);
+        for (const light of goldLight(p.w * 1.2 + 2 * reach, p.h * 1.2 + 2 * reach)) {
           light.position.set(p.x, p.y);
           light.rotation = p.a;
-          light.width = p.w * 1.2 + 2 * reach;
-          light.height = p.h * 1.2 + 2 * reach;
-          light.blendMode = blend;
-          light.alpha = alpha;
           c.addChild(light);
         }
     });
@@ -522,13 +601,51 @@ export class Overlay {
       c.addChild(gr);
     });
 
-    this.path.update(JSON.stringify([spec.path, px]), (c) => {
+    this.fields.update(`${spec.tex}${spec.fields.map((f) => f.key).join('|')}`, (c) => {
+      for (const f of spec.fields) {
+        const pic = this.fieldPic(f);
+        if (!pic) continue;
+        for (const [texture, blend, tint, alpha] of spec.tex
+          ? ([[pic.glow, 'multiply', 0xffe6b4, 1], [pic.texture, 'add', 0xffd68a, 0.22]] as const)
+          : ([[pic.texture, 'normal', 0xf0c25a, 0.34]] as const)) {
+          const light = new Sprite(texture);
+          light.position.set(pic.x, pic.y);
+          light.setSize(pic.w, pic.h);
+          light.tint = tint;
+          light.alpha = alpha;
+          light.blendMode = blend;
+          c.addChild(light);
+        }
+      }
+    });
+
+    this.path.update(spec.path ? JSON.stringify([spec.path, px]) : '', (c) => {
       const p = spec.path;
       if (!p) return;
+      const colour = p.over ? 0xff9a86 : 0xfff6dd;
       const gr = g();
-      const cls = p.over ? 'g.move-path.over' : 'g.move-path';
-      shape(gr, flatten(p.squares), css.get(`${cls}>path.move-squares`), { noFill: false, strokeAlpha: 0 });
-      if (p.line.length > 1) shape(gr, [{ pts: p.line.flatMap((q) => [q.x, q.y]), closed: false }], css.get(`${cls}>polyline.move-line${p.over ? '.over' : ''}`), { width: 4 * px, noFill: true });
+      // The squares, faint, and only right round the spot chosen: fainter further away.
+      const [x0, y0] = [Math.round(p.at.x - p.span / 2), Math.round(p.at.y - p.span / 2)];
+      gr.rect(x0 * S, y0 * S, p.span * S, p.span * S).fill({ color: colour, alpha: 0.16 });
+      const reach = 2.8 + p.span / 2;
+      for (let x = x0 - 3; x <= x0 + p.span + 3; x++)
+        for (let y = y0 - 3; y <= y0 + p.span + 3; y++)
+          for (const [dx, dy] of [[1, 0], [0, 1]]) {
+            const alpha = 0.5 * (1 - Math.hypot(x + dx / 2 - p.at.x, y + dy / 2 - p.at.y) / reach);
+            if (alpha > 0.02) gr.moveTo(x * S, y * S).lineTo((x + dx) * S, (y + dy) * S).stroke({ color: colour, alpha, width: Math.max(0.025, 1.2 * px) * S });
+          }
+      // The way there in dots, each on a little dark so it shows on any ground.
+      if (p.line.length > 1) {
+        const w = walkAlong(p.line);
+        const step = Math.max(0.26, 9 * px);
+        const r = Math.max(0.055, 2.2 * px);
+        const dots: Point[] = [];
+        for (let d = 0.55; d < w.length - 0.4; d += step) dots.push(pointOn(w, d));
+        for (const q of dots) gr.circle(q.x * S, (q.y + r * 0.3) * S, r * 1.5 * S);
+        if (dots.length) gr.fill({ color: 0x1a1208, alpha: 0.4 });
+        for (const q of dots) gr.circle(q.x * S, q.y * S, r * S);
+        if (dots.length) gr.fill({ color: colour, alpha: 0.95 });
+      }
       c.addChild(gr);
     });
 
@@ -566,18 +683,21 @@ export class Overlay {
       }
     });
 
-    this.distance.update(JSON.stringify(spec.distance), (c) => {
+    this.distance.update(JSON.stringify([spec.distance, px]), (c) => {
       const d = spec.distance;
       if (!d) return;
-      const w = d.text.length * 0.15 + 0.5;
+      // (as big as can be read from across the table, or on a phone)
+      const k = Math.max(1, (15 * px) / 0.3);
+      const w = (Math.max(...d.lines.map((l, i) => l.length * (i ? 0.115 : 0.16))) + 0.34) * k;
+      const h = (d.lines.length > 1 ? 0.74 : 0.46) * k;
       const gr = g();
-      gr.roundRect((d.x - w / 2) * S, (d.y - 0.24) * S, w * S, 0.44 * S, 0.22 * S);
-      const f = fillOf(css.get(`rect.distance-tag${d.over ? '.over' : ''}`));
-      if (f) gr.fill(f);
+      gr.roundRect((d.x - w / 2) * S, d.y * S, w * S, h * S, 0.14 * k * S).fill(d.over ? { color: 0x6b1610, alpha: 0.82 } : { color: 0x1d140a, alpha: 0.62 });
       c.addChild(gr);
-      const t = label(d.text, 0.26, css.get('text.distance-text'));
-      t.position.set(d.x, d.y - 0.02);
-      c.addChild(t);
+      d.lines.forEach((line, i) => {
+        const t = label(line, (i ? 0.21 : 0.3) * k, css.get('text.distance-text'));
+        t.position.set(d.x, d.y + (i ? 0.54 : 0.22) * k);
+        c.addChild(t);
+      });
     });
   }
 
@@ -661,27 +781,27 @@ export class Overlay {
   private drawTokens(spec: OverlaySpec) {
     const css = this.css;
     const keep = new Set<string>();
+    const jump = this.scene !== spec.scene || still();
+    this.scene = spec.scene;
     spec.tokens.forEach((t, order) => {
       keep.add(t.id);
-      const key = JSON.stringify({ ...t, x: 0, y: 0, order: 0 });
+      const key = JSON.stringify({ ...t, x: 0, y: 0, look: 0 });
       let have = this.tokens.get(t.id);
       if (!have) {
-        have = { c: new Container(), under: new Container(), key: '', lit: { pic: null, shadow: null } };
+        have = { c: new Container(), under: new Container(), key: '', lit: { pic: null, shadow: null, turns: [] }, x: t.x, y: t.y, a: t.look, to: { x: t.x, y: t.y, a: t.look }, walk: null };
         this.tokens.set(t.id, have);
         this.lightsLayer.addChild(have.under);
         this.tokensLayer.addChild(have.c);
       }
       if (this.tokensLayer.getChildIndex(have.c) !== order) this.tokensLayer.setChildIndex(have.c, Math.min(order, this.tokensLayer.children.length - 1));
-      for (const k of [have.c, have.under]) {
-        k.position.set(t.x, t.y);
-        k.scale.set(t.span);
-      }
+      this.send(have, t, spec, jump);
+      for (const k of [have.c, have.under]) k.scale.set(t.span);
       if (have.key !== key) {
         have.key = key;
         for (const k of [...have.c.removeChildren(), ...have.under.removeChildren()]) k.destroy({ children: true });
         have.lit = this.drawToken(have.c, have.under, t, css);
       }
-      this.lightToken(have.lit, t.x, t.y);
+      this.pose(have);
     });
     for (const [id, have] of this.tokens)
       if (!keep.has(id)) {
@@ -689,6 +809,78 @@ export class Overlay {
         have.under.destroy({ children: true });
         this.tokens.delete(id);
       }
+  }
+
+  /** Where a creature should be now: it walks there (or is there at once: dragged, another map, "reduced motion"). */
+  private send(f: Figure, t: TokenSpec, spec: OverlaySpec, jump: boolean) {
+    const moved = Math.hypot(f.to.x - t.x, f.to.y - t.y) > 0.005;
+    f.to = { x: t.x, y: t.y, a: t.look };
+    const far = Math.hypot(f.x - t.x, f.y - t.y);
+    if (jump || t.dragging || far > 60) {
+      f.walk = null;
+      f.x = t.x;
+      f.y = t.y;
+      if (jump) f.a = t.look;
+    } else if (moved) f.walk = far < 0.02 ? null : walkAlong(far < 0.8 ? [f, t] : [f, ...spec.wayOf(t.id, { x: f.x, y: f.y }, t).slice(1, -1), t]);
+  }
+
+  /** The light over where someone can get to (the last few are kept: a turn goes back and forth between them). */
+  private fieldPic(f: OverlaySpec['fields'][number]) {
+    let pic = this.fieldPics.get(f.key);
+    if (pic === undefined) {
+      const made = fieldLight(f.squares, f.walls);
+      pic = made && { ...made, glow: new Texture({ source: new BufferImageSource({ resource: made.glow, width: made.canvas.width, height: made.canvas.height, format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha', scaleMode: 'linear' }) }), texture: new Texture({ source: new ImageSource({ resource: made.canvas, scaleMode: 'linear' }) }) };
+      this.fieldPics.set(f.key, pic);
+      for (const [key, old] of this.fieldPics) {
+        if (this.fieldPics.size <= 6) break;
+        this.fieldPics.delete(key);
+        if (!this.last?.fields.some((x) => x.key === key)) [old?.texture, old?.glow].forEach((t) => t?.destroy(true));
+      }
+    }
+    return pic;
+  }
+
+  /** Moves everyone who walks or turns a little further; whether anyone still does. */
+  tick(now: number): boolean {
+    const dt = Math.min(0.05, (now - this.ticked) / 1000);
+    this.ticked = now;
+    let busy = false;
+    for (const f of this.tokens.values()) {
+      if (!f.walk && f.a === f.to.a) continue;
+      busy = true;
+      let look = f.to.a;
+      if (f.walk) {
+        const w = f.walk;
+        w.start ||= now;
+        const k = Math.min(1, (now - w.start) / w.ms);
+        // (sets off and stops gently)
+        const d = w.length * (k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) ** 2);
+        const [p, q] = [pointOn(w, d), pointOn(w, Math.min(w.length, d + 0.3))];
+        f.x = p.x;
+        f.y = p.y;
+        if (k >= 1) f.walk = null;
+        else if (w.length > 0.5 && Math.hypot(q.x - p.x, q.y - p.y) > 0.02) look = Math.atan2(q.y - p.y, q.x - p.x);
+      }
+      // (the shortest way round)
+      const turn = Math.atan2(Math.sin(look - f.a), Math.cos(look - f.a));
+      f.a = Math.abs(turn) < 0.01 ? look : f.a + turn * (1 - Math.exp(-dt * 11));
+      this.pose(f);
+    }
+    return busy;
+  }
+
+  private pose(f: Figure) {
+    f.c.position.set(f.x, f.y);
+    f.under.position.set(f.x, f.y);
+    // (the pictures look down when they aren't turned)
+    for (const s of f.lit.turns) s.rotation = f.a - Math.PI / 2;
+    this.lightToken(f.lit, f.x, f.y);
+  }
+
+  /** Who is walking past a point right now (a tap there means them, not the ground). */
+  walkerAt(p: Point): string | null {
+    for (const [id, f] of this.tokens) if (f.walk && Math.hypot(f.x - p.x, f.y - p.y) < 0.5 * f.c.scale.x) return id;
+    return null;
   }
 
   /**
@@ -720,13 +912,14 @@ export class Overlay {
 
   /** Draws one creature. `under`: its light on the ground, below every creature, so it never washes out a neighbour or a name. */
   private drawToken(c: Container, under: Container, t: TokenSpec, css: CssProbe): Lit {
-    const lit: Lit = { pic: null, shadow: null };
+    const lit: Lit = { pic: null, shadow: null, turns: [] };
     const cls = `g.token.${t.kind}${t.hidden ? '.hidden-token' : ''}${t.selected ? '.selected' : ''}${t.dragging ? '.dragging' : ''}${t.current ? '.current' : ''}${t.out === 'out' ? '.down' : ''}${t.out === 'dying' ? '.dying' : ''}${t.out === 'stable' ? '.stable' : ''}`;
     const whole = css.get(cls);
     // (on the DM's map, a creature the party can't see is faded)
-    c.alpha = whole.opacity * (t.editing ? 0.45 : 1) * (t.unseen ? 0.62 : 1);
+    c.alpha = whole.opacity * (t.editing ? 0.45 : 1) * (t.unseen ? 0.62 : 1) * (t.ghost ? 0.5 : 1);
     // No rings: a pale light on the ground under the one picked (or dragged), and a warm glow
     // under the one whose turn it is.
+    if (t.chosen) under.addChild(...goldLight(t.chosen, t.chosen));
     if ((t.selected || t.dragging) && !t.inArea) {
       const light = new Sprite(pickGlow());
       light.anchor.set(0.5);
@@ -771,6 +964,7 @@ export class Overlay {
         light.alpha = blend === 'add' ? 0.7 : 0.9;
         light.blendMode = blend;
         under.addChild(light);
+        if (pic) lit.turns.push(light);
       }
     }
     if (pic) {
@@ -795,8 +989,10 @@ export class Overlay {
         on.alpha = 0.45;
         on.blendMode = 'add';
         c.addChild(on);
+        lit.turns.push(on);
       }
       lit.pic = sp;
+      lit.turns.push(sp);
       lit.shadow = shadow;
       // The short name on a small tag.
       const tag = new Container();

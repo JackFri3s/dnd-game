@@ -21,6 +21,8 @@ export interface Move {
   rangeFt: number | null;
   /** Beyond this it's a long shot: Disadvantage. */
   normalFt?: number;
+  /** From further than this it is a ranged attack roll (0: always). */
+  shootsPast?: number;
   /** Expected damage, healing, or a rough worth for the rest. Only for the order. */
   worth: number;
   /** Heals: first in line for someone hurt, last for someone unhurt. */
@@ -41,6 +43,8 @@ export interface Situation {
   /** Attacks one Attack action gives. */
   perAction: number;
   myTurn: boolean;
+  /** An enemy within 5 ft who sees them: Disadvantage on ranged attack rolls. */
+  foeBeside?: boolean;
   target?: { state: 'up' | 'hurt' | 'bloodied' | 'dying' | 'stable' | 'dead'; creature?: string };
 }
 
@@ -78,8 +82,9 @@ export function whyNot(m: Move, s: Situation): string | null {
   return null;
 }
 
-/** What to know before choosing it, in a few words: a shot this far has Disadvantage. */
-export const warningOf = (m: Move, s: Situation): string | null => (m.normalFt && s.feet > m.normalFt ? 'Long range: Disadvantage' : null);
+/** What to know before choosing it, in a few words: a shot this far, or with an enemy beside them, has Disadvantage. */
+export const warningOf = (m: Move, s: Situation): string | null => 
+  m.normalFt && s.feet > m.normalFt ? 'Long range: Disadvantage' : m.shootsPast !== undefined && s.feet > m.shootsPast && s.foeBeside ? 'An enemy is right beside you: Disadvantage' : null;
 
 /** Whether a move makes sense at all on what was tapped (the rest isn't even listed). */
 function fits(m: Move, s: Situation): boolean {

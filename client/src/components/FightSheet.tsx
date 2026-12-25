@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SPELL_EFFECTS, SUMMONINGS } from '../../../shared/effects.ts';
 import { describeArea, fromCaster, type Point } from '../../../shared/geometry.ts';
 import { feetBetween, spanOf, squaresBetween, type Step } from '../../../shared/grid.ts';
-import { planMove, reachable } from '../../../shared/movement.ts';
+import { foeBeside, planMove, reachable } from '../../../shared/movement.ts';
 import { averageOf, rankMoves, warningOf, type Aimed, type Move, type Situation } from '../../../shared/options.ts';
 import type { DiceRoll, RoomState, Token } from '../../../shared/protocol.ts';
 import { ABILITY_NAMES, classLevels, signed, type Character, type RulesData, type RulesSpell } from '../../../shared/rules.ts';
@@ -65,6 +65,7 @@ function weaponMove(kit: Kit, w: KitWeapon): FightMove {
     cost: 'nick' in w ? 'nick' : 'bonusAction' in w ? 'offhand' : 'attack',
     rangeFt: w.saveAbility ? 15 : (w.longFt ?? w.normalFt ?? w.reachFt),
     ...(w.longFt && w.normalFt ? { normalFt: w.normalFt } : {}),
+    ...(w.normalFt ? { shootsPast: w.reachFt || 0 } : {}),
     worth: averageOf(damage) * (w.saveAbility ? 0.8 : hitChance(w.toHit)) || 0.5,
     ...(w.ammo && !w.ammo.left ? { gone: `No ${w.ammo.many} left` } : {}),
     ...(breath && !breath.left ? { gone: 'No uses left until a Long Rest' } : {}),
@@ -99,6 +100,7 @@ function spellMove(kit: Kit, s: RulesSpell, minSlot: number, fmt: (ft: number) =
       on = ['enemy'];
       line = `${p.rays ? `${p.rays} attacks, ` : ''}${signed(p.toHit)} to hit · ${p.damage}`;
       worth = averageOf(p.damage) * hitChance(p.toHit) * (p.rays ?? 1);
+      if ((p.rangeFt ?? 0) > 10) extra = { shootsPast: 0 };
     } else if (p.kind === 'missile') {
       on = ['enemy'];
       line = `${p.darts} darts that always hit · 1d4+1 force`;
@@ -349,6 +351,7 @@ function Choices({ store, state, token, character, rules, target, spot, targetin
     use: used(token),
     perAction: character ? attacksPerAction(classLevels(character)) : 1,
     myTurn: current?.id === token.id,
+    foeBeside: !!foeBeside(token, state.tokens, state.place && { ...state.place, doors: state.doors }),
     ...(target ? { target: { state: lookOf(state, target), creature: target.stats?.creature } } : {}),
   };
   const moves = movesOf(store, state, kit, minSlot, fmt);

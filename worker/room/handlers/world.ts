@@ -10,6 +10,7 @@ import { MAX_PLACES, goTo, newPlaceId, regionSeed, rootOf, travel } from '../pla
 import { setDown } from '../../../shared/arrive.ts';
 import { addToken, freeSpot, uniqueName } from '../tokens.ts';
 import { addSurprises } from '../traps.ts';
+import { turnToParty } from '../turning.ts';
 import { GameError, type Handlers } from '../types.ts';
 
 /** Places (making, entering, editing) and travel on the regional map. */
@@ -149,6 +150,7 @@ export const worldRequests = {
       const party = Object.values(room.tokens).filter((t) => t.kind === 'player');
       // (If a cramped cottage has no room for everyone, the rest wait just outside its door.)
       setDown(here, [{ at: inside, within: building ? (p) => inBuilding(building, p) : undefined }, { at: entrance }], party, Object.values(room.tokens), room.board);
+      turnToParty(room, party);
       // The table looks at where the party now is: what the DM adds next lands there too.
       room.view = clampToBoard(inside, room.board);
       return game.commit(room);
@@ -176,6 +178,8 @@ export const worldRequests = {
     place.features.splice(i, 1);
     const token = addToken(room, { name: uniqueName(room, npc.name.split(' ')[0], npc.name), kind: 'npc', color: '#808080', ownerId: null, ...freeSpot(room, figure) });
     token.npcId = npc.id;
+    // (looking the way the figure did: those pictures look down when they aren't turned)
+    token.face = (Math.round((figure.a * 180) / Math.PI) + 450) % 360;
     game.touchWoken(room, place.id, { x: figure.x, y: figure.y, npc, tokenId: token.id });
     // Their job's look (an innkeeper, a guard…) for their picture; ordinary people's numbers for a fight.
     token.look = npcGroup(npc.role);

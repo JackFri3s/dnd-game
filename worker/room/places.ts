@@ -10,6 +10,7 @@ import { partyCharacterIds, partyLevel, partyLevels } from './tokens.ts';
 import { GameError, type StoredRoom } from './types.ts';
 import { addLog } from './world.ts';
 import { timeOnTheRoad } from './time.ts';
+import { turnToParty } from './turning.ts';
 
 export const MAX_PLACES = 300;
 
@@ -50,6 +51,7 @@ export function goTo(game: Game, room: StoredRoom, destId: string) {
   room.highlight = null;
   setDown(dest, [{ at }], party, Object.values(room.tokens), room.board);
   for (const t of party) room.tokens[t.id] = t;
+  turnToParty(room, party);
   room.view = clampToBoard(at, room.board);
   game.touchPlace(room, here.id);
   game.touchPlace(room, dest.id);

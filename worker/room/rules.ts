@@ -178,6 +178,7 @@ export function pushAway(room: StoredRoom, from: Point, target: Token, units: nu
   }
   target.x = at.x;
   target.y = at.y;
+  if (squares) delete target.off;
   if (at.up) target.up = at.up;
   return squares ? `pushed ${squares * 5} ft` : '';
 }

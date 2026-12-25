@@ -232,7 +232,7 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
   useFullscreenKey();
   const bubbles = useBubbles(state);
   const strikes = useStrikes(store);
-  const { waits } = useGame(store);
+  const { waits, aims } = useGame(store);
   const wantsSound = useSettings().sound !== 'off';
   const [screen, setScreen] = useState({ w: window.innerWidth, h: window.innerHeight });
   useEffect(() => {
@@ -279,6 +279,7 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
         movedFt={combatInfo(state).movedFt}
         bubbles={bubbles}
         strikes={strikes}
+        aimsOf={Object.values(aims)}
       />
       <TableRegion state={state} />
       <InitiativeBar state={state} both={!!state.table.flat} width={screen.w} />

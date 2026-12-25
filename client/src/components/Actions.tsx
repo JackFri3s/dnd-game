@@ -59,15 +59,8 @@ export interface Aim {
 /** What starts an aim: the spot comes from the map. */
 export type AimStart = Omit<Aim, 'target' | 'slotLevel'> & { slotLevel?: number };
 
-/** Where an area really goes when this spot is meant: a ball on a corner where four squares meet, a cube along the squares. */
-function onGrid({ spec, rangeFt }: Pick<AimStart, 'spec' | 'rangeFt'>, p: Point): Point {
-  if (spec.shape === 'sphere' || spec.shape === 'cylinder') return { x: Math.round(p.x), y: Math.round(p.y) };
-  if (spec.shape === 'cube' && !fromCaster(spec, rangeFt)) {
-    const half = Math.max(1, Math.round(spec.sizeFt / 5)) / 2;
-    return { x: Math.round(p.x - half) + half, y: Math.round(p.y - half) + half };
-  }
-  return { x: Math.round(p.x * 4) / 4, y: Math.round(p.y * 4) / 4 };
-}
+/** The spot meant, to about 3 inches: an area goes anywhere, and a finger resting on it doesn't keep moving it. */
+const spotAt = (p: Point): Point => ({ x: Math.round(p.x * 20) / 20, y: Math.round(p.y * 20) / 20 });
 
 /** Everything a page needs to aim and cast an area. */
 export function useAim(store: GameStore, state: RoomState, highlight: LocalHighlight) {
@@ -125,8 +118,7 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
 
   function tapMap(tapped: Point) {
     if (!aim || !token) return;
-    const at = onGrid(aim, tapped);
-    // (dragged, but still over the same squares)
+    const at = spotAt(tapped);
     if (aim.target && dist(aim.target, at) < 0.01) return;
     const self = fromCaster(aim.spec, aim.rangeFt);
     if (!self && aim.rangeFt !== null && !inRange(token, at, aim.rangeFt) && dist(token, at) > 0.5) {
@@ -143,7 +135,7 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
     setError(null);
     // An area around the caster (Spirit Guardians) is already where it goes: no tap needed.
     const caster = state.tokens.find((t) => t.id === next.tokenId);
-    const target = next.spec.shape === 'emanation' && caster ? { x: caster.x, y: caster.y } : at ? onGrid(next, at) : null;
+    const target = next.spec.shape === 'emanation' && caster ? { x: caster.x, y: caster.y } : at ? spotAt(at) : null;
     setAim({ ...next, slotLevel: next.slotLevel ?? next.spellLevel, target });
     // Show the spell's range on this screen while aiming.
     if (next.rangeFt && !fromCaster(next.spec, next.rangeFt)) highlight.setLocal({ tokenId: next.tokenId, kind: 'spell', feet: next.rangeFt, label: next.label });

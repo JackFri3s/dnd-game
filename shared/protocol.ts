@@ -148,6 +148,12 @@ export interface Token {
   kind: TokenKind;
   /** Up on the wall round a village or a town: how high, in feet (left out: on the ground). Set by the server. */
   up?: number;
+  /** In a fight: how far from the middle of its squares it still stands, from before the fight (until it moves). */
+  off?: { x: number; y: number };
+  /** Which way it looks, in degrees (0 right, 90 down); left out: nobody turned it yet. Set by the server. */
+  face?: number;
+  /** The DM's only: it looks at someone the players can't see. They keep getting `face`. */
+  faceDm?: number;
   ownerId: string | null; // the player who controls it (null = DM only)
   speedFt: number;
   characterId?: string; // the character this token stands for
@@ -193,6 +199,11 @@ export interface Token {
   /** Weapon mastery effects on it (Sap, Slow) or held by it (Vex), see MasteryMark. */
   marks?: MasteryMark[];
 }
+
+/** Where someone means to go in a fight, or the area they are placing. */
+export type Aiming =
+  | { kind: 'move'; tokenId: string; to: { x: number; y: number } }
+  | { kind: 'area'; area: Pick<Area, 'tokenId' | 'label' | 'shape' | 'sizeFt' | 'widthFt' | 'rangeFt' | 'origin' | 'target'> & { damage?: string } };
 
 /**
  * What a weapon's mastery property left behind, until it is used up or runs out:
@@ -913,6 +924,8 @@ export interface Requests {
     result: { roll: DiceRoll };
   };
   'token:remove': { args: { tokenId: string }; result: null };
+  // Shows the other screens what this one is choosing (light: nothing is saved, only that is sent)
+  'aim:show': { args: { aim: Aiming | null }; result: null };
   'highlight:set': { args: { highlight: Highlight | null }; result: null };
   // DM: hand a player token to another player (e.g. they use a different phone this time)
   'token:assign': { args: { tokenId: string; memberId: string | null }; result: null };
@@ -1008,6 +1021,8 @@ export type ServerMessage =
   | { type: 'notice'; text: string }
   | { type: 'dice'; roll: DiceRoll }
   | { type: 'strikes'; strikes: Strike[]; /** This group (Strike.together) has made its last attack. */ ended?: string }
+  /** What someone is about to do, while they still choose (null: no longer). */
+  | { type: 'aim'; by: string; aim: Aiming | null }
   | { type: 'room:kicked' }
   | { type: 'undo'; items: { label: string; at: number }[] } // DM only: what can be undone, newest first
   | { type: 'dice:ask'; askId: string; label: string; groups: { sides: number; count: number }[]; reaction?: ReactionCard } // roll your real dice, or take a Reaction or not
