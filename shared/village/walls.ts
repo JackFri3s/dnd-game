@@ -29,14 +29,17 @@ export function villageDefence(rng: Rng, o: { asked: boolean; text: string; size
   return o.rich || o.size === 'large' || (o.size === 'medium' && walk < 0.5) ? 'walk' : 'lookouts';
 }
 
-const BUILT: Record<Defence, { kind: Rampart['kind']; thick: number; high: number; walk: boolean; bend: number; block: number; deep: number }> = {
-  // bend: how far apart it bends (with a tower there, in stone); block: a gate's blocks along the
-  // wall; deep: how far the gatehouse stands out beyond the wall, both sides together.
-  town: { kind: 'stone', thick: 3, high: 15, walk: true, bend: 15, block: 3, deep: 2 },
-  city: { kind: 'stone', thick: 4.5, high: 20, walk: true, bend: 18, block: 4.6, deep: 2.5 },
-  walk: { kind: 'logs', thick: 2.4, high: 10, walk: true, bend: 6, block: 2, deep: 0.8 },
-  lookouts: { kind: 'logs', thick: 0.6, high: 10, walk: false, bend: 6, block: 0.9, deep: 0.5 },
+const BUILT: Record<Defence, { kind: Rampart['kind']; thick: number; high: number; walk: boolean; bend: number; arm: number; block: number; deep: number }> = {
+  // bend: how far apart it bends (with a tower there, in stone); arm: how far it runs straight on
+  // from a gatehouse before its first bend; block: a gate's blocks along the wall; deep: how far
+  // the gatehouse stands out beyond the wall, both sides together.
+  town: { kind: 'stone', thick: 3, high: 15, walk: true, bend: 15, arm: 9.5, block: 3, deep: 2 },
+  city: { kind: 'stone', thick: 4.5, high: 20, walk: true, bend: 18, arm: 11.5, block: 4.6, deep: 2.5 },
+  walk: { kind: 'logs', thick: 2.4, high: 10, walk: true, bend: 6, arm: 5, block: 2, deep: 0.8 },
+  lookouts: { kind: 'logs', thick: 0.6, high: 10, walk: false, bend: 6, arm: 3.5, block: 0.9, deep: 0.5 },
 };
+/** How far the wall runs on into the gatehouse, so their joint is always closed. */
+const TUCK = 0.6;
 
 /** Ground nobody builds on: a line or an outline, and how far round it. */
 type Keep = { pts: Point[]; box: number[]; r: number };
@@ -78,50 +81,27 @@ export function planWall(village: Roads) {
     }
   }
 
-  // ---- a gate for every road that leaves, and the road straight through it ----
-  const gates: (Rampart['gates'][number] & { s: number })[] = [];
+  // ---- a gate for every road that leaves: where along the wall ----
+  type Opening = { s: number; half: number; w: number; over: 'road' | 'river'; g?: Rampart['gates'][number] };
+  const gates: Opening[] = [];
   const IN = Math.max(5, (make.thick + make.deep) / 2 + 2.5);
-  const gateFor = (r: Way, crossing: Point, inner: Point, dir: number) => {
+  const gateFor = (r: Way, crossing: Point, inner: Point) => {
     const wide = Math.ceil(r.w - 0.2) + 1;
-    const len = wide + make.block * 2;
+    const half = wide / 2 + make.block;
     let s = along(crossing);
     // (clear of the river and what stands beside it: along the wall, on the road's own side of the river)
-    const room = len / 2 + (make.kind === 'stone' ? 7 : 2.5);
-    for (const [a, b] of water) {
-      const mid = (a + b) / 2;
-      const clear = (b - a) / 2 + room;
-      if (Math.abs(apart(mid, s)) >= clear) continue;
-      const spots = [mid - clear, mid + clear].sort((x, y) => Math.abs(apart(s, x)) - Math.abs(apart(s, y)));
+    const stops = water.map(([a, b]) => ({ mid: (a + b) / 2, clear: (b - a) / 2 + half + (make.kind === 'stone' ? 8.5 : 2.5) }));
+    const free = (x: number) => stops.every((o) => Math.abs(apart(o.mid, x)) >= o.clear - 0.01);
+    if (!free(s)) {
+      const spots = stops.flatMap((o) => [o.mid - o.clear, o.mid + o.clear]).filter(free).sort((x, y) => Math.abs(apart(s, x)) - Math.abs(apart(s, y)));
       const dry = (x: number) => !river!.some((q, i) => i > 0 && !!segmentIntersection(river![i - 1], q, inner, at(x).p));
-      s = spots.find(dry) ?? spots[0];
+      s = spots.find(dry) ?? spots[0] ?? s;
     }
-    const have = gates.find((g) => Math.abs(apart(g.s, s)) < (g.len + len) / 2 + 6);
+    const have = gates.find((g) => Math.abs(apart(g.s, s)) < g.half + half + 6);
     if (have) return have;
-    const tangent = at(s).dir;
-    // (turned towards the road, though never far out of line with the wall)
-    const turn = Math.atan2(Math.sin(dir - (tangent - Math.PI / 2)), Math.cos(dir - (tangent - Math.PI / 2)));
-    const p = at(s).p;
-    const g = { x: p.x, y: p.y, a: tangent + Math.max(-0.3, Math.min(0.3, turn)), w: wide, len, d: make.thick + make.deep, over: 'road' as const, ...(make.walk ? { top: true } : {}), ...(defence === 'city' ? { rooms: true } : {}), s: ((s % T) + T) % T };
+    const g: Opening = { s: ((s % T) + T) % T, half, w: wide, over: 'road' };
     gates.push(g);
     return g;
-  };
-  /** The way on outside from a gate to where the road goes: round the wall, if that is in between. */
-  const outside = (g: (typeof gates)[number], pts: Point[]): Point[] => {
-    const out = gatePoint(g, 0, -IN);
-    let last = pts.length;
-    while (last > 0 && depth(pts[last - 1]) < -7) last--;
-    const rest = pts.slice(last);
-    if (!rest.length) return [out, toEdge(out, g.a - Math.PI / 2, w, h)];
-    const around: Point[] = [];
-    if (Array.from({ length: 24 }, (_, k) => k / 24).some((k) => depth({ x: out.x + (rest[0].x - out.x) * k, y: out.y + (rest[0].y - out.y) * k }) > -3.5)) {
-      const by = apart(g.s, along(rest[0]));
-      const n = Math.floor(Math.abs(by) / 6);
-      for (let k = 1; k < n; k++) {
-        const q = at(g.s + (by * k) / n);
-        around.push({ x: q.p.x + Math.sin(q.dir) * 8, y: q.p.y - Math.cos(q.dir) * 8 });
-      }
-    }
-    return [out, ...around, ...rest];
   };
   const fine = (pts: Point[]) => pts.flatMap((p, i) => {
     const q = pts[i + 1];
@@ -129,35 +109,112 @@ export function planWall(village: Roads) {
     const n = Math.max(1, Math.ceil(dist(p, q) / 1.5));
     return Array.from({ length: n }, (_, k) => ({ x: p.x + ((q.x - p.x) * k) / n, y: p.y + ((q.y - p.y) * k) / n }));
   });
+  // (every road from its innermost point out: the part inside, the part outside, its gate)
+  type Leg = { inner: Point[]; outer: Point[]; gate: Opening | null };
+  const ways: { r: Way; legs: Leg[] }[] = [];
   for (const r of roads) {
     if (r.lane) continue;
     const pts = fine(r.pts);
     const deep = pts.map(depth);
-    // The stretch of it inside the wall, round its innermost point.
     const heart = deep.indexOf(Math.max(...deep));
     if (deep[heart] <= 6) continue;
     let from = heart;
     let to = heart;
     while (from > 0 && deep[from - 1] > 0) from--;
     while (to < pts.length - 1 && deep[to + 1] > 0) to++;
-    // One end of it (its points from the inside out), led through a gate.
-    const lead = (inner: Point[], outer: Point[]) => {
-      if (!outer.length) {
+    const leg = (inner: Point[], outer: Point[]): Leg => ({ inner, outer, gate: outer.length ? gateFor(r, inner[inner.length - 1], inner[Math.max(0, inner.length - 6)]) : null });
+    ways.push({ r, legs: [leg(pts.slice(heart, to + 1), pts.slice(to + 1)), leg(pts.slice(from, heart + 1).reverse(), pts.slice(0, from).reverse())] });
+  }
+
+  // ---- its bends: a gatehouse stands in one straight stretch between two of them, in line with
+  // the wall; a town's wall goes on over the river between two towers, logs stop at the banks ----
+  const gaps: { from: number; to: number }[] = [];
+  const openings: Opening[] = [...gates];
+  for (const [a, b] of water) {
+    const wide = dist(at(a).p, at(b).p);
+    if (make.kind === 'stone' && wide <= 18) openings.push({ s: (a + b) / 2, half: (b - a) / 2 + 4.5, w: wide, over: 'river' });
+    else gaps.push({ from: a, to: b });
+  }
+  const stops = [...openings.map((o) => ({ from: o.s - o.half, to: o.s + o.half, o: o as Opening | null })), ...gaps.map((g) => ({ ...g, o: null }))].sort((a, b) => a.from - b.from);
+  type Bend = Point & { s: number };
+  const bendAt = (s: number): Bend => ({ ...at(s).p, s });
+  // (from one stop to the next: the bends between them, the first and last where the straight
+  // stretch of a gate ends; two gates close together share one)
+  const runs = stops.map((a, i) => {
+    const b = stops[(i + 1) % stops.length];
+    const end = b.from + (i + 1 === stops.length ? T : 0);
+    const length = end - a.to;
+    const [first, last] = [a.o ? make.arm : 0, b.o ? make.arm : 0];
+    const mid = length - first - last;
+    const single = a.o && b.o && mid < make.bend * 0.6;
+    const n = Math.max(1, Math.round(mid / make.bend));
+    const bends = single ? [bendAt(a.to + length / 2)] : mid <= 0 ? [bendAt(a.o ? end : a.to)] : Array.from({ length: n + 1 }, (_, k) => bendAt(a.to + first + (mid * k) / n));
+    return { a, b, bends };
+  });
+  // (the straight stretch cuts off the ring's curve there: moved out by half of that)
+  runs.forEach((run, i) => {
+    const o = run.a.o;
+    if (!o) return;
+    const before = runs[(i + runs.length - 1) % runs.length].bends;
+    const [p, q] = [before[before.length - 1], run.bends[0]];
+    const len = dist(p, q) || 1;
+    const n = { x: (q.y - p.y) / len, y: -(q.x - p.x) / len };
+    const m = at(o.s).p;
+    const sag = (m.x - p.x) * n.x + (m.y - p.y) * n.y;
+    if (sag > 0)
+      for (const v of [p, q]) {
+        v.x = Math.min(w - 3, Math.max(3, v.x + n.x * sag * 0.5));
+        v.y = Math.min(h - 3, Math.max(3, v.y + n.y * sag * 0.5));
+      }
+  });
+  runs.forEach((run, i) => {
+    const o = run.a.o;
+    if (!o) return;
+    const before = runs[(i + runs.length - 1) % runs.length].bends;
+    const [p, q] = [before[before.length - 1], run.bends[0]];
+    const len = dist(p, q) || 1;
+    const u = { x: (q.x - p.x) / len, y: (q.y - p.y) / len };
+    const m = at(o.s).p;
+    const t = (m.x - p.x) * u.x + (m.y - p.y) * u.y;
+    const road = o.over === 'road';
+    o.g = {
+      x: p.x + u.x * t, y: p.y + u.y * t, a: Math.atan2(u.y, u.x), w: o.w, len: road ? o.half * 2 : o.w + 9, d: make.thick + (road ? make.deep : 1.6), over: o.over,
+      ...(make.walk ? { top: true } : {}), ...(road && defence === 'city' ? { rooms: true } : {}),
+    };
+  });
+
+  // ---- every road straight through its gate ----
+  /** The way on outside from a gate to where the road goes: round the wall, if that is in between. */
+  const outside = (o: Opening, pts: Point[]): Point[] => {
+    const g = o.g!;
+    const out = gatePoint(g, 0, -IN);
+    let last = pts.length;
+    while (last > 0 && depth(pts[last - 1]) < -7) last--;
+    const rest = pts.slice(last);
+    if (!rest.length) return [out, toEdge(out, g.a - Math.PI / 2, w, h)];
+    const around: Point[] = [];
+    if (Array.from({ length: 24 }, (_, k) => k / 24).some((k) => depth({ x: out.x + (rest[0].x - out.x) * k, y: out.y + (rest[0].y - out.y) * k }) > -3.5)) {
+      const by = apart(o.s, along(rest[0]));
+      const n = Math.floor(Math.abs(by) / 6);
+      for (let k = 1; k < n; k++) {
+        const q = at(o.s + (by * k) / n);
+        around.push({ x: q.p.x + Math.sin(q.dir) * 8, y: q.p.y - Math.cos(q.dir) * 8 });
+      }
+    }
+    return [out, ...around, ...rest];
+  };
+  for (const { r, legs } of ways) {
+    const [ahead, behind] = legs.map(({ inner, outer, gate }) => {
+      if (!gate) {
         // (a road that ends inside stops short of the wall)
         const end = inner.findIndex((p, i) => i > 3 && depth(p) < 6);
         return end < 0 ? inner : inner.slice(0, end);
       }
-      const crossing = inner[inner.length - 1];
-      const back = inner[Math.max(0, inner.length - 6)];
-      const ahead = outer[Math.min(outer.length - 1, 4)];
-      const g = gateFor(r, crossing, back, Math.atan2(ahead.y - back.y, ahead.x - back.x));
-      const door = gatePoint(g, 0, IN);
+      const door = gatePoint(gate.g!, 0, IN);
       let n = inner.length;
       while (n > 2 && (depth(inner[n - 1]) < IN + 1.5 || dist(inner[n - 1], door) < 4)) n--;
-      return [...inner.slice(0, n), door, ...outside(g, outer)];
-    };
-    const ahead = lead(pts.slice(heart, to + 1), pts.slice(to + 1));
-    const behind = lead(pts.slice(from, heart + 1).reverse(), pts.slice(0, from).reverse());
+      return [...inner.slice(0, n), door, ...outside(gate, outer)];
+    });
     r.pts = simplifyLine(easeCorners([...behind.reverse(), ...ahead.slice(1)], 2), 0.06);
   }
   // Lanes stay on their own side of it.
@@ -172,38 +229,22 @@ export function planWall(village: Roads) {
     else r.pts = simplifyLine(pts.slice(0, end), 0.06);
   }
 
-  // ---- over the river: a town's wall goes on over it between two towers; logs stop at the banks ----
-  type Opening = { from: number; to: number; start: Point; end: Point };
-  const openings: Opening[] = gates.map((g) => ({ from: g.s - g.len / 2, to: g.s + g.len / 2, start: gatePoint(g, -g.len / 2, 0), end: gatePoint(g, g.len / 2, 0) }));
-  const made: Rampart['gates'] = gates.map(({ s: _s, ...g }) => g);
-  const ends: Point[] = [];
-  for (const [a, b] of water) {
-    const [p, q] = [at(a).p, at(b).p];
-    const wide = dist(p, q);
-    if (make.kind === 'stone' && wide <= 18) {
-      const g = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, a: Math.atan2(q.y - p.y, q.x - p.x), w: wide, len: wide + 9, d: make.thick + 1.6, over: 'river' as const, top: true };
-      made.push(g);
-      openings.push({ from: a - 4.5, to: b + 4.5, start: gatePoint(g, -g.len / 2, 0), end: gatePoint(g, g.len / 2, 0) });
-    } else {
-      openings.push({ from: a, to: b, start: p, end: q });
-      if (make.kind === 'stone') ends.push(p, q);
-    }
-  }
-  openings.sort((a, b) => a.from - b.from);
-
   // ---- the stretches between, straight from bend to bend, with a tower at each bend (stone) ----
-  const wall: Rampart = { t: 'rampart', kind: make.kind, thick: make.thick, high: make.high, ...(make.walk ? { walk: true } : {}), lines: [], towers: [], gates: made, ups: [] };
+  const wall: Rampart = { t: 'rampart', kind: make.kind, thick: make.thick, high: make.high, ...(make.walk ? { walk: true } : {}), lines: [], towers: [], gates: openings.map((o) => o.g!), ups: [] };
   const stretches: { pts: Point[]; atGate: boolean }[] = [];
-  openings.forEach((o, i) => {
-    const next = openings[(i + 1) % openings.length];
-    // (two that touch have no wall between them)
-    const length = next.from + (i + 1 === openings.length ? T : 0) - o.to;
-    if (length < 0.3) return;
-    const n = Math.max(1, Math.round(length / make.bend));
-    const pts = [o.end, ...Array.from({ length: n - 1 }, (_, k) => at(o.to + (length * (k + 1)) / n).p), next.start];
+  const ends: Point[] = [];
+  for (const { a, b, bends } of runs) {
+    // (tucked a little into the gatehouses)
+    const pts = [
+      ...(a.o ? [gatePoint(a.o.g!, a.o.g!.len / 2 - TUCK, 0)] : []),
+      ...bends.map(({ x, y }) => ({ x, y })),
+      ...(b.o ? [gatePoint(b.o.g!, TUCK - b.o.g!.len / 2, 0)] : []),
+    ];
+    if (pts.length < 2) continue;
     wall.lines.push(pts);
-    stretches.push({ pts, atGate: gates.some((g) => dist(gatePoint(g, g.len / 2, 0), o.end) < 0.01) });
-  });
+    stretches.push({ pts, atGate: a.o?.over === 'road' });
+    if (make.kind === 'stone') ends.push(...(a.o ? [] : [pts[0]]), ...(b.o ? [] : [pts[pts.length - 1]]));
+  }
   const wide = make.thick + 2;
   if (make.kind === 'stone')
     for (const pts of wall.lines)
@@ -216,7 +257,7 @@ export function planWall(village: Roads) {
   const clear: Point[][] = [];
   for (const { pts, atGate } of stretches) {
     const walk = walker(pts);
-    const spots: number[] = atGate ? [make.kind === 'stone' ? 1.6 : 2.4] : [];
+    const spots: number[] = atGate ? [(make.kind === 'stone' ? 1.6 : 2.4) + TUCK] : [];
     const every = make.walk ? 45 : 24;
     const n = Math.floor(walk.length / every);
     for (let k = 1; k <= Math.max(n, atGate ? 0 : 1); k++) spots.push((walk.length * k) / (Math.max(n, atGate ? 0 : 1) + 1));
@@ -267,7 +308,7 @@ function stairs(wall: Rampart, pts: Point[], from: number, taken: Point[][]): Po
   const inner = walker(alongside(pts, side));
   for (let k = 0; k < 60; k++) {
     // (from the gate on; in the middle of a stretch, to either side of the spot)
-    const s = from < 2 ? from + k * 0.4 : from + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.4;
+    const s = from < 3 ? from + k * 0.4 : from + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.4;
     if (s < 0 || s > inner.length) continue;
     const { p, dir } = inner.at(s);
     const one = 1 / Math.max(Math.abs(Math.cos(dir)), Math.abs(Math.sin(dir)));
@@ -311,7 +352,7 @@ function ladder(wall: Rampart, pts: Point[], from: number, lookout: boolean): Po
   const walk = walker(pts);
   const towers = wall.towers;
   for (let k = 0; k < 24; k++) {
-    const s = from < 3 ? from + k * 0.4 : from + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.4;
+    const s = from < 3.5 ? from + k * 0.4 : from + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.4;
     if (s < 1.6 || s > walk.length - 1.6) continue;
     const { p, dir } = walk.at(s);
     const out = { x: -Math.sin(dir), y: Math.cos(dir) };
