@@ -283,7 +283,7 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
         aimsOf={Object.values(aims)}
       />
       <TableRegion state={state} />
-      <InitiativeBar state={state} both={!!state.table.flat} width={screen.w} />
+      <InitiativeBar state={state} strikes={strikes} both={!!state.table.flat} width={screen.w} />
       <div className={`strike-edge ${state.combat ? 'fight' : ''}`}>
         {/* (what the first one's strike did stays readable while the next one is asked) */}
         <StrikeLine state={state} strikes={strikes} />

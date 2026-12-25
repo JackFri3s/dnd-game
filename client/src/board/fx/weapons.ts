@@ -74,7 +74,8 @@ export function lands(a: Act, h: Hit, ang: number, o: { force?: number; blunt?: 
     F.die(q, ang, t - 0.05, seed);
     if (q.bleeds) F.puddle(q, ang, t, seed);
   }
-  if (a.scene.move.power) flourish(a, h, a.scene.move.power, ang);
+  // (what a spell does to them comes with it: see `arrives`)
+  if (a.scene.move.act !== 'spell' && a.scene.move.power) flourish(a, h, a.scene.move.power, ang);
 }
 
 /** How far it has to go to reach the other: a longer step from further off. */
@@ -158,7 +159,7 @@ function edge(a: Act, power: NonNullable<Move['power']>, x: number, y: number, t
     if (power === 'fire') F.flame(px, py, 20, t, i + 3, 0.8 * al);
     else S.glow(px, py, 13, c.light, 0.45 * al);
   }
-  if (power === 'lightning') S.s('fx', 'bolt3', x + Math.cos(turn) * (hold + len / 2), y + Math.sin(turn) * (hold + len / 2), { w: len, rot: turn, sy: 1.5 * (Math.floor(t * 14) % 2 ? 1 : -1), a: 0.9 * al, tint: c.hot, add: true });
+  if (power === 'lightning') S.s('fx', 'bolt3', x + Math.cos(turn) * (hold + len / 2), y + Math.sin(turn) * (hold + len / 2), { w: len, rot: turn, sy: 1.5 * (S.step(t, 14) % 2 ? 1 : -1), a: 0.9 * al, tint: c.hot, add: true });
   S.light(x + Math.cos(turn) * len, y + Math.sin(turn) * len, 120, c.light, 0.9 * al);
 }
 
@@ -379,11 +380,14 @@ function throws(a: Act, m: Of<'throw'>) {
   lands(a, h, ang, { force: m.tool === 'boulder' ? 1.5 : 1, blunt: m.tool === 'boulder' || !m.sticks, ...(m.sticks ? { cut: ang + (m.spin ? 0.5 : 0) } : {}) });
 }
 
+const LUNGE = 120;
 /** A beast's lunge: back on its haunches, there, and back. Its own times for each kind. */
-function lunge(a: Act, h: Hit, wind: number, far: number, hold: number) {
+function lunge(a: Act, h: Hit, wind: number, to: number, hold: number) {
   const { F, t, by: p } = a;
   const ang = sideOf(a, h);
   if (!p) return ang;
+  // (at most two squares: whoever does something from further off doesn't slide across the map)
+  const far = Math.min(LUNGE, to);
   const co = out3(clamp(t / wind));
   const sp = out3(between(t, wind, wind + 0.12));
   const re = inOut(between(t, wind + 0.12 + hold, wind + 0.55 + hold));
@@ -456,7 +460,7 @@ function claw(a: Act) {
       const look = { w: 88 * big, sx: d * 1.05, rot: ang + d * 0.35, sy: 0.55 + 0.45 * out3(clamp(u / 0.1)) };
       const power = a.scene.move.power;
       // (the wounds first, dark, and the light of the claws over them)
-      if (!miss) S.s('over', 'clawsw', x, y, { ...look, w: 94 * big, a: clamp(u / 0.04) * (1 - between(u, 0.3, 0.5)), tint: power ? COLOURS[power].deep : 0x8c1008 });
+      if (!miss) S.s('over', 'clawsw', x, y, { ...look, w: 94 * big, a: clamp(u / 0.04) * (1 - between(u, 0.3, 0.5)), tint: power ? COLOURS[power].deep : 0x8c1008, blood: !power });
       for (const w of [88, 92]) S.s('fx', 'clawsw', x, y, { ...look, w: w * big, a: clamp(u / 0.03) * (1 - between(u, 0.12, 0.32)), tint: power ? COLOURS[power].hot : 0xfff2e2, add: true });
     }
     if (i && !miss) {

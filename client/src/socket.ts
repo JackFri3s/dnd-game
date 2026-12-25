@@ -119,11 +119,13 @@ export class GameConnection {
   private retryTimer: number | undefined;
   private stopped = false;
   private waiters: { resolve: () => void; reject: (e: Error) => void }[] = [];
+  readonly code: string;
+  private handlers: Handlers;
 
-  constructor(
-    readonly code: string,
-    private handlers: Handlers,
-  ) {}
+  constructor(code: string, handlers: Handlers) {
+    this.code = code;
+    this.handlers = handlers;
+  }
 
   start() {
     this.connect();

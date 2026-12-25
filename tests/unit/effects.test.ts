@@ -86,6 +86,24 @@ test('every spell of the rules shows something, in the colour of its damage', ()
   assert.equal(look('misty-step', { how: 'cast' }), 'vanish arcane');
 });
 
+test('a spell is made of what it is, not of letters in its name', () => {
+  const power = (spell: string, more: Partial<Strike> = {}) => {
+    const m = moveOf(strike({ how: 'cast', with: spell, spell, damage: 0, result: 'info', ...more }));
+    return m.act === 'spell' ? m.power : m.act;
+  };
+  // Charm holds no harm, a tsunami no sun; faerie fire doesn't burn, and a ward against poison isn't poison.
+  assert.deepEqual(['charm-person', 'charm-monster', 'tsunami', 'faerie-fire', 'protection-from-poison', 'death-ward'].map((s) => power(s)), ['psychic', 'psychic', 'cold', 'arcane', 'force', 'radiant']);
+  assert.deepEqual(['wall-of-fire', 'flaming-sphere', 'finger-of-death', 'ice-knife', 'sunbeam', 'wall-of-ice', 'harm'].map((s) => power(s)), ['fire', 'fire', 'necrotic', 'cold', 'radiant', 'cold', 'necrotic']);
+  assert.equal(powerOf('charming'), null);
+  assert.equal(powerOf('Alarm'), null);
+  // Every spell with damage is made of that damage, whatever it is called.
+  for (const s of data('srd-2024').spells as { index: string; name: string; damage?: { type?: string } }[]) {
+    const typed = powerOf(s.damage?.type);
+    const named = powerOf(s.index);
+    if (typed && named) assert.ok(typed === named || ['ice-knife', 'flame-strike', 'storm-of-vengeance', 'meteor-swarm', 'ice-storm', 'insect-plague', 'wall-of-thorns'].includes(s.index), `${s.index}: ${named}, not ${typed}`);
+  }
+});
+
 test('every kind of damage has an effect of its own', () => {
   for (const type of ['fire', 'cold', 'lightning', 'thunder', 'acid', 'poison', 'necrotic', 'radiant', 'force', 'psychic']) {
     assert.equal(powerOf(type), type);

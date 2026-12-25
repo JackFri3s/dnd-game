@@ -184,19 +184,37 @@ const NAMED: [RegExp, Move][] = [
 /** The power of a damage type, or of the words of a spell. Null for plain blows (and for no word at all). */
 export function powerOf(words: string | undefined): Power | null {
   const n = (words ?? '').toLowerCase();
-  if (/fire|flame|burn|scorch|inferno|meteor|ember|incendiary|searing|heat/.test(n)) return 'fire';
-  if (/cold|frost|freez|sleet|snow|\bice\b|\bice-|winter/.test(n)) return 'cold';
-  if (/lightning|shock|electr/.test(n)) return 'lightning';
-  if (/thunder|shatter|sonic|storm/.test(n)) return 'thunder';
-  if (/acid|vitriol|slime/.test(n)) return 'acid';
-  if (/poison|stinking|cloudkill|sickness|venom|contagion/.test(n)) return 'poison';
-  if (/necrotic|blight|death|wither|chill-touch|vampir|harm|undead|negative/.test(n)) return 'necrotic';
-  if (/radiant|sacred|holy|divine|sun|moon|dawn|heal|cure|starry|celestial|bless|faerie/.test(n)) return 'radiant';
-  if (/psychic|mind|dream|phantas|dissonant|mockery|weird|confus|fear/.test(n)) return 'psychic';
-  if (/force|missile|eldritch|disintegrat/.test(n)) return 'force';
-  if (/thorn|vine|entangle|plant|bark|nature|insect|spike-growth|goodberry/.test(n)) return 'nature';
-  return null;
+  return WORDS.find(([re]) => re.test(n))?.[1] ?? null;
 }
+/** Whole words (a charm does no harm, a tsunami has no sun in it), the first that fits. */
+const WORDS: [RegExp, Power][] = [
+  [/\b(fire\w*|fiery|flam\w+|burn\w*|scorch\w*|inferno|meteors?|embers?|incendiary|searing|heat)\b/, 'fire'],
+  [/\b(cold|frost\w*|freez\w+|sleet|snow\w*|ice|icy|winter)\b/, 'cold'],
+  [/\b(lightning|shock\w*|electric\w*)\b/, 'lightning'],
+  [/\b(thunder\w*|shatter\w*|sonic|storm)\b/, 'thunder'],
+  [/\b(acid|vitriol\w*|slime)\b/, 'acid'],
+  [/\b(poison\w*|stinking|cloudkill|sickness|venom\w*|contagion)\b/, 'poison'],
+  [/\b(necrotic|blight|death|wither\w*|vampir\w+|harm|undead|negative)\b/, 'necrotic'],
+  [/\b(radiant|sacred|holy|divine|sun\w*|moon\w*|dawn|heal\w*|cure|starry|celestial|bless\w*)\b/, 'radiant'],
+  [/\b(psychic|mind|dream|phantas\w+|dissonant|mockery|weird|confus\w+|fear)\b/, 'psychic'],
+  [/\b(force|missiles?|eldritch|disintegrate)\b/, 'force'],
+  [/\b(thorns?|vines?|entangle|plants?|bark\w*|nature|insect|goodberry)\b/, 'nature'],
+];
+/** Spells whose name doesn't say what they are made of (those of Enchantment are of the mind). */
+const MADE_OF: Record<string, Power> = Object.fromEntries(
+  (
+    [
+      ['psychic', 'animal-friendship charm-person charm-monster command compulsion dominate-beast dominate-monster dominate-person enthrall hideous-laughter hold-monster hold-person irresistible-dance mass-suggestion modify-memory power-word-stun suggestion befuddlement antipathy-sympathy slow telepathic-bond detect-thoughts'],
+      ['radiant', 'guiding-bolt shining-smite hallow greater-restoration lesser-restoration regenerate beacon-of-hope aura-of-life guidance daylight death-ward dispel-evil-and-good remove-curse true-seeing color-spray prismatic-spray prismatic-wall'],
+      ['necrotic', 'false-life power-word-kill astral-projection blindness-deafness magic-jar speak-with-dead'],
+      ['cold', 'tsunami control-water create-or-destroy-water water-breathing water-walk wall-of-ice'],
+      ['nature', 'druidcraft animal-messenger animal-shapes speak-with-animals gust-of-wind wind-wall wind-walk flesh-to-stone move-earth stone-shape wall-of-stone meld-into-stone shillelagh awaken'],
+      ['fire', 'hellish-rebuke'],
+      ['arcane', 'faerie-fire detect-poison-and-disease'],
+      ['force', 'protection-from-poison telekinesis floating-disk'],
+    ] as [Power, string][]
+  ).flatMap(([power, names]) => names.split(' ').map((n) => [n, power])),
+);
 const PHYSICAL = /slashing|piercing|bludgeoning/i;
 
 const spell = (form: Form, power: Power, look?: Spell['look']): Spell => ({ act: 'spell', form, power, ...(look ? { look } : {}) });
@@ -261,7 +279,7 @@ const SPELLS: Record<string, Move> = {
 const among = (names: string) => new Set(names.split(' '));
 const WARDS = among('mage-armor shield-of-faith sanctuary stoneskin barkskin globe-of-invulnerability protection-from-energy protection-from-evil-and-good protection-from-poison resistance warding-bond fire-shield death-ward mind-blank resilient-sphere antilife-shell tiny-hut forcecage wall-of-force magic-circle');
 const CURSES = among('bane hex hunters-mark bestow-curse slow confusion eyebite contagion fear geas');
-const VANISHES = among('misty-step dimension-door teleport invisibility greater-invisibility blink etherealness gaseous-form word-of-recall transport-via-plants tree-stride plane-shift maze banishment mislead');
+const VANISHES = among('misty-step dimension-door teleport invisibility greater-invisibility blink etherealness gaseous-form word-of-recall transport-via-plants tree-stride plane-shift teleportation-circle maze banishment mislead');
 const SUMMONS = among('find-familiar find-steed phantom-steed animate-dead create-undead animate-objects conjure-animals conjure-celestial conjure-elemental conjure-fey giant-insect summon-dragon unseen-servant faithful-hound planar-ally gate mage-hand arcane-eye');
 const LIGHTS = among('light daylight dancing-lights continual-flame');
 const RAISES = among('revivify raise-dead resurrection true-resurrection reincarnate spare-the-dying');
@@ -278,7 +296,7 @@ export function moveOf(s: Pick<Strike, 'how' | 'with' | 'weapon' | 'spell' | 'da
     const own = SPELLS[key];
     // (a spell that comes in several kinds, as Chromatic Orb and a dragon's breath, says which)
     if (own) return own.act === 'spell' && own.form !== 'burst' && typed && own.power !== 'acid' ? { ...own, power: typed } : own;
-    const power = typed ?? powerOf(key);
+    const power = typed ?? MADE_OF[key] ?? powerOf(key);
     if (s.areaId) return spell('burst', power ?? 'arcane');
     if (RAISES.has(key)) return spell('raise', 'radiant');
     if (WARDS.has(key)) return spell('ward', power ?? 'force');
@@ -288,7 +306,8 @@ export function moveOf(s: Pick<Strike, 'how' | 'with' | 'weapon' | 'spell' | 'da
     if (LIGHTS.has(key)) return spell('light', 'radiant');
     if (s.how === 'cast') return spell(s.result === 'info' ? 'bless' : 'cast', power ?? 'arcane');
     if (s.result === 'hit' || s.result === 'miss' || s.result === 'crit') return spell('bolt', power ?? (PHYSICAL.test(s.damageType ?? '') ? 'nature' : 'arcane'));
-    return power === 'psychic' ? spell('mind', power) : power ? spell('well', power) : spell('curse', 'psychic');
+    // (what only takes hold of a mind closes in on it; what hurts it travels there)
+    return power === 'psychic' && !MADE_OF[key] ? spell('mind', power) : power && power !== 'psychic' ? spell('well', power) : spell('curse', 'psychic');
   }
   if (s.how === 'trap') return typed ? spell('well', typed) : beast('sting');
   const more = typed ? { power: typed } : {};
