@@ -180,6 +180,8 @@ function villageDrawing(place: Place): Drawing {
 
   // With textures (map/textured.ts, as the approved test scene): the fields, the trodden grassy edge of the dirt, the dirt, then the cobbles.
   layers.push(...fieldLayers);
+  // (snow blown over the fields' edges, so none ends in a ruled line)
+  if (climate === 'snow') layers.push(...fieldDrifts(by('field'), place.seed));
   for (const slot of ['worn', 'dirt', 'cobbles'] as const) layers.push({ d: '', className: '', slot, when: 'tex' });
 
   // Rivers: a sandy shore, the banks, the water, and light on the water.
@@ -873,6 +875,30 @@ export function outerDoors(place: Place): OuterDoor[] {
   }
   for (const { door } of best.values()) door.front = true;
   return out;
+}
+
+/** Drifts of snow lying over the edges of fields, uneven, thinning inwards. */
+function fieldDrifts(fields: Extract<Feature, { t: 'field' }>[], seed: number): Layer[] {
+  const rng = makeRng(seed ^ 0xd21f);
+  const d = ['', '', ''];
+  for (const f of fields)
+    f.poly.forEach((a, i) => {
+      const b = f.poly[(i + 1) % f.poly.length];
+      const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const [ux, uy] = [(b.x - a.x) / L, (b.y - a.y) / L];
+      for (let t = 0; t < L; t += 0.9 + rng() * 1.8) {
+        const [long, wide, turn] = [0.9 + rng() * 1.6, 0.35 + rng() * 0.9, (rng() - 0.5) * 0.7];
+        const [c, s] = [ux * Math.cos(turn) - uy * Math.sin(turn), uy * Math.cos(turn) + ux * Math.sin(turn)];
+        const ring = Array.from({ length: 6 }, () => 0.75 + rng() * 0.45);
+        [1, 0.78, 0.55].forEach((k, n) => {
+          d[n] += smoothBlob(ring.map((e, j) => {
+            const [p, q] = [Math.cos((j / 6) * Math.PI * 2) * long * e * k, Math.sin((j / 6) * Math.PI * 2) * wide * e * k];
+            return { x: a.x + ux * t + c * p - s * q, y: a.y + uy * t + s * p + c * q };
+          }));
+        });
+      }
+    });
+  return d.map((path) => ({ d: path, className: 'v-field-drift', tex: 'ground:sand', coat: 'snowfield', when: 'tex' }));
 }
 
 /**

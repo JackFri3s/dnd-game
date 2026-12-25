@@ -17,7 +17,7 @@ import type { CoatRef } from '../board/coat.ts';
 import { climateOf } from './climate.ts';
 import type { Layer, Spot } from './art.ts';
 import { CLOTH, DEVICE_COUNT, FINDS, FIND_LONG, LOG_FINDS, TOWER_USES, banner, box, find, fallen, frame, guardRoom, shelter, tower, type At, type Find, type WallRoof } from './rampart-finds.ts';
-import { LIGHT, circleD, len, lineD, norm, polyD, smoothBlob, sub } from './svg.ts';
+import { P, LIGHT, circleD, len, lineD, norm, polyD, smoothBlob, sub } from './svg.ts';
 
 /** How wide the kerb is, on the side of the houses. */
 const KERB = 0.3;
@@ -43,6 +43,8 @@ const plainShape = (key: string, p: Point, w: number, h: number, a: number) =>
   /brazier|barrel|spike|post|cauldron/.test(key) ? circleD(p.x, p.y, w * 0.47) : h && !/ivy|moss|spear|quiver|flag|ballista|rubble|winch|stairs/.test(key) ? polyD(rect(p.x, p.y, w * 0.94, h * 0.94, a)) : '';
 
 /** Path data by layer name; what turns with the wall also by its direction. */
+const DOTS = [0.13, 0.22, 0.34];
+
 export class Pass {
   readonly d = new Map<string, string>();
   readonly turned = new Map<string, Map<number, string>>();
@@ -50,6 +52,12 @@ export class Pass {
   constructor(tag: string) {
     this.tag = tag;
   }
+  /** A round dot in one of three sizes (a line without length, with round ends: the shortest there is). */
+  dot(name: string, p: Point, r: number) {
+    const n = r < 0.17 ? 0 : r < 0.27 ? 1 : 2;
+    this.put(`${name}${n}`, `M${P(p)}h0`);
+  }
+  dots = (name: string, wide = 1): Layer[] => DOTS.map((r, n) => ({ d: this.d.get(`${name}${n}`) ?? '', className: `v-rp-${name}`, width: r * 2 * wide }));
   put(name: string, d: string) {
     this.d.set(name, (this.d.get(name) ?? '') + d);
   }
@@ -211,15 +219,14 @@ export class Builder {
       const s = Math.max(0.12, (0.34 - (0.18 * i) / n) * Math.min(1.25, 0.6 + w * 0.5) * this.span(0.75, 1.15));
       const c = { x: p.x + Math.cos(t) * far, y: p.y + Math.sin(t) * far };
       if (loose) this.set(pass, name, ['pebbles'], c, s, 0, t, { fit: true });
-      else this.set(pass, name, ['wall-block'], c, s * this.span(1, 1.5), s, this.span(0, 6), { coat: this.old('hewn', Math.floor(this.rng() * 8)) });
+      else this.set(pass, name, ['wall-block'], c, s * this.span(1, 1.5), s, this.span(0, 6), { coat: this.old('hewn', 24 + Math.floor(this.rng() * 4)) });
     }
     // (dirt and damp over them, like the ground they lie in)
-    if (pass === this.foot && !loose) for (let i = 0; i < 2; i++) pass.put('grime', circleD(p.x + this.span(-0.1, 0.2) * w, p.y + this.span(-0.1, 0.2) * w, w * this.span(0.35, 0.7)));
+    if (pass === this.foot && !loose) for (let i = 0; i < 3; i++) pass.dot('grime', { x: p.x + this.span(-0.15, 0.25) * w, y: p.y + this.span(-0.15, 0.25) * w }, w * this.span(0.35, 0.7));
   }
   /** The ground round a stone lying in it: its shadow away from the light, dark earth close about. */
   private sunk(p: Point, r: number) {
-    this.foot.put('sunk0', circleD(p.x + 0.03, p.y + 0.03, r * 1.4));
-    this.foot.put('sunk1', circleD(p.x + 0.08, p.y + 0.08, r * 1.12));
+    this.foot.dot('sunk', { x: p.x + 0.06, y: p.y + 0.06 }, r);
   }
   /** Snow on top of a block or a trunk: most of it, blown off on one side. */
   private cap(pass: Pass, p: Point, w: number, h: number, a: number) {
@@ -267,10 +274,10 @@ export class Builder {
       const q = at(t, -1.1);
       if (!free(q, 1.6)) continue;
       const k = this.rng();
-      if (k < 0.34 && t > 2 && t < L - 2) {
+      if (k < 0.45 && t > 2 && t < L - 2) {
         const leans = this.some(0.6);
         this.set(this.over, 'poles', ['furniture:ladder'], leans ? at(t, -0.65) : at(t, -1.7), 0.95, 3.1, ang + (leans ? this.span(-0.2, 0.2) : Math.PI / 2 + this.span(-0.4, 0.4)));
-      } else if (k < 0.7) {
+      } else if (k < 0.8) {
         this.stain('scorch', at(t, -1.3), this.span(1, 1.6), foot);
         for (let i = 0; i < 4; i++) this.set(foot, 'bits', i ? ['wall-rubble'] : ['rock', 'stone'], at(t + this.span(-1, 1), -this.span(0.8, 1.9)), this.span(0.7, i ? 1.2 : 1.5), 0, this.span(0, 6), { fit: true });
       }
@@ -295,8 +302,9 @@ export class Builder {
 
   /** A soft stain on the floor (damp, soot, old oil), darker in its middle. */
   stain(name: 'damp' | 'scorch' | 'trodden' | 'dust', c: Point, r: number, pass = this.top) {
-    const ring = Array.from({ length: 7 }, () => this.span(0.6, 1.2));
-    for (const [i, m] of (name === 'damp' ? [1, 0.6] : [1, 0.86, 0.72, 0.58, 0.44]).entries()) pass.put(`${name}${i}`, smoothBlob(ring.map((e, j) => ({ x: c.x + Math.cos((j / 7) * Math.PI * 2) * r * e * m, y: c.y + Math.sin((j / 7) * Math.PI * 2) * r * e * m }))));
+    const n = name === 'damp' ? 5 : 7;
+    const ring = Array.from({ length: n }, () => this.span(0.6, 1.2));
+    for (const [i, m] of (name === 'damp' ? [1, 0.6] : [1, 0.86, 0.72, 0.58, 0.44]).entries()) pass.put(`${name}${i}`, smoothBlob(ring.map((e, j) => ({ x: c.x + Math.cos((j / n) * Math.PI * 2) * r * e * m, y: c.y + Math.sin((j / n) * Math.PI * 2) * r * e * m }))));
   }
   private stains = (pass: Pass, name: 'damp' | 'scorch' | 'trodden' | 'dust'): Layer[] => [0, 1, 2, 3, 4].map((i) => ({ d: pass.d.get(`${name}${i}`) ?? '', className: `v-rp-${name}` }));
 
@@ -305,7 +313,7 @@ export class Builder {
     return this.desert ? 100 : this.snow ? 200 : 0;
   }
   /** Old stone as this wall is built of. */
-  private old(coat: 'slabs' | 'hewn', n: number): CoatRef {
+  old(coat: 'slabs' | 'hewn', n: number): CoatRef {
     return `${coat}~${n + this.stoneOf}`;
   }
   /** The coat of a block of the wall: old as the wall is, each worn in one of eight ways. */
@@ -453,8 +461,7 @@ export class Builder {
     this.layers.push(
       { d: foot.d.get('earth') ?? '', className: 'v-rp-earth', width: 1.6, when: 'plain' },
       ...[5, 3.6, 2.2].map((width): Layer => ({ d: rimD, className: 'v-rp-ground', width, when: 'plain' })),
-      ...[0, 1, 2, 3, 4].map((n): Layer => ({ ...foot.flat(`ditch${n}`), when: 'plain' })),
-      { ...foot.flat('bank-dark'), when: 'plain' },
+      ...[2.2, 1.6, 0.9].map((width): Layer => ({ ...foot.flat('ditch'), width, when: 'plain' })),
       foot.art('stakes'),
       foot.flat('under'),
       ...foot.tiled('boards', 'floor:planks'),
@@ -466,10 +473,10 @@ export class Builder {
       foot.flat('mouth1'),
       foot.flat('mouth2'),
       ...this.stains(foot, 'scorch'),
-      foot.flat('sunk0'),
-      foot.flat('sunk1'),
+      ...foot.dots('sunk', 1.4),
+      ...foot.dots('sunk', 1.1),
       foot.art('bits'),
-      foot.flat('grime'),
+      ...foot.dots('grime', 1.25),
       foot.art('weeds'),
       foot.flat('arrows'),
       foot.flat('feathers'),
@@ -770,21 +777,7 @@ export class Builder {
       });
       const keep = mids;
       if (keep.length < 4) continue;
-      const wide = keep.map(() => [this.span(0.82, 1.3), this.span(0.82, 1.3)]);
-      [1, 0.8, 0.6, 0.4, 0.2].forEach((k, n) => {
-        const bank = (side: 0 | 1) => keep.map(({ p, n: v }, i) => {
-          const d = (side ? -1 : 1) * wide[i][side] * k * Math.min(1, (Math.min(i, keep.length - 1 - i) + 0.4) / 2);
-          return { x: p.x + v.x * d, y: p.y + v.y * d };
-        });
-        const [outer, inner] = [bank(0), bank(1)];
-        foot.put(`ditch${n}`, smoothBlob([...outer, ...inner.reverse()]));
-        if (n === 1) for (const [i, { n: v }] of keep.entries()) {
-          // (the bank towards the light lies in the shade)
-          if (i + 1 >= keep.length) break;
-          const [bank, j, k] = v.x * LIGHT.x + v.y * LIGHT.y > 0 ? [outer, i, i + 1] : [inner, keep.length - 1 - i, keep.length - 2 - i];
-          foot.put('bank-dark', lineD(bank[j], bank[k]));
-        }
-      });
+      foot.put('ditch', polyD(line, false));
       const over = ditchBridge(f);
       const dry = keep.filter(({ p }) => !over || distToSegment(p, over.a, over.b) > over.w / 2 + 0.9);
       for (const { p } of dry) if (this.some(0.8)) this.set(foot, 'bits', this.some(0.5) ? ['stone'] : ['pebbles'], { x: p.x + this.span(-0.5, 0.5), y: p.y + this.span(-0.5, 0.5) }, this.span(0.25, 0.6), 0, this.span(0, 6), { fit: true });
@@ -1301,11 +1294,10 @@ export class Builder {
       { d: g.d.get('earth') ?? '', className: 'v-rp-earth', width: 1, when: 'plain' },
       g.flat('mouth'),
       g.flat('mouth2'),
-      ...[0, 1, 2].map((n): Layer => ({ ...g.flat(`bank${n}`), when: 'plain' })),
-      ...[0, 1, 2, 3, 4].map((n): Layer => ({ ...g.flat(`ditch${n}`), when: 'plain' })),
-      { ...g.flat('bank-dark'), when: 'plain' },
-      g.flat('sunk0'),
-      g.flat('sunk1'),
+      ...[2.1, 1.5].map((width): Layer => ({ ...g.flat('bank'), width, when: 'plain' })),
+      ...[2.2, 1.6, 0.9].map((width): Layer => ({ ...g.flat('ditch'), width, when: 'plain' })),
+      ...g.dots('sunk', 1.4),
+      ...g.dots('sunk', 1.1),
       g.art('bits'),
       g.art('heap'),
       g.flat('under'),
@@ -1349,9 +1341,7 @@ export class Builder {
 
   /** The bank of earth and field stones the logs stand in, on their outside. */
   private bank(at: At, L: number) {
-    const n = Math.max(2, Math.round(L / 0.9));
-    const wave = Array.from({ length: n + 1 }, () => this.span(0.75, 1.1));
-    [1.05, 0.8, 0.52].forEach((k, i) => this.foot.put(`bank${i}`, smoothBlob([at(0, 0.2), ...wave.map((w, j) => at((L * j) / n, -w * k)), at(L, 0.2)])));
+    this.foot.put('bank', lineD(at(0, 0), at(L, 0)));
     for (let t = this.span(0, 0.4); t < L; t += this.span(0.45, 0.95)) {
       const p = at(t, -this.span(0.34, 0.72));
       if (!this.inWay(p, 0.5)) this.set(this.foot, 'heap', this.some(0.72) ? ['stone'] : ['wall-rubble', 'rubble-small'], p, this.span(0.42, 0.78), 0, this.span(0, 6), { fit: true });

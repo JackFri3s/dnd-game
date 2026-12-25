@@ -123,21 +123,26 @@ export function findStands(rng: Rng, features: Feature[], entrances: Entrance[],
     for (const [k, v, r] of [...tries, ...tries.map(([k, v, r]) => [k, v, r + 0.5] as [number, Point, number])]) if (put < 2 && add(at(k, v, r), f, 'stall', f.bid)) put++;
   }
   // At the doors (a step out and to one side, so the doorway stays clear); two at the inn.
-  for (const e of s.doors) {
-    const b = s.bNear.within(e, 20).find((x) => polyDist(e, x.b.poly, true) < 1.6)?.b;
-    if (!b || b.type === 'stable' || b.ruined) continue;
-    const c = centreOf(b.poly);
-    const d = dist(e, c) || 1;
-    const o = { x: (e.x - c.x) / d, y: (e.y - c.y) / d };
-    const side = { x: -o.y, y: o.x };
-    const inn = b.type === 'inn';
-    let put = 0;
-    for (const sd of rng.shuffle([1, -1]))
-      if (put < (inn ? 2 : 1)) {
-        const p = { x: e.x + o.x * 0.9 + side.x * sd * 1.15, y: e.y + o.y * 0.9 + side.y * sd * 1.15 };
-        if (add(p, { x: p.x + o.x, y: p.y + o.y }, inn ? 'inn' : 'door', b.id)) put++;
-      }
-  }
+  const atDoors = (step: number, beside: number) => {
+    for (const e of s.doors) {
+      const b = s.bNear.within(e, 20).find((x) => polyDist(e, x.b.poly, true) < 1.6)?.b;
+      if (!b || b.type === 'stable' || b.ruined) continue;
+      const c = centreOf(b.poly);
+      const d = dist(e, c) || 1;
+      const o = { x: (e.x - c.x) / d, y: (e.y - c.y) / d };
+      const side = { x: -o.y, y: o.x };
+      const inn = b.type === 'inn';
+      let put = 0;
+      for (const sd of rng.shuffle([1, -1]))
+        if (put < (inn ? 2 : 1)) {
+          const p = { x: e.x + o.x * step + side.x * sd * beside, y: e.y + o.y * step + side.y * sd * beside };
+          if (add(p, { x: p.x + o.x, y: p.y + o.y }, inn ? 'inn' : 'door', b.id)) put++;
+        }
+    }
+  };
+  atDoors(0.9, 1.15);
+  // (in a cramped village with something beside every door: a little further off)
+  for (const [step, beside] of [[2, 1.5], [0.9, 2.3], [2.8, 0.8], [1.6, 3]]) if (!out.some((o) => o.why === 'door')) atDoors(step, beside);
   // Round the well.
   for (const w of s.wells) {
     const a0 = rng.range(0, Math.PI * 2);
@@ -239,12 +244,14 @@ export function propReasons(features: Feature[], entrances: Entrance[], stands: 
   const s = survey(features, entrances);
   const stalls = new Near(s.outdoors.filter((f) => STALLS.has(f.kind)));
   const standNear = new Near(stands);
+  const ramparts = features.filter((f): f is Extract<Feature, { t: 'rampart' }> => f.t === 'rampart');
   const out: PropReason[] = [];
   for (const f of s.outdoors) {
     const why: string[] = [];
     if (STALLS.has(f.kind)) why.push('stall');
     if (s.doorNear.within(f, 3.6).length) why.push('door');
-    if (s.nearBuilding(f, 1.8)) why.push('wall');
+    // (a house's, or the one round the place: a shed and stores against it)
+    if (s.nearBuilding(f, 1.8) || ramparts.some((r) => r.lines.some((l) => polyDist(f, l, false) < r.thick / 2 + 2.2))) why.push('wall');
     if (stalls.within(f, 3.6).some((o) => o !== f)) why.push('by a stall');
     if (s.wells.some((w) => dist(w, f) < 4.6)) why.push('well');
     if (s.fences.some((x) => polyDist(f, x.pts, false) < 2)) why.push('fence');

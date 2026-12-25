@@ -315,7 +315,17 @@ export function guardRoom(b: Builder, g: { a: number }, poly: Point[], kind: 'wa
   p.put('walls', polyD(box(at, -x - 0.35, x + 0.35, -y - 0.35, y + 0.35)));
   p.lay('floor', g.a, polyD(box(at, -x, x, -y, y)) + polyD(box(at, e > 0 ? x - 0.05 : -x - 0.65, e > 0 ? x + 0.65 : -x + 0.05, -1, 1)));
   p.put('rim', polyD(box(at, -x, x, -y, y)));
-  p.put('dark', [polyD(box(at, -x, x, -y, -y + 0.35)), polyD(box(at, -x, -x + 0.3, -y, y))].join(''));
+  // (its walls block by block, a gap for the door; the floor darkens towards them)
+  for (const [k, l] of [[0.7, 1], [0.35, 0.6]]) p.put('dark', [polyD(box(at, -x, x, -y, -y + k)), polyD(box(at, -x, -x + k, -y, y)), polyD(box(at, -x, x, y - k * l * 0.6, y)), polyD(box(at, x - k * l * 0.6, x, -y, y))].join(''));
+  const row = (from: number, to: number, spot: (m: number) => Point, turn: number) => {
+    for (let t = from; t < to - 0.2; ) {
+      const l = to - t < 1.1 ? to - t : b.span(0.6, 0.95);
+      b.set(p, 'blocks', ['wall-block'], spot(t + l / 2), l * 0.97, 0.42, g.a + turn, { coat: b.old('hewn', Math.floor(b.rng() * 8)) });
+      t += l;
+    }
+  };
+  for (const q of [-y - 0.17, y + 0.17]) row(-x - 0.35, x + 0.35, (m) => at(m, q), 0);
+  for (const s of [-1, 1]) for (const [q0, q1] of s === e ? [[-y, -1], [1, y]] : [[-y, y]]) row(q0, q1, (m) => at(s * (x + 0.17), m), Math.PI / 2);
   const far = -e * (x - 0.5);
   if (kind === 'watch') {
     kit('gear', 'furniture:table', -e * 0.2, -1.6, 2, 1, Math.PI / 2);
@@ -338,7 +348,7 @@ export function guardRoom(b: Builder, g: { a: number }, poly: Point[], kind: 'wa
     id: `${b.tag}-room${b.roofs.length}`,
     poly,
     inside: true,
-    layers: [{ ...p.flat('walls'), tex: 'floor:tile', coat: wall }, ...p.tiled('floor', 'floor:stone'), p.flat('dark'), p.flat('rim'), p.art('gear'), p.art('laid')].filter((l) => l.d || l.art),
+    layers: [{ ...p.flat('walls'), tex: 'floor:tile', coat: wall }, ...p.tiled('floor', 'floor:tile', b.old('slabs', 2)), p.flat('dark'), p.art('blocks'), p.flat('rim'), p.art('gear'), p.art('laid')].filter((l) => l.d || l.art),
   });
 }
 

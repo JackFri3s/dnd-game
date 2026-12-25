@@ -273,7 +273,7 @@ export async function reliefPicture(place: Place, ground: Ground, climate: Exclu
         small[i] * (0.2 + 0.7 * many) * K.small +
         edge[i] * (1 - road[i]) * K.bank * (0.5 + many) -
         road[i] * K.road -
-        (cut ? cut[i] * 1.15 : 0) -
+        (cut ? cut[i] * (green ? 1.15 : 1.7) * (0.7 + 0.6 * many) : 0) -
         marks[i] * K.marks;
     }
     await rest();

@@ -154,7 +154,7 @@ export function planWall(village: Roads) {
     const leg = (inner: Point[], outer: Point[]): Leg => {
       const x = outer.length ? crossings(sides, [inner[inner.length - 1], outer[0]])[0] : undefined;
       const out: Leg = { inner, outer, gate: null };
-      if (x) asked.push({ leg: out, r, side: x.side, t: x.t, from: inner[Math.max(0, inner.length - 1 - inner.slice().reverse().findIndex((p) => depth(p) > DEEP + 1.5))] });
+      if (x) asked.push({ leg: out, r, side: x.side, t: x.t, from: inner.slice().reverse().find((p) => depth(p) > DEEP + 1.5) ?? inner[0] });
       return out;
     };
     ways.push({ r, legs: [leg(pts.slice(heart, to + 1), pts.slice(to + 1)), leg(pts.slice(from, heart + 1).reverse(), pts.slice(0, from).reverse())] });
@@ -440,13 +440,13 @@ function dig(wall: Rampart, off: number, temper: Temper, rng: Rng) {
 type Lean = [kind: string, along: number, off: number, w: number, h: number, turn?: number];
 const SHED: Lean[] = [['lean-to', 0, 1, 3, 2], ['barrel', 2.1, 0.6, 1, 1], ['crate', 3.1, 0.65, 1, 1, 0.1], ['firewood', -2.7, 0.6, 2, 1]];
 const SMITH: Lean[] = [['lean-to', 0, 1, 3, 2], ['anvil', 2.2, 1.2, 1, 1], ['grindstone', 3.3, 0.7, 1, 1], ['coal', -2.2, 0.7, 1, 1], ['quench', -3.2, 0.7, 1, 1]];
-const STABLE: Lean[] = [['lean-to', 0, 1, 3, 2], ['trough', 2.7, 0.6, 2, 1], ['hay', -2.7, 0.7, 2, 1, 0.1], ['bucket', -1.9, 1.7, 1, 1]];
+const STABLE: Lean[] = [['lean-to', -2, 1, 3, 2], ['hay', 0.6, 0.7, 2, 1, 0.1], ['trough', 2.8, 0.6, 2, 1], ['bucket', 2.4, 1.6, 1, 1]];
 const STALL: Lean[] = [['market stall', -0.6, 1.05, 3, 2], ['crate', 1.6, 0.6, 1, 1], ['sack', 2.5, 0.7, 1, 1, 0.5], ['basket', 1.7, 1.6, 1, 1]];
 const WASHING: Lean[] = [['clothes line', 0, 1, 3, 1], ['basket', 2.1, 1.1, 1, 1], ['bench', -2.8, 0.6, 2, 1]];
 const GOODS: Lean[] = [['stores', 0, 0.6, 2, 1], ['barrel', 1.6, 0.6, 1, 1], ['barrel', 2.5, 0.7, 1, 1], ['sack', -1.5, 0.7, 1, 1, 0.6], ['sack', -0.4, 1.6, 1, 1, 2]];
 const WOOD: Lean[] = [['firewood', -1.1, 0.6, 2, 1], ['firewood', 1, 0.65, 2, 1, 0.05], ['wheelbarrow', 2.9, 1, 1, 2, 0.4]];
 const DRILL: Lean[] = [['scarecrow', -1.6, 0.9, 1, 1], ['scarecrow', 0.6, 0.9, 1, 1], ['tool rack', 2.6, 0.6, 1, 1], ['bench', -3.2, 0.6, 2, 1]];
-const CART: Lean[] = [['handcart', 0, 1.1, 2, 3, Math.PI / 2], ['ladder', 2.8, 0.5, 2, 1], ['bucket', -2.2, 0.8, 1, 1]];
+const CART: Lean[] = [['handcart', 0, 1.1, 2, 3, Math.PI / 2], ['ladder', 2.8, 0.5, 2, 1], ['barrel', -2.2, 0.8, 1, 1]];
 const LEANING: Record<Temper, Lean[][]> = {
   kept: [SHED, STABLE, WASHING, GOODS, CART, WOOD],
   patched: [WASHING, SHED, WOOD, CART, WASHING, STABLE],
@@ -478,7 +478,7 @@ function gateYard(o: Opening, taken: Point[][], rank: number, rng: Rng): GateYar
     const sets = [
       [thing('bench', e * (j + 1.75), 0.55, 2, 1), thing('barrel', e * (j + 3.1), 0.6, 1, 1)],
       [thing('crate', e * (j + 1.2), 0.62, 1, 1, 0.08), thing('barrel', -e * (j + 1.2), 0.58, 1, 1)],
-      [thing('firewood', -e * (j + 1.8), 0.6, 2, 1, 0.04), thing('bucket', e * (j + 1.1), 0.7, 1, 1)],
+      [thing('firewood', -e * (j + 1.8), 0.6, 2, 1, 0.04), thing('barrel', e * (j + 1.1), 0.7, 1, 1)],
       [thing('handcart', e * (j + 2.4), 5.4, 2, 3, 1.3), thing('sack', e * (j + 1.2), 0.7, 1, 1, 0.4)],
     ];
     return { poly: box(j + 4, j + 4, 4.5), things: free(sets[(rank + (Math.round(g.x) % 4)) % 4]) };

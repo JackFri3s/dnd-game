@@ -216,11 +216,19 @@ function wallEarth(ctx: CanvasRenderingContext2D, f: Rampart, vary: (x: number, 
       ctx.fill();
     }
   // (the ditch: raw earth on its bottom and banks)
-  for (const d of f.ditch ?? []) {
-    ctx.lineWidth = 2.5;
-    linePath(ctx, d);
-    ctx.stroke();
-  }
+  // (its banks wander: sand and snow slip in, grass comes down to it)
+  for (const d of f.ditch ?? [])
+    for (let i = 0; i < d.length - 1; i++) {
+      const [a, b] = [d[i], d[i + 1]];
+      const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      for (let t = 0; t <= L; t += 0.5) {
+        const [x, y] = [a.x + ((b.x - a.x) * t) / L, a.y + ((b.y - a.y) * t) / L];
+        const [k, e] = [vary(x + 90, y), vary(x, y + 90) - 0.5];
+        ctx.beginPath();
+        ctx.arc(x - ((b.y - a.y) / L) * e * 1.5, y + ((b.x - a.x) / L) * e * 1.5, 0.75 + 0.95 * k, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
 }
 
 /** The ground a wall takes up, `inside` and `outside` squares past its faces. */
@@ -759,7 +767,8 @@ function makeGround(place: Place): Ground {
   const tint = pale ? 1 : texTint(place)(0, 0);
   const dusk = climate === 'snow' ? [112, 122, 142] : climate === 'desert' ? [104, 80, 50] : [70, 58, 40];
   const slush = climate === 'snow' ? [128, 126, 130] : [176, 156, 126];
-  const soak = climate === 'snow' ? [112, 122, 146] : climate === 'desert' ? [128, 100, 70] : [92, 76, 54];
+  const depth = climate === 'snow' ? 0.42 : climate === 'desert' ? 0.7 : 0.52;
+  const soak = climate === 'snow' ? [112, 122, 146] : climate === 'desert' ? [112, 84, 56] : [92, 76, 54];
   const deep = climate === 'snow' ? [88, 98, 124] : climate === 'desert' ? [52, 36, 22] : [30, 23, 15];
   const broad = coarseNoise(noise, 1 / 0.22, w + 900, h, 0.5);
   const fac = new Float32Array(cw * ch * 3).fill(1);
@@ -797,10 +806,10 @@ function makeGround(place: Place): Ground {
       if (near && near[i] > 0.01) {
         // (uneven, so nothing shows where it starts)
         const damp = near[i] * (0.45 + 1.1 * noise(ux * 0.35 + 300, uy * 0.35, 1)) * (0.8 + 0.4 * noise(ux * 2.1, uy * 2.1 + 80, 1));
-        mulInto(fac, i, soak[0], soak[1], soak[2], 0.62 * clamp01(damp));
-        mulInto(fac, i, deep[0], deep[1], deep[2], 0.72 * under![i] * (0.8 + 0.3 * noise(ux * 0.9 + 300, uy * 0.9, 1)));
+        mulInto(fac, i, soak[0], soak[1], soak[2], 0.55 * clamp01(damp) * (1 - 0.6 * (pit ? pit[i] : 0)));
+        mulInto(fac, i, deep[0], deep[1], deep[2], 0.56 * under![i] * (0.8 + 0.3 * noise(ux * 0.9 + 300, uy * 0.9, 1)));
       }
-      if (pit && pit[i] > 0.01) mulInto(fac, i, soak[0], soak[1], soak[2], (climate === 'snow' ? 0.5 : 0.75) * sstep(0.15, 0.85, pit[i] + (noise(ux * 1.1 + 40, uy * 1.1, 1) - 0.5) * 0.4));
+      if (pit && pit[i] > 0.01) mulInto(fac, i, soak[0], soak[1], soak[2], depth * sstep(0.15, 0.85, pit[i] + (noise(ux * 1.1 + 40, uy * 1.1, 1) - 0.5) * 0.4));
       mulInto(fac, i, 150, 170, 130, 0.2 * foot[i] * (1 - worn[i]) * (1 - tint));
       // Broad light and dark across the land.
       mulInto(fac, i, dusk[0], dusk[1], dusk[2], 0.3 * sstep(0.4, 0.84, 1 + (broad(ux + 900, uy) - 0.5) * 2.4));

@@ -7,7 +7,7 @@
  * snow: laid thick (trees, bushes, rocks, hay) · dusted: a little in places (carts, barrels) ·
  * fir: a snowy fir's tiers of branches · rime: along bare branches · snowroof: lodged in the courses of a roof · furrow: drifted over a field's rows · snowfield: sand seen as snow · frost: frozen earth
  * and stones with snow in the hollows · withered: dead grass · dry: scrub and straw · sandy: sand
- * blown over it · slabs: a floor of square slabs grown old (`slabs~1`: well kept, `~2` worn, `~3` ancient; `~0`: its stone alone, without joints) · hewn: the blocks of an old wall (`hewn~0` to `~7`: eight well kept ones, `~8` to `~15` worn, `~16` to `~23` ancient); a hundred more on each is the same in sandstone, two hundred more under frost, two hundred more under frost · clay: sunbaked plaster · faded: bleached by the sun · sunlit: sand in full light (the lie of the land darkens it, relief.ts) · trodden: earth the colour of the sand · crop: a thirsty green field · ripe: one of straw · icy: cold grey water ·
+ * blown over it · slabs: a floor of square slabs grown old (`slabs~1`: well kept, `~2` worn, `~3` ancient; `~0`: its stone alone, without joints) · hewn: the blocks of an old wall (`hewn~0` to `~7`: eight well kept ones, `~8` to `~15` worn, `~16` to `~23` ancient, `~24` to `~27` fallen and lying in the earth); a hundred more on each is the same in sandstone, two hundred more under frost, two hundred more under frost · clay: sunbaked plaster · faded: bleached by the sun · sunlit: sand in full light (the lie of the land darkens it, relief.ts) · trodden: earth the colour of the sand · crop: a thirsty green field · ripe: one of straw · icy: cold grey water ·
  * meadow: green country's ground in full light · tilled: its fields, the furrows deeper · leafy: its crowns and bushes ·
  * dye-…: the pale cloth of a picture dyed, the rest left alone · cloth-…: a rippled ground seen as dyed cloth.
  */
@@ -305,7 +305,7 @@ function weather(p: Uint8ClampedArray, w: number, h: number, coat: 'slabs' | 'he
     b += (c[2] - b) * k;
   };
   const dirt: RGB = [30, 24, 16];
-  const age = coat === 'slabs' ? [0.4, 0.25, 0.65, 1][Math.min(3, n)] : coat === 'hewn' ? [0.25, 0.65, 1][Math.min(2, Math.floor(n / 8))] : 0;
+  const age = coat === 'slabs' ? [0.4, 0.25, 0.65, 1][Math.min(3, n)] : coat === 'hewn' ? [0.25, 0.65, 1, 0.2][Math.min(3, Math.floor(n / 8))] : 0;
   // Its slabs: rows of uneven depth, each cut its own way, some twice as long as others.
   const S = 0.5;
   const rows = coat === 'slabs' && n ? cutsOf(uh, 0.4, 0.62, salt, 0) : [];
@@ -376,6 +376,8 @@ function weather(p: Uint8ClampedArray, w: number, h: number, coat: 'slabs' | 'he
         const v = (0.8 + ((lum - middle) / (hi - lo)) * 0.42) * k;
         const warm = (chance(n, 1, 5) - 0.3) * 14 + Math.max(-0.2, M - 0.5) * 14;
         [r, g, b] = [(114 + warm) * v, (103 + warm * 0.5) * v, (84 - warm * 0.4) * v];
+        // (one that fell: earth and damp all over it)
+        if (n >= 24) mix([46, 38, 25], 0.36 + 0.3 * step(0.35, 0.7, B + (F - 0.5) * 0.3));
         const [ex, ey] = [Math.min(x, w - x) / px, Math.min(y, h - y) / px];
         const crack = Math.abs(line(x, y) - 0.5 + (F - 0.5) * 0.05);
         if (crack < 0.012 && chance(n, 2, 7) < 0.3 + age * 0.4) mix(dirt, 0.6);
