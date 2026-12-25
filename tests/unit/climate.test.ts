@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { coatPixels } from '../../client/src/board/coat.ts';
-import { climateOf, dressDecor, dressLayers, dressTexture, snowCaps, spriteCoat } from '../../client/src/map/climate.ts';
+import { climateOf, dressDecor, dressLayers, dressTexture, dressTree, snowCaps, spriteCoat } from '../../client/src/map/climate.ts';
+import { roofSnowOf, roofSnowPixels, roofSnowSrc } from '../../client/src/board/roof-snow.ts';
 import type { Layer, Spot } from '../../client/src/map/art.ts';
 
 /** A green picture: dark on the left, light on the right, see-through in its first row. */
@@ -15,6 +16,7 @@ function leafy(n: number) {
     }
   return p;
 }
+type Pt = { x: number; y: number };
 const spot = (key: string, x: number, y: number): Spot => ({ group: 'decor', keys: [key], x, y, w: 1, h: 1, a: 0 });
 
 test('snow lies on the light side of a picture and leaves its outline, its gaps and its shape', () => {
@@ -33,7 +35,7 @@ test('snow lies on the light side of a picture and leaves its outline, its gaps 
 });
 
 test('coats are the same every time (every screen shows the same map)', () => {
-  for (const coat of ['snow', 'dusted', 'snowroof', 'snowfield', 'frost', 'withered', 'dry', 'sandy', 'clay', 'furrow', 'faded'] as const) {
+  for (const coat of ['snow', 'dusted', 'snowroof', 'snowfield', 'frost', 'withered', 'dry', 'sandy', 'clay', 'furrow', 'faded', 'fir', 'rime', 'sunlit', 'trodden', 'crop', 'ripe', 'icy', 'fir~3'] as const) {
     const [a, b] = [leafy(32), leafy(32)];
     coatPixels(a, 32, 32, coat, 5, 5);
     coatPixels(b, 32, 32, coat, 5, 5);
@@ -85,4 +87,29 @@ test('snow lies along fences and walls, in the snow only', () => {
   const layers: Layer[] = [{ d: 'M0,0L4,0', className: 'w-outline w-fence', width: 0.24, when: 'tex' }, { d: 'M0,0', className: 'w-outline w-wood', width: 1 }];
   assert.equal(snowCaps('snow', layers).length, 2);
   assert.equal(snowCaps('desert', layers).length, 0);
+});
+
+test('a coat asked for with the sun is brighter on the sunny side', () => {
+  const n = 64;
+  const p = new Uint8ClampedArray(n * n * 4).fill(120);
+  coatPixels(p, n, n, 'faded~0', 3, 3);
+  assert.ok(p[(32 * n + 54) * 4] > p[(32 * n + 10) * 4] + 20);
+});
+
+test('leafy trees stand bare in the snow, and nowhere else', () => {
+  const tree = { ...spot('tree', 3, 4), group: 'tree' as const };
+  assert.equal(dressTree(null, 1, tree), tree);
+  assert.equal(dressTree('desert', 1, tree), tree);
+  assert.deepEqual(dressTree('snow', 1, tree).keys, ['tree-dead']);
+});
+
+test('snow on a roof is told to the painter in words, and is the same every time', () => {
+  const roof = [{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 6, y: 4 }, { x: 0, y: 4 }];
+  const spec = { seed: 5, x: 0, y: 0, w: 6, h: 4, faces: [{ poly: roof, eave: [roof[3], roof[2]] as [Pt, Pt], dir: { x: 0, y: 1 } }], warm: [], sun: { x: 0, y: 1 } };
+  const told = roofSnowOf(roofSnowSrc(spec));
+  assert.deepEqual(told, spec);
+  assert.equal(roofSnowOf('/art/a.webp'), null);
+  const made = roofSnowPixels(told!);
+  assert.ok(made.data.some((v, i) => i % 4 === 3 && v > 200), 'there is snow');
+  assert.deepEqual(made, roofSnowPixels(told!));
 });

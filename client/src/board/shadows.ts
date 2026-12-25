@@ -19,10 +19,11 @@ import { bakeIndoor } from './indoor.ts';
 import { drawPlace, type Spot } from '../map/art.ts';
 import { BRIDGE_HEIGHT, bridgeDeck } from '../map/bridges.ts';
 import { FENCE_BULK, fenceLook } from '../map/fences.ts';
-import { climateOf } from '../map/climate.ts';
+import { castOf, climateOf } from '../map/climate.ts';
 import { houseLook, partShape, partsOf, type Part } from '../map/houses.ts';
 import { groundOf } from '../map/textured.ts';
-import type { Hour } from './light.ts';
+import { sunOf, type Hour } from './light.ts';
+import { reliefPicture, turns } from './relief.ts';
 
 type Building = Extract<Feature, { t: 'building' }>;
 type Pt = { x: number; y: number };
@@ -106,7 +107,8 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
   const px = Math.min(PX, Math.sqrt(MAX_PIXELS / (w * h)));
   const W = Math.ceil(w * px);
   const H = Math.ceil(h * px);
-  const sv = { x: hour.shadow.dx, y: hour.shadow.dy };
+  const climate = climateOf(place);
+  const sv = castOf(hour.shadow, climate);
   const svLen = Math.hypot(sv.x, sv.y);
   const step = Math.max(0.1, 1.2 / px);
   const lenF = Math.min(1.6, 0.6 + (svLen / 0.6) * 0.4);
@@ -128,6 +130,13 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
     return b ? inBuilding(b, f) : false;
   };
 
+  const unpacked = new Map<HTMLImageElement, ImageBitmap>();
+  /** The sheet a spot's picture is on. */
+  const sheetOf = (s: { keys: string[]; x: number; y: number; w: number; h: number; fit?: boolean }) => {
+    const n = art ? spriteFor(art, s.keys, place.seed, placeSalt(s.x, s.y), undefined, s.fit ? undefined : { w: s.w, h: s.h }) : null;
+    return n !== null && art ? art.images[art.index.sprites[n].a] : null;
+  };
+
   // A picture's outline (from the art), or a plain shape, at a box turned by a.
   const sprite = (keys: string[], x: number, y: number, bw: number, bh: number, a: number, fit: boolean, shape: 'box' | 'round', outlined = true, variant?: number): Thing['draw'] => {
     const n = art && outlined ? spriteFor(art, keys, place.seed, placeSalt(x, y), variant, fit ? undefined : { w: bw, h: bh }) : null;
@@ -141,7 +150,7 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
         c.save();
         c.translate(x + dx, y + dy);
         if (a) c.rotate(a);
-        c.drawImage(img, sp.x * k, sp.y * k, sp.w * k, sp.h * k, b.x, b.y, b.w, b.h);
+        c.drawImage(unpacked.get(img) ?? img, sp.x * k, sp.y * k, sp.w * k, sp.h * k, b.x, b.y, b.w, b.h);
         c.restore();
       };
     }
@@ -205,7 +214,7 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
   tc.beginPath();
   for (const b of buildings) {
     if (b.ruined) continue;
-    const look = houseLook(b, place.seed, climateOf(place));
+    const look = houseLook(b, place.seed, climate);
     for (const p of partsOf(b)) {
       if (p.round) {
         const s = circlePts(p.x, p.y, p.w / 2);
@@ -253,13 +262,32 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
   // Trees: their crowns high up (the shadow starts half way up), sun through the leaves.
   const trees = place.features.filter((f): f is Extract<Feature, { t: 'tree' }> => f.t === 'tree');
   if (trees.length) {
-    const crowns = canvas(W, H);
+    // On snow and sand a shadow shows every edge: there each crown throws its own outline, softly
+    // (so at half the size, a few at a time).
+    const outlined = tex && climate !== null;
+    const half = outlined ? 0.5 : 1;
+    const crowns = canvas(Math.ceil(W * half), Math.ceil(H * half));
     const t = ctxOf(crowns);
-    // (on snow and sand the flecks of sun would stand out as rings: only a hint of them. The spiky
-    // plants of the desert are low.)
-    const flecks = climateOf(place) ? 0.3 : 1;
+    if (outlined) t.setTransform(px * half, 0, 0, px * half, 0, 0);
     const height = (f: { r: number; kind?: string }) => (f.kind === 'cactus' ? 0.6 : Math.min(4.2, 2 + f.r * 1.1));
-    for (const f of trees) {
+    if (outlined) {
+      // (the sheets the trees are on are unpacked first, away from the page: drawing straight from
+      // the picture holds a phone up for most of a second)
+      const sheets = new Set(drawing.spots.flatMap((s) => (s.group === 'tree' || s.group === 'cactus' ? [sheetOf(s)] : [])));
+      for (const img of sheets)
+        if (img)
+          await fetch(img.src).then((r) => r.blob()).then((b) => createImageBitmap(b)).then((b) => unpacked.set(img, b), () => {});
+      const rest = turns();
+      for (const s of drawing.spots) {
+        if (s.group !== 'tree' && s.group !== 'cactus') continue;
+        const ht = s.group === 'cactus' ? 0.6 : height({ r: s.w / 2.2 });
+        const draw = sprite(s.keys, s.x, s.y, s.w, s.h, s.a, !!s.fit, 'round');
+        for (let k = 0; k < 7; k++) draw(t, sv.x * ht * (0.2 + k * 0.12), sv.y * ht * (0.2 + k * 0.12));
+        await rest();
+      }
+      for (const b of unpacked.values()) b.close();
+      unpacked.clear();
+    } else for (const f of trees) {
       if (f.kind === 'dead' || f.kind === 'charred') continue;
       // (a round crown swept from half way up to the top: one thick line with round ends)
       const ht = height(f);
@@ -281,7 +309,7 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
     // Sun through the leaves: soft holes.
     const r = makeRng(place.seed ^ 0x5a17);
     t.globalCompositeOperation = 'destination-out';
-    for (const f of trees) {
+    for (const f of outlined ? [] : trees) {
       const ht = height(f) * 0.8;
       const cx = f.x + sv.x * ht;
       const cy = f.y + sv.y * ht;
@@ -291,7 +319,7 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
         const a = r() * Math.PI * 2;
         const d = R * Math.sqrt(r());
         const rr = 0.05 + Math.pow(r(), 2.2) * 0.32;
-        t.globalAlpha = (0.55 + r() * 0.45) * flecks;
+        t.globalAlpha = 0.55 + r() * 0.45;
         t.beginPath();
         t.ellipse(cx + Math.cos(a) * d, cy + Math.sin(a) * d, rr * (1 + Math.abs(sv.x) * 0.3), rr, Math.atan2(sv.y, sv.x), 0, Math.PI * 2);
         t.fill();
@@ -299,8 +327,10 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
     }
     // (the crowns' shadows are softer than the buildings')
     tc.setTransform(1, 0, 0, 1, 0, 0);
-    tc.filter = `blur(${Math.max(0.5, 0.025 * lenF * px)}px)`;
-    tc.drawImage(crowns, 0, 0);
+    tc.filter = `blur(${Math.max(0.5, (outlined ? 0.11 : 0.025) * lenF * px)}px)`;
+    if (outlined) tc.globalAlpha = 0.66;
+    tc.drawImage(crowns, 0, 0, W, H);
+    tc.globalAlpha = 1;
     tc.filter = 'none';
     tc.setTransform(px, 0, 0, px, 0, 0);
     crowns.width = 0;
@@ -380,10 +410,21 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
   colourise(sil, 'rgb(20,16,12)');
   const out = white();
   out.g.globalCompositeOperation = 'multiply';
+  // Snow and desert: the lie of the land under it all (board/relief.ts), a deep soft shade round
+  // the foot of the houses, and softer edges to the longer shadows.
+  const lie = tex && climate ? await reliefPicture(place, groundOf(place), climate, sunOf(hour), hour.name === 'night' ? 0.7 : 1) : null;
+  if (lie) {
+    out.g.imageSmoothingQuality = 'high';
+    out.g.drawImage(lie, 0, 0, W, H);
+    lie.width = 0;
+    out.g.filter = blurPx(0.42);
+    out.g.globalAlpha = 0.62;
+    out.g.drawImage(sil, 0, 0);
+  }
   out.g.filter = blurPx(0.09);
   out.g.globalAlpha = 0.55;
   out.g.drawImage(sil, 0, 0);
-  out.g.filter = blurPx(0.045 * lenF);
+  out.g.filter = blurPx((lie ? 0.1 : 0.045) * lenF);
   out.g.globalAlpha = hour.shadow.alpha;
   out.g.drawImage(tall, 0, 0);
   out.g.filter = 'none';

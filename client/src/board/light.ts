@@ -7,6 +7,7 @@
 import type { Feature, Place } from '../../../shared/places.ts';
 import { inBuilding } from '../../../shared/places.ts';
 import { outerDoors } from '../map/art.ts';
+import { climateOf } from '../map/climate.ts';
 import { partShape, partsOf } from '../map/houses.ts';
 import { alwaysDark, lightsOf, litAtNight, type TimeOfDay } from '../../../shared/vision.ts';
 import type { Daylight } from '../../../shared/protocol.ts';
@@ -130,6 +131,8 @@ export interface LightSpec {
   lights: { x: number; y: number; rx: number; ry: number; a: number; k: number; kind: 'fire' | 'window'; beam?: Beam; rgb?: readonly [number, number, number] }[];
   /** Glows added on top (bloom round flames, glowing window panes), or all the light indoors; `warms`: tints the ground instead. */
   glows: { x: number; y: number; rx: number; ry: number; a: number; color: number; alpha: number; warms?: boolean }[];
+  /** Closed roofs at night in snow and desert, which are pale and would take on the night's whole blue: calmer and a shade darker than the ground, with a little warmth where a lit window shines up at the eave. */
+  coldRoofs?: { tint: number; shapes: { x: number; y: number }[][]; warm: { x: number; y: number }[] };
   /** The roofs (outlines), which the lights on the ground don't reach. */
   roofs: { x: number; y: number }[][];
   /** Only inside these outlines is the tint laid (a building's own map by day: not the yard round it). */
@@ -157,6 +160,8 @@ interface Beam {
 }
 
 const FIRE = 0xffaa5a;
+/** The night over snow and sand (multiplied): the ground, and the pale roofs. */
+const PALE_NIGHT = { snow: [rgbHex(80, 93, 126), rgbHex(66, 77, 102)], desert: [rgbHex(96, 101, 132), rgbHex(88, 90, 112)] } as const;
 /** Firelight: what it leaves of the ground's colours (multiplied, so nothing turns hazy). */
 const WARMED = rgbHex(255, 196, 138);
 const BLOOM = 0xffbe6e;
@@ -340,7 +345,11 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
     }
     if (lamps.length) indoor = { lights: lamps.map((l) => ({ ...l, k: l.k * hour.lamps })), within };
   }
-  return { ambient: hour.ambient, box, wash: hour.wash, sunGlow: hour.sunGlow, lights, glows, roofs, indoor, vignette: hour.vignette, sun };
+  // (snow and sand are pale, and would take on the night's whole blue: a greyer night there)
+  const climate = climateOf(place);
+  const pale = hour.name === 'night' && climate ? PALE_NIGHT[climate] : null;
+  const coldRoofs = pale ? { tint: pale[1], shapes: closed.flatMap(outlines), warm: lights.filter((l) => l.beam).map((l) => ({ x: l.x - Math.cos(l.a) * (l.ry + 0.3), y: l.y - Math.sin(l.a) * (l.ry + 0.3) })) } : undefined;
+  return { ambient: pale ? pale[0] : hour.ambient, coldRoofs, box, wash: hour.wash, sunGlow: hour.sunGlow, lights, glows, roofs, indoor, vignette: hour.vignette, sun };
 }
 
 /**
@@ -371,6 +380,27 @@ export function lightMap(spec: LightSpec): HTMLCanvasElement | null {
     }
     g.fill('nonzero');
   } else g.fillRect(box.x, box.y, box.w, box.h);
+  if (spec.coldRoofs?.shapes.length) {
+    g.save();
+    g.beginPath();
+    for (const r of spec.coldRoofs.shapes) {
+      g.moveTo(r[0].x, r[0].y);
+      for (const q of r.slice(1)) g.lineTo(q.x, q.y);
+      g.closePath();
+    }
+    g.fillStyle = css(spec.coldRoofs.tint);
+    g.fill('nonzero');
+    g.clip('nonzero');
+    g.globalCompositeOperation = 'lighter';
+    for (const w of spec.coldRoofs.warm) {
+      const gr = g.createRadialGradient(w.x, w.y, 0, w.x, w.y, 1.7);
+      gr.addColorStop(0, 'rgba(122, 76, 30, 0.85)');
+      gr.addColorStop(1, 'rgba(122, 76, 30, 0)');
+      g.fillStyle = gr;
+      g.fillRect(w.x - 1.7, w.y - 1.7, 3.4, 3.4);
+    }
+    g.restore();
+  }
   // (a soft-light wash: given by the grade's gain per channel instead, see tileGrade)
   g.globalCompositeOperation = 'lighter';
   if (spec.sunGlow) {

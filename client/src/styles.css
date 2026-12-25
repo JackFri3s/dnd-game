@@ -1468,6 +1468,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 /* The squares' cobbles (map/textured.ts): earth packed into the joints, missing stones. */
 /* Streams (map/stream.ts): light shallows near the banks, ripples with the current, foam at rocks. */
 .t-shallow { fill: rgb(196, 188, 136); stroke: none; }
+.biome-snow .t-shallow { fill: rgb(176, 192, 208); }
 .t-ripples { fill: none; stroke: rgba(226, 238, 232, 0.32); stroke-width: 0.07; stroke-linecap: round; }
 .t-foam { fill: none; stroke: rgba(240, 246, 242, 0.55); stroke-width: 0.12; stroke-linecap: round; }
 .t-joints { mix-blend-mode: lighten; }
@@ -1507,21 +1508,17 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .place.tex .i-column { fill: #7d776b; }
 
 /* (the ground's patches as part of the snow or the sand round them) */
-.tex.biome-snow .b-scree-rim { stroke: #8d949d; }
-.tex.biome-snow .b-scree { fill: #7c828b; }
+.tex.biome-snow .b-scree-rim { stroke: rgba(110, 118, 130, 0.16); }
+.tex.biome-snow .b-scree { fill: rgba(104, 112, 126, 0.3); }
 .tex.biome-snow .b-d-stones { fill: #8b929b; stroke: #3c434c; }
 .tex.biome-snow .b-ice-rim { stroke: #98a3b0; }
 .tex.biome-snow .b-ice { fill: #7d8f9f; stroke: #5d6e7f; }
 .tex.biome-snow .b-ice-light { fill: #a3b0bb; }
 .tex.biome-snow .b-ice-cracks { stroke: #55687a; }
-.tex.biome-snow .b-drift-shade { fill: #8b97a8; }
-.tex.biome-snow .b-drift { fill: #b4bcc7; stroke: #a5afbc; }
-.tex.biome-desert .b-dune-shade { fill: #6e5535; }
-.tex.biome-desert .b-dune { fill: #91774c; }
-.tex.biome-desert .b-dune-light { fill: #a18657; }
-.tex.biome-desert .b-ripples { stroke: #735a36; }
-.tex.biome-desert .b-scree-rim { stroke: #6f5b3c; }
-.tex.biome-desert .b-scree { fill: #7a6543; }
+/* (snowdrifts and dunes are part of the lie of the land, board/relief.ts) */
+.tex.biome-snow :is(.b-drift-shade, .b-drift, .b-snow, .b-snow-rim), .tex.biome-desert :is(.b-sand, .b-sand-rim, .b-dune-shade, .b-dune, .b-dune-light, .b-ripples) { display: none; }
+.tex.biome-desert .b-scree-rim { stroke: rgba(90, 68, 40, 0.16); }
+.tex.biome-desert .b-scree { fill: rgba(96, 74, 44, 0.3); }
 
 /* Snow and desert (map/climate.ts, map/roofs-climate.ts): snow along the tops of rails and walls,
    flat plastered roofs with a parapet, tiled domes; the ground's patches under the same sky. */
@@ -1533,16 +1530,20 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .v-flat-tone { fill: rgba(54, 38, 18, 0.16); stroke: none; }
 .v-flat-lip { fill: none; stroke: rgba(40, 27, 13, 0.7); stroke-width: 0.06; stroke-linejoin: round; }
 .v-flat-edge { fill: none; stroke: #1f150c; stroke-width: 0.09; stroke-linejoin: round; }
-.v-flat-shadow { fill: rgba(28, 20, 26, 0.4); stroke: none; }
+.v-flat-shadow { fill: rgba(30, 18, 22, 0.42); stroke: none; }
+.v-flat-shadow-soft { fill: rgba(30, 18, 22, 0.2); stroke: none; }
+.v-flat-things { fill: rgba(30, 18, 22, 0.46); fill-rule: nonzero; }
+.v-flat-bright { fill: rgba(255, 226, 172, 0.42); stroke: none; }
+.v-flat-dull { fill: rgba(24, 14, 16, 0.5); stroke: none; }
 .v-flat-glint { fill: none; stroke: rgba(255, 232, 186, 0.4); stroke-width: 0.07; }
-.v-dome-base { fill: #b3996f; stroke: #1f150c; stroke-width: 0.09; }
+.v-dome-base { fill: #a28a60; stroke: #1f150c; stroke-width: 0.09; }
 .v-dome { stroke: #1f150c; stroke-width: 0.1; }
 .v-dome-0 { fill: #5d7a78; }
 .v-dome-1 { fill: #8d6a32; }
 .v-dome-2 { fill: #82806a; }
 .v-dome-petals { fill: rgba(226, 214, 178, 0.34); stroke: rgba(24, 18, 10, 0.4); stroke-width: 0.05; }
 .v-dome-top { fill: #a9843f; stroke: #1f150c; stroke-width: 0.07; }
-.v-dome-shade { fill: rgba(16, 12, 26, 0.2); fill-rule: evenodd; stroke: none; }
+.v-dome-shade { fill: rgba(16, 12, 26, 0.23); fill-rule: evenodd; stroke: none; }
 .v-dome-shine { fill: rgba(255, 240, 205, 0.16); stroke: none; }
 
 /* Interiors, caves and dungeons: ink on paper */

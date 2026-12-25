@@ -7,7 +7,7 @@
 // big town with thousands of shapes asks the browser only a few hundred times. What was read of
 // each element is kept until the page changes something in it, so opening a door reads only the doors.
 
-import type { Coat } from './coat.ts';
+import type { CoatRef } from './coat.ts';
 import { ID, mul, type Clip, type Gradient, type ImageRes, type M, type Op, type Paint, type Pattern, type Stroke } from './ops.ts';
 
 interface Style {
@@ -292,7 +292,7 @@ export class SvgWalker {
     return this.doc?.getElementById(id) ?? null;
   }
 
-  private image(src: string, luminance: boolean, w: number, h: number, coat?: Coat): number {
+  private image(src: string, luminance: boolean, w: number, h: number, coat?: CoatRef): number {
     const key = `${luminance ? 'L' : ''}${coat ?? ''}${src}`;
     let n = this.imageIds.get(key);
     if (n === undefined) {
@@ -522,10 +522,10 @@ export class SvgWalker {
 }
 
 /** The coat a picture is asked in (`data-coat`, see coat.ts). */
-const coatOf = (el: Element) => (el.getAttribute('data-coat') as Coat | null) ?? undefined;
+const coatOf = (el: Element) => (el.getAttribute('data-coat') as CoatRef | null) ?? undefined;
 
 function hrefOf(el: Element): string {
-  return el.getAttribute('href') ?? el.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ?? '';
+  return el.getAttribute('data-src') ?? el.getAttribute('href') ?? el.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ?? '';
 }
 
 /** A gradient's stops and shape, in the frame of the shape it fills (box: the shape's box). */

@@ -4,7 +4,7 @@
 // map changes (a door opens, the DM edits) only the changed things are filed again, and the
 // tiles they touch are named so they can be painted again.
 
-import { coatPixels, type Coat } from './coat.ts';
+import { coatPixels, type CoatRef } from './coat.ts';
 import { boxThrough, mul, scaleOf, type Bitmaps, type Box, type M, type Op, type Paint, type Pattern, type Stroke } from './ops.ts';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -420,7 +420,7 @@ export class TilePainter {
 
   /** Parts of the atlases made over (snow on a tree), kept: each is made once. */
   private coats = new Map<string, AnyCanvas>();
-  private coated(img: number, bmp: ImageBitmap, [x, y, w, h]: readonly [number, number, number, number], coat: Coat, uw: number, uh: number): AnyCanvas {
+  private coated(img: number, bmp: ImageBitmap, [x, y, w, h]: readonly [number, number, number, number], coat: CoatRef, uw: number, uh: number): AnyCanvas {
     const key = `${coat}/${img}/${x}/${y}`;
     let c = this.coats.get(key);
     if (!c) {

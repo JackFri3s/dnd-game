@@ -172,8 +172,8 @@ export const TEXTURES = [
   'ground:grass2', 'ground:worn', 'ground:dirt2',
   // A second laying of cobbles, for re-laid patches in the squares.
   'ground:cobble2',
-  // Dry country: sand, wind-rippled sand, sun-cracked ground (the first two are also the snow, see client/src/board/coat.ts).
-  'ground:sand', 'ground:ripple', 'ground:cracked',
+  // Dry country: sand and wind-rippled sand (they are also the snow, see client/src/board/coat.ts).
+  'ground:sand', 'ground:ripple',
   'floor:wood', 'floor:stone', 'floor:flag', 'floor:earth', 'floor:tile', 'floor:cave', 'floor:planks',
   // Wide boards (a second wooden floor, so rooms side by side read apart).
   'floor:wood2',

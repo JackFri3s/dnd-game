@@ -4,6 +4,7 @@
 
 import { coatPixels } from './coat.ts';
 import { PATCH_REST, TilePainter, boxesMeet } from './paint.ts';
+import { roofSnowOf, roofSnowPixels } from './roof-snow.ts';
 import type { Box, ImageRes, Op, Pattern } from './ops.ts';
 
 export interface TileJob {
@@ -74,6 +75,13 @@ const toBitmap = async (c: AnyCanvas) => ('transferToImageBitmap' in c ? c.trans
 /** A picture from its address; for masks, its brightness made into how see-through it is. */
 async function loadImage(res: ImageRes): Promise<ImageBitmap | null> {
   try {
+    const snow = roofSnowOf(res.src);
+    if (snow) {
+      // (one roof a turn, so where there is no worker the page can answer a tap between them)
+      await new Promise((done) => setTimeout(done, 0));
+      const made = roofSnowPixels(snow);
+      return await createImageBitmap(new ImageData(made.data, made.w, made.h));
+    }
     const blob = await (await fetch(res.src)).blob();
     const bmp = await createImageBitmap(blob);
     if (!res.luminance && !res.coat) return bmp;

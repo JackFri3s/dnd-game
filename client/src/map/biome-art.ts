@@ -5,6 +5,7 @@
 // and stones scattered over it all (ferns, bushes, reeds, flowers, cacti, mushrooms, crystals...),
 // worked out here from the map's seed so every screen draws the same map.
 
+import { climateOf, dressTree } from './climate.ts';
 import { biomeOf, type Biome } from '../../../shared/biomes.ts';
 import { hashOf } from '../../../shared/biome-land.ts';
 import type { Point } from '../../../shared/geometry.ts';
@@ -455,6 +456,7 @@ const TREE_ART: Record<TreeKind, string[]> = {
  */
 export function treeLayers(place: Place, shadowOff: Point): { layers: Layer[]; spots: Spot[]; shadows: string } {
   const trees = place.features.filter((f): f is Tree => f.t === 'tree');
+  const climate = climateOf(place);
   const rng = makeRng(place.seed ^ 0x2f6b);
   const spots: Spot[] = [];
   // Neighbours, to find the woods (and fill their gaps).
@@ -506,7 +508,7 @@ export function treeLayers(place: Place, shadowOff: Point): { layers: Layer[]; s
     // (The packs have no cacti or crystals: spiky agaves stand for the first, crystals stay painted.)
     if (kind === 'cactus') spots.push({ group: 'cactus', keys: ['agave'], x: t.x, y: t.y, w: t.r * 2.6, h: t.r * 2.6, a: hashOf(place.seed, Math.round(t.x * 10), Math.round(t.y * 10)) * 6.28, fit: true });
     if (kind === 'cactus' || kind === 'crystal') continue;
-    spots.push({ group: 'tree', keys: kind === 'leafy' ? (t.r < 1.1 ? ['tree-small', 'tree'] : ['tree']) : TREE_ART[kind], x: t.x, y: t.y, w: side, h: side, a: 0 });
+    spots.push(dressTree(climate, place.seed, { group: 'tree', keys: kind === 'leafy' ? (t.r < 1.1 ? ['tree-small', 'tree'] : ['tree']) : TREE_ART[kind], x: t.x, y: t.y, w: side, h: side, a: 0 }));
   }
   // Leafy kinds: one outline under all crowns (woods merge into one mass), crowns, light.
   const leafy = (list: Crown[], cls: string, two = true) => {

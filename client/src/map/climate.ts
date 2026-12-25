@@ -2,7 +2,7 @@
 // (coats, board/coat.ts), which small plants grow, and the snow lying on roofs, fences and walls.
 // Only the drawing: the place itself is the same, and other countries aren't touched.
 
-import type { Coat } from '../board/coat.ts';
+import type { Coat, CoatRef } from '../board/coat.ts';
 import type { Biome } from '../../../shared/biomes.ts';
 import { hashOf } from '../../../shared/biome-land.ts';
 import type { Layer, Spot } from './art.ts';
@@ -14,6 +14,12 @@ export const climateOf = (place: { kind: string; context?: { biome?: Biome } }):
   const b = place.context?.biome;
   return (place.kind === 'village' || place.kind === 'wild') && (b === 'snow' || b === 'desert') ? b : null;
 };
+
+/** How far shadows fall there (map units a unit of height): in snow and desert the sun stands lower at midday, and every shadow shows. */
+export function castOf(shadow: { dx: number; dy: number }, climate: Climate): { x: number; y: number } {
+  const k = !climate ? 1 : Math.hypot(shadow.dx, shadow.dy) < 0.8 ? 1.7 : 1.05;
+  return { x: shadow.dx * k, y: shadow.dy * k };
+}
 
 /** Things with no snow or sand on them: alive, burning, or only drawn as air and water. */
 const BARE = new Set(['smoke', 'foam', 'lily', 'trapdoor', 'cave-mouth', ...['townsfolk', 'campfire', 'forge', 'brazier', 'lamp post', 'horse', 'ox', 'goat', 'sheep', 'pig', 'dog', 'cat', 'chicken'].map((k) => `furniture:${k}`)]);
@@ -27,6 +33,8 @@ export function spriteCoat(climate: Climate, key: string): Coat | undefined {
   if (!climate || BARE.has(key)) return undefined;
   if (climate === 'snow') {
     if (GRASSY.has(key)) return 'withered';
+    if (key === 'tree-pine') return 'fir';
+    if (key === 'tree-dead') return 'rime';
     if (key.startsWith('tree') || LADEN.has(key)) return 'snow';
     return key === 'pebbles' || key === 'twig' ? undefined : 'dusted';
   }
@@ -34,6 +42,19 @@ export function spriteCoat(climate: Climate, key: string): Coat | undefined {
   if (GRASSY.has(key) || key === 'bush' || key === 'tree' || key === 'tree-small') return 'dry';
   return STONY.has(key) ? 'sandy' : undefined;
 }
+
+/** A tree there: in the snow the leafy ones stand bare, and so does one in five of the firs, each turned its own way. */
+export function dressTree(climate: Climate, seed: number, s: Spot): Spot {
+  if (climate !== 'snow') return s;
+  const roll = hashOf(seed ^ 0x51f7, Math.round(s.x * 10), Math.round(s.y * 10));
+  const fir = s.keys.includes('tree-pine') && roll > 0.2;
+  const k = fir ? 1 : 1.12;
+  return { ...s, keys: fir ? s.keys : ['tree-dead'], w: s.w * k, h: s.h * k };
+}
+
+/** Rounded things (crowns, bushes), lit from the sun's side: their coat with the way to the sun, in eighths of a turn. */
+export const litCoat = (coat: Coat | undefined, key: string, sun: { x: number; y: number }): CoatRef | undefined =>
+  coat && (key.startsWith('tree') || key === 'bush' || key === 'agave' || key === 'hay') ? `${coat}~${((Math.round((Math.atan2(sun.y, sun.x) / Math.PI) * 4) % 8) + 8) % 8}` : coat;
 
 /** What the ground's textures are there: another picture, a coat, or both. */
 const GROUND: Record<'snow' | 'desert', Record<string, [string, Coat?]>> = {
@@ -47,15 +68,16 @@ const GROUND: Record<'snow' | 'desert', Record<string, [string, Coat?]>> = {
     'ground:cobble2': ['ground:cobble2', 'frost'],
   },
   desert: {
-    'ground:grass': ['ground:sand'],
-    'ground:wild': ['ground:ripple'],
-    'ground:grass2': ['ground:cracked'],
-    'ground:worn': ['ground:sand'],
-    'ground:dirt': ['ground:cracked'],
+    'ground:grass': ['ground:sand', 'sunlit'],
+    'ground:wild': ['ground:ripple', 'sunlit'],
+    'ground:grass2': ['ground:dirt', 'trodden'],
+    'ground:worn': ['ground:sand', 'sunlit'],
+    'ground:dirt': ['ground:dirt', 'trodden'],
     'ground:cobble': ['ground:cobble', 'sandy'],
     'ground:cobble2': ['ground:cobble2', 'sandy'],
-    'field:soil': ['field:soil', 'sandy'],
-    'field:green': ['field:green', 'dry'],
+    'field:soil': ['field:soil', 'trodden'],
+    'field:green': ['field:green', 'crop'],
+    'field:gold': ['field:gold', 'ripe'],
   },
 };
 
@@ -68,7 +90,8 @@ export function dressTexture(climate: Climate, key: string): [string, Coat?] {
   // (furrows and stubble under the snow, porches, walls and rails)
   if (key.startsWith('field:')) return [key, 'furrow'];
   // (rails and walls: the snow along their tops is drawn, snowCaps)
-  return key === 'ground:water' || key.startsWith('wall:') ? [key] : [key, 'dusted'];
+  if (key === 'ground:water') return [key, 'icy'];
+  return key.startsWith('wall:') ? [key] : [key, 'dusted'];
 }
 
 /** Layers out of doors as they are in this climate (their textures; snow on fences and walls). */
@@ -109,8 +132,10 @@ export function snowCaps(climate: Climate, layers: Layer[]): Layer[] {
 export function dressDecor(climate: Climate, seed: number, spots: Spot[]): Spot[] {
   if (!climate) return spots;
   const out: Spot[] = [];
-  for (const s of spots) {
-    const key = s.keys[0];
+  for (const spot of spots) {
+    const key = spot.keys[0];
+    // (rounded plants all stand one way: their light side is part of the picture)
+    const s = key === 'bush' || key === 'fern' ? { ...spot, a: 0 } : spot;
     const roll = hashOf(seed ^ 0xc11a, Math.round(s.x * 20), Math.round(s.y * 20));
     if (key === 'flowers' || key === 'flower-small' || key === 'leaves') continue;
     if (climate === 'snow') {

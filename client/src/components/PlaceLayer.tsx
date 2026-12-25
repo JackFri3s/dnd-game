@@ -2,7 +2,7 @@ import { memo, useMemo, type ReactNode } from 'react';
 import { doorState, inBuilding, type Door, type DoorState, type Entrance, type Feature, type Place } from '../../../shared/places.ts';
 import { drawPlace, outerDoors, roofedOver, type Item, type Layer, type Spot } from '../map/art.ts';
 import { roofSun } from '../map/roofs.ts';
-import { climateOf, dressTexture, spriteCoat, type Climate } from '../map/climate.ts';
+import { castOf, climateOf, dressTexture, litCoat, spriteCoat, type Climate } from '../map/climate.ts';
 import type { Coat } from '../board/coat.ts';
 import type { Baked } from '../board/shadows.ts';
 import { HOURS, sunOf, type Hour } from '../board/light.ts';
@@ -158,8 +158,9 @@ export const PlaceLayer = memo(function PlaceLayer({
   // (each thing keeps its key when another is left out, so the others aren't drawn and read again)
   const places = useMemo(() => new Map(drawing.items.map((it, i) => [it, i])), [drawing]);
   const sunHour = hour ?? HOURS.midday;
+  const toSun = useMemo(() => sunOf(sunHour), [sunHour]);
   // (the light of the hour on the roofs: with textures only)
-  const roofLight = useMemo(() => (tex && place.kind === 'village' ? roofSun(place, sunOf(sunHour), { x: sunHour.shadow.dx, y: sunHour.shadow.dy }) : new Map<string, Layer[]>()), [tex, place, sunHour]);
+  const roofLight = useMemo(() => (tex && (place.kind === 'village' || climate) ? roofSun(place, toSun, castOf(sunHour.shadow, climate)) : new Map<string, Layer[]>()), [tex, place, sunHour, toSun, climate]);
   const shown = new Set<string>();
   const maskId = `dirt-${place.id}-${place.seed}`;
   const layer = (l: Layer, i: number) => {
@@ -183,15 +184,15 @@ export const PlaceLayer = memo(function PlaceLayer({
       if (ground && tex && l.slot === 'cobbles') return <CobbleLayers key={i} climate={climate} ground={ground} tex={tex} maskId={maskId} />;
       if (ground?.stream && tex && l.slot === 'water') return <StreamLayers key={i} climate={climate} ground={ground} tex={tex} maskId={maskId} />;
       if (l.slot === 'shade' && ground?.shade) return <image key={i} className="t-shade" href={ground.shade} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />;
-      if (l.slot === 'decor' && art && pictured.has('decor')) return <SpotPictures key={i} art={art} seed={place.seed} spots={visible.get('decor')!} climate={climate} />;
+      if (l.slot === 'decor' && art && pictured.has('decor')) return <SpotPictures key={i} art={art} seed={place.seed} spots={visible.get('decor')!} climate={climate} sun={toSun} />;
       return null;
     }
     if (art && l.art && pictured.has(l.art)) {
       if (shown.has(l.art)) return null;
       shown.add(l.art);
-      return <SpotPictures key={i} art={art} seed={place.seed} spots={visible.get(l.art)!} climate={l.className.startsWith('i-') ? null : climate} />;
+      return <SpotPictures key={i} art={art} seed={place.seed} spots={visible.get(l.art)!} climate={l.className.startsWith('i-') ? null : climate} sun={toSun} />;
     }
-    if (l.image) return <image key={i} className={l.className} href={l.image.href} x={l.image.x} y={l.image.y} width={l.image.w} height={l.image.h} preserveAspectRatio="none" />;
+    if (l.image) return <image key={i} className={l.className} {...(l.image.href.startsWith('roofsnow:') ? { 'data-src': l.image.href } : { href: l.image.href })} x={l.image.x} y={l.image.y} width={l.image.w} height={l.image.h} preserveAspectRatio="none" />;
     if (!l.d) return null;
     const key = tex ? texKey(tex, l.tex) : null;
     const [ox, oy] = l.org ?? [0, 0];
@@ -337,7 +338,7 @@ function StreamLayers({ climate, ground, tex, maskId }: { climate: Climate; grou
 const coatKey = (art: LoadedArt, keys: string[]) => keys.find((k) => art.index.things[k]?.length) ?? keys[0];
 
 /** Pictures for a group of spots (all the trees, all the wells…). */
-function SpotPictures({ art, seed, spots, opacity, climate = null }: { art: LoadedArt; seed: number; spots: Spot[]; opacity?: number; climate?: Climate }) {
+function SpotPictures({ art, seed, spots, opacity, climate = null, sun }: { art: LoadedArt; seed: number; spots: Spot[]; opacity?: number; climate?: Climate; sun?: { x: number; y: number } }) {
   return (
     <g className="art-spots">
       {spots.map((s, i) => {
@@ -346,7 +347,7 @@ function SpotPictures({ art, seed, spots, opacity, climate = null }: { art: Load
         // Plants, doors and windows keep their picture's shape.
         const sp = art.index.sprites[n];
         const sh = s.fit && sp.w ? (s.w * sp.h) / sp.w : s.h;
-        return <Sprite key={i} n={n} x={s.x - s.w / 2} y={s.y - sh / 2} w={s.w} h={sh} rotate={s.a ? `rotate(${deg(s.a).toFixed(1)} ${s.x} ${s.y})` : undefined} opacity={opacity} coat={spriteCoat(climate, coatKey(art, s.keys))} />;
+        return <Sprite key={i} n={n} x={s.x - s.w / 2} y={s.y - sh / 2} w={s.w} h={sh} rotate={s.a ? `rotate(${deg(s.a).toFixed(1)} ${s.x} ${s.y})` : undefined} opacity={opacity} coat={sun ? litCoat(spriteCoat(climate, coatKey(art, s.keys)), coatKey(art, s.keys), sun) : spriteCoat(climate, coatKey(art, s.keys))} />;
       })}
     </g>
   );

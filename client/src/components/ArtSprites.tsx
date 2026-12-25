@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import type { Coat } from '../board/coat.ts';
+import type { CoatRef } from '../board/coat.ts';
 import { SIZE_SQUARES, monsterKey, npcKey, playerKey } from '../../../shared/art.ts';
 import type { RoomState, Token } from '../../../shared/protocol.ts';
 import { spriteFor, spriteId, type LoadedArt } from '../art.ts';
@@ -26,7 +26,7 @@ export const ArtDefs = memo(function ArtDefs({ art }: { art: LoadedArt }) {
 });
 
 /** A picture filling a box (map units, in the current drawing frame). */
-export function Sprite({ n, x, y, w, h, rotate, opacity, coat }: { n: number; x: number; y: number; w: number; h: number; rotate?: string; opacity?: number; coat?: Coat }) {
+export function Sprite({ n, x, y, w, h, rotate, opacity, coat }: { n: number; x: number; y: number; w: number; h: number; rotate?: string; opacity?: number; coat?: CoatRef }) {
   return <use data-coat={coat} href={`#${spriteId(n)}`} x={x} y={y} width={w} height={h} transform={rotate} opacity={opacity} />;
 }
 

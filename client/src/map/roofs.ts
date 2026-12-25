@@ -226,11 +226,10 @@ export function roofOf(b: Building, seed: number, id: string, climate: Climate =
     { d: chimneys, className: 'v-chimney', art: `chimney-${id}` },
     { d: '', className: '', slot: 'smoke', art: `smoke-${id}`, when: 'tex' },
   ] as Layer[]).filter((l) => l.d || l.slot);
-  // (in the snow: its ridges and boards under it, the light of the hour over it)
-  const snow = climate === 'snow' ? roofSnow(b, seed, look) : null;
-  if (snow) {
-    const over = (l: Layer) => l.slot === 'roofsun' || l.className.startsWith('v-eave') || l.className === 'v-building-outline' || l.className === 'v-chimney' || l.slot === 'smoke';
-    return { layers: [...dressLayers(climate, layers.filter((l) => !over(l))), snow, ...layers.filter(over)], spots };
+  if (climate === 'snow') {
+    // (the ridges and boards lie under the snow, which comes with the light of the hour)
+    const over = (l: Layer) => l.slot || l.className === 'v-chimney' || l.className === 'v-building-outline';
+    return { layers: [...dressLayers(climate, layers.filter((l) => !over(l))), ...layers.filter(over)], spots };
   }
   return { layers, spots };
 }
@@ -248,7 +247,7 @@ export function roofSun(place: Place, sun: Point, sv: Point): Map<string, Layer[
     if (f.t !== 'building' || f.ruined) return;
     const id = f.id ?? `old${i}`;
     const look = houseLook(f, place.seed, climate);
-    if (look.roof === 'flat') return void out.set(id, flatRoofSun(f, id, sun, sv).filter((l) => l.d));
+    if (look.roof === 'flat') return void out.set(id, flatRoofSun(f, place.seed, id, sun, sv).filter((l) => l.d));
     const thatch = look.roof === 'thatch';
     const dark = new Map<number, string>();
     const lit = new Map<number, string>();
@@ -268,8 +267,9 @@ export function roofSun(place: Place, sun: Point, sv: Point): Map<string, Layer[
         glint += lineD(add(a, sun, 0.05), add(q, sun, 0.05));
       }
     }
-    const layers: Layer[] = [];
-    for (const [k, d] of dark) layers.push({ d, className: 'v-roof-sun', fill: `rgba(${climate === 'snow' ? '26, 38, 68' : '22, 16, 30'}, ${(k * 0.36 + 0.04).toFixed(3)})` });
+    // (the snow first: the light of the hour falls on it too)
+    const layers: Layer[] = climate === 'snow' ? [roofSnow(f, place.seed, look, sun)] : [];
+    for (const [k, d] of dark) layers.push({ d, className: 'v-roof-sun', fill: `rgba(${climate === 'snow' ? '26, 38, 68' : '22, 16, 30'}, ${(k * (climate === 'snow' ? 0.56 : 0.36) + 0.04).toFixed(3)})` });
     // (the test scene lights these with soft light; paths are painted plainly, so more faintly and
     // in a warmer colour, which keeps the covering's own colour rather than paling it)
     for (const [k, d] of lit) layers.push({ d, className: 'v-roof-lit', fill: `rgba(${climate === 'snow' ? '255, 236, 214' : '255, 206, 140'}, ${(k * 0.14).toFixed(3)})` });
@@ -285,7 +285,7 @@ export function roofSun(place: Place, sun: Point, sv: Point): Map<string, Layer[
     }
     layers.push({ d: chim, className: 'v-chimney-shadow' });
     layers.push({ d: glint, className: 'v-ridge-glint' });
-    out.set(id, layers.filter((l) => l.d));
+    out.set(id, layers.filter((l) => l.d || l.image));
   });
   return out;
 }

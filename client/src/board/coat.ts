@@ -5,11 +5,14 @@
 
 /**
  * snow: laid thick (trees, bushes, rocks, hay) · dusted: a little in places (carts, barrels) ·
- * snowroof: lodged in the courses of a roof · furrow: drifted over a field's rows · snowfield: sand seen as snow · frost: frozen earth
+ * fir: a snowy fir's tiers of branches · rime: along bare branches · snowroof: lodged in the courses of a roof · furrow: drifted over a field's rows · snowfield: sand seen as snow · frost: frozen earth
  * and stones with snow in the hollows · withered: dead grass · dry: scrub and straw · sandy: sand
- * blown over it · clay: sunbaked plaster · faded: bleached by the sun.
+ * blown over it · clay: sunbaked plaster · faded: bleached by the sun · sunlit: sand in full light (the lie of the land darkens it, relief.ts) · trodden: earth the colour of the sand · crop: a thirsty green field · ripe: one of straw · icy: cold grey water.
  */
-export type Coat = 'snow' | 'dusted' | 'snowroof' | 'snowfield' | 'frost' | 'withered' | 'dry' | 'sandy' | 'clay' | 'furrow' | 'faded';
+export type Coat = 'snow' | 'dusted' | 'snowroof' | 'snowfield' | 'frost' | 'withered' | 'dry' | 'sandy' | 'clay' | 'furrow' | 'faded' | 'fir' | 'rime' | 'sunlit' | 'trodden' | 'crop' | 'ripe' | 'icy';
+
+/** A coat, and for rounded things the way to the sun in eighths of a turn (`snow~3`): lit on that side, darker on the other. */
+export type CoatRef = Coat | `${Coat}~${number}`;
 
 type RGB = [number, number, number];
 /** Snow in the shade and in the light, under a grey winter sky. */
@@ -72,7 +75,10 @@ function range(p: Uint8ClampedArray): [number, number] {
 }
 
 /** Makes a picture over in place: `p` its pixels (RGBA), `uw` × `uh` the map units it covers. */
-export function coatPixels(p: Uint8ClampedArray, w: number, h: number, coat: Coat, uw: number, uh: number) {
+export function coatPixels(p: Uint8ClampedArray, w: number, h: number, ref: CoatRef, uw: number, uh: number) {
+  const [coat, eighth] = ref.split('~') as [Coat, string?];
+  const way = (Number(eighth ?? 0) * Math.PI) / 4;
+  const [sunX, sunY] = eighth === undefined ? [0, 0] : [Math.cos(way), Math.sin(way)];
   const [lo, hi] = range(p);
   const across = (cell: number) => [Math.max(2, Math.round(uw / cell)), Math.max(2, Math.round(uh / cell))] as const;
   const plain = noiseOver(w, h, ...across(coat === 'frost' || coat === 'snowroof' || coat === 'sandy' ? 0.9 : 0.6), 1);
@@ -119,6 +125,25 @@ export function coatPixels(p: Uint8ClampedArray, w: number, h: number, coat: Coa
           mix([66, 74, 86], 0.4);
           lay(0.22 + 0.7 * t, step(0.3, 0.74, t * 0.46 + broad(x, y) * 0.62 + fine(x, y) * 0.16) * 0.9);
           break;
+        case 'fir': {
+          // (a fir from above: rings of branches, each snowy at its tips and dark green where it
+          // comes out from under the one above)
+          const u = (x / w - 0.5) * 2;
+          const v = (y / h - 0.5) * 2;
+          const out = Math.hypot(u, v);
+          const turn = Math.atan2(v, u) / (Math.PI * 2);
+          const ring = (k: number) => out * 3.4 + 0.42 * Math.abs((((turn * (7 + k * 4) + k * 0.37) % 1) + 1) % 1 - 0.5);
+          const tier = Math.max(0, Math.floor(ring(Math.floor(out * 3.4))));
+          const tip = ring(tier) % 1;
+          tone(0.3, 0.6, 0.7, 0.78);
+          mix([40, 53, 55], 0.62);
+          lay(0.2 + 0.5 * t + 0.3 * tip, step(0.3, 0.84, tip * 0.36 + t * 0.5 + (n - 0.5) * 0.8 + (out < 0.16 ? 0.3 : 0.06)) * 0.92);
+          break;
+        }
+        case 'rime':
+          tone(0.5, 0.8, 0.82, 0.92);
+          lay(0.5 + 0.4 * t, step(0.42, 0.74, t * 0.55 + n * 0.5) * 0.8);
+          break;
         case 'dusted':
           tone(0.8, 0.94, 0.96, 1.04);
           // (never in the dark of a barrel's or a well's mouth)
@@ -130,29 +155,54 @@ export function coatPixels(p: Uint8ClampedArray, w: number, h: number, coat: Coa
           break;
         case 'snowfield': {
           // (the sand's own light and dark, much softer)
-          const k = 0.66 + ((lum - (lo + hi) / 2) / (hi - lo)) * 0.34 + (broad(x, y) - 0.5) * 0.08;
-          lay(clamp01(k), 1);
+          const k = 1.06 + ((lum - (lo + hi) / 2) / (hi - lo)) * 0.34 + (broad(x, y) - 0.5) * 0.08;
+          r = 128 + 110 * k;
+          g = 140 + 101 * k;
+          b = 158 + 87 * k;
           break;
         }
         case 'frost':
-          tone(0.52, 0.86, 0.9, 1.04);
-          lay(0.42 + 0.4 * t, step(0.4, 0.74, broad(x, y) * 0.78 + fine(x, y) * 0.1 + (1 - t) * 0.18) * 0.62);
+          tone(0.28, 1.28, 1.3, 1.4);
+          lay(0.6 + 0.4 * t, step(0.4, 0.74, broad(x, y) * 0.78 + fine(x, y) * 0.1 + (1 - t) * 0.18) * 0.7);
           break;
         case 'furrow':
+          // (snow over the whole field: the furrows only a softer grey, a crest of earth here and there)
           tone(0.6, 0.95, 0.96, 1.02);
-          lay(0.3 + 0.55 * t, step(0.32, 0.72, n * 0.72 + t * 0.34) * 0.86);
+          mix([98, 98, 102], 0.45);
+          lay(0.32 + 0.5 * t, step(0.1, 0.62, n * 0.66 + t * 0.4) * 0.9);
+          r *= 1.24;
+          g *= 1.24;
+          b *= 1.22;
           break;
         case 'withered':
           tone(0, 1.12, 0.98, 0.74);
           lay(0.5 + 0.5 * t, step(0.58, 0.8, n * 0.7 + t * 0.4) * 0.7);
           break;
         case 'dry': {
-          tone(0.3, 1.06, 0.95, 0.74);
+          // (fields and tufts lie flat: the land's own shade darkens them)
+          const up = eighth === undefined ? 1.35 : 1;
+          tone(0.3, 1.06 * up, 0.95 * up, 0.74 * up);
           r += 16;
           g += 13;
           b += 7;
           break;
         }
+        case 'icy':
+          tone(0.3, 0.98, 1.04, 1.12);
+          break;
+        case 'crop':
+        case 'ripe':
+        case 'trodden': {
+          const k = 0.98 + ((lum - (lo + hi) / 2) / (hi - lo)) * 0.42 + (n - 0.5) * 0.14;
+          const base = coat === 'crop' ? [142, 134, 80] : coat === 'ripe' ? [196, 166, 98] : [188, 157, 112];
+          r = base[0] * k;
+          g = base[1] * k;
+          b = base[2] * k;
+          break;
+        }
+        case 'sunlit':
+          tone(0.9, 1.42, 1.42, 1.46);
+          break;
         case 'faded':
           tone(0.5, 1.02, 0.95, 0.8);
           break;
@@ -166,6 +216,16 @@ export function coatPixels(p: Uint8ClampedArray, w: number, h: number, coat: Coa
           g = 143 * k;
           b = 104 * k;
         }
+      }
+      if (eighth !== undefined) {
+        // (a round thing: bright where it faces the sun, dark and cooler underneath)
+        const side = ((x / w - 0.5) * sunX + (y / h - 0.5) * sunY) * 2;
+        const out = Math.min(1, Math.hypot(x / w - 0.5, y / h - 0.5) * 2);
+        const k = side > 0 ? 1 + 0.26 * step(0, 0.75, side) : 1 - 0.5 * step(0, 0.85, -side);
+        const deep = k * (1.06 - 0.2 * out * out);
+        r *= deep * (side < 0 ? 1 + 0.1 * side : 1.02);
+        g *= deep;
+        b *= deep * (side < 0 ? 1 - 0.06 * side : 0.98);
       }
       p[i] = r;
       p[i + 1] = g;

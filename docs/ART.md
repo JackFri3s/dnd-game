@@ -295,10 +295,22 @@ woodland pictures (`client/src/map/climate.ts` says what becomes what; only vill
   join at their edges.
 - **What grows**: `dressDecor` takes the flowers, leaves and most tufts away, and puts agaves for ferns and
   cacti in the desert, after the plants are scattered, so no other country's plants move.
-- **Snow on roofs** (`roofs-climate.ts`): one small soft picture per building, thin along the ridges, blown
-  off in patches, melted round a smoking chimney; snow along fences and walls is a broken line (`snowCaps`).
-- **Desert roofs**: flat plaster with a low parapet, beam ends, a hatch, rugs, jars and awnings; matting on
-  lean-tos, a tiled dome on temples, halls, keeps and round towers.
+- **The lie of the land** (`client/src/board/relief.ts`): drifts and dunes, snow and sand banked against walls,
+  fences and trees, roads trodden down with ruts and footprints, as heights lit by the hour's sun. It is
+  multiplied into the hour's baked shadows, so moving the map and tapping cost nothing extra; it is worked out in
+  short turns (`turns`), so the page stays free. The ground pictures are lighter there, and flat ground is
+  shaded to match: that leaves room for bright sunny sides.
+- **Shadows** (`shadows.ts`): longer at midday (`castOf`), softer, wider at the foot of walls, and trees throw the
+  outline of their own crown. Round things are lit on the sunny side (`litCoat`: a coat with the eighth of a turn
+  the sun stands at).
+- **Snow on roofs** (`roof-snow.ts`, made by the painter from `data-src="roofsnow:…"`): thick, with a lit and a shaded
+  edge, hanging over the eaves, thin along the ridges, blown off in patches, melted round a smoking chimney;
+  snow along fences and walls is a broken line (`snowCaps`).
+- **Desert roofs**: flat plaster with a low parapet and its shadow, beam ends, a hatch, rugs, jars and awnings;
+  matting on lean-tos, a tiled dome on temples, halls, keeps and round towers.
+- **Night** (`light.ts`): pale ground and roofs get their own calm grey-blue (`PALE_NIGHT`), and lit windows warm
+  the edge of the roof above them.
+- Trees in the snow: leafy ones stand bare, firs keep their snow.
 - The snow is a moody grey-white, never pure white: tokens and light must stand out on it.
 
 ### Building the art

@@ -5,9 +5,9 @@ import type { Point } from '../../../shared/geometry.ts';
 import type { Feature } from '../../../shared/places.ts';
 import { hashKey } from '../../../shared/art.ts';
 import { makeRng } from '../../../shared/random.ts';
-import { boxOf as boundsOf, pointInPoly, rect } from '../../../shared/shapes.ts';
-import { clamp01, fieldNoise, onGrid, sstep, toImage } from './raster.ts';
-import { add, circleD, len, norm, polyD, sub } from './svg.ts';
+import { boxOf as boundsOf, rect } from '../../../shared/shapes.ts';
+import { roofSnowSrc } from '../board/roof-snow.ts';
+import { add, circleD, len, lineD, n2, norm, polyD, sub } from './svg.ts';
 import { partShape, partsOf, type HouseLook, type Part } from './houses.ts';
 import { roofGeometry } from './roofs.ts';
 import type { Layer, Spot } from './art.ts';
@@ -18,73 +18,14 @@ type Building = Extract<Feature, { t: 'building' }>;
 // Snow
 // ---------------------------------------------------------------------------
 
-/** Pixels a map unit of a roof's snow (it is soft: the browser stretches it). */
-const RES = 9;
-
-/**
- * The snow on a roof, as a see-through picture over the building: thick towards the eaves, blown
- * thin along the ridges and in patches, melted round a chimney that smokes, with a shaded edge
- * where it is broken so it stands up from the tiles.
- */
-export function roofSnow(b: Building, seed: number, look: HouseLook): Layer | null {
-  if (typeof document === 'undefined') return null;
-  const key = `${seed} ${look.smoke} ${b.id} ${JSON.stringify(partsOf(b))}`;
-  let made = snows.get(key);
-  if (made === undefined) {
-    if (snows.size > 400) snows.clear();
-    snows.set(key, (made = makeSnow(b, seed, look)));
-  }
-  return made;
-}
-
-/** Kept by building: the place is drawn again whenever something in it changes. */
-const snows = new Map<string, Layer | null>();
-
-function makeSnow(b: Building, seed: number, look: HouseLook): Layer | null {
+/** The snow on a roof: a picture the tile painter works out from the roof's faces (board/roof-snow.ts). */
+export function roofSnow(b: Building, seed: number, look: HouseLook, sun: Point): Layer {
   const parts = [...partsOf(b)].reverse();
-  const [bx0, by0, bx1, by1] = boundsOf(parts.flatMap((p) => (p.round ? rect(p.x, p.y, p.w, p.w, 0) : partShape(p))), 0.2);
-  const w = bx1 - bx0;
-  const h = by1 - by0;
-  const cw = Math.ceil(w * RES);
-  const ch = Math.ceil(h * RES);
-  if (!(cw > 2 && ch > 2 && cw * ch < 2_000_000)) return null;
-  const N = fieldNoise(seed ^ hashKey(b.id ?? `${Math.round(bx0)},${Math.round(by0)}`));
-  const broad = onGrid((x, y) => N.fbm(x * 0.42, y * 0.42, 3), bx0, by0, w, h, 0.3);
-  /** How deep the snow lies at each pixel (0: none, off the roof). */
-  const deep = new Float32Array(cw * ch);
-  for (const part of parts)
-    for (const f of roofGeometry(part).facets) {
-      const [x0, y0, x1, y1] = boundsOf(f.poly, 0);
-      const slope = Math.max(0.1, ...f.poly.map((q) => -((q.x - f.eave[0].x) * f.dir.x + (q.y - f.eave[0].y) * f.dir.y)));
-      // (the wind blows from the north-west: the far side keeps more)
-      const lee = (f.dir.x * 0.6 + f.dir.y * 0.8) * 0.1;
-      for (let j = Math.max(0, Math.floor((y0 - by0) * RES)); j < Math.min(ch, (y1 - by0) * RES); j++)
-        for (let i = Math.max(0, Math.floor((x0 - bx0) * RES)); i < Math.min(cw, (x1 - bx0) * RES); i++) {
-          const p = { x: bx0 + (i + 0.5) / RES, y: by0 + (j + 0.5) / RES };
-          if (!pointInPoly(p, f.poly)) continue;
-          // 0 at the eave, 1 at the ridge.
-          const up = clamp01(-((p.x - f.eave[0].x) * f.dir.x + (p.y - f.eave[0].y) * f.dir.y) / slope);
-          let d = 0.72 + lee + (broad(p.x, p.y) - 0.5) * 1.5 + (N.value(p.x * 3.4, p.y * 3.4) - 0.5) * 0.2 - 0.26 * sstep(0.78, 1, up) - 0.2 * (1 - sstep(0, 0.07, up));
-          if (look.smoke) for (const c of look.chimneys) d -= 0.9 * (1 - sstep(0.55, 1.5, Math.hypot(p.x - c.x, p.y - c.y)));
-          deep[j * cw + i] = Math.max(0.001, d);
-        }
-    }
-  const at = (i: number, j: number) => (i < 0 || j < 0 || i >= cw || j >= ch ? 0 : Math.min(0.8, deep[j * cw + i]));
-  const href = toImage(cw, ch, (k, px) => {
-    const d = deep[k];
-    const a = sstep(0.42, 0.56, d);
-    if (a <= 0) return;
-    const i = k % cw;
-    const j = Math.floor(k / cw);
-    // (lit from the top left: bright on that side of each drift, blue in the shade of the other)
-    const slope = at(i + 1, j + 1) - at(i - 1, j - 1);
-    const lit = clamp01(0.68 + slope * 2.4 + (d - 0.75) * 0.22);
-    px[k * 4] = 110 + 84 * lit;
-    px[k * 4 + 1] = 119 + 80 * lit;
-    px[k * 4 + 2] = 134 + 71 * lit;
-    px[k * 4 + 3] = Math.round(a * 226);
-  });
-  return { d: '', className: 'v-roof-snow', image: { href, x: bx0, y: by0, w: cw / RES, h: ch / RES } };
+  const [x, y, x1, y1] = boundsOf(parts.flatMap((p) => (p.round ? rect(p.x, p.y, p.w, p.w, 0) : partShape(p))), 0.6).map(n2);
+  const at = (p: Point) => ({ x: n2(p.x), y: n2(p.y) });
+  const faces = parts.flatMap((p) => roofGeometry(p).facets.map((f) => ({ poly: f.poly.map(at), eave: [at(f.eave[0]), at(f.eave[1])] as [Point, Point], dir: { x: Math.round(f.dir.x * 1e4) / 1e4, y: Math.round(f.dir.y * 1e4) / 1e4 } })));
+  const src = roofSnowSrc({ seed: (seed ^ hashKey(b.id ?? `${Math.round(x)},${Math.round(y)}`)) >>> 0, x, y, w: n2(x1 - x), h: n2(y1 - y), faces, warm: look.smoke ? look.chimneys.map(at) : [], sun: { x: n2(sun.x), y: n2(sun.y) } });
+  return { d: '', className: 'v-roof-snow', image: { href: src, x, y, w: n2(x1 - x), h: n2(y1 - y) } };
 }
 
 // ---------------------------------------------------------------------------
@@ -179,32 +120,78 @@ export function flatRoof(b: Building, seed: number, id: string): { layers: Layer
   return { layers: layers.filter((l) => l.d || l.slot || l.art), spots };
 }
 
-/** The light of the hour on a flat roof: the parapet's shadow across the floor, then its dome. */
-export function flatRoofSun(b: Building, id: string, sun: Point, sv: Point): Layer[] {
+/** How high the things on a roof stand, for their shadows (map units). */
+const ON_ROOF: Record<string, number> = { 'furniture:small stall': 1.1, 'furniture:goods': 0.7, 'furniture:urn': 0.75 };
+
+/** What a shape sweeps over as it moves by `v`: its shadow (convex shapes). */
+function swept(poly: Point[], v: Point): string {
+  let d = polyD(poly) + polyD(poly.map((p) => add(p, v)));
+  poly.forEach((a, i) => {
+    const q = poly[(i + 1) % poly.length];
+    // (all wound one way, so where they overlap nothing cancels out)
+    const side = [a, q, add(q, v), add(a, v)];
+    const area = (q.x - a.x) * v.y - (q.y - a.y) * v.x;
+    d += polyD(area > 0 ? side : side.reverse());
+  });
+  return d;
+}
+
+/**
+ * The light of the hour on a flat roof: the wall's top bright on the sun's side, the parapet's
+ * shadow across the floor (dark by the wall, softer further out), what stands on the roof with
+ * its own shadow, then the dome.
+ */
+export function flatRoofSun(b: Building, seed: number, id: string, sun: Point, sv: Point): Layer[] {
   let shade = '';
+  let soft = '';
   let glint = '';
-  const k = 0.75;
+  let bright = '';
+  let dull = '';
   for (const p of partsOf(b)) {
     if (p.roof === 'lean') continue;
-    const poly = inset(p, PARAPET);
     const c = { x: p.x, y: p.y };
-    poly.forEach((a, i) => {
+    const outer = inset(p, 0);
+    inset(p, PARAPET).forEach((a, i, poly) => {
       const q = poly[(i + 1) % poly.length];
+      if (len(sub(q, a)) < 0.05) return;
       const u = norm(sub(q, a));
       let n = { x: u.y, y: -u.x };
       if ((a.x - c.x) * n.x + (a.y - c.y) * n.y < 0) n = { x: -n.x, y: -n.y };
-      if (len(sub(q, a)) < 0.05) return;
+      const facing = n.x * sun.x + n.y * sun.y;
       // (the walls on the sun's side throw their shadow in; the others catch the light)
-      if (n.x * sun.x + n.y * sun.y > 0.05) shade += polyD([a, q, add(q, sv, k), add(a, sv, k)]);
-      else glint += `M${a.x.toFixed(2)},${a.y.toFixed(2)}L${q.x.toFixed(2)},${q.y.toFixed(2)}`;
+      if (facing > 0.05) {
+        shade += polyD([a, q, add(q, sv, 0.9), add(a, sv, 0.9)]);
+        soft += polyD([a, q, add(q, sv, 1.35), add(a, sv, 1.35)]);
+      } else glint += lineD(a, q);
+      const [oa, oq] = [outer[i], outer[(i + 1) % outer.length]];
+      // The wall's own face, seen past its top: lit towards the sun, dark away from it.
+      const face = polyD([oa, oq, add(oq, n, 0.24), add(oa, n, 0.24)]);
+      if (facing > 0.15) bright += face;
+      else if (facing < -0.15) dull += face;
     });
   }
+  let things = '';
+  for (const s of flatRoof(b, seed, id).spots) {
+    const ht = ON_ROOF[s.keys[0]];
+    if (!ht) continue;
+    const box = s.keys[0] === 'furniture:urn' ? Array.from({ length: 12 }, (_, i) => ({ x: s.x + Math.cos((i / 12) * Math.PI * 2) * s.w * 0.4, y: s.y + Math.sin((i / 12) * Math.PI * 2) * s.w * 0.4 })) : rect(s.x, s.y, s.w * 0.9, s.h * (s.fit ? 0.6 : 0.9), s.a);
+    things += swept(box, { x: sv.x * ht, y: sv.y * ht });
+  }
+  const dome = domeOf(b);
+  const under = dome ? swept(circle(dome, dome.r * 1.02), { x: sv.x * dome.r * 1.1, y: sv.y * dome.r * 1.1 }) : '';
   return [
+    { d: bright, className: 'v-flat-bright' },
+    { d: dull, className: 'v-flat-dull' },
+    { d: soft, className: 'v-flat-shadow-soft' },
     { d: shade, className: 'v-flat-shadow' },
+    { d: things, className: 'v-flat-shadow v-flat-things' },
     { d: glint, className: 'v-flat-glint' },
+    { d: under, className: 'v-flat-shadow v-flat-things' },
     ...domeLayers(b, sun, hashKey(id, 5) % 3),
   ];
 }
+
+const circle = (c: Point, r: number) => Array.from({ length: 20 }, (_, i) => ({ x: c.x + Math.cos((i / 20) * Math.PI * 2) * r, y: c.y + Math.sin((i / 20) * Math.PI * 2) * r }));
 
 /** A tiled dome on its square base: petals of paler tiles, a shaded crescent away from the sun and a soft bright spot towards it. */
 function domeLayers(b: Building, sun: Point, look: number): Layer[] {
@@ -222,7 +209,7 @@ function domeLayers(b: Building, sun: Point, look: number): Layer[] {
     { d: petals, className: 'v-dome-petals' },
     { d: circleD(dome.x, dome.y, dome.r * 0.12), className: 'v-dome-top' },
   ];
-  for (const [k, r] of [[0.1, 0.88], [0.18, 0.72], [0.26, 0.54]]) {
+  for (const [k, r] of [[0.08, 0.92], [0.16, 0.8], [0.24, 0.66], [0.32, 0.5]]) {
     // (each ring: the dome less a smaller circle nearer the sun)
     out.push({ d: circleD(dome.x, dome.y, dome.r) + circleD(dome.x + sun.x * dome.r * k, dome.y + sun.y * dome.r * k, dome.r * r), className: 'v-dome-shade' });
   }

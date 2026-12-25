@@ -71,6 +71,9 @@ export interface Ground {
   stream: Stream | null;
   /** Plants, crops and clutter, drawn as pictures (group 'decor'). */
   decor: Spot[];
+  /** Snow and desert, for the lie of the land (board/relief.ts): how bare the ground is trodden, and where people walk. */
+  bare?: { v: Uint8Array; w: number; h: number; res: number };
+  tracks: Point[][];
 }
 
 /** Things out in the open with worn earth round them (people stand at them all day). */
@@ -672,7 +675,8 @@ function makeGround(place: Place): Ground {
         const st = stream.at(ux, uy);
         wet = Math.max(st.water, st.bank);
         if (wet > 0 || st.wet > 0) {
-          mulInto(fac, i, 160, 206, 186, 0.85 * st.water);
+          if (climate === 'snow') mulInto(fac, i, 176, 190, 204, 0.8 * st.water);
+          else mulInto(fac, i, 160, 206, 186, 0.85 * st.water);
           mulInto(fac, i, 50, 80, 88, 0.55 * st.deep);
           mulInto(fac, i, 150, 132, 112, 0.42 * st.bank);
           mulInto(fac, i, 40, 32, 22, 0.7 * st.wet);
@@ -713,7 +717,7 @@ function makeGround(place: Place): Ground {
     const ux = (i % gw) / gr;
     const uy = Math.floor(i / gw) / gr;
     const v = (G.fbm(ux * 0.16, uy * 0.16) - 0.5) * 2.2 + (G.value(ux * 0.6, uy * 0.6) - 0.5) * 0.6;
-    // (dead grass through thin snow, cracked ground through the sand: only here and there)
+    // (dead grass through thin snow, bare earth through the sand: only here and there)
     return climate ? sstep(0.3, 0.75, v) * (climate === 'snow' ? 0.6 : 0.8) : sstep(0.25, 0.75, 1 + v) * 0.85;
   });
 
@@ -747,9 +751,14 @@ function makeGround(place: Place): Ground {
     cobbles,
     shade,
     stream,
+    ...(climate ? { bare: { v: Uint8Array.from(dirt, (v) => v * 255), w: cw, h: ch, res } } : {}),
+    tracks: climate ? [...paths.map((q) => Array.from({ length: 9 }, (_, i) => bezier(q, i / 8))), ...roads.filter(isPath).map((q) => q.pts)] : [],
     decor: dressDecor(climate, place.seed, [...decorOf(place, dirt, res, cw, parts, doors, paths, edges), ...(stream?.decor ?? [])]),
   };
 }
+
+/** A point along a door's path. */
+const bezier = ({ a, b, c }: DoorPath, t: number): Point => ({ x: (1 - t) ** 2 * a.x + 2 * t * (1 - t) * c.x + t * t * b.x, y: (1 - t) ** 2 * a.y + 2 * t * (1 - t) * c.y + t * t * b.y });
 
 /** A path from a front door to the nearest road: a gentle curve (`c` its control point). */
 interface DoorPath {
@@ -1076,7 +1085,7 @@ export function groundOf(place: Place): Ground {
     const outdoors = place.kind === 'village' || place.kind === 'wild';
     // (timed for the checks: performance entry "ground")
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
-    g = outdoors && typeof document !== 'undefined' ? makeGround(place) : { grass2: null, wild: null, worn: null, dirt: null, cobbles: [], shade: null, stream: null, decor: [] };
+    g = outdoors && typeof document !== 'undefined' ? makeGround(place) : { grass2: null, wild: null, worn: null, dirt: null, cobbles: [], shade: null, stream: null, decor: [], tracks: [] };
     if (outdoors && typeof performance !== 'undefined' && performance.measure) performance.measure('ground', { start: t0 });
     cache.set(place, g);
   }

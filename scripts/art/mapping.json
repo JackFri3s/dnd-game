@@ -203,7 +203,7 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 4,
+   "keep": 2,
    "scale": 0.75
   },
   "pebbles": {
@@ -4713,7 +4713,7 @@
    "file": "core:Volcanic/!Wilderness/Textures/Sand/Sand_06_A.jpg",
    "kind": "tile",
    "units": 5,
-   "scale": 0.7,
+   "scale": 0.5,
    "middle": {
     "rgb": [
      148,
@@ -4727,7 +4727,7 @@
    "file": "core:Volcanic/!Wilderness/Textures/Sand/Sand_06_G.jpg",
    "kind": "tile",
    "units": 7,
-   "scale": 0.5,
+   "scale": 0.32,
    "middle": {
     "rgb": [
      146,
@@ -4735,20 +4735,6 @@
      77
     ],
     "contrast": 0.5
-   }
-  },
-  "ground:cracked": {
-   "file": "core:Woodlands/!Wilderness/Textures/Dirt/Cracked_Dirt_A_01.jpg",
-   "kind": "tile",
-   "units": 5,
-   "scale": 0.7,
-   "middle": {
-    "rgb": [
-     146,
-     121,
-     82
-    ],
-    "contrast": 0.85
    }
   },
   "floor:wood": {

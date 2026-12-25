@@ -124,7 +124,7 @@ export const MAP_RULES: Record<string, MapRule> = {
   bush: { cat: /^Woodlands\/!Wilderness\/Flora\/Bushes$/, name: /^Bush_Green_[A-F]1_\dx\d$/, take: 6, keep: 4, aspect: 1 },
   flowers: { cat: /^Woodlands\/!Wilderness\/Flora\/Flowers$/, name: /^Flowers?_(White|Yellow|Purple|Blue)_A1_1x1$/, take: 6, keep: 4, aspect: 1 },
   // Spiky rosettes for dry country (the packs have no cacti).
-  agave: { cat: /^Jungle\/!Wilderness\/Flora\/Plants\/Plants_Large$/, name: /^Plant_Large_Green_C[1256]_2x2$/, take: 4, keep: 4, aspect: 1, scale: 0.75 },
+  agave: { cat: /^Jungle\/!Wilderness\/Flora\/Plants\/Plants_Large$/, name: /^Plant_Large_Green_C[1256]_2x2$/, take: 4, keep: 2, aspect: 1, scale: 0.75 },
   // Small scattered things (pebbles, leaves, twigs, little flowers, loose stones).
   pebbles: { cat: /^Mountain\/!Wilderness\/Decor\/Rocks\/Pebbles$/, name: /^Pebble_Stone_Earthy_A\d+_1x1$/, take: 8, keep: 5, aspect: 1 },
   leaves: { cat: /^Woodlands\/!Wilderness\/Flora\/Leaves$/, name: /^Fallen_Leaf_\w+_A\d+_1x1$/, take: 10, keep: 6, aspect: 1 },
@@ -355,10 +355,9 @@ export const TEXTURE_RULES: Record<string, TextureRule> = {
   'rock:cave': { cat: new RegExp(M + 'Rock$'), name: /^Rock_A_01$/, kind: 'tile', units: 6 },
   'rock:dungeon': { cat: new RegExp(M + 'Rock$'), name: /^Rock_Texture_H_01$/, kind: 'tile', units: 5 },
   // Dry country and cold (client/src/board/coat.ts makes snow of the same pictures): bare sand, sand
-  // rippled by the wind away from the houses, and sun-cracked ground where people walk.
-  'ground:sand': { cat: /^Volcanic\/!Wilderness\/Textures\/Sand$/, name: /^Sand_06_A$/, kind: 'tile', units: 5, scale: 0.7, middle: { rgb: [148, 122, 80], contrast: 0.7 } },
-  'ground:ripple': { cat: /^Volcanic\/!Wilderness\/Textures\/Sand$/, name: /^Sand_06_G$/, kind: 'tile', units: 7, scale: 0.5, middle: { rgb: [146, 119, 77], contrast: 0.5 } },
-  'ground:cracked': { cat: new RegExp(W + 'Dirt$'), name: /^Cracked_Dirt_A_01$/, kind: 'tile', units: 5, scale: 0.7, middle: { rgb: [146, 121, 82], contrast: 0.85 } },
+  // rippled by the wind away from the houses.
+  'ground:sand': { cat: /^Volcanic\/!Wilderness\/Textures\/Sand$/, name: /^Sand_06_A$/, kind: 'tile', units: 5, scale: 0.5, middle: { rgb: [148, 122, 80], contrast: 0.7 } },
+  'ground:ripple': { cat: /^Volcanic\/!Wilderness\/Textures\/Sand$/, name: /^Sand_06_G$/, kind: 'tile', units: 7, scale: 0.32, middle: { rgb: [146, 119, 77], contrast: 0.5 } },
   'ground:water': { cat: /^Aquatic\/!Wilderness\/Textures\/Water$/, name: /^Water_A_01$/, kind: 'tile', units: 8 },
 };
 
