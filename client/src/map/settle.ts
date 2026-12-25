@@ -22,6 +22,8 @@ export interface Gaps {
 
 /** How far walls reach in over the floor: inside ones, timber, an inn's, stone. */
 const REACH = { inner: 0.1, wood: 0.15, frame: 0.17, stone: 0.2 };
+/** How far a window's frame does. */
+const FRAME = 0.21;
 const STONE = new Set(['temple', 'keep', 'tower', 'hall', 'smithy']);
 /** Buildings that may have pale stone walls between timber posts, by how well off they are. */
 const MAY_BE_STONE = new Set(['house', 'shop']);
@@ -55,10 +57,15 @@ export const COUNTER_FADE = 0.22;
 export function gapsOf(features: readonly Feature[], turnOf: (f: Furniture) => number): (f: Furniture) => Gaps | undefined {
   const buildings = new Map<string, Building>();
   const things = new Map<string, { kind?: string;  x: number; y: number; w: number; h: number; a: number }[]>();
+  const windows = new Map<string, number[][]>();
   const stands = (bid: string, f: { kind?: string; x: number; y: number; w: number; h: number; a: number }) => things.set(bid, [...(things.get(bid) ?? []), f]);
   for (const f of features) {
     if (f.t === 'building' && f.id && f.walls?.length) buildings.set(f.id, f);
-    else if (f.t === 'furniture' && f.bid && !LOOSE.has(f.kind)) stands(f.bid, f);
+    // (a window by its ends: its frame stands proud of the wall)
+    else if (f.t === 'window' && f.bid) {
+      const [x, y] = [Math.cos(f.a) * (f.w / 2 + 0.06), Math.sin(f.a) * (f.w / 2 + 0.06)];
+      windows.set(f.bid, [...(windows.get(f.bid) ?? []), [f.x - x, f.y - y, f.x + x, f.y + y]]);
+    } else if (f.t === 'furniture' && f.bid && !LOOSE.has(f.kind)) stands(f.bid, f);
     // (stairs as they are drawn: down along their turn)
     else if (f.t === 'stairs' && f.bid) stands(f.bid, { ...f, w: f.h, h: f.w });
   }
@@ -74,19 +81,22 @@ export function gapsOf(features: readonly Feature[], turnOf: (f: Furniture) => n
         const outer = !inBuilding(b, { x: m.x + n.x, y: m.y + n.y }) || !inBuilding(b, { x: m.x - n.x, y: m.y - n.y });
         return { x1, y1, x2, y2, reach: REACH[outer ? wallOf(b) : innerWallOf(b)] };
       });
+      for (const [x1, y1, x2, y2] of windows.get(b.id!) ?? []) list.push({ x1, y1, x2, y2, reach: FRAME });
       walls.set(b.id!, list);
     }
     return list;
   };
+  // (what stands outside the walls of a building with the map to itself keeps off them too)
+  const alone = buildings.size === 1 ? [...buildings.values()][0] : undefined;
   return (f0) => {
     // (a seat where it is drawn: up to its table)
     const f = drawnAt(f0, turnOf(f0));
-    const b = f.bid ? buildings.get(f.bid) : undefined;
+    const b = f.bid ? buildings.get(f.bid) : alone;
     if (!b || FREE.has(f.kind)) return undefined;
     const q = turnOf(f) + (Math.PI / 2) * Math.round((f.a - turnOf(f)) / (Math.PI / 2));
     const [ux, uy] = [Math.cos(q), Math.sin(q)];
     const near = wallsOf(b);
-    const others = things.get(b.id!) ?? [];
+    const others = f.bid ? (things.get(b.id!) ?? []) : [];
     /** What is at the side towards (dx, dy): the furthest a wall there reaches in; 0 for a neighbour. */
     const at = (dx: number, dy: number, half: number, across: number) => {
       let gap: number | undefined;

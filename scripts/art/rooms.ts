@@ -97,7 +97,7 @@ set(
 set(
   'set-tools', 2, 1,
   [['Hammer_Rail_Metal_Gray_A1_Dark_2x1', 0, -0.26, 0, 0.98]],
-  [['Hanging_Rail_Metal_Gray_A1_2x1', 0, -0.3, 0, 0.98], ...['A1', 'C1', 'B1', 'D1', 'E1'].map((l, i): Part => [`Tong_Large_Metal_Gray_${l}_1x1`, -0.72 + i * 0.35, -0.06, i % 2 ? 4 : -5, 0.72]), ['Pincers_Wood_Dark_A_1x1', 0.74, -0.1, 3, 1.1]],
+  [['Hammer_Rail_Metal_Gray_A1_Light_2x1', 0, -0.26, 0, 0.98]],
 );
 // (what is finished: for the customer)
 set(
@@ -170,6 +170,9 @@ set('lie-pelt', 2, 2, ...['Fur_Pelt_Short_Gray_Brown_H1_2x2', 'Fur_Pelt_Long_Bro
 // (rugs for homes: worn, in browns, reds and blues; the great ones of inns and halls are in the full build)
 set('rug-home', 2, 2, ...['DesignB_Red', 'DesignD_Brown', 'DesignC_Navy', 'DesignF_Brown', 'DesignA_Red', 'DesignD_Green'].map((n): Part[] => [[`Rug_Rectangle_Medium_${n}_A1_2x2`, 0, 0, 0, 1, { dark: 0.86 }]]));
 set('lie-toys', 1, 1, [['Doll_B3_1x1', -0.12, 0, 30, 0.9], ['Ball_Leather_Brown_A1_1x1', 0.18, 0.1, 0, 0.8]], [['Toy_Boat_Wood_Ashen_A1_1x1', 0, 0, 24, 0.8], ['Skittles_Wood_Walnut_A1_1x1', 0.1, 0.24, 0, 0.7]]);
+set('lie-candle', 1, 1, [['Candelabra_Wood_Dark_A_1x1', 0, 0, 0, 1]]);
+set('lie-books', 1, 1, [['Book_A_Red_1x1', -0.06, 0.02, 12, 0.9], ['Book_A_Green_1x1', 0.05, -0.03, -24, 0.85], ['Book_A_Brown_1x1', 0.0, 0.0, 70, 0.7]]);
+set('lie-yarn', 1, 1, [['Basket_Bin_Wicker_Walnut_A1_1x1', 0, 0, 0, 0.9], ['Yarn_Ball_Blue_A_1x1', -0.05, -0.03, 0, 1.2], ['Yarn_Ball_Red_A_1x1', 0.05, 0.04, 0, 1.2]]);
 set('lie-broom', 1, 2, [['Broom_Wood_Dark_A1_1x2', 0, 0, 0, 0.9]]);
 set('hang-clothes', 2, 1, [['Hanging_Rail_Metal_Gray_A1_2x1', 0, -0.05, 0, 0.8], ['Clothing_Cloth_Brown_A2_1x1', -0.5, 0.05, 0, 0.9], ['Clothing_Cloth_Olive_C2_1x1', -0.05, 0.15, 0, 0.85], ['Clothing_Cloth_Blue_A3_1x1', 0.42, 0.05, 0, 0.9]], [['Hanging_Rail_Metal_Gray_A1_2x1', 0, -0.05, 0, 0.8], ['Clothing_Cloth_Black_C2_1x1', -0.42, 0.15, 0, 0.85], ['Clothing_Cloth_Tan_A5_1x1', 0.05, 0.07, 0, 0.9], ['Straw_Hat_01_A1_1x1', 0.48, 0.11, 0, 0.7]]);
 set('hang-herbs', 2, 1, [['Hanging_Herbs_Wood_Light_B1_2x1', 0, 0, 0, 1.35]], [['Hanging_Herbs_Dried_Wood_Ashen_B2_2x1', 0, 0, 0, 1.35]]);

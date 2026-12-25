@@ -136,6 +136,12 @@ function faults(place: Got, b: Building, gaps: ReturnType<typeof gapsOf>, base: 
     for (const c of columns) if (overlap(seen, boxAt({ ...c, a: 0 }, 0.7, 0.7)) > SKIN) say('in a pillar', f);
     for (const s of stairs) if (overlap(seen, boxAt(s, s.h, s.w).map((c) => c)) > SKIN && overlap(seen, boxAt(s, s.w, s.h)) > SKIN) say('on the stairs', f);
   }
+  // ---- against its outside walls (a building with the map to itself) ----
+  if (place.kind === 'building')
+    for (const f of place.features.filter((g): g is Furniture => g.t === 'furniture' && !g.bid)) {
+      const line = drawnLine(f, place.seed ?? 0, 0, gaps(f)).map(local);
+      if (walls.some(({ a, e, half }) => deepIn(line, a, e, half) > 0.02)) say(`${f.kind} outside over a wall`, local(f));
+    }
   // ---- what lies about: on free floor, or flat on a wall ----
   for (const f of livedIn([b, ...own], [])) {
     const line = drawnLine(f, place.seed ?? 0, base, undefined).map(local);

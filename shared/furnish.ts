@@ -619,7 +619,8 @@ export function yard(rng: Rng, type: string, edges: OuterEdge[], blocked: (X: nu
     taken.push({ x, y });
     // (its back to the wall)
     const a = Math.atan2(-e.out.x, e.out.y);
-    add({ t: 'furniture', kind, x, y, w: n, h: 1, a }, n === 1 ? Math.round(rng.range(-0.4, 0.4) * 100) / 100 : 0);
+    // (crates shut: 0-2; the others hold bread)
+    add({ t: 'furniture', kind, x, y, w: n, h: 1, a, ...(kind === 'crate' ? { v: Math.abs(Math.floor(x + y)) % 3 } : {}) }, n === 1 ? Math.round(rng.range(-0.4, 0.4) * 100) / 100 : 0);
     return true;
   };
   const lenOf = (e: OuterEdge) => Math.abs(e.b.x - e.a.x) + Math.abs(e.b.y - e.a.y);

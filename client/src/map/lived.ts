@@ -26,10 +26,15 @@ export const LYING: Record<string, { w: number; h: number; drawn: [number, numbe
   'lie-chips': { w: 1, h: 1, drawn: [0.62, 0.54] },
   'lie-pelt': { w: 2, h: 2, drawn: [1.3, 1.3] },
   'lie-toys': { w: 1, h: 1, drawn: [0.66, 0.52] },
+  'lie-candle': { w: 1, h: 1, drawn: [0.72, 0.36] },
+  'lie-books': { w: 1, h: 1, drawn: [0.5, 0.5] },
+  'lie-yarn': { w: 1, h: 1, drawn: [0.45, 0.45] },
   'lie-broom': { w: 1, h: 2, drawn: [0.32, 1.32] },
   'hang-clothes': { w: 2, h: 1, drawn: [1.58, 0.9] },
   'hang-herbs': { w: 2, h: 1, drawn: [1.62, 0.2] },
 };
+/** What may lie on the stones before a fire; the rest keeps off them. */
+const ON_STONES = new Set(['lie-ash', 'lie-chips', 'lie-broom']);
 /** How far in from a wall's middle things keep. */
 const OFF_WALL = 0.32;
 
@@ -80,6 +85,8 @@ function house(own: Feature[], walls: number[][], bid: string, out: Furniture[])
     ...of('window').map((w) => corners({ ...w, w: w.w + 0.3, h: 0.7 })),
   ];
   const hot = furniture.filter((f) => f.kind === 'hearth' || f.kind === 'forge' || f.kind === 'oven').map((f) => corners({ ...f, w: f.w + 0.16, h: f.h + 0.3 }));
+  // (the flagstones before a hearth, as they are drawn: a step wider and deeper than it)
+  const stones = furniture.filter((f) => f.kind === 'hearth' || f.kind === 'oven').map((f) => corners({ x: f.x - Math.sin(f.a) * 0.5, y: f.y + Math.cos(f.a) * 0.5, w: f.w + 1.3, h: f.h + 1, a: f.a }));
   const rugs = of('rug').map((r) => corners(r));
   const doorways = doors.map((d) => corners({ ...d, w: d.w + 0.4, h: 2 }));
   for (const [n, room] of of('floor').entries()) {
@@ -99,6 +106,9 @@ function house(own: Feature[], walls: number[][], bid: string, out: Furniture[])
       // (what hangs: a little less, for the wall it hangs on)
       const wide = corners({ x, y, w: drawn[0] + OFF_WALL * 2, h: drawn[1] + (kind.startsWith('hang') ? 0.5 : OFF_WALL * 2), a });
       if (edges.some((e) => meet(wide, e))) return false;
+      if (!ON_STONES.has(kind) && stones.some((t) => meet(box, t))) return false;
+      // (boots stand by the bed, not out on a rug)
+      if (kind === 'lie-boots' && rugs.some((t) => meet(box, t))) return false;
       // (a hide or a round rug may run in under a bed or a table)
       const under = kind === 'lie-pelt';
       if ((under ? hot : taken).some((t) => meet(box, t)) || (!onDoor && doorways.some((t) => meet(box, t)))) return false;
@@ -115,7 +125,7 @@ function house(own: Feature[], walls: number[][], bid: string, out: Furniture[])
       for (let t = 0; t < tries; t++) {
         const s = LYING[kind].drawn;
         const pelt = kind === 'lie-pelt';
-        const r = pelt ? 0.35 + roll() * 0.5 : Math.max(...s) / 2 + 0.08 + roll() * far;
+        const r = pelt ? 0.35 + roll() * far : Math.max(...s) / 2 + 0.08 + roll() * far;
         const side = Math.floor(roll() * 4);
         const [u, v] = side % 2 ? [(side - 2) * (f.w / 2 + r), (roll() - 0.5) * f.h] : [(roll() - 0.5) * f.w, (side - 1) * (f.h / 2 + r)];
         if (lay(kind, f.x + Math.cos(f.a) * u - Math.sin(f.a) * v, f.y + Math.sin(f.a) * u + Math.cos(f.a) * v, pelt ? f.a + (roll() - 0.5) * 0.5 : roll() * Math.PI * 2)) return true;
@@ -174,7 +184,7 @@ function house(own: Feature[], walls: number[][], bid: string, out: Furniture[])
     const hearth = find('hearth', 'oven');
     if (hearth) {
       if (hearth.kind === 'hearth') {
-        if (roll() < 0.7) by('lie-pelt', hearth, 40);
+        if (roll() < 0.7) by('lie-pelt', hearth, 60, 1.8);
         by('lie-ash', hearth, 4);
       }
       along('hang-herbs', hearth);
@@ -184,11 +194,19 @@ function house(own: Feature[], walls: number[][], bid: string, out: Furniture[])
     const beds = here.filter((f) => f.kind === 'bed');
     for (const f of beds) {
       if (roll() < 0.75) by('lie-pelt', f, 40);
-      by('lie-boots', f);
+      by('lie-boots', f, 40, 0.15);
       if (roll() < 0.6) by('lie-clothes', f);
     }
-    // (something underfoot by the table, and where one sits)
-    for (const f of here.filter((q) => q.kind === 'armchair' || q.kind === 'table').slice(0, 1)) if (roll() < 0.8) by('lie-pelt', f, 40);
+    // (something underfoot by the table)
+    for (const f of here.filter((q) => q.kind === 'table').slice(0, 1)) if (roll() < 0.8) by('lie-pelt', f, 40);
+    // (a corner to sit in: a tall candle by the chair, books and yarn along the wall)
+    const chair = find('armchair');
+    if (chair) {
+      by('lie-pelt', chair, 60);
+      along('lie-candle', chair);
+      along('lie-books', chair);
+      along('lie-yarn', chair);
+    }
     if (beds.length) along('hang-clothes', beds[0]);
     if (find('cradle') || (beds.length > 1 && roll() < 0.6)) by('lie-toys', find('cradle') ?? beds[1], 16);
     if (/storeroom|woodshed|barn/.test(room.room) && here.length) {

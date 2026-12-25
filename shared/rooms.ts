@@ -286,7 +286,7 @@ function barracks(k: Kit) {
 const STORED: Record<string, Loose[]> = {
   inn: [['barrel'], ['keg'], ['sack', TIED], ['crate'], ['sack', 0], ['basket', 1]],
   shop: [['goods', 1], ['goods', 2], ['crate'], ['sack', TIED], ['barrel']],
-  smithy: [['coal'], ['crate'], ['barrel'], ['coal'], ['goods', 2]],
+  smithy: [['coal'], ['crate', 1], ['barrel'], ['coal'], ['goods', 2]],
   farm: [['sack', TIED], ['basket', 1], ['basket', 2], ['farm tools'], ['barrel'], ['milk churn']],
   stable: [['sack', TIED], ['sack', TIED], ['bucket'], ['barrel'], ['farm tools']],
   mill: [['sack', TIED], ['sack', TIED], ['basket', 3], ['barrel']],
