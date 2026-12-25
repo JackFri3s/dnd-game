@@ -6,6 +6,7 @@ import { type Stance, stances } from '../../../shared/stand.ts';
 import { wayTo } from '../../../shared/walk.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { MapEngine } from '../board/engine.ts';
+import { bleeds } from '../board/fx/table.ts';
 import type { OverlaySpec, Picked, TokenSpec } from '../board/overlay.ts';
 import { elementOf } from '../board/elements.ts';
 import { tagSizes } from '../board/tags.ts';
@@ -39,7 +40,7 @@ import type { Entrance } from '../../../shared/places.ts';
 import { DoorLayer, ENTRANCE_ICON, PlaceLayer, encounterLabelRows, shownDoors, type PlaceView } from './PlaceLayer.tsx';
 import type { Trap } from '../../../shared/traps.ts';
 import { allWalls, doorLine, doorState, inBuilding, isHiddenDoor, type Door } from '../../../shared/places.ts';
-import { alwaysDark } from '../../../shared/vision.ts';
+import { alwaysDark, sightBlockers } from '../../../shared/vision.ts';
 import { TRAPS } from '../../../shared/traps.ts';
 import { containersOf, type Container } from '../../../shared/treasure.ts';
 import { shownView } from '../camera.ts';
@@ -258,7 +259,8 @@ export function MapBoard({
   // The DM's map marks the creatures the party can't see, and says why (players don't get them).
   const unseenBy = (t: Token) => (sight && fog === 'dm' && t.kind !== 'player' && !t.hidden ? sight.sight.why(t) : null);
   const toolPointer = useRef<number | null>(null);
-  const { unit } = useSettings();
+  const settings = useSettings();
+  const { unit } = settings;
   const boxRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const sourceRef = useRef<SVGSVGElement>(null);
@@ -910,7 +912,7 @@ export function MapBoard({
     const conditions = token.conditions ?? [];
     const spells = spellsOn(token, state.tokens);
     const out = downState(token, state);
-    // Dying: a "dying" tag instead of the conditions (a dead or dropped creature gets a cross).
+    // Dying: a "dying" tag instead of the conditions (a dead or dropped creature just lies there).
     const shown = out === 'dying' ? ['dying'] : conditions.filter((c) => c !== 'unconscious');
     const conditionText = shown.length ? `${shown[0]}${shown.length > 1 ? ` +${shown.length - 1}` : ''}`.replace(/^[a-z]+/, (w) => mapText(w)) : null;
     const why = unseenBy(token);
@@ -975,6 +977,7 @@ export function MapBoard({
       hidden: !!token.hidden,
       current: currentTokenId === token.id,
       out: out === 'out' || out === 'dying' || out === 'stable' ? out : null,
+      bleeds: bleeds(token.stats),
       editing: !!tool,
       pic:
         sp && art
@@ -997,6 +1000,16 @@ export function MapBoard({
   const ghost: TokenSpec | null = goes
     ? { ...specOf({ ...goes, at: { ...goes.at, x: way!.at.x, y: way!.at.y, a: (Math.atan2(way!.at.y - way!.line[way!.line.length - 2].y, way!.at.x - way!.line[way!.line.length - 2].x) * 180) / Math.PI } }), id: 'ghost', ghost: true, tag: 0, dragging: true, current: false, chosen: 0, condition: null, bloodied: null, spells: 0, hp: null, cover: null }
     : null;
+  // The blows and spells, played on the map (board/fx/).
+  const effects: OverlaySpec['effects'] = {
+    scenes: [...new Set(strikes?.map((s) => s.scene) ?? [])],
+    walls: place ? sightBlockers(place, state.doors) : [],
+    areas: state.areas.map((a) => a.id),
+    fight: !!state.combat,
+    calm: settings.effects === 'calm',
+    blood: settings.blood === 'on',
+    small: typeof window !== 'undefined' && Math.min(window.screen.width, window.screen.height) < 700,
+  };
   const spec: OverlaySpec = {
     px,
     tex,
@@ -1006,13 +1019,14 @@ export function MapBoard({
     areas: areaShapes.map(({ area, d, label: at }) => {
       const caster = state.tokens.find((t) => t.id === area.tokenId);
       const rot = faceSeats && caster?.kind === 'player' ? SIDE_ROTATION[seatSide(caster.ownerId)] : 0;
-      return { id: area.id, d, element: elementOf(area.label), fxAt: area.at, label: area.label, at, rot };
+      return { id: area.id, d, element: elementOf(area.label), label: area.label, at, rot };
     }),
     labels: areaShapes.map(({ area, label: at }) => {
       const caster = state.tokens.find((t) => t.id === area.tokenId);
       const rot = faceSeats && caster?.kind === 'player' ? SIDE_ROTATION[seatSide(caster.ownerId)] : 0;
-      return { text: area.label, x: at.x, y: at.y, rot, size: 0.34 };
+      return { area: area.id, text: area.label, x: at.x, y: at.y, rot, size: 0.34 };
     }),
+    effects,
     preview,
     traps: place
       ? (state.traps ?? []).map((t) => {
@@ -1326,7 +1340,6 @@ export function MapBoard({
                 {token.label}
               </span>
             )}
-            {out === 'out' && <i className="down-cross" />}
             {out === 'dying' && <i className="dying-ring" data-testid={`dying-${token.name}`} />}
             {lit?.some((x) => x.id === token.id) && <i data-testid={`in-area-${token.name}`} />}
             {conditionText && <span className="condition-label">{conditionText}</span>}

@@ -17,7 +17,8 @@
     "serve:test": "vite preview --port 4173 --strictPort",
     "art:index": "node --experimental-strip-types --no-warnings scripts/art/index.ts",
     "art:match": "node --experimental-strip-types --no-warnings scripts/art/match.ts",
-    "art:build": "node --experimental-strip-types --no-warnings scripts/art/build.ts"
+    "art:build": "node --experimental-strip-types --no-warnings scripts/art/build.ts",
+    "art:effects": "node --experimental-strip-types --no-warnings scripts/art/effects.ts"
   },
   "engines": {
     "node": ">=20"

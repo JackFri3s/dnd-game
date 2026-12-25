@@ -25,6 +25,8 @@ export interface LoadedArt {
 }
 
 let art: LoadedArt | null = null;
+/** Fetches one more file of the art, with this device's pass (once the art is in). */
+let more: ((file: string) => Promise<Response>) | null = null;
 let loading = false;
 // Decoded pictures are kept, so the browser doesn't drop and decode them again.
 const keep: HTMLImageElement[] = [];
@@ -98,12 +100,32 @@ export async function startArt(askTicket: () => Promise<{ ticket: string | null 
     keep.push(...images);
     const tex = Object.fromEntries(texList.map(([key, t], i) => [key, { url: texUrls[i], w: t.w, h: t.h }]));
     art = { index, urls, images: images.slice(0, urls.length), sizes: images.slice(0, urls.length).map((i) => ({ w: i.naturalWidth, h: i.naturalHeight })), k: ART_LEVELS[level].k, tex };
+    more = get;
     listeners.forEach((fn) => fn());
   } catch {
     // No art this time: the drawn map stays.
   } finally {
     loading = false;
   }
+}
+
+/**
+ * The pictures of the fight's effects, on a sheet of their own (scripts/art/effects.ts): asked for
+ * when a fight starts. Sharp for the Main Screen and big screens, half size on phones. Null: this
+ * screen has no art (or not yet), or art from before there was such a sheet.
+ */
+export function loadEffectSheet(): Promise<{ image: HTMLImageElement; places: Record<string, [number, number, number, number]>; k: number }> | null {
+  const fx = art?.index.fx;
+  if (!fx || !more || !art) return null;
+  const level: ArtLevel = art.k >= 1 ? 'ultra' : 'medium';
+  return more(atlasAt(fx.file, level))
+    .then((r) => r.blob())
+    .then(async (blob) => {
+      const image = new Image();
+      image.src = URL.createObjectURL(blob);
+      await image.decode();
+      return { image, places: fx.at, k: image.naturalWidth / fx.w };
+    });
 }
 
 /** The sprite number for the first of `keys` that has pictures, chosen the same way on every screen. */

@@ -310,8 +310,9 @@ export const mapRequests = {
     room.areas = [...room.areas, area].slice(-30);
     // (one that calls for a saving throw bursts with it: see game.struck)
     const spell = areaCast && spellInfo(room, areaCast.spell);
-    if (token && spell && !needsSave(spell.index)) game.cast(room, token, { with: area.label, spell: spell.index, areaId: area.id });
+    // (told after the area is there, so every screen knows where it bursts)
     await game.commit(room);
+    if (token && spell && !needsSave(spell.index)) game.cast(room, token, { with: area.label, spell: spell.index, areaId: area.id });
     return { id: area.id } satisfies Requests['area:add']['result'];
   },
 

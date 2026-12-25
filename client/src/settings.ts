@@ -24,9 +24,12 @@ export interface Settings {
   graphics: 'auto' | ArtLevel;
   /** The DM's own map: roofs drawn see-through (as before), or taken off to see inside plainly. */
   dmRoofs: 'on' | 'off';
+  /** The effects of a fight: all of them, or calm (no flashes, no flicker). */
+  effects: 'full' | 'calm';
+  blood: 'on' | 'off';
 }
 
-const DEFAULTS: Settings = { unit: 'ft', look: 'parchment', sound: 'on', dmSound: 'off', dmVolume: 0.8, dice: 'screen', graphics: 'auto', dmRoofs: 'on' };
+const DEFAULTS: Settings = { unit: 'ft', look: 'parchment', sound: 'on', dmSound: 'off', dmVolume: 0.8, dice: 'screen', graphics: 'auto', dmRoofs: 'on', effects: 'full', blood: 'on' };
 const listeners = new Set<() => void>();
 
 let current: Settings = (() => {
@@ -41,6 +44,8 @@ let current: Settings = (() => {
     if (saved.dmSound !== 'on') saved.dmSound = 'off';
     if (typeof saved.dmVolume !== 'number' || !(saved.dmVolume >= 0 && saved.dmVolume <= 1)) saved.dmVolume = DEFAULTS.dmVolume;
     if (saved.dmRoofs !== 'on' && saved.dmRoofs !== 'off') saved.dmRoofs = 'on';
+    if (saved.effects !== 'calm') saved.effects = 'full';
+    if (saved.blood !== 'off') saved.blood = 'on';
     return saved;
   } catch {
     return DEFAULTS;

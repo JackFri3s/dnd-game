@@ -226,7 +226,7 @@ export function inAreaSquares(squares: Set<string>, p: Spot): boolean {
   return squaresUnder(p).some((c) => squares.has(`${c.x},${c.y}`));
 }
 
-type AreaLike = { shape: AreaShape; sizeFt: number; widthFt?: number; rangeFt: number | null; origin: Point; target: Point; tokenId?: string | null };
+export type AreaLike = { shape: AreaShape; sizeFt: number; widthFt?: number; rangeFt: number | null; origin: Point; target: Point; tokenId?: string | null };
 
 /** The squares of an area on the map (the caster's size counts for emanations, cones and lines). */
 export function squaresOfArea(a: AreaLike, tokens: (Spot & { id: string })[] = []): Set<string> {

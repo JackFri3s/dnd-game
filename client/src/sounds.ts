@@ -2,6 +2,7 @@ import type { Ambience, Music, RoomState, SoundSettings } from '../../shared/pro
 import { hashKey } from '../../shared/art.ts';
 import { inBuilding, type BuildingType } from '../../shared/places.ts';
 import { distToPolyline } from '../../shared/shapes.ts';
+import type { Scene as FightScene } from './board/fx/when.ts';
 import { partyTokens } from './camera.ts';
 import { downState } from './down.ts';
 
@@ -243,6 +244,8 @@ export const PLACES: Partial<Record<Ambience, string[]>> = {
 /** What plays along with it. */
 export const EXTRAS: Partial<Record<Ambience, string[]>> = { tavern: PLACES.home };
 
+const ANVIL = 'snd-anvil-9bf4d27a.mp3';
+const STONES = 'snd-falling-stones-4e8a626f.mp3';
 const YARD = [
   'snd-dog-far-away-2b1b3683.mp3',
   'snd-dog-in-the-street-3c3c5869.mp3',
@@ -252,7 +255,7 @@ const YARD = [
   'snd-tolling-bell-2e5ddc2c.mp3',
   'snd-horse-and-wagon-f79e2164.mp3',
   'snd-smith-at-work-aaf22677.mp3',
-  'snd-anvil-9bf4d27a.mp3',
+  ANVIL,
   'snd-chickens-3685f533.mp3',
   'snd-horse-whinny-cfa6ba2c.mp3',
   'snd-small-horse-57a3c36a.mp3',
@@ -275,7 +278,7 @@ const INN = [
 ];
 const DEEP = [
   'snd-echoing-drop-bb805522.mp3',
-  'snd-falling-stones-4e8a626f.mp3',
+  STONES,
   'snd-chains-4808e2ad.mp3',
 ];
 const THUNDER = [
@@ -291,6 +294,20 @@ const HOUSE = [
   'snd-floorboard-a0afeccc.mp3',
   'snd-creaking-wood-7c3232e0.mp3',
 ];
+
+/** What a blow or a spell sounds like as it lands (few have a recording: the rest is silent). */
+export function blowSound(scene: Pick<FightScene, 'move' | 'on' | 'late'>): { file: string; volume: number } | null {
+  const { move } = scene;
+  if (scene.late) return null;
+  if (move.act === 'spell') {
+    if (move.power === 'thunder' || move.power === 'lightning') return { file: THUNDER[1], volume: 1 };
+    // (a far growl under a big fire)
+    if (move.form === 'burst' && move.power === 'fire') return { file: THUNDER[2], volume: 0.7 };
+    return null;
+  }
+  if (scene.on.some((o) => o.strike.guard === 'shield')) return { file: ANVIL, volume: 0.5 };
+  return move.act === 'slam' && scene.on.some((o) => o.strike.damage > 0) ? { file: STONES, volume: 0.5 } : null;
+}
 
 /** Small sounds now and then, over the background. */
 export const LITTLE: Partial<Record<Ambience, string[]>> = {
