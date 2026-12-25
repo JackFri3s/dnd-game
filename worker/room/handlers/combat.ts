@@ -31,7 +31,7 @@ function endOfTurn(game: Game, room: StoredRoom, t: Token) {
   if (t.concentration?.rounds !== undefined) {
     t.concentration.rounds -= 1;
     if (t.concentration.rounds <= 0) {
-      game.notify(room, `${t.name}'s ${t.concentration.spell} ends (its time is up).`);
+      game.notifyMagic(room, t, `${t.name}'s ${t.concentration.spell} ends (its time is up).`);
       endConcentration(room, t);
     }
   }

@@ -1,5 +1,7 @@
 import { isBloodied } from '../../shared/options.ts';
 import type { Attempt, DiceRoll, Member, RoomState, Strike, Token } from '../../shared/protocol.ts';
+import { SUMMONINGS } from '../../shared/effects.ts';
+import { TELEPORTS } from '../../shared/spells.ts';
 import type { Sight } from '../../shared/vision.ts';
 import { regionShown, shopMoods } from './places.ts';
 import { darkvisionOf } from './rules.ts';
@@ -86,12 +88,29 @@ export function rollSeen({ unseen, ...roll }: DiceRoll): DiceRoll | null {
   };
 }
 
+/** Whether a creature belongs to the players: a character, or what one of them summoned. */
+export const partys = (t: Token) => t.kind === 'player' || !!t.ownerId;
+
+/**
+ * Whether players notice that this creature works harmless magic on `on`: always one of their own;
+ * anyone else only when it shows on somebody else they see. What it does to itself stays with the
+ * DM: the innkeeper who quietly casts a spell isn't what they seem.
+ */
+export function magicShows(room: StoredRoom, sight: Sight | null, by: Token, on: string[]): boolean {
+  if (!playersSee(sight, by)) return false;
+  return partys(by) || on.some((id) => id !== by.id && !!room.tokens[id] && playersSee(sight, room.tokens[id]));
+}
+
 /** What players are told of what happened: only to creatures they see, and by whom only if they see that one too. */
 export function strikesSeen(strikes: Strike[], room: StoredRoom, sight: Sight | null): Strike[] {
   const seen = (id: string | undefined) => !!id && !!room.tokens[id] && playersSee(sight, room.tokens[id]);
   // (nor where the magic of someone unseen gathers or bursts: only what it does to those they see)
+  // (a teleport and a summoning they see happen; an area lies on their map)
+  const plain = (s: Strike) => !!s.areaId || (!!s.spell && (s.spell in TELEPORTS || s.spell in SUMMONINGS));
+  const quiet = (s: Strike) => s.how === 'cast' || (s.how === 'heal' && !!s.spell && seen(s.by));
+  const shows = (s: Strike) => !!s.by && !!room.tokens[s.by] && magicShows(room, sight, room.tokens[s.by], strikes.filter((o) => o.id === s.id).map((o) => o.to));
   return strikes
-    .filter((s) => seen(s.to) && (s.how !== 'cast' || seen(s.by)))
+    .filter((s) => seen(s.to) && (s.how !== 'cast' || seen(s.by)) && (!quiet(s) || plain(s) || shows(s)))
     .map(({ by, areaId, ...s }) => (seen(by) ? { ...s, by, ...(areaId ? { areaId } : {}) } : s));
 }
 

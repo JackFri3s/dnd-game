@@ -60,6 +60,26 @@ test('magic for the picture: never whose or where, when it comes from someone th
   assert.equal(strikesSeen([cast('mira', 'mira')], room, null)[0].areaId, 'a1');
 });
 
+test('harmless magic of someone who isn’t theirs: told only when it shows on somebody else they see', () => {
+  const lurker = token('lurker', { hidden: true });
+  const inn = token('innkeeper', { kind: 'npc' });
+  const room = { tokens: Object.fromEntries([...tokens, lurker, inn].map((t) => [t.id, t])) } as unknown as StoredRoom;
+  const cast = (by: string, to: string, more: Partial<Strike> = {}): Strike => ({ id: 'r', by, to, with: 'Mage Armor', how: 'cast', spell: 'mage-armor', result: 'info', damage: 0, ...more });
+  const told = (...all: Strike[]) => strikesSeen(all, room, null).map((s) => s.to);
+  // The innkeeper who quietly casts on himself, or on someone in hiding, gives himself away to nobody.
+  assert.deepEqual(told(cast('innkeeper', 'innkeeper')), []);
+  assert.deepEqual(told(cast('innkeeper', 'innkeeper', { id: 'x' }), cast('innkeeper', 'lurker', { id: 'x' })), []);
+  assert.deepEqual(told(cast('innkeeper', 'innkeeper', { how: 'heal', spell: 'cure-wounds', healed: 4 })), []);
+  // On somebody they see, with an area, as damage, or gone and there again: that is plain to see.
+  assert.deepEqual(told(cast('innkeeper', 'innkeeper'), cast('innkeeper', 'hurt')), ['innkeeper', 'hurt']);
+  assert.deepEqual(told(cast('innkeeper', 'innkeeper', { spell: 'fog-cloud', areaId: 'a1' })), ['innkeeper']);
+  assert.deepEqual(told(cast('innkeeper', 'mira', { how: 'spell', spell: 'fire-bolt', result: 'hit', damage: 3 })), ['mira']);
+  assert.deepEqual(told(cast('innkeeper', 'innkeeper', { spell: 'misty-step' })), ['innkeeper']);
+  // Their own magic, and a potion's healing, they always see.
+  assert.deepEqual(told(cast('mira', 'mira')), ['mira']);
+  assert.deepEqual(told(cast('innkeeper', 'innkeeper', { how: 'heal', with: 'Potion of Healing', spell: undefined, healed: 4 })), ['innkeeper']);
+});
+
 test('an idea on its way to the players: no number to beat, and not what is planned', () => {
   const full = { tokens: [], quests: [], talks: [], doors: {}, traps: [], areas: [], attempts: [
     { id: 'a', at: 0, from: 'player', stage: 'roll', words: 'sand', who: [{ tokenId: 'mira' }], check: 'acrobatics', dc: 15, effect: { kind: 'prone', targetId: 'hurt' } },

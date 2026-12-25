@@ -13,7 +13,7 @@ import { randomInt } from '../dice.ts';
 import { acOf, addCondition, carriesShield, isLightWeapon, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, isTurnOf, markUsed, planAmmo, planUse, profOf, pushAway, rollSave, saveMode, sheetOf, spellDcOf, spellInfo, stabilize, useUpMarks, weaponMasteryOf } from '../rules.ts';
 import { addToken, freeSpot, rollerOf } from '../tokens.ts';
 import { filled } from '../../../shared/solid.ts';
-import { playersSee } from '../players.ts';
+import { magicShows, playersSee } from '../players.ts';
 import { canReact, offerCounterspell, offerShield } from '../reactions.ts';
 import { type Ctx, GameError, type Handlers, type StoredMember, type StoredRoom } from '../types.ts';
 import { usesLeft } from '../../../shared/rest.ts';
@@ -410,6 +410,7 @@ export const attacksRequests = {
     }
     const lasts = info && !info.concentration ? spellRounds(info, slotLevel) : null;
     const outcomes: RollOutcome[] = [];
+    const resisted: string[] = [];
     for (const t of targets) {
       let affected = true;
       let note = fx.text;
@@ -421,17 +422,18 @@ export const attacksRequests = {
         note = affected ? fx.text : 'resists';
         detail = r.autoFail ? 'fails automatically' : rollLine({ d20: r.d20, bonus: r.bonus, extras: r.buffNotes, total: r.total, against: `DC ${dc}` });
       }
+      if (!affected) resisted.push(t.id);
       if (affected) {
         if (fx.mark) caster.buffs = [...(caster.buffs ?? []).filter((b) => b.spell !== name), { spell: name, by: caster.id, mark: { targetId: t.id, ...fx.mark } }];
         else t.buffs = [...(t.buffs ?? []).filter((b) => !(b.spell === name && b.by === caster.id)), { spell: name, by: caster.id, ...fx.buff, ...(lasts ? { rounds: lasts } : {}) }];
       }
-      outcomes.push({ target: t.name, result: fx.save ? (affected ? 'failed' : 'saved') : 'info', damage: 0, note: moving ? `the mark moves to ${t.name}: ${note}` : note, ...(detail ? { detail } : {}) });
+      outcomes.push({ target: t.name, targetId: t.id, result: fx.save ? (affected ? 'failed' : 'saved') : 'info', damage: 0, note: moving ? `the mark moves to ${t.name}: ${note}` : note, ...(detail ? { detail } : {}) });
     }
     const roll = game.recordRoll(room, {
       id: crypto.randomUUID(), byId: me.id, byName: caster.name, label: `${caster.name} casts ${name}`,
       groups: [], modifier: 0, total: 0, at: Date.now(), outcomes,
-    }, undefined, caster);
-    game.cast(room, caster, { with: name, spell: key }, targets, roll.id);
+    }, undefined, caster, !magicShows(room, game.partySight(room), caster, targets.map((t) => t.id)));
+    game.cast(room, caster, { with: name, spell: key }, targets, roll.id, resisted);
     await game.commit(room);
     return { roll } satisfies Requests['spell:effect']['result'];
   },
@@ -475,13 +477,14 @@ export const attacksRequests = {
     requireDmOrOwner(me, token.ownerId);
     const concCast = msg.spell ? castOf(msg.cast) : null;
     if (concCast) planUse(room, me, token, { cast: concCast })();
-    if (msg.spell && !msg.areaId) game.cast(room, token, { with: cleanTitle(msg.spell), ...struckWith(concCast?.spell) });
+    // (without a cast it is only the holding on: the spell itself was seen already)
+    if (msg.spell && concCast && !msg.areaId) game.cast(room, token, { with: cleanTitle(msg.spell), ...struckWith(concCast.spell) });
     const old = token.concentration;
     if (old) endConcentration(room, token);
     // It lasts the spell's duration (rounds, counted down as time passes).
     const info = msg.spell ? spellInfo(room, concCast?.spell ?? cleanTitle(msg.spell)) : undefined;
     if (msg.spell) concentrate(room, token, cleanTitle(msg.spell), msg.areaId ? String(msg.areaId) : undefined, undefined, info ? spellRounds(info, concCast?.slotLevel ?? 0) : null);
-    if (old && msg.spell) game.notify(room, `${token.name} stops concentrating on ${old.spell}.`);
+    if (old && msg.spell) game.notifyMagic(room, token, `${token.name} stops concentrating on ${old.spell}.`);
     return game.commit(room);
   },
 
@@ -523,7 +526,9 @@ export const attacksRequests = {
       room.combat.order.splice(where, 0, ...added.map((t) => ({ tokenId: t.id, init })));
       if (where <= room.combat.turn && room.combat.round > 0) room.combat.turn += added.length;
     }
-    game.notify(room, `${caster.name} casts ${spell.name}: ${added.map((t) => t.name).join(', ')} appear${added.length === 1 ? 's' : ''}.`);
+    const said = `${caster.name} casts ${spell.name}: ${added.map((t) => t.name).join(', ')} appear${added.length === 1 ? 's' : ''}.`;
+    if (playersSee(game.partySight(room), caster)) game.notify(room, said);
+    else game.notifyRole(room, 'dm', said);
     return game.commit(room);
   },
 
@@ -585,12 +590,15 @@ export const attacksRequests = {
     // What they really got back (no more than their maximum).
     const regained = Math.max(0, (hpOf(room, target)?.current ?? 0) - Math.max(0, before));
     const detail = `${damageLine(rolls, bonus, total) || total}${regained < total ? ` (no more than the maximum)` : ''}`;
+    // (a healing spell someone works on itself: see magicShows)
+    const sight = game.partySight(room);
+    const quiet = !!healer && !!healCast && playersSee(sight, healer) && !magicShows(room, sight, healer, [target.id]);
     const roll = game.recordRoll(room, {
       id: crypto.randomUUID(), byId: me!.id, byName: healer?.name ?? me!.name,
       label: `${healer ? `${healer.name} heals ` : ''}${target.name}: ${cleanTitle(msg.label) || 'Healing'}`,
       groups: dice.length ? [{ sides: dice[0].sides, rolls, kept: rolls, total }] : [], modifier: 0, total, at: Date.now(),
       outcomes: [{ target: target.name, targetId: target.id, result: 'info', damage: 0, healed: regained, detail, ...(disciple ? { note: `Disciple of Life +${disciple}` } : {}) }],
-    }, undefined, healer);
+    }, undefined, healer, quiet);
     game.struck(room, roll, healer, { with: cleanTitle(msg.label) || 'Healing', how: 'heal', ...struckWith(healCast?.spell) });
     await game.commit(room);
     return { roll } satisfies Requests['combat:heal']['result'];
