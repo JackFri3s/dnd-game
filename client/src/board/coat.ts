@@ -7,9 +7,16 @@
  * snow: laid thick (trees, bushes, rocks, hay) · dusted: a little in places (carts, barrels) ·
  * fir: a snowy fir's tiers of branches · rime: along bare branches · snowroof: lodged in the courses of a roof · furrow: drifted over a field's rows · snowfield: sand seen as snow · frost: frozen earth
  * and stones with snow in the hollows · withered: dead grass · dry: scrub and straw · sandy: sand
- * blown over it · clay: sunbaked plaster · faded: bleached by the sun · sunlit: sand in full light (the lie of the land darkens it, relief.ts) · trodden: earth the colour of the sand · crop: a thirsty green field · ripe: one of straw · icy: cold grey water.
+ * blown over it · clay: sunbaked plaster · faded: bleached by the sun · sunlit: sand in full light (the lie of the land darkens it, relief.ts) · trodden: earth the colour of the sand · crop: a thirsty green field · ripe: one of straw · icy: cold grey water ·
+ * meadow: green country's ground in full light · tilled: its fields, the furrows deeper · leafy: its crowns and bushes ·
+ * dye-…: the pale cloth of a picture dyed, the rest left alone · cloth-…: a rippled ground seen as dyed cloth.
  */
-export type Coat = 'snow' | 'dusted' | 'snowroof' | 'snowfield' | 'frost' | 'withered' | 'dry' | 'sandy' | 'clay' | 'furrow' | 'faded' | 'fir' | 'rime' | 'sunlit' | 'trodden' | 'crop' | 'ripe' | 'icy';
+/** The dyes of a desert town's cloths, all earthy. */
+export const DYES = ['red', 'ochre', 'blue', 'green', 'plum'] as const;
+export type Dye = (typeof DYES)[number];
+const DYE: Record<Dye | 'linen', RGB> = { red: [128, 54, 40], ochre: [146, 104, 50], blue: [62, 84, 94], green: [80, 92, 60], plum: [92, 58, 70], linen: [150, 134, 108] };
+
+export type Coat = 'snow' | 'dusted' | 'snowroof' | 'snowfield' | 'frost' | 'withered' | 'dry' | 'sandy' | 'clay' | 'furrow' | 'faded' | 'fir' | 'rime' | 'sunlit' | 'trodden' | 'crop' | 'ripe' | 'icy' | 'meadow' | 'tilled' | 'leafy' | `dye-${Dye}` | `cloth-${Dye | 'linen'}`;
 
 /** A coat, and for rounded things the way to the sun in eighths of a turn (`snow~3`): lit on that side, darker on the other. */
 export type CoatRef = Coat | `${Coat}~${number}`;
@@ -79,6 +86,8 @@ export function coatPixels(p: Uint8ClampedArray, w: number, h: number, ref: Coat
   const [coat, eighth] = ref.split('~') as [Coat, string?];
   const way = (Number(eighth ?? 0) * Math.PI) / 4;
   const [sunX, sunY] = eighth === undefined ? [0, 0] : [Math.cos(way), Math.sin(way)];
+  const dyed = /^(dye|cloth)-(.+)$/.exec(coat);
+  const dye = dyed && DYE[dyed[2] as Dye | 'linen'];
   const [lo, hi] = range(p);
   const across = (cell: number) => [Math.max(2, Math.round(uw / cell)), Math.max(2, Math.round(uh / cell))] as const;
   const plain = noiseOver(w, h, ...across(coat === 'frost' || coat === 'snowroof' || coat === 'sandy' ? 0.9 : 0.6), 1);
@@ -118,6 +127,14 @@ export function coatPixels(p: Uint8ClampedArray, w: number, h: number, ref: Coat
       const lum = (r * 54 + g * 183 + b * 19) / 256;
       const t = clamp01((lum - lo) / (hi - lo));
       const n = broad(x, y) * 0.62 + fine(x, y) * 0.38;
+      if (dye) {
+        const top = Math.max(r, g, b);
+        const grey = (top - Math.min(r, g, b)) / (top || 1);
+        if (dyed[1] === 'cloth') {
+          const k = 0.94 + ((lum - (lo + hi) / 2) / (hi - lo)) * 0.4 + (n - 0.5) * 0.16;
+          [r, g, b] = [dye[0] * k, dye[1] * k, dye[2] * k];
+        } else mix([(dye[0] * lum) / 158, (dye[1] * lum) / 158, (dye[2] * lum) / 158], step(58, 96, lum) * (1 - step(0.2, 0.32, grey)));
+      }
       switch (coat) {
         case 'snow':
           // (in clumps: here the snow lies thick, there the branches show, frosted)
@@ -190,6 +207,20 @@ export function coatPixels(p: Uint8ClampedArray, w: number, h: number, ref: Coat
         case 'icy':
           tone(0.3, 0.98, 1.04, 1.12);
           break;
+        case 'meadow':
+        case 'tilled':
+        case 'leafy': {
+          // (more between light and dark round the picture's own middle, then brighter and warmer)
+          const mid = (lo + hi) / 2;
+          const [gap, up] = coat === 'meadow' ? [1.3, 1.56] : coat === 'tilled' ? [1.4, 2.05] : [1.22, 0.98];
+          const k = (Math.max(2, mid + (lum - mid) * gap) / Math.max(2, lum)) * up;
+          if (coat === 'leafy') tone(0.84, 1, 1, 1);
+          else tone(0.95, 1.01, 1, 0.96);
+          r *= k;
+          g *= k;
+          b *= k;
+          break;
+        }
         case 'crop':
         case 'ripe':
         case 'trodden': {
@@ -204,7 +235,7 @@ export function coatPixels(p: Uint8ClampedArray, w: number, h: number, ref: Coat
           tone(0.9, 1.42, 1.42, 1.46);
           break;
         case 'faded':
-          tone(0.5, 1.02, 0.95, 0.8);
+          tone(0.62, 1, 0.95, 0.83);
           break;
         case 'sandy':
           tone(0.7, 1.12, 1.04, 0.84);

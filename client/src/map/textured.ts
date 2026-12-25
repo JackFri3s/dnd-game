@@ -72,7 +72,7 @@ export interface Ground {
   stream: Stream | null;
   /** Plants, crops and clutter, drawn as pictures (group 'decor'). */
   decor: Spot[];
-  /** Snow and desert, for the lie of the land (board/relief.ts): how bare the ground is trodden, and where people walk. */
+  /** For the lie of the land (board/relief.ts): how bare the ground is trodden, and where people walk. */
   bare?: { v: Uint8Array; w: number; h: number; res: number };
   tracks: Point[][];
 }
@@ -680,8 +680,9 @@ function makeGround(place: Place): Ground {
   }
   const ruts = rutShape.read();
   const climate = climateOf(place);
+  const pale = climate === 'snow' || climate === 'desert';
   // (no dark-green shade on snow and sand; the land's broad shade blue on snow, brown on sand)
-  const tint = climate ? 1 : texTint(place)(0, 0);
+  const tint = pale ? 1 : texTint(place)(0, 0);
   const dusk = climate === 'snow' ? [112, 122, 142] : climate === 'desert' ? [104, 80, 50] : [70, 58, 40];
   const slush = climate === 'snow' ? [128, 126, 130] : [176, 156, 126];
   const broad = coarseNoise(noise, 1 / 0.22, w + 900, h, 0.5);
@@ -707,7 +708,7 @@ function makeGround(place: Place): Ground {
           mulInto(fac, i, 40, 32, 22, 0.7 * st.wet);
         }
       }
-      if (climate) {
+      if (pale) {
         // (the road's edge softer: slush and drifted sand, no dark lip)
         mulInto(fac, i, slush[0], slush[1], slush[2], 0.34 * worn[i] * (1 - cob));
         mulInto(fac, i, 60, 56, 58, 0.2 * lip[i] * (1 - cob));
@@ -744,7 +745,7 @@ function makeGround(place: Place): Ground {
     const uy = Math.floor(i / gw) / gr;
     const v = (G.fbm(ux * 0.16, uy * 0.16) - 0.5) * 2.2 + (G.value(ux * 0.6, uy * 0.6) - 0.5) * 0.6;
     // (dead grass through thin snow, bare earth through the sand: only here and there)
-    return climate ? sstep(0.3, 0.75, v) * (climate === 'snow' ? 0.6 : 0.8) : sstep(0.25, 0.75, 1 + v) * 0.85;
+    return pale ? sstep(0.3, 0.75, v) * (climate === 'snow' ? 0.6 : 0.8) : sstep(0.25, 0.75, 1 + v) * 0.85;
   });
 
   // ---- wild grass: everywhere but round the houses and the square, the two running into each
@@ -764,7 +765,7 @@ function makeGround(place: Place): Ground {
     const ux = (i % gw) / gr;
     const uy = Math.floor(i / gw) / gr;
     // (wind ripples on snow and sand: in broad drifts, with smooth ground between, never all over)
-    const drifts = climate ? sstep(0.42, 0.66, G.fbm(ux * 0.07 + 11, uy * 0.1 + 5)) * 0.8 : 1;
+    const drifts = pale ? sstep(0.42, 0.66, G.fbm(ux * 0.07 + 11, uy * 0.1 + 5)) * 0.8 : 1;
     return drifts * sstep(0.4, 0.7, 0.85 - home[i] + (G.fbm(ux * 0.2 + 40, uy * 0.2) - 0.5) * 1.1 + (G.value(ux * 0.9, uy * 0.9 + 30) - 0.5) * 0.25);
   });
 
@@ -778,7 +779,7 @@ function makeGround(place: Place): Ground {
     shade,
     stream,
     ...(climate ? { bare: { v: Uint8Array.from(dirt, (v) => v * 255), w: cw, h: ch, res } } : {}),
-    tracks: climate ? [...paths.map((q) => Array.from({ length: 9 }, (_, i) => bezier(q, i / 8))), ...roads.filter(isPath).map((q) => q.pts)] : [],
+    tracks: pale ? [...paths.map((q) => Array.from({ length: 9 }, (_, i) => bezier(q, i / 8))), ...roads.filter(isPath).map((q) => q.pts)] : [],
     decor: dressDecor(climate, place.seed, [...decorOf(place, dirt, res, cw, parts, doors, paths, edges), ...(stream?.decor ?? [])]),
   };
 }

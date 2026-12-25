@@ -350,7 +350,7 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
   }
   // (snow and sand are pale, and would take on the night's whole blue: a greyer night there)
   const climate = climateOf(place);
-  const pale = hour.name === 'night' && climate ? PALE_NIGHT[climate] : null;
+  const pale = hour.name === 'night' && climate && climate !== 'green' ? PALE_NIGHT[climate] : null;
   const coldRoofs = pale ? { tint: pale[1], shapes: closed.flatMap(outlines), warm: lights.filter((l) => l.beam).map((l) => ({ x: l.x - Math.cos(l.a) * (l.ry + 0.3), y: l.y - Math.sin(l.a) * (l.ry + 0.3) })) } : undefined;
   return { ambient: pale ? pale[0] : hour.ambient, coldRoofs, box, wash: hour.wash, sunGlow: hour.sunGlow, lights, glows, roofs, indoor, vignette: hour.vignette, sun };
 }

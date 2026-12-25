@@ -19,6 +19,7 @@ import { bridgeLayers } from './bridges.ts';
 import { fieldLayers as fieldDrawing, rowsOf } from './fields.ts';
 import { biomeOf, type Biome } from '../../../shared/biomes.ts';
 import type { Coat } from '../board/coat.ts';
+import { desertColour } from './desert-colour.ts';
 import { climateOf, dressDecor, dressLayers, dressWalls, snowCaps } from './climate.ts';
 import { cliffLayers, decorLayers, groundImage, patchLayers, treeLayers } from './biome-art.ts';
 
@@ -38,7 +39,7 @@ export interface Layer {
    * of its CSS colour (stroked with it, for layers with a `width`), turned by `rot` radians.
    */
   tex?: string;
-  /** The texture made over for snow or desert (map/climate.ts). */
+  /** The texture made over for its country (map/climate.ts). */
   coat?: Coat;
   rot?: number;
   /**
@@ -90,6 +91,8 @@ export interface Drawing {
   spots: Spot[];
   /** Walls that are only drawn (round fields), for the shadows of the hour: wall lines, width, height. */
   casters?: { segs: number[][]; w: number; h: number }[];
+  /** Cloths stretched overhead (map/desert-colour.ts), for their shadows. */
+  cloths?: Point[][];
 }
 
 export type Item =
@@ -215,6 +218,9 @@ function villageDrawing(place: Place): Drawing {
   const bridges = bridgeLayers(by('bridge'), place.seed);
   layers.push(...bridges.layers);
   layers.push(...porchLayers(place));
+  // (a desert town's colours: rugs and cushions here, cloths overhead with the roofs)
+  const colour = climate === 'desert' && place.kind === 'village' ? desertColour(place) : null;
+  if (colour) layers.push({ d: '', className: '', art: 'cloth-rug', when: 'tex' }, ...colour.ground, { d: '', className: '', art: 'cloth-pot', when: 'tex' });
   layers.push({ d: '', className: '', slot: 'decor', when: 'tex' });
   // Small plants and stones (painted maps; with textures the decor above).
   layers.push(...decorLayers(place, 'ground').map((l): Layer => ({ ...l, when: 'plain' })), ...decorLayers(place, 'patches'));
@@ -259,6 +265,8 @@ function villageDrawing(place: Place): Drawing {
     roofs.push({ id: b.id ?? `old${i}`, layers: roof.layers });
     roofSpots.push(...roof.spots);
   });
+  if (colour?.cloths.length) roofs.unshift({ id: 'cloths', layers: colour.cloths });
+  if (colour) spots.push(...colour.spots);
   layers.push({ d: ruins, className: 'v-ruin' });
 
   // Wells and fences (doors are drawn live: they open and close).
@@ -326,7 +334,7 @@ function villageDrawing(place: Place): Drawing {
   spots.push(...roofSpots);
   const over = layers.slice(insideTo);
   const dressed = climate ? [...dressLayers(climate, layers.slice(0, insideAt)), ...dressWalls(climate, layers.slice(insideAt, insideTo)), ...dressLayers(climate, over), ...snowCaps(climate, over)] : layers;
-  return { layers: dressed, items, roofs, spots, shading: shadingImage(place), casters };
+  return { layers: dressed, items, roofs, spots, shading: shadingImage(place), casters, ...(colour ? { cloths: colour.shapes } : {}) };
 }
 
 /**
