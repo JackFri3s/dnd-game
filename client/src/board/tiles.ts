@@ -139,6 +139,8 @@ export class TileLayer {
   onChange: () => void = () => {};
   /** Called once the map is on screen (the first overview after a scene). */
   onReady: () => void = () => {};
+  /** Called when pictures (by address) couldn't be unpacked on this device. */
+  onLost: (pictures: string[]) => void = () => {};
 
   constructor(
     private resolution: number,
@@ -254,6 +256,8 @@ export class TileLayer {
       this.stats.paintMs += a.ms;
       this.addTile(a.key, a.bitmap);
       this.ask(performance.now());
+    } else if (a.t === 'lost') {
+      this.onLost(a.pictures);
     } else {
       console.warn('map tiles:', a.why);
     }

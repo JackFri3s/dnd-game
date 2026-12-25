@@ -46,7 +46,7 @@ import { TRAPS } from '../../../shared/traps.ts';
 import { containersOf, type Container } from '../../../shared/treasure.ts';
 import { shownView } from '../camera.ts';
 import { downState } from '../down.ts';
-import { useArt } from '../art.ts';
+import { artLost, useArt } from '../art.ts';
 import { StrikeNumbers, type SeenStrike } from './Strikes.tsx';
 import { isHurt, moveLeft } from './Combat.tsx';
 import { ArtDefs, tokenSprite, tokenSquares } from './ArtSprites.tsx';
@@ -314,6 +314,7 @@ export function MapBoard({
         try {
           const e = await MapEngine.create(host, host.clientWidth, host.clientHeight);
           if (dead) return e.destroy();
+          e.tiles.onLost = (pictures) => void artLost(pictures);
           engineRef.current = e;
           setEngineState('ready');
         } catch {
@@ -828,7 +829,8 @@ export function MapBoard({
     const e = engineRef.current;
     const svg = sourceRef.current;
     if (!e || !svg) return;
-    const sceneKey = `${place?.id ?? ''}:${place?.seed ?? ''}:${styleTick}`;
+    // (lighter pictures in the place of too heavy ones: as another map, so the heavy ones are let go)
+    const sceneKey = `${place?.id ?? ''}:${place?.seed ?? ''}:${styleTick}:${art?.swaps ?? 0}`;
     const another = sceneKey !== lastScene.current;
     if (another) walker.anew();
     const walked = walker.walk(svg);
