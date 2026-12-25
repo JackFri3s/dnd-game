@@ -623,6 +623,12 @@ label.check input, .check-row input { width: auto; margin: 0; }
 .near-chip.friend { border-top: 3px solid var(--ok); }
 .near-name { max-width: 100%; font: 400 var(--fs-s)/1.15 var(--font-head); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .near-chip small { font: var(--fs-xs) var(--font-ui); color: var(--text-soft); }
+.near-chip small.hurt { color: var(--range); font-weight: 700; }
+.which-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.which-grid .near-chip { width: auto; }
+.token-face { flex: none; display: inline-grid; place-items: center; border-radius: 50%; color: #fff; font: 700 12px var(--font-ui); }
+.token-face.pic { border-radius: 0; }
+.token-face i { display: block; background-repeat: no-repeat; }
 .move-list { display: grid; gap: 6px; }
 .move-card { display: flex; align-items: center; gap: var(--sp-2); min-height: 52px; padding: 6px 12px; text-align: left; border: 1px solid var(--line-strong); border-left: 4px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; box-shadow: var(--card-frame); }
 .move-card .grow { display: grid; min-width: 0; }

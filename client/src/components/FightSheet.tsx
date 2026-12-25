@@ -3,7 +3,7 @@
 // reason. Everything else a character can do stays one tap away ("All my actions and spells").
 import { useMemo, useState, type ReactNode } from 'react';
 import { SPELL_EFFECTS, SUMMONINGS } from '../../../shared/effects.ts';
-import { describeArea, fromCaster } from '../../../shared/geometry.ts';
+import { describeArea, fromCaster, type Point } from '../../../shared/geometry.ts';
 import { feetBetween, spanOf, squaresBetween, type Step } from '../../../shared/grid.ts';
 import { planMove, reachable } from '../../../shared/movement.ts';
 import { averageOf, isBloodied, rankMoves, type Aimed, type Move, type Situation } from '../../../shared/options.ts';
@@ -18,10 +18,11 @@ import { castPlain, type useAim } from './Actions.tsx';
 import { combatInfo, hpOfToken, moveLeft, TurnOptions, type Pending, type useTargeting } from './Combat.tsx';
 import { useSight } from './FogLayer.tsx';
 import { Icon } from './Icon.tsx';
+import { TokenFace } from './TokenFace.tsx';
 import { kitOf, type Kit, type KitWeapon, type Use } from './kit.ts';
 
-/** What the player tapped: someone, a spot on the ground, or "All my actions and spells". */
-export type Pick = { kind: 'token'; id: string } | { kind: 'ground'; at: Step } | { kind: 'all' };
+/** What the player tapped: someone, a spot on the ground, several creatures close together, or "All my actions and spells". */
+export type Pick = { kind: 'token'; id: string } | { kind: 'ground'; at: Step } | { kind: 'crowd'; ids: string[]; at: Point } | { kind: 'all' };
 
 /** How hurt a creature looks, as the players may know it. */
 function lookOf(state: RoomState, t: Token): NonNullable<Situation['target']>['state'] {
@@ -31,6 +32,9 @@ function lookOf(state: RoomState, t: Token): NonNullable<Situation['target']>['s
   if (isBloodied(hp)) return 'bloodied';
   return hp && hp.current < hp.max ? 'hurt' : 'up';
 }
+
+/** How it looks, in a word everyone at the table may know. */
+const LOOK_WORDS: Partial<Record<ReturnType<typeof lookOf>, string>> = { bloodied: 'Bloodied', dying: 'Dying', stable: 'Stable', dead: 'Dead' };
 
 /** A move with what its card says and what it does. */
 interface FightMove extends Move {
@@ -264,7 +268,7 @@ function Nearby({ state, token, fmt, onPick }: { state: RoomState; token: Token;
       <div className="near-row" data-testid="near-row">
         {near.map(({ t, feet, mine }) => (
           <button key={t.id} className={`near-chip ${mine ? 'friend' : 'foe'}`} onClick={() => onPick(t.id)} data-testid={`near-${t.name}`}>
-            <span className="portrait tiny" style={{ background: t.color }} aria-hidden="true">{t.label || t.name.charAt(0).toUpperCase()}</span>
+            <TokenFace token={t} state={state} size={34} />
             <span className="near-name" translate="no">{t.name}</span>
             <small>{t.id === token.id ? 'you' : fmt(feet)}</small>
           </button>
@@ -274,8 +278,36 @@ function Nearby({ state, token, fmt, onPick }: { state: RoomState; token: Token;
   );
 }
 
+/** A tap where several creatures stand close: a picture of each, to pick the one that was meant. */
+export function WhichOne({ state, me, ids, onPick, onCloser }: { state: RoomState; me: Token; ids: string[]; onPick: (t: Token) => void; onCloser: () => void }) {
+  const { unit } = useSettings();
+  const there = ids.map((id) => state.tokens.find((t) => t.id === id)).filter((t): t is Token => !!t);
+  return (
+    <div className="stack-sm" data-testid="which-one">
+      <div className="which-grid">
+        {there.map((t) => {
+          const look = lookOf(state, t);
+          const words = LOOK_WORDS[look];
+          return (
+            <button key={t.id} className={`near-chip ${sameSide(me, t) ? 'friend' : 'foe'}`} onClick={() => onPick(t)} data-testid={`which-${t.name}`}>
+              <TokenFace token={t} state={state} size={44} />
+              <span className="near-name" translate="no">{t.name}</span>
+              {words ? <small className="hurt">{words}</small> : <small>{t.id === me.id ? 'you' : formatDistance(feetBetween(me, t), unit)}</small>}
+            </button>
+          );
+        })}
+      </div>
+      <button className="button block" onClick={onCloser} data-testid="look-closer">
+        <Icon name="search" size={18} />
+        Look closer
+      </button>
+    </div>
+  );
+}
+
 /** What was tapped, for the top of the sheet: "Goblin Boss", "30 ft away · Bloodied". */
 export function pickHead(state: RoomState, me: Token, pick: Pick | null, fmt: (ft: number) => string): { title: string; name: boolean; sub: string; hurt?: string } | null {
+  if (pick?.kind === 'crowd') return { title: 'Which one?', name: false, sub: `${pick.ids.length} of them where you tapped` };
   if (pick?.kind === 'all') return { title: 'Everything', name: false, sub: 'All your actions and spells' };
   if (pick?.kind === 'ground') return { title: 'This spot', name: false, sub: `${fmt(feetBetween(me, { ...pick.at, speedFt: 0 }))} away` };
   const t = pick?.kind === 'token' ? state.tokens.find((x) => x.id === pick.id) : undefined;
@@ -286,7 +318,7 @@ export function pickHead(state: RoomState, me: Token, pick: Pick | null, fmt: (f
     title: t.name,
     name: true,
     sub: [t.id === me.id ? 'Yourself' : `${fmt(feetBetween(me, t))} away`, hp && look !== 'dying' ? `${hp.current} of ${hp.max} HP` : ''].filter(Boolean).join(' · '),
-    ...(look === 'bloodied' || look === 'dying' || look === 'stable' || look === 'dead' ? { hurt: { bloodied: 'Bloodied', dying: 'Dying', stable: 'Stable', dead: 'Dead' }[look] } : {}),
+    ...(LOOK_WORDS[look] ? { hurt: LOOK_WORDS[look] } : {}),
   };
 }
 

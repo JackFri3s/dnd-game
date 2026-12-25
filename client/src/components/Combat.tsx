@@ -168,13 +168,13 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     highlight.setLocal(null);
   }
 
-  /** Called with the point tapped on the map: picks the token there. */
-  async function tap(at: Step) {
+  /** Called with the point tapped on the map: picks the token there (`id`: the one meant in a crowd). */
+  async function tap(at: Step, id?: string) {
     if (!pending) return;
     if (pending.kind === 'teleport') return teleportTo(pending, at);
     // (over a gate, one can stand above another: the one tapped, else whoever is there)
     const there = state.tokens.filter((t) => standsAt(t, at) && (t.id !== pending.attackerId || pending.kind === 'heal' || pending.kind === 'buff'));
-    const target = there.find((t) => !!t.up === !!at.up) ?? there[0];
+    const target = there.find((t) => t.id === id) ?? there.find((t) => !!t.up === !!at.up) ?? there[0];
     if (pending.kind === 'buff') {
       // Tap to pick (or unpick) up to `max` creatures, then Cast.
       if (!target) return setError('Tap the creatures it works on.');

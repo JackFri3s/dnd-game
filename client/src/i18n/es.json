@@ -2418,5 +2418,8 @@
 "{} of the {} you have left": "{} de los {} que te quedan",
 "You can go {}: {} short": "Puedes avanzar {}: te faltan {}",
 "You can go {} that way": "Puedes avanzar {} hacia allí",
-"Movement left this turn": "Movimiento que te queda este turno"
+"Movement left this turn": "Movimiento que te queda este turno",
+"Which one?": "¿Cuál?",
+"{} of them where you tapped": "{} donde has tocado",
+"Look closer": "Ver más de cerca"
 }

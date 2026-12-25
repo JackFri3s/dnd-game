@@ -74,8 +74,10 @@ interface Props {
   onTapMap?: (at: Point) => void;
   /** Tapping empty ground while nothing is being aimed (a player's turn: "This spot"). */
   onTapGround?: (at: Step) => void;
-  /** Who or where was tapped to act on: it glows. */
-  chosen?: { tokenId: string } | { at: Point } | null;
+  /** A tap that could mean several creatures standing close together: the page asks which one. */
+  onCrowd?: (tokens: Token[], at: Point) => void;
+  /** Who (one, or the crowd a tap could mean) or where was tapped to act on: it glows. */
+  chosen?: { tokenIds: string[] } | { at: Point } | null;
   /** A spell area being aimed. */
   areaPreview?: AreaPreview | null;
   /** How far a token has moved this turn (combat), to count its remaining movement. */
@@ -138,6 +140,9 @@ const FRAME_TOP_PX = 64;
 /** The whole map, for the drawing that goes into tiles (they cover all of it, in time). */
 const ALL_VIEW: PlaceView = { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6, far: false };
 
+/** How far from the middle of a fingertip a tap may still mean something (screen pixels). */
+const FINGER_PX = 14;
+
 const MIN_SCALE = 8;
 
 const MAX_SCALE = 220;
@@ -162,6 +167,7 @@ export function MapBoard({
   tableFrame,
   onTapMap,
   onTapGround,
+  onCrowd,
   chosen,
   areaPreview,
   movedFt,
@@ -509,7 +515,11 @@ export function MapBoard({
     if (pointers.current.size < 2) pinch.current = null;
     if (pointers.current.size === 0 && gesturing.current) endGesture();
     if (start && Math.hypot(start.x - e.clientX, start.y - e.clientY) < 6) {
-      if (onTapMap) onTapMap(toMap(e.clientX, e.clientY));
+      // (just beside creatures drawn smaller than a fingertip: that meant them, not the ground)
+      const near = onCrowd && live.current.scale < 2 * FINGER_PX ? under(e) : [];
+      if (near.length > 1) onCrowd!(near, toMap(e.clientX, e.clientY));
+      else if (near.length === 1 && !onTapMap) onSelectToken?.(near[0]);
+      else if (onTapMap) onTapMap(toMap(e.clientX, e.clientY));
       else if (onTapGround) {
         // (the middle of the square tapped, up on the wall if that's what is there)
         const at = snapToSquare(clampToBoard(toMap(e.clientX, e.clientY), state.board), 1, state.board);
@@ -528,9 +538,20 @@ export function MapBoard({
     wheelTimer.current = setTimeout(endGesture, 150);
   }
 
+  // ---- crowds: a fingertip covers more than one creature when they stand close and are drawn small ----
+  function under(e: React.PointerEvent): Token[] {
+    const at = toMap(e.clientX, e.clientY);
+    const reach = FINGER_PX / live.current.scale;
+    return tokenInfo.filter((x) => Math.abs(x.at.x - at.x) < x.span / 2 + reach && Math.abs(x.at.y - at.y) < x.span / 2 + reach).map((x) => x.token);
+  }
+
   // ---- dragging tokens ----
   function onTokenPointerDown(e: React.PointerEvent, token: Token) {
     e.stopPropagation();
+    if (onCrowd && !canDrag(token)) {
+      const crowd = under(e);
+      if (crowd.length > 1) return onCrowd(crowd, toMap(e.clientX, e.clientY));
+    }
     if (onTapMap) {
       onTapMap(posOf(token)); // aiming at a creature
       return;
@@ -553,6 +574,12 @@ export function MapBoard({
     const blocked = dragInfo?.blocked && /is in the way\.$/.test(dragInfo.why) && !/^A /.test(dragInfo.why);
     const noWay = dragInfo?.blocked && !blocked;
     setDrag(null);
+    if (onCrowd && dist(to, posOf(token)) < 0.01) {
+      // (your own creature can be dragged, so it only asks once the finger is lifted without a move)
+      const crowd = under(e);
+      if (crowd.length > 1) onCrowd(crowd, raw);
+      return;
+    }
     if (dist(to, posOf(token)) < 0.01 || !onBoard(raw, state.board) || blocked) return;
     // (shown there right away, unless it has no way there: then it stays while the server answers)
     // (on the wall or on the ground, as the server will say)
@@ -752,8 +779,7 @@ export function MapBoard({
   }
   if (chosen && 'at' in chosen) picked.push({ x: chosen.at.x, y: chosen.at.y, w: 0.5, h: 0.5, a: 0 });
   else if (chosen) {
-    const t = tokenInfo.find((x) => x.token.id === chosen.tokenId);
-    if (t) picked.push({ x: t.at.x, y: t.at.y, w: t.span * 0.9, h: t.span * 0.9, a: 0 });
+    for (const t of tokenInfo) if (chosen.tokenIds.includes(t.token.id)) picked.push({ x: t.at.x, y: t.at.y, w: t.span * 0.9, h: t.span * 0.9, a: 0 });
   }
   const spec: OverlaySpec = {
     px,
@@ -1084,7 +1110,7 @@ export function MapBoard({
         {tokenInfo.map(({ token, dragging, at, rotation, spells, out, conditionText, why, pic, span }) => (
           <div
             key={token.id}
-            className={`token ${token.kind} ${token.hidden ? 'hidden-token' : ''} ${selectedTokenId === token.id ? 'selected' : ''} ${dragging ? 'dragging' : ''} ${canDrag(token) ? 'draggable' : ''} ${currentTokenId === token.id ? 'current' : ''} ${out === 'out' ? 'down' : ''} ${out === 'dying' ? 'dying' : ''} ${out === 'stable' ? 'stable' : ''} ${chosen && 'tokenId' in chosen && chosen.tokenId === token.id ? 'chosen' : ''}`}
+            className={`token ${token.kind} ${token.hidden ? 'hidden-token' : ''} ${selectedTokenId === token.id ? 'selected' : ''} ${dragging ? 'dragging' : ''} ${canDrag(token) ? 'draggable' : ''} ${currentTokenId === token.id ? 'current' : ''} ${out === 'out' ? 'down' : ''} ${out === 'dying' ? 'dying' : ''} ${out === 'stable' ? 'stable' : ''} ${chosen && 'tokenIds' in chosen && chosen.tokenIds.includes(token.id) ? 'chosen' : ''}`}
             style={box(at.x - span / 2, at.y - span / 2, span, span)}
             onPointerDown={(e) => onTokenPointerDown(e, token)}
             onPointerMove={(e) => onTokenPointerMove(e, token)}

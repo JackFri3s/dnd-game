@@ -12,7 +12,7 @@ import { ActionPanel, AimBar, useAim, useLocalHighlight } from '../components/Ac
 import { Vitals, isDown } from '../components/Vitals.tsx';
 import { CombatBar, MonsterBlock, RollResult, TargetBar, TurnOptions, combatInfo, useMonsters, useTargeting } from '../components/Combat.tsx';
 import type { Token } from '../../../shared/protocol.ts';
-import { FightSheet, pickHead, type Pick } from '../components/FightSheet.tsx';
+import { FightSheet, WhichOne, pickHead, type Pick } from '../components/FightSheet.tsx';
 import { StuckDoorBar, TrapBar } from '../components/DoorActions.tsx';
 import { useRules } from '../rules/index.ts';
 import { CharacterScreen } from '../characters/CharacterScreen.tsx';
@@ -322,7 +322,8 @@ export function PlayerGame({
             bubbles={bubbles}
             onTapMap={aimState.aim ? aimState.tapMap : targeting.pending ? targeting.tap : undefined}
             onTapGround={picking ? (at) => (targeting.clearResult(), setPick({ kind: 'ground', at })) : undefined}
-            chosen={!picking || aimState.aim || !pick || pick.kind === 'all' ? null : pick.kind === 'token' ? { tokenId: pick.id } : { at: pick.at }}
+            chosen={(!picking && pick?.kind !== 'crowd') || aimState.aim || !pick || pick.kind === 'all' ? null : pick.kind === 'token' ? { tokenIds: [pick.id] } : pick.kind === 'crowd' ? { tokenIds: pick.ids } : { at: pick.at }}
+            onCrowd={(picking || targeting.pending) && !aimState.aim ? (ts, at) => (targeting.clearResult(), setPick({ kind: 'crowd', ids: ts.map((x) => x.id), at })) : undefined}
             areaPreview={aimState.preview}
             inArea={aimState.inside.map((x) => ({ id: x.token.id, ally: x.ally }))}
             coverMarks={targeting.coverMarks}
@@ -479,7 +480,7 @@ export function PlayerGame({
             {!fighting && <span className="sheet-handle-text">{tucked ? 'Show your actions' : 'Hide, to see more of the map'}</span>}
             {!fighting && <Icon name={tucked ? 'chevronUp' : 'chevronDown'} size={16} />}
           </button>
-          <CombatBar store={store} state={state} token={summon ?? myToken} about={picking && !aiming && myToken ? pickHead(state, myToken, pick, (ft) => formatDistance(ft, unit)) : null} onBack={() => (targeting.clearResult(), setPick(null))} />
+          <CombatBar store={store} state={state} token={summon ?? myToken} about={myToken && (pick?.kind === 'crowd' || (picking && !aiming)) ? pickHead(state, myToken, pick, (ft) => formatDistance(ft, unit)) : null} onBack={() => (targeting.clearResult(), setPick(null))} />
           {(!tucked || aiming) && (
           <div className="sheet-body">
           {!tucked && !picking && <TurnOptions store={store} state={state} token={summon ?? myToken} />}
@@ -529,6 +530,23 @@ export function PlayerGame({
               onClose={() => setTalkTo(null)}
               onRoll={targeting.show}
               onShop={state.place && shopAt(state.place, person) ? () => setShowShop(true) : undefined}
+            />
+          ) : pick?.kind === 'crowd' ? (
+            <WhichOne
+              state={state}
+              me={myToken}
+              ids={pick.ids}
+              onPick={(t) => {
+                // (while aiming the tap goes on to whoever was meant)
+                if (targeting.pending) void targeting.tap({ x: t.x, y: t.y, up: t.up }, t.id);
+                setPick(targeting.pending ? null : { kind: 'token', id: t.id });
+              }}
+              onCloser={() => {
+                clearTimeout(followTimer.current);
+                setFollowing(false);
+                setCamera({ ...pick.at, scale: 72 });
+                setPick(null);
+              }}
             />
           ) : targeting.pending ? (
             <TargetBar targeting={targeting} />
