@@ -1,12 +1,16 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
-import { SEATS, type Member, type RoomState, type SeatId } from '../../../shared/protocol.ts';
-import { clientId, loadSession, peekRoom, read, saveSession, write, type ApiError } from '../socket.ts';
+import { SEATS, type Member, type RoomPeek, type RoomState, type SeatId } from '../../../shared/protocol.ts';
+import { myId } from '../device.ts';
+import { loadSession, peekRoom, read, saveSession, write, type ApiError } from '../socket.ts';
 import { GameStore, useGame } from '../game.ts';
 import { seatNumber } from '../seats.ts';
 import { DiceAskDialog } from '../components/DiceAsk.tsx';
 import { useWakeLock } from '../wakeLock.ts';
 import { KeptOutList, RemoveButtons } from '../components/KeepOut.tsx';
 import { Icon } from '../components/Icon.tsx';
+import { CarryOver, InstallInvite } from '../components/Install.tsx';
+import { UpdateCard } from '../components/UpdateCard.tsx';
+import { readKept } from '../kept.ts';
 
 // The game screens and the bigger panels are downloaded when they are first needed, so the
 // join form opens quickly on a phone. The lobby fetches its game screen while people wait.
@@ -14,6 +18,7 @@ const loadPlayerGame = () => import('./PlayerGame.tsx');
 const loadDmGame = () => import('./DmGame.tsx');
 const PlayerGame = lazy(() => loadPlayerGame().then((m) => ({ default: m.PlayerGame })));
 const DmGame = lazy(() => loadDmGame().then((m) => ({ default: m.DmGame })));
+const Offline = lazy(() => import('./Offline.tsx').then((m) => ({ default: m.Offline })));
 const RulesHelpHost = lazy(() => import('../components/RulesHelp.tsx').then((m) => ({ default: m.RulesHelpHost })));
 const CampaignPicker = lazy(() => import('../components/CampaignPanel.tsx').then((m) => ({ default: m.CampaignPicker })));
 const CoDmsAndKey = lazy(() => import('../components/CampaignPanel.tsx').then((m) => ({ default: m.CoDmsAndKey })));
@@ -24,6 +29,21 @@ const loading = <p className="hint">Loading…</p>;
 function KeepAwake({ active }: { active: boolean }) {
   useWakeLock(active);
   return null;
+}
+
+/** How long opening the game may take before the phone shows what it kept instead. */
+const PATIENCE_MS = 2500;
+
+/** What this phone kept of the game it is in, when that can't be reached (null: it can, or nothing is kept). Until the game itself is back. */
+function useKeptInstead(waiting: boolean, connected: boolean) {
+  const [shown, setShown] = useState<ReturnType<typeof readKept>>(null);
+  useEffect(() => {
+    if (!waiting) return setShown(null);
+    if (connected) return;
+    const t = setTimeout(() => setShown((s) => s ?? readKept()), navigator.onLine ? PATIENCE_MS : 0);
+    return () => clearTimeout(t);
+  }, [waiting, connected]);
+  return waiting ? shown : null;
 }
 
 type Role = 'player' | 'dm';
@@ -61,6 +81,7 @@ export function JoinScreen({ initialRole }: { initialRole: Role }) {
 
   const inGame = game.me && game.state;
   const playing = game.state?.phase === 'playing';
+  const kept = useKeptInstead(role === 'player' && !!game.code && !inGame && loadSession('player')?.code === game.code, game.status === 'open');
   const notice = game.notice && (
     <p className={`status ${inGame && playing ? 'toast' : ''}`} onClick={() => store.dismissNotice()} role="status">
       {game.notice} <span className="hint">(tap to close)</span>
@@ -71,6 +92,7 @@ export function JoinScreen({ initialRole }: { initialRole: Role }) {
       <main className="page join in-play">
         {game.status !== 'open' && <p className="status warn">Connection lost, reconnecting…</p>}
         {notice}
+        <UpdateCard fighting={!!game.state!.combat} />
         <DiceAskDialog store={store} state={game.state} asks={game.asks} />
         <KeepAwake active />
         <Suspense fallback={null}>
@@ -88,6 +110,7 @@ export function JoinScreen({ initialRole }: { initialRole: Role }) {
   }
   return (
     <main className="sheet-desk join">
+      <UpdateCard />
       <section className="sheet-page">
         {inGame && game.status !== 'open' && <p className="status warn">Connection lost, reconnecting…</p>}
         {notice}
@@ -105,6 +128,8 @@ export function JoinScreen({ initialRole }: { initialRole: Role }) {
             ) : (
               <DmLobby store={store} state={game.state!} />
             )
+          ) : kept ? (
+            <Offline {...kept} />
           ) : (
             <JoinForm store={store} role={role} onRoleChange={setRole} oldGame={!resume && last && last.code !== linkCode ? last : null} onGoBack={goBack} />
           )}
@@ -143,7 +168,7 @@ function JoinForm({
   );
   const [name, setName] = useState(() => read('dnd.name') ?? '');
   const [seat, setSeat] = useState<SeatId | null>(null);
-  const [preview, setPreview] = useState<RoomState | null>(null);
+  const [preview, setPreview] = useState<RoomPeek | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // The code was looked up and there is no such game.
@@ -155,6 +180,7 @@ function JoinForm({
   useEffect(() => {
     setPreview(null);
     setMissing(false);
+    setNeedsKey(false);
     // A new code: what was said about the old one no longer applies.
     setError(null);
     if (code.length !== 4) return;
@@ -191,10 +217,13 @@ function JoinForm({
   }, [oldCode]);
 
   const dm = preview?.members.find((m) => m.role === 'dm' && !m.coDm);
-  const dmTaken = !!dm && dm.id !== clientId;
+  const dmTaken = !!dm && dm.id !== myId();
   const [coDmKey, setCoDmKey] = useState('');
+  // The campaign's own DM isn't in the game, and this device doesn't have the campaign: its key shows it's theirs.
+  const [needsKey, setNeedsKey] = useState(false);
+  const askKey = role === 'dm' && (dmTaken || needsKey);
   const takenSeats = new Set(
-    preview?.members.filter((m) => m.role === 'player' && m.id !== clientId).map((m) => m.seat) ?? [],
+    preview?.members.filter((m) => m.role === 'player' && m.id !== myId()).map((m) => m.seat ?? null) ?? [],
   );
 
   async function submit(e: React.FormEvent) {
@@ -207,12 +236,13 @@ function JoinForm({
     setBusy(true);
     setError(null);
     try {
-      await store.join(code, { role, name, seat: role === 'player' ? seat : null, ...(role === 'dm' && dmTaken && coDmKey ? { coDmKey } : {}) });
+      await store.join(code, { role, name, seat: role === 'player' ? seat : null, ...(askKey && coDmKey ? { coDmKey } : {}) });
       write('dnd.name', name.trim());
       // This is the game now: a reload must not go back to an older one in the other role.
       saveSession(null, role === 'dm' ? 'player' : 'dm');
     } catch (err) {
       setError((err as Error).message);
+      if (role === 'dm' && !dmTaken && preview?.campaign) setNeedsKey(true);
       // Look again: a game that isn't there says so instead of a connection error.
       if (code.length === 4) {
         await peekRoom(code).then(setPreview, (e: ApiError) => {
@@ -271,11 +301,11 @@ function JoinForm({
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={24} required />
       </label>
 
-      {role === 'dm' && dmTaken && (
+      {askKey && (
         <div className="stack-sm" data-testid="co-dm">
-          <p className="hint">
-            {dm!.name} is already the Dungeon Master. You can join as <strong>co-DM</strong> (with the same powers) with the campaign key: {dm!.name} finds it in the menu, under Campaign.
-          </p>
+          {dmTaken && <p className="hint">
+            {dm.name} is already the Dungeon Master. You can join as <strong>co-DM</strong> (with the same powers) with the campaign key: {dm.name} finds it in the menu, under Campaign.
+          </p>}
           <label className="field">
             <span className="label-caps">Campaign key</span>
             <input
@@ -300,6 +330,7 @@ function JoinForm({
         </fieldset>
       )}
 
+      {role === 'player' && <CarryOver />}
       {error && <p className="error" data-testid="join-error">{error}</p>}
       <div className="grow" />
       <div className="sheet-actions">
@@ -391,6 +422,7 @@ function PlayerLobby({
           <CharacterScreen store={store} character={myCharacter} editable onClose={() => setShowCharacter(false)} />
         </Suspense>
       )}
+      <InstallInvite store={store} />
       {/* Seats only matter when the Main Screen lies flat with players all around it. */}
       {state.table.flat && (
         <fieldset>

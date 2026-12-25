@@ -289,68 +289,23 @@ function scratch(i: number, w: number, h: number): [HTMLCanvasElement, Ctx] {
   return [c, ctx];
 }
 
-/** What each fog picture was painted from: its text, and the map and explored pictures themselves. */
-const paintedFrom = new WeakMap<FogPicture, { place: Place; explored: unknown; text: string }>();
-
-/**
- * Paints the fog for a place on the canvas of `last` (null: a new one). `explored` from
- * exploredPictures. Returns `last` itself when it would come out the same (a door opened that
- * nobody can see), and null when there is nothing to fog.
- */
-export function paintFog(
-  last: FogPicture | null,
-  state: RoomState,
+/** What can be seen now where it isn't light everywhere: opaque where seen, by day or moon, darkvision and lights. */
+function litNow(
+  W: number,
+  H: number,
+  frame: (ctx: Ctx) => void,
+  box: { x: number; y: number; w: number; h: number },
   sight: { sight: Sight; viewers: Viewer[] },
-  explored: { x: number; y: number; canvas: HTMLCanvasElement }[],
-  colours: FogColours,
-): FogPicture | null {
-  const place = state.place;
-  if (!place) return null;
-  const night = state.settings.time === 'night';
-  const dark = darkShapes(place, night);
-  const party = state.tokens.filter((t) => t.kind === 'player');
-  const all = roofedBuildings(place);
-  const isOpen = (b: Building) => party.some((t) => inBuilding(b, t));
-  const roofs = all.filter((b) => !isOpen(b));
-  const open = all.filter(isOpen);
-  const seen = seenRoofs(roofs, sight.sight, sight.viewers);
-  const known = knownRoofs(roofs, state.explored);
+  dark: 'all' | Part[],
+  lights: { x: number; y: number; r: number; poly: Point[] }[],
+  open: Building[],
+): HTMLCanvasElement {
   const range = sight.sight.range;
-  // By day in clear weather all in view is seen (eyes reach no further): the lights add nothing.
-  const allLit = dark !== 'all' && !dark.length && (range === null || range >= MAX_SIGHT);
-  const segs = allLit ? [] : sightBlockers({ ...place, doors: state.doors }, state.doors);
-  const lights = allLit
-    ? []
-    : lightsOf(place, state.tokens)
-        .filter((l) => sight.viewers.some((v) => Math.hypot(l.x - v.x, l.y - v.y) < 60 + l.r))
-        .map((l) => ({ ...l, poly: visibility(l, l.up ? fromUp(segs) : segs, l.r) }));
-  const ids = (list: Building[]) => list.map((b) => all.indexOf(b));
-  const text = JSON.stringify([sight.sight.polys, range, sight.viewers, lights, ids(open), ids(seen), ids(known), night, colours]);
-  const was = last && paintedFrom.get(last);
-  if (was && was.place === place && was.explored === explored && was.text === text) return last;
-
-  const box = { x: -10, y: -10, w: place.size.w + 20, h: place.size.h + 20 };
-  // Pixels a unit: enough for soft, round edges (the picture is stretched smoothly); at most 1536
-  // pixels across, so painting it and handing it to the graphics card stays quick on phones.
-  const px = Math.max(2, Math.min(8, 1536 / Math.max(box.w, box.h)));
-  const W = Math.ceil(box.w * px);
-  const H = Math.ceil(box.h * px);
-  const frame = (ctx: Ctx) => ctx.setTransform(px, 0, 0, px, -box.x * px, -box.y * px);
-
-  // V: what can be seen now (opaque where seen).
   const [vc, v] = scratch(0, W, H);
   const [ac, a] = scratch(1, W, H);
   sight.viewers.forEach((viewer, i) => {
     const poly = sight.sight.polys[i];
     if (!poly) return;
-    if (allLit) {
-      frame(v);
-      v.fillStyle = '#000';
-      v.beginPath();
-      polyPath(v, poly);
-      v.fill();
-      return;
-    }
     // Lit by the day (or moon): the range (or everywhere), less the dark buildings.
     a.setTransform(1, 0, 0, 1, 0, 0);
     a.globalCompositeOperation = 'source-over';
@@ -399,73 +354,125 @@ export function paintFog(
     }
     v.restore();
   });
-  if (seen.length) {
-    frame(v);
-    v.fillStyle = '#000';
-    v.beginPath();
-    for (const b of seen) buildingPath(v, b);
-    v.fill();
-  }
+  return vc;
+}
 
-  // K: what is known (seen before, or the land outdoors as far as one can see).
-  const [kc, k] = scratch(1, W, H);
-  frame(k);
-  k.fillStyle = '#000';
-  if (range !== null) {
-    k.beginPath();
-    for (const viewer of sight.viewers) circlePath(k, viewer.x, viewer.y, range);
-    k.fill();
-    if (open.length) {
-      k.globalCompositeOperation = 'destination-out';
-      k.beginPath();
-      for (const b of open) buildingPath(k, b);
-      k.fill();
-      k.globalCompositeOperation = 'source-over';
-    }
-  }
-  if (known.length) {
-    k.beginPath();
-    for (const b of known) buildingPath(k, b);
-    k.fill();
-  }
-  for (const im of explored) k.drawImage(im.canvas, im.x, im.y, REGION * CELL, REGION * CELL);
-  k.setTransform(1, 0, 0, 1, 0, 0);
-  k.drawImage(vc, 0, 0);
+/** What each fog picture was painted from: its text, and the map and explored pictures themselves. */
+const paintedFrom = new WeakMap<FogPicture, { place: Place; explored: unknown; text: string }>();
 
-  // The fog: dark where unknown, dimmed where not seen now, and the night's blue over all.
+/**
+ * Paints the fog for a place on the canvas of `last` (null: a new one). `explored` from
+ * exploredPictures. Returns `last` itself when it would come out the same (a door opened that
+ * nobody can see), and null when there is nothing to fog.
+ */
+export function paintFog(
+  last: FogPicture | null,
+  state: RoomState,
+  sight: { sight: Sight; viewers: Viewer[] },
+  explored: { x: number; y: number; canvas: HTMLCanvasElement }[],
+  colours: FogColours,
+): FogPicture | null {
+  const place = state.place;
+  if (!place) return null;
+  const night = state.settings.time === 'night';
+  const dark = darkShapes(place, night);
+  const party = state.tokens.filter((t) => t.kind === 'player');
+  const all = roofedBuildings(place);
+  const isOpen = (b: Building) => party.some((t) => inBuilding(b, t));
+  const roofs = all.filter((b) => !isOpen(b));
+  const open = all.filter(isOpen);
+  const seen = seenRoofs(roofs, sight.sight, sight.viewers);
+  const known = knownRoofs(roofs, state.explored);
+  const range = sight.sight.range;
+  // By day in clear weather all in view is seen (eyes reach no further): the lights add nothing.
+  const allLit = dark !== 'all' && !dark.length && (range === null || range >= MAX_SIGHT);
+  const segs = allLit ? [] : sightBlockers({ ...place, doors: state.doors }, state.doors);
+  const lights = allLit
+    ? []
+    : lightsOf(place, state.tokens)
+        .filter((l) => sight.viewers.some((v) => Math.hypot(l.x - v.x, l.y - v.y) < 60 + l.r))
+        .map((l) => ({ ...l, poly: visibility(l, l.up ? fromUp(segs) : segs, l.r) }));
+  const ids = (list: Building[]) => list.map((b) => all.indexOf(b));
+  const text = JSON.stringify([sight.sight.polys, range, sight.viewers, lights, ids(open), ids(seen), ids(known), night, colours]);
+  const was = last && paintedFrom.get(last);
+  if (was && was.place === place && was.explored === explored && was.text === text) return last;
+
+  const box = { x: -10, y: -10, w: place.size.w + 20, h: place.size.h + 20 };
+  // Pixels a unit: enough for soft, round edges (the picture is stretched smoothly); at most 1536
+  // pixels across, so painting it and handing it to the graphics card stays quick on phones.
+  const px = Math.max(2, Math.min(8, 1536 / Math.max(box.w, box.h)));
+  const W = Math.ceil(box.w * px);
+  const H = Math.ceil(box.h * px);
+  const frame = (ctx: Ctx) => ctx.setTransform(px, 0, 0, px, -box.x * px, -box.y * px);
+
+  // Everything is drawn straight onto the picture where it can be: each full-size picture laid over
+  // another costs a phone several milliseconds.
+  /** Takes what these pieces cover out of a picture, or lays them on it. */
+  const fill = (ctx: Ctx, op: GlobalCompositeOperation, draw: () => void) => {
+    frame(ctx);
+    ctx.globalCompositeOperation = op;
+    ctx.beginPath();
+    draw();
+    ctx.fill();
+  };
+  // V: what can be seen now, taken out of a picture.
+  const lit = allLit ? null : litNow(W, H, frame, box, sight, dark, lights, open);
+  const takeSeen = (ctx: Ctx) => {
+    ctx.fillStyle = '#000';
+    if (lit) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.drawImage(lit, 0, 0);
+    } else for (const poly of sight.sight.polys) fill(ctx, 'destination-out', () => polyPath(ctx, poly));
+    if (seen.length) fill(ctx, 'destination-out', () => seen.forEach((b) => buildingPath(ctx, b)));
+  };
+  /** The whole picture in one colour. */
+  const flood = (ctx: Ctx, colour: string, alpha: number, op: GlobalCompositeOperation) => {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = op;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = colour;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 1;
+  };
+
+  // Dark where unknown: all of it, less what is known (seen before, or the land outdoors as far
+  // as one can see) and what is seen now.
   const canvas = last?.canvas ?? document.createElement('canvas');
   if (canvas.width !== W || canvas.height !== H) {
     canvas.width = W;
     canvas.height = H;
   }
   const f = canvas.getContext('2d')!;
-  f.setTransform(1, 0, 0, 1, 0, 0);
-  f.globalCompositeOperation = 'source-over';
-  f.globalAlpha = 1;
-  f.clearRect(0, 0, W, H);
-  // (remembered: on its own canvas, then unexplored over it)
-  const [rc, r] = scratch(2, W, H);
-  r.globalAlpha = colours.rememberedAlpha;
-  r.fillStyle = colours.remembered;
-  r.fillRect(0, 0, W, H);
-  r.globalAlpha = 1;
-  r.globalCompositeOperation = 'destination-out';
-  r.drawImage(vc, 0, 0);
-  f.drawImage(rc, 0, 0);
-  const [uc, u] = scratch(0 + 3, W, H);
-  u.globalAlpha = colours.unexploredAlpha;
-  u.fillStyle = colours.unexplored;
-  u.fillRect(0, 0, W, H);
-  u.globalAlpha = 1;
-  u.globalCompositeOperation = 'destination-out';
-  u.drawImage(kc, 0, 0);
-  f.drawImage(uc, 0, 0);
-  if (night && colours.nightAlpha > 0) {
-    f.globalAlpha = colours.nightAlpha;
-    f.fillStyle = colours.night;
-    f.fillRect(0, 0, W, H);
-    f.globalAlpha = 1;
+  flood(f, colours.unexplored, colours.unexploredAlpha, 'copy');
+  f.fillStyle = '#000';
+  if (range !== null) {
+    fill(f, 'destination-out', () => sight.viewers.forEach((v) => circlePath(f, v.x, v.y, range)));
+    if (open.length) {
+      // (the insides of the houses they are in are only known where they looked: dark again)
+      const houses = () => open.forEach((b) => buildingPath(f, b));
+      fill(f, 'destination-out', houses);
+      f.fillStyle = colours.unexplored;
+      f.globalAlpha = colours.unexploredAlpha;
+      fill(f, 'lighter', houses);
+      f.globalAlpha = 1;
+      f.fillStyle = '#000';
+    }
   }
+  if (known.length) fill(f, 'destination-out', () => known.forEach((b) => buildingPath(f, b)));
+  frame(f);
+  f.globalCompositeOperation = 'destination-out';
+  for (const im of explored) f.drawImage(im.canvas, im.x, im.y, REGION * CELL, REGION * CELL);
+  takeSeen(f);
+
+  // Under it, dimmed where not seen now; and the night's blue over all.
+  const [rc, r] = scratch(2, W, H);
+  flood(r, colours.remembered, colours.rememberedAlpha, 'copy');
+  takeSeen(r);
+  f.setTransform(1, 0, 0, 1, 0, 0);
+  f.globalCompositeOperation = 'destination-over';
+  f.drawImage(rc, 0, 0);
+  if (night && colours.nightAlpha > 0) flood(f, colours.night, colours.nightAlpha, 'source-over');
   const picture = { canvas, x: box.x, y: box.y, w: box.w, h: box.h };
   paintedFrom.set(picture, { place, explored, text });
   return picture;

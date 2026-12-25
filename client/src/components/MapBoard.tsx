@@ -6,6 +6,9 @@ import { type Stance, stances } from '../../../shared/stand.ts';
 import { wayTo } from '../../../shared/walk.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { MapEngine } from '../board/engine.ts';
+import { drawPlace, roofedOver } from '../map/art.ts';
+import { partOutline } from '../../../shared/shapes.ts';
+import { bleeds } from '../board/fx/table.ts';
 import type { OverlaySpec, Picked, TokenSpec } from '../board/overlay.ts';
 import { elementOf } from '../board/elements.ts';
 import { tagSizes } from '../board/tags.ts';
@@ -38,7 +41,7 @@ import type { Entrance } from '../../../shared/places.ts';
 import { DoorLayer, ENTRANCE_ICON, PlaceLayer, encounterLabelRows, shownDoors, type PlaceView } from './PlaceLayer.tsx';
 import type { Trap } from '../../../shared/traps.ts';
 import { allWalls, doorLine, doorState, inBuilding, isHiddenDoor, type Door } from '../../../shared/places.ts';
-import { alwaysDark } from '../../../shared/vision.ts';
+import { alwaysDark, sightBlockers } from '../../../shared/vision.ts';
 import { TRAPS } from '../../../shared/traps.ts';
 import { containersOf, type Container } from '../../../shared/treasure.ts';
 import { shownView } from '../camera.ts';
@@ -168,6 +171,7 @@ interface Props {
 }
 
 /** The hit layer's pixels a map unit before the camera's zoom (its children are laid out in these). */
+const NO_ROOFS: Point[][] = [];
 const U = 100;
 /** Screen pixels at the top of the DM's map under the toolbar: the Main Screen frame's label stays below them. */
 const FRAME_TOP_PX = 64;
@@ -257,7 +261,8 @@ export function MapBoard({
   // The DM's map marks the creatures the party can't see, and says why (players don't get them).
   const unseenBy = (t: Token) => (sight && fog === 'dm' && t.kind !== 'player' && !t.hidden ? sight.sight.why(t) : null);
   const toolPointer = useRef<number | null>(null);
-  const { unit } = useSettings();
+  const settings = useSettings();
+  const { unit } = settings;
   const boxRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const sourceRef = useRef<SVGSVGElement>(null);
@@ -823,6 +828,9 @@ export function MapBoard({
     const e = engineRef.current;
     const svg = sourceRef.current;
     if (!e || !svg) return;
+    const sceneKey = `${place?.id ?? ''}:${place?.seed ?? ''}:${styleTick}`;
+    const another = sceneKey !== lastScene.current;
+    if (another) walker.anew();
     const walked = walker.walk(svg);
     // The hour's colour grade over the map's tiles, outdoors (the art has the midday one already).
     const grade = place && place.kind !== 'building' && !alwaysDark(place) ? tileGrade(sunHour) : null;
@@ -834,8 +842,7 @@ export function MapBoard({
       const c = look.stroke ?? { color: 0x808080, alpha: 0.15 };
       walked.ops.push({ k: 'grid', w: Math.floor(state.board.w), h: Math.floor(state.board.h), colour: `#${c.color.toString(16).padStart(6, '0')}`, alpha: c.alpha * look.opacity, px: e.resolution, minPx: 10 * e.resolution, fade: tex ? 0.35 : undefined });
     }
-    const sceneKey = `${place?.id ?? ''}:${place?.seed ?? ''}:${styleTick}`;
-    e.tiles.setScene(walked, sceneKey !== lastScene.current);
+    e.tiles.setScene(walked, another);
     lastScene.current = sceneKey;
   }, [engineState, place, gone, state.board, state.doors, art, openRoofs, roofs, showLocks, gridOn, styleTick, sunUrl, hour.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -867,18 +874,21 @@ export function MapBoard({
     const n = read('fog-night');
     // (outdoors the night's blue comes with the light of the hour)
     const colours: FogColours = { unexplored: u.css, unexploredAlpha: u.alpha, remembered: r.css, rememberedAlpha: r.alpha, night: n.css, nightAlpha: land ? 0 : n.alpha };
-    // (in a task of its own, after the sight was worked out: neither holds the screen up for long;
+    // (in tasks of their own, after the sight was worked out: none holds the screen up for long;
     // after a door the door itself comes first, painted meanwhile by the tiles' worker)
     const door = fogDoors.current !== seen.doors;
     fogDoors.current = seen.doors;
-    const timer = setTimeout(() => {
-      const pic = paintFog(fogPicture.current, seen, sight, exploredPictures(seen.explored, mapSeen(place), seen.doors), colours);
-      if (pic === fogPicture.current) return;
-      fogPicture.current = pic;
-      // (counted on the page, for checks that the fog isn't painted again for nothing)
-      if (boxRef.current) boxRef.current.dataset.fogPaints = String(Number(boxRef.current.dataset.fogPaints ?? 0) + 1);
-      e.overlay.setFog(pic);
-      e.request();
+    let timer = setTimeout(() => {
+      const explored = exploredPictures(seen.explored, mapSeen(place), seen.doors);
+      timer = setTimeout(() => {
+        const pic = paintFog(fogPicture.current, seen, sight, explored, colours);
+        if (pic === fogPicture.current) return;
+        fogPicture.current = pic;
+        // (counted on the page, for checks that the fog isn't painted again for nothing)
+        if (boxRef.current) boxRef.current.dataset.fogPaints = String(Number(boxRef.current.dataset.fogPaints ?? 0) + 1);
+        e.overlay.setFog(pic);
+        e.request();
+      });
     }, door ? 80 : 0);
     return () => clearTimeout(timer);
   }, [engineState, seen.place, fog, fogLook, sight, seen.explored, fogTokens, seen.doors, seen.settings.time, styleTick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -910,7 +920,7 @@ export function MapBoard({
     const conditions = token.conditions ?? [];
     const spells = spellsOn(token, state.tokens);
     const out = downState(token, state);
-    // Dying: a "dying" tag instead of the conditions (a dead or dropped creature gets a cross).
+    // Dying: a "dying" tag instead of the conditions (a dead or dropped creature just lies there).
     const shown = out === 'dying' ? ['dying'] : conditions.filter((c) => c !== 'unconscious');
     const conditionText = shown.length ? `${shown[0]}${shown.length > 1 ? ` +${shown.length - 1}` : ''}`.replace(/^[a-z]+/, (w) => mapText(w)) : null;
     const why = unseenBy(token);
@@ -975,6 +985,7 @@ export function MapBoard({
       hidden: !!token.hidden,
       current: currentTokenId === token.id,
       out: out === 'out' || out === 'dying' || out === 'stable' ? out : null,
+      bleeds: bleeds(token.stats),
       editing: !!tool,
       pic:
         sp && art
@@ -997,6 +1008,26 @@ export function MapBoard({
   const ghost: TokenSpec | null = goes
     ? { ...specOf({ ...goes, at: { ...goes.at, x: way!.at.x, y: way!.at.y, a: (Math.atan2(way!.at.y - way!.line[way!.line.length - 2].y, way!.at.x - way!.line[way!.line.length - 2].x) * 180) / Math.PI } }), id: 'ghost', ghost: true, tag: 0, dragging: true, current: false, chosen: 0, condition: null, bloodied: null, spells: 0, hp: null, cover: null }
     : null;
+  // The blows and spells, played on the map (board/fx/).
+  const closedRoofs = useMemo(
+    () => (place ? roofedOver(place, drawPlace(place), new Set(openRoofs.split(','))).flatMap((b) => (b.parts?.length ? b.parts.map(partOutline) : [b.poly])) : []),
+    [place, openRoofs],
+  );
+  // (a house with its roof on is shut: no light falls in at a window, over its roof)
+  const walls = useMemo(
+    () => (place ? [...sightBlockers(place, state.doors), ...closedRoofs.flatMap((r) => r.map((p, i) => [p.x, p.y, r[(i + 1) % r.length].x, r[(i + 1) % r.length].y]))] : []),
+    [place, state.doors, closedRoofs],
+  );
+  const effects: OverlaySpec['effects'] = {
+    scenes: [...new Set(strikes?.map((s) => s.scene) ?? [])],
+    walls,
+    roofs: roofs === 'see-through' ? NO_ROOFS : closedRoofs,
+    areas: state.areas.map((a) => a.id),
+    fight: !!state.combat,
+    calm: settings.effects === 'calm',
+    blood: settings.blood === 'on',
+    small: typeof window !== 'undefined' && Math.min(window.screen.width, window.screen.height) < 600,
+  };
   const spec: OverlaySpec = {
     px,
     tex,
@@ -1006,13 +1037,14 @@ export function MapBoard({
     areas: areaShapes.map(({ area, d, label: at }) => {
       const caster = state.tokens.find((t) => t.id === area.tokenId);
       const rot = faceSeats && caster?.kind === 'player' ? SIDE_ROTATION[seatSide(caster.ownerId)] : 0;
-      return { id: area.id, d, element: elementOf(area.label), fxAt: area.at, label: area.label, at, rot };
+      return { id: area.id, d, element: elementOf(area.label), label: area.label, at, rot };
     }),
     labels: areaShapes.map(({ area, label: at }) => {
       const caster = state.tokens.find((t) => t.id === area.tokenId);
       const rot = faceSeats && caster?.kind === 'player' ? SIDE_ROTATION[seatSide(caster.ownerId)] : 0;
-      return { text: area.label, x: at.x, y: at.y, rot, size: 0.34 };
+      return { area: area.id, text: area.label, x: at.x, y: at.y, rot, size: 0.34 };
     }),
+    effects,
     preview,
     traps: place
       ? (state.traps ?? []).map((t) => {
@@ -1326,7 +1358,6 @@ export function MapBoard({
                 {token.label}
               </span>
             )}
-            {out === 'out' && <i className="down-cross" />}
             {out === 'dying' && <i className="dying-ring" data-testid={`dying-${token.name}`} />}
             {lit?.some((x) => x.id === token.id) && <i data-testid={`in-area-${token.name}`} />}
             {conditionText && <span className="condition-label">{conditionText}</span>}

@@ -19,7 +19,7 @@ export const MAX_SIGHT = 60;
 const NIGHT_SIGHT = 16;
 const WEATHER_SIGHT: Record<Weather, number> = { clear: MAX_SIGHT, rain: 30, snow: 24, fog: 8 };
 
-type Seg = number[]; // [x1, y1, x2, y2], and a fifth number: it only stops a look going out through it (rampart.ts)
+export type Seg = number[]; // [x1, y1, x2, y2], and a fifth number: it only stops a look going out through it (rampart.ts)
 /** Somewhere to look from or at; `up`: up on the wall round a village or a town. */
 type At = Point & { up?: number };
 

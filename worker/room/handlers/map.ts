@@ -11,7 +11,7 @@ import type { Aiming, Area, Requests, Token } from '../../../shared/protocol.ts'
 import { type Trap, armed, crossesTrap } from '../../../shared/traps.ts';
 import { CELL, REGION } from '../../../shared/vision.ts';
 import { AREA_SHAPES, castOf, cleanName, cleanTitle, num, requirePerson, requireRole, sanitizeStats } from '../clean.ts';
-import { endConcentration, hasCondition, hpOf, isTurnOf, planUse, releaseGrapple, removeFromCombat, speedOf } from '../rules.ts';
+import { endConcentration, hasCondition, hpOf, isTurnOf, needsSave, planUse, releaseGrapple, removeFromCombat, speedOf, spellInfo } from '../rules.ts';
 import { addToken, freeSpot, gangSpot, roomySpot, takeToken, uniqueName } from '../tokens.ts';
 import { playersSee } from '../players.ts';
 import { reachLeft } from '../reactions.ts';
@@ -308,7 +308,11 @@ export const mapRequests = {
       ...(a.rounds ? { rounds: Math.round(num(a.rounds, 1, 14400)) } : {}),
     };
     room.areas = [...room.areas, area].slice(-30);
+    // (one that calls for a saving throw bursts with it: see game.struck)
+    const spell = areaCast && spellInfo(room, areaCast.spell);
+    // (told after the area is there, so every screen knows where it bursts)
     await game.commit(room);
+    if (token && spell && !needsSave(spell.index)) game.cast(room, token, { with: area.label, spell: spell.index, areaId: area.id });
     return { id: area.id } satisfies Requests['area:add']['result'];
   },
 

@@ -7,7 +7,8 @@
     // The web app is a single page: unknown paths (e.g. /table, /join) load index.html.
     "not_found_handling": "single-page-application",
     // These paths go to the game server instead of the web app files.
-    "run_worker_first": ["/api/*", "/ws/*"]
+    "run_worker_first": ["/api/*", "/ws/*", "/sw.js"],
+    "binding": "ASSETS"
   },
   "durable_objects": {
     "bindings": [
@@ -30,5 +31,6 @@
   ],
   // The Forgotten Adventures art (private: see docs/ART.md and worker/art.ts).
   "r2_buckets": [{ "binding": "ART", "bucket_name": "ctm-dnd" }],
-  "observability": { "enabled": true }
+  // (not each request: only what the code logs itself. Devices show who they are in requests.)
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } }
 }

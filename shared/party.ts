@@ -37,21 +37,13 @@ export function tokenForCharacter(tokens: Token[], characterId: string, memberId
 export const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
- * A player back on a new phone asks for their character. They simply get it when nobody
- * is playing it right now and their name matches (the name its player used, or the
- * character's own name); otherwise the Dungeon Master is asked to hand it over.
+ * A player back on a new phone asks for their character: the Dungeon Master hands it over. (A name
+ * proves nothing; the quick way is the code from their old phone, see worker/room/carry.ts.)
+ * What stands in the way, or null.
  */
-export function claimCheck(
-  character: { name: string; ownerId: string | null },
-  me: { id: string; name: string },
-  owner: { name: string; connected: boolean } | undefined,
-  alreadyPlaying: boolean,
-): { result: 'take' | 'ask' } | { error: string } {
-  if (character.ownerId === me.id) return { error: 'This is already your character.' };
-  if (alreadyPlaying) return { error: 'You already play a character. Retire it first (on its sheet) to take another.' };
-  if (owner?.connected) return { error: `Someone else is playing ${character.name} right now.` };
-  // A character nobody played (made by the DM, or retired) is the DM's to give.
-  if (!character.ownerId) return { result: 'ask' };
-  const matches = (owner && sameName(owner.name, me.name)) || sameName(character.name, me.name);
-  return { result: matches ? 'take' : 'ask' };
+export function claimProblem(character: { name: string; ownerId: string | null }, meId: string, ownerConnected: boolean, alreadyPlaying: boolean): string | null {
+  if (character.ownerId === meId) return 'This is already your character.';
+  if (alreadyPlaying) return 'You already play a character. Retire it first (on its sheet) to take another.';
+  if (ownerConnected) return `Someone else is playing ${character.name} right now.`;
+  return null;
 }

@@ -157,6 +157,7 @@ export class TileLayer {
   setScene(w: Walked, reset = false) {
     if (reset) {
       this.ids.clear();
+      this.imagesSent = 0;
       this.dropTiles();
       this.ready = false;
       this.fresh = false;

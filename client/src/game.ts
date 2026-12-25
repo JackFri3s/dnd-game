@@ -2,17 +2,20 @@ import { useSyncExternalStore } from 'react';
 import { getSettings } from './settings.ts';
 import { artLevel, startArt } from './art.ts';
 import { withoutFigure } from '../../shared/folk.ts';
+import { myId } from './device.ts';
 import { keepSame } from './keepSame.ts';
+import { keep } from './kept.ts';
+import { keepApp, serverVersion } from './update.ts';
 import type { DoorState } from '../../shared/places.ts';
 import type { Aiming, Member, RequestName, Requests, Role, RoomState, Strike, StrikeWith } from '../../shared/protocol.ts';
 import {
   GameConnection,
-  clientId,
   createRoom,
   loadSession,
   saveSession,
   type ConnectionStatus,
   type EndReason,
+  type RequestError,
   type DiceAsk,
   type WaitingFor,
 } from './socket.ts';
@@ -64,7 +67,12 @@ export class GameStore {
   private set(patch: Partial<GameSnapshot>) {
     this.snap = { ...this.snap, ...patch };
     if (patch.state) {
-      this.snap.me = patch.state.members.find((m) => m.id === clientId) ?? null;
+      this.snap.me = patch.state.members.find((m) => m.id === myId()) ?? null;
+      // A player's own things stay readable without a connection (never a DM's or a Main Screen's game).
+      if (this.role === 'player' && this.snap.me?.role === 'player' && loadSession('player')?.code === patch.state.code) {
+        keep(patch.state, this.snap.me.id);
+        keepApp();
+      }
     }
     this.listeners.forEach((fn) => fn());
   }
@@ -173,8 +181,10 @@ export class GameStore {
             this.syncDice();
             this.loadArt(code);
           },
-          (e: Error) => {
+          (e: RequestError) => {
             if (conn !== this.conn) return;
+            // Only the game's own no ends it here: this device doesn't forget its game over a bad moment.
+            if (!e.refused) return conn.again();
             saveSession(null, this.role);
             this.disconnect();
             this.set({ ...EMPTY, notice: e.message });
@@ -192,6 +202,7 @@ export class GameStore {
         this.sent = state;
         this.show();
       },
+      onVersion: serverVersion,
       onNotice: (text) => {
         if (conn !== this.conn) return;
         this.set({ notice: text });
@@ -224,7 +235,7 @@ export class GameStore {
               : 'That game no longer exists.';
         this.set({ ...EMPTY, code: reason === 'replaced' ? code : null, ended: reason, notice });
       },
-    });
+    }, loadSession(this.role)?.code === code);
     this.conn = conn;
     conn.start();
   }

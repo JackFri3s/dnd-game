@@ -21,6 +21,7 @@ import { coverBetween, type CoverLevel } from '../../../shared/cover.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 import { roundsText, spellsOn } from '../../../shared/spells.ts';
 import { SpellPills } from './Vitals.tsx';
+import { useComing, type SeenStrike } from './Strikes.tsx';
 import { MASTERY_TEXT, type Mastery } from '../../../shared/mastery.ts';
 import { isBloodied } from '../../../shared/options.ts';
 import { Icon } from './Icon.tsx';
@@ -514,12 +515,15 @@ export function RollResult({ roll, onClose, at, fade, inCard }: { roll: DiceRoll
   useEffect(() => {
     setFading(false);
     if (!roll || !fade) return;
-    const start = setTimeout(() => setFading(true), 6000);
-    const end = setTimeout(() => close.current(), 6600);
-    return () => {
-      clearTimeout(start);
-      clearTimeout(end);
-    };
+    // (counted in short steps, so on a device too busy to draw or take a tap, as during a big spell,
+    // the time stands still: it would be gone before anyone could read it)
+    let steps = 0;
+    const count = setInterval(() => {
+      steps++;
+      if (steps === 60) setFading(true);
+      if (steps === 66) close.current();
+    }, 100);
+    return () => clearInterval(count);
   }, [roll, fade]);
   if (!roll) return null;
   // Every result says what was rolled: the outcomes' own lines, or else the dice and the total.
@@ -780,14 +784,15 @@ const TURN_CARD = 96;
 const TURN_SIDES = 340;
 
 /** The turn order on the Main Screen: a small picture of each, who is now and who is next. */
-export function InitiativeBar({ state, both, width }: { state: RoomState; both?: boolean; width: number }) {
+export function InitiativeBar({ state, strikes, both, width }: { state: RoomState; strikes: SeenStrike[]; both?: boolean; width: number }) {
   const { combat, current } = combatInfo(state);
+  const coming = useComing(strikes);
   if (!combat) return null;
   // Monsters of one kind stand in one place; what is dead or dropped has no turns any more.
   const tokenOf = (id: string) => state.tokens.find((t) => t.id === id);
   const order = turnPlaces(combat.order, tokenOf, combat.apart).flatMap((place) => {
     const all = place.flatMap((e) => tokenOf(e.tokenId) ?? []);
-    const tokens = all.filter((t) => t.id === current?.id || downState(t, state) !== 'out');
+    const tokens = all.filter((t) => t.id === current?.id || coming.has(t.id) || downState(t, state) !== 'out');
     return tokens.length ? [{ tokens, init: place[0].init, now: !!current && tokens.includes(current) }] : [];
   });
   const now = order.findIndex((e) => e.now);
@@ -800,7 +805,7 @@ export function InitiativeBar({ state, both, width }: { state: RoomState; both?:
       {combat.round === 0 && <span className="round">Roll initiative</span>}
       {shown.map((e) => {
         const [token] = e.tokens;
-        const down = e.tokens.length === 1 ? downState(token, state) : null;
+        const down = e.tokens.length === 1 && !coming.has(token.id) ? downState(token, state) : null;
         return (
           <span key={token.id} className={`turn-card ${e.now ? 'now' : ''}`} data-testid={`turn-${token.name}`}>
             <small>{e.now ? 'now' : e === next ? 'next' : combat.round === 0 ? (e.init ?? '…') : ''}</small>

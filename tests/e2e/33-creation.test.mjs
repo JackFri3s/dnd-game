@@ -147,7 +147,7 @@ export default async function (t) {
     check(box.height >= 40 && box.width >= 40, `header buttons are at least 40 px (${Math.round(box.width)} x ${Math.round(box.height)})`);
   }
 
-  // ---------- back on a new phone: takes the character back ----------
+  // ---------- back on a new phone without the old one: asks for the character, the DM hands it over ----------
   await table.getByTestId(`token-${HERO}`).waitFor();
   await p.context().close();
   const p2 = await device(t, small());
@@ -155,6 +155,10 @@ export default async function (t) {
   await p2.getByTestId('player-game').waitFor();
   await p2.getByTestId('open-character').click();
   await p2.getByTestId(`claim-${HERO}`).click();
+  await p2.getByTestId('claim-note').filter({ hasText: 'has been asked' }).waitFor();
+  await dm.getByTestId('tab-party').click();
+  await dm.getByRole('button', { name: /^Characters/ }).click();
+  await dm.getByLabel(`Who plays ${HERO}`).selectOption({ label: 'Elowen' });
   await until(async () => (await p2.getByTestId('bar-name').innerText()) === HERO, 'the new phone plays the character');
   await p2.getByTestId(`token-${HERO}`).waitFor();
   check((await table.getByTestId(`token-${HERO}`).count()) === 1, 'still one token for the character');

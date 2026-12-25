@@ -1,4 +1,6 @@
 import { Icon, type IconName } from '../components/Icon.tsx';
+import { CarryOver, InstallInvite } from '../components/Install.tsx';
+import { installed } from '../install.ts';
 
 /** One way to play: a card with an icon, a title and one plain line. */
 function Way({ href, icon, title, text, lead, testId }: { href: string; icon: IconName; title: string; text: string; lead?: 'phone' | 'desk'; testId: string }) {
@@ -39,6 +41,8 @@ export function Home() {
           </div>
           <h1 className="page-title desk-only">How do you want to play?</h1>
           <hr />
+          <InstallInvite />
+          {installed() && <CarryOver button />}
           <nav className="ways">
             <Way href="/join" icon="phone" title="Join as a player" text="Use the code shown on the Main Screen." testId="home-player" lead="phone" />
             <Way href="/dm" icon="crown" title="I am the Dungeon Master" text="Run the game from a tablet or laptop." testId="home-dm" />

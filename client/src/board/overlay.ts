@@ -13,6 +13,8 @@ import type { CssProbe, Look } from './css.ts';
 import { circleLoop, dashLoops, fillLoop, flatten, solidLoop, type Loop } from './shapes.ts';
 import type { FogPicture } from './fog.ts';
 import { BEAM_COLOUR, BEAM_FADE, beamAt, beamShapes, lightMap, type LightSpec } from './light.ts';
+import { Effects, fallenTint, type EffectsSpec, type Standing } from './fx/effects.ts';
+import { UNIT } from './fx/table.ts';
 import { iconPath, type IconName } from '../components/Icon.tsx';
 
 /** Shapes are built this many times bigger and scaled down (curves get enough points). */
@@ -55,6 +57,8 @@ export interface TokenSpec {
   hidden: boolean;
   current: boolean;
   out: 'out' | 'dying' | 'stable' | null;
+  /** Flesh and blood (not a skeleton, a golem, a flame). */
+  bleeds: boolean;
   editing: boolean;
   pic: TokenPic | null;
   /** In the area being aimed: on the caster's own side, or struck by this element. */
@@ -85,7 +89,7 @@ export interface OverlaySpec {
   /** One screen pixel in map units (line widths that stay the same on screen). */
   px: number;
   highlights: { kind: string; near: string; far: string; local: boolean }[];
-  areas: { id: string; d: string; element: Element; fxAt: number; label: string; at: Point; rot: number }[];
+  areas: { id: string; d: string; element: Element; label: string; at: Point; rot: number }[];
   preview: { d: string; element: Element } | null;
   traps: { id: string; x: number; y: number; r: number; pit: boolean; found: boolean; disarmed: boolean; label: string | null }[];
   /** `object`: drawn as what it is (stairs, a cave's mouth) at its size, rather than as a marker. */
@@ -106,8 +110,10 @@ export interface OverlaySpec {
   /** The way someone walks from where they are drawn to where they now stand. */
   wayOf: (id: string, from: Point, to: Point) => Point[];
   bubbles: { id: string; x: number; y: number; lines: string[]; below: boolean; w: number; h: number; fs: number }[];
-  labels: { text: string; x: number; y: number; rot: number; size: number }[];
+  labels: { area: string; text: string; x: number; y: number; rot: number; size: number }[];
   distance: { lines: string[]; x: number; y: number; over: boolean } | null;
+  /** The blows and spells of the fight, and how this screen shows them. */
+  effects: EffectsSpec;
   /** A textured map (some colours differ). */
   tex: boolean;
   /** Pale ground (paper, snow): light on it is a warm glow, not more white. */
@@ -131,7 +137,20 @@ function spot(name: string, stops: [number, string][]): Texture {
   return t;
 }
 /** The parts of a creature's token that take the light of the hour. */
-type Lit = { pic: Sprite | null; shadow: Sprite | null; /** What turns with the creature. */ turns: Sprite[] };
+type Lit = {
+  pic: Sprite | null;
+  shadow: Sprite | null;
+  /** What turns with the creature. */
+  turns: Sprite[];
+  /** Without a picture: the round it is drawn as. */
+  flat: Container[];
+  /** How wide and how solid the picture is when nothing happens to it. */
+  width: number;
+  alpha: number;
+};
+const bare = (): Lit => ({ pic: null, shadow: null, turns: [], flat: [], width: 0, alpha: 1 });
+/** One tint on top of another. */
+const tinted = (a: number, b: number) => [16, 8, 0].reduce((sum, s) => sum | (Math.round((((a >> s) & 255) * ((b >> s) & 255)) / 255) << s), 0);
 const contactShadow = () =>
   spot('shadow', [
     [0, 'rgba(15,12,8,0.55)'],
@@ -172,8 +191,13 @@ const goldLight = (w: number, h: number) =>
 
 /** A creature on the map: where it is drawn right now, where it should be, and the walk there. */
 interface Figure {
+  id: string;
+  /** What it looks like now (a blow still on its way hasn't changed it yet). */
+  shown: TokenSpec;
   c: Container;
   under: Container;
+  /** Its name tag and what stands under it: above the effects, so they can be read in the middle of a fire. */
+  tags: Container;
   key: string;
   lit: Lit;
   x: number;
@@ -451,11 +475,23 @@ export class Overlay {
   private distance = new Part();
   private warmup = new Container<Sprite>();
   private warmFrames = 0;
-  private fx = new Part();
   private glows = new Map<string, Texture>();
   private pics = new Map<string, Texture | 'loading' | 'failed'>();
-  private fxUntil = 0;
-  /** Called when something should be drawn again (a token picture arrived, a spell's flare moved on). */
+  /** Where the effects are drawn: under the creatures, and over them. */
+  private fxUnder = new Container();
+  private fxOver = new Container();
+  private tagsLayer = new Container();
+  readonly effects = new Effects({
+    place: (stage) => {
+      this.fxUnder.addChild(stage.under);
+      this.fxOver.addChild(stage.over);
+    },
+    standing: () => [...this.tokens.values()].filter((f) => !f.shown.ghost).map((f) => this.standing(f)),
+    light: (x, y) => (this.sun ? this.lightAt(x, y) : 0xffffff),
+    redraw: () => this.onChange(),
+    still,
+  });
+  /** Called when something should be drawn again (a token picture arrived, an effect has to be played). */
   onChange: () => void = () => {};
   private last: OverlaySpec | null = null;
 
@@ -467,7 +503,7 @@ export class Overlay {
       this.highlights.c,
       this.fields.c,
       this.areas.c,
-      this.fx.c,
+      this.fxUnder,
       this.picked.c,
       this.traps.c,
       this.entrances.c,
@@ -475,6 +511,8 @@ export class Overlay {
       this.path.c,
       this.lightsLayer,
       this.tokensLayer,
+      this.fxOver,
+      this.tagsLayer,
       this.bubbles.c,
       this.labels.c,
       this.fogLayer,
@@ -504,7 +542,7 @@ export class Overlay {
 
   /** The stylesheet changed: everything is drawn again. */
   restyle() {
-    for (const p of [this.highlights, this.areas, this.picked, this.traps, this.entrances, this.frame, this.path, this.fields, this.bubbles, this.labels, this.distance, this.fx]) p.clear();
+    for (const p of [this.highlights, this.areas, this.picked, this.traps, this.entrances, this.frame, this.path, this.fields, this.bubbles, this.labels, this.distance]) p.clear();
     for (const t of this.tokens.values()) t.key = '';
     if (this.last) this.update(this.last);
   }
@@ -514,6 +552,9 @@ export class Overlay {
     this.last = spec;
     const css = this.css;
     const px = spec.px;
+
+    if (this.scene !== spec.scene) this.effects.clear();
+    this.effects.update(spec.effects);
 
     this.highlights.update(JSON.stringify([spec.highlights, px]), (c) => {
       for (const h of spec.highlights) {
@@ -525,9 +566,11 @@ export class Overlay {
       }
     });
 
-    this.areas.update(JSON.stringify([spec.areas.map((a) => [a.id, a.d, a.element]), spec.preview, px]), (c) => {
+    // (an area that is bursting right now is all fire, no outline)
+    const quiet = spec.areas.filter((a) => !this.effects.fills(a.id));
+    this.areas.update(JSON.stringify([quiet.map((a) => [a.id, a.d, a.element]), spec.preview, px]), (c) => {
       const gr = g();
-      for (const a of spec.areas) {
+      for (const a of quiet) {
         areaLight(gr, a.d, a.element, px, 0.7);
       }
       if (spec.preview) {
@@ -535,7 +578,6 @@ export class Overlay {
       }
       c.addChild(gr);
     });
-    this.flares(spec);
 
     this.picked.update(spec.picked.length ? JSON.stringify([spec.picked, px]) : '', (c) => {
       // (how far the light reaches past the thing: at least 16 pixels, so it shows when zoomed out)
@@ -669,9 +711,10 @@ export class Overlay {
       }
     });
 
-    this.labels.update(JSON.stringify(spec.labels), (c) => {
+    const names = spec.labels.filter((l) => !this.effects.fills(l.area));
+    this.labels.update(JSON.stringify(names), (c) => {
       const look = css.get('text.area-label');
-      for (const l of spec.labels) {
+      for (const l of names) {
         const t = label(l.text, l.size, look, { strokeWidth: look.width, anchorY: 0.8 });
         t.position.set(l.x, l.y);
         t.rotation = (l.rot * Math.PI) / 180;
@@ -697,42 +740,19 @@ export class Overlay {
     });
   }
 
-  /** A spell just cast flares up in its colour, then fades (about 1.6 s). */
-  private flares(spec: OverlaySpec) {
-    const now = Date.now();
-    const live = spec.areas.filter((a) => now - a.fxAt < 1600);
-    const step = Math.floor(now / 50);
-    this.fx.update(live.length ? JSON.stringify([live.map((a) => a.id), step, spec.px]) : '', (c) => {
-      for (const a of live) {
-        const t = Math.min(1, (now - a.fxAt) / 1600);
-        const fill = t < 0.3 ? 0.85 - t : 0.55 * (1 - (t - 0.3) / 0.7);
-        const gr = g();
-        shape(gr, flatten(a.d), this.css.get(`path.area-fx.fx-${a.element}`), { width: 6 * spec.px, fillAlpha: fill / Math.max(0.01, this.css.get(`path.area-fx.fx-${a.element}`).fill?.alpha ?? 1), strokeAlpha: 1 - t });
-        c.addChild(gr);
-      }
-    });
-    if (live.length) {
-      this.fxUntil = Math.max(this.fxUntil, ...live.map((a) => a.fxAt + 1600));
-      requestAnimationFrame(() => {
-        if (this.last && Date.now() < this.fxUntil + 60) {
-          this.flares(this.last);
-          this.onChange();
-        }
-      });
-    }
-  }
-
   /** A token's picture cut to its circle (made once per picture). */
   private picture(p: TokenPic): Texture | null {
     const have = this.pics.get(p.key);
     if (have instanceof Texture) return have;
     if (have) return null;
     this.pics.set(p.key, 'loading');
-    const img = new Image();
-    img.src = p.url;
-    img
-      .decode()
-      .then(() => {
+    // (only its own part of the art's sheet, unpacked beside the page: the page would unpack the
+    // whole sheet for it, which held a phone up for more than a second)
+    const [x, y] = [Math.floor(p.sx), Math.floor(p.sy)];
+    fetch(p.url)
+      .then((r) => r.blob())
+      .then((b) => createImageBitmap(b, x, y, Math.ceil(p.sx + p.sw) - x, Math.ceil(p.sy + p.sh) - y))
+      .then((img) => {
         const R = 0.62;
         const px = 192;
         const c = document.createElement('canvas');
@@ -741,7 +761,8 @@ export class Overlay {
         ctx.beginPath();
         ctx.arc(R * px, R * px, R * px, 0, Math.PI * 2);
         ctx.clip();
-        ctx.drawImage(img, p.sx, p.sy, p.sw, p.sh, (p.x + R) * px, (p.y + R) * px, p.w * px, p.h * px);
+        ctx.drawImage(img, p.sx - x, p.sy - y, p.sw, p.sh, (p.x + R) * px, (p.y + R) * px, p.w * px, p.h * px);
+        img.close();
         this.pics.set(p.key, new Texture({ source: new ImageSource({ resource: c, scaleMode: 'linear' }) }));
         for (const t of this.tokens.values()) t.key = '';
         if (this.last) this.drawTokens(this.last);
@@ -777,32 +798,43 @@ export class Overlay {
   private drawTokens(spec: OverlaySpec) {
     const css = this.css;
     const keep = new Set<string>();
-    const jump = this.scene !== spec.scene || still();
+    const elsewhere = this.scene !== spec.scene;
+    const jump = elsewhere || still();
     this.scene = spec.scene;
-    spec.tokens.forEach((t, order) => {
+    // Who is being struck right now looks as before until the blow lands; who has fallen lies
+    // under those who stand.
+    const tokens = spec.tokens
+      .map((t) => {
+        const was = this.tokens.get(t.id)?.shown;
+        return was && this.effects.holds(t.id) ? { ...t, out: was.out, bloodied: was.bloodied, hp: was.hp, condition: was.condition } : t;
+      })
+      .sort((a, b) => Number(!!b.out) - Number(!!a.out));
+    tokens.forEach((t, order) => {
       keep.add(t.id);
       const key = JSON.stringify({ ...t, x: 0, y: 0, look: 0 });
       let have = this.tokens.get(t.id);
       if (!have) {
-        have = { c: new Container(), under: new Container(), key: '', lit: { pic: null, shadow: null, turns: [] }, x: t.x, y: t.y, a: t.look, to: { x: t.x, y: t.y, a: t.look }, walk: null };
+        if (!elsewhere) this.effects.came(t.id);
+        have = { id: t.id, shown: t, c: new Container(), under: new Container(), tags: new Container(), key: '', lit: bare(), x: t.x, y: t.y, a: t.look, to: { x: t.x, y: t.y, a: t.look }, walk: null };
         this.tokens.set(t.id, have);
         this.lightsLayer.addChild(have.under);
         this.tokensLayer.addChild(have.c);
+        this.tagsLayer.addChild(have.tags);
       }
-      if (this.tokensLayer.getChildIndex(have.c) !== order) this.tokensLayer.setChildIndex(have.c, Math.min(order, this.tokensLayer.children.length - 1));
-      this.send(have, t, spec, jump);
-      for (const k of [have.c, have.under]) k.scale.set(t.span);
+      if (this.tokensLayer.getChildIndex(have.c) !== order) for (const [layer, k] of [[this.tokensLayer, have.c], [this.tagsLayer, have.tags]]) layer.setChildIndex(k, Math.min(order, layer.children.length - 1));
+      have.shown = t;
+      this.send(have, t, spec, jump || this.effects.jumps(t.id));
+      for (const k of [have.c, have.under, have.tags]) k.scale.set(t.span);
       if (have.key !== key) {
         have.key = key;
-        for (const k of [...have.c.removeChildren(), ...have.under.removeChildren()]) k.destroy({ children: true });
-        have.lit = this.drawToken(have.c, have.under, t, css);
+        for (const k of [...have.c.removeChildren(), ...have.under.removeChildren(), ...have.tags.removeChildren()]) k.destroy({ children: true });
+        have.lit = this.drawToken(have.c, have.under, have.tags, t, css);
       }
       this.pose(have);
     });
     for (const [id, have] of this.tokens)
       if (!keep.has(id)) {
-        have.c.destroy({ children: true });
-        have.under.destroy({ children: true });
+        for (const k of [have.c, have.under, have.tags]) k.destroy({ children: true });
         this.tokens.delete(id);
       }
   }
@@ -840,7 +872,12 @@ export class Overlay {
   tick(now: number): boolean {
     const dt = Math.min(0.05, (now - this.ticked) / 1000);
     this.ticked = now;
-    let busy = false;
+    let busy = this.effects.tick(now);
+    if (busy) {
+      // (somebody has just been hit: they look it from now on)
+      if (this.effects.changed && this.last) this.update(this.last);
+      for (const f of this.tokens.values()) this.pose(f);
+    }
     for (const f of this.tokens.values()) {
       if (!f.walk && f.a === f.to.a) continue;
       busy = true;
@@ -868,9 +905,34 @@ export class Overlay {
   private pose(f: Figure) {
     f.c.position.set(f.x, f.y);
     f.under.position.set(f.x, f.y);
+    f.tags.position.set(f.x, f.y);
+    // What a blow does to it, or how it lies there.
+    const p = this.effects.pose(f.id, !!f.shown.out);
+    const [dx, dy] = p ? [p.dx / UNIT / f.shown.span, p.dy / UNIT / f.shown.span] : [0, 0];
     // (the pictures look down when they aren't turned)
-    for (const s of f.lit.turns) s.rotation = f.a - Math.PI / 2;
+    for (const s of f.lit.turns) {
+      s.rotation = f.a - Math.PI / 2 + (p?.turn ?? 0);
+      s.position.set(dx, dy);
+    }
+    for (const s of f.lit.flat) s.position.set(dx, dy);
     this.lightToken(f.lit, f.x, f.y);
+    const { pic, shadow, width, alpha } = f.lit;
+    if (pic) {
+      pic.width = pic.height = width * (p?.size ?? 1);
+      pic.alpha = alpha * (p?.alpha ?? 1);
+      if (p?.fall) pic.tint = tinted(pic.tint, fallenTint(p));
+    }
+    if (shadow && p) {
+      shadow.position.set(shadow.x + dx, shadow.y + dy);
+      shadow.alpha *= (1 - 0.5 * p.fall) * p.alpha;
+    }
+  }
+
+  /** A creature as the effects see it. */
+  private standing(f: Figure): Standing {
+    const t = f.shown;
+    const { pic, width } = f.lit;
+    return { id: f.id, x: f.x, y: f.y, a: f.a, span: t.span, w: width * t.span, pic: pic?.texture ?? null, down: !!t.out, bleeds: t.bleeds };
   }
 
   /** Who is walking past a point right now (a tap there means them, not the ground). */
@@ -906,13 +968,14 @@ export class Overlay {
     return (ch(L.data[k], gr, BEAM_COLOUR[0]) << 16) | (ch(L.data[k + 1], gg, BEAM_COLOUR[1]) << 8) | ch(L.data[k + 2], gb, BEAM_COLOUR[2]);
   }
 
-  /** Draws one creature. `under`: its light on the ground, below every creature, so it never washes out a neighbour or a name. */
-  private drawToken(c: Container, under: Container, t: TokenSpec, css: CssProbe): Lit {
-    const lit: Lit = { pic: null, shadow: null, turns: [] };
+  /** Draws one creature. `under`: its light on the ground, below every creature, so it never washes out a neighbour or a name; `tags`: its name, above all of them. */
+  private drawToken(c: Container, under: Container, tags: Container, t: TokenSpec, css: CssProbe): Lit {
+    const lit = bare();
     const cls = `g.token.${t.kind}${t.hidden ? '.hidden-token' : ''}${t.selected ? '.selected' : ''}${t.dragging ? '.dragging' : ''}${t.current ? '.current' : ''}${t.out === 'out' ? '.down' : ''}${t.out === 'dying' ? '.dying' : ''}${t.out === 'stable' ? '.stable' : ''}`;
     const whole = css.get(cls);
     // (on the DM's map, a creature the party can't see is faded)
     c.alpha = whole.opacity * (t.editing ? 0.45 : 1) * (t.unseen ? 0.62 : 1) * (t.ghost ? 0.5 : 1);
+    tags.alpha = c.alpha;
     // No rings: a pale light on the ground under the one picked (or dragged), and a warm glow
     // under the one whose turn it is.
     if (t.chosen) under.addChild(...goldLight(t.chosen, t.chosen));
@@ -988,6 +1051,8 @@ export class Overlay {
         lit.turns.push(on);
       }
       lit.pic = sp;
+      lit.width = sp.width;
+      lit.alpha = sp.alpha;
       lit.turns.push(sp);
       lit.shadow = shadow;
       // The short name on a small tag.
@@ -1009,7 +1074,9 @@ export class Overlay {
       tg.rect(-half * S, -0.13 * S, 0.05 * S, 0.26 * S).fill(tokenColour);
       tag.addChild(tg);
       tag.addChild(label(t.label, TAG.font, css.get('g.token>g.token-tag>text.token-label')));
-      c.addChild(tag);
+      // (struck through: they are out of it)
+      if (t.out === 'out') tag.addChild(g().moveTo(-half * 0.8 * S, 0.01 * S).lineTo(half * 0.8 * S, -0.01 * S).stroke({ color: 0x5a1c12, width: 0.035 * S, alpha: 0.9 }));
+      tags.addChild(tag);
     } else {
       strokeRing();
       const body = css.get(`${cls}>circle.token-body`);
@@ -1023,11 +1090,13 @@ export class Overlay {
         const st = strokeOf(mark, mark.width);
         if (st) gr.stroke(st);
       }
-      c.addChild(gr);
       const l = label(t.label, 0.3, css.get(`${cls}>text.token-label`));
       l.rotation = (t.rotation * Math.PI) / 180;
+      const round = new Container();
+      round.addChild(gr, l);
       l.position.set(0, 0.01);
-      c.addChild(l);
+      c.addChild(round);
+      lit.flat.push(round);
     }
     const marks = g();
     if (t.unseen) {
@@ -1038,12 +1107,6 @@ export class Overlay {
     if (t.current && !pic) {
       const look = css.get(`${cls}>circle.turn-ring`);
       dashLoops(marks, [circleLoop(0, 0, 0.58)], look.dash ?? [0.12, 0.08], S);
-      const st = strokeOf(look, look.width);
-      if (st) marks.stroke(st);
-    }
-    if (t.out === 'out') {
-      const look = css.get(`${cls}>path.down-cross`);
-      marks.moveTo(-0.25 * S, -0.25 * S).lineTo(0.25 * S, 0.25 * S).moveTo(0.25 * S, -0.25 * S).lineTo(-0.25 * S, 0.25 * S);
       const st = strokeOf(look, look.width);
       if (st) marks.stroke(st);
     }
@@ -1075,7 +1138,7 @@ export class Overlay {
       inner.addChild(bg);
       const look = css.get(`${cl}>text.condition-label`);
       inner.addChild(label(t.condition.text, 0.17, look));
-      c.addChild(tag);
+      tags.addChild(tag);
     }
     if (t.bloodied) {
       // Under its name tag (lower when a condition stands there).
@@ -1090,7 +1153,7 @@ export class Overlay {
       if (look) bg.fill(look);
       inner.addChild(bg, label(t.bloodied, 0.17, css.get('g.condition-tag.dying>text.condition-label')));
       tag.addChild(inner);
-      c.addChild(tag);
+      tags.addChild(tag);
     }
     // Small round marks: a number or a fraction, or a line icon.
     const badge = (x: number, y: number, chain: string, r: number, mark: { text: string; size: number } | { icon: IconName; size: number }) => {
@@ -1244,6 +1307,7 @@ export class Overlay {
   }
 
   destroy() {
+    this.effects.destroy();
     for (const t of this.pics.values()) if (t instanceof Texture) t.destroy(true);
     this.world.destroy({ children: true });
   }

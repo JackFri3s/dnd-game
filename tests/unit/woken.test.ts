@@ -14,8 +14,8 @@ test('only the change goes out, to those who have the map; the card only to the 
     places: { p1: place }, placeId: 'p1', placeRev: 4, exploredRev: 1, board: place.size, tokens: {}, characters: {}, combat: null, areas: [], rolls: [],
     settings: { fog: false }, table: {}, members: { dm: member('dm', 'dm'), ana: member('ana', 'player'), late: member('late', 'player') },
   } as unknown as StoredRoom;
-  const device = (clientId: string, placeRev: number) => {
-    let att: Attachment = { clientId, placeRev, exploredRev: 1 };
+  const device = (memberId: string, placeRev: number) => {
+    let att: Attachment = { memberId, placeRev, exploredRev: 1 };
     const got: string[] = [];
     return { got, send: (m: string) => got.push(m), deserializeAttachment: () => att, serializeAttachment: (a: Attachment) => (att = a) };
   };

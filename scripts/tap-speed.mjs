@@ -38,6 +38,17 @@ function probe() {
   addEventListener('DOMContentLoaded', () => {
     new PerformanceObserver((l) => l.getEntries().forEach((e) => P.long.push({ at: e.startTime, ms: e.duration }))).observe({ type: 'longtask' });
   });
+  // What the answers are looked for with, on every frame: everywhere but in the map's hidden drawing.
+  // (Looking through that too, twenty thousand shapes in a town, slowed the page down more than the game did.)
+  let board = null;
+  window.__all = (sel) => {
+    if (!board?.isConnected) board = document.querySelector('.map-board');
+    if (!board) return [...document.querySelectorAll(sel)];
+    const found = [...board.querySelector(':scope > .map-hits').querySelectorAll(sel)];
+    for (let n = board; n !== document.body; n = n.parentElement)
+      for (const c of n.parentElement.children) if (c !== n) found.push(...(c.matches(sel) ? [c] : []), ...c.querySelectorAll(sel));
+    return found;
+  };
 }
 const t = { base, errors: [], seed: 777, log: () => {}, browser: { newContext: async (o) => { const c = await browser.newContext(o); await c.addInitScript(probe); return c; } } };
 let { table, dm, phones } = await startGame(t, { players: ['Ana'] });
@@ -152,7 +163,7 @@ async function measure(who, name, act, answers, { from = 'start' } = {}) {
   rows.push(row);
   console.log(`${who.padEnd(6)} ${name.padEnd(26)} answer ${String(answer ?? '-').padStart(5)} ms   frozen: dm ${String(frozen.dm).padStart(4)}  phone ${String(frozen.phone).padStart(4)}  main ${String(frozen.main).padStart(4)}   ${how}`);
 }
-const q = (sel) => `document.querySelector(${JSON.stringify(sel)})`;
+const q = (sel) => `window.__all(${JSON.stringify(sel)})[0]`;
 /** The token's centre on that page, now (to see it move). */
 const at = (p, name) => centre(p.getByTestId(`token-${name}`));
 const movedFrom = (name, from) => `(() => { const r = ${q(`[data-testid="token-${name}"]`)}?.getBoundingClientRect(); return r && Math.hypot(r.x + r.width / 2 - ${from.x}, r.y + r.height / 2 - ${from.y}) > 8; })()`;
@@ -213,14 +224,14 @@ if (pdoor) {
   const id = await pdoor.getAttribute('data-testid');
   const was = id ? await ana.getByTestId(id).getAttribute('class').catch(() => '') : '';
   const errors = await ana.locator('.error').count();
-  if (id) await measure('phone', 'tap a door', () => tapEl(ana, pdoor), [[ana, `${q(`[data-testid="${id}"]`)}?.getAttribute('class') !== ${JSON.stringify(was)} || document.querySelectorAll('.error').length !== ${errors}`]]);
+  if (id) await measure('phone', 'tap a door', () => tapEl(ana, pdoor), [[ana, `${q(`[data-testid="${id}"]`)}?.getAttribute('class') !== ${JSON.stringify(was)} || window.__all('.error').length !== ${errors}`]]);
 }
 const pway = await nearest(ana, '.entrance', 'Ana');
 if (pway) {
   // (the refusal of the door before this goes first: it would look like an answer)
   await ana.locator('.error').first().waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
   const errors = await ana.locator('.error').count();
-  await measure('phone', 'tap a way in', () => tapEl(ana, pway), [[ana, `${q('[data-testid="entrance-bar"]')} || document.querySelectorAll('.error').length > ${errors}`]]);
+  await measure('phone', 'tap a way in', () => tapEl(ana, pway), [[ana, `${q('[data-testid="entrance-bar"]')} || window.__all('.error').length > ${errors}`]]);
 }
 
 // ---- a turn in a fight, on the player's phone: tap an enemy, attack it, tap the ground ----

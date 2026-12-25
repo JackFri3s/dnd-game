@@ -58,8 +58,15 @@ export class MapEngine {
     app.stage.addChild(this.tiles.container, this.overlay.world);
     app.stage.eventMode = 'none';
     app.stage.interactiveChildren = false;
+    addEventListener('pointerdown', this.press, { capture: true, passive: true });
     this.frame = requestAnimationFrame(this.loop);
   }
+
+  /** A tap anywhere: its answer goes before the next frame of an effect. */
+  private press = () => {
+    const now = performance.now();
+    this.rested = Math.max(this.rested, now + this.overlay.effects.makeWay(now));
+  };
 
   /** Makes the map's canvas in `host` (throws when the device can't draw with WebGL). */
   static async create(host: HTMLElement, w: number, h: number): Promise<MapEngine> {
@@ -183,6 +190,9 @@ export class MapEngine {
     if (this.running && !this.frame) this.frame = requestAnimationFrame(this.loop);
   }
 
+  private effects = '';
+  private rested = 0;
+
   private loop = (now: number) => {
     this.frame = 0;
     if (!this.running) return;
@@ -193,7 +203,11 @@ export class MapEngine {
     this.tiles.ask(now);
     const fading = this.tiles.animate(now);
     // (creatures walking or turning)
-    if (this.overlay.tick(now)) this.dirty = true;
+    if ((this.dirty || now >= this.rested) && this.overlay.tick(now)) this.dirty = true;
+    // (for checks: see `load`)
+    const { running, peak, cover, shown } = this.overlay.effects.load;
+    const effects = `${running} ${peak} ${cover} ${shown}`;
+    if (effects !== this.effects) this.host.dataset.effects = this.effects = effects;
     if (fading) this.dirty = true;
     const drew = this.dirty;
     if (this.dirty) {
@@ -201,6 +215,7 @@ export class MapEngine {
       const t0 = performance.now();
       this.app.render();
       this.onFrame(performance.now() - t0);
+      this.rested = now + this.overlay.effects.rest();
     }
     // (on the page for checks and screenshots: whether every tile on screen is painted)
     const painted = this.tiles.settled ? 'yes' : 'no';
@@ -210,7 +225,7 @@ export class MapEngine {
       const s = this.tiles.stats;
       if (painted === 'yes') this.host.dataset.tiles = `${s.made} ${s.made ? Math.round(s.paintMs / s.made) : 0}`;
     }
-    this.idle = drew || fading || painted === 'no' ? 0 : this.idle + 1;
+    this.idle = drew || fading || painted === 'no' || now < this.rested ? 0 : this.idle + 1;
     if (this.idle < 30) this.wake();
     else {
       clearTimeout(this.beat);
@@ -223,6 +238,7 @@ export class MapEngine {
 
   destroy() {
     this.running = false;
+    removeEventListener('pointerdown', this.press, { capture: true });
     cancelAnimationFrame(this.frame);
     clearTimeout(this.beat);
     this.tiles.destroy();

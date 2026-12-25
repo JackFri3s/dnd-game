@@ -174,6 +174,14 @@ export class SvgWalker {
     this.stale = true;
   }
 
+  /** Another map: its pictures are counted from the start (the painter lets the last map's go). */
+  anew() {
+    this.images = [];
+    this.imageIds.clear();
+    this.kept = new WeakMap();
+    this.stale = true;
+  }
+
   stop() {
     this.watch?.disconnect();
     this.watch = null;

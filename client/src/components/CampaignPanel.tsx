@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CampaignSummary, RoomState, SnapshotInfo } from '../../../shared/protocol.ts';
+import { RemoveButtons } from './KeepOut.tsx';
 import type { GameStore } from '../game.ts';
 import { Icon } from './Icon.tsx';
 
@@ -409,15 +410,18 @@ function CoDms({ store, state, onError }: { store: GameStore; state: RoomState; 
             {m.name} <span className="hint">co-DM{!m.connected && ' · away'}</span>
           </span>
           {!me?.coDm && (
-            <button
-              className="button small"
-              onClick={() => confirm(`Remove ${m.name} as co-DM?`) && store.request('dm:kick', { memberId: m.id }).then(() => onError(null), (e: Error) => onError(e.message))}
-            >
-              Remove
-            </button>
+            <RemoveButtons store={store} player={m} run={(p) => void p.then(() => onError(null), (e: Error) => onError(e.message))} />
           )}
         </li>
       ))}
+      {me?.coDm && (
+        <li>
+          <span className="grow hint">Is this your campaign? Lead the game from this device; the other DM stays as co-DM until you remove them.</span>
+          <button className="button small" onClick={() => store.request('dm:lead', {}).then(() => onError(null), (e: Error) => onError(e.message))} data-testid="dm-lead">
+            Be the main DM
+          </button>
+        </li>
+      )}
     </ul>
   );
 }

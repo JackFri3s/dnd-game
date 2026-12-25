@@ -30,6 +30,7 @@ const index = {
   atlases: ['atlas-0-test.webp'],
   sprites: [sprite],
   things: { tree: [0], 'tree-small': [0], 'player:human:*': [0], 'monster:goblin-warrior': [0] },
+  fx: { file: 'fx-test.webp', w: 64, h: 64, at: {} },
 };
 
 export default async function (t) {
@@ -40,13 +41,19 @@ export default async function (t) {
   const browser = {
     newContext: async (opts) => {
       const context = await t.browser.newContext(opts);
-      if (opts?.acceptDownloads) return context;
+      if (opts?.acceptDownloads) {
+        // (a computer with the real art in art-build/ would give it to the DM too)
+        await context.route('**/api/art/**', (route) => route.fulfill({ status: 404, body: '' }));
+        return context;
+      }
       await context.addInitScript(() => localStorage.setItem('dnd.art', 'local'));
       await context.route('**/api/art/**', (route) => {
         const file = new URL(route.request().url()).pathname.split('/').pop();
         asked.push(file);
         if (/^index(-\d+)?\.json$/.test(file)) return route.fulfill({ contentType: 'application/json', body: JSON.stringify(index) });
         if (/^atlas-0-test(\.(sd|hi|lo))?\.webp$/.test(file)) return route.fulfill({ contentType: 'image/webp', body: atlas });
+        // (the sheet of the fight's effects fails the first time each device asks for it)
+        if (/^fx-/.test(file) && asked.filter((f) => f === file).length > 1) return route.fulfill({ contentType: 'image/webp', body: atlas });
         return route.fulfill({ status: 404, body: '' });
       });
       return context;
@@ -88,4 +95,17 @@ export default async function (t) {
   check((await dm.getByTestId('token-Ana').locator('.token-pic').count()) === 0, "the DM's token is the drawn disc");
   check((await dm.locator('.art-spots').count()) === 0, "the DM's trees are drawn");
   check((await dm.getByTestId('art-credit').count()) === 0, 'no credit without art');
+
+  // The effects' pictures are asked for when a fight begins, and again at the next one if that failed.
+  const sheets = () => asked.filter((f) => f === 'fx-test.webp').length;
+  for (const [n, what] of [[1, 'the first fight asks for the sheet'], [2, 'after a failed download the next fight asks again'], [2, 'once it is there nobody asks any more']]) {
+    await dm.getByTestId('tab-combat').click();
+    await dm.getByTestId('start-combat').click();
+    await table.getByTestId('initiative-bar').waitFor();
+    await until(() => sheets() >= n, what);
+    await table.waitForTimeout(500);
+    check(sheets() === n, `${what} (${sheets()})`);
+    await dm.getByTestId('end-fight').click();
+    await table.getByTestId('initiative-bar').waitFor({ state: 'detached' });
+  }
 }
