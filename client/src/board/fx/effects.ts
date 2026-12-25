@@ -100,9 +100,9 @@ export class Effects {
     return this.stage;
   }
 
-  /** For checks: how much the last frame held, and the most so far. */
+  /** For checks: how many play, and the most pieces and squares of picture in one frame so far. */
   get load() {
-    return { running: this.running.length, pieces: this.stage?.pieces ?? 0, peak: this.stage?.peak ?? 0, cover: this.stage?.cover ?? 0, q: this.stage?.q ?? 1 };
+    return { running: this.running.length, peak: this.stage?.peak ?? 0, cover: Math.round((this.stage?.widest ?? 0) / UNIT / UNIT) };
   }
 
   update(spec: EffectsSpec) {

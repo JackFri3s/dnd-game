@@ -304,6 +304,16 @@ paths. How the pieces fit together:
   on a phone), a warm glow under the one whose turn it is. Things have none either: a door, chest, way in
   or trap that is tapped gets a soft gold glow in its own shape (`picked` in `board/overlay.ts`).
 
+### The effects of a fight
+`client/src/board/fx/`, drawn with PixiJS over the map while something happens, and not at all otherwise.
+- **From strike to picture:** `table.ts` (weapon, spell or damage type to an effect; no drawing), `when.ts` (when it starts and lands), `effects.ts` (plays them, keeps the marks, moves and lays down the creatures), `weapons.ts` and `spells.ts` (the scenes), `pieces.ts` (what they share: flames, blood, dust, a dodge, a fall), `stage.ts` (pools of pictures, light, walls), `sheet.ts` (the pictures).
+- **A frame depends only on the time** since the effect began, never on the frame before: a slow device misses frames, not the axe. Lengths are in sixtieths of a square.
+- **A new effect** is a line in `table.ts` when its looks exist; else a function that puts pictures down with `S.s(layer, name, x, y, …)`, light with `S.light` and `S.glow`. Whatever burns or shines gives light. No plain circles or discs: a burst is made of flames, smoke and light, uneven at the edge, and leaves something behind.
+- **Light** multiplies what is under it (the painting gets brighter, not whiter), cut to what can be seen from there (`S.reach`); creatures near it throw a shadow away from it.
+- **Limits:** at most 520 pieces a frame (240 on a phone) and 8 scenes at once; fewer when frames get slow (`Effects.pace`). `data-effects` on the map says how many play, and the most pieces and squares of picture in one frame.
+- **Without the packs' art** everything is painted in code (`sheet.ts`), simpler but complete.
+- **Pictures from the packs:** one sheet, `fx-….webp` (2.8 MB; phones get `.sd.webp`, 0.8 MB), loaded when a fight begins. `npm run art:effects` makes it and a new index from the newest one; `art:build` empties its folder, so run it after that.
+
 ### Out of doors: depth and countries
 **Green country** (woodland and the other green lands: `climateOf` gives `green`) has the same pictures as ever,
 in fuller light (coats `meadow`, `tilled`, `leafy`), under the lie of the land and the shadows below. The rule: the
@@ -374,6 +384,6 @@ Open the game with `?art=local` on each screen (remembered on that device; `?art
 5. Commit `wrangler.jsonc` and the new types, let CI pass, deploy as usual.
 
 A new build makes new atlas names (they are named by their content), so devices download only
-what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-19.json` now): when a build
+what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-20.json` now: the same as 19 with the sheet of the fight effects): when a build
 looks different, give the index a new name, so screens still running the old game keep the old
 index and its atlases. Old atlases can be deleted only once no deployed game reads their index.

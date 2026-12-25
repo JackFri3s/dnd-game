@@ -183,6 +183,8 @@ export class MapEngine {
     if (this.running && !this.frame) this.frame = requestAnimationFrame(this.loop);
   }
 
+  private effects = '';
+
   private loop = (now: number) => {
     this.frame = 0;
     if (!this.running) return;
@@ -194,6 +196,10 @@ export class MapEngine {
     const fading = this.tiles.animate(now);
     // (creatures walking or turning)
     if (this.overlay.tick(now)) this.dirty = true;
+    // (for checks: how many effects play, and the most pieces and squares of picture so far)
+    const { running, peak, cover } = this.overlay.effects.load;
+    const effects = `${running} ${peak} ${cover}`;
+    if (effects !== this.effects) this.host.dataset.effects = this.effects = effects;
     if (fading) this.dirty = true;
     const drew = this.dirty;
     if (this.dirty) {

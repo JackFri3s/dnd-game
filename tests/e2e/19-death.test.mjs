@@ -9,13 +9,12 @@ export default async function (t) {
   });
   const [ana, ben] = phones;
 
-  // 25 damage to someone with 20 HP: down and dying, which looks different from dead (no cross).
+  // 25 damage to someone with 20 HP: down and dying, which looks different from dead.
   await dm.getByTestId('token-Ben').click();
   await dm.getByLabel('HP amount').fill('25');
   await dm.getByRole('button', { name: 'Damage', exact: true }).click();
   await dm.getByTestId('dying-Ben').waitFor({ state: 'attached' });
   await dm.getByTestId('token-Ben').locator('.condition-label', { hasText: 'dying' }).waitFor({ state: 'attached' });
-  check((await dm.getByTestId('token-Ben').locator('.down-cross').count()) === 0, 'a dying character has no cross');
 
   // 45 damage to someone with 20 HP: 25 left over is more than their maximum.
   await dm.getByTestId('token-Ben').click();

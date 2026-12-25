@@ -174,8 +174,9 @@ export class Stage {
   /** For checks: the pieces of the last frame, and the most there were. */
   pieces = 0;
   peak = 0;
-  /** How many screens' worth of pixels the last frame laid over each other. */
+  /** How much picture the last frame laid over each other (in the effects' units, squared), and the most. */
   cover = 0;
+  widest = 0;
   private walls: Seg[] = [];
   private seen = new Map<string, Shape | null>();
 
@@ -296,6 +297,7 @@ export class Stage {
     this.shine();
     for (const p of Object.values(this.pools)) p.done();
     this.peak = Math.max(this.peak, this.pieces);
+    this.widest = Math.max(this.widest, this.cover);
   }
 
   /** What an effect leaves behind: `draw` draws its last moment, of which only the marks are kept. */
