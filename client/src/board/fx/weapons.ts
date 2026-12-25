@@ -3,7 +3,7 @@
 import { between, back, clamp, in3, inOut, luck, mix, out3, type Stage } from './stage.ts';
 import { COLOURS, angle, type Body, type Pieces } from './pieces.ts';
 import { flourish } from './spells.ts';
-import { shotSpeed, UNIT, type Beast, type Move } from './table.ts';
+import { lengthOf, shotSpeed, SIZES, UNIT, type Beast, type Move } from './table.ts';
 import { TRAIL } from './sheet.ts';
 import type { Scene } from './when.ts';
 import type { Strike } from '../../../../shared/protocol.ts';
@@ -79,9 +79,6 @@ export function lands(a: Act, h: Hit, ang: number, o: { force?: number; blunt?: 
 
 /** How far it has to go to reach the other: a longer step from further off. */
 const gapOf = (p: Body, q: Body) => Math.max(0, Math.hypot(p.x - q.x, p.y - q.y) - p.r - q.r);
-/** Weapons are drawn larger than life, small ones the most: a dagger has to be seen from the couch. */
-const grand = (len: number) => 26 + len * 1.1;
-const bigger = (p: Body) => (p.r > 40 ? Math.min(1.5, p.r / 40) : 1);
 
 function swing(a: Act, m: Of<'swing'>) {
   const { S, F, t } = a;
@@ -98,12 +95,12 @@ function swing(a: Act, m: Of<'swing'>) {
   if (p || m.conjured) {
     // (a weapon of light strikes from where it floats, beside its target)
     const own: Body = m.conjured || !p ? { ...q, x: q.x - Math.cos(ang) * 54, y: q.y - Math.sin(ang) * 54, r: 30, dx: 0, dy: 0, turn: 0 } : p;
-    const z = bigger(own);
+    const len = lengthOf(m.len, own.r);
     // The body: coils, springs forward, comes back.
     const co = out3(clamp(t / W));
     const sp = between(t, W, W + C);
     const re = inOut(between(t, W + C + 0.2, W + C + 0.6));
-    const reach = m.len * z > 78 ? 0.3 : 0.75;
+    const reach = m.len > 1 ? 0.3 : 0.75;
     const far = (crit ? 36 : 28) + Math.min(gapOf(own, q), 60) * reach;
     const f = (-15 * co * (1 - sp) + far * out3(sp)) * (1 - re);
     F.move(own, ang, f);
@@ -111,7 +108,6 @@ function swing(a: Act, m: Of<'swing'>) {
     F.face(own, ang, out3(clamp(t / 0.14)) * (1 - re));
     own.turn += (-0.5 * co * (1 - sp) + 0.55 * out3(sp)) * (1 - re) * d;
     // The blade.
-    const len = grand(m.len) * z;
     const R = len * 0.95 + own.r * 0.33;
     const seen = clamp(t / 0.09) * (1 - between(t, W + C + 0.3, W + C + 0.55));
     const at = (k: number) => ang + d * mix(-m.arc / 2 - 0.25, m.arc / 2 - 0.35, k);
@@ -149,7 +145,7 @@ function swing(a: Act, m: Of<'swing'>) {
     }
     F.dust(own.x - Math.cos(ang) * 10, own.y - Math.sin(ang) * 10 + 12, t - W, ang + 3.14, 7, 30, h.seed, 0.6);
   }
-  lands(a, h, ang, { force: m.force, blunt: m.blunt, ...(m.blunt ? {} : { cut: ang + d * 1.25, wide: 78 + m.len * 0.4 }), ...(m.conjured ? { colour: 0xe8dcff } : {}) });
+  lands(a, h, ang, { force: m.force, blunt: m.blunt, ...(m.blunt ? {} : { cut: ang + d * 1.25, wide: 76 + m.len * 32 }), ...(m.conjured ? { colour: 0xe8dcff } : {}) });
 }
 
 /** A burning, freezing, crackling weapon. */
@@ -174,14 +170,13 @@ function thrust(a: Act, m: Of<'thrust'>) {
   const crit = a.scene.crit;
   if (p) {
     const W = m.wind * (crit ? 1.5 : 1);
-    const z = bigger(p);
-    const len = grand(m.len) * z;
+    const len = lengthOf(m.len, p.r);
     const co = out3(clamp(t / W));
     const sp = out3(between(t, W, W + 0.09));
     const re = inOut(between(t, W + 0.3, W + 0.6));
     const gap = gapOf(p, h.b);
     // (a long shaft does the reaching, a dagger needs the step)
-    const step = Math.min(m.len > 64 ? 24 + gap * 0.3 : 32 + gap * 0.75, 66);
+    const step = Math.min(m.len > 0.75 ? 24 + gap * 0.3 : 32 + gap * 0.75, 66);
     const f = (-16 * co * (1 - sp) + step * sp) * (1 - re);
     F.move(p, ang, f);
     F.face(p, ang, out3(clamp(t / 0.12)) * (1 - re));
@@ -194,7 +189,7 @@ function thrust(a: Act, m: Of<'thrust'>) {
     const out = mix(p.r * 0.1 - 16 * co, Math.max(-p.r * 0.5, aim - len), sp) * (1 - re) + re * p.r * 0.1;
     const [x, y] = [p.x + p.dx + Math.cos(ang) * out + Math.cos(side) * p.r * 0.3, p.y + p.dy + Math.sin(ang) * out + Math.sin(side) * p.r * 0.3];
     const tilt = ang - (0.12 * p.r) / Math.max(40, len);
-    const thick = m.len > 40 ? 1.3 : 1.1;
+    const thick = m.len > 0.5 ? 1.2 : 1.1;
     S.tool('shadow', m.tool, x + 6, y + 10, len, tilt, { a: 0.45 * seen, tint: 0, sx: thick });
     if (sp > 0 && t < W + 0.16) for (let i = 1; i < 5; i++) S.tool('over', m.tool, x - Math.cos(ang) * i * 11, y - Math.sin(ang) * i * 11, len, tilt, { a: 0.2 * (1 - i / 5), sx: thick });
     S.tool('over', m.tool, x, y, len, tilt, { a: seen, sx: thick });
@@ -221,7 +216,7 @@ function flight(S: Stage, x: number, y: number, ang: number, len: number, tint: 
   S.s('fx', 'tail', x, y, { ...look, a: a * 0.7, tint, add: true });
 }
 
-const SHOTS = { arrow: ['arrow', 62], bolt: ['bolt', 46], bullet: ['speck', 8], stone: ['boulder', 16], needle: ['bolt', 26], web: ['web1', 40] } as const;
+const SHOTS = { arrow: 'arrow', bolt: 'bolt', bullet: 'speck', stone: 'boulder', needle: 'bolt', web: 'web1' } as const;
 
 function shoot(a: Act, m: Of<'shoot'>) {
   const { S, F, t, by: p } = a;
@@ -231,20 +226,23 @@ function shoot(a: Act, m: Of<'shoot'>) {
   const ang = sideOf(a, h);
   const draw = m.draw * (a.scene.crit ? 1.25 : 1);
   const fin = t - draw;
-  const [pic, len] = SHOTS[m.shot];
+  const pic = SHOTS[m.shot];
+  const len = lengthOf(SIZES[m.shot], p?.r ?? 30);
   const flat = m.shot === 'bullet' || m.shot === 'stone' || m.shot === 'web';
   const shaft = (layer: 'over' | 'decal' | 'shadow', x: number, y: number, al: number, turn = ang, tint?: number, size = len) =>
     flat ? S.s(layer, pic, x, y, { w: size, a: al, rot: t * 14, ...(tint === undefined ? {} : { tint }) }) : lit(layer, x, y, al, turn, tint, size);
   // (a dark shaft on dark ground: it catches a little light)
   const lit = (layer: 'over' | 'decal' | 'shadow', x: number, y: number, al: number, turn: number, tint: number | undefined, size: number) => {
-    S.tool(layer, pic, x, y, size, turn, { ay: 0.05, sx: 1.35, a: al, ...(tint === undefined ? {} : { tint }) });
-    if (layer === 'over') S.tool('fx', pic, x, y, size, turn, { ay: 0.05, sx: 1.35, a: al * 0.7, tint: 0xffe6c0, add: true });
+    S.tool(layer, pic, x, y, size, turn, { ay: 0.05, sx: 1.2, a: al, ...(tint === undefined ? {} : { tint }) });
+    if (layer !== 'over') return;
+    S.tool('fx', pic, x, y, size, turn, { ay: 0.05, sx: 1.2, a: al, tint: 0xffe6c0, add: true });
+    S.s('fx', 'soft', x, y, { w: size * 1.5, sy: 0.14, ax: 0.83, rot: turn, a: al * 0.5, tint: 0xffe2b0, add: true });
   };
   const edgeOf = q.r * 0.3;
   const D = p ? Math.hypot(q.x - p.x, q.y - p.y) : 5 * UNIT;
   const from = p ? { x: p.x, y: p.y } : { x: q.x - Math.cos(ang) * 60, y: q.y - Math.sin(ang) * 60 };
   if (p) {
-    const z = bigger(p) * 1.45;
+    const tool = lengthOf(m.len, p.r);
     const seen = clamp(t / 0.1) * (1 - between(t, draw + 0.35, draw + 0.6));
     const pull = out3(between(t, 0.1, draw - 0.04)) * (fin < 0 ? 1 : Math.max(0, 1 - fin / 0.03));
     const kick = fin > 0 ? Math.exp(-fin * 14) : 0;
@@ -260,14 +258,14 @@ function shoot(a: Act, m: Of<'shoot'>) {
       if (fin < 0.06) for (let i = 0; i < 9; i++) S.s('over', 'speck', p.x + Math.cos(g) * i * 4.6, p.y + Math.sin(g) * i * 4.6, { w: i === 8 ? 8 : 2.6, a: seen, tint: i === 8 ? 0x8a8378 : 0x6a4a2c });
       if (fin < 0) S.s('fx', 'sweepS', p.x, p.y, { w: 84, rot: g - 1, a: 0.3 * seen, add: true });
     } else if (m.tool) {
-      const [layer, w] = ['over', m.len * z] as const;
+      const [layer, w] = ['over', tool] as const;
       if (/bow$|bow2$/.test(m.tool) && !/^cross|^hand/.test(m.tool)) S.s(layer, m.tool, bx, by, { w, rot: ang + 1.571 + twang * 0.05, a: seen });
       else S.tool(layer, m.tool, p.x + p.dx + Math.cos(ang) * p.r * 0.15, p.y + p.dy + Math.sin(ang) * p.r * 0.15, w, ang, { a: seen });
       // The arrow on the string.
-      if (fin < 0 && t > 0.08 && !flat) shaft('over', bx + Math.cos(ang) * (26 - 14 * pull) * z, by + Math.sin(ang) * (26 - 14 * pull) * z, seen);
+      if (fin < 0 && t > 0.08 && !flat) shaft('over', bx + Math.cos(ang) * len * (0.62 - 0.35 * pull), by + Math.sin(ang) * len * (0.62 - 0.35 * pull), seen);
     }
     if (gun && fin > 0) {
-      const [mx, my] = [p.x + Math.cos(ang) * (p.r * 0.15 + m.len * z), p.y + Math.sin(ang) * (p.r * 0.15 + m.len * z)];
+      const [mx, my] = [p.x + Math.cos(ang) * (p.r * 0.15 + tool), p.y + Math.sin(ang) * (p.r * 0.15 + tool)];
       if (fin < 0.12) {
         S.s('fx', 'cone', mx, my, { w: 20, sy: 1.3, ay: 0.95, rot: ang + 1.571, a: 1 - fin / 0.12, add: true });
         S.s('fx', 'spark4', mx, my, { w: 60, a: 1 - fin / 0.12, tint: 0xffd890, add: true });
@@ -327,8 +325,8 @@ function throws(a: Act, m: Of<'throw'>) {
   const q = h.b;
   const ang = sideOf(a, h);
   const wind = 0.34;
-  const z = p ? bigger(p) : 1;
-  const len = (m.tool === 'boulder' ? m.len * 1.25 : grand(m.len)) * z;
+  const len = lengthOf(m.len, p?.r ?? 30);
+  const z = Math.max(1, (p?.r ?? 30) / 40);
   const thing = (layer: 'over' | 'decal' | 'shadow', x: number, y: number, turn: number, al = 1, tint?: number) => S.tool(layer, m.tool, x, y, len, turn, { ay: 0.5, a: al, ...(tint === undefined ? {} : { tint }) });
   const from = p ?? { x: q.x - Math.cos(ang) * 60, y: q.y - Math.sin(ang) * 60, r: 0 };
   const D = Math.hypot(q.x - from.x, q.y - from.y);

@@ -14,7 +14,7 @@ export const UNIT = 60;
 
 interface Swing {
   act: 'swing';
-  /** The weapon's picture and its length. */
+  /** The weapon's picture and its length (SIZES). */
   tool: string;
   len: number;
   /** Drawn back, the cut itself (seconds), how far round it goes, how hard it lands. */
@@ -72,63 +72,81 @@ export interface Spell {
 }
 export type Move = (Swing | Thrust | Shoot | Throw | Beast | Spell) & { /** A flaming sword, a poisoned bite. */ power?: Power };
 
-const swing = (tool: string, len: number, wind: number, arc: number, force: number, more: Partial<Swing> = {}): Swing => ({ act: 'swing', tool, len, wind, cut: 0.09 + force * 0.03, arc, force, ...more });
-const thrust = (tool: string, len: number, wind: number, force: number): Thrust => ({ act: 'thrust', tool, len, wind, force });
-const shoot = (tool: string, len: number, draw: number, shot: Shot): Shoot => ({ act: 'shoot', tool, len, draw, shot });
-const cast = (tool: string, len: number, spin: boolean, sticks: boolean): Throw => ({ act: 'throw', tool, len, spin, sticks });
+/**
+ * How long everything one can hold is, as a share of the body height of the one who holds it (an
+ * ogre's club is an ogre's). True proportions with a little on top, as the drawn figures are stocky:
+ * a dagger is a forearm, a sword an arm, two-handed weapons at most a body, only weapons with
+ * reach longer. What makes them easy to see is their trail, their light and the dust, not their size.
+ */
+export const SIZES = {
+  dagger: 0.36, dart: 0.24, sickle: 0.4, hammer: 0.42, handaxe: 0.46, club: 0.5, pistol: 0.36,
+  shortsword: 0.55, scimitar: 0.58, mace: 0.58, morningstar: 0.62, warpick: 0.62, warhammer: 0.66, battleaxe: 0.68, flail: 0.68, longsword: 0.72, rapier: 0.72, blowgun: 0.6,
+  greatclub: 0.75, greataxe: 0.95, maul: 0.95, greatsword: 1, staff: 1, spear: 1, trident: 0.95, javelin: 0.8,
+  glaive: 1.2, halberd: 1.2, lance: 1.2, pike: 1.3,
+  shortbow: 0.7, longbow: 0.9, handbow: 0.36, crossbow: 0.6, crossbow2: 0.68, sling: 0.34, musket: 0.8,
+  arrow: 0.5, bolt: 0.34, needle: 0.2, stone: 0.12, bullet: 0.1, web: 0.55, boulder: 0.5,
+} as const;
+type Tool = keyof typeof SIZES;
+/** How long that is on the map, for somebody `r` across from the middle: a body lies a little longer than its square is wide. */
+export const lengthOf = (share: number, r: number) => share * r * 2.4;
+
+const swing = (tool: Tool, wind: number, arc: number, force: number, more: Partial<Swing> = {}): Swing => ({ act: 'swing', tool, len: SIZES[tool], wind, cut: 0.09 + force * 0.03, arc, force, ...more });
+const thrust = (tool: Tool, wind: number, force: number): Thrust => ({ act: 'thrust', tool, len: SIZES[tool], wind, force });
+const shoot = (tool: Tool, draw: number, shot: Shot): Shoot => ({ act: 'shoot', tool, len: SIZES[tool], draw, shot });
+const cast = (tool: Tool, spin: boolean, sticks: boolean): Throw => ({ act: 'throw', tool, len: SIZES[tool], spin, sticks });
 const beast = (act: Beast['act'], force = 1): Beast => ({ act, force });
 
 /** Every weapon of the rules, in the hand. */
 const HELD: Record<string, Move> = {
-  longsword: swing('longsword', 62, 0.24, 2.6, 1),
-  shortsword: swing('shortsword', 46, 0.17, 2.1, 0.8),
-  greatsword: swing('greatsword', 80, 0.34, 3, 1.4),
-  scimitar: swing('scimitar', 44, 0.18, 2.3, 0.8),
-  sickle: swing('sickle', 36, 0.17, 2.2, 0.7),
-  rapier: thrust('rapier', 60, 0.18, 0.9),
-  battleaxe: swing('battleaxe', 58, 0.3, 2.7, 1.2),
-  greataxe: swing('greataxe', 68, 0.36, 2.9, 1.5),
-  handaxe: swing('handaxe', 38, 0.2, 2.3, 0.85),
-  club: swing('club', 42, 0.22, 2.2, 0.9, { blunt: true }),
-  greatclub: swing('greatclub', 64, 0.36, 2.6, 1.4, { blunt: true }),
-  'light-hammer': swing('hammer', 38, 0.2, 2.1, 0.85, { blunt: true }),
-  warhammer: swing('warhammer', 58, 0.32, 2.5, 1.3, { blunt: true }),
-  maul: swing('maul', 72, 0.4, 2.7, 1.6, { blunt: true }),
-  'war-pick': swing('warpick', 50, 0.27, 2.3, 1.1),
-  mace: swing('mace', 48, 0.26, 2.4, 1.1, { blunt: true }),
-  morningstar: swing('morningstar', 48, 0.26, 2.4, 1.1, { blunt: true }),
-  quarterstaff: swing('staff', 76, 0.2, 2.6, 0.9, { blunt: true }),
-  flail: swing('flail', 56, 0.3, 3.2, 1.1, { blunt: true }),
-  spear: thrust('spear', 84, 0.22, 1),
-  glaive: swing('glaive', 100, 0.32, 2.5, 1.3),
-  halberd: swing('halberd', 100, 0.34, 2.5, 1.4),
-  pike: thrust('pike', 112, 0.28, 1.2),
-  lance: thrust('lance', 104, 0.3, 1.4),
-  trident: thrust('trident', 82, 0.24, 1),
-  javelin: thrust('javelin', 70, 0.2, 0.9),
-  dagger: thrust('dagger', 32, 0.13, 0.7),
-  dart: thrust('dagger', 22, 0.12, 0.5),
+  longsword: swing('longsword', 0.24, 2.6, 1),
+  shortsword: swing('shortsword', 0.17, 2.1, 0.8),
+  greatsword: swing('greatsword', 0.34, 3, 1.4),
+  scimitar: swing('scimitar', 0.18, 2.3, 0.8),
+  sickle: swing('sickle', 0.17, 2.2, 0.7),
+  rapier: thrust('rapier', 0.18, 0.9),
+  battleaxe: swing('battleaxe', 0.3, 2.7, 1.2),
+  greataxe: swing('greataxe', 0.36, 2.9, 1.5),
+  handaxe: swing('handaxe', 0.2, 2.3, 0.85),
+  club: swing('club', 0.22, 2.2, 0.9, { blunt: true }),
+  greatclub: swing('greatclub', 0.36, 2.6, 1.4, { blunt: true }),
+  'light-hammer': swing('hammer', 0.2, 2.1, 0.85, { blunt: true }),
+  warhammer: swing('warhammer', 0.32, 2.5, 1.3, { blunt: true }),
+  maul: swing('maul', 0.4, 2.7, 1.6, { blunt: true }),
+  'war-pick': swing('warpick', 0.27, 2.3, 1.1),
+  mace: swing('mace', 0.26, 2.4, 1.1, { blunt: true }),
+  morningstar: swing('morningstar', 0.26, 2.4, 1.1, { blunt: true }),
+  quarterstaff: swing('staff', 0.2, 2.6, 0.9, { blunt: true }),
+  flail: swing('flail', 0.3, 3.2, 1.1, { blunt: true }),
+  spear: thrust('spear', 0.22, 1),
+  glaive: swing('glaive', 0.32, 2.5, 1.3),
+  halberd: swing('halberd', 0.34, 2.5, 1.4),
+  pike: thrust('pike', 0.28, 1.2),
+  lance: thrust('lance', 0.3, 1.4),
+  trident: thrust('trident', 0.24, 1),
+  javelin: thrust('javelin', 0.2, 0.9),
+  dagger: thrust('dagger', 0.13, 0.7),
+  dart: { ...thrust('dagger', 0.12, 0.5), len: SIZES.dart },
   whip: beast('lash', 0.7),
-  shortbow: shoot('shortbow', 46, 0.42, 'arrow'),
-  longbow: shoot('longbow', 58, 0.5, 'arrow'),
-  'light-crossbow': shoot('crossbow', 46, 0.34, 'bolt'),
-  'heavy-crossbow': shoot('crossbow2', 54, 0.42, 'bolt'),
-  'hand-crossbow': shoot('handbow', 30, 0.26, 'bolt'),
-  blowgun: shoot('staff', 40, 0.34, 'needle'),
-  sling: shoot('sling', 34, 0.44, 'stone'),
-  musket: shoot('musket', 62, 0.42, 'bullet'),
-  pistol: shoot('pistol', 30, 0.32, 'bullet'),
+  shortbow: shoot('shortbow', 0.42, 'arrow'),
+  longbow: shoot('longbow', 0.5, 'arrow'),
+  'light-crossbow': shoot('crossbow', 0.34, 'bolt'),
+  'heavy-crossbow': shoot('crossbow2', 0.42, 'bolt'),
+  'hand-crossbow': shoot('handbow', 0.26, 'bolt'),
+  blowgun: { ...shoot('staff', 0.34, 'needle'), len: SIZES.blowgun },
+  sling: shoot('sling', 0.44, 'stone'),
+  musket: shoot('musket', 0.42, 'bullet'),
+  pistol: shoot('pistol', 0.32, 'bullet'),
 };
 /** The ones that leave the hand, when they are used from afar. */
 const THROWN: Record<string, Move> = {
-  dagger: cast('dagger', 30, true, true),
-  dart: cast('dagger', 20, false, true),
-  handaxe: cast('handaxe', 36, true, true),
-  'light-hammer': cast('hammer', 36, true, false),
-  javelin: cast('javelin', 66, false, true),
-  spear: cast('spear', 78, false, true),
-  trident: cast('trident', 78, false, true),
-  club: cast('club', 40, true, false),
+  dagger: cast('dagger', true, true),
+  dart: { ...cast('dagger', false, true), len: SIZES.dart },
+  handaxe: cast('handaxe', true, true),
+  'light-hammer': cast('hammer', true, false),
+  javelin: cast('javelin', false, true),
+  spear: cast('spear', false, true),
+  trident: cast('trident', false, true),
+  club: cast('club', true, false),
 };
 
 /** Monsters' attacks go by their names. The first that fits. */
@@ -138,9 +156,9 @@ const NAMED: [RegExp, Move][] = [
   [/gore|horn|tusk|\bram\b|charge|hooves|hoof|foreleg/i, beast('gore', 1.3)],
   [/sting|spike\b|stinger/i, beast('sting', 0.8)],
   [/tentacle|tendril|\btail\b|\bwhip\b|lash|vine|\bchain\b|constrict|pseudopod|tongue/i, beast('lash')],
-  [/hammer throw/i, cast('hammer', 44, true, false)],
-  [/harpoon/i, cast('javelin', 72, false, true)],
-  [/rock|boulder|lob\b|launch/i, cast('boulder', 34, true, false)],
+  [/hammer throw/i, cast('hammer', true, false)],
+  [/harpoon/i, cast('javelin', false, true)],
+  [/rock|boulder|lob\b|launch/i, cast('boulder', true, false)],
   [/hand crossbow/i, HELD['hand-crossbow']],
   [/heavy crossbow/i, HELD['heavy-crossbow']],
   [/crossbow/i, HELD['light-crossbow']],
@@ -198,9 +216,9 @@ const SPELLS: Record<string, Move> = {
   'chill-touch': spell('grasp', 'necrotic'),
   'vampiric-touch': spell('grasp', 'necrotic'),
   'inflict-wounds': spell('grasp', 'necrotic'),
-  'spiritual-weapon': swing('longsword', 66, 0.24, 2.6, 1, { conjured: true }),
-  'arcane-sword': swing('greatsword', 78, 0.28, 2.8, 1.2, { conjured: true }),
-  'flame-blade': { ...swing('scimitar', 50, 0.2, 2.4, 0.9, { conjured: true }), power: 'fire' },
+  'spiritual-weapon': swing('longsword', 0.24, 2.6, 1, { conjured: true }),
+  'arcane-sword': swing('greatsword', 0.28, 2.8, 1.2, { conjured: true }),
+  'flame-blade': { ...swing('scimitar', 0.2, 2.4, 0.9, { conjured: true }), power: 'fire' },
   'arcane-hand': { ...beast('slam', 1.5), power: 'force' },
   'sacred-flame': spell('strike', 'radiant'),
   'flame-strike': spell('burst', 'radiant', 'fireball'),
@@ -284,8 +302,8 @@ export function moveOf(s: Pick<Strike, 'how' | 'with' | 'weapon' | 'spell' | 'da
     const far = Object.entries(THROWN).find(([k]) => new RegExp(`\\b${k.replace('-', '[- ]')}\\b`, 'i').test(s.with));
     if (far) return { ...far[1], ...more };
     if (typed) return spell('bolt', typed);
-    if (/web/i.test(s.with)) return shoot('', 0, 0.2, 'web');
-    return cast(/bark|thorn|spike|needle|quill/i.test(s.with) ? 'dagger' : 'boulder', 22, true, false);
+    if (/web/i.test(s.with)) return { act: 'shoot', tool: '', len: 0, draw: 0.2, shot: 'web' };
+    return { ...cast(/bark|thorn|spike|needle|quill/i.test(s.with) ? 'dagger' : 'boulder', true, false), len: 0.3 };
   }
   if (named && named.act !== 'shoot') return { ...named, ...more };
   return { ...beast(typed ? 'touch' : 'slam'), ...more };

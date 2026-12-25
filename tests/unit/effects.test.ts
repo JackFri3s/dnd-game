@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { POWERS, bleeds, landsAt, lingers, moveOf, powerOf, type Move } from '../../client/src/board/fx/table.ts';
+import { POWERS, SIZES, bleeds, landsAt, lengthOf, lingers, moveOf, powerOf, type Move } from '../../client/src/board/fx/table.ts';
 import { Timetable, type Around } from '../../client/src/board/fx/when.ts';
 import { blowSound } from '../../client/src/sounds.ts';
 import type { Strike } from '../../shared/protocol.ts';
@@ -28,6 +28,21 @@ test('every weapon of the rules has its own effect', () => {
   assert.equal(tool('spear'), 'thrust spear');
   assert.equal(tool('spear', 'ranged'), 'throw spear');
   assert.equal(tool('longbow', 'ranged'), 'shoot longbow');
+});
+
+test('weapons keep their proportion to whoever holds them', () => {
+  const within = (names: (keyof typeof SIZES)[], from: number, to: number) => {
+    for (const n of names) assert.ok(SIZES[n] >= from && SIZES[n] <= to, `${n} is ${SIZES[n]} of a body`);
+  };
+  within(['dagger', 'dart', 'sickle', 'pistol', 'handbow'], 0.2, 0.4);
+  within(['longsword', 'shortsword', 'scimitar', 'rapier', 'battleaxe', 'mace', 'warhammer', 'handaxe'], 0.4, 0.75);
+  within(['greatsword', 'greataxe', 'maul', 'greatclub', 'spear', 'staff', 'trident'], 0.7, 1);
+  within(['longbow', 'shortbow'], 0.6, 0.95);
+  within(['arrow', 'bolt'], 0.3, 0.55);
+  // Only what has reach is longer than its bearer.
+  for (const [n, size] of Object.entries(SIZES)) assert.ok(size <= (['glaive', 'halberd', 'lance', 'pike'].includes(n) ? 1.3 : 1), n);
+  // An ogre's club is twice a man's.
+  assert.equal(lengthOf(SIZES.greatclub, 60), 2 * lengthOf(SIZES.greatclub, 30));
 });
 
 test('monsters fight with what their attack is called', () => {
