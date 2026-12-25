@@ -1,21 +1,23 @@
 import { useMemo, useRef, useState } from 'react';
 import { useReveal } from './reveal.ts';
-import { REVIVALS, SPELL_EFFECTS, SUMMONINGS } from '../../../shared/effects.ts';
+import { SUMMONINGS } from '../../../shared/effects.ts';
 import { SummonPicker } from './SummonPicker.tsx';
 import { OtherActions } from './OtherActions.tsx';
 import { HelpButton } from './RulesHelp.tsx';
 import { useSight } from './FogLayer.tsx';
 import type { Area, DiceRoll, Highlight, RoomState, SpellCast, Token } from '../../../shared/protocol.ts';
+import { spareSpot } from '../../../shared/aim.ts';
 import { areaSquares, describeArea, dist, fromCaster, inAreaSquares, inRange, type AreaSpec, type Point } from '../../../shared/geometry.ts';
 import { spanOf, squaresText } from '../../../shared/grid.ts';
-import { derive, signed, spellDiceAt, durationRounds, withSummary, type Ability, type AreaShape, type Character, type RulesData, type RulesSpell } from '../../../shared/rules.ts';
-import { combatInfo, parseDamageText, type useTargeting } from './Combat.tsx';
+import { signed, spellDiceAt, durationRounds, type Ability, type AreaShape, type Character, type RulesData, type RulesSpell } from '../../../shared/rules.ts';
+import { parseDamageText, type useTargeting } from './Combat.tsx';
+import { freeSlotLevels, kitOf, spellLasting, type Use } from './kit.ts';
 import type { GameStore } from '../game.ts';
 import { formatDistance, formatRange, useSettings } from '../settings.ts';
 import type { AreaPreview } from './MapBoard.tsx';
 import { DAMAGE_TYPES } from '../../../shared/homebrew.ts';
-import { asSpellScroll, scrollNumbers, speedWithLoad } from '../../../shared/magic.ts';
-import { LASTING, PULSING, SPIRITUAL_WEAPON, TELEPORTS, attackRollsOf, concentrationQuestion, missileDarts, sameSide, spiritualWeaponDice } from '../../../shared/spells.ts';
+import { scrollNumbers, speedWithLoad } from '../../../shared/magic.ts';
+import { PULSING, SPIRITUAL_WEAPON, sameSide } from '../../../shared/spells.ts';
 import { ammoText, noAmmoText, toPickUp } from '../../../shared/ammo.ts';
 import { MASTERY_TEXT } from '../../../shared/mastery.ts';
 
@@ -28,13 +30,6 @@ export function useLocalHighlight() {
   return { local, setLocal };
 }
 export type LocalHighlight = ReturnType<typeof useLocalHighlight>;
-
-/** Spell slots a character can still use for a spell of `level` (1-9). */
-function freeSlotLevels(character: Character | null, rules: RulesData | null, level: number): number[] {
-  if (!character || !rules || level < 1) return [];
-  const slots = derive(character, rules).spellcasting?.slots ?? [];
-  return slots.map((n, i) => (i + 1 >= level && n > (character.spellSlotsUsed[i] ?? 0) ? i + 1 : 0)).filter(Boolean);
-}
 
 /** Who is on the caster's side: an area over them is a warning. */
 const isAlly = (caster: Token, t: Token) => sameSide(caster, t);
@@ -57,6 +52,19 @@ export interface Aim {
   onCast?: () => Promise<void>;
   /** A Dragonborn's Breath Weapon: the server works out its numbers and counts the use. */
   breath?: boolean;
+}
+
+/** What starts an aim: the spot comes from the map. */
+export type AimStart = Omit<Aim, 'target' | 'slotLevel'> & { slotLevel?: number };
+
+/** Where an area really goes when this spot is meant: a ball on a corner where four squares meet, a cube along the squares. */
+function onGrid({ spec, rangeFt }: Pick<AimStart, 'spec' | 'rangeFt'>, p: Point): Point {
+  if (spec.shape === 'sphere' || spec.shape === 'cylinder') return { x: Math.round(p.x), y: Math.round(p.y) };
+  if (spec.shape === 'cube' && !fromCaster(spec, rangeFt)) {
+    const half = Math.max(1, Math.round(spec.sizeFt / 5)) / 2;
+    return { x: Math.round(p.x - half) + half, y: Math.round(p.y - half) + half };
+  }
+  return { x: Math.round(p.x * 4) / 4, y: Math.round(p.y * 4) / 4 };
 }
 
 /** Everything a page needs to aim and cast an area. */
@@ -101,11 +109,22 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
   const inside = spares ? covered.filter((x) => !x.ally) : covered;
   const spared = spares ? covered.filter((x) => x.ally).map((x) => x.token) : [];
 
+  // Its own side is in it: is there a spot close by that spares them?
+  const friends = inside.filter((x) => x.ally).map((x) => x.token);
+  const better = useMemo(() => {
+    if (!friends.length || !aim?.target || !token) return null;
+    // (all of the side has to stay out, not just the ones in it now)
+    const own = fromCaster(aim.spec, aim.rangeFt);
+    const around = state.tokens.filter((t) => seen(t) && !t.conditions?.includes('dead') && dist(t, aim.target!) < 40);
+    return spareSpot(aim.spec, token, aim.target, aim.rangeFt, spanOf(token) || 1, around.filter((t) => isAlly(token, t) && (t.id !== token.id || !own)), around.filter((t) => !isAlly(token, t)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [squares, state.tokens]);
+
   function tapMap(tapped: Point) {
     if (!aim || !token) return;
-    // Spheres and cylinders are centred on a corner of squares (where four squares meet).
-    const round = aim.spec.shape === 'sphere' || aim.spec.shape === 'cylinder';
-    const at = round ? { x: Math.round(tapped.x), y: Math.round(tapped.y) } : tapped;
+    const at = onGrid(aim, tapped);
+    // (dragged, but still over the same squares)
+    if (aim.target && dist(aim.target, at) < 0.01) return;
     const self = fromCaster(aim.spec, aim.rangeFt);
     if (!self && aim.rangeFt !== null && !inRange(token, at, aim.rangeFt) && dist(token, at) > 0.5) {
       setError('That is out of range.');
@@ -116,12 +135,13 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
     setAim({ ...aim, target: at });
   }
 
-  function start(next: Omit<Aim, 'target' | 'slotLevel'> & { slotLevel?: number }) {
+  /** Starts aiming; the spot comes from the map (or `at`: it was tapped before the spell was chosen). */
+  function start(next: AimStart, at?: Point) {
     setError(null);
     // An area around the caster (Spirit Guardians) is already where it goes: no tap needed.
     const caster = state.tokens.find((t) => t.id === next.tokenId);
-    const around = next.spec.shape === 'emanation' && caster ? { x: caster.x, y: caster.y } : null;
-    setAim({ ...next, slotLevel: next.slotLevel ?? next.spellLevel, target: around });
+    const target = next.spec.shape === 'emanation' && caster ? { x: caster.x, y: caster.y } : at ? onGrid(next, at) : null;
+    setAim({ ...next, slotLevel: next.slotLevel ?? next.spellLevel, target });
     // Show the spell's range on this screen while aiming.
     if (next.rangeFt && !fromCaster(next.spec, next.rangeFt)) highlight.setLocal({ tokenId: next.tokenId, kind: 'spell', feet: next.rangeFt, label: next.label });
   }
@@ -179,7 +199,7 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
     }
   }
 
-  return { aim, preview, inside, spared, error, tapMap, start, cancel, cast, setSlotLevel: (n: number) => aim && setAim({ ...aim, slotLevel: n }) };
+  return { aim, preview, inside, spared, better, error, tapMap, start, cancel, cast, setSlotLevel: (n: number) => aim && setAim({ ...aim, slotLevel: n }) };
 }
 
 /** Choose the spell slot to cast with (higher slots make many spells stronger). */
@@ -202,8 +222,9 @@ function SlotPicker({ levels, value, onChange }: { levels: number[]; value: numb
 /** The bar shown while aiming: what is being cast, the slot, and Cast / Cancel. */
 export function AimBar({ aimState, character, rules, onRoll }: { aimState: ReturnType<typeof useAim>; character: Character | null; rules: RulesData | null; onRoll?: (r: DiceRoll) => void }) {
   const { unit } = useSettings();
-  const { aim, preview, error, inside, spared } = aimState;
+  const { aim, preview, error, inside, spared, better } = aimState;
   const allies = inside.filter((x) => x.ally);
+  const foes = inside.length - allies.length;
   // Keep the Cast button in view in a short actions card (again once a spot is picked).
   const barRef = useRef<HTMLDivElement>(null);
   useReveal(barRef, aim ? `${aim.label}:${!!preview}` : null);
@@ -223,24 +244,29 @@ export function AimBar({ aimState, character, rules, onRoll }: { aimState: Retur
         </span>
       </div>
       <p className="hint">
-        {aim.spec.shape === 'emanation' ? 'It goes with you, centred on you.' : preview ? 'Tap somewhere else to move it, or cast it.' : self ? 'Tap the map to point it.' : `Tap a spot within ${aim.rangeFt === null ? 'range' : formatDistance(aim.rangeFt, unit)} to place it.`}
+        {aim.spec.shape === 'emanation' ? 'It goes with you, centred on you.' : preview ? self ? 'Drag it round to point it, then cast it.' : 'Drag it to move it, then cast it.' : self ? 'Tap the map to point it.' : `Tap a spot within ${aim.rangeFt === null ? 'range' : formatDistance(aim.rangeFt, unit)} to place it.`}
         {aim.spellLevel > 0 && !aim.via && !levels.length ? ' No spell slots left of this level or higher.' : ''}
       </p>
       {preview && (
         <div className={`area-inside ${allies.length ? 'warn' : ''}`} data-testid="area-inside">
           {inside.length ? (
-            <>
-              <strong>{inside.length === 1 ? '1 creature inside:' : `${inside.length} creatures inside:`}</strong>{' '}
-              {inside.map((x, i) => (
+            <div className="inside-chips">
+              {[...inside].sort((a, b) => Number(b.ally) - Number(a.ally)).map((x) => (
                 <span key={x.token.id} className={x.ally ? 'ally' : ''} data-testid={`inside-${x.token.name}`}>
-                  {i ? ', ' : ''}
-                  {x.ally ? `${x.token.name} (your side)` : x.token.name}
+                  <span translate="no">{x.token.name}</span>
+                  {x.ally && <small>your side</small>}
                 </span>
               ))}
-              {allies.length > 0 && <div className="hint">Careful: the spell hits your own side too.</div>}
-            </>
+            </div>
           ) : (
             'Nobody inside yet.'
+          )}
+          {allies.length > 0 && (
+            <p className="inside-warning" data-testid="area-warning">
+              <strong>Your own side is in it too.</strong>{' '}
+              {better && <span>{better.move === 'turn' ? 'Turn it a little and they are safe.' : `Move it ${formatDistance(better.move.ft, unit)} ${better.move.way} and they are safe.`}</span>}{' '}
+              {better && better.foes < foes && <span>{`Then ${better.foes} of the ${foes} enemies stay in it.`}</span>}
+            </p>
           )}
           {spared.length > 0 && <div className="hint" data-testid="area-spared">Your side is spared: {spared.map((t) => t.name).join(', ')}.</div>}
         </div>
@@ -249,8 +275,13 @@ export function AimBar({ aimState, character, rules, onRoll }: { aimState: Retur
       {error && <p className="error">{error}</p>}
       <div className="button-row">
         <button className="button" onClick={aimState.cancel}>Cancel</button>
-        <button className="button primary" disabled={!preview} onClick={() => aimState.cast(character).then((r) => r && onRoll?.(r))} data-testid="cast">
-          Cast <span translate={aim.spell ? 'no' : undefined}>{aim.label}</span>
+        {better && (
+          <button className="button primary" onClick={() => aimState.tapMap(better.target)} data-testid="move-area">
+            Move it for me
+          </button>
+        )}
+        <button className={`button ${better ? '' : 'primary'}`} disabled={!preview} onClick={() => aimState.cast(character).then((r) => r && onRoll?.(r))} data-testid="cast">
+          {allies.length ? 'Cast anyway' : <>Cast <span translate={aim.spell ? 'no' : undefined}>{aim.label}</span></>}
         </button>
       </div>
     </div>
@@ -318,66 +349,15 @@ export function ActionPanel({
   const fmt = (ft: number) => formatDistance(ft, unit);
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
 
-  const d = character && rules ? derive(character, rules) : null;
+  const kit = kitOf(store, state, token, character, rules);
+  const { d, weapons, spells, potions, scrolls, rageNumber } = kit;
   // Speed after what the character carries (the table's encumbrance rule).
   const speed = speedWithLoad(token.speedFt, state.settings.house?.encumbrance, character?.summary.load).speed;
-  // Two light weapons: an extra off-hand attack as a Bonus Action.
-  const lights = d ? d.attacks.filter((a) => a.light) : [];
-  const twoLights = lights.length >= 2 || (!!character && lights.some((a) => (character.items.find((i) => i.name === a.name)?.qty ?? 1) >= 2));
-  // One off-hand card per Light weapon. With the Nick mastery it is part of the Attack action
-  // (once per turn); otherwise, or once Nick is used this turn, it takes the Bonus Action.
-  const nickUsed = !!combatInfo(state).used(token).nick;
-  const offhands = twoLights
-    ? lights.map((a) =>
-        a.mastery === 'nick' && !nickUsed
-          ? { ...a, name: `${a.name} (off-hand)`, damage: a.offhand ?? a.damage, nick: true, how: 'Nick: no Bonus Action' }
-          : { ...a, name: `${a.name} (off-hand)`, damage: a.offhand ?? a.damage, bonusAction: true, how: 'Bonus Action' },
-      )
-    : [];
-  const weapons = d ? [...d.attacks, ...offhands] : [];
-  const spells =
-    character && rules
-      ? [...new Set([...character.cantrips, ...character.spells, ...(d?.bonusSpells ?? []).map((b) => b.index)])]
-          .map((id) => rules.spells.find((s) => s.index === id))
-          .filter((s): s is RulesSpell => !!s)
-      : [];
-  // Potions and spell scrolls in the pack (a scroll typed in by name, "Scroll of Fire Bolt", counts too).
-  const packItems = character && rules
-    ? character.items
-        .map((raw, i) => {
-          const it = asSpellScroll(raw, rules.spells);
-          return { it, i, magic: it.index ? rules.items.find((r) => r.index === it.index)?.magic : undefined };
-        })
-        .filter((x) => x.it.qty > 0)
-    : [];
-  const potions = packItems.filter((x) => x.magic?.potion);
-  const scrolls = packItems
-    .filter((x) => x.magic?.scrollLevel !== undefined && x.it.spell)
-    .map((x) => ({ ...x, spell: rules!.spells.find((s) => s.index === x.it.spell) }))
-    .filter((x): x is typeof x & { spell: RulesSpell } => !!x.spell);
-  const spellAbility = (index: string): Ability | null => d?.bonusSpells.find((b) => b.index === index)?.ability ?? d?.spellcasting?.ability ?? null;
-  const baseSpellDc = (index: string) => {
-    const a = spellAbility(index);
-    return a && d ? 8 + d.prof + d.mods[a] : 10;
-  };
-  const spellDc = (index: string) => scrollDc?.dc ?? baseSpellDc(index);
-  const baseSpellAttack = (index: string) => {
-    const a = spellAbility(index);
-    return a && d ? d.prof + d.mods[a] : 0;
-  };
-  const spellAttack = (index: string) => scrollDc?.attack ?? baseSpellAttack(index);
-  const halfOnSave = (text: string) => /half as much damage/i.test(text);
   const shared = state.highlight?.tokenId === token.id ? state.highlight : null;
   const sameAsShared = !!shared && !!highlight.local && shared.kind === highlight.local.kind && shared.feet === highlight.local.feet && shared.label === highlight.local.label;
   const areas = state.areas.filter((a) => canRemoveArea(a));
-  const rageNumber = d?.classNumbers.find((n) => n.label === 'Rage damage');
-  // Limited uses left (Second Wind, Breath Weapon), from the rules and what's been used.
-  const left = (key: string) => {
-    const t = d?.trackers.find((x) => x.key === key);
-    return t ? { left: Math.max(0, t.max - (character?.autoUsed?.[key] ?? 0)), max: t.max } : null;
-  };
-  const secondWind = left('second-wind');
-  const breathUses = left('breath-weapon');
+  const secondWind = kit.left('second-wind');
+  const breathUses = kit.left('breath-weapon');
   const picks = toPickUp(character?.ammoUsed);
 
   /** Select a card: show its range here (not on the table yet). */
@@ -404,13 +384,6 @@ export function ActionPanel({
   const slotLevel = spell ? (scroll ? spell.level : slot ?? slotLevels[0] ?? spell.level) : 0;
   // A ritual takes 10 minutes longer and no slot (not in a fight).
   const asRitual = !!spell && !scroll && spell.ritual && spell.level > 0 && ritual && !state.combat;
-  const scrollDc = scroll ? scrollNumbers(scroll.spell.level) : null;
-  /** Reading a scroll uses it up. */
-  async function useUpScroll(at: number) {
-    if (!character || !rules) return;
-    const items = character.items.map((x, k) => (k === at ? { ...x, qty: x.qty - 1 } : x)).filter((x) => x.qty > 0);
-    await store.request('character:save', { character: withSummary({ ...character, items }, rules) });
-  }
   async function drink() {
     if (!potion) return;
     try {
@@ -421,133 +394,26 @@ export function ActionPanel({
       setError((e as Error).message);
     }
   }
-  const isMelee = (w: (typeof weapons)[number]) => !w.normalFt || w.reachFt > 0;
-
-  // Spiritual Weapon on the map: on later turns it moves and strikes again as a Bonus Action.
-  const weaponToken = token.concentration?.spell === SPIRITUAL_WEAPON ? state.tokens.find((t) => t.summon?.by === token.id && t.summon.spell === SPIRITUAL_WEAPON) : undefined;
-  function strikeAgain() {
-    if (!weaponToken || !targeting) return;
-    const a = spellAbility('spiritual-weapon');
-    targeting.start({
-      kind: 'weapon', again: true, attackerId: token.id, label: SPIRITUAL_WEAPON, toHit: spellAttack('spiritual-weapon'), damageBonus: a && d ? d.mods[a] : 0,
-      dice: spiritualWeaponDice(weaponToken.summon?.slotLevel ?? 2), rangeFt: Math.round(dist(token, weaponToken) * 5) + 25,
-    });
-  }
-
-  function attackWithWeapon(w: (typeof weapons)[number]) {
-    if (!targeting) return;
-    if (w.saveAbility && w.dc) {
-      aimState.start({ label: w.name, spec: { shape: 'cone', sizeFt: 15 }, rangeFt: 0, tokenId: token.id, spellLevel: 0, save: { ability: w.saveAbility, dc: w.dc, damage: w.damage, half: true }, ...(w.name === 'Breath Weapon' ? { breath: true } : {}) });
-      return;
+  /** Starts using something: aimed as an area, or at a creature. */
+  async function start(use: Use) {
+    if ('aim' in use) return aimState.start(use.aim);
+    if ('pending' in use) return targeting?.start(use.pending);
+    try {
+      await castPlain(store, token.id, use);
+      close();
+    } catch (e) {
+      setError((e as Error).message);
     }
-    // Raging: Strength melee attacks deal extra damage.
-    const parsed = parseDamageText(w.damage);
-    const rage = token.raging && rageNumber && isMelee(w) ? Number(rageNumber.value.replace('+', '')) : 0;
-    targeting.start({
-      kind: 'attack',
-      attackerId: token.id,
-      label: w.name,
-      toHit: w.toHit,
-      damage: rage ? `${parsed.dice.map((x) => `${x.count}d${x.sides}`).join('+')}${signed(parsed.bonus + rage)} ${parsed.type}` : w.damage,
-      rangeFt: w.normalFt ?? w.reachFt,
-      longFt: w.longFt,
-      melee: isMelee(w),
-      sneak: d?.classNumbers.find((n) => n.label === 'Sneak Attack')?.value,
-      ...('bonusAction' in w ? { bonusAction: true } : {}),
-      ...('nick' in w ? { nick: true } : {}),
-      ...(w.weapon ? { weapon: w.weapon } : {}),
-      ...(w.mastery ? { mastery: w.mastery, ...(w.cleaveDamage ? { cleaveDamage: w.cleaveDamage } : {}) } : {}),
-    });
   }
-
-  async function castSpell(s: RulesSpell) {
+  function castSpell(s: RulesSpell) {
     // No slot left: say so now, before aiming (the DM's own characters may cast anyway).
     if (s.level > 0 && !scroll && !asRitual && !dmTools && character && !slotLevels.length) {
       setError(`No level ${s.level} spell slot left (or higher).`);
       return;
     }
-    const conc = s.concentration ? s.name : undefined;
-    // A new concentration spell ends the old one: ask first. (Moving Hunter's Mark from a fallen creature isn't a new casting.)
-    const markGone = (() => {
-      const m = token.buffs?.find((b) => b.spell === s.name && b.mark)?.mark;
-      const was = m && state.tokens.find((t) => t.id === m.targetId);
-      return !!m && token.concentration?.spell === s.name && (!was || ((was.characterId ? state.characters.find((c) => c.id === was.characterId)?.hp : was.stats?.hp)?.current ?? 1) <= 0);
-    })();
-    const question = conc && !markGone ? concentrationQuestion(token.concentration?.spell, s.name) : null;
+    const question = kit.endsConcentration(s);
     if (question && !confirm(question)) return;
-    const damage = spellDiceAt(s, slotLevel, character?.level ?? 1);
-    const fromScroll = scroll;
-    // The server checks the action the spell takes, and spends the slot (not for scrolls and rituals).
-    const cast: SpellCast = { spell: s.index, slotLevel: s.level ? slotLevel : 0, ...(fromScroll ? { via: 'scroll' as const } : asRitual ? { via: 'ritual' as const } : {}) };
-    const spellDc = (index: string) => scrollDc?.dc ?? baseSpellDc(index);
-    const spellAttack = (index: string) => scrollDc?.attack ?? baseSpellAttack(index);
-    if (s.area) {
-      aimState.start({
-        label: s.name,
-        spec: { shape: s.area.shape, sizeFt: s.area.size, widthFt: s.area.width },
-        rangeFt: s.rangeFt,
-        tokenId: token.id,
-        spell: s,
-        spellLevel: s.level,
-        slotLevel,
-        ...(cast.via ? { via: cast.via } : {}),
-        ...(fromScroll ? { onCast: () => useUpScroll(fromScroll.i) } : {}),
-        ...(s.save ? { save: { ability: s.save, dc: spellDc(s.index), damage: s.damage ?? '', half: halfOnSave(s.description), ...(s.condition ? { condition: s.condition } : {}) } } : {}),
-      });
-      return;
-    }
-    if (!targeting) return;
-    const onCast = async () => {
-      if (fromScroll) await useUpScroll(fromScroll.i);
-    };
-    // Misty Step: tap where to appear.
-    if (TELEPORTS[s.index]) {
-      targeting.start({ kind: 'teleport', attackerId: token.id, label: s.name, rangeFt: TELEPORTS[s.index], cast, onDone: onCast });
-      return;
-    }
-    // Magic Missile: darts that always hit.
-    if (s.index === 'magic-missile') {
-      targeting.start({ kind: 'missile', attackerId: token.id, label: s.name, darts: missileDarts(slotLevel), rangeFt: s.rangeFt ?? 120, cast, onDone: onCast });
-      return;
-    }
-    // Spiritual Weapon: it appears within 60 ft next to a creature and strikes it.
-    if (s.index === 'spiritual-weapon') {
-      const a = spellAbility(s.index);
-      targeting.start({ kind: 'weapon', attackerId: token.id, label: s.name, toHit: spellAttack(s.index), damageBonus: a && d ? d.mods[a] : 0, dice: spiritualWeaponDice(slotLevel), rangeFt: (s.rangeFt ?? 60) + 5, cast, onDone: onCast });
-      return;
-    }
-    const revival = REVIVALS[s.index];
-    if (revival) {
-      targeting.start({ kind: 'revive', attackerId: token.id, label: s.name, spell: s.index, text: `${revival.text}${revival.cost ? ` · uses ${revival.cost}` : ''}`, rangeFt: revival.rangeFt, cast, onDone: onCast });
-      return;
-    }
-    const fx = SPELL_EFFECTS[s.index];
-    if (fx) {
-      const extra = Math.max(0, slotLevel - s.level);
-      targeting.start({ kind: 'buff', attackerId: token.id, label: s.name, spell: s.index, max: fx.targets + (fx.perSlot ?? 0) * extra, slotLevel, text: fx.text, rangeFt: fx.rangeFt, cast, onDone: onCast });
-      return;
-    }
-    if (s.healing) {
-      targeting.start({ kind: 'heal', attackerId: token.id, label: s.name, dice: spellDiceAt(s, slotLevel, character?.level ?? 1, 'healing'), bonus: spellAbility(s.index) && d ? d.mods[spellAbility(s.index)!] : 0, rangeFt: s.rangeFt ?? 5, cast, onDone: onCast });
-    } else if (s.attack && s.damage) {
-      const rays = attackRollsOf(s.index, slotLevel, character?.level ?? 1);
-      targeting.start({ kind: 'attack', attackerId: token.id, label: s.name, toHit: spellAttack(s.index), damage, rangeFt: s.rangeFt ?? 5, melee: s.attack === 'melee', concentration: conc, cast, onDone: onCast, ...(rays > 1 ? { rays } : {}) });
-    } else if (s.save) {
-      targeting.start({
-        kind: 'save', attackerId: token.id, label: s.name, ability: s.save, dc: spellDc(s.index), damage, half: halfOnSave(s.description), rangeFt: s.rangeFt ?? 5,
-        condition: s.condition, concentration: conc, cast, onDone: onCast, ...(s.condition ? { lasting: spellLasting(s) } : {}),
-      });
-    } else {
-      // Spells without a roll: the action, the slot and concentration.
-      try {
-        if (conc) await store.request('combat:concentrate', { tokenId: token.id, spell: conc, cast });
-        else await store.request('combat:cast', { tokenId: token.id, cast });
-        await onCast();
-        close();
-      } catch (e) {
-        setError((e as Error).message);
-      }
-    }
+    void start(kit.useSpell(s, { slotLevel, scroll, ritual: asRitual }));
   }
 
   return (
@@ -568,7 +434,7 @@ export function ActionPanel({
                   spell.level ? `level ${spell.level}` : 'cantrip',
                   formatRange(spell.range, unit),
                   spellDiceAt(spell, slotLevel, character?.level ?? 1) || spellDiceAt(spell, slotLevel, character?.level ?? 1, 'healing'),
-                  spell.save ? `DC ${spellDc(spell.index)} ${spell.save.toUpperCase()}` : spell.attack ? `+${spellAttack(spell.index)} to hit` : '',
+                  spell.save ? `DC ${kit.spellNumbers(spell, scroll).dc} ${spell.save.toUpperCase()}` : spell.attack ? `+${kit.spellNumbers(spell, scroll).attack} to hit` : '',
                   spell.concentration ? 'concentration' : '',
                 ]
                   .filter(Boolean)
@@ -597,7 +463,7 @@ export function ActionPanel({
               concentration={spell.concentration ? spell.name : undefined}
               cast={{ spell: spell.index, slotLevel: spell.level ? slotLevel : 0, ...(scroll ? { via: 'scroll' as const } : asRitual ? { via: 'ritual' as const } : {}) }}
               onCast={async () => {
-                if (scroll) await useUpScroll(scroll.i);
+                if (scroll) await kit.useUpScroll(scroll.i);
               }}
               onDone={close}
             />
@@ -622,7 +488,7 @@ export function ActionPanel({
               </button>
             )}
             {weapon && targeting && (dmTools || weapon.ammo?.left !== 0) && (
-              <button className="button primary" onClick={() => attackWithWeapon(weapon)} data-testid="use-action">
+              <button className="button primary" onClick={() => void start(kit.useWeapon(weapon))} data-testid="use-action">
                 {weapon.save ? 'Aim' : 'Attack a target'}
               </button>
             )}
@@ -722,8 +588,8 @@ export function ActionPanel({
         <>
           <h4 className="section-label">Spells</h4>
           <div className="card-grid">
-            {weaponToken && targeting && (
-              <button className="action-card spell on" onClick={strikeAgain} data-testid="card-weapon-again">
+            {kit.strikeAgain && targeting && (
+              <button className="action-card spell on" onClick={() => void start(kit.strikeAgain!)} data-testid="card-weapon-again">
                 <strong>{SPIRITUAL_WEAPON}</strong>
                 <span>move 20 ft and strike</span>
                 <span className="hint">bonus action</span>
@@ -852,8 +718,9 @@ export function ActionPanel({
   );
 }
 
-/** How long a spell's condition lasts, and whether the target repeats the save each turn. */
-function spellLasting(s: RulesSpell) {
-  const rounds = durationRounds(s.duration);
-  return { ...(rounds ? { rounds } : {}), repeatSave: !!LASTING[s.index]?.repeatSave || /repeats? the sav(e|ing throw) at the end of each of its turns/i.test(s.description) };
+/** A spell without a roll: the action it takes, the slot, and concentration. */
+export async function castPlain(store: GameStore, tokenId: string, use: Extract<Use, { cast: SpellCast }>) {
+  if (use.concentration) await store.request('combat:concentrate', { tokenId, spell: use.concentration, cast: use.cast });
+  else await store.request('combat:cast', { tokenId, cast: use.cast });
+  await use.onCast();
 }

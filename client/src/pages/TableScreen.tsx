@@ -7,6 +7,9 @@ import { MapBoard } from '../components/MapBoard.tsx';
 import { read, write } from '../socket.ts';
 import { useSettings } from '../settings.ts';
 import { CalibrationCard } from '../components/CalibrationCard.tsx';
+import { WaitingBar } from '../components/Reaction.tsx';
+import { StrikeLine, useStrikes } from '../components/Strikes.tsx';
+import { AttemptResult } from '../components/Attempts.tsx';
 import { RollToasts } from '../components/RollToasts.tsx';
 import { InitiativeBar, combatInfo } from '../components/Combat.tsx';
 import { tableCamera } from '../camera.ts';
@@ -228,6 +231,8 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
   useWakeLock(true);
   useFullscreenKey();
   const bubbles = useBubbles(state);
+  const strikes = useStrikes(store);
+  const { waits } = useGame(store);
   const wantsSound = useSettings().sound !== 'off';
   const [screen, setScreen] = useState({ w: window.innerWidth, h: window.innerHeight });
   useEffect(() => {
@@ -273,11 +278,18 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
         currentTokenId={combatInfo(state).current?.id ?? null}
         movedFt={combatInfo(state).movedFt}
         bubbles={bubbles}
+        strikes={strikes}
       />
       <TableRegion state={state} />
-      <InitiativeBar state={state} both={!!state.table.flat} />
+      <InitiativeBar state={state} both={!!state.table.flat} width={screen.w} />
+      <div className={`strike-edge ${state.combat ? 'fight' : ''}`}>
+        {waits.length ? <WaitingBar waits={waits} /> : <StrikeLine state={state} strikes={strikes} />}
+      </div>
       <RecapOverlay state={state} />
-      <RollToasts state={state} flat={!state.table.flat} avoid={{ points: tokenSpots, screen }} />
+      <RollToasts state={state} flat={!state.table.flat} avoid={{ points: tokenSpots, screen }} told={new Set([...strikes.map((s) => s.id), ...(state.attempts ?? []).flatMap((a) => a.rollIds ?? [])])} />
+      <div className="attempt-edge">
+        <AttemptResult state={state} />
+      </div>
       <TableHandout state={state} />
       {isTooDark(state) && (
         <div className="table-dark-hint" data-testid="table-dark-hint">

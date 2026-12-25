@@ -155,6 +155,8 @@ export interface Token {
   summon?: { by: string; spell: string; slotLevel?: number };
   /** Monsters and NPCs: their own numbers (player tokens use their character). */
   stats?: TokenStats;
+  /** Half its hit points or less: what players get to know of a monster, instead of the number. */
+  bloodied?: boolean;
   conditions?: string[]; // condition indexes, e.g. "prone", "poisoned"
   exhaustion?: number; // exhaustion level 1-6 (each: -2 to d20 rolls, -5 ft speed)
   raging?: boolean;
@@ -276,6 +278,8 @@ export interface Combat {
   readied?: Record<string, string>;
   /** Monsters beaten in this fight (for experience). */
   defeated?: { id: string; name: string; xp: number }[];
+  /** Monsters of one kind that act at the same time, from the one whose turn it is on (DM only; left out when it's just one). */
+  together?: string[];
 }
 
 /** What a creature has used this turn (reset when its next turn starts). */
@@ -313,12 +317,94 @@ export interface RollOutcome {
   /** 'info': nothing hit or missed, just what happened (the note), e.g. what a search found. */
   result: 'hit' | 'crit' | 'miss' | 'saved' | 'failed' | 'info';
   damage: number;
+  /** Whose token it happened to, and whether this brought them down. */
+  targetId?: string;
+  fell?: boolean;
   note?: string; // e.g. "resisted", "down!"
   /** The numbers behind it, e.g. "d20 14 + 5 = 19 vs AC 15". */
   detail?: string;
   /** Healing: the hit points the target regained ("Ana regains 5 HP"). */
   healed?: number;
 }
+
+/**
+ * Something that just happened to a creature: an attack, a spell, healing, a trap. Every screen
+ * is told at once, just before the game's new state (so it still stands where it was), and only
+ * about what the people there may see. The numbers at the creature come from here, and so can
+ * anything that wants to show the blow itself.
+ */
+export interface Strike {
+  /** The roll it came from: a Fireball strikes several creatures with one. */
+  id: string;
+  /** The one who did it (left out for a trap, or when players can't see who). */
+  by?: string;
+  to: string;
+  /** "Longsword", "Fireball", the trap's name. */
+  with: string;
+  how: 'melee' | 'ranged' | 'spell' | 'heal' | 'trap';
+  damageType?: string;
+  result: RollOutcome['result'];
+  damage: number;
+  healed?: number;
+  fell?: boolean;
+  /** Several monsters of one kind attacking together: the same for all of them. */
+  together?: string;
+}
+
+/** What happens to a creature when an idea works. */
+export interface AttemptEffect {
+  kind: 'prone' | 'push' | 'damage'; // damage: 1d6
+  targetId: string;
+}
+
+/**
+ * Something that isn't on any list: a player says what they try and the DM answers with a
+ * check, a yes or a no; or the DM asks one or more characters for a roll.
+ */
+export interface Attempt {
+  id: string;
+  at: number;
+  from: 'player' | 'dm';
+  /** 'asked': the DM decides; 'roll': waiting for the dice; 'done': everyone sees how it went. */
+  stage: 'asked' | 'roll' | 'done';
+  /** The player's own words, or what the DM lets them read. */
+  words: string;
+  targetId?: string;
+  /** Who rolls (the one with the idea, or everyone the DM asked). */
+  who: { tokenId: string; bonus?: number; d20?: number; total?: number; ok?: boolean }[];
+  /** What is rolled (see checkLabel in checks.ts). */
+  check?: string;
+  /** The number to beat: only the DM gets it, unless they show it. Null: none. */
+  dc?: number | null;
+  showDc?: boolean;
+  /** DM only: what happens if it works. */
+  effect?: AttemptEffect;
+  /** Done: whether it worked (the DM said no: `no`), and what it did. */
+  ok?: boolean;
+  no?: boolean;
+  happened?: string;
+  rollIds?: string[];
+}
+
+/** A question about someone's Reaction, on their own screen: one kind of card for all of them. */
+export interface ReactionCard {
+  kind: 'shield' | 'counterspell' | 'strike';
+  /** Whose Reaction it is. */
+  tokenId: string;
+  /** An Opportunity Attack: at whom. */
+  targetId?: string;
+  title: string;
+  /** Short sentences. */
+  text: string[];
+  /** The attack roll against the Armor Class now, and with Shield. */
+  roll?: { hits: number; ac: number; then: number };
+  cost: string;
+  yes: string;
+  no: string;
+}
+
+/** What an Opportunity Attack is made with (from the screen of whoever makes it). */
+export type StrikeWith = Pick<Requests['combat:attack']['args'], 'label' | 'toHit' | 'damage' | 'damageBonus' | 'damageType'> & Partial<Pick<Requests['combat:attack']['args'], 'extra' | 'weapon' | 'mastery'>>;
 
 /** A movement or range area shown around a token on every screen. */
 export interface Highlight {
@@ -541,6 +627,8 @@ export interface RoomState {
   xpPending: PendingXp | null;
   /** Players waiting for the DM to say yes to a Long Rest. */
   restAsks: RestAsk[];
+  /** Things being tried, and rolls the DM asked for (left out when there are none). */
+  attempts?: Attempt[];
   /** Haggled deals at the shops here: shop key → character id → −0.1 (10% off)… */
   deals?: Record<string, Record<string, number>>;
   /** Limited goods sold at the shops here: shop key → item index → how many. */
@@ -715,7 +803,12 @@ export interface Requests {
   };
   'combat:initiative': { args: { tokenId: string; value?: number }; result: { init: number } }; // value omitted = roll
   'combat:begin': { args: Record<string, never>; result: null }; // DM: rolls anyone missing, round 1
-  'combat:next': { args: Record<string, never>; result: null }; // DM or whoever's turn it is
+  'combat:next': { args: { together?: boolean }; result: null }; // DM or whoever's turn it is (`together`: DM, the whole group whose turn it is)
+  /** DM: the monsters of one kind whose turn it is move and attack, one after another (see Combat.together). */
+  'combat:together': {
+    args: { rows: { attackerId: string; targetId: string; moveTo?: { x: number; y: number }; attacks: (StrikeWith & { melee?: boolean })[] }[] };
+    result: { rows: { attackerId: string; targetId: string; hits: { total: number; result: RollOutcome['result']; damage: number }[]; note?: string }[]; targets: { id: string; before: number | null; after: number | null }[] };
+  };
   'combat:end': { args: Record<string, never>; result: null }; // DM
   'combat:use': { args: { tokenId: string; what: TurnUseKey; value: boolean }; result: null };
   'combat:rage': { args: { tokenId: string; on: boolean }; result: null };
@@ -828,7 +921,16 @@ export interface Requests {
   'art:ticket': { args: Record<string, never>; result: { ticket: string | null } };
   // ---- real dice: the server asks ("dice:ask") and the person answers with what they rolled ----
   'member:dice': { args: { physical: boolean }; result: null };
-  'dice:answer': { args: { askId: string; values: number[][] | null; choice?: string }; result: null }; // null: let the server roll; choice: a reaction picked (or 'no')
+  'dice:answer': { args: { askId: string; values: number[][] | null; choice?: string; attack?: StrikeWith }; result: null }; // null: let the server roll; choice: a reaction picked (or 'no')
+  // ---- something else: an idea for the DM, or a roll the DM asks for ----
+  'try:ask': { args: { tokenId: string; words: string; targetId?: string }; result: null };
+  'try:cancel': { args: { attemptId: string }; result: null }; // the player takes it back, or the DM drops it
+  'try:decide': { args: { attemptId: string; answer: 'yes' | 'no' | 'roll'; check?: string; dc?: number | null; showDc?: boolean; effect?: AttemptEffect; free?: boolean }; result: null }; // DM
+  /** DM: these characters roll. `secret`: rolled for them, only the DM gets the results. */
+  'try:request': { args: { tokenIds: string[]; check: string; dc?: number | null; showDc?: boolean; words?: string; secret?: boolean }; result: { results: { tokenId: string; total: number; ok?: boolean }[] } };
+  'try:roll': { args: { attemptId: string; tokenId: string }; result: null };
+  'reaction:skip': { args: { askId: string }; result: null }; // DM: go on without waiting for this Reaction
+  'combat:casting': { args: { tokenId: string }; result: { stopped: boolean } }; // DM: this monster casts a spell (someone may Counterspell it)
   // ---- dice (rolled by the server, so everyone can trust them) ----
   'dice:roll': { args: DiceRequest; result: { roll: DiceRoll } };
 
@@ -888,12 +990,15 @@ export type ClientMessage = {
 export type ServerMessage =
   | { type: 'reply'; id: number; ok: true; data: unknown }
   | { type: 'reply'; id: number; ok: false; error: string }
+  | { type: 'busy'; id: number } // that request is still waiting for someone's dice or answer
   | { type: 'room:state'; state: RoomState }
   | { type: 'notice'; text: string }
   | { type: 'dice'; roll: DiceRoll }
+  | { type: 'strikes'; strikes: Strike[] }
   | { type: 'room:kicked' }
   | { type: 'undo'; items: { label: string; at: number }[] } // DM only: what can be undone, newest first
-  | { type: 'dice:ask'; askId: string; label: string; groups: { sides: number; count: number }[]; choices?: { id: string; label: string }[] } // roll your real dice, or choose a reaction
+  | { type: 'dice:ask'; askId: string; label: string; groups: { sides: number; count: number }[]; reaction?: ReactionCard } // roll your real dice, or take a Reaction or not
+  | { type: 'dice:wait'; askId: string; name: string; what: string } // the fight waits for this creature's Reaction (DM and Main Screen)
   | { type: 'dice:done'; askId: string }; // that roll was answered (or timed out)
 
 /** WebSocket close codes with a special meaning (the client should not reconnect). */

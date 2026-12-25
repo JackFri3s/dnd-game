@@ -173,6 +173,13 @@ export function whichFirst(waits) {
   return Promise.race(named);
 }
 
+/** In a fight, on the phone: every card the character has ("All my actions and spells"). */
+export async function allActions(page) {
+  if (await page.getByTestId('fight-all').count()) return;
+  if (await page.getByTestId('pick-back').count()) await page.getByTestId('pick-back').click();
+  await page.getByTestId('all-actions').click();
+  await page.getByTestId('fight-all').waitFor();
+}
 /** Taps the middle of a token (once the map is still). */
 export async function tapToken(page, name) {
   const at = await centre(page.getByTestId(`token-${name}`));
@@ -226,7 +233,7 @@ export async function nextTurn(dm) {
   await dm.getByTestId('tab-combat').click();
   const panel = dm.getByTestId('combat-panel');
   const before = await panel.getAttribute('data-turn');
-  await dm.getByTestId('next-turn').click();
+  await dm.getByTestId('next-turn').or(dm.getByTestId('group-end')).click(); // (monsters of one kind end theirs together)
   await until(async () => (await panel.getAttribute('data-turn')) !== before, 'the turn should move on');
 }
 

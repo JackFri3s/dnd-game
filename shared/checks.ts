@@ -1,4 +1,4 @@
-import type { Ability } from './rules.ts';
+import { ABILITIES, type Ability } from './rules.ts';
 
 // Ability checks the table rolls often: which ability each skill uses, and how to read a
 // monster's skill list ("Stealth +6").
@@ -29,6 +29,19 @@ export const skillName = (s: string) =>
     .split('-')
     .map((w) => (w === 'of' ? w : w[0].toUpperCase() + w.slice(1)))
     .join(' ');
+
+export const ABILITY_NAMES: Record<Ability, string> = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+
+/** Everything the DM can ask someone to roll: a skill ("stealth"), a save ("save-dex"), a bare ability ("str") or "attack". */
+export const isCheck = (key: unknown): key is string =>
+  typeof key === 'string' && (Object.hasOwn(SKILLS, key) || key === 'attack' || (ABILITIES as string[]).includes(key.replace(/^save-/, '')));
+
+/** What such a roll is called: "Stealth", "Dexterity save", "Strength", "An attack". */
+export function checkLabel(key: string): string {
+  if (key === 'attack') return 'An attack';
+  if (key in SKILLS) return skillName(key);
+  return key.startsWith('save-') ? `${ABILITY_NAMES[key.slice(5) as Ability]} save` : ABILITY_NAMES[key as Ability];
+}
 
 /** "Stealth +6" -> { stealth: 6 } */
 export function monsterSkills(list: string[]): Record<string, number> {

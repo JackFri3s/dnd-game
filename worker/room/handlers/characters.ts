@@ -463,10 +463,11 @@ export const charactersRequests = {
       // Healing reads "Ana regains 7 HP" (or "is already at full HP"), with the dice under it.
       outcomes: [
         healed !== undefined
-          ? { target: target.name, result: 'info', damage: 0, healed, detail: `${rolledText(groups[0].rolls, modifier)} = ${total}${healed < total ? ' (no more than the maximum)' : ''}`, ...(notes.length ? { note: notes.join(', ') } : {}) }
+          ? { target: target.name, targetId: target.id, result: 'info', damage: 0, healed, detail: `${rolledText(groups[0].rolls, modifier)} = ${total}${healed < total ? ' (no more than the maximum)' : ''}`, ...(notes.length ? { note: notes.join(', ') } : {}) }
           : { target: target.name, result: 'info', damage: 0, note: notes.join(', ') },
       ],
     });
+    if (healed !== undefined) game.struck(room, roll, token, { with: item.name, how: 'heal' });
     await game.commit(room);
     return { roll } satisfies Requests['item:use']['result'];
   },

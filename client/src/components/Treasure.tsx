@@ -6,7 +6,8 @@ import { canReach, coinsText, containersOf, lootText, rollLoot, type Container }
 import { SHOP_LABEL, bundleOf, isOpen, sellPrice, shopAt, stockFor, withDeal, type Shop } from '../../../shared/shops.ts';
 import { DIFFICULTY_TEXT, difficultyOf, partyBudget, shareXp } from '../../../shared/encounters.ts';
 import { makeRng } from '../../../shared/random.ts';
-import { hpOfToken, monsterStats, useMonsters } from './Combat.tsx';
+import { monsterStats, useMonsters } from './Combat.tsx';
+import { downState } from '../down.ts';
 import { inParty } from '../../../shared/party.ts';
 import { asSpellScroll } from '../../../shared/magic.ts';
 import { Icon } from './Icon.tsx';
@@ -33,7 +34,7 @@ function useNearby(state: RoomState, token: Token | null) {
   if (!token || !place) return { boxes: [] as Container[], bodies: [] as Token[], shop: null as Shop | null };
   const searched = new Set(state.searched ?? []);
   const boxes = all.filter((c) => !searched.has(c.key) && canReach(c, token));
-  const bodies = state.tokens.filter((t) => t.kind !== 'player' && !t.looted && !t.summon && (hpOfToken(state, t)?.current ?? 1) <= 0 && Math.hypot(t.x - token.x, t.y - token.y) <= 1.6);
+  const bodies = state.tokens.filter((t) => t.kind !== 'player' && !t.looted && !t.summon && downState(t, state) === 'out' && Math.hypot(t.x - token.x, t.y - token.y) <= 1.6);
   return { boxes, bodies, shop: shopAt(place, token) };
 }
 
@@ -493,7 +494,7 @@ export function EncounterBuilder({ store, state, onAdded }: { store: GameStore; 
   const levels = partyCharacters(state).map((c) => c.level);
   const budget = partyBudget(levels);
   const total = picks.reduce((a, p) => a + p.m.xp * p.count, 0);
-  const onMap = state.tokens.filter((t) => t.kind === 'monster' && !t.summon && (t.stats?.hp.current ?? 1) > 0).reduce((a, t) => a + (t.stats?.xp ?? 0), 0);
+  const onMap = state.tokens.filter((t) => t.kind === 'monster' && !t.summon && (t.stats?.hp?.current ?? 1) > 0).reduce((a, t) => a + (t.stats?.xp ?? 0), 0);
   const matches = useMemo(() => (monsters && query.length >= 2 ? monsters.filter((m) => m.name.toLowerCase().includes(query.toLowerCase())).slice(0, 6) : []), [monsters, query]);
   const pick = (m: RulesMonster) => setPicks((p) => (p.some((x) => x.m.index === m.index) ? p.map((x) => (x.m.index === m.index ? { ...x, count: x.count + 1 } : x)) : [...p, { m, count: 1 }]));
 

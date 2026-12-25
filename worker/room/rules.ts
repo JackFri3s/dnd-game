@@ -415,7 +415,7 @@ export function damage(room: StoredRoom, t: Token, amount: number, type: string,
       endConcentration(room, t);
     } else notes.push(`kept concentration (${r.total} vs DC ${dc})`);
   }
-  return { dealt: dealt.dealt, note: notes.filter(Boolean).join(', ') };
+  return { dealt: dealt.dealt, note: notes.filter(Boolean).join(', '), ...(!wasDown && (hpOf(room, t)?.current ?? 1) <= 0 ? { fell: true } : {}) };
 }
 
 /**
@@ -479,11 +479,25 @@ export function sortOrder(room: StoredRoom, combat: Combat) {
   combat.order = combat.order.filter((e) => room.tokens[e.tokenId]);
   combat.order.sort((a, b) => (b.init ?? -99) - (a.init ?? -99) || Number(room.tokens[b.tokenId].kind === 'player') - Number(room.tokens[a.tokenId].kind === 'player'));
   if (combat.round > 0 && current) combat.turn = Math.max(0, combat.order.findIndex((e) => e.tokenId === current));
+  actTogether(room, combat);
 }
 
-/** Whether it is this creature's turn in a fight that has begun. */
+/** Monsters of one kind act at the same time: those next in the order after the one whose turn it is share its turn. */
+export function actTogether(room: StoredRoom, combat: Combat) {
+  const kindOf = (i: number) => {
+    const t = room.tokens[combat.order[i]?.tokenId];
+    return t?.kind === 'monster' && !t.ownerId && !t.summon && !t.legendary ? t.stats?.monster : undefined;
+  };
+  const kind = combat.round > 0 ? kindOf(combat.turn) : undefined;
+  let end = combat.turn + 1;
+  while (kind && kindOf(end) === kind) end++;
+  if (end - combat.turn > 1) combat.together = combat.order.slice(combat.turn, end).map((e) => e.tokenId);
+  else delete combat.together;
+}
+
+/** Whether it is this creature's turn in a fight that has begun (its own, or its group's). */
 export function isTurnOf(combat: Combat | null | undefined, tokenId: string): combat is Combat {
-  return !!combat && combat.round > 0 && combat.order[combat.turn]?.tokenId === tokenId;
+  return !!combat && combat.round > 0 && (combat.order[combat.turn]?.tokenId === tokenId || !!combat.together?.includes(tokenId));
 }
 
 /** Marks part of a creature's turn as used (its action, its reaction…). */
@@ -501,6 +515,8 @@ export function removeFromCombat(combat: Combat, tokenId: string) {
   const i = combat.order.findIndex((e) => e.tokenId === tokenId);
   if (i < 0) return;
   combat.order.splice(i, 1);
+  if (combat.together) combat.together = combat.together.filter((id) => id !== tokenId);
+  if ((combat.together?.length ?? 0) < 2) delete combat.together;
   if (i < combat.turn) combat.turn -= 1;
   if (combat.turn >= combat.order.length) combat.turn = 0;
 }

@@ -7,6 +7,8 @@ import {
   type Role,
   type RoomState,
   type ServerMessage,
+  type ReactionCard,
+  type Strike,
 } from '../../shared/protocol.ts';
 
 // ---- small, failure-proof browser storage helpers ----
@@ -81,8 +83,10 @@ interface Handlers {
   onStatus: (status: ConnectionStatus) => void;
   onEnd: (reason: EndReason) => void; // the game won't reconnect by itself
   onNotice: (text: string) => void; // a message from the game, e.g. "campaign opened elsewhere"
+  onStrikes?: (strikes: Strike[]) => void; // who was just hit, missed or healed
   onUndo?: (items: { label: string; at: number }[]) => void; // DM: what can be undone
   onDiceAsk?: (ask: DiceAsk) => void; // roll your real dice
+  onWait?: (wait: WaitingFor) => void; // the fight waits for someone's Reaction
   onDiceDone?: (askId: string) => void;
 }
 
@@ -90,8 +94,15 @@ export interface DiceAsk {
   askId: string;
   label: string;
   groups: { sides: number; count: number }[];
-  /** A reaction to choose instead of dice to roll. */
-  choices?: { id: string; label: string }[];
+  /** A Reaction to take or not, instead of dice to roll. */
+  reaction?: ReactionCard;
+}
+
+/** The fight waits for someone's Reaction (what the DM and the Main Screen know of it). */
+export interface WaitingFor {
+  askId: string;
+  name: string;
+  what: string;
 }
 
 /**
@@ -101,7 +112,7 @@ export interface DiceAsk {
 export class GameConnection {
   private ws: WebSocket | null = null;
   private nextId = 1;
-  private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+  private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; busy: () => void }>();
   private retry = 0;
   private retryTimer: number | undefined;
   private stopped = false;
@@ -132,10 +143,11 @@ export class GameConnection {
         return;
       }
       const id = this.nextId++;
-      const timer = window.setTimeout(() => {
+      const giveUp = () => {
         this.pending.delete(id);
         reject(new Error('The server did not answer. Check your connection.'));
-      }, 8000);
+      };
+      let timer = window.setTimeout(giveUp, 8000);
       this.pending.set(id, {
         resolve: (v) => {
           clearTimeout(timer);
@@ -144,6 +156,11 @@ export class GameConnection {
         reject: (e) => {
           clearTimeout(timer);
           reject(e);
+        },
+        // (the server is still at it: someone is rolling real dice, or deciding on a Reaction)
+        busy: () => {
+          clearTimeout(timer);
+          timer = window.setTimeout(giveUp, 8000);
         },
       });
       this.ws.send(JSON.stringify({ id, type, ...args }));
@@ -185,10 +202,13 @@ export class GameConnection {
         this.pending.delete(msg.id);
         if (msg.ok) p?.resolve(msg.data);
         else p?.reject(new Error(msg.error));
-      } else if (msg.type === 'room:state') this.handlers.onState(msg.state);
+      } else if (msg.type === 'busy') this.pending.get(msg.id)?.busy();
+      else if (msg.type === 'room:state') this.handlers.onState(msg.state);
       else if (msg.type === 'notice') this.handlers.onNotice(msg.text);
+      else if (msg.type === 'strikes') this.handlers.onStrikes?.(msg.strikes);
       else if (msg.type === 'undo') this.handlers.onUndo?.(msg.items);
-      else if (msg.type === 'dice:ask') this.handlers.onDiceAsk?.({ askId: msg.askId, label: msg.label, groups: msg.groups, ...(msg.choices ? { choices: msg.choices } : {}) });
+      else if (msg.type === 'dice:ask') this.handlers.onDiceAsk?.({ askId: msg.askId, label: msg.label, groups: msg.groups, ...(msg.reaction ? { reaction: msg.reaction } : {}) });
+      else if (msg.type === 'dice:wait') this.handlers.onWait?.({ askId: msg.askId, name: msg.name, what: msg.what });
       else if (msg.type === 'dice:done') this.handlers.onDiceDone?.(msg.askId);
     };
     ws.onclose = (e) => {

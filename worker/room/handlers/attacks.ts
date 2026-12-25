@@ -5,12 +5,13 @@ import { type Step, snapToSquare, spanOf, spanOfSize } from '../../../shared/gri
 import { heightAt } from '../../../shared/rampart.ts';
 import type { Area, DiceRoll, Requests, RollOutcome, SpellCast, TimedEffect, Token } from '../../../shared/protocol.ts';
 import { IGNORES_COVER, LASTING, ONLY_ON, PULSING, PUSHES_FT, REVIVIFY_ROUNDS, SAVE_MEANS, SPIRITUAL_WEAPON, SPIRITUAL_WEAPON_MOVE_FT, TELEPORTS, attackRollsOf, damageLine, missileDarts, rollLine, spellRounds, spiritualWeaponDice } from '../../../shared/spells.ts';
-import { castOf, cleanName, cleanTitle, num, requireDmOrOwner, requirePerson, sanitizeStats } from '../clean.ts';
+import { castOf, cleanName, cleanTitle, num, requireDmOrOwner, requirePerson, requireRole, sanitizeStats } from '../clean.ts';
 import { diceList } from '../dice.ts';
 import { AREA_FLARE_MS, type Game } from '../game.ts';
-import { acOf, addCondition, isLightWeapon, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, isTurnOf, markUsed, planAmmo, planUse, profOf, pushAway, rollSave, saveMode, sheetOf, spellDcOf, spellInfo, stabilize, useSlot, useUpMarks, weaponMasteryOf } from '../rules.ts';
+import { acOf, addCondition, isLightWeapon, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, isTurnOf, markUsed, planAmmo, planUse, profOf, pushAway, rollSave, saveMode, sheetOf, spellDcOf, spellInfo, stabilize, useUpMarks, weaponMasteryOf } from '../rules.ts';
 import { addToken, freeSpot, rollerOf } from '../tokens.ts';
 import { playersSee } from '../players.ts';
+import { offerCounterspell, offerShield } from '../reactions.ts';
 import { type Ctx, GameError, type Handlers, type StoredMember, type StoredRoom } from '../types.ts';
 import { usesLeft } from '../../../shared/rest.ts';
 import { ABILITIES, classLevels } from '../../../shared/rules.ts';
@@ -53,24 +54,6 @@ const UNSEEN = "You can't see anything there.";
  */
 export function requireSeen(ctx: Ctx, t: Token | undefined): asserts t is Token {
   if (ctx.me?.role === 'player' && (!t || !playersSee(ctx.game.partySight(ctx.room), t))) throw new GameError(UNSEEN);
-}
-
-/** Shield (a reaction): when a hit would miss against AC + 5 (or Magic Missile is aimed at it), its caster may cast it. */
-async function offerShield(game: Game, room: StoredRoom, target: Token, question: string): Promise<boolean> {
-  const c = characterOf(room, target);
-  if (!c || !target.ownerId || target.shielded) return false;
-  if (!c.spells.includes('shield')) return false;
-  if (room.combat?.used[target.id]?.reaction) return false;
-  const slots = c.summary.slots ?? [];
-  const level = slots.findIndex((n, i) => n > (c.spellSlotsUsed[i] ?? 0));
-  if (level < 0) return false;
-  const choice = await game.askChoice(target.ownerId, `${question} ${level + 1} spell slot.`, [{ id: 'shield', label: 'Cast Shield' }]);
-  if (choice !== 'shield') return false;
-  useSlot(room, c, level + 1);
-  // It lasts until the start of its next turn (outside a fight: just this attack).
-  if (room.combat) target.shielded = true;
-  if (room.combat) markUsed(room.combat, target.id, { reaction: true });
-  return true;
 }
 
 /**
@@ -233,14 +216,14 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
   let hit = d20 >= critMin || (d20 !== 1 && rollTotal >= ac);
   // Reactions: Shield can turn a hit into a miss.
   let shieldNote = '';
-  if (hit && d20 < critMin && rollTotal < ac + 5 && (await offerShield(game, room, target, `${target.name} is hit (${rollTotal} against AC ${ac}). Cast Shield? +5 AC until your next turn, so this attack misses. Uses your reaction and a level`))) {
+  if (hit && d20 < critMin && rollTotal < ac + 5 && (await offerShield(game, room, target, attacker, { roll: { hits: rollTotal, ac } }))) {
     ac += 5;
     hit = false;
     shieldNote = `${target.name} casts Shield`;
   }
   // Hits on a paralyzed or unconscious creature from within 5 ft are critical.
   const crit = hit && (d20 >= critMin || (melee && hasCondition(target, 'paralyzed', 'unconscious')));
-  const outcome: RollOutcome = { target: target.name, result: crit ? 'crit' : hit ? 'hit' : 'miss', damage: 0 };
+  const outcome: RollOutcome = { target: target.name, targetId: target.id, result: crit ? 'crit' : hit ? 'hit' : 'miss', damage: 0 };
   const details = [rollLine({ d20, ...(adv.mode ? { both: [d1, d2] as [number, number] } : {}), bonus: toHit, extras: blessed.notes, total: rollTotal, against: `AC ${ac}` })];
   const groups = [{ sides: 20, rolls: adv.mode ? [d1, d2] : [d1], kept: [d20], total: d20 }];
   const notes: string[] = adv.reasons.length ? [`${adv.mode === 'adv' ? 'advantage' : adv.mode === 'dis' ? 'disadvantage' : 'cancelled out'}: ${adv.reasons.join(', ')}`] : [];
@@ -280,6 +263,7 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
       rolledTotal += amount;
       const dealt = damage(room, target, amount, p.type, crit);
       outcome.damage += dealt.dealt;
+      if (dealt.fell) outcome.fell = true;
       if (dealt.note) notes.push(dealt.note);
     }
     if (allRolls.length) details.push(`damage ${damageLine(allRolls, bonusTotal, rolledTotal)}`);
@@ -310,7 +294,31 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
     label: `${attacker.name} attacks ${target.name}: ${cleanTitle(msg.label) || 'attack'} (AC ${ac})`,
     groups, modifier: toHit + blessed.total, total: rollTotal, at: Date.now(), outcomes: [outcome],
   });
+  // (a hit that was no spell and not from close by was shot or thrown)
+  game.struck(room, roll, attacker, { with: cleanTitle(msg.label) || 'attack', how: attackCast || opts.spellBeam || opts.from ? 'spell' : melee ? 'melee' : 'ranged', ...(msg.damageType ? { damageType: String(msg.damageType).slice(0, 20) } : {}) });
   return { roll, ...(cleaveFrom ? { cleaveFrom } : {}) };
+}
+
+/**
+ * An Opportunity Attack: whoever controls the creature is asked, and strikes with what their
+ * screen offers (a character's own weapon, a monster's own attack). Checked like any attack.
+ */
+export async function offerStrike(ctx: Ctx, attacker: Token, mover: Token): Promise<void> {
+  const { game, room } = ctx;
+  if (attacker.ownerId && !playersSee(game.partySight(room), mover)) return; // (only what you can see)
+  const answer = await game.askReaction(room, attacker, {
+    kind: 'strike',
+    tokenId: attacker.id,
+    targetId: mover.id,
+    title: 'Opportunity Attack?',
+    text: [`${mover.name} walks out of ${attacker.ownerId ? 'your' : `${attacker.name}'s`} reach.`],
+    cost: attacker.ownerId ? 'Uses your Reaction' : 'Uses its Reaction',
+    yes: 'Strike',
+    no: attacker.ownerId ? 'Let it go' : 'Let them go',
+  });
+  const me = answer && room.members[answer.by];
+  if (answer?.choice !== 'yes' || !answer.attack || !me || room.tokens[mover.id] !== mover) return;
+  await attackWith({ ...ctx, me }, attacker, mover, { ...answer.attack, melee: true, cast: undefined, cleave: undefined, nick: undefined, bonusAction: undefined }, { spend: () => room.combat && markUsed(room.combat, attacker.id, { reaction: true }) });
 }
 
 /** An instant area is marked done and taken off the map a few seconds later (after its flare). */
@@ -330,6 +338,19 @@ function castFrom(msg: { cast?: SpellCast; spell: string; slotLevel?: number }):
 
 /** Attacks, saving throws, healing and spells. */
 export const attacksRequests = {
+  'combat:casting': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    // The DM says a monster casts a spell (its stat block only describes them): anyone who can
+    // may answer with Counterspell before the DM goes on.
+    requireRole(me, 'dm');
+    const caster = room.tokens[msg.tokenId];
+    if (!caster) throw new GameError('Token not found.');
+    const stopped = await offerCounterspell(game, room, caster);
+    if (stopped && room.combat) markUsed(room.combat, caster.id, { action: true });
+    await game.commit(room);
+    return { stopped } satisfies Requests['combat:casting']['result'];
+  },
+
   'spell:effect': async (ctx, msg) => {
     const { game, room, me } = ctx;
     // Bless, Bane, Shield of Faith, Hunter's Mark…: they work on every roll until concentration ends.
@@ -533,8 +554,9 @@ export const attacksRequests = {
       id: crypto.randomUUID(), byId: me!.id, byName: healer?.name ?? me!.name,
       label: `${healer ? `${healer.name} heals ` : ''}${target.name}: ${cleanTitle(msg.label) || 'Healing'}`,
       groups: dice.length ? [{ sides: dice[0].sides, rolls, kept: rolls, total }] : [], modifier: 0, total, at: Date.now(),
-      outcomes: [{ target: target.name, result: 'info', damage: 0, healed: regained, detail, ...(disciple ? { note: `Disciple of Life +${disciple}` } : {}) }],
+      outcomes: [{ target: target.name, targetId: target.id, result: 'info', damage: 0, healed: regained, detail, ...(disciple ? { note: `Disciple of Life +${disciple}` } : {}) }],
     });
+    game.struck(room, roll, healer, { with: cleanTitle(msg.label) || 'Healing', how: 'heal' });
     await game.commit(room);
     return { roll } satisfies Requests['combat:heal']['result'];
   },
@@ -639,7 +661,7 @@ export const attacksRequests = {
     // Shield (a reaction) stops the darts aimed at its caster.
     const shielded = new Set<string>();
     for (const t of new Set(perDart)) {
-      if (await offerShield(game, room, t, `${t.name} is targeted by Magic Missile. Cast Shield? You take no damage from the darts, and +5 AC until your next turn. Uses your reaction and a level`)) shielded.add(t.id);
+      if (await offerShield(game, room, t, caster, 'missile')) shielded.add(t.id);
     }
     const [rolls] = await game.askDice(room, me.id, `${caster.name}: Magic Missile (${darts} darts, 1d4 + 1 each)`, [{ sides: 4, count: darts }]);
     const outcomes: RollOutcome[] = [];
@@ -650,16 +672,17 @@ export const attacksRequests = {
       total += amount;
       const parts = mine.map((v) => `${v} + 1`).join(', ');
       if (shielded.has(t.id)) {
-        outcomes.push({ target: t.name, result: 'miss', damage: 0, note: `${t.name} casts Shield: the darts vanish`, detail: `${mine.length} dart${mine.length > 1 ? 's' : ''}` });
+        outcomes.push({ target: t.name, targetId: t.id, result: 'miss', damage: 0, note: `${t.name} casts Shield: the darts vanish`, detail: `${mine.length} dart${mine.length > 1 ? 's' : ''}` });
         continue;
       }
       const dealt = damage(room, t, amount, 'force', false);
-      outcomes.push({ target: t.name, result: 'hit', damage: dealt.dealt, detail: `${mine.length} dart${mine.length > 1 ? 's' : ''}: ${parts} = ${amount}`, ...(dealt.note ? { note: dealt.note } : {}) });
+      outcomes.push({ target: t.name, targetId: t.id, ...(dealt.fell ? { fell: true } : {}), result: 'hit', damage: dealt.dealt, detail: `${mine.length} dart${mine.length > 1 ? 's' : ''}: ${parts} = ${amount}`, ...(dealt.note ? { note: dealt.note } : {}) });
     }
     const roll = game.recordRoll(room, {
       id: crypto.randomUUID(), byId: me.id, byName: caster.name, label: `${caster.name} casts Magic Missile`,
       groups: [{ sides: 4, rolls, kept: rolls, total }], modifier: 0, total, at: Date.now(), outcomes,
     });
+    game.struck(room, roll, caster, { with: 'Magic Missile', how: 'spell', damageType: 'force' });
     await game.commit(room);
     return { roll } satisfies Requests['spell:missile']['result'];
   },
@@ -713,7 +736,7 @@ export const attacksRequests = {
       if (cover?.level && cover.level !== 'total') r.total += cover.level;
       const saved = (r.total >= dc && !r.autoFail) || cover?.level === 'total';
       const amount = saved ? (half ? Math.floor(total / 2) : 0) : total;
-      const dealt = amount > 0 ? damage(room, target, amount, damageType, false) : { dealt: 0, note: '' };
+      const dealt = amount > 0 ? damage(room, target, amount, damageType, false) : { dealt: 0, note: '', fell: false };
       if (!saved && condition) {
         addCondition(target, condition);
         applied.push({ tokenId: target.id, condition });
@@ -732,6 +755,8 @@ export const attacksRequests = {
       const means = SAVE_MEANS[spell]?.[saved ? 'saved' : 'failed'];
       outcomes.push({
         target: target.name,
+        targetId: target.id,
+        ...(dealt.fell ? { fell: true } : {}),
         result: saved ? 'saved' : 'failed',
         damage: dealt.dealt,
         note: [cover?.level === 'total' ? `out of reach behind ${cover.by[0]}` : '', cover?.level && cover.level !== 'total' ? `${coverText(cover.level)} from ${cover.by.join(', ')}` : '', r.mode ? (r.mode === 'adv' ? 'advantage' : 'disadvantage') : '', !saved && condition ? condition : '', pushed, means ?? '', dealt.note].filter(Boolean).join(', '),
@@ -752,6 +777,7 @@ export const attacksRequests = {
       groups: dice.length ? [{ sides: dice[0].sides, rolls: damageRolls, kept: damageRolls, total }] : [],
       modifier: 0, total, at: Date.now(), outcomes,
     });
+    game.struck(room, rollRecord, attacker, { with: cleanTitle(msg.label) || 'Saving throw', how: 'spell', ...(damageType ? { damageType: damageType.slice(0, 20) } : {}) });
     await game.commit(room);
     return { roll: rollRecord } satisfies Requests['combat:save']['result'];
   },

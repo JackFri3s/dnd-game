@@ -208,10 +208,19 @@ areas. In a fight they count down turn by turn; outside one, `passTime()` (`work
 counts them down when time moves on: travel, day turning to night (counted as 8 hours), and the
 DM's "Let time pass" buttons. Rests should call it too.
 
+**How the fight screens work now** (first playable version; the approach is in 8a):
+- A tap on the map or the row of faces picks who; `shared/options.ts` lists what can be done there, best first, with the reason when it can't. Several creatures under one finger: "Which one?".
+- `Strike` (`shared/protocol.ts`, sent by `game.struck()`) is the one place that says "this happened": who, whom, with what, hit or miss, damage, critical, fell. Each screen gets only what it may see. The numbers at the creatures come from it, and the animations should too.
+- Players see Bloodied, never a monster's hit points.
+- A Reaction (Shield, Counterspell, Opportunity Attack) holds the fight until it is answered; the DM can go on without.
+- Something else: the player's own words go to the DM, who asks for a check, says yes or no, and picks what happens. Same cards for a roll the DM asks for, or rolls in secret.
+- Monsters of one kind roll one Initiative and act together (`Combat.together`, DM only); their attacks are one request, so one undo. They stop at someone who is already down: the DM can still attack them by hand.
+
 ### 8a. Where fights, animations and the app are going (Noah, December 2026)
 These are first directions, not final designs: build a playable version, let Noah test it, improve it, and repeat until it feels right.
 - **Fights: tap who, then what.** You tap a creature (or yourself) and see only what you can do to it. D&D's possibilities are endless, so there is always room for something that isn't on any list: a player types their idea or says it out loud, the DM picks a check and a difficulty (or says yes or no), and everyone sees the roll. The DM can also ask for a roll without anything typed. Everyone sees when a monster is Bloodied; its exact Hit Points stay hidden. A Reaction question holds up the fight, but the DM can go on with one tap.
 - **Animations: lively, but detailed and immersive.** More than quick effects: every weapon looks like itself, spells light up the world around them, creatures lunge, dodge, stagger and fall, and the place itself is alive outside fights too (swaying trees, flickering fires, water, smoke). Some blood: small splashes that stay on the ground during the fight. A tap still answers first. The Main Screen's view never moves by itself: real miniatures may stand on it, so big moments get light and effects instead. A living place shows fully on the Main Screen and gently on phones, with a switch to turn it off.
+- **Hidden squares (Noah, 25 Dec: "B is perfect").** Outside a fight creatures stand and walk freely. In a fight each still owns its 5 ft square for the rules (§7a), but the squares aren't drawn: creatures stand loosely in them, a little off centre, each at its own angle, turned to where they walk, whom they fight or talk to; a gang leans together. Moving shows a soft light over where one can get to, a dotted path with the feet left, and faint squares only right around the chosen spot. Spell areas are true round shapes on the ground; who is hit glows (friend and foe differently), and is hit when at least half its square is in the shape. Creatures turn and walk smoothly. The film Noah approved is the bar for smoothness, glows and effects.
 - **No tutorial for now.** The game is still far simpler than D&D itself; none of the ideas fit. Don't bring it back until the game has grown.
 - **Installable app: also opens your character offline.** The first direction, to be improved.
 

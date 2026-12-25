@@ -20,7 +20,7 @@ export default async function (t) {
     const which = await whichFirst({ ask: p.getByTestId('react-ask').waitFor(), done: dm.getByTestId('attack-result').waitFor() });
     if (which === 'ask') {
       asked = true;
-      await p.getByTestId('react-shield').click();
+      await p.getByTestId('react-yes').click();
       await dm.getByTestId('attack-result').filter({ hasText: 'casts Shield' }).waitFor();
     } else {
       await dm.getByTestId('attack-result').click();

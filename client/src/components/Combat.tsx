@@ -1,6 +1,7 @@
 import { downState } from '../down.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { speedWithLoad } from '../../../shared/magic.ts';
+import { GroupTurn, type GroupOnMap } from './GroupTurn.tsx';
 import { MonsterHelper } from './MonsterHelper.tsx';
 import { HelpButton, openRulesHelp } from './RulesHelp.tsx';
 import { useReveal } from './reveal.ts';
@@ -19,6 +20,8 @@ import { formatDistance, useSettings } from '../settings.ts';
 import { roundsText, spellsOn } from '../../../shared/spells.ts';
 import { SpellPills } from './Vitals.tsx';
 import { MASTERY_TEXT, type Mastery } from '../../../shared/mastery.ts';
+import { isBloodied } from '../../../shared/options.ts';
+import { TokenFace } from './TokenFace.tsx';
 import { Icon } from './Icon.tsx';
 
 // ---------------------------------------------------------------------------
@@ -28,7 +31,8 @@ import { Icon } from './Icon.tsx';
 /** "1d8+3 slashing" -> dice, bonus and type. */
 export function parseDamageText(text: string) {
   const dice = [...text.matchAll(/(\d+)d(\d+)/g)].map((m) => ({ count: Number(m[1]), sides: Number(m[2]) }));
-  const bonus = Number(text.match(/d\d+\s*([+-−]\s*\d+)/)?.[1]?.replace('−', '-').replace(/\s/g, '') ?? 0);
+  // ("3 bludgeoning", a punch: no dice at all)
+  const bonus = Number((dice.length ? undefined : text.match(/^\s*(\d+)\b/)?.[1]) ?? text.match(/d\d+\s*([+-−]\s*\d+)/)?.[1]?.replace('−', '-').replace(/\s/g, '') ?? 0);
   const type = text.match(/[a-zA-Z]+\s*$/)?.[0] ?? '';
   return { dice, bonus, type };
 }
@@ -40,7 +44,7 @@ export function combatInfo(state: RoomState) {
   return {
     combat: c,
     current,
-    movedFt: (t: Token) => (c && current?.id === t.id ? (c.moved[t.id] ?? 0) : 0),
+    movedFt: (t: Token) => (c && (current?.id === t.id || c.together?.includes(t.id)) ? (c.moved[t.id] ?? 0) : 0),
     used: (t: Token) => c?.used[t.id] ?? {},
   };
 }
@@ -50,6 +54,9 @@ export function hpOfToken(state: RoomState, t: Token) {
   const ch = t.characterId ? state.characters.find((c) => c.id === t.characterId) : undefined;
   return ch?.hp ?? t.stats?.hp ?? null;
 }
+
+/** Half its hit points or less, dropped ones aside: worked out from them, or (a monster, on a player's screen) as the server says. */
+export const isHurt = (state: RoomState, t: Token) => t.bloodied ?? isBloodied(hpOfToken(state, t));
 
 let monstersLoading: Promise<RulesMonster[]> | null = null;
 export function useMonsters(): RulesMonster[] | null {
@@ -133,15 +140,18 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
   /** Spells on several creatures (Bless): the ones picked so far. */
   const [picked, setPicked] = useState<string[]>([]);
 
+  // (in a fight a phone shows it in the sheet, until the next thing is done or the turn moves on)
+  const inFight = !!state.combat && state.combat.round > 0;
   useEffect(() => {
     if (!result) return;
-    const t = setTimeout(() => setResult(null), 8000);
+    const t = setTimeout(() => setResult(null), inFight ? 20000 : 8000);
     return () => clearTimeout(t);
   }, [result]);
 
-  function start(p: Pending) {
+  /** Chooses what to do; whom it is for comes from the map (or `ids`: already picked). */
+  function start(p: Pending, ids: string[] = []) {
     setError(null);
-    setPicked([]);
+    setPicked(ids);
     setAdvantage(null);
     setSneak(false);
     setUseMastery(true);
@@ -159,16 +169,19 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
   function cancel() {
     setPending(null);
     setError(null);
+    setAdvantage(null);
+    setSneak(false);
+    setUseMastery(true);
     highlight.setLocal(null);
   }
 
-  /** Called with the point tapped on the map: picks the token there. */
-  async function tap(at: Step) {
+  /** Called with the point tapped on the map: picks the token there (`id`: the one meant in a crowd). */
+  async function tap(at: Step, id?: string) {
     if (!pending) return;
-    if (pending.kind === 'teleport') return teleport(at);
+    if (pending.kind === 'teleport') return teleportTo(pending, at);
     // (over a gate, one can stand above another: the one tapped, else whoever is there)
     const there = state.tokens.filter((t) => standsAt(t, at) && (t.id !== pending.attackerId || pending.kind === 'heal' || pending.kind === 'buff'));
-    const target = there.find((t) => !!t.up === !!at.up) ?? there[0];
+    const target = there.find((t) => t.id === id) ?? there.find((t) => !!t.up === !!at.up) ?? there[0];
     if (pending.kind === 'buff') {
       // Tap to pick (or unpick) up to `max` creatures, then Cast.
       if (!target) return setError('Tap the creatures it works on.');
@@ -194,10 +207,22 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
       if (door) return tapDoor(door);
     }
     if (!target) return setError('Tap the creature you want to target.');
+    await doNow(pending, target);
+  }
+
+  /**
+   * Does it to that creature now: after a tap while aiming, or straight from the card of
+   * someone tapped (`FightSheet`). Darts and rays then all go at this one creature.
+   */
+  async function doNow(pending: Pending, target: Token): Promise<void> {
     const attacker = state.tokens.find((t) => t.id === pending.attackerId);
     if (attacker && target.id !== attacker.id && !inRange(attacker, target, pending.kind === 'attack' ? (pending.longFt ?? pending.rangeFt) : pending.rangeFt)) {
       return setError(`${target.name} is out of range.`);
     }
+    setError(null);
+    if (pending.kind === 'missile') return fireMany(pending, [target.id]);
+    if (pending.kind === 'attack' && (pending.rays ?? 1) > 1) return fireMany(pending, Array(pending.rays).fill(target.id));
+    if (pending.kind === 'buff') return castBuff(pending, [target.id]);
     try {
       let roll: DiceRoll;
       if (pending.kind === 'attack') {
@@ -239,8 +264,6 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
         }
       } else if (pending.kind === 'weapon') {
         ({ roll } = await store.request('spell:weapon', { casterId: pending.attackerId, targetId: target.id, toHit: pending.toHit, damageBonus: pending.damageBonus, ...(pending.cast && !pending.again ? { cast: pending.cast } : {}) }));
-      } else if (pending.kind === 'missile') {
-        return;
       } else if (pending.kind === 'revive') {
         const r = await store.request('spell:revive', { casterId: pending.attackerId, spell: pending.spell, targetId: target.id, ...(pending.cast ? { cast: pending.cast } : {}) });
         await pending.onDone?.();
@@ -274,6 +297,8 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
           ...(pending.concentration ? { concentration: pending.concentration } : {}),
           ...(pending.cast ? { cast: pending.cast } : {}),
         }));
+      } else if (pending.kind !== 'heal') {
+        return; // (Misty Step goes to a spot, not a creature)
       } else {
         ({ roll } = await store.request('combat:heal', {
           healerId: pending.attackerId,
@@ -336,7 +361,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
   }
 
   /** Darts or rays aimed at the creatures picked: fire them all. */
-  async function fireMany() {
+  async function fireMany(pending: Pending | null, picked: string[]) {
     if (!pending || !picked.length) return;
     try {
       let roll: DiceRoll;
@@ -357,8 +382,8 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
   }
 
   /** Misty Step: appear at the spot tapped. */
-  async function teleport(at: Point) {
-    if (!pending || pending.kind !== 'teleport' || !pending.cast) return;
+  async function teleportTo(pending: Pending, at: Point) {
+    if (pending.kind !== 'teleport' || !pending.cast) return;
     const caster = state.tokens.find((t) => t.id === pending.attackerId);
     // On squares, counted like any range (the server checks the same).
     const spot = caster ? snapToSquare(at, spanOf(caster) || 1, state.board) : at;
@@ -372,7 +397,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     }
   }
 
-  async function castBuff() {
+  async function castBuff(pending: Pending | null, picked: string[]) {
     if (!pending || pending.kind !== 'buff' || !picked.length) return;
     try {
       const { roll } = await store.request('spell:effect', { casterId: pending.attackerId, spell: pending.spell, targetIds: picked, slotLevel: pending.slotLevel, ...(pending.cast ? { cast: pending.cast } : {}) });
@@ -384,8 +409,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     }
   }
 
-  const inFight = !!state.combat && state.combat.round > 0;
-  return { inFight, pending, result, error, start, cancel, tap, tapDoor, picked, castBuff, fireMany, advantage, setAdvantage, sneak, setSneak, useMastery, setUseMastery, coverMarks, show: setResult, clearResult: () => setResult(null) };
+  return { inFight, pending, result, error, start, cancel, tap, doNow, teleportTo, tapDoor, picked, castBuff: () => castBuff(pending, picked), fireMany: () => fireMany(pending, picked), advantage, setAdvantage, sneak, setSneak, useMastery, setUseMastery, coverMarks, show: setResult, clearResult: () => setResult(null) };
 }
 
 /** While choosing a target: what's being done, advantage, and Cancel. */
@@ -479,8 +503,9 @@ const FIGHT_ONLY: string[] = ['cleave', 'vex', 'sap', 'slow'];
 /**
  * What a roll did. On a phone it sits over the open map just under the turn card (`at`) and fades
  * on its own after a few seconds (`fade`), so it never hides End turn; a tap closes it sooner.
+ * In a fight it stands in the sheet itself (`inCard`), above what can be done next.
  */
-export function RollResult({ roll, onClose, at, fade }: { roll: DiceRoll | null; onClose: () => void; at?: { top: number; left: number; width: number }; fade?: boolean }) {
+export function RollResult({ roll, onClose, at, fade, inCard }: { roll: DiceRoll | null; onClose: () => void; at?: { top: number; left: number; width: number }; fade?: boolean; inCard?: boolean }) {
   const [fading, setFading] = useState(false);
   const close = useRef(onClose);
   close.current = onClose;
@@ -498,7 +523,7 @@ export function RollResult({ roll, onClose, at, fade }: { roll: DiceRoll | null;
   // Every result says what was rolled: the outcomes' own lines, or else the dice and the total.
   const dice = !roll.outcomes?.some((o) => o.detail) ? diceLine(roll) : null;
   return (
-    <div className={`roll-toast result ${at ? 'on-map' : ''} ${fading ? 'fading' : ''}`} style={at ? { top: at.top, left: at.left, maxWidth: at.width } : undefined} onClick={onClose} data-testid="attack-result">
+    <div className={inCard ? 'roll-in-card' : `roll-toast result ${at ? 'on-map' : ''} ${fading ? 'fading' : ''}`} style={at ? { top: at.top, left: at.left, maxWidth: at.width } : undefined} onClick={onClose} data-testid="attack-result">
       <div>
         <div className="hint">{roll.label}</div>
         {roll.outcomes?.map((o, i) => (
@@ -599,7 +624,14 @@ export function moveLeft(state: RoomState, token: Token) {
   return { loaded, left: Math.max(0, speed - movedFt(token)) };
 }
 
-export function CombatBar({ store, state, token }: { store: GameStore; state: RoomState; token: Token | null }) {
+export function CombatBar({ store, state, token, about, onBack }: {
+  store: GameStore;
+  state: RoomState;
+  token: Token | null;
+  /** Who or what was tapped: it takes the title's place (End turn and what's left stay in view). */
+  about?: { title: string; name: boolean; sub: string; hurt?: string } | null;
+  onBack?: () => void;
+}) {
   const { unit } = useSettings();
   const { combat, current, used } = combatInfo(state);
   const [error, setError] = useState<string | null>(null);
@@ -631,14 +663,18 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
         <>
           {/* The turn pill: whose turn, how far you can still move, and End turn within thumb reach. */}
           <div className="turn-head">
+            {about && onBack && <BackButton onBack={onBack} />}
             <span className="grow">
-              <strong className="turn-title">
-                Your turn <HelpButton term="turn" label="your turn" />
-              </strong>
-              <span className="turn-sub">
-                {`Round ${combat.round}`}
-                {!atZero && <> · <b className="turn-feet">{`${formatDistance(left, unit)} left`}</b></>}
-              </span>
+              {about ? (
+                <AboutPick about={about} />
+              ) : (
+                <>
+                  <strong className="turn-title">
+                    Your turn <HelpButton term="turn" label="your turn" />
+                  </strong>
+                  <span className="turn-sub">{`Round ${combat.round}`}</span>
+                </>
+              )}
             </span>
             <button className="button primary small end-turn" onClick={() => run(store.request('combat:next', {}))} data-testid="end-turn">
               End turn
@@ -656,9 +692,18 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
                 {w === 'action' && u.attacks && attacksLeft > 0 ? <small>{`${attacksLeft} attack${attacksLeft > 1 ? 's' : ''} left`}</small> : u[w] ? <small>used</small> : null}
               </button>
             ))}
+            <b className="turn-feet" title="Movement left this turn" data-testid="feet-left">{`${formatDistance(left, unit)} left`}</b>
           </div>
           </>}
         </>
+      ) : about ? (
+        <div className="turn-head">
+          {onBack && <BackButton onBack={onBack} />}
+          <span className="grow">
+            <AboutPick about={about} />
+          </span>
+          <span className="hint">{`${current?.name ?? '…'}'s turn`}</span>
+        </div>
       ) : (
         <div className="row">
           <span className="grow">
@@ -669,6 +714,28 @@ export function CombatBar({ store, state, token }: { store: GameStore; state: Ro
       )}
       {error && <p className="error">{error}</p>}
     </div>
+  );
+}
+
+/** Back to everyone around you, from the one tapped. */
+function BackButton({ onBack }: { onBack: () => void }) {
+  return (
+    <button className="icon-btn" onClick={onBack} aria-label="Back" title="Back" data-testid="pick-back">
+      <Icon name="chevronLeft" size={20} />
+    </button>
+  );
+}
+
+/** Who was tapped, in the sheet's head: the name, how far, and how it looks. */
+function AboutPick({ about }: { about: { title: string; name: boolean; sub: string; hurt?: string } }) {
+  return (
+    <>
+      <strong className="turn-title" translate={about.name ? 'no' : undefined} data-testid="pick-title">{about.title}</strong>
+      <span className="turn-sub">
+        <span>{about.sub}</span>
+        {about.hurt && <> · <b className="hurt">{about.hurt}</b></>}
+      </span>
+    </>
   );
 }
 
@@ -702,25 +769,39 @@ export function TurnOptions({ store, state, token }: { store: GameStore; state: 
 // Main Screen: the initiative order along the edges
 // ---------------------------------------------------------------------------
 
-export function InitiativeBar({ state, both }: { state: RoomState; both?: boolean }) {
+/** How wide one card of the turn order is, and what stays free at both sides for the game code (Main Screen pixels). */
+const TURN_CARD = 96;
+const TURN_SIDES = 340;
+
+/** The turn order on the Main Screen: a small picture of each, who is now and who is next. */
+export function InitiativeBar({ state, both, width }: { state: RoomState; both?: boolean; width: number }) {
   const { combat, current } = combatInfo(state);
   if (!combat) return null;
-  const order = combat.order.map((e) => ({ ...e, token: state.tokens.find((t) => t.id === e.tokenId) })).filter((e) => e.token);
+  // (what is dead or dropped has no turns any more)
+  const order = combat.order.flatMap((e) => {
+    const token = state.tokens.find((t) => t.id === e.tokenId);
+    const out = token && downState(token, state);
+    return token && (out !== 'out' || token.id === current?.id) ? [{ ...e, token, out }] : [];
+  });
+  const now = order.findIndex((e) => e.token.id === current?.id);
+  const next = now >= 0 && order.length > 1 ? order[(now + 1) % order.length].token.id : null;
+  // Too many for the screen: from the one whose turn it is, so now and next always show.
+  const room = Math.max(4, Math.floor((width - 2 * TURN_SIDES) / TURN_CARD));
+  const shown = order.length <= room ? order : [...order.slice(Math.max(0, now)), ...order.slice(0, Math.max(0, now))].slice(0, room);
   const bar = (
     <div className="initiative-bar" data-testid="initiative-bar">
-      <span className="round">{combat.round === 0 ? 'Roll initiative' : `Round ${combat.round}`}</span>
-      {order.map((e) => {
-        // Dying characters stand out; only the dead and dropped monsters are crossed out.
-        const out = downState(e.token!, state);
-        return (
-          <span key={e.tokenId} className={`init-chip ${current?.id === e.tokenId ? 'current' : ''} ${out === 'out' ? 'down' : ''} ${out === 'dying' ? 'dying' : ''}`}>
-            <span className="portrait tiny" style={{ background: e.token!.color }} aria-hidden="true">{e.token!.name.trim().charAt(0).toUpperCase()}</span>
-            {e.token!.name}
-            {out === 'dying' && <span className="dying-tag">dying</span>}
-            <span className="init">{e.init ?? '–'}</span>
+      {combat.round === 0 && <span className="round">Roll initiative</span>}
+      {shown.map(({ token, out, init }) => (
+        <span key={token.id} className={`turn-card ${token.id === current?.id ? 'now' : ''}`} data-testid={`turn-${token.name}`}>
+          <small>{token.id === current?.id ? 'now' : token.id === next ? 'next' : combat.round === 0 ? (init ?? '…') : ''}</small>
+          <span className="turn-face" style={{ borderColor: token.color }}>
+            <TokenFace token={token} state={state} size={44} />
           </span>
-        );
-      })}
+          {out === 'dying' || out === 'stable' ? <b className="hurt-tag">{out === 'dying' ? 'Dying' : 'Stable'}</b> : isHurt(state, token) ? <b className="hurt-tag">Bloodied</b> : null}
+          <strong translate="no">{token.name}</strong>
+        </span>
+      ))}
+      {shown.length < order.length && <span className="turn-more">{`+${order.length - shown.length}`}</span>}
     </div>
   );
   // At the bottom; with the screen flat on the table, also (upside down) at the top for the players across.
@@ -742,16 +823,19 @@ export function CombatPanel({
   onSelect,
   onRoll,
   targeting,
+  group,
 }: {
   store: GameStore;
   state: RoomState;
   onSelect: (id: string) => void;
+  group?: GroupOnMap;
   onRoll?: (r: DiceRoll) => void;
   targeting?: ReturnType<typeof useTargeting>;
 }) {
   const { combat, current } = combatInfo(state);
   const { unit } = useSettings();
   const [statBlock, setStatBlock] = useState(false);
+  const [alone, setAlone] = useState<string | null>(null);
   const monsters = useMonsters();
   const [error, setError] = useState<string | null>(null);
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
@@ -791,6 +875,9 @@ export function CombatPanel({
     );
   }
 
+  // Several of one kind at once, unless the DM takes them one by one (for the whole of their turn).
+  const turnKey = `${combat.round}/${current?.stats?.monster}`;
+  const grouped = !!group && !!combat.together?.length && alone !== turnKey;
   const monster = current?.stats?.monster && monsters ? monsters.find((x) => x.index === current.stats!.monster) : undefined;
   const hpNow = current ? hpOfToken(state, current) : null;
   const acNow = current ? (current.characterId ? state.characters.find((c) => c.id === current.characterId)?.summary.ac : current.stats?.ac) : undefined;
@@ -848,7 +935,8 @@ export function CombatPanel({
       )}
       {error && <p className="error">{error}</p>}
 
-      {current && (
+      {grouped && monster && <GroupTurn key={turnKey} store={store} state={state} monster={monster} group={group} onAlone={() => setAlone(turnKey)} />}
+      {current && !(grouped && monster) && (
         <>
           <hr className="rule" />
           <div className="fight-now">
@@ -877,8 +965,9 @@ export function CombatPanel({
               <div className="section-head">
                 <h3 className="section-title grow">Attacks</h3>
               </div>
+              {!!combat.together?.length && !grouped && <button className="button block" onClick={() => setAlone(null)} data-testid="group-again">Back to the group</button>}
               <MonsterHelper key={current.id} store={store} state={state} token={current} monster={monster} onRoll={(r) => onRoll?.(r)} />
-              <AttackCards monster={monster} token={current} targeting={targeting} />
+              <AttackCards store={store} monster={monster} token={current} targeting={targeting} />
             </>
           )}
           <h3 className="label-caps">This turn</h3>
@@ -994,7 +1083,29 @@ function saveAim(token: Token, a: RulesMonster['actions'][number]): Parameters<R
 }
 
 /** A monster's attacks as cards: to hit, damage and reach, and a button to aim it. */
-function AttackCards({ monster, token, targeting }: { monster: RulesMonster; token: Token; targeting: ReturnType<typeof useTargeting> }) {
+/** A monster's spells are only words in its stat block: this says it casts one, for whoever may Counterspell it. */
+function CastingButton({ store, token }: { store: GameStore; token: Token }) {
+  const [said, setSaid] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const say = () => {
+    setBusy(true);
+    store
+      .request('combat:casting', { tokenId: token.id })
+      .then((r) => setSaid(r.stopped ? 'Stopped by Counterspell: nothing happens, and its Action is used.' : 'Nobody stops it: go ahead with the spell.'), (e: Error) => setSaid(e.message))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <>
+      <button className="button block" disabled={busy} onClick={say} data-testid="casts-spell">
+        <Icon name="sparkle" size={18} />
+        It casts a spell
+      </button>
+      {said && <p className="hint" role="status">{said}</p>}
+    </>
+  );
+}
+
+function AttackCards({ store, monster, token, targeting }: { store: GameStore; monster: RulesMonster; token: Token; targeting: ReturnType<typeof useTargeting> }) {
   const { unit } = useSettings();
   const fmt = (ft: number) => formatDistance(ft, unit);
   const actions = [...monster.actions, ...monster.bonusActions].filter((a) => (a.attack !== undefined && a.damage?.length) || a.dc);
@@ -1002,6 +1113,7 @@ function AttackCards({ monster, token, targeting }: { monster: RulesMonster; tok
   const sequence = multi ? multiattackSequence(multi.desc, monster.actions.filter((a) => a.attack !== undefined && a.damage?.length)) : [];
   return (
     <div className="attack-cards">
+      {monster.actions.some((a) => /spellcasting/i.test(a.name)) && <CastingButton store={store} token={token} />}
       {sequence.length > 1 && (
         <div className="attack-card lead">
           <span className="attack-big">

@@ -7,8 +7,13 @@
   turns on "The Main Screen lies flat on the table": then players pick a seat and their names and dice face them.
 - **Player phone** (`PlayerGame.tsx`): one hand, thumbs. Big touch targets (44 px+). Your character on top, the
   place name, labelled buttons on the right edge (Torch, Me, Table), the actions sheet and the dock at the bottom.
-  In a fight the sheet stays small (the turn at its top, the cards in one row to swipe) and the dock moves into
+  In a fight the turn stays at the top of the sheet (End turn, what's used, feet left); you tap who or where
+  on the map and the sheet shows only what works there, best first (`FightSheet.tsx`, order and reasons in
+  `shared/options.ts`) and the dock moves into
   the menu, so the map stays in view. Nothing should need precise taps on the map.
+- **Reactions**: one card for all of them (`Reaction.tsx`, asked by `worker/room/reactions.ts`): the fight waits, the DM can go on without.
+- **Something else**: a player's idea or a roll the DM asks for (`Attempts.tsx`, `handlers/attempts.ts`). The number to beat stays with the DM unless they show it; a secret roll is only ever sent back to the DM.
+- **A group's turn**: several of one monster in one panel (`GroupTurn.tsx`): suggested targets, a row changed by a tap on the map, all attacks at once.
 - **DM device** (`DmGame.tsx`): a tablet or laptop. The map with a toolbar over it (Undo, the **Scene** menu: fog,
   time of day, weather, grid, passing time; the **Main Screen** menu; Start a fight; the menu), and the panel with
   four tabs: **Places** (where the party is, ways in and out, further away), **Creatures** (add, or the one tapped

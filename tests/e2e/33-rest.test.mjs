@@ -3,7 +3,7 @@
 // player's Long Rest waits for the DM's yes, levelling up needs XP or the DM, the DM rolls a
 // death save outside a fight, a Dragonborn's Breath Weapon counts its uses, and a potion
 // can't be drunk on someone else's turn.
-import { addMonster, aim, check, dragNear, makeCharacter, nextTurnUntil, startGame, tapToken, toTurnOf, until } from './helpers.mjs';
+import { allActions, addMonster, aim, check, dragNear, makeCharacter, nextTurnUntil, startGame, tapToken, toTurnOf, until } from './helpers.mjs';
 
 /** The hit points shown on a phone's play screen ("8/20 HP" gives 8). */
 async function hpOf(p) {
@@ -116,10 +116,13 @@ export default async function (t) {
   // Wait until Ben's phone knows the fight has begun (a new turn clears old errors).
   await until(async () => !(await ben.getByTestId('combat-bar').innerText()).includes('Roll for initiative'), "Ben's phone should see the fight begin");
   await nextTurnUntil(dm, async () => (await ben.getByTestId('end-turn').count()) === 0, "it should be someone else's turn");
+  await allActions(ben);
   await ben.getByTestId('card-Potion of Healing').click();
   await ben.getByTestId('drink').click();
   await ben.locator('.error', { hasText: 'on your own turn' }).waitFor();
+  // On his turn: tap himself, then drink it.
   await toTurnOf(dm, ben);
-  await ben.getByTestId('drink').click();
+  await ben.getByTestId('near-Ben').click();
+  await ben.getByTestId('do-potion-Potion of Healing').click();
   await ben.getByTestId('attack-result').filter({ hasText: /drinks a Potion of Healing/ }).waitFor();
 }

@@ -1,0 +1,75 @@
+// Reactions with one kind of card: an Opportunity Attack (a player's and the DM's) and
+// Counterspell. The fight waits for the answer; the DM can go on with one tap.
+import { addMonster, centre, check, drag, dragNear, nextTurnUntil, startGame, toTurnOf, until } from './helpers.mjs';
+
+export default async function (t) {
+  const { table, dm, phones } = await startGame(t, {
+    players: ['Ana', 'Ben'],
+    characters: [
+      { cls: 'fighter', hp: 60, abilities: { Strength: 16 }, items: [['longsword', 'Longsword']] },
+      { cls: 'wizard', level: 5, hp: 60, abilities: { Intelligence: 16 }, spells: [['counterspell', 'Counterspell']] },
+    ],
+  });
+  const [ana, ben] = phones;
+  const unit = (await dm.getByTestId('token-Ana').boundingBox()).width / 0.94;
+  await addMonster(dm, 'mage', 'Mage');
+  await dragNear(dm, 'Mage', 'Ana', 0, unit);
+  await dm.getByTestId('tab-combat').click();
+  await dm.getByTestId('start-combat').click();
+  for (const p of phones) await p.getByTestId('roll-initiative').click();
+  await dm.getByTestId('begin-combat').click();
+
+  const mageTurn = async () => {
+    await dm.getByTestId('tab-combat').click();
+    await nextTurnUntil(dm, async () => (await dm.getByTestId('fight-now').innerText()) === 'Mage', "it should be the mage's turn");
+  };
+  const mageMoves = async (dx, dy) => {
+    const at = await centre(dm.getByTestId('token-Mage'));
+    await drag(dm, at, { x: at.x + dx * unit, y: at.y + dy * unit }, 6);
+  };
+
+  // The mage walks away from Ana: she is asked, and strikes before it is gone.
+  await mageTurn();
+  await mageMoves(0, 3);
+  await ana.getByTestId('react-ask').filter({ hasText: /Mage walks out of your reach/ }).waitFor();
+  await dm.getByTestId('waiting-bar').filter({ hasText: 'Waiting for Ana' }).waitFor();
+  await table.getByTestId('waiting-bar').filter({ hasText: 'Waiting for Ana' }).waitFor();
+  // Meanwhile the turn can't move on.
+  await dm.getByTestId('tab-combat').click();
+  await dm.getByTestId('next-turn').click();
+  await dm.locator('.error', { hasText: 'deciding on a Reaction' }).waitFor();
+  await ana.getByTestId('react-yes').filter({ hasText: 'Strike with Longsword' }).click();
+  await table.getByTestId('strike-line').filter({ hasText: /Ana (hits|misses) Mage with Longsword/ }).waitFor();
+  await dm.getByTestId('waiting-bar').waitFor({ state: 'detached' });
+
+  // It says it casts a spell: Ben may stop it, without knowing which one.
+  await dm.getByTestId('tab-combat').click();
+  await dm.getByTestId('casts-spell').click();
+  await ben.getByTestId('react-ask').filter({ hasText: 'Mage is casting a spell' }).filter({ hasText: "You don't know yet which spell it is" }).waitFor();
+  await ben.getByTestId('react-yes').click();
+  await dm.locator('.hint', { hasText: /Stopped by Counterspell|Nobody stops it/ }).waitFor();
+
+  // Ana walks away from the mage in turn: now the DM is asked. Said no: she simply goes.
+  await toTurnOf(dm, ana);
+  const a = await centre(dm.getByTestId('token-Ana'));
+  const m = await centre(dm.getByTestId('token-Mage'));
+  await drag(dm, a, { x: m.x, y: m.y - unit }, 6);
+  await until(async () => Math.abs((await centre(dm.getByTestId('token-Ana'))).y - (m.y - unit)) < unit / 2, 'Ana stands next to the mage');
+  await dm.getByTestId('go-on').waitFor({ state: 'detached' });
+  await drag(dm, { x: m.x, y: m.y - unit }, { x: m.x, y: m.y - 4 * unit }, 6);
+  await dm.getByTestId('react-ask').filter({ hasText: "Ana walks out of Mage's reach" }).waitFor();
+  await dm.getByTestId('react-no').click();
+  await until(async () => Math.abs((await centre(table.getByTestId('token-Ana'))).y - (await centre(table.getByTestId('token-Mage'))).y) > 0, 'Ana has gone');
+
+  // Next round: the mage leaves Ana again, she doesn't answer, and the DM goes on.
+  await mageTurn();
+  const a2 = await centre(dm.getByTestId('token-Ana'));
+  const m2 = await centre(dm.getByTestId('token-Mage'));
+  await drag(dm, m2, { x: a2.x, y: a2.y + unit }, 6);
+  await until(async () => Math.abs((await centre(dm.getByTestId('token-Mage'))).y - (a2.y + unit)) < unit / 2, 'the mage stands next to Ana');
+  await drag(dm, { x: a2.x, y: a2.y + unit }, { x: a2.x, y: a2.y + 4 * unit }, 6);
+  await ana.getByTestId('react-ask').waitFor();
+  await dm.getByTestId('go-on').click();
+  await ana.getByTestId('react-ask').waitFor({ state: 'detached' });
+  check((await table.getByTestId('waiting-bar').count()) === 0, 'the fight goes on');
+}
