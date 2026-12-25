@@ -638,7 +638,8 @@ export function altar(k: Kit) {
       for (const x of [X - 2, X + w + 1]) if (k.fits(x, Y, 1, 1)) k.put('candle stand', { X: x, Y, w: 1, h: 1, a: 0, side: -1 }, 1, 1);
       for (const x of [X - 1, X + w]) if (k.inRoom(x, Y)) k.put('urn', { X: x, Y, w: 1, h: 1, a: 0, side: -1 }, 1, 1, 0, rng.int(0, 1));
       // (a carpet before it, to kneel on)
-      if (r.h >= 4 && r.w >= 5 && r.h <= 6) k.rug(X + w / 2 - 1.5, Y - 2.5, 3, 2);
+      const wide = r.w % 2 ? 3 : 4;
+      if (r.h >= 4 && r.w >= wide + 2 && r.h <= 6) k.rug(r.x + (r.w - wide) / 2, Y - 2, wide, 2);
       return;
     }
   k.place('altar', 2, 1, { far: door(k), use: true, v });
@@ -666,7 +667,7 @@ function nave(k: Kit, apse: boolean) {
     const lengths = Math.max(1, Math.round(far / (wide * 3)));
     const color = rng.pick(RUG_COLORS);
     const cut = (i: number) => Math.round((i * far) / lengths);
-    for (let i = 0; i < lengths; i++) k.rug(r.x + (r.w - wide) / 2, r.y + 2 + cut(i), wide, cut(i + 1) - cut(i) + (i < lengths - 1 ? 0.16 : 0), color);
+    for (let i = 0; i < lengths; i++) k.rug(r.x + (r.w - wide) / 2, r.y + 2 + cut(i), wide, cut(i + 1) - cut(i), color);
   }
   // (either side of the steps up to the altar; candles, bread and flowers brought by whoever comes in)
   for (const X of [r.x + inset, r.x + r.w - 1 - inset]) if (r.h >= 7 && k.fits(X, r.y + r.h - (apse ? 1 : 3), 1, 1)) k.put('candle stand', { X, Y: r.y + r.h - (apse ? 1 : 3), w: 1, h: 1, a: 0, side: -1 }, 1, 1);
