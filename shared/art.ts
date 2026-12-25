@@ -88,6 +88,10 @@ export const ART_LEVELS: Record<ArtLevel, { suffix: string; k: number }> = {
   medium: { suffix: '.sd', k: 0.5 },
   low: { suffix: '.lo', k: 0.25 },
 };
+/** The next lighter level (null: there is none). */
+export const lighterLevel = (level: ArtLevel): ArtLevel | null => (({ ultra: 'high', high: 'medium', medium: 'low', low: null }) as const)[level];
+/** Whether this is the browser built into a TV (or a stick or box in it), by what it says it is. */
+export const isTvBrowser = (agent: string) => /\b(smart-?tv|smarttv|tizen(?!.*mobile)|web0s|webos|netcast|hbbtv|bravia|google ?tv|android ?tv|apple ?tv|crkey|aft[a-z]{1,4}\d?|roku|viera|aquos|philipstv|vidaa|hisense)\b/i.test(agent);
 export const isArtLevel = (v: unknown): v is ArtLevel => typeof v === 'string' && v in ART_LEVELS;
 
 /** The file of an atlas or texture at a level (`x.webp` → `x.hi.webp`…). */
@@ -100,9 +104,11 @@ export const lightAtlas = (file: string) => atlasAt(file, 'medium');
  * The level a device gets when its owner leaves Settings on Automatic. The Main Screen, tablets
  * and computers with sharp screens get the sharpest art; phones by how sharp their screen is and,
  * where the browser tells, how much memory they have (`memory` in GB, undefined if unknown).
+ * The sharpest art takes about 500 MB unpacked, more than the browser in a TV can spare.
  */
-export function autoArtLevel(d: { mainScreen: boolean; minSide: number; dpr: number; memory?: number }): ArtLevel {
-  if (d.mainScreen) return 'ultra';
+export function autoArtLevel(d: { mainScreen: boolean; minSide: number; dpr: number; memory?: number; tv?: boolean }): ArtLevel {
+  if (d.tv) return (d.memory ?? 2) >= 4 ? 'high' : 'medium';
+  if (d.mainScreen) return d.memory !== undefined && d.memory <= 2 ? 'medium' : 'ultra';
   if (d.memory !== undefined && d.memory <= 2) return 'low';
   if (d.minSide >= 700) return d.dpr >= 2 ? 'ultra' : 'high';
   if (d.dpr >= 3 && (d.memory === undefined || d.memory >= 4)) return 'high';

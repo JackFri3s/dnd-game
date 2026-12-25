@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { forPlayers, strikesSeen } from '../../worker/room/players.ts';
+import { markExplored, type Sight } from '../../shared/vision.ts';
 import type { RoomState, Strike, Token } from '../../shared/protocol.ts';
 import type { StoredRoom } from '../../worker/room/types.ts';
 
@@ -109,4 +110,26 @@ test('what a creature quietly keeps up on itself is not in what players get; wha
   assert.equal(ana.buffs?.length, 1);
   const [mine] = view([token('mine', { kind: 'player', concentration: { spell: 'Fly' } })]);
   assert.equal(mine.concentration?.spell, 'Fly');
+});
+
+test('someone tapped in the scenery stays in the picture out of sight, as no more than a figure', () => {
+  const blind = { sees: () => false } as unknown as Sight;
+  const smith = (more: object = {}) => token('smith', { kind: 'npc', npcId: 'n1', stood: { x: 5, y: 5 }, x: 5, y: 5, stats: stats(1, 9), conditions: ['poisoned'], ...more });
+  const explored: Record<string, string> = {};
+  markExplored(explored, { sees: () => true, range: 10 } as unknown as Sight, [{ x: 5, y: 5, darkvision: 0, light: 0 }], 6);
+  const look = (list: Token[], known: Record<string, string>) => {
+    const full = { tokens: list, quests: [], talks: [], doors: {}, traps: [], areas: [], highlight: null, combat: null } as unknown as RoomState;
+    const room = { placeId: 'v', places: { v: { explored: known } }, tokens: Object.fromEntries(list.map((t) => [t.id, t])) } as unknown as StoredRoom;
+    return forPlayers(full, room, blind).tokens.find((t) => t.id === 'smith');
+  };
+  const mira = tokens[0];
+  const seen = look([mira, smith()], explored);
+  assert.ok(seen && !seen.stats && !seen.conditions && !seen.bloodied, 'there, and nothing of what happens to them');
+  assert.equal(look([mira, smith()], {}), undefined, 'not where the party never was');
+  assert.equal(look([mira, smith({ x: 9 })], explored), undefined, 'not once they walk about unseen');
+  assert.equal(look([mira, smith({ hidden: true })], explored), undefined, 'not when the DM hides them');
+  assert.equal(look([mira, smith({ stood: undefined })], explored), undefined, 'nor anyone who never was scenery');
+  // Nobody of the party on the map: the Main Screen shows all of it, and them wherever the DM puts them.
+  assert.ok(look([smith({ x: 9 })], {}));
+  assert.equal(look([smith({ hidden: true })], {}), undefined);
 });

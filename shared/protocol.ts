@@ -188,6 +188,8 @@ export interface Token {
   looted?: boolean;
   /** The person (NPC card) this token stands for. */
   npcId?: string;
+  /** Someone from the scenery, tapped by the DM: where they stood in it. Set by the server. */
+  stood?: { x: number; y: number };
   /** People: the look that goes with their job (shared/art.ts `npcGroup`), for their picture. */
   look?: string;
   /** Gone home for the night (daily life): back in the morning. */

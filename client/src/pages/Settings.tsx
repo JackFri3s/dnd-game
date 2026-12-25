@@ -1,7 +1,7 @@
 import { APP_VERSION } from '../errors.ts';
 import { AccountRow } from './SignIn.tsx';
 import { LANGS, getLang, setLang } from '../i18n.ts';
-import { artLevel } from '../art.ts';
+import { artLevel, forgetArtFit } from '../art.ts';
 import { settingsBack, useSettings, updateSettings, type Look, type Settings } from '../settings.ts';
 import { KEVIN_MACLEOD } from '../sounds.ts';
 import { Icon } from '../components/Icon.tsx';
@@ -101,7 +101,7 @@ export function SettingsPage() {
         </Row>
         <Row name="Map detail" note={settings.graphics === 'auto' ? `Lower loads faster · now ${LEVEL_NAMES[artLevel(false)]}` : 'Lower loads faster'} testId="graphics">
           {GRAPHICS.map((g) => (
-            <Pick key={g.id} on={settings.graphics === g.id} onClick={() => updateSettings({ graphics: g.id })} testId={`graphics-${g.id}`}>
+            <Pick key={g.id} on={settings.graphics === g.id} onClick={() => (forgetArtFit(), updateSettings({ graphics: g.id }))} testId={`graphics-${g.id}`}>
               {g.label}
             </Pick>
           ))}

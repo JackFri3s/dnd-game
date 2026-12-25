@@ -2,7 +2,7 @@ import { isBloodied } from '../../shared/options.ts';
 import type { Attempt, DiceRoll, Member, RoomPeek, RoomState, Strike, Token } from '../../shared/protocol.ts';
 import { SUMMONINGS } from '../../shared/effects.ts';
 import { TELEPORTS } from '../../shared/spells.ts';
-import type { Sight } from '../../shared/vision.ts';
+import { exploredIn, type Sight } from '../../shared/vision.ts';
 import { regionShown, shopMoods } from './places.ts';
 import { darkvisionOf } from './rules.ts';
 import type { StoredRoom } from './types.ts';
@@ -84,6 +84,20 @@ export function peekOf(room: StoredRoom): RoomPeek {
 export function playersSee(sight: Sight | null, t: Token): boolean {
   return !t.hidden && (!sight || t.kind === 'player' || sight.sees(t));
 }
+
+/**
+ * Whether someone the DM tapped in the scenery stays in the picture though nobody sees them now: the
+ * figure was on the players' map as well, so they would vanish before everyone's eyes. As long as they
+ * stand where they stood, on ground that shows on that map (all of it, while the party isn't there).
+ */
+function stillInPicture(room: StoredRoom, t: Token): boolean {
+  if (!t.stood || t.hidden) return false;
+  if (!Object.values(room.tokens).some((o) => o.kind === 'player' && !o.hidden)) return true;
+  return Math.hypot(t.x - t.stood.x, t.y - t.stood.y) < 1 && exploredIn(room.places[room.placeId]?.explored ?? {})(t);
+}
+
+/** No more of them than the figure showed: nothing that happens to them out of sight. */
+const asFigure = ({ id, x, y, name, label, color, kind, ownerId, speedFt, npcId, look, face, stood }: Token): Token => ({ id, x, y, name, label, color, kind, ownerId, speedFt, npcId, look, face, stood });
 
 /** A roll as players get it: nothing of a creature they couldn't see when it was rolled (null: nothing left). */
 export function rollSeen({ unseen, ...roll }: DiceRoll): DiceRoll | null {
@@ -178,7 +192,8 @@ export function forPlayers(full: RoomState, room: StoredRoom, sight: Sight | nul
   // Players learn a door is locked by trying it.
   const doors = Object.fromEntries(Object.entries(state.doors).map(([id, d]) => [id, { open: d.open, ...(d.broken ? { broken: true } : {}) }]));
   const traps = (state.traps ?? []).filter((t) => t.found || t.sprung);
-  const tokens = state.tokens.filter((t) => !hidden.has(t.id)).map((t, _i, seen) => withoutQuietMagic(withoutNumbers(t), seen));
+  const inSight = state.tokens.filter((t) => !hidden.has(t.id));
+  const tokens = state.tokens.flatMap((t) => (!hidden.has(t.id) ? [withoutQuietMagic(withoutNumbers(t), inSight)] : stillInPicture(room, room.tokens[t.id]) ? [asFigure(t)] : []));
   if (!hidden.size) return { ...state, places: [], tokens, doors, traps };
   let combat = state.combat;
   if (combat) {

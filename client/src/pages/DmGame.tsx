@@ -367,7 +367,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             </button>
           )}
           {!!combat?.round && (
-            <button className="plate tool" onClick={showFight} title="Show the fight" aria-label="Show the fight" data-testid="show-fight">
+            <button className="plate tool show-fight" onClick={showFight} title="Show the fight" aria-label="Show the fight" data-testid="show-fight">
               <Icon name="target" size={18} />
               <span className="tool-words">Show the fight</span>
             </button>

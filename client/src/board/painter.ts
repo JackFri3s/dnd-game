@@ -58,6 +58,8 @@ export type PainterAnswer =
   /** One small picture of the whole map (made after each change, once the wanted tiles are done). */
   | { t: 'overview'; bitmap: ImageBitmap; area: Box; ms: number }
   | { t: 'tile'; key: string; bitmap: ImageBitmap; ms: number }
+  /** Pictures that couldn't be unpacked (their addresses): too big for this device's memory. */
+  | { t: 'lost'; pictures: string[] }
   | { t: 'failed'; why: string };
 
 type AnyCanvas = OffscreenCanvas | HTMLCanvasElement;
@@ -213,6 +215,8 @@ export function tilePainter(send: (a: PainterAnswer) => void) {
         holds.set(key, now[n]);
       }),
     );
+    const lost = ask.images.filter(({ n }) => !now[n]).map(({ res }) => res.src);
+    if (lost.length) send({ t: 'lost', pictures: lost });
     if (ask.reset) for (const [key, b] of held) if (!holds.has(key)) b?.close();
     [bitmaps, declared, held] = [now, sizes, holds];
     if (ask.images.length || ask.reset) painter.setBitmaps(bitmaps, declared, ask.reset);

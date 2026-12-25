@@ -46,7 +46,7 @@ import { TRAPS } from '../../../shared/traps.ts';
 import { containersOf, type Container } from '../../../shared/treasure.ts';
 import { shownView } from '../camera.ts';
 import { downState } from '../down.ts';
-import { useArt } from '../art.ts';
+import { artLost, useArt } from '../art.ts';
 import { StrikeNumbers, type SeenStrike } from './Strikes.tsx';
 import { isHurt, moveLeft } from './Combat.tsx';
 import { ArtDefs, tokenSprite, tokenSquares } from './ArtSprites.tsx';
@@ -314,6 +314,7 @@ export function MapBoard({
         try {
           const e = await MapEngine.create(host, host.clientWidth, host.clientHeight);
           if (dead) return e.destroy();
+          e.tiles.onLost = (pictures) => void artLost(pictures);
           engineRef.current = e;
           setEngineState('ready');
         } catch {
@@ -376,8 +377,9 @@ export function MapBoard({
     const newPlace = gliding.current !== state.placeId;
     gliding.current = state.placeId;
     const same = (a: Camera, b: Camera) => a.x === b.x && a.y === b.y && a.scale === b.scale;
-    // (asked to look elsewhere right after a turn of the wheel: that counts, not where the wheel had got to)
-    if (!same(asked.current, camera) && gesturing.current && !pointers.current.size) {
+    // (asked to look somewhere right after a turn of the wheel: that counts, not where the wheel had got
+    // to, also when it is the very view asked for last time)
+    if (asked.current !== camera && gesturing.current && !pointers.current.size) {
       clearTimeout(wheelTimer.current);
       gesturing.current = false;
     }
@@ -828,7 +830,8 @@ export function MapBoard({
     const e = engineRef.current;
     const svg = sourceRef.current;
     if (!e || !svg) return;
-    const sceneKey = `${place?.id ?? ''}:${place?.seed ?? ''}:${styleTick}`;
+    // (lighter pictures in the place of too heavy ones: as another map, so the heavy ones are let go)
+    const sceneKey = `${place?.id ?? ''}:${place?.seed ?? ''}:${styleTick}:${art?.swaps ?? 0}`;
     const another = sceneKey !== lastScene.current;
     if (another) walker.anew();
     const walked = walker.walk(svg);

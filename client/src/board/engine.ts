@@ -192,10 +192,14 @@ export class MapEngine {
 
   private effects = '';
   private rested = 0;
+  /** The rest due once the frame just drawn is done (it can take the graphics chip longer than the page knows). */
+  private breath = 0;
 
   private loop = (now: number) => {
     this.frame = 0;
     if (!this.running) return;
+    if (this.breath) this.rested = now + this.breath;
+    this.breath = 0;
     if (now - this.swept > SWEEP) {
       this.swept = now;
       Ticker.system.update();
@@ -215,7 +219,7 @@ export class MapEngine {
       const t0 = performance.now();
       this.app.render();
       this.onFrame(performance.now() - t0);
-      this.rested = now + this.overlay.effects.rest();
+      this.breath = this.overlay.effects.rest();
     }
     // (on the page for checks and screenshots: whether every tile on screen is painted)
     const painted = this.tiles.settled ? 'yes' : 'no';
