@@ -13,8 +13,9 @@ import type { Place } from '../../../shared/places.ts';
 import { makeRng } from '../../../shared/random.ts';
 import { alongside, gatePoint, parapetOf, strip, type Rampart } from '../../../shared/rampart.ts';
 import { pointInPoly, rect } from '../../../shared/shapes.ts';
+import { climateOf } from './climate.ts';
 import type { Layer, Spot } from './art.ts';
-import { circleD, len, lineD, norm, polyD, sub } from './svg.ts';
+import { circleD, len, lineD, norm, polyD, smoothBlob, sub } from './svg.ts';
 
 /** How far the outer face shows below the battlements, and the inner one below the open edge. */
 const FACE = 0.5;
@@ -68,6 +69,14 @@ class Pass {
   art(name: string): Layer {
     return { ...this.flat(name), art: this.group(name) };
   }
+  /** Snow lying there, thinner at its rim. */
+  snow(name: string): Layer[] {
+    const d = this.d.get(name) ?? '';
+    return [
+      { d, className: 'v-rp-snow-rim', width: name === 'cap' ? 0.1 : 0.2 },
+      { d, className: 'v-rp-snow', tex: 'ground:sand', coat: 'snowfield' },
+    ];
+  }
   tiled(name: string, tex: string): Layer[] {
     return [...(this.turned.get(name) ?? [])].map(([deg, d]): Layer => ({ d, className: `v-rp-${name}`, tex, rot: (deg * Math.PI) / 180 }));
   }
@@ -77,7 +86,7 @@ class Pass {
 }
 
 /** Everything of the walls of a place: its layers, in order, and the pictures that go with them. */
-export function rampartLayers(walls: Rampart[], place: Pick<Place, 'seed' | 'context'>): { layers: Layer[]; spots: Spot[] } {
+export function rampartLayers(walls: Rampart[], place: Pick<Place, 'kind' | 'seed' | 'context'>): { layers: Layer[]; spots: Spot[] } {
   const layers: Layer[] = [];
   const spots: Spot[] = [];
   walls.forEach((f, i) => {
@@ -91,7 +100,7 @@ export function rampartLayers(walls: Rampart[], place: Pick<Place, 'seed' | 'con
 }
 
 /** Where fires burn on the walls (braziers and cauldrons): only to draw their light at night. */
-export function wallFires(place: Pick<Place, 'features' | 'seed' | 'context'>): Point[] {
+export function wallFires(place: Pick<Place, 'kind' | 'features' | 'seed' | 'context'>): Point[] {
   let out = fires.get(place.features);
   if (!out) {
     const walls = place.features.filter((f): f is Rampart => f.t === 'rampart');
@@ -112,15 +121,17 @@ class Builder {
   readonly half: number;
   readonly flag: number;
   readonly foot = new Pass('foot');
+  readonly snow: boolean;
   /** The towers, and the gatehouses with them: what is built over the plain stretches. */
   readonly towers: Point[][];
   readonly over: Point[][];
 
-  constructor(f: Rampart, place: Pick<Place, 'seed' | 'context'>, i: number) {
+  constructor(f: Rampart, place: Pick<Place, 'kind' | 'seed' | 'context'>, i: number) {
     this.f = f;
     this.rng = makeRng((place.seed ^ hashKey(`rampart${i}`)) >>> 0);
     this.worn = WORN.test(`${place.context?.mood ?? ''} ${place.context?.description ?? ''}`) ? 0.5 : 0.16;
     this.half = f.thick / 2;
+    this.snow = climateOf(place) === 'snow';
     this.flag = Math.floor(this.rng() * 4);
     this.towers = f.towers.map((t) => rect(t.x, t.y, t.w, t.d, t.a));
     this.over = [...this.towers, ...f.gates.filter((g) => g.top).map((g) => rect(g.x, g.y, g.len, g.d, g.a))];
@@ -136,12 +147,43 @@ class Builder {
   }
   /** A picture (and the plain shape drawn for it without the art). */
   private set(pass: Pass, name: string, keys: string[], p: Point, w: number, h: number, a: number, more: Partial<Spot> = {}) {
+    if (this.snow && keys[0] === 'wall-moss') return;
     // (nothing under a gatehouse or a tower that stands over it)
     const above = pass.tag === 'wall' ? this.over : pass.tag === 'gate' ? this.towers : [];
     if (above.some((q) => pointInPoly(p, q) || (name === 'gear' && rect(p.x, p.y, w + FACE, (h || w) + FACE, a).some((c) => pointInPoly(c, q))))) return;
     this.spots.push({ group: pass.group(name), keys, x: p.x, y: p.y, w, h, a, ...more });
+    if (this.snow && /^(high|low|trunks|posts|buttress)$/.test(name)) this.cap(pass, p, w, h, a);
     pass.put(name, plainShape(keys[0], p, w, h, a));
     if (keys[0] === 'wall-brazier') pass.put('embers', circleD(p.x, p.y, w * 0.26));
+  }
+  /** Snow on top of a block or a trunk: most of it, blown off on one side. */
+  private cap(pass: Pass, p: Point, w: number, h: number, a: number) {
+    const round = w === h;
+    if (this.some(round ? 0.3 : 0.12)) return;
+    const at = frame(p, a);
+    const [x, y] = [this.span(-0.08, 0.08) * w, this.span(-0.08, 0.08) * h];
+    const n = 12;
+    const pts = Array.from({ length: n }, (_, i) => {
+      const t = (i / n) * Math.PI * 2;
+      // (filling a block out to its corners)
+      const [c, s] = [Math.cos(t), Math.sin(t)];
+      const k = round ? 0.34 * this.span(0.7, 1.1) : (0.47 / Math.max(Math.abs(c), Math.abs(s))) * this.span(0.82, 1.04);
+      return at(x + c * k * w, y + s * k * h);
+    });
+    pass.put('cap', smoothBlob(pts));
+  }
+  /** Snow drifted against an edge (the walk side of it), in broken stretches. */
+  private drift(pass: Pass, at: At, L: number, q: number, side: number, deep: number) {
+    if (!this.snow) return;
+    for (let t = this.span(-0.3, 1); t < L - 0.6; ) {
+      const l = Math.min(L - t, this.span(1.6, 5));
+      const n = Math.max(4, Math.round(l / 0.5));
+      const pts = [at(t, q)];
+      for (let i = 0; i <= n; i++) pts.push(at(t + (l * i) / n, q + side * deep * Math.sin((Math.PI * (i + 0.6)) / (n + 1.2)) * this.span(0.45, 1.05)));
+      pts.push(at(t + l, q));
+      pass.put('drift', smoothBlob(pts));
+      t += l + this.span(0.2, 1.4);
+    }
   }
   /** Whether a point lies in a gate's way through, or right before it. */
   private inWay(p: Point, room = 0.4) {
@@ -191,8 +233,9 @@ class Builder {
       pass.put('shade', polyD(box(at, t, e, deep - 0.08, deep + 0.55)));
       pass.put('shade2', polyD(box(at, t, e, deep - 0.08, deep + 0.22)));
     }
+    if (!open(at(L / 2, deep / 2))) this.drift(pass, at, L, deep - 0.05, 1, 0.85);
     const block = (t: number, w: number) => {
-      const gone = this.some(this.worn * 0.22);
+      const gone = this.some(this.worn > 0.3 ? 0.2 : 0.035);
       const q = deep / 2 - 0.05;
       if (!free(t - w / 2, t + w / 2)) return;
       const c = at(t + this.span(-0.03, 0.03), q);
@@ -226,6 +269,7 @@ class Builder {
     if (L < 0.2) return;
     const ang = Math.atan2(b.y - a.y, b.x - a.x);
     const at = frame(a, ang);
+    this.drift(pass, at, L, 0, -1, 0.55);
     pass.lay('kerb', ang, polyD(box(at, 0, L, -KERB, 0)));
     pass.put('kerb-line', lineD(at(0, -KERB), at(L, -KERB)));
     let d = '';
@@ -246,6 +290,14 @@ class Builder {
       const c = at(Math.floor(this.span(0, L)) + 0.5, q0 + this.span(0.2, 0.8) * deep);
       pass.put(this.some(0.6) ? 'slab-dim' : 'slab-pale', polyD(rect(c.x, c.y, 0.5, 0.5, ang)));
     }
+    // (burnt patches where it has been fought over)
+    if (this.worn > 0.3)
+      for (let k = Math.round(area / 22 + this.span(-0.5, 0.5)); k > 0; k--) {
+        const c = at(this.span(0.5, L - 0.5), q0 + this.span(0.1, 0.9) * deep);
+        const r = this.span(0.5, 1.1);
+        const ring = Array.from({ length: 11 }, () => this.span(0.65, 1.15));
+        for (const m of [1, 0.72, 0.45]) pass.put(`scorch${m}`, smoothBlob(ring.map((e, i) => ({ x: c.x + Math.cos((i / 11) * Math.PI * 2) * r * e * m, y: c.y + Math.sin((i / 11) * Math.PI * 2) * r * e * m }))));
+      }
     const cracks = Math.round(area * (0.03 + this.worn * 0.12));
     for (let k = 0; k < cracks; k++) {
       const t = this.span(0.2, L - 0.2);
@@ -279,6 +331,7 @@ class Builder {
       ...p.tiled('patch', 'floor:tile'),
       p.flat('slab-dim'),
       p.flat('slab-pale'),
+      ...[1, 0.72, 0.45].map((m): Layer => ({ ...p.flat(`scorch${m}`), className: 'v-rp-scorch' })),
       p.flat('hole'),
       p.flat('bars'),
       p.flat('frame'),
@@ -296,9 +349,11 @@ class Builder {
       p.flat('crack'),
       p.flat('shade'),
       p.flat('shade2'),
+      ...p.snow('drift'),
       p.art('gear'),
       p.plain('embers'),
       p.art('high'),
+      ...p.snow('cap'),
       { d: '', className: '', slot: 'wallsun', art: p.group('high') },
       p.flat('dim'),
       p.flat('pale'),
@@ -596,6 +651,7 @@ class Builder {
       p.flat('pale'),
       p.flat('shade'),
       p.flat('shade2'),
+      ...p.snow('drift'),
       p.art('rails'),
       p.art('steps'),
       p.art('ladder'),
@@ -603,6 +659,7 @@ class Builder {
       p.plain('embers'),
       p.flat('trunk-shade'),
       p.art('trunks'),
+      ...p.snow('cap'),
       { d: '', className: '', slot: 'wallsun', art: p.group('trunks') },
       p.flat('rope'),
       p.flat('iron'),
@@ -657,6 +714,8 @@ class Builder {
     }
     pass.put('shade', polyD(box(at, 0, L, deep - 0.05, deep + 0.5)));
     pass.put('shade2', polyD(box(at, 0, L, deep - 0.05, deep + 0.26)));
+    this.drift(pass, at, L, deep, 1, 0.7);
+    this.drift(pass, at, L, thick - 0.1, -1, 0.4);
     // (a log along the open edge, to feel where it ends)
     const m = Math.max(1, Math.round(L / 2.1));
     for (let i = 0; i < m; i++) this.set(pass, 'rails', ['wall-log'], at((L * (i + 0.5)) / m, thick - 0.08), L / m + 0.08, 0.2, ang + this.span(-0.015, 0.015));

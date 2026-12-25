@@ -196,7 +196,7 @@ function wallFoot(ctx: CanvasRenderingContext2D, f: Rampart, grow: number) {
     linePath(ctx, l);
     ctx.stroke();
   }
-  for (const s of [...f.towers, ...f.gates.filter((g) => g.over === 'road').map((g) => ({ ...g, w: g.len }))]) {
+  for (const s of [...f.towers, ...f.gates.filter((g) => g.top && g.over === 'road').map((g) => ({ ...g, w: g.len }))]) {
     polyPath(ctx, rect(s.x, s.y, s.w + grow * 2, s.d + grow * 2, s.a));
     ctx.fill();
   }

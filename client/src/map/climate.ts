@@ -32,6 +32,7 @@ const STONY = new Set(['rock', 'stone', 'pebbles', 'rubble-small', 'debris', 'we
 export function spriteCoat(climate: Climate, key: string): Coat | undefined {
   if (!climate || BARE.has(key)) return undefined;
   if (climate === 'snow') {
+    if (key.startsWith('wall-') && key !== 'wall-ivy' && key !== 'wall-rubble') return undefined;
     if (GRASSY.has(key)) return 'withered';
     if (key === 'tree-pine') return 'fir';
     if (key === 'tree-dead') return 'rime';
@@ -98,7 +99,8 @@ export function dressTexture(climate: Climate, key: string): [string, Coat?] {
 export function dressLayers(climate: Climate, layers: Layer[]): Layer[] {
   if (!climate) return layers;
   return layers.map((l) => {
-    if (!l.tex) return l;
+    // (snow on a town's wall is drawn on it, map/rampart.ts: it lies in drifts, not in spots)
+    if (!l.tex || (climate === 'snow' && l.className.startsWith('v-rp-') && !l.className.includes('apron'))) return l;
     const [tex, coat] = dressTexture(climate, l.tex);
     return tex === l.tex && !coat ? l : { ...l, tex, coat };
   });
