@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { generatePlace } from '../../shared/generate.ts';
 import { inBuilding, type Feature, type Place } from '../../shared/places.ts';
 import { drawPlace, outerDoors } from '../../client/src/map/art.ts';
+import { centreOf, pointInPoly } from '../../shared/shapes.ts';
 
 const village = (seed: number) => generatePlace('village', seed, { description: '', mood: '', size: 'medium', level: 3 }) as unknown as Place;
 
@@ -28,10 +29,28 @@ test('outside doors lead out of their building, each building has one front door
 });
 
 test('porches are textured-only drawing, the same every time', () => {
-  const place = village(2);
-  const a = drawPlace(place).layers.filter((l) => l.className.startsWith('v-porch'));
-  const b = drawPlace(place).layers.filter((l) => l.className.startsWith('v-porch'));
+  const [a, b] = [village(2), village(2)].map((p) => {
+    const d = drawPlace(p);
+    return { layers: d.layers.filter((l) => l.className.startsWith('v-porch')), spots: d.spots.filter((s) => s.group.startsWith('porch')), decks: d.porches };
+  });
   assert.deepEqual(a, b);
-  assert.ok(a.some((l) => l.d.length > 0), 'some porches');
-  assert.ok(a.every((l) => l.when === 'tex'), 'never on the plain map');
+  assert.ok(a.layers.some((l) => l.d.length > 0), 'some porches');
+  assert.ok(a.layers.every((l) => l.when === 'tex'), 'never on the plain map');
+});
+
+test('every front door has its step, clear of other houses, with nothing standing in the way out', () => {
+  for (const seed of [2, 3, 7]) {
+    const place = village(seed);
+    const before = JSON.stringify(place.features);
+    const { porches, spots } = drawPlace(place);
+    assert.equal(JSON.stringify(place.features), before, 'drawing changes nothing in the place');
+    const buildings = place.features.filter((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building' && !f.ruined);
+    for (const o of outerDoors(place)) {
+      if (!o.front) continue;
+      const at = (v: number) => ({ x: o.x + o.out.x * v, y: o.y + o.out.y * v });
+      assert.ok(porches!.some((d) => pointInPoly(at(0.4), d.poly)), 'a step at the door');
+      for (const s of spots) if (s.group === 'porch-thing') for (const v of [0.4, 0.9]) assert.ok(Math.hypot(s.x - at(v).x, s.y - at(v).y) > o.w / 2, `${s.keys[0]} in the way (seed ${seed})`);
+    }
+    for (const d of porches!) assert.ok(!buildings.some((b) => inBuilding(b, centreOf(d.poly))), 'no porch in a house');
+  }
 });
