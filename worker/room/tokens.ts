@@ -96,7 +96,9 @@ export function roomySpot(room: StoredRoom, start: Point, span = 1) {
   const ways = (place?.entrances ?? []).filter((e) => !e.embedded);
   // Not side by side with anyone in the party: a square on the diagonal is fine (a creature
   // put there is still within 5 feet of them, and ground shows between the two tokens).
+  // (Outside a fight there are no squares: some ground between the two.)
   const beside = (t: Point, p: Point) => {
+    if (!room.combat) return Math.hypot(t.x - p.x, t.y - p.y) - (span + 1) / 2 < 0.3;
     const gx = Math.abs(t.x - p.x) - (span + 1) / 2;
     const gy = Math.abs(t.y - p.y) - (span + 1) / 2;
     return gx < 0.01 && gy < 0.01 && (gx < -0.99 || gy < -0.99);

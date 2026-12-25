@@ -27,7 +27,8 @@ export default async function (t) {
   await ana.mouse.wheel(0, 700);
   await ana.waitForTimeout(700);
   const bandit = await centre(ana.getByTestId('token-Bandit'));
-  await ana.mouse.click(bandit.x, bandit.y);
+  const cultist = await centre(ana.getByTestId('token-Cultist'));
+  await ana.mouse.click((bandit.x + cultist.x) / 2, (bandit.y + cultist.y) / 2);
   await ana.getByTestId('which-one').waitFor();
   await ana.getByTestId('which-Commoner').waitFor();
   check((await ana.locator('.token.chosen').count()) >= 2, 'all that the tap could mean glow');
@@ -50,10 +51,14 @@ export default async function (t) {
   // Dragged a little: it goes along with the finger, and the list follows.
   const spot = async () => ana.getByTestId('area-preview').getAttribute('data-target');
   const before = await spot();
-  const hold = { x: at.x + square * 2, y: at.y + square };
+  // (the map moves to show the whole area: where to press is measured once it rests)
+  await ana.waitForTimeout(500);
+  const now = await centre(ana.getByTestId('token-Ana'));
+  const wide = (await ana.getByTestId('token-Ana').boundingBox()).width / 0.94;
+  const hold = { x: now.x + wide * 2, y: now.y + wide };
   await ana.mouse.move(hold.x, hold.y);
   await ana.mouse.down();
-  await ana.mouse.move(hold.x + square, hold.y, { steps: 4 });
+  await ana.mouse.move(hold.x + wide, hold.y, { steps: 4 });
   await ana.mouse.up();
   await until(async () => (await spot()) !== before, 'the area goes along with the finger');
 

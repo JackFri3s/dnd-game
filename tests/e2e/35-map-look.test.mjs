@@ -28,16 +28,13 @@ export default async function (t) {
   await table.getByTestId('token-Goblin Warrior 2').waitFor();
   check((await dm.getByTestId('token-Goblin Warrior').locator('.token-label').textContent()) === 'GW', 'the first goblin reads GW');
   check((await dm.getByTestId('token-Goblin Warrior 2').locator('.token-label').textContent()) === 'GW2', 'the second goblin reads GW2');
-  // (in squares: the grid's rectangle is a whole number of squares across)
   const a = await centre(dm.getByTestId('token-Ana'));
   const unit = (await dm.getByTestId('board').boundingBox()).width / Number(await dm.getByTestId('board').getAttribute('data-squares'));
   for (const name of ['Goblin Warrior', 'Goblin Warrior 2']) {
     const g = await centre(dm.getByTestId(`token-${name}`));
-    const dx = Math.round(Math.abs(g.x - a.x) / unit);
-    const dy = Math.round(Math.abs(g.y - a.y) / unit);
-    // Not on a square sharing a side with hers: at the closest, the square on the diagonal
-    // (ground shows between the tokens, and the goblin is still within 5 ft).
-    check((dx >= 1 && dy >= 1) || Math.max(dx, dy) >= 2, `${name} is not pressed against Ana (${dx} squares across, ${dy} down)`);
+    const far = Math.hypot(g.x - a.x, g.y - a.y) / unit;
+    // Ground shows between the two tokens.
+    check(far >= 1.25, `${name} is not pressed against Ana (${far.toFixed(2)} squares from her)`);
   }
 
   // A fight: the initiative cards on the Main Screen don't cover the tokens.
