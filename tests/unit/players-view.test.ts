@@ -46,3 +46,14 @@ test('what happened: only to creatures they see, and not who did it out of the d
   assert.deepEqual(seen.map((s) => [s.by, s.to]), [[undefined, 'mira'], ['mira', 'hurt']]);
   assert.ok(!('by' in seen[0]));
 });
+
+test('an idea on its way to the players: no number to beat, and not what is planned', () => {
+  const full = { tokens: [], quests: [], talks: [], doors: {}, traps: [], areas: [], attempts: [
+    { id: 'a', at: 0, from: 'player', stage: 'roll', words: 'sand', who: [{ tokenId: 'mira' }], check: 'acrobatics', dc: 15, effect: { kind: 'prone', targetId: 'hurt' } },
+    { id: 'b', at: 0, from: 'dm', stage: 'roll', words: '', who: [{ tokenId: 'mira' }], check: 'stealth', dc: 10, showDc: true },
+  ] } as unknown as RoomState;
+  const [a, b] = forPlayers(full, { tokens: {} } as unknown as StoredRoom, null).attempts!;
+  assert.ok(!('dc' in a) && !('effect' in a));
+  assert.equal(b.dc, 10);
+  assert.equal(full.attempts![0].dc, 15);
+});

@@ -1,5 +1,5 @@
 import { isBloodied } from '../../shared/options.ts';
-import type { Member, RoomState, Strike, Token } from '../../shared/protocol.ts';
+import type { Attempt, Member, RoomState, Strike, Token } from '../../shared/protocol.ts';
 import type { Sight } from '../../shared/vision.ts';
 import { regionShown, shopMoods } from './places.ts';
 import { darkvisionOf } from './rules.ts';
@@ -37,6 +37,7 @@ export function fullState(room: StoredRoom, members: Member[]): RoomState {
     party: room.party ?? { gold: 0, items: [] },
     xpPending: room.xpPending ?? null,
     restAsks: room.restAsks ?? [],
+    ...(room.attempts?.length ? { attempts: room.attempts } : {}),
     deals: Object.fromEntries(Object.entries(place?.shops ?? {}).map(([k, v]) => [k, v.deals ?? {}])),
     sold: Object.fromEntries(Object.entries(place?.shops ?? {}).map(([k, v]) => [k, v.sold ?? {}])),
     moods: shopMoods(room),
@@ -76,6 +77,11 @@ export function strikesSeen(strikes: Strike[], room: StoredRoom, sight: Sight | 
   return strikes.filter((s) => seen(s.to)).map(({ by, ...s }) => (seen(by) ? { ...s, by } : s));
 }
 
+/** Something being tried, without what only the DM knows: the number to beat (unless shown) and what is planned. */
+function asPlayersSee({ dc, effect: _, ...a }: Attempt): Attempt {
+  return a.showDc ? { ...a, dc } : a;
+}
+
 /** A creature as players see it: a monster's hit points stay with the DM, only Bloodied shows. */
 function withoutNumbers(t: Token): Token {
   // (their own characters and what they summoned keep theirs)
@@ -92,6 +98,7 @@ export function forPlayers(full: RoomState, room: StoredRoom, sight: Sight | nul
     ...rest,
     handouts: [],
     messages: [],
+    ...(full.attempts ? { attempts: full.attempts.map(asPlayersSee) } : {}),
     quests: full.quests.filter((q) => q.status !== 'secret'),
     talks: full.talks.map((t) => ({ ...t, attitude: {} })),
   };

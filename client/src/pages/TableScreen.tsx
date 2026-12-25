@@ -9,6 +9,7 @@ import { useSettings } from '../settings.ts';
 import { CalibrationCard } from '../components/CalibrationCard.tsx';
 import { WaitingBar } from '../components/Reaction.tsx';
 import { StrikeLine, useStrikes } from '../components/Strikes.tsx';
+import { AttemptResult } from '../components/Attempts.tsx';
 import { RollToasts } from '../components/RollToasts.tsx';
 import { InitiativeBar, combatInfo } from '../components/Combat.tsx';
 import { tableCamera } from '../camera.ts';
@@ -285,7 +286,10 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
         {waits.length ? <WaitingBar waits={waits} /> : <StrikeLine state={state} strikes={strikes} />}
       </div>
       <RecapOverlay state={state} />
-      <RollToasts state={state} flat={!state.table.flat} avoid={{ points: tokenSpots, screen }} told={new Set(strikes.map((s) => s.id))} />
+      <RollToasts state={state} flat={!state.table.flat} avoid={{ points: tokenSpots, screen }} told={new Set([...strikes.map((s) => s.id), ...(state.attempts ?? []).flatMap((a) => a.rollIds ?? [])])} />
+      <div className="attempt-edge">
+        <AttemptResult state={state} />
+      </div>
       <TableHandout state={state} />
       {isTooDark(state) && (
         <div className="table-dark-hint" data-testid="table-dark-hint">

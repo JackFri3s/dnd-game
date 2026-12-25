@@ -18,6 +18,7 @@ import { castPlain, type useAim } from './Actions.tsx';
 import { combatInfo, hpOfToken, moveLeft, TurnOptions, type Pending, type useTargeting, isHurt } from './Combat.tsx';
 import { useSight } from './FogLayer.tsx';
 import { Icon } from './Icon.tsx';
+import { SomethingElse } from './Attempts.tsx';
 import { TokenFace } from './TokenFace.tsx';
 import { kitOf, type Kit, type KitWeapon, type Use } from './kit.ts';
 
@@ -248,6 +249,7 @@ export function FightSheet({ store, state, token, character, rules, pick, onPick
         <>
           <Nearby state={state} token={token} fmt={fmt} onPick={(id) => onPick({ kind: 'token', id })} />
           <TurnOptions store={store} state={state} token={token} />
+          <SomethingElse store={store} state={state} token={token} />
         </>
       )}
       <button className="button block" onClick={() => onPick({ kind: 'all' })} data-testid="all-actions">
@@ -425,6 +427,7 @@ function Choices({ store, state, token, character, rules, target, spot, targetin
           Talk
         </button>
       )}
+      <SomethingElse store={store} state={state} token={token} target={target} />
     </>
   );
 }

@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { CLOSE_NO_ROOM, CLOSE_REPLACED, type ClientMessage, type RoomState } from '../../shared/protocol.ts';
 import { Game, send } from './game.ts';
+import { attemptRequests } from './handlers/attempts.ts';
 import { artRequests } from './handlers/art.ts';
 import { attacksRequests } from './handlers/attacks.ts';
 import { charactersRequests } from './handlers/characters.ts';
@@ -32,6 +33,7 @@ const HANDLERS: AllHandlers = {
   ...storyRequests,
   ...savesRequests,
   ...artRequests,
+  ...attemptRequests,
 };
 
 /** What has to wait while someone decides on a Reaction. */

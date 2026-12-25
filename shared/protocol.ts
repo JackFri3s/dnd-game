@@ -347,6 +347,41 @@ export interface Strike {
   fell?: boolean;
 }
 
+/** What happens to a creature when an idea works. */
+export interface AttemptEffect {
+  kind: 'prone' | 'push' | 'damage'; // damage: 1d6
+  targetId: string;
+}
+
+/**
+ * Something that isn't on any list: a player says what they try and the DM answers with a
+ * check, a yes or a no; or the DM asks one or more characters for a roll.
+ */
+export interface Attempt {
+  id: string;
+  at: number;
+  from: 'player' | 'dm';
+  /** 'asked': the DM decides; 'roll': waiting for the dice; 'done': everyone sees how it went. */
+  stage: 'asked' | 'roll' | 'done';
+  /** The player's own words, or what the DM lets them read. */
+  words: string;
+  targetId?: string;
+  /** Who rolls (the one with the idea, or everyone the DM asked). */
+  who: { tokenId: string; bonus?: number; d20?: number; total?: number; ok?: boolean }[];
+  /** What is rolled (see checkLabel in checks.ts). */
+  check?: string;
+  /** The number to beat: only the DM gets it, unless they show it. Null: none. */
+  dc?: number | null;
+  showDc?: boolean;
+  /** DM only: what happens if it works. */
+  effect?: AttemptEffect;
+  /** Done: whether it worked (the DM said no: `no`), and what it did. */
+  ok?: boolean;
+  no?: boolean;
+  happened?: string;
+  rollIds?: string[];
+}
+
 /** A question about someone's Reaction, on their own screen: one kind of card for all of them. */
 export interface ReactionCard {
   kind: 'shield' | 'counterspell' | 'strike';
@@ -588,6 +623,8 @@ export interface RoomState {
   xpPending: PendingXp | null;
   /** Players waiting for the DM to say yes to a Long Rest. */
   restAsks: RestAsk[];
+  /** Things being tried, and rolls the DM asked for (left out when there are none). */
+  attempts?: Attempt[];
   /** Haggled deals at the shops here: shop key → character id → −0.1 (10% off)… */
   deals?: Record<string, Record<string, number>>;
   /** Limited goods sold at the shops here: shop key → item index → how many. */
@@ -876,6 +913,13 @@ export interface Requests {
   // ---- real dice: the server asks ("dice:ask") and the person answers with what they rolled ----
   'member:dice': { args: { physical: boolean }; result: null };
   'dice:answer': { args: { askId: string; values: number[][] | null; choice?: string; attack?: StrikeWith }; result: null }; // null: let the server roll; choice: a reaction picked (or 'no')
+  // ---- something else: an idea for the DM, or a roll the DM asks for ----
+  'try:ask': { args: { tokenId: string; words: string; targetId?: string }; result: null };
+  'try:cancel': { args: { attemptId: string }; result: null }; // the player takes it back, or the DM drops it
+  'try:decide': { args: { attemptId: string; answer: 'yes' | 'no' | 'roll'; check?: string; dc?: number | null; showDc?: boolean; effect?: AttemptEffect; free?: boolean }; result: null }; // DM
+  /** DM: these characters roll. `secret`: rolled for them, only the DM gets the results. */
+  'try:request': { args: { tokenIds: string[]; check: string; dc?: number | null; showDc?: boolean; words?: string; secret?: boolean }; result: { results: { tokenId: string; total: number; ok?: boolean }[] } };
+  'try:roll': { args: { attemptId: string; tokenId: string }; result: null };
   'reaction:skip': { args: { askId: string }; result: null }; // DM: go on without waiting for this Reaction
   'combat:casting': { args: { tokenId: string }; result: { stopped: boolean } }; // DM: this monster casts a spell (someone may Counterspell it)
   // ---- dice (rolled by the server, so everyone can trust them) ----

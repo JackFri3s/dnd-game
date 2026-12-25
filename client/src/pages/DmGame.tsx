@@ -9,6 +9,7 @@ import { KeptOutList, RemoveButtons } from '../components/KeepOut.tsx';
 import { settingsLink, usePanelSide, useSettings } from '../settings.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
 import { WaitingBar } from '../components/Reaction.tsx';
+import { AskForRoll, AttemptResult, DmAttempts } from '../components/Attempts.tsx';
 import { StrikeLine, useStrikes } from '../components/Strikes.tsx';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { TableSound } from '../components/TableSound.tsx';
@@ -47,7 +48,7 @@ const TABS: { id: Panel; label: string; icon: IconName }[] = [
   { id: 'party', label: 'Party', icon: 'people' },
 ];
 /** The menus that open from the top bar, over the map. */
-type Popover = 'scene' | 'table' | 'menu' | null;
+type Popover = 'scene' | 'ask' | 'table' | 'menu' | null;
 
 /** Pixels per 5 ft at which the DM can comfortably tap a token. */
 const TAPPABLE_SCALE = 32;
@@ -221,6 +222,10 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
         <div className="strike-edge on-dm">
           {waits.length ? <WaitingBar waits={waits} onSkip={(askId) => run(store.request('reaction:skip', { askId }))} /> : <StrikeLine state={state} strikes={strikes} />}
         </div>
+        <div className="attempt-edge">
+          <AttemptResult state={state} />
+        </div>
+        <DmAttempts store={store} state={state} run={run} />
         {preview && <div className="preview-banner">Preview of {preview.place.name}: only you can see it</div>}
         <MapBoard
           moveAnywhere
@@ -358,6 +363,9 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
               </span>
               <Icon name="chevronDown" size={14} />
             </button>
+            <button className={`tool icon-tool ${popover === 'ask' ? 'on' : ''}`} onClick={() => toggle('ask')} aria-expanded={popover === 'ask'} aria-label="Ask for a roll" title="Ask for a roll" data-pop="ask" data-testid="ask-roll">
+              <Icon name="dice" size={20} />
+            </button>
           </div>
           {!combat && (
             <button className="plate tool fight-start" onClick={() => setPanel('combat')} data-testid="tab-combat">
@@ -372,6 +380,11 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
         {popover === 'scene' && (
           <div className="hud dm-pop" ref={popRef}>
             <SceneMenu store={store} state={state} run={run} />
+          </div>
+        )}
+        {popover === 'ask' && (
+          <div className="hud dm-pop" ref={popRef}>
+            <AskForRoll store={store} state={state} onDone={() => setPopover(null)} />
           </div>
         )}
         {popover === 'table' && (

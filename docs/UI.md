@@ -12,6 +12,7 @@
   `shared/options.ts`) and the dock moves into
   the menu, so the map stays in view. Nothing should need precise taps on the map.
 - **Reactions**: one card for all of them (`Reaction.tsx`, asked by `worker/room/reactions.ts`): the fight waits, the DM can go on without.
+- **Something else**: a player's idea or a roll the DM asks for (`Attempts.tsx`, `handlers/attempts.ts`). The number to beat stays with the DM unless they show it; a secret roll is only ever sent back to the DM.
 - **DM device** (`DmGame.tsx`): a tablet or laptop. The map with a toolbar over it (Undo, the **Scene** menu: fog,
   time of day, weather, grid, passing time; the **Main Screen** menu; Start a fight; the menu), and the panel with
   four tabs: **Places** (where the party is, ways in and out, further away), **Creatures** (add, or the one tapped

@@ -25,6 +25,7 @@ import { BagScreen, NearbyBar, ShopScreen } from '../components/Treasure.tsx';
 import { QuestLog, RecapOverlay, TalkBar, useBubbles } from '../components/Story.tsx';
 import { shopAt } from '../../../shared/shops.ts';
 import { HandoutPopup, PlayerHandouts, PlayerMessages, TableHandout, useNewHandout, useSeen } from '../components/Handouts.tsx';
+import { AttemptResult, RollAsk, SomethingElse } from '../components/Attempts.tsx';
 import { RollToasts } from '../components/RollToasts.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { useCovered } from '../components/useCovered.ts';
@@ -590,7 +591,10 @@ export function PlayerGame({
                 onTalk={(t) => setTalkTo(t.id)}
               />
             ) : (
-              actions(myToken)
+              <>
+                {actions(myToken)}
+                <SomethingElse store={store} state={state} token={myToken} />
+              </>
             )}
             </>
           )}
@@ -644,7 +648,11 @@ export function PlayerGame({
       )}
       {showHandouts && <PlayerHandouts state={state} onClose={() => setShowHandouts(false)} />}
       {newHandout && <HandoutPopup handout={newHandout} code={state.code} onClose={seenHandouts} />}
-      {home && <RollToasts state={state} flat />}
+      <div className="attempt-edge">
+        <AttemptResult state={state} />
+      </div>
+      <RollAsk store={store} state={state} meId={me.id} />
+      {home && <RollToasts state={state} flat told={new Set(state.attempts?.flatMap((a) => a.rollIds ?? []))} />}
       {home && <TableSound state={state} wanted={wantsSound} />}
       {home && state.showing && handoutClosed !== state.showing.id && <TableHandout state={state} onClose={() => setHandoutClosed(state.showing!.id)} />}
       {state.recap && recapSeen !== state.recap.title + state.recap.lines.length && <RecapOverlay state={state} onClose={() => setRecapSeen(state.recap!.title + state.recap!.lines.length)} />}
