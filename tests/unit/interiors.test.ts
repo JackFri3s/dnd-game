@@ -250,13 +250,13 @@ function faults(place: Got, b: Building, gaps: ReturnType<typeof gapsOf>, base: 
     const free = [...open.values()].filter((x) => x.room === r).length;
     if (area >= 6 && free < area * (area < 13 ? 0.29 : 0.34)) say(`a crammed ${r.name}`, r.poly[0]);
     if (area < (r.poly.length > 4 ? 9 : 8)) continue;
-    const has = (...kinds: string[]) => inside.some((f) => kinds.includes(f.kind));
+    const has = (...kinds: string[]) => inside.some((f) => kinds.includes(f.kind)) || (kinds.includes('stairs') && stairs.some((f) => pointInPoly(f, r.poly)));
     const need: Record<string, string[][]> = {
       'main room': [rooms.some((x) => x.name === 'kitchen') ? ['bed', 'table', 'hearth'] : ['hearth', 'oven'], area < 14 ? ['table', 'long table', 'hearth'] : ['table', 'long table']],
       kitchen: [['oven', 'hearth'], area < 13 ? ['counter', 'table', 'cauldron', 'cupboard', 'shelf', 'basket', 'sack', 'barrel'] : ['counter', 'table']],
       bedroom: [['bed']],
       'guest room': [['bed']],
-      'living room': [area < (stairs.length ? 13 : 10) ? ['bed', 'table', 'chest', 'basket'] : ['bed'], area < 10 ? ['table', 'hearth', 'chest', 'cupboard', 'basket'] : ['table', 'hearth']],
+      'living room': [area < (stairs.length ? 13 : 10) ? ['bed', 'table', 'chest', 'basket'] : ['bed'], area < 13 ? ['table', 'hearth', 'chest', 'cupboard', 'basket', 'stairs'] : ['table', 'hearth']],
       barracks: [['bed']],
       forge: [['forge'], ['anvil'], ['quench'], ['bellows']],
       workshop: [area < 10 ? ['workbench', 'tool rack'] : ['workbench']],

@@ -90,7 +90,7 @@ function house(own: Feature[], walls: number[][], bid: string, type: BuildingTyp
   const taken = [
     // (pictures reach a little past their squares: a table's edge, coal spilt before the forge, what hangs off a bed)
     ...furniture.map((f) => {
-      const more = f.kind === 'forge' ? 0.85 : f.kind === 'table' || f.kind === 'long table' || f.kind === 'bed' ? 0.45 : f.kind === 'pew' || f.kind === 'hearth' ? 0.3 : f.kind === 'side table' || f.kind === 'coal' ? 0.5 : 0.24;
+      const more = f.kind === 'forge' ? 0.85 : f.kind === 'long table' ? 0.65 : f.kind === 'table' || f.kind === 'bed' ? 0.45 : f.kind === 'pew' || f.kind === 'hearth' ? 0.3 : f.kind === 'side table' || f.kind === 'coal' || f.kind === 'altar' || f.kind === 'oven' ? 0.5 : 0.24;
       return corners({ ...f, w: f.w + more, h: f.h + more });
     }),
     ...of('stairs').map((s) => corners({ ...s, w: Math.max(s.w, s.h), h: Math.max(s.w, s.h) })),

@@ -96,6 +96,8 @@ export function gapsOf(features: readonly Feature[], turnOf: (f: Furniture) => n
     const q = turnOf(f) + (Math.PI / 2) * Math.round((f.a - turnOf(f)) / (Math.PI / 2));
     const [ux, uy] = [Math.cos(q), Math.sin(q)];
     const near = wallsOf(b);
+    // (a long table's top is drawn past its squares: a wall that ends at its corner is in its way too)
+    const table = f.w > 1 && (f.kind === 'table' || f.kind === 'long table');
     const others = f.bid ? (things.get(b.id!) ?? []) : [];
     /** What is at the side towards (dx, dy): the furthest a wall there reaches in; 0 for a neighbour. */
     const at = (dx: number, dy: number, half: number, across: number) => {
@@ -107,8 +109,16 @@ export function gapsOf(features: readonly Feature[], turnOf: (f: Furniture) => n
         if (Math.min(o1, o2) > 0.3 || Math.max(o1, o2) < -0.3) continue;
         const s1 = -(w.x1 - f.x) * dy + (w.y1 - f.y) * dx;
         const s2 = -(w.x2 - f.x) * dy + (w.y2 - f.y) * dx;
+        // (a round bay's walls run at a slant: as far as they come in over most of this side)
+        const slant = Math.abs(o1 - o2) / (Math.abs(s1 - s2) + 1e-9);
+        if (slant > 0.1 && slant < 1.2) {
+          const o = [-0.8 * across, 0.8 * across].map((s) => Math.max(Math.min(s1, s2), Math.min(Math.max(s1, s2), s))).map((s) => o1 + ((s - s1) / (s2 - s1)) * (o2 - o1));
+          if (Math.min(s1, s2) < 0.8 * across && Math.max(s1, s2) > -0.8 * across && Math.min(...o) < 0.3) gap = Math.max(gap ?? 0, w.reach + AIR - Math.min(...o));
+          continue;
+        }
+        const end = table && Math.abs(s1 - s2) > 1.05 ? -0.12 : 0.1;
         // (only along it: a wall that meets this side end on is another side's)
-        if (Math.abs(o1 - o2) > 0.1 || Math.min(s1, s2) > across - 0.1 || Math.max(s1, s2) < 0.1 - across) continue;
+        if (Math.abs(o1 - o2) > 0.1 || Math.min(s1, s2) > across - end || Math.max(s1, s2) < end - across) continue;
         gap = Math.max(gap ?? 0, w.reach + AIR - (o1 + o2) / 2);
       }
       if (gap !== undefined || LOOSE.has(f.kind) || f.kind === 'rug') return gap;
@@ -146,7 +156,7 @@ export function settle(kind: string, box: Box, w: number, h: number, g: Gaps | u
   const c = Math.cos(g.t);
   const s = Math.sin(g.t);
   const lo = { x: g.l === undefined ? -Infinity : -w / 2 + g.l, y: g.b === undefined ? -Infinity : -h / 2 + g.b - (kind === 'hearth' && g.b ? AIR - 0.04 : 0) };
-  const hi = { x: g.r === undefined ? Infinity : w / 2 - g.r, y: g.f === undefined ? Infinity : h / 2 - g.f };
+  const hi = { x: g.r === undefined ? Infinity : w / 2 - g.r, y: g.f === undefined ? (kind === 'goods' && g.b ? h / 2 + 0.05 : Infinity) : h / 2 - g.f };
   // (as it stands turned: half its reach each way)
   const reach = (k: number) => ({ x: ((box.w * Math.abs(c) + box.h * Math.abs(s)) / 2) * k, y: ((box.w * Math.abs(s) + box.h * Math.abs(c)) / 2) * k });
   const full = reach(1);
