@@ -1,17 +1,15 @@
-// Furniture by purpose, room by room (used by shared/buildings.ts).
-// Each room starts from its anchor (the bar, a hearth, the forge, an oven, a bed), puts its
-// helpers within a few squares of it (stools at the bar, firewood by the hearth, bellows, anvil
-// and quench tub at the forge), then runs along the walls (shelves, cupboards, barrel rows),
-// heaps things in the corners and keeps a way clear from every door. Everything is in whole
-// squares in the building's own frame; small things (food on the bar, coal round the forge)
-// are drawn by the screens from the seed and never stored.
-// Each room has its own random numbers (see `roomRng` in buildings.ts), so tuning the clutter
+// Placing furniture in a room (used by shared/rooms.ts, which says what goes where, and by
+// shared/tavern.ts). The Kit knows the room's squares, walls, windows and doorways, and puts
+// things down so that nothing overlaps, every doorway and everything one comes up to can still be
+// reached, and a thing with a back stands against a wall. Everything is in whole squares in the
+// building's own frame; small things (food on the bar, coal round the forge) are drawn by the
+// screens from the seed and never stored.
+// Each room has its own random numbers (see `kitFor` in buildings.ts), so tuning the clutter
 // never moves a wall, a door or anything in the village around the building.
 
 import type { Point } from './geometry.ts';
 import type { Feature, FloorMaterial } from './places.ts';
 import type { Rng } from './random.ts';
-import { commonRoom } from './tavern.ts';
 
 export type Box = { x: number; y: number; w: number; h: number };
 
@@ -27,6 +25,11 @@ export interface Grid {
   mark(X: number, Y: number, w: number, h: number, v: number): void;
   /** Square sides with a wall: `h<x>,<y>` (the top side of square x, y) and `v<x>,<y>` (its left side). */
   wallSides: Set<string>;
+  /** The wall sides that are outside walls, and those that get a window. */
+  outer: Set<string>;
+  windows: Set<string>;
+  /** Whether left and right change places on the map (a building alone, its front at the bottom). */
+  mirrored: boolean;
   /** Adds a thing in the building's frame; `tilt` turns it a little off the grid. Returns it as kept. */
   add(f: Feature, tilt?: number): Feature;
   /** Sets the tilt of a thing already added. */
@@ -45,18 +48,43 @@ export interface Spot {
   side: number;
 }
 
+/** What a building is to the people in it: what they do there and how well off they are (0 poor, 1 plain, 2 rich). */
+export interface Home {
+  type: string;
+  trade: string;
+  wealth: 0 | 1 | 2;
+  /** Every room on this floor by its use. */
+  rooms: string[];
+}
+
+/** Things that stand tall against a wall: no window behind them. */
+export const TALL = new Set(['shelf', 'cupboard', 'wine rack', 'rack', 'tool rack', 'stores', 'heap', 'oven', 'forge', 'hearth', 'bellows']);
+
+/** What `place` looks for in a spot against a wall. */
+export interface Want {
+  /** Close to (or, `far`, away from) a point; no further than `maxd`. */
+  near?: Point;
+  far?: Point;
+  maxd?: number;
+  /** Only where its middle is somewhere (a shop's customers' side). */
+  ok?: (at: Point) => boolean;
+  /** How much it wants a corner (a bed, a barrel), and a window over it (a desk, a workbench). */
+  corner?: number;
+  light?: number;
+  /** How much it wants an outside wall (a fire, for its chimney). */
+  outer?: number;
+  /** Someone comes up to it: a square in front stays clear (`all`: its whole front). */
+  use?: boolean | 'all';
+  tilt?: number;
+  /** Which picture. */
+  v?: number;
+}
+
+/** A small thing for a group: its kind and, where it matters, which picture. */
+export type Loose = [kind: string, v?: number];
+
 const ANGLE = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
-/** The way a piece against wall `side` faces (into the room). */
-const FACE: Point[] = [
-  { x: 0, y: 1 },
-  { x: -1, y: 0 },
-  { x: 0, y: -1 },
-  { x: 1, y: 0 },
-];
-
 export const RUG_COLORS = ['#8b3a3a', '#3a5a8b', '#6b4f2a', '#4f6b3a', '#7a4a7a'];
-
-type Piece = [kind: string, w: number, h: number];
 
 /** Placing things in one room. */
 export class Kit {
@@ -65,12 +93,15 @@ export class Kit {
   readonly rng: Rng;
   /** The room's doorways (local), the front door first. */
   readonly doors: Point[];
+  /** Whose room it is. */
+  readonly home: Home;
   /** Where each doorway leads: the room's name beyond it, or 'outside'. */
   readonly links: { at: Point; to: string }[];
   /** Everything added to this room so far (as kept). */
   readonly added: Feature[] = [];
-  constructor(g: Grid, r: Box, rng: Rng, links: { at: Point; to: string }[]) {
+  constructor(g: Grid, r: Box, rng: Rng, links: { at: Point; to: string }[], home: Home) {
     this.g = g;
+    this.home = home;
     this.r = r;
     this.rng = rng;
     this.links = links;
@@ -137,14 +168,14 @@ export class Kit {
   }
 
   /** Puts a piece (fw × fh as made) on a spot; false if its squares aren't free or it would cut the room off. */
-  put(kind: string, s: Spot, fw: number, fh: number, tilt = 0) {
+  put(kind: string, s: Spot, fw: number, fh: number, tilt = 0, v?: number) {
     if (!this.fits(s.X, s.Y, s.w, s.h)) return false;
     this.g.mark(s.X, s.Y, s.w, s.h, SOLID);
     if (!this.passable()) {
       this.g.mark(s.X, s.Y, s.w, s.h, FREE);
       return false;
     }
-    this.add({ t: 'furniture', kind, x: s.X + s.w / 2, y: s.Y + s.h / 2, w: fw, h: fh, a: s.a }, tilt);
+    this.add({ t: 'furniture', kind, x: s.X + s.w / 2, y: s.Y + s.h / 2, w: fw, h: fh, a: s.a, ...(v !== undefined ? { v } : {}) }, tilt);
     return true;
   }
 
@@ -195,75 +226,6 @@ export class Kit {
       spots.sort((a, b) => (o.far ? d(b) - d(a) : d(a) - d(b)));
     }
     for (const s of spots) if (this.put(kind, s, fw, fh, o.tilt ? this.tilt(0.5, o.tilt) : 0)) return s;
-    return null;
-  }
-
-  /** Out in the room, with a square free all round it from other pieces (tables), and seats. */
-  free(kind: string, fw: number, fh: number, o: { seat?: string; p?: number; near?: Point } = {}): Spot | null {
-    const { r } = this;
-    const spots: Spot[] = [];
-    for (const turned of fw === fh ? [false] : [false, true]) {
-      const w = turned ? fh : fw;
-      const h = turned ? fw : fh;
-      for (let Y = r.y + 1; Y + h <= r.y + r.h - 1; Y++)
-        for (let X = r.x + 1; X + w <= r.x + r.w - 1; X++) {
-          let ok = true;
-          for (let y = Y - 1; y <= Y + h && ok; y++) for (let x = X - 1; x <= X + w && ok; x++) ok = this.g.cellAt(x, y) !== SOLID && this.g.cellAt(x, y) !== SEAT;
-          if (ok && this.fits(X, Y, w, h)) spots.push({ X, Y, w, h, a: turned ? Math.PI / 2 : 0, side: -1 });
-        }
-    }
-    this.rng.shuffle(spots);
-    if (o.near) spots.sort((a, b) => Math.hypot(a.X + a.w / 2 - o.near!.x, a.Y + a.h / 2 - o.near!.y) - Math.hypot(b.X + b.w / 2 - o.near!.x, b.Y + b.h / 2 - o.near!.y));
-    for (const s of spots.slice(0, 40)) {
-      if (!this.put(kind, s, fw, fh, this.tilt(0.25, 0.06))) continue;
-      if (o.seat) this.seats(o.seat, s, o.p ?? 0.7);
-      return s;
-    }
-    // (no room out in the floor: against a wall, seats on its open sides)
-    if (!o.seat) return null;
-    const s = this.wall(kind, fw, fh);
-    if (s) this.seats(o.seat, s, o.p ?? 0.7);
-    return s;
-  }
-
-  /** Seats round a table, each facing it. */
-  seats(kind: string, s: Spot, p: number) {
-    const spots: [number, number, number][] = [];
-    for (let x = s.X; x < s.X + s.w; x++) spots.push([x, s.Y - 1, 0], [x, s.Y + s.h, Math.PI]);
-    for (let y = s.Y; y < s.Y + s.h; y++) spots.push([s.X - 1, y, -Math.PI / 2], [s.X + s.w, y, Math.PI / 2]);
-    for (const [x, y, a] of spots) if (this.rng.chance(p)) this.seat(kind, x, y, a);
-  }
-
-  /** A piece on the floor near another (within `maxd` squares of its middle), against a wall if it can be. */
-  near(kind: string, fw: number, fh: number, at: Spot, maxd: number, tilt = 0) {
-    const c = mid(at);
-    return this.wall(kind, fw, fh, { near: c, maxd, tilt }) ?? this.loose(kind, fw, fh, c, maxd, tilt);
-  }
-
-  /** A piece on any free squares within `maxd` of a point, nearest first. */
-  loose(kind: string, fw: number, fh: number, c: Point, maxd: number, tilt = 0): Spot | null {
-    const { r } = this;
-    const spots: Spot[] = [];
-    for (let Y = r.y; Y + fh <= r.y + r.h; Y++)
-      for (let X = r.x; X + fw <= r.x + r.w; X++) if (Math.hypot(X + fw / 2 - c.x, Y + fh / 2 - c.y) <= maxd) spots.push({ X, Y, w: fw, h: fh, a: ANGLE[this.rng.int(0, 3)] * (fw === fh ? 1 : 0), side: -1 });
-    this.rng.shuffle(spots).sort((a, b) => Math.hypot(a.X + fw / 2 - c.x, a.Y + fh / 2 - c.y) - Math.hypot(b.X + fw / 2 - c.x, b.Y + fh / 2 - c.y));
-    for (const s of spots) if (this.put(kind, s, fw, fh, tilt ? this.tilt(0.7, tilt) : 0)) return s;
-    return null;
-  }
-
-  /** A 1×1 piece `gap` squares out in front of a piece standing against a wall. */
-  inFront(kind: string, at: Spot, gap: number, tilt = 0) {
-    const f = FACE[at.side];
-    if (!f) return null;
-    const len = at.side % 2 === 0 ? at.w : at.h;
-    const deep = at.side % 2 === 0 ? at.h : at.w;
-    const ts = this.rng.shuffle(Array.from({ length: len }, (_, t) => t));
-    for (const t of ts) {
-      const d = deep + gap;
-      const X = at.side % 2 === 0 ? at.X + t : at.side === 1 ? at.X - 1 - gap : at.X + at.w + gap;
-      const Y = at.side % 2 === 1 ? at.Y + t : at.side === 0 ? at.Y + d : at.Y - 1 - gap;
-      if (this.put(kind, { X, Y, w: 1, h: 1, a: at.a, side: -1 }, 1, 1, tilt ? this.tilt(0.8, tilt) : 0)) return { X, Y, w: 1, h: 1, a: at.a, side: -1 };
-    }
     return null;
   }
 
@@ -319,29 +281,6 @@ export class Kit {
     return placed;
   }
 
-  /** How much of the room's wall has something against it (0 to 1). */
-  wallUse() {
-    const { r } = this;
-    let all = 0;
-    let used = 0;
-    for (let y = r.y; y < r.y + r.h; y++)
-      for (let x = r.x; x < r.x + r.w; x++) {
-        const sides = [`h${x},${y}`, `h${x},${y + 1}`, `v${x},${y}`, `v${x + 1},${y}`].filter((k) => this.g.wallSides.has(k)).length;
-        if (!sides) continue;
-        all++;
-        if (this.g.cellAt(x, y) === SOLID) used++;
-      }
-    return all ? used / all : 1;
-  }
-
-  /** More pieces against the walls until about `share` of the wall is used. */
-  fill(pieces: Piece[], share: number, tries = 12) {
-    for (let i = 0; i < tries && this.wallUse() < share; i++) {
-      const [kind, w, h] = this.rng.pick(pieces);
-      this.wall(kind, w, h, { tilt: w === 1 && h === 1 ? 0.3 : 0.05 });
-    }
-  }
-
   /** A patch of another floor (flagstones under the barrels), squares X, Y, w × h inside the room. */
   patch(X: number, Y: number, w: number, h: number, material: FloorMaterial, more: Partial<Extract<Feature, { t: 'floor' }>> = {}) {
     const { r } = this;
@@ -360,20 +299,241 @@ export class Kit {
     return true;
   }
 
-  /** A hearth on a wall with firewood beside it and, sometimes, a rug in front. */
-  hearth(rug: number) {
-    const far = this.doors[0];
-    const s = this.wall('hearth', 2, 1, far ? { near: far, far: true } : {});
+  /** The wall's side key at `t` along a spot. */
+  private sideAt(s: Spot, t: number) {
+    if (s.side === 0) return `h${s.X + t},${s.Y}`;
+    if (s.side === 2) return `h${s.X + t},${s.Y + s.h}`;
+    if (s.side === 1) return `v${s.X + s.w},${s.Y + t}`;
+    return `v${s.X},${s.Y + t}`;
+  }
+
+  /** How much of the room's floor is taken (a seat counts half: one gets past it). */
+  used() {
+    const { r } = this;
+    let n = 0;
+    for (let y = r.y; y < r.y + r.h; y++)
+      for (let x = r.x; x < r.x + r.w; x++) {
+        const c = this.g.cellAt(x, y);
+        n += c === SOLID ? 1 : c === SEAT ? 0.5 : 0;
+      }
+    return n / this.area();
+  }
+
+  /**
+   * A piece with its back to the best wall for it (see Want): snug in a corner or against its
+   * neighbour rather than leaving a gap nobody can use, nothing tall over a window, a way kept to it.
+   */
+  place(kind: string, fw: number, fh: number, o: Want = {}): Spot | null {
+    const tall = TALL.has(kind);
+    const taken = (x: number, y: number) => !this.inRoom(x, y) || this.g.cellAt(x, y) === SOLID;
+    const ranked: { s: Spot; v: number }[] = [];
+    for (const s of this.wallSpots(fw, fh)) {
+      if (!this.fits(s.X, s.Y, s.w, s.h)) continue;
+      const m = mid(s);
+      if (o.ok && !o.ok(m)) continue;
+      const len = s.side % 2 === 0 ? s.w : s.h;
+      let v = this.rng() * 1.2;
+      if (o.near) {
+        const d = Math.hypot(m.x - o.near.x, m.y - o.near.y);
+        if (o.maxd !== undefined && d > o.maxd) continue;
+        v -= d * 0.7;
+      }
+      if (o.far) v += Math.min(6, Math.hypot(m.x - o.far.x, m.y - o.far.y)) * 0.5;
+      let windows = 0;
+      let outer = 0;
+      for (let t = 0; t < len; t++) {
+        if (this.g.windows.has(this.sideAt(s, t))) windows++;
+        if (this.g.outer.has(this.sideAt(s, t))) outer++;
+      }
+      v += windows ? (tall ? -9 : (o.light ?? 0)) : 0;
+      if (outer === len) v += o.outer ?? 0;
+      for (const [t, past] of [[-1, -2], [len, len + 1]]) {
+        const [x, y] = this.cellOf(s, t, 0);
+        if (taken(x, y)) v += this.inRoom(x, y) ? 0.4 : (o.corner ?? 0.3);
+        else if (taken(...this.cellOf(s, past, 0))) v -= 0.8;
+        else if (this.g.cellAt(x, y) === CLEAR) v -= 0.3;
+      }
+      ranked.push({ s, v });
+    }
+    ranked.sort((a, b) => b.v - a.v);
+    for (const { s } of ranked) if (this.stand(kind, s, fw, fh, o)) return s;
+    return null;
+  }
+
+  /** Puts a piece on a spot and keeps the square in front of it clear, if it is used; false if either can't be. */
+  stand(kind: string, s: Spot, fw: number, fh: number, o: Want = {}): boolean {
+    if (!this.fits(s.X, s.Y, s.w, s.h)) return false;
+    if (o.use) {
+      const len = s.side % 2 === 0 ? s.w : s.h;
+      const deep = s.side % 2 === 0 ? s.h : s.w;
+      const front = Array.from({ length: len }, (_, t) => this.cellOf(s, t, deep));
+      const free = front.filter(([x, y]) => this.inRoom(x, y) && this.g.cellAt(x, y) !== SOLID && this.g.cellAt(x, y) !== SEAT);
+      if (!free.length || (o.use === 'all' && free.length < len)) return false;
+      const keep = o.use === 'all' || free.some(([x, y]) => this.g.cellAt(x, y) === CLEAR) ? free : [free[Math.floor(free.length / 2)]];
+      const was = keep.map(([x, y]) => this.g.cellAt(x, y));
+      if (o.use === 'all' || !was.includes(CLEAR)) for (const [x, y] of keep) this.g.mark(x, y, 1, 1, CLEAR);
+      if (this.put(kind, s, fw, fh, o.tilt ? this.tilt(0.7, o.tilt) : 0, o.v)) return true;
+      keep.forEach(([x, y], i) => this.g.mark(x, y, 1, 1, was[i]));
+      return false;
+    }
+    return this.put(kind, s, fw, fh, o.tilt ? this.tilt(0.7, o.tilt) : 0, o.v);
+  }
+
+  /** Small things kept together: the first in its corner, the others against the wall beside it. */
+  group(list: Loose[], o: Want = {}, most = 0.5): Spot | null {
+    let first: Spot | null = null;
+    for (const [kind, v] of list) {
+      if (this.used() > most) break;
+      // (a keg lies on its side: it takes two squares)
+      const s: Spot | null = this.place(kind, kind === 'keg' ? 2 : 1, 1, { tilt: kind === 'goods' ? 0.12 : 0.3, v, use: kind === 'chest', ...(first ? { near: mid(first), maxd: 2.3, ok: o.ok } : { corner: 1.6, ...o }) });
+      if (!s) break;
+      first ??= s;
+    }
+    return first;
+  }
+
+  /** A loose thing on a free square near a point (an anvil, a cat), never where it shuts something off. */
+  set(kind: string, at: Point, maxd: number, o: { v?: number; tilt?: number; a?: number; under?: boolean; ok?: (x: number, y: number) => boolean } = {}): Spot | null {
+    const { r } = this;
+    const spots: { s: Spot; d: number }[] = [];
+    for (let Y = r.y; Y < r.y + r.h; Y++)
+      for (let X = r.x; X < r.x + r.w; X++) {
+        const d = Math.hypot(X + 0.5 - at.x, Y + 0.5 - at.y);
+        if (d <= maxd && this.g.cellAt(X, Y) === FREE && (!o.ok || o.ok(X, Y))) spots.push({ s: { X, Y, w: 1, h: 1, a: o.a ?? ANGLE[this.rng.int(0, 3)], side: -1 }, d: d + this.rng() * 0.3 });
+      }
+    spots.sort((a, b) => a.d - b.d);
+    for (const { s } of spots) {
+      const tilt = o.tilt ? this.tilt(0.8, o.tilt) : 0;
+      if (o.under) {
+        this.g.mark(s.X, s.Y, 1, 1, SEAT);
+        this.add({ t: 'furniture', kind, x: s.X + 0.5, y: s.Y + 0.5, w: 1, h: 1, a: s.a, ...(o.v !== undefined ? { v: o.v } : {}) }, tilt);
+        return s;
+      }
+      if (this.put(kind, s, 1, 1, tilt, o.v)) return s;
+    }
+    return null;
+  }
+
+  /**
+   * A table with its seats: out in the floor where the room is big enough, else against a wall;
+   * `n` seats (at least one, facing each other first), or a bench down each long side.
+   */
+  tableSet(o: { kind?: string; sizes: [number, number][]; n: number; seat: 'chair' | 'stool' | 'bench'; v?: number; near?: Point; wall?: boolean; least?: number }): Spot | null {
+    const { r, rng } = this;
+    const kind = o.kind ?? 'table';
+    const roomy = !o.wall && Math.min(r.w, r.h) >= 5;
+    for (const [tw, th] of o.sizes) {
+      type Seat = { x: number; y: number; a: number; pair: number; end: boolean };
+      const all: { s: Spot; seats: Seat[]; v: number }[] = [];
+      for (const turned of tw === th ? [false] : [false, true]) {
+        const w = turned ? th : tw;
+        const h = turned ? tw : th;
+        for (let Y = r.y; Y + h <= r.y + r.h; Y++)
+          for (let X = r.x; X + w <= r.x + r.w; X++) {
+            if (!this.fits(X, Y, w, h)) continue;
+            const seats: Seat[] = [];
+            const add = (x: number, y: number, a: number, pair: number, end: boolean) => {
+              if (!this.inRoom(x, y) || this.g.cellAt(x, y) !== FREE) return;
+              // (one has to get to it)
+              const way = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
+                const [nx, ny] = [x + dx, y + dy];
+                return this.inRoom(nx, ny) && !(nx >= X && nx < X + w && ny >= Y && ny < Y + h) && (this.g.cellAt(nx, ny) === FREE || this.g.cellAt(nx, ny) === CLEAR);
+              });
+              if (way) seats.push({ x, y, a, pair, end });
+            };
+            for (let x = X; x < X + w; x++) {
+              add(x, Y - 1, 0, x - X, turned);
+              add(x, Y + h, Math.PI, x - X, turned);
+            }
+            for (let y = Y; y < Y + h; y++) {
+              add(X - 1, y, -Math.PI / 2, y - Y, !turned && tw > th);
+              add(X + w, y, Math.PI / 2, y - Y, !turned && tw > th);
+            }
+            const sides = o.seat === 'bench' ? seats.filter((q) => !q.end) : seats;
+            // (a bench takes a whole side)
+            if (o.seat === 'bench' ? ![0, Math.PI, Math.PI / 2, -Math.PI / 2].some((a) => sides.filter((q) => q.a === a).length >= tw) : sides.length < (o.least ?? 1)) continue;
+            const gaps = [X - r.x, Y - r.y, r.x + r.w - X - w, r.y + r.h - Y - h];
+            const c = { x: X + w / 2, y: Y + h / 2 };
+            let v = rng() * 1.2 + Math.min(o.n, sides.length) * 0.8;
+            if (roomy) v += Math.min(...gaps) >= 1 ? 2 : 0;
+            else v += Math.max(turned ? 0 : gaps[1] === 0 || gaps[3] === 0 ? 1.5 : 0, turned && (gaps[0] === 0 || gaps[2] === 0) ? 1.5 : 0, gaps.includes(0) ? 1 : 0);
+            // (nothing else right up against it)
+            for (let i = -1; i <= Math.max(w, h); i++) for (const [x, y] of [[X + i, Y - 1], [X + i, Y + h], [X - 1, Y + i], [X + w, Y + i]]) if (this.inRoom(x, y) && this.g.cellAt(x, y) === SOLID && x < X + w + 1 && y < Y + h + 1) v -= 0.25;
+            if (o.near) v -= Math.hypot(c.x - o.near.x, c.y - o.near.y) * 0.6;
+            else if (roomy) v -= Math.hypot(c.x - r.x - r.w / 2, c.y - r.y - r.h / 2) * 0.4;
+            all.push({ s: { X, Y, w, h, a: turned ? Math.PI / 2 : 0, side: -1 }, seats: sides, v });
+          }
+      }
+      all.sort((a, b) => b.v - a.v);
+      for (const { s, seats } of all.slice(0, 24)) {
+        const tilt = tw === 1 || roomy ? this.tilt(0.7, 0.07) : 0;
+        if (!this.put(kind, s, tw, th, tilt, o.v)) continue;
+        if (o.seat === 'bench') {
+          // (along each long side that is free from end to end)
+          const [ux, uy] = s.a ? [0, 1] : [1, 0];
+          for (const a of new Set(seats.map((q) => q.a))) {
+            const row = seats.filter((q) => q.a === a);
+            if (row.length < tw) continue;
+            const q = row[0];
+            this.g.mark(q.x, q.y, ux ? tw : 1, uy ? tw : 1, SEAT);
+            this.add({ t: 'furniture', kind: 'bench', x: q.x + (ux ? tw / 2 : 0.5), y: q.y + (uy ? tw / 2 : 0.5), w: tw, h: 1, a }, this.tilt(0.6, 0.05));
+          }
+          return s;
+        }
+        // (opposite each other: the pairs with both places first; the ends last)
+        const both = (q: Seat) => seats.filter((z) => z.pair === q.pair && z.end === q.end).length;
+        const order = rng.shuffle([...seats]).sort((a, b) => Number(a.end) - Number(b.end) || both(b) - both(a) || a.pair - b.pair);
+        let n = 0;
+        for (const q of order) if (n < o.n && this.seat(o.seat, q.x, q.y, q.a)) n++;
+        return s;
+      }
+    }
+    return null;
+  }
+
+  /** A desk or workbench where the light is, its seat drawn up to it. */
+  seated(kind: string, seat: string, o: Want = {}): Spot | null {
+    const s = this.place(kind, 2, 1, { light: 1.5, use: true, ...o });
     if (!s) return null;
-    this.near('firewood', 2, 1, s, 2.5, 0.2);
-    if (this.rng.chance(rug)) {
-      const f = FACE[s.side];
-      const across = s.side % 2 === 0;
-      const X = across ? s.X - (this.rng.chance(0.5) ? 1 : 0) : f.x > 0 ? s.X + s.w : s.X - 2;
-      const Y = across ? (f.y > 0 ? s.Y + s.h : s.Y - 2) : s.Y - (this.rng.chance(0.5) ? 1 : 0);
-      this.rug(X, Y, across ? 3 : 2, across ? 2 : 3);
+    for (const t of this.rng.shuffle([0, 1])) {
+      const [x, y] = this.cellOf(s, t, 1);
+      if (!this.inRoom(x, y) || (this.g.cellAt(x, y) !== CLEAR && this.g.cellAt(x, y) !== FREE) || this.atDoor(x, y) || this.added.some((f) => f.t === 'furniture' && f.x === x + 0.5 && f.y === y + 0.5)) continue;
+      // (one gets past a seat: the square stays kept)
+      this.add({ t: 'furniture', kind: seat, x: x + 0.5, y: y + 0.5, w: 1, h: 1, a: s.a + Math.PI }, this.tilt(0.8, 0.3));
+      if (this.g.cellAt(x, y) === FREE) this.g.mark(x, y, 1, 1, SEAT);
+      break;
     }
     return s;
+  }
+
+  private readonly rugs: [at: Point, w: number, h: number, maxd: number][] = [];
+
+  /** Asks for a rug near a point: laid when everything else stands (see layRugs). */
+  rugNear(at: Point, w: number, h: number, maxd = 3) {
+    this.rugs.push([at, w, h, maxd]);
+  }
+
+  /** The rugs asked for, each on the clearest patch of floor near its point: nothing half on it. */
+  layRugs() {
+    const { r } = this;
+    for (const [at, w, h, maxd] of this.rugs.splice(0)) {
+      let best: [number, number, number, number] | null = null;
+      let least = maxd;
+      for (const [rw, rh] of [[w, h], [h, w]])
+        for (let Y = r.y; Y + rh <= r.y + r.h; Y++)
+          for (let X = r.x; X + rw <= r.x + r.w; X++) {
+            const d = Math.hypot(X + rw / 2 - at.x, Y + rh / 2 - at.y);
+            let ok = d < least;
+            for (let y = Y; y < Y + rh && ok; y++) for (let x = X; x < X + rw && ok; x++) ok = (this.g.cellAt(x, y) === FREE || this.g.cellAt(x, y) === CLEAR) && !this.atDoor(x, y);
+            if (ok) [least, best] = [d, [X, Y, rw, rh]];
+          }
+      if (best) this.rug(...best);
+    }
+  }
+
+  /** Whether a square is right inside a doorway. */
+  atDoor(x: number, y: number) {
+    return this.doors.some((d) => Math.hypot(d.x - x - 0.5, d.y - y - 0.5) < 1.2);
   }
 
   /** The squares of a run along a wall spot: `t` along it, `i` out from the wall. */
@@ -394,225 +554,7 @@ export class Kit {
   }
 }
 
-const mid = (s: Spot): Point => ({ x: s.X + s.w / 2, y: s.Y + s.h / 2 });
-
-// ---------------------------------------------------------------------------
-// Rooms
-// ---------------------------------------------------------------------------
-
-function kitchen(k: Kit) {
-  const { rng } = k;
-  // The work table out in the middle, laid with what's being made (the packs' laden tables come
-  // first): before the rest, so it gets the floor.
-  const prep = k.free('table', 2, 1, { seat: 'stool', p: 0.3 });
-  const table = prep && k.added.find((f) => f.t === 'furniture' && f.kind === 'table' && Math.abs(f.x - (prep.X + prep.w / 2)) < 0.01 && Math.abs(f.y - (prep.Y + prep.h / 2)) < 0.01);
-  if (table && table.t === 'furniture') {
-    table.v = rng.int(0, 2);
-    k.g.setTilt(table, rng.range(-0.06, 0.06));
-  }
-  // (a cooking station, oven and grill side by side, where a wall has room; else an oven)
-  const oven = k.wall('oven', 3, 1) ?? k.wall('oven', 2, 1) ?? k.hearth(0);
-  // The cooking corner: the pot by the fire, a counter to work at, wood, sacks and baskets to hand.
-  if (oven) {
-    k.near('cauldron', 1, 1, oven, 2.5, 0.3);
-    k.near('counter', 2, 1, oven, 4);
-    k.near('firewood', 2, 1, oven, 3.5, 0.1);
-    for (const kind of rng.shuffle(['sack', 'basket', 'bucket']).slice(0, 2)) k.near(kind, 1, 1, oven, 3.5, 0.4);
-  }
-  // Crockery on shelves and in cupboards along the walls.
-  k.wall('shelf', 2, 1);
-  for (let i = rng.int(1, 2); i > 0; i--) k.wall('cupboard', 2, 1);
-  for (const c of k.corners().slice(0, rng.int(1, 3))) k.heap(c, ['sack', 'sack', 'barrel', 'basket', 'crate'], rng.int(2, 3), { stores: rng.chance(0.4) });
-  k.fill([['sack', 1, 1], ['barrel', 1, 1], ['basket', 1, 1], ['bucket', 1, 1], ['cupboard', 2, 1], ['counter', 2, 1]], 0.6);
-}
-
-function storeroom(k: Kit) {
-  const { rng } = k;
-  if (rng.chance(0.65)) k.wall('barrels', Math.min(rng.int(2, 4), Math.max(k.r.w, k.r.h) - 1), 1);
-  k.wall(rng.chance(0.3) ? 'wine rack' : 'shelf', 2, 1);
-  for (const c of k.corners()) k.heap(c, ['crate', 'crate', 'sack', 'barrel', 'goods'], rng.int(2, 4), { big: rng.chance(0.6), stores: true });
-  k.fill([['stores', 2, 1], ['crate', 1, 1], ['sack', 1, 1], ['barrel', 1, 1], ['goods', 1, 1], ['barrels', 2, 1]], 0.75, 16);
-}
-
-function bedroom(k: Kit, room: string) {
-  const { rng } = k;
-  const grand = room === "innkeeper's room" || room === "lord's chamber";
-  const beds = room === 'barracks' ? 4 : room === 'bedroom' ? Math.max(1, Math.min(6, Math.round(k.area() / 13 + rng.range(-0.3, 0.3)))) : 1;
-  for (let i = 0; i < beds; i++) {
-    const bed = grand ? k.wall('bed', 2, 2) : k.wall('bed', 1, 2);
-    if (!bed) break;
-    if (rng.chance(room === 'barracks' ? 0.9 : 0.55)) k.inFront('chest', bed, 0) ?? k.near('chest', 1, 1, bed, 2.5);
-    if (room !== 'barracks' && rng.chance(0.6)) k.near('side table', 1, 1, bed, 1.8);
-  }
-  if (grand) k.wall('desk', 2, 1);
-  if (k.area() >= 12 && rng.chance(0.6)) k.wall('cupboard', 2, 1);
-  // (a room to sleep in: beds and what goes with them, no tables to eat at; a rug in a big one)
-  if (rng.chance(0.4)) for (const c of k.corners().slice(0, 1)) k.heap(c, ['basket', 'chest'], 1);
-  if (rng.chance(0.5) && k.r.w > 4 && k.r.h > 4) k.rug(k.r.x + 1 + rng.int(0, k.r.w - 4), k.r.y + 1 + rng.int(0, k.r.h - 4), 2, 2);
-  k.fill([['chest', 1, 1], ['side table', 1, 1], ['cupboard', 2, 1]], 0.4, 4);
-}
-
-function homeRoom(k: Kit, room: string) {
-  const { rng } = k;
-  k.hearth(0.6);
-  k.free('table', 2, 1, { seat: 'chair', p: 0.75 });
-  if (room === 'living room' && rng.chance(0.6)) k.wall('bed', 1, 2);
-  k.wall('cupboard', 2, 1);
-  if (rng.chance(0.7)) k.wall('chest', 1, 1);
-  for (const c of k.corners().slice(0, rng.int(1, 2))) k.heap(c, ['basket', 'sack', 'plant pot', 'bucket', 'barrel'], rng.int(1, 2));
-  k.fill([['side table', 1, 1], ['barrel', 1, 1], ['basket', 1, 1], ['shelf', 2, 1], ['chest', 1, 1], ['plant pot', 1, 1], ['sack', 1, 1]], 0.45, 8);
-}
-
-function forge(k: Kit) {
-  const { rng } = k;
-  // The forge in a corner far from the door, its helpers round it.
-  const door = k.doors[0];
-  const corner = k.corners()[0];
-  const want = corner ? { x: corner.X + 0.5, y: corner.Y + 0.5 } : door;
-  const f = k.wall('forge', 2, 2, want ? { near: want, far: !corner } : {});
-  if (f) {
-    k.near('bellows', 3, 1, f, 3);
-    const anvil = k.inFront('anvil', f, 1, 0.4) ?? k.inFront('anvil', f, 0, 0.4) ?? k.loose('anvil', 1, 1, mid(f), 3.5, 0.4);
-    if (anvil) k.loose('quench', 1, 1, mid(anvil), 2.3, 0.2);
-    k.near('coal', 1, 1, f, 3, 0.4);
-    k.near('tool rack', 1, 1, f, 4);
-  }
-  k.wall('workbench', 2, 1);
-  if (rng.chance(0.6)) k.wall('grindstone', 1, 1, { tilt: 0.3 });
-  if (rng.chance(0.4)) k.wall('rack', 2, 1);
-  for (const c of k.corners().slice(0, 2)) k.heap(c, ['crate', 'barrel', 'coal', 'sack'], rng.int(1, 3), { stores: rng.chance(0.4) });
-  k.fill([['crate', 1, 1], ['barrel', 1, 1], ['coal', 1, 1], ['stores', 2, 1], ['tool rack', 1, 1]], 0.55);
-}
-
-function workshop(k: Kit) {
-  const { rng } = k;
-  for (let i = k.area() >= 16 ? 2 : 1; i > 0; i--) {
-    const b = k.wall('workbench', 2, 1);
-    if (b) {
-      const [x, y] = k.cellOf(b, rng.int(0, 1), 1);
-      k.seat('stool', x, y, b.a + Math.PI);
-    }
-  }
-  k.wall('tool rack', 1, 1);
-  if (rng.chance(0.5)) k.wall('rack', 2, 1);
-  if (rng.chance(0.5)) k.wall('grindstone', 1, 1, { tilt: 0.3 });
-  for (const c of k.corners().slice(0, 2)) k.heap(c, ['crate', 'barrel', 'sack'], rng.int(1, 3), { stores: true });
-  k.fill([['crate', 1, 1], ['stores', 2, 1], ['barrel', 1, 1], ['sack', 1, 1], ['shelf', 2, 1]], 0.55);
-}
-
-function shopFloor(k: Kit) {
-  const { rng } = k;
-  k.free('counter', 3, 1, k.doors[0] ? { near: { x: k.r.x + k.r.w / 2, y: k.r.y + k.r.h / 2 } } : {}) ?? k.free('counter', 2, 1);
-  for (let i = 0; i < 3; i++) k.wall(rng.pick(['shelf', 'shelf', 'cupboard']), 2, 1);
-  for (const c of k.corners()) k.heap(c, ['goods', 'basket', 'barrel', 'crate'], rng.int(1, 3), { stores: rng.chance(0.5) });
-  k.fill([['shelf', 2, 1], ['goods', 1, 1], ['basket', 1, 1], ['barrel', 1, 1], ['cupboard', 2, 1]], 0.6);
-}
-
-/** The other rooms: what stands in them (kind, width, depth, against a wall), then their corners. */
-const OTHER_ROOMS: Record<string, { list: [string, number, number, boolean?][]; corners?: string[] }> = {
-  barn: { list: [['hay', 2, 1], ['hay', 2, 1], ['stall', 2, 3, true], ['stall', 2, 3, true], ['barrel', 1, 1, true]], corners: ['sack', 'hay', 'farm tools', 'barrel'] },
-  stable: { list: [['stall', 2, 3, true], ['stall', 2, 3, true], ['stall', 2, 3, true], ['hay', 2, 1]], corners: ['sack', 'bucket', 'barrel'] },
-  vestry: { list: [['chest', 1, 1, true], ['shelf', 2, 1, true], ['desk', 2, 1], ['cupboard', 2, 1, true]], corners: ['chest', 'plant pot'] },
-  library: { list: [['shelf', 3, 1, true], ['shelf', 3, 1, true], ['shelf', 2, 1, true], ['desk', 2, 1]], corners: ['chest', 'plant pot'] },
-  'great hall': { list: [['long table', 5, 2], ['throne', 1, 1, true], ['hearth', 2, 1, true]], corners: ['plant pot', 'chest'] },
-  office: { list: [['desk', 2, 1], ['shelf', 2, 1, true], ['chest', 1, 1, true], ['cupboard', 2, 1, true]], corners: ['chest', 'crate'] },
-  'tower room': { list: [['chest', 1, 1, true]], corners: ['crate', 'barrel', 'sack'] },
-  landing: { list: [['chest', 1, 1, true]], corners: ['plant pot', 'chest'] },
-  gallery: { list: [['shelf', 3, 1, true], ['table', 2, 1]], corners: ['plant pot'] },
-  study: { list: [['desk', 2, 1], ['shelf', 2, 1, true], ['chest', 1, 1, true]], corners: ['chest', 'plant pot'] },
-  hayloft: { list: [['hay', 2, 1], ['hay', 2, 1], ['hay', 2, 1], ['sack', 1, 1, true]], corners: ['sack', 'hay'] },
-  loft: { list: [['chest', 1, 1, true], ['shelf', 2, 1, true]], corners: ['crate', 'sack', 'chest'] },
-  'ruined room': { list: [['rubble', 2, 2], ['rubble', 1, 1], ['table', 2, 1]] },
-  'collapsed room': { list: [['rubble', 2, 2], ['rubble', 1, 1]] },
-  'guard room': { list: [['table', 2, 1], ['rack', 2, 1, true], ['chest', 1, 1, true], ['barrel', 1, 1, true]], corners: ['barrel', 'crate'] },
-  armoury: { list: [['rack', 2, 1, true], ['rack', 2, 1, true], ['crate', 1, 1, true], ['anvil', 1, 1]], corners: ['crate', 'barrel'] },
-  'mill floor': { list: [['millstone', 3, 3], ['sack', 1, 1, true], ['sack', 1, 1, true], ['barrel', 1, 1, true]], corners: ['sack', 'sack', 'barrel'] },
-  'tack room': { list: [['rack', 2, 1, true], ['chest', 1, 1, true], ['sack', 1, 1, true]], corners: ['sack', 'bucket', 'barrel'] },
-  lookout: { list: [['chest', 1, 1, true]], corners: ['crate', 'barrel'] },
-  woodshed: { list: [['firewood', 2, 1, true], ['firewood', 2, 1, true], ['firewood', 2, 1, true], ['farm tools', 1, 1, true]], corners: ['sack', 'basket', 'crate'] },
-};
-
-function otherRoom(k: Kit, room: string) {
-  const spec = OTHER_ROOMS[room];
-  if (!spec) return;
-  for (const [kind, fw0, fh, atWall] of spec.list) {
-    // Tables too long for the room are made a square or two shorter.
-    for (let fw = fw0; fw >= Math.max(1, fw0 - (kind.includes('table') ? 2 : 0)); fw--) {
-      const seat = kind === 'table' || kind === 'long table' ? 'chair' : undefined;
-      if (atWall ? k.wall(kind, fw, fh) : k.free(kind, fw, fh, seat ? { seat, p: 0.6 } : {}) ?? (kind === 'desk' ? k.wall(kind, fw, fh) : null)) break;
-    }
-  }
-  if (spec.corners) for (const c of k.corners().slice(0, k.rng.int(1, 2))) k.heap(c, spec.corners, k.rng.int(1, 2));
-}
-
-/** Pillars in big halls (they block movement), in two lines along the room. */
-function pillars(k: Kit, g: Grid) {
-  const { r } = k;
-  if (Math.min(r.w, r.h) < 9 || Math.max(r.w, r.h) < 7) return;
-  const long = r.h >= r.w;
-  const len = long ? r.h : r.w;
-  for (let t = 2; t <= len - 3; t += 3) {
-    for (const s of [1, (long ? r.w : r.h) - 2]) {
-      const X = long ? r.x + s : r.x + t;
-      const Y = long ? r.y + t : r.y + s;
-      if (g.cellAt(X, Y) !== FREE) continue;
-      g.mark(X, Y, 1, 1, SOLID);
-      if (!k.passable()) {
-        g.mark(X, Y, 1, 1, FREE);
-        continue;
-      }
-      g.column(X, Y);
-    }
-  }
-}
-
-/** The altar against a room's back wall. */
-export function altar(k: Kit) {
-  const { r } = k;
-  const aw = Math.min(3, r.w - 2);
-  if (aw >= 2) k.put('altar', { X: r.x + Math.floor((r.w - aw) / 2), Y: r.y + r.h - 1, w: aw, h: 1, a: Math.PI, side: 2 }, aw, 1);
-}
-
-/** Furnishes one room by what it's for. */
-export function furnishRoom(k: Kit, g: Grid, room: string, o: { apse: boolean }) {
-  if (room === 'nave' || room === 'great hall') pillars(k, g);
-  if (room === 'nave') {
-    // The altar at the back, pews in rows facing it with an aisle down the middle.
-    if (!o.apse) altar(k);
-    const { r } = k;
-    const inset = Math.min(r.w, r.h) >= 9 ? 2 : 1;
-    const pw = Math.min(3, Math.floor((r.w - inset * 2 - 1) / 2));
-    if (pw >= 2) for (let Y = r.y + 2; Y <= r.y + r.h - 4; Y += 2) for (const X of [r.x + inset, r.x + r.w - inset - pw]) k.put('pew', { X, Y, w: pw, h: 1, a: Math.PI, side: -1 }, pw, 1);
-    return;
-  }
-  switch (room) {
-    case 'common room':
-      return commonRoom(k);
-    case 'kitchen':
-      return kitchen(k);
-    case 'storeroom':
-    case 'pantry':
-      return storeroom(k);
-    case 'bedroom':
-    case 'guest room':
-    case "innkeeper's room":
-    case "lord's chamber":
-    case 'barracks':
-      return bedroom(k, room);
-    case 'main room':
-    case 'living room':
-      return homeRoom(k, room);
-    case 'forge':
-      return forge(k);
-    case 'workshop':
-      return workshop(k);
-    case 'shop floor':
-      return shopFloor(k);
-    default:
-      if (room === 'great hall' && k.rng.chance(0.6) && k.r.w > 4 && k.r.h > 4) k.rug(k.r.x + 1, k.r.y + 1 + k.rng.int(0, k.r.h - 4), Math.min(4, k.r.w - 2), 2);
-      return otherRoom(k, room);
-  }
-}
+export const mid = (s: Spot): Point => ({ x: s.X + s.w / 2, y: s.Y + s.h / 2 });
 
 // ---------------------------------------------------------------------------
 // Outside the walls
@@ -624,6 +566,8 @@ export interface OuterEdge {
   b: Point;
   out: Point;
 }
+
+type Piece = [kind: string, w: number, h: number];
 
 /** What stands against the outside of each kind of building (the woodpile goes on the fire's wall first). */
 const YARD: Record<string, { n: number; things: Piece[]; front?: Piece[] }> = {

@@ -11,8 +11,9 @@
 import type { Point } from './geometry.ts';
 import type { BuildingPart, BuildingType, Feature, Boards, FloorMaterial, Roof } from './places.ts';
 import { makeRng, type Rng } from './random.ts';
-import { r2, traceOutlines } from './shapes.ts';
-import { CLEAR, Kit, SOLID, altar, furnishRoom, yard, type Grid, type OuterEdge } from './furnish.ts';
+import { pointInPoly, r2, traceOutlines } from './shapes.ts';
+import { CLEAR, Kit, SOLID, TALL, yard, type Grid, type OuterEdge } from './furnish.ts';
+import { altar, furnishBay, furnishRoom, homeOf } from './rooms.ts';
 import { hashKey } from './art.ts';
 
 export type Shape = 'rect' | 'L' | 'T' | 'U' | 'cross' | 'apse' | 'tower' | 'bay' | 'round';
@@ -69,6 +70,8 @@ export interface BuildingSpec {
   label?: string;
   ruined?: boolean;
   cellar?: boolean;
+  /** How well off the people in it are (else from its size and its random numbers). */
+  wealth?: 'poor' | 'rich';
   /** Its own random numbers: the same seed makes the same shape (for the floor above). */
   seed?: number;
   /** Stairs up to a floor above. */
@@ -97,6 +100,10 @@ export interface MadeBuilding {
   cellar?: Point;
   /** Where the stairs up are (on the floor above: the stairs down). */
   upstairs?: Point;
+  /** What the people in it live by (a shop: what it sells). */
+  trade: string;
+  /** Where its fires are, for the chimneys over them. */
+  fires: Point[];
   /** Outlines of the pieces, for keeping other things away. */
   footprint: Point[][];
   /** Those of them that are lean-tos (one storey, built into the yard behind). */
@@ -225,9 +232,6 @@ const MATERIAL: Record<string, FloorMaterial> = {
 };
 
 /** Rooms that get most of their part (the rest is split between the others). */
-/** Things that stand tall against a wall: no window behind them. */
-const TALL = new Set(['shelf', 'cupboard', 'wine rack', 'rack', 'tool rack', 'stores', 'heap', 'oven', 'forge', 'hearth', 'bellows']);
-
 const BIG_ROOMS = new Set(['common room', 'nave', 'great hall', 'shop floor', 'forge', 'mill floor', 'stable', 'main room']);
 
 /**
@@ -869,6 +873,37 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
     else if (ax === bx && Number.isInteger(ax)) for (let y = Math.ceil(Math.min(ay, by)); y < Math.floor(Math.max(ay, by)); y++) wallSides.add(`v${ax},${y}`);
   }
 
+  // ---- where windows would go along the outside, one square wide, between the doors and inside
+  // walls: rooms are furnished round them ----
+  const outer = new Set<string>();
+  const wanted: { a: Point; dx: number; dy: number; s: number; ok: (t: number) => boolean }[] = [];
+  const windows = new Set<string>();
+  for (const l of loops) {
+    for (let i = 0; i < l.length; i++) {
+      const a = l[i];
+      const b = l[(i + 1) % l.length];
+      if (a.x !== b.x && a.y !== b.y) continue;
+      const len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
+      const dx = Math.sign(b.x - a.x);
+      const dy = Math.sign(b.y - a.y);
+      const at = (t: number) => ({ x: a.x + dx * t, y: a.y + dy * t });
+      const side = (t: number) => (dx ? `h${Math.floor(at(t).x)},${a.y}` : `v${a.x},${Math.floor(at(t).y)}`);
+      for (let t = 0.5; t < len; t++) outer.add(side(t));
+      if (spec.type === 'ruin' || spec.type === 'farm' || len < 3) continue;
+      const ok = (t: number) => {
+        const p = at(t);
+        return t >= 1.5 && t <= len - 1.5 && !doorsAt.some((d) => Math.hypot(d.x - p.x, d.y - p.y) < 2) && !innerEnds.some((e) => Math.hypot(e.x - p.x, e.y - p.y) < 1);
+      };
+      // (a wall that ends at a cut corner starts half way along a square: windows stay in the middle of one)
+      const s0 = Number.isInteger(dx ? a.x : a.y) ? 1.5 : 2;
+      for (let s = s0; s <= len - 1.5; s += rng.int(3, 4)) {
+        if (!ok(s)) continue;
+        wanted.push({ a, dx, dy, s, ok });
+        windows.add(side(s));
+      }
+    }
+  }
+
   // ---- floors and furniture, room by room ----
   // (Furniture has random numbers of its own, one stream per room: changing what goes in a
   // room never moves a wall, a window, the next room's things or the village around.)
@@ -877,6 +912,9 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
     cellAt,
     mark,
     wallSides,
+    outer,
+    windows,
+    mirrored,
     add: (f, tilt) => {
       const t = tag(f);
       inside.push(t);
@@ -889,7 +927,8 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
       localWalls.push([X, Y, X + 1, Y], [X + 1, Y, X + 1, Y + 1], [X + 1, Y + 1, X, Y + 1], [X, Y + 1, X, Y]);
     },
   };
-  const standing = standingOf(spec.type, W, D);
+  const home = homeOf(makeRng(hashKey(`${base}:home`)), spec.type, W * D, spec.wealth, rooms.map((r) => r.name));
+  const standing = spec.type === 'house' ? (['rough', 'plain', 'fine'] as const)[home.wealth] : standingOf(spec.type, W, D);
   const furnishSeed = `${base}:${upper ? 'up' : 'down'}`;
   // (each doorway of a room, and the room beyond it)
   const onEdge = (d: Point, b: Box) => d.x >= b.x && d.x <= b.x + b.w && d.y >= b.y && d.y <= b.y + b.h;
@@ -899,7 +938,34 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
       r,
       makeRng(hashKey(`${furnishSeed}:${i}`)),
       doorsAt.filter((d) => onEdge(d, r)).map((at) => ({ at, to: rooms.find((o) => o !== r && onEdge(at, o))?.name ?? 'outside' })),
+      home,
     );
+  // (a bay's own squares: those wholly inside its walls, reached over its open side from the room
+  // it opens off; `way`: the square one steps in on, `before` the one in the room)
+  const nookOf = () => {
+    if (!bay || !bayPart?.bay) return null;
+    const { c, o, r, lo, hi, pts } = bay;
+    const back = bayPart.bay.side === 'back';
+    const opens = (q: Room) => (back ? q.y + q.h === c.y : o.x > 0 ? q.x + q.w === c.x : q.x === c.x);
+    const share = (q: Room) => Math.min(hi, back ? q.x + q.w : q.y + q.h) - Math.max(lo, back ? q.x : q.y);
+    const room = rooms.filter(opens).sort((p, q) => share(q) - share(p))[0];
+    if (!room || share(room) < 1) return null;
+    const t0 = Math.max(Math.ceil(lo), back ? room.x : room.y);
+    const t1 = Math.min(Math.floor(hi), back ? room.x + room.w : room.y + room.h);
+    const deep = Math.ceil(r);
+    const box: Box = back ? { x: t0, y: c.y, w: t1 - t0, h: deep } : { x: o.x > 0 ? c.x : c.x - deep, y: t0, w: deep, h: t1 - t0 };
+    // (a little in from its walls; its open side moved out, to count the squares right at it)
+    const within = pts.map((q) => ({ x: q.x - o.x * 0.12 + (q.x === c.x ? -o.x : 0), y: q.y - o.y * 0.12 + (q.y === c.y ? -o.y : 0) }));
+    const cells = new Map<string, number>();
+    for (let y = box.y; y < box.y + box.h; y++)
+      for (let x = box.x; x < box.x + box.w; x++) cells.set(`${x},${y}`, [[0.06, 0.06], [0.94, 0.06], [0.94, 0.94], [0.06, 0.94]].every(([i, j]) => pointInPoly({ x: x + i, y: y + j }, within)) ? 0 : SOLID);
+    const ways = Array.from({ length: t1 - t0 }, (_, i): [number, number] => (back ? [t0 + i, c.y] : [o.x > 0 ? c.x : c.x - 1, t0 + i])).filter(([x, y]) => cells.get(`${x},${y}`) === 0 && cellAt(x - o.x, y - o.y) !== SOLID);
+    if (!ways.length) return null;
+    const way = ways[Math.floor(ways.length / 2)];
+    const before: [number, number] = [way[0] - o.x, way[1] - o.y];
+    return { room, box, cells, way, before };
+  };
+  const nook = nookOf();
   rooms.forEach((r, ri) => {
     const floor = floorOf(r.name, standing);
     let poly: Point[] = [{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }];
@@ -924,10 +990,31 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
       if (r.y >= D) altar(kitFor(r, ri));
       return;
     }
+    if (!upper && r.name !== 'common room' && r.w * r.h < 45 && onEdge(doorsAt[0], r)) {
+      // (a small room: only the way straight in from the front door stays free, not the squares beside it)
+      for (const x of [frontX - 1, frontX + doorWidth]) for (const y of [0, 1]) if (cellAt(x, y) === CLEAR && !doorsAt.some((d) => Math.abs(d.x - x - 0.5) + Math.abs(d.y - y - 0.5) < 0.6)) mark(x, y, 1, 1, 0);
+    }
+    // (a square kept open before a bay, to step into it)
+    if (nook && r === nook.room && r.name !== 'common room' && cellAt(...nook.before) === 0) mark(...nook.before, 1, 1, CLEAR);
     furnishRoom(kitFor(r, ri), grid, r.name, { apse: spec.shape === 'apse' });
   });
 
-  // ---- windows along the outside, one square wide, between the doors and inside walls ----
+  // ---- a bay, by the room it opens off ----
+  if (nook && cellAt(...nook.before) !== SOLID) {
+    const { cells, way, box, room } = nook;
+    if ([...cells.values()].filter((v) => v === 0).length > 2) cells.set(`${way[0]},${way[1]}`, CLEAR);
+    const own: Grid = {
+      ...grid,
+      wallSides: new Set(),
+      cellAt: (X, Y) => cells.get(`${X},${Y}`) ?? SOLID,
+      mark: (X, Y, w, h, v) => {
+        for (let j = Y; j < Y + h; j++) for (let i = X; i < X + w; i++) cells.set(`${i},${j}`, v);
+      },
+    };
+    furnishBay(new Kit(own, box, makeRng(hashKey(`${furnishSeed}:bay`)), [{ at: { x: way[0] + 0.5, y: way[1] + 0.5 }, to: room.name }], home), room.name);
+  }
+
+  // ---- the windows ----
   // (never behind something tall against the wall, a shelf, a cupboard, an oven: then the next
   // square along, or none)
   const tall = inside.filter((f): f is Extract<Feature, { t: 'furniture' }> => f.t === 'furniture' && TALL.has(f.kind));
@@ -942,29 +1029,12 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
   // (the squares either side of a window at p in a wall along (dx, dy))
   const hidden = (p: Point, dx: number, dy: number) => hides(p.x - dy * 0.5, p.y + dx * 0.5) || hides(p.x + dy * 0.5, p.y - dx * 0.5);
   if (spec.type !== 'ruin' && spec.type !== 'farm') {
-    for (const l of loops) {
-      for (let i = 0; i < l.length; i++) {
-        const a = l[i];
-        const b = l[(i + 1) % l.length];
-        const len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
-        if (len < 3 || (a.x !== b.x && a.y !== b.y)) continue;
-        const dx = Math.sign(b.x - a.x);
-        const dy = Math.sign(b.y - a.y);
-        // (a wall that ends at a cut corner starts half way along a square: windows stay in the middle of one)
-        const s0 = Number.isInteger(dx ? a.x : a.y) ? 1.5 : 2;
-        for (let s = s0; s <= len - 1.5; s += rng.int(3, 4)) {
-          const at = (t: number) => ({ x: a.x + dx * t, y: a.y + dy * t });
-          const ok = (t: number) => {
-            const p = at(t);
-            return t >= 1.5 && t <= len - 1.5 && !doorsAt.some((d) => Math.hypot(d.x - p.x, d.y - p.y) < 2) && !innerEnds.some((e) => Math.hypot(e.x - p.x, e.y - p.y) < 1);
-          };
-          if (!ok(s)) continue;
-          const t = [s, s + 1, s - 1].find((t) => ok(t) && !hidden(at(t), dx, dy));
-          if (t === undefined) continue;
-          const p = at(t);
-          inside.push(tag({ t: 'window', x: p.x, y: p.y, a: dx ? 0 : Math.PI / 2, w: 1 }));
-        }
-      }
+    for (const { a, dx, dy, s, ok } of wanted) {
+      const at = (t: number) => ({ x: a.x + dx * t, y: a.y + dy * t });
+      const t = [s, s + 1, s - 1].find((t) => ok(t) && !hidden(at(t), dx, dy));
+      if (t === undefined) continue;
+      const p = at(t);
+      inside.push(tag({ t: 'window', x: p.x, y: p.y, a: dx ? 0 : Math.PI / 2, w: 1 }));
     }
     // A long cut corner has a window in its middle.
     for (const k of cuts) {
@@ -1166,7 +1236,7 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
     walls,
     ...(spec.label ? { label: spec.label } : {}),
     ...(spec.ruined ? { ruined: true } : {}),
-    ...(spec.seed !== undefined ? { spec: { seed: spec.seed, c: toWorld({ x: W / 2, y: D / 2 }), u, n, W, D, shape: spec.shape } } : {}),
+    ...(spec.seed !== undefined ? { spec: { seed: spec.seed, c: toWorld({ x: W / 2, y: D / 2 }), u, n, W, D, shape: spec.shape, ...(spec.wealth ? { wealth: spec.wealth } : {}) } } : {}),
   };
   // A spot inside (in the building's own frame) as the nearest square centre still in the
   // same part of the building (where the stairs' way up or down is marked).
@@ -1210,8 +1280,11 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
         }
       }
   }
+  const fires = inside.filter((f): f is Extract<Feature, { t: 'furniture' }> => f.t === 'furniture' && (f.kind === 'hearth' || f.kind === 'oven' || f.kind === 'forge'));
   return {
     building,
+    trade: home.trade,
+    fires: fires.map(toWorld),
     inside: inside.map(world),
     door: { at: toWorld({ x: frontX + doorWidth / 2, y: 0 }), outside: toWorld({ x: fx, y: -0.5 }), inside: toWorld({ x: fx, y: 0.5 }), front },
     ...(cellar ? { cellar: onSquareInside(cellar) } : {}),

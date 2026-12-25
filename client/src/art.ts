@@ -157,7 +157,7 @@ const SEAT_PULL: Record<string, number> = { 'furniture:chair': 0.04, 'furniture:
 const BAR_FADE = 0.2;
 
 /** Things that stand with their back to a wall (their back at -y, before their turn). */
-const WALL_BACKED = new Set(['furniture:oven', 'furniture:stores', 'furniture:workbench', 'furniture:counter', 'furniture:cupboard', 'furniture:shelf', 'furniture:wine rack', 'furniture:keg', 'furniture:rack', 'furniture:tool rack']);
+const WALL_BACKED = new Set(['furniture:oven', 'furniture:stores', 'furniture:workbench', 'furniture:counter', 'furniture:cupboard', 'furniture:shelf', 'furniture:wine rack', 'furniture:keg', 'furniture:rack', 'furniture:tool rack', 'wall-rack']);
 
 /**
  * pictureBox for a thing (`key`, as `furniture:oven`): seats drawn up to what they face, and a deep
@@ -166,6 +166,8 @@ const WALL_BACKED = new Set(['furniture:oven', 'furniture:stores', 'furniture:wo
  */
 export function thingBox(key: string | undefined, sp: ArtSprite, w: number, h: number) {
   const b = pictureBox(sp, w, h);
+  // A shop's counter in pieces: each as long as its squares, no gap between.
+  if (key === 'furniture:counter' && w >= 1.5) b.x = -(b.w = w) / 2;
   // A straight run of bar is laid as one counter: each piece reaches its box's ends and a little
   // past (no gap at the joins), its faded end (the picture's left, made to tuck under the piece
   // before it) past its start.

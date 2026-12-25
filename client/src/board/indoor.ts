@@ -8,11 +8,12 @@
 // Outside the floors it is white (no change), so it can lie over the whole map.
 
 import type { Feature, Place } from '../../../shared/places.ts';
-import { furnitureKey, placeSalt } from '../../../shared/art.ts';
+import { placeSalt } from '../../../shared/art.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 import type { LoadedArt } from '../art.ts';
 import { spriteFor, thingBox } from '../art.ts';
-import { buildingTurns, drawnAt } from '../map/clutter.ts';
+import { buildingTurns, drawnAt, pictureOf } from '../map/clutter.ts';
+import { gapsOf, settle, type Gaps } from '../map/settle.ts';
 
 type Ctx = CanvasRenderingContext2D;
 type Pt = { x: number; y: number };
@@ -193,10 +194,11 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
   const sc = ctx(sil);
   const tc = ctx(tall);
   const turnOf = buildingTurns(place.features);
+  const gaps = gapsOf(place.features, turnOf);
   for (const f of furniture) {
     if (FLAT.has(f.kind)) continue;
     const c = TALL.has(f.kind) ? tc : sc;
-    outline(c, f, art, place.seed, turnOf(f));
+    outline(c, f, art, place.seed, turnOf(f), gaps(f));
   }
   for (const f of place.features) if (f.t === 'column' && f.bid) outline(tc, { t: 'furniture', kind: 'pillar', x: f.x, y: f.y, w: f.r * 2, h: f.r * 2, a: 0 }, null, place.seed);
   const tint = (c: HTMLCanvasElement) => {
@@ -256,7 +258,7 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
 }
 
 /** A piece of furniture's outline (its picture's, at its own size), filled black. */
-function outline(c: Ctx, f0: Furniture, art: LoadedArt | null, seed: number, base = 0) {
+function outline(c: Ctx, f0: Furniture, art: LoadedArt | null, seed: number, base = 0, gaps?: Gaps) {
   const f = drawnAt(f0, base);
   const k = typeof f.s === 'number' && Number.isFinite(f.s) ? Math.min(1.15, Math.max(0.85, f.s)) : 1;
   const w = f.w * k;
@@ -264,11 +266,11 @@ function outline(c: Ctx, f0: Furniture, art: LoadedArt | null, seed: number, bas
   c.save();
   c.translate(f.x, f.y);
   if (f.a) c.rotate(f.a);
-  const n = art ? spriteFor(art, [furnitureKey(f.kind)], seed, placeSalt(f.x, f.y), f.v, f) : null;
+  const n = art ? spriteFor(art, [pictureOf(f).key], seed, placeSalt(f.x, f.y), pictureOf(f).v, f) : null;
   const sp = n !== null && art ? art.index.sprites[n] : null;
   const img = sp && art ? art.images[sp.a] : null;
   if (sp && img && sp.w && art) {
-    const b = thingBox(furnitureKey(f.kind), sp, w, h);
+    const b = settle(f.kind, thingBox(pictureOf(f).key, sp, w, h), f.w, f.h, gaps);
     c.drawImage(img, sp.x * art.k, sp.y * art.k, sp.w * art.k, sp.h * art.k, b.x, b.y, b.w, b.h);
   } else {
     c.fillStyle = '#000';

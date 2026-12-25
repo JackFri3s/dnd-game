@@ -193,13 +193,17 @@ export function placeFolk(rng: Rng, stands: Stand[]): Feature[] {
 
 /**
  * Things of a kind side by side get different pictures (v), and small loose things a slightly
- * different size (s), so a heap never looks stamped out.
+ * different size (s), so a heap never looks stamped out. What a room chose itself (its laid table,
+ * its shelf of plates: shared/rooms.ts) stays.
  */
 export function varyLooks(rng: Rng, features: Feature[]) {
   const furniture = features.filter((f): f is Furniture => f.t === 'furniture');
   const near = new Near(furniture);
   const done = new Set<Furniture>();
-  for (const f of furniture) {
+  // (outdoors first: what stands in a house never changes the look of what is outside)
+  const houses = new Map(features.flatMap((f) => (f.t === 'building' && f.id ? [[f.id, f] as const] : [])));
+  const indoors = new Set(furniture.filter((f) => f.bid && houses.has(f.bid) && inBuilding(houses.get(f.bid)!, f)));
+  for (const f of [...furniture.filter((f) => !indoors.has(f)), ...indoors]) {
     const others = near.within(f, 2.6).filter((o) => o !== f && o.kind === f.kind && done.has(o));
     // (the art has 2 to 6 pictures of a kind: v is taken modulo that, so choose one that differs
     // from the neighbours' for most counts)
@@ -213,8 +217,7 @@ export function varyLooks(rng: Rng, features: Feature[]) {
         if (clash < worst) [worst, best] = [clash, v];
       }
     }
-    // (a table laid by its room, an inn's, stays laid: the art's laden pictures are its first four)
-    f.v = f.kind === 'table' && f.v !== undefined && f.v < 4 ? best % 4 : best;
+    f.v ??= best;
     // (and never turned exactly alike)
     if (f.w === 1 && f.h === 1 && others.some((o) => Math.abs(o.a - f.a) < 0.05)) f.a = r2(f.a + (rng.chance(0.5) ? 1 : -1) * rng.range(0.12, 0.25));
     done.add(f);

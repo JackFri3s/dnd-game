@@ -11,7 +11,8 @@ import { HOURS, sunOf, type Hour } from '../board/light.ts';
 import { groundOf, type Ground, type Pic } from '../map/textured.ts';
 import { furnitureKey, placeSalt } from '../../../shared/art.ts';
 import { hasArt, spriteFor, thingBox, useArt, type LoadedArt } from '../art.ts';
-import { DRAWN_AS, HEAP_OF, ROWS, bitsOf, drawnAt, fallenChair, squaresOf } from '../map/clutter.ts';
+import { COUNTER_FADE, settle, type Box, type Gaps } from '../map/settle.ts';
+import { DRAWN_AS, HEAP_OF, ROWS, bitsOf, drawnAt, fallenChair, pictureOf, squaresOf } from '../map/clutter.ts';
 import { Sprite } from './ArtSprites.tsx';
 import type { IconName } from './Icon.tsx';
 
@@ -368,14 +369,24 @@ function SpotPictures({ art, seed, spots, opacity, climate = null, sun }: { art:
 const sizeOf = (f: { s?: number }) => (typeof f.s === 'number' && Number.isFinite(f.s) ? Math.min(1.15, Math.max(0.85, f.s)) : 1);
 
 /** A picture in a thing's box, turned with it (furniture at its own size, rugs filling it). */
-function BoxPicture({ art, n, x, y, w, h, a, fill, flip, thing, coat }: { coat?: Coat; art: LoadedArt; n: number; x: number; y: number; w: number; h: number; a: number; fill?: boolean; flip?: boolean; thing?: string }) {
-  const b = fill ? { x: -w / 2, y: -h / 2, w, h } : thingBox(thing, art.index.sprites[n], w, h);
+function BoxPicture({ art, n, x, y, w, h, a, fill, flip, thing, coat, keep }: { coat?: Coat; art: LoadedArt; n: number; x: number; y: number; w: number; h: number; a: number; fill?: boolean; flip?: boolean; thing?: string; keep?: (b: Box) => Box }) {
+  const own = fill ? { x: -w / 2, y: -h / 2, w, h } : thingBox(thing, art.index.sprites[n], w, h);
+  const b = keep ? keep(own) : own;
   return (
     <g transform={`translate(${x} ${y}) rotate(${deg(a)})${flip ? ' scale(-1 1)' : ''}`}>
       <Sprite n={n} x={b.x} y={b.y} w={b.w} h={b.h} coat={coat} />
     </g>
   );
 }
+
+/** Where an item's picture goes in the end: off the walls and its neighbours, a counter's piece run in under the one before. */
+function fitted(item: Extract<Item, { k: 'furniture' | 'rug' }>, own: Box): Box {
+  const b = settle(item.k === 'rug' ? 'rug' : item.f.kind, own, item.f.w, item.f.h, item.gaps);
+  return item.k === 'furniture' && item.join ? { ...b, x: b.x - COUNTER_FADE, w: b.w + COUNTER_FADE } : b;
+}
+
+/** A row's gaps for the thing on its i-th square. */
+const rowGaps = (g: Gaps | undefined, i: number, n: number, t: number): Gaps | undefined => g && { ...g, l: i ? undefined : g.l, r: i < n - 1 ? undefined : g.r, t: g.t + t };
 
 function ItemView({ item, art, seed, under, climate = null }: { climate?: Climate; item: Item; art: LoadedArt | null; seed: number; under: boolean }) {
   // Furniture and rugs: a picture from the art when it has one.
@@ -387,23 +398,23 @@ function ItemView({ item, art, seed, under, climate = null }: { climate?: Climat
       return (
         <>
           {parts.map((p, i) => (
-            <ItemView key={i} item={{ k: 'furniture', f: p }} art={art} seed={seed} under={under} climate={climate} />
+            <ItemView key={i} item={{ k: 'furniture', f: p, gaps: rowGaps(item.gaps, i, parts.length, p.a - item.f.a) }} art={art} seed={seed} under={under} climate={climate} />
           ))}
         </>
       );
     }
-    const v = item.k === 'furniture' ? item.f.v : undefined;
+    const picture = item.k === 'furniture' ? pictureOf(item.f) : { key: 'rug' };
     const fallen = item.k === 'furniture' && fallenChair(item.f, seed);
-    const n = spriteFor(art, [...(fallen ? ['chair-fallen'] : []), item.k === 'rug' ? 'rug' : furnitureKey(item.f.kind)], seed, placeSalt(f.x, f.y), fallen ? undefined : v, item.k === 'furniture' && !fallen ? f : undefined);
+    const n = spriteFor(art, [...(fallen ? ['chair-fallen'] : []), picture.key], seed, placeSalt(f.x, f.y), fallen ? undefined : picture.v, item.k === 'furniture' && !fallen ? f : undefined);
     const k = item.k === 'furniture' ? sizeOf(item.f) : 1;
     if (n !== null) {
       // (and the small things on it or round it, from the seed)
-      const bits = item.k === 'furniture' ? bitsOf(f as typeof item.f, seed, item.room, item.kitchen) : [];
+      const bits = item.k === 'furniture' ? bitsOf(f as typeof item.f, seed, item.room, item.use) : [];
       return (
         <>
-          <BoxPicture art={art} n={n} x={f.x} y={f.y} w={f.w * k} h={f.h * k} a={f.a} fill={item.k === 'rug'} flip={item.k === 'furniture' && item.flip} thing={item.k === 'furniture' ? furnitureKey(item.f.kind) : undefined} coat={item.k === 'furniture' ? coatAt(climate, furnitureKey(item.f.kind), seed, item.f) : undefined} />
+          <BoxPicture art={art} n={n} x={f.x} y={f.y} w={f.w * k} h={f.h * k} a={f.a} fill={item.k === 'rug'} flip={item.k === 'furniture' && item.flip} thing={item.k === 'furniture' ? picture.key : undefined} keep={(b) => fitted(item, b)} coat={item.k === 'furniture' ? coatAt(climate, furnitureKey(item.f.kind), seed, item.f) : undefined} />
           {bits.map((b, i) => {
-            const m = spriteFor(art, [b.key], seed, placeSalt(b.x, b.y));
+            const m = spriteFor(art, [b.key], seed, placeSalt(b.x, b.y), b.v);
             return m === null ? null : <BoxPicture key={i} art={art} n={m} x={b.x} y={b.y} w={b.w} h={b.h} a={b.a} />;
           })}
         </>

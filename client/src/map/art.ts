@@ -15,6 +15,7 @@ import { rampartLayers } from './rampart.ts';
 import { FENCE_BULK, dryStoneLayers, fenceLook, hedgeLayers, railFenceLayers, type FenceLook } from './fences.ts';
 import { partsOf } from './houses.ts';
 import { buildingTurns } from './clutter.ts';
+import { gapsOf, type Gaps } from './settle.ts';
 import { bridgeLayers } from './bridges.ts';
 import { fieldLayers as fieldDrawing, rowsOf } from './fields.ts';
 import { biomeOf, type Biome } from '../../../shared/biomes.ts';
@@ -98,8 +99,8 @@ export interface Drawing {
 }
 
 export type Item =
-  | { k: 'furniture'; f: Extract<Feature, { t: 'furniture' }>; flip?: boolean; base?: number; room?: Point[]; kitchen?: boolean }
-  | { k: 'rug'; f: Extract<Feature, { t: 'rug' }> }
+  | { k: 'furniture'; f: Extract<Feature, { t: 'furniture' }>; flip?: boolean; base?: number; room?: Point[]; use?: string; gaps?: Gaps; join?: boolean }
+  | { k: 'rug'; f: Extract<Feature, { t: 'rug' }>; gaps?: Gaps }
   | { k: 'stall'; f: Extract<Feature, { t: 'stall' }> }
 
 
@@ -522,6 +523,9 @@ function floorLayers(f: Extract<Feature, { t: 'floor' }>): Layer[] {
   ];
 }
 
+/** Things whose small things (map/clutter.ts) depend on their room. */
+const ROOM_TELLS = new Set(['oven', 'counter', 'chair', 'table']);
+
 /** The stones in front of a hearth: a rounded apron out from its front. */
 function apron(f: Extract<Feature, { t: 'furniture' }>): Point[] {
   // (its back to the wall: it faces (-sin a, cos a))
@@ -587,7 +591,8 @@ function drawInside(
       const uy = Math.sin(f.a);
       const bx = f.x - fx * (f.h / 2 - 0.12);
       const by2 = f.y - fy * (f.h / 2 - 0.12);
-      const half = f.w / 2 + 0.45;
+      // (no wider than the hearth's squares: it never passes the room's corner)
+      const half = f.w / 2 - 0.05;
       breasts.push([bx - ux * half, by2 - uy * half, bx + ux * half, by2 + uy * half]);
     }
     // (kept to its room's floor: a hearth by a corner gets a flat side)
@@ -608,7 +613,8 @@ function drawInside(
   // The floors' light and shade: worn paths, stains, dark along the walls, the furniture's shadows (board/indoor.ts).
   layers.push({ d: '', className: '', slot: 'inshade', when: 'tex' });
 
-  for (const r of by('rug')) items.push({ k: 'rug', f: r });
+  const gaps = gapsOf(features, turnOf);
+  for (const r of by('rug')) items.push({ k: 'rug', f: r, gaps: gaps({ ...r, t: 'furniture', kind: 'rug' }) });
   const puddles: Record<string, string> = {};
   for (const p of by('puddle')) puddles[p.kind ?? 'water'] = (puddles[p.kind ?? 'water'] ?? '') + (p.kind === 'sewage' ? polyD(p.poly) : smoothBlob(p.poly));
   for (const k of PUDDLE_KINDS) {
@@ -663,9 +669,18 @@ function drawInside(
   for (const r of by('rock')) if (!r.bid) rocks += polyD(r.poly);
   if (cellsMaterial === 'cave' || by('cells').length) layers.push({ d: rocks, className: 'i-rock', tex: 'rock:cave' });
 
+  // How much further a counter's run goes past one end of a piece.
+  const run = (f: Extract<Feature, { t: 'furniture' }>, end: number): number => {
+    const x = f.x + Math.cos(f.a) * f.w * end;
+    const y = f.y + Math.sin(f.a) * f.w * end;
+    const next = by('furniture').find((o) => o.kind === 'counter' && o.bid === f.bid && Math.hypot(o.x - x, o.y - y) < 0.2 && Math.abs(Math.sin(o.a - f.a)) < 0.1);
+    return next ? next.w + run(next, end) : 0;
+  };
   // How far one end of a piece (-1 its left, 1 its right) is from the nearest wall.
   const nearWall = (f: Extract<Feature, { t: 'furniture' }>, end: number) => {
-    const p = { x: f.x + Math.cos(f.a) * (f.w / 2) * end, y: f.y + Math.sin(f.a) * (f.w / 2) * end };
+    // (a counter's: the end of the whole run it is part of)
+    const reach = f.w / 2 + (f.kind === 'counter' ? run(f, end) : 0);
+    const p = { x: f.x + Math.cos(f.a) * reach * end, y: f.y + Math.sin(f.a) * reach * end };
     let best = Infinity;
     for (const set of [walls, ...wallSets.map((w) => w.walls)])
       for (const [x1, y1, x2, y2] of set) {
@@ -675,10 +690,10 @@ function drawInside(
       }
     return best;
   };
-  // (the room an oven stands in: what hangs by it stays inside its walls)
+  // (the room a thing stands in: what hangs by an oven stays inside its walls, what lies on a desk or a counter is what its room is for)
   const roomOf = (f: Point) => {
     const fl = by('floor').find((q) => !q.raised && q.room && pointInPoly(f, q.poly));
-    return fl ? { room: fl.poly, kitchen: fl.room === 'kitchen' } : {};
+    return fl ? { room: fl.poly, use: fl.room } : {};
   };
   // (partitions are low walls: drawn with the walls below)
   const parts: number[][] = [];
@@ -714,8 +729,10 @@ function drawInside(
   for (const f0 of [...furniture.filter(seat), ...furniture.filter((f) => !seat(f))]) {
     if (f0.kind === 'partition') continue;
     const f = offParts(f0);
-    // (a bar's pictures fade out at their left end, to run into a wall: that end goes to the wall)
-    items.push({ k: 'furniture', f, base: turnOf(f), ...(f.kind === 'bar' ? { flip: nearWall(f, 1) < nearWall(f, -1) - 0.01 } : {}), ...(f.kind === 'oven' || f.kind === 'counter' || f.kind === 'chair' ? roomOf(f) : {}) });
+    // (a bar's and a counter's pictures fade out at their left end, to run into a wall: that end goes to the wall, or under the piece before it)
+    const flip = (f.kind === 'bar' || f.kind === 'counter') && nearWall(f, 1) < nearWall(f, -1) - 0.01;
+    const gap = gaps(f0);
+    items.push({ k: 'furniture', f, base: turnOf(f), gaps: gap && flip ? { ...gap, l: gap.r, r: gap.l } : gap, ...(flip ? { flip } : {}), ...(f.kind === 'counter' && run(f, flip ? 1 : -1) ? { join: true } : {}), ...(ROOM_TELLS.has(f.kind) ? roomOf(f) : {}) });
   }
 
   // Columns, with a shadow.

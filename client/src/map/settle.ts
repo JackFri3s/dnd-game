@@ -1,0 +1,127 @@
+// Keeps furniture's pictures off the walls and off each other. The pictures are as big as the
+// packs drew them, often a little more than their squares (a table 1.18 deep), and walls have
+// a thickness; a picture is moved in from the wall, and made a little smaller where it stands
+// hemmed in, so nothing sticks out over a wall or into its neighbour. (Drawing only.)
+
+import { inBuilding, type Feature } from '../../../shared/places.ts';
+
+type Furniture = Extract<Feature, { t: 'furniture' }>;
+type Building = Extract<Feature, { t: 'building' }>;
+export type Box = { x: number; y: number; w: number; h: number };
+
+/** What is at each side of a piece (its left, right, back and front, before its turn): how far in the picture must stay from its box's edge; undefined: open floor. `t`: its little turn off the grid. */
+export interface Gaps {
+  l?: number;
+  r?: number;
+  b?: number;
+  f?: number;
+  t: number;
+}
+
+/** How far walls reach in over the floor: inside ones, timber, an inn's, stone. */
+const REACH = { inner: 0.1, wood: 0.15, frame: 0.17, stone: 0.2 };
+const STONE = new Set(['temple', 'keep', 'tower', 'hall']);
+/** Seats go under tables, beasts stand on their straw, rugs lie under all: they take no room from others. */
+const LOOSE = new Set(['chair', 'stool', 'armchair', 'bench', 'pew', 'partition', 'horse', 'ox', 'trough', 'townsfolk', 'bedroll', 'planks', 'bones', 'rubble', 'bar']);
+/** Drawn where they are, walls or not: seats have their own place (drawnAt), a bar runs into its wall. */
+const FREE = new Set(['chair', 'stool', 'partition', 'townsfolk', 'rubble', 'bones', 'bar']);
+/** Things with a back: flat against the wall there. */
+const FLUSH = new Set(['oven', 'stores', 'workbench', 'counter', 'cupboard', 'shelf', 'wine rack', 'rack', 'tool rack', 'firewood', 'desk', 'forge', 'bed', 'chest', 'altar', 'barrels']);
+
+/** How long the faded end of the packs' counters is: it goes under the piece before it. */
+export const COUNTER_FADE = 0.22;
+
+/** For a map's features: what is round each piece of furniture that stands in a building. */
+export function gapsOf(features: readonly Feature[], turnOf: (f: Furniture) => number): (f: Furniture) => Gaps | undefined {
+  const buildings = new Map<string, Building>();
+  const things = new Map<string, { kind?: string;  x: number; y: number; w: number; h: number; a: number }[]>();
+  const stands = (bid: string, f: { kind?: string; x: number; y: number; w: number; h: number; a: number }) => things.set(bid, [...(things.get(bid) ?? []), f]);
+  for (const f of features) {
+    if (f.t === 'building' && f.id && f.walls?.length) buildings.set(f.id, f);
+    else if (f.t === 'furniture' && f.bid && !LOOSE.has(f.kind)) stands(f.bid, f);
+    // (stairs as they are drawn: down along their turn)
+    else if (f.t === 'stairs' && f.bid) stands(f.bid, { ...f, w: f.h, h: f.w });
+  }
+  // (each wall once: its ends and how far it reaches in)
+  const walls = new Map<string, { x1: number; y1: number; x2: number; y2: number; reach: number }[]>();
+  const wallsOf = (b: Building) => {
+    let list = walls.get(b.id!);
+    if (!list) {
+      list = (b.walls ?? []).map(([x1, y1, x2, y2]) => {
+        const L = Math.hypot(x2 - x1, y2 - y1) || 1;
+        const n = { x: (-(y2 - y1) / L) * 0.35, y: ((x2 - x1) / L) * 0.35 };
+        const m = { x: (x1 + x2) / 2, y: (y1 + y2) / 2 };
+        const outer = !inBuilding(b, { x: m.x + n.x, y: m.y + n.y }) || !inBuilding(b, { x: m.x - n.x, y: m.y - n.y });
+        return { x1, y1, x2, y2, reach: STONE.has(b.type) ? REACH.stone : !outer ? REACH.inner : b.type === 'inn' ? REACH.frame : REACH.wood };
+      });
+      walls.set(b.id!, list);
+    }
+    return list;
+  };
+  return (f) => {
+    const b = f.bid ? buildings.get(f.bid) : undefined;
+    if (!b || FREE.has(f.kind)) return undefined;
+    const q = turnOf(f) + (Math.PI / 2) * Math.round((f.a - turnOf(f)) / (Math.PI / 2));
+    const [ux, uy] = [Math.cos(q), Math.sin(q)];
+    const near = wallsOf(b);
+    const others = things.get(b.id!) ?? [];
+    /** What is at the side towards (dx, dy): the furthest a wall there reaches in; 0 for a neighbour. */
+    const at = (dx: number, dy: number, half: number, across: number) => {
+      let gap: number | undefined;
+      for (const w of near) {
+        // (the wall in this side's own frame: how far out, and along it)
+        const o1 = (w.x1 - f.x) * dx + (w.y1 - f.y) * dy - half;
+        const o2 = (w.x2 - f.x) * dx + (w.y2 - f.y) * dy - half;
+        if (Math.min(o1, o2) > 0.3 || Math.max(o1, o2) < -0.3) continue;
+        const s1 = -(w.x1 - f.x) * dy + (w.y1 - f.y) * dx;
+        const s2 = -(w.x2 - f.x) * dy + (w.y2 - f.y) * dx;
+        // (only along it: a wall that meets this side end on is another side's)
+        if (Math.abs(o1 - o2) > 0.1 || Math.min(s1, s2) > across - 0.1 || Math.max(s1, s2) < 0.1 - across) continue;
+        gap = Math.max(gap ?? 0, w.reach + 0.02 - (o1 + o2) / 2);
+      }
+      if (gap !== undefined || LOOSE.has(f.kind) || f.kind === 'rug') return gap;
+      for (const o of others) {
+        // (a counter's pieces run together)
+        if (o === f || (o.x === f.x && o.y === f.y) || (f.kind === 'counter' && o.kind === 'counter')) continue;
+        const side = Math.abs(Math.cos(o.a - q)) > 0.7;
+        const [hw, hh] = side ? [o.w / 2, o.h / 2] : [o.h / 2, o.w / 2];
+        const lx = Math.abs((o.x - f.x) * ux + (o.y - f.y) * uy);
+        const ly = Math.abs(-(o.x - f.x) * uy + (o.y - f.y) * ux);
+        const [out, along, ho, ha] = Math.abs(dx * ux + dy * uy) > 0.7 ? [lx, ly, hw, hh] : [ly, lx, hh, hw];
+        if ((o.x - f.x) * dx + (o.y - f.y) * dy > 0 && Math.abs(out - half - ho) < 0.2 && along < across + ha - 0.1) return 0;
+      }
+      return undefined;
+    };
+    return { l: at(-ux, -uy, f.w / 2, f.h / 2), r: at(ux, uy, f.w / 2, f.h / 2), b: at(uy, -ux, f.h / 2, f.w / 2), f: at(-uy, ux, f.h / 2, f.w / 2), t: f.a - q };
+  };
+}
+
+/** A picture's box (before its turn, round the middle of its w × h squares), kept inside its gaps. */
+export function settle(kind: string, box: Box, w: number, h: number, g: Gaps | undefined): Box {
+  if (!g || (g.l === undefined && g.r === undefined && g.b === undefined && g.f === undefined)) return box;
+  // (a counter is cut to the length there is, so its pieces stay one depth; a rug to the floor there is)
+  if (kind === 'rug') {
+    const x0 = -w / 2 + (g.l ?? 0);
+    const y0 = -h / 2 + (g.b ?? 0);
+    return { x: x0, y: y0, w: w / 2 - (g.r ?? 0) - x0, h: h / 2 - (g.f ?? 0) - y0 };
+  }
+  if (kind === 'counter') {
+    const x0 = Math.max(box.x, -w / 2 + (g.l ?? 0));
+    box = { ...box, x: x0, w: Math.min(box.x + box.w, w / 2 - (g.r ?? 0)) - x0 };
+  }
+  const c = Math.cos(g.t);
+  const s = Math.sin(g.t);
+  const lo = { x: g.l === undefined ? -Infinity : -w / 2 + g.l, y: g.b === undefined ? -Infinity : -h / 2 + g.b + (kind === 'hearth' && g.b ? 0.12 : 0) };
+  const hi = { x: g.r === undefined ? Infinity : w / 2 - g.r, y: g.f === undefined ? Infinity : h / 2 - g.f };
+  // (as it stands turned: half its reach each way)
+  const reach = (k: number) => ({ x: ((box.w * Math.abs(c) + box.h * Math.abs(s)) / 2) * k, y: ((box.w * Math.abs(s) + box.h * Math.abs(c)) / 2) * k });
+  const full = reach(1);
+  const k = Math.max(0.72, Math.min(1, (hi.x - lo.x) / 2 / full.x, (hi.y - lo.y) / 2 / full.y));
+  const half = reach(k);
+  const mx = box.x + box.w / 2;
+  const my = box.y + box.h / 2;
+  const keep = (v: number, a: number, b: number) => (a > b ? (a + b) / 2 : Math.max(a, Math.min(b, v)));
+  const x = keep(mx * c - my * s, lo.x + half.x, hi.x - half.x);
+  const y = FLUSH.has(kind) && g.b ? lo.y + half.y : keep(mx * s + my * c, lo.y + half.y, hi.y - half.y);
+  return { x: x * c + y * s - (box.w * k) / 2, y: -x * s + y * c - (box.h * k) / 2, w: box.w * k, h: box.h * k };
+}
