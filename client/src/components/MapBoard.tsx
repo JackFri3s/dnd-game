@@ -828,6 +828,9 @@ export function MapBoard({
     const e = engineRef.current;
     const svg = sourceRef.current;
     if (!e || !svg) return;
+    const sceneKey = `${place?.id ?? ''}:${place?.seed ?? ''}:${styleTick}`;
+    const another = sceneKey !== lastScene.current;
+    if (another) walker.anew();
     const walked = walker.walk(svg);
     // The hour's colour grade over the map's tiles, outdoors (the art has the midday one already).
     const grade = place && place.kind !== 'building' && !alwaysDark(place) ? tileGrade(sunHour) : null;
@@ -839,8 +842,7 @@ export function MapBoard({
       const c = look.stroke ?? { color: 0x808080, alpha: 0.15 };
       walked.ops.push({ k: 'grid', w: Math.floor(state.board.w), h: Math.floor(state.board.h), colour: `#${c.color.toString(16).padStart(6, '0')}`, alpha: c.alpha * look.opacity, px: e.resolution, minPx: 10 * e.resolution, fade: tex ? 0.35 : undefined });
     }
-    const sceneKey = `${place?.id ?? ''}:${place?.seed ?? ''}:${styleTick}`;
-    e.tiles.setScene(walked, sceneKey !== lastScene.current);
+    e.tiles.setScene(walked, another);
     lastScene.current = sceneKey;
   }, [engineState, place, gone, state.board, state.doors, art, openRoofs, roofs, showLocks, gridOn, styleTick, sunUrl, hour.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
