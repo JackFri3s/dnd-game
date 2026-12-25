@@ -156,7 +156,7 @@ export function settle(kind: string, box: Box, w: number, h: number, g: Gaps | u
   const c = Math.cos(g.t);
   const s = Math.sin(g.t);
   const lo = { x: g.l === undefined ? -Infinity : -w / 2 + g.l, y: g.b === undefined ? -Infinity : -h / 2 + g.b - (kind === 'hearth' && g.b ? AIR - 0.04 : 0) };
-  const hi = { x: g.r === undefined ? Infinity : w / 2 - g.r, y: g.f === undefined ? (kind === 'goods' && g.b ? h / 2 + 0.05 : Infinity) : h / 2 - g.f };
+  const hi = { x: g.r === undefined ? Infinity : w / 2 - g.r, y: g.f === undefined ? ((kind === 'goods' || kind === 'side table') && g.b ? h / 2 + 0.05 : Infinity) : h / 2 - g.f };
   // (as it stands turned: half its reach each way)
   const reach = (k: number) => ({ x: ((box.w * Math.abs(c) + box.h * Math.abs(s)) / 2) * k, y: ((box.w * Math.abs(s) + box.h * Math.abs(c)) / 2) * k });
   const full = reach(1);
