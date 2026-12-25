@@ -426,6 +426,7 @@ export class Builder {
       foot.art('heap'),
       foot.flat('door-dark'),
       foot.art('doors'),
+      ...foot.tiled('quay', 'floor:tile', this.old('slabs', this.age + 1)),
       foot.art('jambs'),
       foot.flat('grille'),
       foot.flat('grille-bars'),
@@ -983,8 +984,8 @@ export class Builder {
       for (const [q0, q1] of [[front - 3.4, front], [d, d + 3.2]])
         for (let q = q0; q < q1 - 0.2; ) {
           const l = Math.min(q1 - q, this.span(0.7, 1.1));
-          this.set(foot, 'jambs', ['wall-block'], at(e * (w - 0.02 + this.span(-0.04, 0.04)), q + l / 2), 0.62, l * 0.97, g.a, { coat: this.hewn() });
-          this.set(foot, 'jambs', ['wall-merlon'], at(e * (w + 0.5), q + l / 2), l * 0.95, 0.42, g.a + Math.PI / 2, { coat: this.hewn() });
+          this.set(foot, 'jambs', ['wall-block'], at(e * (w - 0.95 + this.span(-0.04, 0.04)), q + l / 2), 0.72, l * 0.97, g.a, { coat: this.hewn() });
+          foot.lay('quay', g.a, polyD(box(at, e > 0 ? w - 0.62 : -w - 0.6, e > 0 ? w + 0.6 : -w + 0.62, q, q + l)));
           q += l;
         }
     const m = Math.max(5, Math.round(g.w / 0.5));

@@ -1473,6 +1473,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .v-rp-noses { fill: none; stroke: #e2cfa8; stroke-width: 0.07; stroke-opacity: 0.38; stroke-linejoin: round; }
 .v-rp-risers { fill: none; stroke: #0f0b07; stroke-width: 0.07; stroke-opacity: 0.85; stroke-linejoin: round; }
 .v-rp-wedge-dim { fill: #17130e; fill-opacity: 0.26; }
+.v-rp-quay { fill: #7d786d; stroke: #14100c; stroke-width: 0.05; }
 .v-rp-grille { fill: none; stroke: #16130f; stroke-width: 0.15; }
 .v-rp-grille-bars { fill: none; stroke: #453f36; stroke-width: 0.09; stroke-linecap: round; }
 .v-rp-dips { fill: #0f0b07; fill-opacity: 0.2; }
