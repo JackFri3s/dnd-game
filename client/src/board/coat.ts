@@ -7,11 +7,11 @@
  * snow: laid thick (trees, bushes, rocks, hay) · dusted: a little in places (carts, barrels) ·
  * fir: a snowy fir's tiers of branches · rime: along bare branches · snowroof: lodged in the courses of a roof · furrow: drifted over a field's rows · snowfield: sand seen as snow · frost: frozen earth
  * and stones with snow in the hollows · withered: dead grass · dry: scrub and straw · sandy: sand
- * blown over it · clay: sunbaked plaster · faded: bleached by the sun · sunlit: sand in full light (the lie of the land darkens it, relief.ts) · trodden: earth the colour of the sand · crop: a thirsty green field · ripe: one of straw · icy: cold grey water.
+ * blown over it · slabs: a floor of square slabs grown old (`slabs~1`: well kept, `~2` worn, `~3` ancient; `~0`: its stone alone, without joints) · hewn: the blocks of an old wall (`hewn~0` to `~7`: eight well kept ones, `~8` to `~15` worn, `~16` to `~23` ancient) · gravel: loose gravel in patches (what lies between is left out) · clay: sunbaked plaster · faded: bleached by the sun · sunlit: sand in full light (the lie of the land darkens it, relief.ts) · trodden: earth the colour of the sand · crop: a thirsty green field · ripe: one of straw · icy: cold grey water.
  */
-export type Coat = 'snow' | 'dusted' | 'snowroof' | 'snowfield' | 'frost' | 'withered' | 'dry' | 'sandy' | 'clay' | 'furrow' | 'faded' | 'fir' | 'rime' | 'sunlit' | 'trodden' | 'crop' | 'ripe' | 'icy';
+export type Coat = 'snow' | 'dusted' | 'snowroof' | 'snowfield' | 'frost' | 'withered' | 'dry' | 'sandy' | 'clay' | 'furrow' | 'faded' | 'fir' | 'rime' | 'sunlit' | 'trodden' | 'crop' | 'ripe' | 'icy' | 'slabs' | 'hewn' | 'gravel';
 
-/** A coat, and for rounded things the way to the sun in eighths of a turn (`snow~3`): lit on that side, darker on the other. */
+/** A coat, and for rounded things the way to the sun in eighths of a turn (`snow~3`): lit on that side, darker on the other. (Old stone: how old it is instead.) */
 export type CoatRef = Coat | `${Coat}~${number}`;
 
 type RGB = [number, number, number];
@@ -77,6 +77,7 @@ function range(p: Uint8ClampedArray): [number, number] {
 /** Makes a picture over in place: `p` its pixels (RGBA), `uw` × `uh` the map units it covers. */
 export function coatPixels(p: Uint8ClampedArray, w: number, h: number, ref: CoatRef, uw: number, uh: number) {
   const [coat, eighth] = ref.split('~') as [Coat, string?];
+  if (coat === 'slabs' || coat === 'hewn' || coat === 'gravel') return weather(p, w, h, coat, Number(eighth ?? 1), uw, uh);
   const way = (Number(eighth ?? 0) * Math.PI) / 4;
   const [sunX, sunY] = eighth === undefined ? [0, 0] : [Math.cos(way), Math.sin(way)];
   const [lo, hi] = range(p);
@@ -115,7 +116,7 @@ export function coatPixels(p: Uint8ClampedArray, w: number, h: number, ref: Coat
       r = p[i];
       g = p[i + 1];
       b = p[i + 2];
-      const lum = (r * 54 + g * 183 + b * 19) / 256;
+      let lum = (r * 54 + g * 183 + b * 19) / 256;
       const t = clamp01((lum - lo) / (hi - lo));
       const n = broad(x, y) * 0.62 + fine(x, y) * 0.38;
       switch (coat) {
@@ -226,6 +227,115 @@ export function coatPixels(p: Uint8ClampedArray, w: number, h: number, ref: Coat
         r *= deep * (side < 0 ? 1 + 0.1 * side : 1.02);
         g *= deep;
         b *= deep * (side < 0 ? 1 - 0.06 * side : 0.98);
+      }
+      p[i] = r;
+      p[i + 1] = g;
+      p[i + 2] = b;
+    }
+}
+
+/** A number from 0 to 1 by chance, always the same for the same two (and salt). */
+function chance(i: number, j: number, salt: number) {
+  let k = Math.imul(i + 11, 374761393) ^ Math.imul(j + 17, 668265263) ^ Math.imul(salt + 3, 1440662683);
+  k = Math.imul(k ^ (k >>> 13), 1274126177);
+  return ((k ^ (k >>> 16)) >>> 0) / 4294967296;
+}
+
+/**
+ * Old stone: what the years do to a floor of slabs and to hewn blocks, worked into the picture
+ * itself, so no wear has to be drawn on the map. Joints open and fill with dirt, corners break off,
+ * hairline cracks, slabs sunk or mended with other stone, damp, moss and lichen; and gravel with
+ * its edges in patches.
+ */
+function weather(p: Uint8ClampedArray, w: number, h: number, coat: 'slabs' | 'hewn' | 'gravel', n: number, uw: number, uh: number) {
+  // (a block's picture is laid some six tenths of a square long)
+  if (coat === 'hewn') [uw, uh] = [0.62, (0.62 * h) / w];
+  const px = w / uw; // (pixels a square)
+  const cells = (c: number) => [Math.max(2, Math.round(uw / c)), Math.max(2, Math.round(uh / c))] as const;
+  const salt = n * 31;
+  const broad = noiseOver(w, h, ...cells(coat === 'hewn' ? 0.3 : 1.3), salt + 1);
+  const mid = noiseOver(w, h, ...cells(coat === 'hewn' ? 0.13 : 0.42), salt + 2);
+  const fine = noiseOver(w, h, ...cells(coat === 'hewn' ? 0.05 : 0.11), salt + 3);
+  const line = noiseOver(w, h, ...cells(coat === 'hewn' ? 0.4 : 0.85), salt + 4);
+  const [lo, hi] = range(p);
+  const middle = (lo + hi) / 2;
+  let [r, g, b] = [0, 0, 0];
+  const mix = (c: RGB, k: number) => {
+    r += (c[0] - r) * k;
+    g += (c[1] - g) * k;
+    b += (c[2] - b) * k;
+  };
+  const dirt: RGB = [30, 24, 16];
+  const age = coat === 'slabs' ? [0.4, 0.25, 0.65, 1][Math.min(3, n)] : coat === 'hewn' ? [0.25, 0.65, 1][Math.min(2, Math.floor(n / 8))] : 0;
+  const S = 0.5; // (how big a slab is)
+  const count = Math.round(uw / S);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (!p[i + 3]) continue;
+      [r, g, b] = [p[i], p[i + 1], p[i + 2]];
+      let lum = (r * 54 + g * 183 + b * 19) / 256;
+      const [B, M, F] = [broad(x, y), mid(x, y), fine(x, y)];
+      if (coat === 'gravel') {
+        // (thick along the middle of a band, thinning out: `n` 0 loose, 2 thick)
+        const k = step(0.6 - n * 0.14, 0.7 - n * 0.11, M * 0.6 + B * 0.4 + (F - 0.5) * 0.35);
+        const v = 0.5 + ((lum - middle) / (hi - lo)) * 0.5;
+        [r, g, b] = [48 + 62 * v, 38 + 54 * v, 25 + 38 * v];
+        p[i + 3] *= k * 0.92;
+      } else if (coat === 'slabs') {
+        const [ux, uy] = [x / px, y / px];
+        const [si, sj] = [Math.floor(ux / S) % count, Math.floor(uy / S) % count];
+        const [fx, fy] = [ux - Math.floor(ux / S) * S, uy - Math.floor(uy / S) * S];
+        const one = chance(si, sj, salt);
+        // (some slabs are longer or broader than others: no joint there)
+        const [ci, cj] = [Math.round(ux / S) % count, Math.round(uy / S) % count];
+        const [ex0, ey0] = [Math.min(fx, S - fx), Math.min(fy, S - fy)];
+        const [goneX, goneY] = [!n || chance(ci, sj, salt + 20) < 0.2, !n || chance(si, cj, salt + 21) < 0.14];
+        if ((goneX && ex0 < 0.05 && (goneY || ey0 > 0.05)) || (goneY && ey0 < 0.05 && ex0 > 0.05)) lum = middle;
+        const [ex, ey] = [goneX ? 1 : ex0, goneY ? 1 : ey0];
+        // Its colour: warm grey, darker and lighter in wide patches, each slab only a shade off.
+        let k = 0.93 + ((lum - middle) / (hi - lo)) * 0.17 + (B - 0.5) * 0.34 + (n ? (one - 0.5) * 0.09 : 0) + (F - 0.5) * 0.12;
+        const sunk = n > 0 && one < 0.05 * age + 0.01;
+        if (sunk) k *= 0.86;
+        const warm = (n ? chance(si, sj, salt + 5) - 0.5 : 0) * 7 + Math.max(-0.2, M - 0.5) * 12;
+        [r, g, b] = [(101 + warm) * k, (90 + warm * 0.45) * k, (72 - warm * 0.4) * k];
+        // (a slab put in later: other stone, paler and cooler)
+        if (n && one > 0.975) mix([118, 114, 104], 0.4);
+        const near = Math.min(ex, ey);
+        // Joints, wider where the mortar is gone; a worn rim on the far side, light catching it.
+        const open = 0.012 + 0.045 * age * step(0.52, 0.8, M) + 0.008 * F;
+        const crumble = near + (F - 0.5) * 0.035 * age;
+        if (sunk && (fx < 0.07 || fy < 0.07)) mix(dirt, 0.4 * (1 - Math.min(fx, fy) / 0.07));
+        if (n && near < open + 0.035 && (fx < 0.05 || fy < 0.05)) mix([140, 129, 108], 0.13);
+        if (crumble < open) mix(dirt, 0.72);
+        else if (crumble < open + 0.025) mix(dirt, 0.16);
+        // Corners broken off.
+        const reach = 0.03 + 0.2 * age * Math.max(0, chance(ci, cj, salt + 9) - 0.55) * 2;
+        if (ex + ey < reach + (F - 0.5) * 0.06) mix(dirt, 0.6);
+        // Hairline cracks here and there.
+        const crack = Math.abs(line(x, y) - 0.5 + (F - 0.5) * 0.03);
+        if (crack < 0.0045 + 0.003 * F && B > 0.62 - 0.12 * age) mix(dirt, 0.62);
+        // Damp in patches, green in the joints there.
+        const wet = step(0.55, 0.85, 1 - B + (M - 0.5) * 0.5) * (0.12 + 0.24 * age);
+        mix([38, 37, 24], wet);
+        if (near < 0.05 && M > 0.6 && B < 0.47) mix([56, 64, 30], 0.55 * age * step(0.6, 0.7, M));
+      } else {
+        // A hewn block: warm grey, stained, its edges and corners worn off.
+        const k = 1 + (B - 0.5) * 0.42 + (F - 0.5) * 0.22;
+        const v = (0.8 + ((lum - middle) / (hi - lo)) * 0.42) * k;
+        const warm = (chance(n, 1, 5) - 0.3) * 14 + Math.max(-0.2, M - 0.5) * 14;
+        [r, g, b] = [(114 + warm) * v, (103 + warm * 0.5) * v, (84 - warm * 0.4) * v];
+        const [ex, ey] = [Math.min(x, w - x) / px, Math.min(y, h - y) / px];
+        const crack = Math.abs(line(x, y) - 0.5 + (F - 0.5) * 0.05);
+        if (crack < 0.012 && chance(n, 2, 7) < 0.3 + age * 0.4) mix(dirt, 0.6);
+        // (lichen in small pale and ochre spots, moss creeping in from an edge)
+        if (M > 0.71 - 0.05 * age && F > 0.42) mix(chance(n, 3, 1) < 0.5 ? [126, 122, 86] : [122, 98, 50], 0.4);
+        mix([50, 58, 27], step(0.62, 0.8, B + 0.18 - ey * 1.1) * 0.55 * age);
+        const corner = chance(x < w / 2 ? 1 : 2, y < h / 2 ? 1 : 2, salt + 9);
+        const nib = Math.min(Math.min(ex, ey) - (0.012 + 0.09 * age * Math.max(0, M - 0.42) * 2.2), ex + ey - (0.05 + 0.2 * age * corner + (F - 0.5) * 0.07));
+        if (nib < 0) p[i + 3] = 0;
+        else if (nib < 0.022) mix(dirt, 0.8);
+        else if (nib < 0.05 && F > 0.45) mix(dirt, 0.25);
       }
       p[i] = r;
       p[i + 1] = g;

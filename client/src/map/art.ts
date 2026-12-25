@@ -18,7 +18,7 @@ import { buildingTurns } from './clutter.ts';
 import { bridgeLayers } from './bridges.ts';
 import { fieldLayers as fieldDrawing, rowsOf } from './fields.ts';
 import { biomeOf, type Biome } from '../../../shared/biomes.ts';
-import type { Coat } from '../board/coat.ts';
+import type { CoatRef } from '../board/coat.ts';
 import { climateOf, dressDecor, dressLayers, dressWalls, snowCaps } from './climate.ts';
 import { cliffLayers, decorLayers, groundImage, patchLayers, treeLayers } from './biome-art.ts';
 
@@ -38,8 +38,8 @@ export interface Layer {
    * of its CSS colour (stroked with it, for layers with a `width`), turned by `rot` radians.
    */
   tex?: string;
-  /** The texture made over for snow or desert (map/climate.ts). */
-  coat?: Coat;
+  /** The texture made over for snow or desert (map/climate.ts), or as old stone (map/rampart.ts). */
+  coat?: CoatRef;
   rot?: number;
   /**
    * Where the texture's pattern starts (map units; default the map's corner): a wall's strip
@@ -75,6 +75,8 @@ export interface Spot {
   fit?: boolean;
   /** Which of its pictures (taken modulo how many there are; none: picked from where it stands). */
   v?: number;
+  /** Made over as this (board/coat.ts), instead of as the country has it. */
+  coat?: CoatRef;
 }
 
 export interface Drawing {

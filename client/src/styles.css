@@ -1292,27 +1292,27 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .v-rp-base { fill: #4d4a43; stroke: #4d4a43; stroke-width: 0.05; }
 .v-rp-floor, .v-rp-deck { fill: #8b867a; }
 .v-rp-deck { fill-rule: evenodd; }
-.v-rp-grime { fill: #38230a; fill-opacity: 0.32; }
-.v-rp-slab-dim { fill: #0e0b08; fill-opacity: 0.1; }
 .v-rp-dim { fill: #17110a; fill-opacity: 0.24; }
-.v-rp-slab-dark { fill: #0e0b08; fill-opacity: 0.19; }
-.v-rp-slab-warm { fill: #5b3a16; fill-opacity: 0.13; }
-.v-rp-warm { fill: #5b3a16; fill-opacity: 0.24; }
-.v-rp-trodden { fill: #ffe9c0; fill-opacity: 0.035; }
-.v-rp-slab-pale { fill: #fff0cf; fill-opacity: 0.05; }
-.v-rp-tint { fill: #38230a; fill-opacity: 0.27; }
-.v-rp-grit { fill: #66563c; fill-opacity: 0.7; }
-.v-rp-grit-dark { fill: #150e08; fill-opacity: 0.55; }
-.v-rp-grit-pale { fill: #8b7b5e; fill-opacity: 0.6; }
+.v-rp-trodden { fill: #ffe6b8; fill-opacity: 0.025; }
+.v-rp-path { fill: none; stroke: #ffe6b8; stroke-opacity: 0.05; stroke-linecap: round; stroke-linejoin: round; }
+.v-rp-gravel { fill: none; stroke: none; stroke-linecap: round; }
+.v-rp-footing { fill: #5a5449; stroke: #14100b; stroke-width: 0.06; stroke-linejoin: round; }
+.v-rp-rust { fill: none; stroke: #6e3312; stroke-width: 0.26; stroke-opacity: 0.22; stroke-linejoin: round; stroke-linecap: round; }
+.v-rp-door-dark { fill: #0c0906; fill-opacity: 0.16; }
+.v-rp-streak { fill: none; stroke: #14100a; stroke-width: 0.06; stroke-opacity: 0.32; stroke-linecap: round; }
+.v-rp-scratch { fill: none; stroke: #c9b792; stroke-width: 0.022; stroke-opacity: 0.4; stroke-linecap: round; }
+.v-rp-wedge { fill: #b0aa9b; stroke: #14100c; stroke-width: 0.06; stroke-linejoin: round; }
+.v-rp-noses { fill: none; stroke: #e2cfa8; stroke-width: 0.07; stroke-opacity: 0.38; stroke-linejoin: round; }
+.v-rp-risers { fill: none; stroke: #0f0b07; stroke-width: 0.07; stroke-opacity: 0.85; stroke-linejoin: round; }
+.v-rp-steps-shade { fill: #0e0b08; fill-opacity: 0.28; }
 .v-rp-damp { fill: #15130a; fill-opacity: 0.1; }
-.v-rp-scorch { fill: #0b0806; fill-opacity: 0.2; }
-.v-rp-crack { fill: none; stroke: #14100c; stroke-width: 0.028; stroke-opacity: 0.7; stroke-linejoin: round; }
+.v-rp-scorch { fill: #0b0806; fill-opacity: 0.13; }
 .v-rp-hole-dark { fill: #0b0805; fill-opacity: 0.2; }
 .v-rp-bars { fill: none; stroke: #17130f; stroke-width: 0.085; }
 .v-rp-bars-lit { fill: none; stroke: #6f604a; stroke-width: 0.036; }
 .v-rp-frame { fill: none; stroke: #131110; stroke-width: 0.13; stroke-linejoin: round; }
 .v-rp-frame-lit { fill: none; stroke: #5d564b; stroke-width: 0.05; stroke-linejoin: round; }
-.v-rp-shade { fill: #0a0705; fill-opacity: 0.085; }
+.v-rp-shade { fill: #0a0705; fill-opacity: 0.1; }
 .v-rp-sill { fill: #6f6b62; }
 .v-rp-sill-dark { fill: #0e0b08; fill-opacity: 0.45; }
 .v-rp-sill-line { fill: none; stroke: #0f0c09; stroke-width: 0.05; }
@@ -1322,14 +1322,12 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .v-rp-low-shade { fill: #0e0b08; fill-opacity: 0.42; }
 .v-rp-high { fill: #b0aa9b; stroke: #1a1612; stroke-width: 0.06; }
 .v-rp-jambs { fill: #7d786d; stroke: #1a1612; stroke-width: 0.06; }
-.v-rp-treads { fill: none; stroke: #2a2520; stroke-width: 0.06; }
 .v-rp-steps { fill: #8d887d; stroke: #2a2520; stroke-width: 0.06; }
-.v-rp-steps-shade { fill: #0e0b08; fill-opacity: 0.13; }
 .v-rp-embers { fill: #e07a2c; stroke: #2a1a10; stroke-width: 0.08; }
-.v-rp-growth, .v-rp-moss, .v-rp-weeds { fill: none; }
+.v-rp-growth, .v-rp-ivy, .v-rp-litter, .v-rp-weeds { fill: none; }
 .v-rp-bits { fill: #7d786d; }
 .v-rp-ruts { fill: none; stroke: #1c1208; stroke-width: 0.32; stroke-opacity: 0.24; stroke-linecap: round; stroke-linejoin: round; }
-.v-rp-mouth, .v-rp-mouth2 { fill: #0c0906; fill-opacity: 0.24; }
+.v-rp-mouth, .v-rp-mouth0, .v-rp-mouth1, .v-rp-mouth2 { fill: #0c0906; fill-opacity: 0.24; }
 .v-rp-doors, .v-rp-things, .v-rp-gear, .v-rp-laid { fill: #7d5f40; stroke: #21170f; stroke-width: 0.06; }
 .v-rp-top { fill: #8c2f28; stroke: #21170f; stroke-width: 0.05; }
 .v-rp-snow { fill: #c3cbd5; opacity: 0.68; }

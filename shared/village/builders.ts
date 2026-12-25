@@ -10,6 +10,7 @@ import type { BuildingType, Roof, RoofLook } from '../places.ts';
 import { boxOf, centreOf, distToPolyline, overlaps, pointInPoly, r2, rect, segmentIntersection, walker } from '../shapes.ts';
 import { buildingFrame, hasUpstairs, makeBuilding, pickShape, type Shape } from '../buildings.ts';
 import { LOT, Lots, groundWarp, probesOf, type Frame } from '../settle.ts';
+import { depthIn, sidesOf } from './ring.ts';
 import { nearWall } from './walls.ts';
 import type { Squared } from './square.ts';
 
@@ -80,7 +81,7 @@ export type Built = {
 export type Spot = { p: Point; dir: number; side: number; w: number; main: boolean; sq?: boolean };
 
 export function builders(village: Squared) {
-  const { ARRIVAL_CLEAR, R, arrive, c, ctx, entrances, f, features, gates, grid, h, npcs, piers, river, riverW, rng, roads, seed, sqR, square, town, villageName, w, wallKeep } = village;
+  const { ARRIVAL_CLEAR, R, arrive, c, ctx, entrances, f, features, gates, grid, h, npcs, piers, river, ring, riverW, rng, roads, seed, sqR, square, town, villageName, w, wallKeep } = village;
   // ---- buildings along the roads and round the square, facing them (with their insides: walk
   // straight in); yards behind them, things outside them ----
   const lots = new Lots();
@@ -103,7 +104,9 @@ export function builders(village: Squared) {
     }
     return false;
   };
-  const ringDist = (p: Point) => Math.hypot((p.x - c.x) / 1.4, (p.y - c.y) / 1.25);
+  // (how far out a point is in a town: R at its wall, whatever way that runs)
+  const sides = town ? sidesOf(ring) : [];
+  const ringDist = (p: Point) => R - depthIn(sides, p) / 1.33;
   /**
    * Whether ground is open: in the map, off the roads (by `roadM` beyond their edge), the river,
    * the town wall and the piers; and off the square unless `squareOk`.

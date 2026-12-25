@@ -89,7 +89,7 @@ export function layRoads(village: Start) {
 
   // ---- the line of the wall, where the roads and the river cross it best ----
   const make = defence ? BUILT[defence] : null;
-  const ring = make ? planRing({ seed, c, rx: R * (town ? 1.4 : 1.45), ry: R * (town ? 1.25 : 1.3), lean, w, h, thick: make.thick, room: make.room, roads, river, riverW }) : [];
+  const ring = make ? planRing({ hold: town ? 1.2 : 1.1, seed, c, rx: R * (town ? 1.4 : 1.45), ry: R * (town ? 1.25 : 1.3), lean, w, h, thick: make.thick, room: make.room, roads, river, riverW }) : [];
   const sides = sidesOf(ring);
   const insideRing = (p: Point, m: number) => depthIn(sides, p) > m;
 
@@ -109,7 +109,7 @@ export function layRoads(village: Start) {
       const i = (from + k) % n;
       if (k < n || dry[i]) pts.push(round.at(i * 1.5).p);
       // (in pieces, none of them running back into itself)
-      if (k < n && dry[i] && pts.length < n / 3) continue;
+      if (k < n && dry[i] && pts.length <= n / 3 + 1) continue;
       const on = pts[pts.length - 1];
       if (!dry[i]) pts.pop();
       if (pts.length > 6) roads.push({ pts, w: 2, lane: true });

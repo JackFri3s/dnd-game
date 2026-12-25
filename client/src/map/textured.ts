@@ -640,7 +640,7 @@ function makeGround(place: Place): Ground {
     const m = mudShape.ctx;
     // (No mud round wells: on the cobbles it read as a dark smudge.)
     for (const f of by('furniture')) {
-      if (!MUDDY.has(f.kind) || f.bid?.startsWith('b')) continue;
+      if (!MUDDY.has(f.kind) || f.bid?.startsWith('b') || f.bid === 'gate') continue;
       m.beginPath();
       m.arc(f.x, f.y, Math.max(f.w, f.h) * 0.55 + 0.5, 0, Math.PI * 2);
       m.fill();

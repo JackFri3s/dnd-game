@@ -331,6 +331,13 @@ function standing(f: Rampart): Set<number> {
   return out;
 }
 
+/** The squares whose middle lies in an outline. */
+export function squaresOn(poly: Point[]): number[] {
+  const out: number[] = [];
+  squaresIn(poly, (k) => out.push(k));
+  return out;
+}
+
 function squaresIn(poly: Point[], add: (k: number) => void) {
   const xs = poly.map((p) => p.x);
   const ys = poly.map((p) => p.y);
