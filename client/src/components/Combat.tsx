@@ -514,12 +514,15 @@ export function RollResult({ roll, onClose, at, fade, inCard }: { roll: DiceRoll
   useEffect(() => {
     setFading(false);
     if (!roll || !fade) return;
-    const start = setTimeout(() => setFading(true), 6000);
-    const end = setTimeout(() => close.current(), 6600);
-    return () => {
-      clearTimeout(start);
-      clearTimeout(end);
-    };
+    // (counted in short steps, so on a device too busy to draw or take a tap, as during a big spell,
+    // the time stands still: it would be gone before anyone could read it)
+    let steps = 0;
+    const count = setInterval(() => {
+      steps++;
+      if (steps === 60) setFading(true);
+      if (steps === 66) close.current();
+    }, 100);
+    return () => clearInterval(count);
   }, [roll, fade]);
   if (!roll) return null;
   // Every result says what was rolled: the outcomes' own lines, or else the dice and the total.
