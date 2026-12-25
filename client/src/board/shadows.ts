@@ -19,6 +19,7 @@ import { spriteFor, thingBox } from '../art.ts';
 import { bakeIndoor } from './indoor.ts';
 import { drawPlace, type Spot } from '../map/art.ts';
 import { BRIDGE_HEIGHT, bridgeDeck } from '../map/bridges.ts';
+import { BATTLEMENT_HEIGHT, rampartTops, standsUp } from '../map/rampart.ts';
 import { FENCE_BULK, fenceLook } from '../map/fences.ts';
 import { castOf, climateOf } from '../map/climate.ts';
 import { houseLook, partShape, partsOf, type Part } from '../map/houses.ts';
@@ -124,6 +125,7 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
   // (the floors indoors: with the textures only, the inked plans keep their look)
   const inside = tex ? await bakeIndoor(place, art, px, W, H) : null;
   const drawing = drawPlace(place);
+  const walls = place.features.filter((f): f is Extract<Feature, { t: 'rampart' }> => f.t === 'rampart');
   const buildings = place.features.filter((f): f is Building => f.t === 'building');
   const byId = new Map(buildings.filter((b) => b.id).map((b) => [b.id!, b]));
   const indoors = (f: { x: number; y: number; bid?: string }) => {
@@ -245,8 +247,7 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
     }
   }
   const sweepUp = (s: Pt[], height: number) => poly(tc, hull([...s, ...s.map((q) => ({ x: q.x + sv.x * height, y: q.y + sv.y * height }))]));
-  for (const f of place.features) {
-    if (f.t !== 'rampart') continue;
+  for (const f of walls) {
     // (stairs lower than the wall they go up)
     for (const s of rampartSolids({ ...f, ups: [] })) sweepUp(s, f.high / 5);
     for (const u of f.ups) if (u.kind === 'stairs') sweepUp(rect(u.x, u.y, u.w, u.d, u.a), f.high / 10);
@@ -378,12 +379,32 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
   const sil = canvas(W, H);
   const sc = ctxOf(sil);
   for (const t of low) t.draw(sc, 0, 0);
-  if (low.length && any) {
+  if ((low.length && any) || walls.length) {
     const o = canvas(W, H);
-    const og = o.getContext('2d')!;
+    const og = ctxOf(o);
+    og.save();
+    og.setTransform(1, 0, 0, 1, 0, 0);
     og.drawImage(tall, 0, 0);
     og.globalCompositeOperation = 'destination-in';
     og.drawImage(sil, 0, 0);
+    og.restore();
+    // (and up on a town's wall: the battlements' shadows on the walk behind them, not on the blocks themselves)
+    if (walls.length) {
+      const blocks = drawing.spots.filter(standsUp).map((s) => rect(s.x, s.y, s.w * 0.95, s.h * 0.95, s.a));
+      og.save();
+      og.beginPath();
+      for (const f of walls) for (const q of rampartTops(f)) poly(og, q);
+      og.clip();
+      og.beginPath();
+      const far = { x: sv.x * BATTLEMENT_HEIGHT, y: sv.y * BATTLEMENT_HEIGHT };
+      for (const q of blocks) poly(og, hull([...q, ...q.map((p) => ({ x: p.x + far.x, y: p.y + far.y }))]));
+      og.fill();
+      og.globalCompositeOperation = 'destination-out';
+      og.beginPath();
+      for (const q of blocks) poly(og, q);
+      og.fill();
+      og.restore();
+    }
     colourise(o, css);
     const out = white();
     out.g.globalAlpha = hour.shadow.alpha * 0.9;

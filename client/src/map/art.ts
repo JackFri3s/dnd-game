@@ -19,7 +19,7 @@ import { bridgeLayers } from './bridges.ts';
 import { fieldLayers as fieldDrawing, rowsOf } from './fields.ts';
 import { biomeOf, type Biome } from '../../../shared/biomes.ts';
 import type { Coat } from '../board/coat.ts';
-import { climateOf, dressLayers, dressWalls, snowCaps } from './climate.ts';
+import { climateOf, dressDecor, dressLayers, dressWalls, snowCaps } from './climate.ts';
 import { cliffLayers, decorLayers, groundImage, patchLayers, treeLayers } from './biome-art.ts';
 
 export interface Layer {
@@ -54,7 +54,7 @@ export interface Layer {
    * 'dirt' (roads, squares and paths), 'cobbles' (the squares' stones), 'shade' (the ground's
    * colour and soft shade, multiplied), 'decor' (tufts, bushes, crops and clutter).
    */
-  slot?: 'dirt' | 'shade' | 'decor' | 'grass2' | 'wild' | 'worn' | 'cobbles' | 'water' | 'sun' | 'over' | 'roofsun' | 'smoke' | 'inshade';
+  slot?: 'dirt' | 'shade' | 'decor' | 'grass2' | 'wild' | 'worn' | 'cobbles' | 'water' | 'sun' | 'over' | 'roofsun' | 'wallsun' | 'smoke' | 'inshade';
   /** A picture instead of a path (the ground's colours), stretched over this box. */
   image?: { href: string; x: number; y: number; w: number; h: number };
 }
@@ -73,6 +73,8 @@ export interface Spot {
   a: number;
   /** Keep the picture's own shape: `w` is its width, the height follows (doors, windows, plants). */
   fit?: boolean;
+  /** Which of its pictures (taken modulo how many there are; none: picked from where it stands). */
+  v?: number;
 }
 
 export interface Drawing {
@@ -303,7 +305,9 @@ function villageDrawing(place: Place): Drawing {
   const hedges = hedgeLayers(lines.hedge, place.seed);
   layers.push(...hedges.layers);
   spots.push(...hedges.spots);
-  layers.push(...rampartLayers(by('rampart')));
+  const ramparts = rampartLayers(by('rampart'), place);
+  layers.push(...ramparts.layers);
+  spots.push(...dressDecor(climate, place.seed, ramparts.spots));
   // The walls of older towns: a thick stone line with battlements, round towers on it.
   layers.push({ d: stone, className: 'v-townwall', when: 'plain' }, { d: stone, className: 'v-townwall-top', when: 'plain' }, { d: stone, className: 'v-townwall-crenel', when: 'plain' });
   layers.push(...wallLayers(townSegs, 'town'));

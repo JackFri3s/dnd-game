@@ -9,6 +9,7 @@ import { inBuilding } from '../../../shared/places.ts';
 import { outerDoors } from '../map/art.ts';
 import { climateOf } from '../map/climate.ts';
 import { partShape, partsOf } from '../map/houses.ts';
+import { wallFires } from '../map/rampart.ts';
 import { alwaysDark, lightsOf, litAtNight, type TimeOfDay } from '../../../shared/vision.ts';
 import type { Daylight } from '../../../shared/protocol.ts';
 
@@ -254,13 +255,15 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
   const covered = (l: { x: number; y: number }) => closed.some((b) => inBuilding(b, l));
   // A fire warms the colours round it (not a torch in someone's hand), and by day the ground close
   // by glows a little: the day's tint is nearly white, so lifting it hardly shows.
-  for (const l of lightsOf(place, [])) {
+  // (the watch's braziers up on the walls and by the gates: only drawn, sight doesn't count them)
+  const watch = wallFires(place).map((p) => ({ ...p, r: 6 }));
+  for (const l of [...lightsOf(place, []), ...watch]) {
     if (covered(l)) continue;
     const r = Math.min(8, l.r) * 0.6;
     glows.push({ x: l.x, y: l.y, rx: r, ry: r, a: 0, color: WARMED, alpha: 0.7, warms: true });
     if (hour.lamps < 0.3) glows.push({ x: l.x, y: l.y, rx: r * 0.5, ry: r * 0.5, a: 0, color: FIRE, alpha: 0.3 });
   }
-  for (const l of sources) {
+  for (const l of [...sources, ...watch]) {
     const r = Math.min(8, l.r);
     lights.push({ x: l.x, y: l.y, rx: r, ry: r, a: 0, k: fireK, kind: 'fire' });
     if (!covered(l)) glows.push({ x: l.x, y: l.y, rx: r * 0.45, ry: r * 0.45, a: 0, color: BLOOM, alpha: Math.max(0.15, hour.lamps) * 0.42 });
