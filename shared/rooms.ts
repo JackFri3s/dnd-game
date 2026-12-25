@@ -506,7 +506,7 @@ function millFloor(k: Kit) {
   const all: Spot[] = [];
   for (let Y = k.r.y + 1; Y + 2 <= k.r.y + k.r.h - 1; Y++) for (let X = k.r.x + 1; X + 2 <= k.r.x + k.r.w - 1; X++) all.push({ X, Y, w: 2, h: 2, a: 0, side: -1 });
   all.sort((a, b) => Math.hypot(mid(a).x - c.x, mid(a).y - c.y) - Math.hypot(mid(b).x - c.x, mid(b).y - c.y));
-  for (const s of all) if (k.put('millstone', s, 2, 2)) {
+  for (const s of all) if (k.put('millstone', s, 2, 2, 0, SET + k.rng.int(0, 1))) {
     // (room to walk round it: the stones turn)
     for (let y = s.Y - 1; y <= s.Y + 2; y++) for (let x = s.X - 1; x <= s.X + 2; x++) if (k.inRoom(x, y) && k.cell(x, y) === FREE && Math.min(k.r.w, k.r.h) >= 6) k.g.mark(x, y, 1, 1, CLEAR);
     break;
@@ -514,8 +514,9 @@ function millFloor(k: Kit) {
   k.group([['sack', TIED], ['sack', TIED], ['sack', TIED], ['basket', 3]], { far: door(k), corner: 1.6 });
   k.place('workbench', 2, 1, { light: 1.5, use: true });
   k.group([['sack', TIED], ['sack', TIED], ['barrel']], { near: door(k) }, 0.42);
-  k.place('stores', 2, 1, { corner: 1.4 });
+  k.place('stores', 2, 1, { corner: 1.4, v: stores(k) });
   k.group([['basket', 3], ['bucket'], ['farm tools']], {}, 0.4);
+  noBareWall(k, [['side table', 2, ON_TABLE.baker], ['sack', 1, TIED], ['sack', 1, TIED], ['barrel', 1], ['sack', 1, TIED], ['sack', 1, 0]], 0.48);
 }
 
 // ---------------------------------------------------------------------------
@@ -770,7 +771,7 @@ function gallery(k: Kit) {
 }
 
 function loft(k: Kit) {
-  k.place('stores', 2, 1, { corner: 1.6 });
+  k.place('stores', 2, 1, { corner: 1.6, v: stores(k) });
   k.place('shelf', 2, 1, { v: 0, use: true });
   if (k.home.type === 'mill') k.group([['sack', TIED], ['sack', TIED], ['sack', TIED]], { corner: 1.6 });
   k.group(store(k, [['chest'], ['crate'], ['basket', 3], ['sack', TIED]], 4), { corner: 1.4 }, 0.36);
@@ -920,6 +921,6 @@ function fillBay(k: Kit, room: string) {
     return;
   }
   k.set('armchair', c, 3, { a: Math.atan2(c.x - k.r.x - k.r.w / 2, 0) || 0, under: true });
-  if (free.length >= 5) k.set(rng.pick(['urn', 'plant pot']), free[0], 2);
+  if (free.length >= 6) k.set(rng.pick(['urn', 'plant pot']), free[0], 2);
   if (free.length >= 5) k.set(rng.pick(['chest', 'basket']), free[1], 2);
 }
