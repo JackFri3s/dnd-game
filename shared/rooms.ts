@@ -202,7 +202,6 @@ function livingRoom(k: Kit) {
   if (!bedroom) sleep(k, { chest: k.area() < 18 ? 0 : 0.8 });
   // (a cramped one next to its kitchen has the fire there)
   const h = k.area() < 14 && has(k, 'kitchen') ? null : fire(k, { pot: !has(k, 'kitchen') && k.area() >= 14 });
-  if (h) fireside(k, h);
   const table = eat(k, h);
   if (k.area() >= 12) k.place(home.wealth ? 'shelf' : 'cupboard', 2, 1, { v: home.wealth ? rng.pick(CROCKERY) : own ? SET + rng.int(0, 3) : rng.pick([0, 3]), use: true, ...(h ? { near: mid(h), maxd: 5 } : {}) });
   livelihood(k);
@@ -592,15 +591,15 @@ function stable(k: Kit, room: string) {
   }
   if (!stalls) return shed(k, barn);
   // (hay for the week, the barrow the stalls are cleaned out with, a lantern by the door)
-  const below = (most = 0.46) => k.used() < most;
-  if (k.area() >= 40 && below(0.4)) k.place('hay', 2, 2, { corner: 2, far: door(k), v: SET });
+  const below = (most = 0.56) => k.used() < most;
+  if (k.area() >= 50 && below(0.45)) k.place('hay', 2, 2, { corner: 2, far: door(k), v: SET });
   k.place('lantern', 1, 1, { near: door(k), v: rng.int(0, 1) });
   if (below()) k.place('wheelbarrow', 1, 2, { corner: 0.6, v: SET, tilt: 0.12 });
-  k.group([['farm tools'], ['bucket']], { corner: 1.2 }, 0.48);
+  k.group([['farm tools'], ['bucket']], { corner: 1.2 }, 0.54);
   if (!barn) for (let i = 0; i < (k.area() >= 40 ? 3 : 1) && below(); i++) k.place('saddle stand', 1, 1, { near: door(k), corner: 0.4, use: true });
-  if (below()) hayrick(k, below(0.4) ? 2 : 1);
-  k.group(store(k, [['sack', TIED], ['bucket'], ['barrel'], ['sack', TIED]], 3), { near: door(k) }, 0.48);
-  noBareWall(k, [['stores', 2, SET + (barn ? 6 : 1)], ['barrel', 1], ['hay', 2, SET + 1], ['bucket', 1], ['sack', 1, TIED], ['crate', 1, 1]], 0.48);
+  if (below(0.5)) hayrick(k, below(0.4) ? 2 : 1);
+  k.group(store(k, [['sack', TIED], ['bucket'], ['barrel'], ['sack', TIED]], 3), { near: door(k) }, 0.54);
+  noBareWall(k, [['stores', 2, SET + (barn ? 6 : 1)], ['barrel', 1], ['hay', 2, SET + 1], ['bucket', 1], ['sack', 1, TIED], ['crate', 1, 1]], 0.54);
 }
 
 /** A trough at the head of a stall, and the beast in it, on its straw. */
@@ -682,7 +681,7 @@ function nave(k: Kit, apse: boolean) {
   // The font stands inside the door, in the middle: everyone comes past it.
   const wide = r.w % 2 ? 1 : 2;
   const mid0 = r.x + (r.w - wide) / 2;
-  const font = r.h >= 9 && r.w >= 6 && k.put('font', { X: mid0, Y: r.y + 2, w: wide, h: wide, a: 0, side: -1 }, wide, wide);
+  const font = r.h >= 9 && r.w >= 6 && k.put('font', { X: mid0, Y: r.y + 2, w: wide, h: wide, a: 0, side: -1 }, wide, wide, 0, 2 - wide);
   const from = font ? r.y + 2 + wide : r.y + 2;
   for (let Y = from + 1; Y < long; Y += 2) {
     if (n < 1) for (const X of [r.x, r.x + r.w - 1]) k.seat('stool', X, Y, 0);

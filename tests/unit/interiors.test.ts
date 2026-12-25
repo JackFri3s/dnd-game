@@ -14,7 +14,7 @@ import type { Point } from '../../shared/geometry.ts';
 import { inBuilding, type BuildingType, type Feature, type Place } from '../../shared/places.ts';
 import { pointInPoly } from '../../shared/shapes.ts';
 import { ROWS, buildingTurns, drawnAt, pictureOf } from '../../client/src/map/clutter.ts';
-import { LYING, livedIn } from '../../client/src/map/lived.ts';
+import { FLAT, LYING, livedIn } from '../../client/src/map/lived.ts';
 import { spriteFor, thingBox } from '../../client/src/map/pictures.ts';
 import { gapsOf, innerWallOf, settle, wallOf } from '../../client/src/map/settle.ts';
 
@@ -146,8 +146,8 @@ function faults(place: Got, b: Building, gaps: ReturnType<typeof gapsOf>, base: 
   for (const f of livedIn([b, ...own], [])) {
     const line = drawnLine(f, place.seed ?? 0, base, undefined).map(local);
     const at = local(f);
-    // (a hide may run in under a bed or a table, never under a fire)
-    for (const { f: o, seen } of boxes) if ((f.kind !== 'lie-pelt' || FIRES.has(o.kind)) && overlap(line, seen) > 0.05) say(`${f.kind} into a ${o.kind}`, at);
+    // (what is flat may run in under what stands there, never under a fire)
+    for (const { f: o, seen } of boxes) if ((!FLAT.has(f.kind) || FIRES.has(o.kind)) && overlap(line, seen) > 0.05) say(`${f.kind} into a ${o.kind}`, at);
     if (walls.some(({ a, e, half }) => deepIn(line, a, e, half) > (f.kind.startsWith('hang') ? 0.06 : 0.02))) say(`${f.kind} over a wall`, at);
     if (windows.some((w) => overlap(line, boxAt(w, w.w + 0.12, 0.42)) > 0.03)) say(`${f.kind} over a window`, at);
   }

@@ -130,7 +130,7 @@ set('furniture:saddle stand', 1, 1, ...[['Dark', 'Brown1_A1'], ['Walnut', 'Brown
 set('furniture:armor stand', 1, 1, ...['A2', 'A4', 'A1', 'A8'].map((l): Part[] => [['Armor_Stand_Wood_Dark_A1_1x1', 0, 0, 0, 1], [`Arranged_Armor_${l}_1x1`, 0, 0, 0, 0.9]]));
 set('furniture:candle stand', 1, 1, [['Candelabra_Metal_Gray_B_1x1', 0, 0, 0, 1.05, { lit: true }]], [['Candelabra_Metal_Gray_C_1x1', 0, 0, 0, 1.0, { lit: true }]]);
 // (a miller's sacks: pale with flour, laid across each other, one open)
-const FLOUR = { tone: [3, 0.62] as [number, number] };
+const FLOUR = { tone: [2.9, 1.15] as [number, number] };
 const lying = (x: number, y: number, turn: number, size = 0.8, l = 'B'): Part => [`Sack_Brown_${l}1_1x1`, x, y, turn, size, FLOUR];
 const standing = (x: number, y: number, turn: number, size = 0.85): Part => ['Sack_Brown_D1_1x1', x, y, turn, size, FLOUR];
 const openSack = (x: number, y: number, turn: number, size = 0.9): Part => ['Sack_Brown_Open_Grain_A1_1x1', x, y, turn, size, { tone: [1.5, 0.75] }];

@@ -52,6 +52,8 @@ export const LYING: Record<string, { w: number; h: number; drawn: [number, numbe
 };
 /** What a shop hangs up, by the wares on its table (`v`, ON_TABLE in shared/rooms.ts). */
 const HUNG: Record<number, string> = { 16: 'hang-clothes', 17: 'hang-herbs', 18: 'hang-tack', 19: 'hang-meat' };
+/** Flat on the floor: it runs in under what stands there (never under a fire). */
+export const FLAT = new Set(['lie-pelt', 'lie-flour', 'lie-straw', 'lie-dung', 'lie-hooves']);
 /** What may lie on the stones before a fire; the rest keeps off them. */
 const ON_STONES = new Set(['lie-ash', 'lie-chips', 'lie-broom']);
 /** Buildings with a mat inside the door. */
@@ -130,12 +132,11 @@ function house(own: Feature[], walls: number[][], bid: string, type: BuildingTyp
       if (!ON_STONES.has(kind) && stones.some((t) => meet(box, t))) return false;
       // (boots stand by the bed, not out on a rug)
       if (kind === 'lie-boots' && rugs.some((t) => meet(box, t))) return false;
-      // (a hide or a round rug may run in under a bed or a table)
-      const under = kind === 'lie-pelt';
+      const under = FLAT.has(kind);
       if ((under ? hot : taken).some((t) => meet(box, t)) || (!onDoor && doorways.some((t) => meet(box, t)))) return false;
       if (under) {
         if (rugs.some((t) => meet(box, t))) return false;
-        // (something may lie on it)
+        // (something may lie on it, but not dirt on dirt)
         rugs.push(box);
       } else taken.push(box);
       out.push({ t: 'furniture', kind, x, y, w, h, a, bid });
@@ -254,7 +255,7 @@ function house(own: Feature[], walls: number[][], bid: string, type: BuildingTyp
       if (altar) for (let j = 0; j < 6; j++) by(['lie-candles', 'lie-cushion', 'lie-flowers'][j % 3], altar, 30, 1);
       for (let j = 0; j < 6; j++) along('hang-banner');
       // (to kneel on, here and there by the pews; flowers and candles where people stop)
-      for (const f of here.filter((q) => q.kind === 'pew')) if (roll() < 0.6) by('lie-cushion', f, 24, 0.2);
+      for (const f of here.filter((q) => q.kind === 'pew')) for (const u of [-0.5, 0.5]) if (roll() < 0.45) lay('lie-cushion', f.x + Math.cos(f.a) * u - Math.sin(f.a) * 0.95, f.y + Math.sin(f.a) * u + Math.cos(f.a) * 0.95, f.a);
       for (const f of here.filter((q) => q.kind === 'candle stand' || q.kind === 'font')) by(roll() < 0.6 ? 'lie-flowers' : 'lie-candles', f, 24, 0.2);
     }
     if (at === 'stable' || at === 'barn' || at === 'tack room') {

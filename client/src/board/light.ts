@@ -108,7 +108,7 @@ export function sunOf(hour: Hour): { x: number; y: number } {
  * The grade the map's tiles get at an hour, on top of the art's own (every picture already has
  * the midday grade from the art build, scripts/art/build.ts): null at midday.
  */
-export function tileGrade(hour: Hour): Grade | null {
+function tileGrade(hour: Hour): Grade | null {
   const noon = HOURS.midday.grade;
   const g: Grade = { saturate: hour.grade.saturate / noon.saturate, contrast: hour.grade.contrast / noon.contrast, brightness: hour.grade.brightness / noon.brightness, gain: hour.grade.gain };
   const off = Math.abs(g.saturate - 1) + Math.abs(g.contrast - 1) + Math.abs(g.brightness - 1) + g.gain.reduce((a, v) => a + Math.abs(v - 1), 0);
@@ -173,15 +173,19 @@ const PANE = 0xffb45a;
 /** Inside at night, away from the lamps (multiplied). */
 const INDOOR_NIGHT = rgbHex(118, 100, 112);
 /**
- * Inside by day, away from the windows: a little warm and dim (multiplied over everything). The
- * floors' own shade is darker (board/indoor.ts), so the furniture stands out bright and crisp on
- * them, as in the references' taverns.
+ * Inside by day, away from the windows: a little warm and dim (multiplied over everything), on a map
+ * made brighter as a whole (INDOOR_GRADE), so the windows' daylight can stand out from it and a
+ * room still reads from across the table.
  */
-const INDOOR_DAY = rgbHex(246, 236, 220);
-/** The same daylight, laid softly on the floor and what stands there (added on top). */
-const DAY_POOL = 0x8fa3b8;
+const INDOOR_DAY = rgbHex(222, 210, 192);
+/** A building's own map by day: brighter than the art, which is toned for the open air. */
+const INDOOR_GRADE: Grade = { saturate: 1, contrast: 1, brightness: 1.38, gain: [1, 1, 1] };
+/** The yard round it keeps the open air's tone. */
+const YARD = rgbHex(185, 185, 185);
+/** The colour grade over a map's tiles (null: none): the hour's outdoors, a lighter one in a building by day. */
+export const gradeOf = (place: Place, hour: Hour): Grade | null => (place.kind === 'building' ? (hour.name === 'night' ? null : INDOOR_GRADE) : alwaysDark(place) ? null : tileGrade(hour));
 /** Daylight through a window onto the floor (added onto INDOOR_DAY: back to about full colour). */
-const DAYLIGHT = [66, 78, 100] as const;
+const DAYLIGHT = [58, 68, 84] as const;
 /** Where a candle or lamp stands at night. */
 const CANDLED = new Set(['table', 'long table', 'bar', 'counter', 'side table', 'desk']);
 
@@ -253,7 +257,6 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
         }
         const deep = 2.4 + Math.min(0.8, f.w * 0.3);
         lights.push({ x: f.x + nx * deep * 0.45, y: f.y + ny * deep * 0.45, rx: deep, ry: Math.max(0.9, f.w * 0.75 + 0.35), a: Math.atan2(ny, nx), k: 1, kind: 'fire', rgb: DAYLIGHT });
-        glows.push({ x: f.x + nx * deep * 0.5, y: f.y + ny * deep * 0.5, rx: deep * 0.95, ry: Math.max(1.1, f.w * 0.8 + 0.5), a: Math.atan2(ny, nx), color: DAY_POOL, alpha: 0.3 });
       }
       // (and the fires: warm on what stands nearest; over the floor it is in the floor's own shade, board/indoor.ts)
       for (const l of sources) {
@@ -400,7 +403,7 @@ export function lightMap(spec: LightSpec): HTMLCanvasElement | null {
   g.setTransform(px, 0, 0, px, -box.x * px, -box.y * px);
   g.fillStyle = css(spec.ambient);
   if (spec.inside) {
-    g.fillStyle = '#fff';
+    g.fillStyle = css(YARD);
     g.fillRect(box.x, box.y, box.w, box.h);
     g.fillStyle = css(spec.ambient);
     g.beginPath();

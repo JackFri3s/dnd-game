@@ -186,11 +186,15 @@ paths. How the pieces fit together:
   block, a forge under its hood, a made bed, a set cupboard. Each is several pack pictures laid together when the
   art is built, every part over its own small shadow, so the map draws one picture for all of it. The generator
   asks for one with `v` from 12 on (`pictureOf` in clutter.ts: `set-…`). Beds, hearths, cupboards, stores
-  along a wall, millstones, side tables (what lies on one: `ON_TABLE` in rooms.ts, by trade, or books, a map, offerings).
+  along a wall, millstones, side tables (what lies on one: `ON_TABLE` in rooms.ts, by trade, or books, a map, offerings, candles),
+  a miller's sacks, hay, goods half unpacked (`set-iron` from the third on), flowers in a tub, a stable's barrow.
+- **Rugs**: a rug's colour is its picture (`RUG_COLORS` in shared/furnish.ts, in the order of `set-rug`): worn ones first, fine ones
+  last; each floor has its own order (`rugsOf`, by wealth), so no two near each other are the same. One at least 2.5 times as long as
+  it is wide is a runner: two ends and a middle that repeats (`runner-end`, `runner`), one carpet however long.
 - **What lies about** (`client/src/map/lived.ts`, keys `lie-…` and `hang-…`, every building but a ruin): a mat, boots, clothes on
-  their pegs, herbs, ash, coal, scrap, a broom; straw and tack in a stable, banners, candles and cushions in a temple or a hall,
-  papers by a desk, grain in a mill, quivers and rope in a guard room, chips in a woodshed. Worked out from where the furniture stands, never stored,
-  each on a free piece of floor or wall.
+  their pegs, herbs, ash, coal, scrap, a broom; straw, tack, dung and hoof prints in a stable, banners, candles, flowers and cushions in a temple or a hall, what a shop sells hung on its walls,
+  papers by a desk, grain and flour with footprints in a mill, quivers and rope in a guard room, chips in a woodshed. Worked out from where the furniture stands, never stored,
+  each on a free piece of floor or wall (what is flat, `FLAT`, may run in under things).
 - **Nothing sticks out** (`client/src/map/settle.ts`): the pictures are often a little bigger than their squares and
   walls have a thickness, so each picture is moved in from the walls and made a little smaller where it is hemmed in.
   `tests/unit/interiors.test.ts` checks every kind of building (in the way, out of reach, bare, crammed, over a wall,
@@ -244,8 +248,8 @@ paths. How the pieces fit together:
   and a sill in each doorway, no wider than the wall (stone under outside doors, wood between rooms). A baked picture (the `inshade` slot) lays on worn paths from the doors,
   stains by the tables, deep shade along the walls (broad, darkest in the corners, and a tight dark line at the
   wall's foot) and the furniture's contact and drop shadows plus a broad faint shade round each piece (from the
-  pictures' outlines). The light over the rooms is kept pale (`INDOOR_DAY`) and the floors' own baked shade
-  warm and darker, so the furniture stands bright and crisp on them; floors are graded richer (more
+  pictures' outlines). The floors' own baked shade is warm and light, with a pool of warm light by every
+  flame (`SHINES`); floors are graded richer (more
   colour and contrast, `tone` in match.ts): a fine place's common room has parquet (`floor:wood4`),
   its raised fireside herringbone, with a dark riser, a lit lip and a step. Furniture pictures keep their
   natural size (`pictureBox`, never blown up past it, nor squeezed into a share of their named frame), and
@@ -257,8 +261,8 @@ paths. How the pieces fit together:
   stone chimney breast is part of the wall behind each hearth. A smithy's floor is black with soot round the forge
   and worn from the fire to the anvil. What outside walls are of is `wallOf` in client/src/map/settle.ts: stone for the
   great buildings and smithies, pale stone between timber posts for inns and about half the houses and shops, else timber.
-  The light (board/light.ts): by day a building's own map is warm and dim inside (`INDOOR_DAY`, only within its
-  walls) with a soft pool of daylight in from each window and a warm one round the fires; at night it is dim
+  The light (board/light.ts): by day a building's own map is made brighter as a whole (`INDOOR_GRADE`; the yard keeps its tone) and then warm and
+  a little dim inside (`INDOOR_DAY`, only within its walls) with a soft pool of daylight in from each window and a warm one round the fires, lanterns and every candle that shows; at night it is dim
   (`INDOOR_NIGHT`) with warm pools round the fires and a candle on most tables and the bar (drawn only: what can
   be seen is the fog's and vision's business), kept inside the walls (`indoor` in the light spec): none on the
   grass. In a village, a building with its roof lifted gets the same lamps after dark.
