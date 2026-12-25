@@ -1413,7 +1413,9 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .v-rp-dim { fill: #17110a; fill-opacity: 0.24; }
 .v-rp-trodden { fill: #ffe6b8; fill-opacity: 0.025; }
 .v-rp-path { fill: none; stroke: #ffe6b8; stroke-opacity: 0.05; stroke-linecap: round; stroke-linejoin: round; }
-.v-rp-gravel { fill: none; stroke: none; stroke-linecap: round; }
+.v-rp-sunk0 { fill: #0e0a05; fill-opacity: 0.22; }
+.v-rp-grime { fill: #1d160c; fill-opacity: 0.34; }
+.v-rp-sunk1 { fill: #080503; fill-opacity: 0.4; }
 .v-rp-batter-base { fill: #17120d; stroke: #100c08; stroke-width: 0.12; stroke-linejoin: round; }
 .v-rp-batter { fill: #847e72; stroke: #120e0a; stroke-width: 0.06; stroke-linejoin: round; }
 .v-rp-batter-pale { fill: #ffeccb; fill-opacity: 0.09; }
@@ -1507,6 +1509,10 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .v-rp-doors, .v-rp-things, .v-rp-gear, .v-rp-laid { fill: #7d5f40; stroke: #21170f; stroke-width: 0.06; }
 .v-rp-top { fill: #8c2f28; stroke: #21170f; stroke-width: 0.05; }
 .v-rp-snow { fill: #c3cbd5; opacity: 0.68; }
+.v-rp-snow-roof { opacity: 0.88; }
+.v-rp-snow-ridge { fill: none; stroke: #e6ecf5; stroke-width: 0.22; stroke-opacity: 0.55; stroke-linecap: round; }
+.v-rp-arrows { fill: none; stroke: #4a3218; stroke-width: 0.06; }
+.v-rp-feathers { fill: none; stroke: #a89b82; stroke-width: 0.045; }
 .v-rp-snow-rim { fill: none; stroke: #aab4c2; stroke-opacity: 0.4; stroke-linejoin: round; }
 .v-rp-sun-dark { fill: #0b0710; fill-opacity: 0.3; }
 .v-rp-sun-lit { fill: #ffeac2; fill-opacity: 0.2; }

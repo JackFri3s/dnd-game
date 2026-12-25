@@ -7,7 +7,7 @@
  * snow: laid thick (trees, bushes, rocks, hay) · dusted: a little in places (carts, barrels) ·
  * fir: a snowy fir's tiers of branches · rime: along bare branches · snowroof: lodged in the courses of a roof · furrow: drifted over a field's rows · snowfield: sand seen as snow · frost: frozen earth
  * and stones with snow in the hollows · withered: dead grass · dry: scrub and straw · sandy: sand
- * blown over it · slabs: a floor of square slabs grown old (`slabs~1`: well kept, `~2` worn, `~3` ancient; `~0`: its stone alone, without joints) · hewn: the blocks of an old wall (`hewn~0` to `~7`: eight well kept ones, `~8` to `~15` worn, `~16` to `~23` ancient) · gravel: loose gravel in patches (what lies between is left out); a hundred more on each is the same in sandstone · clay: sunbaked plaster · faded: bleached by the sun · sunlit: sand in full light (the lie of the land darkens it, relief.ts) · trodden: earth the colour of the sand · crop: a thirsty green field · ripe: one of straw · icy: cold grey water ·
+ * blown over it · slabs: a floor of square slabs grown old (`slabs~1`: well kept, `~2` worn, `~3` ancient; `~0`: its stone alone, without joints) · hewn: the blocks of an old wall (`hewn~0` to `~7`: eight well kept ones, `~8` to `~15` worn, `~16` to `~23` ancient); a hundred more on each is the same in sandstone, two hundred more under frost, two hundred more under frost · clay: sunbaked plaster · faded: bleached by the sun · sunlit: sand in full light (the lie of the land darkens it, relief.ts) · trodden: earth the colour of the sand · crop: a thirsty green field · ripe: one of straw · icy: cold grey water ·
  * meadow: green country's ground in full light · tilled: its fields, the furrows deeper · leafy: its crowns and bushes ·
  * dye-…: the pale cloth of a picture dyed, the rest left alone · cloth-…: a rippled ground seen as dyed cloth.
  */
@@ -16,7 +16,7 @@ export const DYES = ['red', 'ochre', 'blue', 'green', 'plum'] as const;
 export type Dye = (typeof DYES)[number];
 const DYE: Record<Dye | 'linen', RGB> = { red: [128, 54, 40], ochre: [146, 104, 50], blue: [62, 84, 94], green: [80, 92, 60], plum: [92, 58, 70], linen: [150, 134, 108] };
 
-export type Coat = 'snow' | 'dusted' | 'snowroof' | 'snowfield' | 'frost' | 'withered' | 'dry' | 'sandy' | 'clay' | 'furrow' | 'faded' | 'fir' | 'rime' | 'sunlit' | 'trodden' | 'crop' | 'ripe' | 'icy' | 'meadow' | 'tilled' | 'leafy' | 'slabs' | 'hewn' | 'gravel' | `dye-${Dye}` | `cloth-${Dye | 'linen'}`;
+export type Coat = 'snow' | 'dusted' | 'snowroof' | 'snowfield' | 'frost' | 'withered' | 'dry' | 'sandy' | 'clay' | 'furrow' | 'faded' | 'fir' | 'rime' | 'sunlit' | 'trodden' | 'crop' | 'ripe' | 'icy' | 'meadow' | 'tilled' | 'leafy' | 'slabs' | 'hewn' | `dye-${Dye}` | `cloth-${Dye | 'linen'}`;
 
 /** A coat, and for rounded things the way to the sun in eighths of a turn (`snow~3`): lit on that side, darker on the other. (Old stone: how old it is instead.) */
 export type CoatRef = Coat | `${Coat}~${number}`;
@@ -84,7 +84,7 @@ function range(p: Uint8ClampedArray): [number, number] {
 /** Makes a picture over in place: `p` its pixels (RGBA), `uw` × `uh` the map units it covers. */
 export function coatPixels(p: Uint8ClampedArray, w: number, h: number, ref: CoatRef, uw: number, uh: number) {
   const [coat, eighth] = ref.split('~') as [Coat, string?];
-  if (coat === 'slabs' || coat === 'hewn' || coat === 'gravel') return weather(p, w, h, coat, Number(eighth ?? 1), uw, uh);
+  if (coat === 'slabs' || coat === 'hewn') return weather(p, w, h, coat, Number(eighth ?? 1), uw, uh);
   const way = (Number(eighth ?? 0) * Math.PI) / 4;
   const [sunX, sunY] = eighth === undefined ? [0, 0] : [Math.cos(way), Math.sin(way)];
   const dyed = /^(dye|cloth)-(.+)$/.exec(coat);
@@ -283,11 +283,10 @@ function cutsOf(all: number, lo: number, hi: number, salt: number, row: number):
 /**
  * Old stone: what the years do to a floor of slabs and to hewn blocks, worked into the picture
  * itself, so no wear has to be drawn on the map. Joints open and fill with dirt, corners break off,
- * hairline cracks, slabs sunk or mended with other stone, damp, moss and lichen; and gravel with
- * its edges in patches.
+ * hairline cracks, slabs sunk or mended with other stone, damp, moss and lichen.
  */
-function weather(p: Uint8ClampedArray, w: number, h: number, coat: 'slabs' | 'hewn' | 'gravel', ref: number, uw: number, uh: number) {
-  const [n, sandstone] = [ref % 100, ref >= 100];
+function weather(p: Uint8ClampedArray, w: number, h: number, coat: 'slabs' | 'hewn', ref: number, uw: number, uh: number) {
+  const [n, sandstone, frosted] = [ref % 100, ref >= 100 && ref < 200, ref >= 200];
   // (a block's picture is laid some six tenths of a square long)
   if (coat === 'hewn') [uw, uh] = [0.62, (0.62 * h) / w];
   const px = w / uw; // (pixels a square)
@@ -318,13 +317,7 @@ function weather(p: Uint8ClampedArray, w: number, h: number, coat: 'slabs' | 'he
       [r, g, b] = [p[i], p[i + 1], p[i + 2]];
       let lum = (r * 54 + g * 183 + b * 19) / 256;
       const [B, M, F] = [broad(x, y), mid(x, y), fine(x, y)];
-      if (coat === 'gravel') {
-        // (thick along the middle of a band, thinning out: `n` 0 loose, 2 thick)
-        const k = step(0.6 - n * 0.14, 0.7 - n * 0.11, M * 0.6 + B * 0.4 + (F - 0.5) * 0.35);
-        const v = 0.5 + ((lum - middle) / (hi - lo)) * 0.5;
-        [r, g, b] = [48 + 62 * v, 38 + 54 * v, 25 + 38 * v];
-        p[i + 3] *= k * 0.92;
-      } else if (coat === 'slabs') {
+      if (coat === 'slabs') {
         const [ux, uy] = [x / px, y / px];
         // (the picture's own joints, half a square apart, are left out: only its grain stays)
         const own = (v: number) => Math.min(v - Math.floor(v / S) * S, S - (v - Math.floor(v / S) * S));
@@ -398,9 +391,16 @@ function weather(p: Uint8ClampedArray, w: number, h: number, coat: 'slabs' | 'he
       if (sandstone) {
         // (sandstone, bleached by the sun, sand blown into every hollow)
         const v = (r * 54 + g * 183 + b * 19) / 256;
-        const blown = coat === 'gravel' ? 0 : step(0.56, 0.8, B + (F - 0.5) * 0.3) * 0.5;
+        const blown = step(0.56, 0.8, B + (F - 0.5) * 0.3) * 0.5;
         [r, g, b] = [v * 1.42 + 14, v * 1.18 + 8, v * 0.86 + 2];
         mix([150, 116, 70], blown);
+      }
+      if (frosted) {
+        // (cold grey stone, snow blown over the floor and into the hollows)
+        const v = (r * 54 + g * 183 + b * 19) / 256;
+        [r, g, b] = [v * 0.98 + 6, v * 1.05 + 9, v * 1.2 + 14];
+        const lies = coat === 'slabs' && n ? step(0.4, 0.85, B * 0.7 + M * 0.3 + (F - 0.5) * 0.2) * 0.62 : step(0.6, 0.75, M + (F - 0.5) * 0.3) * 0.42;
+        mix([188, 199, 216], lies);
       }
       p[i] = r;
       p[i + 1] = g;

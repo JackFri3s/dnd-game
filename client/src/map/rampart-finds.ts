@@ -80,8 +80,11 @@ function roof(b: Builder, c: Point, a: number, w: number, h: number, kind: 'hip'
   for (const f of g.facets) {
     const deg = Math.round((Math.atan2(f.dir.y, f.dir.x) * 180) / Math.PI - 90);
     layers.push({ d: polyD(f.poly), className: `v-roof-tex v-roof-${look}`, tex: `roof:${look}`, rot: (deg * Math.PI) / 180 });
+    // (snow lying on it, slid off along the eaves)
+    if (b.snow) layers.push({ d: polyD(f.poly), className: 'v-rp-snow v-rp-snow-roof', tex: 'ground:sand', coat: 'snowfield' });
     const k = f.dir.x * LIGHT.x + f.dir.y * LIGHT.y;
-    layers.push({ d: polyD(f.poly), className: 'v-roof-sun', fill: k > 0 ? `rgba(255,206,140,${(k * 0.12).toFixed(2)})` : `rgba(18,12,20,${(0.06 - k * 0.42).toFixed(2)})` });
+    if (b.snow && k <= 0) layers.push({ d: polyD(f.poly), className: 'v-roof-sun', fill: `rgba(52,68,104,${(0.2 - k * 0.32).toFixed(2)})` });
+    else layers.push({ d: polyD(f.poly), className: 'v-roof-sun', fill: k > 0 ? `rgba(255,206,140,${(k * 0.12).toFixed(2)})` : `rgba(18,12,20,${(0.06 - k * 0.42).toFixed(2)})` });
     eaves += lineD(...f.eave);
   }
   const ridges = g.ridge.map(([p, q]) => lineD(p, q)).join('');
@@ -89,8 +92,7 @@ function roof(b: Builder, c: Point, a: number, w: number, h: number, kind: 'hip'
   layers.push(
     { d: eaves, className: 'v-rp-eave', width: 0.5 },
     { d: eaves, className: 'v-rp-eave', width: 0.2 },
-    { d: ridges, className: `v-ridge-dark v-cap-${cap}` },
-    { d: ridges, className: `v-ridge-cap v-cap-${cap}` },
+    ...(b.snow ? [{ d: ridges, className: 'v-rp-snow-ridge' }] : [{ d: ridges, className: `v-ridge-dark v-cap-${cap}` }, { d: ridges, className: `v-ridge-cap v-cap-${cap}` }]),
     { d: gables, className: 'v-barge-dark' },
     { d: gables, className: 'v-barge' },
     { d: outline, className: 'v-building-outline' },

@@ -1,5 +1,5 @@
 // The wall round a village, a town or a city, built up piece by piece as a mason or a carpenter
-// would. Stone: a dark foot in gravel and weeds, the outer face of coursed blocks with buttresses,
+// would. Stone: a dark foot in damp earth, fallen stones and weeds, the outer face of coursed blocks with buttresses,
 // a walk of worn slabs, battlements of single blocks, square towers, gatehouses with their doors,
 // portcullis and murder holes, stairs. Logs: a row of sharpened trunks, each its own, lashed to a
 // rail, with a planked walk on beams behind them (or lookout platforms on posts). What it is made
@@ -25,6 +25,8 @@ const KERB = 0.3;
 export const BATTLEMENT_HEIGHT = 0.8;
 
 /** Places where it has seen fighting, or nobody has looked after it: more broken blocks. */
+/** Places where it was fought over not long ago: ladders, arrows, stones thrown at it. */
+const FOUGHT = /\bwar|siege|attack|burn|battle|raid|invad/i;
 const WORN = /war|siege|ruin|abandon|haunt|curs|desolat|burn|attack|undead|plague/i;
 
 /** An outline moved inwards by `d`, corner for corner (the inside on its right hand). */
@@ -144,7 +146,7 @@ export class Builder {
   readonly temper: Temper;
   /** The town's own: its device, and the covering of the roofs on its walls. */
   readonly device: number;
-  readonly tiles: 'tile-red' | 'tile-brown' | 'wood' | 'thatch';
+  tiles: 'tile-red' | 'tile-brown' | 'wood' | 'thatch';
   readonly tag: string;
   /** Stretches closed again with other stone, or freshly laid: from, to, and that stone. */
   private mended: { a: Point; b: Point; coat: () => CoatRef }[] = [];
@@ -152,6 +154,7 @@ export class Builder {
   private gone: { c: Point; r: number }[] = [];
   readonly snow: boolean;
   readonly desert: boolean;
+  readonly fought: boolean;
   /** How many lookouts it has so far (each its own). */
   private looks = 0;
   /** How many steps its stairs have. */
@@ -169,6 +172,9 @@ export class Builder {
     this.half = f.thick / 2;
     this.snow = climateOf(place) === 'snow';
     this.desert = climateOf(place) === 'desert';
+    this.fought = FOUGHT.test(`${place.context?.description ?? ''} ${place.context?.mood ?? ''}`);
+    // (in the desert roofs of palm leaves)
+    if (this.desert) this.tiles = 'thatch';
     this.flag = Math.floor(this.rng() * 4);
   }
 
@@ -184,11 +190,36 @@ export class Builder {
   set(pass: Pass, name: string, keys: string[], p: Point, w: number, h: number, a: number, more: Partial<Spot> = {}) {
     // (what came down is of the same old stone)
     if (this.f.kind === 'stone' && !more.coat && /^wall-(rubble|block)$/.test(keys[0])) more = { ...more, coat: this.old('hewn', Math.min(1, this.age) * 8) };
+    // (fallen masonry lies as a heap of blocks; the odd stone half sunk in the ground)
+    if (keys[0] === 'wall-rubble') return this.heap(pass, name, p, w);
+    if (pass === this.foot && w > 0.24 && /^(stone|rock)$/.test(keys[0])) this.sunk(p, w * 0.4);
     if ((this.snow || this.desert) && (keys[0] === 'wall-moss' || keys[0] === 'wall-ivy')) return;
-    this.spots.push({ group: pass.group(name), keys, x: p.x, y: p.y, w, h, a, ...more });
+    // (a thousandth of a square is fine enough, and keeps the drawing small)
+    const n3 = (v: number) => Math.round(v * 1000) / 1000;
+    this.spots.push({ group: pass.group(name), keys, x: n3(p.x), y: n3(p.y), w: n3(w), h: n3(h), a: n3(a), ...more });
     if (this.snow && /^(high|low|trunks|posts|buttress)$/.test(name)) this.cap(pass, p, w, h, a);
     pass.put(name, plainShape(keys[0], p, w, h, a));
     if (keys[0] === 'wall-brazier') pass.put('embers', circleD(p.x, p.y, w * 0.26));
+  }
+  /** Blocks come down from the wall, thrown together: bigger ones below, chips round them. */
+  private heap(pass: Pass, name: string, p: Point, w: number) {
+    const n = Math.max(3, Math.round(2 + w * 3.4));
+    if (pass === this.foot) this.sunk(p, w * 0.42);
+    const loose = this.f.kind !== 'stone';
+    for (let i = 0; i < n; i++) {
+      const [t, far] = [this.span(0, 6.3), Math.sqrt(i / n) * w * 0.48];
+      const s = Math.max(0.12, (0.34 - (0.18 * i) / n) * Math.min(1.25, 0.6 + w * 0.5) * this.span(0.75, 1.15));
+      const c = { x: p.x + Math.cos(t) * far, y: p.y + Math.sin(t) * far };
+      if (loose) this.set(pass, name, ['pebbles'], c, s, 0, t, { fit: true });
+      else this.set(pass, name, ['wall-block'], c, s * this.span(1, 1.5), s, this.span(0, 6), { coat: this.old('hewn', Math.floor(this.rng() * 8)) });
+    }
+    // (dirt and damp over them, like the ground they lie in)
+    if (pass === this.foot && !loose) for (let i = 0; i < 2; i++) pass.put('grime', circleD(p.x + this.span(-0.1, 0.2) * w, p.y + this.span(-0.1, 0.2) * w, w * this.span(0.35, 0.7)));
+  }
+  /** The ground round a stone lying in it: its shadow away from the light, dark earth close about. */
+  private sunk(p: Point, r: number) {
+    this.foot.put('sunk0', circleD(p.x + 0.03, p.y + 0.03, r * 1.4));
+    this.foot.put('sunk1', circleD(p.x + 0.08, p.y + 0.08, r * 1.12));
   }
   /** Snow on top of a block or a trunk: most of it, blown off on one side. */
   private cap(pass: Pass, p: Point, w: number, h: number, a: number) {
@@ -219,6 +250,37 @@ export class Builder {
       t += l + this.span(0.2, 1.4);
     }
   }
+  /** What an attack left along its outside: a ladder still leaning there or thrown down, soot, stones hurled at it, arrows. */
+  private siege(a: Point, b: Point, at: At, L: number, far: number) {
+    const { foot, top } = this;
+    const ang = Math.atan2(b.y - a.y, b.x - a.x);
+    const over = ditchBridge(this.f);
+    const free = (p: Point, room: number) => !this.inWay(p, room) && !(over && distToSegment(p, over.a, over.b) < over.w / 2 + room);
+    const arrow = (pass: Pass, p: Point) => {
+      const t = ang + Math.PI / 2 + this.span(-0.6, 0.6);
+      const [c, k, l] = [Math.cos(t), Math.sin(t), this.span(0.5, 0.7)];
+      const end = { x: p.x + c * l, y: p.y + k * l };
+      pass.put('arrows', lineD(p, end));
+      for (const e of [-0.06, 0.06]) pass.put('feathers', lineD({ x: end.x - k * e, y: end.y + c * e }, { x: end.x - c * 0.16, y: end.y - k * 0.16 }));
+    };
+    for (let t = this.span(1.5, 5); t < L - 1; t += this.span(5, 9) * far) {
+      const q = at(t, -1.1);
+      if (!free(q, 1.6)) continue;
+      const k = this.rng();
+      if (k < 0.34 && t > 2 && t < L - 2) {
+        const leans = this.some(0.6);
+        this.set(this.over, 'poles', ['furniture:ladder'], leans ? at(t, -0.65) : at(t, -1.7), 0.95, 3.1, ang + (leans ? this.span(-0.2, 0.2) : Math.PI / 2 + this.span(-0.4, 0.4)));
+      } else if (k < 0.7) {
+        this.stain('scorch', at(t, -1.3), this.span(1, 1.6), foot);
+        for (let i = 0; i < 4; i++) this.set(foot, 'bits', i ? ['wall-rubble'] : ['rock', 'stone'], at(t + this.span(-1, 1), -this.span(0.8, 1.9)), this.span(0.7, i ? 1.2 : 1.5), 0, this.span(0, 6), { fit: true });
+      }
+      for (let i = 0; i < 6; i++) {
+        const p = at(t + this.span(-2.4, 2.4), -this.span(0.8, 3));
+        if (free(p, 0.4)) arrow(foot, p);
+      }
+      for (let i = 0; i < 2; i++) arrow(top, at(Math.min(L - 0.5, Math.max(0.5, t + this.span(-2, 2))), this.span(1.5, this.f.thick - 0.7)));
+    }
+  }
   /** Whether a point lies in a gate's way through, or right before it. */
   private inWay(p: Point, room = 0.4) {
     return this.f.gates.some((g) => {
@@ -238,9 +300,13 @@ export class Builder {
   }
   private stains = (pass: Pass, name: 'damp' | 'scorch' | 'trodden' | 'dust'): Layer[] => [0, 1, 2, 3, 4].map((i) => ({ d: pass.d.get(`${name}${i}`) ?? '', className: `v-rp-${name}` }));
 
-  /** Old stone as this wall is built of: in the desert sandstone. */
-  private old(coat: 'slabs' | 'hewn' | 'gravel', n: number): CoatRef {
-    return `${coat}~${n + (this.desert ? 100 : 0)}`;
+  /** Which stone the coats show (board/coat.ts): sandstone in the desert, frosted in the snow. */
+  private get stoneOf() {
+    return this.desert ? 100 : this.snow ? 200 : 0;
+  }
+  /** Old stone as this wall is built of. */
+  private old(coat: 'slabs' | 'hewn', n: number): CoatRef {
+    return `${coat}~${n + this.stoneOf}`;
   }
   /** The coat of a block of the wall: old as the wall is, each worn in one of eight ways. */
   private hewn(p?: Point): CoatRef {
@@ -248,7 +314,7 @@ export class Builder {
     return m ? m.coat() : this.old('hewn', (this.age === 2 && this.some(0.65) ? 1 : this.age) * 8 + Math.floor(this.rng() * 8));
   }
   /** Stone fresh from the mason. */
-  fresh = (): CoatRef => `hewn~${Math.floor(this.rng() * 8) + (this.desert ? 100 : 0)}`;
+  fresh = (): CoatRef => `hewn~${Math.floor(this.rng() * 8) + this.stoneOf}`;
 
   stone() {
     const { f, half, top, foot } = this;
@@ -338,17 +404,8 @@ export class Builder {
       if (out) for (let t = this.span(0.2, 5); t < L; t += this.span(3, 9) * (shady ? 0.6 : 1.3)) this.set(top, 'growth', ['wall-moss'], at(t, deep + this.span(0, 0.1)), this.span(0.2, 0.42), 0, this.span(0, 6), { fit: true });
       if (this.worn > 0.3) for (let t = this.span(1, 8); t < L; t += this.span(5, 12)) this.stain('scorch', at(t, this.span(0.6, f.thick - 0.6)), this.span(0.5, 1.1));
       this.footOf(a, b, out ? 1.5 : 1);
-      // (gravel along it, but not where the road goes through)
-      const ways = f.gates.flatMap((g) => {
-        const d = sub(g, a);
-        const u = norm(sub(b, a));
-        return Math.abs(d.x * u.y - d.y * u.x) < g.d / 2 + (g.jut ?? 0) + 0.3 ? [[d.x * u.x + d.y * u.y - g.w / 2 - (g.over === 'road' ? 0.3 : 1.2), d.x * u.x + d.y * u.y + g.w / 2 + (g.over === 'road' ? 0.3 : 1.2)]] : [];
-      });
-      let from = 0;
-      for (const [t0, t1] of [...ways.sort((x, y) => x[0] - y[0]), [L, L]]) {
-        if (Math.min(t0, L) > from + 0.05) foot.put(out ? 'gravel-out' : 'gravel-in', lineD(at(from, 0), at(Math.min(t0, L), 0)));
-        from = Math.max(from, t1);
-      }
+      this.drift(top, at, L, out ? deep : 0.3, 1, out ? 0.8 : 0.45);
+      if (out && this.fought) this.siege(a, b, at, L, far);
       // (ivy climbing up the outer face, over the edge here and there)
       if (out && L > 5) for (let t = this.span(2, 18 - this.age * 5); t < L - 1.5; t += this.span(9, 22 - this.age * 4)) if (!this.inWay(at(t, 0), 2)) for (let k = 0; k < 3; k++) this.set(top, 'ivy', ['wall-ivy'], at(t + (k - 1) * this.span(0.3, 0.55), this.span(-0.4, -0.05)), this.span(0.45, 0.7), 0, Math.atan2(b.y - a.y, b.x - a.x) + this.span(-0.7, 0.7) + (k % 2 ? Math.PI : 0), { fit: true });
     }
@@ -395,24 +452,27 @@ export class Builder {
     const rimD = top.d.get('rim') ?? '';
     this.layers.push(
       { d: foot.d.get('earth') ?? '', className: 'v-rp-earth', width: 1.6, when: 'plain' },
-      ...[5, 3.6, 2.2].map((width): Layer => ({ d: rimD, className: 'v-rp-ground', width })),
-      ...[0, 1, 2, 3, 4].map((n) => foot.flat(`ditch${n}`)),
-      foot.flat('bank-dark'),
+      ...[5, 3.6, 2.2].map((width): Layer => ({ d: rimD, className: 'v-rp-ground', width, when: 'plain' })),
+      ...[0, 1, 2, 3, 4].map((n): Layer => ({ ...foot.flat(`ditch${n}`), when: 'plain' })),
+      { ...foot.flat('bank-dark'), when: 'plain' },
       foot.art('stakes'),
       foot.flat('under'),
       ...foot.tiled('boards', 'floor:planks'),
       foot.flat('gaps'),
       foot.flat('worn-boards'),
       foot.art('rails'),
-      // (loose gravel round its foot, thick close by, thinning out)
-      ...(['in', 'out'] as const).flatMap((side) => [5, 3.4, 1.8].map((w, n): Layer => ({ d: foot.d.get(`gravel-${side}`) ?? '', className: 'v-rp-gravel', width: side === 'in' ? w * 0.6 : w, tex: 'floor:cave', coat: this.old('gravel', n), when: 'tex' }))),
       foot.flat('ruts'),
       foot.flat('mouth0'),
       foot.flat('mouth1'),
       foot.flat('mouth2'),
       ...this.stains(foot, 'scorch'),
+      foot.flat('sunk0'),
+      foot.flat('sunk1'),
       foot.art('bits'),
+      foot.flat('grime'),
       foot.art('weeds'),
+      foot.flat('arrows'),
+      foot.flat('feathers'),
       foot.flat('batter-base'),
       ...foot.tiled('batter', 'floor:tile', this.old('slabs', 0)),
       foot.flat('batter-deep'),
@@ -482,6 +542,8 @@ export class Builder {
       top.flat('aged'),
       top.flat('turn'),
       top.art('gear'),
+      top.flat('arrows'),
+      top.flat('feathers'),
       top.flat('iron-ring'),
       top.art('laid'),
       top.plain('embers'),
@@ -565,7 +627,7 @@ export class Builder {
         if (kind === 'scaffold') this.mended.push({ a: at(t - 1.6, 0), b: at(t + 1.2, 0), coat: this.fresh });
         if (kind === 'breach') {
           // (whatever stone there was, laid by whoever was there)
-          this.mended.push({ a: at(t - 2, 0), b: at(t + 2, 0), coat: () => (this.desert ? this.fresh() : `hewn~${108 + Math.floor(this.rng() * 8)}`) });
+          this.mended.push({ a: at(t - 2, 0), b: at(t + 2, 0), coat: () => (this.stoneOf ? this.fresh() : `hewn~${108 + Math.floor(this.rng() * 8)}`) });
           const edge: Point[] = [];
           const m = 9;
           for (let k = 0; k <= m; k++) edge.push(at(t - 2.5 + this.span(-0.35, 0.35), deep + ((f.thick - KERB - deep) * k) / m));
@@ -651,8 +713,8 @@ export class Builder {
       }
       // (rubble and what the weather brought down)
       for (let t = this.span(0, 2); t < L; t += this.span(1, 3.2) * (this.age ? 1 : 1.6)) {
-        const p = at(t, end - this.span(0, 0.55));
-        if (!this.inWay(p, 0.9)) this.set(foot, 'heap', this.some(0.5) ? ['wall-rubble', 'rubble-small'] : ['stone'], p, this.span(0.35, 0.85), 0, this.span(0, 6), { fit: true });
+        const p = at(t, end - this.span(0.15, 0.6));
+        if (!this.inWay(p, 0.9) && this.some(0.6)) this.set(foot, 'bits', ['wall-rubble'], p, this.span(0.35, 0.7), 0, this.span(0, 6), { fit: true });
       }
       if (big) {
         // (the crown stands out over it on stone brackets)
@@ -1082,6 +1144,8 @@ export class Builder {
     // (which side the wall is on)
     const wall = u.path[u.path.length - 1];
     const inner = -(wall.x - u.x) * Math.sin(u.a) + (wall.y - u.y) * Math.cos(u.a) > 0 ? 1 : -1;
+    // (a small fire at the head of the stairs, so the watch sees who comes up)
+    this.set(this.top, 'gear', ['wall-brazier'], at(w + 0.42, inner * (d + 0.36)), 0.6, 0.6, this.span(0, 6));
     p.put('rim', polyD(box(at, -w, w, -d, d)));
     p.put('base', polyD(box(at, -w, w, -d, d)));
     // (the first step, a little wider, on the ground)
@@ -1134,14 +1198,27 @@ export class Builder {
     this.foot.put('earth', lineD(a, b));
     const L = len(sub(b, a));
     const at = frame(a, Math.atan2(b.y - a.y, b.x - a.x));
-    for (let t = this.span(0, 1); t < L; t += this.span(0.4, 1.6)) {
-      const p = at(t, -this.span(0.05, 0.6) - (this.f.kind === 'stone' ? (stones > 1 ? 1.1 : 0.05) : 0));
-      if (this.inWay(p)) continue;
+    const face = this.f.kind === 'stone' && stones > 1 ? 1.1 : 0.05;
+    const put = (name: string, keys: string[], t: number, q: number, size: number) => {
+      const p = at(t, -face - q);
+      if (!this.inWay(p)) this.set(this.foot, name, keys, p, size, 0, this.span(0, 6), { fit: true });
+    };
+    // Weeds and moss in the joint where wall and earth meet.
+    for (let t = this.span(0, 1.2); t < L; t += this.span(0.5, 2.2)) {
       const r = this.rng();
-      if (r < 0.07 * stones * (1 + this.worn)) this.set(this.foot, 'bits', ['wall-rubble', 'rubble-small'], p, this.span(0.4, 0.8), 0, this.span(0, 6), { fit: true });
-      else if (r < 0.3) this.set(this.foot, 'bits', ['stone'], p, this.span(0.2, 0.42), 0, this.span(0, 6), { fit: true });
-      else if (r < 0.45) this.set(this.foot, 'bits', ['pebbles'], p, this.span(0.4, 0.8), 0, this.span(0, 6), { fit: true });
-      else if (r < 0.8) this.set(this.foot, 'weeds', [r < 0.68 ? 'tuft' : 'grass'], p, this.span(0.4, 0.8), 0, this.span(0, 6), { fit: true });
+      if (r < 0.3) put('weeds', ['wall-moss'], t, 0.02, this.span(0.3, 0.6));
+      else if (r < 0.8) put('weeds', [r < 0.65 ? 'tuft' : 'grass'], t, this.span(0.02, 0.2), this.span(0.3, 0.6));
+    }
+    // What came off the wall, in little groups with bare ground between them: more where it's badly kept.
+    for (let t = this.span(0, 3); t < L; t += this.span(1.8, 5.5) / (1 + this.worn)) {
+      const n = Math.round(this.span(2, 5));
+      if (this.some(0.16 * stones * (1 + this.worn))) put('bits', ['wall-rubble'], t, this.span(0.25, 0.7), this.span(0.5, 0.95));
+      for (let i = 0; i < n; i++) put('bits', i < 2 ? ['pebbles'] : ['stone'], t + this.span(-0.9, 0.9), Math.abs(this.span(-0.7, 1) * (i < 2 ? 1.4 : 0.8)) + 0.12, i < 2 ? this.span(0.45, 0.85) : this.span(0.16, 0.36));
+    }
+    // Grass growing in from outside, less and less towards the wall.
+    if (stones > 1) for (let t = this.span(0, 0.6); t < L; t += this.span(0.7, 1.7)) {
+      const q = 0.5 + 2.4 * Math.sqrt(this.rng());
+      put('weeds', [this.some(0.8) ? 'tuft' : 'grass'], t, q, this.span(0.3, 0.45) + q * 0.18);
     }
   }
 
@@ -1224,9 +1301,11 @@ export class Builder {
       { d: g.d.get('earth') ?? '', className: 'v-rp-earth', width: 1, when: 'plain' },
       g.flat('mouth'),
       g.flat('mouth2'),
-      ...[0, 1, 2].map((n) => g.flat(`bank${n}`)),
-      ...[0, 1, 2, 3, 4].map((n) => g.flat(`ditch${n}`)),
-      g.flat('bank-dark'),
+      ...[0, 1, 2].map((n): Layer => ({ ...g.flat(`bank${n}`), when: 'plain' })),
+      ...[0, 1, 2, 3, 4].map((n): Layer => ({ ...g.flat(`ditch${n}`), when: 'plain' })),
+      { ...g.flat('bank-dark'), when: 'plain' },
+      g.flat('sunk0'),
+      g.flat('sunk1'),
       g.art('bits'),
       g.art('heap'),
       g.flat('under'),
