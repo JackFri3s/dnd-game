@@ -51,5 +51,10 @@ test('fires burn by the gates, and snow lies only where it snows', () => {
     assert.ok(wallFires(place).length >= walls[0].gates.filter((g) => g.over === 'road').length);
     assert.ok(!drawn.layers.some((l) => l.className === 'v-rp-snow' && l.d));
   }
-  assert.ok(make('town', 'small', 'a walled town', 4, 'snow').drawn.layers.some((l) => l.className === 'v-rp-snow' && l.d));
+  const snowy = make('town', 'small', 'a walled town', 4, 'snow');
+  // (the same wall in another country: drawn anew)
+  const { place, walls } = snowy;
+  const dry = rampartLayers(walls, { ...place, context: { ...place.context!, biome: 'desert' } });
+  assert.ok(!dry.layers.some((l) => l.className === 'v-rp-snow' && l.d));
+  assert.ok(snowy.drawn.layers.some((l) => l.className === 'v-rp-snow' && l.d));
 });

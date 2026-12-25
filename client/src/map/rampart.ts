@@ -89,8 +89,10 @@ class Pass {
 export function rampartLayers(walls: Rampart[], place: Pick<Place, 'kind' | 'seed' | 'context'>): { layers: Layer[]; spots: Spot[] } {
   if (!walls.length) return { layers: [], spots: [] };
   // (worked out once a map: the map, its shadows and its light all ask)
+  // (unchanged features keep their object from one map to the next: the country and the words may still differ)
+  const as = `${place.seed}|${climateOf(place)}|${place.context?.mood}|${place.context?.description}`;
   const known = built.get(walls[0]);
-  if (known) return known;
+  if (known?.as === as) return known;
   const layers: Layer[] = [];
   const spots: Spot[] = [];
   walls.forEach((f, i) => {
@@ -100,11 +102,11 @@ export function rampartLayers(walls: Rampart[], place: Pick<Place, 'kind' | 'see
     layers.push(...b.layers.filter((l) => l.d || l.art));
     spots.push(...b.spots);
   });
-  const out = { layers, spots };
+  const out = { as, layers, spots };
   built.set(walls[0], out);
   return out;
 }
-const built = new WeakMap<Rampart, { layers: Layer[]; spots: Spot[] }>();
+const built = new WeakMap<Rampart, { as: string; layers: Layer[]; spots: Spot[] }>();
 
 /** Where fires burn on the walls (braziers and cauldrons): only to draw their light at night. */
 export function wallFires(place: Pick<Place, 'kind' | 'features' | 'seed' | 'context'>): Point[] {
@@ -260,7 +262,7 @@ class Builder {
       const a2 = ang + this.span(-0.025, 0.025);
       this.set(pass, 'high', bad ? ['wall-merlon-worn', 'wall-merlon'] : ['wall-merlon'], c, bw, bh, a2 + (this.some(0.5) ? Math.PI : 0));
       if (this.some(0.3)) pass.put(this.some(0.5) ? 'dim' : 'pale', polyD(rect(c.x, c.y, bw * 0.96, bh * 0.94, a2)));
-      if (this.some(0.16)) this.set(pass, 'moss', ['wall-moss'], at(t + this.span(-0.3, 0.3), q + this.span(-0.15, 0.15)), this.span(0.35, 0.6), 0, this.span(0, 6), { fit: true });
+      if (this.some(0.16)) this.set(pass, 'moss', ['wall-moss'], at(t + this.span(-0.3, 0.3), q + this.span(-0.15, 0.15)), this.span(0.25, 0.45), 0, this.span(0, 6), { fit: true });
     };
     // (a square block at each end, then long ones a gap apart)
     for (const t of [0.34, L - 0.34]) if (free(t - 0.3, t + 0.3)) this.set(pass, 'high', ['wall-block'], at(t, deep / 2 - 0.02), 0.74, deep * 1.2, ang + (this.some(0.5) ? Math.PI : 0));
@@ -325,7 +327,8 @@ class Builder {
     }
     for (let k = Math.round(area * 0.05); k > 0; k--) {
       const edge = this.some(0.6) ? q0 + this.span(0, 0.2) : q1 - this.span(0.1, 0.4);
-      this.set(pass, 'growth', ['wall-moss'], at(this.span(0, L), edge), this.span(0.45, 0.9), 0, this.span(0, 6), { fit: true });
+      const t = this.span(0, L);
+      if (free(t)) this.set(pass, 'growth', ['wall-moss'], at(t, edge), this.span(0.3, 0.55), 0, this.span(0, 6), { fit: true });
     }
   }
 
