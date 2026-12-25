@@ -42,6 +42,9 @@ export const DRAWN_AS: Record<string, string> = {
   washstand: 'chest',
   cradle: 'chest',
   loom: 'desk',
+  'saddle stand': 'chest',
+  'armor stand': 'urn',
+  'candle stand': 'urn',
   'spinning wheel': 'grindstone',
 };
 
@@ -56,7 +59,7 @@ export const HEAP_OF: Record<string, string[]> = { heap: ['crate', 'sack', 'barr
 const SECOND = 12;
 const SECOND_KEY: Record<string, string> = {
   rack: 'wall-rack', forge: 'set-forge', bellows: 'set-bellows', anvil: 'set-anvil', quench: 'set-quench', coal: 'set-coal', workbench: 'set-bench', 'tool rack': 'set-tools',
-  'side table': 'set-ware', goods: 'set-iron', hearth: 'set-hearth', bed: 'set-bed', cupboard: 'set-cupboard',
+  'side table': 'set-ware', goods: 'set-iron', stores: 'set-stores', millstone: 'set-mill', hearth: 'set-hearth', bed: 'set-bed', cupboard: 'set-cupboard',
 };
 
 /** The picture a piece of furniture gets: its key and which one. (What lies about, map/lived.ts, has keys of its own.) */

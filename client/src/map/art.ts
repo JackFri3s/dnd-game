@@ -616,7 +616,7 @@ function drawInside(
   layers.push({ d: '', className: '', slot: 'inshade', when: 'tex' });
 
   const gaps = gapsOf(features, turnOf);
-  const homes = new Set(by('building').filter((b) => b.type === 'house' || b.type === 'smithy').map((b) => b.id));
+  const homes = new Set(by('building').filter((b) => b.type === 'house' || b.type === 'farm' || b.type === 'smithy').map((b) => b.id));
   for (const r of by('rug')) items.push({ k: 'rug', f: r, gaps: gaps({ ...r, t: 'furniture', kind: 'rug' }), home: homes.has(r.bid) });
   const puddles: Record<string, string> = {};
   for (const p of by('puddle')) puddles[p.kind ?? 'water'] = (puddles[p.kind ?? 'water'] ?? '') + (p.kind === 'sewage' ? polyD(p.poly) : smoothBlob(p.poly));

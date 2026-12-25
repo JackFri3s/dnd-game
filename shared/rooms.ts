@@ -65,13 +65,10 @@ const middle = (k: Kit): Point => ({ x: k.r.x + k.r.w / 2, y: k.r.y + k.r.h / 2 
 /** Stores of any kind, the look of each its own. */
 const store = (k: Kit, kinds: Loose[], n: number): Loose[] => Array.from({ length: n }, () => k.rng.pick(kinds)).map(([kind, v]): Loose => [kind, v ?? (kind === 'crate' ? k.rng.int(0, 2) : kind === 'coal' ? k.rng.int(0, 1) : undefined)]);
 
-/** Rooms furnished with set pieces so far: a house's and a smithy's. */
-const homely = (k: Kit) => k.home.type === 'house' || k.home.type === 'smithy';
-
 /** The fire: on an outside wall if it can be, wood beside it, sometimes the pot. */
 function fire(k: Kit, o: { pot?: boolean } = {}): Spot | null {
   const { rng } = k;
-  const v = homely(k) ? SET + rng.int(0, 2) : undefined;
+  const v = SET + rng.int(0, 2);
   const s = k.place('hearth', 2, 1, { outer: 2, far: door(k), use: 'all', v }) ?? k.place('hearth', 2, 1, { outer: 2, use: true, v });
   if (!s) return null;
   if (o.pot) k.place('cauldron', 1, 1, { near: mid(s), maxd: 2.2, v: rng.int(0, 1), tilt: 0.3 });
@@ -123,23 +120,21 @@ function eat(k: Kit, by?: Spot | null) {
 }
 
 /** A bed in a corner, its head to the wall, with what belongs to it: a chest, something to put a candle on. */
-function sleep(k: Kit, o: { chest?: number; beside?: number; wide?: boolean } = {}): Spot | null {
+function sleep(k: Kit, o: { chest?: number; wide?: boolean; bunk?: boolean } = {}): Spot | null {
   const { rng, home } = k;
   const from = door(k);
   // (its long side along a wall: lengthwise it takes the least floor)
   let bed: Spot | null = null;
-  const own = homely(k);
   if (o.wide) bed = k.place('bed', 2, 2, { corner: 0.6, far: from, v: SET + rng.int(0, 4), use: true });
-  if (own) for (const corner of [2.4, 0.4]) bed ??= k.place('bed', 1, 2, { corner, far: from, v: SET + (home.wealth ? rng.int(0, 4) : rng.pick([0, 4, 5, 6])) });
-  for (const corner of [2.4, 0.4]) bed ??= k.place('bed', 1, 2, { corner, far: from, v: home.wealth === 2 ? rng.pick([1, 3]) : home.wealth === 0 ? rng.pick([4, 1]) : rng.int(0, 4) });
+  for (const corner of [2.4, 0.4]) bed ??= k.place('bed', 1, 2, { corner, far: from, v: SET + (home.wealth ? rng.int(0, 4) : rng.pick([0, 4, 5, 6])) });
   if (!bed) return null;
   keepSide(k, bed);
   if (rng.chance(o.chest ?? 0.7)) k.place('chest', 1, 1, { near: mid(bed), maxd: 2.6, use: true });
-  if (own && k.area() >= 10) {
+  if (k.area() >= 10 && !o.bunk) {
     // (at its head: a candle to go to bed by)
     const [hx, hy] = k.cellOf(bed, 0, 0);
     k.place('nightstand', 1, 1, { near: { x: hx + 0.5, y: hy + 0.5 }, maxd: 2.3 });
-  } else if (rng.chance(o.beside ?? 0.4)) k.place(rng.pick(['basket', 'urn', 'plant pot']), 1, 1, { near: mid(bed), maxd: 1.8 });
+  }
   return bed;
 }
 
@@ -190,7 +185,7 @@ function livingRoom(k: Kit) {
   const { rng, home } = k;
   const own = home.type === 'house';
   const bedroom = has(k, 'bedroom');
-  if (!bedroom) sleep(k, { chest: k.area() < 18 ? 0 : 0.8, beside: 0 });
+  if (!bedroom) sleep(k, { chest: k.area() < 18 ? 0 : 0.8 });
   // (a cramped one next to its kitchen has the fire there)
   const h = k.area() < 14 && has(k, 'kitchen') ? null : fire(k, { pot: !has(k, 'kitchen') && k.area() >= 14 });
   if (h) fireside(k, h);
@@ -210,7 +205,7 @@ function livingRoom(k: Kit) {
 /** A family that lives behind its shop or smithy: a small room for all of it. */
 function backRoom(k: Kit) {
   const own = k.home.type === 'smithy';
-  sleep(k, { chest: k.area() < 12 ? 0 : 0.6, beside: 0 });
+  sleep(k, { chest: k.area() < 12 ? 0 : 0.6 });
   const h = k.area() < 12 && k.doors.length > 1 ? null : fire(k);
   k.tableSet({ sizes: k.area() < 14 ? [[1, 1]] : [[2, 1], [1, 1]], n: k.area() < 12 ? 1 : 2, seat: k.home.wealth ? 'chair' : 'stool', v: k.rng.pick(LAID), clear: own, ...(h ? { near: mid(h) } : {}) });
   if (k.used() < 0.42) k.place('cupboard', 2, 1, { v: own ? SET + k.rng.int(0, 3) : k.rng.pick([0, 3]), use: true });
@@ -248,9 +243,9 @@ function bedroom(k: Kit, room: string) {
   const guests = room === 'guest room' || (room === 'bedroom' && home.type === 'inn');
   const beds = grand ? 1 : guests ? Math.max(1, Math.min(4, Math.round(k.area() / 9))) : Math.max(1, Math.min(home.trade === 'family' ? 4 : 2, Math.round(k.area() / (home.trade === 'family' ? 8 : 11))));
   const own = home.type === 'house';
-  const first = sleep(k, { chest: 0.9, beside: 0.5, wide: own && home.wealth > 0 && k.area() >= 15 && Math.min(k.r.w, k.r.h) >= 4 });
+  const first = sleep(k, { chest: 0.9, wide: own && home.wealth > 0 && k.area() >= 15 && Math.min(k.r.w, k.r.h) >= 4 });
   if (own && home.trade === 'family' && first && k.area() >= 16 && rng.chance(0.6)) k.place('cradle', 1, 1, { near: mid(first), maxd: 3.2, v: 0 });
-  for (let i = 1; i < beds && k.used() < 0.42; i++) sleep(k, { chest: guests ? 0.7 : 0.35, beside: 0.2 });
+  for (let i = 1; i < beds && k.used() < 0.42; i++) sleep(k, { chest: guests ? 0.7 : 0.35 });
   if (grand) {
     k.seated('desk', 'chair', { v: rng.int(1, 2) });
     k.place('shelf', 2, 1, { v: rng.pick([3, 4]), use: true });
@@ -272,7 +267,7 @@ function bedroom(k: Kit, room: string) {
 /** Two rows of beds, a chest at each. */
 function barracks(k: Kit) {
   const { rng } = k;
-  for (let i = 0; i < 8 && k.used() < 0.4; i++) if (!sleep(k, { chest: 0.9, beside: 0 })) break;
+  for (let i = 0; i < 8 && k.used() < 0.4; i++) if (!sleep(k, { chest: 0.9, bunk: true })) break;
   k.place('rack', 2, 1, { v: WEAPONS + rng.int(0, 3), use: true });
   if (k.area() >= 24) k.tableSet({ sizes: [[2, 1], [1, 1]], n: 3, seat: 'stool', v: rng.pick(BARE) });
   k.group(store(k, [['barrel'], ['bucket'], ['sack', TIED]], 2), {}, 0.42);
@@ -713,7 +708,7 @@ function guardRoom(k: Kit) {
   k.place('rack', 2, 1, { near: door(k), v: WEAPONS + rng.int(0, 3), use: true });
   if (k.area() >= 16) fire(k);
   k.tableSet({ sizes: [[2, 1], [1, 1]], n: 3, seat: 'stool', v: rng.pick(BARE) });
-  if (k.used() < 0.36) sleep(k, { chest: 0.8, beside: 0 });
+  if (k.used() < 0.36) sleep(k, { chest: 0.8, bunk: true });
   k.group(store(k, [['barrel'], ['sack', TIED], ['crate']], 2), { corner: 1.4 }, 0.44);
 }
 

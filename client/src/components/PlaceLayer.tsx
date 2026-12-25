@@ -9,7 +9,7 @@ import { flatShade } from '../board/relief.ts';
 import type { Baked } from '../board/shadows.ts';
 import { HOURS, sunOf, type Hour } from '../board/light.ts';
 import { groundOf, type Ground, type Pic } from '../map/textured.ts';
-import { furnitureKey, placeSalt } from '../../../shared/art.ts';
+import { furnitureKey, hashKey, placeSalt } from '../../../shared/art.ts';
 import { hasArt, spriteFor, thingBox, useArt, type LoadedArt } from '../art.ts';
 import { COUNTER_FADE, settle, type Box, type Gaps } from '../map/settle.ts';
 import { DRAWN_AS, HEAP_OF, ROWS, bitsOf, drawnAt, fallenChair, pictureOf, squaresOf } from '../map/clutter.ts';
@@ -405,7 +405,7 @@ function ItemView({ item, art, seed, under, climate = null }: { climate?: Climat
     }
     const picture = item.k === 'furniture' ? pictureOf(item.f) : { key: item.home ? 'rug-home' : 'rug' };
     const fallen = item.k === 'furniture' && fallenChair(item.f, seed);
-    const n = spriteFor(art, [...(fallen ? ['chair-fallen'] : []), picture.key], seed, placeSalt(f.x, f.y), fallen ? undefined : picture.v, item.k === 'furniture' && !fallen ? f : undefined);
+    const n = spriteFor(art, [...(fallen ? ['chair-fallen'] : []), picture.key], seed, placeSalt(f.x, f.y), fallen ? undefined : item.k === 'rug' ? hashKey(item.f.color ?? '') % 97 : picture.v, item.k === 'furniture' && !fallen ? f : undefined);
     const k = item.k === 'furniture' ? sizeOf(item.f) : 1;
     if (n !== null) {
       // (and the small things on it or round it, from the seed)

@@ -1,8 +1,9 @@
 // What lies about where people live and work: the mat inside the door, boots by the bed, clothes on
 // their pegs, herbs drying over the hearth, ash and coal and scrap round a fire, straw, a broom in
 // the corner. Worked out from where the furniture stands, never stored, the same on every screen;
-// nothing to bump into. Each thing gets a free piece of floor (or of wall) of its own: it never
-// touches furniture (a hide may run in under a bed), a wall, a door or a window. (Homes and smithies.)
+// nothing to bump into. A stable has its straw and tack, a temple its banners and candles, a study its
+// papers. Each thing gets a free piece of floor (or of wall) of its own: it never
+// touches furniture (a hide may run in under a bed), a wall, a door or a window.
 
 import type { Point } from '../../../shared/geometry.ts';
 import type { BuildingType, Feature } from '../../../shared/places.ts';
@@ -12,7 +13,7 @@ import { pointInPoly } from '../../../shared/shapes.ts';
 type Furniture = Extract<Feature, { t: 'furniture' }>;
 type Turned = { x: number; y: number; w: number; h: number; a: number };
 
-const LIVED: ReadonlySet<BuildingType> = new Set(['house', 'smithy']);
+const LIVED = (b: { type: BuildingType; ruined?: boolean }) => b.type !== 'ruin' && !b.ruined;
 
 /** Each thing's squares, as its picture is made (w, h), and how much of them it covers (tests/unit/interiors.test.ts holds this to the pictures). */
 export const LYING: Record<string, { w: number; h: number; drawn: [number, number] }> = {
@@ -29,12 +30,24 @@ export const LYING: Record<string, { w: number; h: number; drawn: [number, numbe
   'lie-candle': { w: 1, h: 1, drawn: [0.72, 0.36] },
   'lie-books': { w: 1, h: 1, drawn: [0.5, 0.5] },
   'lie-yarn': { w: 1, h: 1, drawn: [0.45, 0.45] },
+  'lie-candles': { w: 1, h: 1, drawn: [0.8, 0.62] },
+  'lie-cushion': { w: 1, h: 1, drawn: [0.6, 0.5] },
+  'lie-papers': { w: 1, h: 1, drawn: [0.6, 0.6] },
+  'lie-rope': { w: 1, h: 1, drawn: [0.6, 0.6] },
+  'lie-grain': { w: 1, h: 1, drawn: [0.8, 0.9] },
+  'lie-arrows': { w: 1, h: 1, drawn: [0.6, 0.7] },
+  'lie-greens': { w: 1, h: 1, drawn: [0.5, 0.5] },
   'lie-broom': { w: 1, h: 2, drawn: [0.32, 1.32] },
   'hang-clothes': { w: 2, h: 1, drawn: [1.58, 0.9] },
+  'hang-banner': { w: 2, h: 1, drawn: [2.02, 0.56] },
+  'hang-meat': { w: 2, h: 1, drawn: [1.6, 0.5] },
+  'hang-tack': { w: 2, h: 1, drawn: [1.6, 0.6] },
   'hang-herbs': { w: 2, h: 1, drawn: [1.62, 0.2] },
 };
 /** What may lie on the stones before a fire; the rest keeps off them. */
 const ON_STONES = new Set(['lie-ash', 'lie-chips', 'lie-broom']);
+/** Buildings with a mat inside the door. */
+const MATS: ReadonlySet<BuildingType> = new Set(['house', 'farm', 'shop', 'inn', 'smithy']);
 /** How far in from a wall's middle things keep. */
 const OFF_WALL = 0.32;
 
@@ -60,24 +73,24 @@ function meet(a: Shape, b: Shape) {
   return true;
 }
 
-/** What lies about in the homes and smithies among `features`; `walls`: all there are. */
+/** What lies about in the buildings among `features`; `walls`: all there are. */
 export function livedIn(features: readonly Feature[], walls: number[][]): Furniture[] {
   const out: Furniture[] = [];
   const own = new Map<string, Feature[]>();
-  for (const b of features) if (b.t === 'building' && b.id && LIVED.has(b.type) && !b.ruined) own.set(b.id, []);
+  for (const b of features) if (b.t === 'building' && b.id && LIVED(b)) own.set(b.id, []);
   for (const f of features) if (f.bid) own.get(f.bid)?.push(f);
-  for (const b of features) if (b.t === 'building' && b.id && LIVED.has(b.type) && !b.ruined) house(own.get(b.id) ?? [], b.walls ?? walls, b.id, out);
+  for (const b of features) if (b.t === 'building' && b.id && LIVED(b)) house(own.get(b.id) ?? [], b.walls ?? walls, b.id, b.type, out);
   return out;
 }
 
-function house(own: Feature[], walls: number[][], bid: string, out: Furniture[]) {
+function house(own: Feature[], walls: number[][], bid: string, type: BuildingType, out: Furniture[]) {
   const of = <T extends Feature['t']>(t: T) => own.filter((f): f is Extract<Feature, { t: T }> => f.t === t);
   const furniture = of('furniture').filter((f) => f.kind !== 'townsfolk');
   const doors = of('door');
   const taken = [
     // (pictures reach a little past their squares: a table's edge, coal spilt before the forge, what hangs off a bed)
     ...furniture.map((f) => {
-      const more = f.kind === 'forge' ? 0.85 : f.kind === 'table' ? 0.45 : f.kind === 'bed' || f.kind === 'hearth' ? 0.3 : f.kind === 'side table' || f.kind === 'coal' ? 0.5 : 0.24;
+      const more = f.kind === 'forge' ? 0.85 : f.kind === 'table' || f.kind === 'long table' || f.kind === 'bed' ? 0.45 : f.kind === 'pew' || f.kind === 'hearth' ? 0.3 : f.kind === 'side table' || f.kind === 'coal' ? 0.5 : 0.24;
       return corners({ ...f, w: f.w + more, h: f.h + more });
     }),
     ...of('stairs').map((s) => corners({ ...s, w: Math.max(s.w, s.h), h: Math.max(s.w, s.h) })),
@@ -97,6 +110,7 @@ function house(own: Feature[], walls: number[][], bid: string, out: Furniture[])
     let i = 0;
     const roll = () => hashKey(`${placeSalt(c.x, c.y)}:${n}:${i++}`, 71) / 4294967296;
     const here = furniture.filter((f) => pointInPoly(f, poly));
+    const area = Math.abs(poly.reduce((s, p, j) => s + p.x * poly[(j + 1) % poly.length].y - p.y * poly[(j + 1) % poly.length].x, 0)) / 2;
     const edges = walls.filter((w) => gapTo(c, w[0], w[1], w[2], w[3]) < 12).map((w) => corners(asBox(w)));
     /** Lays a thing down if its place is free. */
     const lay = (kind: string, x: number, y: number, a: number, onDoor = false) => {
@@ -164,7 +178,7 @@ function house(own: Feature[], walls: number[][], bid: string, out: Furniture[])
       // (the front door's: it leads out)
       const out1 = [1, -1].map((s) => ({ x: d.x - Math.sin(d.a) * s * 0.7, y: d.y + Math.cos(d.a) * s * 0.7 }));
       const inn = out1.find((p) => pointInPoly(p, poly));
-      if (!inn || room.room === 'forge' || of('floor').some((q) => q !== room && out1.some((p) => p !== inn && pointInPoly(p, q.poly)))) continue;
+      if (!inn || !MATS.has(type) || room.room === 'forge' || of('floor').some((q) => q !== room && out1.some((p) => p !== inn && pointInPoly(p, q.poly)))) continue;
       lay('lie-mat', d.x + (inn.x - d.x) * 1.2, d.y + (inn.y - d.y) * 1.2, d.a, true);
     }
     const forge = find('forge');
@@ -181,24 +195,29 @@ function house(own: Feature[], walls: number[][], bid: string, out: Furniture[])
       along('lie-scrap');
       along('lie-scrap');
     }
+    const at = room.room;
+    const kitchen = at === 'kitchen' || at === 'main room';
     const hearth = find('hearth', 'oven');
     if (hearth) {
       if (hearth.kind === 'hearth') {
-        if (roll() < 0.7) by('lie-pelt', hearth, 60, 1.8);
+        if (at !== 'kitchen' && roll() < 0.7) by('lie-pelt', hearth, 60, 1.8);
         by('lie-ash', hearth, 4);
       }
-      along('hang-herbs', hearth);
+      if (kitchen) along('hang-herbs', hearth);
+      if (at === 'kitchen' && type !== 'house') along('hang-meat', hearth);
       along('lie-broom', hearth);
     }
     for (const f of here.filter((q) => q.kind === 'firewood')) by('lie-chips', f);
     const beds = here.filter((f) => f.kind === 'bed');
-    for (const f of beds) {
-      if (roll() < 0.75) by('lie-pelt', f, 40);
+    for (const [j, f] of beds.entries()) {
+      // (a row of bunks: something by every other one)
+      if (beds.length > 3 && j % 2) continue;
+      if (beds.length <= 3 && roll() < 0.75) by('lie-pelt', f, 40);
       by('lie-boots', f, 40, 0.15);
       if (roll() < 0.6) by('lie-clothes', f);
     }
-    // (something underfoot by the table)
-    for (const f of here.filter((q) => q.kind === 'table').slice(0, 1)) if (roll() < 0.8) by('lie-pelt', f, 40);
+    // (something underfoot by a home's table)
+    if (at === 'main room' || at === 'living room') for (const f of here.filter((q) => q.kind === 'table').slice(0, 1)) if (roll() < 0.8) by('lie-pelt', f, 40);
     // (a corner to sit in: a tall candle by the chair, books and yarn along the wall)
     const chair = find('armchair');
     if (chair) {
@@ -209,7 +228,40 @@ function house(own: Feature[], walls: number[][], bid: string, out: Furniture[])
     }
     if (beds.length) along('hang-clothes', beds[0]);
     if (find('cradle') || (beds.length > 1 && roll() < 0.6)) by('lie-toys', find('cradle') ?? beds[1], 16);
-    if (/storeroom|woodshed|barn/.test(room.room) && here.length) {
+    if (kitchen) for (const f of here.filter((q) => q.kind === 'counter').slice(0, 1)) by('lie-greens', f);
+    const desk = find('desk');
+    if (desk) {
+      by('lie-papers', desk);
+      along('lie-books', desk);
+    }
+    if (at === 'library') for (let j = 0; j < 3; j++) along('lie-books');
+    if (at === 'nave' || at === 'great hall') {
+      const altar = find('altar');
+      if (altar) for (let j = 0; j < 4; j++) by(j % 2 ? 'lie-cushion' : 'lie-candles', altar, 30, 1);
+      for (let j = 0; j < 4; j++) along('hang-banner');
+    }
+    if (at === 'stable' || at === 'barn' || at === 'tack room') {
+      along('hang-tack');
+      for (const f of here.filter((q) => q.kind === 'stall' || q.kind === 'hay')) by('lie-straw', f, 12, 1.2);
+      if (area > 30) for (let j = 0; j < 3; j++) along('lie-straw');
+      along('lie-rope');
+      along('lie-broom');
+    }
+    if (at === 'mill floor' || (type === 'mill' && at === 'storeroom')) {
+      const stones = find('millstone');
+      if (stones) by('lie-grain', stones, 20, 1);
+      for (let j = 0; j < 2; j++) along('lie-grain');
+      along('lie-rope');
+      along('lie-broom');
+    }
+    if (/guard room|armoury|lookout|tower room|barracks/.test(at) && type !== 'temple') {
+      if (type === 'keep' || type === 'tower') along('hang-banner');
+      along('lie-arrows');
+      along('lie-rope');
+    }
+    if (at === 'shop floor') along('lie-broom');
+    if (type !== 'mill' && /storeroom|woodshed|pantry/.test(at) && here.length) {
+      if (type !== 'house') along('lie-rope');
       by('lie-straw', here[Math.floor(roll() * here.length)], 16);
       along('lie-broom');
     }

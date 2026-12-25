@@ -125,6 +125,8 @@ export const FURNITURE_KINDS = [
   'armchair', 'partition',
   // In homes (shared/rooms.ts): what one sleeps, dresses, washes and spins by.
   'wardrobe', 'nightstand', 'washstand', 'cradle', 'spinning wheel', 'loom',
+  // Saddles on their stands, armour on its stand, tall candles in a temple or a hall.
+  'saddle stand', 'armor stand', 'candle stand',
   // Life: animals and townsfolk standing about (pictures only: they don't block anyone).
   'chicken', 'cat', 'dog', 'goat', 'pig', 'sheep', 'horse', 'ox', 'townsfolk',
 ] as const;

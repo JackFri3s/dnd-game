@@ -1,5 +1,5 @@
 // Builds the sheet of set pieces for rooms (keys `set-…`, `lie-…`, `hang-…` and a few kinds of furniture): several of the packs' pictures laid
-// together into one, as they lie about in a house or a smithy (a workbench with its vice, tongs and a
+// together into one, as they lie about in rooms (a workbench with its vice, tongs and a
 // blade half done; an anvil on its block with the hammer on it), each thing with a small shadow
 // on what it lies on. The map draws one picture for a whole workbench, however much is on it.
 // They come as one more atlas behind the others; the textures named in TEXTURES_AGAIN are made
@@ -106,6 +106,28 @@ set(
   bench('Walnut', [['Arranged_Clutter_A59_2x1', -0.1, 0.02, 0, 0.95], ['Horseshoe_Metal_Gray_A_1x1', 0.78, -0.12, 0, 1.1], ['Horseshoe_Metal_Gray_B_1x1', 0.82, 0.12, 60, 1.1]]),
   bench('Light', [['Arranged_Armor_A3_1x1', -0.45, 0, 0, 0.85], ['Shield_Metal_01_A3_1x1', 0.34, 0, 90, 0.72], ['Armor_Helmet_Metal_Gray_B1_1x1', 0.76, 0, 15]]),
 );
+// (from here on: what a shop sells and what stands on a table elsewhere, in the order of WARES_ON in shared/rooms.ts)
+set(
+  'set-ware', 2, 1,
+  bench('Light', [['Arranged_Clutter_A84_2x1', 0, 0, 0, 0.95]]),
+  bench('Walnut', [['Cloth_Bolt_Red_B_Dark_1x1', -0.62, 0, 84, 0.72], ['Cloth_Bolt_Blue_B_Dark_1x1', -0.12, 0, 92, 0.72], ['Cloth_Bolt_Green_B_Dark_1x1', 0.36, 0, 86, 0.72], ['Cloth_Folded_Olive_A_1x1', 0.78, 0, 6, 0.6]]),
+  bench('Dark', [['Arranged_Clutter_A36_1x1', -0.6, 0, 0, 0.9], ['Mortar_A_Stone_1x1', -0.18, 0.04, 0, 1.2], ['Potion_A_Red_1x1', 0.12, -0.12, 0, 1.2], ['Potion_A_Blue_1x1', 0.34, -0.12, 0, 1.2], ['Potion_A_Green_1x1', 0.23, 0.1, 0, 1.2], ['Potion_A_Purple_1x1', 0.46, 0.1, 0, 1.2], ['Arranged_Clutter_A49_1x1', 0.76, 0, 90, 0.6]]),
+  bench('Walnut', [['Arranged_Clutter_A83_2x1', 0, 0, 0, 0.95]]),
+  bench('Light', [['Butchered_Meat_Beef_Hung_A2_1x1', -0.55, 0, 0, 0.7], ['Meat_Ham_01_A1_1x1', 0.02, 0, 10, 0.95], ['Meat_Ham_02_A1_1x1', 0.24, 0.02, -14, 0.95], ['Hung_Sausages_A1_1x1', 0.52, -0.06, 0, 1.3], ['Dagger_A_02_1x1', 0.78, 0.02, 20, 0.7]]),
+  bench('Dark', [['Arranged_Clutter_A68_2x1', -0.1, 0, 0, 0.8], ['Rope_Brown_A1_1x1', 0.72, 0.02, 0, 0.72]]),
+  bench('Walnut', [['Arranged_Clutter_Fancy_A66_2x1', 0, 0, 0, 0.92]]),
+  bench('Dark', [['Map_World_B_2x1', -0.1, 0.1, 3, 0.95], ['Candle_Holder_Metal_Brass_A1_1x1', -0.8, -0.1, 0, 1.1], ['Dagger_A_03_1x1', 0.5, 0.1, 40, 0.7], ['Scroll_Case_A_Brown_1x1', 0.8, 0.02, 84, 0.8]]),
+  bench('Ashen', [['Candles_Yellow_Arranged_A21_1x1', -0.5, -0.02, 0, 0.9], ['Arranged_Flowers_A5_1x1', 0.12, 0, 0, 0.9], ['Chalice_Metal_Silver_A_Red_1x1', 0.42, 0.02, 0, 1.1], ['Arranged_Clutter_A84_2x1', 0.72, 0.02, 0, 0.3]]),
+  bench('Walnut', [['Arranged_Clutter_A69_2x1', 0, 0, 0, 0.95]]),
+);
+// (stores as they are set down along a wall: sacks, a crate, jars, a cask)
+set('set-stores', 2, 1, ...['A12', 'A14', 'A16', 'A21', 'A27', 'A30', 'A9', 'A24'].map((l): Part[] => [[`Arranged_Decor_${l}_2x1`, 0, 0, 0, 0.92]]));
+// (the millstones in their tub, the hopper over them, the tray the flour runs into)
+const mill = (stone: string): Part[] => [[`Grain_Mill_Stone_${stone}_B1_2x2`, 0, -0.1, 0, 1.0], ['Grain_Mill_Wood_Walnut_Hopper_A1_1x1', 0.2, -0.16, 180, 0.8], ['Grain_Mill_Wood_Walnut_Tray_A1_1x1', 0, 0.86, 0, 0.52]];
+set('set-mill', 2, 2, mill('Slate_Wood_Light'), mill('Sandstone_Wood_Dark'));
+set('furniture:saddle stand', 1, 1, ...[['Dark', 'Brown1_A1'], ['Walnut', 'Brown2_C1'], ['Light', 'Brown1_D1']].map(([w, l]): Part[] => [[`Saddle_Stand_Wood_${w}_A1_1x1`, 0, 0, 0, 0.95], [`Saddle_Leather_${l}_1x1`, 0, 0.02, 0, 0.95]]));
+set('furniture:armor stand', 1, 1, ...['A2', 'A4', 'A1', 'A8'].map((l): Part[] => [['Armor_Stand_Wood_Dark_A1_1x1', 0, 0, 0, 1], [`Arranged_Armor_${l}_1x1`, 0, 0, 0, 0.9]]));
+set('furniture:candle stand', 1, 1, [['Candelabra_Metal_Gray_B_1x1', 0, 0, 0, 1.05, { lit: true }]], [['Candelabra_Metal_Gray_C_1x1', 0, 0, 0, 1.0, { lit: true }]]);
 // (iron as it comes)
 set(
   'set-iron', 2, 1,
@@ -170,11 +192,22 @@ set('lie-pelt', 2, 2, ...['Fur_Pelt_Short_Gray_Brown_H1_2x2', 'Fur_Pelt_Long_Bro
 // (rugs for homes: worn, in browns, reds and blues; the great ones of inns and halls are in the full build)
 set('rug-home', 2, 2, ...['DesignB_Red', 'DesignD_Brown', 'DesignC_Navy', 'DesignF_Brown', 'DesignA_Red', 'DesignD_Green'].map((n): Part[] => [[`Rug_Rectangle_Medium_${n}_A1_2x2`, 0, 0, 0, 1, { dark: 0.86 }]]));
 set('lie-toys', 1, 1, [['Doll_B3_1x1', -0.12, 0, 30, 0.9], ['Ball_Leather_Brown_A1_1x1', 0.18, 0.1, 0, 0.8]], [['Toy_Boat_Wood_Ashen_A1_1x1', 0, 0, 24, 0.8], ['Skittles_Wood_Walnut_A1_1x1', 0.1, 0.24, 0, 0.7]]);
+set('lie-candles', 1, 1, ...['A9', 'A13', 'A7'].map((l): Part[] => [[`Candles_Yellow_Arranged_${l}_1x1`, 0, 0, 0, 0.9, { lit: true }]]));
+set('lie-cushion', 1, 1, [['Decorative_Pillow_Purple_A1_1x1', 0, 0, 0, 0.85, { dark: 0.85 }]], [['Decorative_Pillow_Blue_A1_1x1', 0, 0, 0, 0.85, { dark: 0.85 }]], [['Decorative_Pillow_Red_A1_1x1', 0, 0, 0, 0.85, { dark: 0.85 }]]);
+set('lie-papers', 1, 1, [['Blank_Paper_White_A1_1x1', -0.06, 0, 12, 0.6, { dark: 0.86 }], ['Blank_Paper_White_D1_1x1', 0.14, 0.06, -30, 0.7, { dark: 0.8 }], ['Quill_A_White_1x1', 0.1, -0.08, 50, 0.7]], [['Arranged_Clutter_A47_1x1', 0, 0, 20, 0.62]]);
+set('lie-rope', 1, 1, [['Rope_Brown_A2_1x1', 0, 0, 0, 0.75]], [['Rope_Brown_A6_1x1', 0, 0, 30, 0.9]]);
+set('lie-grain', 1, 1, [['Sack_Brown_Leaking_Grain_A1_1x1', 0, 0, 0, 0.85]], [['Sack_Brown_Spilled_Grain_A1_1x2', 0, 0, 0, 0.6]], [['Sack_Brown_Open_Grain_A1_1x1', 0, 0, 0, 1]]);
+set('lie-arrows', 1, 1, [['Arrow_Quiver_A_01_1x1', -0.05, 0, 20, 0.7], ['Arrow_Wood_Dark_B_1x1', 0.12, 0.1, 50, 0.8]], [['Arrow_Quiver_A_04_1x1', 0, 0, 0, 0.7]]);
+set('lie-greens', 1, 1, [bit('Carrot_A1_1x1', -0.1, 0, 40, 0.9), bit('Carrot_A2_1x1', 0.06, 0.05, -20, 0.9), bit('Carrot_A3_1x1', 0.02, -0.1, 100, 0.9)], [['Arranged_Clutter_A36_1x1', 0, 0, 0, 0.6]]);
 set('lie-candle', 1, 1, [['Candelabra_Wood_Dark_A_1x1', 0, 0, 0, 1]]);
 set('lie-books', 1, 1, [['Book_A_Red_1x1', -0.06, 0.02, 12, 0.9], ['Book_A_Green_1x1', 0.05, -0.03, -24, 0.85], ['Book_A_Brown_1x1', 0.0, 0.0, 70, 0.7]]);
 set('lie-yarn', 1, 1, [['Basket_Bin_Wicker_Walnut_A1_1x1', 0, 0, 0, 0.9], ['Yarn_Ball_Blue_A_1x1', -0.05, -0.03, 0, 1.2], ['Yarn_Ball_Red_A_1x1', 0.05, 0.04, 0, 1.2]]);
 set('lie-broom', 1, 2, [['Broom_Wood_Dark_A1_1x2', 0, 0, 0, 0.9]]);
-set('hang-clothes', 2, 1, [['Hanging_Rail_Metal_Gray_A1_2x1', 0, -0.05, 0, 0.8], ['Clothing_Cloth_Brown_A2_1x1', -0.5, 0.05, 0, 0.9], ['Clothing_Cloth_Olive_C2_1x1', -0.05, 0.15, 0, 0.85], ['Clothing_Cloth_Blue_A3_1x1', 0.42, 0.05, 0, 0.9]], [['Hanging_Rail_Metal_Gray_A1_2x1', 0, -0.05, 0, 0.8], ['Clothing_Cloth_Black_C2_1x1', -0.42, 0.15, 0, 0.85], ['Clothing_Cloth_Tan_A5_1x1', 0.05, 0.07, 0, 0.9], ['Straw_Hat_01_A1_1x1', 0.48, 0.11, 0, 0.7]]);
+set('hang-clothes', 2, 1, [['Hanging_Rail_Metal_Gray_A1_2x1', 0, 0.24, 0, 0.8], ['Clothing_Cloth_Brown_A2_1x1', -0.5, 0.05, 0, 0.9], ['Clothing_Cloth_Olive_C2_1x1', -0.05, 0.15, 0, 0.85], ['Clothing_Cloth_Blue_A3_1x1', 0.42, 0.05, 0, 0.9]], [['Hanging_Rail_Metal_Gray_A1_2x1', 0, 0.24, 0, 0.8], ['Clothing_Cloth_Black_C2_1x1', -0.42, 0.15, 0, 0.85], ['Clothing_Cloth_Tan_A5_1x1', 0.05, 0.07, 0, 0.9], ['Straw_Hat_01_A1_1x1', 0.48, 0.11, 0, 0.7]]);
+const rail = (wood: string): Part => [`Flag_Banner_Rail_Wood_${wood}_Medium_A1_2x1`, 0, 0, 0, 0.98];
+set('hang-banner', 2, 1, ...(['Red', 'Blue', 'Green'] as const).flatMap((c) => ['A3', 'A4'].map((l): Part[] => [[`Flag_Banner_Fabric_${c}_Medium_${l}_2x1`, 0, 0, 0, 0.98, { dark: 0.9 }], rail('Dark')])));
+set('hang-meat', 2, 1, [['Hanging_Rail_Metal_Gray_A1_2x1', 0, 0.24, 0, 0.8], ['Butchered_Meat_Beef_Hung_A4_1x1', -0.48, 0.04, 0, 0.8], ['Butchered_Meat_Pork_Hung_A1_1x1', -0.12, 0.04, 0, 0.75], ['Hung_Sausages_A1_1x1', 0.18, 0.04, 0, 1.3], ['Garlic_Hanging_A1_1x1', 0.46, 0.04, 0, 0.7]], [['Hanging_Rail_Metal_Gray_A1_2x1', 0, 0.24, 0, 0.8], ['Garlic_Hanging_A1_1x1', -0.5, 0.04, 0, 0.7], ['Butchered_Meat_Pork_Hung_B1_1x1', -0.14, 0.04, 0, 0.8], ['Hung_Sausages_A2_1x1', 0.14, 0.02, 0, 1.4], ['Butchered_Meat_Beef_Hung_A4_1x1', 0.46, 0.04, 0, 0.75]]);
+set('hang-tack', 2, 1, [['Hanging_Rail_Metal_Gray_A1_2x1', 0, 0.24, 0, 0.8], ['Rope_Brown_A3_1x1', -0.46, 0.08, 0, 0.5], ['Horseshoe_Metal_Gray_A_1x1', -0.12, 0.02, 0, 1.1], ['Horseshoe_Metal_Rusty_A_1x1', 0.08, 0.02, 10, 1.1], ['Rope_Brown_A1_1x1', 0.46, 0.08, 0, 0.62]]);
 set('hang-herbs', 2, 1, [['Hanging_Herbs_Wood_Light_B1_2x1', 0, 0, 0, 1.35]], [['Hanging_Herbs_Dried_Wood_Ashen_B2_2x1', 0, 0, 0, 1.35]]);
 
 /** Textures whose tone changed since the full build. */
