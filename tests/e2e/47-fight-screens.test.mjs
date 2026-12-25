@@ -57,4 +57,38 @@ export default async function (t) {
     );
     check(!off.length, `on a ${width} x ${height} phone these buttons are cut off: ${off.join(', ')}`);
   }
+
+  // There, what to do now is on the screen without scrolling, and it is one red button.
+  await dm.setViewportSize({ width: 360, height: 640 });
+  await dm.getByTestId('tab-combat').click();
+  const now = async (id, message) => {
+    const b = await until(() => dm.getByTestId(id).boundingBox(), message);
+    check(b.y > 0 && b.y + b.height <= 640 && b.height >= 44, `${message}: ${JSON.stringify(b)}`);
+    check((await dm.locator('.dm-panel .button.primary').count()) === 1, 'one red button at a time');
+  };
+  await now('next-turn', "Ana's turn can be ended");
+  await dm.getByTestId('next-turn').click();
+  await dm.getByTestId('fight-now').filter({ hasText: 'Ogre' }).waitFor();
+  await now('helper-do', 'the suggested attack is there');
+  // Choosing an attack by hand says so, and can be called off.
+  await dm.getByRole('button', { name: 'Attack with Greatclub' }).click();
+  await dm.getByTestId('target-bar').getByRole('button', { name: 'Cancel' }).click();
+  // The whole order, and the creature's hit points and turn, are one tap away.
+  await dm.getByTestId('turn-strip').click();
+  await dm.getByTestId('end-fight').waitFor();
+  await dm.getByTestId('turn-strip').click();
+  await dm.getByTestId('fight-about').click();
+  await dm.getByTestId('turn-use').waitFor();
+  await dm.getByTestId('fight-about').click();
+  // What it rolled stands in the panel, not over the map, and then its turn can end.
+  await dm.getByTestId('helper-do').click();
+  await dm.getByTestId('combat-panel').getByTestId('attack-result').waitFor();
+  await now('next-turn', "the ogre's turn can be ended");
+  // The last enemy falls: ending the fight comes first.
+  await dm.getByTestId('fight-about').click();
+  await dm.getByLabel('Hit points for Ogre').fill('99');
+  await dm.getByRole('button', { name: 'Damage' }).click();
+  await now('fight-over', 'the fight can be ended');
+  await dm.getByTestId('fight-over').click();
+  await dm.getByTestId('combat-panel').waitFor({ state: 'detached' });
 }

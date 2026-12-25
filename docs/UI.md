@@ -27,6 +27,11 @@
   the menu.
 - **Pages outside the game** (Home, Join, the lobbies, Settings, sign-in, campaign picker) are one paper sheet
   (`.sheet-page` on `.sheet-desk`), an open book on wide screens.
+- **The DM's phone in a fight** (`useHandheld`, `calm` in `CombatPanel`; a proposal until Noah says yes): one thing to do now, as the only red
+  button, at the bottom; everything else a tap away. One row of buttons over the map. The panel says the round and the order in one line of
+  pictures (a tap opens the whole order, with initiative and "End the fight"), then who it is (a tap on the name opens hit points, conditions,
+  what's used, the stat block), the suggestion, and its attacks as short buttons. What it rolled stands in the panel, not over the map.
+  The Main Screen's label on the map shows only when the Main Screen doesn't follow by itself.
 
 ## Rules
 - Reuse the design system in `styles.css` rather than inventing new looks:

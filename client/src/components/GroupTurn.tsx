@@ -44,7 +44,7 @@ function plansFor(state: RoomState, monsters: Token[], monster: RulesMonster, wa
   return plans;
 }
 
-export function GroupTurn({ store, state, monster, group, onAlone }: { store: GameStore; state: RoomState; monster: RulesMonster; group: GroupOnMap; onAlone: () => void }) {
+export function GroupTurn({ store, state, monster, group, calm, onAlone }: { store: GameStore; state: RoomState; monster: RulesMonster; group: GroupOnMap; /** On a phone: who goes for whom two to a line, with the tags they have on the map. */ calm?: boolean; onAlone: () => void }) {
   const { undo } = useGame(store);
   const combat = state.combat!;
   const [wanted, setWanted] = useState<Record<string, string>>({});
@@ -108,18 +108,34 @@ export function GroupTurn({ store, state, monster, group, onAlone }: { store: Ga
   const moving = ready.some((t) => plans?.[t.id]?.moveTo);
   const hits = done?.rows.flatMap((r) => r.hits).filter((h) => h.result !== 'miss').length ?? 0;
 
+  // (less often wanted: beside the button that ends their turn, on a phone up in the head)
+  const quiet = calm ? 'text-button' : 'button';
+  const other = done
+    ? undo[0]?.label === 'attacks together' && <button className={quiet} disabled={busy} onClick={() => void request(store.request('dm:undo', {}).then(() => setDone(null)))} data-testid="group-undo">Take it all back</button>
+    : <button className={quiet} disabled={busy} onClick={onAlone} data-testid="group-alone">One by one</button>;
+  const nameHere = (t?: Token) => (calm && t?.label ? t.label : t?.name ?? 'Someone');
+  const go = !done && ready.length > 0 && (
+    <button className={`button primary ${calm ? '' : 'block'}`} disabled={busy || !plans || !(attacking || moving)} onClick={attack} data-testid="group-attack">
+      {attacking ? (moving ? `Move and attack with ${attacking}` : `Attack with ${attacking}`) : 'Move closer'}
+    </button>
+  );
+  const end = <button className={`button ${done || !ready.length ? 'primary' : ''}`} disabled={busy} onClick={() => void request(store.request('combat:next', { of: combat.order[combat.turn]?.tokenId, together: true }))} data-testid="group-end">{calm ? 'End turn' : 'End their turn'}</button>;
+
   return (
     <div className="stack-sm group-turn" data-testid="group-turn">
-      <hr className="rule" />
-      <h2 className="fight-now-name" data-testid="fight-now" translate="no">{several(all[0].name)}</h2>
-      <p className="hint">{done ? (hits === 1 ? '1 hit' : `${hits} hits`) : `${able.length} of them act together`}</p>
+      {!calm && <hr className="rule" />}
+      <div className="group-head">
+        <h2 className="fight-now-name" data-testid="fight-now" translate="no">{several(all[0].name)}</h2>
+        <p className="hint">{done ? (hits === 1 ? '1 hit' : `${hits} hits`) : !calm && `${able.length} of them act together`}</p>
+        {calm && other}
+      </div>
       {done ? (
         <>
           <ul className="group-rows">
             {done.rows.map((r) => (
               <li key={r.attackerId} className="group-row" data-testid="group-result">
                 <span className="grow">
-                  <strong translate="no">{nameOf(r.attackerId)}</strong>
+                  <strong translate="no">{nameHere(state.tokens.find((t) => t.id === r.attackerId))}</strong>
                   <span className="hint" translate="no">{nameOf(r.targetId)}</span>
                 </span>
                 <span className="group-hits">
@@ -142,17 +158,17 @@ export function GroupTurn({ store, state, monster, group, onAlone }: { store: Ga
             {ready.map((t) => {
               const p = plans?.[t.id];
               return (
-                <li key={t.id}>
+                <li key={t.id} className={open === t.id ? 'open' : ''}>
                   <button className={`group-row ${open === t.id ? 'on' : ''}`} onClick={() => setOpen(open === t.id ? null : t.id)} aria-expanded={open === t.id} data-testid={`group-${t.name}`}>
                     <TokenFace token={t} state={state} size={36} />
                     <span className="grow">
-                      <strong translate="no">{t.name}</strong>
+                      <strong translate="no">{nameHere(t)}</strong>
                       <span className="hint">
-                        {!p ? (plans ? 'nobody to attack' : 'thinking…') : [p.moveTo ? `moves ${p.moveFt} ft` : '', p.short ? "can't reach this turn" : p.name].filter(Boolean).join(' · ')}
+                        {calm && p ? (p.short ? "can't reach" : p.moveTo ? `moves ${p.moveFt} ft` : p.name) : !p ? (plans ? 'nobody to attack' : 'thinking…') : [p.moveTo ? `moves ${p.moveFt} ft` : '', p.short ? "can't reach this turn" : p.name].filter(Boolean).join(' · ')}
                       </span>
                     </span>
                     {p && <TokenFace token={p.target} state={state} size={30} />}
-                    {p && <span className="group-target" translate="no">{p.target.name}</span>}
+                    {p && !calm && <span className="group-target" translate="no">{p.target.name}</span>}
                   </button>
                   {open === t.id && (
                     <div className="pill-grid group-foes">
@@ -166,30 +182,25 @@ export function GroupTurn({ store, state, monster, group, onAlone }: { store: Ga
             })}
           </ul>
           {!ready.length && <p className="hint">They have all used their Action.</p>}
-          {ready.length > 0 && foes.length > 1 && (
+          {ready.length > 0 && foes.length > 1 && (!calm || open) && (
             <div className="pill-grid" role="group" aria-label="All on one">
               {foes.slice(0, 6).map((f) => (
                 <button key={f.id} className="pill" onClick={() => aimAt(ready.map((t) => t.id), f.id)} data-testid={`all-on-${f.name}`}>{`All on ${f.name}`}</button>
               ))}
             </div>
           )}
-          {ready.length > 0 && <p className="hint">Tap a row, then someone on the map, to change who it attacks. Drag one to move it first.</p>}
+          {ready.length > 0 && !calm && <p className="hint">Tap a row, then someone on the map, to change who it attacks. Drag one to move it first.</p>}
         </>
       )}
       {error && <p className="error">{error}</p>}
-      <div className="fight-foot">
-        {!done && ready.length > 0 && (
-          <button className="button primary block" disabled={busy || !plans || !(attacking || moving)} onClick={attack} data-testid="group-attack">
-            {attacking ? (moving ? `Move and attack with ${attacking}` : `Attack with ${attacking}`) : 'Move closer'}
-          </button>
-        )}
-        <div className="button-row">
-          <button className={`button ${done || !ready.length ? 'primary' : ''}`} disabled={busy} onClick={() => void request(store.request('combat:next', { of: combat.order[combat.turn]?.tokenId, together: true }))} data-testid="group-end">End their turn</button>
-          {done
-            ? undo[0]?.label === 'attacks together' && <button className="button" disabled={busy} onClick={() => void request(store.request('dm:undo', {}).then(() => setDone(null)))} data-testid="group-undo">Take it all back</button>
-            : <button className="button" disabled={busy} onClick={onAlone} data-testid="group-alone">One by one</button>}
+      {calm ? (
+        <div className="fight-foot button-row">{go}{end}</div>
+      ) : (
+        <div className="fight-foot">
+          {go}
+          <div className="button-row">{end}{other}</div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

@@ -6,7 +6,7 @@ import type { TrapKind } from '../../../shared/traps.ts';
 import type { Member, RoomState, Token, TokenKind } from '../../../shared/protocol.ts';
 import { useGame, type GameStore } from '../game.ts';
 import { KeptOutList, RemoveButtons } from '../components/KeepOut.tsx';
-import { settingsLink, usePanelSide, useSettings } from '../settings.ts';
+import { settingsLink, useHandheld, usePanelSide, useSettings } from '../settings.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
 import { WaitingBar } from '../components/Reaction.tsx';
 import { AskForRoll, AttemptResult, ClearOf, DmAttempts } from '../components/Attempts.tsx';
@@ -112,6 +112,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const { dmRoofs, dmSound, dmVolume } = useSettings();
   const highlight = useLocalHighlight();
   const side = usePanelSide();
+  const handheld = useHandheld();
   const [error, setError] = useState<string | null>(null);
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
 
@@ -239,7 +240,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const showEdge = atEdge && !preview && edgeDismissed !== `${state.placeId}|${partyAt}`;
   const { combat } = state;
   return (
-    <div className={`game-layout dm-layout panel-${side}`} data-testid="dm-game">
+    <div className={`game-layout dm-layout panel-${side} ${handheld && combat ? 'calm' : ''}`} data-testid="dm-game">
       {dmSound === 'on' && <TableSound state={state} volume={dmVolume} along={state.playing} />}
       <div className="game-board" ref={boardRef}>
         <div className="strike-edge on-dm">
@@ -358,9 +359,9 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           localHighlight={preview ? null : highlight.local}
           bubbles={preview ? undefined : bubbles}
         />
-        {/* Over the map: the fight (top left), and the few things the DM needs all the time (top right). */}
+        {/* Over the map: the fight (top left; on a phone its panel says the round), and the few things the DM needs all the time (top right). */}
         <div className={`hud dm-top ${combat?.round ? 'fighting' : ''}`}>
-          {combat && (
+          {combat && !handheld && (
             <button className="plate fight-chip" onClick={() => setPanel('combat')} data-testid="fight-chip">
               <Icon name="swords" size={18} />
               {combat.round ? `Fight · Round ${combat.round}` : 'Fight · rolling initiative'}
@@ -656,6 +657,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             onRoll={targeting.show}
             targeting={targeting}
             group={group}
+            calm={handheld}
             onSelect={(id) => {
               setSelectedId(id);
               setPanel('add');
@@ -742,7 +744,8 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
         </>
         )}
       </aside>
-      <RollResult roll={targeting.result} onClose={targeting.clearResult} />
+      {/* (on a phone in a fight it stands in the panel, not over the map) */}
+      {!(handheld && combat && panel === 'combat') && <RollResult roll={targeting.result} onClose={targeting.clearResult} fade />}
       {shopFor && state.tokens.find((t) => t.id === shopFor) && state.characters.find((c) => c.id === state.tokens.find((t) => t.id === shopFor)!.characterId) && (
         <ShopScreen
           store={store}

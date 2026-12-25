@@ -764,14 +764,6 @@ label.check input, .check-row input { width: auto; margin: 0; }
   .dm-toolbar .tool { font-size: 0; gap: 0; padding: 4px 8px; }
   .dm-toolbar .tool .icon { width: 20px; height: 20px; }
   .fight-start { font-size: 0; gap: 0; }
-  /* (a phone: the buttons on the first line, the fight under them, so nothing falls off the side) */
-  .dm-top { flex-wrap: wrap; row-gap: 4px; }
-  .dm-top > .grow { display: none; }
-  .dm-top:has(> .fight-chip) > .grow { display: block; order: 1; flex: 0 0 100%; }
-  .dm-toolbar { margin-left: auto; }
-  .dm-top > .fight-chip, .dm-top > .show-fight { order: 2; }
-  .dm-top > .fight-chip { margin-left: auto; }
-  .dm-layout .game-board:has(.fight-chip) .preview-banner { top: calc(max(10px, env(safe-area-inset-top)) + 106px); }
 }
 .edge-note { display: flex; align-items: center; gap: var(--sp-2); padding: 4px 4px 4px var(--sp-3); margin-bottom: var(--sp-3); }
 .edge-note .text-button { text-align: left; white-space: normal; }
@@ -829,6 +821,42 @@ label.check input, .check-row input { width: auto; margin: 0; }
 button.turn-use-box:hover { background: var(--accent-soft); }
 .turn-use-box.used { color: var(--text-soft); border-style: dashed; }
 .fight-foot { position: sticky; bottom: calc(-1 * var(--sp-4)); margin: var(--sp-2) calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)); padding: var(--sp-2) var(--sp-4) var(--sp-4); background: var(--paper); background-color: var(--bg); background-attachment: local; }
+.fight-foot.button-row { margin-top: var(--sp-2); }
+/* On a phone (CombatPanel's `calm`): the order in one line, who it is, and the one thing to do. */
+.calm .table-frame:not(:has(.frame-follow)) { display: none; }
+.calm .dm-tabs { margin-bottom: var(--sp-1); }
+.turn-strip { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 46px; padding: 0; border: 0; background: none; color: var(--text); text-align: left; }
+.turn-strip > .icon, .calm .fight-now-name .icon { flex: none; color: var(--accent); }
+.turn-round { flex: none; font: 400 var(--fs-m)/1.1 var(--font-head); color: var(--accent); }
+.turn-faces { flex: 1; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.turn-faces > span { padding: 3px; border-radius: var(--r-s); }
+.turn-faces > .now { background: var(--leather); box-shadow: var(--leather-frame); }
+.turn-faces .now .turn-pic { background: var(--surface); }
+.turn-faces .turn-count { font-size: var(--fs-xs); }
+button.fight-now { width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; }
+button.fight-now .grow { display: grid; }
+.calm .fight-now-name { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xl); color: var(--accent); }
+.calm .fight-now .seal { width: 46px; height: 46px; }
+.calm .fight-now .seal b { font-size: var(--fs-m); }
+.calm-idea { min-height: 28px; }
+.calm .attack-cards { display: flex; flex-wrap: wrap; gap: 6px; }
+.calm .attack-cards > .button { width: auto; }
+.calm .attack-card, .calm .attack-card.lead { position: relative; min-height: 44px; padding: 2px 12px; border: 1px solid var(--line-strong); box-shadow: none; }
+.calm .attack-card:focus-within { outline: 2px solid var(--accent); }
+.calm .attack-card strong { font-size: var(--fs-m); }
+.calm .attack-card .hint, .calm .attack-big { display: none; }
+.calm .attack-card > .button { position: absolute; inset: 0; min-height: 0; opacity: 0; }
+.calm .fight-panel :is(.text-button, .button.small, .pill, .segmented > button) { min-height: 44px; }
+.calm .fight-panel > .action-bar { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+/* (its buttons stay at the bottom of the panel, also with the turn order open above) */
+.calm .group-turn { display: contents; }
+.group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); }
+.group-head .hint { margin: 0; }
+.group-head > .fight-now-name { flex: 0 0 100%; }
+.calm .group-head > .fight-now-name { flex: 0 1 auto; }
+.calm .group-head > .hint { flex: 1; }
+.calm .group-rows { grid-template-columns: 1fr 1fr; }
+.calm .group-rows > .open { grid-column: 1 / -1; }
 .selected-head { display: flex; align-items: center; gap: 10px; padding-bottom: var(--sp-2); background: var(--rule) bottom / 100% 9px no-repeat; }
 .selected-head strong { font: 400 var(--fs-xl)/1.2 var(--font-head); }
 .selected-head .hint { margin: 0; }

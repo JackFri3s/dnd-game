@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { dist, inRange, type Point } from '../../../shared/geometry.ts';
 import { type Step, squaresBetween } from '../../../shared/grid.ts';
 import { reachable } from '../../../shared/movement.ts';
@@ -111,11 +111,12 @@ export function strikeOf(s: Plan['attack'][number]) {
   return { label: s.label, toHit: s.toHit, damage: d.dice, damageBonus: d.bonus, damageType: d.type, melee: s.melee, rangeFt: s.rangeFt, longFt: s.longFt, ...(s.extra?.length ? { extra: s.extra } : {}) };
 }
 
-export function MonsterHelper({ store, state, token, monster, onRoll }: { store: GameStore; state: RoomState; token: Token; monster: RulesMonster; onRoll: (r: DiceRoll) => void }) {
+/** `calm`: on a phone the suggestion is one line with its button at the bottom, beside `end`; the monster's other attacks (`children`) in between. */
+export function MonsterHelper({ store, state, token, monster, onRoll, calm, children }: { store: GameStore; state: RoomState; token: Token; monster: RulesMonster; onRoll: (r: DiceRoll) => void; calm?: { done: boolean; end: (next: boolean) => ReactNode }; children?: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const plan = planFor(state, token, monster);
-  if (!plan) return null;
+  if (!plan && !calm) return null;
 
   async function run(move: boolean, attack: boolean) {
     if (!plan) return;
@@ -139,20 +140,47 @@ export function MonsterHelper({ store, state, token, monster, onRoll }: { store:
     }
   }
 
+  const words = plan && (
+    <>
+      {plan.moveTo ? `move ${plan.moveFt} ft toward ${plan.target.name}, then ` : ''}
+      {plan.short ? `it can't reach ${plan.target.name} this turn (Dash?)` : `${plan.name} on ${plan.target.name}`}
+      {plan.blocked ? ' · a wall is in the way: move it by hand' : ''}
+    </>
+  );
+  const attack = plan && !plan.short && (
+    <button className="button primary" disabled={busy} onClick={() => run(true, true)} data-testid="helper-do">
+      {plan.moveTo ? 'Move and attack' : `Attack ${plan.target.name}`}
+    </button>
+  );
+  if (calm) {
+    const go = !calm.done && plan && (attack || plan.moveTo) ? plan : null;
+    return (
+      <>
+        {go && (
+          <div className="row calm-idea" data-testid="monster-helper">
+            <span className="grow"><span className="hint">Suggestion:</span> {words}</span>
+            {go.moveTo && !go.short && (
+              <button className="text-button" disabled={busy} onClick={() => run(true, false)} data-testid="helper-move">Just move</button>
+            )}
+          </div>
+        )}
+        {children}
+        {error && <p className="error">{error}</p>}
+        <div className="fight-foot button-row">
+          {go && (attack || <button className="button primary" disabled={busy} onClick={() => run(true, false)} data-testid="helper-move">Move closer</button>)}
+          {calm.end(!go)}
+        </div>
+      </>
+    );
+  }
   return (
     <div className="card stack-sm monster-helper" data-testid="monster-helper">
       <div>
-        <strong>Suggestion:</strong> {plan.moveTo ? `move ${plan.moveFt} ft toward ${plan.target.name}, then ` : ''}
-        {plan.short ? `it can't reach ${plan.target.name} this turn (Dash?)` : `${plan.name} on ${plan.target.name}`}
-        {plan.blocked ? ' · a wall is in the way: move it by hand' : ''}
+        <strong>Suggestion:</strong> {words}
       </div>
       <div className="button-row">
-        {!plan.short && (
-          <button className="button primary" disabled={busy} onClick={() => run(true, true)} data-testid="helper-do">
-            {plan.moveTo ? 'Move and attack' : `Attack ${plan.target.name}`}
-          </button>
-        )}
-        {plan.moveTo && (
+        {attack}
+        {plan!.moveTo && (
           <button className="button" disabled={busy} onClick={() => run(true, false)} data-testid="helper-move">
             Just move
           </button>
