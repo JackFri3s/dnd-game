@@ -59,6 +59,7 @@ export default async function (t) {
   await ben.getByTestId('inside-Goblin Boss').waitFor();
   check((await ben.getByTestId('inside-Ana').innerText()).includes('your side'), 'Ana is marked as a friend in the cone');
   await ben.getByTestId('in-area-Ana').waitFor({ state: 'attached' });
+  const flares = Promise.all([table, ben].map((p) => p.getByTestId('area-Burning Hands').waitFor({ state: 'attached' })));
   await ben.getByTestId('cast').click();
   // Afterwards the caster sees what happened.
   const result = ben.getByTestId('attack-result');
@@ -66,9 +67,10 @@ export default async function (t) {
   check(/saved|failed/.test(await result.innerText()), 'the result says who saved');
   // Ana got burned: her phone says so.
   await ana.getByTestId('hp-notice').filter({ hasText: /You took \d+ damage/ }).waitFor();
-  // The cone flares, then goes from every map.
-  await table.getByTestId('area-Burning Hands').waitFor({ state: 'detached', timeout: 10000 });
-  await ben.getByTestId('area-Burning Hands').waitFor({ state: 'detached', timeout: 5000 });
+  // The cone flares on every map (seen there first: a map that has yet to show it has none
+  // either), then goes from all of them.
+  await flares;
+  await Promise.all([table, ben].map((p) => p.getByTestId('area-Burning Hands').waitFor({ state: 'detached', timeout: 10000 })));
 
   // A fight. On Ana's turn: Healing Word (Bonus Action, a slot), then Guiding Bolt: refused, one slot a turn.
   await dm.getByTestId('tab-combat').click();

@@ -261,6 +261,17 @@ export async function toTurnOf(dm, p) {
   await p.getByTestId('end-turn').waitFor();
 }
 
+/**
+ * A player ends their turn, and the DM's side has it too: asked too early whose turn it is, it
+ * would still be theirs.
+ */
+export async function endTurn(dm, p) {
+  const mine = await p.getByTestId('combat-bar').getAttribute('data-token');
+  await p.getByTestId('end-turn').click();
+  await p.getByTestId('end-turn').waitFor({ state: 'detached' });
+  await until(async () => (await dm.getByTestId('combat-panel').getAttribute('data-now')) !== mine, "the player's turn should be over for the DM too");
+}
+
 /** Makes a place from the DM's World tab and takes the party there. */
 export async function makePlace(dm, { kind = 'Village', description = '', size } = {}) {
   await dm.getByTestId('tab-world').click();

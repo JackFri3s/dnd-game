@@ -831,7 +831,7 @@ export interface Requests {
   };
   'combat:initiative': { args: { tokenId: string; value?: number }; result: { init: number } }; // value omitted = roll
   'combat:begin': { args: Record<string, never>; result: null }; // DM: rolls anyone missing, round 1
-  'combat:next': { args: { together?: boolean }; result: null }; // DM or whoever's turn it is (`together`: DM, the whole group whose turn it is)
+  'combat:next': { args: { of?: string; together?: boolean }; result: null }; // DM or whoever's turn it is (`of`: whose turn it ends, `together`: DM, the whole group whose turn it is)
   /** DM: the monsters of one kind whose turn it is move and attack, one after another (see Combat.together). */
   'combat:together': {
     args: { rows: { attackerId: string; targetId: string; moveTo?: { x: number; y: number }; attacks: (StrikeWith & { melee?: boolean; rangeFt?: number; longFt?: number })[] }[] };

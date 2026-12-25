@@ -256,6 +256,8 @@ export const combatRequests = {
     const combat = room.combat;
     if (!combat || combat.round === 0) throw new GameError('The fight has not begun.');
     const current = room.tokens[combat.order[combat.turn]?.tokenId];
+    // (that turn is over already: a player and the DM both ended it, and nobody's turn may be skipped)
+    if (msg.of && msg.of !== current?.id) return null;
     requireDmOrOwner(me, current?.ownerId, "It's not your turn.");
     // The end of its turn: effects run down, and it repeats saves against what holds it.
     // (a group that acted together ends it together)

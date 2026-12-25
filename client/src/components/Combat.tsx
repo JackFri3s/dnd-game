@@ -682,7 +682,7 @@ export function CombatBar({ store, state, token, about, onBack }: {
                 </>
               )}
             </span>
-            <button className="button primary small end-turn" onClick={() => run(store.request('combat:next', {}))} data-testid="end-turn">
+            <button className="button primary small end-turn" onClick={() => run(store.request('combat:next', { of: current.id }))} data-testid="end-turn">
               End turn
             </button>
           </div>
@@ -1024,7 +1024,7 @@ export function CombatPanel({
             </>
           )}
           <div className="fight-foot">
-            <button className="button primary block" onClick={() => run(store.request('combat:next', {}))} data-testid="next-turn">
+            <button className="button primary block" onClick={() => run(store.request('combat:next', { of: current.id }))} data-testid="next-turn">
               {`End ${current.kind === 'player' ? current.name : `the ${current.name}`}'s turn`}
             </button>
           </div>

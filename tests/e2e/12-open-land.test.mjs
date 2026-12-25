@@ -1,6 +1,6 @@
 // Open land: a map of the country with edges. The DM makes a small one with a cave; at the edge
 // of the map the DM opens the travel map from there; the cave is made and left again.
-import { check, drag, makePlace, startGame } from './helpers.mjs';
+import { centre, check, drag, makePlace, startGame } from './helpers.mjs';
 
 export default async function (t) {
   const { table, dm } = await startGame(t, { players: ['Ana'] });
@@ -16,12 +16,10 @@ export default async function (t) {
   await dm.mouse.move(board.x + board.width / 2, board.y + board.height / 2);
   for (let i = 0; i < 3; i++) await dm.mouse.wheel(0, 400);
   await dm.waitForTimeout(400);
-  for (let i = 0; i < 6 && !(await dm.getByTestId('edge-travel').count()); i++) {
-    const token = await dm.getByTestId('token-Ana').boundingBox();
-    const at = { x: token.x + token.width / 2, y: token.y + token.height / 2 };
-    await drag(dm, at, { x: at.x - 30, y: at.y });
-    await dm.waitForTimeout(400);
-  }
+  // (let go a little past the edge, she stands at the edge)
+  const ana = await centre(dm.getByTestId('token-Ana'));
+  const land = await dm.getByTestId('board').boundingBox();
+  await drag(dm, ana, { x: land.x - 20, y: ana.y });
   await dm.getByTestId('edge-travel').click();
   await dm.getByTestId('travel-to').waitFor();
 
