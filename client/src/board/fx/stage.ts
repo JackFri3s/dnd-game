@@ -345,8 +345,16 @@ export class Stage {
     if (high.length && area) this.marks.push({ kept: high, high: true, area });
     // (at most so many: the oldest go)
     const most = this.most < MOST.full ? 160 : 420;
+    // (and at most so much picture over each other: ten Fireballs in one place would slow every frame)
+    const wide = (this.most < MOST.full ? 250 : 600) * UNIT * UNIT;
+    const size = (m: { kept: Kept[] }) => m.kept.reduce((sum, k) => sum + k.o.w * k.o.w, 0);
     let n = this.marks.reduce((sum, m) => sum + m.kept.length, 0);
-    while (n > most && this.marks.length > 1) n -= this.marks.shift()!.kept.length;
+    let w = this.marks.reduce((sum, m) => sum + size(m), 0);
+    while ((n > most || w > wide) && this.marks.length > 1) {
+      const old = this.marks.shift()!;
+      n -= old.kept.length;
+      w -= size(old);
+    }
     this.layMarks();
   }
   /** Marks of areas that are over go; with `all`, those of no area too. Whether something changed. */

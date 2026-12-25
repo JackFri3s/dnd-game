@@ -325,13 +325,17 @@ export class Effects {
     }
   }
 
+  /** How long the map leaves the device alone after a frame of an effect (ms): where one takes long, taps come first. */
+  get rest(): number {
+    return this.running.length && this.slow > 90 ? Math.min(200, this.slow / 2) : 0;
+  }
+
   /** Fewer pieces when the frames come slowly, more again when they don't. */
   private pace(now: number) {
     const S = this.stage!;
     const ms = this.ticked ? now - this.ticked : 16;
     this.ticked = now;
-    if (ms > 400) return;
-    this.slow = this.slow * 0.8 + ms * 0.2;
+    this.slow = this.slow * 0.8 + Math.min(ms, 500) * 0.2;
     const most = this.spec?.small ? 0.5 : 1;
     if (this.slow > 42) S.q = Math.max(0.3, S.q * 0.94);
     else if (this.slow < 24) S.q = Math.min(most, S.q * 1.02);

@@ -184,6 +184,7 @@ export class MapEngine {
   }
 
   private effects = '';
+  private rested = 0;
 
   private loop = (now: number) => {
     this.frame = 0;
@@ -195,7 +196,7 @@ export class MapEngine {
     this.tiles.ask(now);
     const fading = this.tiles.animate(now);
     // (creatures walking or turning)
-    if (this.overlay.tick(now)) this.dirty = true;
+    if ((this.dirty || now >= this.rested) && this.overlay.tick(now)) this.dirty = true;
     // (for checks: how many effects play, and the most pieces and squares of picture so far)
     const { running, peak, cover } = this.overlay.effects.load;
     const effects = `${running} ${peak} ${cover}`;
@@ -207,6 +208,7 @@ export class MapEngine {
       const t0 = performance.now();
       this.app.render();
       this.onFrame(performance.now() - t0);
+      this.rested = now + this.overlay.effects.rest;
     }
     // (on the page for checks and screenshots: whether every tile on screen is painted)
     const painted = this.tiles.settled ? 'yes' : 'no';
