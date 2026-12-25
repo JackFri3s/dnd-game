@@ -146,6 +146,8 @@ export interface Token {
   label: string; // 1-2 letters shown on the token
   color: string;
   kind: TokenKind;
+  /** Up on the wall round a village or a town: how high, in feet (left out: on the ground). Set by the server. */
+  up?: number;
   ownerId: string | null; // the player who controls it (null = DM only)
   speedFt: number;
   characterId?: string; // the character this token stands for

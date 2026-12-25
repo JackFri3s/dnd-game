@@ -2346,5 +2346,15 @@
 "cave": "cueva",
 "dungeon": "mazmorra",
 "open land": "campo abierto",
-"empty map": "mapa vacío"
+"empty map": "mapa vacío",
+"The stairs of the wall": "Las escaleras de la muralla",
+"A ladder on the wall": "Una escalera de mano en la muralla",
+"Go up on the wall": "Subir a la muralla",
+"Come down from the wall": "Bajar de la muralla",
+"Takes {} of movement": "Cuesta {} de movimiento",
+"There is no way up there from here.": "No se puede subir ahí desde aquí.",
+"There is no way down there from here.": "No se puede bajar ahí desde aquí.",
+"Up on the wall": "En lo alto de la muralla",
+"the battlements": "las almenas",
+"the wall": "la muralla"
 }

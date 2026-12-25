@@ -10,6 +10,7 @@ import type { BuildingType, Roof, RoofLook } from '../places.ts';
 import { boxOf, centreOf, distToPolyline, overlaps, pointInPoly, r2, rect, segmentIntersection, walker } from '../shapes.ts';
 import { buildingFrame, hasUpstairs, makeBuilding, pickShape, type Shape } from '../buildings.ts';
 import { LOT, Lots, groundWarp, probesOf, type Frame } from '../settle.ts';
+import { nearWall } from './walls.ts';
 import type { Squared } from './square.ts';
 
 /** Who keeps each kind of building (houses have nobody in particular). */
@@ -79,7 +80,7 @@ export type Built = {
 export type Spot = { p: Point; dir: number; side: number; w: number; main: boolean; sq?: boolean };
 
 export function builders(village: Squared) {
-  const { ARRIVAL_CLEAR, R, arrive, c, ctx, entrances, f, features, gates, grid, h, npcs, piers, ringLine, river, riverW, rng, roads, seed, sqR, square, town, villageName, w } = village;
+  const { ARRIVAL_CLEAR, R, arrive, c, ctx, entrances, f, features, gates, grid, h, npcs, piers, river, riverW, rng, roads, seed, sqR, square, town, villageName, w, wallKeep } = village;
   // ---- buildings along the roads and round the square, facing them (with their insides: walk
   // straight in); yards behind them, things outside them ----
   const lots = new Lots();
@@ -92,8 +93,7 @@ export function builders(village: Squared) {
     }
     return out;
   });
-  const ringBand = Math.max(5, Math.round(R * 0.3));
-  // Whether a line (a road's middle, the town wall) runs across an outline, even between the probes.
+  // Whether a line (a road's middle) runs across an outline, even between the probes.
   const cutsAcross = (poly: Point[], box: number[], line: Point[]) => {
     for (let j = 0; j < line.length - 1; j++) {
       const p = line[j];
@@ -102,26 +102,6 @@ export function builders(village: Squared) {
       if (poly.some((a, i) => !!segmentIntersection(a, poly[(i + 1) % poly.length], p, q)) || pointInPoly(p, poly)) return true;
     }
     return false;
-  };
-  // The town wall in short pieces with their boxes, like the roads.
-  const ringPieces: { pts: Point[]; box: number[] }[] = [];
-  for (let i = 0; i < ringLine.length - 1; i += 8) {
-    const pts = ringLine.slice(i, i + 9);
-    ringPieces.push({ pts, box: boxOf(pts, 2.5) });
-  }
-  // Points every square round an outline.
-  const alongEdges = (poly: Point[]) =>
-    poly.flatMap((a, i) => {
-      const b = poly[(i + 1) % poly.length];
-      const n = Math.max(1, Math.ceil(dist(a, b)));
-      return Array.from({ length: n }, (_, k) => ({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n }));
-    });
-  const nearRing = (poly: Point[], reach = 2.2) => {
-    const own = boxOf(poly, 0);
-    const pieces = ringPieces.filter((r) => overlaps(r.box, own));
-    if (!pieces.length) return false;
-    const pts = alongEdges(poly);
-    return pieces.some((r) => cutsAcross(poly, own, r.pts) || pts.some((p) => distToPolyline(p, r.pts) < reach));
   };
   const ringDist = (p: Point) => Math.hypot((p.x - c.x) / 1.4, (p.y - c.y) / 1.25);
   /**
@@ -136,8 +116,7 @@ export function builders(village: Squared) {
     if (roadBoxes.some((r) => overlaps(r.box, box) && (probes.some((p) => distToPolyline(p, r.pts) < r.w / 2 + roadM) || (roadM >= 0 && cutsAcross(poly, own, r.pts))))) return false;
     if (river && probes.some((p) => distToPolyline(p, river!) < riverW / 2 + 1.2)) return false;
     if (!squareOk && probes.some((p) => pointInPoly(p, square))) return false;
-    const cc = centreOf(poly);
-    if (ringLine.length && Math.abs(ringDist(cc) - R) < ringBand * 1.5 + 4 && nearRing(poly, 1.8)) return false;
+    if (nearWall(wallKeep, poly, 0)) return false;
     if (piers.some((q) => probes.some((p) => distToPolyline(p, q) < 1.4))) return false;
     return true;
   };
@@ -154,7 +133,7 @@ export function builders(village: Squared) {
       if (roadBoxes.some((r) => overlaps(r.box, box) && (probes.some((p) => distToPolyline(p, r.pts) < r.w / 2 + 0.25) || cutsAcross(poly, own, r.pts)))) return false;
       if (river && probes.some((p) => distToPolyline(p, river!) < riverW / 2 + 1.2)) return false;
       if (probes.some((p) => pointInPoly(p, square))) return false;
-      if (ringLine.length && Math.abs(ringDist(cc) - R) < rad + ringBand * 1.5 && nearRing(poly)) return false;
+      if (nearWall(wallKeep, poly, 0.4)) return false;
       if (piers.some((q) => probes.some((p) => distToPolyline(p, q) < 1.4))) return false;
       return true;
     });
@@ -198,6 +177,8 @@ export function builders(village: Squared) {
     // (never in front of another building's door, and its own door never up against a wall)
     const dp = made.door.front;
     if (lots.hits(rect(dp.x, dp.y, 0.6, 0.6, 0), 0.7, [LOT.building])) return null;
+    // (nor with its doorstep on the wall round the place)
+    if (nearWall(wallKeep, rect(dp.x, dp.y, 0.6, 0.6, 0), 0.9)) return null;
     if (entrances.some((e) => e.kind === 'building' && made.footprint.some((poly) => pointInPoly(e, poly) || distToPolyline(e, [...poly, poly[0]]) < 1.2))) return null;
     village.count++;
     for (const poly of made.footprint) {

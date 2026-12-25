@@ -459,6 +459,22 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
       case 'fence':
         out.push({ t: 'fence', pts: pts(f.pts, 2), ...(f.stone ? { stone: true } : {}), ...(FENCE_LOOKS.includes(f.look as FenceLook) ? { look: f.look as FenceLook } : {}) });
         break;
+      case 'rampart': {
+        const list = (v: unknown, max: number) => (Array.isArray(v) ? (v.slice(0, max) as Record<string, unknown>[]).filter((b) => b && typeof b === 'object') : []);
+        const at = (b: Record<string, unknown>) => ({ x: n(b.x, bound.w), y: n(b.y, bound.h), w: size(b.w), d: size(b.d), a: angle(b.a) });
+        out.push({
+          t: 'rampart',
+          kind: one(f.kind, ['stone', 'logs'] as const, 'stone'),
+          thick: num(f.thick, 0.3, 10),
+          high: num(f.high, 5, 40),
+          ...(f.walk ? { walk: true } : {}),
+          lines: (Array.isArray(f.lines) ? f.lines.slice(0, 40) : []).map((l) => pts(l, 2)),
+          towers: list(f.towers, 80).map(at),
+          gates: list(f.gates, 24).map((g) => ({ ...at(g), len: size(g.len), over: one(g.over, ['road', 'river'] as const, 'road'), ...(g.top ? { top: true } : {}), ...(g.rooms ? { rooms: true } : {}) })),
+          ups: list(f.ups, 80).map((u) => ({ kind: one(u.kind, ['stairs', 'ladder'] as const, 'ladder'), ...at(u), path: pts(u.path, 2).slice(0, 10) })),
+        });
+        break;
+      }
       case 'square':
         out.push({ t: 'square', poly: pts(f.poly, 3), ...(SQUARE_SHAPES.includes(f.shape as SquareShape) ? { shape: f.shape as SquareShape } : {}), ...(typeof f.edge === 'number' ? { edge: num(f.edge, 0, 1) } : {}), ...(Array.isArray(f.core) && f.core.length >= 3 ? { core: pts(f.core, 3) } : {}) });
         break;

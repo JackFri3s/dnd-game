@@ -7,10 +7,11 @@ import type { BuildingType } from '../places.ts';
 import { angleDiff, boxOf, centreOf, distToPolyline, overlaps, pointInPoly, rect, walker } from '../shapes.ts';
 import { inPlot, plotAt, type Plot } from '../plots.ts';
 import { LOT, Lots, convex, probesOf } from '../settle.ts';
+import { nearWall } from './walls.ts';
 import type { Builders } from './builders.ts';
 
 export function linePlots(village: Builders) {
-  const { R, arrive, build, c, crisp, ctx, cutsAcross, f, h, important, lots, max, river, riverW, rng, roadBoxes, roads, sqR, square, squareLoop, squareSpots, town, tryAt, w } = village;
+  const { R, arrive, build, c, crisp, ctx, cutsAcross, f, h, important, lots, max, river, riverW, rng, roadBoxes, roads, sqR, square, squareLoop, squareSpots, town, tryAt, w, wallKeep } = village;
   // ---- villages: the street fronts cut into plots (shared/plots.ts), round the square first,
   // then along the main road, the other roads and the lanes; each plot with its house at the
   // front facing the street and its yard behind, neighbours sharing their boundaries. The plots
@@ -36,6 +37,7 @@ export function linePlots(village: Builders) {
       const box = boxOf(poly, 3);
       const ob = boxOf(poly, 0);
       if (roadBoxes.some((r) => overlaps(r.box, box) && (probes.some((p) => distToPolyline(p, r.pts) < r.w / 2 + (r.of === own ? -0.2 : 0.1)) || (r.of !== own && cutsAcross(poly, ob, r.pts))))) return false;
+      if (nearWall(wallKeep, poly, 0)) return false;
       return !(river && probes.some((p) => distToPolyline(p, river!) < riverW / 2 + 1.2));
     };
     const pointFree = (q: Point) => {
@@ -43,6 +45,7 @@ export function linePlots(village: Builders) {
       const box = [q.x - 3, q.y - 3, q.x + 3, q.y + 3];
       if (roadBoxes.some((r) => overlaps(r.box, box) && distToPolyline(q, r.pts) < r.w / 2 + 0.15)) return false;
       if (river && distToPolyline(q, river) < riverW / 2 + 1.3) return false;
+      if (nearWall(wallKeep, [q], 0)) return false;
       return !plotLots.hits([{ x: q.x - 0.05, y: q.y - 0.05 }, { x: q.x + 0.05, y: q.y - 0.05 }, { x: q.x + 0.05, y: q.y + 0.05 }, { x: q.x - 0.05, y: q.y + 0.05 }], -0.02) && !lots.hits([{ x: q.x - 0.3, y: q.y - 0.3 }, { x: q.x + 0.3, y: q.y - 0.3 }, { x: q.x + 0.3, y: q.y + 0.3 }, { x: q.x - 0.3, y: q.y + 0.3 }], 0.1, [LOT.building]);
     };
     // First the square, lined all round: house fronts in a row along each side, facing in, a

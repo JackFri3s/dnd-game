@@ -1246,6 +1246,10 @@ export function shiftFeature(f: Feature, dx: number, dy: number): Feature {
       return { ...f, a: sp(f.a), b: sp(f.b) };
     case 'cells':
       return f;
+    case 'rampart': {
+      const moved = <T extends Point>(list: T[]) => list.map((b) => ({ ...b, ...sp(b) }));
+      return { ...f, lines: f.lines.map((l) => l.map(sp)), towers: moved(f.towers), gates: moved(f.gates), ups: f.ups.map((u) => ({ ...u, ...sp(u), path: u.path.map(sp) })) };
+    }
     default:
       return { ...f, ...sp(f) };
   }

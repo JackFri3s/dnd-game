@@ -4,6 +4,7 @@
 import type { Point } from '../geometry.ts';
 import type { Feature } from '../places.ts';
 import { makeNoise, makeRng } from '../random.ts';
+import { rampartSolids } from '../rampart.ts';
 import { boxOf, distToPolyline, distToSegment, nearestOnLine, overlaps, partOutline, pointInPoly, r2, rect, traceOutlines } from '../shapes.ts';
 import { simplifyLine } from '../settle.ts';
 import type { Yarded } from './yards.ts';
@@ -114,6 +115,7 @@ const footprint = (b: Extract<Feature, { t: 'building' }>): Point[][] => (b.part
 export function wear(village: Yarded) {
   const { crisp, entrances, features, h, seed, square, town, w } = village;
   if (town) return;
+  const rampart = features.flatMap((f) => (f.t === 'rampart' ? rampartSolids(f) : []));
   const buildings = features.filter((f): f is Extract<Feature, { t: 'building' }> => f.t === 'building');
   const fences = features.filter((f): f is Extract<Feature, { t: 'fence' }> => f.t === 'fence');
 
@@ -127,6 +129,7 @@ export function wear(village: Yarded) {
     const walls = new Raster(w, h);
     for (const b of buildings) for (const p of footprint(b)) if (by(p)) walls.poly(p, 0.1);
     for (const f of fences) if (by(f.pts)) walls.line(f.pts, 0.3);
+    for (const p of rampart) if (by(p)) walls.poly(p, 0.3);
     for (const f of features) {
       if ((f.t === 'field' || f.t === 'rock') && by(f.poly)) walls.poly(f.poly);
       else if (f.t === 'tree' && by([f])) walls.poly(rect(f.x, f.y, f.r, f.r, 0));
@@ -282,6 +285,7 @@ export function wear(village: Yarded) {
   const blocks = new Raster(w, h);
   for (const b of buildings) for (const p of footprint(b)) blocks.poly(p);
   for (const f of fences) blocks.line(f.pts, 0.2);
+  for (const p of rampart) blocks.poly(p);
   for (const f of features) {
     if (f.t === 'well') blocks.poly(rect(f.x, f.y, 1.5, 1.5, 0));
     else if (f.t === 'stall') blocks.poly(rect(f.x, f.y, f.w, f.h, f.a));

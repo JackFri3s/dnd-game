@@ -2,8 +2,10 @@ import srd from '../../client/src/rules/srd-2024.json' with { type: 'json' };
 import { type Cover, coverBetween } from '../../shared/cover.ts';
 import { rollBuffDice } from '../../shared/effects.ts';
 import { xpForCr } from '../../shared/encounters.ts';
-import { type Point, crowds, inRange } from '../../shared/geometry.ts';
-import { snapToSquare, spanOf, stepBlocked } from '../../shared/grid.ts';
+import { type Point, crowds, freeSpotNear, inRange } from '../../shared/geometry.ts';
+import { type Step, snapToSquare, spanOf, stepBlocked } from '../../shared/grid.ts';
+import { goodFooting } from '../../shared/places.ts';
+import { heightAt, overBattlements } from '../../shared/rampart.ts';
 import { encumbrance } from '../../shared/magic.ts';
 import { type Combat, type DiceRoll, HOUSE_DEFAULTS, type SpellCast, type Token, type TurnUse } from '../../shared/protocol.ts';
 import { mergeHomebrew } from '../../shared/homebrew.ts';
@@ -22,12 +24,14 @@ import { GameError, type StoredMember, type StoredRoom } from './types.ts';
 const SPECIES_DARKVISION: Record<string, number> = { dragonborn: 60, dwarf: 120, elf: 60, gnome: 60, orc: 120, tiefling: 60 };
 
 /** The cover `target` has against something coming from `from`. */
-export function coverOf(room: StoredRoom, from: Point, target: Token, except: string[]): Cover {
+export function coverOf(room: StoredRoom, from: Step, target: Token, except: string[]): Cover {
   const place = room.places[room.placeId];
   const others = Object.values(room.tokens)
     .filter((t) => t.id !== target.id && !except.includes(t.id) && t.summon?.spell !== SPIRITUAL_WEAPON)
-    .map((t) => ({ id: t.id, x: t.x, y: t.y, name: t.name }));
-  return coverBetween(place, place?.doors, from, target, others);
+    .map((t) => ({ id: t.id, x: t.x, y: t.y, up: t.up, name: t.name }));
+  // (a spell's point on the wall is up there)
+  const up = from.up ?? heightAt(place?.features, from, false);
+  return coverBetween(place, place?.doors, { x: from.x, y: from.y, up }, target, others);
 }
 
 export function darkvisionOf(room: StoredRoom, t: Token) {
@@ -142,30 +146,57 @@ export function weaponMasteryOf(room: StoredRoom, attacker: Token, weaponIndex: 
 /**
  * Pushes a creature away from a point, up to `units` squares (5 ft each), square by square in
  * the nearest of the eight grid directions, stopping before walls and other creatures.
- * Returns how far it went, in feet.
+ * Up on a wall the battlements stop it, but over the open inner edge it falls. Returns what
+ * happened ("pushed 5 ft"), or '' when it didn't move.
  */
-export function pushAway(room: StoredRoom, from: Point, target: Token, units: number): number {
+export function pushAway(room: StoredRoom, from: Point, target: Token, units: number): string {
   const dx = target.x - from.x;
   const dy = target.y - from.y;
   const len = Math.hypot(dx, dy) || 1;
   // The nearest of the eight directions (straight or diagonal: both are 5 ft a square).
   const sx = Math.abs(dx / len) > 0.383 ? Math.sign(dx) : 0;
   const sy = Math.abs(dy / len) > 0.383 ? Math.sign(dy) : 0;
-  if (!sx && !sy) return 0;
+  if (!sx && !sy) return '';
   const span = spanOf(target) || 1;
   const place = room.places[room.placeId];
   const others = Object.values(room.tokens).filter((t) => t.id !== target.id && !t.left && t.summon?.spell !== SPIRITUAL_WEAPON);
-  let at: Point = { x: target.x, y: target.y };
+  let at: Step = { x: target.x, y: target.y, up: target.up };
   let squares = 0;
   for (let u = 1; u <= Math.floor(units + 1e-6); u++) {
     const next = snapToSquare({ x: at.x + sx, y: at.y + sy }, span, room.board);
-    if ((next.x === at.x && next.y === at.y) || stepBlocked(place, at, next) || crowds(next, span, others)) break;
-    at = next;
+    if (next.x === at.x && next.y === at.y) break;
+    const up = at.up ? heightAt(place?.features, next, true, span) : 0;
+    if (at.up && !up) {
+      if (overBattlements(place?.features, at, { x: next.x + sx, y: next.y + sy })) break;
+      Object.assign(target, { x: at.x, y: at.y });
+      return [squares ? `pushed ${squares * 5} ft` : '', fallFrom(room, target, next)].filter(Boolean).join(', ');
+    }
+    if ((!at.up && stepBlocked(place, at, next)) || crowds({ ...next, up }, span, others)) break;
+    at = up ? { ...next, up } : next;
     squares = u;
   }
   target.x = at.x;
   target.y = at.y;
-  return squares * 5;
+  if (at.up) target.up = at.up;
+  return squares ? `pushed ${squares * 5} ft` : '';
+}
+
+/**
+ * Falls off a wall to the ground by `over`: "takes 1d6 Bludgeoning damage at the end of the fall
+ * for every 10 feet it fell ... it has the Prone condition unless it avoids taking damage" (SRD 5.2.1).
+ */
+function fallFrom(room: StoredRoom, t: Token, over: Point): string {
+  const feet = t.up ?? 0;
+  const place = room.places[room.placeId];
+  const others = Object.values(room.tokens).filter((o) => o.id !== t.id && !o.left);
+  delete t.up;
+  Object.assign(t, freeSpotNear(over, others, room.board, (p) => !goodFooting(place, p), spanOf(t) || 1));
+  let amount = 0;
+  for (let i = 0; i < Math.floor(feet / 10); i++) amount += randomInt(6);
+  if (!amount) return `falls ${feet} ft off the wall`;
+  const hurt = damage(room, t, amount, 'bludgeoning', false);
+  if (hurt.dealt > 0) addCondition(t, 'prone');
+  return [`falls ${feet} ft off the wall: ${hurt.dealt} bludgeoning damage${hurt.dealt > 0 ? ', prone' : ''}`, hurt.note].filter(Boolean).join(', ');
 }
 
 /** The start of a creature's turn: the Sap and Slow it caused wear off. */

@@ -1,9 +1,10 @@
 import { npcGroup } from '../../../shared/art.ts';
 import { SPIRITUAL_WEAPON } from '../../../shared/spells.ts';
 import { type Point, crowds, dist, inRange, onBoard } from '../../../shared/geometry.ts';
-import { snapToSquare, spanOf, spanOfSize } from '../../../shared/grid.ts';
+import { type Step, snapToSquare, spanOf, spanOfSize } from '../../../shared/grid.ts';
 import { leavesReach, planMove } from '../../../shared/movement.ts';
 import { blockedBy } from '../../../shared/places.ts';
+import { inRampart } from '../../../shared/rampart.ts';
 import type { Area, Requests, Token } from '../../../shared/protocol.ts';
 import { type Trap, armed, crossesTrap } from '../../../shared/traps.ts';
 import { CELL, REGION } from '../../../shared/vision.ts';
@@ -97,6 +98,7 @@ export const mapRequests = {
     let steps = route.steps;
     if (token.kind === 'player') {
       for (let i = 1; i < steps.length && !trap; i++) {
+        if (steps[i - 1].up || steps[i].up) continue; // (over it, on the wall)
         trap = (place.traps ?? []).filter((t) => armed(t) && crossesTrap(t, steps[i - 1], steps[i])).sort((a, b) => dist(steps[i - 1], a) - dist(steps[i - 1], b))[0];
         if (trap && (trap.kind === 'pit' || trap.kind === 'spiked-pit')) steps = steps.slice(0, i + 1);
       }
@@ -104,19 +106,24 @@ export const mapRequests = {
     const pit = trap && (trap.kind === 'pit' || trap.kind === 'spiked-pit');
     const end = pit ? freeSpot(room, { x: trap!.x, y: trap!.y }, token.id, spanOf(token) || 1) : spot;
     if (combat && combat.round > 0 && !combat.used[token.id]?.disengage) opportunityAlerts(game, room, token, [...steps.slice(0, -1), end]);
+    // (the square it came from last: whoever is dragged up or down the wall ends there)
+    const behind = steps[steps.length - 2];
     // A grappler drags whoever it holds along; anyone else moving apart breaks the hold.
     for (const held of Object.values(room.tokens)) {
       if (held.grappledBy?.id !== token.id) continue;
       const span = spanOf(held) || 1;
-      const to = snapToSquare({ x: held.x + end.x - token.x, y: held.y + end.y - token.y }, span, room.board);
+      const wall = !!behind && !!(token.up || held.up || end.up);
+      const to: Step = wall ? behind : snapToSquare({ x: held.x + end.x - token.x, y: held.y + end.y - token.y }, span, room.board);
       const others = Object.values(room.tokens).filter((t) => t.id !== held.id && t.id !== token.id && !t.left && t.summon?.spell !== SPIRITUAL_WEAPON);
-      if (!blockedBy(place, held, to) && !crowds(to, span, [...others, { ...token, ...end }])) {
+      if ((wall || (!blockedBy(place, held, to) && !inRampart(place.features, to))) && !crowds(to, span, [...others, { ...token, ...end }])) {
         held.x = to.x;
         held.y = to.y;
+        held.up = to.up;
       } else releaseGrapple(held);
     }
     token.x = end.x;
     token.y = end.y;
+    token.up = end.up;
     // An emanation (Spirit Guardians) goes wherever its caster goes.
     room.areas = room.areas.map((a) => (a.tokenId === token.id && a.shape === 'emanation' && !a.done ? { ...a, origin: { x: end.x, y: end.y }, target: { x: end.x, y: end.y } } : a));
     if (token.grappledBy && (!room.tokens[token.grappledBy.id] || !inRange(room.tokens[token.grappledBy.id], token, 5))) releaseGrapple(token);

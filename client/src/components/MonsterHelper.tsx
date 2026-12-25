@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { dist, inRange, type Point } from '../../../shared/geometry.ts';
-import { squaresBetween } from '../../../shared/grid.ts';
+import { type Step, squaresBetween } from '../../../shared/grid.ts';
 import { reachable } from '../../../shared/movement.ts';
+import { heightAt } from '../../../shared/rampart.ts';
 import type { DiceRoll, RoomState, Token } from '../../../shared/protocol.ts';
 import type { RulesMonster } from '../../../shared/rules.ts';
 import type { GameStore } from '../game.ts';
@@ -64,8 +65,10 @@ function planFor(state: RoomState, me: Token, monster: RulesMonster): Plan | nul
   // Close in, square by square around walls and creatures: the cheapest square from which it
   // can attack, otherwise the square nearest its target.
   const world = { board: state.board, place: place ?? null, areas: state.areas, tokens: state.tokens };
-  const spots = reachable(world, me, left).filter((r) => r.squares > 0);
-  const at = (p: Point) => ({ ...me, x: p.x, y: p.y });
+  const spots = reachable(world, me, left).filter((r) => r.squares > 0)
+    // (the bridge over a gate only from up there: a move to that square from the ground stays on the ground)
+    .filter((r) => !!r.at.up === !!heightAt(place?.features, r.at, !!me.up));
+  const at = (p: Step) => ({ ...me, x: p.x, y: p.y, up: p.up });
   const ready = spots.filter((r) => best(at(r.at))).sort((a, b) => a.squares - b.squares || dist(a.at, target) - dist(b.at, target))[0];
   const now = squaresBetween(me, target);
   const closer = spots

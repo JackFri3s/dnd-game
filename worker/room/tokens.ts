@@ -1,7 +1,8 @@
 import { type Point, freeSpotNear } from '../../shared/geometry.ts';
-import { onSquares, spanOf } from '../../shared/grid.ts';
+import { onSquares, spanOf, type Step } from '../../shared/grid.ts';
 import { inParty, tokenForCharacter, tokensOfLeaver } from '../../shared/party.ts';
 import { crossesWall } from '../../shared/places.ts';
+import { heightAt, inRampart, settleHeight } from '../../shared/rampart.ts';
 import { type Character, SEATS, type SeatId, type Token } from '../../shared/protocol.ts';
 import { characterOf, deleteToken, hasCondition, removeFromCombat } from './rules.ts';
 import { GameError, type StoredMember, type StoredRoom } from './types.ts';
@@ -27,10 +28,17 @@ function labelFor(room: StoredRoom, name: string, exceptId?: string): string {
 }
 
 /** The nearest free square(s) to `start` where a creature `span` squares across fits. */
-export function freeSpot(room: StoredRoom, start: Point, exceptId?: string, span = 1) {
-  // Not on the other side of a wall from where it was wanted.
+export function freeSpot(room: StoredRoom, start: Step, exceptId?: string, span = 1): Step {
+  const taken = Object.values(room.tokens).filter((t) => t.id !== exceptId && !t.left);
   const place = room.places[room.placeId];
-  return freeSpotNear(start, Object.values(room.tokens).filter((t) => t.id !== exceptId && !t.left), room.board, (p) => crossesWall(place, start, p), span);
+  const up = heightAt(place?.features, start, !!start.up, span);
+  // Up on the wall: along the top of it.
+  if (up) {
+    const spot = freeSpotNear({ x: start.x, y: start.y, up }, taken, room.board, (p) => !heightAt(place.features, p, true, span), span);
+    return { ...spot, up: heightAt(place.features, spot, true, span) };
+  }
+  // Not on the other side of a wall from where it was wanted.
+  return freeSpotNear({ x: start.x, y: start.y }, taken, room.board, (p) => crossesWall(place, start, p) || inRampart(place.features, p), span);
 }
 
 /**
@@ -39,8 +47,11 @@ export function freeSpot(room: StoredRoom, start: Point, exceptId?: string, span
  * Called before every save, so the server always has the last word on where things stand.
  */
 export function settleOnSquares(room: StoredRoom) {
+  const features = room.places[room.placeId]?.features;
+  // (and up on the wall or down from it, by where they stand now)
+  const levels = () => Object.values(room.tokens).forEach((t) => settleHeight(features, t, spanOf(t) || 1));
   const loose = new Set(Object.values(room.tokens).filter((t) => !onSquares(t, spanOf(t) || 1)));
-  if (!loose.size) return;
+  if (!loose.size) return levels();
   const place = room.places[room.placeId];
   for (const t of [...loose]) {
     loose.delete(t);
@@ -48,6 +59,7 @@ export function settleOnSquares(room: StoredRoom) {
     const from = { x: t.x, y: t.y };
     Object.assign(t, freeSpotNear(from, others, room.board, (p) => crossesWall(place, from, p), spanOf(t) || 1));
   }
+  levels();
 }
 
 /**
@@ -68,7 +80,8 @@ export function roomySpot(room: StoredRoom, start: Point, span = 1) {
     return gx < 0.01 && gy < 0.01 && (gx < -0.99 || gy < -0.99);
   };
   const crowded = (p: Point) => party.some((t) => beside(t, p)) || ways.some((e) => Math.hypot(e.x - p.x, e.y - p.y) < 1.3);
-  const spot = freeSpotNear(start, Object.values(room.tokens).filter((t) => !t.left), room.board, (p) => crossesWall(place, start, p) || crowded(p), span);
+  if (heightAt(place?.features, start, false, span)) return freeSpot(room, start, undefined, span);
+  const spot = freeSpotNear(start, Object.values(room.tokens).filter((t) => !t.left), room.board, (p) => crossesWall(place, start, p) || inRampart(place?.features, p) || crowded(p), span);
   return crowded(spot) || crossesWall(place, start, spot) ? freeSpot(room, start, undefined, span) : spot;
 }
 

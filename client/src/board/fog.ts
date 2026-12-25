@@ -8,7 +8,7 @@ import type { Feature, Place } from '../../../shared/places.ts';
 import { doorLine, inBuilding } from '../../../shared/places.ts';
 import { partOutline } from '../../../shared/shapes.ts';
 import type { RoomState } from '../../../shared/protocol.ts';
-import { CELL, MAX_SIGHT, REGION, alwaysDark, exploredBit, exploredFrom, fromB64, knownRoofs, lightsOf, lineOfSight, litAtNight, middle, near, roofedBuildings, seenRoofs, sightBlockers, visibility, type Sight, type Viewer } from '../../../shared/vision.ts';
+import { CELL, MAX_SIGHT, REGION, alwaysDark, exploredBit, exploredFrom, fromB64, fromUp, knownRoofs, lightsOf, lineOfSight, litAtNight, middle, near, roofedBuildings, seenRoofs, sightBlockers, visibility, type Sight, type Viewer } from '../../../shared/vision.ts';
 
 type Building = Extract<Feature, { t: 'building' }>;
 type Part = { x: number; y: number; w: number; h: number; a: number; round?: boolean };
@@ -323,7 +323,7 @@ export function paintFog(
     ? []
     : lightsOf(place, state.tokens)
         .filter((l) => sight.viewers.some((v) => Math.hypot(l.x - v.x, l.y - v.y) < 60 + l.r))
-        .map((l) => ({ ...l, poly: visibility(l, segs, l.r) }));
+        .map((l) => ({ ...l, poly: visibility(l, l.up ? fromUp(segs) : segs, l.r) }));
   const ids = (list: Building[]) => list.map((b) => all.indexOf(b));
   const text = JSON.stringify([sight.sight.polys, range, sight.viewers, lights, ids(open), ids(seen), ids(known), night, colours]);
   const was = last && paintedFrom.get(last);

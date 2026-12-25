@@ -12,7 +12,8 @@ import type { Feature, Place } from '../../../shared/places.ts';
 import { inBuilding } from '../../../shared/places.ts';
 import { furnitureKey, placeSalt } from '../../../shared/art.ts';
 import { makeRng } from '../../../shared/random.ts';
-import { hull } from '../../../shared/shapes.ts';
+import { rampartSolids } from '../../../shared/rampart.ts';
+import { hull, rect } from '../../../shared/shapes.ts';
 import type { LoadedArt } from '../art.ts';
 import { spriteFor, thingBox } from '../art.ts';
 import { bakeIndoor } from './indoor.ts';
@@ -232,6 +233,14 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
       poly(tc, hull([...s, ...s.map((q) => ({ x: q.x + sv.x * 4, y: q.y + sv.y * 4 }))]));
       any = true;
     }
+  }
+  const sweepUp = (s: Pt[], height: number) => poly(tc, hull([...s, ...s.map((q) => ({ x: q.x + sv.x * height, y: q.y + sv.y * height }))]));
+  for (const f of place.features) {
+    if (f.t !== 'rampart') continue;
+    // (stairs lower than the wall they go up)
+    for (const s of rampartSolids({ ...f, ups: [] })) sweepUp(s, f.high / 5);
+    for (const u of f.ups) if (u.kind === 'stairs') sweepUp(rect(u.x, u.y, u.w, u.d, u.a), f.high / 10);
+    any = true;
   }
   tc.fill('nonzero');
   const wall = (c: Ctx, pts: Pt[], width: number, height: number) => {

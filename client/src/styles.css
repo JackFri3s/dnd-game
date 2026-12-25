@@ -1284,6 +1284,21 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .v-townwall { fill: none; stroke: #2a1f17; stroke-width: 1.9; stroke-linejoin: round; }
 .v-townwall-top { fill: none; stroke: #9c968a; stroke-width: 1.55; stroke-linejoin: round; }
 .v-townwall-crenel { fill: none; stroke: #6f6a60; stroke-width: 0.45; stroke-dasharray: 0.5 0.4; }
+/* The wall round a village, a town or a city (map/rampart.ts) */
+.v-rampart { stroke: #2a1f17; stroke-width: 0.2; stroke-linejoin: round; }
+.v-rampart.v-rampart-stone { fill: #8d877b; }
+.v-rampart.v-rampart-logs { fill: #6b4e33; }
+.v-rampart-walk.v-rampart-stone { fill: #aaa497; }
+.v-rampart-walk.v-rampart-logs { fill: #96744c; }
+.v-rampart-bridge { fill-opacity: 0.72; stroke: #2a1f17; stroke-width: 0.12; }
+.v-rampart-bridge.v-rampart-stone { fill: #aaa497; }
+.v-rampart-bridge.v-rampart-logs { fill: #96744c; }
+.v-rampart-mouth { fill: none; stroke: #17110c; stroke-width: 0.35; }
+.v-rampart-steps { fill: none; stroke: #3c352b; stroke-width: 0.08; }
+.v-rampart-ladder { fill: none; stroke: #d8b983; stroke-width: 0.13; stroke-linecap: round; }
+.v-rampart-crenel { fill: none; stroke-width: 0.5; }
+.v-rampart-crenel.v-rampart-stone { stroke: #d2ccbd; stroke-dasharray: 0.6 0.4; }
+.v-rampart-crenel.v-rampart-logs { stroke: #4a3421; stroke-width: 0.45; stroke-dasharray: 0.42 0.08; }
 /* Walls the DM drew outdoors: low dry-stone walls */
 .v-lowwall-shadow { fill: none; stroke: #1b2a14; stroke-opacity: 0.28; stroke-width: 0.6; stroke-linecap: round; }
 .v-lowwall { fill: none; stroke: #2a1f17; stroke-width: 0.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -1683,6 +1698,9 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .unseen-mark circle { fill: #2b2f3a; stroke: #f4ead2; stroke-width: 0.03; }
 .unseen-mark text { text-anchor: middle; fill: #f4ead2; font-weight: 700; }
 
+/* Up on the wall round a village or a town */
+.wall-mark circle { fill: #6b6255; stroke: #f4ead2; stroke-width: 0.03; }
+
 /* Traps and secret doors */
 .trap .trap-area { fill: rgba(200, 50, 30, 0.18); stroke: #b33a22; stroke-width: 0.06; stroke-dasharray: 0.15 0.1; }
 .trap.unfound .trap-area { fill: rgba(200, 50, 30, 0.08); stroke: #e2705c; }
@@ -1969,6 +1987,7 @@ svg:has(.place.tex) .board-vignette { opacity: 0.35; }
 .trap .trap-icon { stroke: #b33a22; }
 .spell-mark .map-icon { stroke: #fff; }
 .cover-mark .map-icon { stroke: #fff; stroke-width: 3; }
+.wall-mark .map-icon { stroke: #f4ead2; }
 .unseen-mark .map-icon { stroke: #f4ead2; stroke-width: 2.2; }
 .travel-party { fill: #fff; stroke: #fff; stroke-width: 1.5; }
 /* The Main Screen is read from across the table: its turn order and dice are bigger. */

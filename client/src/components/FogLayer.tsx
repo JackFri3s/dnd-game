@@ -21,9 +21,9 @@ export function useSight(state: RoomState, mode: FogMode, meId?: string, wanted 
   const place = state.place && mapSeen(state.place);
   const on = wanted && !!place && state.settings.fog;
   const tokens = on ? viewersFor(state, mode, meId) : [];
-  const viewers: Viewer[] = tokens.map((t) => ({ x: t.x, y: t.y, darkvision: state.darkvision?.[t.id] ?? 0, light: t.light ?? 0 }));
+  const viewers: Viewer[] = tokens.map((t) => ({ x: t.x, y: t.y, up: t.up, darkvision: state.darkvision?.[t.id] ?? 0, light: t.light ?? 0 }));
   const carried = on ? state.tokens.filter((t) => t.kind !== 'player' && t.light) : [];
-  const key = on ? JSON.stringify([viewers, carried.map((t) => [t.x, t.y, t.light]), state.doors, state.settings.time, state.settings.weather]) : '';
+  const key = on ? JSON.stringify([viewers, carried.map((t) => [t.x, t.y, t.light, t.up]), state.doors, state.settings.time, state.settings.weather]) : '';
   return useMemo(() => {
     if (!on || !place || !viewers.length) return null;
     // (the map, the DM's aiming and notes all ask for the same eyes: worked out once for them all)

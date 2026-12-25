@@ -17,6 +17,7 @@ import { generateUnderground, pickUnderground, undergroundFromText } from './dun
 import type { UndergroundKind } from './underground.ts';
 import { start } from './village/start.ts';
 import { layRoads } from './village/roads.ts';
+import { planWall } from './village/walls.ts';
 import { bridgeRiver } from './village/river.ts';
 import { laySquare } from './village/square.ts';
 import { BIG, builders, innScale } from './village/builders.ts';
@@ -41,7 +42,8 @@ function generateVillage(seed: number, ctx: PlaceContext, name?: string, town = 
   // after it. The order matters: they all draw from the same rng.
   const v0 = start(seed, ctx, name, town);
   const v1 = Object.assign(v0, layRoads(v0));
-  const v2 = Object.assign(v1, bridgeRiver(v1));
+  const vw = Object.assign(v1, planWall(v1));
+  const v2 = Object.assign(vw, bridgeRiver(vw));
   const v3 = Object.assign(v2, laySquare(v2));
   const v4 = Object.assign(v3, builders(v3));
   const v5 = Object.assign(v4, linePlots(v4));

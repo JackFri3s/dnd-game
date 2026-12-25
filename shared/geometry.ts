@@ -40,17 +40,18 @@ export function inRange(from: Spot, target: Spot, rangeFt: number) {
 }
 
 /** Whether a creature of `span` squares standing at `p` would share ground with any of `taken`. */
-export function crowds(p: Point, span: number, taken: Spot[]): boolean {
+/** (Someone up on the wall crowds nobody on the ground.) */
+export function crowds(p: Spot, span: number, taken: Spot[]): boolean {
   const box = boxOf(p, span);
-  return taken.some((t) => overlaps(box, boxOf(t, spanOf(t) || 1)));
+  return taken.some((t) => !!t.up === !!p.up && overlaps(box, boxOf(t, spanOf(t) || 1)));
 }
 
 /**
  * The nearest free spot to `start` where a creature `span` squares across fits, lined up with
  * the squares and not on anyone's space. Searched ring by ring of squares around `start`.
  */
-export function freeSpotNear(start: Point, taken: Spot[], board: BoardSize, avoid?: (p: Point) => boolean, span = 1): Point {
-  const ok = (p: Point) => !crowds(p, span, taken) && !avoid?.(p);
+export function freeSpotNear(start: Spot, taken: Spot[], board: BoardSize, avoid?: (p: Point) => boolean, span = 1): Point {
+  const ok = (p: Point) => !crowds({ ...p, up: start.up }, span, taken) && !avoid?.(p);
   const s = snapToSquare(start, span, board);
   if (ok(s)) return s;
   const step = span < 1 ? 0.5 : 1;

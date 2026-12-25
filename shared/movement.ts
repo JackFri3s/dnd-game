@@ -3,9 +3,10 @@
 // squares a creature can reach and the path while it is dragged (the same answer on both).
 
 import { type BoardSize, type Point, inRange } from './geometry.ts';
-import { type MoveRules, type Obstacle, type Route, boxOf, findRoute, freeToStop, obstacleFor, reachableSpots, snapToSquare, spanOf } from './grid.ts';
+import { type MoveRules, type Obstacle, type Route, type Step, boxOf, findRoute, freeToStop, obstacleFor, reachableSpots, snapToSquare, spanOf } from './grid.ts';
 import { blockedBy, type Place } from './places.ts';
 import type { Area, Token } from './protocol.ts';
+import { heightAt, wallTops } from './rampart.ts';
 import { SPIRITUAL_WEAPON, sameSide } from './spells.ts';
 import { difficultSquare } from './terrain.ts';
 
@@ -28,7 +29,7 @@ function othersFor(w: MoveWorld, mover: Token): (Obstacle & { token: Token })[] 
     .map((t) => {
       const s = spanOf(t);
       const incapacitated = (t.conditions ?? []).some((c) => OUT.includes(c));
-      return { token: t, box: boxOf(t, s), ...obstacleFor(span, { span: s, ally: sameSide(mover, t), incapacitated }) };
+      return { token: t, box: boxOf(t, s), up: !!t.up, ...obstacleFor(span, { span: s, ally: sameSide(mover, t), incapacitated }) };
     });
 }
 
@@ -47,19 +48,24 @@ function moveRulesFor(w: MoveWorld, mover: Token, dm = false): MoveRules {
     board: w.board,
     ...(dm || !w.place ? {} : { place: w.place }),
     difficult: difficultSquare(w.place, slowing, w.tokens),
+    // (up on the wall the ground below doesn't matter, spells do)
+    ...(dm ? {} : { tops: wallTops(w.place?.features), difficultUp: difficultSquare(null, slowing, w.tokens) }),
     others,
   };
 }
 
-export type MovePlan = { route: Route; to: Point } | { error: string; to: Point };
+export type MovePlan = { route: Route; to: Step } | { error: string; to: Step };
 
 /**
  * The cheapest way for `mover` to `to` (snapped to the squares), or why it can't go there.
  * Doesn't count the creature's speed: the caller compares `route.squares` with what's left.
+ * A square the wall fills is one up on it; on the bridge over a gate one stays up if one is up.
  */
 export function planMove(w: MoveWorld, mover: Token, to: Point, dm = false): MovePlan {
   const span = spanOf(mover) || 1;
-  const end = snapToSquare(to, span, w.board);
+  const flat = snapToSquare(to, span, w.board);
+  const height = heightAt(w.place?.features, flat, !!mover.up, span);
+  const end: Step = height ? { ...flat, up: height } : flat;
   const rules = moveRulesFor(w, mover, dm);
   const others = othersFor(w, mover);
   if (!freeToStop(end, span, others)) {
@@ -67,13 +73,15 @@ export function planMove(w: MoveWorld, mover: Token, to: Point, dm = false): Mov
     // (a hidden creature isn't named: the Main Screen and players must not learn of it)
     return { error: `${who.hidden ? 'Someone' : who.name} is in the way.`, to: end };
   }
-  const route = findRoute(rules, mover, end, span);
+  // (the DM's creatures take the stairs too, where they can)
+  const route = (dm && (mover.up || height) ? findRoute(moveRulesFor(w, mover), mover, end, span) : null) ?? findRoute(rules, mover, end, span);
   if (route) return { route, to: end };
   // Shut doors on the way (not only on the straight line): with them open, could it go?
   if (!dm && w.place?.features.some((f) => f.t === 'door' && f.id)) {
     const open = Object.fromEntries(w.place.features.flatMap((f) => (f.t === 'door' && f.id ? [[f.id, { open: true }]] : [])));
     if (findRoute(moveRulesFor({ ...w, place: { ...w.place, doors: open } }, mover, dm), mover, end, span)) return { error: 'A closed door is in the way.', to: end };
   }
+  if (mover.up || height) return { error: height ? 'There is no way up there from here.' : 'There is no way down there from here.', to: end };
   const straight = dm ? null : blockedBy(w.place ?? undefined, mover, end);
   return { error: straight === 'door' ? 'A closed door is in the way.' : straight === 'wall' ? 'A wall is in the way.' : 'There is no way through from here.', to: end };
 }
@@ -88,7 +96,7 @@ export function reachable(w: MoveWorld, mover: Token, feet: number, dm = false) 
  * the way: square by square, so going round a foe and away counts, and walking along beside
  * it doesn't. ("You can make an Opportunity Attack when a creature that you can see leaves your reach.")
  */
-export function leavesReach(foe: Token, mover: Token, steps: Point[], reachFt = 5): boolean {
-  const at = (p: Point) => ({ ...mover, x: p.x, y: p.y });
+export function leavesReach(foe: Token, mover: Token, steps: Step[], reachFt = 5): boolean {
+  const at = (p: Step) => ({ ...mover, x: p.x, y: p.y, up: p.up });
   return steps.some((p, i) => i > 0 && inRange(foe, at(steps[i - 1]), reachFt) && !inRange(foe, at(p), reachFt));
 }

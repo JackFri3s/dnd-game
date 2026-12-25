@@ -16,6 +16,7 @@ import { CharacterScreen } from '../characters/CharacterScreen.tsx';
 import { RealDiceToggle } from '../components/RealDiceToggle.tsx';
 import { openRulesHelp } from '../components/RulesHelp.tsx';
 import { useFullscreen } from '../wakeLock.ts';
+import { WallWayBar } from '../components/WallWay.tsx';
 import { BagScreen, NearbyBar, ShopScreen } from '../components/Treasure.tsx';
 import { QuestLog, RecapOverlay, TalkBar, useBubbles } from '../components/Story.tsx';
 import { shopAt } from '../../../shared/shops.ts';
@@ -488,6 +489,7 @@ export function PlayerGame({
             <p className="hint">At 0 hit points: your death saves are at the top of the screen.</p>
           ) : (
             <>
+            <WallWayBar store={store} state={state} token={myToken} />
             {!state.combat && <NearbyBar store={store} state={state} token={myToken} onShop={() => setShowShop(true)} onRoll={targeting.show} />}
             <ActionPanel
               store={store}

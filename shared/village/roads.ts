@@ -15,7 +15,7 @@ export type Way = { pts: Point[]; w: number; lane?: boolean };
 const WIDE = { main: 2.6, road: 2.1, lane: 1.4 };
 
 export function layRoads(village: Start) {
-  const { R, c, clampIn, ctx, f, h, insideRing, ringOf, rng, shapeRng, sqShape, town, w } = village;
+  const { R, c, clampIn, ctx, defence, f, h, insideRing, ringOf, rng, shapeRng, sqShape, town, w } = village;
   const W = town ? { main: 3, road: 2.5, lane: 2 } : WIDE;
   // ---- roads: a main road through the village, branches, and lanes (whole squares wide) ----
   const roads: Way[] = [];
@@ -44,7 +44,8 @@ export function layRoads(village: Start) {
         const e = dist(mw.at(d).p, c);
         if (e < best) [best, dC] = [e, d];
       }
-      const t = rng.range(15, 15 + R * 0.6);
+      // (in a walled village: well before the gate)
+      const t = Math.min(rng.range(15, 15 + R * 0.6), defence ? R * 0.95 : Infinity);
       const sAt = mw.at(Math.max(4, Math.min(mw.length - 4, dC + (Math.cos(a - mainA) > 0 ? t : -t))));
       from = sAt.p;
     }
@@ -88,8 +89,9 @@ export function layRoads(village: Start) {
   // houses between them), or end in a yard. Towns: they stay inside the wall, and one runs round
   // just inside it (in pieces, so it can stop at a river). ----
   if (town) {
-    // (just inside the wall: the wall walk, no houses between it and the wall)
-    const inner = ringOf(R * 1.4 - 3.2, R * 1.25 - 3.2, 8);
+    // (just inside the wall and its stairs, no houses between it and the wall)
+    const off = defence === 'city' ? 5.4 : 4.6;
+    const inner = ringOf(R * 1.4 - off, R * 1.25 - off, 8);
     if (inner.length) {
       const n = inner.length;
       for (let k = 0; k < 6; k++) {

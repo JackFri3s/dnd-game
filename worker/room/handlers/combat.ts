@@ -405,7 +405,7 @@ export const combatRequests = {
           note = 'knocked prone';
         } else if (!resisted) {
           // Pushed 5 ft straight away (not through walls or into someone).
-          note = pushAway(room, token, target, 1) ? 'pushed 5 ft' : "can't be pushed: something is in the way";
+          note = pushAway(room, token, target, 1) || "can't be pushed: something is in the way";
         }
         useAction();
         const d20 = r.autoFail ? 1 : (mode === 'adv' ? Math.max(...dice) : mode === 'dis' ? Math.min(...dice) : dice[0]);
