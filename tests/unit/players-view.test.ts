@@ -47,6 +47,19 @@ test('what happened: only to creatures they see, and not who did it out of the d
   assert.ok(!('by' in seen[0]));
 });
 
+test('magic for the picture: never whose or where, when it comes from someone they can’t see', () => {
+  const lurker = token('lurker', { hidden: true });
+  const room = { tokens: Object.fromEntries([...tokens, lurker].map((t) => [t.id, t])) } as unknown as StoredRoom;
+  const cast = (by: string, to: string, more: Partial<Strike> = {}): Strike => ({ id: 'r', by, to, with: 'Fireball', how: 'cast', spell: 'fireball', areaId: 'a1', result: 'info', damage: 0, ...more });
+  // An unseen caster's own burst, and one laid on somebody they see: neither is told.
+  assert.deepEqual(strikesSeen([cast('lurker', 'lurker'), cast('lurker', 'mira'), cast('mira', 'lurker')], room, null), []);
+  // What it does to somebody they see is told, but not the area it came with.
+  const [hit] = strikesSeen([cast('lurker', 'mira', { how: 'spell', result: 'failed', damage: 9, condition: 'prone' })], room, null);
+  assert.ok(!('by' in hit) && !('areaId' in hit));
+  assert.equal(hit.condition, 'prone');
+  assert.equal(strikesSeen([cast('mira', 'mira')], room, null)[0].areaId, 'a1');
+});
+
 test('an idea on its way to the players: no number to beat, and not what is planned', () => {
   const full = { tokens: [], quests: [], talks: [], doors: {}, traps: [], areas: [], attempts: [
     { id: 'a', at: 0, from: 'player', stage: 'roll', words: 'sand', who: [{ tokenId: 'mira' }], check: 'acrobatics', dc: 15, effect: { kind: 'prone', targetId: 'hurt' } },

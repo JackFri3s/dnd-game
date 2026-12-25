@@ -89,7 +89,10 @@ export function rollSeen({ unseen, ...roll }: DiceRoll): DiceRoll | null {
 /** What players are told of what happened: only to creatures they see, and by whom only if they see that one too. */
 export function strikesSeen(strikes: Strike[], room: StoredRoom, sight: Sight | null): Strike[] {
   const seen = (id: string | undefined) => !!id && !!room.tokens[id] && playersSee(sight, room.tokens[id]);
-  return strikes.filter((s) => seen(s.to)).map(({ by, ...s }) => (seen(by) ? { ...s, by } : s));
+  // (nor where the magic of someone unseen gathers or bursts: only what it does to those they see)
+  return strikes
+    .filter((s) => seen(s.to) && (s.how !== 'cast' || seen(s.by)))
+    .map(({ by, areaId, ...s }) => (seen(by) ? { ...s, by, ...(areaId ? { areaId } : {}) } : s));
 }
 
 /** Something being tried, without what only the DM knows: the number to beat (unless shown), what is planned, and creatures out of sight. */

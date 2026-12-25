@@ -52,6 +52,9 @@ interface AskAnswer {
   attack?: StrikeWith;
 }
 
+/** What the screens are told about a blow or a spell, beside who and whom (see Strike). */
+type StrikeWhat = Pick<Strike, 'with' | 'how' | 'damageType' | 'weapon' | 'spell' | 'areaId'>;
+
 /**
  * What the request handlers work with: the game's state, its storage, the connected
  * devices and the campaign it is saved to. The Durable Object (GameRoom) owns one.
@@ -320,16 +323,27 @@ export class Game {
    * Tells every screen what a roll did to whom (see Strike): players only about creatures they
    * can see, and not who did it when that one is out of their sight.
    */
-  struck(room: StoredRoom, roll: DiceRoll, by: Token | null, what: Pick<Strike, 'with' | 'how' | 'damageType' | 'weapon' | 'spell' | 'areaId'>) {
-    const all = (roll.outcomes ?? []).flatMap((o): Strike[] =>
+  struck(room: StoredRoom, roll: DiceRoll, by: Token | null, what: StrikeWhat, more: (targetId: string) => Pick<Strike, 'condition' | 'darts' | 'guard'> = () => ({})) {
+    const struck = (roll.outcomes ?? []).flatMap((o): Strike[] =>
       o.targetId
-        ? [{ id: roll.id, ...(by ? { by: by.id } : {}), to: o.targetId, ...what, result: o.result, damage: o.damage, ...(o.healed !== undefined ? { healed: o.healed } : {}), ...(o.fell ? { fell: true } : {}), ...(by && this.together?.ids.includes(by.id) ? { together: this.together.id } : {}) }]
+        ? [{ id: roll.id, ...(by ? { by: by.id } : {}), to: o.targetId, ...what, ...more(o.targetId), result: o.result, damage: o.damage, ...(o.healed !== undefined ? { healed: o.healed } : {}), ...(o.fell ? { fell: true } : {}), ...(by && this.together?.ids.includes(by.id) ? { together: this.together.id } : {}) }]
         : [],
     );
+    // (an area bursts whether or not it caught anyone: that nobody they see was in it tells players nothing)
+    const all = what.areaId && by ? [{ id: roll.id, by: by.id, to: by.id, ...what, how: 'cast' as const, result: 'info' as const, damage: 0 }, ...struck] : struck;
     if (!all.length) return;
+    this.tell(room, all);
+    if (by && struck.length) faceEachOther(this.partySight(room), by, struck.map((s) => room.tokens[s.to]));
+  }
+
+  /** Magic that neither hurts nor heals, for the screens to show: on these creatures, or on the caster. */
+  cast(room: StoredRoom, by: Token, what: Omit<StrikeWhat, 'how'>, on: Token[] = [by], id: string = crypto.randomUUID()) {
+    this.tell(room, on.map((t) => ({ id, by: by.id, to: t.id, ...what, how: 'cast', result: 'info', damage: 0 })));
+  }
+
+  private tell(room: StoredRoom, all: Strike[]) {
     this.sendTo(room, (m) => m.role === 'dm', { type: 'strikes', strikes: all });
     const sight = this.partySight(room);
-    if (by) faceEachOther(sight, by, all.map((s) => room.tokens[s.to]));
     const strikes = strikesSeen(all, room, sight);
     if (strikes.length) this.sendTo(room, (m) => m.role !== 'dm', { type: 'strikes', strikes });
   }

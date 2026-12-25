@@ -106,7 +106,7 @@ export function saveOf(room: StoredRoom, t: Token, ability: Ability) {
 }
 
 /** The rules' spells: casting times and levels, for the action a spell takes. */
-const SPELLS = (srd as unknown as { spells: { index: string; name: string; level: number; castingTime: string; duration: string; concentration: boolean }[] }).spells;
+const SPELLS = (srd as unknown as { spells: { index: string; name: string; level: number; castingTime: string; duration: string; concentration: boolean; save?: string }[] }).spells;
 /** The rules' weapons, for weapon mastery. */
 const ITEMS = (srd as unknown as { items: RulesItem[] }).items;
 
@@ -115,6 +115,12 @@ export function spellInfo(room: StoredRoom, key: string): { index: string; name:
   const hb = room.homebrew.spells.find((s) => `hb-${s.id}` === key || s.name === key);
   return SPELLS.find((s) => s.index === key || s.name === key) ?? (hb ? { index: `hb-${hb.id}`, name: hb.name, level: hb.level, castingTime: hb.castingTime, duration: hb.duration, concentration: hb.concentration } : undefined);
 }
+
+/** Whether this spell of the rules calls for a saving throw. */
+export const needsSave = (index: string) => !!SPELLS.find((s) => s.index === index)?.save;
+
+/** Whether a character has a shield on the arm. */
+export const carriesShield = (room: StoredRoom, t: Token) => !!characterOf(room, t)?.items.some((i) => i.equipped && ITEMS.find((r) => r.index === i.index)?.kind === 'shield');
 
 /**
  * The mastery property an attacker can use with a weapon: the character must carry it and
