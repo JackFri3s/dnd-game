@@ -235,7 +235,9 @@ for (let i = 0; i < 8 && !(await ana.getByTestId('end-turn').count()); i++) {
   await dm.waitForTimeout(1500);
 }
 if (await ana.getByTestId('end-turn').count()) {
-  const foe = ana.getByTestId('token-Goblin Warrior');
+  // (off the screen or under a button after all the moving above: the row of faces instead)
+  const free = await ana.evaluate(() => { const e = document.querySelector('[data-testid="token-Goblin Warrior"]'); const r = e?.getBoundingClientRect(); return !!r && !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('[data-testid="token-Goblin Warrior"]'); });
+  const foe = ana.getByTestId(free ? 'token-Goblin Warrior' : 'near-Goblin Warrior');
   if (await foe.count()) {
     await measure('phone', 'fight: tap an enemy', () => tapEl(ana, foe), [[ana, q('[data-testid="move-list"] .move-card')]]);
     await ana.getByTestId('pick-back').dispatchEvent('click');

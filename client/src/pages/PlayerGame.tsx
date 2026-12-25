@@ -106,6 +106,12 @@ export function PlayerGame({
   const fullscreen = useFullscreen();
   const [entrance, setEntrance] = useState<Entrance | null>(null);
   const [asked, setAsked] = useState(false);
+  // Someone or some spot tapped in a fight: a way in or a talk still open makes room for it.
+  useEffect(() => {
+    if (!pick) return;
+    setEntrance(null);
+    setTalkTo(null);
+  }, [pick]);
   // A door that wouldn't open: force it, or pick the lock.
   const [stuckDoor, setStuckDoor] = useState<string | null>(null);
   const [trapId, setTrapId] = useState<string | null>(null);
@@ -336,6 +342,7 @@ export function PlayerGame({
             currentTokenId={current?.id ?? null}
             localHighlight={highlight.local}
             onTapEntrance={(e) => {
+              setPick(null);
               setEntrance(e);
               setAsked(false);
             }}
