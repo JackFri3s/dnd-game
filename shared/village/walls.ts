@@ -84,7 +84,7 @@ export function planWall(village: Roads) {
   // ---- a gate for every road that leaves: where along the wall ----
   type Opening = { s: number; half: number; w: number; over: 'road' | 'river'; g?: Rampart['gates'][number] };
   const gates: Opening[] = [];
-  const IN = Math.max(5, (make.thick + make.deep) / 2 + 2.5);
+  const IN = Math.max(make.kind === 'stone' ? 5 : 3.5, (make.thick + make.deep) / 2 + 2.5);
   const gateFor = (r: Way, crossing: Point, inner: Point) => {
     const wide = Math.ceil(r.w - 0.2) + 1;
     const half = wide / 2 + make.block;
@@ -184,12 +184,27 @@ export function planWall(village: Roads) {
   });
 
   // ---- every road straight through its gate ----
+  /**
+   * Where the road leaves its old line for the gate: of its points on the way in (`i` of them from
+   * the gate on), the one that makes the straightest way of it, through `p` heading `dir`.
+   */
+  const joins = (dir: number, p: Point, line: Point[]) => {
+    const to = (a: Point, b: Point) => Math.atan2(b.y - a.y, b.x - a.x);
+    let best = Infinity;
+    let at = 0;
+    for (let i = 0; i < line.length - 3 && dist(p, line[i]) < 18; i++) {
+      const cost = angleDiff(dir, to(p, line[i])) + angleDiff(to(p, line[i]), to(line[i], line[i + 3])) + dist(p, line[i]) * 0.012;
+      if (cost < best - 0.001) [best, at] = [cost, i];
+    }
+    return at;
+  };
   /** The way on outside from a gate to where the road goes: round the wall, if that is in between. */
   const outside = (o: Opening, pts: Point[]): Point[] => {
     const g = o.g!;
     const out = gatePoint(g, 0, -IN);
     let last = pts.length;
     while (last > 0 && depth(pts[last - 1]) < -7) last--;
+    if (last < pts.length) last += joins(g.a - Math.PI / 2, out, pts.slice(last));
     const rest = pts.slice(last);
     if (!rest.length) return [out, toEdge(out, g.a - Math.PI / 2, w, h)];
     const around: Point[] = [];
@@ -213,6 +228,7 @@ export function planWall(village: Roads) {
       const door = gatePoint(gate.g!, 0, IN);
       let n = inner.length;
       while (n > 2 && (depth(inner[n - 1]) < IN + 1.5 || dist(inner[n - 1], door) < 4)) n--;
+      n -= joins(gate.g!.a + Math.PI / 2, door, inner.slice(0, n).reverse());
       return [...inner.slice(0, n), door, ...outside(gate, outer)];
     });
     r.pts = simplifyLine(easeCorners([...behind.reverse(), ...ahead.slice(1)], 2), 0.06);
