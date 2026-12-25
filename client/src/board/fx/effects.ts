@@ -395,10 +395,10 @@ export class Effects {
     }
   }
 
-  /** How long the map leaves the device alone after a frame of an effect (ms): where one takes long, taps come first. */
+  /** How long the map leaves the device alone after a frame of an effect (ms): where one takes long, half the time is for taps. */
   rest(): number {
     // (one hiccup, as when the pictures arrive, isn't slow yet)
-    return (this.rested = this.running.length && this.slow > 120 ? Math.min(200, this.slow / 2) : 0);
+    return (this.rested = this.running.length && this.slow > 120 ? Math.min(400, this.slow) : 0);
   }
 
   /**
