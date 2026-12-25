@@ -1,4 +1,5 @@
-import type { Member, RoomState, Token } from '../../shared/protocol.ts';
+import { isBloodied } from '../../shared/options.ts';
+import type { Attempt, Member, RoomState, Strike, Token } from '../../shared/protocol.ts';
 import type { Sight } from '../../shared/vision.ts';
 import { regionShown, shopMoods } from './places.ts';
 import { darkvisionOf } from './rules.ts';
@@ -36,6 +37,7 @@ export function fullState(room: StoredRoom, members: Member[]): RoomState {
     party: room.party ?? { gold: 0, items: [] },
     xpPending: room.xpPending ?? null,
     restAsks: room.restAsks ?? [],
+    ...(room.attempts?.length ? { attempts: room.attempts } : {}),
     deals: Object.fromEntries(Object.entries(place?.shops ?? {}).map(([k, v]) => [k, v.deals ?? {}])),
     sold: Object.fromEntries(Object.entries(place?.shops ?? {}).map(([k, v]) => [k, v.sold ?? {}])),
     moods: shopMoods(room),
@@ -69,14 +71,37 @@ export function playersSee(sight: Sight | null, t: Token): boolean {
   return !t.hidden && (!sight || t.kind === 'player' || sight.sees(t));
 }
 
+/** What players are told of what happened: only to creatures they see, and by whom only if they see that one too. */
+export function strikesSeen(strikes: Strike[], room: StoredRoom, sight: Sight | null): Strike[] {
+  const seen = (id: string | undefined) => !!id && !!room.tokens[id] && playersSee(sight, room.tokens[id]);
+  return strikes.filter((s) => seen(s.to)).map(({ by, ...s }) => (seen(by) ? { ...s, by } : s));
+}
+
+/** Something being tried, without what only the DM knows: the number to beat (unless shown) and what is planned. */
+function asPlayersSee({ dc, effect: _, ...a }: Attempt): Attempt {
+  return a.showDc ? { ...a, dc } : a;
+}
+
+/** A creature as players see it: a monster's hit points stay with the DM, only Bloodied shows. */
+function withoutNumbers(t: Token): Token {
+  // (their own characters and what they summoned keep theirs)
+  if (!t.stats || t.kind === 'player' || t.ownerId) return t;
+  const { hp, ...stats } = t.stats;
+  return { ...t, stats: stats as Token['stats'], ...(isBloodied(hp) ? { bloodied: true } : {}) };
+}
+
 export function forPlayers(full: RoomState, room: StoredRoom, sight: Sight | null): RoomState {
   // What the DM put in containers stays secret until they're searched; so do quests not
   // given yet, how people feel about the characters, and the DM's log.
   const { loot: _, log: __, travel: ___, keptOut: ____, playing: _____, ...rest } = full;
+  const combatSeen = full.combat && { ...full.combat };
+  if (combatSeen) delete combatSeen.together; // (it could name a hidden one)
   const state: RoomState = {
     ...rest,
+    combat: combatSeen,
     handouts: [],
     messages: [],
+    ...(full.attempts ? { attempts: full.attempts.map(asPlayersSee) } : {}),
     quests: full.quests.filter((q) => q.status !== 'secret'),
     talks: full.talks.map((t) => ({ ...t, attitude: {} })),
   };
@@ -85,7 +110,8 @@ export function forPlayers(full: RoomState, room: StoredRoom, sight: Sight | nul
   // Players learn a door is locked by trying it.
   const doors = Object.fromEntries(Object.entries(state.doors).map(([id, d]) => [id, { open: d.open, ...(d.broken ? { broken: true } : {}) }]));
   const traps = (state.traps ?? []).filter((t) => t.found || t.sprung);
-  if (!hidden.size) return { ...state, places: [], doors, traps };
+  const tokens = state.tokens.filter((t) => !hidden.has(t.id)).map(withoutNumbers);
+  if (!hidden.size) return { ...state, places: [], tokens, doors, traps };
   let combat = state.combat;
   if (combat) {
     const current = combat.order[combat.turn]?.tokenId;
@@ -95,7 +121,7 @@ export function forPlayers(full: RoomState, room: StoredRoom, sight: Sight | nul
   return {
     ...state,
     places: [],
-    tokens: state.tokens.filter((t) => !hidden.has(t.id)),
+    tokens,
     areas: state.areas.filter((a) => !a.tokenId || !hidden.has(a.tokenId)),
     highlight: state.highlight && hidden.has(state.highlight.tokenId) ? null : state.highlight,
     combat,

@@ -4,7 +4,7 @@ import { artLevel, startArt } from './art.ts';
 import { withoutFigure } from '../../shared/folk.ts';
 import { keepSame } from './keepSame.ts';
 import type { DoorState } from '../../shared/places.ts';
-import type { Member, RequestName, Requests, Role, RoomState } from '../../shared/protocol.ts';
+import type { Member, RequestName, Requests, Role, RoomState, Strike, StrikeWith } from '../../shared/protocol.ts';
 import {
   GameConnection,
   clientId,
@@ -14,6 +14,7 @@ import {
   type ConnectionStatus,
   type EndReason,
   type DiceAsk,
+  type WaitingFor,
 } from './socket.ts';
 
 export interface GameSnapshot {
@@ -27,9 +28,13 @@ export interface GameSnapshot {
   undo: { label: string; at: number }[];
   /** Rolls waiting for this person's real dice. */
   asks: DiceAsk[];
+  /** Reactions the fight waits for (DM and Main Screen). */
+  waits: WaitingFor[];
+  /** What just happened to whom, newest last (by this device's clock). */
+  strikes: (Strike & { at: number })[];
 }
 
-const EMPTY: GameSnapshot = { code: null, me: null, state: null, status: 'closed', ended: null, notice: null, undo: [], asks: [] };
+const EMPTY: GameSnapshot = { code: null, me: null, state: null, status: 'closed', ended: null, notice: null, undo: [], asks: [], waits: [], strikes: [] };
 
 /**
  * Everything one screen knows about its game, plus the actions it can take.
@@ -140,9 +145,9 @@ export class GameStore {
   }
 
   /** The numbers rolled on real dice for a roll the game asked for (null: let the screen roll). */
-  answerDice(askId: string, values: number[][] | null, choice?: string) {
+  answerDice(askId: string, values: number[][] | null, choice?: string, attack?: StrikeWith) {
     this.set({ asks: this.snap.asks.filter((a) => a.askId !== askId) });
-    return this.request('dice:answer', { askId, values, ...(choice ? { choice } : {}) });
+    return this.request('dice:answer', { askId, values, ...(choice ? { choice } : {}), ...(attack ? { attack } : {}) });
   }
 
   dismissNotice() {
@@ -191,8 +196,10 @@ export class GameStore {
       },
       onStatus: (status) => conn === this.conn && this.set({ status }),
       onUndo: (undo) => conn === this.conn && this.set({ undo }),
+      onStrikes: (strikes) => conn === this.conn && this.set({ strikes: [...this.snap.strikes, ...strikes.map((s) => ({ ...s, at: Date.now() }))].slice(-40) }),
       onDiceAsk: (ask) => conn === this.conn && this.set({ asks: [...this.snap.asks.filter((a) => a.askId !== ask.askId), ask] }),
-      onDiceDone: (askId) => conn === this.conn && this.set({ asks: this.snap.asks.filter((a) => a.askId !== askId) }),
+      onDiceDone: (askId) => conn === this.conn && this.set({ asks: this.snap.asks.filter((a) => a.askId !== askId), waits: this.snap.waits.filter((w) => w.askId !== askId) }),
+      onWait: (wait) => conn === this.conn && this.set({ waits: [...this.snap.waits.filter((w) => w.askId !== wait.askId), wait] }),
       onEnd: (reason) => {
         if (conn !== this.conn) return;
         this.conn = null;

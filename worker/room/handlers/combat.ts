@@ -1,13 +1,13 @@
 import { skillName } from '../../../shared/checks.ts';
 import { inAreaSquares, inRange, squaresOfArea } from '../../../shared/geometry.ts';
-import type { DiceRoll, Requests, RollOutcome, TimedEffect, Token } from '../../../shared/protocol.ts';
+import type { Combat, DiceRoll, Requests, RollOutcome, TimedEffect, Token } from '../../../shared/protocol.ts';
 import { deathSaveOutcome } from '../../../shared/rest.ts';
 import { deathSaveProblem, undoMoveAction, useMoveAction } from '../../../shared/turns.ts';
 import { sameSide } from '../../../shared/spells.ts';
 import { cleanTitle, num, requireDmOrOwner, requirePerson, requireRole } from '../clean.ts';
 import type { Game } from '../game.ts';
 import { roundPassesOutside } from '../time.ts';
-import { addCondition, buffRoll, characterOf, checkBonus, exhaustionPenalty, coverOf, damage, endConcentration, hasCondition, heal, hpOf, isTurnOf, markUsed, marksAtTurnEnd, marksAtTurnStart, monsterXp, planUse, profOf, pushAway, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
+import { actTogether, addCondition, buffRoll, characterOf, checkBonus, exhaustionPenalty, coverOf, damage, endConcentration, hasCondition, heal, hpOf, isTurnOf, markUsed, marksAtTurnEnd, marksAtTurnStart, monsterXp, planUse, profOf, pushAway, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
 import { addLog } from '../world.ts';
 import { rollerOf } from '../tokens.ts';
@@ -93,17 +93,33 @@ function pulseAreas(game: Game, room: StoredRoom, t: Token) {
     const rolls = p.damage.flatMap((d) => Array.from({ length: d.count }, () => randomInt(d.sides)));
     const total = rolls.reduce((x, y) => x + y, 0);
     const amount = saved ? (p.half ? Math.floor(total / 2) : 0) : total;
-    const dealt = amount > 0 ? damage(room, t, amount, p.damageType, false) : { dealt: 0, note: '' };
-    game.recordRoll(room, {
+    const dealt = amount > 0 ? damage(room, t, amount, p.damageType, false) : { dealt: 0, note: '', fell: false };
+    const roll = game.recordRoll(room, {
       id: crypto.randomUUID(), byId: room.tokens[a.tokenId ?? '']?.ownerId ?? 'dm', byName: room.tokens[a.tokenId ?? '']?.name ?? a.label,
       label: `${t.name} ends its turn in ${a.label} (DC ${p.dc} ${p.ability.toUpperCase()})`,
       groups: p.damage.length ? [{ sides: p.damage[0].sides, rolls, kept: rolls, total }] : [], modifier: 0, total, at: Date.now(),
-      outcomes: [{ target: t.name, result: saved ? 'saved' : 'failed', damage: dealt.dealt, detail: `save ${r.total} vs DC ${p.dc}`, ...(dealt.note ? { note: dealt.note } : {}) }],
+      outcomes: [{ target: t.name, targetId: t.id, result: saved ? 'saved' : 'failed', damage: dealt.dealt, detail: `save ${r.total} vs DC ${p.dc}`, ...(dealt.note ? { note: dealt.note } : {}), ...(dealt.fell ? { fell: true } : {}) }],
     });
+    game.struck(room, roll, caster ?? null, { with: a.label, how: 'spell', damageType: p.damageType });
   }
 }
 
 /** Fights: turns, hit points, conditions and actions other than attacks. */
+/** The start of a creature's turn: what it can do comes back, and what lasted until now ends. */
+function startOfTurn(room: StoredRoom, combat: Combat, id: string) {
+  delete combat.moved[id];
+  delete combat.used[id];
+  // Legendary actions come back at the start of the monster's turn.
+  const t = room.tokens[id];
+  if (t?.legendary) t.legendary.actions = 0;
+  if (t) delete t.shielded;
+  // The Sap and Slow it caused wear off.
+  marksAtTurnStart(room, id);
+  // Help and Ready last until your next turn.
+  if (combat.readied) delete combat.readied[id];
+  if (combat.helped) for (const [k, v] of Object.entries(combat.helped)) if (v === id) delete combat.helped[k];
+}
+
 export const combatRequests = {
   'token:hp': async (ctx, msg) => {
     const { game, room, me } = ctx;
@@ -184,9 +200,17 @@ export const combatRequests = {
     for (const c of Object.values(room.characters)) delete c.ammoUsed;
     room.combat = { round: 0, turn: 0, order: ids.map((tokenId) => ({ tokenId, init: null })), moved: {}, used: {}, ...(surprised.length ? { surprised } : {}) };
     // Monsters and NPCs roll straight away; players roll on their phones.
+    // Monsters of one kind roll once, and act at the same time.
+    const shared = new Map<string, number>();
     for (const entry of room.combat.order) {
       const t = room.tokens[entry.tokenId];
-      if (t.kind !== 'player') game.recordRoll(room, rollInitiative(room, t, me!, undefined, surprised.includes(t.id)), entry);
+      if (t.kind === 'player') continue;
+      const kind = t.kind === 'monster' && !t.ownerId && !t.summon && t.stats?.monster ? `${t.stats.monster}/${surprised.includes(t.id)}` : t.id;
+      if (shared.has(kind)) entry.init = shared.get(kind)!;
+      else {
+        game.recordRoll(room, rollInitiative(room, t, me!, undefined, surprised.includes(t.id)), entry);
+        shared.set(kind, entry.init!);
+      }
     }
     return game.commit(room);
   },
@@ -220,17 +244,26 @@ export const combatRequests = {
     }
     sortOrder(room, combat);
     Object.assign(combat, { round: 1, turn: 0, moved: {}, used: {} });
+    actTogether(room, combat);
     return game.commit(room);
   },
 
-  'combat:next': async (ctx) => {
+  'combat:next': async (ctx, msg) => {
     const { game, room, me } = ctx;
     const combat = room.combat;
     if (!combat || combat.round === 0) throw new GameError('The fight has not begun.');
     const current = room.tokens[combat.order[combat.turn]?.tokenId];
     requireDmOrOwner(me, current?.ownerId, "It's not your turn.");
     // The end of its turn: effects run down, and it repeats saves against what holds it.
-    if (current) endOfTurn(game, room, current);
+    // (a group that acted together ends it together)
+    const run = combat.together ?? [];
+    const ending = msg.together && me!.role === 'dm' && run.length ? run : current ? [current.id] : [];
+    for (const id of ending) {
+      const t = room.tokens[id];
+      if (t && (t.id === current?.id || !hasCondition(t, 'unconscious'))) endOfTurn(game, room, t);
+    }
+    if (ending.length) combat.turn = Math.max(combat.turn, combat.order.findIndex((e) => e.tokenId === ending[ending.length - 1]));
+    const { round } = combat;
     // Next in line; defeated monsters and NPCs are skipped (players at 0 HP still roll death saves).
     for (let i = 0; i < combat.order.length; i++) {
       combat.turn += 1;
@@ -244,20 +277,10 @@ export const combatRequests = {
       const t = room.tokens[combat.order[combat.turn].tokenId];
       if (t && !(t.kind !== 'player' && (t.conditions ?? []).includes('unconscious'))) break;
     }
+    actTogether(room, combat);
     const next = combat.order[combat.turn]?.tokenId;
-    if (next) {
-      delete combat.moved[next];
-      delete combat.used[next];
-      // Legendary actions come back at the start of the monster's turn.
-      const nt = room.tokens[next];
-      if (nt?.legendary) nt.legendary.actions = 0;
-      if (nt) delete nt.shielded;
-      // The Sap and Slow it caused wear off.
-      marksAtTurnStart(room, next);
-      // Help and Ready last until your next turn.
-      if (combat.readied) delete combat.readied[next];
-      if (combat.helped) for (const [k, v] of Object.entries(combat.helped)) if (v === next) delete combat.helped[k];
-    }
+    // The next of a group, one by one: its turn began with the group's.
+    if (next && !(combat.round === round && run.includes(next))) for (const id of combat.together ?? [next]) startOfTurn(room, combat, id);
     return game.commit(room);
   },
 

@@ -11,7 +11,7 @@ import { combatInfo, hpOfToken, multiattackSequence, parseDamageText } from './C
 // The monster helper: on a monster's turn, suggests whom to go for and how,
 // and does it in one tap (move into reach, then attack). The DM can always do it by hand.
 
-interface Plan {
+export interface Plan {
   target: Token;
   attack: { label: string; toHit: number; damage: string; extra?: { count: number; sides: number; type: string }[]; rangeFt: number; melee: boolean }[];
   name: string;
@@ -23,13 +23,19 @@ interface Plan {
   blocked: boolean;
 }
 
-function planFor(state: RoomState, me: Token, monster: RulesMonster): Plan | null {
-  const enemies = state.tokens.filter((t) => t.kind === 'player' && !t.hidden && !(t.conditions ?? []).some((c) => c === 'dead' || c === 'invisible'));
-  // Conscious enemies first, then the closest.
+const OUT_OF_PLAY = ['dead', 'invisible'];
+
+/** Whom a monster may go for: those still standing first, then the closest. */
+export function targetsFor(state: RoomState, me: Token): Token[] {
+  const enemies = state.tokens.filter((t) => t.kind === 'player' && !t.hidden && !t.left && !(t.conditions ?? []).some((c) => OUT_OF_PLAY.includes(c)));
   const alive = enemies.filter((t) => (hpOfToken(state, t)?.current ?? 1) > 0);
-  const pool = (alive.length ? alive : enemies).sort((a, b) => dist(me, a) - dist(me, b));
-  const target = pool[0];
-  if (!target) return null;
+  return (alive.length ? alive : enemies).sort((a, b) => dist(me, a) - dist(me, b));
+}
+
+/** What a monster does this turn: against `want`, or else the closest it can get to. */
+export function planFor(state: RoomState, me: Token, monster: RulesMonster, want?: Token): Plan | null {
+  const pool = want ? [want] : targetsFor(state, me).slice(0, 3);
+  if (!pool.length) return null;
 
   const attacks = monster.actions.filter((a) => a.attack !== undefined && a.damage?.length);
   const step = (a: (typeof attacks)[number]) => ({
@@ -49,44 +55,59 @@ function planFor(state: RoomState, me: Token, monster: RulesMonster): Plan | nul
   const { movedFt } = combatInfo(state);
   const left = Math.max(0, me.speedFt - movedFt(me));
   const place = state.place ? { ...state.place, doors: state.doors } : undefined;
-
-  // In range already with something?
-  const inReach = (s: { rangeFt: number }, from: Point) => inRange(from, target, s.rangeFt);
-  const best = (from: Point) =>
-    sequence.length > 1 && sequence.every((s) => inReach(s, from)) ? { list: sequence, name: 'Multiattack' } : (() => {
-      const m = melee.find((s) => inReach(s, from));
-      if (m) return { list: [m], name: m.label };
-      const r = ranged.find((s) => inReach(s, from));
-      return r ? { list: [r], name: r.label } : null;
-    })();
-  const here = best(me);
-  if (here) return { target, attack: here.list, name: here.name, moveTo: null, moveFt: 0, short: false, blocked: false };
-
-  // Close in, square by square around walls and creatures: the cheapest square from which it
-  // can attack, otherwise the square nearest its target.
-  const world = { board: state.board, place: place ?? null, areas: state.areas, tokens: state.tokens };
-  const spots = reachable(world, me, left).filter((r) => r.squares > 0)
-    // (the bridge over a gate only from up there: a move to that square from the ground stays on the ground)
-    .filter((r) => !!r.at.up === !!heightAt(place?.features, r.at, !!me.up));
   const at = (p: Step) => ({ ...me, x: p.x, y: p.y, up: p.up });
-  const ready = spots.filter((r) => best(at(r.at))).sort((a, b) => a.squares - b.squares || dist(a.at, target) - dist(b.at, target))[0];
-  const now = squaresBetween(me, target);
-  const closer = spots
-    .filter((r) => squaresBetween(at(r.at), target) < now)
-    .sort((a, b) => squaresBetween(at(a.at), target) - squaresBetween(at(b.at), target) || a.squares - b.squares)[0];
-  const go = ready ?? closer;
-  const after = go ? best(at(go.at)) : null;
-  const plan = after ?? { list: melee.length ? (sequence.length > 1 ? sequence : [melee[0]]) : [ranged[0]], name: melee.length ? (sequence.length > 1 ? 'Multiattack' : melee[0].label) : ranged[0].label };
-  return {
-    target,
-    attack: plan.list,
-    name: plan.name,
-    moveTo: go ? go.at : null,
-    moveFt: go ? go.squares * 5 : 0,
-    short: !after,
-    // Nowhere nearer to go: walls (or others) are in the way.
-    blocked: !go && left >= 5,
+  // Square by square around walls and creatures, worked out once and only when it has to move.
+  let walk: ReturnType<typeof reachable> | null = null;
+  const spots = () =>
+    (walk ??= reachable({ board: state.board, place: place ?? null, areas: state.areas, tokens: state.tokens }, me, left).filter((r) => r.squares > 0)
+      // (the bridge over a gate only from up there: a move to that square from the ground stays on the ground)
+      .filter((r) => !!r.at.up === !!heightAt(place?.features, r.at, !!me.up)));
+
+  const against = (target: Token): Plan => {
+    const inReach = (s: { rangeFt: number }, from: Point) => inRange(from, target, s.rangeFt);
+    const best = (from: Point) =>
+      sequence.length > 1 && sequence.every((s) => inReach(s, from)) ? { list: sequence, name: 'Multiattack' } : (() => {
+        const m = melee.find((s) => inReach(s, from));
+        if (m) return { list: [m], name: m.label };
+        const r = ranged.find((s) => inReach(s, from));
+        return r ? { list: [r], name: r.label } : null;
+      })();
+    // In range already with something?
+    const here = best(me);
+    if (here) return { target, attack: here.list, name: here.name, moveTo: null, moveFt: 0, short: false, blocked: false };
+    // Close in: the cheapest square from which it can attack, otherwise the square nearest its target.
+    const ready = spots().filter((r) => best(at(r.at))).sort((a, b) => a.squares - b.squares || dist(a.at, target) - dist(b.at, target))[0];
+    const now = squaresBetween(me, target);
+    const closer = spots()
+      .filter((r) => squaresBetween(at(r.at), target) < now)
+      .sort((a, b) => squaresBetween(at(a.at), target) - squaresBetween(at(b.at), target) || a.squares - b.squares)[0];
+    const go = ready ?? closer;
+    const after = go ? best(at(go.at)) : null;
+    const plan = after ?? { list: melee.length ? (sequence.length > 1 ? sequence : [melee[0]]) : [ranged[0]], name: melee.length ? (sequence.length > 1 ? 'Multiattack' : melee[0].label) : ranged[0].label };
+    return {
+      target,
+      attack: plan.list,
+      name: plan.name,
+      moveTo: go ? go.at : null,
+      moveFt: go ? go.squares * 5 : 0,
+      short: !after,
+      // Nowhere nearer to go: walls (or others) are in the way.
+      blocked: !go && left >= 5,
+    };
   };
+  const first = against(pool[0]);
+  if (!first.short) return first;
+  for (const t of pool.slice(1)) {
+    const p = against(t);
+    if (!p.short) return p;
+  }
+  return first;
+}
+
+/** One of a plan's attacks, as the server wants it. */
+export function strikeOf(s: Plan['attack'][number]) {
+  const d = parseDamageText(s.damage);
+  return { label: s.label, toHit: s.toHit, damage: d.dice, damageBonus: d.bonus, damageType: d.type, melee: s.melee, ...(s.extra?.length ? { extra: s.extra } : {}) };
 }
 
 export function MonsterHelper({ store, state, token, monster, onRoll }: { store: GameStore; state: RoomState; token: Token; monster: RulesMonster; onRoll: (r: DiceRoll) => void }) {
@@ -104,18 +125,7 @@ export function MonsterHelper({ store, state, token, monster, onRoll }: { store:
         let last: DiceRoll | null = null;
         const outcomes = [];
         for (const s of plan.attack) {
-          const d = parseDamageText(s.damage);
-          ({ roll: last } = await store.request('combat:attack', {
-            attackerId: token.id,
-            targetId: plan.target.id,
-            label: s.label,
-            toHit: s.toHit,
-            damage: d.dice,
-            damageBonus: d.bonus,
-            damageType: d.type,
-            melee: s.melee,
-            ...(s.extra?.length ? { extra: s.extra } : {}),
-          }));
+          ({ roll: last } = await store.request('combat:attack', { attackerId: token.id, targetId: plan.target.id, ...strikeOf(s) }));
           outcomes.push(...(last.outcomes ?? []).map((o) => ({ ...o, target: `${s.label}: ${o.target}` })));
         }
         if (last) onRoll(plan.attack.length > 1 ? { ...last, label: `${token.name}: ${plan.name}`, outcomes } : last);

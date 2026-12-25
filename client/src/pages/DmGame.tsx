@@ -4,10 +4,14 @@ import { RestAsks } from '../components/Rest.tsx';
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TrapKind } from '../../../shared/traps.ts';
 import type { Member, RoomState, Token, TokenKind } from '../../../shared/protocol.ts';
-import type { GameStore } from '../game.ts';
+import { useGame, type GameStore } from '../game.ts';
 import { KeptOutList, RemoveButtons } from '../components/KeepOut.tsx';
 import { settingsLink, usePanelSide, useSettings } from '../settings.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
+import { WaitingBar } from '../components/Reaction.tsx';
+import { AskForRoll, AttemptResult, DmAttempts } from '../components/Attempts.tsx';
+import { useGroupOnMap } from '../components/GroupTurn.tsx';
+import { StrikeLine, useStrikes } from '../components/Strikes.tsx';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { TableSound } from '../components/TableSound.tsx';
 import { MainScreenControls } from '../components/MainScreenControls.tsx';
@@ -45,7 +49,7 @@ const TABS: { id: Panel; label: string; icon: IconName }[] = [
   { id: 'party', label: 'Party', icon: 'people' },
 ];
 /** The menus that open from the top bar, over the map. */
-type Popover = 'scene' | 'table' | 'menu' | null;
+type Popover = 'scene' | 'ask' | 'table' | 'menu' | null;
 
 /** Pixels per 5 ft at which the DM can comfortably tap a token. */
 const TAPPABLE_SCALE = 32;
@@ -56,6 +60,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>('world');
   const [popover, setPopover] = useState<Popover>(null);
+  const group = useGroupOnMap();
   const toggle = (p: Popover) => setPopover((now) => (now === p ? null : p));
   // A popover closes when the DM taps anywhere else.
   const popRef = useRef<HTMLDivElement>(null);
@@ -118,6 +123,8 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const rules = useRules(state.homebrew);
   const aimState = useAim(store, state, highlight);
   const targeting = useTargeting(store, state, highlight);
+  const strikes = useStrikes(store);
+  const { waits } = useGame(store);
   const { current, movedFt } = combatInfo(state);
   const monsters = useMonsters();
   const selectedMonster = selected?.stats?.monster ? monsters?.find((m) => m.index === selected.stats!.monster) : undefined;
@@ -214,6 +221,13 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
     <div className={`game-layout dm-layout panel-${side}`} data-testid="dm-game">
       {dmSound === 'on' && <TableSound state={state} volume={dmVolume} along={state.playing} />}
       <div className="game-board" ref={boardRef}>
+        <div className="strike-edge on-dm">
+          {waits.length ? <WaitingBar waits={waits} onSkip={(askId) => run(store.request('reaction:skip', { askId }))} /> : <StrikeLine state={state} strikes={strikes} />}
+        </div>
+        <div className="attempt-edge">
+          <AttemptResult state={state} />
+        </div>
+        <DmAttempts store={store} state={state} run={run} />
         {preview && <div className="preview-banner">Preview of {preview.place.name}: only you can see it</div>}
         <MapBoard
           moveAnywhere
@@ -238,6 +252,8 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             }
           selectedTokenId={selectedId}
           onSelectToken={(t) => {
+            // (a row of the group is waiting for whom it attacks)
+            if (t && group.pick.current?.(t)) return;
             setSelectedId(t?.id ?? null);
             if (t) setPanel('add');
           }}
@@ -308,7 +324,10 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           movedFt={movedFt}
           currentTokenId={current?.id ?? null}
           showHp
+          strikes={strikes}
+          aims={panel === 'combat' ? group.aims : undefined}
           areaPreview={aimState.preview}
+          onDragArea={aimState.aim ? aimState.tapMap : undefined}
           inArea={aimState.inside.map((x) => ({ id: x.token.id, ally: x.ally }))}
           coverMarks={targeting.coverMarks}
           localHighlight={preview ? null : highlight.local}
@@ -349,6 +368,9 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
               </span>
               <Icon name="chevronDown" size={14} />
             </button>
+            <button className={`tool icon-tool ${popover === 'ask' ? 'on' : ''}`} onClick={() => toggle('ask')} aria-expanded={popover === 'ask'} aria-label="Ask for a roll" title="Ask for a roll" data-pop="ask" data-testid="ask-roll">
+              <Icon name="dice" size={20} />
+            </button>
           </div>
           {!combat && (
             <button className="plate tool fight-start" onClick={() => setPanel('combat')} data-testid="tab-combat">
@@ -363,6 +385,11 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
         {popover === 'scene' && (
           <div className="hud dm-pop" ref={popRef}>
             <SceneMenu store={store} state={state} run={run} />
+          </div>
+        )}
+        {popover === 'ask' && (
+          <div className="hud dm-pop" ref={popRef}>
+            <AskForRoll store={store} state={state} onDone={() => setPopover(null)} />
           </div>
         )}
         {popover === 'table' && (
@@ -595,6 +622,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             state={state}
             onRoll={targeting.show}
             targeting={targeting}
+            group={group}
             onSelect={(id) => {
               setSelectedId(id);
               setPanel('add');

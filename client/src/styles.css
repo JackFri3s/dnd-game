@@ -590,18 +590,19 @@ label.check input, .check-row input { width: auto; margin: 0; }
 .turn-head > .grow { min-width: 0; display: grid; }
 .turn-title { min-width: 0; font: 400 var(--fs-xxl)/1.1 var(--font-head); color: var(--accent); }
 .turn-sub { color: var(--text-soft); font: var(--fs-s) var(--font-ui); }
+.use-chips .turn-feet { align-self: center; padding-left: 4px; font: 700 var(--fs-s) var(--font-ui); }
+.turn-sub .hurt { color: var(--range); }
 .turn-feet { font-weight: 700; color: var(--move); white-space: nowrap; }
 /* In a fight on a phone: small chips and options, so the cards keep their room. */
 .player-layout.in-combat .combat-bar .use-chips .use-button { height: 30px; min-height: 30px; }
-.player-layout.in-combat .turn-options-row { margin-bottom: 6px; }
-.player-layout.in-combat .turn-options-row .use-button { min-height: 34px; }
+.player-layout.in-combat .turn-options-row { margin-bottom: 0; }
 .combat-bar .end-turn { flex: none; min-height: 44px; padding: 6px 14px; }
 .combat-bar .chip-row { margin-top: 6px; }
 .combat-bar > .button.block { margin-top: var(--sp-2); }
 .combat-bar .use-chips { display: flex; gap: 6px; margin-top: var(--sp-1); }
 .combat-bar .use-chips .use-button {
-  position: relative; flex: 1 1 0; min-width: 0; height: 32px; min-height: 32px; flex-direction: row; gap: 5px;
-  padding: 0 var(--sp-2); border-radius: var(--r-pill); font-size: var(--fs-s); white-space: nowrap; overflow: visible;
+  position: relative; flex: 1 1 auto; min-width: 0; height: 32px; min-height: 32px; flex-direction: row; gap: 4px;
+  padding: 0 6px; border-radius: var(--r-pill); font-size: var(--fs-s); white-space: nowrap; overflow: visible;
 }
 .combat-bar .use-chips .use-button small { font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; }
 /* (a finger-sized area to tap around each small chip) */
@@ -613,6 +614,44 @@ label.check input, .check-row input { width: auto; margin: 0; }
 .turn-options-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 10px; }
 .turn-options-row .use-button { min-height: 44px; }
 .turn-options .error { margin: -4px 0 8px; }
+
+/* Tap who, then what: the creatures around you, and the cards of what works there */
+.fight-hint { margin: 2px 0 6px; }
+.near-row { display: flex; gap: 6px; margin: 0 calc(-1 * var(--sp-3)); padding: 0 var(--sp-3) 4px; overflow-x: auto; scrollbar-width: thin; }
+.near-chip { flex: 0 0 auto; display: grid; justify-items: center; gap: 1px; width: 82px; min-height: 64px; padding: 6px 4px; border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; box-shadow: var(--card-frame); }
+.near-chip.foe { border-top: 3px solid var(--range); }
+.near-chip.friend { border-top: 3px solid var(--ok); }
+.near-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: 100%; overflow: hidden; font: 400 var(--fs-s)/1.1 var(--font-head); text-align: center; }
+.near-chip small { font: var(--fs-xs) var(--font-ui); color: var(--text-soft); }
+.near-chip small.hurt { color: var(--range); font-weight: 700; }
+.which-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.which-grid .near-chip { width: auto; }
+.token-face { flex: none; display: inline-grid; place-items: center; border-radius: 50%; color: #fff; font: 700 12px var(--font-ui); }
+.token-face.pic { border-radius: 0; }
+.token-face i { display: block; background-repeat: no-repeat; }
+.move-list { display: grid; gap: 6px; }
+.move-card { display: flex; align-items: center; gap: var(--sp-2); min-height: 52px; padding: 6px 12px; text-align: left; border: 1px solid var(--line-strong); border-left: 4px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; box-shadow: var(--card-frame); }
+.move-card .grow { display: grid; min-width: 0; }
+.move-card strong { font: 400 var(--fs-l)/1.2 var(--font-head); }
+.move-card span span { font: var(--fs-s)/1.3 var(--font-ui); color: var(--text-soft); }
+.move-card span span.error { color: var(--range); }
+.move-card b { flex: none; font: 400 var(--fs-m) var(--font-head); color: var(--accent); }
+.move-card.range { border-left-color: var(--range); }
+.move-card.spell { border-left-color: var(--spell); }
+.move-card.heal { border-left-color: var(--ok); }
+.move-card.heal strong { color: var(--ok); }
+.move-card.move { border-left-color: var(--move); }
+/* (greyed, but the reason has to be readable) */
+.move-card.cant { opacity: 1; min-height: 44px; border-style: dashed; border-left-style: solid; box-shadow: none; background: none; cursor: default; }
+.move-card.cant strong, .move-card.cant span span { color: var(--text-soft); }
+.fight-more { display: block; margin: 0 auto; min-height: 40px; }
+.slot-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 -10px; }
+.slot-row button { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-pill); background: none; color: var(--text); font: var(--fs-s) var(--font-ui); cursor: pointer; }
+.slot-row button.on { border-color: var(--spell); background: var(--accent-soft); }
+.slot-row button:disabled { opacity: 0.55; cursor: default; }
+.slot-row .hero-slot { display: inline-block; margin-left: 2px; }
+.roll-in-card { padding: 8px 12px; border: 1px solid var(--accent); border-radius: var(--r-s); background: var(--surface); box-shadow: var(--card-frame); font-size: var(--fs-m); cursor: pointer; }
+.roll-in-card .hint { margin: 0; }
 
 /* Labelled buttons on the map's right edge, and where you are */
 .map-buttons { right: 10px; display: flex; flex-direction: column; gap: var(--sp-2); }
@@ -642,16 +681,13 @@ label.check input, .check-row input { width: auto; margin: 0; }
 .dock { display: flex; gap: 2px; padding: 4px; }
 .dock.in-menu { width: 100%; padding: 0 0 var(--sp-2); }
 .dock.in-menu::before { display: none; }
-/* In a fight: a small sheet, its cards in one row to swipe through (the map matters most). */
-.player-layout.in-combat.panel-bottom .game-controls { max-height: 30dvh; }
-.player-layout.in-combat.panel-bottom .actions > .card-grid { display: contents; }
-.player-layout.in-combat.panel-bottom .actions { display: flex; gap: var(--sp-2); overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 4px; scrollbar-width: thin; }
-.player-layout.in-combat.panel-bottom .actions > .section-label { display: none; }
-.player-layout.in-combat.panel-bottom .actions .action-card { flex: 0 0 150px; scroll-snap-align: start; }
-.player-layout.in-combat.panel-bottom .actions > .concentration-row { flex: 0 0 auto; }
-/* (an action picked: only its bar, with what to do) */
-.player-layout.in-combat.panel-bottom .actions:has(> .action-bar) > :not(.action-bar) { display: none; }
-.player-layout.in-combat.panel-bottom .actions > .action-bar { flex: 1 0 100%; }
+/* In a fight: the turn stays at the top of the sheet, what can be done scrolls under it. With
+   someone tapped the sheet has one height, so going from one to the next doesn't move the map. */
+.player-layout.in-combat .game-controls { display: flex; flex-direction: column; overflow: hidden; }
+.player-layout.in-combat .game-controls > * { flex: none; }
+.player-layout.in-combat .sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 calc(-1 * var(--sp-3)); padding: 0 var(--sp-3) 4px; }
+.player-layout.in-combat.panel-bottom .game-controls { max-height: 46dvh; }
+.player-layout.in-combat.picked.panel-bottom .game-controls:not(.tucked) { height: 46dvh; max-height: 400px; }
 .player-layout.in-combat .sheet-handle { min-height: 24px; }
 .dock-btn {
   position: relative; flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
@@ -795,7 +831,7 @@ button.turn-use-box:hover { background: var(--accent-soft); }
   button.diamond::after { content: ''; position: absolute; inset: -11px; }
 }
 @media (max-height: 760px) {
-  .player-layout.panel-bottom .game-controls { max-height: 24dvh; }
+  .player-layout:not(.in-combat).panel-bottom .game-controls { max-height: 24dvh; }
   .player-layout.panel-bottom .game-menu { max-height: 40dvh; }
 }
 
@@ -818,8 +854,12 @@ button.turn-use-box:hover { background: var(--accent-soft); }
 .death-marks { display: inline-flex; align-items: center; gap: 3px; font: 600 var(--fs-xs) var(--font-ui); }
 .death-marks .dim { opacity: 0.25; }
 .area-inside { margin: 6px 0; padding: 6px var(--sp-2); font-size: var(--fs-s); }
-.area-inside.warn { border-color: #d97706; }
-.area-inside .ally { color: #b45309; font-weight: 700; }
+.area-inside.warn { border-color: var(--range); }
+.inside-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.inside-chips > span { display: inline-flex; align-items: baseline; gap: 5px; padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); }
+.inside-chips .ally { border-color: var(--range); color: var(--range); font-weight: 700; }
+.inside-warning { margin: 6px 0 0; }
+.inside-warning strong { color: var(--range); }
 
 /* ---------- Characters ---------- */
 .overlay { position: fixed; inset: 0; z-index: 50; overflow-y: auto; -webkit-overflow-scrolling: touch; }
@@ -1015,6 +1055,15 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .die-input { width: 64px; text-align: center; font: 600 var(--fs-l) var(--font-ui); margin: 0; }
 .die-input.bad { border-color: var(--danger); }
 .overlay.dice-ask { background: rgb(0 0 0 / 0.5); display: flex; align-items: center; justify-content: center; padding: var(--sp-4); }
+/* (a Reaction: at the bottom, so the map above still shows who it is about) */
+.overlay.dice-ask.react { align-items: flex-end; background: linear-gradient(rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.55)); }
+.react-head h3 { margin: 0; font: 400 var(--fs-xxl)/1.1 var(--font-head); letter-spacing: 0; color: var(--accent); font-variant: normal; }
+.react-head { display: flex; align-items: center; gap: var(--sp-3); }
+.react-numbers { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: baseline; }
+.react-numbers b { font: 400 var(--fs-xl)/1.2 var(--font-head); text-align: right; }
+.waiting-bar { display: flex; align-items: center; gap: var(--sp-3); padding: 8px 16px; border-radius: var(--r); background: rgb(20 12 6 / 0.85); color: #f3e5c4; font: 400 var(--fs-xl)/1.3 var(--font-head); }
+.waiting-bar em { font-size: var(--fs-l); opacity: 0.85; }
+.waiting-bar .button { pointer-events: auto; min-height: 40px; background-color: var(--bg); }
 .overlay.dice-ask .overlay-inner { width: 100%; max-width: 440px; margin: 0; padding: 20px; background: var(--paper); background-color: var(--bg); box-shadow: var(--burn), var(--lift); border-radius: var(--r); }
 /* In a game, messages float as a small toast over the map instead of covering the controls. */
 .status.toast { position: fixed; z-index: 30; top: 62px; left: 50%; translate: -50% 0; width: max-content; max-width: min(520px, calc(100vw - 32px)); padding: 10px 16px; animation: toast-in 0.2s ease-out; }
@@ -1025,14 +1074,83 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .initiative-edge { position: absolute; left: 50%; translate: -50% 0; z-index: 15; pointer-events: none; }
 .initiative-edge.bottom { bottom: 12px; }
 .initiative-edge.top { top: 12px; rotate: 180deg; }
-.initiative-bar { display: flex; gap: 6px; align-items: center; padding: 8px 12px; white-space: nowrap; font-size: var(--fs-l); }
-.initiative-bar .round { font: 400 var(--fs-xl) var(--font-head); color: var(--accent); margin-right: var(--sp-1); }
-.init-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px 3px 4px; border-radius: var(--r); border: 1px solid transparent; font-weight: 600; }
-.init-chip.current { background: var(--leather); border-color: var(--leather-edge); color: #fbecd2; box-shadow: var(--leather-frame); }
-.init-chip.down { opacity: 0.45; text-decoration: line-through; }
-.init-chip .init { opacity: 0.7; font: var(--fs-xs) var(--font-ui); }
-.init-chip.dying { border-color: var(--range); color: var(--range); }
-.init-chip .dying-tag { font: 700 var(--fs-xs) var(--font-ui); }
+.initiative-bar { display: flex; gap: 2px; align-items: stretch; padding: 8px 12px; white-space: nowrap; font-size: var(--fs-l); }
+.initiative-bar .round { align-self: center; font: 400 var(--fs-xxl) var(--font-head); color: var(--accent); margin: 0 var(--sp-2); }
+.turn-card { position: relative; width: 94px; display: flex; flex-direction: column; align-items: center; padding: 2px 4px 6px; border-radius: var(--r-s); }
+.turn-card small { height: 20px; font: 700 var(--fs-s)/20px var(--font-ui); color: var(--text-soft); }
+.turn-card strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; width: 100%; overflow: hidden; text-align: center; white-space: normal; font: 400 var(--fs-m)/1.1 var(--font-head); }
+.turn-card.now { background: var(--leather); box-shadow: var(--leather-frame); color: #fbecd2; }
+.turn-card.now small { color: inherit; }
+.turn-face { display: grid; place-items: center; width: 52px; height: 52px; border: 2px solid var(--line-strong); border-radius: 50%; overflow: hidden; background: var(--surface); }
+.turn-card.now .turn-face { background: rgb(255 240 210 / 0.25); }
+.hurt-tag { position: absolute; top: 55px; padding: 0 6px; border-radius: 3px; background: var(--range-fill); color: #fff; font: 700 13px/17px var(--font-ui); }
+.turn-more { align-self: center; padding: 0 var(--sp-2); font: 600 var(--fs-xl) var(--font-ui); color: var(--text-soft); }
+
+/* Monsters of one kind acting together (GroupTurn.tsx). */
+.group-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.group-row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 48px; padding: 4px var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-s); background: none; color: var(--text); text-align: left; }
+.group-row.on { border-color: var(--accent); background: rgba(138, 28, 20, 0.1); }
+.group-row .grow { display: grid; min-width: 0; }
+.group-target { max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-foes { padding: 6px 0 4px; }
+.group-turn .pill { min-height: 40px; }
+.group-hits { display: grid; text-align: right; }
+.group-hits .hit { color: var(--range); font-weight: 700; }
+.group-hits .miss { color: var(--text-soft); }
+.aim-lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 4; }
+.aim-lines line { stroke: #e2452f; stroke-width: max(4px, calc(2px * var(--inv))); stroke-dasharray: 14 10; opacity: 0.8; }
+.aim-lines line.lit { opacity: 1; stroke-width: max(7px, calc(3px * var(--inv))); }
+
+/* Something else, and rolls the DM asks for (Attempts.tsx). */
+.move-card.else { width: 100%; border-style: dashed; border-left-width: 1px; box-shadow: none; }
+.idea-label { font: 400 var(--fs-xl)/1.2 var(--font-head); color: var(--accent); }
+.idea-card textarea { width: 100%; font: 400 var(--fs-l)/1.4 var(--font-body); }
+.idea-card .pill, .decide-card .pill, [data-testid='ask-for-roll'] .pill { min-height: 40px; }
+.idea-waiting { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px dashed var(--line-strong); border-radius: var(--r-s); }
+.idea-waiting .grow { display: grid; }
+.idea-words { font: italic 400 var(--fs-l)/1.35 var(--font-body); }
+.roll-ask-what { display: flex; align-items: baseline; gap: var(--sp-2); font: 400 var(--fs-xl) var(--font-head); }
+.roll-ask-what b { font: 400 var(--fs-huge)/1.1 var(--font-head); color: var(--accent); }
+.attempt-edge { position: absolute; top: 24px; left: 50%; translate: -50% 0; z-index: 25; width: max-content; max-width: min(90%, 560px); pointer-events: none; }
+.player-layout .attempt-edge { top: 130px; }
+.dm-layout .attempt-edge { top: 64px; z-index: 11; }
+.attempt-result { display: flex; gap: var(--sp-3); align-items: center; padding: 14px 22px; border-radius: var(--r); background: var(--paper); background-color: var(--bg); color: var(--text); border-left: 6px solid var(--ok); box-shadow: var(--burn), var(--lift); pointer-events: auto; }
+.attempt-result.bad { border-left-color: var(--range); }
+.attempt-result > div { display: grid; gap: 2px; }
+.attempt-result strong { font: 400 var(--fs-huge)/1.1 var(--font-head); color: var(--ok); }
+.attempt-result.bad strong { color: var(--range); }
+.attempt-result q { font: italic 400 var(--fs-l)/1.3 var(--font-body); }
+.attempt-result ul, .secret-rolls { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: var(--fs-l); }
+.attempt-result em, .secret-rolls em { color: var(--text-soft); }
+.attempt-total { font-size: var(--fs-l); }
+.dm-attempts { position: absolute; left: 10px; top: 62px; z-index: 18; display: grid; gap: var(--sp-2); width: min(400px, calc(100% - 20px)); max-height: calc(100% - 74px); overflow-y: auto; }
+.dm-attempts .hud { position: static; padding: var(--sp-3) var(--sp-4); border-radius: var(--r); background: var(--paper); background-color: var(--bg); box-shadow: var(--burn), var(--lift); }
+.attempt-wait { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.attempt-who { display: flex; align-items: center; gap: var(--sp-2); min-height: 34px; }
+
+/* What just happened (Strikes.tsx): a number at the creature, and one line in words. */
+.map-hits .strike-number { z-index: 5; translate: -50% -100%; pointer-events: none; white-space: nowrap; text-align: center; color: #ffd9cf; font: 700 max(46px, calc(24px * var(--inv)))/1 var(--font-ui); -webkit-text-stroke: 0.16em #4c0d08; paint-order: stroke fill; animation: strike-rise 2.6s ease-out both; }
+.map-hits .strike-number small { display: block; font-size: 0.5em; }
+.map-hits .strike-number.crit { color: #ffd36b; font-size: max(62px, calc(32px * var(--inv))); }
+.map-hits .strike-number.heal { color: #d6ffc4; -webkit-text-stroke-color: #1d4a16; }
+.map-hits .strike-number.none { color: #f3e9d2; -webkit-text-stroke-color: #3a2a18; font-size: max(34px, calc(19px * var(--inv))); }
+@keyframes strike-rise {
+  0% { opacity: 0; transform: translateY(0.4em) scale(0.6); }
+  12% { opacity: 1; transform: translateY(0) scale(1.12); }
+  20% { transform: scale(1); }
+  75% { opacity: 1; transform: translateY(-0.35em); }
+  100% { opacity: 0; transform: translateY(-0.7em); }
+}
+@media (prefers-reduced-motion: reduce) { .map-hits .strike-number { animation: none; } }
+.strike-edge { position: absolute; left: 50%; bottom: 20px; translate: -50% 0; z-index: 15; max-width: min(72vw, 1100px); pointer-events: none; }
+.strike-edge.fight { bottom: 156px; }
+.strike-edge.on-dm { max-width: 90%; }
+.strike-line { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 14px; padding: 6px 18px; border-radius: var(--r); background: rgb(20 12 6 / 0.78); color: #f3e5c4; font-size: var(--fs-l); }
+.strike-line strong { font: 400 var(--fs-xl)/1.3 var(--font-head); }
+.strike-line em { opacity: 0.8; font-size: var(--fs-m); }
+.strike-who.hurt b, .strike-who.crit b, .strike-line .strike-fell { color: #ffb09c; }
+.strike-who.heal b { color: #c5f0b0; }
+.table-screen .strike-line strong { font-size: var(--fs-xxl); }
 .down-text { color: var(--range); }
 .token-status { margin: var(--sp-2) 0; }
 .monster-block { border-top: 1px solid var(--line); margin-top: var(--sp-2); padding-top: var(--sp-2); }
@@ -2067,11 +2185,6 @@ svg:has(.place.tex) .board-vignette { opacity: 0.35; }
 .unseen-mark .map-icon { stroke: #f4ead2; stroke-width: 2.2; }
 .travel-party { fill: #fff; stroke: #fff; stroke-width: 1.5; }
 /* The Main Screen is read from across the table: its turn order and dice are bigger. */
-.table-screen .initiative-bar { gap: 10px; padding: 10px 18px; font-size: var(--fs-xxl); }
-.table-screen .initiative-bar .round { font-size: var(--fs-xxl); }
-.table-screen .init-chip { gap: 10px; padding: 4px 16px 4px 6px; }
-.table-screen .init-chip .portrait { width: 36px; height: 36px; font-size: var(--fs-m); }
-.table-screen .init-chip .init { font-size: var(--fs-m); }
 .table-screen .roll-card { max-width: 460px; font-size: var(--fs-xl); }
 .table-screen .roll-card .hint { font-size: var(--fs-l); }
 .table-screen .roll-total strong { font-size: 64px; }

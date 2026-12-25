@@ -1,38 +1,20 @@
 import { useEffect, useState } from 'react';
 import type { GameStore } from '../game.ts';
 import type { DiceAsk } from '../socket.ts';
+import type { RoomState } from '../../../shared/protocol.ts';
+import { ReactionCard } from './Reaction.tsx';
 
 /**
  * The game asks for a roll and this person rolls real dice: they type in what each
  * die shows (or let the screen roll after all).
  */
-export function DiceAskDialog({ store, asks }: { store: GameStore; asks: DiceAsk[] }) {
+export function DiceAskDialog({ store, state, asks }: { store: GameStore; state: RoomState | null; asks: DiceAsk[] }) {
   const ask = asks[0];
   const [values, setValues] = useState<string[][]>([]);
   useEffect(() => {
     setValues(ask ? ask.groups.map((g) => Array.from({ length: g.count }, () => '')) : []);
   }, [ask?.askId]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (ask?.choices) {
-    // A reaction: do it now, or not.
-    return (
-      <div className="overlay dice-ask" role="dialog" aria-modal="true" aria-labelledby="react-title" data-testid="react-ask">
-        <div className="overlay-inner card stack-sm">
-          <h3 id="react-title">React?</h3>
-          <p>{ask.label}</p>
-          <div className="button-row">
-            {ask.choices.map((c) => (
-              <button key={c.id} className="button primary" onClick={() => store.answerDice(ask.askId, null, c.id)} data-testid={`react-${c.id}`}>
-                {c.label}
-              </button>
-            ))}
-            <button className="button" onClick={() => store.answerDice(ask.askId, null, 'no')} data-testid="react-no">
-              No
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (ask?.reaction && state) return <ReactionCard key={ask.askId} store={store} state={state} ask={ask} />;
   if (!ask || values.length !== ask.groups.length) return null;
 
   const valid = ask.groups.every((g, gi) => values[gi].every((v) => Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= g.sides && v !== ''));

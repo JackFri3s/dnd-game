@@ -41,7 +41,7 @@ function stackSpot(side: string, cards: number, avoid: { x: number; y: number }[
  * `flat`: one upright stack at the top (a player's own screen at home).
  * `avoid` (Main Screen): where the tokens are on the screen, so the cards don't cover them.
  */
-export function RollToasts({ state, flat, avoid }: { state: RoomState; flat?: boolean; avoid?: { points: { x: number; y: number }[]; screen: { w: number; h: number } } }) {
+export function RollToasts({ state, flat, avoid, told }: { state: RoomState; flat?: boolean; /** Rolls already shown another way: at the creatures. */ told?: Set<string>; avoid?: { points: { x: number; y: number }[]; screen: { w: number; h: number } } }) {
   const [now, setNow] = useState(Date.now());
   // Rolls from before this screen appeared (a reload, or the lobby's character rolls when play
   // starts) aren't shown again.
@@ -52,7 +52,7 @@ export function RollToasts({ state, flat, avoid }: { state: RoomState; flat?: bo
   for (const r of state.rolls) if (!seen.current.has(r.id)) seen.current.set(r.id, Date.now());
   // Initiative stays up only briefly: the initiative bar shows it from then on.
   const showFor = (r: DiceRoll) => (/initiative/i.test(r.label) ? INITIATIVE_MS : SHOW_MS);
-  const fresh = state.rolls.filter((r) => !old.has(r.id) && now - seen.current.get(r.id)! < showFor(r));
+  const fresh = state.rolls.filter((r) => !old.has(r.id) && !told?.has(r.id) && now - seen.current.get(r.id)! < showFor(r));
 
   useEffect(() => {
     if (!fresh.length) return;

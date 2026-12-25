@@ -1,15 +1,19 @@
-import { spellsOn } from '../../../shared/spells.ts';
+import { sameSide, spellsOn } from '../../../shared/spells.ts';
 import { toUnits } from '../../../shared/geometry.ts';
+import { feetBetween } from '../../../shared/grid.ts';
+import { downState } from '../down.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { doorState, reachesDoor, type Entrance } from '../../../shared/places.ts';
 import type { Member, RoomState } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
-import { settingsLink, usePanelSide, useSettings } from '../settings.ts';
+import { formatDistance, settingsLink, usePanelSide, useSettings } from '../settings.ts';
+import { useStrikes } from '../components/Strikes.tsx';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { ActionPanel, AimBar, useAim, useLocalHighlight } from '../components/Actions.tsx';
 import { Vitals, isDown } from '../components/Vitals.tsx';
 import { CombatBar, MonsterBlock, RollResult, TargetBar, TurnOptions, combatInfo, useMonsters, useTargeting } from '../components/Combat.tsx';
 import type { Token } from '../../../shared/protocol.ts';
+import { FightSheet, WhichOne, pickHead, type Pick } from '../components/FightSheet.tsx';
 import { StuckDoorBar, TrapBar } from '../components/DoorActions.tsx';
 import { useRules } from '../rules/index.ts';
 import { CharacterScreen } from '../characters/CharacterScreen.tsx';
@@ -21,6 +25,7 @@ import { BagScreen, NearbyBar, ShopScreen } from '../components/Treasure.tsx';
 import { QuestLog, RecapOverlay, TalkBar, useBubbles } from '../components/Story.tsx';
 import { shopAt } from '../../../shared/shops.ts';
 import { HandoutPopup, PlayerHandouts, PlayerMessages, TableHandout, useNewHandout, useSeen } from '../components/Handouts.tsx';
+import { AttemptResult, RollAsk, SomethingElse } from '../components/Attempts.tsx';
 import { RollToasts } from '../components/RollToasts.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { useCovered } from '../components/useCovered.ts';
@@ -69,7 +74,8 @@ export function PlayerGame({
   const lastFromDm = Math.max(0, ...state.messages.filter((m) => m.fromDm).map((m) => m.at));
   const [unreadMessages, readMessages] = useSeen(`dnd.seen.msg.${state.code}`, lastFromDm);
   // Playing from home: the Main Screen's view, its dice and handouts, and sound, on this device.
-  const wantsSound = useSettings().sound !== 'off';
+  const { sound, unit } = useSettings();
+  const wantsSound = sound !== 'off';
   const [home, setHome] = useState(() => read('dnd.home') === 'on');
   const [tableView, setTableView] = useState(home);
   const [handoutClosed, setHandoutClosed] = useState<string | null>(null);
@@ -79,6 +85,7 @@ export function PlayerGame({
   const highlight = useLocalHighlight();
   const aimState = useAim(store, state, highlight);
   const targeting = useTargeting(store, state, highlight);
+  const strikes = useStrikes(store);
   const { current, movedFt } = combatInfo(state);
   const [error, setError] = useState<string | null>(null);
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
@@ -89,16 +96,34 @@ export function PlayerGame({
     return () => clearTimeout(t);
   }, [error]);
   useEffect(() => setError(null), [state.combat?.turn, state.combat?.round]);
+  // In a fight: whom or where the player tapped, to choose what to do there. Another turn starts afresh.
+  const [pick, setPick] = useState<Pick | null>(null);
+  useEffect(() => {
+    setPick(null);
+    targeting.clearResult();
+  }, [state.combat?.turn, state.combat?.round, state.placeId]); // eslint-disable-line react-hooks/exhaustive-deps
   const dm = state.members.find((m) => m.role === 'dm');
   const fullscreen = useFullscreen();
   const [entrance, setEntrance] = useState<Entrance | null>(null);
   const [asked, setAsked] = useState(false);
+  // Someone or some spot tapped in a fight: a way in or a talk still open makes room for it.
+  useEffect(() => {
+    if (!pick) return;
+    setEntrance(null);
+    setTalkTo(null);
+  }, [pick]);
   // A door that wouldn't open: force it, or pick the lock.
   const [stuckDoor, setStuckDoor] = useState<string | null>(null);
   const [trapId, setTrapId] = useState<string | null>(null);
   const trap = trapId ? state.traps?.find((t) => t.id === trapId) : undefined;
   // At 0 hit points: no moving, attacking or casting, only death saves.
   const down = isDown(myCharacter, myToken);
+  // Aiming a spell or an attack: its Cast and Cancel stay in sight even with the actions tucked away.
+  const aiming = !!(aimState.aim || targeting.pending);
+  // Tap who, then what: for characters in the running fight (not while playing a summoned creature).
+  const picking = !!state.combat && state.combat.round > 0 && !!myToken && !!myCharacter && !down && !summon && state.combat.order.some((e) => e.tokenId === myToken.id);
+  // (a finger on your own token may be the start of a move: afterwards the one picked before is back)
+  const pickBefore = useRef<Pick | null>(null);
 
   // The phone follows your own character. Looking around stops that for a moment;
   // "Find me" (or a few quiet seconds) brings it back.
@@ -162,6 +187,30 @@ export function PlayerGame({
     });
   }, [circleKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Someone tapped: what works on them has to show, even with the actions tucked away.
+  useEffect(() => {
+    if (pick) setTucked(false);
+  }, [pick]);
+  // On your turn the nearest enemy has to be on the screen, and so has whoever you tapped, even
+  // when the sheet grew over them. The camera only moves when they aren't.
+  const pickedAt = !picking || !myToken || !pick ? null : pick.kind === 'ground' ? pick.at : pick.kind === 'token' ? state.tokens.find((t) => t.id === pick.id) ?? null : null;
+  const foe = picking && !aiming && current?.id === myToken?.id ? nearestFoe(state, myToken!) : null;
+  const toSee = [myToken, foe, pickedAt].filter((p) => !!p).map((p) => ({ x: p.x, y: p.y }));
+  const seeKey = foe || pickedAt ? JSON.stringify(toSee) : '';
+  useEffect(() => {
+    const box = boardRef.current?.getBoundingClientRect();
+    if (!seeKey || !box || (!pickedAt && !following)) return;
+    const half = { w: (box.width - covered.left - covered.right) / 2, h: (box.height - covered.top - covered.bottom) / 2 };
+    setCamera((c) => {
+      const inView = (p: { x: number; y: number }) => (Math.abs(p.x - c.x) + 0.5) * c.scale < half.w && (Math.abs(p.y - c.y) + 0.5) * c.scale < half.h;
+      if (toSee.every(inView)) return c;
+      // All of them in view: the middle between them, zoomed out no further than it takes.
+      const [x0, x1] = [Math.min(...toSee.map((p) => p.x)), Math.max(...toSee.map((p) => p.x))];
+      const [y0, y1] = [Math.min(...toSee.map((p) => p.y)), Math.max(...toSee.map((p) => p.y))];
+      return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, scale: Math.max(20, Math.min(c.scale, half.w / ((x1 - x0) / 2 + 1), half.h / ((y1 - y0) / 2 + 1))) };
+    });
+  }, [seeKey, covered]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // The party went somewhere new: look at where you arrived.
   useEffect(() => {
     const t = state.tokens.find((x) => x.ownerId === me.id);
@@ -183,8 +232,6 @@ export function PlayerGame({
     setHome(!home);
   };
 
-  // Aiming a spell or an attack: its Cast and Cancel stay in sight even with the actions tucked away.
-  const aiming = !!(aimState.aim || targeting.pending);
   const color = myToken?.color ?? me.color;
   const name = myCharacter?.name ?? me.name;
   const slots = myCharacter ? slotsLeft(myCharacter) : [];
@@ -227,8 +274,23 @@ export function PlayerGame({
     </>
   );
 
+  /** All the character's cards. */
+  const actions = (token: Token) => (
+    <ActionPanel
+      store={store}
+      state={state}
+      token={token}
+      character={myCharacter}
+      rules={rules}
+      aimState={aimState}
+      canRemoveArea={(a) => a.placedBy === me.id}
+      targeting={targeting}
+      highlight={highlight}
+    />
+  );
+
   return (
-    <div className={`game-layout player-layout panel-${side} ${fighting ? 'in-combat' : ''}`} data-testid="player-game">
+    <div className={`game-layout player-layout panel-${side} ${fighting ? 'in-combat' : ''} ${pick || aiming ? 'picked' : ''}`} data-testid="player-game">
       <div className="game-board" ref={boardRef}>
           <MapBoard
             state={state}
@@ -241,19 +303,25 @@ export function PlayerGame({
               lookAround(c);
             }}
             canDrag={(t) => t.ownerId === me.id && !(t.id === myToken?.id && down)}
-            onMoveToken={(token, to) =>
+            onMoveToken={(token, to) => {
+              setPick(pickBefore.current);
               // the map needs the refusal too, to put the token back
-              store.request('token:move', { tokenId: token.id, x: to.x, y: to.y }).then(
+              return store.request('token:move', { tokenId: token.id, x: to.x, y: to.y }).then(
                 () => setError(null),
                 (e: Error) => {
                   setError(e.message);
                   throw e;
                 },
-              )
-            }
+              );
+            }}
             selectedTokenId={summon?.id ?? myToken?.id}
             onSelectToken={(t) => {
               setActiveId(t && t.ownerId === me.id && t.summon ? t.id : null);
+              if (picking) {
+                if (t?.id === myToken.id) pickBefore.current = pick;
+                targeting.clearResult();
+                return setPick(t ? { kind: 'token', id: t.id } : null);
+              }
               // Tap a creature with spells on it: what they are (the map only shows a marker).
               setPeekId(t && t.id !== myToken?.id && spellsOn(t, state.tokens).length && !targeting.pending && !aimState.aim ? t.id : null);
               // Tap a person to talk to them.
@@ -262,13 +330,19 @@ export function PlayerGame({
             }}
             bubbles={bubbles}
             onTapMap={aimState.aim ? aimState.tapMap : targeting.pending ? targeting.tap : undefined}
+            onTapGround={picking ? (at) => (targeting.clearResult(), setPick({ kind: 'ground', at })) : undefined}
+            chosen={(!picking && pick?.kind !== 'crowd') || aimState.aim || !pick || pick.kind === 'all' ? null : pick.kind === 'token' ? { tokenIds: [pick.id] } : pick.kind === 'crowd' ? { tokenIds: pick.ids } : { at: pick.at }}
+            onCrowd={(picking || targeting.pending) && !aimState.aim ? (ts, at) => (targeting.clearResult(), setPick({ kind: 'crowd', ids: ts.map((x) => x.id), at })) : undefined}
+            strikes={strikes}
             areaPreview={aimState.preview}
+            onDragArea={aimState.aim ? aimState.tapMap : undefined}
             inArea={aimState.inside.map((x) => ({ id: x.token.id, ally: x.ally }))}
             coverMarks={targeting.coverMarks}
             movedFt={movedFt}
             currentTokenId={current?.id ?? null}
             localHighlight={highlight.local}
             onTapEntrance={(e) => {
+              setPick(null);
               setEntrance(e);
               setAsked(false);
             }}
@@ -418,10 +492,10 @@ export function PlayerGame({
             {!fighting && <span className="sheet-handle-text">{tucked ? 'Show your actions' : 'Hide, to see more of the map'}</span>}
             {!fighting && <Icon name={tucked ? 'chevronUp' : 'chevronDown'} size={16} />}
           </button>
-          <CombatBar store={store} state={state} token={summon ?? myToken} />
+          <CombatBar store={store} state={state} token={summon ?? myToken} about={myToken && (pick?.kind === 'crowd' || (picking && !aiming)) ? pickHead(state, myToken, pick, (ft) => formatDistance(ft, unit)) : null} onBack={() => (targeting.clearResult(), setPick(null))} />
           {(!tucked || aiming) && (
           <div className="sheet-body">
-          {!tucked && <TurnOptions store={store} state={state} token={summon ?? myToken} />}
+          {!tucked && !picking && <TurnOptions store={store} state={state} token={summon ?? myToken} />}
           {error && (
             <p className="error" onClick={() => setError(null)}>
               {error}
@@ -469,6 +543,23 @@ export function PlayerGame({
               onRoll={targeting.show}
               onShop={state.place && shopAt(state.place, person) ? () => setShowShop(true) : undefined}
             />
+          ) : pick?.kind === 'crowd' ? (
+            <WhichOne
+              state={state}
+              me={myToken}
+              ids={pick.ids}
+              onPick={(t) => {
+                // (while aiming the tap goes on to whoever was meant)
+                if (targeting.pending) void targeting.tap({ x: t.x, y: t.y, up: t.up }, t.id);
+                setPick(targeting.pending ? null : { kind: 'token', id: t.id });
+              }}
+              onCloser={() => {
+                clearTimeout(followTimer.current);
+                setFollowing(false);
+                setCamera({ ...pick.at, scale: 72 });
+                setPick(null);
+              }}
+            />
           ) : targeting.pending ? (
             <TargetBar targeting={targeting} />
           ) : aimState.aim ? (
@@ -491,17 +582,27 @@ export function PlayerGame({
             <>
             <WallWayBar store={store} state={state} token={myToken} />
             {!state.combat && <NearbyBar store={store} state={state} token={myToken} onShop={() => setShowShop(true)} onRoll={targeting.show} />}
-            <ActionPanel
-              store={store}
-              state={state}
-              token={myToken}
-              character={myCharacter}
-              rules={rules}
-              aimState={aimState}
-              canRemoveArea={(a) => a.placedBy === me.id}
-              targeting={targeting}
-              highlight={highlight}
-            />
+            {picking ? (
+              <FightSheet
+                store={store}
+                state={state}
+                token={myToken}
+                character={myCharacter}
+                rules={rules}
+                pick={pick}
+                onPick={(p) => (targeting.clearResult(), setPick(p))}
+                targeting={targeting}
+                aimState={aimState}
+                result={<RollResult roll={targeting.result} onClose={targeting.clearResult} inCard />}
+                all={actions(myToken)}
+                onTalk={(t) => setTalkTo(t.id)}
+              />
+            ) : (
+              <>
+                {actions(myToken)}
+                <SomethingElse store={store} state={state} token={myToken} />
+              </>
+            )}
             </>
           )}
           </div>
@@ -521,7 +622,7 @@ export function PlayerGame({
       </div>
 
       <RollResult
-        roll={targeting.result}
+        roll={picking && !aiming ? null : targeting.result}
         onClose={targeting.clearResult}
         fade
         at={{ top: cards.top + 8, left: cards.left + (window.innerWidth - cards.left - cards.right) / 2, width: Math.min(520, window.innerWidth - cards.left - cards.right - 16) }}
@@ -554,12 +655,22 @@ export function PlayerGame({
       )}
       {showHandouts && <PlayerHandouts state={state} onClose={() => setShowHandouts(false)} />}
       {newHandout && <HandoutPopup handout={newHandout} code={state.code} onClose={seenHandouts} />}
-      {home && <RollToasts state={state} flat />}
+      <div className="attempt-edge">
+        <AttemptResult state={state} />
+      </div>
+      <RollAsk store={store} state={state} meId={me.id} />
+      {home && <RollToasts state={state} flat told={new Set(state.attempts?.flatMap((a) => a.rollIds ?? []))} />}
       {home && <TableSound state={state} wanted={wantsSound} />}
       {home && state.showing && handoutClosed !== state.showing.id && <TableHandout state={state} onClose={() => setHandoutClosed(state.showing!.id)} />}
       {state.recap && recapSeen !== state.recap.title + state.recap.lines.length && <RecapOverlay state={state} onClose={() => setRecapSeen(state.recap!.title + state.recap!.lines.length)} />}
     </div>
   );
+}
+
+/** The enemy closest to a character, if there is one within 60 ft (what the screen has to show on its turn). */
+function nearestFoe(state: RoomState, me: Token): Token | null {
+  const foes = state.tokens.filter((t) => t.kind === 'monster' && !sameSide(me, t) && !downState(t, state)).map((t) => ({ t, feet: feetBetween(me, t) }));
+  return foes.filter((x) => x.feet <= 60).sort((a, b) => a.feet - b.feet)[0]?.t ?? null;
 }
 
 /** Spell slots left per level (levels that have slots), for the little diamonds by your name. */

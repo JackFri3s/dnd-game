@@ -1,5 +1,5 @@
 // Other actions: Hide (refused in plain sight), Grapple, Shove, Help, Ready, and surprise.
-import { addMonster, check, dragNear, nextTurn, nextTurnUntil, startGame, tapToken, toTurnOf } from './helpers.mjs';
+import { addMonster, allActions, check, dragNear, nextTurn, nextTurnUntil, startGame, tapToken, toTurnOf } from './helpers.mjs';
 
 export default async function (t) {
   const { table, dm, phones } = await startGame(t, { players: ['Ana'] });
@@ -40,6 +40,7 @@ export default async function (t) {
 
   // Ana's turn: Help against the goblin (that takes her action).
   await toTurnOf(dm, ana);
+  await allActions(ana);
   await ana.getByTestId('action-help').click();
   await ana.getByTestId('target-bar').waitFor();
   await tapToken(ana, 'Goblin Warrior');
@@ -53,6 +54,7 @@ export default async function (t) {
 
   // Ana's next turn: Ready an action (it takes her action for the turn) and use it.
   await toTurnOf(dm, ana);
+  await allActions(ana);
   await ana.getByTestId('action-ready').click();
   await ana.getByLabel("What you're waiting for").fill('When it moves, I hit it');
   await ana.getByTestId('ready-confirm').click();

@@ -60,15 +60,16 @@ export function springTrap(game: Game, room: StoredRoom, place: StoredPlace, tra
   const rolls = m ? Array.from({ length: Number(m[1]) }, () => randomInt(Number(m[2]))) : [];
   const full = rolls.reduce((a, b) => a + b, 0);
   const amount = saved ? (rules.half ? Math.floor(full / 2) : 0) : full;
-  const dealt = amount > 0 ? damage(room, token, amount, m?.[3] ?? '', false) : { dealt: 0, note: '' };
+  const dealt = amount > 0 ? damage(room, token, amount, m?.[3] ?? '', false) : { dealt: 0, note: '', fell: false };
   if (!saved && rules.condition) addCondition(token, rules.condition);
-  game.recordRoll(room, {
+  const roll = game.recordRoll(room, {
     id: crypto.randomUUID(), byId: 'trap', byName: rules.name,
     label: `${rules.name}! ${rules.text} (DC ${rules.saveDc} ${rules.save.toUpperCase()} save)`,
     groups: rolls.length ? [{ sides: Number(m![2]), rolls, kept: rolls, total: full }] : [],
     modifier: 0, total: full, at: Date.now(),
-    outcomes: [{ target: token.name, result: saved ? 'saved' : 'failed', damage: dealt.dealt, note: [`rolled ${r.total}`, !saved && rules.condition ? rules.condition : '', dealt.note].filter(Boolean).join(', ') }],
+    outcomes: [{ target: token.name, targetId: token.id, ...(dealt.fell ? { fell: true } : {}), result: saved ? 'saved' : 'failed', damage: dealt.dealt, note: [`rolled ${r.total}`, !saved && rules.condition ? rules.condition : '', dealt.note].filter(Boolean).join(', ') }],
   });
+  game.struck(room, roll, null, { with: rules.name, how: 'trap', ...(m?.[3] ? { damageType: m[3] } : {}) });
   game.notify(room, `${token.name} set off a trap: ${rules.text}`);
   game.touchPlace(room, place.id, false);
 }
