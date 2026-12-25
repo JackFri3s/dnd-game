@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "DND",
-  "short_name": "DND",
+  "name": "dnd",
+  "short_name": "dnd",
   "description": "A tabletop role-playing game for a group around a table: a Main Screen, the players' phones and the Dungeon Master's device.",
   "start_url": "/?app",
   "scope": "/",
