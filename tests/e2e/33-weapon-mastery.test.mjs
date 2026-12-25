@@ -1,7 +1,7 @@
 // Weapon Mastery: a fighter masters the warhammer (Push) and the mace (Sap). A hit with the
 // warhammer pushes the mimic away; in a fight a hit with the mace saps it, so its next
 // attack roll has disadvantage.
-import { addMonster, aim, allActions, check, dragNear, makeCharacter, nextTurnUntil, startGame, tapToken, toTurnOf } from './helpers.mjs';
+import { addMonster, aim, allActions, check, dragNear, endTurn, makeCharacter, startGame, tapToken, toTurnOf } from './helpers.mjs';
 
 /** Attacks the mimic with a weapon card and returns the result's text (closing it). */
 async function attack(p, card) {
@@ -69,13 +69,12 @@ export default async function (t) {
     await allActions(ana);
     const text = await attack(ana, 'Mace');
     sapped = /Sap: Mimic has disadvantage/.test(text);
-    await ana.getByTestId('end-turn').click();
-    await ana.getByTestId('end-turn').waitFor({ state: 'detached' });
+    await endTurn(dm, ana);
   }
   check(sapped, 'the mace should hit and sap within 12 rounds');
 
-  // The mimic's turn: its attack on Ana has disadvantage.
-  await nextTurnUntil(dm, async () => (await dm.getByTestId('monster-helper').count()) > 0, "it should become the mimic's turn", 3);
+  // The mimic's turn comes right after hers (once it is Ana's again, the Sap is over): its attack
+  // on Ana has disadvantage.
   await dm.getByTestId('helper-do').click();
   await dm.getByTestId('attack-result').filter({ hasText: 'sapped' }).waitFor();
 }

@@ -23,7 +23,6 @@ import {
   geometryOfArea,
   geometryPath,
   inAreaSquares,
-  onBoard,
   squaresOfArea,
   type Point,
 } from '../../../shared/geometry.ts';
@@ -746,7 +745,8 @@ export function MapBoard({
       if (crowd.length > 1) onCrowd(crowd, raw);
       return;
     }
-    if (!moved || !onBoard(raw, state.board) || blocked) return;
+    // (let go past the map's edge: it goes to the edge, where it shows while dragged)
+    if (!moved || blocked) return;
     // (shown there right away, unless it has no way there: then it stays while the server answers)
     // (on the wall or on the ground, as the server will say)
     const up = heightAt(state.place?.features, to, !!posOf(token).up, spanOf(token) || 1) || undefined;

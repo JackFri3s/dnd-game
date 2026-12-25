@@ -184,7 +184,7 @@ export function GroupTurn({ store, state, monster, group, onAlone }: { store: Ga
           </button>
         )}
         <div className="button-row">
-          <button className={`button ${done || !ready.length ? 'primary' : ''}`} disabled={busy} onClick={() => void request(store.request('combat:next', { together: true }))} data-testid="group-end">End their turn</button>
+          <button className={`button ${done || !ready.length ? 'primary' : ''}`} disabled={busy} onClick={() => void request(store.request('combat:next', { of: combat.order[combat.turn]?.tokenId, together: true }))} data-testid="group-end">End their turn</button>
           {done
             ? undo[0]?.label === 'attacks together' && <button className="button" disabled={busy} onClick={() => void request(store.request('dm:undo', {}).then(() => setDone(null)))} data-testid="group-undo">Take it all back</button>
             : <button className="button" disabled={busy} onClick={onAlone} data-testid="group-alone">One by one</button>}

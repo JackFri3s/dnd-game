@@ -2,7 +2,7 @@
 // heals (and says so when there's nothing to heal), a spell scroll is read and used up, a
 // scroll typed in by name ("Scroll of Fire Bolt") can be read too; a bow uses up arrows, and
 // half of those shot in a fight are found again; and the DM's house rules.
-import { addMonster, aim, allActions, check, makeCharacter, startGame, tapToken, toTurnOf, until } from './helpers.mjs';
+import { addMonster, aim, allActions, check, endTurn, makeCharacter, startGame, tapToken, toTurnOf, until } from './helpers.mjs';
 
 export default async function (t) {
   const { dm, phones } = await startGame(t, { players: ['Ana'], start: false });
@@ -111,8 +111,7 @@ async function arrows(dm, p) {
   await allActions(p);
   await shoot();
   await bow.filter({ hasText: '1 arrow' }).waitFor();
-  await p.getByTestId('end-turn').click();
-  await p.getByTestId('end-turn').waitFor({ state: 'detached' });
+  await endTurn(dm, p);
   await toTurnOf(dm, p);
   await allActions(p);
   await shoot();
@@ -120,8 +119,7 @@ async function arrows(dm, p) {
   await bow.filter({ hasText: 'no arrows' }).click();
   await p.getByTestId('no-ammo').filter({ hasText: 'You have no arrows left' }).waitFor();
   check(!(await p.getByTestId('use-action').count()), 'no attack without arrows');
-  await p.getByTestId('end-turn').click();
-  await p.getByTestId('end-turn').waitFor({ state: 'detached' });
+  await endTurn(dm, p);
   await toTurnOf(dm, p);
   await allActions(p);
   server.send(JSON.stringify({ ...attack, id: 999991 }));

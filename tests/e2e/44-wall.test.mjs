@@ -11,6 +11,18 @@ const toScreen = (page, p) =>
     return { x: r.left + mx + (x - cx) * s, y: r.top + my + (y - cy) * s };
   }, p);
 
+/** The DM's wheel turns until this square is in sight, beside the panel; where it is then. */
+async function zoomTo(dm, p) {
+  const board = await dm.locator('.game-board').boundingBox();
+  const right = (await dm.locator('.dm-panel').boundingBox()).x;
+  await dm.mouse.move(right / 2, board.height / 2);
+  return until(async () => {
+    const at = await toScreen(dm, p);
+    if (at.x > 20 && at.x < right - 20 && at.y > 80 && at.y < board.height - 20) return at;
+    await dm.mouse.wheel(0, 200);
+  }, 'the spot should come in sight', { every: 300 });
+}
+
 /** The latest state this page got from the server. */
 const watch = (page) => {
   const seen = { state: null, place: null };
@@ -40,17 +52,15 @@ export default async function (t) {
   await until(() => onPhone.place?.id === onDm.place.id, "the phone should show the town", { timeout: 45000 });
   const tokenOf = (seen, name) => seen.state?.tokens.find((x) => x.name === name);
 
-  // The DM brings Ana to the foot of the stairs nearest her (from the DM's map, zoomed to fit;
-  // she stands where she is put, not in the middle of a square).
+  // The DM brings Ana to the foot of the stairs nearest her (she stands where she is put, not
+  // in the middle of a square).
   const me = await until(() => tokenOf(onDm, 'Ana'), 'Ana should be in the town');
   const up = [...wall.ups].sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0];
   const foot = up.path[0];
-  await until(async () => {
-    const ana0 = await centre(dm.getByTestId('token-Ana'));
-    const to = await toScreen(dm, foot);
-    await drag(dm, ana0, to);
-    return until(() => Math.hypot(tokenOf(onDm, 'Ana').x - foot.x, tokenOf(onDm, 'Ana').y - foot.y) < 0.6, 'moved', { timeout: 1500 }).catch(() => false);
-  }, 'the DM should put Ana at the foot of the stairs', { timeout: 20000, every: 500 });
+  await zoomTo(dm, foot);
+  const ana0 = await centre(dm.getByTestId('token-Ana'));
+  await drag(dm, ana0, await toScreen(dm, foot));
+  await until(() => Math.hypot(tokenOf(onDm, 'Ana').x - foot.x, tokenOf(onDm, 'Ana').y - foot.y) < 0.6, 'the DM should put Ana at the foot of the stairs');
 
   await ana.getByTestId('wall-go').filter({ hasText: 'Go up on the wall' }).click();
   await until(() => tokenOf(onPhone, 'Ana').up === wall.high, 'Ana should stand on the wall');
@@ -64,9 +74,9 @@ export default async function (t) {
   // A goblin the DM sets down on the wall is up there too.
   await addMonster(dm, 'goblin', 'Goblin Warrior');
   const top = up.path[up.path.length - 1];
-  await until(async () => {
-    await drag(dm, await centre(dm.getByTestId('token-Goblin Warrior')), await toScreen(dm, top));
-    return until(() => tokenOf(onDm, 'Goblin Warrior').up === wall.high, 'up', { timeout: 1500 }).catch(() => false);
-  }, 'the goblin should stand on the wall', { timeout: 20000, every: 500 });
+  await zoomTo(dm, top);
+  const goblin0 = await centre(dm.getByTestId('token-Goblin Warrior'));
+  await drag(dm, goblin0, await toScreen(dm, top));
+  await until(() => tokenOf(onDm, 'Goblin Warrior').up === wall.high, 'the goblin should stand on the wall');
   await dm.getByTestId('on-wall-Goblin Warrior').waitFor();
 }

@@ -242,9 +242,20 @@ if (await ana.getByTestId('end-turn').count()) {
     await measure('phone', 'fight: tap an enemy', () => tapEl(ana, foe), [[ana, q('[data-testid="move-list"] .move-card')]]);
     await ana.getByTestId('pick-back').dispatchEvent('click');
   }
-  const own = await at(ana, 'Ana');
   const size = (await ana.getByTestId('token-Ana').boundingBox()).width;
-  await measure('phone', 'fight: tap the ground', () => touch(ana, { x: own.x - size * 1.1, y: own.y }), [[ana, q('[data-testid="pick-title"]')]]);
+  // (bare ground beside her, and the furthest in sight, where she mostly can't get to: not a door,
+  // a chest, a creature or a way out, which answer in their own way)
+  const ground = async (far) => ana.evaluate(({ own, size, far }) => {
+    const spots = [];
+    for (let dy = -8; dy <= 8; dy++) for (let dx = -8; dx <= 8; dx++) if (dx || dy) spots.push({ x: own.x + dx * size * 1.1, y: own.y + dy * size * 1.1, d: Math.hypot(dx, dy) });
+    const bare = (p) => { const e = document.elementFromPoint(p.x, p.y); return !!e?.closest('.map-board') && !e.closest('.map-hits'); };
+    return spots.filter(bare).sort((a, b) => (far ? b.d - a.d : a.d - b.d))[0];
+  }, { own: await at(ana, 'Ana'), size, far });
+  for (const [name, far] of [['tap the ground', false], ['tap far ground', true]]) {
+    const spot = await ground(far);
+    await measure('phone', `fight: ${name}`, () => touch(ana, spot), [[ana, q('[data-testid="pick-title"]')]]);
+    await ana.getByTestId('pick-back').dispatchEvent('click', {}, { timeout: 2000 }).catch(() => {});
+  }
 }
 
 if (json) writeFileSync(json, JSON.stringify({ place: where, rows }, null, 1));

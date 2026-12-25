@@ -4,6 +4,7 @@ import type { Attempt, ReactionCard, Token } from '../../shared/protocol.ts';
 import { Game } from '../../worker/room/game.ts';
 import { attacksRequests } from '../../worker/room/handlers/attacks.ts';
 import { attemptRequests } from '../../worker/room/handlers/attempts.ts';
+import { combatRequests } from '../../worker/room/handlers/combat.ts';
 import { mapRequests } from '../../worker/room/handlers/map.ts';
 import { sessionRequests } from '../../worker/room/handlers/session.ts';
 import { togetherRequests } from '../../worker/room/handlers/together.ts';
@@ -256,4 +257,19 @@ test('a shot beyond normal range has Disadvantage, and says why', async () => {
   t.room.tokens.ana.x = 20.5;
   const near = (await attacksRequests['combat:attack'](t.as('dm'), shot as never)) as typeof roll extends never ? never : { roll: { groups: { rolls: number[] }[] } };
   assert.equal(near.roll.groups[0].rolls.length, 1);
+});
+
+test('a turn both the player and the DM end is ended once: nobody after it is skipped', async () => {
+  const t = setup([ana(5.5, 5.5), tok('g1', 13.5, 9.5), tok('b1', 20.5, 9.5, { stats: { ...hp(7), monster: 'bugbear' } as never })]);
+  const now = () => t.room.combat!.order[t.room.combat!.turn].tokenId;
+  await combatRequests['combat:next'](t.as('ana'), { of: 'ana' } as never);
+  assert.equal(now(), 'g1');
+  // (the DM pressed at the same moment, on a screen that still showed Ana's turn; and Ana twice)
+  await combatRequests['combat:next'](t.as('dm'), { of: 'ana' } as never);
+  await combatRequests['combat:next'](t.as('ana'), { of: 'ana' } as never);
+  assert.equal(now(), 'g1');
+  await combatRequests['combat:next'](t.as('dm'), { of: 'g1' } as never);
+  assert.equal(now(), 'b1');
+  // Someone else's turn is still not a player's to end.
+  await assert.rejects(async () => combatRequests['combat:next'](t.as('ana'), { of: 'b1' } as never), /not your turn/);
 });
