@@ -44,6 +44,32 @@ function sweep(size: number, r0: number, r1: number, span: number, edge: number,
   return im;
 }
 
+/** What a blade leaves in the air: a crescent, thin and faint at its tail, broad behind the blade, with a bright edge. */
+function trail(size: number): ImageData {
+  const im = new ImageData(size, size);
+  const luck = rng(5);
+  const rough = Array.from({ length: 90 }, luck);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const [px, py] = [(x / size - 0.5) * 2, (y / size - 0.5) * 2];
+      const r = Math.hypot(px, py);
+      const u = (Math.atan2(py, px) + TRAIL / 2) / TRAIL;
+      if (r >= 0.99 || u <= 0 || u >= 1) continue;
+      const w = 0.62 * u ** 0.7;
+      const v = (r - (0.985 - w)) / Math.max(w, 1e-3);
+      if (v <= 0) continue;
+      const at = r * 88;
+      const s = rough[at | 0] * (1 - (at % 1)) + rough[(at | 0) + 1] * (at % 1);
+      const al = u ** 1.1 * clamp((1 - u) * 24) * clamp((0.99 - r) * 45) * clamp(v ** 1.7 * (0.45 + 0.6 * s) + clamp((v - 0.8) * 9));
+      const i = (y * size + x) * 4;
+      im.data.set([mixed(206, 255, v), mixed(216, 255, v), mixed(232, 250, v), al * 255], i);
+    }
+  return im;
+}
+const mixed = (a: number, b: number, k: number) => a + (b - a) * k * k;
+/** How far round the crescent goes (radians): its head is half of it from its middle. */
+export const TRAIL = 2.3;
+
 /** Four long scratches that taper off. */
 function claws(size: number): ImageData {
   const im = new ImageData(size, size);
@@ -73,8 +99,22 @@ const radial = (g: Ctx, w: number, h: number, stops: [number, string][]) => {
 const white = (power: number): [number, string][] => Array.from({ length: 9 }, (_, i) => [i / 8, `rgba(255,255,255,${((1 - i / 8) ** power).toFixed(3)})`]);
 
 const OWN: Record<string, [w: number, h: number, Paint]> = {
-  sweep: [320, 320, (g) => g.putImageData(sweep(320, 0.42, 0.98, 2.7, 1.5, 3, 1, [255, 252, 240], [255, 214, 160]), 0, 0)],
-  sweepW: [320, 320, (g) => g.putImageData(sweep(320, 0.2, 1, 2.5, 1.1, 9, 0.8, [255, 250, 235], [214, 200, 180]), 0, 0)],
+  trail: [384, 384, (g) => g.putImageData(trail(384), 0, 0)],
+  // (behind an arrow: from nothing on the left to its brightest at the right end)
+  tail: [
+    256,
+    32,
+    (g, w, h) => {
+      const im = g.createImageData(w, h);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const off = Math.abs((y + 0.5) / h - 0.5) * 2;
+          const wide = 0.25 + 0.75 * (x / w);
+          im.data.set([255, 255, 255, 255 * (x / w) ** 1.4 * clamp(1 - off / wide) ** 1.3 * clamp((w - x) / 44)], (y * w + x) * 4);
+        }
+      g.putImageData(im, 0, 0);
+    },
+  ],
   sweepS: [320, 320, (g) => g.putImageData(sweep(320, 0.55, 0.95, 2.2, 1.6, 21, 1, [255, 252, 240], [255, 214, 160]), 0, 0)],
   clawsw: [256, 256, (g) => g.putImageData(claws(256), 0, 0)],
   soft: [128, 128, (g, w, h) => radial(g, w, h, white(1.7))],

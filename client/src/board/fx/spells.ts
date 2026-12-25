@@ -83,10 +83,15 @@ export function flourish(a: Act, h: Hit, power: Power, ang: number) {
   // (many at once: each gets less of it, the area around them is full of it already)
   const few = a.hits.length > 3 || !!scene.area ? 0.5 : 1;
   q.flashColour = c.hot;
-  S.light(x, y, mix(230, 130, clamp(t * 3)) * z, c.light, few * (t < 0.12 ? 2.4 : 1.6 * S.flicker(t, seed)) * k);
+  S.light(x, y, mix(230, 130, clamp(t * 3)) * z, c.light, few * (power === 'radiant' || power === 'fire' ? 0.6 : 1) * (t < 0.12 ? 2.4 : 1.6 * S.flicker(t, seed)) * k);
   switch (power) {
     case 'fire':
-      if (t < 0.3) S.s('fx', ['imp5', 'imp1', 'imp3'][Math.min(2, (t * 10) | 0)], x, y, { w: mix(26, 78, out3(t / 0.3)) * z, rot: ang + t, a: 1 - in3(t / 0.3), add: true });
+      if (t < 0.36) {
+        const look = { w: mix(30, 92, out3(t / 0.36)) * z, rot: ang + t, a: 1 - in3(t / 0.36) };
+        const name = ['imp5', 'imp1', 'imp3'][Math.min(2, (t * 9) | 0)];
+        S.s('fx', name, x, y, { ...look, tint: 0xf08038, own: true });
+        S.s('fx', name, x, y, { ...look, w: look.w * 0.7, a: look.a * 0.6 * (1 - t / 0.36), add: true });
+      }
       for (let i = 0; i < Math.ceil(3 * few); i++) F.flame(x + (i - 1) * 9 * z, y + (i % 2 ? -7 : 5) * z, 24 * k * z, t, i + 11 + seed, 0.85 * k, ['small3', 'fire15', 'small8', 'fire10', 'fire13', 'fire14']);
       for (let i = 0; i < 3 * few; i++) {
         const u = (t * 0.8 + i / 3) % 1;
@@ -399,21 +404,30 @@ function strikeDown(a: Act, m: Spell) {
     if (!n) gather(a, m.power, ang, 0.4);
     const { x, y, r } = h.b;
     const z = Math.max(1, r / 30);
-    const warn = clamp((h.t + 0.35) / 0.35) * (1 - between(h.t, 0.5, 0.9));
-    if (warn > 0) S.s('low', 'circB', x, y, { w: 116 * z * out3(warn), rot: t * 2, a: 0.7 * warn, tint: c.light, add: true });
+    const warn = clamp((h.t + 0.35) / 0.35) * (m.power === 'radiant' ? 1 - 0.75 * between(h.t, 0, 0.12) : 1) * (1 - between(h.t, 0.5, 0.9));
+    if (warn > 0) S.s('low', 'circB', x, y, { w: 116 * z * out3(warn), rot: t * 2, a: 0.6 * warn, tint: c.deep, add: true });
     if (h.t > -0.05 && h.t < 0.75) {
       const k = 1 - between(h.t, m.power === 'lightning' ? 0.12 : 0.3, 0.75);
       const wide = m.power === 'lightning' ? 0.6 : out3(clamp((h.t + 0.05) / 0.12));
       // (light that comes from above: it stands over them, leaning away to the top left)
-      for (const [w, al, tint] of [[70, 0.5, c.deep], [40, 0.8, c.light], [15, 1, 0xffffff]]) S.s('fx', 'soft', x, y + 10, { w: 420, sy: (w * wide * z) / 420, ax: 0.5, rot: -1.75, a: al * k * (S.calm ? 0.6 : 1), tint, add: true });
+      const holy = m.power === 'radiant';
+      const first = 1 - between(h.t, 0.04, 0.22);
+      for (const [w, al, tint] of holy ? [[120, 0.3, 0xc86a14], [46, 0.35 + 0.35 * first, 0xffa838], [13, 0.4 + 0.6 * first, 0xfff0c8]] : [[70, 0.5, c.deep], [40, 0.8, c.light], [15, 1, 0xffffff]]) S.s('fx', 'soft', x, y + 10, { w: 420, sy: (w * wide * z) / 420, ax: 0.5, rot: -1.75, a: al * k * (S.calm ? 0.6 : 1), tint, add: true });
+      // (single shafts that come and go in it, and motes that fall with them)
+      if (holy)
+        for (let i = 0; i < 6; i++) {
+          const [side, u] = [(luck(i, 21) - 0.5) * 84 * z, clamp((h.t + 0.05) / (0.3 + 0.4 * luck(i, 22)))];
+          S.s('fx', 'soft', x + side, y + 6 + side * 0.18, { w: 330, sy: 0.012 + 0.014 * luck(i, 23), rot: -1.75, a: 0.55 * Math.sin(u * 3.14), tint: i % 2 ? 0xffb040 : 0xffe8b0, add: true });
+          S.s('fx', 'spark12', x + side + 26 * (1 - u), y - 130 * (1 - u) + 14, { w: 22, rot: u * 4, a: Math.sin(u * 3.14), tint: 0xffe8b0, add: true });
+        }
       if (m.power === 'lightning') {
         const j = Math.floor(t * (S.calm ? 5 : 18));
         S.s('fx', 'fork2', x, y, { w: 150 * z, ay: 0.98, rot: (luck(j, 1) - 0.5) * 0.5, sx: j % 2 ? 1 : -1, sy: 1.5, a: k, tint: c.hot, add: true });
         S.s('fx', 'fork2', x, y, { w: 110 * z, ay: 0.98, rot: (luck(j, 2) - 0.5) * 0.7, sy: 1.8, a: k, tint: 0xffffff, add: true });
         S.s('decal', 'blastB', x, y, { w: 60 * z, a: 0.5 * clamp(h.t * 6) });
       }
-      S.light(x, y, 225 * z, c.light, 1.6 * k);
-      F.wave(x, y, h.t, 0.45, 80 * z, c.hot, 0.9);
+      S.light(x, y, 225 * z, holy ? 0xffa838 : c.light, (holy ? 0.6 + 0.5 * first : 1.6) * k);
+      F.wave(x, y, h.t, 0.45, 80 * z, c.hot, 0.7);
     }
     arrives(a, h, m.power, ang);
   });
@@ -597,14 +611,21 @@ function fireball(a: Act, f: Field, b: number) {
   S.wide('decal', 'blastA', X, Y, { w: R * 2.05, a: 0.78 * sc, rot: 0.4 });
   S.wide('decal', 'blastD', X + 8, Y - 4, { w: R * 1.45, a: 0.62 * sc, rot: 2 });
   S.wide('decal', 'smd19', X, Y, { w: R * 2, a: 0.55 * sc, rot: 1 });
-  if (b < 0.16) S.flash(X, Y, R * 1.5, 0xfff0c8, 0.95 * (1 - b / 0.16));
+  if (b < 0.12) S.flash(X, Y, R * 1.4, 0xffd890, 0.85 * (1 - b / 0.12));
   const g = out5(clamp(b / 0.34));
-  if (b < 0.85) {
-    const k = 1 - between(b, 0.32, 0.85);
-    S.wide('fx', 'sph20', X, Y, { w: R * 2 * g, rot: 0.5 * b, a: 0.95 * k * clamp(1.6 - b * 2.2), add: true });
-    S.wide('fx', 'area7', X, Y, { w: R * 1.75 * g, rot: -1.1 * b, a: 0.8 * k, add: true });
-    S.wide('fx', 'imp7', X, Y, { w: R * 1.5 * g, rot: 2 + 0.9 * b, a: 0.75 * k, add: true });
-    S.wide('fx', 'imp6', X, Y, { w: R * 1.1 * out3(clamp(b / 0.5)), rot: 4 - 0.8 * b, a: 0.8 * k * clamp(1.3 - b * 1.6), add: true });
+  if (b < 1.1) {
+    // (painted fire over soot, not light upon light: it stays dark orange inside, with holes and edges)
+    const k = 1 - between(b, 0.45, 1.1);
+    S.wide('fx', 'smd19', X, Y, { w: R * 2.1 * g, rot: 1 - 0.3 * b, a: 0.85 * k, tint: 0x5a2410, own: true });
+    S.wide('fx', 'sph20', X, Y, { w: R * 2 * g, rot: 0.5 * b, a: 0.9 * k, tint: 0xf07028, own: true });
+    S.wide('fx', 'area7', X, Y, { w: R * 1.75 * g, rot: -1.1 * b, a: 0.8 * k, tint: 0xff9a4c, own: true });
+    S.wide('fx', 'imp7', X, Y, { w: R * 1.5 * g, rot: 2 + 0.9 * b, a: 0.75 * k, tint: 0xffb468, own: true });
+    // (soot that rolls inside it)
+    for (let i = 0; i < 9; i++) {
+      const [an, r] = [luck(i, 81) * 6.28 + b * (i % 2 ? 0.8 : -0.8), R * (0.2 + 0.62 * luck(i, 82)) * g];
+      S.s('fx', ['smd6', 'smd9', 'smd13'][i % 3], X + Math.cos(an) * r, Y + Math.sin(an) * r, { w: R * (0.4 + 0.35 * luck(i, 83)) * (0.7 + 0.5 * b), rot: an + b * 1.5, a: 0.75 * k * clamp(b * 6), tint: 0x6a3418, own: true });
+    }
+    S.wide('fx', 'imp6', X, Y, { w: R * 1.15 * out3(clamp(b / 0.5)), rot: 4 - 0.8 * b, a: 0.55 * clamp(1 - b * 2.4), tint: 0xffa850, add: true });
   }
   if (b < 0.6) {
     const k = out3(b / 0.6);
@@ -623,13 +644,13 @@ function fireball(a: Act, f: Field, b: number) {
     const life = i % 5 === 2 ? 5 + luck(i, 6) * 3.4 : 1.1 + 3.6 * luck(i, 3) ** 2;
     const k = 1 - between(b, life * 0.55, life);
     if (b < 0.14 + (r / R) * 0.14 || k <= 0) continue;
-    F.flame(X + Math.cos(an) * r, Y + Math.sin(an) * r * 0.95, (26 + 30 * luck(i, 4)) * (0.4 + 0.6 * k), t, i + 40, 0.95 * k, i % 3 ? undefined : ['fire43', 'fire45', 'fire46', 'fire47']);
+    F.flame(X + Math.cos(an) * r, Y + Math.sin(an) * r * 0.95, (26 + 30 * luck(i, 4)) * (0.4 + 0.6 * k), t, i + 40, (0.45 + 0.5 * between(b, 0.6, 1.4)) * k, i % 3 ? undefined : ['fire43', 'fire45', 'fire46', 'fire47']);
   }
   F.embers(X, Y, 90, b, 1.7, { r: R * 1.35, rise: 60, seed: 9, size: 4.2 });
   F.embers(X, Y, 60, b - 0.5, 3.4, { r: R * 0.95, rise: 120, seed: 19, spread: 1.6, size: 3.2 });
   if (b > 3 && b < 7) F.embers(X, Y, 26, (b - 3) % 2.6, 2.6, { r: R * 0.8, rise: 70, seed: 29, spread: 1.2, size: 2.8 });
   smoke(a, X, Y, R, b - 0.3, 22, 95);
-  S.light(X, Y, R * (b < 0.2 ? 3.2 : 2.3), b < 0.25 ? 0xffc070 : 0xff8430, (b < 0.1 ? 2.9 : mix(2.4, 0.95, out3(clamp(b / 0.9)))) * (1 - 0.72 * between(b, 2.2, 4.4)) * (1 - between(b, 7, 9)) * (0.86 + 0.28 * S.flicker(t, 4)));
+  S.light(X, Y, R * (b < 0.2 ? 3.2 : 2.3), b < 0.12 ? 0xffb060 : 0xff7a2c, (b < 0.08 ? 2.4 : mix(1.35, 0.9, out3(clamp(b / 0.9)))) * (1 - 0.72 * between(b, 2.2, 4.4)) * (1 - between(b, 7, 9)) * (0.86 + 0.28 * S.flicker(t, 4)));
 }
 
 /** Smoke that rolls up and away. */
@@ -659,7 +680,12 @@ function fill(a: Act, power: Power, f: Field, b: number) {
     const sy = (wide / R) * (tex.width / tex.height);
     for (const [k, turn] of [[1, 0], [0.86, 0.05], [0.7, -0.06]]) {
       const w = R * g * k;
-      if (power === 'fire' || power === 'lightning') S.s('fx', name, X, Y, { w, ax: 0.02, sy: sy * (turn < 0 ? -1 : 1), rot: ang + turn, a: 0.9 * over, tint: power === 'fire' ? 0xffffff : c.hot, add: true });
+      if (power === 'fire') {
+        // (dark at its edges, bright only in the middle and only as it comes)
+        const look = { w, ax: 0.02, sy: sy * (turn < 0 ? -1 : 1), rot: ang + turn };
+        S.s('fx', name, X, Y, { ...look, a: 0.8 * over, tint: k === 1 ? 0xc8501c : k > 0.8 ? 0xf07a30 : 0xffa858, own: true });
+        if (k < 0.8) S.s('fx', name, X, Y, { ...look, a: 0.5 * over * (1 - between(b, 0.1, 0.45)), tint: 0xffa050, add: true });
+      } else if (power === 'lightning') S.s('fx', name, X, Y, { w, ax: 0.02, sy: sy * (turn < 0 ? -1 : 1), rot: ang + turn, a: 0.9 * over, tint: c.hot, add: true });
       else if (k === 1) S.s('fx', name, X, Y, { w, ax: 0.02, sy, rot: ang, a: 0.35 * over, tint: c.light, add: true });
     }
   } else if (f.kind === 'line' && b < 0.8) {
@@ -686,7 +712,7 @@ function fill(a: Act, power: Power, f: Field, b: number) {
     else for (let i = 0; i < n; i++) S.s('fx', 'line30', X + Math.cos(ang) * D * ((i + 0.5) / n), Y + Math.sin(ang) * D * ((i + 0.5) / n), { w: (D / n) * 1.1, sy: 3.4, rot: ang, a: over, add: true });
     for (let i = 0; i <= n; i++) S.light(X + (Math.cos(ang) * D * i) / n, Y + (Math.sin(ang) * D * i) / n, 240, c.light, 2 * over);
   } else if (f.kind === 'round' || f.kind === 'square') {
-    if (b < 0.16) S.flash(X, Y, R * 1.3, c.hot, 0.5 * (1 - b / 0.16));
+    if (b < 0.16) S.flash(X, Y, R * 1.3, power === 'radiant' ? c.deep : c.hot, 0.5 * (1 - b / 0.16));
     // A ragged front of it runs out, and thunder comes in waves.
     const front = clamp(b / 0.5);
     if (front < 1)
@@ -706,15 +732,16 @@ function fill(a: Act, power: Power, f: Field, b: number) {
     if (power === 'radiant' && b < 1.2) {
       const k = out3(clamp(b / 0.3)) * (1 - between(b, 0.5, 1.2));
       S.wide('low', 'circA', X, Y, { w: R * 2 * k, rot: b * 0.7, a: k, tint: c.light, add: true });
-      for (let i = 0; i < 12; i++) S.s('fx', 'soft', X, Y, { w: R * 1.9, sy: 0.03 + 0.03 * luck(i, 4), rot: (i / 12) * 3.14 + b * 0.3, a: 0.75 * k, tint: i % 2 ? c.light : c.hot, add: true });
-      S.wide('fx', 'soft', X, Y, { w: R * 2, a: 0.7 * k, tint: c.light, add: true });
+      for (let i = 0; i < 12; i++) S.s('fx', 'soft', X, Y, { w: R * 1.9, sy: 0.03 + 0.03 * luck(i, 4), rot: (i / 12) * 3.14 + b * 0.3, a: 0.3 * k, tint: i % 2 ? c.light : c.deep, add: true });
+      S.wide('fx', 'soft', X, Y, { w: R * 2, a: 0.3 * k, tint: c.deep, add: true });
     }
     if ((power === 'force' || power === 'arcane') && b < 1.2) {
       const k = out3(clamp(b / 0.3)) * (1 - between(b, 0.6, 1.2));
       S.wide('low', 'circB', X, Y, { w: R * 2 * k, rot: b, a: k, tint: c.light, add: true });
     }
   }
-  if (f.kind !== 'line') S.light(f.kind === 'cone' ? X + Math.cos(ang) * R * 0.55 : X, f.kind === 'cone' ? Y + Math.sin(ang) * R * 0.55 : Y, R * (f.kind === 'cone' ? 1.2 : b < 0.2 ? 2.4 : 1.8), c.light, (b < 0.12 ? 2.6 : mix(2, 0.8, clamp(b))) * (1 - between(b, 1.2, 2.6)) * (0.86 + 0.28 * S.flicker(t, 4)));
+  const soft = power === 'fire' || power === 'radiant' ? 0.55 : 1;
+  if (f.kind !== 'line') S.light(f.kind === 'cone' ? X + Math.cos(ang) * R * 0.55 : X, f.kind === 'cone' ? Y + Math.sin(ang) * R * 0.55 : Y, R * (f.kind === 'cone' ? 1.2 : b < 0.2 ? 2.4 : 1.8), c.light, soft * (b < 0.12 ? 2.6 : mix(2, 0.8, clamp(b))) * (1 - between(b, 1.2, 2.6)) * (0.86 + 0.28 * S.flicker(t, 4)));
   // Lumps of it all over, the nearest first; each lives a little while.
   const area = f.kind === 'round' ? 3.14 * (R / UNIT) ** 2 : f.kind === 'cone' ? 0.5 * (R / UNIT) ** 2 : f.kind === 'line' ? (R / UNIT) * 1.4 : 2 * (R / UNIT) ** 2;
   const n = Math.round(Math.min(46, 8 + area * 0.9) * (0.45 + 0.55 * S.q));
@@ -864,18 +891,29 @@ function heals(a: Act, m: Spell) {
       const ang = angle(p, q);
       F.face(p, ang, out3(clamp(t / 0.14)) * (1 - inOut(between(t, 0.7, 1))));
       p.size *= 1 + 0.05 * Math.sin(clamp(t / 0.8) * 3.14);
-      S.light(p.x + Math.cos(ang) * 20, p.y + Math.sin(ang) * 20, 85, 0xffdc86, 0.9 * k * (1 - between(t, 0.6, 1.1)));
+      S.light(p.x + Math.cos(ang) * 20, p.y + Math.sin(ang) * 20, 85, 0xc8e080, 0.7 * k * (1 - between(t, 0.6, 1.1)));
     }
-    if (p && p !== q) thread(a, { x: p.x + Math.cos(angle(p, q)) * 20, y: p.y + Math.sin(angle(p, q)) * 20 }, q, u, 0xffe08a, 0xffc84a);
-    S.s('low', 'circB', x, y, { w: (56 * back(k) + 28 * k) * z * 1.35, rot: u * 0.55, a: 0.8 * k * off, tint: 0xffd070, add: true });
-    S.s('low', 'circF', x, y, { w: 70 * k * z, rot: -u * 0.9, a: 0.55 * k * off, tint: 0xfff0b8, add: true });
-    S.glow(x, y, 66 * z, 0xffd66a, 0.34 * k * off * (1 + 0.15 * Math.sin(u * 7)));
-    S.light(x, y, 195 * z, 0xffdc86, 1.45 * k * off);
+    if (p && p !== q) thread(a, { x: p.x + Math.cos(angle(p, q)) * 20, y: p.y + Math.sin(angle(p, q)) * 20 }, q, u, 0xe4f0a0, 0x8cc050);
+    // No circle, nothing hard: a warm pool that breathes on the ground, and soft light that winds up round them.
+    const breath = 1 + 0.08 * Math.sin(u * 5);
+    S.s('low', 'soft', x, y + 6, { w: 190 * k * z * breath, sy: 0.85, a: 0.42 * k * off, tint: 0x86a03c, add: true });
+    S.s('low', 'soft', x, y + 4, { w: 100 * k * z, sy: 0.85, a: 0.4 * k * off, tint: 0xffd070, add: true });
+    for (let j = 0; j < 3; j++) {
+      const v = (u * 0.75 + j / 3) % 1;
+      const seen = Math.sin(v * 3.14) * k * off;
+      for (let i = 0; i < 12 * (0.5 + 0.5 * S.q); i++) {
+        const an = j * 2.1 + u * 3.4 - i * 0.2;
+        const r = q.r * (1.35 - 0.35 * v);
+        S.s('fx', 'soft', x + Math.cos(an) * r, y + Math.sin(an) * r * 0.7 + 20 * z - 62 * z * v - i * 1.2, { w: (20 - i * 1.1) * z, a: seen * (0.7 - i * 0.05), tint: j % 2 ? 0xffd070 : 0xb4d468, add: true });
+      }
+    }
+    S.glow(x, y, 48 * z, 0xb8d860, 0.2 * k * off * breath);
+    S.light(x, y, 190 * z, 0xf0d888, 0.8 * k * off);
     if (raise) for (const [w, al] of [[60, 0.5], [22, 0.9]]) S.s('fx', 'soft', x, y, { w: 460, sy: (w / 460) * k, rot: -1.75, a: al * k * off, tint: 0xfff0c0, add: true });
-    if (u > 0.35) F.rising(x, y, raise ? 50 : 34, u, off, 48 * z, 0xfff0b0, 0xffc84a, 50);
+    if (u > 0.35) F.rising(x, y, raise ? 50 : 34, u, off, 46 * z, 0xf8f0a8, 0x98c050, 74);
     if (h.t > 0) {
       q.flash = Math.max(q.flash, 0.55 * (1 - clamp(h.t / 0.6)));
-      q.flashColour = 0xffd880;
+      q.flashColour = 0xd0e880;
       q.size *= 1 + 0.07 * Math.sin(clamp(h.t / 0.4) * 3.14);
     }
   });
@@ -900,6 +938,8 @@ function blesses(a: Act, m: Spell) {
       thread(a, p, q, u - 0.1, c.spark, c.deep);
     }
     if (saved) return resists(a, h);
+    // (holy blessings are pale as the morning, so they aren't taken for a healing or a holy flame)
+    const [glow, hot] = !curse && m.power === 'radiant' ? [0x9cc4ff, 0xfff6e4] : [c.light, c.hot];
     if (curse) {
       // It closes in on them from outside, and sinks in.
       S.s('low', 'circG', x, y, { w: w * (1.5 - 0.5 * k), rot: -u * 1.3, a: 0.85 * k * off, tint: c.light, add: true });
@@ -910,18 +950,24 @@ function blesses(a: Act, m: Spell) {
         S.s('fx', 'arc5', x + Math.cos(an) * r, y + Math.sin(an) * r, { w: 34, rot: an + 1.57, a: 0.8 * k * off, tint: c.hot, add: true });
       }
     } else {
-      S.s('low', 'circA', x, y, { w: w * back(k), rot: u * 0.9, a: 0.85 * k * off, tint: c.light, add: true });
-      F.rising(x, y, 26, u, k * off, q.r * 1.3, c.spark, c.deep, 56, h.seed);
-      for (let i = 0; i < 2; i++) {
-        const v = clamp((u - 0.2 - i * 0.3) / 0.7);
-        if (v > 0 && v < 1) S.s('fx', 'ring', x, y + q.r * (0.7 - 1.7 * v), { w: q.r * 2.3, sy: 0.36, a: Math.sin(v * 3.14), tint: c.hot, add: true });
+      // A halo comes down out of a pale shaft and settles over them; stars go round it, and stay a while.
+      const down = out3(clamp((u - 0.1) / 0.6));
+      const [hx, hy] = [x, y - q.r * mix(3, 0.55, down)];
+      S.s('fx', 'soft', x, y - q.r, { w: q.r * 9, sy: 0.16, ax: 0.5, rot: -1.75, a: 0.3 * k * (1 - between(u, 0.8, 1.6)), tint: glow, add: true });
+      for (const [r, al] of [[2.1, 1], [1.75, 0.5]]) S.s('fx', 'ring', hx, hy, { w: q.r * r, sy: 0.42, a: al * k * off, tint: r > 2 ? hot : glow, add: true });
+      S.s('fx', 'soft', hx, hy, { w: q.r * 2.6, sy: 0.45, a: 0.3 * k * off, tint: glow, add: true });
+      for (let i = 0; i < 5; i++) {
+        const an = (i / 5) * 6.28 + u * 1.9;
+        const near = 0.75 + 0.25 * Math.sin(an);
+        S.s('fx', 'spark12', hx + Math.cos(an) * q.r * 1.3, hy + Math.sin(an) * q.r * 0.55 + 4, { w: 24 * near * back(clamp((u - 0.35 - i * 0.07) * 4)), rot: u + i, a: near * off, tint: hot, add: true });
       }
+      F.embers(x, y - q.r * 0.5, 16, u - 0.65, 1.1, { r: q.r * 1.9, seed: h.seed, rise: -26, tint: hot, halo: glow });
     }
-    S.glow(x, y, q.r * 1.9, c.light, 0.34 * k * off);
-    S.light(x, y, q.r * 5.4, c.light, 1.2 * k * off);
+    S.glow(x, y, q.r * 1.5, glow, 0.16 * k * off);
+    S.light(x, y, q.r * 5, glow, 0.95 * k * off);
     if (h.t > 0) {
       q.flash = Math.max(q.flash, 0.5 * (1 - clamp(h.t / 0.5)));
-      q.flashColour = c.hot;
+      q.flashColour = hot;
     }
     afflict(a, h);
   });

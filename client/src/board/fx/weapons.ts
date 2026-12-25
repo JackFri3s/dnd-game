@@ -4,6 +4,7 @@ import { between, back, clamp, in3, inOut, luck, mix, out3, type Stage } from '.
 import { COLOURS, angle, type Body, type Pieces } from './pieces.ts';
 import { flourish } from './spells.ts';
 import { shotSpeed, UNIT, type Beast, type Move } from './table.ts';
+import { TRAIL } from './sheet.ts';
 import type { Scene } from './when.ts';
 import type { Strike } from '../../../../shared/protocol.ts';
 
@@ -37,7 +38,7 @@ export const sideOf = (a: Act, h: Hit) => (a.by && a.by !== h.b ? angle(a.by, h.
 const missed = (s: Strike) => s.result === 'miss' || (s.result === 'saved' && !s.damage);
 
 /** What comes of a blow: a dodge, a shield in the way, or a hit with all that follows. */
-export function lands(a: Act, h: Hit, ang: number, o: { force?: number; blunt?: boolean; amount?: number; colour?: number; far?: number } = {}) {
+export function lands(a: Act, h: Hit, ang: number, o: { force?: number; blunt?: boolean; amount?: number; colour?: number; far?: number; /** Which way the cut goes across them, and how long it is. */ cut?: number; wide?: number } = {}) {
   const { F, S } = a;
   const { b: q, strike: s, t, seed } = h;
   const force = (o.force ?? 1) * Math.min(1, 30 / q.r + 0.15);
@@ -54,12 +55,21 @@ export function lands(a: Act, h: Hit, ang: number, o: { force?: number; blunt?: 
   const crit = s.result === 'crit';
   const [x, y] = [q.x - Math.cos(ang) * (o.far ?? q.r * 0.35), q.y - Math.sin(ang) * (o.far ?? q.r * 0.35)];
   F.hit(q, ang, t, force * (crit ? 1.4 : 1), o.colour);
-  F.impact(x, y, t, o.colour ?? (crit ? 0xffd070 : 0xfff1cf), crit ? 54 : 30);
+  F.impact(x, y, t, o.colour ?? (crit ? 0xff9a3c : 0xfff1cf), crit ? 60 : 40);
+  if (o.cut !== undefined) F.gash(q.x + q.dx * 0.5, q.y + q.dy * 0.5, o.cut, t, (o.wide ?? 96) * Math.max(1, q.r / 34) * (crit ? 1.3 : 1), o.colour ?? (crit ? 0xff8a28 : 0xffc890));
+  // (the ground under them answers too)
+  F.dust(x, y + 8, t, ang, o.blunt ? 12 : 7, (o.blunt ? 48 : 36) * Math.max(1, q.r / 34), seed + 2, o.blunt ? 0.8 : 0.6);
+  if (o.blunt && t > 0 && t < 0.7)
+    for (let i = 0; i < 9; i++) {
+      const [an, k] = [ang + (luck(i, seed + 40) - 0.5) * 3.6, clamp(t / (0.35 + 0.3 * luck(i, seed + 41)))];
+      const d = (24 + 44 * luck(i, seed + 42)) * out3(k);
+      S.s(k < 1 ? 'over' : 'decal', 'boulder', x + Math.cos(an) * d, y + Math.sin(an) * d - Math.sin(k * 3.14) * 14, { w: 5 + 6 * luck(i, seed + 43), rot: an * 3 + k * 5, a: 1 - between(t, 0.5, 0.7) });
+    }
   if (q.bleeds) F.blood(q.x, q.y, ang + 0.15, t, (o.amount ?? (o.blunt ? 0.55 : 1)) * (crit ? 1.7 : 1), seed);
   else F.dust(q.x, q.y, t, ang, 7, 30, seed, 0.6, 0xd8d0c0);
-  if (o.blunt) F.dust(x, y, t, ang, 7, 34, seed + 2, 0.6);
-  F.sparks(x, y, t, ang, seed + 1, crit ? 18 : o.blunt ? 10 : 6);
-  if (crit && t > 0 && t < 0.6) S.light(x, y, 210, 0xffb84a, 1.7 * (1 - t / 0.6));
+  F.sparks(x, y, t, ang, seed + 1, crit ? 26 : o.blunt ? 16 : 12, crit ? 0xffb45a : undefined);
+  if (t > 0 && t < 0.3) S.light(x, y, 120, 0xffc890, 0.8 * (1 - t / 0.3));
+  if (crit && t > 0 && t < 0.6) S.light(x, y, 230, 0xff8c34, 1.1 * (1 - t / 0.6));
   if (s.fell) {
     F.die(q, ang, t - 0.05, seed);
     if (q.bleeds) F.puddle(q, ang, t, seed);
@@ -69,7 +79,9 @@ export function lands(a: Act, h: Hit, ang: number, o: { force?: number; blunt?: 
 
 /** How far it has to go to reach the other: a longer step from further off. */
 const gapOf = (p: Body, q: Body) => Math.max(0, Math.hypot(p.x - q.x, p.y - q.y) - p.r - q.r);
-const bigger = (p: Body) => (p.r > 40 ? Math.min(2.2, p.r / 34) : 1);
+/** Weapons are drawn larger than life, small ones the most: a dagger has to be seen from the couch. */
+const grand = (len: number) => 26 + len * 1.1;
+const bigger = (p: Body) => (p.r > 40 ? Math.min(1.5, p.r / 40) : 1);
 
 function swing(a: Act, m: Of<'swing'>) {
   const { S, F, t } = a;
@@ -90,17 +102,18 @@ function swing(a: Act, m: Of<'swing'>) {
     // The body: coils, springs forward, comes back.
     const co = out3(clamp(t / W));
     const sp = between(t, W, W + C);
-    const re = inOut(between(t, W + C + 0.14, W + C + 0.5));
-    const reach = m.len * z > 78 ? 0.25 : 0.7;
-    const far = (crit ? 30 : 22) + Math.min(gapOf(own, q), 60) * reach;
-    const f = (-7 * co * (1 - sp) + far * out3(sp)) * (1 - re);
+    const re = inOut(between(t, W + C + 0.2, W + C + 0.6));
+    const reach = m.len * z > 78 ? 0.3 : 0.75;
+    const far = (crit ? 36 : 28) + Math.min(gapOf(own, q), 60) * reach;
+    const f = (-15 * co * (1 - sp) + far * out3(sp)) * (1 - re);
     F.move(own, ang, f);
+    own.size *= 1 + 0.1 * Math.sin(between(t, W, W + C + 0.25) * 3.14);
     F.face(own, ang, out3(clamp(t / 0.14)) * (1 - re));
     own.turn += (-0.5 * co * (1 - sp) + 0.55 * out3(sp)) * (1 - re) * d;
     // The blade.
-    const len = m.len * z;
-    const R = (len + 4 + 15) * 1.0;
-    const seen = clamp(t / 0.09) * (1 - between(t, W + C + 0.18, W + C + 0.42));
+    const len = grand(m.len) * z;
+    const R = len * 0.95 + own.r * 0.33;
+    const seen = clamp(t / 0.09) * (1 - between(t, W + C + 0.3, W + C + 0.55));
     const at = (k: number) => ang + d * mix(-m.arc / 2 - 0.25, m.arc / 2 - 0.35, k);
     const stopped = missed(h.strike) && !!h.strike.guard;
     const ht = h.t;
@@ -111,9 +124,11 @@ function swing(a: Act, m: Of<'swing'>) {
     if (seen > 0) {
       const hold = own.r * 0.33;
       const blade = (g: number, al: number, add = m.conjured) => S.tool(add ? 'fx' : 'over', m.tool, bx + Math.cos(g) * hold, by + Math.sin(g) * hold, len, g, { a: al, add, ...(m.conjured ? { tint } : {}) });
-      if (sp > 0 && t < W + C + 0.05) for (let i = 6; i > 0; i--) blade(at(clamp(sw - i * 0.07)), 0.12 * (1 - i / 8));
+      if (sp > 0 && t < W + C + 0.02) for (let i = 6; i > 0; i--) blade(at(clamp(sw - i * 0.07)), 0.16 * (1 - i / 8));
       if (!m.conjured) S.tool('shadow', m.tool, bx + Math.cos(now) * hold + 5, by + Math.sin(now) * hold + 8, len, now, { a: 0.35 * seen, tint: 0 });
       blade(now, seen);
+      // (steel catches the light)
+      if (!m.conjured) blade(now, seen * (0.25 + 0.35 * Math.sin(sp * 3.14)), true);
       if (m.conjured) {
         blade(now, seen * 0.8);
         S.light(bx, by, 150, tint, 1.1 * seen);
@@ -123,17 +138,18 @@ function swing(a: Act, m: Of<'swing'>) {
       // The light that runs along the edge.
       const st = t - W;
       if (st > 0 && st < C + 0.2) {
-        const k = clamp(st / C);
-        const al = 1 - between(st, C * 0.8, C + 0.2);
-        const g = at(stopped ? Math.min(0.5, inOut(k)) : inOut(k)) - d * m.arc * 0.36;
-        const colour = m.conjured || m.power ? tint : crit ? 0xffd98a : 0xfff4e0;
-        S.s('fx', m.sweep, bx, by, { w: 2 * R * (0.96 + 0.06 * k), rot: g, sy: d, a: al * (crit ? 1 : 0.85), tint: colour, add: true });
-        if (crit) S.s('fx', m.sweep, bx, by, { w: 2 * R * 1.05, rot: g - d * 0.1, sy: d, a: al * 0.8, tint: 0xffa030, add: true });
+        const al = clamp(sp * 2.2) * (1 - between(st, C + 0.04, C + 0.26));
+        const g = now - d * (TRAIL / 2 - 0.05);
+        const colour = m.conjured || m.power ? tint : crit ? 0xff9a3c : m.blunt ? 0xe8cfa4 : 0xdfeaf6;
+        const look = { w: 2 * R, rot: g, sy: d };
+        S.s('over', 'trail', bx, by, { ...look, w: 2.08 * R, a: al * 0.55, tint: crit ? 0x5a1c08 : 0x2c241c });
+        S.s('fx', 'trail', bx, by, { ...look, a: al * 0.8, tint: colour, own: true });
+        S.s('fx', 'trail', bx, by, { ...look, a: al * 0.55, tint: colour, add: true });
       }
     }
-    F.dust(own.x - Math.cos(ang) * 10, own.y - Math.sin(ang) * 10 + 12, t - W, ang + 3.14, 3, 20, h.seed, 0.35);
+    F.dust(own.x - Math.cos(ang) * 10, own.y - Math.sin(ang) * 10 + 12, t - W, ang + 3.14, 7, 30, h.seed, 0.6);
   }
-  lands(a, h, ang, { force: m.force, blunt: m.blunt, ...(m.conjured ? { colour: 0xe8dcff } : {}) });
+  lands(a, h, ang, { force: m.force, blunt: m.blunt, ...(m.blunt ? {} : { cut: ang + d * 1.25, wide: 78 + m.len * 0.4 }), ...(m.conjured ? { colour: 0xe8dcff } : {}) });
 }
 
 /** A burning, freezing, crackling weapon. */
@@ -159,46 +175,53 @@ function thrust(a: Act, m: Of<'thrust'>) {
   if (p) {
     const W = m.wind * (crit ? 1.5 : 1);
     const z = bigger(p);
-    const len = m.len * z;
+    const len = grand(m.len) * z;
     const co = out3(clamp(t / W));
     const sp = out3(between(t, W, W + 0.09));
-    const re = inOut(between(t, W + 0.2, W + 0.5));
+    const re = inOut(between(t, W + 0.3, W + 0.6));
     const gap = gapOf(p, h.b);
     // (a long shaft does the reaching, a dagger needs the step)
-    const step = Math.min(len > 78 ? 16 + gap * 0.25 : 26 + gap * 0.7, 60);
-    const f = (-9 * co * (1 - sp) + step * sp) * (1 - re);
+    const step = Math.min(m.len > 64 ? 24 + gap * 0.3 : 32 + gap * 0.75, 66);
+    const f = (-16 * co * (1 - sp) + step * sp) * (1 - re);
     F.move(p, ang, f);
     F.face(p, ang, out3(clamp(t / 0.12)) * (1 - re));
-    p.turn += (-0.3 * co * (1 - sp) + 0.3 * sp) * (1 - re);
-    const seen = clamp(t / 0.08) * (1 - between(t, W + 0.28, W + 0.5));
+    p.turn += (-0.4 * co * (1 - sp) + 0.35 * sp) * (1 - re);
+    p.size *= 1 + 0.1 * Math.sin(between(t, W, W + 0.3) * 3.14);
+    const seen = clamp(t / 0.08) * (1 - between(t, W + 0.36, W + 0.6));
     // The point goes from beside the body to just inside the target.
     const side = ang + 1.571;
     const aim = gap + p.r + h.b.r * 0.75 - f;
-    const out = mix(p.r * 0.1 - 12 * co, Math.max(p.r * 0.2, aim - len), sp) * (1 - re) + re * p.r * 0.1;
+    const out = mix(p.r * 0.1 - 16 * co, Math.max(-p.r * 0.5, aim - len), sp) * (1 - re) + re * p.r * 0.1;
     const [x, y] = [p.x + p.dx + Math.cos(ang) * out + Math.cos(side) * p.r * 0.3, p.y + p.dy + Math.sin(ang) * out + Math.sin(side) * p.r * 0.3];
     const tilt = ang - (0.12 * p.r) / Math.max(40, len);
-    S.tool('shadow', m.tool, x + 5, y + 8, len, tilt, { a: 0.35 * seen, tint: 0 });
-    if (sp > 0 && t < W + 0.16) for (let i = 1; i < 5; i++) S.tool('over', m.tool, x - Math.cos(ang) * i * 8, y - Math.sin(ang) * i * 8, len, tilt, { a: 0.16 * (1 - i / 5) });
-    S.tool('over', m.tool, x, y, len, tilt, { a: seen });
+    const thick = m.len > 40 ? 1.3 : 1.1;
+    S.tool('shadow', m.tool, x + 6, y + 10, len, tilt, { a: 0.45 * seen, tint: 0, sx: thick });
+    if (sp > 0 && t < W + 0.16) for (let i = 1; i < 5; i++) S.tool('over', m.tool, x - Math.cos(ang) * i * 11, y - Math.sin(ang) * i * 11, len, tilt, { a: 0.2 * (1 - i / 5), sx: thick });
+    S.tool('over', m.tool, x, y, len, tilt, { a: seen, sx: thick });
+    S.tool('fx', m.tool, x, y, len, tilt, { a: seen * 0.22, sx: thick, add: true });
     if (m.power) edge(a, m.power, x, y, tilt, len, 0, seen);
     // A straight streak along the shaft.
     const st = t - W;
-    if (st > 0 && st < 0.26) {
-      const al = 1 - between(st, 0.08, 0.26);
+    if (st > 0 && st < 0.34) {
+      const al = 1 - between(st, 0.12, 0.34);
       const [tx, ty] = [x + Math.cos(tilt) * len, y + Math.sin(tilt) * len];
-      for (const [w, sy, q] of [[len * 1.5, 0.1, 0.9], [len * 1.9, 0.045, 1]]) S.s('fx', 'soft', tx, ty, { w, sy, ax: 0.78, rot: tilt, a: al * q, tint: crit ? 0xffc860 : 0xfff0d8, add: true });
+      flight(S, tx - Math.cos(tilt) * len * 0.3, ty - Math.sin(tilt) * len * 0.3, tilt, Math.max(110, len * 1.25), crit ? 0xff9a3c : 0xdfeaf6, al * 0.4, 28);
     }
-    F.dust(p.x - Math.cos(ang) * 10, p.y - Math.sin(ang) * 10 + 12, t - W, ang + 3.14, 3, 20, h.seed, 0.4);
+    F.dust(p.x - Math.cos(ang) * 10, p.y - Math.sin(ang) * 10 + 12, t - W, ang + 3.14, 7, 30, h.seed, 0.6);
   }
-  lands(a, h, ang, { force: m.force, amount: 0.8 });
+  lands(a, h, ang, { force: m.force, amount: 0.9, cut: ang, wide: 84 });
 }
 
 /** The tail of light behind something that flies. */
-function streak(S: Stage, x: number, y: number, ang: number, len: number, tint: number, a: number, wide = 1) {
-  for (let i = 1; i < 9; i++) S.s('fx', 'speck', x - Math.cos(ang) * i * (len / 9), y - Math.sin(ang) * i * (len / 9), { w: 13 * wide, sy: 0.17, rot: ang, a: a * (1 - i / 9), tint, add: true });
+function flight(S: Stage, x: number, y: number, ang: number, len: number, tint: number, a: number, wide = 20) {
+  if (len < 4) return;
+  const look = { w: len, sy: (wide * 8) / len, ax: 1, rot: ang };
+  S.s('over', 'tail', x, y, { ...look, sy: look.sy * 1.5, a: a * 0.5, tint: 0x2c241c });
+  S.s('fx', 'tail', x, y, { ...look, a: a * 0.6, tint, own: true });
+  S.s('fx', 'tail', x, y, { ...look, a: a * 0.7, tint, add: true });
 }
 
-const SHOTS = { arrow: ['arrow', 34], bolt: ['bolt', 24], bullet: ['speck', 5], stone: ['boulder', 9], needle: ['bolt', 14], web: ['web1', 34] } as const;
+const SHOTS = { arrow: ['arrow', 62], bolt: ['bolt', 46], bullet: ['speck', 8], stone: ['boulder', 16], needle: ['bolt', 26], web: ['web1', 40] } as const;
 
 function shoot(a: Act, m: Of<'shoot'>) {
   const { S, F, t, by: p } = a;
@@ -211,18 +234,23 @@ function shoot(a: Act, m: Of<'shoot'>) {
   const [pic, len] = SHOTS[m.shot];
   const flat = m.shot === 'bullet' || m.shot === 'stone' || m.shot === 'web';
   const shaft = (layer: 'over' | 'decal' | 'shadow', x: number, y: number, al: number, turn = ang, tint?: number, size = len) =>
-    flat ? S.s(layer, pic, x, y, { w: size, a: al, rot: t * 14, ...(tint === undefined ? {} : { tint }) }) : S.tool(layer, pic, x, y, size, turn, { ay: 0.05, a: al, ...(tint === undefined ? {} : { tint }) });
+    flat ? S.s(layer, pic, x, y, { w: size, a: al, rot: t * 14, ...(tint === undefined ? {} : { tint }) }) : lit(layer, x, y, al, turn, tint, size);
+  // (a dark shaft on dark ground: it catches a little light)
+  const lit = (layer: 'over' | 'decal' | 'shadow', x: number, y: number, al: number, turn: number, tint: number | undefined, size: number) => {
+    S.tool(layer, pic, x, y, size, turn, { ay: 0.05, sx: 1.35, a: al, ...(tint === undefined ? {} : { tint }) });
+    if (layer === 'over') S.tool('fx', pic, x, y, size, turn, { ay: 0.05, sx: 1.35, a: al * 0.7, tint: 0xffe6c0, add: true });
+  };
   const edgeOf = q.r * 0.3;
   const D = p ? Math.hypot(q.x - p.x, q.y - p.y) : 5 * UNIT;
   const from = p ? { x: p.x, y: p.y } : { x: q.x - Math.cos(ang) * 60, y: q.y - Math.sin(ang) * 60 };
   if (p) {
-    const z = bigger(p);
-    const seen = clamp(t / 0.1) * (1 - between(t, draw + 0.25, draw + 0.5));
+    const z = bigger(p) * 1.45;
+    const seen = clamp(t / 0.1) * (1 - between(t, draw + 0.35, draw + 0.6));
     const pull = out3(between(t, 0.1, draw - 0.04)) * (fin < 0 ? 1 : Math.max(0, 1 - fin / 0.03));
     const kick = fin > 0 ? Math.exp(-fin * 14) : 0;
     const gun = m.shot === 'bullet';
     F.face(p, ang, out3(clamp(t / 0.14)) * (1 - inOut(between(t, draw + 0.15, draw + 0.5))));
-    F.move(p, ang, -4 * pull - (gun ? 12 : 4) * kick);
+    F.move(p, ang, -8 * pull - (gun ? 18 : 9) * kick);
     const twang = fin > 0 ? Math.sin(fin * 90) * Math.exp(-fin * 18) : 0;
     const out = p.r * 0.57;
     const [bx, by] = [p.x + p.dx + Math.cos(ang) * (out - 2 * pull), p.y + p.dy + Math.sin(ang) * (out - 2 * pull)];
@@ -236,7 +264,7 @@ function shoot(a: Act, m: Of<'shoot'>) {
       if (/bow$|bow2$/.test(m.tool) && !/^cross|^hand/.test(m.tool)) S.s(layer, m.tool, bx, by, { w, rot: ang + 1.571 + twang * 0.05, a: seen });
       else S.tool(layer, m.tool, p.x + p.dx + Math.cos(ang) * p.r * 0.15, p.y + p.dy + Math.sin(ang) * p.r * 0.15, w, ang, { a: seen });
       // The arrow on the string.
-      if (fin < 0 && t > 0.08 && !flat) shaft('over', bx + Math.cos(ang) * (22 - 11 * pull) * z, by + Math.sin(ang) * (22 - 11 * pull) * z, seen);
+      if (fin < 0 && t > 0.08 && !flat) shaft('over', bx + Math.cos(ang) * (26 - 14 * pull) * z, by + Math.sin(ang) * (26 - 14 * pull) * z, seen);
     }
     if (gun && fin > 0) {
       const [mx, my] = [p.x + Math.cos(ang) * (p.r * 0.15 + m.len * z), p.y + Math.sin(ang) * (p.r * 0.15 + m.len * z)];
@@ -256,7 +284,7 @@ function shoot(a: Act, m: Of<'shoot'>) {
     const d = start + run * Math.max(0, D - start - edgeOf);
     const [x, y] = [from.x + Math.cos(ang) * d, from.y + Math.sin(ang) * d];
     shaft('shadow', x + 7, y + 16, 0.4, ang, 0);
-    streak(S, x - Math.cos(ang) * (flat ? 4 : 26), y - Math.sin(ang) * (flat ? 4 : 26), ang, m.shot === 'bullet' ? 200 : 90, m.power ? COLOURS[m.power].light : 0xf4ead0, 0.65);
+    flight(S, x - Math.cos(ang) * (flat ? 2 : len * 0.7), y - Math.sin(ang) * (flat ? 2 : len * 0.7), ang, m.shot === 'bullet' ? 260 : Math.min(230, d), m.power ? COLOURS[m.power].light : 0xe6eef6, 1, m.shot === 'bullet' ? 14 : 24);
     shaft('over', x, y, 1);
     if (m.power) {
       S.glow(x, y, 26, COLOURS[m.power].light, 0.6);
@@ -281,11 +309,15 @@ function shoot(a: Act, m: Of<'shoot'>) {
     // It stays in them for a while.
     const w = 0.16 * Math.exp(-h.t * 9) * Math.sin(h.t * 75);
     const [x, y] = [q.x + q.dx + Math.cos(ang) * -edgeOf, q.y + q.dy + Math.sin(ang) * -edgeOf];
-    shaft('over', x + Math.cos(ang) * 4, y + Math.sin(ang) * 4, 1 - between(h.t, 0.75, 1.1), ang + w);
+    const al = 1 - between(h.t, 1.8, 2.3);
+    shaft('shadow', x + 8, y + 12, 0.4 * al, ang + w, 0);
+    shaft('over', x + Math.cos(ang) * 4, y + Math.sin(ang) * 4, al, ang + w);
   } else if (m.shot === 'web') {
     S.s('over', 'web1', q.x + q.dx, q.y + q.dy, { w: q.r * 2.6 * back(clamp(h.t / 0.2)), a: 1 - between(h.t, 0.8, 1.1), rot: h.seed });
   }
-  lands(a, h, ang, { force: 0.7, amount: m.shot === 'web' ? 0 : 0.8, blunt: m.shot === 'stone' });
+  // (the line it flew hangs in the air a moment longer)
+  if (h.t >= 0 && h.t < 0.22) flight(S, q.x - Math.cos(ang) * edgeOf, q.y - Math.sin(ang) * edgeOf, ang, Math.min(260, D), m.power ? COLOURS[m.power].light : 0xe6eef6, 0.8 * (1 - h.t / 0.22), 18);
+  lands(a, h, ang, { force: 0.9, amount: m.shot === 'web' ? 0 : 0.9, blunt: m.shot === 'stone', ...(flat ? {} : { cut: ang, wide: 84 }) });
 }
 
 function throws(a: Act, m: Of<'throw'>) {
@@ -294,9 +326,9 @@ function throws(a: Act, m: Of<'throw'>) {
   if (!h) return;
   const q = h.b;
   const ang = sideOf(a, h);
-  const wind = 0.3;
+  const wind = 0.34;
   const z = p ? bigger(p) : 1;
-  const len = m.len * z;
+  const len = (m.tool === 'boulder' ? m.len * 1.25 : grand(m.len)) * z;
   const thing = (layer: 'over' | 'decal' | 'shadow', x: number, y: number, turn: number, al = 1, tint?: number) => S.tool(layer, m.tool, x, y, len, turn, { ay: 0.5, a: al, ...(tint === undefined ? {} : { tint }) });
   const from = p ?? { x: q.x - Math.cos(ang) * 60, y: q.y - Math.sin(ang) * 60, r: 0 };
   const D = Math.hypot(q.x - from.x, q.y - from.y);
@@ -305,13 +337,14 @@ function throws(a: Act, m: Of<'throw'>) {
     const sp = between(t, wind - 0.03, wind + 0.1);
     const re = inOut(between(t, wind + 0.2, wind + 0.5));
     F.face(p, ang, out3(clamp(t / 0.14)) * (1 - re));
-    F.move(p, ang, (-8 * co * (1 - sp) + 12 * out3(sp)) * (1 - re));
+    F.move(p, ang, (-15 * co * (1 - sp) + 22 * out3(sp)) * (1 - re));
+    p.size *= 1 + 0.08 * Math.sin(between(t, wind - 0.03, wind + 0.25) * 3.14);
     p.turn += (-0.7 * co * (1 - sp) + 0.5 * sp) * (1 - re);
     if (t < wind) {
       const g = ang + 1.571 + 0.5 - 0.9 * co;
       thing('over', p.x + p.dx + Math.cos(g) * p.r * 0.7, p.y + p.dy + Math.sin(g) * p.r * 0.7, ang + (m.spin ? -1.2 * co : 0), clamp(t / 0.08));
     }
-    F.dust(p.x, p.y + 12, t - wind, ang + 3.14, 3, 20, h.seed, 0.4);
+    F.dust(p.x, p.y + 12, t - wind, ang + 3.14, 7, 30, h.seed, 0.6);
   }
   if (t >= wind && h.t < 0) {
     const u = clamp((t - wind) / Math.max(0.03, a.land - wind));
@@ -320,8 +353,9 @@ function throws(a: Act, m: Of<'throw'>) {
     const [x, y] = [from.x + Math.cos(ang) * d, from.y + Math.sin(ang) * d];
     const turn = m.spin ? ang + (t - wind) * 22 : ang;
     thing('shadow', x + 6, y + 14, turn, 0.4, 0);
-    if (m.spin) for (let i = 1; i < 4; i++) thing('over', x - Math.cos(ang) * i * 9, y - Math.sin(ang) * i * 9 - high, turn - i * 0.5, 0.16);
-    streak(S, x, y - high, ang, 80, m.power ? COLOURS[m.power].light : 0xf4ead0, 0.5, m.spin ? 1.4 : 1);
+    if (m.spin) for (let i = 1; i < 4; i++) thing('over', x - Math.cos(ang) * i * 9, y - Math.sin(ang) * i * 9 - high, turn - i * 0.5, 0.22);
+    flight(S, x - Math.cos(ang) * len * 0.35, y - Math.sin(ang) * len * 0.35 - high, ang, Math.min(200, d), m.power ? COLOURS[m.power].light : 0xe6eef6, 0.85, m.spin ? 38 : 24);
+    if (m.spin) S.s('fx', 'trail', x, y - high, { w: len * 1.15, rot: turn - 1.2, a: 0.6, tint: 0xdfeaf6, add: true });
     if (m.power === 'fire') F.flame(x, y - high, 34, t, 3);
     thing('over', x, y - high, turn);
   } else if (h.t >= 0) {
@@ -329,7 +363,7 @@ function throws(a: Act, m: Of<'throw'>) {
     // What stays in them stays a while; the rest falls beside them, and lies there.
     if (m.sticks && !missed(h.strike)) {
       const w = 0.14 * Math.exp(-h.t * 9) * Math.sin(h.t * 70);
-      thing('over', q.x + q.dx - Math.cos(ang) * (q.r * 0.3 + len * 0.3), q.y + q.dy - Math.sin(ang) * (q.r * 0.3 + len * 0.3), ang + w, 1 - between(h.t, 0.7, 1.05));
+      thing('over', q.x + q.dx - Math.cos(ang) * (q.r * 0.3 + len * 0.3), q.y + q.dy - Math.sin(ang) * (q.r * 0.3 + len * 0.3), ang + w, 1 - between(h.t, 1.8, 2.3));
     } else {
       const g = miss ? ang + (luck(h.seed, 3) - 0.5) * 0.4 : ang + 3.14 + (luck(h.seed, 3) - 0.5) * 2.4;
       const k = clamp(h.t / 0.35);
@@ -344,7 +378,7 @@ function throws(a: Act, m: Of<'throw'>) {
       F.dust(q.x + Math.cos(g) * far, q.y + Math.sin(g) * far, h.t - 0.25, g, 4, 18, h.seed + 4, 0.5);
     }
   }
-  lands(a, h, ang, { force: m.tool === 'boulder' ? 1.5 : 0.9, blunt: m.tool === 'boulder' || !m.sticks });
+  lands(a, h, ang, { force: m.tool === 'boulder' ? 1.5 : 1, blunt: m.tool === 'boulder' || !m.sticks, ...(m.sticks ? { cut: ang + (m.spin ? 0.5 : 0) } : {}) });
 }
 
 /** A beast's lunge: back on its haunches, there, and back. Its own times for each kind. */
@@ -355,10 +389,10 @@ function lunge(a: Act, h: Hit, wind: number, far: number, hold: number) {
   const co = out3(clamp(t / wind));
   const sp = out3(between(t, wind, wind + 0.12));
   const re = inOut(between(t, wind + 0.12 + hold, wind + 0.55 + hold));
-  F.move(p, ang, (-9 * co * (1 - sp) + far * sp) * (1 - re));
+  F.move(p, ang, (-16 * co * (1 - sp) + (far + 8) * sp) * (1 - re));
   F.face(p, ang, out3(clamp(t / 0.16)) * (1 - re));
-  p.size *= 1 + 0.09 * Math.sin(clamp((t - wind) / 0.2) * 3.14);
-  F.dust(p.x, p.y + 10, t - wind, ang + 3.14, 4, 26 * Math.max(1, p.r / 32), h.seed, 0.45);
+  p.size *= 1 - 0.05 * co * (1 - sp) + 0.13 * Math.sin(clamp((t - wind) / 0.2) * 3.14);
+  F.dust(p.x, p.y + 10, t - wind, ang + 3.14, 8, 34 * Math.max(1, p.r / 32), h.seed, 0.65);
   return ang;
 }
 
@@ -371,7 +405,7 @@ function bite(a: Act) {
   const D = p ? Math.hypot(q.x - p.x, q.y - p.y) : 0;
   const miss = missed(h.strike);
   const ang = lunge(a, h, W, Math.max(12, D - (p?.r ?? 0) * 0.75 - q.r * 0.6), 0.28);
-  const z = Math.max(0.8, Math.min(2.2, (p?.r ?? 30) / 30));
+  const z = Math.max(1, Math.min(2.4, (p?.r ?? 30) / 30)) * 1.5;
   // It holds on, and tugs.
   if (!miss && p) {
     const tug = Math.sin((t - W - 0.13) * 38) * between(t, W + 0.1, W + 0.16) * (1 - between(t, W + 0.3, W + 0.45));
@@ -380,19 +414,20 @@ function bite(a: Act) {
   }
   const [x, y] = [q.x - Math.cos(ang) * q.r * 0.3, q.y - Math.sin(ang) * q.r * 0.3];
   // Two curved rows of teeth that snap shut.
-  if (t > W - 0.06 && h.t < 0.2) {
-    const g = 17 * (1 - in3(between(t, W - 0.06, W + 0.1)));
-    const al = clamp((t - W + 0.06) * 20) * (1 - between(h.t, 0.07, 0.2));
+  if (t > W - 0.1 && h.t < 0.34) {
+    const g = 19 * (1 - in3(between(t, W - 0.06, W + 0.1)));
+    const al = clamp((t - W + 0.1) * 20) * (1 - between(h.t, 0.18, 0.34));
     for (const s of [-1, 1])
       for (let i = -3; i <= 3; i++) {
         const u = i / 3;
         const o = s * (g + 4 + (1 - u * u) * 7) * z;
         const ex = ang + 1.571;
-        S.s('over', 'fang', x + Math.cos(ex) * u * 15 * z + Math.cos(ang) * o, y + Math.sin(ex) * u * 15 * z + Math.sin(ang) * o, { w: 8 * z * (Math.abs(i) === 2 ? 1.45 : 1), sx: i < 0 ? -1 : 1, ay: 0.15, rot: ang + (s > 0 ? 1.571 : -1.571) - s * u * 0.35, a: al });
+        S.s('over', 'fang', x + Math.cos(ex) * u * 15 * z + Math.cos(ang) * o, y + Math.sin(ex) * u * 15 * z + Math.sin(ang) * o, { w: 8 * z * (Math.abs(i) === 2 ? 1.45 : 1), sx: i < 0 ? -1 : 1, ay: 0.15, rot: ang + (s > 0 ? 1.571 : -1.571) - s * u * 0.35, a: al, tint: h.t > 0 ? 0xb8a888 : 0xffffff });
       }
   }
   if (!miss && q.bleeds) F.blood(q.x, q.y, ang - 0.7, h.t - 0.18, 0.6, h.seed + 2);
-  lands(a, h, ang, { force: 0.8, colour: 0xffe0c8 });
+  if (!miss) for (const s of [-1, 1]) F.gash(q.x + Math.cos(ang) * s * 11 * z, q.y + Math.sin(ang) * s * 11 * z, ang + 1.571, h.t, 62 * z, 0xff9a70);
+  lands(a, h, ang, { force: 1, colour: 0xffe0c8 });
 }
 
 function claw(a: Act) {
@@ -411,13 +446,20 @@ function claw(a: Act) {
     const s = out3(between(u, 0, 0.1));
     const r = inOut(between(u, 0.14, 0.3));
     if (p) {
-      F.move(p, ang, (-5 * k * (1 - s) + (17 + gap * 0.7) * s) * (1 - r));
-      p.turn += d * (-0.35 * k * (1 - s) + 0.4 * s) * (1 - r);
+      F.move(p, ang, (-13 * k * (1 - s) + (28 + gap * 0.75) * s) * (1 - r));
+      p.turn += d * (-0.4 * k * (1 - s) + 0.5 * s) * (1 - r);
+      p.size *= 1 + 0.1 * Math.sin(between(u, 0, 0.3) * 3.14);
     }
-    if (u > 0 && u < 0.32) {
+    if (u > 0 && u < 0.5) {
       const e = out3(clamp(u / 0.12));
-      const side = d * mix(-13, 7, e) * z;
-      S.s('fx', 'clawsw', q.x + Math.cos(ang + 1.571) * side, q.y + Math.sin(ang + 1.571) * side, { w: 58 * z, sx: d * 0.9, rot: ang + d * 0.35, a: clamp(u / 0.03) * (1 - between(u, 0.1, 0.32)), sy: 0.55 + 0.45 * out3(clamp(u / 0.1)), tint: a.scene.move.power ? COLOURS[a.scene.move.power].hot : 0xffffff, add: true });
+      const side = d * mix(-16, 7, e) * z;
+      const [x, y] = [q.x + Math.cos(ang + 1.571) * side, q.y + Math.sin(ang + 1.571) * side];
+      const big = Math.sqrt(z);
+      const look = { w: 88 * big, sx: d * 1.05, rot: ang + d * 0.35, sy: 0.55 + 0.45 * out3(clamp(u / 0.1)) };
+      const power = a.scene.move.power;
+      // (the wounds first, dark, and the light of the claws over them)
+      if (!miss) S.s('over', 'clawsw', x, y, { ...look, w: 94 * big, a: clamp(u / 0.04) * (1 - between(u, 0.3, 0.5)), tint: power ? COLOURS[power].deep : 0x8c1008 });
+      for (const w of [88, 92]) S.s('fx', 'clawsw', x, y, { ...look, w: w * big, a: clamp(u / 0.03) * (1 - between(u, 0.12, 0.32)), tint: power ? COLOURS[power].hot : 0xfff2e2, add: true });
     }
     if (i && !miss) {
       F.hit(q, ang + d * 0.5, u - 0.06, 0.6);
@@ -427,7 +469,7 @@ function claw(a: Act) {
   }
   if (p) F.face(p, ang, out3(clamp(t / 0.14)) * (1 - inOut(between(t, 0.7, 1.05))));
   if (p) F.dust(p.x, p.y + 12, t - 0.2, ang + 3.14, 4, 22 * z, 8, 0.4);
-  lands(a, h, ang, { force: 0.6, colour: 0xffe8d0, amount: 0.8 });
+  lands(a, h, ang, { force: 0.8, colour: 0xffe8d0, amount: 0.9 });
 }
 
 /** A fist, a slam, the head down: weight more than edge. */
@@ -445,7 +487,7 @@ function slam(a: Act, m: Beast) {
     // (a fist makes no ring in the air; an ogre's or a dragon's does)
     if (z > 1.3) F.wave(x, y, h.t, 0.32, 46 * z * m.force, 0xffe8c8, 0.5);
     F.dust(x, y, h.t, ang, 10, 44 * z, h.seed + 5, 0.65);
-    if (h.t < 0.14) S.s('fx', 'spark4', x, y, { w: 70 * z, a: 1 - h.t / 0.14, rot: ang, tint: 0xffe8c0, add: true });
+    if (h.t < 0.2) S.s('fx', 'spark4', x, y, { w: 105 * z, a: 1 - h.t / 0.2, rot: ang, tint: 0xffd8a0, add: true });
     if (gore) for (const s of [-1, 1]) if (h.t < 0.24) S.s('fx', 'soft', x + Math.cos(ang + 1.571) * s * 9 * z, y + Math.sin(ang + 1.571) * s * 9 * z, { w: 70 * z, sy: 0.1, rot: ang + s * 0.12, a: 1 - h.t / 0.24, tint: 0xfff0d8, add: true });
   }
   lands(a, h, ang, { force: m.force * 1.2, blunt: !gore, amount: gore ? 1.1 : 0.4 });

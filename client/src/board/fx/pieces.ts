@@ -120,35 +120,48 @@ export class Pieces {
   /** Drops thrown the way the blow went; where they land they stay. */
   blood(x: number, y: number, dir: number, t: number, amount = 1, seed = 0) {
     if (t < 0 || !this.S.blood) return;
-    for (let i = 0; i < 12 * amount * this.S.q; i++) {
-      const an = dir + (luck(i, seed) - 0.5) * 1.5;
-      const k = clamp(t / (0.16 + 0.14 * luck(i, seed + 2)));
-      const d = (16 + 38 * luck(i, seed + 1) ** 1.4) * out3(k);
+    for (let i = 0; i < 17 * amount * this.S.q; i++) {
+      const an = dir + (luck(i, seed) - 0.5) * 1.15;
+      const k = clamp(t / (0.2 + 0.2 * luck(i, seed + 2)));
+      const d = (20 + 54 * luck(i, seed + 1) ** 1.3) * out3(k);
       const flies = k < 1;
-      const w = 1.6 + 3.4 * luck(i, seed + 3) ** 2;
-      this.S.s(flies ? 'over' : 'decal', 'speck', x + Math.cos(an) * d, y + Math.sin(an) * d - Math.sin(k * 3.14) * 9, { w: w * (flies ? 1.1 : 1.3), sx: flies ? 2.4 : 1.5, rot: an, a: flies ? 0.95 : 0.85, tint: flies ? 0x7a0f0b : 0x470705 });
+      const w = 2.4 + 5 * luck(i, seed + 3) ** 2;
+      this.S.s(flies ? 'over' : 'decal', 'speck', x + Math.cos(an) * d, y + Math.sin(an) * d - Math.sin(k * 3.14) * 9, { w: w * (flies ? 1.25 : 1.2), sx: flies ? 3 : 1.5, rot: an, a: flies ? 1 : 0.85, tint: flies ? 0x780c08 : 0x560806 });
     }
     const k = between(t, 0.07, 0.2);
-    this.S.s('decal', `spl${1 + (Math.abs(seed) % 7)}`, x + Math.cos(dir) * 27, y + Math.sin(dir) * 27, { w: (27 + 9 * luck(seed, 3)) * Math.sqrt(amount) * (0.6 + 0.4 * k), rot: dir + luck(seed, 9) * 6, a: 0.82 * k, tint: 0x9a8078 });
+    this.S.s('decal', `spl${1 + (Math.abs(seed) % 7)}`, x + Math.cos(dir) * 34, y + Math.sin(dir) * 34, { w: (33 + 10 * luck(seed, 3)) * Math.sqrt(amount) * (0.6 + 0.4 * k), rot: dir + luck(seed, 9) * 6, a: 0.82 * k, tint: 0x9a8078 });
   }
 
   /** A star of light where something hits, and sparks off it. */
   sparks(x: number, y: number, t: number, dir: number, seed = 0, n = 14, colour = 0xffd890) {
-    if (t < 0 || t > 0.45) return;
-    this.S.s('fx', ['spark1', 'spark4', 'spark12'][Math.abs(seed) % 3], x, y, { w: 34 * (1 + t * 2), rot: dir + seed, a: clamp(1 - t / 0.13), tint: colour, add: true });
+    if (t < 0 || t > 0.5) return;
+    this.S.s('fx', ['spark1', 'spark4', 'spark12'][Math.abs(seed) % 3], x, y, { w: 56 * (1 + t * 2), rot: dir + seed, a: clamp(1 - t / 0.17), tint: colour, add: true });
     for (let i = 0; i < n * this.S.q; i++) {
-      const k = t / (0.16 + 0.28 * luck(i, seed));
+      const k = t / (0.2 + 0.3 * luck(i, seed));
       if (k >= 1) continue;
       const an = dir + (luck(i, seed + 1) - 0.5) * 2.6;
-      const d = (14 + 44 * luck(i, seed + 2)) * out3(k);
-      this.S.s('fx', 'speck', x + Math.cos(an) * d, y + Math.sin(an) * d + 16 * k * k, { w: 4.4 * (1 - k * 0.5), sx: 2.6 * (1 - k * 0.7), rot: an, a: 1 - k, tint: colour, add: true });
+      const d = (18 + 58 * luck(i, seed + 2)) * out3(k);
+      this.S.s('fx', 'speck', x + Math.cos(an) * d, y + Math.sin(an) * d + 16 * k * k, { w: 5.6 * (1 - k * 0.5), sx: 3.6 * (1 - k * 0.7), rot: an, a: 1 - k, tint: colour, add: true });
     }
+  }
+
+  /** The cut itself, across whoever is struck: a line of light that opens at one end and closes behind itself. */
+  gash(x: number, y: number, rot: number, t: number, len: number, colour: number) {
+    const k = t / 0.3;
+    if (k < 0 || k >= 1) return;
+    const g = out3(clamp(t / 0.07));
+    const shut = 1 - in3(k);
+    const w = len * g * 1.25;
+    const [cx, cy] = [x - (Math.cos(rot) * len * (1 - g)) / 2, y - (Math.sin(rot) * len * (1 - g)) / 2];
+    this.S.s('over', 'soft', cx, cy, { w: w * 1.05, sy: (0.2 * shut * len) / w, rot, a: 0.75 * shut, tint: 0x2a0604 });
+    this.S.s('fx', 'soft', cx, cy, { w, sy: (0.17 * shut * len) / w, rot, a: 0.8 * shut, tint: colour, add: true });
+    this.S.s('fx', 'soft', cx, cy, { w, sy: (0.07 * shut * len) / w, rot, a: shut, add: true });
   }
 
   impact(x: number, y: number, t: number, colour = 0xfff1cf, r = 30) {
     if (t < 0 || t > 0.16) return;
     const k = t / 0.16;
-    this.S.flash(x, y, r * (0.6 + k), colour, 0.75 * (1 - k));
+    this.S.flash(x, y, r * (0.6 + k), colour, 0.5 * (1 - k));
   }
 
   /** A ring that runs outwards. */
@@ -171,9 +184,9 @@ export class Pieces {
   /** It staggers under a blow. */
   hit(p: Body, ang: number, t: number, force = 1, colour?: number) {
     if (t < 0 || t > 0.6) return;
-    const k = t < 0.07 ? out3(t / 0.07) : 1 - out3(clamp((t - 0.07) / 0.38));
-    this.move(p, ang, 11 * force * k);
-    p.turn += 0.24 * force * Math.sin(clamp(t / 0.42) * 9.4) * (1 - clamp(t / 0.42));
+    const k = t < 0.07 ? out3(t / 0.07) : 1 - inOut(clamp((t - 0.1) / 0.45));
+    this.move(p, ang, 18 * force * k);
+    p.turn += 0.3 * force * Math.sin(clamp(t / 0.42) * 9.4) * (1 - clamp(t / 0.42));
     const flash = (1 - clamp(t / 0.14)) * (this.S.calm ? 0.35 : 1);
     if (flash > p.flash) {
       p.flash = flash;

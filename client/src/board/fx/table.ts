@@ -17,8 +17,6 @@ interface Swing {
   /** The weapon's picture and its length. */
   tool: string;
   len: number;
-  /** The streak of light its edge leaves. */
-  sweep: 'sweep' | 'sweepW' | 'sweepS';
   /** Drawn back, the cut itself (seconds), how far round it goes, how hard it lands. */
   wind: number;
   cut: number;
@@ -74,7 +72,7 @@ export interface Spell {
 }
 export type Move = (Swing | Thrust | Shoot | Throw | Beast | Spell) & { /** A flaming sword, a poisoned bite. */ power?: Power };
 
-const swing = (tool: string, len: number, wind: number, arc: number, force: number, more: Partial<Swing> = {}): Swing => ({ act: 'swing', tool, len, sweep: force > 1.1 ? 'sweepW' : force < 0.9 ? 'sweepS' : 'sweep', wind, cut: 0.09 + force * 0.03, arc, force, ...more });
+const swing = (tool: string, len: number, wind: number, arc: number, force: number, more: Partial<Swing> = {}): Swing => ({ act: 'swing', tool, len, wind, cut: 0.09 + force * 0.03, arc, force, ...more });
 const thrust = (tool: string, len: number, wind: number, force: number): Thrust => ({ act: 'thrust', tool, len, wind, force });
 const shoot = (tool: string, len: number, draw: number, shot: Shot): Shoot => ({ act: 'shoot', tool, len, draw, shot });
 const cast = (tool: string, len: number, spin: boolean, sticks: boolean): Throw => ({ act: 'throw', tool, len, spin, sticks });
@@ -293,7 +291,7 @@ export function moveOf(s: Pick<Strike, 'how' | 'with' | 'weapon' | 'spell' | 'da
   return { ...beast(typed ? 'touch' : 'slam'), ...more };
 }
 
-const SPEED: Record<Shot, number> = { arrow: 1100, bolt: 1300, bullet: 2600, stone: 950, needle: 1000, web: 900 };
+const SPEED: Record<Shot, number> = { arrow: 900, bolt: 1050, bullet: 2400, stone: 800, needle: 900, web: 900 };
 export const shotSpeed = (s: Shot) => SPEED[s];
 /** A burst thrown from the caster's hand: gathered, on its way, then there (seconds). */
 export const FIREBALL = { charge: 0.75, fly: 0.52 };
@@ -309,7 +307,7 @@ export function landsAt(m: Move, crit: boolean, far: number): number {
     case 'shoot':
       return m.draw * (crit ? 1.25 : 1) + far / SPEED[m.shot];
     case 'throw':
-      return 0.3 + far / 900;
+      return 0.34 + far / 760;
     case 'bite':
       return 0.37;
     case 'claw':
@@ -358,6 +356,8 @@ export function bleeds(stats?: { creature?: string; monster?: string }): boolean
 
 /** How long it goes on after it has landed (seconds): then only its marks stay. */
 export function lingers(m: Move): number {
+  // (an arrow or an axe stays in them for a while)
+  if (m.act === 'shoot' || m.act === 'throw') return 2.4;
   if (m.act !== 'spell') return m.power ? 1.4 : 1.1;
   switch (m.form) {
     case 'burst':

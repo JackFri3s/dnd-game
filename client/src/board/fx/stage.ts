@@ -44,6 +44,8 @@ export interface Look {
   tint?: number;
   /** As light: it brightens what is under it. */
   add?: boolean;
+  /** Painted, but it shines by itself (the inside of a fire): the night doesn't darken it. */
+  own?: boolean;
   /** Which part of the picture is at the point (0.5: its middle). */
   ax?: number;
   ay?: number;
@@ -90,7 +92,7 @@ class Pool {
     s.scale.set(q * (o.sx ?? 1), q * (o.sy ?? 1));
     s.rotation = o.rot ?? 0;
     s.alpha = Math.min(1, o.a ?? 1);
-    s.tint = o.add || this.mul || dim === 0xffffff ? (o.tint ?? 0xffffff) : times(o.tint ?? 0xffffff, dim);
+    s.tint = o.add || o.own || this.mul || dim === 0xffffff ? (o.tint ?? 0xffffff) : times(o.tint ?? 0xffffff, dim);
   }
 
   /** The picture only where `shape` is (a fan round its middle). */
@@ -123,7 +125,7 @@ class Pool {
     m.visible = true;
     m.blendMode = this.mul ? 'multiply' : o.add ? 'add' : 'normal';
     m.alpha = Math.min(1, o.a ?? 1);
-    m.tint = o.add || this.mul ? (o.tint ?? 0xffffff) : times(o.tint ?? 0xffffff, dim);
+    m.tint = o.add || o.own || this.mul ? (o.tint ?? 0xffffff) : times(o.tint ?? 0xffffff, dim);
   }
 
   done() {
