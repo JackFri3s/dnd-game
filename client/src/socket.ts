@@ -12,6 +12,7 @@ import {
   type ServerMessage,
   type ReactionCard,
   type Strike,
+  type DiceRoll,
 } from '../../shared/protocol.ts';
 import { credentials, deviceKey, setMyId } from './device.ts';
 import { forgetKept } from './kept.ts';
@@ -90,6 +91,7 @@ interface Handlers {
   onNotice: (text: string) => void; // a message from the game, e.g. "campaign opened elsewhere"
   onAim?: (by: string, aim: Aiming | null) => void; // what someone else is choosing
   onStrikes?: (strikes: Strike[], ended?: string) => void; // who was just hit, missed or healed
+  onDice?: (roll: DiceRoll) => void; // dice were rolled, just before what they did
   onUndo?: (items: { label: string; at: number }[]) => void; // DM: what can be undone
   onDiceAsk?: (ask: DiceAsk) => void; // roll your real dice
   onWait?: (wait: WaitingFor) => void; // the fight waits for someone's Reaction
@@ -233,6 +235,7 @@ export class GameConnection {
       else if (msg.type === 'notice') this.handlers.onNotice(msg.text);
       else if (msg.type === 'aim') this.handlers.onAim?.(msg.by, msg.aim);
       else if (msg.type === 'strikes') this.handlers.onStrikes?.(msg.strikes, msg.ended);
+      else if (msg.type === 'dice') this.handlers.onDice?.(msg.roll);
       else if (msg.type === 'undo') this.handlers.onUndo?.(msg.items);
       else if (msg.type === 'dice:ask') this.handlers.onDiceAsk?.({ askId: msg.askId, label: msg.label, groups: msg.groups, ...(msg.reaction ? { reaction: msg.reaction } : {}) });
       else if (msg.type === 'dice:wait') this.handlers.onWait?.({ askId: msg.askId, name: msg.name, what: msg.what });

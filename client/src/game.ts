@@ -7,7 +7,7 @@ import { keepSame } from './keepSame.ts';
 import { keep } from './kept.ts';
 import { keepApp, serverVersion } from './update.ts';
 import type { DoorState } from '../../shared/places.ts';
-import type { Aiming, Member, RequestName, Requests, Role, RoomState, Strike, StrikeWith } from '../../shared/protocol.ts';
+import type { Aiming, DiceRoll, Member, RequestName, Requests, Role, RoomState, Strike, StrikeWith } from '../../shared/protocol.ts';
 import {
   GameConnection,
   createRoom,
@@ -35,13 +35,22 @@ export interface GameSnapshot {
   waits: WaitingFor[];
   /** What just happened to whom, newest last (by this device's clock). */
   strikes: (Strike & { at: number })[];
+  /** The last dice rolled, newest last (not on the DM's device: its dice are thrown on the Main Screen). */
+  thrown: ThrownRoll[];
   /** What others are choosing right now (DM and Main Screen), by member. */
   aims: Record<string, Aiming>;
   /** The last group of monsters that has made all its attacks (Strike.together). */
   struckAll: string | null;
 }
 
-const EMPTY: GameSnapshot = { code: null, me: null, state: null, status: 'closed', ended: null, notice: null, undo: [], asks: [], waits: [], strikes: [], aims: {}, struckAll: null };
+/** A roll as it came in: when (by this device's clock), and whether a fight was on. */
+export interface ThrownRoll {
+  roll: DiceRoll;
+  at: number;
+  fight: boolean;
+}
+
+const EMPTY: GameSnapshot = { code: null, me: null, state: null, status: 'closed', ended: null, notice: null, undo: [], asks: [], waits: [], strikes: [], thrown: [], aims: {}, struckAll: null };
 
 /**
  * Everything one screen knows about its game, plus the actions it can take.
@@ -213,6 +222,7 @@ export class GameStore {
       onStatus: (status) => conn === this.conn && this.set({ status }),
       onUndo: (undo) => conn === this.conn && this.set({ undo }),
       onStrikes: (strikes, ended) => conn === this.conn && this.set({ ...(ended ? { struckAll: ended } : {}), strikes: [...this.snap.strikes, ...strikes.map((s) => ({ ...s, at: Date.now() }))].slice(-40) }),
+      onDice: (roll) => conn === this.conn && this.role !== 'dm' && this.set({ thrown: [...this.snap.thrown, { roll, at: Date.now(), fight: !!this.snap.state?.combat?.round }].slice(-20) }),
       onAim: (by, aim) => {
         if (conn !== this.conn) return;
         const { [by]: _, ...rest } = this.snap.aims;

@@ -1,5 +1,5 @@
 import type { Ambience, Music, Playing } from '../../shared/protocol.ts';
-import { DICE, EXTRAS, LITTLE_EVERY, littleSound, MOMENTS, MUSIC, PLACES, Pile, type Moment, type Scene } from './sounds.ts';
+import { DICE, EXTRAS, FELT, KNOCKS, LITTLE_EVERY, littleSound, MOMENTS, MUSIC, PLACES, Pile, type Moment, type Scene } from './sounds.ts';
 
 // Sound for the Main Screen (and the DM's device, if they want): recordings of places, small sounds now and then, music and dice
 // (which ones and when: sounds.ts). Two players a layer, so one recording fades into the next.
@@ -119,6 +119,9 @@ class SoundEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private small!: GainNode;
+  /** Everything but the dice, and the dice. */
+  private under!: GainNode;
+  private knocks!: GainNode;
   private place!: Layer;
   private extra!: Layer;
   private music!: Layer;
@@ -150,7 +153,15 @@ class SoundEngine {
       this.ctx = ctx;
       this.master = ctx.createGain();
       this.master.gain.value = 0;
-      this.master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
+      this.under = ctx.createGain();
+      this.master.connect(ctx.createDynamicsCompressor()).connect(this.under).connect(ctx.destination);
+      // Dice go past all that: the compressor would press a short knock down into the music. Made
+      // louder, with their tips rounded off so that nothing cracks.
+      this.knocks = ctx.createGain();
+      this.knocks.gain.value = 0;
+      const round = ctx.createWaveShaper();
+      round.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 2.6) * 0.86);
+      this.knocks.connect(round).connect(ctx.destination);
       const bus = (volume: number) => {
         const g = ctx.createGain();
         g.gain.value = volume;
@@ -184,6 +195,8 @@ class SoundEngine {
     this.scene = scene;
     this.along = along;
     this.master.gain.setTargetAtTime(scene.volume, this.ctx.currentTime, 0.3);
+    this.knocks.gain.setTargetAtTime(scene.volume, this.ctx.currentTime, 0.3);
+    if (scene.dice && !old?.dice) for (const file of DICE) void this.load(file);
     if (scene.ambience !== old?.ambience) this.setLittle(scene.ambience);
     if (along) return this.playAlong(along, scene.music === 'battle' ? 1.5 : 3);
     // A new place, or somewhere else in it: another recording from the pile.
@@ -270,13 +283,7 @@ class SoundEngine {
   /** One short sound, once: how loud, and from the left (−1) or the right (1). */
   private async once(file: string, volume: number, pan: number, out: AudioNode = this.small, most?: number) {
     const ctx = this.ctx!;
-    let load = this.buffers.get(file);
-    if (!load) {
-      load = fetchSound(file).then(async (b) => ctx.decodeAudioData(await b.arrayBuffer()));
-      this.buffers.set(file, load);
-      load.catch(() => this.buffers.delete(file));
-    }
-    const buffer = await load.catch(() => null);
+    const buffer = await this.load(file);
     if (!buffer || !this.running) return;
     const src = ctx.createBufferSource();
     src.buffer = buffer;
@@ -294,13 +301,87 @@ class SoundEngine {
     }
   }
 
-  /** Dice thrown on the table: a throw or two, more for a handful. */
+  private async load(file: string): Promise<AudioBuffer | null> {
+    let load = this.buffers.get(file);
+    if (!load) {
+      load = fetchSound(file).then(async (b) => this.ctx!.decodeAudioData(await b.arrayBuffer()));
+      this.buffers.set(file, load);
+      load.catch(() => this.buffers.delete(file));
+    }
+    return load.catch(() => null);
+  }
+
+  /** The rest goes down for a moment, so the dice are heard over it. */
+  private duck(from: number, to: number) {
+    const now = this.ctx!.currentTime;
+    this.under.gain.cancelScheduledValues(now);
+    this.under.gain.setTargetAtTime(0.42, now + from, 0.06);
+    this.under.gain.setTargetAtTime(1, now + to, 0.35);
+  }
+
+  /** Dice clatter somewhere (a screen that doesn't throw them itself): a throw or two, more for a handful. */
   dice(count = 1) {
-    if (!this.ctx || !this.running || !this.scene?.dice) return;
+    if (!count || !this.ctx || !this.running || !this.scene?.dice) return;
+    this.duck(0, 0.7);
     for (let d = 0; d < Math.min(3, Math.ceil(count / 2)); d++) {
       const file = this.pick('dice', DICE);
-      if (file) setTimeout(() => void this.once(file, 0.9 - d * 0.2, Math.random() - 0.5), d * 90);
+      if (file) setTimeout(() => void this.once(file, 1 - d * 0.2, Math.random() - 0.5, this.knocks), d * 90);
     }
+  }
+
+  /** Dice thrown on this screen: a knock for every hit, as hard and where it is seen (`at` in ms from now). `felt`: a natural 20 or 1, and when it shows. */
+  roll(hits: { at: number; hard: number; across: number; small: boolean }[], felt: { kind: keyof typeof FELT; at: number } | null) {
+    if (!this.ctx || !this.running || !this.scene?.dice) return;
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime;
+    // (a handful is a rattle, not a hundred knocks: none closer together than an ear can tell, unless it's harder)
+    const heard: typeof hits = [];
+    for (const h of [...hits].sort((a, b) => a.at - b.at)) {
+      const last = heard[heard.length - 1];
+      if (last && h.at - last.at < 22) {
+        if (h.hard > last.hard) heard[heard.length - 1] = h;
+      } else heard.push(h);
+    }
+    if (heard.length) this.duck(0, heard[heard.length - 1].at / 1000 + 0.1);
+    for (const h of heard) {
+      const [file, from, long] = KNOCKS[Math.floor(Math.random() * KNOCKS.length)];
+      const loud = 0.3 + 0.7 * Math.sqrt(h.hard);
+      const rate = (h.small ? 1.12 : 0.92) * (0.93 + Math.random() * 0.14);
+      const pan = (h.across - 0.5) * 1.2;
+      void this.load(file).then((buffer) => {
+        if (!buffer || !this.running) return;
+        this.knock(buffer, t0 + h.at / 1000, loud, rate, pan, from, long);
+        // (the table under it: the same knock, deep)
+        if (h.hard > 0.25) this.knock(buffer, t0 + h.at / 1000, loud * 0.9, rate * 0.4, pan, from, long, true);
+      });
+    }
+    if (!felt) return;
+    const { file, volume, rate } = FELT[felt.kind];
+    void this.load(file).then((buffer) => buffer && this.running && this.knock(buffer, t0 + felt.at / 1000, volume, rate, 0, 0, 1.6));
+  }
+
+  /** A piece of a recording at an exact moment. */
+  private knock(buffer: AudioBuffer, at: number, volume: number, rate: number, pan: number, from: number, long: number, deep = false) {
+    const ctx = this.ctx!;
+    const start = Math.max(ctx.currentTime, at);
+    if (start - at > 0.25) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(volume, start);
+    gain.gain.setTargetAtTime(0, start + (long / rate) * 0.75, (long / rate) * 0.1);
+    const side = ctx.createStereoPanner();
+    side.pan.value = pan;
+    let out: AudioNode = src.connect(gain);
+    if (deep) {
+      const low = ctx.createBiquadFilter();
+      low.type = 'lowpass';
+      low.frequency.value = 420;
+      out = out.connect(low);
+    }
+    out.connect(side).connect(this.knocks);
+    src.start(start, from, long);
   }
 }
 

@@ -17,9 +17,11 @@ const TAPS = ['pointerdown', 'pointerup', 'click', 'keydown'] as const;
  *
  * `volume`: how loud on this device, times the game's volume. `report` (Main Screen): tells the
  * game which recordings play. `along` (the DM's device): those recordings, to play the same ones;
- * null while the Main Screen plays nothing, then this device picks its own.
+ * null while the Main Screen plays nothing, then this device picks its own. `thrown`: this screen
+ * throws the dice itself, with their sound (DiceThrows.tsx). `hint`: says so while the browser
+ * keeps the sound back.
  */
-export function TableSound({ state, wanted = true, volume = 1, along = null, report }: { state: RoomState; wanted?: boolean; volume?: number; along?: Playing | null; report?: (playing: Playing | null) => Promise<unknown> }) {
+export function TableSound({ state, wanted = true, volume = 1, along = null, thrown, hint, report }: { state: RoomState; wanted?: boolean; volume?: number; along?: Playing | null; thrown?: boolean; hint?: boolean; report?: (playing: Playing | null) => Promise<unknown> }) {
   const [running, setRunning] = useState(sound.running);
   const [playing, setPlaying] = useState<Playing>({});
   useEffect(() => {
@@ -81,9 +83,17 @@ export function TableSound({ state, wanted = true, volume = 1, along = null, rep
     for (const r of state.rolls) {
       if (heard.current.has(r.id)) continue;
       heard.current.add(r.id);
-      sound.dice(r.groups.reduce((n, g) => n + g.rolls.length, 0));
+      // (nor a roll only the DM knows of: the others at the table would hear it from the DM's device)
+      if (!thrown && !r.unseen) sound.dice(r.groups.reduce((n, g) => n + g.rolls.length, 0));
     }
-  }, [state.rolls]);
+  }, [state.rolls]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // (a browser that allows it needs a moment to start)
+  const [waits, setWaits] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setWaits(wanted && !running), wanted && !running ? 2500 : 0);
+    return () => clearTimeout(t);
+  }, [wanted, running]);
 
   // The Main Screen says what it plays (again a little later, if the game couldn't be reached).
   const on = wanted && running;
@@ -95,6 +105,7 @@ export function TableSound({ state, wanted = true, volume = 1, along = null, rep
     return () => clearTimeout(timer);
   }, [on, playing.place, playing.extra, playing.music]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (hint && waits && wanted && !running && scene.volume > 0) return <span className="sound-hint" data-testid="sound-hint">No sound yet: press any key, or tap this screen</span>;
   // (a mark for the browser tests: sound has started, and what plays)
   return on ? <span hidden data-testid="sound-playing" data-sound={`${scene.ambience} ${scene.music}`} data-files={`${playing.place ?? ''} ${playing.extra ?? ''} ${playing.music ?? ''}`} /> : null;
 }

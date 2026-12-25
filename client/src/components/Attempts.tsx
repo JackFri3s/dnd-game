@@ -3,6 +3,7 @@ import { ABILITY_NAMES, SKILLS, checkLabel } from '../../../shared/checks.ts';
 import { feetBetween } from '../../../shared/grid.ts';
 import { signed } from '../../../shared/rules.ts';
 import type { Attempt, AttemptEffect, RoomState, Token } from '../../../shared/protocol.ts';
+import { readingTime } from '../dice/when.ts';
 import type { GameStore } from '../game.ts';
 import { sameSide } from '../../../shared/spells.ts';
 import { downState } from '../down.ts';
@@ -12,7 +13,6 @@ import { TokenFace } from './TokenFace.tsx';
 // Something else: a player tries what isn't on any list, and the DM can ask anyone for a roll.
 // The player's card and roll, the DM's cards, and the result everyone sees.
 
-const SHOW_MS = 11000;
 const nameOf = (state: RoomState, id?: string) => state.tokens.find((t) => t.id === id)?.name ?? 'Someone';
 
 // ---- the player ----
@@ -119,18 +119,21 @@ export function RollAsk({ store, state, meId }: { store: GameStore; state: RoomS
 // ---- everyone ----
 
 /** What was tried and just answered, for a moment: on the Main Screen, the phones and the DM's device. */
-export function AttemptResult({ state }: { state: RoomState }) {
+/** What came of it. `after`: how long to wait with it (ms), where the dice are still rolling. */
+export function AttemptResult({ state, after = 0 }: { state: RoomState; after?: number }) {
   const [now, setNow] = useState(Date.now());
   // (by this device's clock; those from before it opened aren't shown again)
   const seen = useRef<Map<string, number> | null>(null);
   const done = (state.attempts ?? []).filter((a) => a.stage === 'done');
   seen.current ??= new Map(done.map((a) => [a.id, 0]));
-  for (const a of done) if (!seen.current.has(a.id)) seen.current.set(a.id, Date.now());
-  const last = done.filter((a) => now - seen.current!.get(a.id)! < SHOW_MS).pop();
+  for (const a of done) if (!seen.current.has(a.id)) seen.current.set(a.id, Date.now() + (a.rollIds?.length ? after : 0));
+  const stays = (a: Attempt) => 800 + readingTime(`${a.words ?? ''}${a.happened ?? ''}`) + 500 * (a.who.length - 1);
+  const last = done.filter((a) => now >= seen.current!.get(a.id)! && now - seen.current!.get(a.id)! < stays(a)).pop();
+  const soon = done.some((a) => seen.current!.get(a.id)! > now);
   useEffect(() => setNow(Date.now()), [state.attempts]);
   useEffect(() => {
-    if (!last) return;
-    const t = setTimeout(() => setNow(Date.now()), 1000);
+    if (!last && !soon) return;
+    const t = setTimeout(() => setNow(Date.now()), soon ? 150 : 1000);
     return () => clearTimeout(t);
   });
   if (!last) return null;
