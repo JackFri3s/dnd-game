@@ -339,11 +339,18 @@ export function MapBoard({
   // A new camera from outside glides there (a short, smooth move); the end of a gesture is already there.
   const glide = useRef<{ to: Camera; frame: number } | null>(null);
   const gliding = useRef(state.placeId);
+  const asked = useRef(camera);
   useLayoutEffect(() => {
     // Another place: cut straight there (gliding across a map the party isn't on looks odd).
     const newPlace = gliding.current !== state.placeId;
     gliding.current = state.placeId;
     const same = (a: Camera, b: Camera) => a.x === b.x && a.y === b.y && a.scale === b.scale;
+    // (asked to look elsewhere right after a turn of the wheel: that counts, not where the wheel had got to)
+    if (!same(asked.current, camera) && gesturing.current && !pointers.current.size) {
+      clearTimeout(wheelTimer.current);
+      gesturing.current = false;
+    }
+    asked.current = camera;
     if (!gesturing.current && !same(live.current, camera) && !(glide.current && same(glide.current.to, camera))) {
       if (glide.current) cancelAnimationFrame(glide.current.frame);
       glide.current = null;
