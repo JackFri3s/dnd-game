@@ -5,10 +5,11 @@
 
 import { type Point, dist } from './geometry.ts';
 import { type Step, snapToSquare, spanOf, stepBlocked, tooClose } from './grid.ts';
-import { type MovePlan, type MoveWorld, planMove, squareWay } from './movement.ts';
-import { crossesWall, doorState, type Feature, type Place } from './places.ts';
+import { type MovePlan, type MoveWorld, calledIn, planMove, squareWay } from './movement.ts';
+import { crossesWall, doorState, type Place } from './places.ts';
 import type { Token } from './protocol.ts';
 import { heightAt, inRampart } from './rampart.ts';
+import { inFurniture } from './solid.ts';
 import { SPIRITUAL_WEAPON, sameSide } from './spells.ts';
 import { deepWater, difficultSquare } from './terrain.ts';
 
@@ -17,62 +18,6 @@ const bodyOf = (span: number) => (span < 1 ? 0.2 : span * 0.36);
 
 /** People keep a little further from each other than from a wall. */
 const ELBOWS = 1.15;
-
-/** Furniture one stands or sits on, or steps over: it is in nobody's way. */
-const UNDERFOOT = new Set([
-  'chair', 'stool', 'bench', 'armchair', 'pew', 'throne', 'bedroll', 'circle', 'nest', 'grate', 'planks', 'cobweb', 'sconce', 'beam',
-  'bones', 'skeleton', 'body', 'rubble', 'candles', 'clothes line', 'sign', 'hay', 'chicken', 'cat', 'dog', 'fungus', 'tools',
-]);
-
-interface Solid {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  a: number;
-  /** A person or a pillar: round. */
-  round?: boolean;
-}
-const CELL = 8;
-const cellKey = (x: number, y: number) => Math.floor(y / CELL) * 100003 + Math.floor(x / CELL);
-const solidCache = new WeakMap<Feature[], Map<number, Solid[]>>();
-
-/** What stands in the way in a place besides its walls, filed by parts of the map (a town has thousands). */
-function solids(features: Feature[]): Map<number, Solid[]> {
-  let out = solidCache.get(features);
-  if (out) return out;
-  out = new Map();
-  for (const f of features) {
-    let s: Solid | null = null;
-    if (f.t === 'furniture' && f.kind === 'townsfolk') s = { x: f.x, y: f.y, w: 0.6, h: 0.6, a: 0, round: true };
-    else if ((f.t === 'furniture' && !UNDERFOOT.has(f.kind)) || f.t === 'stall') s = { x: f.x, y: f.y, w: f.w, h: f.h, a: f.a };
-    else if (f.t === 'column') s = { x: f.x, y: f.y, w: f.r * 2, h: f.r * 2, a: 0, round: true };
-    if (!s) continue;
-    const reach = Math.hypot(s.w, s.h) / 2 + 2;
-    const cells = new Set<number>();
-    for (let y = s.y - reach; y < s.y + reach + CELL; y += CELL) for (let x = s.x - reach; x < s.x + reach + CELL; x += CELL) cells.add(cellKey(x, y));
-    for (const k of cells) {
-      const list = out.get(k);
-      if (list) list.push(s);
-      else out.set(k, [s]);
-    }
-  }
-  solidCache.set(features, out);
-  return out;
-}
-
-/** Whether a body of radius `r` at `p` would stand in the furniture. */
-function inFurniture(features: Feature[], p: Point, r: number): boolean {
-  return !!solids(features).get(cellKey(p.x, p.y))?.some((s) => {
-    const [dx, dy] = [p.x - s.x, p.y - s.y];
-    if (s.round) return Math.hypot(dx, dy) < s.w / 2 + r;
-    const [cos, sin] = [Math.cos(s.a), Math.sin(s.a)];
-    // (a table's edge may be leaned over a little)
-    const ox = Math.abs(dx * cos + dy * sin) - s.w / 2;
-    const oy = Math.abs(dy * cos - dx * sin) - s.h / 2;
-    return Math.hypot(Math.max(0, ox), Math.max(0, oy)) < r * 0.6 && (ox < r * 0.6 && oy < r * 0.6);
-  });
-}
 
 type Around = Pick<Place, 'walls' | 'features' | 'doors'> | null | undefined;
 
@@ -154,7 +99,7 @@ function freeWay(w: MoveWorld, mover: Token, to: Point, dm = false): MovePlan {
   if (!end) {
     const who = w.tokens.find((t) => t.id !== mover.id && !t.left && !t.up && bump(to, r, t, bodyOf(spanOf(t) || 1)));
     const what = w.place && stepBlocked(w.place, here, to);
-    return { error: who ? `${who.hidden ? 'Someone' : who.name} is in the way.` : what === 'door' ? 'A closed door is in the way.' : what ? 'A wall is in the way.' : 'There is no room to stand there.', to };
+    return { error: who ? `${calledIn(w, who)} is in the way.` : what === 'door' ? 'A closed door is in the way.' : what ? 'A wall is in the way.' : 'There is no room to stand there.', to };
   }
   const bodies = bodiesOf(w.tokens, mover.id);
   const straight = { route: { steps: [here, end], squares: dist(here, end) }, to: end };
@@ -166,11 +111,12 @@ function freeWay(w: MoveWorld, mover: Token, to: Point, dm = false): MovePlan {
   const found = squareWay({ ...w, loose: true }, mover, end, inTheWay);
   if (!found) {
     if (dm) return straight;
+    if (w.budget && w.budget.left <= 0) return { error: '', to: end };
     // Shut doors on the way: with them open, could it go?
     const doors = Object.fromEntries((features ?? []).flatMap((f) => (f.t === 'door' && f.id && !doorState(w.place?.doors, f).open ? [[f.id, { open: true }]] : [])));
     if (Object.keys(doors).length && squareWay({ ...w, place: { ...w.place!, doors: { ...w.place!.doors, ...doors } }, tokens: [] }, mover, end)) return { error: 'A closed door is in the way.', to: end };
     const foe = w.tokens.find((t) => t.id !== mover.id && !t.left && !sameSide(mover, t) && dist(t, end) < 2);
-    return { error: foe && !crossesWall(w.place ?? undefined, mover, end) ? `${foe.hidden ? 'Someone' : foe.name} is in the way.` : crossesWall(w.place ?? undefined, mover, end) ? 'A wall is in the way.' : 'There is no way through from here.', to: end };
+    return { error: foe && !crossesWall(w.place ?? undefined, mover, end) ? `${calledIn(w, foe)} is in the way.` : crossesWall(w.place ?? undefined, mover, end) ? 'A wall is in the way.' : 'There is no way through from here.', to: end };
   }
   const steps = pull([here, ...found.slice(1, -1), end], (a, b, i) => clear(w, bodies, a, b, i ? r : Math.min(r, 0.1), rough));
   return { route: { steps, squares: steps.slice(1).reduce((s, p, i) => s + dist(steps[i], p), 0) }, to: end };

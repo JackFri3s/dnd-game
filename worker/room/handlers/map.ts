@@ -1,18 +1,18 @@
 import { npcGroup } from '../../../shared/art.ts';
 import { SPIRITUAL_WEAPON } from '../../../shared/spells.ts';
 import { crowds, dist, inRange, onBoard } from '../../../shared/geometry.ts';
-import { type Step, snapToSquare, spanOf, spanOfSize } from '../../../shared/grid.ts';
+import { type Step, putAt, snapToSquare, spanOf, spanOfSize } from '../../../shared/grid.ts';
 import { planMove } from '../../../shared/movement.ts';
 import { tableBy } from '../../../shared/stand.ts';
 import { wayTo } from '../../../shared/walk.ts';
 import { blockedBy } from '../../../shared/places.ts';
 import { inRampart } from '../../../shared/rampart.ts';
-import type { Aiming, Area, Requests } from '../../../shared/protocol.ts';
+import type { Aiming, Area, Requests, Token } from '../../../shared/protocol.ts';
 import { type Trap, armed, crossesTrap } from '../../../shared/traps.ts';
 import { CELL, REGION } from '../../../shared/vision.ts';
 import { AREA_SHAPES, castOf, cleanName, cleanTitle, num, requirePerson, requireRole, sanitizeStats } from '../clean.ts';
 import { endConcentration, hasCondition, hpOf, isTurnOf, planUse, releaseGrapple, removeFromCombat, speedOf } from '../rules.ts';
-import { addToken, freeSpot, roomySpot, takeToken, uniqueName } from '../tokens.ts';
+import { addToken, freeSpot, gangSpot, roomySpot, takeToken, uniqueName } from '../tokens.ts';
 import { playersSee } from '../players.ts';
 import { reachLeft } from '../reactions.ts';
 import { makeRoom, turnAlong, turnToParty } from '../turning.ts';
@@ -53,9 +53,10 @@ export const mapRequests = {
     // DM can put tokens anywhere.)
     const place = room.places[room.placeId];
     // (walking about, a player neither bumps into nor walks round someone they can't see: that would give them away)
-    const sight = me.role === 'player' && !room.combat ? game.partySight(room) : null;
+    // (and one in their way in a fight isn't named)
+    const sight = me.role === 'player' ? game.partySight(room) : null;
     const around = Object.values(room.tokens).filter((t) => me.role !== 'player' || !!room.combat || t.id === token.id || playersSee(sight, t));
-    const plan = wayTo({ board: room.board, place, areas: room.areas, tokens: around }, token, to, { dm: me.role !== 'player', fight: !!room.combat });
+    const plan = wayTo({ board: room.board, place, areas: room.areas, tokens: around, ...(sight ? { unseen: (t: Token) => !playersSee(sight, t) } : {}) }, token, to, { dm: me.role !== 'player', fight: !!room.combat });
     if ('error' in plan) throw new GameError(plan.error);
     const { route } = plan;
     const spot = plan.to;
@@ -107,16 +108,16 @@ export const mapRequests = {
       for (const { by, at } of reachLeft(room, token, [...steps.slice(0, -1), end], game.partySight(room))) {
         const there = planMove(world, { ...token, ...from }, at, true);
         const used = 'route' in there ? there.route.squares * 5 : 0;
-        Object.assign(token, { x: at.x, y: at.y, up: at.up });
+        putAt(token, at);
         await offerStrike(ctx, by, token);
         if (room.tokens[token.id] !== token || room.placeId !== place.id) return game.commit(room);
         const down = (hpOf(room, token)?.current ?? 1) <= 0 || hasCondition(token, 'unconscious', 'dead');
         if (!down && token.x === at.x && token.y === at.y) continue;
-        if (down) Object.assign(token, freeSpot(room, at, token.id, spanOf(token) || 1));
+        if (down) putAt(token, freeSpot(room, at, token.id, spanOf(token) || 1));
         if (room.combat === combat) combat.moved[token.id] = Math.min(combat.moved[token.id] ?? 0, movedBefore + used);
         return game.commit(room);
       }
-      Object.assign(token, from);
+      putAt(token, from);
     }
     // (the square it came from last: whoever is dragged up or down the wall ends there)
     const behind = steps[steps.length - 2];
@@ -129,16 +130,11 @@ export const mapRequests = {
       const to: Step = wall ? behind : room.combat ? snapToSquare(beside, span, room.board) : beside;
       const others = Object.values(room.tokens).filter((t) => t.id !== held.id && t.id !== token.id && !t.left && t.summon?.spell !== SPIRITUAL_WEAPON);
       if ((wall || (!blockedBy(place, held, to) && !inRampart(place.features, to))) && !crowds(to, span, [...others, { ...token, ...end }])) {
-        held.x = to.x;
-        held.y = to.y;
-        held.up = to.up;
-        delete held.off;
+        putAt(held, to);
       } else releaseGrapple(held);
     }
     turnAlong(token, steps[steps.length - 2] ?? token, end);
-    token.x = end.x;
-    token.y = end.y;
-    token.up = end.up;
+    putAt(token, end);
     if (room.combat) makeRoom(game, room, token);
     else if (token.kind === 'player') turnToParty(room, [token]);
     // (a guest who walked up to a table looks at it, not on at the wall behind)
@@ -191,7 +187,7 @@ export const mapRequests = {
     // Its size decides how many squares it takes (a Large ogre: 2 × 2).
     const stats = msg.stats ? sanitizeStats(msg.stats) : undefined;
     const span = spanOfSize(stats?.size);
-    const hex = kind === 'npc' || msg.x === undefined || msg.y === undefined ? roomySpot(room, wanted, span) : freeSpot(room, wanted, undefined, span);
+    const hex = kind === 'monster' ? gangSpot(room, wanted, span, msg.x !== undefined) : roomySpot(room, wanted, span);
     const token = addToken(room, {
       name,
       kind,

@@ -12,7 +12,7 @@ import type { LocalHighlight } from './Actions.tsx';
 import { ABILITIES, ABILITY_NAMES, classLevels, mod, signed, type Ability, type RulesData, type RulesMonster } from '../../../shared/rules.ts';
 import { attacksPerAction } from '../../../shared/turns.ts';
 import { dist, inRange, type Point } from '../../../shared/geometry.ts';
-import { type Step, snapToSquare, spanOf, standsAt } from '../../../shared/grid.ts';
+import { type Step, snapToSquare, spanOf, tapped } from '../../../shared/grid.ts';
 import { heightAt } from '../../../shared/rampart.ts';
 import type { GameStore } from '../game.ts';
 import { monsterSkills } from '../../../shared/checks.ts';
@@ -181,8 +181,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     if (!pending) return;
     if (pending.kind === 'teleport') return teleportTo(pending, at);
     // (over a gate, one can stand above another: the one tapped, else whoever is there)
-    const there = state.tokens.filter((t) => standsAt(t, at) && (t.id !== pending.attackerId || pending.kind === 'heal' || pending.kind === 'buff'));
-    const target = there.find((t) => t.id === id) ?? there.find((t) => !!t.up === !!at.up) ?? there[0];
+    const target = tapped(state.tokens.filter((t) => t.id !== pending.attackerId || pending.kind === 'heal' || pending.kind === 'buff'), at, id);
     if (pending.kind === 'buff') {
       // Tap to pick (or unpick) up to `max` creatures, then Cast.
       if (!target) return setError('Tap the creatures it works on.');

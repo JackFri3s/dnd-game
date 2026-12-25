@@ -4,9 +4,10 @@ import { type Cover, coverBetween } from '../../shared/cover.ts';
 import { rollBuffDice } from '../../shared/effects.ts';
 import { xpForCr } from '../../shared/encounters.ts';
 import { type Point, crowds, freeSpotNear, inRange } from '../../shared/geometry.ts';
-import { type Step, snapToSquare, spanOf, stepBlocked } from '../../shared/grid.ts';
+import { type Step, putAt, snapToSquare, spanOf, stepBlocked } from '../../shared/grid.ts';
 import { goodFooting } from '../../shared/places.ts';
 import { heightAt, overBattlements } from '../../shared/rampart.ts';
+import { filled } from '../../shared/solid.ts';
 import { encumbrance } from '../../shared/magic.ts';
 import { type Combat, type DiceRoll, HOUSE_DEFAULTS, type SpellCast, type Token, type TurnUse } from '../../shared/protocol.ts';
 import { mergeHomebrew } from '../../shared/homebrew.ts';
@@ -169,17 +170,14 @@ export function pushAway(room: StoredRoom, from: Point, target: Token, units: nu
     const up = at.up ? heightAt(place?.features, next, true, span) : 0;
     if (at.up && !up) {
       if (overBattlements(place?.features, at, { x: next.x + sx, y: next.y + sy })) break;
-      Object.assign(target, { x: at.x, y: at.y });
+      putAt(target, at);
       return [squares ? `pushed ${squares * 5} ft` : '', fallFrom(room, target, next)].filter(Boolean).join(', ');
     }
-    if ((!at.up && stepBlocked(place, at, next)) || crowds({ ...next, up }, span, others)) break;
+    if ((!at.up && (stepBlocked(place, at, next) || filled(place?.features, next))) || crowds({ ...next, up }, span, others)) break;
     at = up ? { ...next, up } : next;
     squares = u;
   }
-  target.x = at.x;
-  target.y = at.y;
-  if (squares) delete target.off;
-  if (at.up) target.up = at.up;
+  if (squares) putAt(target, at);
   return squares ? `pushed ${squares * 5} ft` : '';
 }
 
@@ -191,8 +189,7 @@ function fallFrom(room: StoredRoom, t: Token, over: Point): string {
   const feet = t.up ?? 0;
   const place = room.places[room.placeId];
   const others = Object.values(room.tokens).filter((o) => o.id !== t.id && !o.left);
-  delete t.up;
-  Object.assign(t, freeSpotNear(over, others, room.board, (p) => !goodFooting(place, p), spanOf(t) || 1));
+  putAt(t, freeSpotNear(over, others, room.board, (p) => !goodFooting(place, p) || filled(place?.features, p), spanOf(t) || 1));
   let amount = 0;
   for (let i = 0; i < Math.floor(feet / 10); i++) amount += randomInt(6);
   if (!amount) return `falls ${feet} ft off the wall`;

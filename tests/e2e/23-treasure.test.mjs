@@ -21,7 +21,8 @@ export default async function (t) {
   await dm.getByTestId('edit-map').click();
   await dm.getByTestId('tool-add').click();
   await dm.getByRole('button', { name: 'Chest', exact: true }).click();
-  await dm.mouse.click(a.x + 40, a.y);
+  // (above her: Ben stands on her right)
+  await dm.mouse.click(a.x, a.y - 45);
   await dm.getByTestId('tool-draw').click();
   await dm.getByLabel('Kind of building').selectOption('smithy');
   await drag(dm, { x: a.x - 120, y: a.y - 90 }, { x: a.x + 120, y: a.y + 90 }, 6);
@@ -30,7 +31,7 @@ export default async function (t) {
   await dm.getByTestId('edit-done').click();
 
   // The DM taps the chest on his map and decides what's in it.
-  await dm.mouse.click(a.x + 40, a.y);
+  await dm.mouse.click(a.x, a.y - 45);
   await dm.getByTestId('loot-bar').waitFor();
   await dm.getByTestId('loot-gold').fill('25');
   await dm.getByTestId('loot-items').fill('Garnet (100 gp), 2 Torch');

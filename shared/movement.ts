@@ -7,6 +7,7 @@ import { type MoveRules, type Obstacle, type Route, type Step, boxOf, findRoute,
 import { blockedBy, type Place } from './places.ts';
 import type { Area, Token } from './protocol.ts';
 import { heightAt, wallTops } from './rampart.ts';
+import { filled } from './solid.ts';
 import { SPIRITUAL_WEAPON, sameSide } from './spells.ts';
 import { difficultSquare } from './terrain.ts';
 
@@ -17,9 +18,16 @@ export interface MoveWorld {
   place?: Pick<Place, 'walls' | 'features' | 'doors'> | null;
   areas: Area[];
   tokens: Token[];
+  /** Those the one who asks can't see: never named. */
+  unseen?: (t: Token) => boolean;
+  /** A limit on the search for a way (a screen asks again and again while someone is dragged): used up, the error is empty. */
+  budget?: { left: number };
   /** Walking freely: people only block the ground they really stand on. */
   loose?: boolean;
 }
+
+/** What someone in the way is called: an unseen creature must not be given away by its name. */
+export const calledIn = (w: MoveWorld, t: Token) => (t.hidden || w.unseen?.(t) ? 'Someone' : t.name);
 
 const OUT = ['incapacitated', 'unconscious', 'paralyzed', 'stunned', 'petrified', 'dead'];
 
@@ -48,7 +56,8 @@ function moveRulesFor(w: MoveWorld, mover: Token, dm = false): MoveRules {
   const others = othersFor(w, mover).map((o) => (dm ? { ...o, pass: true } : o));
   return {
     board: w.board,
-    ...(dm || !w.place ? {} : { place: w.place }),
+    ...(w.budget ? { budget: w.budget } : {}),
+    ...(dm || !w.place ? {} : { place: w.place, filled: (p: Point) => filled(w.place!.features, p) }),
     difficult: difficultSquare(w.place, slowing, w.tokens),
     // (up on the wall the ground below doesn't matter, spells do)
     ...(dm ? {} : { tops: wallTops(w.place?.features), difficultUp: difficultSquare(null, slowing, w.tokens) }),
@@ -72,17 +81,18 @@ export function planMove(w: MoveWorld, mover: Token, to: Point, dm = false): Mov
   const others = othersFor(w, mover);
   if (!freeToStop(end, span, others)) {
     const who = others.find((o) => !freeToStop(end, span, [o]))!.token;
-    // (a hidden creature isn't named: the Main Screen and players must not learn of it)
-    return { error: `${who.hidden ? 'Someone' : who.name} is in the way.`, to: end };
+    return { error: `${calledIn(w, who)} is in the way.`, to: end };
   }
   // (the DM's creatures take the stairs too, where they can)
   const route = (dm && (mover.up || height) ? findRoute(moveRulesFor(w, mover), mover, end, span) : null) ?? findRoute(rules, mover, end, span);
   if (route) return { route, to: end };
+  if (w.budget && w.budget.left <= 0) return { error: '', to: end };
   // Shut doors on the way (not only on the straight line): with them open, could it go?
   if (!dm && w.place?.features.some((f) => f.t === 'door' && f.id)) {
     const open = Object.fromEntries(w.place.features.flatMap((f) => (f.t === 'door' && f.id ? [[f.id, { open: true }]] : [])));
     if (findRoute(moveRulesFor({ ...w, place: { ...w.place, doors: open } }, mover, dm), mover, end, span)) return { error: 'A closed door is in the way.', to: end };
   }
+  if (!dm && filled(w.place?.features, end)) return { error: 'There is no room to stand there.', to: end };
   if (mover.up || height) return { error: height ? 'There is no way up there from here.' : 'There is no way down there from here.', to: end };
   const straight = dm ? null : blockedBy(w.place ?? undefined, mover, end);
   return { error: straight === 'door' ? 'A closed door is in the way.' : straight === 'wall' ? 'A wall is in the way.' : 'There is no way through from here.', to: end };

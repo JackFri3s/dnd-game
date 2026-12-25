@@ -208,12 +208,16 @@ export function areaSquares(spec: AreaSpec, origin: Point, target: Point, rangeF
       }
     return out;
   }
+  let best = { n: 0, at: '' };
   for (let y = box.y0; y < box.y1; y++)
     for (let x = box.x0; x < box.x1; x++) {
       let n = 0;
       for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) if (insideShape(g, x + (i + 0.5) / 8, y + (j + 0.5) / 8)) n++;
       if (n >= 32) out.add(`${x},${y}`);
+      if (n > best.n) best = { n, at: `${x},${y}` };
     }
+  // (a small cube between four squares: the one it covers most)
+  if (!out.size && best.n) out.add(best.at);
   return out;
 }
 

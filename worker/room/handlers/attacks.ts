@@ -2,7 +2,7 @@ import { foeBeside } from '../../../shared/movement.ts';
 import { type Cover, coverBonus, coverText } from '../../../shared/cover.ts';
 import { REVIVALS, SPELL_EFFECTS, SUMMONINGS } from '../../../shared/effects.ts';
 import { crowds, dist, fromCaster, inRange, onBoard, toUnits } from '../../../shared/geometry.ts';
-import { type Step, snapToSquare, spanOf, spanOfSize } from '../../../shared/grid.ts';
+import { type Step, putAt, snapToSquare, spanOf, spanOfSize } from '../../../shared/grid.ts';
 import { heightAt } from '../../../shared/rampart.ts';
 import type { Area, DiceRoll, Requests, RollOutcome, SpellCast, TimedEffect, Token } from '../../../shared/protocol.ts';
 import { IGNORES_COVER, LASTING, ONLY_ON, PULSING, PUSHES_FT, REVIVIFY_ROUNDS, SAVE_MEANS, SPIRITUAL_WEAPON, SPIRITUAL_WEAPON_MOVE_FT, TELEPORTS, attackRollsOf, damageLine, missileDarts, rollLine, spellRounds, spiritualWeaponDice } from '../../../shared/spells.ts';
@@ -11,6 +11,7 @@ import { diceList } from '../dice.ts';
 import { AREA_FLARE_MS, type Game } from '../game.ts';
 import { acOf, addCondition, isLightWeapon, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, isTurnOf, markUsed, planAmmo, planUse, profOf, pushAway, rollSave, saveMode, sheetOf, spellDcOf, spellInfo, stabilize, useUpMarks, weaponMasteryOf } from '../rules.ts';
 import { addToken, freeSpot, rollerOf } from '../tokens.ts';
+import { filled } from '../../../shared/solid.ts';
 import { playersSee } from '../players.ts';
 import { canReact, offerCounterspell, offerShield } from '../reactions.ts';
 import { type Ctx, GameError, type Handlers, type StoredMember, type StoredRoom } from '../types.ts';
@@ -451,10 +452,11 @@ export const attacksRequests = {
       if (!onBoard(asked, room.board)) throw new GameError('That is off the map.');
       if (!inRange(token, { ...token, ...to }, reach)) throw new GameError(`That is more than ${reach} ft away.`);
       const blocker = Object.values(room.tokens).find((t) => t.id !== token.id && !t.left && crowds(to, span, [t]));
-      if (blocker) throw new GameError(`${blocker.name} is there.`);
+      if (blocker) throw new GameError(`${me.role === 'player' && !playersSee(game.partySight(room), blocker) ? 'Someone' : blocker.name} is there.`);
+      if (!to.up && filled(room.places[room.placeId]?.features, to)) throw new GameError('There is no room to stand there.');
     }
     planUse(room, me, token, { cast })();
-    if (to) Object.assign(token, to);
+    if (to) putAt(token, to);
     // Shield cast by hand (a reaction): +5 AC until the start of its next turn.
     if (cast.spell === 'shield' && room.combat) token.shielded = true;
     return game.commit(room);
@@ -651,9 +653,7 @@ export const attacksRequests = {
     const d = dist(from, target) || 1;
     const reachOut = (spanOf(target) || 1) / 2 + 0.5;
     const spot = freeSpot(room, { x: target.x + ((from.x - target.x) / d) * reachOut, y: target.y + ((from.y - target.y) / d) * reachOut, up: target.up }, weapon!.id);
-    weapon!.x = spot.x;
-    weapon!.y = spot.y;
-    weapon!.up = spot.up;
+    putAt(weapon!, spot);
     const { roll } = await attackWith(ctx, caster, target, {
       label: SPIRITUAL_WEAPON, toHit: msg.toHit, melee: true, damageType: 'force',
       damage: [{ count: Number(spiritualWeaponDice(slotLevel).split('d')[0]), sides: 8 }], damageBonus: msg.damageBonus,

@@ -14,7 +14,8 @@ export default async function (t) {
   const square = async () => (await dm.getByTestId('token-Ana').boundingBox()).width / 0.94;
   let unit = await square();
   await addMonster(dm, 'mage', 'Mage');
-  await dragNear(dm, 'Mage', 'Ana', 0, unit);
+  // (on Ana's far side from Ben: only she can reach it)
+  await dragNear(dm, 'Mage', 'Ana', -unit, 0);
   await dm.getByTestId('tab-combat').click();
   await dm.getByTestId('start-combat').click();
   for (const p of phones) await p.getByTestId('roll-initiative').click();
@@ -58,9 +59,10 @@ export default async function (t) {
   const a = await centre(dm.getByTestId('token-Ana'));
   const m = await centre(dm.getByTestId('token-Mage'));
   await drag(dm, a, { x: m.x, y: m.y - unit }, 6);
-  await until(async () => Math.abs((await centre(dm.getByTestId('token-Ana'))).y - (m.y - unit)) < unit / 2, 'Ana stands next to the mage');
+  await until(async () => Math.abs((await centre(dm.getByTestId('token-Ana'))).y - (m.y - unit)) < unit * 0.8, 'Ana stands next to the mage');
   await dm.getByTestId('go-on').waitFor({ state: 'detached' });
-  await drag(dm, { x: m.x, y: m.y - unit }, { x: m.x, y: m.y - 4 * unit }, 6);
+  // (nobody stands exactly in the middle of a square: from where she is drawn)
+  await drag(dm, await centre(dm.getByTestId('token-Ana')), { x: m.x, y: m.y - 4 * unit }, 6);
   await dm.getByTestId('react-ask').filter({ hasText: "Ana walks out of Mage's reach" }).waitFor();
   await dm.getByTestId('react-no').click();
   await until(async () => Math.abs((await centre(table.getByTestId('token-Ana'))).y - (await centre(table.getByTestId('token-Mage'))).y) > 0, 'Ana has gone');
@@ -70,8 +72,8 @@ export default async function (t) {
   const a2 = await centre(dm.getByTestId('token-Ana'));
   const m2 = await centre(dm.getByTestId('token-Mage'));
   await drag(dm, m2, { x: a2.x, y: a2.y + unit }, 6);
-  await until(async () => Math.abs((await centre(dm.getByTestId('token-Mage'))).y - (a2.y + unit)) < unit / 2, 'the mage stands next to Ana');
-  await drag(dm, { x: a2.x, y: a2.y + unit }, { x: a2.x, y: a2.y + 4 * unit }, 6);
+  await until(async () => Math.abs((await centre(dm.getByTestId('token-Mage'))).y - (a2.y + unit)) < unit * 0.8, 'the mage stands next to Ana');
+  await drag(dm, await centre(dm.getByTestId('token-Mage')), { x: a2.x, y: a2.y + 4 * unit }, 6);
   await ana.getByTestId('react-ask').waitFor();
   await dm.getByTestId('go-on').click();
   await ana.getByTestId('react-ask').waitFor({ state: 'detached' });

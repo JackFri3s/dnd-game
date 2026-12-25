@@ -21,7 +21,7 @@ export default async function (t) {
   await dm.locator('.conditions .pill', { hasText: 'Poisoned' }).click();
   await p.getByTestId('card-Mace').click();
   await aim(p);
-  await tapToken(p, 'Goblin Warrior');
+  await tapToken(p, 'Goblin Boss'); // (the first one put down stands beside her)
   await p.getByTestId('attack-result').waitFor();
   check(/disadvantage/i.test(await p.getByTestId('attack-result').innerText()), 'poisoned attack should have disadvantage');
   await p.getByTestId('attack-result').click(); // (a tap closes it)
@@ -32,7 +32,7 @@ export default async function (t) {
   await p.getByTestId('card-Hold Person').click();
   await p.getByLabel('Spell slot level').selectOption('3');
   await aim(p);
-  await tapToken(p, 'Goblin Warrior');
+  await tapToken(p, 'Goblin Boss');
   await p.locator('.error', { hasText: 'only works on Humanoids' }).waitFor();
   await tapToken(p, 'Bandit');
   await p.locator('.concentration-row').waitFor();

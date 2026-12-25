@@ -260,6 +260,10 @@ export interface MoveRules {
   place?: Pick<Place, 'walls' | 'features' | 'doors'>;
   /** Whether the square around a point is Difficult Terrain. */
   difficult?: (p: Point) => boolean;
+  /** How many squares may still be looked at (used up as it goes; at 0 the search gives up). */
+  budget?: { left: number };
+  /** Squares nothing gets into: a stall, a wagon. */
+  filled?: (p: Point) => boolean;
   /** Squares better walked round (furniture, for who walks freely). */
   avoid?: (p: Point) => boolean;
   /** The wall one can go up on, and whether a square up there is Difficult Terrain (a spell). */
@@ -302,9 +306,9 @@ interface Searched {
 
 /**
  * Searches the squares a creature can walk to, cheapest first (A* towards `goal` if one is
- * given). `maxSquares`: how far it may go; `maxNodes`: a limit on the work (huge open maps).
+ * given). `maxSquares`: how far it may go; `rules.budget`: a limit on the work.
  */
-function search(rules: MoveRules, from: Step, span: number, maxSquares: number, goal?: Step, maxNodes = 60000): Searched {
+function search(rules: MoveRules, from: Step, span: number, maxSquares: number, goal?: Step): Searched {
   const cs = Math.max(1, Math.round(span)); // a Tiny creature walks a whole square at a time
   const sx = span < 1 ? Math.floor(from.x) : Math.round(from.x - cs / 2);
   const sy = span < 1 ? Math.floor(from.y) : Math.round(from.y - cs / 2);
@@ -331,13 +335,14 @@ function search(rules: MoveRules, from: Step, span: number, maxSquares: number, 
   heap.push(h(sx, sy), start);
   const others = rules.others ?? [];
   const boxAt = (x: number, y: number): Box => ({ x0: x, y0: y, x1: x + cs, y1: y + cs });
-  let nodes = 0;
+  // (a limit on the work: huge open maps)
+  const budget = rules.budget ?? { left: 60000 };
   const done = new Set<number>();
   while (heap.size) {
     const k = heap.pop()!;
     if (done.has(k)) continue;
     done.add(k);
-    if (k === goalKey || ++nodes > maxNodes) break;
+    if (k === goalKey || budget.left-- <= 0) break;
     const up = k >= UP;
     const flat = k % UP;
     const x = flat % KEY;
@@ -378,6 +383,11 @@ function search(rules: MoveRules, from: Step, span: number, maxSquares: number, 
           }
         if (blocked) continue;
       }
+      // Stalls and wagons (someone put on top of one still gets off it).
+      if (rules.filled && !up) {
+        const full = (bx: number, by: number) => Array.from({ length: cs * cs }, (_, i) => rules.filled!({ x: bx + (i % cs) + 0.5, y: by + Math.floor(i / cs) + 0.5 })).some(Boolean);
+        if (full(nx, ny) && !full(x, y)) continue;
+      }
       // Other creatures: some can be passed (slowly), others not at all.
       const box = boxAt(nx, ny);
       let rough = false;
@@ -417,6 +427,12 @@ function stepsAlong(t: WallTops, from: number, to: number, dx: number, dy: numbe
   return !dx || !dy || t.steps.has(from) || t.steps.has(to) || t.tops.has(from + dx) || t.tops.has(from + dy * KEY);
 }
 
+/** Puts a creature somewhere: from now on it stands on this spot, not where it still stood before (`off`). */
+export function putAt(t: Spot & { off?: Point }, at: Step) {
+  Object.assign(t, { x: at.x, y: at.y, up: at.up || undefined });
+  delete t.off;
+}
+
 /** Whether a creature may stop at a spot (no one else's space there: "You can't willingly end a move in a space occupied by another creature"). */
 export const freeToStop = (spot: Step, span: number, others: { box: Box; up?: boolean }[]) => !others.some((o) => !!o.up === !!spot.up && overlaps(boxOf(spot, span), o.box));
 
@@ -424,9 +440,9 @@ export const freeToStop = (spot: Step, span: number, others: { box: Box; up?: bo
  * The cheapest way for a creature (centre `from`, `span` squares across) to get to `to`, or null
  * if there is none within `maxSquares`. The last step is the exact spot asked for (snapped).
  */
-export function findRoute(rules: MoveRules, from: Step, to: Step, span = 1, maxSquares = Infinity, maxNodes?: number): Route | null {
+export function findRoute(rules: MoveRules, from: Step, to: Step, span = 1, maxSquares = Infinity): Route | null {
   const end = snapToSquare(to, span, rules.board);
-  const s = search(rules, from, span, maxSquares, { ...end, up: to.up }, maxNodes);
+  const s = search(rules, from, span, maxSquares, { ...end, up: to.up });
   const cs = s.cellSpan;
   const flat = span < 1 ? Math.floor(end.y) * KEY + Math.floor(end.x) : Math.round(end.y - cs / 2) * KEY + Math.round(end.x - cs / 2);
   const goal = to.up && cs === 1 && rules.tops?.tops.has(flat) ? flat + UP : flat;
@@ -516,7 +532,13 @@ class Heap {
 }
 
 /** Whether a point (a tap on the map) is on a creature's space. */
-export function standsAt(t: Spot, at: Point, slack = 0.05): boolean {
+function standsAt(t: Spot, at: Point, slack = 0.05): boolean {
   const half = (spanOf(t) || 1) / 2 + slack;
   return Math.abs(t.x - at.x) <= half && Math.abs(t.y - at.y) <= half;
 }
+
+/** Whom a tap means: the one tapped (`id`), else whoever stands at that spot (at that height first). */
+export const tapped = <T extends Spot & { id: string }>(tokens: T[], at: Step, id?: string): T | undefined => {
+  const there = tokens.filter((t) => standsAt(t, at));
+  return tokens.find((t) => t.id === id) ?? there.find((t) => !!t.up === !!at.up) ?? there[0];
+};

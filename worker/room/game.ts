@@ -339,7 +339,11 @@ export class Game {
    * chooses, only there: the other phones stay quiet). Nothing of a creature the players can't see.
    */
   showAim(room: StoredRoom, by: Pick<StoredMember, 'id'>, aim: Aiming | null, token?: Token) {
-    const open = !aim || (!!token && playersSee(this.partySight(room), token));
+    const sight = this.partySight(room);
+    const spot = aim && (aim.kind === 'move' ? aim.to : aim.area.target);
+    // (nor where the DM means to send a creature, or a spell, when that is out of the party's sight)
+    const lit = !spot || !sight || room.members[by.id]?.role !== 'dm' || sight.sees(spot);
+    const open = !aim || (!!token && playersSee(sight, token) && lit);
     this.sendTo(room, (m) => m.id !== by.id && m.role === 'dm', { type: 'aim', by: by.id, aim });
     this.sendTo(room, (m) => m.id !== by.id && m.role === 'table', { type: 'aim', by: by.id, aim: open ? aim : null });
   }

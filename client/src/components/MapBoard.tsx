@@ -31,6 +31,8 @@ import { type Step, cellsOf, snapToSquare, spanOf, squaresCovered } from '../../
 import { planMove, reachable, type MoveWorld } from '../../../shared/movement.ts';
 import { heightAt } from '../../../shared/rampart.ts';
 import { openWallRoofs } from '../map/rampart.ts';
+import { tallNear } from '../../../shared/solid.ts';
+import { climateOf } from '../map/climate.ts';
 import { SIDE_ROTATION, facingSide } from '../seats.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 import type { Entrance } from '../../../shared/places.ts';
@@ -87,7 +89,8 @@ interface Props {
   /** DM only: show (and let them drag) the area the Main Screen is showing. */
   tableFrame?: { onMove: (center: Point) => void; following?: boolean; onFollow?: () => void };
   /** Tapping the map (e.g. to aim a spell). */
-  onTapMap?: (at: Point) => void;
+  /** `id`: the creature tapped (someone beside it may stand on the same spot, inside a bigger one's space). */
+  onTapMap?: (at: Point, id?: string) => void;
   /** Tapping empty ground while nothing is being aimed (a player's turn: "This spot"). */
   onTapGround?: (at: Step) => void;
   /** While aiming: the area drawn on the map is taken along with the finger (without it, only taps move it). */
@@ -174,6 +177,8 @@ const ALL_VIEW: PlaceView = { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6, far: false }
 
 /** How far from the middle of a fingertip a tap may still mean something (screen pixels). */
 const FINGER_PX = 14;
+/** Squares looked at for a way while a creature is dragged: a blocked spot in a town would take half a second. */
+const DRAG_SEARCH = 2500;
 
 const MIN_SCALE = 8;
 
@@ -456,7 +461,16 @@ export function MapBoard({
     const reach = feet / 5 + 3;
     const shut = moveWorld.place?.features.flatMap((f) => (f.t === 'door' && !doorState(moveWorld.place!.doors, f).open ? [doorLine(f)] : [])) ?? [];
     const walls = moveWorld.place ? [...allWalls(moveWorld.place), ...shut].filter((w) => Math.min(w[0], w[2]) < at.x + reach && Math.max(w[0], w[2]) > at.x - reach && Math.min(w[1], w[3]) < at.y + reach && Math.max(w[1], w[3]) > at.y - reach) : [];
-    return { key: `${[...squares].join(' ')}/${shut.length}`, squares, walls };
+    // (friends between the lit squares stand in the light too)
+    for (const o of state.tokens) {
+      if (o.left || unseen(o) || !sameSide(t, o)) continue;
+      for (const c of squaresCovered([posOf(o)], spanOf(o) || 1)) {
+        const [x, y] = c.split(',').map(Number);
+        if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => squares.has(`${x + dx},${y + dy}`))) squares.add(c);
+      }
+    }
+    const from = stanceOf(t);
+    return { key: `${from.x},${from.y},${feet}/${[...squares].join(' ')}/${shut.length}`, squares, walls, tall: tallNear(state.place?.features, at, reach), from: { x: from.x, y: from.y }, reach: feet / 5 + (spanOf(t) || 1) / 2 - 0.5 };
   };
   const squaresFor = (h: Highlight | null | undefined) => {
     const t = h && state.tokens.find((x) => x.id === h.tokenId);
@@ -527,26 +541,29 @@ export function MapBoard({
   const dragSpan = dragToken ? spanOf(dragToken) || 1 : 1;
   const dragEnd = drag ? (fight ? snapToSquare(drag.at, dragSpan, state.board) : { x: Math.round(drag.at.x * 20) / 20, y: Math.round(drag.at.y * 20) / 20 }) : null;
   const dragUp = drag && dragEnd ? heightAt(state.place?.features, dragEnd, !!drag.from.up, dragSpan) || undefined : undefined;
-  const dragKey = drag && dragEnd ? `${drag.id}:${dragEnd.x},${dragEnd.y}` : '';
+  // (asked again at each new square, not at every bit of a move)
+  const dragKey = drag && dragEnd ? `${drag.id}:${Math.floor(dragEnd.x)},${Math.floor(dragEnd.y)}:${drag.far}` : '';
   // (walking about it only says why it can't go there)
   const noWay = useMemo(() => {
     if (!drag?.far || !dragToken || !dragEnd || fight) return null;
-    const plan = wayTo(moveWorld, { ...dragToken, ...drag.from }, dragEnd, { dm: moveAnywhere, fight });
-    return 'error' in plan ? plan.error : null;
+    const plan = wayTo({ ...moveWorld, budget: { left: DRAG_SEARCH } }, { ...dragToken, ...drag.from }, dragEnd, { dm: moveAnywhere, fight });
+    return ('error' in plan && plan.error) || null;
   }, [dragKey, moveWorld]); // eslint-disable-line react-hooks/exhaustive-deps
   // In a fight: whose way is shown (dragged here, chosen here, or as someone else means to go).
   const turnOf = state.combat?.order[state.combat.turn]?.tokenId;
   const shared = aimsOf?.find((a) => a.kind === 'move' && a.tokenId === turnOf);
   const going = !fight ? null : drag ? (drag.far && dragEnd ? { tokenId: drag.id, to: dragEnd } : null) : (goTo ?? (shared?.kind === 'move' ? shared : null));
   const goer = going && state.tokens.find((t) => t.id === going.tokenId && !unseen(t));
-  const wayKey = goer ? `${goer.id}:${going.to.x},${going.to.y}:${!!drag}` : '';
+  // (what is left changes with a Dash too)
+  const goerLeft = goer ? moveLeft(state, goer).left : 0;
+  const wayKey = goer ? `${goer.id}:${going.to.x},${going.to.y}:${!!drag}:${goerLeft}` : '';
   const way = useMemo(() => {
     if (!goer || !going) return null;
     const from = drag ? drag.from : posOf(goer);
-    const plan = planMove(moveWorld, { ...goer, ...from }, going.to, !!moveAnywhere && !!drag);
-    const { left } = moveLeft(state, goer);
+    const plan = planMove({ ...moveWorld, budget: { left: DRAG_SEARCH } }, { ...goer, ...from }, going.to, !!moveAnywhere && !!drag);
+    const left = goerLeft;
     const turn = state.combat!.round > 0 && state.combat!.order[state.combat!.turn]?.tokenId === goer.id;
-    if ('error' in plan) return { line: [], at: plan.to, over: true, lines: [dragText(plan.error)] };
+    if ('error' in plan) return { line: [], at: plan.to, over: true, lines: plan.error ? [dragText(plan.error)] : [] };
     const ft = plan.route.squares * 5;
     const over = turn && ft > left + 0.5;
     const feet = formatDistance(Math.round(ft), unit);
@@ -603,7 +620,7 @@ export function MapBoard({
     // (someone walking past under the finger: they are meant, though they stand further on already)
     const walker = engineRef.current?.overlay.walkerAt(toMap(e.clientX, e.clientY));
     const walking = walker && !pointers.current.size && state.tokens.find((t) => t.id === walker);
-    if (walking) return onTapMap ? onTapMap(posOf(walking)) : onSelectToken?.(walking);
+    if (walking) return onTapMap ? onTapMap(posOf(walking), walking.id) : onSelectToken?.(walking);
     if (grabArea(e, toMap(e.clientX, e.clientY))) return;
     (e.target as Element).setPointerCapture?.(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -658,7 +675,7 @@ export function MapBoard({
       // (just beside creatures drawn smaller than a fingertip: that meant them, not the ground)
       const near = onCrowd && live.current.scale < 2 * FINGER_PX ? under(e) : [];
       if (near.length > 1) onCrowd!(near, toMap(e.clientX, e.clientY));
-      else if (near.length === 1 && !onTapMap) onSelectToken?.(near[0]);
+      else if (near.length === 1) onTapMap ? onTapMap(posOf(near[0]), near[0].id) : onSelectToken?.(near[0]);
       else if (onTapMap) onTapMap(toMap(e.clientX, e.clientY));
       else if (onTapGround) {
         // (the middle of the square tapped, up on the wall if that's what is there)
@@ -694,7 +711,7 @@ export function MapBoard({
       if (crowd.length > 1) return onCrowd(crowd, toMap(e.clientX, e.clientY));
     }
     if (onTapMap) {
-      if (!grabArea(e, posOf(token))) onTapMap(posOf(token)); // aiming at a creature
+      if (!grabArea(e, posOf(token))) onTapMap(posOf(token), token.id); // aiming at a creature
       return;
     }
     onSelectToken?.(token);
@@ -950,6 +967,7 @@ export function MapBoard({
       label: token.label,
       kind: token.kind,
       look: (at.a * Math.PI) / 180,
+      size: at.size ?? 1,
       rotation,
       chosen: chosen && 'tokenIds' in chosen && chosen.tokenIds.includes(token.id) ? Math.round((1.08 + (2 * Math.max(0.5, 16 * px)) / span) * 10) / 10 : 0,
       selected: selectedTokenId === token.id,
@@ -982,6 +1000,7 @@ export function MapBoard({
   const spec: OverlaySpec = {
     px,
     tex,
+    pale: !place || place.ground === 'paper' || climateOf(place) === 'snow',
     highlights: [highlight, local].flatMap((h, i) => (h && !h.field ? [{ kind: h.kind, near: h.near, far: h.far, local: i === 1 }] : [])),
     fields: [highlight?.field, local?.field, field].flatMap((f) => (f ? [f] : [])).filter((f, i, all) => all.findIndex((x) => x.key === f.key) === i),
     areas: areaShapes.map(({ area, d, label: at }) => {
@@ -1018,14 +1037,15 @@ export function MapBoard({
     picked,
     encounters: place?.encounters?.map((m, i) => ({ x: m.x, y: m.y, dy: encounterRows[i] ?? 1.75, text: `${m.count} × ${m.monster.replace(/-/g, ' ')}` })) ?? [],
     frame: tableArea ? { x: tableArea.center.x - tableArea.w / 2, y: tableArea.center.y - tableArea.h / 2, w: tableArea.w, h: tableArea.h } : null,
-    path: way && goer ? { line: way.line, over: way.over, at: way.at, span: Math.max(1, spanOf(goer)) } : null,
+    // (from where one is drawn, not from the middle of its square)
+    path: way && goer ? { line: way.line.map((p, i) => (i || drag ? p : { ...p, x: stanceOf(goer).x, y: stanceOf(goer).y })), over: way.over, at: way.at, span: Math.max(1, spanOf(goer)) } : null,
     tokens: [...(ghost ? [ghost] : []), ...tokenInfo.map(specOf)],
     // (the DM sees every exit's name; the table and the phones once the party is near it)
     bubbles: bubbles ? speechBubbles(state.tokens.map((t) => ({ ...t, ...stanceOf(t) })), bubbles) : [],
     scene: state.placeId,
     wayOf: (id, from, to) => {
       const t = state.tokens.find((x) => x.id === id);
-      const plan = t && wayTo(moveWorld, { ...t, ...from, up: undefined }, to, { fight: false });
+      const plan = t && wayTo({ ...moveWorld, budget: { left: DRAG_SEARCH } }, { ...t, ...from, up: undefined }, to, { fight: false });
       return plan && 'route' in plan ? plan.route.steps : [from, to];
     },
     // (walking about nobody counts feet: only why it can't go there)

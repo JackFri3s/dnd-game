@@ -2,7 +2,7 @@
 // or going to another place.
 
 import { type BoardSize, type Point, crowds, freeSpotNear } from './geometry.ts';
-import { snapToSquare, spanOf, stepBlocked } from './grid.ts';
+import { putAt, snapToSquare, spanOf, stepBlocked } from './grid.ts';
 import { allWalls, crossesWall, goodFooting, type Place } from './places.ts';
 import type { Token } from './protocol.ts';
 
@@ -43,8 +43,7 @@ export function setDown(place: Pick<Place, 'walls' | 'features' | 'doors'>, land
     }
     const first = landings[0].at;
     spot ??= freeSpotNear(first, taken, board, (p) => crossesWall(place, first, p), span);
-    t.x = spot.x;
-    t.y = spot.y;
+    putAt(t, spot);
     taken.push(t);
   }
 }

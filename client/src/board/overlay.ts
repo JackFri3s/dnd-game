@@ -5,7 +5,7 @@
 // (css.ts), so themes and looks apply.
 
 import { OWN_SIDE, elementColours, type Element } from './elements.ts';
-import { fieldLight } from './field.ts';
+import { type FieldSpec, fieldLight } from './field.ts';
 import { TAG } from './tags.ts';
 import { BufferImageSource, Container, Graphics, ImageSource, AlphaFilter, MeshSimple, Sprite, Text, Texture, type TextStyleOptions } from 'pixi.js';
 import type { Point } from '../../../shared/geometry.ts';
@@ -44,6 +44,8 @@ export interface TokenSpec {
   rotation: number;
   /** Which way it looks (radians, 0 to the right). */
   look: number;
+  /** Its picture this much bigger or smaller (creatures of one kind aren't all alike). */
+  size: number;
   selected: boolean;
   /** Only shows where someone means to go: pale, without a name. */
   ghost?: boolean;
@@ -95,7 +97,7 @@ export interface OverlaySpec {
   encounters: { x: number; y: number; dy: number; text: string }[];
   frame: { x: number; y: number; w: number; h: number } | null;
   /** Where someone can get to: a soft light on the ground over these squares, kept behind the walls. */
-  fields: { key: string; squares: Set<string>; walls: number[][] }[];
+  fields: ({ key: string } & FieldSpec)[];
   /** The way someone means to go in a fight, and the squares right round where it ends. */
   path: { line: Point[]; over: boolean; at: Point; span: number } | null;
   tokens: TokenSpec[];
@@ -108,6 +110,8 @@ export interface OverlaySpec {
   distance: { lines: string[]; x: number; y: number; over: boolean } | null;
   /** A textured map (some colours differ). */
   tex: boolean;
+  /** Pale ground (paper, snow): light on it is a warm glow, not more white. */
+  pale: boolean;
 }
 
 /** Soft round spots (a token's shadow on the ground, the warm glow of the one whose turn it is), made once. */
@@ -601,11 +605,13 @@ export class Overlay {
       c.addChild(gr);
     });
 
-    this.fields.update(`${spec.tex}${spec.fields.map((f) => f.key).join('|')}`, (c) => {
+    this.fields.update(`${spec.tex}${spec.pale}${spec.fields.map((f) => f.key).join('|')}`, (c) => {
       for (const f of spec.fields) {
         const pic = this.fieldPic(f);
         if (!pic) continue;
-        for (const [texture, blend, tint, alpha] of spec.tex
+        for (const [texture, blend, tint, alpha] of spec.pale
+          ? ([[pic.texture, 'multiply', 0xffd98c, 0.7], [pic.texture, 'normal', 0xffc65a, 0.2]] as const)
+          : spec.tex
           ? ([[pic.glow, 'multiply', 0xffe6b4, 1], [pic.texture, 'add', 0xffd68a, 0.22]] as const)
           : ([[pic.texture, 'normal', 0xf0c25a, 0.34]] as const)) {
           const light = new Sprite(texture);
@@ -624,16 +630,6 @@ export class Overlay {
       if (!p) return;
       const colour = p.over ? 0xff9a86 : 0xfff6dd;
       const gr = g();
-      // The squares, faint, and only right round the spot chosen: fainter further away.
-      const [x0, y0] = [Math.round(p.at.x - p.span / 2), Math.round(p.at.y - p.span / 2)];
-      gr.rect(x0 * S, y0 * S, p.span * S, p.span * S).fill({ color: colour, alpha: 0.16 });
-      const reach = 2.8 + p.span / 2;
-      for (let x = x0 - 3; x <= x0 + p.span + 3; x++)
-        for (let y = y0 - 3; y <= y0 + p.span + 3; y++)
-          for (const [dx, dy] of [[1, 0], [0, 1]]) {
-            const alpha = 0.5 * (1 - Math.hypot(x + dx / 2 - p.at.x, y + dy / 2 - p.at.y) / reach);
-            if (alpha > 0.02) gr.moveTo(x * S, y * S).lineTo((x + dx) * S, (y + dy) * S).stroke({ color: colour, alpha, width: Math.max(0.025, 1.2 * px) * S });
-          }
       // The way there in dots, each on a little dark so it shows on any ground.
       if (p.line.length > 1) {
         const w = walkAlong(p.line);
@@ -828,7 +824,7 @@ export class Overlay {
   private fieldPic(f: OverlaySpec['fields'][number]) {
     let pic = this.fieldPics.get(f.key);
     if (pic === undefined) {
-      const made = fieldLight(f.squares, f.walls);
+      const made = fieldLight(f);
       pic = made && { ...made, glow: new Texture({ source: new BufferImageSource({ resource: made.glow, width: made.canvas.width, height: made.canvas.height, format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha', scaleMode: 'linear' }) }), texture: new Texture({ source: new ImageSource({ resource: made.canvas, scaleMode: 'linear' }) }) };
       this.fieldPics.set(f.key, pic);
       for (const [key, old] of this.fieldPics) {
@@ -959,7 +955,7 @@ export class Overlay {
       for (const blend of pic ? (['normal', 'add'] as const) : (['normal'] as const)) {
         const light = new Sprite(pic ? this.outlineGlow(t.pic!.key, pic) : softGlow());
         light.anchor.set(0.5);
-        light.width = light.height = pic ? 1.24 * GLOW_PAD : 1.9;
+        light.width = light.height = pic ? 1.24 * t.size * GLOW_PAD : 1.9;
         light.tint = struck;
         light.alpha = blend === 'add' ? 0.7 : 0.9;
         light.blendMode = blend;
@@ -977,7 +973,7 @@ export class Overlay {
       c.addChild(shadow);
       const sp = new Sprite(pic);
       sp.anchor.set(0.5);
-      sp.width = sp.height = 1.24;
+      sp.width = sp.height = 1.24 * t.size;
       sp.alpha = css.get(`${cls}>g.token-pic`).opacity;
       c.addChild(sp);
       if (struck !== null) {
