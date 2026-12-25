@@ -26,8 +26,12 @@ export function castOf(shadow: { dx: number; dy: number }, climate: Climate): { 
   return { x: shadow.dx * k, y: shadow.dy * k };
 }
 
-/** Things with no snow or sand on them: alive, burning, or only drawn as air and water. */
-const BARE = new Set(['smoke', 'foam', 'lily', 'trapdoor', 'cave-mouth', 'wall-brazier', 'wall-cauldron', 'wall-flag', 'wall-portcullis', ...['townsfolk', 'campfire', 'forge', 'brazier', 'lamp post', 'horse', 'ox', 'goat', 'sheep', 'pig', 'dog', 'cat', 'chicken'].map((k) => `furniture:${k}`)]);
+/** Things with no snow or sand on them: burning, or only drawn as air and water. */
+const BARE = new Set(['smoke', 'foam', 'lily', 'trapdoor', 'cave-mouth', 'wall-brazier', 'wall-cauldron', 'wall-flag', 'wall-portcullis', ...['campfire', 'forge', 'brazier', 'lamp post'].map((k) => `furniture:${k}`)]);
+/** And the living, wherever they are. */
+const ALIVE = new Set(['townsfolk', 'horse', 'ox', 'goat', 'sheep', 'pig', 'dog', 'cat', 'chicken'].map((k) => `furniture:${k}`));
+/** Things people put down (besides all furniture), lifted out of the packs' dark by `daylit`. */
+const PUT_DOWN = new Set(['cart', 'wheelbarrow', 'firewood', 'hay', 'lean-to', 'log', 'stump', 'well']);
 const GRASSY = new Set(['tuft', 'grass', 'fern', 'reeds', 'crop', 'wall-ivy', 'wall-moss']);
 /** Things snow lies thick on. */
 const LADEN = new Set(['bush', 'rock', 'stone', 'log', 'stump', 'hay', 'firewood', 'lean-to', 'furniture:hay', 'furniture:firewood', 'furniture:lean-to', 'furniture:tent', 'furniture:log', 'furniture:coop']);
@@ -36,7 +40,9 @@ const STONY = new Set(['rock', 'stone', 'pebbles', 'rubble-small', 'debris', 'we
 /** The coat of a picture (by its thing's key) out of doors. */
 export function spriteCoat(climate: Climate, key: string): Coat | undefined {
   if (!climate || BARE.has(key)) return undefined;
-  if (climate === 'green') return key === 'bush' || (key.startsWith('tree') && key !== 'tree-dead' && key !== 'tree-charred') ? 'leafy' : undefined;
+  const lifted = key.startsWith('furniture:') || PUT_DOWN.has(key) ? 'daylit' : undefined;
+  if (ALIVE.has(key)) return lifted;
+  if (climate === 'green') return key === 'bush' || (key.startsWith('tree') && key !== 'tree-dead' && key !== 'tree-charred') ? 'leafy' : lifted;
   if (climate === 'snow') {
     if (key.startsWith('wall-') && key !== 'wall-ivy' && key !== 'wall-rubble') return undefined;
     if (GRASSY.has(key)) return 'withered';
@@ -47,7 +53,7 @@ export function spriteCoat(climate: Climate, key: string): Coat | undefined {
   }
   if (key === 'tree-palm' || key === 'agave' || key === 'rug') return 'faded';
   if (GRASSY.has(key) || key === 'bush' || key === 'tree' || key === 'tree-small') return 'dry';
-  return STONY.has(key) ? 'sandy' : undefined;
+  return STONY.has(key) ? 'sandy' : lifted;
 }
 
 /** The same for a thing at a place: the cloth of a desert town's stalls is dyed, each its own colour. */
@@ -69,7 +75,7 @@ export function dressTree(climate: Climate, seed: number, s: Spot): Spot {
 
 /** Rounded things (crowns, bushes), lit from the sun's side: their coat with the way to the sun, in eighths of a turn (from the picture's own top, if it's turned by `a`). */
 export const litCoat = (coat: Coat | undefined, key: string, sun: { x: number; y: number }, a = 0): CoatRef | undefined =>
-  coat && (key.startsWith('tree') || key === 'bush' || key === 'agave' || key === 'hay') ? `${coat}~${((Math.round(((Math.atan2(sun.y, sun.x) - a) / Math.PI) * 4) % 8) + 8) % 8}` : coat;
+  coat && coat !== 'daylit' && (key.startsWith('tree') || key === 'bush' || key === 'agave' || key === 'hay') ? `${coat}~${((Math.round(((Math.atan2(sun.y, sun.x) - a) / Math.PI) * 4) % 8) + 8) % 8}` : coat;
 
 /** What the ground's textures are there: another picture, a coat, or both. */
 const GROUND: Record<'snow' | 'desert' | 'green', Record<string, [string, Coat?]>> = {

@@ -9,6 +9,7 @@
  * and stones with snow in the hollows · withered: dead grass · dry: scrub and straw · sandy: sand
  * blown over it · slabs: a floor of square slabs grown old (`slabs~1`: well kept, `~2` worn, `~3` ancient; `~0`: its stone alone, without joints) · hewn: the blocks of an old wall (`hewn~0` to `~7`: eight well kept ones, `~8` to `~15` worn, `~16` to `~23` ancient, `~24` to `~27` fallen and lying in the earth); a hundred more on each is the same in sandstone, two hundred more under frost, two hundred more under frost · clay: sunbaked plaster · faded: bleached by the sun · sunlit: sand in full light (the lie of the land darkens it, relief.ts) · trodden: earth the colour of the sand · crop: a thirsty green field · ripe: one of straw · icy: cold grey water ·
  * meadow: green country's ground in full light · tilled: its fields, the furrows deeper · leafy: its crowns and bushes ·
+ * daylit: a thing standing in the open, its dark parts lifted so it reads across a room (the ink stays) ·
  * dye-…: the pale cloth of a picture dyed, the rest left alone · cloth-…: a rippled ground seen as dyed cloth.
  */
 /** The dyes of a desert town's cloths, all earthy. */
@@ -16,7 +17,7 @@ export const DYES = ['red', 'ochre', 'blue', 'green', 'plum'] as const;
 export type Dye = (typeof DYES)[number];
 const DYE: Record<Dye | 'linen', RGB> = { red: [128, 54, 40], ochre: [146, 104, 50], blue: [62, 84, 94], green: [80, 92, 60], plum: [92, 58, 70], linen: [150, 134, 108] };
 
-export type Coat = 'snow' | 'dusted' | 'snowroof' | 'snowfield' | 'frost' | 'withered' | 'dry' | 'sandy' | 'clay' | 'furrow' | 'faded' | 'fir' | 'rime' | 'sunlit' | 'trodden' | 'crop' | 'ripe' | 'icy' | 'meadow' | 'tilled' | 'leafy' | 'slabs' | 'hewn' | `dye-${Dye}` | `cloth-${Dye | 'linen'}`;
+export type Coat = 'snow' | 'dusted' | 'snowroof' | 'snowfield' | 'frost' | 'withered' | 'dry' | 'sandy' | 'clay' | 'furrow' | 'faded' | 'fir' | 'rime' | 'sunlit' | 'trodden' | 'crop' | 'ripe' | 'icy' | 'meadow' | 'tilled' | 'leafy' | 'daylit' | 'slabs' | 'hewn' | `dye-${Dye}` | `cloth-${Dye | 'linen'}`;
 
 /** A coat, and for rounded things the way to the sun in eighths of a turn (`snow~3`): lit on that side, darker on the other. (Old stone: how old it is instead.) */
 export type CoatRef = Coat | `${Coat}~${number}`;
@@ -81,9 +82,43 @@ function range(p: Uint8ClampedArray): [number, number] {
   return [lo, Math.max(lo + 12, at(0.9))];
 }
 
+/** How light a thing's own colours (not its ink) should be on average, and the most they are lifted. */
+const DAYLIT = 104;
+const LIFT = 0.64;
+/**
+ * Things out in the open, brought out of the dark: the packs paint many nearly black (cloaks,
+ * barrels, benches), and from across a room they were blots. The darker the picture, the more its
+ * middle tones come up; ink, lights and pictures that are light already stay as they are.
+ */
+function daylit(p: Uint8ClampedArray) {
+  let sum = 0;
+  let n = 0;
+  for (let i = 0; i < p.length; i += 4) {
+    const lum = (p[i] * 54 + p[i + 1] * 183 + p[i + 2] * 19) >> 8;
+    if (p[i + 3] > 160 && lum > 14) {
+      sum += lum;
+      n++;
+    }
+  }
+  if (!n || sum / n >= DAYLIT) return;
+  const power = Math.max(LIFT, Math.log(DAYLIT / 255) / Math.log(sum / n / 255));
+  // (worked out once for every lightness)
+  const gain = Float32Array.from({ length: 256 }, (_, v) => 1 + ((v / 255) ** (power - 1) - 1) * step(3, 16, v));
+  for (let i = 0; i < p.length; i += 4) {
+    if (!p[i + 3]) continue;
+    const lum = (p[i] * 54 + p[i + 1] * 183 + p[i + 2] * 19) >> 8;
+    const k = gain[lum];
+    // (lighter, not gaudier: the packs' orange wood would glow)
+    const grey = lum * k * Math.min(0.3, (k - 1) * 0.5);
+    const own = k - k * Math.min(0.3, (k - 1) * 0.5);
+    for (let c = i; c < i + 3; c++) p[c] = p[c] * own + grey;
+  }
+}
+
 /** Makes a picture over in place: `p` its pixels (RGBA), `uw` × `uh` the map units it covers. */
 export function coatPixels(p: Uint8ClampedArray, w: number, h: number, ref: CoatRef, uw: number, uh: number) {
   const [coat, eighth] = ref.split('~') as [Coat, string?];
+  if (coat === 'daylit') return daylit(p);
   if (coat === 'slabs' || coat === 'hewn') return weather(p, w, h, coat, Number(eighth ?? 1), uw, uh);
   const way = (Number(eighth ?? 0) * Math.PI) / 4;
   const [sunX, sunY] = eighth === undefined ? [0, 0] : [Math.cos(way), Math.sin(way)];
