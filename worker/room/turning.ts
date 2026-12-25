@@ -49,9 +49,9 @@ export function faceEachOther(sight: Sight | null, by: Token, others: (Token | u
   for (const t of there) if (!sameSide(by, t)) turnTo(sight, t, by);
 }
 
-/** A party standing about looks at each other: whoever just walked up, and those standing there. */
-export function turnToParty(room: StoredRoom, mover: Token) {
-  const near = Object.values(room.tokens).filter((t) => t.kind === 'player' && !t.left && !t.hidden && dist(t, mover) < 3);
+/** A party standing about looks at each other: whoever just walked up or in, and those standing there. */
+export function turnToParty(room: StoredRoom, came: Token[]) {
+  const near = Object.values(room.tokens).filter((t) => t.kind === 'player' && !t.left && !t.hidden && came.some((c) => dist(t, c) < 3));
   if (near.length < 2) return;
   for (const t of near) {
     const rest = near.filter((o) => o.id !== t.id && dist(o, t) < 3);

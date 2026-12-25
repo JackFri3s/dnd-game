@@ -127,6 +127,15 @@ test('a party that stops near each other turns to each other', async () => {
   assert.deepEqual([t.room.tokens.ana.face, t.room.tokens.ben.face], [0, 180]);
 });
 
+test('a guest put at a table looks at it', async () => {
+  const t = game([{ ...tok('tom', 5, 5), kind: 'npc' }]);
+  const here = t.room.places[t.room.placeId];
+  here.features = [{ t: 'furniture', kind: 'table', x: 10, y: 7, w: 1, h: 1, a: 0 }] as never;
+  await mapRequests['token:move'](t.as('dm'), { tokenId: 'tom', x: 10, y: 5.8 } as never);
+  const s = stances(t.seen(), here as never, false).get('tom')!;
+  assert.ok(Math.abs(s.a - 90) < 10, `looks ${s.a}`);
+});
+
 test('in the picture they stand loosely: the same on every screen, never in each other or a wall, a gang closer together', () => {
   const p = place([[10, 0, 10, 30]]);
   const gang = [foe('g1', 9.5, 5.5), foe('g2', 8.5, 5.5), foe('g3', 9.5, 6.5), foe('g4', 8.5, 6.5)];

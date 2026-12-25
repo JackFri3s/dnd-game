@@ -3,6 +3,7 @@ import { SPIRITUAL_WEAPON } from '../../../shared/spells.ts';
 import { crowds, dist, inRange, onBoard } from '../../../shared/geometry.ts';
 import { type Step, snapToSquare, spanOf, spanOfSize } from '../../../shared/grid.ts';
 import { planMove } from '../../../shared/movement.ts';
+import { tableBy } from '../../../shared/stand.ts';
 import { wayTo } from '../../../shared/walk.ts';
 import { blockedBy } from '../../../shared/places.ts';
 import { inRampart } from '../../../shared/rampart.ts';
@@ -139,7 +140,9 @@ export const mapRequests = {
     token.y = end.y;
     token.up = end.up;
     if (room.combat) makeRoom(game, room, token);
-    else if (token.kind === 'player') turnToParty(room, token);
+    else if (token.kind === 'player') turnToParty(room, [token]);
+    // (a guest who walked up to a table looks at it, not on at the wall behind)
+    else if (token.kind === 'npc' && tableBy(place?.features, token)) delete token.face;
     // An emanation (Spirit Guardians) goes wherever its caster goes.
     room.areas = room.areas.map((a) => (a.tokenId === token.id && a.shape === 'emanation' && !a.done ? { ...a, origin: { x: end.x, y: end.y }, target: { x: end.x, y: end.y } } : a));
     if (token.grappledBy && (!room.tokens[token.grappledBy.id] || !inRange(room.tokens[token.grappledBy.id], token, 5))) releaseGrapple(token);

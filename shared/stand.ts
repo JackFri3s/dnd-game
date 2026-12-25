@@ -32,7 +32,7 @@ const degrees = (from: Point, to: Point) => (Math.atan2(to.y - from.y, to.x - fr
 const TABLES = new Set(['table', 'long table', 'bar', 'counter', 'side table', 'desk']);
 const tableCache = new WeakMap<Feature[], Point[]>();
 /** The nearest point of a table someone could be sitting or standing at. */
-function tableBy(features: Feature[] | undefined, p: Point): Point | null {
+export function tableBy(features: Feature[] | undefined, p: Point): Point | null {
   if (!features) return null;
   let tables = tableCache.get(features);
   if (!tables) {

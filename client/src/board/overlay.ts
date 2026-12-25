@@ -606,7 +606,7 @@ export class Overlay {
         const pic = this.fieldPic(f);
         if (!pic) continue;
         for (const [texture, blend, tint, alpha] of spec.tex
-          ? ([[pic.glow, 'multiply', 0xffe6b4, 1], [pic.texture, 'add', 0xffd68a, 0.16]] as const)
+          ? ([[pic.glow, 'multiply', 0xffe6b4, 1], [pic.texture, 'add', 0xffd68a, 0.22]] as const)
           : ([[pic.texture, 'normal', 0xf0c25a, 0.34]] as const)) {
           const light = new Sprite(texture);
           light.position.set(pic.x, pic.y);
