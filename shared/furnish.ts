@@ -293,9 +293,9 @@ export class Kit {
   }
 
   /** A rug on squares that hold nothing solid. */
-  rug(X: number, Y: number, w: number, h: number) {
+  rug(X: number, Y: number, w: number, h: number, color = this.rng.pick(RUG_COLORS)) {
     for (let y = Y; y < Y + h; y++) for (let x = X; x < X + w; x++) if (!this.inRoom(x, y) || this.g.cellAt(x, y) === SOLID) return false;
-    this.add({ t: 'rug', x: X + w / 2, y: Y + h / 2, w, h, a: 0, color: this.rng.pick(RUG_COLORS) });
+    this.add({ t: 'rug', x: X + w / 2, y: Y + h / 2, w, h, a: 0, color });
     return true;
   }
 

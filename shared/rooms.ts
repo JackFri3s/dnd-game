@@ -8,7 +8,7 @@
 import type { Point } from './geometry.ts';
 import type { Rng } from './random.ts';
 import { commonRoom } from './tavern.ts';
-import { CLEAR, FREE, SEAT, SOLID, mid, type Box, type Grid, type Home, type Kit, type Loose, type Spot, type Want } from './furnish.ts';
+import { CLEAR, FREE, RUG_COLORS, SEAT, SOLID, mid, type Box, type Grid, type Home, type Kit, type Loose, type Spot, type Want } from './furnish.ts';
 
 // Which picture (`v`) of a kind, where it matters what is on it (docs/ART.md, "Which picture").
 const BARE = [4, 5];
@@ -586,7 +586,12 @@ function nave(k: Kit, apse: boolean) {
   }
   if (r.h >= 7) {
     const wide = r.w % 2 ? 1 : 2;
-    k.rug(r.x + (r.w - wide) / 2, r.y + 2, wide, Math.min(wide * 3, r.h - 4));
+    // (from inside the door to before the altar, in lengths laid end to end)
+    const far = r.h - (apse ? 3 : 5);
+    const lengths = Math.max(1, Math.round(far / (wide * 3)));
+    const color = rng.pick(RUG_COLORS);
+    const cut = (i: number) => Math.round((i * far) / lengths);
+    for (let i = 0; i < lengths; i++) k.rug(r.x + (r.w - wide) / 2, r.y + 2 + cut(i), wide, cut(i + 1) - cut(i), color);
   }
   for (const c of k.corners().slice(0, 3)) if (k.used() < 0.3) k.put(rng.pick(['urn', 'plant pot', 'chest']), { X: c.X, Y: c.Y, w: 1, h: 1, a: c.dy > 0 ? 0 : Math.PI, side: c.dy > 0 ? 0 : 2 }, 1, 1);
 }
