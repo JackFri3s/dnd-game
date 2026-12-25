@@ -6,26 +6,43 @@
 // REPORT=1 prints how many of each fault there are.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ART_INDEX, placeSalt, type ArtSprite } from '../../shared/art.ts';
 import { generateFor, generatePlace } from '../../shared/generate.ts';
 import type { Point } from '../../shared/geometry.ts';
 import { inBuilding, type BuildingType, type Feature, type Place } from '../../shared/places.ts';
 import { pointInPoly } from '../../shared/shapes.ts';
-import { buildingTurns } from '../../client/src/map/clutter.ts';
-import { gapsOf, settle } from '../../client/src/map/settle.ts';
+import { ROWS, buildingTurns, drawnAt, pictureOf } from '../../client/src/map/clutter.ts';
+import { LYING, livedIn } from '../../client/src/map/lived.ts';
+import { spriteFor, thingBox } from '../../client/src/map/pictures.ts';
+import { gapsOf, innerWallOf, settle, wallOf } from '../../client/src/map/settle.ts';
 
 type Building = Extract<Feature, { t: 'building' }>;
 type Furniture = Extract<Feature, { t: 'furniture' }>;
-type Got = { features: Feature[]; entrances: Place['entrances'] };
+type Got = { seed?: number; features: Feature[]; entrances: Place['entrances'] };
 const ctx = (over: object = {}) => ({ level: 3, size: 'medium', description: '', mood: 'peaceful', ...over }) as Place['context'];
 
-/** How big the packs' pictures are (squares), for what really shows: the rest fills its box. */
-const DRAWN: Record<string, [number, number]> = {
-  anvil: [0.84, 0.49], armchair: [0.86, 0.74], barrel: [0.76, 0.76], basket: [0.44, 0.44], bed: [1.1, 1.85], bench: [2.05, 0.45], bucket: [0.5, 0.64], cauldron: [0.67, 0.59],
-  chair: [0.6, 0.6], chest: [0.72, 0.47], coal: [0.57, 0.6], crate: [0.8, 0.55], cupboard: [1.04, 0.43], desk: [1.54, 0.8], 'farm tools': [0.3, 1.39], firewood: [1.88, 0.49],
-  grindstone: [0.63, 0.8], hearth: [1.3, 0.51], keg: [1.12, 0.84], pew: [1.6, 0.4], 'plant pot': [0.29, 0.29], pottery: [0.28, 0.3], quench: [0.66, 0.86], rack: [1.6, 0.4], sack: [0.96, 0.67],
-  shelf: [1.54, 0.46], stool: [0.46, 0.47], table: [1.87, 1.18], 'tool rack': [0.9, 0.89], urn: [0.4, 0.4], 'wine rack': [1.57, 0.53], workbench: [1.98, 1], bellows: [2.46, 1.25], cat: [0.2, 0.68], dog: [0.32, 1],
-  goods: [0.95, 0.99], 'milk churn': [0.46, 0.44], counter: [1.91, 0.74], altar: [1.75, 0.9], trough: [1.02, 0.43], stall: [1.73, 2.51], millstone: [1.79, 1.79], horse: [0.69, 2.56], ox: [0.8, 2.5], oven: [1.77, 1.03], stores: [1.99, 1], heap: [1.96, 1.98], hay: [1.32, 0.72], pig: [0.43, 0.96], goat: [0.35, 0.96], sheep: [0.41, 0.86], 'fish basket': [0.62, 0.46],
-};
+/** The packs' pictures as numbers: their sizes and the line round what is drawn (scripts/art/outlines.ts). */
+const PICTURES = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures/pictures.json'), 'utf8')) as { index: string; things: Record<string, number[]>; sprites: (ArtSprite & { line: [number, number][] })[] };
+/** A piece's picture on the map, as client/src/components/PlaceLayer.tsx draws it: the line round it. */
+function drawnLine(f0: Furniture, seed: number, base: number, gaps: ReturnType<ReturnType<typeof gapsOf>>): Point[] {
+  const f = drawnAt(f0, base);
+  // (a row of barrels is a picture a square: here all of it as one)
+  if (ROWS[f.kind]) {
+    const b = settle(f.kind, { x: -f.w / 2 + 0.06, y: -0.44, w: f.w - 0.12, h: 0.88 }, f.w, f.h, gaps);
+    return [[0, 0], [1, 0], [1, 1], [0, 1]].map(([p, q]) => ({ x: f.x + Math.cos(f.a) * (b.x + b.w * p) - Math.sin(f.a) * (b.y + b.h * q), y: f.y + Math.sin(f.a) * (b.x + b.w * p) + Math.cos(f.a) * (b.y + b.h * q) }));
+  }
+  const { key, v } = pictureOf(f0);
+  const n = spriteFor({ index: PICTURES }, [key], seed, placeSalt(f.x, f.y), v, f);
+  if (n === null) return boxAt(f, f.w, f.h);
+  const k = Math.min(1.15, Math.max(0.85, f.s ?? 1));
+  const box = settle(f.kind, thingBox(key, PICTURES.sprites[n], f.w * k, f.h * k), f.w, f.h, gaps);
+  return PICTURES.sprites[n].line.map(([p, q]) => {
+    const [dx, dy] = [box.x + box.w * p, box.y + box.h * q];
+    return { x: f.x + Math.cos(f.a) * dx - Math.sin(f.a) * dy, y: f.y + Math.sin(f.a) * dx + Math.cos(f.a) * dy };
+  });
+}
 const SEATS = new Set(['chair', 'stool', 'armchair', 'bench', 'pew', 'throne']);
 /** What one steps over or sits on: the rest is in the way. */
 const UNDERFOOT = new Set([...SEATS, 'bedroll', 'hay', 'tools', 'bones', 'rubble', 'cat', 'dog', 'chicken', 'partition', 'townsfolk']);
@@ -44,9 +61,11 @@ const SKIN = 0.15;
 function overlap(a: Point[], b: Point[]) {
   let least = Infinity;
   for (const poly of [a, b])
-    for (let i = 0; i < 2; i++) {
-      const d = Math.hypot(poly[i + 1].x - poly[i].x, poly[i + 1].y - poly[i].y);
-      const n = { x: (poly[i + 1].x - poly[i].x) / d, y: (poly[i + 1].y - poly[i].y) / d };
+    for (let i = 0; i < poly.length; i++) {
+      const e = poly[(i + 1) % poly.length];
+      const d = Math.hypot(e.x - poly[i].x, e.y - poly[i].y) || 1;
+      // (across each side of either)
+      const n = { x: -(e.y - poly[i].y) / d, y: (e.x - poly[i].x) / d };
       const span = (q: Point[]) => {
         const v = q.map((p) => p.x * n.x + p.y * n.y);
         return [Math.min(...v), Math.max(...v)];
@@ -61,7 +80,7 @@ const boxAt = (f: { x: number; y: number; a: number }, w: number, h: number): Po
   [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => ({ x: f.x + Math.cos(f.a) * i * (w / 2) - Math.sin(f.a) * j * (h / 2), y: f.y + Math.sin(f.a) * i * (w / 2) + Math.cos(f.a) * j * (h / 2) }));
 
 /** Everything wrong inside one building: a word for each fault, and where; `gaps`: what the drawing keeps each thing clear of. */
-function faults(place: Got, b: Building, gaps: ReturnType<typeof gapsOf>): string[] {
+function faults(place: Got, b: Building, gaps: ReturnType<typeof gapsOf>, base: number): string[] {
   const out: string[] = [];
   const own = place.features.filter((f) => (f as { bid?: string }).bid === b.id);
   // Its own frame: the main part's front left corner, along the front (x) and back (y), in whole squares.
@@ -77,7 +96,18 @@ function faults(place: Got, b: Building, gaps: ReturnType<typeof gapsOf>): strin
   };
   const put = <T extends { x: number; y: number; a: number }>(f: T): T => ({ ...f, ...local(f), a: turned(f.a) });
   const say = (what: string, f?: { x: number; y: number; kind?: string }) => out.push(`${what}${f ? ` (${f.kind ?? ''} at ${f.x.toFixed(1)},${f.y.toFixed(1)})` : ''}`);
-  const walls = (b.walls ?? []).map((w) => [local({ x: w[0], y: w[1] }), local({ x: w[2], y: w[3] })]);
+  // (`half`: how far a wall is drawn to each side of its line)
+  const HALF = { stone: 0.2, frame: 0.17, wood: 0.15, inner: 0.1 };
+  const walls = (b.walls ?? []).map((w) => {
+    const [a, e] = [local({ x: w[0], y: w[1] }), local({ x: w[2], y: w[3] })];
+    const L = Math.hypot(e.x - a.x, e.y - a.y) || 1;
+    const m = { x: (w[0] + w[2]) / 2, y: (w[1] + w[3]) / 2 };
+    const n = { x: ((w[3] - w[1]) / L) * 0.35, y: ((w[0] - w[2]) / L) * 0.35 };
+    const outer = !inBuilding(b, { x: m.x + n.x, y: m.y + n.y }) || !inBuilding(b, { x: m.x - n.x, y: m.y - n.y });
+    // (a pillar's four sides are walls to walk into, but drawn as a pillar: checked below)
+    const pillar = own.some((f) => f.t === 'column' && Math.abs(Math.hypot(f.x - m.x, f.y - m.y) - 0.5) < 0.02);
+    return { a, e, pillar, half: HALF[outer ? wallOf(b) : innerWallOf(b)] };
+  });
   const rooms = own.filter((f): f is Extract<Feature, { t: 'floor' }> => f.t === 'floor' && !!f.room && f.room !== 'porch' && !f.raised).map((f) => ({ name: f.room!, poly: f.poly.map(local) }));
   // (the piece of a bay's floor is part of the room it opens off)
   const bayFloor = (poly: Point[]) => poly.some((c) => [c.x, c.y].some((v) => Math.abs(v * 2 - Math.round(v * 2)) > 0.02));
@@ -89,27 +119,31 @@ function faults(place: Got, b: Building, gaps: ReturnType<typeof gapsOf>): strin
   const stairs = own.filter((f): f is Extract<Feature, { t: 'stairs' }> => f.t === 'stairs').map(put);
   const columns = own.filter((f): f is Extract<Feature, { t: 'column' }> => f.t === 'column').map((c) => ({ ...local(c), r: c.r }));
   // (each picture as the screens draw it: at its own size, kept off the walls and its neighbours)
-  const boxes = things.map((f, i) => {
-    const [w, h] = DRAWN[f.kind] ?? [f.w, f.h];
-    const k = Math.min(1, (f.w + 0.15) / w, (f.h + 0.15) / h);
-    const box = settle(f.kind, { x: (-w * k) / 2, y: (-h * k) / 2, w: w * k, h: h * k }, f.w, f.h, gaps(all[i]));
-    const { x, y, a } = all[i];
-    const seen = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([p, q]) => {
-      const [dx, dy] = [box.x + box.w * p, box.y + box.h * q];
-      return local({ x: x + Math.cos(a) * dx - Math.sin(a) * dy, y: y + Math.sin(a) * dx + Math.cos(a) * dy });
-    });
-    return { f, seen, whole: boxAt({ ...f, a: Math.round(f.a / (Math.PI / 2)) * (Math.PI / 2) }, f.w, f.h) };
-  });
+  const boxes = things.map((f, i) => ({ f, seen: drawnLine(all[i], place.seed ?? 0, base, gaps(all[i])).map(local), whole: boxAt({ ...f, a: Math.round(f.a / (Math.PI / 2)) * (Math.PI / 2) }, f.w, f.h) }));
   const seat = (k: string) => SEATS.has(k);
   const covers = (box: Point[], at: Point) => pointInPoly(at, box);
 
   // ---- through walls, into each other ----
   for (const { f, seen } of boxes) {
     if (!roomAt(f)) say('outside its room', f);
-    if (seen.some((c) => walls.some(([a, e]) => (f.kind !== 'bar' && crosses(f, { x: c.x + (f.x - c.x) * 0.06, y: c.y + (f.y - c.y) * 0.06 }, a, e)) || (!SEATS.has(f.kind) && f.kind !== 'bar' && f.kind !== 'long table' && apart(c, a, e) < 0.07)))) say('over a wall', f);
-    // (a bar fades out at the end that runs into its wall)
+    // (a bar fades out at the end that runs into its wall, a counter too; a round tower's walls are chords)
+    if (f.kind !== 'bar' && f.kind !== 'counter') {
+      const worst = Math.max(0, ...walls.filter((w) => !w.pillar).map(({ a, e, half }) => deepIn(seen, a, e, half)));
+      if (worst > 0.02) say('over a wall', process.env.REPORT ? { ...f, kind: `${f.kind} ${worst.toFixed(2)}` } : f);
+      // (frames stand a little proud of the wall they are in)
+      if (windows.concat(doors as never[]).some((w) => overlap(seen, boxAt(w, w.w + 0.12, 0.42)) > 0.03)) say('over a frame', f);
+    }
     for (const c of columns) if (overlap(seen, boxAt({ ...c, a: 0 }, 0.7, 0.7)) > SKIN) say('in a pillar', f);
     for (const s of stairs) if (overlap(seen, boxAt(s, s.h, s.w).map((c) => c)) > SKIN && overlap(seen, boxAt(s, s.w, s.h)) > SKIN) say('on the stairs', f);
+  }
+  // ---- what lies about: on free floor, or flat on a wall ----
+  for (const f of livedIn([b, ...own], [])) {
+    const line = drawnLine(f, place.seed ?? 0, base, undefined).map(local);
+    const at = local(f);
+    // (a hide may run in under a bed or a table, never under a fire)
+    for (const { f: o, seen } of boxes) if ((f.kind !== 'lie-pelt' || FIRES.has(o.kind)) && overlap(line, seen) > 0.05) say(`${f.kind} into a ${o.kind}`, at);
+    if (walls.some(({ a, e, half }) => deepIn(line, a, e, half) > (f.kind.startsWith('hang') ? 0.06 : 0.02))) say(`${f.kind} over a wall`, at);
+    if (windows.some((w) => overlap(line, boxAt(w, w.w + 0.12, 0.42)) > 0.03)) say(`${f.kind} over a window`, at);
   }
   const beasts = new Set(['horse', 'ox', 'trough']);
   for (let i = 0; i < boxes.length; i++)
@@ -118,6 +152,8 @@ function faults(place: Got, b: Building, gaps: ReturnType<typeof gapsOf>): strin
       if (Math.hypot(a.f.x - c.f.x, a.f.y - c.f.y) > 4) continue;
       // (a seat is drawn up under its table; a beast stands on its straw; what serves a bar is up against it)
       if (seat(a.f.kind) !== seat(c.f.kind) || (a.f.kind === 'stall' && beasts.has(c.f.kind)) || (c.f.kind === 'stall' && beasts.has(a.f.kind)) || (beasts.has(a.f.kind) && beasts.has(c.f.kind)) || a.f.kind === 'bar' || c.f.kind === 'bar') continue;
+      // (the bellows' nozzle is in the fire)
+      if ((a.f.kind === 'bellows' && c.f.kind === 'forge') || (a.f.kind === 'forge' && c.f.kind === 'bellows')) continue;
       const deep = overlap(a.seen, c.seen);
       if (deep > SKIN) say(`into a ${c.f.kind}`, process.env.REPORT ? { ...a.f, kind: `${a.f.kind} ${deep.toFixed(2)}` } : a.f);
     }
@@ -157,7 +193,7 @@ function faults(place: Got, b: Building, gaps: ReturnType<typeof gapsOf>): strin
     const { at } = open.get(todo.pop()!)!;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const k = key(Math.floor(at.x + dx), Math.floor(at.y + dy));
-      if (seen.has(k) || !open.has(k) || walls.some(([a, e]) => crosses(at, { x: at.x + dx, y: at.y + dy }, a, e))) continue;
+      if (seen.has(k) || !open.has(k) || walls.some(({ a, e }) => crosses(at, { x: at.x + dx, y: at.y + dy }, a, e))) continue;
       seen.add(k);
       todo.push(k);
     }
@@ -175,7 +211,7 @@ function faults(place: Got, b: Building, gaps: ReturnType<typeof gapsOf>): strin
   }
 
   // ---- how things stand ----
-  const wallBy = (at: Point, dx: number, dy: number, far = 0.75) => walls.some(([a, e]) => crosses(at, { x: at.x + dx * far, y: at.y + dy * far }, a, e));
+  const wallBy = (at: Point, dx: number, dy: number, far = 0.75) => walls.some(({ a, e }) => crosses(at, { x: at.x + dx * far, y: at.y + dy * far }, a, e));
   for (const { f, whole } of boxes) {
     const back = { x: Math.sin(f.a), y: -Math.cos(f.a) };
     const atBack = { x: f.x + back.x * (f.h / 2 - 0.5), y: f.y + back.y * (f.h / 2 - 0.5) };
@@ -185,7 +221,7 @@ function faults(place: Got, b: Building, gaps: ReturnType<typeof gapsOf>): strin
       const touches = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
         const reach = (Math.abs(Math.cos(f.a)) > 0.7 === (dx !== 0) ? f.w : f.h) / 2;
         const at = { x: f.x + dx * (reach + 0.4), y: f.y + dy * (reach + 0.4) };
-        return walls.some(([a, e]) => apart(f, a, e) < reach + 0.5) || boxes.some((c) => c.f !== f && !UNDERFOOT.has(c.f.kind) && covers(c.whole, at)) || columns.some((c) => Math.hypot(c.x - at.x, c.y - at.y) < 0.6);
+        return walls.some(({ a, e }) => apart(f, a, e) < reach + 0.5) || boxes.some((c) => c.f !== f && !UNDERFOOT.has(c.f.kind) && covers(c.whole, at)) || columns.some((c) => Math.hypot(c.x - at.x, c.y - at.y) < 0.6);
       });
       if (!touches) say('lost in the middle of the floor', f);
     }
@@ -242,6 +278,12 @@ function faults(place: Got, b: Building, gaps: ReturnType<typeof gapsOf>): strin
   if (b.chimneys) for (const f of things) if (FIRES.has(f.kind) && !b.chimneys.some((c) => Math.hypot(local(c).x - f.x, local(c).y - f.y) < 1.6)) say('a fire with no chimney over it', f);
   return out;
 }
+/** How deep an outline reaches into a wall `half` thick to each side of a-e (0: clear of it). */
+function deepIn(line: Point[], a: Point, e: Point, half: number) {
+  const L = Math.hypot(e.x - a.x, e.y - a.y);
+  if (L < 0.01) return 0;
+  return overlap(line, boxAt({ x: (a.x + e.x) / 2, y: (a.y + e.y) / 2, a: Math.atan2(e.y - a.y, e.x - a.x) }, L, half * 2));
+}
 const pointInMain = (f: Point, W: number, D: number) => f.x > 0 && f.x < W && f.y > 0 && f.y < D;
 /** How far a point is from the wall c-d. */
 function apart(p: Point, c: Point, d: Point) {
@@ -266,11 +308,12 @@ function survey(alone: number, places: number) {
   const found = new Map<string, string[]>();
   let buildings = 0;
   const look = (p: Got, name: string) => {
-    const gaps = gapsOf(p.features, buildingTurns(p.features));
+    const turnOf = buildingTurns(p.features);
+    const gaps = gapsOf(p.features, turnOf);
     for (const b of p.features) {
       if (b.t !== 'building' || !b.walls?.length || b.ruined) continue;
       buildings++;
-      for (const f of faults(p, b, gaps)) found.set(kindOf(f), [...(found.get(kindOf(f)) ?? []), `${name} ${b.type} ${b.id}: ${f}`]);
+      for (const f of faults(p, b, gaps, turnOf({ bid: b.id } as Furniture))) found.set(kindOf(f), [...(found.get(kindOf(f)) ?? []), `${name} ${b.type} ${b.id}: ${f}`]);
     }
   };
   for (const type of TYPES)
@@ -308,4 +351,14 @@ test('no two homes are set out alike, and the same seed always gives the same on
   const homes = Array.from({ length: 24 }, (_, i) => inside(i * 31 + 5));
   assert.equal(new Set(homes).size, homes.length);
   assert.equal(inside(5), homes[0]);
+});
+
+test('the outlines the checks go by are those of the pictures the game shows', () => {
+  assert.equal(PICTURES.index, ART_INDEX, 'run scripts/art/outlines.ts');
+  for (const [key, { w, h, drawn }] of Object.entries(LYING))
+    for (const n of PICTURES.things[key]) {
+      const s = PICTURES.sprites[n];
+      assert.deepEqual([s.fw, s.fh], [w, h], key);
+      assert.ok(s.w / s.u <= drawn[0] + 0.03 && s.h / s.u <= drawn[1] + 0.03, `${key}: ${(s.w / s.u).toFixed(2)} × ${(s.h / s.u).toFixed(2)}`);
+    }
 });

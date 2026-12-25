@@ -58,7 +58,7 @@ export interface Home {
 }
 
 /** Things that stand tall against a wall: no window behind them. */
-export const TALL = new Set(['shelf', 'cupboard', 'wine rack', 'rack', 'tool rack', 'stores', 'heap', 'oven', 'forge', 'hearth', 'bellows']);
+export const TALL = new Set(['shelf', 'cupboard', 'wine rack', 'rack', 'tool rack', 'stores', 'heap', 'oven', 'forge', 'hearth', 'bellows', 'wardrobe']);
 
 /** What `place` looks for in a spot against a wall. */
 export interface Want {
@@ -418,7 +418,7 @@ export class Kit {
    * A table with its seats: out in the floor where the room is big enough, else against a wall;
    * `n` seats (at least one, facing each other first), or a bench down each long side.
    */
-  tableSet(o: { kind?: string; sizes: [number, number][]; n: number; seat: 'chair' | 'stool' | 'bench'; v?: number; near?: Point; wall?: boolean; least?: number }): Spot | null {
+  tableSet(o: { kind?: string; sizes: [number, number][]; n: number; seat: 'chair' | 'stool' | 'bench'; v?: number; near?: Point; wall?: boolean; least?: number; clear?: boolean }): Spot | null {
     const { r, rng } = this;
     const kind = o.kind ?? 'table';
     const roomy = !o.wall && Math.min(r.w, r.h) >= 5;
@@ -459,6 +459,8 @@ export class Kit {
             else v += Math.max(turned ? 0 : gaps[1] === 0 || gaps[3] === 0 ? 1.5 : 0, turned && (gaps[0] === 0 || gaps[2] === 0) ? 1.5 : 0, gaps.includes(0) ? 1 : 0);
             // (nothing else right up against it)
             for (let i = -1; i <= Math.max(w, h); i++) for (const [x, y] of [[X + i, Y - 1], [X + i, Y + h], [X - 1, Y + i], [X + w, Y + i]]) if (this.inRoom(x, y) && this.g.cellAt(x, y) === SOLID && x < X + w + 1 && y < Y + h + 1) v -= 0.25;
+            // (nor in the way of a door)
+            if (o.clear && this.doors.some((d) => Math.hypot(Math.max(X - d.x, 0, d.x - X - w), Math.max(Y - d.y, 0, d.y - Y - h)) < 1.6)) v -= 3;
             if (o.near) v -= Math.hypot(c.x - o.near.x, c.y - o.near.y) * 0.6;
             else if (roomy) v -= Math.hypot(c.x - r.x - r.w / 2, c.y - r.y - r.h / 2) * 0.4;
             all.push({ s: { X, Y, w, h, a: turned ? Math.PI / 2 : 0, side: -1 }, seats: sides, v });
@@ -466,7 +468,7 @@ export class Kit {
       }
       all.sort((a, b) => b.v - a.v);
       for (const { s, seats } of all.slice(0, 24)) {
-        const tilt = tw === 1 || roomy ? this.tilt(0.7, 0.07) : 0;
+        const tilt = !o.clear && (tw === 1 || roomy) ? this.tilt(0.7, 0.07) : 0;
         if (!this.put(kind, s, tw, th, tilt, o.v)) continue;
         if (o.seat === 'bench') {
           // (along each long side that is free from end to end)

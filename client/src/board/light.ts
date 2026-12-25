@@ -161,6 +161,8 @@ interface Beam {
 }
 
 const FIRE = 0xffaa5a;
+/** Close to an open fire by day: deep orange, so it warms the floor without a haze. */
+const EMBER = 0xff6a1c;
 /** The night over snow and sand (multiplied): the ground, and the pale roofs. */
 const PALE_NIGHT = { snow: [rgbHex(80, 93, 126), rgbHex(66, 77, 102)], desert: [rgbHex(96, 101, 132), rgbHex(88, 90, 112)] } as const;
 /** Firelight: what it leaves of the ground's colours (multiplied, so nothing turns hazy). */
@@ -239,8 +241,18 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
         const deep = 2.4 + Math.min(0.8, f.w * 0.3);
         lights.push({ x: f.x + nx * deep * 0.45, y: f.y + ny * deep * 0.45, rx: deep, ry: Math.max(0.9, f.w * 0.75 + 0.35), a: Math.atan2(ny, nx), k: 1, kind: 'fire', rgb: DAYLIGHT });
       }
-      // (and the fires, a little: a warm pool round the hearth)
-      for (const l of sources) lights.push({ x: l.x, y: l.y, rx: Math.min(6, l.r) * 0.6, ry: Math.min(6, l.r) * 0.6, a: 0, k: 0.35, kind: 'fire' });
+      // (and the fires: warm on what stands nearest; over the floor it is in the floor's own shade, board/indoor.ts)
+      for (const l of sources) {
+        const r = Math.min(6, l.r) * 0.6;
+        lights.push({ x: l.x, y: l.y, rx: r, ry: r, a: 0, k: 0.45, kind: 'fire' });
+        glows.push({ x: l.x, y: l.y, rx: 1.9, ry: 1.9, a: 0, color: WARMED, alpha: 0.8, warms: true });
+      }
+      // (hot in front of an open fire: out from it, so none falls outside its wall)
+      for (const f of place.features)
+        if (f.t === 'furniture' && (f.kind === 'forge' || f.kind === 'hearth')) {
+          const [r, out] = f.kind === 'forge' ? [2.6, 1.3] : [1.7, 0.8];
+          glows.push({ x: f.x - Math.sin(f.a) * out, y: f.y + Math.cos(f.a) * out, rx: r, ry: r, a: 0, color: EMBER, alpha: 0.34 });
+        }
       const inside = [...buildings.values()].flatMap(outlines);
       return { ambient: INDOOR_DAY, box, wash: [], sunGlow: null, lights, glows, roofs: [], inside, vignette: hour.vignette, sun: null };
     }

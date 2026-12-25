@@ -3,6 +3,8 @@
 // a thickness; a picture is moved in from the wall, and made a little smaller where it stands
 // hemmed in, so nothing sticks out over a wall or into its neighbour. (Drawing only.)
 
+import { hashKey } from '../../../shared/art.ts';
+import { drawnAt } from './clutter.ts';
 import { inBuilding, type Feature } from '../../../shared/places.ts';
 
 type Furniture = Extract<Feature, { t: 'furniture' }>;
@@ -20,13 +22,31 @@ export interface Gaps {
 
 /** How far walls reach in over the floor: inside ones, timber, an inn's, stone. */
 const REACH = { inner: 0.1, wood: 0.15, frame: 0.17, stone: 0.2 };
-const STONE = new Set(['temple', 'keep', 'tower', 'hall']);
+const STONE = new Set(['temple', 'keep', 'tower', 'hall', 'smithy']);
+/** Buildings that may have pale stone walls between timber posts, by how well off they are. */
+const MAY_BE_STONE = new Set(['house', 'shop']);
+
+/**
+ * What a building's outside walls are of: stone for the great ones and round a smithy's open fire,
+ * stone with timber posts for inns and for the better half of houses and shops, timber for the rest.
+ */
+export function wallOf(b: Building): 'stone' | 'frame' | 'wood' {
+  if (STONE.has(b.type)) return 'stone';
+  if (b.type === 'inn') return 'frame';
+  if (!MAY_BE_STONE.has(b.type) || b.spec?.wealth === 'poor') return 'wood';
+  return b.spec?.wealth === 'rich' || hashKey('walls', b.spec?.seed ?? 0) % 2 ? 'frame' : 'wood';
+}
+/** The walls between its rooms: stone in stone houses, but timber in a smithy (its people live there). */
+export const innerWallOf = (b: Building): 'stone' | 'inner' => (STONE.has(b.type) && b.type !== 'smithy' ? 'stone' : 'inner');
 /** Seats go under tables, beasts stand on their straw, rugs lie under all: they take no room from others. */
 const LOOSE = new Set(['chair', 'stool', 'armchair', 'bench', 'pew', 'partition', 'horse', 'ox', 'trough', 'townsfolk', 'bedroll', 'planks', 'bones', 'rubble', 'bar']);
-/** Drawn where they are, walls or not: seats have their own place (drawnAt), a bar runs into its wall. */
-const FREE = new Set(['chair', 'stool', 'partition', 'townsfolk', 'rubble', 'bones', 'bar']);
+/** Drawn where they are, walls or not: a bar runs into its wall. */
+const FREE = new Set(['partition', 'townsfolk', 'rubble', 'bones', 'bar']);
 /** Things with a back: flat against the wall there. */
-const FLUSH = new Set(['oven', 'stores', 'workbench', 'counter', 'cupboard', 'shelf', 'wine rack', 'rack', 'tool rack', 'firewood', 'desk', 'forge', 'bed', 'chest', 'altar', 'barrels']);
+const FLUSH = new Set(['oven', 'stores', 'workbench', 'counter', 'cupboard', 'shelf', 'wine rack', 'rack', 'tool rack', 'firewood', 'desk', 'forge', 'bed', 'chest', 'altar', 'barrels', 'hearth', 'coal', 'side table', 'wardrobe', 'nightstand', 'washstand', 'loom', 'throne']);
+
+/** The gap between a wall (its dark edge is drawn 0.05 out) and what stands against it. */
+const AIR = 0.09;
 
 /** How long the faded end of the packs' counters is: it goes under the piece before it. */
 export const COUNTER_FADE = 0.22;
@@ -52,13 +72,15 @@ export function gapsOf(features: readonly Feature[], turnOf: (f: Furniture) => n
         const n = { x: (-(y2 - y1) / L) * 0.35, y: ((x2 - x1) / L) * 0.35 };
         const m = { x: (x1 + x2) / 2, y: (y1 + y2) / 2 };
         const outer = !inBuilding(b, { x: m.x + n.x, y: m.y + n.y }) || !inBuilding(b, { x: m.x - n.x, y: m.y - n.y });
-        return { x1, y1, x2, y2, reach: STONE.has(b.type) ? REACH.stone : !outer ? REACH.inner : b.type === 'inn' ? REACH.frame : REACH.wood };
+        return { x1, y1, x2, y2, reach: REACH[outer ? wallOf(b) : innerWallOf(b)] };
       });
       walls.set(b.id!, list);
     }
     return list;
   };
-  return (f) => {
+  return (f0) => {
+    // (a seat where it is drawn: up to its table)
+    const f = drawnAt(f0, turnOf(f0));
     const b = f.bid ? buildings.get(f.bid) : undefined;
     if (!b || FREE.has(f.kind)) return undefined;
     const q = turnOf(f) + (Math.PI / 2) * Math.round((f.a - turnOf(f)) / (Math.PI / 2));
@@ -77,12 +99,14 @@ export function gapsOf(features: readonly Feature[], turnOf: (f: Furniture) => n
         const s2 = -(w.x2 - f.x) * dy + (w.y2 - f.y) * dx;
         // (only along it: a wall that meets this side end on is another side's)
         if (Math.abs(o1 - o2) > 0.1 || Math.min(s1, s2) > across - 0.1 || Math.max(s1, s2) < 0.1 - across) continue;
-        gap = Math.max(gap ?? 0, w.reach + 0.02 - (o1 + o2) / 2);
+        gap = Math.max(gap ?? 0, w.reach + AIR - (o1 + o2) / 2);
       }
       if (gap !== undefined || LOOSE.has(f.kind) || f.kind === 'rug') return gap;
       for (const o of others) {
         // (a counter's pieces run together)
-        if (o === f || (o.x === f.x && o.y === f.y) || (f.kind === 'counter' && o.kind === 'counter')) continue;
+        if (o === f0 || (o.x === f.x && o.y === f.y) || (f.kind === 'counter' && o.kind === 'counter')) continue;
+        // (the bellows' nozzle goes into the fire)
+        if ((f.kind === 'bellows' && o.kind === 'forge') || (f.kind === 'forge' && o.kind === 'bellows')) continue;
         const side = Math.abs(Math.cos(o.a - q)) > 0.7;
         const [hw, hh] = side ? [o.w / 2, o.h / 2] : [o.h / 2, o.w / 2];
         const lx = Math.abs((o.x - f.x) * ux + (o.y - f.y) * uy);
@@ -111,12 +135,12 @@ export function settle(kind: string, box: Box, w: number, h: number, g: Gaps | u
   }
   const c = Math.cos(g.t);
   const s = Math.sin(g.t);
-  const lo = { x: g.l === undefined ? -Infinity : -w / 2 + g.l, y: g.b === undefined ? -Infinity : -h / 2 + g.b + (kind === 'hearth' && g.b ? 0.12 : 0) };
+  const lo = { x: g.l === undefined ? -Infinity : -w / 2 + g.l, y: g.b === undefined ? -Infinity : -h / 2 + g.b - (kind === 'hearth' && g.b ? AIR - 0.04 : 0) };
   const hi = { x: g.r === undefined ? Infinity : w / 2 - g.r, y: g.f === undefined ? Infinity : h / 2 - g.f };
   // (as it stands turned: half its reach each way)
   const reach = (k: number) => ({ x: ((box.w * Math.abs(c) + box.h * Math.abs(s)) / 2) * k, y: ((box.w * Math.abs(s) + box.h * Math.abs(c)) / 2) * k });
   const full = reach(1);
-  const k = Math.max(0.72, Math.min(1, (hi.x - lo.x) / 2 / full.x, (hi.y - lo.y) / 2 / full.y));
+  const k = Math.max(0.6, Math.min(1, (hi.x - lo.x) / 2 / full.x, (hi.y - lo.y) / 2 / full.y));
   const half = reach(k);
   const mx = box.x + box.w / 2;
   const my = box.y + box.h / 2;

@@ -28,7 +28,9 @@ and make players want to explore. Read this before any work on generators or map
   the same on every floor; in a village the yard goes round a lean-to.
 - **Rooms are planned, one purpose each** (shared/rooms.ts). A smithy stands round its forge, a kitchen round its
   fire, a shop has its keeper's side and its customers' side; poor and rich homes differ, and so do two of a
-  kind (what the family lives by). One can always walk through and fight in a room. An inn's common room is laid out before it's furnished
+  kind (what the family lives by). Rooms look lived in: something in use along every wall, small things on and beside
+  the bigger ones, floors by use and worn where people walk (homes and smithies first; the rest follow once Noah
+  has seen those). One can always walk through and fight in a room. An inn's common room is laid out before it's furnished
   (shared/tavern.ts): the bar (an L where its end stands open) with the keeper's space behind, the
   hearth with seats facing it, the way from the door to the bar kept clear, then long tables, rows of
   alcoves (along the walls, and in a big room back to back down a half wall out in the middle,

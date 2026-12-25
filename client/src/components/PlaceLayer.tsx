@@ -403,7 +403,7 @@ function ItemView({ item, art, seed, under, climate = null }: { climate?: Climat
         </>
       );
     }
-    const picture = item.k === 'furniture' ? pictureOf(item.f) : { key: 'rug' };
+    const picture = item.k === 'furniture' ? pictureOf(item.f) : { key: item.home ? 'rug-home' : 'rug' };
     const fallen = item.k === 'furniture' && fallenChair(item.f, seed);
     const n = spriteFor(art, [...(fallen ? ['chair-fallen'] : []), picture.key], seed, placeSalt(f.x, f.y), fallen ? undefined : picture.v, item.k === 'furniture' && !fallen ? f : undefined);
     const k = item.k === 'furniture' ? sizeOf(item.f) : 1;

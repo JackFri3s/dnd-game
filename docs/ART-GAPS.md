@@ -12,7 +12,6 @@ Map things:
   the packs have roof textures and a few roof pieces only
 - Gates and round towers for town walls (the walls themselves use the stone wall texture)
 - Puddles on roads (the drawn puddles stay)
-- For homes: a wardrobe, a double bed, a cradle, a loom or spinning wheel, candles and a candlestick, a bread rack
 
 Monsters (SRD 5.2.1):
 - Awakened Tree

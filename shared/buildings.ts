@@ -183,13 +183,17 @@ function standingOf(type: BuildingType, W: number, D: number): 'rough' | 'plain'
  * kitchen in a fine place, packed earth in barns and stables; rough planks in a rough place,
  * boards in a plain one, parquet in a fine one's main rooms and wide boards in its others.
  */
-function floorOf(room: string, standing: 'rough' | 'plain' | 'fine'): { material: FloorMaterial; boards?: Boards } {
+function floorOf(type: BuildingType, room: string, standing: 'rough' | 'plain' | 'fine'): { material: FloorMaterial; boards?: Boards } {
   let material = MATERIAL[room] ?? 'wood';
   // (a kitchen: brick laid herringbone, warm and easy to scrub; flagstones in a rough place)
   if (room === 'kitchen') material = standing === 'rough' ? 'flag' : 'brick';
   if (room === 'storeroom' && standing !== 'rough') material = 'flag';
+  // (round a smithy's open fire: square slabs, black with soot: client/src/board/indoor.ts)
+  if (type === 'smithy' && room === 'forge') material = 'tile';
   if (material !== 'wood') return { material };
   const main = room === 'common room' || room === 'great hall' || room === 'shop floor' || room === 'main room' || room === "lord's chamber";
+  // (a home's bedroom has other boards than the room one lives in)
+  if (type === 'house' && !main) return { material, boards: standing === 'plain' ? 'planks' : 'wood2' };
   return { material, boards: standing === 'rough' ? 'planks' : standing === 'fine' ? (main ? 'wood4' : 'wood2') : 'wood' };
 }
 
@@ -967,7 +971,7 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
   };
   const nook = nookOf();
   rooms.forEach((r, ri) => {
-    const floor = floorOf(r.name, standing);
+    const floor = floorOf(spec.type, r.name, standing);
     let poly: Point[] = [{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }];
     for (const k of cuts) {
       const q = { x: k.p.x + (k.e1.x + k.e2.x) * 0.25, y: k.p.y + (k.e1.y + k.e2.y) * 0.25 };

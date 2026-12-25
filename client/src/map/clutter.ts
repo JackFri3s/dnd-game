@@ -37,16 +37,35 @@ export const DRAWN_AS: Record<string, string> = {
   quench: 'urn',
   bellows: 'sack',
   coal: 'ore',
+  wardrobe: 'shelf',
+  nightstand: 'chest',
+  washstand: 'chest',
+  cradle: 'chest',
+  loom: 'desk',
+  'spinning wheel': 'grindstone',
 };
 
 /** Without the art: heaps drawn as the things in them, one a square. */
 export const HEAP_OF: Record<string, string[]> = { heap: ['crate', 'sack', 'barrel', 'crate'], stores: ['crate', 'sack', 'barrel'] };
 
-/** From this `v` on, a rack is one of the pack's big weapon racks (the smaller ones hang tools). */
-const WEAPON_RACK = 12;
+/**
+ * From this `v` on, a piece is one of a second list of pictures: a rack one of the pack's big weapon
+ * racks (the smaller ones hang tools), the others a set piece (scripts/art/rooms.ts): a workbench
+ * with work on it, a made bed, a forge under its hood.
+ */
+const SECOND = 12;
+const SECOND_KEY: Record<string, string> = {
+  rack: 'wall-rack', forge: 'set-forge', bellows: 'set-bellows', anvil: 'set-anvil', quench: 'set-quench', coal: 'set-coal', workbench: 'set-bench', 'tool rack': 'set-tools',
+  'side table': 'set-ware', goods: 'set-iron', hearth: 'set-hearth', bed: 'set-bed', cupboard: 'set-cupboard',
+};
 
-/** The picture a piece of furniture gets: its key and which one. */
-export const pictureOf = (f: Furniture): { key: string; v?: number } => (f.kind === 'rack' && f.v !== undefined && f.v >= WEAPON_RACK ? { key: 'wall-rack', v: f.v - WEAPON_RACK } : { key: furnitureKey(f.kind), v: f.v });
+/** The picture a piece of furniture gets: its key and which one. (What lies about, map/lived.ts, has keys of its own.) */
+export const pictureOf = (f: Furniture): { key: string; v?: number } => {
+  const second = f.v !== undefined && f.v >= SECOND ? SECOND_KEY[f.kind] : undefined;
+  return second ? { key: second, v: f.v! - SECOND } : { key: /^(lie|hang)-/.test(f.kind) ? f.kind : furnitureKey(f.kind), v: f.v };
+};
+/** Whether it is a set piece: everything on it is already in its picture. */
+const isSet = (f: Furniture) => pictureOf(f).key.startsWith('set-');
 
 /** What lies on a shop's counter, by its wares (a counter's `v` in threes: shared/rooms.ts): a bit of everything, cloth and papers, food, tools. */
 const WARES: [key: string, v?: number][][] = [
@@ -131,6 +150,7 @@ export function bitsOf(f: Furniture, seed: number, room?: { x: number; y: number
   const fx = -uy;
   const fy = ux;
   const out: Bit[] = [];
+  if (isSet(f)) return out;
   if (f.kind === 'counter' && use === 'kitchen') {
     // A kitchen's counter: boards of chopped food and a pan along it, and hams and sausages hung
     // from the beam over its back.

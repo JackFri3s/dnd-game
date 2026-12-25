@@ -16,6 +16,8 @@ const LAID = [0, 1, 2, 3];
 const CROCKERY = [1, 2];
 const TIED = 1;
 const WEAPONS = 12;
+/** From here on, `v` is a set piece (docs/ART.md): the same thing with what lies on it and belongs to it. */
+const SET = 12;
 
 /** What people live by, by kind of building: it decides what stands about. A shop's is what it sells. */
 const TRADES: Record<string, string[]> = {
@@ -63,10 +65,14 @@ const middle = (k: Kit): Point => ({ x: k.r.x + k.r.w / 2, y: k.r.y + k.r.h / 2 
 /** Stores of any kind, the look of each its own. */
 const store = (k: Kit, kinds: Loose[], n: number): Loose[] => Array.from({ length: n }, () => k.rng.pick(kinds)).map(([kind, v]): Loose => [kind, v ?? (kind === 'crate' ? k.rng.int(0, 2) : kind === 'coal' ? k.rng.int(0, 1) : undefined)]);
 
+/** Rooms furnished with set pieces so far: a house's and a smithy's. */
+const homely = (k: Kit) => k.home.type === 'house' || k.home.type === 'smithy';
+
 /** The fire: on an outside wall if it can be, wood beside it, sometimes the pot. */
 function fire(k: Kit, o: { pot?: boolean } = {}): Spot | null {
   const { rng } = k;
-  const s = k.place('hearth', 2, 1, { outer: 2, far: door(k), use: 'all' }) ?? k.place('hearth', 2, 1, { outer: 2, use: true });
+  const v = homely(k) ? SET + rng.int(0, 2) : undefined;
+  const s = k.place('hearth', 2, 1, { outer: 2, far: door(k), use: 'all', v }) ?? k.place('hearth', 2, 1, { outer: 2, use: true, v });
   if (!s) return null;
   if (o.pot) k.place('cauldron', 1, 1, { near: mid(s), maxd: 2.2, v: rng.int(0, 1), tilt: 0.3 });
   if (k.area() >= 14) k.place('firewood', 2, 1, { near: mid(s), maxd: 3 });
@@ -107,25 +113,33 @@ function fireside(k: Kit, s: Spot) {
 function eat(k: Kit, by?: Spot | null) {
   const { rng, home } = k;
   const near = by && k.area() < 20 ? mid(by) : undefined;
+  const clear = home.type === 'house';
   const seat = home.wealth === 0 ? rng.pick(['stool', 'bench'] as const) : home.wealth === 1 && rng.chance(0.25) ? 'bench' : 'chair';
   const v = home.wealth === 0 ? rng.pick(BARE) : rng.pick(LAID);
   if (home.wealth === 2 && k.area() >= 34) {
-    if (k.tableSet({ kind: 'long table', sizes: [[3, 1]], n: rng.int(4, 6), seat: 'chair' })) return;
+    if (k.tableSet({ kind: 'long table', sizes: [[3, 1]], n: rng.int(4, 6), seat: 'chair', clear })) return;
   }
-  return k.tableSet({ sizes: k.area() < 14 ? [[1, 1]] : [[2, 1], [1, 1]], n: rng.int(2, home.wealth ? 4 : 3), seat, v, near }) ?? k.tableSet({ sizes: [[2, 1], [1, 1]], n: 2, seat: home.wealth ? 'chair' : 'stool', v });
+  return k.tableSet({ sizes: k.area() < 14 ? [[1, 1]] : [[2, 1], [1, 1]], n: rng.int(2, home.wealth ? 4 : 3), seat, v, near, clear }) ?? k.tableSet({ sizes: [[2, 1], [1, 1]], n: 2, seat: home.wealth ? 'chair' : 'stool', v });
 }
 
 /** A bed in a corner, its head to the wall, with what belongs to it: a chest, something to put a candle on. */
-function sleep(k: Kit, o: { chest?: number; beside?: number } = {}): Spot | null {
+function sleep(k: Kit, o: { chest?: number; beside?: number; wide?: boolean } = {}): Spot | null {
   const { rng, home } = k;
   const from = door(k);
   // (its long side along a wall: lengthwise it takes the least floor)
   let bed: Spot | null = null;
+  const own = homely(k);
+  if (o.wide) bed = k.place('bed', 2, 2, { corner: 0.6, far: from, v: SET + rng.int(0, 4), use: true });
+  if (own) for (const corner of [2.4, 0.4]) bed ??= k.place('bed', 1, 2, { corner, far: from, v: SET + (home.wealth ? rng.int(0, 4) : rng.pick([0, 4, 5, 6])) });
   for (const corner of [2.4, 0.4]) bed ??= k.place('bed', 1, 2, { corner, far: from, v: home.wealth === 2 ? rng.pick([1, 3]) : home.wealth === 0 ? rng.pick([4, 1]) : rng.int(0, 4) });
   if (!bed) return null;
   keepSide(k, bed);
   if (rng.chance(o.chest ?? 0.7)) k.place('chest', 1, 1, { near: mid(bed), maxd: 2.6, use: true });
-  if (rng.chance(o.beside ?? 0.4)) k.place(rng.pick(['basket', 'urn', 'plant pot']), 1, 1, { near: mid(bed), maxd: 1.8 });
+  if (own && k.area() >= 10) {
+    // (at its head: a candle to go to bed by)
+    const [hx, hy] = k.cellOf(bed, 0, 0);
+    k.place('nightstand', 1, 1, { near: { x: hx + 0.5, y: hy + 0.5 }, maxd: 2.3 });
+  } else if (rng.chance(o.beside ?? 0.4)) k.place(rng.pick(['basket', 'urn', 'plant pot']), 1, 1, { near: mid(bed), maxd: 1.8 });
   return bed;
 }
 
@@ -174,27 +188,34 @@ function livelihood(k: Kit, most = 0.42) {
 /** The room a household lives in: the fire, the table, crockery, and the bed too where there's no bedroom. */
 function livingRoom(k: Kit) {
   const { rng, home } = k;
+  const own = home.type === 'house';
   const bedroom = has(k, 'bedroom');
   if (!bedroom) sleep(k, { chest: k.area() < 18 ? 0 : 0.8, beside: 0 });
   // (a cramped one next to its kitchen has the fire there)
   const h = k.area() < 14 && has(k, 'kitchen') ? null : fire(k, { pot: !has(k, 'kitchen') && k.area() >= 14 });
   if (h) fireside(k, h);
   const table = eat(k, h);
-  if (k.area() >= 12) k.place(home.wealth ? 'shelf' : 'cupboard', 2, 1, { v: home.wealth ? rng.pick(CROCKERY) : rng.pick([0, 3]), use: true, ...(h ? { near: mid(h), maxd: 5 } : {}) });
+  if (k.area() >= 12) k.place(home.wealth ? 'shelf' : 'cupboard', 2, 1, { v: home.wealth ? rng.pick(CROCKERY) : own ? SET + rng.int(0, 3) : rng.pick([0, 3]), use: true, ...(h ? { near: mid(h), maxd: 5 } : {}) });
   livelihood(k);
-  if (home.wealth === 2 && k.used() < 0.4) k.place('cupboard', 2, 1, { v: 0, use: true });
+  if (home.wealth === 2 && k.used() < 0.4) k.place('cupboard', 2, 1, { v: own ? SET + rng.int(0, 3) : 0, use: true });
   if (door(k) && k.used() < 0.42) k.group(store(k, home.wealth ? [['plant pot'], ['basket', 2], ['chest']] : [['bucket'], ['farm tools'], ['basket', 0]], 1), { near: door(k), corner: 1.2 });
   if (k.area() >= 24 && k.used() < 0.38) k.group(store(k, [['barrel'], ['sack', TIED], ['basket', 1], ['basket', 3]], 2));
+  if (own) {
+    if (k.area() >= 20 && home.trade === 'family' && k.used() < 0.42) k.place('spinning wheel', 1, 2, { light: 1.5 });
+    noBareWall(k, [['cupboard', 2, SET + (home.wealth ? rng.int(4, 7) : rng.int(0, 9))], ['barrel', 1], ['basket', 1, rng.int(0, 3)], ['chest', 1], ['sack', 1, TIED], ['plant pot', 1], ['bucket', 1]], 0.5);
+  }
   pet(k, h ?? table ?? null);
 }
 
 /** A family that lives behind its shop or smithy: a small room for all of it. */
 function backRoom(k: Kit) {
+  const own = k.home.type === 'smithy';
   sleep(k, { chest: k.area() < 12 ? 0 : 0.6, beside: 0 });
   const h = k.area() < 12 && k.doors.length > 1 ? null : fire(k);
-  k.tableSet({ sizes: k.area() < 14 ? [[1, 1]] : [[2, 1], [1, 1]], n: k.area() < 12 ? 1 : 2, seat: k.home.wealth ? 'chair' : 'stool', v: k.rng.pick(LAID), ...(h ? { near: mid(h) } : {}) });
-  if (k.used() < 0.42) k.place('cupboard', 2, 1, { v: k.rng.pick([0, 3]), use: true });
+  k.tableSet({ sizes: k.area() < 14 ? [[1, 1]] : [[2, 1], [1, 1]], n: k.area() < 12 ? 1 : 2, seat: k.home.wealth ? 'chair' : 'stool', v: k.rng.pick(LAID), clear: own, ...(h ? { near: mid(h) } : {}) });
+  if (k.used() < 0.42) k.place('cupboard', 2, 1, { v: own ? SET + k.rng.int(0, 3) : k.rng.pick([0, 3]), use: true });
   if (k.used() < 0.4) k.group([['chest'], ['basket', 2], ['bucket']], {}, 0.42);
+  if (own) noBareWall(k, [['chest', 1], ['basket', 1, 2], ['bucket', 1], ['basket', 1, 3]], 0.46);
 }
 
 /** Round its hearth: the fire and the counter beside it, the pot, wood; crockery; what is cooked with in a corner. */
@@ -226,7 +247,9 @@ function bedroom(k: Kit, room: string) {
   const grand = room === "innkeeper's room" || room === "lord's chamber" || (home.wealth === 2 && room === 'bedroom' && rng.chance(0.5));
   const guests = room === 'guest room' || (room === 'bedroom' && home.type === 'inn');
   const beds = grand ? 1 : guests ? Math.max(1, Math.min(4, Math.round(k.area() / 9))) : Math.max(1, Math.min(home.trade === 'family' ? 4 : 2, Math.round(k.area() / (home.trade === 'family' ? 8 : 11))));
-  const first = sleep(k, { chest: 0.9, beside: 0.5 });
+  const own = home.type === 'house';
+  const first = sleep(k, { chest: 0.9, beside: 0.5, wide: own && home.wealth > 0 && k.area() >= 15 && Math.min(k.r.w, k.r.h) >= 4 });
+  if (own && home.trade === 'family' && first && k.area() >= 16 && rng.chance(0.6)) k.place('cradle', 1, 1, { near: mid(first), maxd: 3.2, v: 0 });
   for (let i = 1; i < beds && k.used() < 0.42; i++) sleep(k, { chest: guests ? 0.7 : 0.35, beside: 0.2 });
   if (grand) {
     k.seated('desk', 'chair', { v: rng.int(1, 2) });
@@ -234,6 +257,13 @@ function bedroom(k: Kit, room: string) {
     if (k.used() < 0.4) k.set('armchair', middle(k), 3, { a: rng.pick([0, Math.PI / 2, Math.PI, -Math.PI / 2]), under: true, ok: (x, y) => x === k.r.x || y === k.r.y || x === k.r.x + k.r.w - 1 || y === k.r.y + k.r.h - 1 });
   }
   if (first && home.wealth && k.area() >= 12 && rng.chance(grand ? 1 : 0.4)) k.rugNear(mid(first), k.area() >= 18 ? 3 : 2, 2, 4);
+  if (own) {
+    k.place('wardrobe', 2, 1, { use: true, v: rng.int(0, 1) });
+    if (k.area() >= 20 && (home.trade === 'tailor' || rng.chance(0.3)) && k.used() < 0.36) k.place('loom', 2, 2, { light: 1.5, use: true, v: rng.int(0, 1) });
+    if (k.used() < 0.4) k.place('washstand', 1, 1, { light: 1 });
+    if (k.used() < 0.4 && home.trade !== 'family') livelihood(k, 0.4);
+    return noBareWall(k, [['cupboard', 2, SET + rng.int(4, 7)], ['chest', 1], ['basket', 1, 3], ['urn', 1], ['chest', 1], ['plant pot', 1], ['basket', 1, 2]], 0.52);
+  }
   if (!guests && k.used() < 0.36) k.place('cupboard', 2, 1, { v: rng.int(1, 2), use: true });
   if (!guests && !grand && k.area() >= 15 && k.used() < 0.3) livelihood(k, 0.36);
   if (k.used() < 0.34) k.group(guests ? store(k, [['chest'], ['basket', 0], ['bucket']], 2) : store(k, [['basket', 3], ['urn'], ['chest'], ['basket', 2]], 2));
@@ -306,44 +336,68 @@ function woodshed(k: Kit) {
 function forge(k: Kit) {
   const { rng } = k;
   const from = door(k);
-  const big = Math.min(k.r.w, k.r.h) >= 4;
-  const at: Want = { outer: 2, far: from, corner: -0.5, use: 'all' };
-  const f = (big ? k.place('forge', 2, 2, at) : null) ?? k.place('forge', 2, 1, at) ?? k.place('forge', 2, 1, { use: true });
+  const at: Want = { outer: 2, far: from, corner: -0.5, use: 'all', v: SET + rng.int(0, 2) };
+  // (the great forge and its framed bellows only where there's room to work at them)
+  const f = (k.area() >= 24 && Math.min(k.r.w, k.r.h) >= 4 ? k.place('forge', 2, 2, at) : null) ?? k.place('forge', 2, 1, { ...at, v: undefined }) ?? k.place('forge', 2, 1, { use: true });
   if (f) {
-    // (its nozzle, the bellows' right end, in the fire)
-    const len = f.side % 2 === 0 ? f.w : f.h;
-    const deep = f.side % 2 === 0 ? f.h : f.w;
-    const sides = rng.shuffle([-1, 1]).map((d) => ({ s: beside(k, f, d < 0 ? -2 : len, 2), d }));
+    const along = f.side % 2 === 0;
+    const deep = along ? f.h : f.w;
+    // The bellows, their nozzle (the right end) in the fire: the great ones in their frame, else hand bellows.
     let blown = false;
-    for (const { s, d } of sides) {
-      if (blown || !s) continue;
-      const [ux, uy] = f.side % 2 === 0 ? [1, 0] : [0, 1];
+    for (const [n, d] of [[3, -1], [3, 1], [2, -1], [2, 1]].sort((a, b) => b[0] - a[0] || rng() - 0.5)) {
+      if (blown || (n === 3 && deep < 2)) continue;
+      const s = beside(k, f, d < 0 ? -n : 2, n, n === 3 ? 2 : 1);
+      if (!s) continue;
+      const [ux, uy] = along ? [1, 0] : [0, 1];
       // (towards the fire: along the wall one way or the other)
       const to = k.g.mirrored ? d : -d;
-      const a = Math.atan2(uy * to, ux * to);
-      blown = k.put('bellows', { ...s, a }, 2, 1);
+      blown = k.put('bellows', { ...s, a: Math.atan2(uy * to, ux * to) }, n, n === 3 ? 2 : 1, 0, SET + rng.int(0, 1));
     }
-    if (!blown) k.place('bellows', 2, 1, { near: mid(f), maxd: 4 });
-    // The anvil in front, a step from the fire: its long side across.
+    if (!blown) k.place('bellows', 2, 1, { near: mid(f), maxd: 4, v: SET });
+    // The anvil in front, a step from the fire: its long side across; the tub at one hand.
     const [ax, ay] = k.cellOf(f, rng.int(0, 1), deep + 1);
-    const anvil = k.set('anvil', { x: ax + 0.5, y: ay + 0.5 }, 2, { a: f.a, tilt: 0.25 });
-    // (the tub at one hand)
-    const hand = rng.chance(0.5) ? 1.6 : -1.6;
-    if (anvil) k.set('quench', { x: mid(anvil).x + (f.side % 2 ? 0 : hand), y: mid(anvil).y + (f.side % 2 ? hand : 0) }, 2, { a: f.a, v: rng.int(0, 1), ok: (x, y) => Math.hypot(x - anvil.X, y - anvil.Y) < 2.3 }) ?? k.place('quench', 1, 1, { near: mid(anvil), maxd: 4 });
-    k.place('tool rack', 1, 1, { near: mid(f), maxd: 3.5 });
-    k.group([['coal', 0], ['coal', 1]], { near: mid(f), maxd: 3.5 }, 0.45);
+    const anvil = k.set('anvil', { x: ax + 0.5, y: ay + 0.5 }, 2, { a: f.a, tilt: 0.2, v: SET + rng.int(0, 2) });
+    const tub: Loose = ['quench', SET + rng.int(0, 1)];
+    if (anvil) {
+      const hand = rng.chance(0.5) ? 1.3 : -1.3;
+      k.set(tub[0], { x: mid(anvil).x + (along ? hand : 0), y: mid(anvil).y + (along ? 0 : hand) }, 2, { a: f.a, v: tub[1], ok: (x, y) => Math.hypot(x - anvil.X, y - anvil.Y) < 2.3 }) ?? k.place(tub[0], 1, 1, { near: mid(anvil), maxd: 4, v: tub[1] });
+    }
+    // Coal in its bin against the wall.
+    k.place('coal', 2, 1, { near: mid(f), maxd: 4.5, v: SET + rng.int(0, 1) });
   }
-  k.place('workbench', 2, 1, { light: 1.5, use: true });
-  if (k.used() < 0.42) k.place('grindstone', 1, 1, { light: 1, use: true });
-  // Finished work where people come in to fetch it.
-  if (k.used() < 0.42) k.place('rack', 2, 1, { near: from, v: WEAPONS + rng.int(1, 3), use: true });
-  if (k.used() < 0.4) k.group(store(k, [['crate'], ['goods', 2], ['barrel']], 2), { near: from }, 0.44);
+  // The long bench to finish at, by the light; iron as it comes; finished work where people fetch it.
+  k.place('workbench', 3, 1, { light: 1.5, use: true, v: SET + rng.int(0, 1) }) ?? k.place('workbench', 2, 1, { light: 1.5, use: true, v: SET + rng.int(0, 2) });
+  k.place('side table', 2, 1, { near: from, v: SET + rng.int(0, 2), use: true });
+  k.place('tool rack', 2, 1, { ...(f ? { near: mid(f) } : {}), v: SET + rng.int(0, 1), use: true });
+  if (k.used() < 0.46) k.place('goods', 2, 1, { corner: 1, v: SET + rng.int(0, 1) });
+  if (k.used() < 0.46) k.place('rack', 2, 1, { near: from, v: WEAPONS + rng.int(1, 3), use: true });
+  if (k.used() < 0.46) k.place('grindstone', 1, 1, { light: 1, use: true });
+  noBareWall(k, [['barrel', 1], ['coal', 1, SET + rng.int(0, 1)], ['crate', 1, 2], ['stores', 2], ['bucket', 1], ['basket', 1, 0], ['barrel', 1]], k.area() >= 24 ? 0.56 : 0.47);
 }
 
-/** The place for a piece `n` long beside another against the same wall, from `t` along it; null past the room's end. */
-function beside(k: Kit, s: Spot, t: number, n: number): Spot | null {
+/** Something in use along every stretch of wall that still has nothing on it, from a list, in its order. */
+function noBareWall(k: Kit, list: [kind: string, long: number, v?: number][], most = 0.5) {
+  const { r } = k;
+  for (const [kind, long, v] of list) {
+    if (k.used() > most) return;
+    // (one of the big things is enough)
+    if (long > 1 && k.added.some((f) => f.t === 'furniture' && f.kind === kind)) continue;
+    // (the walls by how much free floor is along them, the barest first)
+    const walls = [0, 1, 2, 3].map((side) => {
+      const n = side % 2 ? r.h : r.w;
+      const free = Array.from({ length: n }, (_, t) => (side === 0 ? [r.x + t, r.y] : side === 2 ? [r.x + t, r.y + r.h - 1] : side === 1 ? [r.x + r.w - 1, r.y + t] : [r.x, r.y + t])).filter(([x, y]) => k.cell(x, y) === FREE).length;
+      return { side, free };
+    });
+    walls.sort((a, b) => b.free - a.free);
+    const at = (side: number) => (p: Point) => (side === 0 ? p.y - r.y : side === 2 ? r.y + r.h - p.y : side === 1 ? r.x + r.w - p.x : p.x - r.x) < 0.75;
+    for (const { side, free } of walls) if (free >= 2 && k.place(kind, long, 1, { ok: at(side), v, corner: 1, use: long > 1, ...(long === 1 ? { tilt: 0.25 } : {}) })) break;
+  }
+}
+
+/** The place for a piece `n` long and `deep` deep beside another against the same wall, from `t` along it; null past the room's end. */
+function beside(k: Kit, s: Spot, t: number, n: number, deep = 1): Spot | null {
   const [ax, ay] = k.cellOf(s, t, 0);
-  const [bx, by] = k.cellOf(s, t + n - 1, 0);
+  const [bx, by] = k.cellOf(s, t + n - 1, deep - 1);
   const X = Math.min(ax, bx);
   const Y = Math.min(ay, by);
   const b = { X, Y, w: Math.abs(bx - ax) + 1, h: Math.abs(by - ay) + 1, a: s.a, side: s.side };
@@ -352,13 +406,18 @@ function beside(k: Kit, s: Spot, t: number, n: number): Spot | null {
 
 function workshop(k: Kit) {
   const { rng, home } = k;
+  if (home.type === 'smithy') {
+    const bench = k.seated('workbench', 'stool', { v: SET + rng.int(0, 2) });
+    k.place('tool rack', 2, 1, { v: SET + rng.int(0, 1), use: true, ...(bench ? { near: mid(bench) } : {}) });
+    k.place('goods', 2, 1, { corner: 1.2, v: SET + rng.int(0, 1) });
+    return noBareWall(k, [['rack', 2, WEAPONS + rng.int(1, 3)], ['barrel', 1], ['crate', 1, 2], ['stores', 2], ['sack', 1, TIED], ['coal', 1, SET], ['bucket', 1]], 0.48);
+  }
   k.seated('workbench', 'stool');
   k.place('tool rack', 1, 1, { corner: 1 });
   if (k.area() >= 15) k.seated('workbench', 'stool');
-  if (home.type === 'smithy') k.place('rack', 2, 1, { v: WEAPONS + rng.int(1, 3), use: true });
-  else k.place('shelf', 2, 1, { v: 0, use: true });
+  k.place('shelf', 2, 1, { v: 0, use: true });
   if (k.used() < 0.38 && rng.chance(0.6)) k.place('grindstone', 1, 1, { use: true });
-  k.group(home.type === 'smithy' ? store(k, [['crate'], ['goods', 2], ['barrel']], 3) : store(k, kept(k), 3), { corner: 1.4 }, 0.45);
+  k.group(store(k, kept(k), 3), { corner: 1.4 }, 0.45);
 }
 
 /**
@@ -845,6 +904,13 @@ function fillBay(k: Kit, room: string) {
   const sleeping = room === 'bedroom' || room === 'guest room';
   if (free.length >= 3 && !sleeping && k.tableSet({ sizes: sets, n: rng.int(2, 4), seat: 'chair', near: c, v: rng.pick(LAID), wall: true, least: 2 })) {
     k.set('urn', free[0], 2);
+    return;
+  }
+  if (k.home.type === 'house' && free.length >= 5) {
+    // (a corner to sit in: a chair turned to a little table with its candle, work beside it, things kept by the wall)
+    const stand = k.set('nightstand', free[0], 9, { a: Math.atan2(free[0].x + 0.5 - way.x, way.y - free[0].y - 0.5) });
+    if (stand) k.set('armchair', mid(stand), 1.5, { under: true, a: rng.pick([0, Math.PI / 2, Math.PI, -Math.PI / 2]) });
+    for (const kind of rng.shuffle(['urn', 'plant pot', 'basket']).slice(0, free.length >= 9 ? 3 : 2)) k.set(kind, free[1], 1.6, { tilt: 0.2 });
     return;
   }
   k.set('armchair', c, 3, { a: Math.atan2(c.x - k.r.x - k.r.w / 2, 0) || 0, under: true });

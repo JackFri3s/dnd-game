@@ -53,7 +53,7 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
   // what stands on them reads bright; the light over the room is kept pale, see board/light.ts) ----
   const out = canvas();
   const g = ctx(out);
-  g.fillStyle = 'rgb(212,194,174)';
+  g.fillStyle = 'rgb(230,220,208)';
   g.beginPath();
   for (const f of floors) path(g, f.poly);
   g.fill();
@@ -115,6 +115,17 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
     const bar = furniture.find((f) => f.kind === 'bar' && inside(f, fl.poly));
     // (in front of the bar: a square out from it)
     const heart = bar ? { x: bar.x - Math.sin(bar.a) * 1.1, y: bar.y + Math.cos(bar.a) * 1.1 } : c;
+    // (a smithy's floor is worn where the smith goes: from the fire to the anvil, on to the tub)
+    const [forge, anvil, tub] = ['forge', 'anvil', 'quench'].map((kind) => furniture.find((f) => f.kind === kind && inside(f, fl.poly)));
+    if (forge && anvil) {
+      wg.lineWidth = 1.5;
+      wg.globalAlpha = 0.6;
+      wg.beginPath();
+      wg.moveTo(forge.x - Math.sin(forge.a) * 1.4, forge.y + Math.cos(forge.a) * 1.4);
+      wg.lineTo(anvil.x, anvil.y);
+      if (tub) wg.lineTo(tub.x, tub.y);
+      wg.stroke();
+    }
     for (const d of ds) {
       // (a step into the room, square to the door's wall)
       const nx = -Math.sin(d.a);
@@ -153,6 +164,62 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
   }
   g.restore();
 
+  // Soot round the fires: black by the forge and thinning out over the floor in blotches, with coal
+  // dust where the coal lies; a little by a hearth. (The fire's own light lies over it: board/light.ts.)
+  const smudge = (x: number, y: number, r: number, alpha: number) => {
+    const s = g.createRadialGradient(x, y, 0, x, y, r);
+    s.addColorStop(0, `rgba(26,22,20,${alpha})`);
+    s.addColorStop(0.45, `rgba(26,22,20,${alpha * 0.55})`);
+    s.addColorStop(1, 'rgba(26,22,20,0)');
+    g.fillStyle = s;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  for (const f of furniture) {
+    const fl = floors.find((q) => inside(f, q.poly));
+    if (!fl || (f.kind !== 'forge' && f.kind !== 'hearth' && f.kind !== 'coal')) continue;
+    g.save();
+    g.beginPath();
+    path(g, fl.poly);
+    g.clip();
+    if (f.kind === 'forge') {
+      g.fillStyle = 'rgba(26,24,24,0.2)';
+      g.fill();
+      smudge(f.x, f.y, 3, 0.6);
+      for (let i = 0; i < 60; i++) {
+        const [a, d] = [rng() * Math.PI * 2, 1.2 + rng() * 5];
+        smudge(f.x + Math.cos(a) * d, f.y + Math.sin(a) * d, 0.25 + rng() * 0.8, 0.75 * (1 - d / 8));
+      }
+    } else smudge(f.x - Math.sin(f.a) * 0.4, f.y + Math.cos(f.a) * 0.4, f.kind === 'coal' ? 1.2 : 1.5, 0.42);
+    g.restore();
+  }
+  // Firelight on the floor in front of each fire: warm and bright close by, broken up a little, gone
+  // a few squares out.
+  for (const f of furniture) {
+    const fl = floors.find((q) => inside(f, q.poly));
+    if (!fl || (f.kind !== 'forge' && f.kind !== 'hearth')) continue;
+    const reach = f.kind === 'forge' ? 3.5 : 2.9;
+    g.save();
+    g.beginPath();
+    path(g, fl.poly);
+    g.clip();
+    const shine = (x: number, y: number, r: number, alpha: number) => {
+      const s = g.createRadialGradient(x, y, 0, x, y, r);
+      s.addColorStop(0, `rgba(255,190,112,${alpha})`);
+      s.addColorStop(0.4, `rgba(255,164,84,${alpha * 0.62})`);
+      s.addColorStop(0.75, `rgba(240,140,70,${alpha * 0.2})`);
+      s.addColorStop(1, 'rgba(230,130,60,0)');
+      g.fillStyle = s;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    };
+    const at = { x: f.x - Math.sin(f.a) * 0.4, y: f.y + Math.cos(f.a) * 0.4 };
+    shine(at.x, at.y, reach, 0.85);
+    for (let i = 0; i < 14; i++) {
+      const [a, d] = [rng() * Math.PI * 2, reach * (0.3 + rng() * 0.5)];
+      shine(at.x + Math.cos(a) * d, at.y + Math.sin(a) * d, 0.4 + rng() * 0.7, 0.3 * (1 - d / reach));
+    }
+    g.restore();
+  }
+
   // Dark where the floor meets the walls: a broad shade a square or so out (deepest in the
   // corners, where two walls' shade overlaps), and a tight, dark line right at the wall's foot.
   const walls = place.features.flatMap((f) => (f.t === 'building' && f.walls ? f.walls : []));
@@ -176,7 +243,7 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalCompositeOperation = 'multiply';
   for (const [width, blur, alpha] of [
-    [1.8, 0.55, 0.5],
+    [1.6, 0.5, 0.36],
     [0.8, 0.2, 0.55],
     [0.5, 0.06, 0.45],
   ]) {

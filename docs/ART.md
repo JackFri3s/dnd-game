@@ -182,10 +182,18 @@ paths. How the pieces fit together:
   picks the seats, the floor, the rugs and what stands about. Where it matters which picture a thing gets, the room sets
   `v` (a table laid or bare, a rack of tools or, from 12 on, one of the weapon racks `wall-rack`; a counter's
   `v` in threes says what is sold), and `varyLooks` leaves it.
+- **Set pieces** (`scripts/art/rooms.ts`): a workbench with its vice, tongs and a blade half done, an anvil on its
+  block, a forge under its hood, a made bed, a set cupboard. Each is several pack pictures laid together when the
+  art is built, every part over its own small shadow, so the map draws one picture for all of it. The generator
+  asks for one with `v` from 12 on (`pictureOf` in clutter.ts: `set-…`). Houses and smithies have them so far.
+- **What lies about** (`client/src/map/lived.ts`, keys `lie-…` and `hang-…`, homes and smithies): a mat, boots, clothes on
+  their pegs, herbs, ash, coal, scrap, straw, a broom. Worked out from where the furniture stands, never stored,
+  each on a free piece of floor or wall.
 - **Nothing sticks out** (`client/src/map/settle.ts`): the pictures are often a little bigger than their squares and
   walls have a thickness, so each picture is moved in from the walls and made a little smaller where it is hemmed in.
-  `tests/unit/interiors.test.ts` checks every kind of building (in the way, out of reach, bare, crammed, sticking
-  out); `REPORT=1` runs it over about 1800 buildings and prints how many of each fault.
+  `tests/unit/interiors.test.ts` checks every kind of building (in the way, out of reach, bare, crammed, over a wall,
+  a window's or a door's frame, into a neighbour) by the line round what each picture really shows: numbers only,
+  in `tests/unit/fixtures/pictures.json`, made again with `scripts/art/outlines.ts` when furniture's pictures change; `REPORT=1` runs it over about 1800 buildings and prints how many of each fault.
 - **Small things** (`client/src/map/clutter.ts`) are not stored: the screens draw them from the seed (food and mugs
   along a bar, wares on a shop's counter, papers on a desk, dominoes on the watch's table, tools on a workbench,
   coal and slag round a forge); rows of barrels or crates (`barrels`, `crates`) are one record drawn a picture a
@@ -244,7 +252,9 @@ paths. How the pieces fit together:
   against a wall (an oven) are moved off the wall's band (`thingBox`):
   benches, chairs and stools are drawn up to their table or bar, a bar's faded end goes against the wall and
   its pieces reach a little past their boxes, so a run reads as one counter; a
-  stone chimney breast stands out from the wall behind each hearth.
+  stone chimney breast is part of the wall behind each hearth. A smithy's floor is black with soot round the forge
+  and worn from the fire to the anvil. What outside walls are of is `wallOf` in client/src/map/settle.ts: stone for the
+  great buildings and smithies, pale stone between timber posts for inns and about half the houses and shops, else timber.
   The light (board/light.ts): by day a building's own map is warm and dim inside (`INDOOR_DAY`, only within its
   walls) with a soft pool of daylight in from each window and a warm one round the fires; at night it is dim
   (`INDOOR_NIGHT`) with warm pools round the fires and a candle on most tables and the bar (drawn only: what can
@@ -383,6 +393,7 @@ Open the game with `?art=local` on each screen (remembered on that device; `?art
 5. Commit `wrangler.jsonc` and the new types, let CI pass, deploy as usual.
 
 A new build makes new atlas names (they are named by their content), so devices download only
-what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-19.json` now): when a build
+what changed. `scripts/art/rooms.ts` adds its sheet (and textures whose tone changed) behind an index that is
+there, without building the rest again. The index's name is `ART_INDEX` in `shared/art.ts` (`index-21.json` now): when a build
 looks different, give the index a new name, so screens still running the old game keep the old
 index and its atlases. Old atlases can be deleted only once no deployed game reads their index.
