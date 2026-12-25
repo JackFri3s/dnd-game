@@ -1428,6 +1428,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .v-rp-heap { fill: #7d786d; }
 .v-rp-ditch0 { fill: #2a1d0e; fill-opacity: 0.4; }
 .v-rp-ditch1, .v-rp-ditch2, .v-rp-ditch3, .v-rp-ditch4 { fill: #0c0805; fill-opacity: 0.21; }
+.v-rp-bank0, .v-rp-bank1, .v-rp-bank2 { fill: #3b2c19; fill-opacity: 0.42; }
 .v-rp-bank-dark { fill: none; stroke: #070503; stroke-width: 0.5; stroke-opacity: 0.2; }
 .v-rp-worn-boards { fill: #1d130a; fill-opacity: 0.2; }
 .v-rp-turn { fill: #120c07; fill-opacity: 0.5; }

@@ -100,7 +100,7 @@ export function planWall(village: Roads) {
     }
 
   // ---- a gate for every road that leaves: square through the wall, in the middle part of a side ----
-  const IN = Math.max(city ? 9 : stone ? 7 : 4, make.thick / 2 + 2.5);
+  const IN = Math.max(city ? 9 : stone ? 7 : make.walk ? 5.5 : 4, make.thick / 2 + 2.5);
   /** (and inside, on over the wall street and through the yard behind the gate) */
   const DEEP = stone ? (city ? 12.5 : 10.5) : IN;
   const roadGates = () => openings.filter((o) => o.over === 'road');
@@ -366,7 +366,7 @@ export function planWall(village: Roads) {
   const leaning = (): GateYard[] => {
     const rng = makeRng((village.seed ^ 0x1ea2) >>> 0);
     const temper = wallTemper(village.seed, `${ctx.mood} ${ctx.description}`);
-    const deck = [...LEANING[temper]];
+    const deck = stone ? [...LEANING[temper]] : [SHED, WOOD, WASHING, STABLE, CART, ...(temper === 'garrison' ? [DRILL] : [])];
     for (let i = deck.length - 1; i > 0; i--) {
       const j = Math.floor(rng() * (i + 1));
       [deck[i], deck[j]] = [deck[j], deck[i]];
@@ -374,9 +374,9 @@ export function planWall(village: Roads) {
     const out: GateYard[] = [];
     let n = 0;
     sides.forEach((s, side) => {
-      for (let t = rng.range(6, 9); t < s.len - 6; t += rng.range(8, 13)) {
+      for (let t = rng.range(6, 9); t < s.len - 6; t += rng.range(8, 13) * (make.walk ? 1 : 1.5)) {
         const ground = [on(side, t - 4, make.thick / 2), on(side, t + 4, make.thick / 2), on(side, t + 4, make.thick / 2 + 2.1), on(side, t - 4, make.thick / 2 + 2.1)];
-        if (openings.some((o) => o.side === side && Math.abs(o.t - t) < o.w / 2 + (o.over === 'road' ? (city ? 11 : 8.5) : 6)) || clear.some((q) => polysOverlap(q, ground, 0.3))) continue;
+        if (openings.some((o) => o.side === side && Math.abs(o.t - t) < o.w / 2 + (o.over === 'road' ? (city ? 11 : stone ? 8.5 : 5.5) : 6)) || clear.some((q) => polysOverlap(q, ground, 0.3))) continue;
         const e = rng.chance(0.5) ? 1 : -1;
         const things = deck[n++ % deck.length].map(([kind, dt, q, w, h, a = 0]) => ({ kind, ...on(side, t + e * dt, make.thick / 2 + q), w, h, a: angle(side) + a + rng.range(-0.04, 0.04), ...(kind === 'crate' ? { v: 1 } : {}) }));
         out.push({ poly: ground, things });
@@ -392,15 +392,15 @@ export function planWall(village: Roads) {
     return m.slice(1).map((q, i) => ({ pts: [m[i], q], box: boxOf([m[i], q], r + 1.5), r }));
   };
   // (outside, a strip kept bare, so nobody creeps up on it)
-  const bare = city ? 4 : stone ? 3.5 : 1.8;
-  if (stone) dig(wall, city ? 6.5 : 5.5, wallTemper(village.seed, `${ctx.mood} ${ctx.description}`), makeRng((village.seed ^ 0xd17c) >>> 0));
+  const bare = city ? 4 : stone ? 3.5 : make.walk ? 2.9 : 1.8;
+  if (make.walk) dig(wall, city ? 6.5 : stone ? 5.5 : 4.5, wallTemper(village.seed, `${ctx.mood} ${ctx.description}`), makeRng((village.seed ^ 0xd17c) >>> 0));
   // (nor right before a gate: whoever comes up to it stands in the open)
   const open4 = roadGates().map(({ g }) => {
     const [l, q] = [g.w / 2 + (stone ? 4.5 : 3), -g.d / 2];
     return [gatePoint(g, -l, q), gatePoint(g, l, q), gatePoint(g, l, q - (stone ? 13 : 7)), gatePoint(g, -l, q - (stone ? 13 : 7))];
   });
   const gateYards: GateYard[] = stone ? roadGates().map((o, i) => gateYard(o, clear, i, makeRng((village.seed ^ (0x9a7e + i * 77)) >>> 0))) : [];
-  if (stone) gateYards.push(...leaning());
+  gateYards.push(...leaning());
   const wallKeep: Keep[] = [
     ...wall.lines.flatMap((l) => [...beside(l, 0, wall.thick / 2 + 0.6), ...beside(l, -wall.thick / 2 - bare, bare)]),
     ...wall.towers.map((t) => outline(rect(t.x, t.y, t.w, t.d, t.a), 0.9)),

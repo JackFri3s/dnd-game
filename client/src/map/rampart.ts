@@ -16,7 +16,7 @@ import { distToSegment, pointInPoly, rect } from '../../../shared/shapes.ts';
 import type { CoatRef } from '../board/coat.ts';
 import { climateOf } from './climate.ts';
 import type { Layer, Spot } from './art.ts';
-import { CLOTH, DEVICE_COUNT, FINDS, FIND_LONG, TOWER_USES, banner, box, find, fallen, frame, guardRoom, shelter, tower, type At, type Find, type WallRoof } from './rampart-finds.ts';
+import { CLOTH, DEVICE_COUNT, FINDS, FIND_LONG, LOG_FINDS, TOWER_USES, banner, box, find, fallen, frame, guardRoom, shelter, tower, type At, type Find, type WallRoof } from './rampart-finds.ts';
 import { LIGHT, circleD, len, lineD, norm, polyD, smoothBlob, sub } from './svg.ts';
 
 /** How wide the kerb is, on the side of the houses. */
@@ -144,7 +144,7 @@ export class Builder {
   readonly temper: Temper;
   /** The town's own: its device, and the covering of the roofs on its walls. */
   readonly device: number;
-  readonly tiles: 'tile-red' | 'tile-brown' | 'wood';
+  readonly tiles: 'tile-red' | 'tile-brown' | 'wood' | 'thatch';
   readonly tag: string;
   /** Stretches closed again with other stone, or freshly laid: from, to, and that stone. */
   private mended: { a: Point; b: Point; coat: () => CoatRef }[] = [];
@@ -152,6 +152,8 @@ export class Builder {
   private gone: { c: Point; r: number }[] = [];
   readonly snow: boolean;
   readonly desert: boolean;
+  /** How many lookouts it has so far (each its own). */
+  private looks = 0;
   /** How many steps its stairs have. */
   private treads = 0;
 
@@ -163,7 +165,7 @@ export class Builder {
     this.temper = wallTemper(place.seed, `${place.context?.mood ?? ''} ${place.context?.description ?? ''}`);
     this.age = this.temper === 'patched' ? 2 : this.temper === 'kept' ? 0 : 1;
     this.device = Math.floor(this.rng() * DEVICE_COUNT);
-    this.tiles = this.temper === 'patched' ? 'wood' : this.rng() < 0.5 ? 'tile-red' : 'tile-brown';
+    this.tiles = f.kind === 'logs' ? (this.rng() < 0.6 ? 'thatch' : 'wood') : this.temper === 'patched' ? 'wood' : this.rng() < 0.5 ? 'tile-red' : 'tile-brown';
     this.half = f.thick / 2;
     this.snow = climateOf(place) === 'snow';
     this.desert = climateOf(place) === 'desert';
@@ -1164,9 +1166,11 @@ export class Builder {
   logs() {
     const { f, half } = this;
     const wall = new Pass('logs');
-    const deck = new Pass('decks');
+    const deckPass = new Pass('decks');
     const top = new Pass('lookouts');
     const deep = parapetOf(f);
+    const deck = this.deal(LOG_FINDS[this.temper], 60);
+    const landings = f.ups.map((u) => u.path[u.path.length - 1]);
     for (const line of f.lines) {
       const out = alongside(line, -half);
       const inn = alongside(line, half);
@@ -1176,15 +1180,19 @@ export class Builder {
         const at = frame(out[i - 1], ang);
         this.footOf(out[i - 1], out[i], 0.3);
         this.footOf(inn[i], inn[i - 1], 0.3);
+        this.bank(at, L);
+        const mine = f.walk ? this.logPlan(at, L, landings, deck) : [];
+        for (const [kind, t] of mine) find(this, kind, at, ang, t, deep, f.thick);
         if (f.walk) this.planks(wall, [out[i - 1], out[i], inn[i], inn[i - 1]], at, ang, L, f.thick, deep);
         this.trunks(wall, at, ang, L, deep);
         for (let t = this.span(2, 5); t < L - 1; t += this.span(4, 9)) this.stakes(at, ang, t);
-        if (f.walk && L > 3) for (let t = this.span(1.5, 4); t < L - 1.2; t += this.span(6, 10)) this.kit(wall, at, ang, t, deep + 0.12, f.thick - 0.2);
+        if (f.walk && L > 3) for (let t = this.span(1.5, 4); t < L - 1.2; t += this.span(6, 10)) if (!mine.some(([k, m]) => Math.abs(m - t) < FIND_LONG[k] / 2 + 1.6)) this.kit(wall, at, ang, t, deep + 0.12, f.thick - 0.2);
       }
     }
-    for (const g of f.gates) this.logGate(deck, g);
+    for (const g of f.gates) this.logGate(deckPass, g);
     for (const t of f.towers) this.lookout(top, t);
     for (const u of f.ups) this.ladder(u.kind === 'ladder' ? top : wall, u);
+    this.ditch();
     const g = this.foot;
     const set = (p: Pass): Layer[] => [
       p.flat('under'),
@@ -1192,6 +1200,7 @@ export class Builder {
       p.flat('edge'),
       ...p.tiled('planks', 'floor:planks'),
       p.flat('gaps'),
+      p.flat('aged'),
       p.flat('dim'),
       p.flat('pale'),
       p.flat('shade'),
@@ -1215,29 +1224,72 @@ export class Builder {
       { d: g.d.get('earth') ?? '', className: 'v-rp-earth', width: 1, when: 'plain' },
       g.flat('mouth'),
       g.flat('mouth2'),
+      ...[0, 1, 2].map((n) => g.flat(`bank${n}`)),
+      ...[0, 1, 2, 3, 4].map((n) => g.flat(`ditch${n}`)),
+      g.flat('bank-dark'),
       g.art('bits'),
+      g.art('heap'),
+      g.flat('under'),
+      ...g.tiled('boards', 'floor:planks'),
+      g.flat('gaps'),
+      g.flat('worn-boards'),
+      g.art('rails'),
       g.art('weeds'),
       g.art('stakes'),
       g.art('doors'),
       g.art('things'),
       g.plain('embers'),
       ...set(wall),
-      ...set(deck),
+      ...set(deckPass),
+      ...this.stains(this.top, 'scorch'),
+      ...this.stains(this.top, 'dust'),
+      this.top.flat('lime'),
+      this.top.art('litter'),
+      this.top.art('gear'),
+      this.top.art('laid'),
       ...set(top),
+      ...this.overLayers(),
     );
+  }
+
+  /** What there is to come across on a log walk: about every dozen squares, clear of its gates and ladders. */
+  private logPlan(at: At, L: number, landings: Point[], deck: Find[]): [Find, number][] {
+    const out: [Find, number][] = [];
+    if (L < 5) return out;
+    const n = Math.max(1, Math.round(L / 12));
+    for (let i = 0; i < n; i++) {
+      const t = ((i + 0.5) * L) / n + (n > 1 ? this.span(-1, 1) : 0);
+      const pick = deck.findIndex((k) => {
+        const l = FIND_LONG[k] / 2 + 0.5;
+        return t - l > 0 && t + l < L && !landings.some((p) => dist(p, at(t, 1)) < l + 1.2);
+      });
+      if (pick >= 0) out.push([deck.splice(pick, 1)[0], t]);
+    }
+    return out;
+  }
+
+  /** The bank of earth and field stones the logs stand in, on their outside. */
+  private bank(at: At, L: number) {
+    const n = Math.max(2, Math.round(L / 0.9));
+    const wave = Array.from({ length: n + 1 }, () => this.span(0.75, 1.1));
+    [1.05, 0.8, 0.52].forEach((k, i) => this.foot.put(`bank${i}`, smoothBlob([at(0, 0.2), ...wave.map((w, j) => at((L * j) / n, -w * k)), at(L, 0.2)])));
+    for (let t = this.span(0, 0.4); t < L; t += this.span(0.45, 0.95)) {
+      const p = at(t, -this.span(0.34, 0.72));
+      if (!this.inWay(p, 0.5)) this.set(this.foot, 'heap', this.some(0.72) ? ['stone'] : ['wall-rubble', 'rubble-small'], p, this.span(0.42, 0.78), 0, this.span(0, 6), { fit: true });
+    }
   }
 
   /** A row of sharpened trunks along an edge, each its own size, lashed to a long log behind them. */
   private trunks(pass: Pass, at: At, ang: number, L: number, deep: number) {
-    const n = Math.max(1, Math.round(L / 0.41));
+    const n = Math.max(1, Math.round(L / 0.54));
     const step = L / n;
     pass.put('trunk-shade', polyD(box(at, 0, L, -0.08, deep + 0.02)));
     const m = Math.max(1, Math.round(L / 2.1));
     for (let i = 0; i < m; i++) this.set(pass, 'rails', ['wall-log'], at((L * (i + 0.5)) / m, deep + 0.06 + this.span(-0.02, 0.02)), L / m + 0.12, 0.25, ang + this.span(-0.015, 0.015));
     for (let i = 0; i < n; i++) {
       const t = step * (i + 0.5) + this.span(-0.03, 0.03);
-      const r = this.span(0.45, 0.61);
-      this.set(pass, 'trunks', [this.some(0.09 + this.worn * 0.2) ? 'wall-post' : 'wall-spike'], at(t, deep / 2 - 0.02 + this.span(-0.06, 0.06)), r, r, this.span(0, 6));
+      const r = this.span(0.6, 0.8);
+      this.set(pass, 'trunks', [this.some(0.09 + this.worn * 0.2) ? 'wall-post' : 'wall-spike'], at(t, deep / 2 - 0.09 + this.span(-0.07, 0.07)), r, r, this.span(0, 6));
       // (rope round every third one and the rail, an iron strap now and then)
       if (i % 3 === 1) for (const o of [-0.05, 0.02]) pass.put('rope', lineD(at(t + o - 0.03, deep - 0.05), at(t + o + 0.05, deep + 0.19)));
       else if (this.some(0.05)) pass.put('iron', lineD(at(t - 0.32, deep - 0.02), at(t + 0.32, deep - 0.02)));
@@ -1253,6 +1305,7 @@ export class Builder {
     }
     pass.put('edge', polyD(quad));
     pass.lay('planks', ang + Math.PI / 2, polyD(quad));
+    pass.put('aged', polyD(quad));
     for (let t = this.span(0.2, 0.4); t < L; t += this.span(0.3, 0.46)) {
       pass.put('gaps', lineD(at(t, deep), at(t + this.span(-0.02, 0.02), thick - 0.04)));
       if (this.some(0.3)) pass.put(this.some(0.6) ? 'dim' : 'pale', polyD(box(at, t, t + 0.34, deep, thick - 0.05)));
@@ -1291,6 +1344,12 @@ export class Builder {
       this.trunks(pass, o, g.a, g.len, deep);
       this.set(pass, 'gear', ['wall-brazier'], at((this.some(0.5) ? 1 : -1) * (l - 0.7), d - 0.6), 0.75, 0.75, this.span(0, 1), { fit: true });
       this.set(pass, 'gear', ['wall-rack'], at(0, -d + deep + 0.42), 1.4, 0.46, g.a);
+      // (a roof over it: the strongest thing in the village)
+      if (road) {
+        shelter(this, at(0, 0.1), g.a, g.len + 0.7, g.d + 0.7);
+        for (const e of [-1, 1]) this.set(this.over, 'poles', ['wall-shield'], at(e * (w + 0.75), -d - 0.42), 0.62, 0.62, g.a + e * 0.3, { fit: true });
+        banner(this, frame(g, g.a), g.a, 0, -d - 0.25, -d - 1.7, 1);
+      }
     } else {
       // (no walk over it: a block of upright logs either side, a beam across)
       for (const e of [-1, 1]) {
@@ -1299,7 +1358,10 @@ export class Builder {
         pass.put('under', polyD(box(at, a, a + l - w, -d, d)));
         for (let q = 0.25; q < g.d; q += 0.42) for (let t = 0.22; t < l - w; t += 0.42) this.set(pass, 'trunks', ['wall-spike'], o(t, q), 0.5, 0.5, this.span(0, 6));
       }
-      if (road) this.set(pass, 'rails', ['wall-log'], at(0, 0), g.w + 0.9, 0.34, g.a);
+      if (road) {
+        for (const q of [-0.16, 0.16]) this.set(pass, 'rails', ['wall-log'], at(0, q), g.w + 1.4, 0.36, g.a + q * 0.06);
+        for (const t of [-1, 0, 1]) this.set(this.over, 'poles', ['wall-shield'], at(t * g.w * 0.27, -0.28), 0.6, 0.6, g.a + t * 0.4, { fit: true });
+      }
     }
     // Its big corner posts.
     for (const t of [-w - 0.18, w + 0.18]) for (const q of [-d + 0.12, d - 0.12]) this.set(pass, 'posts', ['wall-post'], at(t, q), 0.62, 0.62, this.span(0, 6));
@@ -1322,7 +1384,11 @@ export class Builder {
     this.set(pass, 'gear', ['wall-spear'], at(-s * (w - 0.72), 0.1), 0.13, 1.5, t.a + this.span(-0.06, 0.06));
     this.set(pass, 'gear', ['wall-spear'], at(-s * (w - 0.86), 0), 0.13, 1.5, t.a + this.span(-0.06, 0.06));
     if (this.some(0.6)) this.set(pass, 'gear', ['furniture:barrel'], at(-s * (w - 0.95), -d + 1), 0.62, 0.62, this.span(0, 6));
-    if (this.some(0.6)) this.set(pass, 'top', ['wall-flag'], at(s * (w - 0.1), -d - 0.4), 1.5, 0, t.a + Math.PI / 2 + s * 0.5, { fit: true, v: this.flag });
+    const n = this.looks++;
+    if (n % 3 === 0) shelter(this, at(0, -0.12), t.a, t.w + 0.9, t.d + 0.5);
+    else if (n % 3 === 1) banner(this, at, t.a, 0, -d + 0.05, -d - 1.5, 1);
+    else this.set(this.over, 'poles', ['furniture:lean-to'], at(0, -d + 0.95), t.w - 0.2, 1.6, t.a);
+    if (n % 3 !== 1) this.set(pass, 'top', ['wall-flag'], at(s * (w - 0.1), -d - 0.4), 1.5, 0, t.a + Math.PI / 2 + s * 0.5, { fit: true, v: this.flag });
   }
 
   /** A ladder leaning on the edge, or stairs of split logs. */

@@ -71,9 +71,10 @@ export function banner(b: Builder, at: At, a: number, t: number, q0: number, q1:
 }
 
 /** A roof of tiles or shingles on posts, over part of the wall. */
-function roof(b: Builder, c: Point, a: number, w: number, h: number, kind: 'hip' | 'gable' | 'lean', look: 'tile-red' | 'tile-brown' | 'wood') {
+function roof(b: Builder, c: Point, a: number, w: number, h: number, kind: 'hip' | 'gable' | 'lean', look: Builder['tiles']) {
   const g = roofGeometry({ ...c, w, h, a, roof: kind });
   const outline = polyD(rect(c.x, c.y, w, h, a));
+  const cap = look === 'thatch' ? 'thatch' : 'wood';
   const layers: Layer[] = [{ d: outline, className: 'v-rp-roof-under', width: 0.7 }];
   let eaves = '';
   for (const f of g.facets) {
@@ -88,8 +89,8 @@ function roof(b: Builder, c: Point, a: number, w: number, h: number, kind: 'hip'
   layers.push(
     { d: eaves, className: 'v-rp-eave', width: 0.5 },
     { d: eaves, className: 'v-rp-eave', width: 0.2 },
-    { d: ridges, className: 'v-ridge-dark v-cap-wood' },
-    { d: ridges, className: 'v-ridge-cap v-cap-wood' },
+    { d: ridges, className: `v-ridge-dark v-cap-${cap}` },
+    { d: ridges, className: `v-ridge-cap v-cap-${cap}` },
     { d: gables, className: 'v-barge-dark' },
     { d: gables, className: 'v-barge' },
     { d: outline, className: 'v-building-outline' },
@@ -350,6 +351,13 @@ export const FINDS: Record<Temper, Find[]> = {
   patched: ['breach', 'hides', 'scaffold', 'crows', 'hoarding', 'covered', 'sentry'],
   garrison: ['hoarding', 'sentry', 'hides', 'banner', 'hoarding', 'covered'],
   merchants: ['banner', 'covered', 'sentry', 'scaffold', 'hides'],
+};
+/** On the walk behind a palisade. */
+export const LOG_FINDS: Record<Temper, Find[]> = {
+  kept: ['covered', 'banner', 'sentry', 'crows'],
+  patched: ['hides', 'crows', 'covered', 'sentry'],
+  garrison: ['sentry', 'hides', 'banner', 'covered'],
+  merchants: ['covered', 'hides', 'banner', 'sentry'],
 };
 /** How long each is along the wall (squares). */
 export const FIND_LONG: Record<Find, number> = { hoarding: 5.4, covered: 6, sentry: 3, scaffold: 5.6, breach: 6, hides: 5, crows: 4, banner: 3 };
