@@ -82,7 +82,7 @@ function runOut(open: Uint8Array, w: number, h: number, fx: number, fy: number, 
         if ((!dx && !dy) || nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
         const n = ny * w + nx;
         if (!open[n] || (dx && dy && (!open[y * w + nx] || !open[ny * w + x]))) continue;
-        const d = far[k] + (dx && dy ? 0.3 : 0.25);
+        const d = far[k] + (dx && dy ? 0.34 : 0.25);
         if (d >= far[n] - 1e-4 || d > most) continue;
         far[n] = d;
         (rings[Math.round(d * 20)] ??= []).push(n);

@@ -1187,7 +1187,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
   100% { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .map-hits .strike-number { animation: none; } }
-.strike-edge { position: absolute; width: max-content; left: 50%; bottom: 20px; translate: -50% 0; z-index: 15; max-width: min(72vw, 1100px); pointer-events: none; }
+.strike-edge { position: absolute; width: max-content; left: 50%; bottom: 20px; translate: -50% 0; z-index: 15; max-width: min(72vw, 1100px); pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .strike-edge.fight { bottom: 156px; }
 .strike-edge.on-dm { max-width: 90%; }
 .strike-line { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 14px; padding: 6px 18px; border-radius: var(--r); background: rgb(20 12 6 / 0.78); color: #f3e5c4; font-size: var(--fs-l); }

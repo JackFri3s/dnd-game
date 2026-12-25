@@ -1,5 +1,5 @@
-import { type Point, crowds, freeSpotNear } from '../../shared/geometry.ts';
-import { onSquares, spanOf, type Step } from '../../shared/grid.ts';
+import { type Point, crowds, dist, freeSpotNear, inRange } from '../../shared/geometry.ts';
+import { onSquares, snapToSquare, spanOf, type Step } from '../../shared/grid.ts';
 import { inParty, tokenForCharacter, tokensOfLeaver } from '../../shared/party.ts';
 import { crossesWall } from '../../shared/places.ts';
 import { putDown } from '../../shared/walk.ts';
@@ -45,6 +45,9 @@ export function freeSpot(room: StoredRoom, start: Step, exceptId?: string, span 
   return freeSpotNear({ x: start.x, y: start.y }, taken, room.board, (p) => crossesWall(place, start, p) || inRampart(place.features, p) || filled(place?.features, p), span);
 }
 
+/** Where someone stands in the picture (before the fight it stood there). */
+const drawnAt = (t: Token): Point => ({ x: t.x + (t.off?.x ?? 0), y: t.y + (t.off?.y ?? 0) });
+
 const standing = (room: StoredRoom) => ({ board: room.board, place: room.places[room.placeId], tokens: Object.values(room.tokens) });
 
 /**
@@ -80,7 +83,14 @@ export function settleOnSquares(room: StoredRoom, seen: (t: Token) => boolean = 
     const from = { x: t.x, y: t.y };
     // (not on a stall or a wagon next to it, unless it was put up there)
     const top = filled(features, from);
-    Object.assign(t, freeSpotNear(from, others, room.board, (p) => crossesWall(place, from, p) || (!top && filled(features, p)), spanOf(t) || 1));
+    const span = spanOf(t) || 1;
+    const bad = (p: Point) => crossesWall(place, from, p) || (!top && filled(features, p));
+    // Whoever stood right beside someone is still within 5 ft of them: rounding mustn't pull them apart.
+    const beside = others.filter((o) => dist(from, drawnAt(o)) < (span + (spanOf(o) || 1)) / 2 + 0.3);
+    const near = freeSpotNear(from, others, room.board, bad, span);
+    const apart = (p: Point) => beside.filter((o) => !inRange({ ...t, ...p }, o, 5)).length;
+    const spots = !apart(near) ? [] : [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => snapToSquare({ x: near.x + dx, y: near.y + dy }, span, room.board))).filter((p) => dist(p, from) < 1.2 && !bad(p) && !crowds(p, span, others));
+    Object.assign(t, [near, ...spots].sort((a, b) => apart(a) - apart(b) || dist(a, from) - dist(b, from))[0]);
     const [x, y] = [from.x - t.x, from.y - t.y].map((v) => Math.round(v * 1000) / 1000);
     if (Math.hypot(x, y) <= 1.5) t.off = { x, y };
     else delete t.off;
@@ -179,7 +189,8 @@ export function ensurePlayerToken(room: StoredRoom, member: StoredMember) {
     color: member.color,
     ownerId: member.id,
     // Join the party where it is (or where the table is looking).
-    ...freeSpot(room, partyCentre(room) ?? room.view),
+    // (beside the others with some room between them; in a fight the nearest free square)
+    ...(room.combat ? freeSpot : roomySpot)(room, partyCentre(room) ?? room.view),
   });
   Object.assign(token, { characterId: character.id, speedFt: character.summary.speedFt });
 }

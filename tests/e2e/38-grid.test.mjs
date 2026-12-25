@@ -76,6 +76,17 @@ export default async function (t) {
   await ana.getByRole('button', { name: 'Cancel' }).click();
   for (const page of [dm, table]) await page.getByTestId('area-preview').waitFor({ state: 'detached' });
 
+  // A spot is chosen, then she Dashes: what is left goes up at once.
+  await ana.getByTestId('pick-back').click();
+  const here = await centre(ana.getByTestId('token-Ana'));
+  await ana.touchscreen.tap(here.x + unit, here.y);
+  await ana.getByTestId('move-path').waitFor();
+  const left = async () => Number(/(\d+) ft left/.exec(await ana.getByTestId('move-distance').textContent())?.[1]);
+  const had = await left();
+  await dm.getByTestId('tab-combat').click();
+  await dm.getByTestId('combat-panel').getByRole('button', { name: 'Dash' }).click();
+  await until(async () => (await left()) === had + 30, 'the feet left go up after a Dash');
+
   // The DM wants to see the grid: lines on every screen, and gone again.
   await dm.getByTestId('scene-menu').click();
   await dm.getByTestId('grid-toggle').click();

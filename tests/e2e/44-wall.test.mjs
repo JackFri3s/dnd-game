@@ -40,7 +40,8 @@ export default async function (t) {
   await until(() => onPhone.place?.id === onDm.place.id, "the phone should show the town", { timeout: 45000 });
   const tokenOf = (seen, name) => seen.state?.tokens.find((x) => x.name === name);
 
-  // The DM brings Ana to the foot of the stairs nearest her (from the DM's map, zoomed to fit).
+  // The DM brings Ana to the foot of the stairs nearest her (from the DM's map, zoomed to fit;
+  // she stands where she is put, not in the middle of a square).
   const me = await until(() => tokenOf(onDm, 'Ana'), 'Ana should be in the town');
   const up = [...wall.ups].sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0];
   const foot = up.path[0];
@@ -48,7 +49,7 @@ export default async function (t) {
     const ana0 = await centre(dm.getByTestId('token-Ana'));
     const to = await toScreen(dm, foot);
     await drag(dm, ana0, to);
-    return until(() => tokenOf(onDm, 'Ana').x === foot.x && tokenOf(onDm, 'Ana').y === foot.y, 'moved', { timeout: 1500 }).catch(() => false);
+    return until(() => Math.hypot(tokenOf(onDm, 'Ana').x - foot.x, tokenOf(onDm, 'Ana').y - foot.y) < 0.6, 'moved', { timeout: 1500 }).catch(() => false);
   }, 'the DM should put Ana at the foot of the stairs', { timeout: 20000, every: 500 });
 
   await ana.getByTestId('wall-go').filter({ hasText: 'Go up on the wall' }).click();

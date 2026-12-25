@@ -110,6 +110,8 @@ export interface OverlaySpec {
   distance: { lines: string[]; x: number; y: number; over: boolean } | null;
   /** A textured map (some colours differ). */
   tex: boolean;
+  /** Pale ground (paper, snow): light on it is a warm glow, not more white. */
+  pale: boolean;
 }
 
 /** Soft round spots (a token's shadow on the ground, the warm glow of the one whose turn it is), made once. */
@@ -603,11 +605,13 @@ export class Overlay {
       c.addChild(gr);
     });
 
-    this.fields.update(`${spec.tex}${spec.fields.map((f) => f.key).join('|')}`, (c) => {
+    this.fields.update(`${spec.tex}${spec.pale}${spec.fields.map((f) => f.key).join('|')}`, (c) => {
       for (const f of spec.fields) {
         const pic = this.fieldPic(f);
         if (!pic) continue;
-        for (const [texture, blend, tint, alpha] of spec.tex
+        for (const [texture, blend, tint, alpha] of spec.pale
+          ? ([[pic.texture, 'multiply', 0xffd98c, 0.7], [pic.texture, 'normal', 0xffc65a, 0.2]] as const)
+          : spec.tex
           ? ([[pic.glow, 'multiply', 0xffe6b4, 1], [pic.texture, 'add', 0xffd68a, 0.22]] as const)
           : ([[pic.texture, 'normal', 0xf0c25a, 0.34]] as const)) {
           const light = new Sprite(texture);

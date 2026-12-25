@@ -284,7 +284,9 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
       <TableRegion state={state} />
       <InitiativeBar state={state} both={!!state.table.flat} width={screen.w} />
       <div className={`strike-edge ${state.combat ? 'fight' : ''}`}>
-        {waits.length ? <WaitingBar waits={waits} /> : <StrikeLine state={state} strikes={strikes} />}
+        {/* (what the first one's strike did stays readable while the next one is asked) */}
+        <StrikeLine state={state} strikes={strikes} />
+        {waits.length > 0 && <WaitingBar waits={waits} />}
       </div>
       <RecapOverlay state={state} />
       <RollToasts state={state} flat={!state.table.flat} avoid={{ points: tokenSpots, screen }} told={new Set([...strikes.map((s) => s.id), ...(state.attempts ?? []).flatMap((a) => a.rollIds ?? [])])} />

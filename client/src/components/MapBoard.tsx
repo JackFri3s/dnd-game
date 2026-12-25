@@ -31,6 +31,7 @@ import { type Step, cellsOf, snapToSquare, spanOf, squaresCovered } from '../../
 import { planMove, reachable, type MoveWorld } from '../../../shared/movement.ts';
 import { heightAt } from '../../../shared/rampart.ts';
 import { tallNear } from '../../../shared/solid.ts';
+import { climateOf } from '../map/climate.ts';
 import { SIDE_ROTATION, facingSide } from '../seats.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 import type { Entrance } from '../../../shared/places.ts';
@@ -998,6 +999,7 @@ export function MapBoard({
   const spec: OverlaySpec = {
     px,
     tex,
+    pale: !place || place.ground === 'paper' || climateOf(place) === 'snow',
     highlights: [highlight, local].flatMap((h, i) => (h && !h.field ? [{ kind: h.kind, near: h.near, far: h.far, local: i === 1 }] : [])),
     fields: [highlight?.field, local?.field, field].flatMap((f) => (f ? [f] : [])).filter((f, i, all) => all.findIndex((x) => x.key === f.key) === i),
     areas: areaShapes.map(({ area, d, label: at }) => {

@@ -243,7 +243,8 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
       {dmSound === 'on' && <TableSound state={state} volume={dmVolume} along={state.playing} />}
       <div className="game-board" ref={boardRef}>
         <div className="strike-edge on-dm">
-          {waits.length ? <WaitingBar waits={waits} onSkip={(askId) => run(store.request('reaction:skip', { askId }))} /> : <StrikeLine state={state} strikes={strikes} />}
+          <StrikeLine state={state} strikes={strikes} />
+          {waits.length > 0 && <WaitingBar waits={waits} onSkip={(askId) => run(store.request('reaction:skip', { askId }))} />}
         </div>
         <div className="attempt-edge">
           <AttemptResult state={state} />

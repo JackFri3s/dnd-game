@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { areaSquares, dist } from '../../shared/geometry.ts';
+import { areaSquares, dist, inRange } from '../../shared/geometry.ts';
 import { setDown } from '../../shared/arrive.ts';
 import { onSquares, putAt, tapped, tooClose } from '../../shared/grid.ts';
 import { foeBeside, type MoveWorld } from '../../shared/movement.ts';
@@ -88,6 +88,18 @@ test('a fight gives everyone squares of their own, nobody is drawn elsewhere, an
   assert.equal(new Set(all.map((x) => `${x.x},${x.y}`)).size, 4);
   await combatRequests['combat:end'](t.as('dm'), {} as never);
   for (const [i, x] of all.entries()) assert.ok(!x.off && dist(x, was[i]) < 0.002);
+});
+
+test('two who stand side by side are within 5 ft of each other when the fight begins', () => {
+  for (let i = 0; i < 40; i++) {
+    const [x, y, a] = [5 + i / 40, 5 + ((i * 7) % 40) / 40, (i / 40) * Math.PI * 2];
+    const t = game([tok('ana', x, y), foe('g', x + Math.cos(a) * 1.02, y + Math.sin(a) * 1.02)]);
+    t.room.combat = { round: 0, turn: 0, order: [], moved: {}, used: {} };
+    settleOnSquares(t.room);
+    const { ana, g } = t.room.tokens;
+    assert.ok(inRange(ana, g, 5) && dist(ana, g) > 0.9, `${JSON.stringify([x, y, a, ana.x, ana.y, g.x, g.y])}`);
+    assert.ok(dist(drawn(g), { x: x + Math.cos(a) * 1.02, y: y + Math.sin(a) * 1.02 }) < 0.002);
+  }
 });
 
 test('nobody the players see is moved aside for someone hidden when a fight begins', () => {
