@@ -11,6 +11,7 @@
   on the map and the sheet shows only what works there, best first (`FightSheet.tsx`, order and reasons in
   `shared/options.ts`) and the dock moves into
   the menu, so the map stays in view. Nothing should need precise taps on the map.
+- **Reactions**: one card for all of them (`Reaction.tsx`, asked by `worker/room/reactions.ts`): the fight waits, the DM can go on without.
 - **DM device** (`DmGame.tsx`): a tablet or laptop. The map with a toolbar over it (Undo, the **Scene** menu: fog,
   time of day, weather, grid, passing time; the **Main Screen** menu; Start a fight; the menu), and the panel with
   four tabs: **Places** (where the party is, ways in and out, further away), **Creatures** (add, or the one tapped

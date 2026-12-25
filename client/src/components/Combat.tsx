@@ -30,7 +30,8 @@ import { Icon } from './Icon.tsx';
 /** "1d8+3 slashing" -> dice, bonus and type. */
 export function parseDamageText(text: string) {
   const dice = [...text.matchAll(/(\d+)d(\d+)/g)].map((m) => ({ count: Number(m[1]), sides: Number(m[2]) }));
-  const bonus = Number(text.match(/d\d+\s*([+-−]\s*\d+)/)?.[1]?.replace('−', '-').replace(/\s/g, '') ?? 0);
+  // ("3 bludgeoning", a punch: no dice at all)
+  const bonus = Number((dice.length ? undefined : text.match(/^\s*(\d+)\b/)?.[1]) ?? text.match(/d\d+\s*([+-−]\s*\d+)/)?.[1]?.replace('−', '-').replace(/\s/g, '') ?? 0);
   const type = text.match(/[a-zA-Z]+\s*$/)?.[0] ?? '';
   return { dice, bonus, type };
 }
@@ -957,7 +958,7 @@ export function CombatPanel({
                 <h3 className="section-title grow">Attacks</h3>
               </div>
               <MonsterHelper key={current.id} store={store} state={state} token={current} monster={monster} onRoll={(r) => onRoll?.(r)} />
-              <AttackCards monster={monster} token={current} targeting={targeting} />
+              <AttackCards store={store} monster={monster} token={current} targeting={targeting} />
             </>
           )}
           <h3 className="label-caps">This turn</h3>
@@ -1073,7 +1074,29 @@ function saveAim(token: Token, a: RulesMonster['actions'][number]): Parameters<R
 }
 
 /** A monster's attacks as cards: to hit, damage and reach, and a button to aim it. */
-function AttackCards({ monster, token, targeting }: { monster: RulesMonster; token: Token; targeting: ReturnType<typeof useTargeting> }) {
+/** A monster's spells are only words in its stat block: this says it casts one, for whoever may Counterspell it. */
+function CastingButton({ store, token }: { store: GameStore; token: Token }) {
+  const [said, setSaid] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const say = () => {
+    setBusy(true);
+    store
+      .request('combat:casting', { tokenId: token.id })
+      .then((r) => setSaid(r.stopped ? 'Stopped by Counterspell: nothing happens, and its Action is used.' : 'Nobody stops it: go ahead with the spell.'), (e: Error) => setSaid(e.message))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <>
+      <button className="button block" disabled={busy} onClick={say} data-testid="casts-spell">
+        <Icon name="sparkle" size={18} />
+        It casts a spell
+      </button>
+      {said && <p className="hint" role="status">{said}</p>}
+    </>
+  );
+}
+
+function AttackCards({ store, monster, token, targeting }: { store: GameStore; monster: RulesMonster; token: Token; targeting: ReturnType<typeof useTargeting> }) {
   const { unit } = useSettings();
   const fmt = (ft: number) => formatDistance(ft, unit);
   const actions = [...monster.actions, ...monster.bonusActions].filter((a) => (a.attack !== undefined && a.damage?.length) || a.dc);
@@ -1081,6 +1104,7 @@ function AttackCards({ monster, token, targeting }: { monster: RulesMonster; tok
   const sequence = multi ? multiattackSequence(multi.desc, monster.actions.filter((a) => a.attack !== undefined && a.damage?.length)) : [];
   return (
     <div className="attack-cards">
+      {monster.actions.some((a) => /spellcasting/i.test(a.name)) && <CastingButton store={store} token={token} />}
       {sequence.length > 1 && (
         <div className="attack-card lead">
           <span className="attack-big">

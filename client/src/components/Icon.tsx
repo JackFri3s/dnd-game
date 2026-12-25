@@ -43,6 +43,7 @@ const PATHS = {
   speaker: 'M4 9h4l5-4v14l-5-4H4z M16.5 9l4.5 6 M21 9l-4.5 6',
   speakerOn: 'M4 9h4l5-4v14l-5-4H4z M16 9a4 4 0 0 1 0 6 M18.5 6.5a7.5 7.5 0 0 1 0 11',
   check: 'M5 12.5l4.5 4.5L19 7',
+  clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16 M12 8v4.5l3 2',
   arrowRight: 'M4 12h15 M13 6l6 6-6 6',
   swap: 'M4 8h14 M14 4l4 4-4 4 M20 16H6 M10 12l-4 4 4 4',
   house: 'M4 11l8-7 8 7 M6 9.5V20h12V9.5',

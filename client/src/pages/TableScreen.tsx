@@ -7,6 +7,7 @@ import { MapBoard } from '../components/MapBoard.tsx';
 import { read, write } from '../socket.ts';
 import { useSettings } from '../settings.ts';
 import { CalibrationCard } from '../components/CalibrationCard.tsx';
+import { WaitingBar } from '../components/Reaction.tsx';
 import { StrikeLine, useStrikes } from '../components/Strikes.tsx';
 import { RollToasts } from '../components/RollToasts.tsx';
 import { InitiativeBar, combatInfo } from '../components/Combat.tsx';
@@ -230,6 +231,7 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
   useFullscreenKey();
   const bubbles = useBubbles(state);
   const strikes = useStrikes(store);
+  const { waits } = useGame(store);
   const wantsSound = useSettings().sound !== 'off';
   const [screen, setScreen] = useState({ w: window.innerWidth, h: window.innerHeight });
   useEffect(() => {
@@ -280,7 +282,7 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
       <TableRegion state={state} />
       <InitiativeBar state={state} both={!!state.table.flat} width={screen.w} />
       <div className={`strike-edge ${state.combat ? 'fight' : ''}`}>
-        <StrikeLine state={state} strikes={strikes} />
+        {waits.length ? <WaitingBar waits={waits} /> : <StrikeLine state={state} strikes={strikes} />}
       </div>
       <RecapOverlay state={state} />
       <RollToasts state={state} flat={!state.table.flat} avoid={{ points: tokenSpots, screen }} told={new Set(strikes.map((s) => s.id))} />

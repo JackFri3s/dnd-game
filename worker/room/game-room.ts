@@ -34,6 +34,9 @@ const HANDLERS: AllHandlers = {
   ...artRequests,
 };
 
+/** What has to wait while someone decides on a Reaction. */
+const HELD = new Set<ClientMessage['type']>(['combat:next', 'combat:attack', 'combat:save', 'combat:act', 'combat:cast', 'combat:casting', 'spell:effect', 'spell:missile', 'spell:weapon', 'token:move', 'dm:undo']);
+
 /**
  * One game. Every device in the game holds a WebSocket to the same GameRoom,
  * which keeps the game's state and saves it in its own storage, so a game
@@ -114,6 +117,8 @@ export class GameRoom extends DurableObject<Env> {
     }
     if (typeof msg?.id !== 'number') return;
     const { clientId } = ws.deserializeAttachment() as Attachment;
+    // Waiting for someone's real dice or Reaction can take a while: say so, or the asker gives up.
+    const busy = setInterval(() => send(ws, { type: 'busy', id: msg.id }), 4000);
     try {
       // The DM's changes can be undone: remember what they changed.
       const room = await this.game.load();
@@ -125,6 +130,8 @@ export class GameRoom extends DurableObject<Env> {
       if (!(err instanceof GameError)) console.error(err);
       const error = err instanceof GameError ? err.message : 'Something went wrong on the server.';
       send(ws, { type: 'reply', id: msg.id, ok: false, error });
+    } finally {
+      clearInterval(busy);
     }
   }
 
@@ -151,6 +158,8 @@ export class GameRoom extends DurableObject<Env> {
     const room = await this.game.load();
     if (!room) throw new GameError('This game no longer exists.');
     if (!Object.hasOwn(HANDLERS, msg.type)) throw new GameError('Unknown request.');
+    // The fight stands still while someone decides on a Reaction (answering it, or going on, is never held up).
+    if (HELD.has(msg.type) && room.combat && this.game.held()) throw new GameError('Wait a moment: someone is deciding on a Reaction. (The DM can go on without it.)');
     const ctx: Ctx = { game: this.game, room, me: room.members[clientId], clientId, ws };
     return (HANDLERS[msg.type] as (ctx: Ctx, msg: ClientMessage) => Promise<unknown>)(ctx, msg);
   }

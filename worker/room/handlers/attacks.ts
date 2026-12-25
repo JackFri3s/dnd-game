@@ -5,12 +5,13 @@ import { type Step, snapToSquare, spanOf, spanOfSize } from '../../../shared/gri
 import { heightAt } from '../../../shared/rampart.ts';
 import type { Area, DiceRoll, Requests, RollOutcome, SpellCast, TimedEffect, Token } from '../../../shared/protocol.ts';
 import { IGNORES_COVER, LASTING, ONLY_ON, PULSING, PUSHES_FT, REVIVIFY_ROUNDS, SAVE_MEANS, SPIRITUAL_WEAPON, SPIRITUAL_WEAPON_MOVE_FT, TELEPORTS, attackRollsOf, damageLine, missileDarts, rollLine, spellRounds, spiritualWeaponDice } from '../../../shared/spells.ts';
-import { castOf, cleanName, cleanTitle, num, requireDmOrOwner, requirePerson, sanitizeStats } from '../clean.ts';
+import { castOf, cleanName, cleanTitle, num, requireDmOrOwner, requirePerson, requireRole, sanitizeStats } from '../clean.ts';
 import { diceList } from '../dice.ts';
 import { AREA_FLARE_MS, type Game } from '../game.ts';
-import { acOf, addCondition, isLightWeapon, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, isTurnOf, markUsed, planAmmo, planUse, profOf, pushAway, rollSave, saveMode, sheetOf, spellDcOf, spellInfo, stabilize, useSlot, useUpMarks, weaponMasteryOf } from '../rules.ts';
+import { acOf, addCondition, isLightWeapon, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, isTurnOf, markUsed, planAmmo, planUse, profOf, pushAway, rollSave, saveMode, sheetOf, spellDcOf, spellInfo, stabilize, useUpMarks, weaponMasteryOf } from '../rules.ts';
 import { addToken, freeSpot, rollerOf } from '../tokens.ts';
 import { playersSee } from '../players.ts';
+import { offerCounterspell, offerShield } from '../reactions.ts';
 import { type Ctx, GameError, type Handlers, type StoredMember, type StoredRoom } from '../types.ts';
 import { usesLeft } from '../../../shared/rest.ts';
 import { ABILITIES, classLevels } from '../../../shared/rules.ts';
@@ -53,24 +54,6 @@ const UNSEEN = "You can't see anything there.";
  */
 export function requireSeen(ctx: Ctx, t: Token | undefined): asserts t is Token {
   if (ctx.me?.role === 'player' && (!t || !playersSee(ctx.game.partySight(ctx.room), t))) throw new GameError(UNSEEN);
-}
-
-/** Shield (a reaction): when a hit would miss against AC + 5 (or Magic Missile is aimed at it), its caster may cast it. */
-async function offerShield(game: Game, room: StoredRoom, target: Token, question: string): Promise<boolean> {
-  const c = characterOf(room, target);
-  if (!c || !target.ownerId || target.shielded) return false;
-  if (!c.spells.includes('shield')) return false;
-  if (room.combat?.used[target.id]?.reaction) return false;
-  const slots = c.summary.slots ?? [];
-  const level = slots.findIndex((n, i) => n > (c.spellSlotsUsed[i] ?? 0));
-  if (level < 0) return false;
-  const choice = await game.askChoice(target.ownerId, `${question} ${level + 1} spell slot.`, [{ id: 'shield', label: 'Cast Shield' }]);
-  if (choice !== 'shield') return false;
-  useSlot(room, c, level + 1);
-  // It lasts until the start of its next turn (outside a fight: just this attack).
-  if (room.combat) target.shielded = true;
-  if (room.combat) markUsed(room.combat, target.id, { reaction: true });
-  return true;
 }
 
 /**
@@ -233,7 +216,7 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
   let hit = d20 >= critMin || (d20 !== 1 && rollTotal >= ac);
   // Reactions: Shield can turn a hit into a miss.
   let shieldNote = '';
-  if (hit && d20 < critMin && rollTotal < ac + 5 && (await offerShield(game, room, target, `${target.name} is hit (${rollTotal} against AC ${ac}). Cast Shield? +5 AC until your next turn, so this attack misses. Uses your reaction and a level`))) {
+  if (hit && d20 < critMin && rollTotal < ac + 5 && (await offerShield(game, room, target, attacker, { roll: { hits: rollTotal, ac } }))) {
     ac += 5;
     hit = false;
     shieldNote = `${target.name} casts Shield`;
@@ -316,6 +299,28 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
   return { roll, ...(cleaveFrom ? { cleaveFrom } : {}) };
 }
 
+/**
+ * An Opportunity Attack: whoever controls the creature is asked, and strikes with what their
+ * screen offers (a character's own weapon, a monster's own attack). Checked like any attack.
+ */
+export async function offerStrike(ctx: Ctx, attacker: Token, mover: Token): Promise<void> {
+  const { game, room } = ctx;
+  if (attacker.ownerId && !playersSee(game.partySight(room), mover)) return; // (only what you can see)
+  const answer = await game.askReaction(room, attacker, {
+    kind: 'strike',
+    tokenId: attacker.id,
+    targetId: mover.id,
+    title: 'Opportunity Attack?',
+    text: [`${mover.name} walks out of ${attacker.ownerId ? 'your' : `${attacker.name}'s`} reach.`],
+    cost: attacker.ownerId ? 'Uses your Reaction' : 'Uses its Reaction',
+    yes: 'Strike',
+    no: attacker.ownerId ? 'Let it go' : 'Let them go',
+  });
+  const me = answer && room.members[answer.by];
+  if (answer?.choice !== 'yes' || !answer.attack || !me || room.tokens[mover.id] !== mover) return;
+  await attackWith({ ...ctx, me }, attacker, mover, { ...answer.attack, melee: true, cast: undefined, cleave: undefined, nick: undefined, bonusAction: undefined }, { spend: () => room.combat && markUsed(room.combat, attacker.id, { reaction: true }) });
+}
+
 /** An instant area is marked done and taken off the map a few seconds later (after its flare). */
 function clearAreaSoon(game: Game, room: StoredRoom, area: Area) {
   area.done = Date.now();
@@ -333,6 +338,19 @@ function castFrom(msg: { cast?: SpellCast; spell: string; slotLevel?: number }):
 
 /** Attacks, saving throws, healing and spells. */
 export const attacksRequests = {
+  'combat:casting': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    // The DM says a monster casts a spell (its stat block only describes them): anyone who can
+    // may answer with Counterspell before the DM goes on.
+    requireRole(me, 'dm');
+    const caster = room.tokens[msg.tokenId];
+    if (!caster) throw new GameError('Token not found.');
+    const stopped = await offerCounterspell(game, room, caster);
+    if (stopped && room.combat) markUsed(room.combat, caster.id, { action: true });
+    await game.commit(room);
+    return { stopped } satisfies Requests['combat:casting']['result'];
+  },
+
   'spell:effect': async (ctx, msg) => {
     const { game, room, me } = ctx;
     // Bless, Bane, Shield of Faith, Hunter's Mark…: they work on every roll until concentration ends.
@@ -643,7 +661,7 @@ export const attacksRequests = {
     // Shield (a reaction) stops the darts aimed at its caster.
     const shielded = new Set<string>();
     for (const t of new Set(perDart)) {
-      if (await offerShield(game, room, t, `${t.name} is targeted by Magic Missile. Cast Shield? You take no damage from the darts, and +5 AC until your next turn. Uses your reaction and a level`)) shielded.add(t.id);
+      if (await offerShield(game, room, t, caster, 'missile')) shielded.add(t.id);
     }
     const [rolls] = await game.askDice(room, me.id, `${caster.name}: Magic Missile (${darts} darts, 1d4 + 1 each)`, [{ sides: 4, count: darts }]);
     const outcomes: RollOutcome[] = [];

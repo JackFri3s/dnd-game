@@ -1,37 +1,20 @@
 import { npcGroup } from '../../../shared/art.ts';
 import { SPIRITUAL_WEAPON } from '../../../shared/spells.ts';
-import { type Point, crowds, dist, inRange, onBoard } from '../../../shared/geometry.ts';
+import { crowds, dist, inRange, onBoard } from '../../../shared/geometry.ts';
 import { type Step, snapToSquare, spanOf, spanOfSize } from '../../../shared/grid.ts';
-import { leavesReach, planMove } from '../../../shared/movement.ts';
+import { planMove } from '../../../shared/movement.ts';
 import { blockedBy } from '../../../shared/places.ts';
 import { inRampart } from '../../../shared/rampart.ts';
-import type { Area, Requests, Token } from '../../../shared/protocol.ts';
+import type { Area, Requests } from '../../../shared/protocol.ts';
 import { type Trap, armed, crossesTrap } from '../../../shared/traps.ts';
 import { CELL, REGION } from '../../../shared/vision.ts';
 import { AREA_SHAPES, castOf, cleanName, cleanTitle, num, requirePerson, requireRole, sanitizeStats } from '../clean.ts';
-import type { Game } from '../game.ts';
 import { endConcentration, hasCondition, hpOf, planUse, releaseGrapple, removeFromCombat, speedOf } from '../rules.ts';
 import { addToken, freeSpot, roomySpot, takeToken, uniqueName } from '../tokens.ts';
+import { reachLeft } from '../reactions.ts';
+import { offerStrike } from './attacks.ts';
 import { notice, springTrap } from '../traps.ts';
-import { GameError, type Handlers, type StoredRoom } from '../types.ts';
-
-/**
- * Someone left an enemy's reach without Disengaging: tell whoever controls the enemy. The way
- * is checked square by square, so walking past a foe (in and out of its reach) counts too.
- */
-function opportunityAlerts(game: Game, room: StoredRoom, mover: Token, steps: Point[]) {
-  for (const other of Object.values(room.tokens)) {
-    if (other.id === mover.id || other.left || hasCondition(other, 'unconscious', 'dead', 'incapacitated', 'paralyzed', 'stunned')) continue;
-    const enemies = (mover.kind === 'player') !== (other.kind === 'player') && other.kind !== 'npc' && mover.kind !== 'npc';
-    if (!enemies || room.combat?.used[other.id]?.reaction) continue;
-    // 5 ft reach: the squares next to it, diagonals too.
-    if (leavesReach(other, mover, steps)) {
-      const text = `${mover.name} left ${other.name}'s reach: ${other.name} can make an opportunity attack (uses its reaction).`;
-      const controllers = other.ownerId ? [other.ownerId] : Object.values(room.members).filter((m) => m.role === 'dm').map((m) => m.id);
-      game.sendTo(room, (m) => controllers.includes(m.id), { type: 'notice', text });
-    }
-  }
-}
+import { GameError, type Handlers } from '../types.ts';
 
 /** Tokens on the map, highlights, fog, open land and spell areas. */
 export const mapRequests = {
@@ -105,7 +88,18 @@ export const mapRequests = {
     }
     const pit = trap && (trap.kind === 'pit' || trap.kind === 'spiked-pit');
     const end = pit ? freeSpot(room, { x: trap!.x, y: trap!.y }, token.id, spanOf(token) || 1) : spot;
-    if (combat && combat.round > 0 && !combat.used[token.id]?.disengage) opportunityAlerts(game, room, token, [...steps.slice(0, -1), end]);
+    // Leaving an enemy's reach on its own turn without Disengaging: they may strike first, from
+    // where it still stood next to them. Brought down, it gets no further.
+    if (combat && combat.round > 0 && combat.order[combat.turn]?.tokenId === token.id && !combat.used[token.id]?.disengage) {
+      for (const { by, at } of reachLeft(room, token, [...steps.slice(0, -1), end])) {
+        await offerStrike(ctx, by, token);
+        if (room.tokens[token.id] !== token || room.placeId !== place.id) return game.commit(room);
+        if ((hpOf(room, token)?.current ?? 1) <= 0 || hasCondition(token, 'unconscious', 'dead')) {
+          Object.assign(token, freeSpot(room, at, token.id, spanOf(token) || 1));
+          return game.commit(room);
+        }
+      }
+    }
     // (the square it came from last: whoever is dragged up or down the wall ends there)
     const behind = steps[steps.length - 2];
     // A grappler drags whoever it holds along; anyone else moving apart breaks the hold.

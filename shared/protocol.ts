@@ -347,6 +347,26 @@ export interface Strike {
   fell?: boolean;
 }
 
+/** A question about someone's Reaction, on their own screen: one kind of card for all of them. */
+export interface ReactionCard {
+  kind: 'shield' | 'counterspell' | 'strike';
+  /** Whose Reaction it is. */
+  tokenId: string;
+  /** An Opportunity Attack: at whom. */
+  targetId?: string;
+  title: string;
+  /** Short sentences. */
+  text: string[];
+  /** The attack roll against the Armor Class now, and with Shield. */
+  roll?: { hits: number; ac: number; then: number };
+  cost: string;
+  yes: string;
+  no: string;
+}
+
+/** What an Opportunity Attack is made with (from the screen of whoever makes it). */
+export type StrikeWith = Pick<Requests['combat:attack']['args'], 'label' | 'toHit' | 'damage' | 'damageBonus' | 'damageType'> & Partial<Pick<Requests['combat:attack']['args'], 'extra' | 'weapon' | 'mastery'>>;
+
 /** A movement or range area shown around a token on every screen. */
 export interface Highlight {
   tokenId: string;
@@ -855,7 +875,9 @@ export interface Requests {
   'art:ticket': { args: Record<string, never>; result: { ticket: string | null } };
   // ---- real dice: the server asks ("dice:ask") and the person answers with what they rolled ----
   'member:dice': { args: { physical: boolean }; result: null };
-  'dice:answer': { args: { askId: string; values: number[][] | null; choice?: string }; result: null }; // null: let the server roll; choice: a reaction picked (or 'no')
+  'dice:answer': { args: { askId: string; values: number[][] | null; choice?: string; attack?: StrikeWith }; result: null }; // null: let the server roll; choice: a reaction picked (or 'no')
+  'reaction:skip': { args: { askId: string }; result: null }; // DM: go on without waiting for this Reaction
+  'combat:casting': { args: { tokenId: string }; result: { stopped: boolean } }; // DM: this monster casts a spell (someone may Counterspell it)
   // ---- dice (rolled by the server, so everyone can trust them) ----
   'dice:roll': { args: DiceRequest; result: { roll: DiceRoll } };
 
@@ -915,13 +937,15 @@ export type ClientMessage = {
 export type ServerMessage =
   | { type: 'reply'; id: number; ok: true; data: unknown }
   | { type: 'reply'; id: number; ok: false; error: string }
+  | { type: 'busy'; id: number } // that request is still waiting for someone's dice or answer
   | { type: 'room:state'; state: RoomState }
   | { type: 'notice'; text: string }
   | { type: 'dice'; roll: DiceRoll }
   | { type: 'strikes'; strikes: Strike[] }
   | { type: 'room:kicked' }
   | { type: 'undo'; items: { label: string; at: number }[] } // DM only: what can be undone, newest first
-  | { type: 'dice:ask'; askId: string; label: string; groups: { sides: number; count: number }[]; choices?: { id: string; label: string }[] } // roll your real dice, or choose a reaction
+  | { type: 'dice:ask'; askId: string; label: string; groups: { sides: number; count: number }[]; reaction?: ReactionCard } // roll your real dice, or take a Reaction or not
+  | { type: 'dice:wait'; askId: string; name: string; what: string } // the fight waits for this creature's Reaction (DM and Main Screen)
   | { type: 'dice:done'; askId: string }; // that roll was answered (or timed out)
 
 /** WebSocket close codes with a special meaning (the client should not reconnect). */

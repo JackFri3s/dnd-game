@@ -71,7 +71,7 @@ export function JoinScreen({ initialRole }: { initialRole: Role }) {
       <main className="page join in-play">
         {game.status !== 'open' && <p className="status warn">Connection lost, reconnecting…</p>}
         {notice}
-        <DiceAskDialog store={store} asks={game.asks} />
+        <DiceAskDialog store={store} state={game.state} asks={game.asks} />
         <KeepAwake active />
         <Suspense fallback={null}>
           <RulesHelpHost homebrew={game.state?.homebrew} />

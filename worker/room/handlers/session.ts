@@ -66,6 +66,7 @@ export const sessionRequests = {
     const member = await join(game, room, clientId, msg);
     ws.serializeAttachment({ clientId } satisfies Attachment);
     await game.commit(room);
+    game.resendAsks(member);
     return { member: game.toMember(member) } satisfies Requests['join']['result'];
   },
 
@@ -152,8 +153,15 @@ export const sessionRequests = {
   'dice:answer': async (ctx, msg) => {
     const { game, clientId } = ctx;
     const ask = game.asks.get(String(msg.askId));
-    if (!ask || ask.memberId !== clientId) return null;
-    ask.resolve(typeof msg.choice === 'string' ? [msg.choice] : Array.isArray(msg.values) ? msg.values : null);
+    if (!ask || !ask.members.includes(clientId)) return null;
+    const values = typeof msg.choice === 'string' ? [msg.choice] : Array.isArray(msg.values) ? msg.values : null;
+    ask.resolve({ by: clientId, values, ...(msg.attack && typeof msg.attack === 'object' ? { attack: msg.attack } : {}) });
+    return null;
+  },
+
+  'reaction:skip': async (ctx, msg) => {
+    requireRole(ctx.me, 'dm');
+    ctx.game.skipAsk(String(msg.askId));
     return null;
   },
 

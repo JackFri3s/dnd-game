@@ -4,10 +4,11 @@ import { RestAsks } from '../components/Rest.tsx';
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TrapKind } from '../../../shared/traps.ts';
 import type { Member, RoomState, Token, TokenKind } from '../../../shared/protocol.ts';
-import type { GameStore } from '../game.ts';
+import { useGame, type GameStore } from '../game.ts';
 import { KeptOutList, RemoveButtons } from '../components/KeepOut.tsx';
 import { settingsLink, usePanelSide, useSettings } from '../settings.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
+import { WaitingBar } from '../components/Reaction.tsx';
 import { StrikeLine, useStrikes } from '../components/Strikes.tsx';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { TableSound } from '../components/TableSound.tsx';
@@ -120,6 +121,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const aimState = useAim(store, state, highlight);
   const targeting = useTargeting(store, state, highlight);
   const strikes = useStrikes(store);
+  const { waits } = useGame(store);
   const { current, movedFt } = combatInfo(state);
   const monsters = useMonsters();
   const selectedMonster = selected?.stats?.monster ? monsters?.find((m) => m.index === selected.stats!.monster) : undefined;
@@ -217,7 +219,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
       {dmSound === 'on' && <TableSound state={state} volume={dmVolume} along={state.playing} />}
       <div className="game-board" ref={boardRef}>
         <div className="strike-edge on-dm">
-          <StrikeLine state={state} strikes={strikes} />
+          {waits.length ? <WaitingBar waits={waits} onSkip={(askId) => run(store.request('reaction:skip', { askId }))} /> : <StrikeLine state={state} strikes={strikes} />}
         </div>
         {preview && <div className="preview-banner">Preview of {preview.place.name}: only you can see it</div>}
         <MapBoard

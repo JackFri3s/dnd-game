@@ -1055,6 +1055,15 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .die-input { width: 64px; text-align: center; font: 600 var(--fs-l) var(--font-ui); margin: 0; }
 .die-input.bad { border-color: var(--danger); }
 .overlay.dice-ask { background: rgb(0 0 0 / 0.5); display: flex; align-items: center; justify-content: center; padding: var(--sp-4); }
+/* (a Reaction: at the bottom, so the map above still shows who it is about) */
+.overlay.dice-ask.react { align-items: flex-end; background: linear-gradient(rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.55)); }
+.react-head h3 { margin: 0; font: 400 var(--fs-huge)/1.1 var(--font-head); letter-spacing: 0; color: var(--accent); font-variant: normal; }
+.react-head { display: flex; align-items: center; gap: var(--sp-3); }
+.react-numbers { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: baseline; }
+.react-numbers b { font: 400 var(--fs-xl)/1.2 var(--font-head); text-align: right; }
+.waiting-bar { display: flex; align-items: center; gap: var(--sp-3); padding: 8px 16px; border-radius: var(--r); background: rgb(20 12 6 / 0.85); color: #f3e5c4; font: 400 var(--fs-xl)/1.3 var(--font-head); }
+.waiting-bar em { font-size: var(--fs-l); opacity: 0.85; }
+.waiting-bar .button { pointer-events: auto; min-height: 40px; background-color: var(--bg); }
 .overlay.dice-ask .overlay-inner { width: 100%; max-width: 440px; margin: 0; padding: 20px; background: var(--paper); background-color: var(--bg); box-shadow: var(--burn), var(--lift); border-radius: var(--r); }
 /* In a game, messages float as a small toast over the map instead of covering the controls. */
 .status.toast { position: fixed; z-index: 30; top: 62px; left: 50%; translate: -50% 0; width: max-content; max-width: min(520px, calc(100vw - 32px)); padding: 10px 16px; animation: toast-in 0.2s ease-out; }
@@ -1074,7 +1083,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .turn-card.now small { color: inherit; }
 .turn-face { display: grid; place-items: center; width: 52px; height: 52px; border: 2px solid var(--line-strong); border-radius: 50%; overflow: hidden; background: var(--surface); }
 .turn-card.now .turn-face { background: rgb(255 240 210 / 0.25); }
-.hurt-tag { position: absolute; top: 60px; padding: 0 6px; border-radius: 3px; background: var(--range-fill); color: #fff; font: 700 13px/18px var(--font-ui); }
+.hurt-tag { position: absolute; top: 55px; padding: 0 6px; border-radius: 3px; background: var(--range-fill); color: #fff; font: 700 13px/17px var(--font-ui); }
 .turn-more { align-self: center; padding: 0 var(--sp-2); font: 600 var(--fs-xl) var(--font-ui); color: var(--text-soft); }
 
 /* What just happened (Strikes.tsx): a number at the creature, and one line in words. */
