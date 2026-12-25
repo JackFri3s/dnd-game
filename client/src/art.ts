@@ -114,18 +114,15 @@ export async function startArt(askTicket: () => Promise<{ ticket: string | null 
  * when a fight starts. Sharp for the Main Screen and big screens, half size on phones. Null: this
  * screen has no art (or not yet), or art from before there was such a sheet.
  */
-export function loadEffectSheet(): Promise<{ image: HTMLImageElement; places: Record<string, [number, number, number, number]>; k: number }> | null {
+export function loadEffectSheet(): Promise<{ image: ImageBitmap; places: Record<string, [number, number, number, number]>; k: number }> | null {
   const fx = art?.index.fx;
   if (!fx || !more || !art) return null;
   const level: ArtLevel = art.k >= 1 ? 'ultra' : 'medium';
   return more(atlasAt(fx.file, level))
     .then((r) => r.blob())
-    .then(async (blob) => {
-      const image = new Image();
-      image.src = URL.createObjectURL(blob);
-      await image.decode();
-      return { image, places: fx.at, k: image.naturalWidth / fx.w };
-    });
+    // (unpacked beside the page: as a plain picture the page unpacks it once more, in the middle of a fight)
+    .then((blob) => createImageBitmap(blob))
+    .then((image) => ({ image, places: fx.at, k: image.width / fx.w }));
 }
 
 /** The sprite number for the first of `keys` that has pictures, chosen the same way on every screen. */
