@@ -520,9 +520,9 @@ export function PlayerGame({
               <Icon name="info" size={18} />
               Rules help
             </button>
-            <button className={`button ${carrying ? 'on' : ''}`} aria-expanded={carrying} onClick={() => setCarrying(!carrying)} data-testid="carry-menu">
+            <button className={`button ${carrying ? 'on' : ''}`} aria-expanded={carrying} onClick={() => setCarrying(!carrying)} title="Go on in the installed app or on another phone" data-testid="carry-menu">
               <Icon name="phone" size={18} />
-              Use the app or another phone
+              Another phone
             </button>
             {fullscreen.supported && (
               <button className="button" onClick={fullscreen.toggle}>

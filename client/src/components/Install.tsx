@@ -67,7 +67,7 @@ export function InstallRow() {
         <span className="setting-name">Install as an app</span>
         <span className="hint block">Its own icon, the full screen, and your character without a connection.</span>
         <InstallHow way={way} />
-        {isApple() && <span className="hint block">Already in a game? Get a code in the game's menu first ("Use the app or another phone"), so you stay the same player.</span>}
+        {isApple() && <span className="hint block">Already in a game? Get a code in the game's menu first ("Another phone"), so you stay the same player.</span>}
       </span>
     </div>
   );
@@ -128,7 +128,7 @@ export function CarryOver({ button = false }: { button?: boolean }) {
   return (
     <section className="card stack-sm carry-over" data-testid="carry-over">
       <strong className="card-title">Go on as yourself</strong>
-      <p className="hint">On the device you play on, open the game's menu and choose "Use the app or another phone". Type the code it shows here.</p>
+      <p className="hint">On the device you play on, open the game's menu and choose "Another phone". Type the code it shows here.</p>
       <input
         value={code}
         onChange={(e) => setCode(spaced(e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 10)))}
