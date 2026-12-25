@@ -70,6 +70,7 @@ export class Effects {
   private warm = 0;
   private ticked = 0;
   private slow = 0;
+  private rested = 0;
   private ending: ReturnType<typeof setTimeout> | undefined;
   private readying: ReturnType<typeof setTimeout> | undefined;
 
@@ -267,6 +268,9 @@ export class Effects {
   tick(now: number): boolean {
     if (!this.running.length && !this.warm) {
       this.ticked = 0;
+      // (each effect starts afresh: that the map was slow just before says nothing about it)
+      this.slow = Math.min(this.slow, 40);
+      this.rested = 0;
       return false;
     }
     const S = this.ready;
@@ -326,14 +330,15 @@ export class Effects {
   }
 
   /** How long the map leaves the device alone after a frame of an effect (ms): where one takes long, taps come first. */
-  get rest(): number {
-    return this.running.length && this.slow > 90 ? Math.min(200, this.slow / 2) : 0;
+  rest(): number {
+    // (one hiccup, as when the pictures arrive, isn't slow yet)
+    return (this.rested = this.running.length && this.slow > 120 ? Math.min(200, this.slow / 2) : 0);
   }
 
   /** Fewer pieces when the frames come slowly, more again when they don't. */
   private pace(now: number) {
     const S = this.stage!;
-    const ms = this.ticked ? now - this.ticked : 16;
+    const ms = this.ticked ? Math.max(0, now - this.ticked - this.rested) : 16;
     this.ticked = now;
     this.slow = this.slow * 0.8 + Math.min(ms, 500) * 0.2;
     const most = this.spec?.small ? 0.5 : 1;

@@ -208,7 +208,7 @@ export class MapEngine {
       const t0 = performance.now();
       this.app.render();
       this.onFrame(performance.now() - t0);
-      this.rested = now + this.overlay.effects.rest;
+      this.rested = now + this.overlay.effects.rest();
     }
     // (on the page for checks and screenshots: whether every tile on screen is painted)
     const painted = this.tiles.settled ? 'yes' : 'no';
@@ -218,7 +218,7 @@ export class MapEngine {
       const s = this.tiles.stats;
       if (painted === 'yes') this.host.dataset.tiles = `${s.made} ${s.made ? Math.round(s.paintMs / s.made) : 0}`;
     }
-    this.idle = drew || fading || painted === 'no' ? 0 : this.idle + 1;
+    this.idle = drew || fading || painted === 'no' || now < this.rested ? 0 : this.idle + 1;
     if (this.idle < 30) this.wake();
     else {
       clearTimeout(this.beat);
