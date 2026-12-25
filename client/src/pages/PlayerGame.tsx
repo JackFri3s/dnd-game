@@ -262,10 +262,12 @@ export function PlayerGame({
 
   const shown = state.table.shown;
   const vp = state.table.viewport;
-  const tableCamera: Camera | null =
-    home && tableView && shown
-      ? { x: shown.x, y: shown.y, scale: vp ? shown.scale * Math.min(window.innerWidth / vp.w, window.innerHeight / vp.h) : shown.scale }
-      : null;
+  // (the same one until the table looks elsewhere: a new one takes the map out of the player's hand)
+  const [at, size] = [(tableView && home && shown) || null, `${vp?.w} ${vp?.h}`];
+  const tableCamera = useMemo<Camera | null>(
+    () => at && { x: at.x, y: at.y, scale: vp ? at.scale * Math.min(window.innerWidth / vp.w, window.innerHeight / vp.h) : at.scale },
+    [at?.x, at?.y, at?.scale, size], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const switchHome = () => {
     write('dnd.home', home ? 'off' : 'on');
     setTableView(!home);
