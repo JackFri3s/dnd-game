@@ -43,6 +43,9 @@ https://dnd.chasingthemoon.org; `main` deploys automatically.
 ## Working with Noah
 - Noah decides. Tell him plainly what changed, what is live and what isn't, with sharp, separate pictures.
   No time estimates in days or weeks.
+- When he says "progress report": check the real state first, then one table of everything in the works (what, percentage with a small bar, one plain
+  line on where it is), an overall percentage for the next time we go live, what he has to do or decide, and what comes next. No jargon.
+  The percentages mean: 25% designed and agreed, 60% built, 75% looked at and checked for mistakes, 90% every test passed and waiting for his yes, 100% live.
 - What he decides for good goes into this file, `DESIGN.md` or `docs/WORLD.md`, so he never has to say it twice.
 - He has given standing permission for agents, skills and checks that keep the project clean and fast. Tell him what was added.
 - Save usage: give work to the cheapest agent that can do it well. Each file in `.claude/agents/` sets its own strength; every new one gets a `model` line.
