@@ -1,6 +1,6 @@
 // A fight on the shared screens: the number at the creature itself, one line saying what
 // happened, who is now and next, and Bloodied for everyone (the hit points only for the DM).
-import { addMonster, centre, check, dragNear, startGame, toTurnOf, until } from './helpers.mjs';
+import { addMonster, centre, check, dragNear, quietFor, startGame, toTurnOf, until } from './helpers.mjs';
 
 export default async function (t) {
   const { table, dm, phones } = await startGame(t, { players: ['Ana'], characters: [{ cls: 'fighter', hp: 40, items: [['mace', 'Mace']] }] });
@@ -42,4 +42,19 @@ export default async function (t) {
   await until(async () => (await table.getByTestId('strike-Ogre').count()) === 0, 'the number goes away again');
   const at = await centre(table.getByTestId('token-Ogre'));
   check(at.y > 0 && at.y < bar.y, 'the ogre is on the screen, above the turn order');
+
+  // A DM on a phone: every button over the map is on the screen, upright and sideways, and no tab's name is cut off.
+  for (const [width, height] of [[360, 640], [412, 780], [780, 340]]) {
+    await dm.setViewportSize({ width, height });
+    await quietFor(dm, 300);
+    const off = await dm.evaluate(() =>
+      [...document.querySelectorAll('.dm-top button, .dm-tabs button')]
+        .filter((b) => {
+          const r = b.getBoundingClientRect();
+          return r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight || (b.closest('.dm-tabs') && b.scrollWidth > b.clientWidth + 1);
+        })
+        .map((b) => b.getAttribute('aria-label') || b.textContent.trim()),
+    );
+    check(!off.length, `on a ${width} x ${height} phone these buttons are cut off: ${off.join(', ')}`);
+  }
 }
