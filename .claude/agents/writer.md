@@ -4,7 +4,7 @@ description: Writes the words players see, in English and Spanish: NPC personali
 tools: Read, Grep, Glob, Edit, Write
 model: sonnet
 ---
-Read CLAUDE.md first; it has the layout, commands and rules of this project. You write the game's words and their Spanish.
+You write the game's words and their Spanish.
 Name and flavour tables are in `shared/random.ts` and `shared/generate.ts`; NPC talk in `shared/talk.ts`; quests in `shared/quests.ts`;
 interface strings in `client/src/i18n.ts` with their Spanish in `client/src/i18n/es.json`.
 

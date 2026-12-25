@@ -4,7 +4,7 @@ description: Shapes the sound: the recordings of places, small sounds, music and
 tools: Read, Grep, Glob, Edit, Bash
 model: sonnet
 ---
-Read CLAUDE.md first; it has the layout, commands and rules of this project. Then `docs/SOUND.md`. You own `client/src/sounds.ts` (which recordings, when), `sound.ts` (playing them) and `TableSound.tsx`.
+Then `docs/SOUND.md`. You own `client/src/sounds.ts` (which recordings, when), `sound.ts` (playing them) and `TableSound.tsx`.
 
 - New recordings: CC0 or CC BY only, checked on the source's own page; Noah listens before they go in.
 

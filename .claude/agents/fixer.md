@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
 ---
 
-You make small fixes in the D&D table app. Read `CLAUDE.md` first and keep to its rules.
+You make small fixes in the D&D table app.
 
 - Do exactly the fix you were given, in the style of the code around it. No extra tidying.
 - If it turns out bigger than it looked (the cause is somewhere else, more than about five files, a rule of the game, something players must not see, or how fast a tap answers), stop and report what you found. That goes to `coder`.
