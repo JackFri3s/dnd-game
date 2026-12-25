@@ -467,6 +467,7 @@ export class Overlay {
   private tokens = new Map<string, Figure>();
   private scene = '';
   private ticked = 0;
+  private turning = false;
   private bubbles = new Part();
   private labels = new Part();
   private fogLayer = new Container();
@@ -870,8 +871,11 @@ export class Overlay {
 
   /** Moves everyone who walks or turns a little further; whether anyone still does. */
   tick(now: number): boolean {
-    const dt = Math.min(0.05, (now - this.ticked) / 1000);
+    // (someone who begins to turn takes a small step first; from then on by the clock, or a slow
+    // device would draw the map ten times over for one turn)
+    const dt = this.turning ? (now - this.ticked) / 1000 : 1 / 60;
     this.ticked = now;
+    this.turning = false;
     let busy = this.effects.tick(now);
     if (busy) {
       // (somebody has just been hit: they look it from now on)
@@ -896,7 +900,9 @@ export class Overlay {
       }
       // (the shortest way round)
       const turn = Math.atan2(Math.sin(look - f.a), Math.cos(look - f.a));
-      f.a = Math.abs(turn) < 0.01 ? look : f.a + turn * (1 - Math.exp(-dt * 11));
+      // (a token without a picture shows no turn)
+      f.a = Math.abs(turn) < 0.01 || !f.lit.turns.length ? look : f.a + turn * (1 - Math.exp(-dt * 11));
+      this.turning = true;
       this.pose(f);
     }
     return busy;
