@@ -21,6 +21,10 @@ export const LYING: Record<string, { w: number; h: number; drawn: [number, numbe
   'lie-mat': { w: 2, h: 1, drawn: [1.25, 0.78] },
   'lie-boots': { w: 1, h: 1, drawn: [0.6, 0.55] },
   'lie-clothes': { w: 1, h: 1, drawn: [0.5, 0.5] },
+  'lie-flour': { w: 2, h: 2, drawn: [1.6, 1.35] },
+  'lie-flowers': { w: 1, h: 1, drawn: [0.6, 0.4] },
+  'lie-dung': { w: 1, h: 1, drawn: [0.55, 0.48] },
+  'lie-hooves': { w: 2, h: 1, drawn: [1.5, 0.52] },
   'lie-straw': { w: 2, h: 2, drawn: [1.1, 1.3] },
   'lie-ash': { w: 1, h: 1, drawn: [0.84, 0.84] },
   'lie-coal': { w: 1, h: 1, drawn: [0.46, 0.84] },
@@ -43,8 +47,11 @@ export const LYING: Record<string, { w: number; h: number; drawn: [number, numbe
   'hang-banner': { w: 2, h: 1, drawn: [2.02, 0.56] },
   'hang-meat': { w: 2, h: 1, drawn: [1.6, 0.5] },
   'hang-tack': { w: 2, h: 1, drawn: [1.6, 0.6] },
+  'hang-wares': { w: 2, h: 1, drawn: [1.6, 0.6] },
   'hang-herbs': { w: 2, h: 1, drawn: [1.62, 0.2] },
 };
+/** What a shop hangs up, by the wares on its table (`v`, ON_TABLE in shared/rooms.ts). */
+const HUNG: Record<number, string> = { 16: 'hang-clothes', 17: 'hang-herbs', 18: 'hang-tack', 19: 'hang-meat' };
 /** What may lie on the stones before a fire; the rest keeps off them. */
 const ON_STONES = new Set(['lie-ash', 'lie-chips', 'lie-broom']);
 /** Buildings with a mat inside the door. */
@@ -244,19 +251,27 @@ function house(own: Feature[], walls: number[][], bid: string, type: BuildingTyp
     if (at === 'library') for (let j = 0; j < 3; j++) along('lie-books');
     if (at === 'nave' || at === 'great hall') {
       const altar = find('altar');
-      if (altar) for (let j = 0; j < 4; j++) by(j % 2 ? 'lie-cushion' : 'lie-candles', altar, 30, 1);
-      for (let j = 0; j < 4; j++) along('hang-banner');
+      if (altar) for (let j = 0; j < 6; j++) by(['lie-candles', 'lie-cushion', 'lie-flowers'][j % 3], altar, 30, 1);
+      for (let j = 0; j < 6; j++) along('hang-banner');
+      // (to kneel on, here and there by the pews; flowers and candles where people stop)
+      for (const f of here.filter((q) => q.kind === 'pew')) if (roll() < 0.6) by('lie-cushion', f, 24, 0.2);
+      for (const f of here.filter((q) => q.kind === 'candle stand' || q.kind === 'font')) by(roll() < 0.6 ? 'lie-flowers' : 'lie-candles', f, 24, 0.2);
     }
     if (at === 'stable' || at === 'barn' || at === 'tack room') {
-      along('hang-tack');
+      for (let j = 0; j < 3; j++) along('hang-tack');
+      for (const f of here.filter((q) => q.kind === 'stall')) {
+        by('lie-dung', f, 20, 1);
+        by('lie-hooves', f, 20, 1.6);
+      }
       for (const f of here.filter((q) => q.kind === 'stall' || q.kind === 'hay')) by('lie-straw', f, 12, 1.2);
-      about('lie-straw', Math.min(8, Math.round(area / 7)));
+      about('lie-straw', Math.min(12, Math.round(area / 5)));
       along('lie-rope');
       along('lie-broom');
     }
     if (at === 'mill floor' || (type === 'mill' && at === 'storeroom')) {
       const stones = find('millstone');
-      if (stones) by('lie-grain', stones, 20, 1);
+      if (stones) for (let j = 0; j < 3; j++) by(j ? 'lie-flour' : 'lie-grain', stones, 30, 0.8);
+      for (const f of here.filter((q) => q.kind === 'heap' || q.kind === 'stores')) by('lie-flour', f, 20, 0.4);
       for (let j = 0; j < 2; j++) along('lie-grain');
       along('lie-rope');
       along('lie-broom');
@@ -266,7 +281,12 @@ function house(own: Feature[], walls: number[][], bid: string, type: BuildingTyp
       along('lie-arrows');
       along('lie-rope');
     }
-    if (at === 'shop floor') along('lie-broom');
+    if (at === 'shop floor') {
+      const ware = here.find((q) => q.kind === 'side table')?.v ?? 0;
+      for (let j = 0; j < 2; j++) along(HUNG[ware] ?? 'hang-wares');
+      for (const f of here.filter((q) => q.kind === 'goods')) by('lie-straw', f, 20, 0.3);
+      along('lie-broom');
+    }
     if (at === 'woodshed') about('lie-chips', Math.min(4, Math.round(area / 5)));
     if (type !== 'mill' && /storeroom|woodshed|pantry/.test(at) && here.length) {
       if (type !== 'house') along('lie-rope');

@@ -21,6 +21,8 @@ type Furniture = Extract<Feature, { t: 'furniture' }>;
 
 /** Things lying flat on the floor: no drop shadow, only a faint edge. */
 const FLAT = new Set(['rug', 'bedroll', 'planks', 'bones', 'coal']);
+/** How far the light of a flame shows on the floor by day. */
+const SHINES: Record<string, number> = { forge: 3.5, hearth: 2.9, oven: 2, altar: 1.8, 'candle stand': 1.7, lantern: 2 };
 /** Tall things throw a longer shadow. */
 const TALL = new Set(['shelf', 'cupboard', 'wine rack', 'keg', 'rack', 'tool rack', 'hearth', 'oven', 'forge', 'bar', 'stall', 'bed', 'heap', 'stores', 'barrels', 'crates', 'partition']);
 
@@ -53,7 +55,7 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
   // what stands on them reads bright; the light over the room is kept pale, see board/light.ts) ----
   const out = canvas();
   const g = ctx(out);
-  g.fillStyle = 'rgb(230,220,208)';
+  g.fillStyle = 'rgb(246,240,231)';
   g.beginPath();
   for (const f of floors) path(g, f.poly);
   g.fill();
@@ -66,7 +68,7 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
   for (let j = 0; j < NH; j++)
     for (let i = 0; i < NW; i++) {
       const n = noise(i / 2, j / 2, 4) * 0.65 + noise(i / 2 + 31, j / 2 + 17, 1.6) * 0.35;
-      const v = Math.round(255 * (0.83 + n * 0.22));
+      const v = Math.round(255 * (0.88 + n * 0.18));
       const o = (j * NW + i) * 4;
       img.data[o] = v;
       img.data[o + 1] = Math.round(v * 0.985);
@@ -196,8 +198,8 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
   // a few squares out.
   for (const f of furniture) {
     const fl = floors.find((q) => inside(f, q.poly));
-    if (!fl || (f.kind !== 'forge' && f.kind !== 'hearth')) continue;
-    const reach = f.kind === 'forge' ? 3.5 : 2.9;
+    const reach = SHINES[f.kind];
+    if (!fl || !reach) continue;
     g.save();
     g.beginPath();
     path(g, fl.poly);
@@ -212,7 +214,7 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
       g.fillRect(x - r, y - r, r * 2, r * 2);
     };
     const at = { x: f.x - Math.sin(f.a) * 0.4, y: f.y + Math.cos(f.a) * 0.4 };
-    shine(at.x, at.y, reach, 0.85);
+    shine(at.x, at.y, reach, reach > 2.5 ? 0.85 : 0.6);
     for (let i = 0; i < 14; i++) {
       const [a, d] = [rng() * Math.PI * 2, reach * (0.3 + rng() * 0.5)];
       shine(at.x + Math.cos(a) * d, at.y + Math.sin(a) * d, 0.4 + rng() * 0.7, 0.3 * (1 - d / reach));
@@ -243,9 +245,9 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalCompositeOperation = 'multiply';
   for (const [width, blur, alpha] of [
-    [1.6, 0.5, 0.36],
-    [0.8, 0.2, 0.55],
-    [0.5, 0.06, 0.45],
+    [1.6, 0.5, 0.26],
+    [0.8, 0.2, 0.45],
+    [0.5, 0.06, 0.42],
   ]) {
     wallLines(width);
     g.filter = `blur(${Math.max(0.6, blur * px)}px)`;
@@ -289,8 +291,8 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
     [sil, 0.04, 0.05, 0.62],
     [tall, 0.06, 0.06, 0.66],
     // (a broad, faint shade round everything that stands on the floor: the references' deep shade under furniture)
-    [sil, 0.06, 0.32, 0.3],
-    [tall, 0.1, 0.4, 0.35],
+    [sil, 0.06, 0.32, 0.22],
+    [tall, 0.1, 0.4, 0.26],
   ] as [HTMLCanvasElement, number, number, number][]) {
     g.filter = `blur(${Math.max(0.6, blur * px)}px)`;
     g.globalAlpha = alpha;

@@ -932,6 +932,8 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
     },
   };
   const home = homeOf(makeRng(hashKey(`${base}:home`)), spec.type, W * D, spec.wealth, rooms.map((r) => r.name));
+  // (upstairs not the same rugs again)
+  if (upper) home.rugs.reverse();
   const standing = spec.type === 'house' ? (['rough', 'plain', 'fine'] as const)[home.wealth] : standingOf(spec.type, W, D);
   const furnishSeed = `${base}:${upper ? 'up' : 'down'}`;
   // (each doorway of a room, and the room beyond it)

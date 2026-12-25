@@ -8,6 +8,7 @@ import type { Feature, Place } from '../../../shared/places.ts';
 import { inBuilding } from '../../../shared/places.ts';
 import { outerDoors } from '../map/art.ts';
 import { climateOf } from '../map/climate.ts';
+import { livedIn } from '../map/lived.ts';
 import { partShape, partsOf } from '../map/houses.ts';
 import { wallFires } from '../map/rampart.ts';
 import { alwaysDark, lightsOf, litAtNight, type TimeOfDay } from '../../../shared/vision.ts';
@@ -177,6 +178,8 @@ const INDOOR_NIGHT = rgbHex(118, 100, 112);
  * them, as in the references' taverns.
  */
 const INDOOR_DAY = rgbHex(246, 236, 220);
+/** The same daylight, laid softly on the floor and what stands there (added on top). */
+const DAY_POOL = 0x8fa3b8;
 /** Daylight through a window onto the floor (added onto INDOOR_DAY: back to about full colour). */
 const DAYLIGHT = [66, 78, 100] as const;
 /** Where a candle or lamp stands at night. */
@@ -187,6 +190,12 @@ const lit = (x: number, y: number) => (Math.abs(Math.sin(x * 12.9898 + y * 78.23
 
 /** The outline of each part of a building (round parts as 16 corners). */
 const outlines = (b: Building) => partsOf(b).map((p) => (p.round ? Array.from({ length: 16 }, (_, i) => ({ x: p.x + Math.cos((i / 16) * Math.PI * 2) * (p.w / 2), y: p.y + Math.sin((i / 16) * Math.PI * 2) * (p.w / 2) })) : partShape(p)));
+
+/** Candles burning on the floor (map/lived.ts) or in the picture of a table or a font. */
+const flames = (features: Feature[]) => [
+  ...livedIn(features, []).filter((f) => f.kind === 'lie-candles' || f.kind === 'lie-candle'),
+  ...features.filter((f): f is Extract<Feature, { t: 'furniture' }> => f.t === 'furniture' && (f.kind === 'candle stand' || (f.kind === 'font' && f.w > 1) || (f.kind === 'side table' && (f.v === 23 || f.v === 25)))),
+];
 
 /** Lamps lit on the tables, the bar and the desks among `features` (a pool of light and a little bloom each). */
 function candles(features: Feature[], lights: LightSpec['lights'], glows: LightSpec['glows']) {
@@ -222,6 +231,10 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
       const lamps: LightSpec['lights'] = [];
       for (const l of sources) lamps.push({ x: l.x, y: l.y, rx: Math.min(8, l.r) * 0.85, ry: Math.min(8, l.r) * 0.85, a: 0, k: 1, kind: 'fire' });
       candles(place.features, lamps, glows);
+      for (const f of flames(place.features)) {
+        lamps.push({ x: f.x, y: f.y, rx: 2.4, ry: 2.4, a: 0, k: 0.8, kind: 'fire' });
+        glows.push({ x: f.x, y: f.y, rx: 0.5, ry: 0.5, a: 0, color: BLOOM, alpha: 0.35 });
+      }
       const within = place.features.flatMap((f) => (f.t === 'building' ? outlines(f) : []));
       return { ambient: INDOOR_NIGHT, box, wash: [], sunGlow: null, lights, glows, roofs: [], indoor: { lights: lamps, within }, vignette: hour.vignette, sun: null };
     }
@@ -240,6 +253,7 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
         }
         const deep = 2.4 + Math.min(0.8, f.w * 0.3);
         lights.push({ x: f.x + nx * deep * 0.45, y: f.y + ny * deep * 0.45, rx: deep, ry: Math.max(0.9, f.w * 0.75 + 0.35), a: Math.atan2(ny, nx), k: 1, kind: 'fire', rgb: DAYLIGHT });
+        glows.push({ x: f.x + nx * deep * 0.5, y: f.y + ny * deep * 0.5, rx: deep * 0.95, ry: Math.max(1.1, f.w * 0.8 + 0.5), a: Math.atan2(ny, nx), color: DAY_POOL, alpha: 0.3 });
       }
       // (and the fires: warm on what stands nearest; over the floor it is in the floor's own shade, board/indoor.ts)
       for (const l of sources) {
@@ -247,6 +261,8 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
         lights.push({ x: l.x, y: l.y, rx: r, ry: r, a: 0, k: 0.45, kind: 'fire' });
         glows.push({ x: l.x, y: l.y, rx: 1.9, ry: 1.9, a: 0, color: WARMED, alpha: 0.8, warms: true });
       }
+      // (each candle a little flame of light of its own)
+      for (const f of flames(place.features)) glows.push({ x: f.x, y: f.y, rx: 1, ry: 1, a: 0, color: BLOOM, alpha: 0.2 });
       // (hot in front of an open fire: out from it, so none falls outside its wall)
       for (const f of place.features)
         if (f.t === 'furniture' && (f.kind === 'forge' || f.kind === 'hearth')) {

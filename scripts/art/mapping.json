@@ -5010,7 +5010,7 @@
    "kind": "tile",
    "units": 5,
    "tone": {
-    "brightness": 1.45,
+    "brightness": 1.85,
     "saturation": 0.95
    }
   },

@@ -8,7 +8,7 @@
 import type { Point } from './geometry.ts';
 import type { Rng } from './random.ts';
 import { commonRoom } from './tavern.ts';
-import { CLEAR, FREE, RUG_COLORS, SEAT, SOLID, mid, type Box, type Grid, type Home, type Kit, type Loose, type Spot, type Want } from './furnish.ts';
+import { CLEAR, FREE, SEAT, SOLID, mid, rugsOf, type Box, type Grid, type Home, type Kit, type Loose, type Spot, type Want } from './furnish.ts';
 
 // Which picture (`v`) of a kind, where it matters what is on it (docs/ART.md, "Which picture").
 const BARE = [4, 5];
@@ -19,7 +19,11 @@ const WEAPONS = 12;
 /** From here on, `v` is a set piece (docs/ART.md): the same thing with what lies on it and belongs to it. */
 const SET = 12;
 /** A side table by what lies on it (scripts/art/rooms.ts, `set-ware`): a trade's wares, books, a map, offerings, greens. */
-const ON_TABLE = { baker: 15, tailor: 16, apothecary: 17, cobbler: 18, butcher: 19, general: 20, trader: 16, books: 21, map: 22, offerings: 23, greens: 24 };
+const ON_TABLE = { baker: 15, tailor: 16, apothecary: 17, cobbler: 18, butcher: 19, general: 20, trader: 16, books: 21, map: 22, offerings: 23, greens: 24, candles: 25 };
+/** A run of stores that is a miller's: sacks of flour laid across each other. */
+const FLOUR = [SET + 8, SET + 9];
+/** Goods just come in, a crate with its lid off (scripts/art/rooms.ts, `set-iron`), by trade. */
+const UNPACKED: Record<string, number[]> = { general: [15, 14, 17], baker: [17], apothecary: [18, 14], tailor: [16], trader: [19, 18, 14], butcher: [17], cobbler: [16, 15] };
 /** Stores set down along a wall: a household's (0-5), with a cask of cider (6), a soldier's packs (7). */
 const stores = (k: Kit) => SET + k.rng.int(0, 5);
 
@@ -35,7 +39,8 @@ export function homeOf(rng: Rng, type: string, area: number, wealth: 'poor' | 'r
   const r = rng();
   const trade = rng.pick(TRADES[type] ?? [type]);
   const plain = type === 'house' || type === 'farm' ? (area < 26 ? (r < 0.6 ? 0 : 1) : area >= 45 ? (r < 0.5 ? 2 : 1) : r < 0.2 ? 0 : r > 0.85 ? 2 : 1) : area >= 90 || type === 'hall' || type === 'keep' ? 2 : 1;
-  return { type, trade, wealth: wealth === 'poor' ? 0 : wealth === 'rich' ? 2 : (plain as Home['wealth']), rooms };
+  const w = wealth === 'poor' ? 0 : wealth === 'rich' ? 2 : (plain as Home['wealth']);
+  return { type, trade, wealth: w, rooms, rugs: rugsOf(rng, w) };
 }
 
 /** What a trade keeps at home or sells: a few things that belong together. */
@@ -73,7 +78,12 @@ const store = (k: Kit, kinds: Loose[], n: number): Loose[] => Array.from({ lengt
 function fire(k: Kit, o: { pot?: boolean } = {}): Spot | null {
   const { rng } = k;
   const v = SET + rng.int(0, 2);
-  const s = k.place('hearth', 2, 1, { outer: 2, far: door(k), use: 'all', v }) ?? k.place('hearth', 2, 1, { outer: 2, use: true, v });
+  // (a great room's fire stands clear of the corners and of the pillars, with room to sit round it)
+  const { r } = k;
+  const free = (p: Point) =>
+    [r.x, r.x + r.w].every((x) => [r.y, r.y + r.h].every((y) => Math.hypot(p.x - x, p.y - y) > 2)) &&
+    [-2, -1, 0, 1, 2].every((dx) => [-2, -1, 0, 1, 2].every((dy) => !k.inRoom(Math.floor(p.x) + dx, Math.floor(p.y) + dy) || k.cell(Math.floor(p.x) + dx, Math.floor(p.y) + dy) !== SOLID));
+  const s = (k.area() >= 45 ? k.place('hearth', 2, 1, { outer: 2, far: door(k), use: 'all', v, ok: free }) : null) ?? k.place('hearth', 2, 1, { outer: 2, far: door(k), use: 'all', v }) ?? k.place('hearth', 2, 1, { outer: 2, use: true, v });
   if (!s) return null;
   if (o.pot) k.place('cauldron', 1, 1, { near: mid(s), maxd: 2.2, v: rng.int(0, 1), tilt: 0.3 });
   if (k.area() >= 14) k.place('firewood', 2, 1, { near: mid(s), maxd: 3 });
@@ -292,7 +302,7 @@ const STORED: Record<string, Loose[]> = {
   smithy: [['coal'], ['crate', 1], ['barrel'], ['coal'], ['goods', 2]],
   farm: [['sack', TIED], ['basket', 1], ['basket', 2], ['farm tools'], ['barrel'], ['milk churn']],
   stable: [['sack', TIED], ['sack', TIED], ['bucket'], ['barrel'], ['farm tools']],
-  mill: [['sack', TIED], ['sack', TIED], ['basket', 3], ['barrel']],
+  mill: [['sack', SET], ['sack', SET + 1], ['sack', SET + 2], ['basket', 3], ['barrel']],
   house: [['barrel'], ['sack', TIED], ['basket', 2], ['crate'], ['sack', 0], ['bucket'], ['farm tools']],
   keep: [['barrel'], ['crate'], ['goods', 2], ['sack', TIED], ['chest']],
   hall: [['chest'], ['goods', 0], ['crate'], ['barrel']],
@@ -309,9 +319,10 @@ function storeroom(k: Kit, room: string) {
   k.place(home.type === 'inn' && rng.chance(0.6) ? 'wine rack' : 'shelf', 2, 1, { use: true, v: room === 'pantry' ? rng.pick([0, 1, 2]) : 0 });
   if (Math.min(k.r.w, k.r.h) >= 4 && k.area() >= 20) {
     const c = k.corners().find((q) => k.fits(q.dx > 0 ? q.X : q.X - 1, q.dy > 0 ? q.Y : q.Y - 1, 2, 2));
-    if (c) k.put('heap', { X: c.dx > 0 ? c.X : c.X - 1, Y: c.dy > 0 ? c.Y : c.Y - 1, w: 2, h: 2, a: c.dy > 0 ? 0 : Math.PI, side: c.dy > 0 ? 0 : 2 }, 2, 2);
+    if (c) k.put('heap', { X: c.dx > 0 ? c.X : c.X - 1, Y: c.dy > 0 ? c.Y : c.Y - 1, w: 2, h: 2, a: c.dy > 0 ? 0 : Math.PI, side: c.dy > 0 ? 0 : 2 }, 2, 2, 0, home.type === 'mill' ? SET : undefined);
   }
-  if (room !== 'pantry') k.place('stores', 2, 1, { corner: 1.4, far: door(k), v: stores(k) });
+  if (room !== 'pantry') k.place('stores', 2, 1, { corner: 1.4, far: door(k), v: home.type === 'mill' ? rng.pick(FLOUR) : stores(k) });
+  if (k.area() >= 12) k.place('lantern', 1, 1, { near: door(k), v: rng.int(0, 1) });
   for (let i = 0; i < 6 && k.used() < most; i++) {
     const [kind, v] = rng.pick(things);
     // (two or three of a kind side by side, as they were set down)
@@ -492,6 +503,10 @@ function shopFloor(k: Kit) {
   for (let i = 0; i < 2; i++) k.place('shelf', 2, 1, { near: keeper, ok: behind, v: looks[i % looks.length], use: true });
   if (home.trade === 'baker') k.place('oven', 2, 1, { near: keeper, ok: behind, outer: 3, use: true }) ?? k.place('oven', 2, 1, { outer: 3, use: true });
   if (home.trade === 'cobbler' || home.trade === 'tailor') k.seated('workbench', 'stool');
+  // What just came in, half unpacked, and the lantern the shop is closed by.
+  const unpacked = UNPACKED[home.trade] ?? UNPACKED.general;
+  for (let i = 0; i < (k.area() >= 30 ? 2 : 1); i++) k.place('goods', 2, 1, { ok: i ? behind : before, corner: 1.2, v: unpacked[i % unpacked.length], tilt: 0.06 });
+  k.place('lantern', 1, 1, { near: keeper, ok: behind, v: rng.int(0, 1) });
   // The goods on show along the customers' side, a table of them where food is sold.
   const goods = kept(k);
   const wareTable = ON_TABLE[home.trade as keyof typeof ON_TABLE] ?? ON_TABLE.general;
@@ -499,8 +514,8 @@ function shopFloor(k: Kit) {
   k.group(goods.slice(0, 3), { ok: before, corner: 1.4 }, 0.46);
   if (k.used() < 0.42) k.place('shelf', 2, 1, { ok: before, v: looks[looks.length - 1], use: true });
   for (let i = 0; i < 2; i++) k.group(rng.shuffle([...goods]).slice(0, 2), { ok: before, corner: 1.4 }, 0.46);
-  noBareWall(k, [['stores', 2, stores(k)], [goods[0][0], 1, goods[0][1]], ['chest', 1], ['barrel', 1], ['basket', 1, 2], ['plant pot', 1]], 0.5);
-  if (k.home.wealth === 2 && front && k.area() >= 24) k.rugNear({ x: (front.x + middle(k).x) / 2, y: (front.y + middle(k).y) / 2 }, 3, 2, 2);
+  noBareWall(k, [['stores', 2, stores(k)], [goods[0][0], 1, goods[0][1]], ['chest', 1], ['barrel', 1], ['basket', 1, 2], ['plant pot', 1, SET + rng.int(0, 2)]], 0.52);
+  if (k.home.wealth && front && k.area() >= 20) k.rugNear({ x: (front.x + middle(k).x) / 2, y: (front.y + middle(k).y) / 2 }, 3, 2, 2);
 }
 
 /** The stones in the middle, grain in at one side, flour out by the door. */
@@ -514,12 +529,17 @@ function millFloor(k: Kit) {
     for (let y = s.Y - 1; y <= s.Y + 2; y++) for (let x = s.X - 1; x <= s.X + 2; x++) if (k.inRoom(x, y) && k.cell(x, y) === FREE && Math.min(k.r.w, k.r.h) >= 6) k.g.mark(x, y, 1, 1, CLEAR);
     break;
   }
-  k.group([['sack', TIED], ['sack', TIED], ['sack', TIED], ['basket', 3]], { far: door(k), corner: 1.6 });
-  k.place('workbench', 2, 1, { light: 1.5, use: true });
-  k.group([['sack', TIED], ['sack', TIED], ['barrel']], { near: door(k) }, 0.42);
-  k.place('stores', 2, 1, { corner: 1.4, v: stores(k) });
+  // (the hoist the grain comes up by, the full sacks stacked by the door for the carts, a corner to mend and to weigh in)
+  if (k.area() >= 24) k.place('hoist', 2, 1, { far: door(k), corner: 1, use: true });
+  if (k.area() >= 36) k.place('heap', 2, 2, { near: door(k), corner: 1.6, v: SET });
+  k.place('stores', 2, 1, { near: door(k), corner: 1.4, v: FLOUR[0] });
+  k.group([['sack', SET], ['sack', SET + 1], ['sack', SET + 2]], { far: door(k), corner: 1.6 });
+  k.seated('workbench', 'stool', { v: SET + 1 });
+  k.place('lantern', 1, 1, { corner: 0.6, v: 1 });
+  k.group([['sack', SET + 1], ['sack', SET + 2], ['barrel']], { near: door(k) }, 0.42);
+  k.place('stores', 2, 1, { corner: 1.4, v: FLOUR[1] });
   k.group([['basket', 3], ['bucket'], ['farm tools']], {}, 0.4);
-  noBareWall(k, [['side table', 2, ON_TABLE.baker], ['sack', 1, TIED], ['sack', 1, TIED], ['barrel', 1], ['sack', 1, TIED], ['sack', 1, 0]], 0.48);
+  noBareWall(k, [['side table', 2, ON_TABLE.baker], ['sack', 1, SET], ['sack', 1, SET + 1], ['barrel', 1], ['sack', 1, SET + 2], ['sack', 1, 0]], 0.5);
 }
 
 // ---------------------------------------------------------------------------
@@ -559,7 +579,7 @@ function stable(k: Kit, room: string) {
       if (!s || !k.stand('stall', s, 2, 3, { use: true, v: 0 })) continue;
       stalls++;
       ends.push(row.from + i * 2, row.from + i * 2 + 2);
-      dwell(k, s, barn ? 'ox' : rng.chance(0.85) ? 'horse' : 'ox', rng.chance(0.62));
+      dwell(k, s, barn ? 'ox' : rng.chance(0.85) ? 'horse' : 'ox', rng.chance(0.75));
     }
     // (a half wall where two stalls meet, and at the row's open end)
     const len = row.side % 2 === 0 ? r.w : r.h;
@@ -571,11 +591,16 @@ function stable(k: Kit, room: string) {
     }
   }
   if (!stalls) return shed(k, barn);
-  k.group([['farm tools']], { corner: 1.2 }, 0.5);
-  if (!barn) for (let i = 0; i < (k.area() >= 40 ? 3 : 1); i++) k.place('saddle stand', 1, 1, { near: door(k), corner: 0.4, use: true });
-  hayrick(k, 2);
-  k.group(store(k, [['sack', TIED], ['bucket'], ['barrel'], ['sack', TIED]], 3), { near: door(k) }, 0.5);
-  noBareWall(k, [['stores', 2, SET + (barn ? 6 : 1)], ['barrel', 1], ['hay', 2], ['bucket', 1], ['sack', 1, TIED], ['crate', 1, 1]], 0.52);
+  // (hay for the week, the barrow the stalls are cleaned out with, a lantern by the door)
+  const below = (most = 0.46) => k.used() < most;
+  if (k.area() >= 40 && below(0.4)) k.place('hay', 2, 2, { corner: 2, far: door(k), v: SET });
+  k.place('lantern', 1, 1, { near: door(k), v: rng.int(0, 1) });
+  if (below()) k.place('wheelbarrow', 1, 2, { corner: 0.6, v: SET, tilt: 0.12 });
+  k.group([['farm tools'], ['bucket']], { corner: 1.2 }, 0.48);
+  if (!barn) for (let i = 0; i < (k.area() >= 40 ? 3 : 1) && below(); i++) k.place('saddle stand', 1, 1, { near: door(k), corner: 0.4, use: true });
+  if (below()) hayrick(k, below(0.4) ? 2 : 1);
+  k.group(store(k, [['sack', TIED], ['bucket'], ['barrel'], ['sack', TIED]], 3), { near: door(k) }, 0.48);
+  noBareWall(k, [['stores', 2, SET + (barn ? 6 : 1)], ['barrel', 1], ['hay', 2, SET + 1], ['bucket', 1], ['sack', 1, TIED], ['crate', 1, 1]], 0.48);
 }
 
 /** A trough at the head of a stall, and the beast in it, on its straw. */
@@ -590,7 +615,7 @@ function dwell(k: Kit, s: Spot, beast: string, home: boolean) {
 /** Bales along a wall. */
 function hayrick(k: Kit, n: number) {
   let at: Spot | null = null;
-  for (let i = 0; i < n; i++) at = k.place('hay', 2, 1, { corner: 1.6, tilt: 0.08, ...(at ? { near: mid(at) } : { far: door(k) }) }) ?? at;
+  for (let i = 0; i < n; i++) at = k.place('hay', 2, 1, { corner: 1.6, tilt: 0.08, v: SET + k.rng.int(0, 2), ...(at ? { near: mid(at) } : { far: door(k) }) }) ?? at;
 }
 
 /** A shed behind a house: a goat or a pig on its straw, hay, or wood and tools. */
@@ -615,6 +640,7 @@ function tackRoom(k: Kit) {
   const { rng } = k;
   for (let i = 0; i < (k.area() >= 20 ? 3 : 2); i++) k.place('saddle stand', 1, 1, { corner: 0.6, use: true });
   k.place('rack', 2, 1, { use: true, v: 0 });
+  k.place('lantern', 1, 1, { near: door(k), v: rng.int(0, 1) });
   k.seated('workbench', 'stool', { v: SET + 1 });
   k.group(store(k, [['sack', TIED], ['bucket'], ['sack', TIED], ['barrel']], 3), { corner: 1.4 }, 0.42);
   k.group([['chest'], ['basket', 0], ['farm tools']], { near: door(k) }, 0.42);
@@ -636,7 +662,7 @@ export function altar(k: Kit) {
       if (!k.stand('altar', { X, Y, w, h: 1, a: Math.PI, side: 2 }, w, 1, { use: true, v })) continue;
       // (tall candles further out, where there's room)
       for (const x of [X - 2, X + w + 1]) if (k.fits(x, Y, 1, 1)) k.put('candle stand', { X: x, Y, w: 1, h: 1, a: 0, side: -1 }, 1, 1);
-      for (const x of [X - 1, X + w]) if (k.inRoom(x, Y)) k.put('urn', { X: x, Y, w: 1, h: 1, a: 0, side: -1 }, 1, 1, 0, rng.int(0, 1));
+      for (const x of [X - 1, X + w]) if (k.inRoom(x, Y)) k.put('plant pot', { X: x, Y, w: 1, h: 1, a: 0, side: -1 }, 1, 1, 0, SET + rng.int(0, 2));
       // (a carpet before it, to kneel on)
       const wide = r.w % 2 ? 3 : 4;
       if (r.h >= 4 && r.w >= wide + 2 && r.h <= 6) k.rug(r.x + (r.w - wide) / 2, Y - 2, wide, 2);
@@ -653,27 +679,28 @@ function nave(k: Kit, apse: boolean) {
   const side = Math.floor((r.w - inset * 2 - 1) / 2);
   const n = Math.min(2, Math.floor(side / 2));
   const long = r.y + r.h - (apse ? 1 : 3);
-  for (let Y = r.y + 3; Y < long; Y += 2) {
+  // The font stands inside the door, in the middle: everyone comes past it.
+  const wide = r.w % 2 ? 1 : 2;
+  const mid0 = r.x + (r.w - wide) / 2;
+  const font = r.h >= 9 && r.w >= 6 && k.put('font', { X: mid0, Y: r.y + 2, w: wide, h: wide, a: 0, side: -1 }, wide, wide);
+  const from = font ? r.y + 2 + wide : r.y + 2;
+  for (let Y = from + 1; Y < long; Y += 2) {
     if (n < 1) for (const X of [r.x, r.x + r.w - 1]) k.seat('stool', X, Y, 0);
     for (let i = 0; i < n; i++) for (const X of [r.x + inset + i * 2, r.x + r.w - inset - 2 - i * 2]) if (k.fits(X, Y, 2, 1)) {
       k.g.mark(X, Y, 2, 1, SEAT);
       k.add({ t: 'furniture', kind: 'pew', x: X + 1, y: Y + 0.5, w: 2, h: 1, a: 0 }, k.tilt(0.4, 0.04));
     }
   }
-  if (r.h >= 7) {
-    const wide = r.w % 2 ? 1 : 2;
-    // (from inside the door to before the altar, in lengths laid end to end)
-    const far = r.h - (apse ? 3 : 5);
-    const lengths = Math.max(1, Math.round(far / (wide * 3)));
-    const color = rng.pick(RUG_COLORS);
-    const cut = (i: number) => Math.round((i * far) / lengths);
-    for (let i = 0; i < lengths; i++) k.rug(r.x + (r.w - wide) / 2, r.y + 2 + cut(i), wide, cut(i + 1) - cut(i), color);
-  }
+  // (one long carpet, from the font or the door to before the altar)
+  if (r.h >= 7) k.rug(mid0, from, wide, r.y + r.h - (apse ? 1 : 3) - from);
+  const flowers = () => SET + rng.int(0, 2);
   // (either side of the steps up to the altar; candles, bread and flowers brought by whoever comes in)
   for (const X of [r.x + inset, r.x + r.w - 1 - inset]) if (r.h >= 7 && k.fits(X, r.y + r.h - (apse ? 1 : 3), 1, 1)) k.put('candle stand', { X, Y: r.y + r.h - (apse ? 1 : 3), w: 1, h: 1, a: 0, side: -1 }, 1, 1);
   k.place('side table', 2, 1, { near: door(k), v: ON_TABLE.offerings, use: true });
-  for (const c of k.corners().slice(0, 3)) if (k.used() < 0.3) k.put(rng.pick(['urn', 'plant pot']), { X: c.X, Y: c.Y, w: 1, h: 1, a: c.dy > 0 ? 0 : Math.PI, side: c.dy > 0 ? 0 : 2 }, 1, 1);
-  noBareWall(k, [['shelf', 2, 4], ['candle stand', 1], ['chest', 1], ['candle stand', 1], ['plant pot', 1], ['urn', 1, 0], ['candle stand', 1]], 0.36);
+  // (a table of candles in each side aisle, a light and flowers between the windows)
+  if (r.w >= 7) for (const side of [r.x, r.x + r.w]) if (k.used() < 0.4) k.place('side table', 2, 1, { ok: (p) => Math.abs(p.x - side) < 0.75 && p.y > r.y + r.h * 0.4, v: ON_TABLE.candles, use: true });
+  for (const c of k.corners().slice(0, 3)) if (k.used() < 0.4) k.put('plant pot', { X: c.X, Y: c.Y, w: 1, h: 1, a: c.dy > 0 ? 0 : Math.PI, side: c.dy > 0 ? 0 : 2 }, 1, 1, 0, flowers());
+  noBareWall(k, [['shelf', 2, 4], ['candle stand', 1], ['plant pot', 1, flowers()], ['candle stand', 1], ['chest', 1], ['plant pot', 1, flowers()], ['candle stand', 1], ['urn', 1, 0], ['plant pot', 1, flowers()], ['candle stand', 1]], 0.4);
 }
 
 /** Pillars in big halls (they block movement), in two lines along the room. */
@@ -701,6 +728,7 @@ function pillars(k: Kit, g: Grid) {
 function greatHall(k: Kit) {
   const { rng, home, r } = k;
   const h = fire(k);
+  if (h) fireside(k, h);
   if (home.type === 'keep' || rng.chance(0.4)) {
     const s = k.place('throne', 1, 1, { far: door(k), use: true, corner: -2, v: rng.int(0, 2) });
     if (s) k.rugNear({ x: s.X + 0.5 + [0, -2, 0, 2][s.side], y: s.Y + 0.5 + [2, 0, -2, 0][s.side] }, 3, 2, 2);

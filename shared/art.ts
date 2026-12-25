@@ -138,6 +138,8 @@ export const FURNITURE_KINDS = [
   'wardrobe', 'nightstand', 'washstand', 'cradle', 'spinning wheel', 'loom',
   // Saddles on their stands, armour on its stand, tall candles in a temple or a hall.
   'saddle stand', 'armor stand', 'candle stand',
+  // A lantern on a crate, a mill's hoist over its trapdoor, a temple's font.
+  'lantern', 'hoist', 'font',
   // Life: animals and townsfolk standing about (pictures only: they don't block anyone).
   'chicken', 'cat', 'dog', 'goat', 'pig', 'sheep', 'horse', 'ox', 'townsfolk',
 ] as const;

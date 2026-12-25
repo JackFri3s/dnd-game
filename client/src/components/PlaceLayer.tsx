@@ -8,6 +8,7 @@ import type { Coat, CoatRef } from '../board/coat.ts';
 import { flatShade } from '../board/relief.ts';
 import type { Baked } from '../board/shadows.ts';
 import { HOURS, sunOf, type Hour } from '../board/light.ts';
+import { RUG_COLORS } from '../../../shared/furnish.ts';
 import { groundOf, type Ground, type Pic } from '../map/textured.ts';
 import { furnitureKey, hashKey, placeSalt } from '../../../shared/art.ts';
 import { hasArt, spriteFor, thingBox, useArt, type LoadedArt } from '../art.ts';
@@ -389,6 +390,30 @@ function fitted(item: Extract<Item, { k: 'furniture' | 'rug' }>, own: Box): Box 
 /** A row's gaps for the thing on its i-th square. */
 const rowGaps = (g: Gaps | undefined, i: number, n: number, t: number): Gaps | undefined => g && { ...g, l: i ? undefined : g.l, r: i < n - 1 ? undefined : g.r, t: g.t + t };
 
+/** Which of the rugs' pictures a colour is (one from an older map or of someone's own: any, always the same). */
+const rugLook = (color = '') => (RUG_COLORS.includes(color) ? RUG_COLORS.indexOf(color) : hashKey(color) % 97);
+
+/** A long carpet: its two ends, and between them the middle over and over, each a hair over the next so no seam shows. */
+function Runner({ f, art }: { f: Extract<Item, { k: 'rug' }>['f']; art: LoadedArt }) {
+  const [wide, long] = [Math.min(f.w, f.h), Math.max(f.w, f.h)];
+  const pick = (key: string) => spriteFor(art, [key], 0, '', rugLook(f.color))!;
+  const end = wide / 2;
+  const n = Math.max(1, Math.round((long - end * 2) / wide));
+  const each = (long - end * 2) / n;
+  return (
+    <g transform={`translate(${f.x} ${f.y}) rotate(${deg(f.a) + (f.w > f.h ? 90 : 0)})`}>
+      {Array.from({ length: n }, (_, i) => (
+        <Sprite key={i} n={pick('runner')} x={-wide / 2} y={-long / 2 + end + i * each - 0.02} w={wide} h={each + 0.04} />
+      ))}
+      {[0, 180].map((t) => (
+        <g key={t} transform={`rotate(${t})`}>
+          <Sprite n={pick('runner-end')} x={-wide / 2} y={-long / 2} w={wide} h={end} />
+        </g>
+      ))}
+    </g>
+  );
+}
+
 const ItemView = memo(function ItemView({ item, art, seed, under, climate = null }: { climate?: Climate; item: Item; art: LoadedArt | null; seed: number; under: boolean }) {
   // Furniture and rugs: a picture from the art when it has one.
   if (art && (item.k === 'furniture' || item.k === 'rug')) {
@@ -404,9 +429,10 @@ const ItemView = memo(function ItemView({ item, art, seed, under, climate = null
         </>
       );
     }
-    const picture = item.k === 'furniture' ? pictureOf(item.f) : { key: item.home ? 'rug-home' : 'rug' };
+    if (item.k === 'rug' && art.index.things.runner && Math.max(f.w, f.h) >= Math.min(f.w, f.h) * 2.5) return <Runner f={item.f} art={art} />;
+    const picture = item.k === 'furniture' ? pictureOf(item.f) : { key: 'set-rug' };
     const fallen = item.k === 'furniture' && fallenChair(item.f, seed);
-    const n = spriteFor(art, [...(fallen ? ['chair-fallen'] : []), picture.key], seed, placeSalt(f.x, f.y), fallen ? undefined : item.k === 'rug' ? hashKey(item.f.color ?? '') % 97 : picture.v, item.k === 'furniture' && !fallen ? f : undefined);
+    const n = spriteFor(art, [...(fallen ? ['chair-fallen'] : []), picture.key], seed, placeSalt(f.x, f.y), fallen ? undefined : item.k === 'rug' ? rugLook(item.f.color) : picture.v, item.k === 'furniture' && !fallen ? f : undefined);
     const k = item.k === 'furniture' ? sizeOf(item.f) : 1;
     if (n !== null) {
       // (and the small things on it or round it, from the seed)

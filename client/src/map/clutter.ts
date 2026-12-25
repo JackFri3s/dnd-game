@@ -45,6 +45,9 @@ export const DRAWN_AS: Record<string, string> = {
   'saddle stand': 'chest',
   'armor stand': 'urn',
   'candle stand': 'urn',
+  lantern: 'crate',
+  hoist: 'crate',
+  font: 'urn',
   'spinning wheel': 'grindstone',
 };
 
@@ -60,6 +63,7 @@ const SECOND = 12;
 const SECOND_KEY: Record<string, string> = {
   rack: 'wall-rack', forge: 'set-forge', bellows: 'set-bellows', anvil: 'set-anvil', quench: 'set-quench', coal: 'set-coal', workbench: 'set-bench', 'tool rack': 'set-tools',
   'side table': 'set-ware', goods: 'set-iron', stores: 'set-stores', millstone: 'set-mill', hearth: 'set-hearth', bed: 'set-bed', cupboard: 'set-cupboard',
+  sack: 'set-sack', heap: 'set-heap', hay: 'set-hay', wheelbarrow: 'set-barrow', 'plant pot': 'set-flowers',
 };
 
 /** The picture a piece of furniture gets: its key and which one. (What lies about, map/lived.ts, has keys of its own.) */

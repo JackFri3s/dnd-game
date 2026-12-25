@@ -101,7 +101,7 @@ export interface Drawing {
 
 export type Item =
   | { k: 'furniture'; f: Extract<Feature, { t: 'furniture' }>; flip?: boolean; base?: number; room?: Point[]; use?: string; gaps?: Gaps; join?: boolean }
-  | { k: 'rug'; f: Extract<Feature, { t: 'rug' }>; gaps?: Gaps; home?: boolean }
+  | { k: 'rug'; f: Extract<Feature, { t: 'rug' }>; gaps?: Gaps }
   | { k: 'stall'; f: Extract<Feature, { t: 'stall' }> }
 
 
@@ -616,8 +616,7 @@ function drawInside(
   layers.push({ d: '', className: '', slot: 'inshade', when: 'tex' });
 
   const gaps = gapsOf(features, turnOf);
-  const homes = new Set(by('building').filter((b) => b.type === 'house' || b.type === 'farm' || b.type === 'smithy').map((b) => b.id));
-  for (const r of by('rug')) items.push({ k: 'rug', f: r, gaps: gaps({ ...r, t: 'furniture', kind: 'rug' }), home: homes.has(r.bid) });
+  for (const r of by('rug')) items.push({ k: 'rug', f: r, gaps: gaps({ ...r, t: 'furniture', kind: 'rug' }) });
   const puddles: Record<string, string> = {};
   for (const p of by('puddle')) puddles[p.kind ?? 'water'] = (puddles[p.kind ?? 'water'] ?? '') + (p.kind === 'sewage' ? polyD(p.poly) : smoothBlob(p.poly));
   for (const k of PUDDLE_KINDS) {

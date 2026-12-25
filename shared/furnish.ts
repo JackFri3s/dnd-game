@@ -55,6 +55,8 @@ export interface Home {
   wealth: 0 | 1 | 2;
   /** Every room on this floor by its use. */
   rooms: string[];
+  /** The rugs it has, the next to be laid first. */
+  rugs: string[];
 }
 
 /** Things that stand tall against a wall: no window behind them. */
@@ -84,7 +86,10 @@ export interface Want {
 export type Loose = [kind: string, v?: number];
 
 const ANGLE = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
-export const RUG_COLORS = ['#8b3a3a', '#3a5a8b', '#6b4f2a', '#4f6b3a', '#7a4a7a'];
+/** A rug's colour, and by its place here its picture (scripts/art/rooms.ts, `set-rug`): the plain, worn ones first, the fine ones last. */
+export const RUG_COLORS = ['#6b4f2a', '#8b3a3a', '#8a6a2e', '#3a5a6b', '#5e5240', '#9c3030', '#2f6f8b', '#b5623a', '#a8362a', '#4f6b3a', '#a84a4a', '#3a3f8b'];
+/** The rugs of one floor in the order they are laid, no two the same: a poor house has the worn ones, a rich one the fine ones. */
+export const rugsOf = (rng: Rng, wealth: Home['wealth']) => rng.shuffle(RUG_COLORS.slice(...[[0, 6], [1, 9], [5, 12]][wealth]));
 
 /** Placing things in one room. */
 export class Kit {
@@ -293,8 +298,11 @@ export class Kit {
   }
 
   /** A rug on squares that hold nothing solid. */
-  rug(X: number, Y: number, w: number, h: number, color = this.rng.pick(RUG_COLORS)) {
+  rug(X: number, Y: number, w: number, h: number) {
     for (let y = Y; y < Y + h; y++) for (let x = X; x < X + w; x++) if (!this.inRoom(x, y) || this.g.cellAt(x, y) === SOLID) return false;
+    // (one of the next two, then to the back of the line)
+    const [color] = this.home.rugs.splice(this.rng.int(0, 1), 1);
+    this.home.rugs.push(color);
     this.add({ t: 'rug', x: X + w / 2, y: Y + h / 2, w, h, a: 0, color });
     return true;
   }

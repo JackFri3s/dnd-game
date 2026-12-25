@@ -24,8 +24,8 @@ const PAD = 8;
 const MARGIN = 0.4; // room round a set for what hangs over its edges, in squares
 const LEVELS = Object.keys(ART_LEVELS) as ArtLevel[];
 
-/** One picture in a set: its name in the pack, its middle from the set's middle (squares; the wall is at -y), its turn (degrees), its size, and more: `lit` glows, `flat` throws no shadow, `cut` keeps only this box of it. */
-type Part = [name: string, x: number, y: number, turn?: number, size?: number, more?: { lit?: boolean; flat?: boolean; dark?: number }];
+/** One picture in a set: its name in the pack, its middle from the set's middle (squares; the wall is at -y), its turn (degrees), its size, and more: `lit` glows, `flat` throws no shadow, `dark` is its brightness and colour, `tone` each on its own (flour is a sack made pale), `crop` keeps only this much of its middle (squares). */
+type Part = [name: string, x: number, y: number, turn?: number, size?: number, more?: { lit?: boolean; flat?: boolean; dark?: number; tone?: [brightness: number, saturation: number]; crop?: [w: number, h: number] }];
 interface SetPiece {
   key: string;
   w: number;
@@ -119,6 +119,7 @@ set(
   bench('Dark', [['Map_World_B_2x1', -0.1, 0.1, 3, 0.95], ['Candle_Holder_Metal_Brass_A1_1x1', -0.8, -0.1, 0, 1.1], ['Dagger_A_03_1x1', 0.5, 0.1, 40, 0.7], ['Scroll_Case_A_Brown_1x1', 0.8, 0.02, 84, 0.8]]),
   bench('Ashen', [['Candles_Yellow_Arranged_A21_1x1', -0.5, -0.02, 0, 0.9], ['Arranged_Flowers_A5_1x1', 0.12, 0, 0, 0.9], ['Chalice_Metal_Silver_A_Red_1x1', 0.42, 0.02, 0, 1.1], ['Arranged_Clutter_A84_2x1', 0.72, 0.02, 0, 0.3]]),
   bench('Walnut', [['Arranged_Clutter_A69_2x1', 0, 0, 0, 0.95]]),
+  bench('Light', [['Candles_Yellow_Arranged_A10_1x1', -0.56, 0.02, 0, 0.8, { lit: true }], ['Candles_Yellow_Arranged_A12_1x1', 0.1, -0.02, 0, 0.8, { lit: true }], ['Arranged_Flowers_A5_1x1', 0.68, 0.02, 0, 0.9]]),
 );
 // (stores as they are set down along a wall: sacks, a crate, jars, a cask)
 set('set-stores', 2, 1, ...['A12', 'A14', 'A16', 'A21', 'A27', 'A30', 'A9', 'A24'].map((l): Part[] => [[`Arranged_Decor_${l}_2x1`, 0, 0, 0, 0.92]]));
@@ -128,11 +129,57 @@ set('set-mill', 2, 2, mill('Slate_Wood_Light'), mill('Sandstone_Wood_Dark'));
 set('furniture:saddle stand', 1, 1, ...[['Dark', 'Brown1_A1'], ['Walnut', 'Brown2_C1'], ['Light', 'Brown1_D1']].map(([w, l]): Part[] => [[`Saddle_Stand_Wood_${w}_A1_1x1`, 0, 0, 0, 0.95], [`Saddle_Leather_${l}_1x1`, 0, 0.02, 0, 0.95]]));
 set('furniture:armor stand', 1, 1, ...['A2', 'A4', 'A1', 'A8'].map((l): Part[] => [['Armor_Stand_Wood_Dark_A1_1x1', 0, 0, 0, 1], [`Arranged_Armor_${l}_1x1`, 0, 0, 0, 0.9]]));
 set('furniture:candle stand', 1, 1, [['Candelabra_Metal_Gray_B_1x1', 0, 0, 0, 1.05, { lit: true }]], [['Candelabra_Metal_Gray_C_1x1', 0, 0, 0, 1.0, { lit: true }]]);
+// (a miller's sacks: pale with flour, laid across each other, one open)
+const FLOUR = { tone: [3, 0.62] as [number, number] };
+const lying = (x: number, y: number, turn: number, size = 0.8, l = 'B'): Part => [`Sack_Brown_${l}1_1x1`, x, y, turn, size, FLOUR];
+const standing = (x: number, y: number, turn: number, size = 0.85): Part => ['Sack_Brown_D1_1x1', x, y, turn, size, FLOUR];
+const openSack = (x: number, y: number, turn: number, size = 0.9): Part => ['Sack_Brown_Open_Grain_A1_1x1', x, y, turn, size, { tone: [1.5, 0.75] }];
+set(
+  'set-stores', 2, 1,
+  [lying(-0.62, 0, 90), lying(0.02, 0.04, 86), lying(0.64, -0.02, 94), lying(-0.3, -0.04, 82, 0.76), lying(0.34, 0, 98, 0.76)],
+  [lying(-0.6, 0.02, 4), lying(-0.12, -0.03, -5), lying(-0.36, 0, 84, 0.76), openSack(0.56, 0.04, 20)],
+);
+set('set-sack', 1, 1, [standing(-0.1, -0.1, 0), standing(0.18, 0.16, 50, 0.75)], [openSack(0, 0, 0, 1.05)], [lying(0, 0.05, 88, 0.9), standing(0.02, -0.04, 30, 0.75)]);
+set('set-heap', 2, 2, [['Pallet_Wood_Light_A_2x1', 0, 0, 0, 1.28, { dark: 0.85 }], ...[-0.45, 0.45].flatMap((y) => [lying(-0.52, y, 90), lying(0.04, y + 0.03, 84), lying(0.58, y - 0.02, 95)]), lying(-0.3, -0.1, 2, 0.84), lying(0.26, -0.14, -6, 0.84), lying(-0.02, -0.12, 90, 0.8)]);
+// (a trapdoor with its winch and rope, a sack ready to go up)
+set('furniture:hoist', 2, 1, [['Trapdoor_Wood_Dark_B1_Closed_1x1', -0.42, 0, 0, 0.92], ['Rope_Brown_A6_1x1', -0.36, 0.14, 40, 0.8], ['Winch_Chain_Metal_Gray_A1_2x1', -0.4, -0.22, 0, 0.72], standing(0.52, 0, 0, 0.95), ['Rope_Brown_A3_1x1', 0.52, -0.06, 0, 0.42]]);
+// (a lantern on an upturned crate or a cask; its light is shared/vision.ts)
+const lantern = (l: string, x = 0, y = 0): Part => [`Lantern_Metal_Brass_${l}_1x1`, x, y, 14, 1.35, { lit: true }];
+set('furniture:lantern', 1, 1, [['Crate_Wood_Light_A_1x1', 0, 0, 0, 0.92], lantern('H2')], [['Barrel_Wood_Dark_A_1x1', 0, 0, 0, 0.8], lantern('C2')]);
+// (hay as it is used: bales with one cut open, a loose heap with the fork in it)
+set(
+  'set-hay', 2, 1,
+  [['Hay_Pile_02_F1_3x2', 0, 0.02, 0, 0.62, { flat: true }], ['Pitchfork_Wood_Dark_A1_1x2', 0.2, 0.02, 68, 0.85]],
+  [['Hay_Bale_02_A2_2x1', -0.2, -0.08, 0, 1.05], ['Hay_Pile_02_E1_2x2', 0.62, 0.1, 40, 0.42, { flat: true }]],
+  [['Hay_Bale_02_B3_1x1', -0.46, 0, 4, 1.05], ['Hay_Bale_02_B2_1x1', 0.46, 0.02, -8, 1.05]],
+);
+set('set-hay', 2, 2, [['Hay_Bale_02_A3_2x1', -0.1, -0.52, 0, 1.2], ['Hay_Bale_02_A1_2x1', 0.04, 0.02, 3, 1.2], ['Hay_Bale_02_B3_1x1', -0.44, 0.52, 10, 0.95], ['Hay_Bale_02_A5_2x1', -0.05, -0.3, 88, 1.0], ['Hay_Pile_02_E1_2x2', 0.5, 0.55, 0, 0.5, { flat: true }]]);
+// (the barrow the stalls are cleaned out with)
+set('set-barrow', 1, 2, [['Wheelbarrow_Wood_Dark_A_1x2', 0, 0, 0, 1.1], ['Hay_Pile_01_E1_2x2', 0, -0.12, 0, 0.32, { flat: true, tone: [0.6, 0.9] }], ['Shovel_Wood_Ashen_A1_1x2', 0.06, 0.1, 8, 0.8]]);
+// (a font: a stone basin of blessed water, flowers left on its step)
+const posy = (n: string, x: number, y: number, size = 0.9): Part => [`Flower_Bouquet_Arrangement_${n}_1x1`, x, y, x * 70, size];
+set('furniture:font', 2, 2, [['Basin_Base_Marble_White_Large_Circle_A1_2x2', 0, 0, 0, 0.98], ['Birdbath_Stone_Slate_Filled_A1_1x1', 0, 0, 0, 1.5], posy('C1_White', -0.72, 0.42), posy('B1_Blue', -0.5, 0.68), posy('C1_Yellow', 0.7, 0.46), ['Candles_Yellow_Arranged_A7_1x1', 0.66, -0.52, 0, 0.55, { lit: true }], ['Candles_Yellow_Arranged_A9_1x1', -0.68, -0.5, 0, 0.5, { lit: true }]]);
+set('furniture:font', 1, 1, [['Birdbath_Stone_Slate_Filled_A1_1x1', 0, 0, 0, 1.08], posy('C1_White', -0.32, 0.3, 0.7), posy('D1_Red', 0.34, 0.28, 0.7)]);
+const tub = (...posies: Part[]): Part[] => [['Basket_Bin_Wicker_Walnut_A1_1x1', 0, 0, 0, 1.35], ...posies];
+set('set-flowers', 1, 1, tub(posy('C1_White', -0.14, -0.08), posy('B1_Blue', 0.14, -0.1), posy('C1_Yellow', 0, 0.14)), tub(posy('D1_Red', -0.12, 0), posy('C1_White', 0.12, -0.1), posy('D1_Red', 0.1, 0.14)), tub(posy('B1_Purple', -0.13, -0.06), posy('C1_Yellow', 0.13, -0.08), posy('B1_Blue', 0.02, 0.14)));
 // (iron as it comes)
 set(
   'set-iron', 2, 1,
   [['Ingot_Pile_Gray_A6_2x1', -0.34, -0.12, 0, 0.95], ['Ingot_Rod_Gray_A1_1x1', 0.5, -0.14, 88, 1.0], ['Ingot_Rod_Gray_A2_1x1', 0.46, -0.04, 93, 1.0], ['Ingot_Rod_Gray_A3_1x1', 0.52, 0.07, 86, 1.0], ['Scrap_Metal_Gray_A3_1x1', -0.6, 0.24, 30, 1.2], ['Scrap_Metal_Soot_A7_1x1', 0.1, 0.26, 70, 1.2]],
   [['Wheel_Wood_Dark_A1_2x2', -0.42, 0, 0, 0.7], ['Wheel_Wood_Dark_A1_2x2', -0.36, 0.03, 25, 0.7], ['Ingot_Pile_Gray_A5_1x1', 0.52, -0.05, 0, 0.9], ['Scrap_Metal_Gray_A5_1x1', 0.3, 0.3, 80, 1.2]],
+);
+
+// (a shop's goods as they come in: crates with the lid off, straw about, some of it already out)
+const packing = (x: number, y: number, size = 0.4): Part => ['Hay_Pile_02_E1_2x2', x, y, x * 90, size, { flat: true }];
+const lid = (x: number, y: number, turn: number): Part => ['Debris_Wood_Dark_Plank_Broken_A13_1x1', x, y, turn, 0.8];
+set(
+  'set-iron', 2, 1,
+  [packing(0.56, 0.12), ['Crate_Wood_Light_Decor_C1_2x1', -0.3, 0, 0, 0.92], ['Jug_Clay_Brown_A1_1x1', 0.56, -0.14, 0, 0.9], ['Jug_Clay_Brown_C1_1x1', 0.72, 0.16, 40, 0.9]],
+  [packing(0.6, 0.08), ['Crate_Wood_Light_Decor_C3_2x1', -0.3, 0, 0, 0.92], ['Bucket_Pail_Metal_Gray_A1_1x1', 0.6, -0.08, 20, 0.85], lid(0.6, 0.28, 10)],
+  [['Crate_Wood_Light_Decor_D1_2x1', -0.32, 0, 0, 0.9], ['Cloth_Bolt_Red_A_Light_1x1', 0.52, -0.18, 6, 0.85], ['Cloth_Bolt_Blue_A_Light_1x1', 0.56, 0.02, -3, 0.85], ['Cloth_Bolt_Green_A_Light_1x1', 0.5, 0.22, 2, 0.85]],
+  [['Crate_Wood_Light_Vegetables_A1_1x1', -0.48, 0, 90, 1.02], ['Crate_Wood_Light_Fruits_A1_1x1', 0.14, 0.02, 90, 1.02], openSack(0.7, 0, 10, 0.75)],
+  [packing(0.02, 0.2, 0.5), ['Crate_Wood_Light_Decor_A1_1x1', -0.48, 0, 90, 1.02], ['Crate_Wood_Light_Decor_A2_1x1', 0.2, -0.02, 86, 1.02], ['Jug_A1_Cork_1x1', 0.7, -0.14, 0, 0.9], ['Jug_B1_Cork_1x1', 0.72, 0.16, 0, 0.9]],
+  [['Rolled_Rug_Medium_DesignF_Red_Upright_C1_1x1', -0.64, -0.06, 0, 1.0], ['Rolled_Rug_Medium_DesignE_Blue_Upright_C1_1x1', -0.24, 0.05, 40, 1.0], ['Rolled_Rug_Medium_DesignB_Purple_Upright_C1_1x1', 0.14, -0.08, 0, 1.0], ['Crate_Wood_Light_A_1x1', 0.64, 0, 90, 0.92], ['Candle_Holder_Metal_Brass_A1_1x1', 0.64, 0, 0, 1.2]],
 );
 
 // ---- homes ----
@@ -189,8 +236,28 @@ set(
 );
 set('lie-chips', 1, 1, [bit('Firewood_Wood_Dark_A_1x1', -0.1, 0, 70, 0.9), bit('Firewood_Wood_Dark_F_1x1', 0.12, 0.08, 20, 0.9)], [bit('Firewood_Wood_Dark_C_1x1', 0, 0, 110, 0.9), bit('Debris_Wood_Dark_Plank_Broken_A13_1x1', 0.18, 0.16, 30, 0.5)]);
 set('lie-pelt', 2, 2, ...['Fur_Pelt_Short_Gray_Brown_H1_2x2', 'Fur_Pelt_Long_Brown_I1_2x2', 'Fur_Pelt_Long_Tan_J1_2x2', 'Fur_Pelt_Short_Deer_I1_2x2', 'Rug_Circle_Small_Plain_Brown2_A1_2x2', 'Rug_Circle_Small_DesignF_Brown_A1_2x2', 'Rug_Circle_Small_DesignA_Brown_A1_2x2'].map((n): Part[] => [[n, 0, 0, 0, n.startsWith('Rug') ? 0.78 : 0.82, { dark: 0.94 }]]));
-// (rugs for homes: worn, in browns, reds and blues; the great ones of inns and halls are in the full build)
-set('rug-home', 2, 2, ...['DesignB_Red', 'DesignD_Brown', 'DesignC_Navy', 'DesignF_Brown', 'DesignA_Red', 'DesignD_Green'].map((n): Part[] => [[`Rug_Rectangle_Medium_${n}_A1_2x2`, 0, 0, 0, 1, { dark: 0.86 }]]));
+// (rugs, in the order of RUG_COLORS, shared/furnish.ts: worn, quiet ones first, the fine ones last)
+set(
+  'set-rug', 3, 2,
+  ...['Medium_DesignD_Brown', 'Medium_DesignB_Red', 'Medium_DesignF_Brown', 'Medium_DesignC_Navy', 'Medium_DesignE_Brown', 'Medium_DesignE_Red', 'Medium_DesignF_Blue', 'Large_DesignB_Orange', 'Large_DesignE_Red', 'Medium_DesignF_Green', 'Medium_DesignC_Red', 'Medium_DesignD_Blue'].map((n): Part[] => [
+    [`Rug_Rectangle_${n}_A1_${n.startsWith('Large') ? '4x3' : '2x2'}`, 0, 0, 0, n.startsWith('Large') ? 0.72 : 1.42, { dark: 0.92 }],
+  ]),
+);
+// (a runner of any length: an end, and a stretch of the middle that repeats)
+const RUNNERS = [['DesignA_GoldRed', 'Lines_GoldRed'], ['DesignB_BlueSilver', 'Fancy_BlueSilver'], ['DesignB_Purple', 'Floral_Purple']];
+const carpet = (n: string, h: number, y = 0): Part => [`Carpet_${n}_A1`, 0, y, 0, 1, { flat: true, crop: [1.5, h] }];
+const edge = (n: string, x: number, y: number, turn: number, h: number): Part => [`Carpet_Edge_${n}_Straight_A1_1x1`, x, y, turn, 1, { flat: true, crop: [h, 1] }];
+set('runner-end', 2, 1, ...RUNNERS.map(([n, e]): Part[] => [carpet(n, 0.76, 0.12), edge(e, 0, -0.25, 0, 1), edge(e, -0.4, -0.25, 0, 0.75), edge(e, 0.4, -0.25, 0, 0.75), edge(e, -0.75, 0.12, -90, 0.76), edge(e, 0.75, 0.12, 90, 0.76), [`Carpet_Edge_${e}_Corner_A1_1x1`, -0.75, -0.25, 0, 1, { flat: true }], [`Carpet_Edge_${e}_Corner_A1_1x1`, 0.75, -0.25, 90, 1, { flat: true }]]));
+set('runner', 2, 2, ...RUNNERS.map(([n, e]): Part[] => [carpet(n, 2), ...[-0.5, 0.5].flatMap((y) => [edge(e, -0.75, y, -90, 1), edge(e, 0.75, y, 90, 1)])]));
+const PALE: Part[5] = { flat: true, tone: [1.5, 0.3] };
+const step = (x: number, y: number, turn: number): Part => ['Tracks_Dirt_02_Foot_A1_1x1', x, y, turn, 0.5, { flat: true, tone: [1.9, 0.25] }];
+set('lie-flour', 2, 2, [['Chimney_Smoke_C_3x3', -0.2, -0.15, 0, 0.5, PALE], step(0.3, 0.25, 130), step(0.42, 0.5, 124), step(0.66, 0.46, 132)], [['Chimney_Smoke_D_3x3', 0.1, -0.2, 40, 0.55, PALE], step(-0.1, 0.34, 190), step(-0.26, 0.6, 196)], [['Chimney_Smoke_B_2x2', 0, 0, 0, 0.7, PALE]]);
+set('lie-flowers', 1, 1, [posy('C1_White', -0.12, 0), posy('D1_Red', 0.14, 0.05)], [posy('B1_Blue', -0.1, 0.05), posy('C1_Yellow', 0.13, -0.03)], [posy('B1_Purple', 0, 0, 1)]);
+// (what the beasts leave, trodden into the straw, and their hoofs)
+const dung = (x: number, y: number, size: number): Part => ['Hay_Pile_01_E1_2x2', x, y, x * 200, size, { flat: true, tone: [0.5, 1] }];
+set('lie-dung', 1, 1, [dung(-0.1, 0, 0.26), dung(0.14, 0.1, 0.2)], [dung(0, 0, 0.28), dung(0.18, -0.14, 0.16)]);
+const hoof = (x: number, y: number, turn: number): Part => ['Tracks_Dirt_01_Horse_A1_1x1', x, y, turn, 0.6, { flat: true }];
+set('lie-hooves', 2, 1, [hoof(-0.6, -0.14, 84), hoof(-0.22, 0.12, 96), hoof(0.2, -0.12, 86), hoof(0.6, 0.13, 94)]);
 set('lie-toys', 1, 1, [['Doll_B3_1x1', -0.12, 0, 30, 0.9], ['Ball_Leather_Brown_A1_1x1', 0.18, 0.1, 0, 0.8]], [['Toy_Boat_Wood_Ashen_A1_1x1', 0, 0, 24, 0.8], ['Skittles_Wood_Walnut_A1_1x1', 0.1, 0.24, 0, 0.7]]);
 set('lie-candles', 1, 1, ...['A9', 'A13', 'A7'].map((l): Part[] => [[`Candles_Yellow_Arranged_${l}_1x1`, 0, 0, 0, 0.9, { lit: true }]]));
 set('lie-cushion', 1, 1, [['Decorative_Pillow_Purple_A1_1x1', 0, 0, 0, 0.85, { dark: 0.85 }]], [['Decorative_Pillow_Blue_A1_1x1', 0, 0, 0, 0.85, { dark: 0.85 }]], [['Decorative_Pillow_Red_A1_1x1', 0, 0, 0, 0.85, { dark: 0.85 }]]);
@@ -208,6 +275,8 @@ const rail = (wood: string): Part => [`Flag_Banner_Rail_Wood_${wood}_Medium_A1_2
 set('hang-banner', 2, 1, ...(['Red', 'Blue', 'Green'] as const).flatMap((c) => ['A3', 'A4'].map((l): Part[] => [[`Flag_Banner_Fabric_${c}_Medium_${l}_2x1`, 0, 0, 0, 0.98, { dark: 0.9 }], rail('Dark')])));
 set('hang-meat', 2, 1, [['Hanging_Rail_Metal_Gray_A1_2x1', 0, 0.24, 0, 0.8], ['Butchered_Meat_Beef_Hung_A4_1x1', -0.48, 0.04, 0, 0.8], ['Butchered_Meat_Pork_Hung_A1_1x1', -0.12, 0.04, 0, 0.75], ['Hung_Sausages_A1_1x1', 0.18, 0.04, 0, 1.3], ['Garlic_Hanging_A1_1x1', 0.46, 0.04, 0, 0.7]], [['Hanging_Rail_Metal_Gray_A1_2x1', 0, 0.24, 0, 0.8], ['Garlic_Hanging_A1_1x1', -0.5, 0.04, 0, 0.7], ['Butchered_Meat_Pork_Hung_B1_1x1', -0.14, 0.04, 0, 0.8], ['Hung_Sausages_A2_1x1', 0.14, 0.02, 0, 1.4], ['Butchered_Meat_Beef_Hung_A4_1x1', 0.46, 0.04, 0, 0.75]]);
 set('hang-tack', 2, 1, [['Hanging_Rail_Metal_Gray_A1_2x1', 0, 0.24, 0, 0.8], ['Rope_Brown_A3_1x1', -0.46, 0.08, 0, 0.5], ['Horseshoe_Metal_Gray_A_1x1', -0.12, 0.02, 0, 1.1], ['Horseshoe_Metal_Rusty_A_1x1', 0.08, 0.02, 10, 1.1], ['Rope_Brown_A1_1x1', 0.46, 0.08, 0, 0.62]]);
+const rack = (...on: Part[]): Part[] => [['Hanging_Rail_Metal_Gray_A1_2x1', 0, 0.24, 0, 0.8], ...on];
+set('hang-wares', 2, 1, rack(['Basket_Bin_Wicker_Walnut_A1_1x1', -0.5, 0.06, 0, 0.9], ['Cauldron_Metal_Gray_A_1x1', -0.08, 0.06, 0, 0.5], ['Rope_Brown_A2_1x1', 0.42, 0.06, 0, 0.62]), rack(['Coal_Shovel_Wood_Dark_A_1x1', -0.5, 0.04, 0, 1], ['Bucket_Pail_Metal_Gray_A1_1x1', -0.06, 0.06, 0, 0.8], ['Lantern_Metal_Brass_D2_1x1', 0.42, 0.06, 0, 1.1]));
 set('hang-herbs', 2, 1, [['Hanging_Herbs_Wood_Light_B1_2x1', 0, 0, 0, 1.35]], [['Hanging_Herbs_Dried_Wood_Ashen_B2_2x1', 0, 0, 0, 1.35]]);
 
 /** Textures whose tone changed since the full build. */
@@ -231,6 +300,12 @@ function picture([name, , , turn = 0, size = 1, more = {}]: Part) {
         const k = (PPU / PACK_PPS.core) * size;
         let img = sharp(await sharp(join(root, f.path)).ensureAlpha().resize(Math.max(1, Math.round(f.px.w * k)), Math.max(1, Math.round(f.px.h * k)), { kernel: 'lanczos3' }).png().toBuffer());
         if (more.dark) img = sharp(await img.modulate({ brightness: more.dark, saturation: more.dark }).png().toBuffer());
+        if (more.tone) img = sharp(await img.modulate({ brightness: more.tone[0], saturation: more.tone[1] }).png().toBuffer());
+        if (more.crop) {
+          const [w, h] = more.crop.map(px);
+          const m = await img.metadata();
+          img = sharp(await img.extract({ left: Math.round((m.width - w) / 2), top: Math.round((m.height - h) / 2), width: w, height: h }).png().toBuffer());
+        }
         // (what glows is brighter than all the rest: the rest is made calmer in the end)
         if (more.lit) img = sharp(await img.modulate({ brightness: 1.12, saturation: 1.15 }).png().toBuffer());
         if (turn) img = sharp(await img.rotate(turn, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer());
