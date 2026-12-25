@@ -109,6 +109,20 @@ export function reachable(w: MoveWorld, mover: Token, feet: number, dm = false) 
 }
 
 /**
+ * An enemy too close for a clean shot: "When you make a ranged attack roll with a weapon, a
+ * spell, or some other means, you have Disadvantage on the roll if you are within 5 feet of an
+ * enemy who can see you and doesn't have the Incapacitated condition."
+ */
+export function foeBeside(shooter: Token, tokens: Token[], place?: Pick<Place, 'walls' | 'features' | 'doors'> | null): Token | undefined {
+  if (shooter.conditions?.includes('invisible') || shooter.stealth !== undefined) return undefined;
+  return tokens.find(
+    (t) =>
+      t.id !== shooter.id && !t.left && (t.kind === 'monster') !== (shooter.kind === 'monster') && !sameSide(shooter, t) && inRange(shooter, t, 5) &&
+      !t.conditions?.some((c) => OUT.includes(c) || c === 'blinded') && (t.stats?.hp?.current ?? 1) > 0 && !blockedBy(place ?? undefined, shooter, t),
+  );
+}
+
+/**
  * Whether a creature walking these steps (its centre at each square) leaves `foe`'s reach on
  * the way: square by square, so going round a foe and away counts, and walking along beside
  * it doesn't. ("You can make an Opportunity Attack when a creature that you can see leaves your reach.")

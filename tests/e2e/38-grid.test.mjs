@@ -1,62 +1,85 @@
-// The square grid: a token dragged on a phone lands in the middle of a square on every screen
-// (the DM's map, the phone and the Main Screen), the drag shows feet and squares, and the DM's
-// "Show the grid" setting reaches every screen.
-import { centre, check, startGame, until } from './helpers.mjs';
+// The squares are there for the rules, but nobody sees them: outside a fight a token goes exactly
+// where it is put, on every screen; a fight starts without anyone jumping; in it the light, the
+// dotted way and the feet show on the phone, the DM's map and the Main Screen; the area being
+// aimed shows there too; and the DM's "Show the grid" still draws the lines everywhere.
+import { addMonster, centre, check, dragNear, startGame, toTurnOf, until } from './helpers.mjs';
 
-/**
- * Where a token is in map units on one screen, worked out from what is drawn: the grid's
- * rectangle starts at the map's corner and is a whole number of squares across.
- */
+/** Where a token is drawn, in map units, on one screen. */
 async function mapSpot(page, name) {
   // (the token first: that waits until the map has stopped moving)
   const at = await centre(page.getByTestId(`token-${name}`));
-  const grid = page.getByTestId('grid');
-  const squares = Number(await grid.getAttribute('data-squares'));
-  const box = await grid.boundingBox();
-  const unit = box.width / squares; // pixels per square
+  const board = page.getByTestId('board');
+  const box = await board.boundingBox();
+  const unit = box.width / Number(await board.getAttribute('data-squares')); // pixels per square
   return { x: (at.x - box.x) / unit, y: (at.y - box.y) / unit, unit };
 }
-
-/** How far a number is from the middle of a square (x.5). */
-const offCentre = (v) => Math.abs(v - Math.floor(v) - 0.5);
+const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export default async function (t) {
-  const { table, dm, phones } = await startGame(t, { players: ['Ana'] });
+  const { table, dm, phones } = await startGame(t, {
+    players: ['Ana', 'Ben'],
+    characters: [{ cls: 'wizard', level: 5, hp: 60, abilities: { Intelligence: 16 }, spells: [['fireball', 'Fireball']] }, { hp: 60 }],
+  });
   const [ana] = phones;
-  for (const page of [table, dm, ana]) {
-    await page.getByTestId('token-Ana').waitFor();
-    await page.getByTestId('grid').waitFor({ state: 'attached' });
-  }
+  const screens = [[ana, 'phone'], [dm, 'DM'], [table, 'Main Screen']];
+  for (const [page] of screens) await page.getByTestId('token-Ana').waitFor();
+  for (const [page, who] of screens) check((await page.getByTestId('grid').count()) === 0, `no grid lines on the ${who} unless the DM wants them`);
 
-  // Drag Ana on her phone by an awkward amount: 2.3 squares right, 1.4 down.
+  // Ana walks by an awkward amount and stands exactly there, between the squares.
   const before = await mapSpot(ana, 'Ana');
   const from = await centre(ana.getByTestId('token-Ana'));
-  const to = { x: from.x + 2.3 * before.unit, y: from.y + 1.4 * before.unit };
   await ana.mouse.move(from.x, from.y);
   await ana.mouse.down();
-  await ana.mouse.move(to.x, to.y, { steps: 8 });
-  // While dragging: the way square by square, and how far in feet and squares.
-  await ana.getByTestId('move-path').waitFor();
-  const tag = await ana.getByTestId('move-distance').textContent();
-  check(/^10 ft · 2 squares$/.test(tag), `the drag says "10 ft · 2 squares" (2 squares across, 1 down: diagonals cost 5 ft), got "${tag}"`);
+  await ana.mouse.move(from.x - 2.3 * before.unit, from.y + 1.4 * before.unit, { steps: 8 });
+  check((await ana.getByTestId('move-path').count()) === 0, 'nobody counts feet outside a fight');
   await ana.mouse.up();
+  const want = { x: before.x - 2.3, y: before.y + 1.4 };
+  for (const [page, who] of screens) await until(async () => apart(await mapSpot(page, 'Ana'), want) < 0.12, `Ana stands where she was put on the ${who}`);
 
-  // On every screen it stands in the middle of a square, the same square, 2 right and 1 down.
-  const want = { x: Math.floor(before.x) + 2.5, y: Math.floor(before.y) + 1.5 };
-  for (const [page, who] of [[ana, 'phone'], [dm, 'DM'], [table, 'Main Screen']]) {
-    const spot = await until(async () => {
-      const s = await mapSpot(page, 'Ana');
-      return Math.abs(s.x - want.x) < 0.1 && Math.abs(s.y - want.y) < 0.1 && s;
-    }, `Ana should be at square (${want.x}, ${want.y}) on the ${who}`);
-    check(offCentre(spot.x) < 0.06 && offCentre(spot.y) < 0.06, `on the ${who} Ana is in the middle of a square (${spot.x.toFixed(2)}, ${spot.y.toFixed(2)})`);
+  // A fight: she gets a square for the rules, and is still drawn where she was.
+  await addMonster(dm, 'goblin war', 'Goblin Warrior');
+  await dragNear(dm, 'Goblin Warrior', 'Ana', 4 * (await mapSpot(dm, 'Ana')).unit, 0);
+  const stood = await mapSpot(dm, 'Ana');
+  await dm.getByTestId('tab-combat').click();
+  await dm.getByTestId('start-combat').click();
+  for (const p of phones) await p.getByTestId('roll-initiative').click();
+  await dm.getByTestId('begin-combat').click();
+  await toTurnOf(dm, ana);
+  for (const [page, who] of screens) check(apart(await mapSpot(page, 'Ana'), stood) < 0.12, `nobody jumps when the fight begins (${who})`);
+
+  // Her turn: light over where she can get to; a tapped spot shows the way there on every screen.
+  await ana.getByTestId('move-light').waitFor();
+  const me = await centre(ana.getByTestId('token-Ana'));
+  const unit = (await mapSpot(ana, 'Ana')).unit;
+  await ana.touchscreen.tap(me.x + unit, me.y - 2 * unit);
+  await ana.getByTestId('walk-here').waitFor();
+  for (const [page, who] of screens) {
+    await page.getByTestId('move-path').waitFor();
+    const text = await page.getByTestId('move-distance').textContent();
+    check(/^\d+ ft · \d+ ft left$/.test(text), `the ${who} says how far it is and what is left, got "${text}"`);
   }
+  await ana.getByTestId('walk-here').click();
+  for (const [page] of screens) await page.getByTestId('move-path').waitFor({ state: 'detached' });
+  const now = await until(async () => {
+    const s = await mapSpot(table, 'Ana');
+    return apart(s, stood) > 1 && s;
+  }, 'she walked');
+  check(Math.max(Math.abs(now.x - Math.floor(now.x) - 0.5), Math.abs(now.y - Math.floor(now.y) - 0.5)) < 0.2, 'in the fight she stands about in the middle of a square');
 
-  // The DM hides the grid: gone from every screen; shown again: back everywhere.
+  // The area she aims shows on the other screens too, with the goblin glowing in it.
+  await ana.getByTestId('near-Goblin Warrior').click();
+  await ana.getByTestId('do-Fireball').click();
+  for (const page of [dm, table]) {
+    await page.getByTestId('area-preview').waitFor({ state: 'attached' });
+    await page.getByTestId('in-area-Goblin Warrior').waitFor({ state: 'attached' });
+  }
+  await ana.getByRole('button', { name: 'Cancel' }).click();
+  for (const page of [dm, table]) await page.getByTestId('area-preview').waitFor({ state: 'detached' });
+
+  // The DM wants to see the grid: lines on every screen, and gone again.
   await dm.getByTestId('scene-menu').click();
-  // (the box follows the game: it changes once the server has it)
   await dm.getByTestId('grid-toggle').click();
-  for (const page of [table, dm, ana]) await page.getByTestId('grid').waitFor({ state: 'detached' });
-  check(!(await dm.getByTestId('grid-toggle').isChecked()), 'the box shows the grid is hidden');
+  for (const [page] of screens) await page.getByTestId('grid').waitFor({ state: 'attached' });
   await dm.getByTestId('grid-toggle').click();
-  for (const page of [table, dm, ana]) await page.getByTestId('grid').waitFor({ state: 'attached' });
+  for (const [page] of screens) await page.getByTestId('grid').waitFor({ state: 'detached' });
 }

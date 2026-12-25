@@ -515,32 +515,6 @@ class Heap {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Drawing many squares as one shape
-// ---------------------------------------------------------------------------
-
-/** SVG path data for a set of squares ("x,y" keys): one rectangle per row run, all in one path. */
-export function squaresPath(squares: Iterable<string>): string {
-  const rows = new Map<number, number[]>();
-  for (const k of squares) {
-    const [x, y] = k.split(',').map(Number);
-    const row = rows.get(y);
-    if (row) row.push(x);
-    else rows.set(y, [x]);
-  }
-  let d = '';
-  for (const [y, xs] of rows) {
-    xs.sort((a, b) => a - b);
-    for (let i = 0; i < xs.length; ) {
-      let j = i;
-      while (j + 1 < xs.length && xs[j + 1] === xs[j] + 1) j++;
-      d += `M${xs[i]},${y}h${xs[j] - xs[i] + 1}v1h${xs[i] - xs[j] - 1}Z`;
-      i = j + 1;
-    }
-  }
-  return d;
-}
-
 /** Whether a point (a tap on the map) is on a creature's space. */
 export function standsAt(t: Spot, at: Point, slack = 0.05): boolean {
   const half = (spanOf(t) || 1) / 2 + slack;

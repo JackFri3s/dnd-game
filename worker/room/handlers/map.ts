@@ -6,7 +6,7 @@ import { planMove } from '../../../shared/movement.ts';
 import { wayTo } from '../../../shared/walk.ts';
 import { blockedBy } from '../../../shared/places.ts';
 import { inRampart } from '../../../shared/rampart.ts';
-import type { Area, Requests } from '../../../shared/protocol.ts';
+import type { Aiming, Area, Requests } from '../../../shared/protocol.ts';
 import { type Trap, armed, crossesTrap } from '../../../shared/traps.ts';
 import { CELL, REGION } from '../../../shared/vision.ts';
 import { AREA_SHAPES, castOf, cleanName, cleanTitle, num, requirePerson, requireRole, sanitizeStats } from '../clean.ts';
@@ -242,6 +242,31 @@ export const mapRequests = {
       };
     }
     return game.commit(room);
+  },
+
+  'aim:show': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    requirePerson(me);
+    let aim: Aiming | null = null;
+    const a = msg.aim;
+    const tokenId = a?.kind === 'area' ? a.area?.tokenId : a?.tokenId;
+    const token = tokenId ? room.tokens[tokenId] : undefined;
+    const spot = (p?: { x: number; y: number }) => ({ x: num(p?.x, -1e4, 1e4), y: num(p?.y, -1e4, 1e4) });
+    if (a && token && (me.role === 'dm' || token.ownerId === me.id)) {
+      if (a.kind === 'move') aim = room.combat ? { kind: 'move', tokenId: token.id, to: spot(a.to) } : null;
+      else if (AREA_SHAPES.includes(a.area.shape)) {
+        const { label, shape, sizeFt, widthFt, rangeFt, target, damage } = a.area;
+        aim = {
+          kind: 'area',
+          area: {
+            tokenId: token.id, label: cleanTitle(label), shape, sizeFt: num(sizeFt, 5, 500), ...(widthFt ? { widthFt: num(widthFt, 5, 100) } : {}), rangeFt: rangeFt === null ? null : num(rangeFt, 0, 30000),
+            origin: { x: token.x, y: token.y }, target: spot(target), ...(damage ? { damage: cleanTitle(damage) } : {}),
+          },
+        };
+      }
+    }
+    game.showAim(room, me, aim, token);
+    return null;
   },
 
   'token:assign': async (ctx, msg) => {

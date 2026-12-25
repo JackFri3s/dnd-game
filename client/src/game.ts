@@ -4,7 +4,7 @@ import { artLevel, startArt } from './art.ts';
 import { withoutFigure } from '../../shared/folk.ts';
 import { keepSame } from './keepSame.ts';
 import type { DoorState } from '../../shared/places.ts';
-import type { Member, RequestName, Requests, Role, RoomState, Strike, StrikeWith } from '../../shared/protocol.ts';
+import type { Aiming, Member, RequestName, Requests, Role, RoomState, Strike, StrikeWith } from '../../shared/protocol.ts';
 import {
   GameConnection,
   clientId,
@@ -32,11 +32,13 @@ export interface GameSnapshot {
   waits: WaitingFor[];
   /** What just happened to whom, newest last (by this device's clock). */
   strikes: (Strike & { at: number })[];
+  /** What others are choosing right now (DM and Main Screen), by member. */
+  aims: Record<string, Aiming>;
   /** The last group of monsters that has made all its attacks (Strike.together). */
   struckAll: string | null;
 }
 
-const EMPTY: GameSnapshot = { code: null, me: null, state: null, status: 'closed', ended: null, notice: null, undo: [], asks: [], waits: [], strikes: [], struckAll: null };
+const EMPTY: GameSnapshot = { code: null, me: null, state: null, status: 'closed', ended: null, notice: null, undo: [], asks: [], waits: [], strikes: [], aims: {}, struckAll: null };
 
 /**
  * Everything one screen knows about its game, plus the actions it can take.
@@ -163,7 +165,7 @@ export class GameStore {
     const conn = new GameConnection(code, {
       onOpen: () => {
         // Every time the connection (re)opens, tell the game we're back. (It asks again what is still open.)
-        this.set({ asks: [], waits: [] });
+        this.set({ asks: [], waits: [], aims: {} });
         if (loadSession(this.role)?.code !== code) return;
         conn.request('rejoin', {}).then(
           ({ member }) => {
@@ -200,6 +202,11 @@ export class GameStore {
       onStatus: (status) => conn === this.conn && this.set({ status }),
       onUndo: (undo) => conn === this.conn && this.set({ undo }),
       onStrikes: (strikes, ended) => conn === this.conn && this.set({ ...(ended ? { struckAll: ended } : {}), strikes: [...this.snap.strikes, ...strikes.map((s) => ({ ...s, at: Date.now() }))].slice(-40) }),
+      onAim: (by, aim) => {
+        if (conn !== this.conn) return;
+        const { [by]: _, ...rest } = this.snap.aims;
+        this.set({ aims: aim ? { ...rest, [by]: aim } : rest });
+      },
       onDiceAsk: (ask) => conn === this.conn && this.set({ asks: [...this.snap.asks.filter((a) => a.askId !== ask.askId), ask] }),
       onDiceDone: (askId) => conn === this.conn && this.set({ asks: this.snap.asks.filter((a) => a.askId !== askId), waits: this.snap.waits.filter((w) => w.askId !== askId) }),
       onWait: (wait) => conn === this.conn && this.set({ waits: [...this.snap.waits.filter((w) => w.askId !== wait.askId), wait] }),

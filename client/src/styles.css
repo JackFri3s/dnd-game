@@ -1332,23 +1332,15 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .table-frame .frame-follow { left: calc(206px * var(--inv)); width: 140px; padding: 0 10px; background: var(--bg); color: var(--text); border: 2px solid var(--frame); cursor: pointer; }
 .board-bg { fill: var(--board); stroke: var(--line-strong); stroke-width: 0.03; }
 .highlight { stroke: none; }
-.highlight.move { fill: var(--move); fill-opacity: 0.2; stroke: var(--move); stroke-opacity: 0.25; }
 .highlight.range { fill: var(--range); fill-opacity: 0.16; stroke: var(--range); stroke-opacity: 0.25; }
 .highlight.spell { fill: var(--spell); fill-opacity: 0.1; stroke: var(--spell); stroke-opacity: 0.2; }
 .highlight.far { fill-opacity: 0.07; stroke-dasharray: 0.2 0.15; }
 /* Stays in view while the controls below scroll. */
 .area-label { fill: var(--spell); font-family: var(--font-ui); font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: var(--board); stroke-width: 0.06; pointer-events: none; }
-.move-line { stroke: var(--path); stroke-linecap: round; stroke-dasharray: 0.15 0.12; pointer-events: none; }
-.move-line.over { stroke: var(--range); }
 /* The squares a dragged token passes, and the squares of a spell area (its true shape faintly over them). */
-.move-path { pointer-events: none; }
-.move-squares { fill: var(--path); fill-opacity: 0.18; }
-.move-path.over .move-squares { fill: var(--range); }
 /* The 5 ft squares (coloured with the slips below). */
 .board-grid { pointer-events: none; }
 .map-board.aiming { cursor: crosshair; }
-.distance-tag { fill: var(--path); }
-.distance-tag.over { fill: var(--range); }
 .distance-text { fill: #fff; font-family: var(--font-ui); font-weight: 600; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
 .token.selected .token-ring { stroke: var(--path); stroke-width: 0.1; }
 .token { cursor: default; }
@@ -1364,6 +1356,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .token-tag .token-label { font-size: 0.17px; }
 .token.down .token-pic, .token.down .token-tag { opacity: 0.35; }
 .token.dying .token-pic, .token.stable .token-pic { opacity: 0.6; }
+.art-credit-line { margin-top: var(--sp-3); font-size: 11px; text-align: center; }
 .art-credit { position: absolute; z-index: 1; font-size: 10px; line-height: 1.2; color: rgb(255 255 255 / 0.75); text-shadow: 0 0 3px rgb(0 0 0 / 0.8); pointer-events: none; max-width: 60%; }
 .table-frame .frame { fill: none; stroke: var(--frame); }
 .map-board.aiming .table-frame, .map-board.aiming .table-frame * { pointer-events: none; }

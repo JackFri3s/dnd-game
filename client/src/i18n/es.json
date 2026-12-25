@@ -2602,5 +2602,8 @@
 "Waiting for the DM": "Esperando al DM",
 "{n} hit": "{n} acierto",
 "{} take their turn": "Turno de {}",
-"{}'s turn": "Turno de {}"
+"{}'s turn": "Turno de {}",
+"An enemy is right beside you: Disadvantage": "Tienes un enemigo justo al lado: Desventaja",
+"an enemy within 5 ft": "un enemigo a 5 pies o menos",
+"{}: Disadvantage (an enemy within 5 ft)": "{}: Desventaja (un enemigo a 5 pies o menos)"
 }

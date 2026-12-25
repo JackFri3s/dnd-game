@@ -1,4 +1,4 @@
-import { spellsOn } from '../../../shared/spells.ts';
+import { sameSide, spellsOn } from '../../../shared/spells.ts';
 import { mapText } from '../i18n.ts';
 import { folkGone, mapSeen, unseenText, useSight, type FogMode } from './FogLayer.tsx';
 import { WeatherLayer } from './WeatherLayer.tsx';
@@ -14,7 +14,7 @@ import { exploredPictures, paintFog, type FogColours, type FogPicture } from '..
 import { hourOf, lightFor, tileGrade } from '../board/light.ts';
 import { bakeShadows, type Baked } from '../board/shadows.ts';
 import type { LoadedArt } from '../art.ts';
-import { type Area, type Highlight, type RoomState, type Token } from '../../../shared/protocol.ts';
+import { type Aiming, type Area, type Highlight, type RoomState, type Token } from '../../../shared/protocol.ts';
 import { coverText, type CoverLevel } from '../../../shared/cover.ts';
 import {
   clampToBoard,
@@ -27,15 +27,15 @@ import {
   squaresOfArea,
   type Point,
 } from '../../../shared/geometry.ts';
-import { type Step, cellsOf, snapToSquare, spanOf, squaresCovered, squaresPath, squaresText } from '../../../shared/grid.ts';
-import { reachable, type MoveWorld } from '../../../shared/movement.ts';
+import { type Step, cellsOf, snapToSquare, spanOf, squaresCovered } from '../../../shared/grid.ts';
+import { planMove, reachable, type MoveWorld } from '../../../shared/movement.ts';
 import { heightAt } from '../../../shared/rampart.ts';
 import { SIDE_ROTATION, facingSide } from '../seats.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 import type { Entrance } from '../../../shared/places.ts';
 import { DoorLayer, ENTRANCE_ICON, PlaceLayer, encounterLabelRows, shownDoors, type PlaceView } from './PlaceLayer.tsx';
 import type { Trap } from '../../../shared/traps.ts';
-import { doorState, inBuilding, isHiddenDoor, type Door } from '../../../shared/places.ts';
+import { allWalls, doorLine, doorState, inBuilding, isHiddenDoor, type Door } from '../../../shared/places.ts';
 import { alwaysDark } from '../../../shared/vision.ts';
 import { TRAPS } from '../../../shared/traps.ts';
 import { containersOf, type Container } from '../../../shared/treasure.ts';
@@ -43,7 +43,7 @@ import { shownView } from '../camera.ts';
 import { downState } from '../down.ts';
 import { useArt } from '../art.ts';
 import { StrikeNumbers, type SeenStrike } from './Strikes.tsx';
-import { isHurt } from './Combat.tsx';
+import { isHurt, moveLeft } from './Combat.tsx';
 import { ArtDefs, tokenSprite, tokenSquares } from './ArtSprites.tsx';
 
 export interface Camera {
@@ -65,6 +65,9 @@ export interface MapTool {
 /** An area being aimed (not placed yet), drawn dashed. */
 /** What goes out from a creature on every side reads as a round light (its corner squares stay in it). */
 const softCorners = (a: { shape: Area['shape'] }) => (a.shape === 'emanation' ? 1 : 0);
+
+/** A moment to draw what was tapped before the other screens hear of it, and then not too often. */
+const TELL_MS = 90;
 
 /** `damage`: what it does, for its colour ("8d6 Fire"). */
 export type AreaPreview = Omit<Area, 'id' | 'placedBy' | 'at'> & { damage?: string };
@@ -100,6 +103,14 @@ interface Props {
   currentTokenId?: string | null;
   /** DM: show monsters' hit points under their tokens. */
   showHp?: boolean;
+  /** Where the one whose turn it is means to go (chosen, not dragged): the way there shows. */
+  goTo?: { tokenId: string; to: Point } | null;
+  /** Shows where this creature can still get to in this fight. */
+  reachOf?: string | null;
+  /** What others are choosing right now, to show here too. */
+  aimsOf?: Aiming[];
+  /** Tells the other screens what is being chosen here (null: nothing any more). */
+  onAim?: (aim: Aiming | null) => void;
   /** A range shown only on this screen (dashed), before it is shown on the table. */
   localHighlight?: Highlight | null;
   /** Tapping a door, cave mouth or stairs. */
@@ -145,6 +156,8 @@ interface Props {
   inset?: { top?: number; right?: number; bottom?: number; left?: number };
   /** Where the art's credit goes (the Main Screen's left corner has the game's name and code). */
   creditRight?: boolean;
+  /** The page shows the credit itself (a phone: under the actions, where it covers nobody). */
+  creditElsewhere?: boolean;
   /** The DM: dragged tokens go through walls and creatures (the path still counts the squares). */
   moveAnywhere?: boolean;
   /** The speed test: numbers about the map (frames, tiles) as they come. */
@@ -193,6 +206,10 @@ export function MapBoard({
   currentTokenId,
   showHp,
   localHighlight,
+  goTo,
+  reachOf,
+  aimsOf,
+  onAim,
   onTapEntrance,
   selectedEntranceId,
   tool,
@@ -215,6 +232,7 @@ export function MapBoard({
   onTapContainer,
   inset,
   creditRight,
+  creditElsewhere,
   moveAnywhere,
   onEngine,
 }: Props) {
@@ -430,6 +448,15 @@ export function MapBoard({
     () => ({ board: state.board, place: state.place ? { ...state.place, doors: state.doors ?? {} } : null, areas: state.areas, tokens: state.tokens }),
     [state.board, state.place, state.doors, state.areas, state.tokens],
   );
+  /** The squares a creature can still get to with this many feet, as light on the ground. */
+  const fieldFor = (t: Token, feet: number) => {
+    const at = posOf(t);
+    const squares = squaresCovered(reachable(moveWorld, { ...t, ...(fight ? at : snapToSquare(at, spanOf(t) || 1)), up: at.up }, feet).map((r) => r.at), spanOf(t) || 1);
+    const reach = feet / 5 + 3;
+    const shut = moveWorld.place?.features.flatMap((f) => (f.t === 'door' && !doorState(moveWorld.place!.doors, f).open ? [doorLine(f)] : [])) ?? [];
+    const walls = moveWorld.place ? [...allWalls(moveWorld.place), ...shut].filter((w) => Math.min(w[0], w[2]) < at.x + reach && Math.max(w[0], w[2]) > at.x - reach && Math.min(w[1], w[3]) < at.y + reach && Math.max(w[1], w[3]) > at.y - reach) : [];
+    return { key: `${[...squares].join(' ')}/${shut.length}`, squares, walls };
+  };
   const squaresFor = (h: Highlight | null | undefined) => {
     const t = h && state.tokens.find((x) => x.id === h.tokenId);
     if (!h || !t) return null;
@@ -438,9 +465,7 @@ export function MapBoard({
     if (h.kind === 'move') {
       // The squares it can still reach this turn: walls, closed doors and creatures in the way,
       // difficult ground costing double.
-      const left = Math.max(0, h.feet - (movedFt?.(t) ?? 0));
-      const spots = reachable(moveWorld, { ...t, ...at }, left).map((r) => r.at);
-      return { kind: h.kind, near: squaresPath(squaresCovered(spots, span)), far: '' };
+      return { kind: h.kind, near: '', far: '', field: fieldFor(t, Math.max(0, h.feet - (movedFt?.(t) ?? 0))) };
     }
     // A range counts squares from the creature's space (diagonals too): a square around it.
     const me = cellsOf(at, span);
@@ -448,7 +473,7 @@ export function MapBoard({
       const n = Math.floor(feet / 5 + 1e-6);
       return `M${me.x0 - n},${me.y0 - n}H${me.x1 + n}V${me.y1 + n}H${me.x0 - n}Z`;
     };
-    return { kind: h.kind, near: ring(h.feet), far: h.longFeet ? ring(h.longFeet) : '' };
+    return { kind: h.kind, field: null, near: ring(h.feet), far: h.longFeet ? ring(h.longFeet) : '' };
   };
   const highlight = useMemo(() => squaresFor(state.highlight), [state.highlight, moveWorld, pending, movedFt]); // eslint-disable-line react-hooks/exhaustive-deps
   const sameAsShared =
@@ -480,29 +505,73 @@ export function MapBoard({
     },
     [state.areas, state.tokens],
   );
+  // (what someone else is aiming shows the same, when nothing is aimed here)
+  const theirs = aimsOf?.find((a) => a.kind === 'area' && state.tokens.some((t) => t.id === a.area.tokenId));
+  const aimed: AreaPreview | null = areaPreview ?? (theirs?.kind === 'area' ? theirs.area : null);
+  const lit = useMemo(() => {
+    if (areaPreview || !aimed) return inArea;
+    const caster = state.tokens.find((t) => t.id === aimed.tokenId)!;
+    const squares = squaresOfArea(aimed, state.tokens);
+    return state.tokens
+      .filter((t) => !unseen(t) && !t.left && !t.conditions?.includes('dead') && inAreaSquares(squares, t) && (t.id !== caster.id || !fromCaster(aimed, aimed.rangeFt)))
+      .map((t) => ({ id: t.id, ally: sameSide(caster, t) }));
+  }, [aimed, areaPreview, inArea, state.tokens]); // eslint-disable-line react-hooks/exhaustive-deps
   const preview = useMemo(
-    () => (areaPreview ? { d: geometryPath(geometryOfArea(areaPreview, state.tokens), softCorners(areaPreview)), element: elementOf(areaPreview.damage || areaPreview.label) } : null),
-    [areaPreview, state.tokens],
+    () => (aimed ? { d: geometryPath(geometryOfArea(aimed, state.tokens), softCorners(aimed)), element: elementOf(aimed.damage || aimed.label) } : null),
+    [aimed, state.tokens],
   );
 
-  // ---- the path and distance while dragging a token: square by square ----
+  // ---- the way there while dragging a token, or once a spot is chosen: square by square ----
   const dragToken = drag ? state.tokens.find((t) => t.id === drag.id) : null;
   const dragSpan = dragToken ? spanOf(dragToken) || 1 : 1;
   const dragEnd = drag ? (fight ? snapToSquare(drag.at, dragSpan, state.board) : { x: Math.round(drag.at.x * 20) / 20, y: Math.round(drag.at.y * 20) / 20 }) : null;
   const dragUp = drag && dragEnd ? heightAt(state.place?.features, dragEnd, !!drag.from.up, dragSpan) || undefined : undefined;
   const dragKey = drag && dragEnd ? `${drag.id}:${dragEnd.x},${dragEnd.y}` : '';
-  const dragInfo = useMemo(() => {
-    if (!drag || !dragToken || !dragEnd) return null;
+  // (walking about it only says why it can't go there)
+  const noWay = useMemo(() => {
+    if (!drag?.far || !dragToken || !dragEnd || fight) return null;
     const plan = wayTo(moveWorld, { ...dragToken, ...drag.from }, dragEnd, { dm: moveAnywhere, fight });
-    if ('error' in plan) return { ft: 0, over: false, blocked: true, why: plan.error, steps: [drag.from, dragEnd], difficult: false };
-    // Difficult terrain costs double.
-    const ft = plan.route.squares * 5;
-    const limit = dragToken.speedFt - (movedFt?.(dragToken) ?? 0);
-    // Speed only counts in a fight, on that creature's own turn.
-    const turn = state.combat?.order[state.combat.turn]?.tokenId;
-    const counts = !!state.combat && state.combat.round > 0 && turn === dragToken.id;
-    return { ft, over: counts && ft > limit + 0.5, blocked: false, why: '', steps: plan.route.steps, difficult: plan.route.squares > plan.route.steps.length - 1 };
+    return 'error' in plan ? plan.error : null;
   }, [dragKey, moveWorld]); // eslint-disable-line react-hooks/exhaustive-deps
+  // In a fight: whose way is shown (dragged here, chosen here, or as someone else means to go).
+  const turnOf = state.combat?.order[state.combat.turn]?.tokenId;
+  const shared = aimsOf?.find((a) => a.kind === 'move' && a.tokenId === turnOf);
+  const going = !fight ? null : drag ? (drag.far && dragEnd ? { tokenId: drag.id, to: dragEnd } : null) : (goTo ?? (shared?.kind === 'move' ? shared : null));
+  const goer = going && state.tokens.find((t) => t.id === going.tokenId && !unseen(t));
+  const wayKey = goer ? `${goer.id}:${going.to.x},${going.to.y}:${!!drag}` : '';
+  const way = useMemo(() => {
+    if (!goer || !going) return null;
+    const from = drag ? drag.from : posOf(goer);
+    const plan = planMove(moveWorld, { ...goer, ...from }, going.to, !!moveAnywhere && !!drag);
+    const { left } = moveLeft(state, goer);
+    const turn = state.combat!.round > 0 && state.combat!.order[state.combat!.turn]?.tokenId === goer.id;
+    if ('error' in plan) return { line: [], at: plan.to, over: true, lines: [dragText(plan.error)] };
+    const ft = plan.route.squares * 5;
+    const over = turn && ft > left + 0.5;
+    const feet = formatDistance(Math.round(ft), unit);
+    const rough = plan.route.squares > plan.route.steps.length - 1 ? ` · ${mapText('rough ground')}` : '';
+    return { line: plan.route.steps, at: plan.to, over, lines: [feet + rough, ...(turn ? [over ? mapText('over speed') : mapText(`${formatDistance(Math.round(left - ft), unit)} left`)] : [])] };
+  }, [wayKey, moveWorld, unit]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The light over where one can get to: while choosing the way, and for whoever's turn it is here.
+  const reacher = fight ? (goer && state.combat!.order[state.combat!.turn]?.tokenId === goer.id ? goer : state.tokens.find((t) => t.id === reachOf)) : undefined;
+  const reachLeft = reacher ? moveLeft(state, reacher).left : 0;
+  const field = useMemo(() => (reacher && reachLeft >= 5 && !areaPreview ? fieldFor(reacher, reachLeft) : null), [reacher?.id, reachLeft, moveWorld, pending, !!areaPreview]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Tells the other screens what is being chosen here, a moment after it shows here.
+  const mine: Aiming | null = areaPreview ? { kind: 'area', area: areaPreview } : going && goer && (drag || goTo) ? { kind: 'move', tokenId: goer.id, to: going.to } : null;
+  const mineKey = onAim && mine ? JSON.stringify(mine) : '';
+  const told = useRef({ key: '', at: 0 });
+  useEffect(() => {
+    if (!onAim || told.current.key === mineKey) return;
+    const timer = setTimeout(
+      () => {
+        told.current = { key: mineKey, at: Date.now() };
+        onAim(mine);
+      },
+      mineKey ? Math.max(0, told.current.at + TELL_MS - Date.now()) : 0,
+    );
+    return () => clearTimeout(timer);
+  }, [mineKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- aiming: a press inside the area takes it along ----
   const areaDrag = useRef<{ id: number; from: Point; by: Point; tap: Point; moved: boolean } | null>(null);
@@ -729,7 +798,7 @@ export function MapBoard({
   const sunHour = sun && sun.place === place ? sun.hour : hour;
 
   // ---- the map that never moves: read from its drawing, painted into tiles ----
-  const gridOn = state.settings.grid !== false;
+  const gridOn = !!state.settings.grid || !!tool;
   const tex = !!art && Object.keys(art.tex).length > 0;
   const lastScene = useRef('');
   useLayoutEffect(() => {
@@ -867,10 +936,53 @@ export function MapBoard({
     for (const p of waking ?? []) picked.push({ x: p.x, y: p.y, w: 0.4, h: 0.4, a: 0 });
   }
   if (chosen && 'at' in chosen) picked.push({ x: chosen.at.x, y: chosen.at.y, w: 0.5, h: 0.5, a: 0 });
+  const specOf = ({ token, dragging, at, rotation, spells, out, conditionText, bloodied, why, pic, span }: (typeof tokenInfo)[number]): TokenSpec => {
+    const sp = pic !== null && art ? art.index.sprites[pic] : null;
+    // (the picture drawn one square across, as the old map did: k units per sprite pixel)
+    const k = sp ? 1 / sp.fw / sp.u : 0;
+    return {
+      id: token.id,
+      x: at.x,
+      y: at.y,
+      span,
+      color: token.color,
+      label: token.label,
+      kind: token.kind,
+      look: (at.a * Math.PI) / 180,
+      rotation,
+      chosen: chosen && 'tokenIds' in chosen && chosen.tokenIds.includes(token.id) ? Math.round((1.08 + (2 * Math.max(0.5, 16 * px)) / span) * 10) / 10 : 0,
+      selected: selectedTokenId === token.id,
+      dragging,
+      hidden: !!token.hidden,
+      current: currentTokenId === token.id,
+      out: out === 'out' || out === 'dying' || out === 'stable' ? out : null,
+      editing: !!tool,
+      pic:
+        sp && art
+          ? { url: art.urls[sp.a], sx: sp.x * art.k, sy: sp.y * art.k, sw: sp.w * art.k, sh: sp.h * art.k, x: -sp.cx * k, y: -sp.cy * k, w: sp.w * k, h: sp.h * k, key: `${pic}` }
+          : null,
+      inArea: lit?.some((x) => x.id === token.id) ? (lit.find((x) => x.id === token.id)!.ally ? 'ally' : (preview?.element ?? 'magic')) : null,
+      condition: conditionText ? { text: conditionText, dying: out === 'dying' } : null,
+      tag: tagSize.get(token.id) ?? 1,
+      // (zoomed out the word would be too small to read)
+      bloodied: bloodied ? (camera.scale * span < 45 ? '' : mapText('Bloodied')) : null,
+      spells: spells.length,
+      cover: coverMarks?.[token.id] ? String(coverMarks[token.id]) : null,
+      unseen: !!why,
+      up: !!at.up,
+      hp: showHp && token.stats?.hp ? { current: token.stats.hp.current, max: token.stats.hp.max } : null,
+    };
+  };
+  // Where they mean to go, someone pale stands already (not while they are dragged there themselves).
+  const goes = way && way.line.length > 1 && !drag ? tokenInfo.find((x) => x.token.id === goer!.id) : undefined;
+  const ghost: TokenSpec | null = goes
+    ? { ...specOf({ ...goes, at: { ...goes.at, x: way!.at.x, y: way!.at.y, a: (Math.atan2(way!.at.y - way!.line[way!.line.length - 2].y, way!.at.x - way!.line[way!.line.length - 2].x) * 180) / Math.PI } }), id: 'ghost', ghost: true, tag: 0, dragging: true, current: false, chosen: 0, condition: null, bloodied: null, spells: 0, hp: null, cover: null }
+    : null;
   const spec: OverlaySpec = {
     px,
     tex,
-    highlights: [highlight, local].flatMap((h, i) => (h ? [{ kind: h.kind, near: h.near, far: h.far, local: i === 1 }] : [])),
+    highlights: [highlight, local].flatMap((h, i) => (h && !h.field ? [{ kind: h.kind, near: h.near, far: h.far, local: i === 1 }] : [])),
+    fields: [highlight?.field, local?.field, field].flatMap((f) => (f ? [f] : [])).filter((f, i, all) => all.findIndex((x) => x.key === f.key) === i),
     areas: areaShapes.map(({ area, d, label: at }) => {
       const caster = state.tokens.find((t) => t.id === area.tokenId);
       const rot = faceSeats && caster?.kind === 'player' ? SIDE_ROTATION[seatSide(caster.ownerId)] : 0;
@@ -905,44 +1017,8 @@ export function MapBoard({
     picked,
     encounters: place?.encounters?.map((m, i) => ({ x: m.x, y: m.y, dy: encounterRows[i] ?? 1.75, text: `${m.count} × ${m.monster.replace(/-/g, ' ')}` })) ?? [],
     frame: tableArea ? { x: tableArea.center.x - tableArea.w / 2, y: tableArea.center.y - tableArea.h / 2, w: tableArea.w, h: tableArea.h } : null,
-    path: drag && dragInfo ? { squares: squaresPath(squaresCovered(dragInfo.steps.slice(1), dragSpan)), line: dragInfo.steps, over: dragInfo.over || dragInfo.blocked } : null,
-    tokens: tokenInfo.map(({ token, dragging, at, rotation, spells, out, conditionText, bloodied, why, pic, span }): TokenSpec => {
-      const sp = pic !== null && art ? art.index.sprites[pic] : null;
-      // (the picture drawn one square across, as the old map did: k units per sprite pixel)
-      const k = sp ? 1 / sp.fw / sp.u : 0;
-      return {
-        id: token.id,
-        x: at.x,
-        y: at.y,
-        span,
-        color: token.color,
-        label: token.label,
-        kind: token.kind,
-        look: (at.a * Math.PI) / 180,
-        rotation,
-        chosen: chosen && 'tokenIds' in chosen && chosen.tokenIds.includes(token.id) ? Math.round((1.08 + (2 * Math.max(0.5, 16 * px)) / span) * 10) / 10 : 0,
-        selected: selectedTokenId === token.id,
-        dragging,
-        hidden: !!token.hidden,
-        current: currentTokenId === token.id,
-        out: out === 'out' || out === 'dying' || out === 'stable' ? out : null,
-        editing: !!tool,
-        pic:
-          sp && art
-            ? { url: art.urls[sp.a], sx: sp.x * art.k, sy: sp.y * art.k, sw: sp.w * art.k, sh: sp.h * art.k, x: -sp.cx * k, y: -sp.cy * k, w: sp.w * k, h: sp.h * k, key: `${pic}` }
-            : null,
-        inArea: inArea?.some((x) => x.id === token.id) ? (inArea.find((x) => x.id === token.id)!.ally ? 'ally' : (preview?.element ?? 'magic')) : null,
-        condition: conditionText ? { text: conditionText, dying: out === 'dying' } : null,
-        tag: tagSize.get(token.id) ?? 1,
-        // (zoomed out the word would be too small to read)
-        bloodied: bloodied ? (camera.scale * span < 45 ? '' : mapText('Bloodied')) : null,
-        spells: spells.length,
-        cover: coverMarks?.[token.id] ? String(coverMarks[token.id]) : null,
-        unseen: !!why,
-        up: !!at.up,
-        hp: showHp && token.stats?.hp ? { current: token.stats.hp.current, max: token.stats.hp.max } : null,
-      };
-    }),
+    path: way && goer ? { line: way.line, over: way.over, at: way.at, span: Math.max(1, spanOf(goer)) } : null,
+    tokens: [...(ghost ? [ghost] : []), ...tokenInfo.map(specOf)],
     // (the DM sees every exit's name; the table and the phones once the party is near it)
     bubbles: bubbles ? speechBubbles(state.tokens.map((t) => ({ ...t, ...stanceOf(t) })), bubbles) : [],
     scene: state.placeId,
@@ -951,14 +1027,11 @@ export function MapBoard({
       const plan = t && wayTo(moveWorld, { ...t, ...from, up: undefined }, to, { fight: false });
       return plan && 'route' in plan ? plan.route.steps : [from, to];
     },
-    distance:
-      drag && dragInfo && dragEnd
-        ? {
-            text: dragText(dragInfo, unit),
-            x: dragEnd.x,
-            y: dragEnd.y - dragSpan / 2 - 0.35,
-            over: dragInfo.over || dragInfo.blocked,
-          }
+    // (walking about nobody counts feet: only why it can't go there)
+    distance: way && goer
+      ? { lines: way.lines, x: way.at.x, y: way.at.y + spanOf(goer) / 2 + 0.2, over: way.over }
+      : noWay && dragEnd
+        ? { lines: [dragText(noWay)], x: dragEnd.x, y: dragEnd.y + dragSpan / 2 + 0.2, over: true }
         : null,
   };
   useLayoutEffect(() => {
@@ -1027,7 +1100,7 @@ export function MapBoard({
       )}
       {/* The things to tap, see-through, over the drawn map; moved with the camera. */}
       <div className="map-hits" ref={hitsRef}>
-        <div className="map-area" style={box(0, 0, state.board.w, state.board.h)} data-testid="board" data-place={place?.kind} data-biome={place?.context?.biome ?? 'woodland'} data-underground={place?.context?.underground} />
+        <div className="map-area" style={box(0, 0, state.board.w, state.board.h)} data-testid="board" data-squares={state.board.w} data-place={place?.kind} data-biome={place?.context?.biome ?? 'woodland'} data-underground={place?.context?.underground} />
         {gridOn && camera.scale >= 10 && <div className="map-area" style={box(0, 0, Math.floor(state.board.w), Math.floor(state.board.h))} data-testid="grid" data-squares={Math.floor(state.board.w)} />}
         {fog && sight && place && <div className="map-mark" style={box(0, 0, state.board.w, state.board.h)} data-testid="fog" />}
         {[highlight, local].map((h, i) => {
@@ -1039,7 +1112,7 @@ export function MapBoard({
             {Date.now() - area.at < 4000 && <i data-testid="spell-effect" />}
           </div>
         ))}
-        {preview && areaPreview && <div className="map-mark" style={box(areaPreview.origin.x - 0.5, areaPreview.origin.y - 0.5, 1, 1)} data-testid="area-preview" data-target={`${areaPreview.target.x},${areaPreview.target.y}`} />}
+        {preview && aimed && <div className="map-mark" style={box(aimed.origin.x - 0.5, aimed.origin.y - 0.5, 1, 1)} data-testid="area-preview" data-target={`${aimed.target.x},${aimed.target.y}`} />}
         {/* Chests and the like first: doors, traps, townsfolk and tokens over them win the tap. */}
         {tapContainer &&
           containers.map((c) => {
@@ -1195,14 +1268,13 @@ export function MapBoard({
             )}
           </div>
         )}
-        {drag && dragInfo && dragEnd && (
-          <>
-            <div className="map-mark" style={box(dragEnd.x - 0.5, dragEnd.y - 0.5, 1, 1)} data-testid="move-path" />
-            <div className="map-mark" style={box(dragEnd.x - 0.5, dragEnd.y - dragSpan / 2 - 0.6, 1, 0.5)} data-testid="move-distance">
-              {spec.distance?.text}
-            </div>
-          </>
+        {spec.path && <div className="map-mark" style={box(spec.path.at.x - 0.5, spec.path.at.y - 0.5, 1, 1)} data-testid="move-path" />}
+        {spec.distance && (
+          <div className="map-mark" style={box(spec.distance.x - 0.5, spec.distance.y, 1, 0.5)} data-testid="move-distance">
+            {spec.distance.lines.join(' · ')}
+          </div>
         )}
+        {field && <div className="map-mark" style={box(stanceOf(reacher!).x - 0.5, stanceOf(reacher!).y - 0.5, 1, 1)} data-testid="move-light" data-squares={field.squares.size} />}
         {chosen && 'at' in chosen && <div className="map-mark" style={box(chosen.at.x - 0.5, chosen.at.y - 0.5, 1, 1)} data-testid="chosen-spot" />}
         {tokenInfo.map(({ token, dragging, at, rotation, spells, out, conditionText, bloodied, why, pic, span }) => (
           <div
@@ -1235,7 +1307,7 @@ export function MapBoard({
             )}
             {out === 'out' && <i className="down-cross" />}
             {out === 'dying' && <i className="dying-ring" data-testid={`dying-${token.name}`} />}
-            {inArea?.some((x) => x.id === token.id) && <i data-testid={`in-area-${token.name}`} />}
+            {lit?.some((x) => x.id === token.id) && <i data-testid={`in-area-${token.name}`} />}
             {conditionText && <span className="condition-label">{conditionText}</span>}
             {bloodied && <span className="condition-label" data-testid={`bloodied-${token.name}`}>Bloodied</span>}
             {spells.length > 0 && (
@@ -1271,7 +1343,7 @@ export function MapBoard({
         )}
       </div>
       {/* The art packs ask for this credit wherever their pictures are shown. */}
-      {art && (
+      {art && !creditElsewhere && (
         <div className="art-credit" style={creditRight ? { right: (inset?.right ?? 0) + 8, bottom: (inset?.bottom ?? 0) + 6, textAlign: 'right' } : { left: (inset?.left ?? 0) + 6, bottom: (inset?.bottom ?? 0) + 4 }} data-testid="art-credit">
           {art.index.credit}
         </div>
@@ -1280,13 +1352,8 @@ export function MapBoard({
   );
 }
 
-/** "30 ft · 6 squares" (feet first, or metres; the squares to count on the map), or why it can't go. */
-function dragText(info: { blocked: boolean; why: string; ft: number; difficult: boolean; over: boolean }, unit: Parameters<typeof formatDistance>[1]) {
-  // (the map isn't translated with the page: each part is translated here)
-  return info.blocked
-    ? mapText(/closed door/.test(info.why) ? 'Open the door first (tap it)' : info.why.startsWith('A ') || info.why.startsWith('There') ? 'No way through' : 'Someone is there')
-    : [formatDistance(Math.round(info.ft), unit), squaresText(info.ft), info.difficult ? 'rough ground' : '', info.over ? 'over speed' : ''].filter(Boolean).map(mapText).join(' · ');
-}
+/** Why it can't go there, in few words. (The map isn't translated with the page: it is here.) */
+const dragText = (why: string) => mapText(/closed door/.test(why) ? 'Open the door first (tap it)' : why.startsWith('A ') || why.startsWith('There') ? 'No way through' : 'Someone is there');
 
 /** Speech bubbles over the people who just spoke (map units; wrapped by hand). */
 function speechBubbles(tokens: Token[], bubbles: Record<string, string>) {

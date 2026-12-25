@@ -1,6 +1,6 @@
 import { ART_TICKET_MS, artBucket, newTicket } from '../art.ts';
 import { publicPlace, summarize } from '../../shared/places.ts';
-import type { CampaignSummary, DiceRoll, Member, ReactionCard, RoomState, ServerMessage, StoredPlace, Strike, StrikeWith, Token, World } from '../../shared/protocol.ts';
+import type { Aiming, CampaignSummary, DiceRoll, Member, ReactionCard, RoomState, ServerMessage, StoredPlace, Strike, StrikeWith, Token, World } from '../../shared/protocol.ts';
 import type { Woken } from '../../shared/folk.ts';
 import { markExplored, sightBlockers, sightOf, type Sight, type Viewer } from '../../shared/vision.ts';
 import { randomInt } from './dice.ts';
@@ -332,6 +332,16 @@ export class Game {
     if (by) faceEachOther(sight, by, all.map((s) => room.tokens[s.to]));
     const strikes = strikesSeen(all, room, sight);
     if (strikes.length) this.sendTo(room, (m) => m.role !== 'dm', { type: 'strikes', strikes });
+  }
+
+  /**
+   * Shows what someone is choosing on the DM's screens and the Main Screen (what a player
+   * chooses, only there: the other phones stay quiet). Nothing of a creature the players can't see.
+   */
+  showAim(room: StoredRoom, by: Pick<StoredMember, 'id'>, aim: Aiming | null, token?: Token) {
+    const open = !aim || (!!token && playersSee(this.partySight(room), token));
+    this.sendTo(room, (m) => m.id !== by.id && m.role === 'dm', { type: 'aim', by: by.id, aim });
+    this.sendTo(room, (m) => m.id !== by.id && m.role === 'table', { type: 'aim', by: by.id, aim: open ? aim : null });
   }
 
   /** The group has made its last attack: the screens can add it all up. */

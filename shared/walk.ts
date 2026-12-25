@@ -15,6 +15,9 @@ import { deepWater, difficultSquare } from './terrain.ts';
 /** Half as wide as a creature is in the shoulders (map units): what has to fit past walls and people. */
 const bodyOf = (span: number) => (span < 1 ? 0.2 : span * 0.36);
 
+/** People keep a little further from each other than from a wall. */
+const ELBOWS = 1.15;
+
 /** Furniture one stands or sits on, or steps over: it is in nobody's way. */
 const UNDERFOOT = new Set([
   'chair', 'stool', 'bench', 'armchair', 'pew', 'throne', 'bedroll', 'circle', 'nest', 'grate', 'planks', 'cobweb', 'sconce', 'beam',
@@ -81,7 +84,7 @@ export function placeFits(place: Around, p: Point, span = 1): boolean {
 }
 
 /** Whether two creatures stand in each other. */
-const bump = (a: Step, ra: number, b: Step, rb: number) => !!a.up === !!b.up && Math.hypot(a.x - b.x, a.y - b.y) < (ra + rb) * 0.98;
+const bump = (a: Step, ra: number, b: Step, rb: number) => !!a.up === !!b.up && Math.hypot(a.x - b.x, a.y - b.y) < (ra + rb) * ELBOWS;
 
 interface Bodies {
   at: Step;

@@ -104,7 +104,7 @@ export function SceneMenu({ store, state, run }: { store: GameStore; state: Room
       )}
       {/* Saved with the campaign: every screen shows (or hides) the squares. */}
       <label className="check grid-check">
-        <input type="checkbox" checked={s.grid !== false} onChange={() => set({ grid: s.grid === false })} data-testid="grid-toggle" />
+        <input type="checkbox" checked={!!s.grid} onChange={() => set({ grid: !s.grid })} data-testid="grid-toggle" />
         Show the grid on every screen
       </label>
       {/* Kept on this device only: the Main Screen and the phones keep their roofs. */}

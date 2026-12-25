@@ -47,4 +47,7 @@
 - Plain words, short labels, sentence case. Explain consequences in a hint (`.hint`) instead of long text.
 - Works at phone width (360 px) without sideways scrolling; respects safe areas (notches).
 - Every interactive thing the tests use has a `data-testid`.
+- **Creatures on the map** are drawn where `stanceOf` (MapBoard) says, not at `token.x/y`: taps, tags, glows, numbers and lines
+  all follow it. They walk and turn in the overlay (`tick` in `board/overlay.ts`), at most 1.5 s, over at once on a new move, not at
+  all with "reduced motion"; the page itself isn't drawn again for it, and nothing is drawn when nobody moves.
 - Check new UI with screenshots at phone (390×844), tablet (1024×768) and TV (1920×1080) sizes.

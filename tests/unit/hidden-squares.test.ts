@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dist } from '../../shared/geometry.ts';
+import { areaSquares, dist } from '../../shared/geometry.ts';
 import { onSquares, tooClose } from '../../shared/grid.ts';
-import type { MoveWorld } from '../../shared/movement.ts';
+import { foeBeside, type MoveWorld } from '../../shared/movement.ts';
 import type { Token } from '../../shared/protocol.ts';
 import { stances } from '../../shared/stand.ts';
 import { wayTo } from '../../shared/walk.ts';
@@ -141,4 +141,38 @@ test('in the picture they stand loosely: the same on every screen, never in each
   assert.ok(dist(all[0], all[3]) < Math.SQRT2);
   // (walked there: exactly there)
   assert.deepEqual([stances([tok('a', 3.3, 4.7)], p, false).get('a')!.x], [3.3]);
+});
+
+test('an area goes to any point; a square is in it when at least half of it is', () => {
+  const ball = { shape: 'sphere' as const, sizeFt: 10 };
+  const [c, near] = [{ x: 1.5, y: 1.5 }, (x: number) => areaSquares(ball, { x: 1.5, y: 1.5 }, { x, y: 10.5 }, 150)];
+  assert.ok(near(10.5).has('12,10') && near(10.5).has('8,10')); // (the outer squares are just half in)
+  assert.ok(!near(10.3).has('12,10') && near(10.3).has('8,10'));
+  const cube = areaSquares({ shape: 'cube', sizeFt: 10 }, c, { x: 10.3, y: 10.3 }, 60);
+  assert.deepEqual([...cube].sort(), ['10,10', '10,9', '9,10', '9,9'].sort());
+});
+
+test('what someone is choosing reaches the DM and the Main Screen, never with someone hidden', () => {
+  const t = game([tok('a', 5.5, 5.5, { ownerId: 'ana' }), foe('h', 9.5, 5.5, { hidden: true })]);
+  t.room.members.tv = { ...t.room.members.dm, id: 'tv', role: 'table' };
+  t.room.combat = { round: 1, turn: 0, order: [], moved: {}, used: {} };
+  const got: Record<string, unknown[]> = { dm: [], tv: [], ana: [] };
+  (t.g as unknown as { sendTo: unknown }).sendTo = (_: unknown, to: (m: { id: string; role: string }) => boolean, msg: { aim: unknown }) => {
+    for (const id of Object.keys(got)) if (to(t.room.members[id])) got[id].push(msg.aim);
+  };
+  const show = (who: string, tokenId: string) => mapRequests['aim:show'](t.as(who), { aim: { kind: 'move', tokenId, to: { x: 7.5, y: 5.5 } } } as never);
+  void show('ana', 'a');
+  assert.deepEqual([got.dm.length, got.tv.length, got.ana.length, got.tv[0] !== null], [1, 1, 0, true]);
+  void show('ana', 'h'); // (not hers: only "nothing any more")
+  assert.deepEqual([got.dm[1], got.tv[1]], [null, null]);
+  void show('dm', 'h');
+  assert.ok(!JSON.stringify(got.tv).includes('"h"'));
+});
+
+test('an enemy right beside you spoils a shot, unless it can’t see you or is out of it', () => {
+  const me = tok('a', 5.5, 5.5);
+  const close = (o: Partial<Token>, walls: number[][] = []) => !!foeBeside(me, [me, foe('g', 6.5, 5.5, o)], place(walls));
+  assert.ok(close({}));
+  assert.ok(!close({ conditions: ['stunned'] }) && !close({ conditions: ['blinded'] }) && !close({ x: 7.5 }) && !close({}, [[6, 0, 6, 10]]));
+  assert.ok(!foeBeside({ ...me, conditions: ['invisible'] }, [me, foe('g', 6.5, 5.5)], place()));
 });

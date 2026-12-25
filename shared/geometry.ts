@@ -101,13 +101,12 @@ const rectPoints = (b: Box): Point[] => [
 /**
  * The shape an area covers on the grid. `origin` is the caster's position (`span`: the
  * caster's squares across), `target` the point aimed at (the centre for spheres, the
- * direction for cones and lines). Lined up with the squares: spheres and cylinders centred on
- * a corner of squares, cubes along grid lines, cones and lines starting at a corner or the
- * middle of a side of the caster's space.
+ * direction for cones and lines). Balls and cubes go wherever they are aimed; cones and lines
+ * start at a corner or the middle of a side of the caster's space.
  */
 function areaGeometry(spec: AreaSpec, origin: Point, target: Point, rangeFt: number | null, span = 1): AreaGeometry {
   const size = toUnits(spec.sizeFt);
-  if (spec.shape === 'sphere' || spec.shape === 'cylinder') return { kind: 'circle', cx: Math.round(target.x), cy: Math.round(target.y), r: size };
+  if (spec.shape === 'sphere' || spec.shape === 'cylinder') return { kind: 'circle', cx: target.x, cy: target.y, r: size };
   const me = cellsOf(snapToSquare(origin, span), span);
   if (spec.shape === 'emanation') {
     const n = Math.round(size);
@@ -115,9 +114,8 @@ function areaGeometry(spec: AreaSpec, origin: Point, target: Point, rangeFt: num
   }
   const s = Math.max(1, Math.round(size));
   if (spec.shape === 'cube' && !fromCaster(spec, rangeFt)) {
-    // Centred on the aimed point, its sides on grid lines.
-    const x0 = Math.round(target.x - s / 2);
-    const y0 = Math.round(target.y - s / 2);
+    const x0 = target.x - s / 2;
+    const y0 = target.y - s / 2;
     return { kind: 'polygon', points: rectPoints({ x0, y0, x1: x0 + s, y1: y0 + s }) };
   }
   const c = { x: (me.x0 + me.x1) / 2, y: (me.y0 + me.y1) / 2 };
@@ -186,8 +184,7 @@ const MAX_AREA_SIDE = 240;
 
 /**
  * The squares an area affects ("x,y" of each square's top-left corner): those at least half
- * inside its shape (measured on 16 points spread over each square). Cubes lie along grid
- * lines, so their squares are exact. An emanation is every square within its distance of the
+ * inside its shape (measured on 64 points spread over each square). An emanation is every square within its distance of the
  * caster's space, counted like a range, without the caster's own squares ("An Emanation's
  * origin (creature or object) isn't included in the area of effect").
  */
@@ -202,11 +199,11 @@ export function areaSquares(spec: AreaSpec, origin: Point, target: Point, rangeF
     box = { x0: Math.floor(Math.min(...xs) + 1e-6), y0: Math.floor(Math.min(...ys) + 1e-6), x1: Math.ceil(Math.max(...xs) - 1e-6), y1: Math.ceil(Math.max(...ys) - 1e-6) };
   }
   if (box.x1 - box.x0 > MAX_AREA_SIDE || box.y1 - box.y0 > MAX_AREA_SIDE) return out;
-  if (spec.shape === 'emanation' || spec.shape === 'cube') {
-    const me = spec.shape === 'emanation' ? cellsOf(snapToSquare(origin, span), span) : null;
+  if (spec.shape === 'emanation') {
+    const me = cellsOf(snapToSquare(origin, span), span);
     for (let y = box.y0; y < box.y1; y++)
       for (let x = box.x0; x < box.x1; x++) {
-        if (me && x >= me.x0 && x < me.x1 && y >= me.y0 && y < me.y1) continue;
+        if (x >= me.x0 && x < me.x1 && y >= me.y0 && y < me.y1) continue;
         out.add(`${x},${y}`);
       }
     return out;
@@ -214,8 +211,8 @@ export function areaSquares(spec: AreaSpec, origin: Point, target: Point, rangeF
   for (let y = box.y0; y < box.y1; y++)
     for (let x = box.x0; x < box.x1; x++) {
       let n = 0;
-      for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) if (insideShape(g, x + (i + 0.5) / 4, y + (j + 0.5) / 4)) n++;
-      if (n >= 8) out.add(`${x},${y}`);
+      for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) if (insideShape(g, x + (i + 0.5) / 8, y + (j + 0.5) / 8)) n++;
+      if (n >= 32) out.add(`${x},${y}`);
     }
   return out;
 }
@@ -233,7 +230,7 @@ export function squaresOfArea(a: AreaLike, tokens: (Spot & { id: string })[] = [
   return areaSquares({ shape: a.shape, sizeFt: a.sizeFt, widthFt: a.widthFt }, a.origin, a.target, a.rangeFt, caster ? spanOf(caster) || 1 : 1);
 }
 
-/** The shape of an area on the map, lined up with the squares like `squaresOfArea`. */
+/** The shape of an area on the map (see `squaresOfArea`). */
 export function geometryOfArea(a: AreaLike, tokens: (Spot & { id: string })[] = []): AreaGeometry {
   const caster = a.tokenId ? tokens.find((t) => t.id === a.tokenId) : undefined;
   return areaGeometry({ shape: a.shape, sizeFt: a.sizeFt, widthFt: a.widthFt }, a.origin, a.target, a.rangeFt, caster ? spanOf(caster) || 1 : 1);
