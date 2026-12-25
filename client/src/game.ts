@@ -9,9 +9,9 @@ import type { DoorState } from '../../shared/places.ts';
 import type { Aiming, Member, RequestName, Requests, Role, RoomState, Strike, StrikeWith } from '../../shared/protocol.ts';
 import {
   GameConnection,
-  clientId,
   createRoom,
   loadSession,
+  myId,
   saveSession,
   type ConnectionStatus,
   type EndReason,
@@ -66,10 +66,10 @@ export class GameStore {
   private set(patch: Partial<GameSnapshot>) {
     this.snap = { ...this.snap, ...patch };
     if (patch.state) {
-      this.snap.me = patch.state.members.find((m) => m.id === clientId) ?? null;
+      this.snap.me = patch.state.members.find((m) => m.id === myId()) ?? null;
       // A player's own things stay readable without a connection (never a DM's or a Main Screen's game).
       if (this.role === 'player' && this.snap.me?.role === 'player' && loadSession('player')?.code === patch.state.code) {
-        keep(patch.state, clientId);
+        keep(patch.state, this.snap.me.id);
         keepApp();
       }
     }

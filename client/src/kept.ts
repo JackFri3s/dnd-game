@@ -48,7 +48,7 @@ export function whatToKeep(state: RoomState, me: string): Kept | null {
   };
 }
 
-/** Custom content without who made it: a device id is nobody else's business. */
+/** Custom content without who made it: that is nobody else's business. */
 function withoutMakers(homebrew: Homebrew): Homebrew {
   return Object.fromEntries(Object.entries(homebrew).map(([kind, list]) => [kind, Array.isArray(list) ? list.map((x) => ({ ...x, by: '', byId: '' })) : list])) as unknown as Homebrew;
 }

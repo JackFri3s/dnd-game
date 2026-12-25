@@ -9,7 +9,7 @@ export type StoredMember = Omit<Member, 'connected'>;
 
 export interface StoredRoom {
   code: string;
-  tableId: string; // device id of the Main Screen that created the game
+  tableId: string; // the Main Screen that created the game
   members: Record<string, StoredMember>;
   createdAt: number;
   phase: Phase;
@@ -45,7 +45,7 @@ export interface StoredRoom {
   quests?: Quest[];
   talks?: Record<string, Conversation>;
   log?: LogEntry[];
-  /** Players the DM removed and keeps out until they let them back in (device id and name). */
+  /** Players the DM removed and keeps out until they let them back in (their id and name). */
   keptOut?: { id: string; name: string }[];
   /** The recap while the DM shows it (not saved). */
   recap?: Recap | null;
@@ -61,7 +61,7 @@ export interface StoredRoom {
   known?: Record<string, boolean>;
   /** The regional map is on the Main Screen (not saved). */
   regionShown?: boolean;
-  /** The recordings the Main Screen (this device id) plays now (not saved with the campaign). */
+  /** The recordings the Main Screen (this member) plays now (not saved with the campaign). */
   playing?: { by: string; files: Playing } | null;
   /** Game time that has passed (minutes), and when each character's last Long Rest ended. */
   clock?: number;
@@ -71,7 +71,9 @@ export interface StoredRoom {
 }
 
 export interface Attachment {
-  clientId: string;
+  memberId: string;
+  /** A page from before device keys: what it calls itself (see say() in game.ts). */
+  oldId?: string;
   placeRev?: number; // the version of the current place this device has
   exploredRev?: number; // and of what the party has explored there
 }
@@ -84,7 +86,8 @@ export interface Ctx {
   game: Game;
   room: StoredRoom;
   me: StoredMember | undefined;
-  clientId: string;
+  /** Who asks, also before they have joined (then `me` is not there yet). */
+  memberId: string;
   ws: WebSocket;
 }
 

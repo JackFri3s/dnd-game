@@ -1,4 +1,4 @@
-import { CODE_LENGTH, CODE_LETTERS } from '../shared/protocol.ts';
+import { CLOSE_REPLACED, CODE_LENGTH, CODE_LETTERS } from '../shared/protocol.ts';
 export { GameRoom } from './room/game-room.ts';
 export { Campaign, DmIndex } from './campaign.ts';
 export { Guard, Ops, Backups } from './ops.ts';
@@ -6,6 +6,7 @@ export { Account } from './accounts.ts';
 import type { ErrorReport } from './ops.ts';
 import { accountId, normalEmail, sendSignInEmail } from './accounts.ts';
 import { appHelper } from './app.ts';
+import { deviceIndex, idOfKey, whoIs } from './devices.ts';
 import { ART_FILE, artBucket, artFile, isTicket } from './art.ts';
 import { SOUND_PATH, soundFile } from './sound.ts';
 
@@ -105,10 +106,9 @@ export default {
     if (url.pathname.startsWith('/api/auth/') && request.method === 'POST') {
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
       const account = (id: string) => env.ACCOUNT.get(env.ACCOUNT.idFromName(id));
-      const dmIndex = (id: string) => env.DM_INDEX.get(env.DM_INDEX.idFromName(`dm:${id}`));
       // A session is "<account id>.<secret>".
       const session = typeof body?.session === 'string' && /^[0-9a-f]{64}\.[\w-]{20,64}$/.test(body.session) ? body.session.split('.') : null;
-      const device = typeof body?.clientId === 'string' && body.clientId.length <= 100 ? body.clientId : null;
+      const device = async () => (await whoIs(env, body))?.id;
       switch (url.pathname) {
         case '/api/auth/start': {
           const email = normalEmail(body?.email);
@@ -129,7 +129,8 @@ export default {
           const code = typeof body?.code === 'string' ? body.code.match(/^([0-9a-f]{64})\.([\w-]{20,64})$/) : null;
           const done = code && (await account(code[1]).finishLogin(code[2]));
           if (!done) return json({ error: 'This sign-in link has expired or was already used. Ask for a new one.' }, 400);
-          if (device) await dmIndex(device).link(code![1]);
+          const id = await device();
+          if (id) await deviceIndex(env, id).link(code![1]);
           return json({ session: `${code![1]}.${done.session}`, email: done.email });
         }
         case '/api/auth/me': {
@@ -139,7 +140,8 @@ export default {
         case '/api/auth/signout': {
           if (session && (await account(session[0]).check(session[1]))) {
             await account(session[0]).signOut(session[1]);
-            if (device) await dmIndex(device).unlink();
+            const id = await device();
+            if (id) await deviceIndex(env, id).unlink();
           }
           return json({ ok: true });
         }
@@ -149,14 +151,11 @@ export default {
     // Main Screen creates a new game.
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
       if (!(await guard(env, request).hit('create', createCap, LIMITS.create.windowMs))) return tooMany();
-      const body = (await request.json().catch(() => null)) as { clientId?: unknown } | null;
-      const clientId = body?.clientId;
-      if (typeof clientId !== 'string' || !clientId || clientId.length > 100) {
-        return json({ error: 'Invalid device id.' }, 400);
-      }
+      const table = await whoIs(env, (await request.json().catch(() => null)) as Record<string, unknown> | null);
+      if (!table) return json({ error: 'Invalid device id.' }, 400);
       for (let attempt = 0; attempt < 20; attempt++) {
         const code = randomCode();
-        if (await room(env, code).init(code, clientId)) return json({ code });
+        if (await room(env, code).init(code, table.id)) return json({ code });
       }
       return json({ error: 'Could not create a game. Please try again.' }, 503);
     }
@@ -166,7 +165,7 @@ export default {
     if (peek && request.method === 'GET') {
       const g = guard(env, request);
       if (await g.over('miss', LIMITS.miss.limit, LIMITS.miss.windowMs)) return tooMany();
-      const state = await room(env, peek[1]).getState();
+      const state = await room(env, peek[1]).peek();
       if (!state) await g.hit('miss', LIMITS.miss.limit, LIMITS.miss.windowMs);
       return state
         ? json(state)
@@ -215,8 +214,9 @@ export default {
     if (carry && request.method === 'POST') {
       const g = guard(env, request);
       if (await g.over('miss', LIMITS.miss.limit, LIMITS.miss.windowMs)) return tooMany();
-      const body = (await request.json().catch(() => null)) as { code?: unknown } | null;
-      const who = typeof body?.code === 'string' && body.code.length <= 20 ? await room(env, carry[1]).carry(body.code.toUpperCase()) : null;
+      const body = (await request.json().catch(() => null)) as { code?: unknown; key?: unknown } | null;
+      const ownId = await idOfKey(body?.key);
+      const who = ownId && typeof body?.code === 'string' && body.code.length <= 20 ? await room(env, carry[1]).carry(body.code.toUpperCase(), ownId) : null;
       if (who) return json(who);
       await g.hit('miss', LIMITS.miss.limit, LIMITS.miss.windowMs);
       return json({ error: 'That code doesn\'t work (any more). Ask for a new one on the device you play on.' }, 404);
@@ -236,7 +236,18 @@ export default {
       if (await g.over('miss', LIMITS.miss.limit, LIMITS.miss.windowMs)) return tooMany();
       const target = room(env, ws[1]);
       if (!(await target.exists())) await g.hit('miss', LIMITS.miss.limit, LIMITS.miss.windowMs);
-      return target.fetch(request);
+      const device = await whoIs(env, Object.fromEntries(url.searchParams));
+      if (!device) {
+        // (an old page left open next to a newer one: that one goes on)
+        const { 0: client, 1: server } = new WebSocketPair();
+        server.accept();
+        server.close(CLOSE_REPLACED, 'Opened on another tab or device.');
+        return new Response(null, { status: 101, webSocket: client });
+      }
+      // The game gets who it is, not how they showed it.
+      const headers = new Headers(request.headers);
+      headers.set('x-device', JSON.stringify(device));
+      return target.fetch(new Request(`${url.origin}${url.pathname}`, { headers }));
     }
 
     return json({ error: 'Not found.' }, 404);

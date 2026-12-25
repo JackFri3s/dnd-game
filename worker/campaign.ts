@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { updateIds } from './room/ids.ts';
 import type { CampaignSummary, SnapshotInfo, StoredPlace, World } from '../shared/protocol.ts';
 
 /** How many automatic save points to keep (manual ones are always kept). */
@@ -70,7 +71,9 @@ export class Campaign extends DurableObject<Env> {
     const places = await this.ctx.storage.list<StoredPlace>({ prefix: 'place:' });
     // Campaigns from before places existed kept nothing here; the game adds a first place.
     const loaded = Object.fromEntries([...places.values()].map((p) => [p.id, p]));
-    return { ...world, places: Object.keys(loaded).length ? loaded : (world.places ?? {}) };
+    const read = { ...world, places: Object.keys(loaded).length ? loaded : (world.places ?? {}) };
+    await updateIds(read);
+    return read;
   }
 
   async summary(): Promise<CampaignSummary | null> {
@@ -150,6 +153,7 @@ export class Campaign extends DurableObject<Env> {
   async getSnapshot(id: string): Promise<World | null> {
     const snap = await this.ctx.storage.get<World | SnapshotWorld>(`snap:${id}`);
     if (!snap) return null;
+    await updateIds(snap);
     if (!('placeRefs' in snap) || !snap.placeRefs) return snap as World; // saved before places existed
     const { placeRefs, ...world } = snap;
     const places: Record<string, StoredPlace> = {};
@@ -157,6 +161,7 @@ export class Campaign extends DurableObject<Env> {
       const p = await this.ctx.storage.get<StoredPlace>(`pv:${hash}`);
       if (p) places[placeId] = p;
     }
+    await updateIds(places);
     return { ...world, places } as World;
   }
 
@@ -194,6 +199,8 @@ export class Campaign extends DurableObject<Env> {
       }
       snapshots.push({ info, world: snap });
     }
+    // (a file leaves the server: nothing older than device keys in it)
+    await updateIds([snapshots, placeVersions]);
     return {
       format: 'dnd-campaign',
       version: 2,
@@ -206,14 +213,50 @@ export class Campaign extends DurableObject<Env> {
   }
 }
 
+/** How many devices one player can carry over to; the one longest ago stops being theirs. */
+const MAX_DEVICES = 10;
+
 /**
- * The list of campaigns one DM device knows about. When the device is signed in to an
+ * What the server knows of one device (worker/devices.ts): which other keys belong to it, and
+ * the list of campaigns it knows about. When the device is signed in to an
  * account, the account's campaigns are on it too, and new ones are added to the account.
  */
 export class DmIndex extends DurableObject<Env> {
   private account() {
     return this.ctx.storage.get<string>('account').then((id) => (id ? this.env.ACCOUNT.get(this.env.ACCOUNT.idFromName(id)) : null));
   }
+  private async devices(): Promise<string[]> {
+    return (await this.ctx.storage.get<string[]>('devices')) ?? [];
+  }
+
+  /**
+   * Someone comes with the id they had before device keys (`old`) and the id of their new key
+   * (null: a page from before that is still open). The first key to come gets it, for good.
+   */
+  async enter(old: string, ownId: string | null): Promise<boolean> {
+    if (!(await this.ctx.storage.get('moved'))) {
+      // Their campaigns were kept under the old id.
+      const had: Record<string, unknown> = await this.env.DM_INDEX.get(this.env.DM_INDEX.idFromName(`dm:${old}`)).kept();
+      if (!(await this.ctx.storage.get('moved'))) await this.ctx.storage.put({ moved: true, ...had });
+    }
+    const devices = await this.devices();
+    if (devices.length) return !!ownId && devices.includes(ownId);
+    if (ownId) await this.ctx.storage.put('devices', [ownId]);
+    return true;
+  }
+  /** Whether this key's id belongs to the same person. */
+  async knows(ownId: string): Promise<boolean> {
+    return (await this.devices()).includes(ownId);
+  }
+  /** They carried over to another device: its key is theirs too. */
+  async welcome(ownId: string) {
+    await this.ctx.storage.put('devices', [...(await this.devices()).filter((d) => d !== ownId), ownId].slice(-MAX_DEVICES));
+  }
+  /** What to take along to the device's new place. */
+  async kept(): Promise<Record<string, unknown>> {
+    return Object.fromEntries(await this.ctx.storage.get(['keys', 'account']));
+  }
+
   private async own(): Promise<string[]> {
     return (await this.ctx.storage.get<string[]>('keys')) ?? [];
   }

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { forgetKept } from './kept.ts';
-import { api, clientId, read, write } from './socket.ts';
+import { api, credentials, read, write } from './socket.ts';
 
 // Signing in (optional): a link sent by email. The account keeps a DM's list of campaigns,
 // so it follows them to every device they sign in on.
@@ -45,7 +45,7 @@ export function startSignIn(email: string) {
 
 /** Uses the link (its part after #) on this device. */
 export async function finishSignIn(code: string) {
-  const res = await api<Stored>('/api/auth/finish', { method: 'POST', body: JSON.stringify({ code, clientId }) });
+  const res = await api<Stored>('/api/auth/finish', { method: 'POST', body: JSON.stringify({ code, ...credentials() }) });
   set(res);
   return res;
 }
@@ -54,7 +54,7 @@ export async function signOut() {
   const s = current;
   set(null);
   forgetKept();
-  if (s) await api('/api/auth/signout', { method: 'POST', body: JSON.stringify({ session: s.session, clientId }) }).catch(() => {});
+  if (s) await api('/api/auth/signout', { method: 'POST', body: JSON.stringify({ session: s.session, ...credentials() }) }).catch(() => {});
 }
 
 /** Checks the session is still good (it can be signed out elsewhere, or expire). */

@@ -243,7 +243,8 @@ These are first directions, not final designs: build a playable version, let Noa
 - **Save points:** made by the DM at any time, and automatically at the start of each session and before going back to an earlier save point (so going back can be undone).
 - **Backups:** the DM can download a campaign (with its save points) as a file and upload it later as a new campaign.
 - **Campaign key:** each campaign has a 10-character secret key. The DM's device remembers its campaigns; entering the key on another device adds the campaign there. (Proper accounts may come later.)
-- **Players** are recognised by their device: rejoining from the same phone gives them their token back. On a new phone, or in the installed app, they type a one-time code from the old one (§8a), or the DM hands them their token.
+- **Device ids stay private:** a browser keeps a secret key that only goes to the server; everyone else sees a member id made from it (`worker/devices.ts`). Someone with only the game code sees what the page for joining needs (`peekOf`), nothing of the game. Running a campaign that is open takes its key, or having it on the device or account.
+- **Players** are recognised by their device: rejoining from the same phone gives them their token back. On a new phone, or in the installed app, they type a one-time code from the old one (§8a), or they ask for their character and the DM hands it over (a name alone proves nothing).
 - **Everything lives on the server** in a database: maps (seeds + DM edits), tokens and positions, characters, HP, spell slots, conditions, inventory, initiative and the current turn, fog of war, NPCs, DM notes, and what the Main Screen is showing.
 - **Autosave after every change.** No "save" button is needed (a manual named save or snapshot is also available).
 - **Event log:** every action is recorded. This allows undo and a session recap ("last time on...").
