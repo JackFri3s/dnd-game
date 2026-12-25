@@ -366,6 +366,11 @@ export function MapBoard({
     live.current = next;
     placeLayers();
   }
+  /** The hand takes over from a glide still under way. */
+  function stopGlide() {
+    if (glide.current) cancelAnimationFrame(glide.current.frame);
+    glide.current = null;
+  }
   function endGesture() {
     gesturing.current = false;
     placeLayers();
@@ -505,10 +510,7 @@ export function MapBoard({
     (e.target as Element).setPointerCapture?.(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     gesturing.current = true;
-    if (glide.current) {
-      cancelAnimationFrame(glide.current.frame);
-      glide.current = null;
-    }
+    stopGlide();
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
       pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), scale: live.current.scale };
@@ -569,6 +571,7 @@ export function MapBoard({
   }
   function onWheel(e: React.WheelEvent) {
     if (!onCameraChange) return;
+    stopGlide();
     const c = live.current;
     const scale = clamp(c.scale * Math.exp(-e.deltaY * 0.0015), MIN_SCALE, MAX_SCALE);
     const at = toMap(e.clientX, e.clientY);

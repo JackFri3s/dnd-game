@@ -8,6 +8,7 @@ import type { Member, RoomState } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
 import { formatDistance, settingsLink, usePanelSide, useSettings } from '../settings.ts';
 import { useStrikes } from '../components/Strikes.tsx';
+import { seeAll } from '../camera.ts';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { ActionPanel, AimBar, useAim, useLocalHighlight } from '../components/Actions.tsx';
 import { Vitals, isDown } from '../components/Vitals.tsx';
@@ -205,11 +206,47 @@ export function PlayerGame({
       const inView = (p: { x: number; y: number }) => (Math.abs(p.x - c.x) + 0.5) * c.scale < half.w && (Math.abs(p.y - c.y) + 0.5) * c.scale < half.h;
       if (toSee.every(inView)) return c;
       // All of them in view: the middle between them, zoomed out no further than it takes.
-      const [x0, x1] = [Math.min(...toSee.map((p) => p.x)), Math.max(...toSee.map((p) => p.x))];
-      const [y0, y1] = [Math.min(...toSee.map((p) => p.y)), Math.max(...toSee.map((p) => p.y))];
-      return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, scale: Math.max(20, Math.min(c.scale, half.w / ((x1 - x0) / 2 + 1), half.h / ((y1 - y0) / 2 + 1))) };
+      return seeAll(toSee, { w: half.w * 2, h: half.h * 2 }, { most: c.scale, least: 20 });
     });
   }, [seeKey, covered]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Aiming an area: once the finger is off the map and the area rests, all of it has to show
+  // above the sheet. Cast (or not after all), the map goes back to your character.
+  const touching = useRef(false);
+  const zoomBeforeArea = useRef<number | null>(null);
+  const areaKey = aimState.squares ? [...aimState.squares].join(' ') : '';
+  useEffect(() => {
+    if (!areaKey) return;
+    let t = 0;
+    const look = () => {
+      if (touching.current) {
+        t = window.setTimeout(look, 150);
+        return;
+      }
+      const box = boardRef.current?.getBoundingClientRect();
+      if (!box) return;
+      const room = { w: box.width - covered.left - covered.right, h: box.height - covered.top - covered.bottom };
+      const corners = areaKey.split(' ').map((k) => k.split(',').map(Number)).flatMap(([x, y]) => [{ x, y }, { x: x + 1, y: y + 1 }]);
+      setCamera((c) => {
+        if (corners.every((p) => Math.abs(p.x - c.x) * c.scale < room.w / 2 && Math.abs(p.y - c.y) * c.scale < room.h / 2)) return c;
+        zoomBeforeArea.current ??= c.scale;
+        return seeAll(corners, room, { most: c.scale, least: 8, pad: 0.5 });
+      });
+    };
+    t = window.setTimeout(look, 350);
+    return () => clearTimeout(t);
+  }, [areaKey, covered]);
+  const aimingArea = !!aimState.aim;
+  useEffect(() => {
+    if (aimingArea) return;
+    // (after a moment to see what it did)
+    const t = setTimeout(() => {
+      const back = zoomBeforeArea.current;
+      zoomBeforeArea.current = null;
+      if (back !== null && myToken) setCamera({ x: myToken.x, y: myToken.y, scale: back });
+    }, 2500);
+    return () => clearTimeout(t);
+  }, [aimingArea]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The party went somewhere new: look at where you arrived.
   useEffect(() => {
@@ -290,8 +327,8 @@ export function PlayerGame({
   );
 
   return (
-    <div className={`game-layout player-layout panel-${side} ${fighting ? 'in-combat' : ''} ${pick || aiming ? 'picked' : ''}`} data-testid="player-game">
-      <div className="game-board" ref={boardRef}>
+    <div className={`game-layout player-layout panel-${side} ${fighting ? 'in-combat' : ''} ${pick || aiming ? 'picked' : ''} ${aimingArea ? 'aiming-area' : ''}`} data-testid="player-game">
+      <div className="game-board" ref={boardRef} onPointerDownCapture={() => (touching.current = true)} onPointerUpCapture={() => (touching.current = false)} onPointerCancelCapture={() => (touching.current = false)}>
           <MapBoard
             state={state}
             fog={tableCamera ? 'party' : 'mine'}

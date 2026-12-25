@@ -731,12 +731,14 @@ label.check input, .check-row input { width: auto; margin: 0; }
 .icon-tool { justify-content: center; min-width: 44px; padding: 4px; }
 .plate.tool, .plate.icon-tool { padding: 3px 12px; min-height: 44px; }
 .plate.icon-tool { padding: 3px; }
-.fight-chip { gap: 8px; padding: 3px 14px; border: 0; font: 400 var(--fs-m)/1.1 var(--font-head); }
+.fight-chip { flex: none; white-space: nowrap; gap: 8px; padding: 3px 14px; border: 0; font: 400 var(--fs-m)/1.1 var(--font-head); }
 .fight-chip .icon { color: var(--accent); }
 .hud.dm-pop { top: 62px; right: 10px; width: min(440px, calc(100% - 20px)); max-height: calc(100% - 74px); overflow-y: auto; padding: var(--sp-3) var(--sp-4); border-radius: var(--r); }
 .menu-list { display: grid; gap: var(--sp-2); }
+
 .menu-list .button { justify-content: flex-start; }
 .dm-layout .preview-banner { top: 64px; }
+@container (max-width: 1060px) { .tool-words { display: none; } }
 @container (max-width: 820px) {
   .tool-note { display: none; }
 }
@@ -858,7 +860,13 @@ button.turn-use-box:hover { background: var(--accent-soft); }
 .inside-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .inside-chips > span { display: inline-flex; align-items: baseline; gap: 5px; padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); }
 .inside-chips .ally { border-color: var(--range); color: var(--range); font-weight: 700; }
+.inside-chips .ally .icon { align-self: center; }
 .inside-warning { margin: 6px 0 0; }
+/* Aiming an area on a phone: only what's needed to decide, so the map keeps the room. */
+.player-layout.aiming-area.panel-bottom .combat-bar, .player-layout.aiming-area.panel-bottom .action-bar .hint.placed { display: none; }
+.player-layout.in-combat.picked.aiming-area.panel-bottom .game-controls:not(.tucked) { height: auto; }
+.player-layout.aiming-area.panel-bottom .action-bar { margin-bottom: 4px; }
+.aim-buttons .button { flex: 1 1 auto; padding: 0 var(--sp-2); }
 .inside-warning strong { color: var(--range); }
 
 /* ---------- Characters ---------- */
@@ -1121,6 +1129,8 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 
 /* Something else, and rolls the DM asks for (Attempts.tsx). */
 .move-card.else { width: 100%; border-style: dashed; border-left-width: 1px; box-shadow: none; }
+.overlay.dice-ask.idea-over { align-items: flex-start; padding: max(8px, env(safe-area-inset-top)) 8px 8px; }
+.overlay.dice-ask.idea-over .overlay-inner { padding: 14px 16px; }
 .idea-label { font: 400 var(--fs-xl)/1.2 var(--font-head); color: var(--accent); }
 .idea-card textarea { width: 100%; font: 400 var(--fs-l)/1.4 var(--font-body); }
 .idea-card .pill, .decide-card .pill, [data-testid='ask-for-roll'] .pill { min-height: 40px; }
@@ -1141,7 +1151,12 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .attempt-result ul, .secret-rolls { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: var(--fs-l); }
 .attempt-result em, .secret-rolls em { color: var(--text-soft); }
 .attempt-total { font-size: var(--fs-l); }
-.dm-attempts { position: absolute; left: 10px; top: 62px; z-index: 18; display: grid; gap: var(--sp-2); width: min(400px, calc(100% - 20px)); max-height: calc(100% - 74px); overflow-y: auto; }
+.dm-attempts { position: absolute; z-index: 18; display: grid; gap: var(--sp-2); width: min(340px, calc(100% - 20px)); max-height: calc(100% - 74px); overflow-y: auto; }
+.dm-attempts.at-tl, .dm-attempts.at-tr { top: 62px; }
+.dm-attempts.at-bl, .dm-attempts.at-br { bottom: 10px; }
+.dm-attempts.at-tl, .dm-attempts.at-bl { left: 10px; }
+.dm-attempts.at-tr, .dm-attempts.at-br { right: 10px; }
+.card-more { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; }
 .dm-attempts .hud { position: static; padding: var(--sp-3) var(--sp-4); border-radius: var(--r); background: var(--paper); background-color: var(--bg); box-shadow: var(--burn), var(--lift); }
 .attempt-wait { display: flex; align-items: flex-start; gap: var(--sp-2); }
 .attempt-who { display: flex; align-items: center; gap: var(--sp-2); min-height: 34px; }

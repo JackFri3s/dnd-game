@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ABILITY_NAMES, SKILLS, checkLabel } from '../../../shared/checks.ts';
 import { feetBetween } from '../../../shared/grid.ts';
 import { signed } from '../../../shared/rules.ts';
@@ -27,10 +27,6 @@ export function SomethingElse({ store, state, token, target }: { store: GameStor
   const [open, setOpen] = useState(false);
   const [words, setWords] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const card = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (open) card.current?.scrollIntoView({ block: 'start' });
-  }, [open]);
   const waiting = state.attempts?.some((a) => a.from === 'player' && a.stage === 'asked' && a.who[0].tokenId === token.id);
   if (waiting) return <IdeaWaiting store={store} state={state} token={token} />;
   if (!open) {
@@ -48,20 +44,24 @@ export function SomethingElse({ store, state, token, target }: { store: GameStor
   const send = () =>
     store.request('try:ask', { tokenId: token.id, words, ...(target && target.id !== token.id ? { targetId: target.id } : {}) }).then(close, (e: Error) => setError(e.message));
   return (
-    <div className="stack-sm idea-card" ref={card} data-testid="idea-card">
+    // At the top of the screen, ideas first: the keyboard comes up from below and covers none of it.
+    <div className="overlay dice-ask idea-over" role="dialog" aria-modal="true" aria-label="Your idea" data-testid="idea-card">
+     <div className="overlay-inner card stack-sm idea-card">
       <label className="idea-label" htmlFor="idea-words">What do you want to try?</label>
-      <textarea id="idea-words" rows={2} maxLength={200} value={words} onChange={(e) => setWords(e.target.value)} placeholder="In your own words" />
+      {target && target.id !== token.id && <p className="hint">With <span translate="no">{target.name}</span></p>}
       <div className="pill-grid">
         {IDEAS[target && !sameSide(token, target) ? 'enemy' : 'other'].map((x) => (
-          <button key={x} className="pill" onClick={() => setWords(x)}>{x}</button>
+          <button key={x} className={`pill ${words === x ? 'on' : ''}`} onClick={() => setWords(x)}>{x}</button>
         ))}
       </div>
+      <textarea id="idea-words" rows={2} maxLength={200} value={words} onChange={(e) => setWords(e.target.value)} placeholder="Or in your own words" />
       {error && <p className="error">{error}</p>}
       <div className="button-row">
         <button className="button" onClick={close}>Back</button>
         <button className="button primary" disabled={!words.trim()} onClick={() => void send()} data-testid="idea-send">Ask the DM</button>
       </div>
       {!!state.combat && <p className="hint">The DM decides what it takes. It usually uses your Action.</p>}
+     </div>
     </div>
   );
 }
@@ -185,9 +185,8 @@ function CheckPick({ value, quick, onChange }: { value: string; quick: string[];
   );
 }
 
-function HardPick({ dc, onDc, none, show, onShow }: { dc: number | null; onDc: (n: number | null) => void; none?: boolean; show: boolean; onShow: (v: boolean) => void }) {
+function HardPick({ dc, onDc, none }: { dc: number | null; onDc: (n: number | null) => void; none?: boolean }) {
   return (
-    <>
       <div className="pill-grid" role="group" aria-label="How hard">
         {none && <button className={`pill ${dc === null ? 'on' : ''}`} aria-pressed={dc === null} onClick={() => onDc(null)}>No number</button>}
         {HARD.map((h) => (
@@ -195,15 +194,54 @@ function HardPick({ dc, onDc, none, show, onShow }: { dc: number | null; onDc: (
             <span>{h.label}</span> <b>{h.dc}</b>
           </button>
         ))}
-      </div>
-      {dc !== null && (
-        <label className="check">
-          <input type="checkbox" checked={show} onChange={(e) => onShow(e.target.checked)} />
-          They may see the number
-        </label>
-      )}
-    </>
+    </div>
   );
+}
+
+/** Whether they see the number to beat: the DM's choice each time. */
+const ShowNumber = ({ show, onShow }: { show: boolean; onShow: (v: boolean) => void }) => (
+  <label className="check">
+    <input type="checkbox" checked={show} onChange={(e) => onShow(e.target.checked)} />
+    They may see the number
+  </label>
+);
+
+type Corner = 'tl' | 'tr' | 'br' | 'bl';
+
+/**
+ * A card over the DM's map, in a corner where it covers none of these spots (screen pixels on
+ * the board). It stays where it is as long as it can: it only moves when the map or a creature
+ * has come to rest under it.
+ */
+export function ClearOf({ spots, className = '', children, outer }: { spots: { x: number; y: number }[]; className?: string; children: ReactNode; outer?: RefObject<HTMLDivElement | null> }) {
+  const own = useRef<HTMLDivElement>(null);
+  const ref = outer ?? own;
+  const [corner, setCorner] = useState<Corner>('tl');
+  const placed = useRef(false);
+  const key = spots.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(';');
+  useLayoutEffect(() => {
+    const settle = () => {
+      const card = ref.current?.getBoundingClientRect();
+      const board = ref.current?.offsetParent?.getBoundingClientRect();
+      if (!card || !board) return;
+      const covers = (c: Corner) => {
+        const x = c.endsWith('l') ? 10 : board.width - card.width - 10;
+        const y = c.startsWith('t') ? 62 : board.height - card.height - 10;
+        // (30: a creature's picture around its middle)
+        return spots.filter((p) => p.x > x - 30 && p.x < x + card.width + 30 && p.y > y - 30 && p.y < y + card.height + 30).length;
+      };
+      setCorner((now) => [now, ...(['tl', 'tr', 'br', 'bl'] as const)].sort((a, b) => covers(a) - covers(b))[0]);
+    };
+    // (at once when it opens; after that when the map has come to rest)
+    if (!placed.current) {
+      placed.current = true;
+      settle();
+      return;
+    }
+    const t = setTimeout(settle, 400);
+    return () => clearTimeout(t);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className={`dm-attempts at-${corner} ${className}`} ref={ref}>{children}</div>;
 }
 
 const EFFECTS: { kind: AttemptEffect['kind']; label: string }[] = [
@@ -213,12 +251,15 @@ const EFFECTS: { kind: AttemptEffect['kind']; label: string }[] = [
 ];
 
 /** What players want to try, waiting for the DM: a roll, simply yes, or no. And rolls still to come. */
-export function DmAttempts({ store, state, run }: { store: GameStore; state: RoomState; run: (p: Promise<unknown>) => unknown }) {
+export function DmAttempts({ store, state, run, spotOf }: { store: GameStore; state: RoomState; run: (p: Promise<unknown>) => unknown; spotOf: (t: Token) => { x: number; y: number } }) {
   const asked = state.attempts?.find((a) => a.from === 'player' && a.stage === 'asked');
   const rolling = state.attempts?.filter((a) => a.stage === 'roll') ?? [];
   if (!asked && !rolling.length) return null;
+  // Never over those it is about, nor over the characters.
+  const about = [asked?.targetId, asked?.who[0].tokenId];
+  const spots = state.tokens.filter((t) => !t.left && (about.includes(t.id) || t.kind === 'player')).map(spotOf);
   return (
-    <div className="dm-attempts">
+    <ClearOf spots={spots} key={asked?.id ?? 'rolling'}>
       {asked && <DecideCard key={asked.id} store={store} state={state} attempt={asked} run={run} />}
       {rolling.map((a) => (
         <div key={a.id} className="hud attempt-wait" data-testid="attempt-wait">
@@ -235,9 +276,17 @@ export function DmAttempts({ store, state, run }: { store: GameStore; state: Roo
           </button>
         </div>
       ))}
-    </div>
+    </ClearOf>
   );
 }
+
+/** Opens the rest of a card. */
+const MoreButton = ({ open, onToggle, words }: { open: boolean; onToggle: () => void; words: string }) => (
+  <button className="text-button card-more" onClick={onToggle} aria-expanded={open} data-testid="card-more">
+    {open ? 'Show less' : words}
+    <Icon name={open ? 'chevronUp' : 'chevronDown'} size={16} />
+  </button>
+);
 
 function DecideCard({ store, state, attempt, run }: { store: GameStore; state: RoomState; attempt: Attempt; run: (p: Promise<unknown>) => unknown }) {
   const me = state.tokens.find((t) => t.id === attempt.who[0].tokenId);
@@ -250,6 +299,7 @@ function DecideCard({ store, state, attempt, run }: { store: GameStore; state: R
   const [show, setShow] = useState(false);
   const [effect, setEffect] = useState<AttemptEffect['kind'] | null>(null);
   const [free, setFree] = useState(false);
+  const [more, setMore] = useState(false);
   const inTurn = !!state.combat?.round && state.combat.order[state.combat.turn]?.tokenId === me?.id;
   const answer = (a: 'yes' | 'no' | 'roll') =>
     run(store.request('try:decide', {
@@ -261,15 +311,21 @@ function DecideCard({ store, state, attempt, run }: { store: GameStore; state: R
   return (
     <div className="hud decide-card stack-sm" data-testid="decide-card">
       <div className="react-head">
-        {me && <TokenFace token={me} state={state} size={44} />}
-        <h3>{`${me?.name ?? 'Someone'} wants to try something`}</h3>
+        {me && <TokenFace token={me} state={state} size={36} />}
+        <div>
+          <h3>{`${me?.name ?? 'Someone'} wants to try something`}</h3>
+          <p className="idea-words"><q translate="no">{attempt.words}</q></p>
+        </div>
       </div>
-      <p className="idea-words"><q translate="no">{attempt.words}</q></p>
-      <span className="field-label">They roll</span>
       <CheckPick value={check} quick={['acrobatics', 'athletics', 'attack']} onChange={setCheck} />
-      <span className="field-label">How hard</span>
-      <HardPick dc={dc} onDc={setDc} show={show} onShow={setShow} />
-      {first && (
+      <HardPick dc={dc} onDc={setDc} />
+      <div className="button-row">
+        <button className="button primary" onClick={() => answer('roll')} data-testid="decide-roll">Ask for the roll</button>
+        <button className="button" onClick={() => answer('yes')} data-testid="decide-yes">Just yes</button>
+        <button className="button" onClick={() => answer('no')} data-testid="decide-no">No</button>
+      </div>
+      <MoreButton open={more} onToggle={() => setMore(!more)} words="What happens, and more" />
+      {more && first && (
         <>
           <span className="field-label">If it works</span>
           {targets.length > 1 && (
@@ -286,12 +342,8 @@ function DecideCard({ store, state, attempt, run }: { store: GameStore; state: R
           </div>
         </>
       )}
-      <div className="button-row">
-        <button className="button primary" onClick={() => answer('roll')} data-testid="decide-roll">Ask for the roll</button>
-        <button className="button" onClick={() => answer('yes')} data-testid="decide-yes">Just yes</button>
-        <button className="button" onClick={() => answer('no')} data-testid="decide-no">No</button>
-      </div>
-      {inTurn && (
+      {more && <ShowNumber show={show} onShow={setShow} />}
+      {more && inTurn && (
         <label className="check">
           <input type="checkbox" checked={free} onChange={(e) => setFree(e.target.checked)} />
           Free: it doesn't use their Action
@@ -309,6 +361,7 @@ export function AskForRoll({ store, state, onDone }: { store: GameStore; state: 
   const [dc, setDc] = useState<number | null>(null);
   const [show, setShow] = useState(false);
   const [words, setWords] = useState('');
+  const [more, setMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [secret, setSecret] = useState<{ tokenId: string; total: number; ok?: boolean }[] | null>(null);
   const all = who.length === party.length;
@@ -320,21 +373,14 @@ export function AskForRoll({ store, state, onDone }: { store: GameStore; state: 
   return (
     <div className="stack-sm" data-testid="ask-for-roll">
       <h3 className="section-title">Ask for a roll</h3>
-      <span className="field-label">Who</span>
       <div className="pill-grid" role="group" aria-label="Who rolls">
         {party.map((t) => (
           <button key={t.id} className={`pill ${who.includes(t.id) ? 'on' : ''}`} aria-pressed={who.includes(t.id)} onClick={() => setWho(who.includes(t.id) ? who.filter((x) => x !== t.id) : [...who, t.id])} translate="no" data-testid={`who-${t.name}`}>{t.name}</button>
         ))}
         {party.length > 1 && <button className={`pill ${all ? 'on' : ''}`} aria-pressed={all} onClick={() => setWho(all ? [] : party.map((t) => t.id))} data-testid="who-all">Everyone</button>}
       </div>
-      <span className="field-label">What</span>
       <CheckPick value={check} quick={['perception', 'insight', 'stealth', 'save-wis', 'save-dex']} onChange={setCheck} />
-      <span className="field-label">How hard</span>
-      <HardPick dc={dc} onDc={setDc} none show={show} onShow={setShow} />
-      <label className="field">
-        <span className="field-label">What they read</span>
-        <input value={words} maxLength={200} onChange={(e) => setWords(e.target.value)} placeholder="Something moves in the dark" />
-      </label>
+      <HardPick dc={dc} onDc={setDc} none />
       {error && <p className="error">{error}</p>}
       {secret && (
         <ul className="secret-rolls" data-testid="secret-rolls">
@@ -349,6 +395,16 @@ export function AskForRoll({ store, state, onDone }: { store: GameStore; state: 
         <button className="button primary" disabled={!who.length} onClick={() => void send(false)} data-testid="ask-send">Send to their phones</button>
         <button className="button" disabled={!who.length} onClick={() => void send(true)} data-testid="ask-secret">Roll in secret</button>
       </div>
+      <MoreButton open={more} onToggle={() => setMore(!more)} words="Tell them why, and more" />
+      {more && (
+        <>
+          <label className="field">
+            <span className="field-label">What they read</span>
+            <input value={words} maxLength={200} onChange={(e) => setWords(e.target.value)} placeholder="Something moves in the dark" />
+          </label>
+          {dc !== null && <ShowNumber show={show} onShow={setShow} />}
+        </>
+      )}
       <p className="hint">Rolled in secret: only you see it, and nobody knows.</p>
     </div>
   );

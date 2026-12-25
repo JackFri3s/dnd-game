@@ -340,8 +340,10 @@ export class Overlay {
   private entrances = new Part();
   private frame = new Part();
   private path = new Part();
+  /** The light on the ground under creatures (picked, on turn, in an area), below all of them. */
+  private lightsLayer = new Container();
   private tokensLayer = new Container();
-  private tokens = new Map<string, { c: Container; key: string; lit: Lit }>();
+  private tokens = new Map<string, { c: Container; under: Container; key: string; lit: Lit }>();
   private bubbles = new Part();
   private labels = new Part();
   private fogLayer = new Container();
@@ -370,6 +372,7 @@ export class Overlay {
       this.entrances.c,
       this.frame.c,
       this.path.c,
+      this.lightsLayer,
       this.tokensLayer,
       this.bubbles.c,
       this.labels.c,
@@ -629,23 +632,27 @@ export class Overlay {
       const key = JSON.stringify({ ...t, x: 0, y: 0, order: 0 });
       let have = this.tokens.get(t.id);
       if (!have) {
-        have = { c: new Container(), key: '', lit: { pic: null, shadow: null } };
+        have = { c: new Container(), under: new Container(), key: '', lit: { pic: null, shadow: null } };
         this.tokens.set(t.id, have);
+        this.lightsLayer.addChild(have.under);
         this.tokensLayer.addChild(have.c);
       }
       if (this.tokensLayer.getChildIndex(have.c) !== order) this.tokensLayer.setChildIndex(have.c, Math.min(order, this.tokensLayer.children.length - 1));
-      have.c.position.set(t.x, t.y);
-      have.c.scale.set(t.span);
+      for (const k of [have.c, have.under]) {
+        k.position.set(t.x, t.y);
+        k.scale.set(t.span);
+      }
       if (have.key !== key) {
         have.key = key;
-        for (const k of have.c.removeChildren()) k.destroy({ children: true });
-        have.lit = this.drawToken(have.c, t, css);
+        for (const k of [...have.c.removeChildren(), ...have.under.removeChildren()]) k.destroy({ children: true });
+        have.lit = this.drawToken(have.c, have.under, t, css);
       }
       this.lightToken(have.lit, t.x, t.y);
     });
     for (const [id, have] of this.tokens)
       if (!keep.has(id)) {
         have.c.destroy({ children: true });
+        have.under.destroy({ children: true });
         this.tokens.delete(id);
       }
   }
@@ -677,7 +684,8 @@ export class Overlay {
     return (ch(L.data[k], gr, BEAM_COLOUR[0]) << 16) | (ch(L.data[k + 1], gg, BEAM_COLOUR[1]) << 8) | ch(L.data[k + 2], gb, BEAM_COLOUR[2]);
   }
 
-  private drawToken(c: Container, t: TokenSpec, css: CssProbe): Lit {
+  /** Draws one creature. `under`: its light on the ground, below every creature, so it never washes out a neighbour or a name. */
+  private drawToken(c: Container, under: Container, t: TokenSpec, css: CssProbe): Lit {
     const lit: Lit = { pic: null, shadow: null };
     const cls = `g.token.${t.kind}${t.hidden ? '.hidden-token' : ''}${t.selected ? '.selected' : ''}${t.dragging ? '.dragging' : ''}${t.current ? '.current' : ''}${t.out === 'out' ? '.down' : ''}${t.out === 'dying' ? '.dying' : ''}${t.out === 'stable' ? '.stable' : ''}`;
     const whole = css.get(cls);
@@ -690,7 +698,7 @@ export class Overlay {
       light.anchor.set(0.5);
       light.width = light.height = t.current ? 2.5 : 2.2;
       light.blendMode = 'screen';
-      c.addChild(light);
+      under.addChild(light);
     }
     // In the area being aimed: foes stand in the light of something tapped, your own side in a
     // pale blue one with a warning mark, so it isn't told by colour alone.
@@ -698,14 +706,14 @@ export class Overlay {
       const light = new Sprite(t.inArea === 'ally' ? allyGlow() : foeGlow());
       light.anchor.set(0.5);
       light.width = light.height = 2.1;
-      c.addChild(light);
+      under.addChild(light);
     }
     if (t.current) {
       const glow = new Sprite(turnGlow());
       glow.anchor.set(0.5);
       glow.width = glow.height = 2.1;
       glow.blendMode = 'screen';
-      c.addChild(glow);
+      under.addChild(glow);
     }
     const tokenColour = css.colour(t.color) ?? { color: 0x888888, alpha: 1 };
     const ring = css.get(`${cls}>circle.token-ring`);
