@@ -135,7 +135,7 @@ export function flourish(a: Act, h: Hit, power: Power, ang: number) {
       if (a.by && scene.move.act === 'spell' && scene.move.form === 'grasp') thread(a, q, a.by, t - 0.12, c.spark, c.deep);
       return;
     case 'radiant':
-      if (t < 0.35) S.s('fx', 'spark12', x, y, { w: 130 * z * out3(t / 0.35), a: 1 - t / 0.35, rot: ang, tint: c.hot, add: true });
+      if (t < 0.35) S.s('fx', 'spark12', x, y, { w: 130 * z * out3(t / 0.35), a: 0.6 * (1 - t / 0.35), rot: ang, tint: c.deep, add: true });
       S.s('low', 'circF', q.x, q.y, { w: 96 * z * out3(clamp(t * 4)), rot: t * 0.8, a: 0.6 * k, tint: c.deep, add: true });
       F.rising(x, y, 20 * few, t + 1, k, 40 * z, c.spark, c.deep, 60, seed);
       return;
@@ -412,12 +412,12 @@ function strikeDown(a: Act, m: Spell) {
       // (light that comes from above: it stands over them, leaning away to the top left)
       const holy = m.power === 'radiant';
       const first = 1 - between(h.t, 0.04, 0.22);
-      for (const [w, al, tint] of holy ? [[120, 0.3, 0xc86a14], [46, 0.35 + 0.35 * first, 0xffa838], [13, 0.4 + 0.6 * first, 0xfff0c8]] : [[70, 0.5, c.deep], [40, 0.8, c.light], [15, 1, 0xffffff]]) S.s('fx', 'soft', x, y + 10, { w: 420, sy: (w * wide * z) / 420, ax: 0.5, rot: -1.75, a: al * k * (S.calm ? 0.6 : 1), tint, add: true });
+      for (const [w, al, tint] of holy ? [[120, 0.3, 0xc86a14], [46, 0.16 + 0.5 * first, 0xff9c2c], [13, 0.25 + 0.75 * first, 0xffe8b0]] : [[70, 0.5, c.deep], [40, 0.8, c.light], [15, 1, 0xffffff]]) S.s('fx', 'soft', x, y + 10, { w: 420, sy: (w * wide * z) / 420, ax: 0.5, rot: -1.75, a: al * k * (S.calm ? 0.6 : 1), tint, add: true });
       // (single shafts that come and go in it, and motes that fall with them)
       if (holy)
         for (let i = 0; i < 6; i++) {
           const [side, u] = [(luck(i, 21) - 0.5) * 84 * z, clamp((h.t + 0.05) / (0.3 + 0.4 * luck(i, 22)))];
-          S.s('fx', 'soft', x + side, y + 6 + side * 0.18, { w: 330, sy: 0.012 + 0.014 * luck(i, 23), rot: -1.75, a: 0.55 * Math.sin(u * 3.14), tint: i % 2 ? 0xffb040 : 0xffe8b0, add: true });
+          S.s('fx', 'soft', x + side, y + 6 + side * 0.18, { w: 330, sy: 0.012 + 0.014 * luck(i, 23), rot: -1.75, a: 0.45 * Math.sin(u * 3.14), tint: i % 2 ? 0xffa030 : 0xffe8b0, add: true });
           S.s('fx', 'spark12', x + side + 26 * (1 - u), y - 130 * (1 - u) + 14, { w: 22, rot: u * 4, a: Math.sin(u * 3.14), tint: 0xffe8b0, add: true });
         }
       if (m.power === 'lightning') {
