@@ -516,41 +516,6 @@ export function squaresPath(squares: Iterable<string>): string {
   return d;
 }
 
-/** The edge around squares as one line (or one for each piece and each hole), without the lines between them. */
-export function outlineOf(squares: Iterable<string>): string {
-  const all = new Set(squares);
-  // Every side with nothing beyond it, walked with the squares on the right: from corner to corner.
-  const next = new Map<string, string[]>();
-  const side = (ax: number, ay: number, bx: number, by: number) => {
-    const from = `${ax},${ay}`;
-    const to = next.get(from);
-    if (to) to.push(`${bx},${by}`);
-    else next.set(from, [`${bx},${by}`]);
-  };
-  for (const k of all) {
-    const [x, y] = k.split(',').map(Number);
-    if (!all.has(`${x},${y - 1}`)) side(x, y, x + 1, y);
-    if (!all.has(`${x + 1},${y}`)) side(x + 1, y, x + 1, y + 1);
-    if (!all.has(`${x},${y + 1}`)) side(x + 1, y + 1, x, y + 1);
-    if (!all.has(`${x - 1},${y}`)) side(x, y + 1, x, y);
-  }
-  let d = '';
-  for (const [start, ways] of next) {
-    while (ways.length) {
-      const corners = [start];
-      for (let at = ways.pop()!; at !== start; at = next.get(at)!.pop()!) corners.push(at);
-      // (only where it turns)
-      const p = corners.map((c) => c.split(',').map(Number));
-      const turns = p.filter(([x, y], i) => {
-        const [a, b] = [p[(i + p.length - 1) % p.length], p[(i + 1) % p.length]];
-        return (a[0] !== x || b[0] !== x) && (a[1] !== y || b[1] !== y);
-      });
-      d += `M${turns.map((c) => c.join(',')).join('L')}Z`;
-    }
-  }
-  return d;
-}
-
 /** Whether a point (a tap on the map) is on a creature's space. */
 export function standsAt(t: Spot, at: Point, slack = 0.05): boolean {
   const half = (spanOf(t) || 1) / 2 + slack;

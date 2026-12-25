@@ -4,6 +4,7 @@
 // changes (the map's camera only moves the whole layer). Colours come from the stylesheet
 // (css.ts), so themes and looks apply.
 
+import { OWN_SIDE, elementColours, type Element } from './elements.ts';
 import { TAG } from './tags.ts';
 import { Container, Graphics, ImageSource, AlphaFilter, MeshSimple, Sprite, Text, Texture, type TextStyleOptions } from 'pixi.js';
 import type { Point } from '../../../shared/geometry.ts';
@@ -47,7 +48,8 @@ export interface TokenSpec {
   out: 'out' | 'dying' | 'stable' | null;
   editing: boolean;
   pic: TokenPic | null;
-  inArea: 'ally' | 'foe' | null;
+  /** In the area being aimed: on the caster's own side, or struck by this element. */
+  inArea: 'ally' | Element | null;
   condition: { text: string; dying: boolean } | null;
   /** Name tag: how big (0: hidden, it would lie over others; see tags.ts). */
   tag: number;
@@ -74,8 +76,8 @@ export interface OverlaySpec {
   /** One screen pixel in map units (line widths that stay the same on screen). */
   px: number;
   highlights: { kind: string; near: string; far: string; local: boolean }[];
-  areas: { id: string; d: string; fx: string | null; fxAt: number; label: string; at: Point; rot: number }[];
-  preview: { d: string } | null;
+  areas: { id: string; d: string; element: Element; fxAt: number; label: string; at: Point; rot: number }[];
+  preview: { d: string; element: Element } | null;
   traps: { id: string; x: number; y: number; r: number; pit: boolean; found: boolean; disarmed: boolean; label: string | null }[];
   /** `object`: drawn as what it is (stairs, a cave's mouth) at its size, rather than as a marker. */
   entrances: { id: string; x: number; y: number; icon: IconName; kind: string; hidden: boolean; r: number; object: boolean }[];
@@ -138,21 +140,16 @@ const thingGlow = () =>
     [0.78, 'rgba(255,192,90,0.06)'],
     [1, 'rgba(255,186,76,0)'],
   ]);
-/** Under creatures in the area being aimed (drawn as it is, not as light: it has to show on the area's own colour). */
-const foeGlow = () =>
-  spot('foe', [
-    [0, 'rgba(255,222,140,0.95)'],
-    [0.55, 'rgba(255,208,110,0.7)'],
-    [0.8, 'rgba(255,196,90,0.2)'],
-    [1, 'rgba(255,186,76,0)'],
+/** White, to be tinted: under a creature without a picture that stands in the area being aimed. */
+const softGlow = () =>
+  spot('soft', [
+    [0, 'rgba(255,255,255,0.9)'],
+    [0.5, 'rgba(255,255,255,0.7)'],
+    [0.75, 'rgba(255,255,255,0.2)'],
+    [1, 'rgba(255,255,255,0)'],
   ]);
-const allyGlow = () =>
-  spot('ally', [
-    [0, 'rgba(214,236,255,0.95)'],
-    [0.55, 'rgba(170,212,255,0.7)'],
-    [0.8, 'rgba(140,196,255,0.2)'],
-    [1, 'rgba(130,190,255,0)'],
-  ]);
+/** How much larger than the picture the light around it is. */
+const GLOW_PAD = 1.5;
 const turnGlow = () =>
   spot('glow', [
     [0, 'rgba(255,214,140,0.85)'],
@@ -246,6 +243,19 @@ function shape(gr: Graphics, loops: Loop[], look: Look, opts: { width?: number; 
     if (dash) dashLoops(gr, loops, dash, S);
     else for (const l of loops) solidLoop(gr, l, S);
     gr.stroke(st);
+  }
+}
+
+/** An area of a spell: its light on the ground, inside an edge that glows (wide and faint to thin and hot). */
+function areaLight(gr: Graphics, d: string, element: Element, px: number, strength: number) {
+  const { edge, hot } = elementColours(element);
+  const loops = flatten(d).filter((l) => l.closed);
+  for (const l of loops) fillLoop(gr, l, S);
+  gr.fill({ color: edge, alpha: 0.2 * strength });
+  // (in map units, but never thinner than it can be seen zoomed out)
+  for (const [width, least, alpha, color] of [[0.5, 14, 0.07, edge], [0.32, 9, 0.12, edge], [0.18, 6, 0.3, edge], [0.09, 3.5, 0.95, edge], [0.035, 1.5, 0.95, hot]]) {
+    for (const l of loops) solidLoop(gr, l, S);
+    gr.stroke({ color, alpha: alpha * strength, width: Math.max(width, least * px) * S, join: 'round' });
   }
 }
 
@@ -353,6 +363,7 @@ export class Overlay {
   private warmup = new Container<Sprite>();
   private warmFrames = 0;
   private fx = new Part();
+  private glows = new Map<string, Texture>();
   private pics = new Map<string, Texture | 'loading' | 'failed'>();
   private fxUntil = 0;
   /** Called when something should be drawn again (a token picture arrived, a spell's flare moved on). */
@@ -424,13 +435,13 @@ export class Overlay {
       }
     });
 
-    this.areas.update(JSON.stringify([spec.areas.map((a) => [a.id, a.d]), spec.preview, px]), (c) => {
+    this.areas.update(JSON.stringify([spec.areas.map((a) => [a.id, a.d, a.element]), spec.preview, px]), (c) => {
       const gr = g();
       for (const a of spec.areas) {
-        shape(gr, flatten(a.d), css.get('path.area'), { width: 2 * px });
+        areaLight(gr, a.d, a.element, px, 0.7);
       }
       if (spec.preview) {
-        shape(gr, flatten(spec.preview.d || 'M0,0Z'), css.get('path.area.preview'), { width: 3 * px });
+        areaLight(gr, spec.preview.d, spec.preview.element, px, 1);
       }
       c.addChild(gr);
     });
@@ -573,14 +584,14 @@ export class Overlay {
   /** A spell just cast flares up in its colour, then fades (about 1.6 s). */
   private flares(spec: OverlaySpec) {
     const now = Date.now();
-    const live = spec.areas.filter((a) => a.fx && now - a.fxAt < 1600);
+    const live = spec.areas.filter((a) => now - a.fxAt < 1600);
     const step = Math.floor(now / 50);
     this.fx.update(live.length ? JSON.stringify([live.map((a) => a.id), step, spec.px]) : '', (c) => {
       for (const a of live) {
         const t = Math.min(1, (now - a.fxAt) / 1600);
         const fill = t < 0.3 ? 0.85 - t : 0.55 * (1 - (t - 0.3) / 0.7);
         const gr = g();
-        shape(gr, flatten(a.d), this.css.get(`path.area-fx.fx-${a.fx}`), { width: 6 * spec.px, fillAlpha: fill / Math.max(0.01, this.css.get(`path.area-fx.fx-${a.fx}`).fill?.alpha ?? 1), strokeAlpha: 1 - t });
+        shape(gr, flatten(a.d), this.css.get(`path.area-fx.fx-${a.element}`), { width: 6 * spec.px, fillAlpha: fill / Math.max(0.01, this.css.get(`path.area-fx.fx-${a.element}`).fill?.alpha ?? 1), strokeAlpha: 1 - t });
         c.addChild(gr);
       }
     });
@@ -622,6 +633,29 @@ export class Overlay {
       })
       .catch(() => this.pics.set(p.key, 'failed'));
     return null;
+  }
+
+  /** The light around a picture's outline, in white to be tinted (made the first time it's needed). */
+  private outlineGlow(key: string, pic: Texture): Texture {
+    const have = this.glows.get(key);
+    if (have) return have;
+    const from = pic.source.resource as HTMLCanvasElement;
+    const small = 128;
+    const c = document.createElement('canvas');
+    c.width = c.height = Math.round(small * GLOW_PAD);
+    const ctx = c.getContext('2d')!;
+    const edge = (c.width - small) / 2;
+    // (a shadow without its picture, which stands off the canvas: blurs in every browser)
+    ctx.shadowColor = '#fff';
+    ctx.shadowOffsetX = c.width * 2;
+    for (const [blur, times] of [[26, 4], [9, 5]])
+      for (let i = 0; i < times; i++) {
+        ctx.shadowBlur = blur;
+        ctx.drawImage(from, edge - c.width * 2, edge, small, small);
+      }
+    const t = new Texture({ source: new ImageSource({ resource: c, scaleMode: 'linear' }) });
+    this.glows.set(key, t);
+    return t;
   }
 
   private drawTokens(spec: OverlaySpec) {
@@ -693,19 +727,11 @@ export class Overlay {
     c.alpha = whole.opacity * (t.editing ? 0.45 : 1) * (t.unseen ? 0.62 : 1);
     // No rings: a pale light on the ground under the one picked (or dragged), and a warm glow
     // under the one whose turn it is.
-    if (t.selected || t.dragging) {
+    if ((t.selected || t.dragging) && !t.inArea) {
       const light = new Sprite(pickGlow());
       light.anchor.set(0.5);
       light.width = light.height = t.current ? 2.5 : 2.2;
       light.blendMode = 'screen';
-      under.addChild(light);
-    }
-    // In the area being aimed: foes stand in the light of something tapped, your own side in a
-    // pale blue one with a warning mark, so it isn't told by colour alone.
-    if (t.inArea) {
-      const light = new Sprite(t.inArea === 'ally' ? allyGlow() : foeGlow());
-      light.anchor.set(0.5);
-      light.width = light.height = 2.1;
       under.addChild(light);
     }
     if (t.current) {
@@ -732,6 +758,21 @@ export class Overlay {
       gr.stroke({ color: ringStroke.color, alpha: ringStroke.alpha * ring.opacity, width: ring.width * S });
     };
     const pic = t.pic ? this.picture(t.pic) : null;
+    // In the area being aimed: a glow along the creature's own outline, in the colour of what
+    // strikes it; your own side in blue-white, with a warning mark.
+    const struck = !t.inArea ? null : t.inArea === 'ally' ? OWN_SIDE : elementColours(t.inArea).glow;
+    if (struck !== null) {
+      // (once as colour, so it shows on pale ground too, and once as light)
+      for (const blend of pic ? (['normal', 'add'] as const) : (['normal'] as const)) {
+        const light = new Sprite(pic ? this.outlineGlow(t.pic!.key, pic) : softGlow());
+        light.anchor.set(0.5);
+        light.width = light.height = pic ? 1.24 * GLOW_PAD : 1.9;
+        light.tint = struck;
+        light.alpha = blend === 'add' ? 0.7 : 0.9;
+        light.blendMode = blend;
+        under.addChild(light);
+      }
+    }
     if (pic) {
       // A picture stands on the ground: a soft shadow under it (light from the top left), no ring.
       const shadow = new Sprite(contactShadow());
@@ -745,6 +786,16 @@ export class Overlay {
       sp.width = sp.height = 1.24;
       sp.alpha = css.get(`${cls}>g.token-pic`).opacity;
       c.addChild(sp);
+      if (struck !== null) {
+        // (and its light on the creature itself)
+        const on = new Sprite(pic);
+        on.anchor.set(0.5);
+        on.width = on.height = 1.24;
+        on.tint = struck;
+        on.alpha = 0.45;
+        on.blendMode = 'add';
+        c.addChild(on);
+      }
       lit.pic = sp;
       lit.shadow = shadow;
       // The short name on a small tag.
@@ -810,11 +861,15 @@ export class Overlay {
     }
     c.addChild(marks);
     const rot = (t.rotation * Math.PI) / 180;
+    // What else is said stands under the name tag, however big that is drawn.
+    const small = Math.min(1.5, t.tag || 1);
+    const below = pic && t.tag ? TAG.y + (TAG.h / 2) * t.tag + 0.13 * small : 0.44;
     if (t.condition) {
       const tag = new Container();
       tag.rotation = rot;
       const inner = new Container();
-      inner.position.set(0, 0.44);
+      inner.position.set(0, below);
+      inner.scale.set(small);
       tag.addChild(inner);
       const cl = t.condition.dying ? 'g.condition-tag.dying' : 'g.condition-tag';
       const w = t.condition.text.length * 0.1 + 0.16;
@@ -836,7 +891,7 @@ export class Overlay {
       tag.rotation = rot;
       const inner = new Container();
       const w = t.bloodied.length * 0.092 + 0.14;
-      inner.position.set(pic ? 0.18 + w / 2 : 0, t.condition ? 0.7 : pic ? 0.56 : 0.44);
+      inner.position.set(pic ? 0.18 + w / 2 : 0, below + (t.condition ? 0.26 * small : 0));
       const bg = g();
       bg.roundRect((-w / 2) * S, -0.12 * S, w * S, 0.24 * S, 0.03 * S);
       const look = fillOf(css.get('g.condition-tag.dying>rect.slip'));
@@ -857,7 +912,7 @@ export class Overlay {
       b.addChild('icon' in mark ? icon(mark.icon, mark.size, css.get(`${chain}>path.map-icon`)) : label(mark.text, mark.size, css.get(`${chain}>text`)));
       c.addChild(b);
     };
-    if (t.bloodied === '') badge(-0.42, 0.1, 'g.hurt-mark', 0.24, { icon: 'drop', size: 0.32 });
+    if (t.bloodied === '') badge(-0.42, t.spells > 0 ? 0.1 : -0.25, 'g.hurt-mark', 0.24, { icon: 'drop', size: 0.32 });
     if (t.inArea === 'ally') badge(0, -0.62, 'g.ally-mark', 0.27, { text: '!', size: 0.42 });
     if (t.spells > 0) badge(-0.42, -0.42, 'g.spell-mark', 0.17, t.spells > 1 ? { text: String(t.spells), size: 0.19 } : { icon: 'sparkle', size: 0.24 });
     if (t.cover) badge(0.42, -0.42, `g.cover-mark.cover-${t.cover}`, 0.2, t.cover === 'total' ? { icon: 'close', size: 0.22 } : { text: t.cover === '5' ? '¾' : '½', size: 0.2 });

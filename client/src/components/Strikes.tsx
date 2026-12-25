@@ -24,8 +24,11 @@ export function useStrikes(store: GameStore) {
     .filter((s) => recent(s) || (!!s.together && live.has(s.together)))
     .map((s) => (s.together && s.together === lastGroup && s.together !== struckAll ? { ...s, going: true } : { ...s, going: false }));
   useEffect(() => {
-    if (!fresh.length) return;
-    const t = setTimeout(() => setNow(Date.now()), 500);
+    // (drawn again only when something goes: the numbers, later the line. Redrawing the page
+    // on a clock would make taps wait on a slow device)
+    const next = Math.min(...fresh.flatMap((s) => [s.at + NUMBER_MS, s.at + LINE_MS]).filter((at) => at > Date.now()));
+    if (next === Infinity) return;
+    const t = setTimeout(() => setNow(Date.now()), next - Date.now() + 20);
     return () => clearTimeout(t);
   }, [now, strikes]); // eslint-disable-line react-hooks/exhaustive-deps
   return fresh;
@@ -39,7 +42,7 @@ function numberOf(s: SeenStrike): { text: string; look: string } {
 }
 
 /** Numbers in one pile at a creature, before the next one starts beside it. */
-const PILE = 4;
+const PILE = 2;
 
 /**
  * The numbers at the creatures, inside the map's layer that moves with the camera. `at`: where a

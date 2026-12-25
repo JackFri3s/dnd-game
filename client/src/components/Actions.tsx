@@ -88,6 +88,7 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
           rangeFt: aim.rangeFt,
           origin: { x: token.x, y: token.y },
           target: aim.target,
+          damage: (aim.spell ? spellDiceAt(aim.spell, aim.slotLevel, 1) : aim.save?.damage) || undefined,
         }
       : null;
 
@@ -165,7 +166,8 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
       const rounds = aim.spell && !aim.spell.concentration ? durationRounds(aim.spell.duration) : null;
       const keep = !!aim.spell?.concentration || !!rounds || !!aim.save || !aim.spell;
       let areaId: string | undefined;
-      if (keep) areaId = (await store.request('area:add', { area: { ...preview, ...(rounds ? { rounds } : {}) }, ...(spellCast ? { cast: spellCast } : {}) })).id;
+      const { damage: _, ...where } = preview;
+      if (keep) areaId = (await store.request('area:add', { area: { ...where, ...(rounds ? { rounds } : {}) }, ...(spellCast ? { cast: spellCast } : {}) })).id;
       else if (spellCast) await store.request('combat:cast', { tokenId: aim.tokenId, cast: spellCast });
       const charLevel = character?.level ?? 1;
       const damage = aim.spell ? spellDiceAt(aim.spell, aim.slotLevel, charLevel) : (aim.save?.damage ?? '');

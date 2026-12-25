@@ -210,11 +210,15 @@ DM's "Let time pass" buttons. Rests should call it too.
 
 **How the fight screens work now** (first playable version; the approach is in 8a):
 - A tap on the map or the row of faces picks who; `shared/options.ts` lists what can be done there, best first, with the reason when it can't. Several creatures under one finger: "Which one?".
-- `Strike` (`shared/protocol.ts`, sent by `game.struck()`) is the one place that says "this happened": who, whom, with what, hit or miss, damage, critical, fell. Each screen gets only what it may see. The numbers at the creatures come from it, and the animations should too.
+- `Strike` (`shared/protocol.ts`, sent by `game.struck()`) is the one place that says "this happened": who, whom, with what, hit or miss, damage, critical, fell, and for the animations which weapon or spell, the kind of damage, the area, and `together`/`order` for a group (the `strikes` message says `ended` when all of a group have gone). Each screen gets only what it may see. The numbers at the creatures come from it, and the animations should too.
 - Players see Bloodied, never a monster's hit points.
 - A Reaction (Shield, Counterspell, Opportunity Attack) holds the fight until it is answered; the DM can go on without.
 - Something else: the player's own words go to the DM, who asks for a check, says yes or no, and picks what happens. Same cards for a roll the DM asks for, or rolls in secret.
-- Monsters of one kind roll one Initiative and act together (`Combat.together`, DM only); their attacks are one request, so one undo. They stop at someone who is already down: the DM can still attack them by hand.
+- Monsters of one kind roll one Initiative and act together (`Combat.together`, DM only); their attacks are one request, so one undo. They stop at someone who is already down: the DM can still attack them by hand. They take one place in the turn order (`shared/groups.ts`), until the DM gives one another Initiative or plays them one by one (`Combat.apart`).
+- A group's moves and attacks are saved and sent as one (`game.asOne`): once after the moves, once at the end, and before any question.
+- Who players can't see stays out of everything: rolls are marked with the unseen when they are made (`DiceRoll.unseen`, `rollSeen`), and the Main Screen says "Waiting for the DM", never for which monster.
+- Beyond a weapon's normal range: Disadvantage, checked by the server and said on the attack's card.
+- An area is drawn as its true shape with a glowing edge in the colour of its damage (`board/elements.ts`); who is in it goes by the squares. Those struck glow in that colour along their outline, your own side blue-white with a warning mark.
 
 ### 8a. Where fights, animations and the app are going (Noah, December 2026)
 These are first directions, not final designs: build a playable version, let Noah test it, improve it, and repeat until it feels right.

@@ -355,7 +355,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           bubbles={preview ? undefined : bubbles}
         />
         {/* Over the map: the fight (top left), and the few things the DM needs all the time (top right). */}
-        <div className="hud dm-top">
+        <div className={`hud dm-top ${combat?.round ? 'fighting' : ''}`}>
           {combat && (
             <button className="plate fight-chip" onClick={() => setPanel('combat')} data-testid="fight-chip">
               <Icon name="swords" size={18} />
@@ -415,7 +415,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           </div>
         )}
         {popover === 'ask' && (
-          <ClearOf outer={popRef} spots={state.tokens.filter((t) => t.kind === 'player' && !t.left).map(spotOf)}>
+          <ClearOf outer={popRef} spots={state.tokens.filter((t) => t.kind === 'player' && !t.left).map(spotOf)} others={state.tokens.filter((t) => t.kind !== 'player' && !t.left).map(spotOf)}>
             <div className="hud">
               <AskForRoll store={store} state={state} onDone={() => setPopover(null)} />
             </div>

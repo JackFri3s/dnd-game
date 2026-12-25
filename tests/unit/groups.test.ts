@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { tagSizes, type Tagged } from '../../client/src/board/tags.ts';
-import { outlineOf } from '../../shared/grid.ts';
 import { actingNow, kindName, several, turnPlaces } from '../../shared/groups.ts';
 import type { Combat, Token } from '../../shared/protocol.ts';
 
-// Monsters of one kind in one place of the turn order, and what the map shows of crowds and areas.
+// Monsters of one kind in one place of the turn order, and the name tags on the map.
 
 const goblin = (id: string, o: Partial<Token> = {}) => ({ id, name: id, label: id, x: 0, y: 0, kind: 'monster', ownerId: null, stats: { hp: null, ac: null, monster: 'goblin-warrior' }, ...o }) as unknown as Token;
 const tokens: Record<string, Token> = Object.fromEntries([goblin('g1'), goblin('g2'), goblin('g3'), goblin('ana', { kind: 'player' }), goblin('pet', { ownerId: 'ana' })].map((t) => [t.id, t]));
@@ -28,14 +27,6 @@ test('who acts now: the rest of the group, from the one whose turn it is', () =>
 test('several of them, by name', () => {
   assert.equal(kindName('Goblin Warrior 3'), 'Goblin Warrior');
   assert.deepEqual(['Goblin Warrior 2', 'Wolf', 'Harpy', 'Swarm of Rats', 'Merfolk Shaman'].map(several), ['Goblin Warriors', 'Wolves', 'Harpies', 'Swarms of Rats', 'Merfolk Shamans']);
-});
-
-test('an area has one edge around it, without the lines between its squares', () => {
-  assert.equal(outlineOf(['0,0', '1,0', '0,1', '1,1']).match(/L/g)!.length, 3);
-  // A ring of squares: the edge outside and the one round the hole.
-  const ring = ['0,0', '1,0', '2,0', '0,1', '2,1', '0,2', '1,2', '2,2'];
-  assert.equal(outlineOf(ring).match(/M/g)!.length, 2);
-  assert.equal(outlineOf([]), '');
 });
 
 test('name tags: readable zoomed out, gone where they would cover others, kept for whoever is tapped', () => {

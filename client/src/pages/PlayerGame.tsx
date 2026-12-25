@@ -230,7 +230,7 @@ export function PlayerGame({
       setCamera((c) => {
         if (corners.every((p) => Math.abs(p.x - c.x) * c.scale < room.w / 2 && Math.abs(p.y - c.y) * c.scale < room.h / 2)) return c;
         zoomBeforeArea.current ??= c.scale;
-        return seeAll(corners, room, { most: c.scale, least: 8, pad: 0.5 });
+        return seeAll(corners, room, { most: c.scale, least: 8, pad: 1 });
       });
     };
     t = window.setTimeout(look, 350);

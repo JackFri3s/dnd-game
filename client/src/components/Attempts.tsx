@@ -185,11 +185,11 @@ function CheckPick({ value, quick, onChange }: { value: string; quick: string[];
   );
 }
 
-function HardPick({ dc, onDc, none }: { dc: number | null; onDc: (n: number | null) => void; none?: boolean }) {
+function HardPick({ dc, onDc, none, all }: { dc: number | null; onDc: (n: number | null) => void; none?: boolean; /** Very hard too. */ all: boolean }) {
   return (
       <div className="pill-grid" role="group" aria-label="How hard">
         {none && <button className={`pill ${dc === null ? 'on' : ''}`} aria-pressed={dc === null} onClick={() => onDc(null)}>No number</button>}
-        {HARD.map((h) => (
+        {HARD.filter((h) => all || h.dc < 25 || h.dc === dc).map((h) => (
           <button key={h.dc} className={`pill ${dc === h.dc ? 'on' : ''}`} aria-pressed={dc === h.dc} onClick={() => onDc(h.dc)} data-testid={`hard-${h.dc}`}>
             <span>{h.label}</span> <b>{h.dc}</b>
           </button>
@@ -211,14 +211,14 @@ type Corner = 'tl' | 'tr' | 'br' | 'bl';
 /**
  * A card over the DM's map, in a corner where it covers none of these spots (screen pixels on
  * the board). It stays where it is as long as it can: it only moves when the map or a creature
- * has come to rest under it.
+ * has come to rest under it. `others`: better not over these either.
  */
-export function ClearOf({ spots, className = '', children, outer }: { spots: { x: number; y: number }[]; className?: string; children: ReactNode; outer?: RefObject<HTMLDivElement | null> }) {
+export function ClearOf({ spots, others, children, outer }: { spots: { x: number; y: number }[]; others: { x: number; y: number }[]; children: ReactNode; outer?: RefObject<HTMLDivElement | null> }) {
   const own = useRef<HTMLDivElement>(null);
   const ref = outer ?? own;
   const [corner, setCorner] = useState<Corner>('tl');
   const placed = useRef(false);
-  const key = spots.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(';');
+  const key = [...spots, ...others].map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(';');
   useLayoutEffect(() => {
     const settle = () => {
       const card = ref.current?.getBoundingClientRect();
@@ -228,20 +228,25 @@ export function ClearOf({ spots, className = '', children, outer }: { spots: { x
         const x = c.endsWith('l') ? 10 : board.width - card.width - 10;
         const y = c.startsWith('t') ? 62 : board.height - card.height - 10;
         // (30: a creature's picture around its middle)
-        return spots.filter((p) => p.x > x - 30 && p.x < x + card.width + 30 && p.y > y - 30 && p.y < y + card.height + 30).length;
+        const under = (p: { x: number; y: number }) => p.x > x - 30 && p.x < x + card.width + 30 && p.y > y - 30 && p.y < y + card.height + 30;
+        return spots.filter(under).length * 100 + others.filter(under).length;
       };
-      setCorner((now) => [now, ...(['tl', 'tr', 'br', 'bl'] as const)].sort((a, b) => covers(a) - covers(b))[0]);
+      // (it only leaves its corner for `spots`, not for the others)
+      setCorner((now) => (placed.current && covers(now) < 100 ? now : [now, ...(['tl', 'tr', 'br', 'bl'] as const)].sort((a, b) => covers(a) - covers(b))[0]));
     };
     // (at once when it opens; after that when the map has come to rest)
-    if (!placed.current) {
-      placed.current = true;
+    let t = 0;
+    if (placed.current) t = window.setTimeout(settle, 400);
+    else {
       settle();
-      return;
+      placed.current = true;
     }
-    const t = setTimeout(settle, 400);
-    return () => clearTimeout(t);
+    // (opened further it takes more room)
+    const ro = new ResizeObserver(() => ((t = window.setTimeout(settle, 0))));
+    if (ref.current) ro.observe(ref.current);
+    return () => (clearTimeout(t), ro.disconnect());
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <div className={`dm-attempts at-${corner} ${className}`} ref={ref}>{children}</div>;
+  return <div className={`dm-attempts at-${corner}`} ref={ref}>{children}</div>;
 }
 
 const EFFECTS: { kind: AttemptEffect['kind']; label: string }[] = [
@@ -257,9 +262,10 @@ export function DmAttempts({ store, state, run, spotOf }: { store: GameStore; st
   if (!asked && !rolling.length) return null;
   // Never over those it is about, nor over the characters.
   const about = [asked?.targetId, asked?.who[0].tokenId];
-  const spots = state.tokens.filter((t) => !t.left && (about.includes(t.id) || t.kind === 'player')).map(spotOf);
+  const here = state.tokens.filter((t) => !t.left);
+  const main = (t: Token) => about.includes(t.id) || t.kind === 'player';
   return (
-    <ClearOf spots={spots} key={asked?.id ?? 'rolling'}>
+    <ClearOf spots={here.filter(main).map(spotOf)} others={here.filter((t) => !main(t)).map(spotOf)} key={asked?.id ?? 'rolling'}>
       {asked && <DecideCard key={asked.id} store={store} state={state} attempt={asked} run={run} />}
       {rolling.map((a) => (
         <div key={a.id} className="hud attempt-wait" data-testid="attempt-wait">
@@ -318,7 +324,7 @@ function DecideCard({ store, state, attempt, run }: { store: GameStore; state: R
         </div>
       </div>
       <CheckPick value={check} quick={['acrobatics', 'athletics', 'attack']} onChange={setCheck} />
-      <HardPick dc={dc} onDc={setDc} />
+      <HardPick dc={dc} onDc={setDc} all={more} />
       <div className="button-row">
         <button className="button primary" onClick={() => answer('roll')} data-testid="decide-roll">Ask for the roll</button>
         <button className="button" onClick={() => answer('yes')} data-testid="decide-yes">Just yes</button>
@@ -380,7 +386,7 @@ export function AskForRoll({ store, state, onDone }: { store: GameStore; state: 
         {party.length > 1 && <button className={`pill ${all ? 'on' : ''}`} aria-pressed={all} onClick={() => setWho(all ? [] : party.map((t) => t.id))} data-testid="who-all">Everyone</button>}
       </div>
       <CheckPick value={check} quick={['perception', 'insight', 'stealth', 'save-wis', 'save-dex']} onChange={setCheck} />
-      <HardPick dc={dc} onDc={setDc} none />
+      <HardPick dc={dc} onDc={setDc} none all={more} />
       {error && <p className="error">{error}</p>}
       {secret && (
         <ul className="secret-rolls" data-testid="secret-rolls">

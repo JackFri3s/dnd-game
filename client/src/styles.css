@@ -738,9 +738,9 @@ label.check input, .check-row input { width: auto; margin: 0; }
 
 .menu-list .button { justify-content: flex-start; }
 .dm-layout .preview-banner { top: 64px; }
-@container (max-width: 1060px) { .tool-words { display: none; } }
+@container (max-width: 1080px) { .dm-top.fighting .tool-note { display: none; } }
 @container (max-width: 820px) {
-  .tool-note { display: none; }
+  .tool-note, .tool-words { display: none; }
 }
 @container (max-width: 560px) {
   .dm-toolbar .tool { font-size: 0; gap: 0; padding: 4px 8px; }
@@ -1094,7 +1094,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .turn-card.now .turn-pic { background: rgb(255 240 210 / 0.25); }
 /* Bloodied: a red edge and a drop on it; how many it stands for: a number on the other side. */
 .turn-face.hurt .turn-pic { border-color: var(--range-fill) !important; box-shadow: 0 0 0 1px var(--range-fill); }
-.turn-hurt { position: absolute; left: -9%; bottom: -6%; display: grid; place-items: center; width: 46%; height: 46%; border-radius: 50%; background: var(--range-fill); color: #fff; box-shadow: 0 0 0 1.5px var(--bg); }
+.turn-hurt { position: absolute; left: -9%; bottom: 2%; display: grid; place-items: center; width: 46%; height: 46%; border-radius: 50%; background: var(--range-fill); color: #fff; box-shadow: 0 0 0 1.5px var(--bg); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .turn-hurt path { fill: currentColor; }
 .turn-count { position: absolute; right: -12%; top: -8%; min-width: 44%; padding: 0 4px; border-radius: 999px; background: var(--text); color: var(--bg); text-align: center; font: 700 var(--fs-m)/1.35 var(--font-ui); box-shadow: 0 0 0 1.5px var(--bg); }
@@ -1151,11 +1151,15 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .attempt-result ul, .secret-rolls { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: var(--fs-l); }
 .attempt-result em, .secret-rolls em { color: var(--text-soft); }
 .attempt-total { font-size: var(--fs-l); }
-.dm-attempts { position: absolute; z-index: 18; display: grid; gap: var(--sp-2); width: min(340px, calc(100% - 20px)); max-height: calc(100% - 74px); overflow-y: auto; }
+.dm-attempts { position: absolute; z-index: 18; display: grid; gap: var(--sp-2); width: min(372px, calc(100% - 20px)); max-height: calc(100% - 74px); overflow-y: auto; }
 .dm-attempts.at-tl, .dm-attempts.at-tr { top: 62px; }
 .dm-attempts.at-bl, .dm-attempts.at-br { bottom: 10px; }
 .dm-attempts.at-tl, .dm-attempts.at-bl { left: 10px; }
 .dm-attempts.at-tr, .dm-attempts.at-br { right: 10px; }
+.dm-attempts .pill-grid { margin-bottom: 0; }
+.dm-attempts select.pill { width: auto; max-width: 92px; padding: 0 4px 0 10px; }
+.dm-attempts .pill { padding: 3px 8px; }
+.decide-card h3 { font-size: var(--fs-l); }
 .card-more { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; }
 .dm-attempts .hud { position: static; padding: var(--sp-3) var(--sp-4); border-radius: var(--r); background: var(--paper); background-color: var(--bg); box-shadow: var(--burn), var(--lift); }
 .attempt-wait { display: flex; align-items: flex-start; gap: var(--sp-2); }
@@ -1178,7 +1182,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
   100% { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .map-hits .strike-number { animation: none; } }
-.strike-edge { position: absolute; left: 50%; bottom: 20px; translate: -50% 0; z-index: 15; max-width: min(72vw, 1100px); pointer-events: none; }
+.strike-edge { position: absolute; width: max-content; left: 50%; bottom: 20px; translate: -50% 0; z-index: 15; max-width: min(72vw, 1100px); pointer-events: none; }
 .strike-edge.fight { bottom: 156px; }
 .strike-edge.on-dm { max-width: 90%; }
 .strike-line { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 14px; padding: 6px 18px; border-radius: var(--r); background: rgb(20 12 6 / 0.78); color: #f3e5c4; font-size: var(--fs-l); }
@@ -1327,8 +1331,6 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .highlight.range { fill: var(--range); fill-opacity: 0.16; stroke: var(--range); stroke-opacity: 0.25; }
 .highlight.spell { fill: var(--spell); fill-opacity: 0.1; stroke: var(--spell); stroke-opacity: 0.2; }
 .highlight.far { fill-opacity: 0.07; stroke-dasharray: 0.2 0.15; }
-.area { fill: var(--spell); fill-opacity: 0.38; stroke: var(--spell); }
-.area.preview { fill-opacity: 0.24; }
 /* Stays in view while the controls below scroll. */
 .area-label { fill: var(--spell); font-family: var(--font-ui); font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: var(--board); stroke-width: 0.06; pointer-events: none; }
 .move-line { stroke: var(--path); stroke-linecap: round; stroke-dasharray: 0.15 0.12; pointer-events: none; }

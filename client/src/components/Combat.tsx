@@ -643,6 +643,9 @@ export function CombatBar({ store, state, token, about, onBack }: {
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
   const mine = token ? combat.order.find((e) => e.tokenId === token.id) : undefined;
   const myTurn = !!token && current?.id === token.id;
+  // (several of one kind have their turn together)
+  const together = turnPlaces(combat.order, (id) => state.tokens.find((t) => t.id === id), combat.apart).find((p) => p.some((e) => e.tokenId === current?.id));
+  const turnWords = current && (together?.length ?? 1) > 1 ? `${several(current.name)} take their turn` : `${current?.name ?? '…'}'s turn`;
   const u = token ? used(token) : {};
   const ch = token?.characterId ? state.characters.find((c) => c.id === token.characterId) : undefined;
   const { loaded, left } = token ? moveLeft(state, token) : { loaded: { speed: 0, note: '' }, left: 0 };
@@ -706,12 +709,12 @@ export function CombatBar({ store, state, token, about, onBack }: {
           <span className="grow">
             <AboutPick about={about} />
           </span>
-          <span className="hint">{`${current?.name ?? '…'}'s turn`}</span>
+          <span className="hint">{turnWords}</span>
         </div>
       ) : (
         <div className="row">
           <span className="grow">
-            Round {combat.round} · <strong>{current?.name ?? '…'}</strong>'s turn
+            {`Round ${combat.round}`} · <strong>{turnWords}</strong>
           </span>
           {token && u.reaction ? <span className="hint">Reaction used</span> : null}
         </div>

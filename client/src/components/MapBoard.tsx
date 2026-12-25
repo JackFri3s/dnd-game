@@ -5,6 +5,7 @@ import { WeatherLayer } from './WeatherLayer.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { MapEngine } from '../board/engine.ts';
 import type { OverlaySpec, Picked, TokenSpec } from '../board/overlay.ts';
+import { elementOf } from '../board/elements.ts';
 import { tagSizes } from '../board/tags.ts';
 import { SvgWalker } from '../board/walk.ts';
 import { exploredPictures, paintFog, type FogColours, type FogPicture } from '../board/fog.ts';
@@ -18,12 +19,13 @@ import {
   dist,
   fromCaster,
   geometryOfArea,
+  geometryPath,
   inAreaSquares,
   onBoard,
   squaresOfArea,
   type Point,
 } from '../../../shared/geometry.ts';
-import { type Step, cellsOf, outlineOf, snapToSquare, spanOf, squaresCovered, squaresPath, squaresText } from '../../../shared/grid.ts';
+import { type Step, cellsOf, snapToSquare, spanOf, squaresCovered, squaresPath, squaresText } from '../../../shared/grid.ts';
 import { planMove, reachable, type MoveWorld } from '../../../shared/movement.ts';
 import { heightAt } from '../../../shared/rampart.ts';
 import { SIDE_ROTATION, facingSide } from '../seats.ts';
@@ -59,7 +61,11 @@ export interface MapTool {
 }
 
 /** An area being aimed (not placed yet), drawn dashed. */
-export type AreaPreview = Omit<Area, 'id' | 'placedBy' | 'at'>;
+/** What goes out from a creature on every side reads as a round light (its corner squares stay in it). */
+const softCorners = (a: { shape: Area['shape'] }) => (a.shape === 'emanation' ? 1 : 0);
+
+/** `damage`: what it does, for its colour ("8d6 Fire"). */
+export type AreaPreview = Omit<Area, 'id' | 'placedBy' | 'at'> & { damage?: string };
 
 interface Props {
   state: RoomState;
@@ -431,7 +437,7 @@ export function MapBoard({
     !!localHighlight && !!state.highlight && localHighlight.tokenId === state.highlight.tokenId && localHighlight.kind === state.highlight.kind && localHighlight.feet === state.highlight.feet;
   const local = useMemo(() => (sameAsShared ? null : squaresFor(localHighlight)), [sameAsShared, localHighlight, moveWorld, pending, movedFt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ---- spell areas (the squares they cover), and the one being aimed ----
+  // ---- spell areas (their true shape; who is in them goes by the squares, see geometry.ts), and the one being aimed ----
   const areaShapes = useMemo(
     () => {
       // Each spell's name sits on the top edge of its area, not on the caster's token, and
@@ -451,13 +457,13 @@ export function MapBoard({
         const label = { x: top.x, y: top.y - 0.12 };
         while (labels.some((l) => Math.abs(l.x - label.x) < 2 && Math.abs(l.y - label.y) < 0.4)) label.y -= 0.42;
         labels.push(label);
-        return { area: a, d: outlineOf(squaresOfArea(a, state.tokens)), label };
+        return { area: a, d: geometryPath(g, softCorners(a)), label };
       });
     },
     [state.areas, state.tokens],
   );
   const preview = useMemo(
-    () => (areaPreview ? { d: outlineOf(squaresOfArea(areaPreview, state.tokens)) } : null),
+    () => (areaPreview ? { d: geometryPath(geometryOfArea(areaPreview, state.tokens), softCorners(areaPreview)), element: elementOf(areaPreview.damage || areaPreview.label) } : null),
     [areaPreview, state.tokens],
   );
 
@@ -840,7 +846,7 @@ export function MapBoard({
     areas: areaShapes.map(({ area, d, label: at }) => {
       const caster = state.tokens.find((t) => t.id === area.tokenId);
       const rot = faceSeats && caster?.kind === 'player' ? SIDE_ROTATION[seatSide(caster.ownerId)] : 0;
-      return { id: area.id, d, fx: Date.now() - area.at < 4000 ? spellElement(area.label) : null, fxAt: area.at, label: area.label, at, rot };
+      return { id: area.id, d, element: elementOf(area.label), fxAt: area.at, label: area.label, at, rot };
     }),
     labels: areaShapes.map(({ area, label: at }) => {
       const caster = state.tokens.find((t) => t.id === area.tokenId);
@@ -895,7 +901,7 @@ export function MapBoard({
           sp && art
             ? { url: art.urls[sp.a], sx: sp.x * art.k, sy: sp.y * art.k, sw: sp.w * art.k, sh: sp.h * art.k, x: -sp.cx * k, y: -sp.cy * k, w: sp.w * k, h: sp.h * k, key: `${pic}` }
             : null,
-        inArea: inArea?.some((x) => x.id === token.id) ? (inArea.find((x) => x.id === token.id)!.ally ? 'ally' : 'foe') : null,
+        inArea: inArea?.some((x) => x.id === token.id) ? (inArea.find((x) => x.id === token.id)!.ally ? 'ally' : (preview?.element ?? 'magic')) : null,
         condition: conditionText ? { text: conditionText, dying: out === 'dying' } : null,
         tag: tagSize.get(token.id) ?? 1,
         // (zoomed out the word would be too small to read)
@@ -1268,18 +1274,6 @@ function speechBubbles(tokens: Token[], bubbles: Record<string, string>) {
 
 function clamp(v: number, min: number, max: number) {
   return Math.min(max, Math.max(min, v));
-}
-
-/** The look of a spell's flare, from its name. */
-function spellElement(name: string): 'fire' | 'cold' | 'storm' | 'poison' | 'dark' | 'light' | 'magic' {
-  const n = name.toLowerCase();
-  if (/fire|flame|burn|scorch|inferno|meteor|heat|ember|incendiary/.test(n)) return 'fire';
-  if (/cold|ice|frost|freez|sleet|snow|chill/.test(n)) return 'cold';
-  if (/lightning|thunder|shock|storm|wave/.test(n)) return 'storm';
-  if (/poison|stinking|cloud|acid|insect|plague/.test(n)) return 'poison';
-  if (/necrotic|blight|death|darkness|hunger|shadow|fear/.test(n)) return 'dark';
-  if (/radiant|sacred|holy|sun|moon|daylight|spirit|guardian|bless|heal|faerie/.test(n)) return 'light';
-  return 'magic';
 }
 
 /** A value, one frame after it changed: for heavy work that can wait until what matters is on screen. */
