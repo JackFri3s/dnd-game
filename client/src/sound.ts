@@ -348,16 +348,28 @@ class SoundEngine {
       const loud = 0.3 + 0.7 * Math.sqrt(h.hard);
       const rate = (h.small ? 1.12 : 0.92) * (0.93 + Math.random() * 0.14);
       const pan = (h.across - 0.5) * 1.2;
-      void this.load(file).then((buffer) => {
-        if (!buffer || !this.running) return;
-        this.knock(buffer, t0 + h.at / 1000, loud, rate, pan, from, long);
+      void this.load(file).then((recorded) => {
+        if (!this.running) return;
+        const [buffer, begin] = recorded ? [recorded, from] : [this.madeUp(), 0];
+        this.knock(buffer, t0 + h.at / 1000, loud, rate, pan, begin, long);
         // (the table under it: the same knock, deep)
-        if (h.hard > 0.25) this.knock(buffer, t0 + h.at / 1000, loud * 0.9, rate * 0.4, pan, from, long, true);
+        if (h.hard > 0.25) this.knock(buffer, t0 + h.at / 1000, loud * 0.9, rate * 0.4, pan, begin, long, true);
       });
     }
     if (!felt) return;
     const { file, volume, rate } = FELT[felt.kind];
     void this.load(file).then((buffer) => buffer && this.running && this.knock(buffer, t0 + felt.at / 1000, volume, rate, 0, 0, 1.6));
+  }
+
+  /** A knock without a recording, for a browser that can't load or read them: a short burst with some wood in it. */
+  private madeUp() {
+    const { sampleRate } = this.ctx!;
+    const buffer = this.ctx!.createBuffer(1, Math.round(sampleRate * 0.13), sampleRate);
+    buffer.getChannelData(0).forEach((_, i, data) => {
+      const t = i / sampleRate;
+      data[i] = Math.exp(-t * 90) * (0.5 * (Math.random() * 2 - 1) + 0.5 * Math.sin(t * 7200));
+    });
+    return buffer;
   }
 
   /** A piece of a recording at an exact moment. */

@@ -9,7 +9,7 @@ import { sound } from '../sound.ts';
 import { rollOutcome } from './RollToasts.tsx';
 
 /** The dice in the DM's hand: dark, with gold. */
-const DM_DICE = '#35264a';
+const DM_DICE = '#332b36';
 /** The strikes and the game's new state come right behind a roll: then it's known what else tells it (ms). */
 const HOLD = 50;
 /** How long the total of an attack stays by its die (the line below says the rest), and Initiative, which the bar shows from then on (ms). */

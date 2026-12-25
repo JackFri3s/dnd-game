@@ -84,7 +84,7 @@ export function TableSound({ state, wanted = true, volume = 1, along = null, thr
       if (heard.current.has(r.id)) continue;
       heard.current.add(r.id);
       // (nor a roll only the DM knows of: the others at the table would hear it from the DM's device)
-      if (!thrown && !r.unseen) sound.dice(r.groups.reduce((n, g) => n + g.rolls.length, 0));
+      if (!thrown && !r.unseen?.by) sound.dice(r.groups.reduce((n, g) => n + g.rolls.length, 0));
     }
   }, [state.rolls]); // eslint-disable-line react-hooks/exhaustive-deps
 

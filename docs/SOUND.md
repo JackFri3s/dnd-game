@@ -13,6 +13,10 @@ and then, music and dice. Which play when: `client/src/sounds.ts`. Playing them:
   DM's device plays those; if the Main Screen plays nothing, it picks its own. Not in exact step.
 - Small sounds go by the clock (`littleSound`), so both devices play the same ones without asking.
 - Loudness is the same for all: backgrounds and small sounds -24 LUFS, music -18.
+- Dice: a knock for every bounce that is seen, cut out of the dice recordings (`KNOCKS`), at that moment and from that
+  side. They go past the compressor and everything else goes down to 0.42 while they roll: before, they drowned in the
+  battle music. A roll only the DM knows of makes no sound on any device.
+- Until somebody taps the Main Screen or presses a key the browser allows no sound: it says so in one line (`sound-hint`).
 
 ## Where the files are
 Not in this repository but in the private storage `ctm-dnd`, served at `/api/sound/<file>` without a pass

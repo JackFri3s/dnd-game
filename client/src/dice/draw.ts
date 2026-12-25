@@ -191,14 +191,16 @@ void main() {
   col += (0.42 * pow(shine, 120.0) + 0.17 * pow(shine, 16.0)) * gloss * vec3(1.0, 0.93, 0.78);
   // Edges catch the light, and are worn a little.
   col += edge * (0.05 + 0.36 * max(0.0, lit)) * mix(uBody, vec3(1.0, 0.88, 0.68), 0.5) * (1.0 - ash * 0.5);
+  float top = smoothstep(0.72, 0.98, n.z);
+  col *= mix(0.8, 1.06, top);
   if (vCell.x < 5.0) {
     vec4 t = number(vCell.xy, vCell.z);
     col = mix(col, col * 0.42, t.g * 0.62 * (1.0 - t.r));
     // (the number on top is the one that counts: those down the sides stay quiet)
-    vec3 ink = uInk * mix(0.42, 1.06, soft) * mix(0.55, 1.0, smoothstep(0.35, 0.95, n.z));
+    vec3 ink = uInk * mix(0.42, 1.06, soft) * mix(0.5, 1.0, top);
     ink = mix(ink, vec3(0.62, 0.58, 0.52), ash * 0.6);
     ink += gold * vec3(0.6, 0.42, 0.12);
-    col = mix(col, ink, t.r * (1.0 - less * 0.45) * mix(0.75, 1.0, smoothstep(0.35, 0.95, n.z)));
+    col = mix(col, ink, t.r * (1.0 - less * 0.45) * mix(0.62, 1.0, top));
     if (ash > 0.0) col = mix(col, vec3(0.05, 0.03, 0.03), number((vCell.xy - 0.5) * 0.62 + 0.5, 63.0).r * ash * n.z);
   }
   col += gold * vec3(0.42, 0.26, 0.05) * (0.45 + 0.55 * edge);
@@ -245,7 +247,7 @@ const rgb = (hex: string): V3 => {
 function resin(hex: string): V3 {
   const c = rgb(hex);
   const grey = dot(c, [0.33, 0.5, 0.17]);
-  return c.map((v) => Math.min(0.82, Math.max(0.02, (grey + (v - grey) * 1.7) * 0.72))) as V3;
+  return c.map((v) => Math.min(0.82, Math.max(0.02, (grey + (v - grey) * 1.6) * 0.6))) as V3;
 }
 const easeOut = (k: number) => 1 - (1 - k) ** 3;
 const span = (t: number, a: number, b: number) => Math.min(1, Math.max(0, (t - a) / (b - a)));
@@ -391,9 +393,9 @@ export class DiceView {
     gl.uniform4f(u.uShade, 0, 0, 0, 0);
     for (const { s, alpha, after, dice } of all) {
       const body = resin(s.colour);
-      const pale = dot(body, [0.3, 0.55, 0.15]) > 0.56;
+      const light = dot(body, [0.3, 0.55, 0.15]);
       gl.uniform3f(u.uBody, ...body);
-      gl.uniform3f(u.uInk, ...((pale ? [0.16, 0.09, 0.05] : [1, 0.93, 0.76]) as V3));
+      gl.uniform3f(u.uInk, ...((light > 0.5 ? [0.16, 0.09, 0.05] : light < 0.11 ? [1, 0.76, 0.36] : [1, 0.93, 0.76]) as V3));
       gl.uniform1f(u.uAlpha, alpha);
       for (const { d, p, q } of dice) {
         const best = s.felt === 'best' && !d.dropped ? (s.still ? 0.35 : span(after, -30, 90) * (0.35 + 0.65 * (1 - span(after, 90, 1100)))) : 0;
