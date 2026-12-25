@@ -351,4 +351,4 @@ export class Effects {
 }
 
 /** The colour of someone who lies there: darker, or burnt black. */
-export const fallenTint = (p: Pose) => (p.fall ? mixColour(0xffffff, p.burnt ? 0x756258 : 0xb9a49c, p.fall) : 0xffffff);
+export const fallenTint = (p: Pose) => (p.fall ? mixColour(0xffffff, p.burnt ? 0x96806f : 0xb9a49c, p.fall) : 0xffffff);
