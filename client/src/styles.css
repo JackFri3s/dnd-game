@@ -729,6 +729,8 @@ label.check input, .check-row input { width: auto; margin: 0; }
 .dm-layout.panel-bottom { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: 'board' 'panel'; }
 .dm-layout .game-board { grid-area: board; position: relative; min-width: 0; min-height: 0; container-type: inline-size; }
 .dm-panel { grid-area: panel; z-index: 2; min-height: 0; max-height: none; overflow-y: auto; padding: var(--sp-2) var(--sp-4) var(--sp-4); padding-top: max(8px, env(safe-area-inset-top)); }
+/* A page opened from the panel (a character, a quest) lies over the buttons on the map too. */
+.dm-panel:has(.overlay) { z-index: 50; }
 .dm-layout.panel-bottom .dm-panel { max-height: 46dvh; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 .dm-tabs { position: sticky; top: calc(-1 * max(8px, env(safe-area-inset-top))); z-index: 3; flex-wrap: nowrap; margin: 0 calc(-1 * var(--sp-2)) var(--sp-3); padding: 0 var(--sp-2); background-color: var(--bg); }
 .dm-tabs > button { flex: 1 1 auto; min-width: 0; padding-inline: 4px; }
