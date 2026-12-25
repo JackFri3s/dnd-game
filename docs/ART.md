@@ -286,6 +286,33 @@ paths. How the pieces fit together:
   on a phone), a warm glow under the one whose turn it is. Things have none either: a door, chest, way in
   or trap that is tapped gets a soft gold glow in its own shape (`picked` in `board/overlay.ts`).
 
+### Snow and desert country
+The packs have nothing for snow or desert but palms and sand, so those countries are made from the
+woodland pictures (`client/src/map/climate.ts` says what becomes what; only villages and wild maps):
+- **Coats** (`client/src/board/coat.ts`): a picture made over pixel by pixel, once, when the painter first
+  needs it (`data-coat` on the picture): snow on the lit parts of trees and bushes, frosted roads, withered
+  grass, drifted furrows, dry scrub, sunbaked plaster. No filters, nothing to download. Coats of tiles must
+  join at their edges.
+- **What grows**: `dressDecor` takes the flowers, leaves and most tufts away, and puts agaves for ferns and
+  cacti in the desert, after the plants are scattered, so no other country's plants move.
+- **The lie of the land** (`client/src/board/relief.ts`): drifts and dunes, snow and sand banked against walls,
+  fences and trees, roads trodden down with ruts and footprints, as heights lit by the hour's sun. It is
+  multiplied into the hour's baked shadows, so moving the map and tapping cost nothing extra; it is worked out in
+  short turns (`turns`), so the page stays free. The ground pictures are lighter there, and flat ground is
+  shaded to match: that leaves room for bright sunny sides.
+- **Shadows** (`shadows.ts`): longer at midday (`castOf`), softer, wider at the foot of walls, and trees throw the
+  outline of their own crown. Round things are lit on the sunny side (`litCoat`: a coat with the eighth of a turn
+  the sun stands at).
+- **Snow on roofs** (`roof-snow.ts`, made by the painter from `data-src="roofsnow:…"`): thick, with a lit and a shaded
+  edge, hanging over the eaves, thin along the ridges, blown off in patches, melted round a smoking chimney;
+  snow along fences and walls is a broken line (`snowCaps`).
+- **Desert roofs**: flat plaster with a low parapet and its shadow, beam ends, a hatch, rugs, jars and awnings;
+  matting on lean-tos, a tiled dome on temples, halls, keeps and round towers.
+- **Night** (`light.ts`): pale ground and roofs get their own calm grey-blue (`PALE_NIGHT`), and lit windows warm
+  the edge of the roof above them.
+- Trees in the snow: leafy ones stand bare, firs keep their snow.
+- The snow is a moody grey-white, never pure white: tokens and light must stand out on it.
+
 ### Building the art
 Unpack the two packs somewhere outside the repository (only read as data: nothing in them is run).
 ```
@@ -318,6 +345,6 @@ Open the game with `?art=local` on each screen (remembered on that device; `?art
 5. Commit `wrangler.jsonc` and the new types, let CI pass, deploy as usual.
 
 A new build makes new atlas names (they are named by their content), so devices download only
-what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-17.json` now): when a build
+what changed. The index's name is `ART_INDEX` in `shared/art.ts` (`index-18.json` now): when a build
 looks different, give the index a new name, so screens still running the old game keep the old
 index and its atlases. Old atlases can be deleted only once no deployed game reads their index.

@@ -3,6 +3,8 @@
 // colours), painted into tiles by the 2D canvas (paint.ts, in a worker). Everything here can be
 // sent to a worker: numbers, strings and arrays only.
 
+import type { CoatRef } from './coat.ts';
+
 /** A 2D transform [a, b, c, d, e, f], as in DOMMatrix: x' = a·x + c·y + e, y' = b·x + d·y + f. */
 export type M = [number, number, number, number, number, number];
 
@@ -107,8 +109,8 @@ export type Op = (
       stroke: Stroke | null;
       strokeFirst: boolean;
     }
-  /** A picture (by number, see Scene.images), or a part of one (sx…sh in its pixels), filling the box x, y, w, h. */
-  | { k: 'image'; img: number; src: [number, number, number, number] | null; x: number; y: number; w: number; h: number; m: M; alpha: number; blend: GlobalCompositeOperation }
+  /** A picture (by number, see Scene.images), or a part of one (sx…sh in its pixels), filling the box x, y, w, h. `coat`: made over first (coat.ts). */
+  | { k: 'image'; coat?: CoatRef; img: number; src: [number, number, number, number] | null; x: number; y: number; w: number; h: number; m: M; alpha: number; blend: GlobalCompositeOperation }
   /**
    * The squares (w × h of them): lines `px` tile pixels wide, only on tiles with at least
    * `minPx` pixels a square (hidden when zoomed far out).
@@ -147,6 +149,8 @@ export interface ImageRes {
   /** The size the drawing gives it (parts of it, `src` in an image op, are in these units). */
   w: number;
   h: number;
+  /** Made over for snow or desert when loaded (coat.ts). */
+  coat?: CoatRef;
 }
 
 /** A picture ready to paint (decoded; masks already turned into see-through pictures). */

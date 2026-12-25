@@ -8,11 +8,13 @@ import type { Feature, RoofLook } from '../../../shared/places.ts';
 import { hashKey } from '../../../shared/art.ts';
 import { partOutline, rect } from '../../../shared/shapes.ts';
 
+import type { Climate } from './climate.ts';
+
 type Building = Extract<Feature, { t: 'building' }>;
 export type Part = { x: number; y: number; w: number; h: number; a: number; round?: boolean; roof?: 'hip' | 'gable' | 'lean'; cut?: number[] };
 
 export interface HouseLook {
-  roof: RoofLook;
+  roof: RoofLook | 'flat';
   /** Heights above the ground in map units (5 ft): the eaves and the ridge. */
   eave: number;
   ridge: number;
@@ -38,8 +40,8 @@ export const partShape = (p: Part) => partOutline(p);
 
 const cache = new WeakMap<Building, HouseLook>();
 
-/** The look of a building (`seed`: the map's). */
-export function houseLook(b: Building, seed: number): HouseLook {
+/** The look of a building (`seed`: the map's; `climate`: desert houses are flat-roofed, with no hearth). */
+export function houseLook(b: Building, seed: number, climate: Climate = null): HouseLook {
   const had = cache.get(b);
   if (had) return had;
   const salt = b.id ?? `${Math.round(b.poly[0]?.x ?? 0)},${Math.round(b.poly[0]?.y ?? 0)}`;
@@ -51,6 +53,11 @@ export function houseLook(b: Building, seed: number): HouseLook {
   const storeys = b.storeys ?? (b.type === 'inn' || b.type === 'hall' ? 2 : 1);
   const extra = b.type === 'keep' ? 2.5 : b.type === 'tower' ? 3 : b.type === 'temple' ? 1.4 : 0;
   const eave = 1.7 + (storeys - 1) * 1.1 + extra + roll('e') * 0.3;
+  if (climate === 'desert') {
+    const flat: HouseLook = { roof: 'flat', eave, ridge: eave, chimneys: [], smoke: false };
+    cache.set(b, flat);
+    return flat;
+  }
   const main = partsOf(b)[0];
   const half = Math.min(main.w, main.h) / 2;
   const ridge = eave + Math.min(3.5, half) * (roof === 'thatch' ? 0.75 : 0.62);

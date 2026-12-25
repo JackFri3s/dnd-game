@@ -2,7 +2,9 @@
 // display list and the tiles wanted, and answers with painted tiles. The same code runs in the
 // worker (painterWorker.ts) and, where a worker can't paint, on the page (a tile at a time).
 
+import { coatPixels } from './coat.ts';
 import { PATCH_REST, TilePainter, boxesMeet } from './paint.ts';
+import { roofSnowOf, roofSnowPixels } from './roof-snow.ts';
 import type { Box, ImageRes, Op, Pattern } from './ops.ts';
 
 export interface TileJob {
@@ -73,15 +75,27 @@ const toBitmap = async (c: AnyCanvas) => ('transferToImageBitmap' in c ? c.trans
 /** A picture from its address; for masks, its brightness made into how see-through it is. */
 async function loadImage(res: ImageRes): Promise<ImageBitmap | null> {
   try {
+    const snow = roofSnowOf(res.src);
+    if (snow) {
+      // (one roof a turn, so where there is no worker the page can answer a tap between them)
+      await new Promise((done) => setTimeout(done, 0));
+      const made = roofSnowPixels(snow);
+      return await createImageBitmap(new ImageData(made.data, made.w, made.h));
+    }
     const blob = await (await fetch(res.src)).blob();
     const bmp = await createImageBitmap(blob);
-    if (!res.luminance) return bmp;
+    if (!res.luminance && !res.coat) return bmp;
     const c = makeCanvas(bmp.width, bmp.height);
     const ctx = c.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
     ctx.drawImage(bmp, 0, 0);
     bmp.close();
     const data = ctx.getImageData(0, 0, c.width, c.height);
     const p = data.data;
+    if (res.coat) {
+      coatPixels(p, c.width, c.height, res.coat, res.w, res.h);
+      ctx.putImageData(data, 0, 0);
+      return toBitmap(c);
+    }
     for (let i = 0; i < p.length; i += 4) {
       // (near black is none at all: JPEG masks leave a little noise in their empty parts)
       const l = (0.2125 * p[i] + 0.7154 * p[i + 1] + 0.0721 * p[i + 2]) / 255;

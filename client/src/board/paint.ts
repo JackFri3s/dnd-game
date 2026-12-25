@@ -4,6 +4,7 @@
 // map changes (a door opens, the DM edits) only the changed things are filed again, and the
 // tiles they touch are named so they can be painted again.
 
+import { coatPixels, type CoatRef } from './coat.ts';
 import { boxThrough, mul, scaleOf, type Bitmaps, type Box, type M, type Op, type Paint, type Pattern, type Stroke } from './ops.ts';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -141,6 +142,9 @@ interface Stored {
   box: Box;
 }
 
+/** Made-over pictures are kept at most this big (pixels). */
+const COAT_SIDE = 480;
+
 /** Cells of the index, in squares. */
 const CELL = 8;
 
@@ -215,6 +219,7 @@ export class TilePainter {
     this.bitmaps = b;
     this.declared = declared;
     this.patternCache.clear();
+    for (const k of this.coats.keys()) if (!b[Number(k.split('/')[1])]) this.coats.delete(k);
     for (const n of [...this.occupied.keys()]) if (!b[n]) this.occupied.delete(n);
   }
 
@@ -401,13 +406,36 @@ export class TilePainter {
       if (op.src) {
         const kx = res.width / Math.max(1e-6, this.declared[op.img]?.w ?? res.width);
         const ky = res.height / Math.max(1e-6, this.declared[op.img]?.h ?? res.height);
-        ctx.drawImage(bmp, op.src[0] * kx, op.src[1] * ky, op.src[2] * kx, op.src[3] * ky, op.x, op.y, op.w, op.h);
+        const at = [op.src[0] * kx, op.src[1] * ky, op.src[2] * kx, op.src[3] * ky] as const;
+        const made = op.coat && this.coated(op.img, bmp, at, op.coat, op.w, op.h);
+        if (made) ctx.drawImage(made, op.x, op.y, op.w, op.h);
+        else ctx.drawImage(bmp, ...at, op.x, op.y, op.w, op.h);
       } else ctx.drawImage(bmp, op.x, op.y, op.w, op.h);
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
     } else {
       this.drawGroup(ctx, op, base, view);
     }
+  }
+
+  /** Parts of the atlases made over (snow on a tree), kept: each is made once. */
+  private coats = new Map<string, AnyCanvas>();
+  private coated(img: number, bmp: ImageBitmap, [x, y, w, h]: readonly [number, number, number, number], coat: CoatRef, uw: number, uh: number): AnyCanvas {
+    const key = `${coat}/${img}/${x}/${y}`;
+    let c = this.coats.get(key);
+    if (!c) {
+      // (plenty for the biggest trees, and small enough to keep on a phone)
+      const k = Math.min(1, COAT_SIDE / Math.max(w, h));
+      c = this.makeCanvas(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)));
+      const ctx = c.getContext('2d', { willReadFrequently: true } as CanvasRenderingContext2DSettings) as Ctx;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(bmp, x, y, w, h, 0, 0, c.width, c.height);
+      const data = ctx.getImageData(0, 0, c.width, c.height);
+      coatPixels(data.data, c.width, c.height, coat, uw, uh);
+      ctx.putImageData(data, 0, 0);
+      this.coats.set(key, c);
+    }
+    return c;
   }
 
   /** The sizes the drawing gives its pictures (parts of them are in these units). */

@@ -7,6 +7,7 @@
 // big town with thousands of shapes asks the browser only a few hundred times. What was read of
 // each element is kept until the page changes something in it, so opening a door reads only the doors.
 
+import type { CoatRef } from './coat.ts';
 import { ID, mul, type Clip, type Gradient, type ImageRes, type M, type Op, type Paint, type Pattern, type Stroke } from './ops.ts';
 
 interface Style {
@@ -291,12 +292,12 @@ export class SvgWalker {
     return this.doc?.getElementById(id) ?? null;
   }
 
-  private image(src: string, luminance: boolean, w: number, h: number): number {
-    const key = `${luminance ? 'L' : ''}${src}`;
+  private image(src: string, luminance: boolean, w: number, h: number, coat?: CoatRef): number {
+    const key = `${luminance ? 'L' : ''}${coat ?? ''}${src}`;
     let n = this.imageIds.get(key);
     if (n === undefined) {
       n = this.images.length;
-      this.images.push({ src, luminance, w, h });
+      this.images.push({ src, luminance, w, h, ...(coat ? { coat } : {}) });
       this.imageIds.set(key, n);
     }
     return n;
@@ -330,7 +331,7 @@ export class SvgWalker {
       Math.abs(num(only.getAttribute('width')) - w) < 1e-6 &&
       Math.abs(num(only.getAttribute('height')) - h) < 1e-6
     ) {
-      p.image = this.image(hrefOf(only), false, w, h);
+      p.image = this.image(hrefOf(only), false, w, h, coatOf(only));
     } else {
       for (const c of kids) this.pointedAt(c, ID, p.ops);
     }
@@ -474,7 +475,7 @@ export class SvgWalker {
         if (!im || vb.length !== 4 || w <= 0 || h <= 0) return;
         const iw = num(im.getAttribute('width'));
         const ih = num(im.getAttribute('height'));
-        out.push({ k: 'image', img: this.image(hrefOf(im), false, iw, ih), src: [vb[0], vb[1], vb[2], vb[3]], x: 0, y: 0, w, h, m: um, alpha, blend: st.blend });
+        out.push({ k: 'image', img: this.image(hrefOf(im), false, iw, ih), src: [vb[0], vb[1], vb[2], vb[3]], x: 0, y: 0, w, h, m: um, alpha, blend: st.blend, ...(coatOf(el) ? { coat: coatOf(el) } : {}) });
       } else {
         this.pointedAt(ref, um, out);
       }
@@ -520,8 +521,11 @@ export class SvgWalker {
   }
 }
 
+/** The coat a picture is asked in (`data-coat`, see coat.ts). */
+const coatOf = (el: Element) => (el.getAttribute('data-coat') as CoatRef | null) ?? undefined;
+
 function hrefOf(el: Element): string {
-  return el.getAttribute('href') ?? el.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ?? '';
+  return el.getAttribute('data-src') ?? el.getAttribute('href') ?? el.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ?? '';
 }
 
 /** A gradient's stops and shape, in the frame of the shape it fills (box: the shape's box). */

@@ -48,7 +48,7 @@ const CONTRAST_OFFSET = -128 * (CONTRAST - 1);
  * and people keep their full colours, so they stand out on the map.
  */
 const CALM = { thing: { saturation: 0.82, gain: [0.9, 0.9, 0.9] }, plant: { saturation: 0.85, gain: [0.874, 0.806, 0.605] }, tree: { saturation: 0.85, gain: [1.16, 1.06, 0.78] } };
-const PLANTS = new Set(['tuft', 'grass', 'fern', 'leaves', 'crop', 'reeds']);
+const PLANTS = new Set(['tuft', 'grass', 'fern', 'leaves', 'crop', 'reeds', 'agave']);
 const TREES = new Set(['tree', 'tree-small', 'tree-pine', 'bush']);
 type Look = keyof typeof CALM | null;
 const lookOf = (key: string, f: PackFile): Look => (f.pack === 'tokens' ? null : PLANTS.has(key) ? 'plant' : TREES.has(key) ? 'tree' : 'thing');
@@ -224,7 +224,7 @@ async function loadTexture(root: string, f: PackFile, t: MappedTexture, overs: s
     return out.webp({ quality, effort: 5 }).toBuffer();
   };
   const files = {} as Record<ArtLevel, Buffer>;
-  for (const level of LEVELS) files[level] = await make(PPU * ART_LEVELS[level].k, QUALITY[level]);
+  for (const level of LEVELS) files[level] = await make(PPU * ART_LEVELS[level].k * (t.scale ?? 1), QUALITY[level]);
   return { files, tex: { w: round2(uw), h: round2(uh) } };
 }
 
