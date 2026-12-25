@@ -5,7 +5,9 @@ import { SummonPicker } from './SummonPicker.tsx';
 import { OtherActions } from './OtherActions.tsx';
 import { HelpButton } from './RulesHelp.tsx';
 import { useSight } from './FogLayer.tsx';
+import { kindName, several } from '../../../shared/groups.ts';
 import type { Area, DiceRoll, Highlight, RoomState, SpellCast, Token } from '../../../shared/protocol.ts';
+import { Icon } from './Icon.tsx';
 import { spareSpot } from '../../../shared/aim.ts';
 import { areaSquares, describeArea, dist, fromCaster, inAreaSquares, inRange, type AreaSpec, type Point } from '../../../shared/geometry.ts';
 import { spanOf, squaresText } from '../../../shared/grid.ts';
@@ -86,6 +88,7 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
           rangeFt: aim.rangeFt,
           origin: { x: token.x, y: token.y },
           target: aim.target,
+          damage: (aim.spell ? spellDiceAt(aim.spell, aim.slotLevel, 1) : aim.save?.damage) || undefined,
         }
       : null;
 
@@ -163,7 +166,8 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
       const rounds = aim.spell && !aim.spell.concentration ? durationRounds(aim.spell.duration) : null;
       const keep = !!aim.spell?.concentration || !!rounds || !!aim.save || !aim.spell;
       let areaId: string | undefined;
-      if (keep) areaId = (await store.request('area:add', { area: { ...preview, ...(rounds ? { rounds } : {}) }, ...(spellCast ? { cast: spellCast } : {}) })).id;
+      const { damage: _, ...where } = preview;
+      if (keep) areaId = (await store.request('area:add', { area: { ...where, ...(rounds ? { rounds } : {}) }, ...(spellCast ? { cast: spellCast } : {}) })).id;
       else if (spellCast) await store.request('combat:cast', { tokenId: aim.tokenId, cast: spellCast });
       const charLevel = character?.level ?? 1;
       const damage = aim.spell ? spellDiceAt(aim.spell, aim.slotLevel, charLevel) : (aim.save?.damage ?? '');
@@ -199,7 +203,7 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
     }
   }
 
-  return { aim, preview, inside, spared, better, error, tapMap, start, cancel, cast, setSlotLevel: (n: number) => aim && setAim({ ...aim, slotLevel: n }) };
+  return { aim, preview, squares, inside, spared, better, error, tapMap, start, cancel, cast, setSlotLevel: (n: number) => aim && setAim({ ...aim, slotLevel: n }) };
 }
 
 /** Choose the spell slot to cast with (higher slots make many spells stronger). */
@@ -225,6 +229,12 @@ export function AimBar({ aimState, character, rules, onRoll }: { aimState: Retur
   const { aim, preview, error, inside, spared, better } = aimState;
   const allies = inside.filter((x) => x.ally);
   const foes = inside.length - allies.length;
+  const chips: { first: Token; ally: boolean; count: number }[] = allies.map((x) => ({ first: x.token, ally: true, count: 1 }));
+  for (const { token } of inside.filter((x) => !x.ally)) {
+    const same = chips.find((c) => !c.ally && kindName(c.first.name) === kindName(token.name));
+    if (same) same.count += 1;
+    else chips.push({ first: token, ally: false, count: 1 });
+  }
   // Keep the Cast button in view in a short actions card (again once a spot is picked).
   const barRef = useRef<HTMLDivElement>(null);
   useReveal(barRef, aim ? `${aim.label}:${!!preview}` : null);
@@ -243,7 +253,7 @@ export function AimBar({ aimState, character, rules, onRoll }: { aimState: Retur
           {aim.spell?.concentration ? ' · concentration' : ''}
         </span>
       </div>
-      <p className="hint">
+      <p className={`hint ${preview ? 'placed' : ''}`}>
         {aim.spec.shape === 'emanation' ? 'It goes with you, centred on you.' : preview ? self ? 'Drag it round to point it, then cast it.' : 'Drag it to move it, then cast it.' : self ? 'Tap the map to point it.' : `Tap a spot within ${aim.rangeFt === null ? 'range' : formatDistance(aim.rangeFt, unit)} to place it.`}
         {aim.spellLevel > 0 && !aim.via && !levels.length ? ' No spell slots left of this level or higher.' : ''}
       </p>
@@ -251,10 +261,13 @@ export function AimBar({ aimState, character, rules, onRoll }: { aimState: Retur
         <div className={`area-inside ${allies.length ? 'warn' : ''}`} data-testid="area-inside">
           {inside.length ? (
             <div className="inside-chips">
-              {[...inside].sort((a, b) => Number(b.ally) - Number(a.ally)).map((x) => (
-                <span key={x.token.id} className={x.ally ? 'ally' : ''} data-testid={`inside-${x.token.name}`}>
-                  <span translate="no">{x.token.name}</span>
-                  {x.ally && <small>your side</small>}
+              {/* (your own side each by name, enemies of one kind together) */}
+              {chips.map(({ first, ally, count }) => (
+                <span key={first.id} className={ally ? 'ally' : ''} data-testid={`inside-${first.name}`}>
+                  {ally && <Icon name="warning" size={14} />}
+                  <span translate="no">{count > 1 ? several(first.name) : first.name}</span>
+                  {count > 1 && <b>{count}</b>}
+                  {ally && <small>your side</small>}
                 </span>
               ))}
             </div>
@@ -273,7 +286,7 @@ export function AimBar({ aimState, character, rules, onRoll }: { aimState: Retur
       )}
       <SlotPicker levels={levels} value={aim.slotLevel} onChange={aimState.setSlotLevel} />
       {error && <p className="error">{error}</p>}
-      <div className="button-row">
+      <div className="button-row aim-buttons">
         <button className="button" onClick={aimState.cancel}>Cancel</button>
         {better && (
           <button className="button primary" onClick={() => aimState.tapMap(better.target)} data-testid="move-area">

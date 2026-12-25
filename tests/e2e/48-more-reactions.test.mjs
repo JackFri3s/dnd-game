@@ -11,13 +11,17 @@ export default async function (t) {
     ],
   });
   const [ana, ben] = phones;
-  const unit = (await dm.getByTestId('token-Ana').boundingBox()).width / 0.94;
+  const square = async () => (await dm.getByTestId('token-Ana').boundingBox()).width / 0.94;
+  let unit = await square();
   await addMonster(dm, 'mage', 'Mage');
   await dragNear(dm, 'Mage', 'Ana', 0, unit);
   await dm.getByTestId('tab-combat').click();
   await dm.getByTestId('start-combat').click();
   for (const p of phones) await p.getByTestId('roll-initiative').click();
   await dm.getByTestId('begin-combat').click();
+  // (the DM's map shows the whole fight now, closer than before)
+  await dm.getByTestId('show-fight').waitFor();
+  unit = await square();
 
   const mageTurn = async () => {
     await dm.getByTestId('tab-combat').click();

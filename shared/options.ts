@@ -19,6 +19,8 @@ export interface Move {
   slot?: { level: number; free: number[] };
   /** How far it reaches (null: it has no range to check). */
   rangeFt: number | null;
+  /** Beyond this it's a long shot: Disadvantage. */
+  normalFt?: number;
   /** Expected damage, healing, or a rough worth for the rest. Only for the order. */
   worth: number;
   /** Heals: first in line for someone hurt, last for someone unhurt. */
@@ -76,6 +78,9 @@ export function whyNot(m: Move, s: Situation): string | null {
   return null;
 }
 
+/** What to know before choosing it, in a few words: a shot this far has Disadvantage. */
+export const warningOf = (m: Move, s: Situation): string | null => (m.normalFt && s.feet > m.normalFt ? 'Long range: Disadvantage' : null);
+
 /** Whether a move makes sense at all on what was tapped (the rest isn't even listed). */
 function fits(m: Move, s: Situation): boolean {
   if (!m.on.includes(s.aimed)) return false;
@@ -95,7 +100,8 @@ function fits(m: Move, s: Situation): boolean {
 export function rankMoves<T extends Move>(moves: T[], s: Situation): { move: T; why: string | null }[] {
   const state = s.target?.state;
   const score = (m: T) => {
-    let v = m.worth / (1 + 0.15 * (m.slot?.level ?? 0));
+    // (two d20 and the lower counts: about a third fewer hits)
+    let v = (m.worth * (warningOf(m, s) ? 0.65 : 1)) / (1 + 0.15 * (m.slot?.level ?? 0));
     if (m.only === 'dying') v += 4;
     // Healing leads for someone hurt or down, and trails for someone unhurt.
     if (m.heals) v += state === 'dying' || state === 'bloodied' ? 100 : state === 'hurt' ? 5 : -100;

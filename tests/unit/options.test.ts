@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { averageOf, isBloodied, rankMoves, whyNot, type Move, type Situation } from '../../shared/options.ts';
+import { averageOf, isBloodied, rankMoves, whyNot, warningOf, type Move, type Situation } from '../../shared/options.ts';
 
 const mace: Move = { id: 'mace', name: 'Mace', on: ['enemy'], cost: 'attack', rangeFt: 5, worth: 6 };
 const bolt: Move = { id: 'fire-bolt', name: 'Fire Bolt', on: ['enemy'], cost: 'action', rangeFt: 120, worth: 11 };
@@ -53,6 +53,15 @@ test('bloodied is half or less, and still standing', () => {
   assert.equal(isBloodied({ current: 5, max: 10 }), true);
   assert.equal(isBloodied({ current: 0, max: 10 }), false);
   assert.equal(isBloodied(null), false);
+});
+
+test('a shot beyond normal range says so, and stands behind a surer one', () => {
+  const bow: Move = { id: 'bow', name: 'Shortbow', on: ['enemy'], cost: 'attack', rangeFt: 320, normalFt: 80, worth: 7 };
+  const cross: Move = { ...bow, id: 'cross', name: 'Crossbow', normalFt: 150, worth: 6 };
+  assert.equal(warningOf(bow, at({ feet: 80 })), null);
+  assert.equal(warningOf(bow, at({ feet: 85 })), 'Long range: Disadvantage');
+  assert.deepEqual(rankMoves([bow, cross], at({ feet: 60 })).map((x) => x.move.id), ['bow', 'cross']);
+  assert.deepEqual(rankMoves([bow, cross], at({ feet: 100 })).map((x) => x.move.id), ['cross', 'bow']);
 });
 
 test('averages of dice', () => {

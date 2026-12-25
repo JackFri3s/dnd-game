@@ -11,6 +11,7 @@ export default async function (t) {
   await dm.getByTestId('ask-roll').click();
   await dm.getByTestId('who-all').click();
   await dm.getByTestId('check-perception').click();
+  await dm.getByTestId('card-more').click();
   await dm.getByLabel('What they read').fill('Something moves in the dark');
   await dm.getByTestId('ask-send').click();
   await ana.getByTestId('roll-ask').filter({ hasText: 'Something moves in the dark' }).filter({ hasText: 'Together with Ben' }).waitFor();
@@ -18,7 +19,8 @@ export default async function (t) {
   await ana.getByTestId('roll-ask').waitFor({ state: 'detached' });
   check((await table.getByTestId('attempt-result').count()) === 0, 'nothing shows until Ben has rolled');
   // The DM can roll for someone who doesn't answer.
-  await dm.getByTestId('attempt-wait').getByRole('button', { name: 'Roll for them' }).click();
+  // (once the DM's screen has Ana's roll too)
+  await dm.getByTestId('attempt-wait').filter({ hasText: /Ana\s*\d+/ }).getByRole('button', { name: 'Roll for them' }).click();
   for (const p of [table, dm, ana, ben]) await p.getByTestId('attempt-result').filter({ hasText: /Ana\s*\d+/ }).filter({ hasText: /Ben\s*\d+/ }).waitFor();
 
   // In secret: only the DM knows.
@@ -48,6 +50,7 @@ export default async function (t) {
   await card.filter({ hasText: 'I kick the table over at him' }).waitFor();
   await card.getByTestId('check-athletics').click();
   await card.getByTestId('hard-10').click();
+  await card.getByTestId('card-more').click();
   await card.getByTestId('effect-prone').click();
   await card.getByTestId('decide-roll').click();
   const ask = ana.getByTestId('roll-ask');

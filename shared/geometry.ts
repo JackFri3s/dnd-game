@@ -152,10 +152,19 @@ function areaGeometry(spec: AreaSpec, origin: Point, target: Point, rangeFt: num
   return { kind: 'polygon', points: [at(0, -w), at(size, -w), at(size, w), at(0, w)] };
 }
 
-/** SVG path data for an area shape. */
-export function geometryPath(g: AreaGeometry): string {
+/** SVG path data for the true shape of an area (round for a ball), however its squares fall. `round`: corners rounded this much. */
+export function geometryPath(g: AreaGeometry, round = 0): string {
   if (g.kind === 'circle') {
     return `M${g.cx - g.r},${g.cy}a${g.r},${g.r} 0 1,0 ${2 * g.r},0a${g.r},${g.r} 0 1,0 ${-2 * g.r},0Z`;
+  }
+  if (round) {
+    const n = g.points.length;
+    // (from each corner a step towards the ones before and after it)
+    const to = (p: Point, q: Point) => {
+      const k = Math.min(0.5, round / (Math.hypot(q.x - p.x, q.y - p.y) || 1));
+      return `${(p.x + (q.x - p.x) * k).toFixed(3)},${(p.y + (q.y - p.y) * k).toFixed(3)}`;
+    };
+    return `M${g.points.map((p, i) => `${to(p, g.points[(i + n - 1) % n])}A${round},${round} 0 0,1 ${to(p, g.points[(i + 1) % n])}`).join('L')}Z`;
   }
   return `M${g.points.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join('L')}Z`;
 }

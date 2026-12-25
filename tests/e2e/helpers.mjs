@@ -182,7 +182,13 @@ export async function allActions(page) {
 }
 /** Taps the middle of a token (once the map is still). */
 export async function tapToken(page, name) {
-  const at = await centre(page.getByTestId(`token-${name}`));
+  const token = page.getByTestId(`token-${name}`);
+  // (a sheet growing over it a moment later moves the map: tapped only once it is free)
+  const at = await until(async () => {
+    const p = await centre(token);
+    const free = await page.evaluate(({ x, y }) => !document.elementFromPoint(x, y)?.closest('.game-controls, .player-top'), p);
+    return free && p;
+  }, `${name} should be free to tap`);
   await page.mouse.click(at.x, at.y);
 }
 
@@ -243,8 +249,17 @@ export async function nextTurnUntil(dm, ready, message, most = 8) {
   check(await ready(), message);
 }
 
-/** On a player's phone: the fight moved on to their turn (the DM presses Next turn). */
-export const toTurnOf = (dm, p) => nextTurnUntil(dm, async () => (await p.getByTestId('end-turn').count()) > 0, "it should become the player's turn");
+/**
+ * On a player's phone: the fight moved on to their turn (the DM presses Next turn). Whose turn it
+ * is, is read on the DM's side: the phone hears it a moment later, and asked too early the DM
+ * would press on past it. Then the phone has to show it too.
+ */
+export async function toTurnOf(dm, p) {
+  const mine = await p.getByTestId('combat-bar').getAttribute('data-token');
+  await dm.getByTestId('tab-combat').click();
+  await nextTurnUntil(dm, async () => (await dm.getByTestId('combat-panel').getAttribute('data-now')) === mine, "it should become the player's turn");
+  await p.getByTestId('end-turn').waitFor();
+}
 
 /** Makes a place from the DM's World tab and takes the party there. */
 export async function makePlace(dm, { kind = 'Village', description = '', size } = {}) {

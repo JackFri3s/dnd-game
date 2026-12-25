@@ -6,7 +6,7 @@ import { SPELL_EFFECTS, SUMMONINGS } from '../../../shared/effects.ts';
 import { describeArea, fromCaster, type Point } from '../../../shared/geometry.ts';
 import { feetBetween, spanOf, squaresBetween, type Step } from '../../../shared/grid.ts';
 import { planMove, reachable } from '../../../shared/movement.ts';
-import { averageOf, rankMoves, type Aimed, type Move, type Situation } from '../../../shared/options.ts';
+import { averageOf, rankMoves, warningOf, type Aimed, type Move, type Situation } from '../../../shared/options.ts';
 import type { DiceRoll, RoomState, Token } from '../../../shared/protocol.ts';
 import { ABILITY_NAMES, classLevels, signed, type Character, type RulesData, type RulesSpell } from '../../../shared/rules.ts';
 import { ONLY_ON, sameSide } from '../../../shared/spells.ts';
@@ -64,6 +64,7 @@ function weaponMove(kit: Kit, w: KitWeapon): FightMove {
     on: w.saveAbility ? ['enemy', 'ground'] : ['enemy'],
     cost: 'nick' in w ? 'nick' : 'bonusAction' in w ? 'offhand' : 'attack',
     rangeFt: w.saveAbility ? 15 : (w.longFt ?? w.normalFt ?? w.reachFt),
+    ...(w.longFt && w.normalFt ? { normalFt: w.normalFt } : {}),
     worth: averageOf(damage) * (w.saveAbility ? 0.8 : hitChance(w.toHit)) || 0.5,
     ...(w.ammo && !w.ammo.left ? { gone: `No ${w.ammo.many} left` } : {}),
     ...(breath && !breath.left ? { gone: 'No uses left until a Long Rest' } : {}),
@@ -408,6 +409,7 @@ function Choices({ store, state, token, character, rules, target, spot, targetin
             <span className="grow">
               <strong translate={m.look === 'spell' ? 'no' : undefined}>{m.name}</strong>
               <span>{why ?? m.line}</span>
+              {!why && warningOf(m, situation) && <span className="error">{warningOf(m, situation)}</span>}
             </span>
             {!why && <b>{m.price}</b>}
           </button>

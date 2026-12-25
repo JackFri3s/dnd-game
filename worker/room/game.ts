@@ -4,7 +4,7 @@ import type { CampaignSummary, DiceRoll, Member, ReactionCard, RoomState, Server
 import type { Woken } from '../../shared/folk.ts';
 import { markExplored, sightBlockers, sightOf, type Sight, type Viewer } from '../../shared/vision.ts';
 import { randomInt } from './dice.ts';
-import { forPlayers, fullState, personal, strikesSeen } from './players.ts';
+import { forPlayers, fullState, personal, playersSee, rollSeen, strikesSeen } from './players.ts';
 import { darkvisionOf } from './rules.ts';
 import { seatParty, settleOnSquares } from './tokens.ts';
 import { GameError, type Attachment, type StoredMember, type StoredRoom } from './types.ts';
@@ -30,6 +30,17 @@ export function send(ws: WebSocket, msg: ServerMessage) {
 
 /** How long the fight waits for a Reaction when nobody goes on. */
 const REACTION_MS = 5 * 60_000;
+/** How long a question waits for a device that lost its connection. */
+const GONE_MS = 20_000;
+
+/** For whom the fight waits, and for what. `dm`: it's the DM's creature, so the Main Screen isn't told which. */
+interface Waiting {
+  name: string;
+  what: string;
+  dm?: boolean;
+}
+/** What the Main Screen says: never which monster, it could be one nobody has seen. */
+const waitingFor = (w: Waiting, role: Member['role']) => (w.dm && role !== 'dm' ? { name: 'the DM', what: '' } : { name: w.name, what: w.what });
 
 /** A question on someone's device: dice to roll, or a Reaction to take or not. */
 type AskQuestion = Pick<Extract<ServerMessage, { type: 'dice:ask' }>, 'label' | 'groups' | 'reaction'>;
@@ -55,7 +66,7 @@ export class Game {
   /** The change that made this version of the current place, when it was only someone coming to life. */
   private woken: { rev: number; change: Woken } | null = null;
   /** Rolls and questions waiting for someone to answer on their device. */
-  asks = new Map<string, { members: string[]; question: AskQuestion; waiting?: { name: string; what: string }; resolve: (answer: AskAnswer | null) => void }>();
+  asks = new Map<string, { members: string[]; question: AskQuestion; waiting?: Waiting; resolve: (answer: AskAnswer | null) => void }>();
   /**
    * The DM's recent changes, newest last, each stored under its own key (undo:…). Not only in
    * memory: a game nobody touches for a few seconds goes to sleep and forgets what it held, and
@@ -165,13 +176,21 @@ export class Game {
 
   /** A whole new world was loaded (campaign opened, save point restored...): every place is saved again. */
   replacedWorld(room: StoredRoom, oldIds: string[]) {
+    this.dropAsks();
     this.clearUndo(room);
     for (const id of oldIds) if (!room.places[id]) this.removedPlaces.add(id);
     for (const id of Object.keys(room.places)) this.changedPlaces.add(id);
   }
 
+  /**
+   * Set while several things happen as one (a group's attacks): nothing is saved or sent after
+   * each of them, only at the end, or before a question someone has to answer.
+   */
+  asOne = false;
+
   /** Saves the game (and its campaign) and sends the new state to everyone. */
   async commit(room: StoredRoom, except?: WebSocket): Promise<null> {
+    if (this.asOne) return null;
     // Every creature stands on the squares (older saves, things put down before their size was known).
     settleOnSquares(room);
     // Instant areas that have had their moment (in case the timer didn't run).
@@ -279,10 +298,17 @@ export class Game {
   }
 
   /** Keeps a roll in the game's roll history and shows it on every screen. */
-  recordRoll(room: StoredRoom, roll: DiceRoll, initiativeEntry?: { init: number | null }): DiceRoll {
-    if (initiativeEntry) initiativeEntry.init = roll.total;
+  recordRoll(room: StoredRoom, rolled: DiceRoll, initiativeEntry?: { init: number | null }, by?: Token | null): DiceRoll {
+    if (initiativeEntry) initiativeEntry.init = rolled.total;
+    // Whom the players can't see right now: kept with the roll, so it stays out of theirs for good.
+    const sight = this.partySight(room);
+    const targets = (rolled.outcomes ?? []).flatMap((o) => (o.targetId && room.tokens[o.targetId] && !playersSee(sight, room.tokens[o.targetId]) ? [o.targetId] : []));
+    const byUnseen = !!by && !playersSee(sight, by);
+    const roll = targets.length || byUnseen ? { ...rolled, unseen: { ...(byUnseen ? { by: true } : {}), targets } } : rolled;
     room.rolls = [roll, ...room.rolls].slice(0, 20);
-    this.sendTo(room, () => true, { type: 'dice', roll });
+    this.sendTo(room, (m) => m.role === 'dm', { type: 'dice', roll });
+    const seen = rollSeen(roll);
+    if (seen) this.sendTo(room, (m) => m.role !== 'dm', { type: 'dice', roll: seen });
     return roll;
   }
 
@@ -293,7 +319,7 @@ export class Game {
    * Tells every screen what a roll did to whom (see Strike): players only about creatures they
    * can see, and not who did it when that one is out of their sight.
    */
-  struck(room: StoredRoom, roll: DiceRoll, by: Token | null, what: Pick<Strike, 'with' | 'how' | 'damageType'>) {
+  struck(room: StoredRoom, roll: DiceRoll, by: Token | null, what: Pick<Strike, 'with' | 'how' | 'damageType' | 'weapon' | 'spell' | 'areaId'>) {
     const all = (roll.outcomes ?? []).flatMap((o): Strike[] =>
       o.targetId
         ? [{ id: roll.id, ...(by ? { by: by.id } : {}), to: o.targetId, ...what, result: o.result, damage: o.damage, ...(o.healed !== undefined ? { healed: o.healed } : {}), ...(o.fell ? { fell: true } : {}), ...(by && this.together?.ids.includes(by.id) ? { together: this.together.id } : {}) }]
@@ -305,6 +331,12 @@ export class Game {
     if (strikes.length) this.sendTo(room, (m) => m.role !== 'dm', { type: 'strikes', strikes });
   }
 
+  /** The group has made its last attack: the screens can add it all up. */
+  endTogether(room: StoredRoom) {
+    if (this.together) this.sendTo(room, () => true, { type: 'strikes', strikes: [], ended: this.together.id });
+    this.together = null;
+  }
+
   /**
    * The dice for a roll: rolled by the server, or, when this person rolls real dice,
    * asked from their device (they type in the numbers, or let the screen roll).
@@ -313,7 +345,8 @@ export class Game {
   async askDice(room: StoredRoom, memberId: string, label: string, groups: { sides: number; count: number }[]): Promise<number[][]> {
     const member = room.members[memberId];
     if (!groups.length || !member?.physicalDice || !this.isConnected(memberId)) return groups.map((g) => Array.from({ length: g.count }, () => randomInt(g.sides)));
-    const answer = (await this.ask([memberId], 120_000, { label, groups }))?.values;
+    // (the dice of a Reaction: the fight still waits, and the DM can go on, which rolls them here)
+    const answer = (await this.ask([memberId], 120_000, { label, groups }, this.reacting ? { name: member.role === 'dm' ? this.reacting : member.name, what: 'rolling dice', dm: member.role === 'dm' } : undefined))?.values;
     // Each value must be a real result of that die; anything missing is rolled by the server.
     return groups.map((g, gi) => {
       const given = Array.isArray(answer?.[gi]) ? (answer![gi] as unknown[]) : [];
@@ -333,20 +366,40 @@ export class Game {
     const askers = token.ownerId ? [token.ownerId] : Object.values(room.members).filter((m) => m.role === 'dm').map((m) => m.id);
     const there = askers.filter((id) => this.isConnected(id));
     if (!there.length) return null;
-    const answer = await this.ask(there, REACTION_MS, { label: card.title, groups: [], reaction: card }, { name: token.name, what: card.title });
+    const answer = await this.ask(there, REACTION_MS, { label: card.title, groups: [], reaction: card }, { name: token.name, what: card.title, dm: !token.ownerId });
     const choice = answer?.values?.[0];
     return answer && typeof choice === 'string' ? { by: answer.by, choice, ...(answer.attack ? { attack: answer.attack } : {}) } : null;
   }
 
+  /** Who makes an attack as a Reaction right now: the fight waits for its dice too. */
+  reacting: string | null = null;
+
   /** Whether the fight waits for someone's Reaction. */
   held(): boolean {
-    return [...this.asks.values()].some((a) => a.waiting);
+    return !!this.reacting || [...this.asks.values()].some((a) => a.waiting);
   }
 
-  /** The DM goes on without waiting for an answer. */
-  skipAsk(askId: string) {
+  /** Someone's connection closed: questions only they could answer end, unless they are back soon. */
+  checkAsks(gone?: WebSocket, graceMs = GONE_MS) {
+    for (const [askId, a] of this.asks) {
+      if (a.members.some((id) => this.isConnected(id, gone))) continue;
+      setTimeout(() => {
+        const still = this.asks.get(askId);
+        if (still && !still.members.some((id) => this.isConnected(id))) still.resolve(null);
+      }, graceMs);
+    }
+  }
+
+  /** Another world was loaded: nobody has to answer for the old one any more. */
+  private dropAsks() {
+    for (const a of this.asks.values()) a.resolve(null);
+  }
+
+  /** The DM goes on without waiting for an answer. False when there is no such question (any more). */
+  skipAsk(askId: string): boolean {
     const ask = this.asks.get(askId);
     if (ask?.waiting) ask.resolve(null);
+    return !!ask;
   }
 
   /** A device that (re)joins in the middle of a question gets it again. */
@@ -354,13 +407,17 @@ export class Game {
     for (const [askId, a] of this.asks) {
       const to = this.ctx.getWebSockets(member.id);
       if (a.members.includes(member.id)) for (const s of to) send(s, { type: 'dice:ask', askId, ...a.question });
-      else if (a.waiting && member.role !== 'player') for (const s of to) send(s, { type: 'dice:wait', askId, ...a.waiting });
+      else if (a.waiting && member.role !== 'player') for (const s of to) send(s, { type: 'dice:wait', askId, ...waitingFor(a.waiting, member.role) });
     }
   }
 
   /** Asks someone's devices (the first of `members` to answer) and waits; null after `timeoutMs`. `waiting`: the whole fight waits, for this. */
-  private async ask(members: string[], timeoutMs: number, question: AskQuestion, waiting?: { name: string; what: string }): Promise<AskAnswer | null> {
+  private async ask(members: string[], timeoutMs: number, question: AskQuestion, waiting?: Waiting): Promise<AskAnswer | null> {
     const askId = crypto.randomUUID();
+    // (what happened so far has to show before anyone can decide on it)
+    const asOne = this.asOne;
+    this.asOne = false;
+    if (asOne && this.room) await this.commit(this.room);
     const others = (m: StoredMember) => !!waiting && m.role !== 'player' && !members.includes(m.id);
     const answer = await new Promise<AskAnswer | null>((resolve) => {
       const timer = setTimeout(() => resolve(null), timeoutMs);
@@ -374,9 +431,10 @@ export class Game {
         },
       });
       for (const id of members) for (const s of this.ctx.getWebSockets(id)) send(s, { type: 'dice:ask', askId, ...question });
-      if (waiting && this.room) this.sendTo(this.room, others, { type: 'dice:wait', askId, ...waiting });
+      if (waiting && this.room) for (const role of ['dm', 'table'] as const) this.sendTo(this.room, (m) => m.role === role && others(m), { type: 'dice:wait', askId, ...waitingFor(waiting, role) });
     });
     this.asks.delete(askId);
+    this.asOne = asOne;
     if (this.room) this.sendTo(this.room, (m) => members.includes(m.id) || others(m), { type: 'dice:done', askId });
     return answer;
   }

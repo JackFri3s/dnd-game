@@ -280,6 +280,8 @@ export interface Combat {
   defeated?: { id: string; name: string; xp: number }[];
   /** Monsters of one kind that act at the same time, from the one whose turn it is on (DM only; left out when it's just one). */
   together?: string[];
+  /** Kinds of monster the DM plays one by one: they stand apart in the turn order. */
+  apart?: string[];
 }
 
 /** What a creature has used this turn (reset when its next turn starts). */
@@ -330,8 +332,9 @@ export interface RollOutcome {
 /**
  * Something that just happened to a creature: an attack, a spell, healing, a trap. Every screen
  * is told at once, just before the game's new state (so it still stands where it was), and only
- * about what the people there may see. The numbers at the creature come from here, and so can
- * anything that wants to show the blow itself.
+ * about what the people there may see. They come in the order they happened, those of one roll
+ * in one message; each screen notes when (`at`, see game.ts). The numbers at the creature come
+ * from here, and so can anything that wants to show the blow itself.
  */
 export interface Strike {
   /** The roll it came from: a Fireball strikes several creatures with one. */
@@ -342,7 +345,12 @@ export interface Strike {
   /** "Longsword", "Fireball", the trap's name. */
   with: string;
   how: 'melee' | 'ranged' | 'spell' | 'heal' | 'trap';
+  /** The rules weapon or spell (item or spell index), when it is one; the area the spell filled. */
+  weapon?: string;
+  spell?: string;
+  areaId?: string;
   damageType?: string;
+  /** 'crit' is a Critical Hit. */
   result: RollOutcome['result'];
   damage: number;
   healed?: number;
@@ -371,7 +379,7 @@ export interface Attempt {
   words: string;
   targetId?: string;
   /** Who rolls (the one with the idea, or everyone the DM asked). */
-  who: { tokenId: string; bonus?: number; d20?: number; total?: number; ok?: boolean }[];
+  who: { tokenId: string; bonus?: number; d20?: number; total?: number; ok?: boolean; /** A save that fails by itself (Stunned, Paralyzed…). */ auto?: boolean }[];
   /** What is rolled (see checkLabel in checks.ts). */
   check?: string;
   /** The number to beat: only the DM gets it, unless they show it. Null: none. */
@@ -560,6 +568,8 @@ export interface DiceRoll {
   total: number; // all kept dice + modifier
   at: number;
   outcomes?: RollOutcome[]; // attacks and saves: what happened to each target
+  /** DM only: the creatures in it the players couldn't see when it was rolled (see rollSeen). `by`: the one who rolled. */
+  unseen?: { by?: boolean; targets: string[] };
 }
 interface DiceRequest {
   label: string;
@@ -806,9 +816,10 @@ export interface Requests {
   'combat:next': { args: { together?: boolean }; result: null }; // DM or whoever's turn it is (`together`: DM, the whole group whose turn it is)
   /** DM: the monsters of one kind whose turn it is move and attack, one after another (see Combat.together). */
   'combat:together': {
-    args: { rows: { attackerId: string; targetId: string; moveTo?: { x: number; y: number }; attacks: (StrikeWith & { melee?: boolean })[] }[] };
+    args: { rows: { attackerId: string; targetId: string; moveTo?: { x: number; y: number }; attacks: (StrikeWith & { melee?: boolean; rangeFt?: number; longFt?: number })[] }[] };
     result: { rows: { attackerId: string; targetId: string; hits: { total: number; result: RollOutcome['result']; damage: number }[]; note?: string }[]; targets: { id: string; before: number | null; after: number | null }[] };
   };
+  'combat:apart': { args: { tokenId: string; apart: boolean }; result: null }; // DM: play this kind of monster one by one, or together again
   'combat:end': { args: Record<string, never>; result: null }; // DM
   'combat:use': { args: { tokenId: string; what: TurnUseKey; value: boolean }; result: null };
   'combat:rage': { args: { tokenId: string; on: boolean }; result: null };
@@ -869,6 +880,8 @@ export interface Requests {
       cast?: SpellCast; // a spell attack (Fire Bolt): its action and slot instead of the Attack action
       /** Eldritch Blast's beams, Scorching Ray's rays: the targets of the attacks after the first. */
       moreTargetIds?: string[];
+      rangeFt?: number; // a ranged attack's normal range, and its long one if it has it (Disadvantage beyond the normal one)
+      longFt?: number;
       weapon?: string; // the rules weapon (item index): its mastery property if the attacker has mastered it
       mastery?: boolean; // use the mastery property (Push and Topple are a choice); default yes
       cleave?: boolean; // Cleave's extra attack against a second creature
@@ -994,7 +1007,7 @@ export type ServerMessage =
   | { type: 'room:state'; state: RoomState }
   | { type: 'notice'; text: string }
   | { type: 'dice'; roll: DiceRoll }
-  | { type: 'strikes'; strikes: Strike[] }
+  | { type: 'strikes'; strikes: Strike[]; /** This group (Strike.together) has made its last attack. */ ended?: string }
   | { type: 'room:kicked' }
   | { type: 'undo'; items: { label: string; at: number }[] } // DM only: what can be undone, newest first
   | { type: 'dice:ask'; askId: string; label: string; groups: { sides: number; count: number }[]; reaction?: ReactionCard } // roll your real dice, or take a Reaction or not

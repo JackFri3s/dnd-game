@@ -101,6 +101,14 @@ export function biggestGroup(tokens: Token[], view: { w: number; h: number }, pr
   return best;
 }
 
+/** All these spots in view, their middle in the middle: as close as `most` allows, `room` being the free part of the screen. */
+export function seeAll(spots: { x: number; y: number }[], room: { w: number; h: number }, { most, least, pad = 1 }: { most: number; least: number; pad?: number }): Camera {
+  const [xs, ys] = [spots.map((p) => p.x), spots.map((p) => p.y)];
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const scale = Math.min(most, room.w / (x1 - x0 + 2 * pad), room.h / (y1 - y0 + 2 * pad));
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, scale: Math.max(least, scale) };
+}
+
 /**
  * Keeps the view inside the map: no grey strip past its edge when the party stands there.
  * (Tokens never stand closer to the edge than their own radius, so none is cut in half.)
