@@ -74,7 +74,8 @@ test('an Opportunity Attack is judged from where the creature still stood in rea
   assert.equal(r.error, null);
   assert.deepEqual(r.asked, ['g1']);
   assert.deepEqual([t.room.tokens.ana.x, t.room.tokens.ana.y], [16.5, 12.5]);
-  assert.ok(t.room.tokens.ana.stats!.hp!.current < 500, 'the strike landed');
+  // (hit or not: a natural 1 always misses)
+  assert.ok(t.got('ana', 'strikes').some((m) => m.strikes.some((s: Got) => s.by === 'g1' && s.to === 'ana')), 'the goblin struck');
   assert.equal(t.room.combat!.used.g1.reaction, true);
 });
 
