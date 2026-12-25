@@ -5,7 +5,7 @@
 
 import { dist, type Point } from '../geometry.ts';
 import { makeRng, type Rng } from '../random.ts';
-import { alongside, gateBlocks, gatePoint, rampartSolids, squareKey, squaresOn, strip, wallTops, type Rampart } from '../rampart.ts';
+import { alongside, gateBlocks, gatePoint, rampartSolids, squareKey, squaresOn, strip, wallTemper, wallTops, type Rampart, type Temper } from '../rampart.ts';
 import { polysOverlap, simplifyLine } from '../settle.ts';
 import { angleDiff, boxOf, distToPolyline, easeCorners, nearestOnLine, onSquare, overlaps, pointInPoly, r2, rect, segmentIntersection, toEdge, walker } from '../shapes.ts';
 import { crossings, depthIn, sidesOf, turnsOf, type Side } from './ring.ts';
@@ -30,9 +30,11 @@ export function villageDefence(rng: Rng, o: { asked: boolean; text: string; size
 }
 
 /** What a gate of a stone wall has beside it: how far from its way through the towers stand, how wide they are and how far they stand out. */
-const FLANK = { off: 4.5, w: 4, out: 2 };
+const FLANK = { off: 5, w: 6, out: 3 };
 /** The tower on a corner. */
-const CORNER = { w: 5, out: 2.2 };
+const CORNER = { w: 6.4, out: 3 };
+/** One along a side left bare. */
+const MIDDLE = { w: 5, out: 2 };
 
 export const BUILT: Record<Defence, { kind: Rampart['kind']; thick: number; high: number; walk: boolean; block: number; room: number }> = {
   // block: a gate's blocks along the wall, either side of its way through; room: how far its
@@ -259,7 +261,7 @@ export function planWall(village: Roads) {
 
   // ---- its towers (stone): bays standing out on the outside, open to the walk behind them ----
   // (`deep`: how far they reach back into the wall; before a guard room only up to its front)
-  const bay = (p: Point, a: number, wide: number, out: number, deep = make.thick / 2) => {
+  const bay = (p: Point, a: number, wide: number, out: number, deep = make.thick) => {
     const q = make.thick / 2 - deep + (deep + out) / 2;
     wall.towers.push({ x: p.x + Math.sin(a) * q, y: p.y - Math.cos(a) * q, w: wide, d: deep + out, a });
   };
@@ -271,7 +273,7 @@ export function planWall(village: Roads) {
       // (where the wall turns inwards, it sees along itself: no tower)
       if (turns[i] < 0.12) return;
       const before = sides[(i + sides.length - 1) % sides.length].u;
-      bay(s.a, Math.atan2(before.y + s.u.y, before.x + s.u.x), CORNER.w, CORNER.out + make.thick * 0.04);
+      bay(s.a, Math.atan2(before.y + s.u.y, before.x + s.u.x), CORNER.w, CORNER.out + make.thick * 0.04, make.thick / 2);
     });
     // (two of a kind beside every way through; a corner close by does for one)
     for (const o of openings)
@@ -290,8 +292,8 @@ export function planWall(village: Roads) {
         const n = Math.floor((y.t - x.t) / 17);
         for (let m = 1; m < n; m++) {
           const t = Math.round(x.t + ((y.t - x.t) * m) / n);
-          bay(on(i, t), angle(i), FLANK.w, FLANK.out);
-          standing[i].push({ t, r: FLANK.w / 2 });
+          bay(on(i, t), angle(i), MIDDLE.w, MIDDLE.out);
+          standing[i].push({ t, r: MIDDLE.w / 2 });
         }
       }
     });
@@ -356,6 +358,29 @@ export function planWall(village: Roads) {
     }
   tidyWall(wall);
 
+  /** Up against the inside of the wall, where the wall street leaves room: sheds, stalls, washing, what the watch needs. */
+  const leaning = (): GateYard[] => {
+    const rng = makeRng((village.seed ^ 0x1ea2) >>> 0);
+    const temper = wallTemper(village.seed, `${ctx.mood} ${ctx.description}`);
+    const deck = [...LEANING[temper]];
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    const out: GateYard[] = [];
+    let n = 0;
+    sides.forEach((s, side) => {
+      for (let t = rng.range(6, 9); t < s.len - 6; t += rng.range(8, 13)) {
+        const ground = [on(side, t - 4, make.thick / 2), on(side, t + 4, make.thick / 2), on(side, t + 4, make.thick / 2 + 2.1), on(side, t - 4, make.thick / 2 + 2.1)];
+        if (openings.some((o) => o.side === side && Math.abs(o.t - t) < o.w / 2 + (o.over === 'road' ? 8.5 : 6)) || clear.some((q) => polysOverlap(q, ground, 0.3))) continue;
+        const e = rng.chance(0.5) ? 1 : -1;
+        const things = deck[n++ % deck.length].map(([kind, dt, q, w, h, a = 0]) => ({ kind, ...on(side, t + e * dt, make.thick / 2 + q), w, h, a: angle(side) + a + rng.range(-0.04, 0.04), ...(kind === 'crate' ? { v: 1 } : {}) }));
+        out.push({ poly: ground, things });
+      }
+    });
+    return out;
+  };
+
   // ---- nothing else is built on it, up against it, or where people get to the stairs ----
   const outline = (poly: Point[], r: number): Keep => ({ pts: [...poly, poly[0]], box: boxOf(poly, r + 1.5), r });
   const beside = (l: Point[], off: number, r: number): Keep[] => {
@@ -365,6 +390,7 @@ export function planWall(village: Roads) {
   // (outside, a strip kept bare, so nobody creeps up on it)
   const bare = stone ? 3.2 : 1.8;
   const gateYards: GateYard[] = stone ? roadGates().map((o, i) => gateYard(o, clear, i, makeRng((village.seed ^ (0x9a7e + i * 77)) >>> 0))) : [];
+  if (stone) gateYards.push(...leaning());
   const wallKeep: Keep[] = [
     ...wall.lines.flatMap((l) => [...beside(l, 0, wall.thick / 2 + 0.6), ...beside(l, -wall.thick / 2 - bare, bare)]),
     ...wall.towers.map((t) => outline(rect(t.x, t.y, t.w, t.d, t.a), 0.9)),
@@ -379,6 +405,24 @@ export function planWall(village: Roads) {
   for (const poly of clear) grid.markPoly(poly, 1);
   return { wall, wallKeep, gateYards };
 }
+
+/** What leans on the inside of a wall, by the sort of place: kind, along, away from the wall, its size, turned. */
+type Lean = [kind: string, along: number, off: number, w: number, h: number, turn?: number];
+const SHED: Lean[] = [['lean-to', 0, 1, 3, 2], ['barrel', 2.1, 0.6, 1, 1], ['crate', 3.1, 0.65, 1, 1, 0.1], ['firewood', -2.7, 0.6, 2, 1]];
+const SMITH: Lean[] = [['lean-to', 0, 1, 3, 2], ['anvil', 2.2, 1.2, 1, 1], ['grindstone', 3.3, 0.7, 1, 1], ['coal', -2.2, 0.7, 1, 1], ['quench', -3.2, 0.7, 1, 1]];
+const STABLE: Lean[] = [['lean-to', 0, 1, 3, 2], ['trough', 2.7, 0.6, 2, 1], ['hay', -2.7, 0.7, 2, 1, 0.1], ['bucket', -1.9, 1.7, 1, 1]];
+const STALL: Lean[] = [['market stall', -0.6, 1.05, 3, 2], ['crate', 1.6, 0.6, 1, 1], ['sack', 2.5, 0.7, 1, 1, 0.5], ['basket', 1.7, 1.6, 1, 1]];
+const WASHING: Lean[] = [['clothes line', 0, 1, 3, 1], ['basket', 2.1, 1.1, 1, 1], ['bench', -2.8, 0.6, 2, 1]];
+const GOODS: Lean[] = [['stores', 0, 0.6, 2, 1], ['barrel', 1.6, 0.6, 1, 1], ['barrel', 2.5, 0.7, 1, 1], ['sack', -1.5, 0.7, 1, 1, 0.6], ['sack', -0.4, 1.6, 1, 1, 2]];
+const WOOD: Lean[] = [['firewood', -1.1, 0.6, 2, 1], ['firewood', 1, 0.65, 2, 1, 0.05], ['wheelbarrow', 2.9, 1, 1, 2, 0.4]];
+const DRILL: Lean[] = [['scarecrow', -1.6, 0.9, 1, 1], ['scarecrow', 0.6, 0.9, 1, 1], ['tool rack', 2.6, 0.6, 1, 1], ['bench', -3.2, 0.6, 2, 1]];
+const CART: Lean[] = [['handcart', 0, 1.1, 2, 3, Math.PI / 2], ['ladder', 2.8, 0.5, 2, 1], ['bucket', -2.2, 0.8, 1, 1]];
+const LEANING: Record<Temper, Lean[][]> = {
+  kept: [SHED, STABLE, WASHING, GOODS, CART, WOOD],
+  patched: [WASHING, SHED, WOOD, CART, WASHING, STABLE],
+  garrison: [SMITH, DRILL, STABLE, GOODS, SHED, WOOD],
+  merchants: [STALL, GOODS, STALL, CART, SMITH, WASHING],
+};
 
 /** The ground inside a gate: kept free, at the main gate cobbled right across the road and the wall street, and the things standing there. */
 export interface GateYard {
@@ -424,6 +468,8 @@ function gateYard(o: Opening, taken: Point[][], rank: number, rng: Rng): GateYar
     thing('farm cart', e * (j + 3.7), 5.7, 2, 3, Math.PI / 2 + rng.range(-0.2, 0.2)), thing('sack', e * (j + 5.7), 5.3, 1, 1, 0.4),
     // (where the guards sit)
     thing('bench', -e * (j + 1.7), 0.55, 2, 1), thing('barrel', -e * (j + 3.2), 0.6, 1, 1),
+    // (the town's notices, outside where everyone comes by)
+    thing('sign board', e * (j + 2.4), -g.d - 6.8, 2, 1),
     // (and water and hay for whoever waits)
     thing('trough', -e * (j + 1.9), 5.5, 2, 1, 0.05), thing('hay', -e * (j + 3.7), 5.9, 2, 1, -0.5),
   ];

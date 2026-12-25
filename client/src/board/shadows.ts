@@ -252,8 +252,8 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
   for (const f of walls) {
     // (stairs lower than the wall they go up)
     for (const s of rampartSolids({ ...f, ups: [], towers: [] })) sweepUp(s, f.high / 5);
-    // (its towers a storey higher)
-    for (const t of f.towers) sweepUp(rect(t.x, t.y, t.w, t.d, t.a), f.high / 5 + 1.6);
+    // (a palisade's lookouts a storey higher; stone towers stand well over the wall, those of its gates most of all)
+    for (const t of f.towers) sweepUp(rect(t.x, t.y, t.w, t.d, t.a), f.high / 5 + (f.kind === 'logs' ? 1.6 : t.w === 6 ? 3.6 : 2.8));
     for (const u of f.ups) {
       if (u.kind !== 'stairs') continue;
       const [a, b, c, d] = rect(u.x, u.y, u.w, u.d, u.a);

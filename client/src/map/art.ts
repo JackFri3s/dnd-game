@@ -267,6 +267,7 @@ function villageDrawing(place: Place): Drawing {
     roofs.push({ id: b.id ?? `old${i}`, layers: roof.layers });
     roofSpots.push(...roof.spots);
   });
+  roofs.unshift(...rampartLayers(by('rampart'), place).roofs);
   if (colour?.cloths.length) roofs.unshift({ id: 'cloths', layers: colour.cloths });
   if (colour) spots.push(...colour.spots);
   layers.push({ d: ruins, className: 'v-ruin' });

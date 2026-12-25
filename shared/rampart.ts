@@ -16,6 +16,15 @@ export type Rampart = Extract<Feature, { t: 'rampart' }>;
 /** The battlements (a town's) or the logs (a palisade's) along the outside: this wide. */
 export const parapetOf = (f: Rampart) => (f.kind === 'stone' ? 0.45 : 0.5);
 
+/** What sort of place keeps this wall: it tells in what stands on it and up against it, and how it is looked after. */
+export type Temper = 'kept' | 'patched' | 'garrison' | 'merchants';
+export function wallTemper(seed: number, words: string): Temper {
+  if (/war|siege|ruin|abandon|haunt|curs|desolat|burn|attack|undead|plague|poor|shabby/i.test(words)) return 'patched';
+  if (/garrison|fort|soldier|army|border|frontier/i.test(words)) return 'garrison';
+  if (/merchant|trade|trading|rich|wealthy|port\b/i.test(words)) return 'merchants';
+  return (['kept', 'garrison', 'merchants', 'patched'] as const)[(((seed ^ (seed >>> 7)) % 4) + 4) % 4];
+}
+
 // ---------------------------------------------------------------------------
 // Its shape, in pieces (for walls, for keeping clear of it, and for drawing it)
 // ---------------------------------------------------------------------------

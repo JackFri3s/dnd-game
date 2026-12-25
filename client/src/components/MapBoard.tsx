@@ -26,6 +26,7 @@ import {
 import { type Step, cellsOf, snapToSquare, spanOf, squaresCovered, squaresPath, squaresText } from '../../../shared/grid.ts';
 import { planMove, reachable, type MoveWorld } from '../../../shared/movement.ts';
 import { heightAt } from '../../../shared/rampart.ts';
+import { openWallRoofs } from '../map/rampart.ts';
 import { SIDE_ROTATION, facingSide } from '../seats.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 import type { Entrance } from '../../../shared/places.ts';
@@ -653,9 +654,9 @@ export function MapBoard({
     const place = state.place;
     if (!place || roofs === 'see-through') return '';
     const party = state.tokens.filter((t) => t.kind === 'player');
-    return place.features
-      .filter((f): f is Extract<typeof f, { t: 'building' }> => f.t === 'building' && !!f.id && (roofs === 'off' || party.some((t) => inBuilding(f, t))))
-      .map((b) => b.id)
+    const houses = place.features.filter((f): f is Extract<typeof f, { t: 'building' }> => f.t === 'building' && !!f.id && (roofs === 'off' || party.some((t) => inBuilding(f, t))));
+    // (and the roofs up on its walls, for whoever stands under one)
+    return [...houses.map((b) => b.id!), ...openWallRoofs(place, roofs === 'off' ? 'all' : state.tokens.filter((t) => t.up))]
       .sort()
       .join(',');
   }, [state.place, state.tokens, roofs]);
