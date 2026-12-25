@@ -11,6 +11,7 @@ import { sightOf } from '../../shared/vision.ts';
 import { pushAway } from '../../worker/room/rules.ts';
 import type { StoredRoom } from '../../worker/room/types.ts';
 import { ensureDoorIds, type Feature, type Place } from '../../shared/places.ts';
+import { railFenceLayers } from '../../client/src/map/fences.ts';
 import { gatePoint, squareKey, wallTops, wayBeside, type Rampart } from '../../shared/rampart.ts';
 import { pointInPoly } from '../../shared/shapes.ts';
 
@@ -213,4 +214,14 @@ test('pushed off the inner edge one falls and is hurt; the battlements hold one 
   const c = roomWith({ x: 10.5, y: 20.5, up: 15 });
   assert.equal(pushAway(c.room, { x: 9.5, y: 20.5 }, c.token, 2), 'pushed 10 ft');
   assert.equal(c.token.up, 15);
+});
+
+test("an older village's palisade, a gentle curve of short pieces, is drawn along the curve, not straight across", () => {
+  const pts = Array.from({ length: 41 }, (_, i) => ({ x: 30 + Math.cos(i * 0.07) * 20, y: 30 + Math.sin(i * 0.07) * 20 }));
+  const rails = railFenceLayers([pts], 3).find((l) => l.className.includes('w-outline'))!.d.split('M').slice(1);
+  assert.ok(rails.length > 12, `${rails.length} rails`);
+  for (const r of rails) {
+    const [x, y] = r.split('L')[2].split(/[ ,]/).map(Number);
+    assert.ok(Math.abs(Math.hypot(x - 30, y - 30) - 20) < 1.2, `a rail at ${x},${y} is off the curve`);
+  }
 });

@@ -124,7 +124,7 @@ async function masteryEffect(
       const size = target.stats?.size ?? characterOf(room, target)?.summary.load?.size ?? 'Medium';
       if (size === 'Huge' || size === 'Gargantuan') return { damage: 0, note: `Push: ${target.name} is too big to push` };
       const pushed = pushAway(room, attacker, target, 2);
-      return { damage: 0, note: pushed ? `Push: ${target.name} ${pushed.startsWith('pushed') ? 'is ' : ''}${pushed}` : `Push: something is in the way, ${target.name} isn't moved` };
+      return { damage: 0, note: pushed ? `Push: ${target.name} ${pushed.replace(/^pushed \d+ ft/, 'is $& away')}` : `Push: something is in the way, ${target.name} isn't moved` };
     }
     case 'cleave': {
       if (!combat || !o.myTurn || !o.melee || o.cleaving || combat.used[attacker.id]?.cleave) return none;

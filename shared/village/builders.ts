@@ -177,6 +177,8 @@ export function builders(village: Squared) {
     // (never in front of another building's door, and its own door never up against a wall)
     const dp = made.door.front;
     if (lots.hits(rect(dp.x, dp.y, 0.6, 0.6, 0), 0.7, [LOT.building])) return null;
+    // (nor with its doorstep on the wall round the place)
+    if (nearWall(wallKeep, rect(dp.x, dp.y, 0.6, 0.6, 0), 0.9)) return null;
     if (entrances.some((e) => e.kind === 'building' && made.footprint.some((poly) => pointInPoly(e, poly) || distToPolyline(e, [...poly, poly[0]]) < 1.2))) return null;
     village.count++;
     for (const poly of made.footprint) {

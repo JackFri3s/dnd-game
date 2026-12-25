@@ -296,6 +296,10 @@ function stairs(wall: Rampart, pts: Point[], from: number, taken: Point[][]): Po
     const built: Rampart = { ...wall, ups: [...wall.ups, { kind: 'stairs', ...box, d: box.d + 0.3, path: [...path, land] }] };
     const off = [0, 1, 2].map((n) => onSquare({ x: path[0].x + out.x * n, y: path[0].y + out.y * n }));
     if (off.some((q, i) => solid.has(key(q)) || (i > 0 && stepBlocked({ walls: [], features: [built] }, off[i - 1], q)))) continue;
+    // (nor over the foot of this one or another, nor so close that it stands on the wall's edge)
+    if (rampartSolids(built).some((o) => distToPolyline(path[0], [...o, o[0]]) < 0.1)) continue;
+    const now = squaresOf(built).solid;
+    if (built.ups.some((u) => now.has(key(u.path[0])))) continue;
     wall.ups = built.ups;
     return clear;
   }
