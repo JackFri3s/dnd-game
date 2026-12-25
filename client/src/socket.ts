@@ -3,6 +3,7 @@ import {
   CLOSE_KICKED,
   CLOSE_NO_ROOM,
   CLOSE_REPLACED,
+  CODE_LENGTH,
   type RequestName,
   type Requests,
   type Role,
@@ -11,23 +12,10 @@ import {
   type ReactionCard,
   type Strike,
 } from '../../shared/protocol.ts';
+import { forgetKept } from './kept.ts';
+import { read, write } from './storage.ts';
 
-// ---- small, failure-proof browser storage helpers ----
-export function read(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-export function write(key: string, value: string | null) {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, value);
-  } catch {
-    // storage unavailable (private mode): the app still works, it just can't auto-rejoin
-  }
-}
+export { read, write };
 
 /** A random id for this device, kept so it can rejoin the same game after a reload. */
 export const clientId: string = (() => {
@@ -50,6 +38,8 @@ export function loadSession(role: Role): SavedSession | null {
   }
 }
 export function saveSession(session: SavedSession | null, role: Role) {
+  // Left, removed or in another game: what was kept of the old one to read offline goes too.
+  if (role === 'player' && session?.code !== loadSession('player')?.code) forgetKept();
   write(`dnd.session.${role}`, session ? JSON.stringify(session) : null);
 }
 
@@ -73,6 +63,21 @@ export const createRoom = () =>
   api<{ code: string }>('/api/rooms', { method: 'POST', body: JSON.stringify({ clientId }) });
 export const peekRoom = (code: string) => api<RoomState>(`/api/rooms/${code}`);
 
+// ---- carrying a player over to the installed app or a new phone (worker/room/carry.ts) ----
+
+/** Whether nobody has played on this device yet: only then may it become someone's other device. */
+export const isFreshDevice = () => !['dnd.name', 'dnd.account', 'dnd.session.player', 'dnd.session.dm', 'dnd.session.table'].some((k) => read(k));
+
+/** Uses the code from the device someone plays on: this one is theirs too from now on. The page has to open again for it. */
+export async function carryOver(typed: string) {
+  const letters = typed.toUpperCase().replace(/[^A-Z]/g, '');
+  const code = letters.slice(0, CODE_LENGTH);
+  const { clientId: id, name } = await api<{ clientId: string; name: string }>(`/api/rooms/${code}/carry`, { method: 'POST', body: JSON.stringify({ code: letters.slice(CODE_LENGTH) }) });
+  if (!write('dnd.clientId', id)) throw new Error('This browser keeps nothing here (a private window?), so it can\'t remember you.');
+  write('dnd.name', name);
+  saveSession({ code }, 'player');
+}
+
 // ---- live connection to one game ----
 
 export type ConnectionStatus = 'connecting' | 'open' | 'closed';
@@ -83,6 +88,7 @@ interface Handlers {
   onState: (state: RoomState) => void;
   onStatus: (status: ConnectionStatus) => void;
   onEnd: (reason: EndReason) => void; // the game won't reconnect by itself
+  onVersion: (version: string) => void; // which build the server is
   onNotice: (text: string) => void; // a message from the game, e.g. "campaign opened elsewhere"
   onAim?: (by: string, aim: Aiming | null) => void; // what someone else is choosing
   onStrikes?: (strikes: Strike[], ended?: string) => void; // who was just hit, missed or healed
@@ -206,6 +212,7 @@ export class GameConnection {
         else p?.reject(new Error(msg.error));
       } else if (msg.type === 'busy') this.pending.get(msg.id)?.busy();
       else if (msg.type === 'room:state') this.handlers.onState(msg.state);
+      else if (msg.type === 'version') this.handlers.onVersion(msg.version);
       else if (msg.type === 'notice') this.handlers.onNotice(msg.text);
       else if (msg.type === 'aim') this.handlers.onAim?.(msg.by, msg.aim);
       else if (msg.type === 'strikes') this.handlers.onStrikes?.(msg.strikes, msg.ended);

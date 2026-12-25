@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { forgetKept } from './kept.ts';
 import { api, clientId, read, write } from './socket.ts';
 
 // Signing in (optional): a link sent by email. The account keeps a DM's list of campaigns,
@@ -52,6 +53,7 @@ export async function finishSignIn(code: string) {
 export async function signOut() {
   const s = current;
   set(null);
+  forgetKept();
   if (s) await api('/api/auth/signout', { method: 'POST', body: JSON.stringify({ session: s.session, clientId }) }).catch(() => {});
 }
 

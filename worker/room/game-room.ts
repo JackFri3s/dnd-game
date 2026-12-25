@@ -38,6 +38,9 @@ const HANDLERS: AllHandlers = {
   ...togetherRequests,
 };
 
+// The build this server is (vite.config.ts), the same as its screens.
+declare const __APP_VERSION__: string;
+
 /** What has to wait while someone decides on a Reaction. */
 const HELD = new Set<ClientMessage['type']>(['combat:next', 'combat:together', 'combat:attack', 'combat:save', 'combat:act', 'combat:cast', 'combat:casting', 'spell:effect', 'spell:missile', 'combat:heal', 'combat:concentrate', 'combat:use', 'combat:second-wind', 'spell:weapon', 'spell:summon', 'spell:revive', 'item:use', 'area:add', 'token:move', 'dm:undo']);
 
@@ -89,6 +92,13 @@ export class GameRoom extends DurableObject<Env> {
     return this.game.artTicketOk(ticket);
   }
 
+  /** Someone typed a player's code on their other device: who they are there from now on (see carry.ts). */
+  async carry(code: string): Promise<{ clientId: string; name: string } | null> {
+    if (!(await this.game.load())) return null;
+    const member = await this.game.takeCarry(code);
+    return member && { clientId: member.id, name: member.name };
+  }
+
   /** WebSocket connections arrive here. */
   async fetch(request: Request): Promise<Response> {
     const clientId = new URL(request.url).searchParams.get('clientId') ?? '';
@@ -103,6 +113,8 @@ export class GameRoom extends DurableObject<Env> {
     // Hibernation API: the game can sleep between messages without dropping connections.
     this.ctx.acceptWebSocket(server, [clientId]);
     server.serializeAttachment({ clientId } satisfies Attachment);
+    // First of all: which version runs here, so an older page notices (client/src/update.ts).
+    send(server, { type: 'version', version: __APP_VERSION__ });
     // The same device opened the game again (e.g. a second tab): the old one stops.
     for (const old of this.ctx.getWebSockets(clientId)) {
       if (old !== server) old.close(CLOSE_REPLACED, 'Opened on another tab or device.');

@@ -717,6 +717,8 @@ export interface Requests {
   join: { args: { role: 'player' | 'dm'; name: string; seat: SeatId | null; coDmKey?: string }; result: { member: Member } };
   rejoin: { args: Record<string, never>; result: { member: Member } };
   leave: { args: Record<string, never>; result: null };
+  /** A player: a code that makes another device (the installed app, a new phone) theirs. Works once, for a few minutes. */
+  'member:carry': { args: Record<string, never>; result: { code: string } };
   'seat:change': { args: { seat: SeatId }; result: null };
   'dm:kick': { args: { memberId: string; keepOut?: boolean }; result: null };
   'dm:letBackIn': { args: { memberId: string }; result: null };
@@ -1018,6 +1020,7 @@ export type ServerMessage =
   | { type: 'reply'; id: number; ok: false; error: string }
   | { type: 'busy'; id: number } // that request is still waiting for someone's dice or answer
   | { type: 'room:state'; state: RoomState }
+  | { type: 'version'; version: string } // the first message: which build the server is
   | { type: 'notice'; text: string }
   | { type: 'dice'; roll: DiceRoll }
   | { type: 'strikes'; strikes: Strike[]; /** This group (Strike.together) has made its last attack. */ ended?: string }

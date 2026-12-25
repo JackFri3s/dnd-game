@@ -142,6 +142,13 @@ export const sessionRequests = {
     return null;
   },
 
+  'member:carry': async (ctx) => {
+    const { game, room, me } = ctx;
+    // Only for players: a DM has campaign keys and an account.
+    requireRole(me, 'player');
+    return { code: room.code + (await game.newCarry(ctx.clientId)) } satisfies Requests['member:carry']['result'];
+  },
+
   'member:dice': async (ctx, msg) => {
     const { game, room, me } = ctx;
     requirePerson(me);

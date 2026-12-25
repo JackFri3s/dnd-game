@@ -3,6 +3,8 @@ import { getSettings } from './settings.ts';
 import { artLevel, startArt } from './art.ts';
 import { withoutFigure } from '../../shared/folk.ts';
 import { keepSame } from './keepSame.ts';
+import { keep } from './kept.ts';
+import { keepApp, serverVersion } from './update.ts';
 import type { DoorState } from '../../shared/places.ts';
 import type { Aiming, Member, RequestName, Requests, Role, RoomState, Strike, StrikeWith } from '../../shared/protocol.ts';
 import {
@@ -65,6 +67,11 @@ export class GameStore {
     this.snap = { ...this.snap, ...patch };
     if (patch.state) {
       this.snap.me = patch.state.members.find((m) => m.id === clientId) ?? null;
+      // A player's own things stay readable without a connection (never a DM's or a Main Screen's game).
+      if (this.role === 'player' && this.snap.me?.role === 'player' && loadSession('player')?.code === patch.state.code) {
+        keep(patch.state, clientId);
+        keepApp();
+      }
     }
     this.listeners.forEach((fn) => fn());
   }
@@ -192,6 +199,7 @@ export class GameStore {
         this.sent = state;
         this.show();
       },
+      onVersion: serverVersion,
       onNotice: (text) => {
         if (conn !== this.conn) return;
         this.set({ notice: text });

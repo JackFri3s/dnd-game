@@ -30,6 +30,7 @@ import { HandoutPopup, PlayerHandouts, PlayerMessages, TableHandout, useNewHando
 import { AttemptResult, RollAsk, SomethingElse } from '../components/Attempts.tsx';
 import { RollToasts } from '../components/RollToasts.tsx';
 import { Icon } from '../components/Icon.tsx';
+import { CarryCode } from '../components/Install.tsx';
 import { useCovered } from '../components/useCovered.ts';
 import type { Character } from '../../../shared/rules.ts';
 import { TableSound } from '../components/TableSound.tsx';
@@ -60,6 +61,7 @@ export function PlayerGame({
     return { ...at, scale: 56 };
   });
   const [menu, setMenu] = useState(false);
+  const [carrying, setCarrying] = useState(false);
   const side = usePanelSide();
   // The actions card can be tucked away to see more of the map.
   const [tucked, setTucked] = useState(false);
@@ -518,6 +520,10 @@ export function PlayerGame({
               <Icon name="info" size={18} />
               Rules help
             </button>
+            <button className={`button ${carrying ? 'on' : ''}`} aria-expanded={carrying} onClick={() => setCarrying(!carrying)} data-testid="carry-menu">
+              <Icon name="phone" size={18} />
+              Use the app or another phone
+            </button>
             {fullscreen.supported && (
               <button className="button" onClick={fullscreen.toggle}>
                 {fullscreen.on ? 'Leave full screen' : 'Full screen'}
@@ -526,6 +532,7 @@ export function PlayerGame({
             {!dm && <button className="button" onClick={onSwitchRole}>Be the Dungeon Master</button>}
             <button className="button danger" onClick={() => store.leave()}>Leave game</button>
           </div>
+          {carrying && <CarryCode store={store} />}
         </div>
       ) : (
         <footer className={`game-controls ${tucked && !aiming ? 'tucked' : ''}`}>

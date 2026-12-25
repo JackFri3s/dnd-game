@@ -5,6 +5,7 @@ export { Guard, Ops, Backups } from './ops.ts';
 export { Account } from './accounts.ts';
 import type { ErrorReport } from './ops.ts';
 import { accountId, normalEmail, sendSignInEmail } from './accounts.ts';
+import { appHelper } from './app.ts';
 import { ART_FILE, artBucket, artFile, isTicket } from './art.ts';
 import { SOUND_PATH, soundFile } from './sound.ts';
 
@@ -14,6 +15,7 @@ import { SOUND_PATH, soundFile } from './sound.ts';
 
 const CODE = `[A-Za-z]{${CODE_LENGTH}}`;
 const ROOM_PATH = new RegExp(`^/api/rooms/(${CODE})$`);
+const CARRY_PATH = new RegExp(`^/api/rooms/(${CODE})/carry$`);
 const WS_PATH = new RegExp(`^/ws/(${CODE})$`);
 const IMAGE_PATH = new RegExp(`^/api/rooms/(${CODE})/images/([0-9a-f-]{36})$`);
 const ART_PATH = /^\/api\/art\/([^/]+)$/;
@@ -207,6 +209,21 @@ export default {
     // A recording for the Main Screen (worker/sound.ts).
     const recording = url.pathname.match(SOUND_PATH);
     if (recording && request.method === 'GET') return soundFile(env, recording[1]);
+
+    // A player carries over to the installed app or a new phone, with the code from their own device (worker/room/carry.ts).
+    const carry = url.pathname.match(CARRY_PATH);
+    if (carry && request.method === 'POST') {
+      const g = guard(env, request);
+      if (await g.over('miss', LIMITS.miss.limit, LIMITS.miss.windowMs)) return tooMany();
+      const body = (await request.json().catch(() => null)) as { code?: unknown } | null;
+      const who = typeof body?.code === 'string' && body.code.length <= 20 ? await room(env, carry[1]).carry(body.code.toUpperCase()) : null;
+      if (who) return json(who);
+      await g.hit('miss', LIMITS.miss.limit, LIMITS.miss.windowMs);
+      return json({ error: 'That code doesn\'t work (any more). Ask for a new one on the device you play on.' }, 404);
+    }
+
+    // The installed app's helper (worker/app.ts).
+    if (url.pathname === '/sw.js') return appHelper(request, env);
 
     // A device connects to a game.
     const ws = url.pathname.match(WS_PATH);

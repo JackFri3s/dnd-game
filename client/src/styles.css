@@ -407,7 +407,7 @@ label.check input, .check-row input { width: auto; margin: 0; }
 .code-boxes:focus-within .code-box.next { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 /* Ways to choose (home, making a character): the one card, an icon in a ring, a title and a line. */
 .ways { display: flex; flex-direction: column; gap: var(--sp-3); }
-.card.choice.way { display: flex; align-items: center; gap: 14px; padding: var(--sp-4); text-align: left; text-decoration: none; }
+.card.choice.way { display: flex; flex-direction: row; align-items: center; gap: 14px; padding: var(--sp-4); text-align: left; text-decoration: none; }
 .way strong { display: block; font: 400 var(--fs-xl)/1.15 var(--font-head); color: var(--text); }
 .way-text { display: block; margin-top: 2px; color: var(--text-soft); line-height: 1.3; }
 .way > .icon:last-child { color: var(--accent); }
@@ -431,6 +431,23 @@ label.check input, .check-row input { width: auto; margin: 0; }
   .home .lead-phone:not(.lead-desk) { border-color: var(--line-strong); box-shadow: var(--card-frame); }
   .book-left .lede.fine { margin-top: auto; font-style: italic; }
 }
+/* Installing the app, carrying a player over to it, and "a new version is ready". */
+.install-card, .carry-over { display: flex; flex-direction: column; gap: var(--sp-3); }
+.install-card > .text-button { align-self: center; }
+.home .install-card, .home .carry-over, .home .carry-open { margin-bottom: var(--sp-3); }
+.install-head { display: flex; align-items: center; gap: var(--sp-3); }
+.install-head img { flex: none; }
+.install-steps { list-style: none; margin: 0; padding: 0; }
+.install-steps li { display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; padding: var(--sp-2) 0; border-top: 1px dashed var(--line-strong); }
+.install-steps .icon { flex: none; color: var(--accent); }
+.install-row .button { margin-top: var(--sp-2); }
+.carry-code { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); text-align: center; }
+.carry-letters { font: 700 var(--fs-xl)/1.2 var(--font-ui); letter-spacing: 0.08em; }
+.carry-over input { margin: 0; min-height: 50px; font: 600 var(--fs-l) var(--font-ui); letter-spacing: 0.08em; text-align: center; }
+.update-card { position: fixed; z-index: 45; left: 50%; translate: -50% 0; bottom: max(12px, env(safe-area-inset-bottom)); width: min(420px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: var(--sp-3); background-color: var(--bg); box-shadow: 0 8px 30px rgb(30 15 5 / 0.45), var(--card-frame); }
+.update-card .button { flex: 1; }
+.offline-line { display: flex; align-items: center; gap: var(--sp-2); margin: 0; }
+.offline-line .icon { flex: none; color: var(--accent); }
 /* People at the table: a face, the name, how they are doing. */
 .list.people li { gap: var(--sp-3); }
 .list.rows li { padding: 0; }

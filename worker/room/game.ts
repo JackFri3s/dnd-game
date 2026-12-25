@@ -3,6 +3,7 @@ import { publicPlace, summarize } from '../../shared/places.ts';
 import type { Aiming, CampaignSummary, DiceRoll, Member, ReactionCard, RoomState, ServerMessage, StoredPlace, Strike, StrikeWith, Token, World } from '../../shared/protocol.ts';
 import type { Woken } from '../../shared/folk.ts';
 import { markExplored, sightBlockers, sightOf, type Sight, type Viewer } from '../../shared/vision.ts';
+import { type Carry, carryCode, giveCarry, takeCarry } from './carry.ts';
 import { randomInt } from './dice.ts';
 import { forPlayers, fullState, personal, playersSee, rollSeen, strikesSeen } from './players.ts';
 import { darkvisionOf } from './rules.ts';
@@ -154,6 +155,24 @@ export class Game {
     const room = await this.load();
     const t = await this.ctx.storage.get<{ memberId: string; until: number }>(`art:${ticket}`);
     return !!room && !!t && t.until > Date.now() && !!room.members[t.memberId];
+  }
+
+  // ---------- carrying a player over to another device (carry.ts) ----------
+
+  /** A code for this player to become themselves on another device. */
+  async newCarry(memberId: string): Promise<string> {
+    const code = carryCode();
+    await this.ctx.storage.put('carry', giveCarry(await this.ctx.storage.get<Carry>('carry'), memberId, code, Date.now()));
+    return code;
+  }
+
+  /** Whose code this is (it's used up now); null when it's wrong, or they are no longer a player here. */
+  async takeCarry(code: string): Promise<StoredMember | null> {
+    const room = await this.load();
+    const { memberId, left } = takeCarry(await this.ctx.storage.get<Carry>('carry'), code, Date.now());
+    await this.ctx.storage.put('carry', left);
+    const member = memberId ? room?.members[memberId] : undefined;
+    return member?.role === 'player' ? member : null;
   }
 
   /** Marks a place for saving; `resend` (default) also sends the map to every screen again. */
