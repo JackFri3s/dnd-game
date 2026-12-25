@@ -17,7 +17,7 @@ export function outskirts(village: Yarded) {
   // the houses there put out)
   for (const y of gateYards) {
     const P = (q: Point[]) => q.map((p) => ({ x: r2(p.x), y: r2(p.y) }));
-    if (y.paved) features.push({ t: 'square', poly: P(y.paved.poly), core: P(y.paved.core), shape: 'long', edge: 0.55 }, { t: 'square', poly: P(y.paved.way), shape: 'long', edge: 1 });
+    if (y.paved) features.push({ t: 'square', poly: P(y.paved.poly), core: P(y.paved.core), shape: 'long', edge: 0.7 }, { t: 'square', poly: P(y.paved.way), shape: 'long', edge: 1 });
     for (const x of y.things) {
       const poly = rect(x.x, x.y, x.w * 0.92, x.h * 0.92, x.a);
       if (roads.some((r) => poly.some((q) => distToPolyline(q, r.pts) < r.w / 2 + (r.lane ? 0 : 0.3))) || lots.hits(poly, 0.02)) continue;

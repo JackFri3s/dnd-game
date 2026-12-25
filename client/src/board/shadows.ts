@@ -51,7 +51,7 @@ const LIFT = new Set(['clothes line', 'lamp post', 'sign', 'scarecrow']);
  * Things whose shadow is cast from their picture's own outline (open shapes: a stall's canopy, a
  * cart's shafts, a lamp post); the rest are near enough a box or a disc, and quicker.
  */
-const OUTLINED = new Set(['market stall', 'small stall', 'stall', 'wagon', 'farm cart', 'cart', 'handcart', 'wheelbarrow', 'lean-to', 'clothes line', 'lamp post', 'sign', 'sign board', 'bench', 'scarecrow', 'ladder', 'farm tools', 'horse', 'ox', 'goat', 'sheep', 'pig', 'dog', 'cat', 'chicken', 'townsfolk', 'coop', 'tent', 'log', 'stone', 'rock']);
+const OUTLINED = new Set(['market stall', 'small stall', 'stall', 'wagon', 'farm cart', 'cart', 'handcart', 'wheelbarrow', 'trough', 'hay', 'lean-to', 'clothes line', 'lamp post', 'sign', 'sign board', 'bench', 'scarecrow', 'ladder', 'farm tools', 'horse', 'ox', 'goat', 'sheep', 'pig', 'dog', 'cat', 'chicken', 'townsfolk', 'coop', 'tent', 'log', 'stone', 'rock']);
 /** Decor by its first key: how tall. */
 const DECOR_HEIGHT: Record<string, number> = { bush: 0.45, stump: 0.4, rock: 0.4, stone: 0.15, log: 0.35, cart: 0.9, hay: 0.8, 'lean-to': 1.3, firewood: 0.5, wheelbarrow: 0.5 };
 

@@ -335,7 +335,9 @@ function cobblesOf(sq: Extract<Feature, { t: 'square' }>, place: Place, k: numbe
   // The edge broken at three sizes: broad bays and tongues, patches a few squares across, and
   // worn-through holes of earth well inside.
   const broken = 0.5 + 0.5 * loose;
-  const edgeLow = G8((x, y) => ((N.fbm(x * 0.5, y * 0.5) - 0.5) * 0.6 + (NH.fbm(x * 0.28 + 30, y * 0.28) - 0.5) * 0.8 - sstep(0.62, 0.66, NH.fbm(x * 0.22, y * 0.22)) * 1.2) * broken);
+  // (a small yard, as behind a town's gate, is worn at its edge but has no holes in it)
+  const holes = bw * bh < 420 ? 0 : 1.2;
+  const edgeLow = G8((x, y) => ((N.fbm(x * 0.5, y * 0.5) - 0.5) * 0.6 + (NH.fbm(x * 0.28 + 30, y * 0.28) - 0.5) * 0.8 - sstep(0.62, 0.66, NH.fbm(x * 0.22, y * 0.22)) * holes) * broken);
   const grimeAt = G8((x, y) => NG.fbm(x * 0.35, y * 0.35));
   const wornAt = G8((x, y) => NW.fbm(x * 0.5, y * 0.5));
   const jointAt = G8((x, y) => (NE.fbm(x * 0.5, y * 0.5) - 0.5) * 0.45 + (NE.value(x * 1.6 + 50, y * 1.6) - 0.5) * 0.2);
