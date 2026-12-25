@@ -8,7 +8,7 @@ import { createServer, request } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
-import { check, quietFor, startGame, until } from './helpers.mjs';
+import { check, device, quietFor, startGame, until } from './helpers.mjs';
 
 const NEXT = 'newvers';
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
@@ -64,6 +64,18 @@ async function inFront(base, next) {
 const script = (page) => page.evaluate(() => document.querySelector('script[type="module"]').src);
 
 export default async function (t) {
+  // The helper is being switched off (it doesn't say which version it is): that is no new version.
+  const plain = await device(t);
+  await plain.addInitScript(() => {
+    const reg = Object.assign(new EventTarget(), { waiting: { postMessage: () => (window.askedVersion = true) }, update: async () => {} });
+    Object.defineProperty(navigator, 'serviceWorker', { value: { register: async () => reg, getRegistration: async () => reg } });
+  });
+  await plain.goto(t.base + '/');
+  await until(() => plain.evaluate(() => window.askedVersion), 'the page looks at the helper that waits');
+  await quietFor(plain, 3500);
+  check((await plain.getByTestId('update-card').count()) === 0, 'no question about a new version');
+  await plain.close();
+
   const dir = mkdtempSync(join(tmpdir(), 'next-version-'));
   // (building points the local server's settings at the new build: put that back, or the next `serve:test` would start it)
   const settings = '.wrangler/deploy/config.json';

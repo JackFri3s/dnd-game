@@ -64,8 +64,11 @@ function versionOf(worker: ServiceWorker): Promise<string | null> {
 async function lookAtWaiting(reg: ServiceWorkerRegistration) {
   const waiting = reg.waiting;
   if (!waiting) return;
+  const version = await versionOf(waiting);
+  // (it doesn't say: the helper is being switched off (worker/app.ts), which is no new version)
+  if (version === null) return;
   // This page is of that version already (it came from the server): nothing to ask, let it take over.
-  if ((await versionOf(waiting)) === APP_VERSION) waiting.postMessage('take-over');
+  if (version === APP_VERSION) waiting.postMessage('take-over');
   else found();
 }
 
