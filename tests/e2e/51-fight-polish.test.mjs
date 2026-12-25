@@ -70,6 +70,12 @@ export default async function (t) {
   };
   await dm.getByTestId('decide-card').waitFor();
   await clear('decide-card', ['Ana', 'Ben', 'Goblin Warrior']);
+  // Opened further it still leaves them free.
+  await dm.getByTestId('card-more').click();
+  await dm.getByTestId('effect-prone').waitFor();
+  await dm.waitForTimeout(700);
+  await clear('decide-card', ['Ana', 'Ben', 'Goblin Warrior']);
+  await dm.getByTestId('card-more').click();
   // Dragged under it, the map gets the window out of the way once it rests.
   const [card, me] = [await dm.getByTestId('decide-card').boundingBox(), await centre(dm.getByTestId('token-Ana'))];
   const from = { x: board.x + board.width / 2, y: board.y + board.height - 60 };

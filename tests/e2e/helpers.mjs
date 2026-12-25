@@ -182,7 +182,13 @@ export async function allActions(page) {
 }
 /** Taps the middle of a token (once the map is still). */
 export async function tapToken(page, name) {
-  const at = await centre(page.getByTestId(`token-${name}`));
+  const token = page.getByTestId(`token-${name}`);
+  // (a sheet growing over it a moment later moves the map: tapped only once it is free)
+  const at = await until(async () => {
+    const p = await centre(token);
+    const free = await page.evaluate(({ x, y }) => !document.elementFromPoint(x, y)?.closest('.game-controls, .player-top'), p);
+    return free && p;
+  }, `${name} should be free to tap`);
   await page.mouse.click(at.x, at.y);
 }
 

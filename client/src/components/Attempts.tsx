@@ -315,7 +315,8 @@ function DecideCard({ store, state, attempt, run }: { store: GameStore; state: R
     }));
   const targets = first && !near.some((t) => t.id === first.id) ? [first, ...near] : near;
   return (
-    <div className="hud decide-card stack-sm" data-testid="decide-card">
+    <div className={`hud decide-card stack-sm ${more ? 'opened' : ''}`} data-testid="decide-card">
+     <div className="stack-sm">
       <div className="react-head">
         {me && <TokenFace token={me} state={state} size={36} />}
         <div>
@@ -331,7 +332,9 @@ function DecideCard({ store, state, attempt, run }: { store: GameStore; state: R
         <button className="button" onClick={() => answer('no')} data-testid="decide-no">No</button>
       </div>
       <MoreButton open={more} onToggle={() => setMore(!more)} words="What happens, and more" />
-      {more && first && (
+     </div>
+     {more && <div className="stack-sm">
+      {first && (
         <>
           <span className="field-label">If it works</span>
           {targets.length > 1 && (
@@ -348,13 +351,14 @@ function DecideCard({ store, state, attempt, run }: { store: GameStore; state: R
           </div>
         </>
       )}
-      {more && <ShowNumber show={show} onShow={setShow} />}
-      {more && inTurn && (
+      <ShowNumber show={show} onShow={setShow} />
+      {inTurn && (
         <label className="check">
           <input type="checkbox" checked={free} onChange={(e) => setFree(e.target.checked)} />
           Free: it doesn't use their Action
         </label>
       )}
+     </div>}
     </div>
   );
 }
@@ -377,7 +381,8 @@ export function AskForRoll({ store, state, onDone }: { store: GameStore; state: 
       (e: Error) => setError(e.message),
     );
   return (
-    <div className="stack-sm" data-testid="ask-for-roll">
+    <div className={`stack-sm ${more ? 'opened' : ''}`} data-testid="ask-for-roll">
+     <div className="stack-sm">
       <h3 className="section-title">Ask for a roll</h3>
       <div className="pill-grid" role="group" aria-label="Who rolls">
         {party.map((t) => (
@@ -402,16 +407,17 @@ export function AskForRoll({ store, state, onDone }: { store: GameStore; state: 
         <button className="button" disabled={!who.length} onClick={() => void send(true)} data-testid="ask-secret">Roll in secret</button>
       </div>
       <MoreButton open={more} onToggle={() => setMore(!more)} words="Tell them why, and more" />
+      <p className="hint">Rolled in secret: only you see it, and nobody knows.</p>
+     </div>
       {more && (
-        <>
+        <div className="stack-sm">
           <label className="field">
             <span className="field-label">What they read</span>
             <input value={words} maxLength={200} onChange={(e) => setWords(e.target.value)} placeholder="Something moves in the dark" />
           </label>
           {dc !== null && <ShowNumber show={show} onShow={setShow} />}
-        </>
+        </div>
       )}
-      <p className="hint">Rolled in secret: only you see it, and nobody knows.</p>
     </div>
   );
 }

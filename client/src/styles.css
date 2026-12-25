@@ -1160,6 +1160,11 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .dm-attempts select.pill { width: auto; max-width: 92px; padding: 0 4px 0 10px; }
 .dm-attempts .pill { padding: 3px 8px; }
 .decide-card h3 { font-size: var(--fs-l); }
+/* Opened, it grows sideways rather than down over the map. */
+@container (min-width: 780px) {
+  .dm-attempts:has(.opened) { width: 744px; }
+  .dm-attempts .opened { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--sp-5, 24px); align-items: start; }
+}
 .card-more { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; }
 .dm-attempts .hud { position: static; padding: var(--sp-3) var(--sp-4); border-radius: var(--r); background: var(--paper); background-color: var(--bg); box-shadow: var(--burn), var(--lift); }
 .attempt-wait { display: flex; align-items: flex-start; gap: var(--sp-2); }
