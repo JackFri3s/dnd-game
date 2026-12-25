@@ -39,7 +39,7 @@ const HANDLERS: AllHandlers = {
 };
 
 /** What has to wait while someone decides on a Reaction. */
-const HELD = new Set<ClientMessage['type']>(['combat:next', 'combat:together', 'combat:attack', 'combat:save', 'combat:act', 'combat:cast', 'combat:casting', 'spell:effect', 'spell:missile', 'spell:weapon', 'token:move', 'dm:undo']);
+const HELD = new Set<ClientMessage['type']>(['combat:next', 'combat:together', 'combat:attack', 'combat:save', 'combat:act', 'combat:cast', 'combat:casting', 'spell:effect', 'spell:missile', 'combat:heal', 'combat:concentrate', 'combat:use', 'combat:second-wind', 'spell:weapon', 'spell:summon', 'spell:revive', 'item:use', 'area:add', 'token:move', 'dm:undo']);
 
 /**
  * One game. Every device in the game holds a WebSocket to the same GameRoom,
@@ -141,6 +141,7 @@ export class GameRoom extends DurableObject<Env> {
 
   async webSocketClose(ws: WebSocket) {
     const room = await this.game.load();
+    this.game.checkAsks(ws);
     if (room) this.game.broadcast(room, ws);
   }
 

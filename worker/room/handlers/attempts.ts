@@ -4,7 +4,7 @@ import type { Ability } from '../../../shared/rules.ts';
 import { cleanText, num, requirePerson, requireRole } from '../clean.ts';
 import { d20Roll, randomInt } from '../dice.ts';
 import type { Game } from '../game.ts';
-import { addCondition, characterOf, checkBonus, damage, exhaustionPenalty, isTurnOf, markUsed, pushAway, rollSave, saveOf, sheetOf } from '../rules.ts';
+import { addCondition, characterOf, checkBonus, damage, exhaustionPenalty, isTurnOf, markUsed, pushAway, rollSave, saveMode, saveOf, sheetOf } from '../rules.ts';
 import { rollerOf } from '../tokens.ts';
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
 import { requireSeen } from './attacks.ts';
@@ -35,17 +35,24 @@ function bonusOf(room: StoredRoom, t: Token, check: string): number {
   return check in SKILLS ? checkBonus(room, t, check, SKILLS[check]) : checkBonus(room, t, null, check as Ability);
 }
 
-/** Rolls it for one creature (its player's real dice, if they use them). */
-async function rollCheck(game: Game, room: StoredRoom, t: Token, check: string, byId: string): Promise<{ d20: number; bonus: number; total: number }> {
-  const ask = () => game.askDice(room, rollerOf(room, t, byId), `${t.name}: ${checkLabel(check)}`, [{ sides: 20, count: 1 }]);
+/** The dice for it: two for a save with Advantage or Disadvantage, none for one that fails by itself. */
+const diceOf = (room: StoredRoom, t: Token, check: string) => {
+  const save = check.startsWith('save-') ? saveMode(room, t, check.slice(5) as Ability) : null;
+  return { count: save?.mode ? 2 : 1, auto: !!save?.autoFail, mode: save?.mode ?? null };
+};
+
+/** What was rolled, added up. `dice`: the d20 (or both of them). */
+function addUp(room: StoredRoom, t: Token, check: string, dice: number[]) {
   if (check.startsWith('save-')) {
-    const r = rollSave(room, t, check.slice(5) as Ability, (await ask())[0]);
-    return { d20: r.d20, bonus: r.total - r.d20, total: r.total };
+    const r = rollSave(room, t, check.slice(5) as Ability, dice);
+    return { d20: r.d20, bonus: r.total - r.d20, total: r.total, ...(r.autoFail ? { auto: true } : {}) };
   }
   const bonus = bonusOf(room, t, check);
-  const [[d20]] = await ask();
-  return { d20, bonus, total: d20 + bonus };
+  return { d20: dice[0], bonus, total: dice[0] + bonus };
 }
+
+/** Whether that is enough. */
+const enough = (r: { total: number; auto?: boolean }, dc: number | null | undefined) => (r.auto ? { ok: false } : dc ? { ok: r.total >= dc } : {});
 
 function cleanEffect(room: StoredRoom, raw: unknown): AttemptEffect | undefined {
   const e = raw as Partial<AttemptEffect> | undefined;
@@ -71,7 +78,7 @@ function takeEffect(game: Game, room: StoredRoom, a: Attempt) {
       id: crypto.randomUUID(), byId: 'dm', byName: by?.name ?? target.name, label: `${by?.name ?? 'It'}: ${a.words.slice(0, 40)}`,
       groups: [{ sides: 6, rolls: [rolled], kept: [rolled], total: rolled }], modifier: 0, total: rolled, at: Date.now(),
       outcomes: [{ target: target.name, targetId: target.id, result: 'hit', damage: dealt.dealt, ...(dealt.fell ? { fell: true } : {}), ...(dealt.note ? { note: dealt.note } : {}) }],
-    });
+    }, undefined, by);
     a.rollIds = [...(a.rollIds ?? []), roll.id];
     game.struck(room, roll, by ?? null, { with: 'a clever idea', how: 'melee', damageType: 'bludgeoning' });
   }
@@ -151,9 +158,8 @@ export const attemptRequests = {
     if (msg.secret) {
       // Rolled here, for the DM's eyes only: nothing of it is kept or sent to anyone else.
       const results = who.map((id) => {
-        const t = room.tokens[id];
-        const r = msg.check.startsWith('save-') ? rollSave(room, t, msg.check.slice(5) as Ability).total : randomInt(20) + bonusOf(room, t, msg.check);
-        return { tokenId: id, total: r, ...(dc ? { ok: r >= dc } : {}) };
+        const r = addUp(room, room.tokens[id], msg.check, [randomInt(20), randomInt(20)]);
+        return { tokenId: id, total: r.total, ...enough(r, dc) };
       });
       return { results } satisfies Requests['try:request']['result'];
     }
@@ -177,11 +183,17 @@ export const attemptRequests = {
     const key = `${a.id}/${token.id}`;
     if (mine.total !== undefined || rolling.has(key)) throw new GameError('You have already rolled.');
     rolling.add(key);
-    const r = await rollCheck(game, room, token, a.check, me.id).finally(() => rolling.delete(key));
-    if (!room.attempts?.includes(a)) throw new GameError('The DM took the question back.');
-    Object.assign(mine, r, a.dc ? { ok: r.total >= a.dc } : {});
-    const label = `${token.name}: ${checkLabel(a.check)}`;
-    const roll = game.recordRoll(room, d20Roll(me.id, token.name, label, r.d20, r.bonus, { target: token.name, result: 'info', damage: 0, note: a.words || checkLabel(a.check) }));
+    const { count, auto, mode } = diceOf(room, token, a.check);
+    const label = `${token.name}: ${checkLabel(a.check)}${mode && !auto ? (mode === 'adv' ? ' (advantage: roll two d20)' : ' (disadvantage: roll two d20)') : ''}`;
+    // (a save that fails by itself needs no dice)
+    const [dice] = auto ? [[randomInt(20), randomInt(20)]] : await game.askDice(room, rollerOf(room, token, me.id), label, [{ sides: 20, count }]).finally(() => rolling.delete(key));
+    rolling.delete(key);
+    if (!room.attempts?.includes(a) || room.tokens[token.id] !== token) throw new GameError('The DM took the question back.');
+    const r = addUp(room, token, a.check, dice);
+    Object.assign(mine, r, enough(r, a.dc));
+    const rolled = d20Roll(me.id, token.name, `${token.name}: ${checkLabel(a.check)}`, r.d20, r.bonus, { target: token.name, result: 'info', damage: 0, note: r.auto ? 'fails automatically' : a.words || checkLabel(a.check) });
+    if (count > 1 && !r.auto) rolled.groups = [{ ...rolled.groups[0], rolls: dice }];
+    const roll = game.recordRoll(room, rolled, undefined, token);
     a.rollIds = [...(a.rollIds ?? []), roll.id];
     if (a.who.every((w) => w.total !== undefined || !room.tokens[w.tokenId])) finish(game, room, a, a.who.every((w) => w.ok !== false));
     return game.commit(room);

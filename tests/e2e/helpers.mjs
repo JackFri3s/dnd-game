@@ -243,8 +243,17 @@ export async function nextTurnUntil(dm, ready, message, most = 8) {
   check(await ready(), message);
 }
 
-/** On a player's phone: the fight moved on to their turn (the DM presses Next turn). */
-export const toTurnOf = (dm, p) => nextTurnUntil(dm, async () => (await p.getByTestId('end-turn').count()) > 0, "it should become the player's turn");
+/**
+ * On a player's phone: the fight moved on to their turn (the DM presses Next turn). Whose turn it
+ * is, is read on the DM's side: the phone hears it a moment later, and asked too early the DM
+ * would press on past it. Then the phone has to show it too.
+ */
+export async function toTurnOf(dm, p) {
+  const mine = await p.getByTestId('combat-bar').getAttribute('data-token');
+  await dm.getByTestId('tab-combat').click();
+  await nextTurnUntil(dm, async () => (await dm.getByTestId('combat-panel').getAttribute('data-now')) === mine, "it should become the player's turn");
+  await p.getByTestId('end-turn').waitFor();
+}
 
 /** Makes a place from the DM's World tab and takes the party there. */
 export async function makePlace(dm, { kind = 'Village', description = '', size } = {}) {

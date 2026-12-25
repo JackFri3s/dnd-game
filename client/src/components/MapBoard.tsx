@@ -5,6 +5,7 @@ import { WeatherLayer } from './WeatherLayer.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { MapEngine } from '../board/engine.ts';
 import type { OverlaySpec, Picked, TokenSpec } from '../board/overlay.ts';
+import { tagSizes } from '../board/tags.ts';
 import { SvgWalker } from '../board/walk.ts';
 import { exploredPictures, paintFog, type FogColours, type FogPicture } from '../board/fog.ts';
 import { hourOf, lightFor, tileGrade } from '../board/light.ts';
@@ -17,13 +18,12 @@ import {
   dist,
   fromCaster,
   geometryOfArea,
-  geometryPath,
   inAreaSquares,
   onBoard,
   squaresOfArea,
   type Point,
 } from '../../../shared/geometry.ts';
-import { type Step, cellsOf, snapToSquare, spanOf, squaresCovered, squaresPath, squaresText } from '../../../shared/grid.ts';
+import { type Step, cellsOf, outlineOf, snapToSquare, spanOf, squaresCovered, squaresPath, squaresText } from '../../../shared/grid.ts';
 import { planMove, reachable, type MoveWorld } from '../../../shared/movement.ts';
 import { heightAt } from '../../../shared/rampart.ts';
 import { SIDE_ROTATION, facingSide } from '../seats.ts';
@@ -446,13 +446,13 @@ export function MapBoard({
         const label = { x: top.x, y: top.y - 0.12 };
         while (labels.some((l) => Math.abs(l.x - label.x) < 2 && Math.abs(l.y - label.y) < 0.4)) label.y -= 0.42;
         labels.push(label);
-        return { area: a, d: squaresPath(squaresOfArea(a, state.tokens)), shape: geometryPath(g), label };
+        return { area: a, d: outlineOf(squaresOfArea(a, state.tokens)), label };
       });
     },
     [state.areas, state.tokens],
   );
   const preview = useMemo(
-    () => (areaPreview ? { d: squaresPath(squaresOfArea(areaPreview, state.tokens)), shape: geometryPath(geometryOfArea(areaPreview, state.tokens)) } : null),
+    () => (areaPreview ? { d: outlineOf(squaresOfArea(areaPreview, state.tokens)) } : null),
     [areaPreview, state.tokens],
   );
 
@@ -793,6 +793,13 @@ export function MapBoard({
     const bloodied = !!state.combat && !out && isHurt(state, token);
     return { token, dragging, at, rotation, spells, out, conditionText, bloodied, why, pic, span };
   });
+  const tagSize = tagSizes(
+    tokenInfo.map(({ token, dragging, at, span }) => {
+      const tapped = selectedTokenId === token.id || (!!chosen && 'tokenIds' in chosen && chosen.tokenIds.includes(token.id));
+      return { id: token.id, x: at.x, y: at.y, span, label: token.label, rank: dragging || tapped || currentTokenId === token.id ? 0 : token.kind === 'player' ? 1 : 2 };
+    }),
+    camera.scale,
+  );
   // Doors on this screen (only tappable ones catch taps).
   const doorList = useMemo(() => (place ? shownDoors(place, openRoofs, roofs === 'see-through') : []), [place, openRoofs, roofs]);
   const tapContainer = onTapMap || tool ? undefined : onTapContainer;
@@ -827,10 +834,10 @@ export function MapBoard({
     px,
     tex,
     highlights: [highlight, local].flatMap((h, i) => (h ? [{ kind: h.kind, near: h.near, far: h.far, local: i === 1 }] : [])),
-    areas: areaShapes.map(({ area, d, shape, label: at }) => {
+    areas: areaShapes.map(({ area, d, label: at }) => {
       const caster = state.tokens.find((t) => t.id === area.tokenId);
       const rot = faceSeats && caster?.kind === 'player' ? SIDE_ROTATION[seatSide(caster.ownerId)] : 0;
-      return { id: area.id, d, shape, fx: Date.now() - area.at < 4000 ? spellElement(area.label) : null, fxAt: area.at, label: area.label, at, rot };
+      return { id: area.id, d, fx: Date.now() - area.at < 4000 ? spellElement(area.label) : null, fxAt: area.at, label: area.label, at, rot };
     }),
     labels: areaShapes.map(({ area, label: at }) => {
       const caster = state.tokens.find((t) => t.id === area.tokenId);
@@ -887,7 +894,9 @@ export function MapBoard({
             : null,
         inArea: inArea?.some((x) => x.id === token.id) ? (inArea.find((x) => x.id === token.id)!.ally ? 'ally' : 'foe') : null,
         condition: conditionText ? { text: conditionText, dying: out === 'dying' } : null,
-        bloodied: bloodied ? mapText('Bloodied') : null,
+        tag: tagSize.get(token.id) ?? 1,
+        // (zoomed out the word would be too small to read)
+        bloodied: bloodied ? (camera.scale * span < 45 ? '' : mapText('Bloodied')) : null,
         spells: spells.length,
         cover: coverMarks?.[token.id] ? String(coverMarks[token.id]) : null,
         unseen: !!why,
@@ -1180,7 +1189,7 @@ export function MapBoard({
             )}
             {out === 'out' && <i className="down-cross" />}
             {out === 'dying' && <i className="dying-ring" data-testid={`dying-${token.name}`} />}
-            {inArea?.some((x) => x.id === token.id) && <i className="in-area-ring" data-testid={`in-area-${token.name}`} />}
+            {inArea?.some((x) => x.id === token.id) && <i data-testid={`in-area-${token.name}`} />}
             {conditionText && <span className="condition-label">{conditionText}</span>}
             {bloodied && <span className="condition-label" data-testid={`bloodied-${token.name}`}>Bloodied</span>}
             {spells.length > 0 && (

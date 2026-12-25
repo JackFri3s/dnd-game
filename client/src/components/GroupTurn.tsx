@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { several } from '../../../shared/groups.ts';
 import type { Requests, RoomState, Token } from '../../../shared/protocol.ts';
 import type { RulesMonster } from '../../../shared/rules.ts';
 import { useGame, type GameStore } from '../game.ts';
@@ -30,8 +31,6 @@ export function useGroupOnMap(): GroupOnMap {
 }
 
 const CANT_ACT = ['unconscious', 'dead', 'paralyzed', 'petrified', 'stunned', 'incapacitated'];
-/** "Goblin Warrior 3" is one of the Goblin Warriors. */
-const kindName = (name: string) => name.replace(/ \d+$/, '');
 
 /** Each one's plan, one after another: the later ones know where the earlier ones will stand. */
 function plansFor(state: RoomState, monsters: Token[], monster: RulesMonster, wanted: Record<string, string>): Record<string, Plan | null> {
@@ -112,7 +111,7 @@ export function GroupTurn({ store, state, monster, group, onAlone }: { store: Ga
   return (
     <div className="stack-sm group-turn" data-testid="group-turn">
       <hr className="rule" />
-      <h2 className="fight-now-name" data-testid="fight-now">{kindName(all[0].name)}</h2>
+      <h2 className="fight-now-name" data-testid="fight-now" translate="no">{several(all[0].name)}</h2>
       <p className="hint">{done ? (hits === 1 ? '1 hit' : `${hits} hits`) : `${able.length} of them act together`}</p>
       {done ? (
         <>

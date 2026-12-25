@@ -32,9 +32,11 @@ export interface GameSnapshot {
   waits: WaitingFor[];
   /** What just happened to whom, newest last (by this device's clock). */
   strikes: (Strike & { at: number })[];
+  /** The last group of monsters that has made all its attacks (Strike.together). */
+  struckAll: string | null;
 }
 
-const EMPTY: GameSnapshot = { code: null, me: null, state: null, status: 'closed', ended: null, notice: null, undo: [], asks: [], waits: [], strikes: [] };
+const EMPTY: GameSnapshot = { code: null, me: null, state: null, status: 'closed', ended: null, notice: null, undo: [], asks: [], waits: [], strikes: [], struckAll: null };
 
 /**
  * Everything one screen knows about its game, plus the actions it can take.
@@ -160,7 +162,8 @@ export class GameStore {
     this.set({ ...EMPTY, code, status: 'connecting' });
     const conn = new GameConnection(code, {
       onOpen: () => {
-        // Every time the connection (re)opens, tell the game we're back.
+        // Every time the connection (re)opens, tell the game we're back. (It asks again what is still open.)
+        this.set({ asks: [], waits: [] });
         if (loadSession(this.role)?.code !== code) return;
         conn.request('rejoin', {}).then(
           ({ member }) => {
@@ -196,7 +199,7 @@ export class GameStore {
       },
       onStatus: (status) => conn === this.conn && this.set({ status }),
       onUndo: (undo) => conn === this.conn && this.set({ undo }),
-      onStrikes: (strikes) => conn === this.conn && this.set({ strikes: [...this.snap.strikes, ...strikes.map((s) => ({ ...s, at: Date.now() }))].slice(-40) }),
+      onStrikes: (strikes, ended) => conn === this.conn && this.set({ ...(ended ? { struckAll: ended } : {}), strikes: [...this.snap.strikes, ...strikes.map((s) => ({ ...s, at: Date.now() }))].slice(-40) }),
       onDiceAsk: (ask) => conn === this.conn && this.set({ asks: [...this.snap.asks.filter((a) => a.askId !== ask.askId), ask] }),
       onDiceDone: (askId) => conn === this.conn && this.set({ asks: this.snap.asks.filter((a) => a.askId !== askId), waits: this.snap.waits.filter((w) => w.askId !== askId) }),
       onWait: (wait) => conn === this.conn && this.set({ waits: [...this.snap.waits.filter((w) => w.askId !== wait.askId), wait] }),

@@ -1,3 +1,4 @@
+import { actingNow } from '../../shared/groups.ts';
 import srd from '../../client/src/rules/srd-2024.json' with { type: 'json' };
 import { type Cover, coverBetween } from '../../shared/cover.ts';
 import { rollBuffDice } from '../../shared/effects.ts';
@@ -234,7 +235,7 @@ export function planUse(room: StoredRoom, me: StoredMember | undefined, token: T
   if (player && ((c && c.hp.current <= 0) || hasCondition(token, 'unconscious', 'dead'))) throw new GameError(`${token.name} is at 0 hit points and can't act.`);
   const combat = room.combat;
   const inFight = !!combat && combat.round > 0 && combat.order.some((e) => e.tokenId === token.id);
-  const myTurn = inFight && combat!.order[combat!.turn]?.tokenId === token.id;
+  const myTurn = inFight && isTurnOf(combat, token.id);
   let slotLevel = 0;
   let next: TurnUse | string = combat?.used[token.id] ?? {};
   if ('cast' in what) {
@@ -484,14 +485,8 @@ export function sortOrder(room: StoredRoom, combat: Combat) {
 
 /** Monsters of one kind act at the same time: those next in the order after the one whose turn it is share its turn. */
 export function actTogether(room: StoredRoom, combat: Combat) {
-  const kindOf = (i: number) => {
-    const t = room.tokens[combat.order[i]?.tokenId];
-    return t?.kind === 'monster' && !t.ownerId && !t.summon && !t.legendary ? t.stats?.monster : undefined;
-  };
-  const kind = combat.round > 0 ? kindOf(combat.turn) : undefined;
-  let end = combat.turn + 1;
-  while (kind && kindOf(end) === kind) end++;
-  if (end - combat.turn > 1) combat.together = combat.order.slice(combat.turn, end).map((e) => e.tokenId);
+  const ids = actingNow(combat, (id) => room.tokens[id]);
+  if (ids.length > 1) combat.together = ids;
   else delete combat.together;
 }
 
@@ -544,9 +539,9 @@ export function exhaustionPenalty(t: Token) {
 }
 
 /** Advantage or disadvantage on an attack, from the choice made and both creatures' conditions. */
-export function attackAdvantage(room: StoredRoom, attacker: Token, target: Token, melee: boolean, chosen: 'adv' | 'dis' | null, more: string[] = []) {
+export function attackAdvantage(room: StoredRoom, attacker: Token, target: Token, melee: boolean, chosen: 'adv' | 'dis' | null, more: string[] = [], against: string[] = []) {
   const adv: string[] = [...more];
-  const dis: string[] = [];
+  const dis: string[] = [...against];
   if (chosen === 'adv') adv.push('chosen');
   if (chosen === 'dis') dis.push('chosen');
   if (hasCondition(attacker, 'blinded')) dis.push('blinded');

@@ -1,5 +1,5 @@
 import { isBloodied } from '../../shared/options.ts';
-import type { Attempt, Member, RoomState, Strike, Token } from '../../shared/protocol.ts';
+import type { Attempt, DiceRoll, Member, RoomState, Strike, Token } from '../../shared/protocol.ts';
 import type { Sight } from '../../shared/vision.ts';
 import { regionShown, shopMoods } from './places.ts';
 import { darkvisionOf } from './rules.ts';
@@ -71,15 +71,35 @@ export function playersSee(sight: Sight | null, t: Token): boolean {
   return !t.hidden && (!sight || t.kind === 'player' || sight.sees(t));
 }
 
+/** A roll as players get it: nothing of a creature they couldn't see when it was rolled (null: nothing left). */
+export function rollSeen({ unseen, ...roll }: DiceRoll): DiceRoll | null {
+  if (!unseen) return roll;
+  const outcomes = roll.outcomes?.filter((o) => (o.targetId ? !unseen.targets.includes(o.targetId) : !unseen.by));
+  const names = (roll.outcomes ?? []).filter((o) => o.targetId && unseen.targets.includes(o.targetId)).map((o) => o.target);
+  if (unseen.by && !outcomes?.length) return null;
+  // (what hit them they do learn, not who it was; notes and working out can hold names)
+  return {
+    ...roll,
+    label: names.reduce((l, n) => l.replaceAll(n, 'someone'), roll.label),
+    ...(unseen.by ? { byName: 'Something', label: 'Something attacks' } : {}),
+    ...(outcomes ? { outcomes: outcomes.map(({ note: _note, detail: _detail, ...o }) => o) } : {}),
+  };
+}
+
 /** What players are told of what happened: only to creatures they see, and by whom only if they see that one too. */
 export function strikesSeen(strikes: Strike[], room: StoredRoom, sight: Sight | null): Strike[] {
   const seen = (id: string | undefined) => !!id && !!room.tokens[id] && playersSee(sight, room.tokens[id]);
   return strikes.filter((s) => seen(s.to)).map(({ by, ...s }) => (seen(by) ? { ...s, by } : s));
 }
 
-/** Something being tried, without what only the DM knows: the number to beat (unless shown) and what is planned. */
-function asPlayersSee({ dc, effect: _, ...a }: Attempt): Attempt {
-  return a.showDc ? { ...a, dc } : a;
+/** Something being tried, without what only the DM knows: the number to beat (unless shown), what is planned, and creatures out of sight. */
+function asPlayersSee({ dc, effect, happened, targetId, ...a }: Attempt, seen: (id: string) => boolean): Attempt {
+  return {
+    ...a,
+    ...(a.showDc ? { dc } : {}),
+    ...(targetId && seen(targetId) ? { targetId } : {}),
+    ...(happened && (!effect || seen(effect.targetId)) ? { happened } : {}),
+  };
 }
 
 /** A creature as players see it: a monster's hit points stay with the DM, only Bloodied shows. */
@@ -95,13 +115,18 @@ export function forPlayers(full: RoomState, room: StoredRoom, sight: Sight | nul
   // given yet, how people feel about the characters, and the DM's log.
   const { loot: _, log: __, travel: ___, keptOut: ____, playing: _____, ...rest } = full;
   const combatSeen = full.combat && { ...full.combat };
-  if (combatSeen) delete combatSeen.together; // (it could name a hidden one)
+  if (combatSeen) {
+    // (who acts together, and which kinds the DM plays one by one, could name a hidden one)
+    delete combatSeen.together;
+    if (combatSeen.apart) combatSeen.apart = combatSeen.apart.filter((k) => full.tokens.some((t) => t.stats?.monster === k && room.tokens[t.id] && playersSee(sight, room.tokens[t.id])));
+  }
   const state: RoomState = {
     ...rest,
     combat: combatSeen,
+    rolls: (full.rolls ?? []).flatMap((r) => rollSeen(r) ?? []),
     handouts: [],
     messages: [],
-    ...(full.attempts ? { attempts: full.attempts.map(asPlayersSee) } : {}),
+    ...(full.attempts ? { attempts: full.attempts.map((a) => asPlayersSee(a, (id) => !!room.tokens[id] && playersSee(sight, room.tokens[id]))) } : {}),
     quests: full.quests.filter((q) => q.status !== 'secret'),
     talks: full.talks.map((t) => ({ ...t, attitude: {} })),
   };

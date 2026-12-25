@@ -4,6 +4,7 @@
 // changes (the map's camera only moves the whole layer). Colours come from the stylesheet
 // (css.ts), so themes and looks apply.
 
+import { TAG } from './tags.ts';
 import { Container, Graphics, ImageSource, AlphaFilter, MeshSimple, Sprite, Text, Texture, type TextStyleOptions } from 'pixi.js';
 import type { Point } from '../../../shared/geometry.ts';
 import type { CssProbe, Look } from './css.ts';
@@ -48,7 +49,9 @@ export interface TokenSpec {
   pic: TokenPic | null;
   inArea: 'ally' | 'foe' | null;
   condition: { text: string; dying: boolean } | null;
-  /** "Bloodied" (in this screen's language) on a red tag, or null. */
+  /** Name tag: how big (0: hidden, it would lie over others; see tags.ts). */
+  tag: number;
+  /** "Bloodied" (in this screen's language) on a red tag; '' when too small to read here: a red drop. Null: not hurt. */
   bloodied: string | null;
   spells: number;
   /** Cover from the attacker (as shared/cover.ts: 2, 5 or 'total'), while aiming. */
@@ -71,8 +74,8 @@ export interface OverlaySpec {
   /** One screen pixel in map units (line widths that stay the same on screen). */
   px: number;
   highlights: { kind: string; near: string; far: string; local: boolean }[];
-  areas: { id: string; d: string; shape: string; fx: string | null; fxAt: number; label: string; at: Point; rot: number }[];
-  preview: { d: string; shape: string } | null;
+  areas: { id: string; d: string; fx: string | null; fxAt: number; label: string; at: Point; rot: number }[];
+  preview: { d: string } | null;
   traps: { id: string; x: number; y: number; r: number; pit: boolean; found: boolean; disarmed: boolean; label: string | null }[];
   /** `object`: drawn as what it is (stairs, a cave's mouth) at its size, rather than as a marker. */
   entrances: { id: string; x: number; y: number; icon: IconName; kind: string; hidden: boolean; r: number; object: boolean }[];
@@ -134,6 +137,21 @@ const thingGlow = () =>
     [0.55, 'rgba(255,200,104,0.21)'],
     [0.78, 'rgba(255,192,90,0.06)'],
     [1, 'rgba(255,186,76,0)'],
+  ]);
+/** Under creatures in the area being aimed (drawn as it is, not as light: it has to show on the area's own colour). */
+const foeGlow = () =>
+  spot('foe', [
+    [0, 'rgba(255,222,140,0.95)'],
+    [0.55, 'rgba(255,208,110,0.7)'],
+    [0.8, 'rgba(255,196,90,0.2)'],
+    [1, 'rgba(255,186,76,0)'],
+  ]);
+const allyGlow = () =>
+  spot('ally', [
+    [0, 'rgba(214,236,255,0.95)'],
+    [0.55, 'rgba(170,212,255,0.7)'],
+    [0.8, 'rgba(140,196,255,0.2)'],
+    [1, 'rgba(130,190,255,0)'],
   ]);
 const turnGlow = () =>
   spot('glow', [
@@ -403,15 +421,13 @@ export class Overlay {
       }
     });
 
-    this.areas.update(JSON.stringify([spec.areas.map((a) => [a.id, a.d, a.shape]), spec.preview, px]), (c) => {
+    this.areas.update(JSON.stringify([spec.areas.map((a) => [a.id, a.d]), spec.preview, px]), (c) => {
       const gr = g();
       for (const a of spec.areas) {
-        shape(gr, flatten(a.d), css.get('path.area'), { width: 1.5 * px });
-        shape(gr, flatten(a.shape), css.get('path.area-shape'), { width: 1.5 * px, noFill: true });
+        shape(gr, flatten(a.d), css.get('path.area'), { width: 2 * px });
       }
       if (spec.preview) {
         shape(gr, flatten(spec.preview.d || 'M0,0Z'), css.get('path.area.preview'), { width: 3 * px });
-        shape(gr, flatten(spec.preview.shape), css.get('path.area-shape'), { width: 1.5 * px, noFill: true });
       }
       c.addChild(gr);
     });
@@ -676,6 +692,14 @@ export class Overlay {
       light.blendMode = 'screen';
       c.addChild(light);
     }
+    // In the area being aimed: foes stand in the light of something tapped, your own side in a
+    // pale blue one with a warning mark, so it isn't told by colour alone.
+    if (t.inArea) {
+      const light = new Sprite(t.inArea === 'ally' ? allyGlow() : foeGlow());
+      light.anchor.set(0.5);
+      light.width = light.height = 2.1;
+      c.addChild(light);
+    }
     if (t.current) {
       const glow = new Sprite(turnGlow());
       glow.anchor.set(0.5);
@@ -717,12 +741,14 @@ export class Overlay {
       lit.shadow = shadow;
       // The short name on a small tag.
       const tag = new Container();
-      tag.position.set(0.34, 0.3);
+      tag.position.set(TAG.x, TAG.y);
       tag.rotation = (t.rotation * Math.PI) / 180;
       tag.alpha = css.get(`${cls}>g.token-tag`).opacity;
+      tag.scale.set(t.tag);
+      tag.visible = t.tag > 0;
       // (a slip with a strip of the owner's colour)
       const tg = g();
-      const half = t.label.length * 0.055 + 0.08;
+      const half = TAG.half(t.label);
       const ts = css.get('g.token-tag>rect.slip');
       tg.roundRect(-half * S, -0.13 * S, (half * 2) * S, 0.26 * S, 0.04 * S);
       const tf = fillOf(ts);
@@ -731,7 +757,7 @@ export class Overlay {
       if (tst) tg.stroke(tst);
       tg.rect(-half * S, -0.13 * S, 0.05 * S, 0.26 * S).fill(tokenColour);
       tag.addChild(tg);
-      tag.addChild(label(t.label, 0.17, css.get('g.token>g.token-tag>text.token-label')));
+      tag.addChild(label(t.label, TAG.font, css.get('g.token>g.token-tag>text.token-label')));
       c.addChild(tag);
     } else {
       strokeRing();
@@ -763,10 +789,6 @@ export class Overlay {
       dashLoops(marks, [circleLoop(0, 0, 0.58)], look.dash ?? [0.12, 0.08], S);
       const st = strokeOf(look, look.width);
       if (st) marks.stroke(st);
-    }
-    if (t.inArea) {
-      const look = css.get(`circle.in-area-ring${t.inArea === 'ally' ? '.ally' : ''}`);
-      shape(marks, [circleLoop(0, 0, 0.64)], look, { noFill: true });
     }
     if (t.out === 'out') {
       const look = css.get(`${cls}>path.down-cross`);
@@ -827,6 +849,8 @@ export class Overlay {
       b.addChild('icon' in mark ? icon(mark.icon, mark.size, css.get(`${chain}>path.map-icon`)) : label(mark.text, mark.size, css.get(`${chain}>text`)));
       c.addChild(b);
     };
+    if (t.bloodied === '') badge(-0.42, 0.1, 'g.hurt-mark', 0.24, { icon: 'drop', size: 0.32 });
+    if (t.inArea === 'ally') badge(0, -0.62, 'g.ally-mark', 0.27, { text: '!', size: 0.42 });
     if (t.spells > 0) badge(-0.42, -0.42, 'g.spell-mark', 0.17, t.spells > 1 ? { text: String(t.spells), size: 0.19 } : { icon: 'sparkle', size: 0.24 });
     if (t.cover) badge(0.42, -0.42, `g.cover-mark.cover-${t.cover}`, 0.2, t.cover === 'total' ? { icon: 'close', size: 0.22 } : { text: t.cover === '5' ? '¾' : '½', size: 0.2 });
     if (t.up) badge(-0.42, 0.42, 'g.wall-mark', 0.2, { icon: 'castle', size: 0.26 });

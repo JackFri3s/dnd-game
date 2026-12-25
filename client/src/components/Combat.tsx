@@ -1,6 +1,8 @@
+import { kindName, packKind, several, turnPlaces } from '../../../shared/groups.ts';
 import { downState } from '../down.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { speedWithLoad } from '../../../shared/magic.ts';
+import { TurnFace } from './TurnFace.tsx';
 import { GroupTurn, type GroupOnMap } from './GroupTurn.tsx';
 import { MonsterHelper } from './MonsterHelper.tsx';
 import { HelpButton, openRulesHelp } from './RulesHelp.tsx';
@@ -21,7 +23,6 @@ import { roundsText, spellsOn } from '../../../shared/spells.ts';
 import { SpellPills } from './Vitals.tsx';
 import { MASTERY_TEXT, type Mastery } from '../../../shared/mastery.ts';
 import { isBloodied } from '../../../shared/options.ts';
-import { TokenFace } from './TokenFace.tsx';
 import { Icon } from './Icon.tsx';
 
 // ---------------------------------------------------------------------------
@@ -242,6 +243,8 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
             damageBonus: d.bonus,
             damageType: d.type,
             melee: !!pending.melee,
+            rangeFt: pending.rangeFt,
+            longFt: pending.longFt,
             advantage,
             ...(step.extra ? { extra: step.extra } : {}),
             ...(sneakDice ? { sneakAttack: sneakDice } : {}),
@@ -582,13 +585,14 @@ const NUMBERS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, fiv
 
 /** The attacks a monster's Multiattack makes, in order. */
 export function multiattackSequence(desc: string, attacks: RulesMonster['actions']) {
-  const out: { label: string; toHit: number; damage: string; extra?: { count: number; sides: number; type: string }[]; rangeFt: number; melee: boolean }[] = [];
+  const out: { label: string; toHit: number; damage: string; extra?: { count: number; sides: number; type: string }[]; rangeFt: number; longFt?: number; melee: boolean }[] = [];
   const toStep = (a: RulesMonster['actions'][number]) => ({
     label: a.name,
     toHit: a.attack!,
     damage: `${a.damage![0].dice} ${a.damage![0].type}`,
     extra: a.damage!.slice(1).filter((x) => !x.conditional).map((x) => ({ ...parseDamageText(x.dice).dice[0], type: x.type })).filter((x) => x.count),
     rangeFt: a.range?.normal ?? a.reach ?? 5,
+    longFt: a.range?.long,
     melee: !!a.reach && !a.range,
   });
   // "makes two Scimitar attacks" / "makes one Bite attack and two Claw attacks"
@@ -648,7 +652,7 @@ export function CombatBar({ store, state, token, about, onBack }: {
   const attacksLeft = ch ? attacksPerAction(classLevels(ch)) - (u.attacks ?? 0) : 0;
 
   return (
-    <div className={`combat-bar ${myTurn ? 'my-turn' : ''}`} data-testid="combat-bar">
+    <div className={`combat-bar ${myTurn ? 'my-turn' : ''}`} data-testid="combat-bar" data-token={token?.id}>
       {combat.round === 0 ? (
         <div className="row">
           <strong className="grow">Roll for initiative!</strong>
@@ -777,30 +781,33 @@ const TURN_SIDES = 340;
 export function InitiativeBar({ state, both, width }: { state: RoomState; both?: boolean; width: number }) {
   const { combat, current } = combatInfo(state);
   if (!combat) return null;
-  // (what is dead or dropped has no turns any more)
-  const order = combat.order.flatMap((e) => {
-    const token = state.tokens.find((t) => t.id === e.tokenId);
-    const out = token && downState(token, state);
-    return token && (out !== 'out' || token.id === current?.id) ? [{ ...e, token, out }] : [];
+  // Monsters of one kind stand in one place; what is dead or dropped has no turns any more.
+  const tokenOf = (id: string) => state.tokens.find((t) => t.id === id);
+  const order = turnPlaces(combat.order, tokenOf, combat.apart).flatMap((place) => {
+    const all = place.flatMap((e) => tokenOf(e.tokenId) ?? []);
+    const tokens = all.filter((t) => t.id === current?.id || downState(t, state) !== 'out');
+    return tokens.length ? [{ tokens, init: place[0].init, now: !!current && tokens.includes(current) }] : [];
   });
-  const now = order.findIndex((e) => e.token.id === current?.id);
-  const next = now >= 0 && order.length > 1 ? order[(now + 1) % order.length].token.id : null;
+  const now = order.findIndex((e) => e.now);
+  const next = now >= 0 && order.length > 1 ? order[(now + 1) % order.length] : null;
   // Too many for the screen: from the one whose turn it is, so now and next always show.
   const room = Math.max(4, Math.floor((width - 2 * TURN_SIDES) / TURN_CARD));
   const shown = order.length <= room ? order : [...order.slice(Math.max(0, now)), ...order.slice(0, Math.max(0, now))].slice(0, room);
   const bar = (
     <div className="initiative-bar" data-testid="initiative-bar">
       {combat.round === 0 && <span className="round">Roll initiative</span>}
-      {shown.map(({ token, out, init }) => (
-        <span key={token.id} className={`turn-card ${token.id === current?.id ? 'now' : ''}`} data-testid={`turn-${token.name}`}>
-          <small>{token.id === current?.id ? 'now' : token.id === next ? 'next' : combat.round === 0 ? (init ?? '…') : ''}</small>
-          <span className="turn-face" style={{ borderColor: token.color }}>
-            <TokenFace token={token} state={state} size={44} />
+      {shown.map((e) => {
+        const [token] = e.tokens;
+        const down = e.tokens.length === 1 ? downState(token, state) : null;
+        return (
+          <span key={token.id} className={`turn-card ${e.now ? 'now' : ''}`} data-testid={`turn-${token.name}`}>
+            <small>{e.now ? 'now' : e === next ? 'next' : combat.round === 0 ? (e.init ?? '…') : ''}</small>
+            <TurnFace state={state} tokens={e.tokens} size={48} />
+            <strong translate="no">{e.tokens.length > 1 ? several(token.name) : token.name}</strong>
+            {(down === 'dying' || down === 'stable') && <em>{down === 'dying' ? 'Dying' : 'Stable'}</em>}
           </span>
-          {out === 'dying' || out === 'stable' ? <b className="hurt-tag">{out === 'dying' ? 'Dying' : 'Stable'}</b> : isHurt(state, token) ? <b className="hurt-tag">Bloodied</b> : null}
-          <strong translate="no">{token.name}</strong>
-        </span>
-      ))}
+        );
+      })}
       {shown.length < order.length && <span className="turn-more">{`+${order.length - shown.length}`}</span>}
     </div>
   );
@@ -835,7 +842,7 @@ export function CombatPanel({
   const { combat, current } = combatInfo(state);
   const { unit } = useSettings();
   const [statBlock, setStatBlock] = useState(false);
-  const [alone, setAlone] = useState<string | null>(null);
+  const [opened, setOpened] = useState<string[]>([]);
   const monsters = useMonsters();
   const [error, setError] = useState<string | null>(null);
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
@@ -875,14 +882,53 @@ export function CombatPanel({
     );
   }
 
-  // Several of one kind at once, unless the DM takes them one by one (for the whole of their turn).
-  const turnKey = `${combat.round}/${current?.stats?.monster}`;
-  const grouped = !!group && !!combat.together?.length && alone !== turnKey;
+  // Several of one kind at once, unless the DM plays them one by one.
+  const kind = current && packKind(current);
+  const apart = !!kind && !!combat.apart?.includes(kind);
+  const grouped = !!group && !!combat.together?.length && !apart;
+  const setApart = (value: boolean) => current && run(store.request('combat:apart', { tokenId: current.id, apart: value }));
+  const turnRow = (e: { tokenId: string; init: number | null }, inPack = false) => {
+    const t = state.tokens.find((x) => x.id === e.tokenId);
+    if (!t) return null;
+    const hp = hpOfToken(state, t);
+    const now = current?.id === t.id;
+    // Dying (death saves) or dead/out: said in words, as on the Main Screen.
+    const down = downState(t, state);
+    return (
+      <li key={e.tokenId} className={`${now && !inPack ? 'current-row' : ''} ${inPack ? 'in-pack' : ''}`}>
+        <TurnFace state={state} tokens={[t]} size={28} />
+        <button className="link grow turn-name" onClick={() => onSelect(t.id)}>
+          <span translate="no">{t.name}</span>
+          {now && !inPack && <span className="now"> · now</span>}
+          {down === 'dying' ? <span className="down-text"> · dying</span> : down === 'stable' ? <span className="hint"> · stable</span> : down === 'out' ? <span className="down-text"> · dead</span> : null}
+        </button>
+        {hp && (
+          <span className="init-hp" title={`${hp.current} of ${hp.max} hit points`}>
+            <span className={`hp-meter ${hp.max && hp.current / hp.max <= 0.25 ? 'low' : ''}`} aria-hidden="true">
+              <span style={{ width: `${hp.max ? Math.max(0, Math.min(100, (hp.current / hp.max) * 100)) : 0}%` }} />
+            </span>
+            {hp.current}/{hp.max}
+          </span>
+        )}
+        {e.init === null ? (
+          <button className="button small" onClick={() => run(store.request('combat:initiative', { tokenId: t.id }))}>Roll</button>
+        ) : null}
+        <input
+          className="qty init-input"
+          type="number"
+          value={e.init ?? ''}
+          placeholder="–"
+          onChange={(ev) => ev.target.value !== '' && run(store.request('combat:initiative', { tokenId: t.id, value: Number(ev.target.value) }))}
+          aria-label={`Initiative for ${t.name}`}
+        />
+      </li>
+    );
+  };
   const monster = current?.stats?.monster && monsters ? monsters.find((x) => x.index === current.stats!.monster) : undefined;
   const hpNow = current ? hpOfToken(state, current) : null;
   const acNow = current ? (current.characterId ? state.characters.find((c) => c.id === current.characterId)?.summary.ac : current.stats?.ac) : undefined;
   return (
-    <div className="stack-sm fight-panel" data-testid="combat-panel" data-turn={`${combat.round}:${combat.turn}`}>
+    <div className="stack-sm fight-panel" data-testid="combat-panel" data-turn={`${combat.round}:${combat.turn}`} data-now={current?.id}>
       <div className="section-head">
         <h3 className="section-title grow">{combat.round === 0 ? 'Rolling initiative' : 'Turn order'}</h3>
         <button className="text-button" onClick={() => confirm('End the fight?') && run(store.request('combat:end', {}))} data-testid="end-fight">
@@ -890,42 +936,36 @@ export function CombatPanel({
         </button>
       </div>
       <ul className="list turn-order">
-        {combat.order.map((e) => {
-          const t = state.tokens.find((x) => x.id === e.tokenId);
-          if (!t) return null;
-          const hp = hpOfToken(state, t);
-          const now = current?.id === t.id;
-          // Dying (death saves) or dead/out: said in words, as on the Main Screen.
-          const down = downState(t, state);
-          return (
-            <li key={e.tokenId} className={now ? 'current-row' : ''}>
-              <span className="portrait small" style={{ background: t.color }} aria-hidden="true">{t.name.trim().charAt(0).toUpperCase()}</span>
-              <button className="link grow turn-name" onClick={() => onSelect(t.id)}>
-                {t.name}
-                {now && <span className="now"> · now</span>}
-                {down === 'dying' ? <span className="down-text"> · dying</span> : down === 'stable' ? <span className="hint"> · stable</span> : down === 'out' ? <span className="down-text"> · dead</span> : null}
-              </button>
-              {hp && (
-                <span className="init-hp" title={`${hp.current} of ${hp.max} hit points`}>
-                  <span className={`hp-meter ${hp.max && hp.current / hp.max <= 0.25 ? 'low' : ''}`} aria-hidden="true">
-                    <span style={{ width: `${hp.max ? Math.max(0, Math.min(100, (hp.current / hp.max) * 100)) : 0}%` }} />
-                  </span>
-                  {hp.current}/{hp.max}
+        {turnPlaces(combat.order, (id) => state.tokens.find((t) => t.id === id), combat.apart).map((place) => {
+          const tokens = place.flatMap((e) => state.tokens.find((t) => t.id === e.tokenId) ?? []);
+          if (tokens.length < 2) return place.map((e) => turnRow(e));
+          // Monsters of one kind in one row: how many still stand, each one's hit points at a glance; open it for each by name.
+          const [first] = tokens;
+          const up = tokens.filter((t) => (hpOfToken(state, t)?.current ?? 1) > 0);
+          const open = opened.includes(first.id);
+          const now = !!current && tokens.includes(current);
+          return [
+            <li key={`all-${first.id}`} className={`turn-pack ${now ? 'current-row' : ''}`}>
+              <button className="turn-open" onClick={() => setOpened(open ? opened.filter((x) => x !== first.id) : [...opened, first.id])} aria-expanded={open} data-testid={`pack-${kindName(first.name)}`}>
+                <TurnFace state={state} tokens={up.length ? up : tokens} size={28} />
+                <span className="grow turn-name">
+                  <span translate="no">{several(first.name)}</span>
+                  {now && <span className="now"> · now</span>}
+                  {up.length < tokens.length && <span className="hint">{` · ${up.length} of ${tokens.length} standing`}</span>}
                 </span>
-              )}
-              {e.init === null ? (
-                <button className="button small" onClick={() => run(store.request('combat:initiative', { tokenId: t.id }))}>Roll</button>
-              ) : null}
-              <input
-                className="qty init-input"
-                type="number"
-                value={e.init ?? ''}
-                placeholder="–"
-                onChange={(ev) => ev.target.value !== '' && run(store.request('combat:initiative', { tokenId: t.id, value: Number(ev.target.value) }))}
-                aria-label={`Initiative for ${t.name}`}
-              />
-            </li>
-          );
+                <span className="pack-hp" aria-hidden="true">
+                  {tokens.map((t) => {
+                    const hp = hpOfToken(state, t);
+                    const share = hp?.max ? Math.max(0, Math.min(1, hp.current / hp.max)) : 1;
+                    return <i key={t.id} className={share <= 0.5 ? 'low' : ''}><i style={{ height: `${share * 100}%` }} /></i>;
+                  })}
+                </span>
+                <b className="pack-init">{place[0].init ?? '–'}</b>
+                <Icon name={open ? 'chevronUp' : 'chevronDown'} size={16} />
+              </button>
+            </li>,
+            ...(open ? place.map((e) => turnRow(e, true)) : []),
+          ];
         })}
       </ul>
       {combat.round === 0 && (
@@ -935,7 +975,7 @@ export function CombatPanel({
       )}
       {error && <p className="error">{error}</p>}
 
-      {grouped && monster && <GroupTurn key={turnKey} store={store} state={state} monster={monster} group={group} onAlone={() => setAlone(turnKey)} />}
+      {grouped && monster && <GroupTurn key={`${combat.round}/${kind}`} store={store} state={state} monster={monster} group={group} onAlone={() => setApart(true)} />}
       {current && !(grouped && monster) && (
         <>
           <hr className="rule" />
@@ -965,7 +1005,7 @@ export function CombatPanel({
               <div className="section-head">
                 <h3 className="section-title grow">Attacks</h3>
               </div>
-              {!!combat.together?.length && !grouped && <button className="button block" onClick={() => setAlone(null)} data-testid="group-again">Back to the group</button>}
+              {apart && !!combat.together?.length && <button className="button block" onClick={() => setApart(false)} data-testid="group-again">Back to the group</button>}
               <MonsterHelper key={current.id} store={store} state={state} token={current} monster={monster} onRoll={(r) => onRoll?.(r)} />
               <AttackCards store={store} monster={monster} token={current} targeting={targeting} />
             </>

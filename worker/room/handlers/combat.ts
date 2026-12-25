@@ -3,6 +3,7 @@ import { inAreaSquares, inRange, squaresOfArea } from '../../../shared/geometry.
 import type { Combat, DiceRoll, Requests, RollOutcome, TimedEffect, Token } from '../../../shared/protocol.ts';
 import { deathSaveOutcome } from '../../../shared/rest.ts';
 import { deathSaveProblem, undoMoveAction, useMoveAction } from '../../../shared/turns.ts';
+import { packKind } from '../../../shared/groups.ts';
 import { sameSide } from '../../../shared/spells.ts';
 import { cleanTitle, num, requireDmOrOwner, requirePerson, requireRole } from '../clean.ts';
 import type { Game } from '../game.ts';
@@ -55,8 +56,8 @@ function endOfTurn(game: Game, room: StoredRoom, t: Token) {
         id: crypto.randomUUID(), byId: t.ownerId ?? 'dm', byName: t.name,
         label: `${t.name}: ${e.save.ability.toUpperCase()} save against ${e.label} (end of turn, DC ${e.save.dc})`,
         groups: [], modifier: 0, total: r.total, at: Date.now(),
-        outcomes: [{ target: t.name, result: ends ? 'saved' : 'failed', damage: 0, note: ends ? `no longer ${e.condition}` : `still ${e.condition}` }],
-      });
+        outcomes: [{ target: t.name, targetId: t.id, result: ends ? 'saved' : 'failed', damage: 0, note: ends ? `no longer ${e.condition}` : `still ${e.condition}` }],
+      }, undefined, t);
     }
     if (!ends && e.rounds !== undefined) {
       e.rounds -= 1;
@@ -99,7 +100,7 @@ function pulseAreas(game: Game, room: StoredRoom, t: Token) {
       label: `${t.name} ends its turn in ${a.label} (DC ${p.dc} ${p.ability.toUpperCase()})`,
       groups: p.damage.length ? [{ sides: p.damage[0].sides, rolls, kept: rolls, total }] : [], modifier: 0, total, at: Date.now(),
       outcomes: [{ target: t.name, targetId: t.id, result: saved ? 'saved' : 'failed', damage: dealt.dealt, detail: `save ${r.total} vs DC ${p.dc}`, ...(dealt.note ? { note: dealt.note } : {}), ...(dealt.fell ? { fell: true } : {}) }],
-    });
+    }, undefined, caster);
     game.struck(room, roll, caster ?? null, { with: a.label, how: 'spell', damageType: p.damageType });
   }
 }
@@ -208,7 +209,7 @@ export const combatRequests = {
       const kind = t.kind === 'monster' && !t.ownerId && !t.summon && t.stats?.monster ? `${t.stats.monster}/${surprised.includes(t.id)}` : t.id;
       if (shared.has(kind)) entry.init = shared.get(kind)!;
       else {
-        game.recordRoll(room, rollInitiative(room, t, me!, undefined, surprised.includes(t.id)), entry);
+        game.recordRoll(room, rollInitiative(room, t, me!, undefined, surprised.includes(t.id)), entry, t);
         shared.set(kind, entry.init!);
       }
     }
@@ -227,7 +228,7 @@ export const combatRequests = {
       // Surprised: disadvantage (roll two d20, the lower counts).
       const surprised = !!combat.surprised?.includes(token.id);
       const [d20s] = await game.askDice(room, me!.id, `${token.name}: Initiative${surprised ? ' (surprised: roll two d20, the lower counts)' : ''}`, [{ sides: 20, count: surprised ? 2 : 1 }]);
-      game.recordRoll(room, rollInitiative(room, token, me!, d20s, surprised), entry);
+      game.recordRoll(room, rollInitiative(room, token, me!, d20s, surprised), entry, token);
     }
     if (combat.round > 0) sortOrder(room, combat);
     await game.commit(room);
@@ -240,7 +241,7 @@ export const combatRequests = {
     const combat = room.combat;
     if (!combat) throw new GameError('No fight to begin.');
     for (const entry of combat.order) {
-      if (entry.init === null) game.recordRoll(room, rollInitiative(room, room.tokens[entry.tokenId], me!, undefined, !!combat.surprised?.includes(entry.tokenId)), entry);
+      if (entry.init === null) game.recordRoll(room, rollInitiative(room, room.tokens[entry.tokenId], me!, undefined, !!combat.surprised?.includes(entry.tokenId)), entry, room.tokens[entry.tokenId]);
     }
     sortOrder(room, combat);
     Object.assign(combat, { round: 1, turn: 0, moved: {}, used: {} });
@@ -281,6 +282,16 @@ export const combatRequests = {
     const next = combat.order[combat.turn]?.tokenId;
     // The next of a group, one by one: its turn began with the group's.
     if (next && !(combat.round === round && run.includes(next))) for (const id of combat.together ?? [next]) startOfTurn(room, combat, id);
+    return game.commit(room);
+  },
+
+  'combat:apart': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    requireRole(me, 'dm');
+    const kind = packKind(room.tokens[msg.tokenId]);
+    if (!room.combat || !kind) throw new GameError('Not in this fight.');
+    const others = (room.combat.apart ?? []).filter((k) => k !== kind);
+    room.combat.apart = msg.apart ? [...others, kind] : others;
     return game.commit(room);
   },
 
@@ -363,7 +374,7 @@ export const combatRequests = {
       return { d20, bonus, total: d20 + bonus };
     };
     const record = (label: string, r: { d20: number; bonus: number; total: number }, outcome: RollOutcome) =>
-      game.recordRoll(room, d20Roll(me.id, token.name, label, r.d20, r.bonus, outcome));
+      game.recordRoll(room, d20Roll(me.id, token.name, label, r.d20, r.bonus, outcome), undefined, token);
     let roll: DiceRoll | null = null;
 
     switch (msg.what) {
@@ -436,8 +447,8 @@ export const combatRequests = {
           id: crypto.randomUUID(), byId: me.id, byName: token.name,
           label: `${token.name} tries to ${msg.what === 'grapple' ? 'grapple' : 'shove'} ${target.name} (DC ${dc} ${ability.toUpperCase()} save)`,
           groups: [{ sides: 20, rolls: dice, kept: [d20], total: d20 }], modifier: r.total - d20, total: r.total, at: Date.now(),
-          outcomes: [{ target: target.name, result: resisted ? 'saved' : 'failed', damage: 0, note }],
-        });
+          outcomes: [{ target: target.name, targetId: target.id, result: resisted ? 'saved' : 'failed', damage: 0, note }],
+        }, undefined, token);
         break;
       }
       case 'escape': {

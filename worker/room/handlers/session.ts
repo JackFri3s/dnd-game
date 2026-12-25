@@ -57,6 +57,7 @@ export const sessionRequests = {
     if (!me) throw new GameError('You are no longer in this game.');
     ws.serializeAttachment({ clientId } satisfies Attachment);
     game.broadcast(room);
+    game.resendAsks(me);
     await game.scheduleCleanup();
     return { member: game.toMember(me) } satisfies Requests['rejoin']['result'];
   },
@@ -151,9 +152,13 @@ export const sessionRequests = {
   },
 
   'dice:answer': async (ctx, msg) => {
-    const { game, clientId } = ctx;
+    const { game, clientId, ws } = ctx;
     const ask = game.asks.get(String(msg.askId));
-    if (!ask || !ask.members.includes(clientId)) return null;
+    if (!ask || !ask.members.includes(clientId)) {
+      // (over already: that card can go)
+      send(ws, { type: 'dice:done', askId: String(msg.askId) });
+      return null;
+    }
     const values = typeof msg.choice === 'string' ? [msg.choice] : Array.isArray(msg.values) ? msg.values : null;
     ask.resolve({ by: clientId, values, ...(msg.attack && typeof msg.attack === 'object' ? { attack: msg.attack } : {}) });
     return null;
@@ -161,7 +166,7 @@ export const sessionRequests = {
 
   'reaction:skip': async (ctx, msg) => {
     requireRole(ctx.me, 'dm');
-    ctx.game.skipAsk(String(msg.askId));
+    if (!ctx.game.skipAsk(String(msg.askId))) send(ctx.ws, { type: 'dice:done', askId: String(msg.askId) });
     return null;
   },
 

@@ -152,14 +152,6 @@ function areaGeometry(spec: AreaSpec, origin: Point, target: Point, rangeFt: num
   return { kind: 'polygon', points: [at(0, -w), at(size, -w), at(size, w), at(0, w)] };
 }
 
-/** SVG path data for an area shape. */
-export function geometryPath(g: AreaGeometry): string {
-  if (g.kind === 'circle') {
-    return `M${g.cx - g.r},${g.cy}a${g.r},${g.r} 0 1,0 ${2 * g.r},0a${g.r},${g.r} 0 1,0 ${-2 * g.r},0Z`;
-  }
-  return `M${g.points.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join('L')}Z`;
-}
-
 function insideShape(g: AreaGeometry, x: number, y: number): boolean {
   if (g.kind === 'circle') return (x - g.cx) ** 2 + (y - g.cy) ** 2 <= g.r * g.r + 1e-9;
   let inside = false;
