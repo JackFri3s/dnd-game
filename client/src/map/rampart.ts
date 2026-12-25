@@ -8,20 +8,17 @@
 // art the same pieces are drawn as plain shapes.
 
 import { hashKey } from '../../../shared/art.ts';
-import type { Point } from '../../../shared/geometry.ts';
+import { dist, type Point } from '../../../shared/geometry.ts';
 import type { Place } from '../../../shared/places.ts';
 import { makeRng } from '../../../shared/random.ts';
-import { alongside, gatePoint, parapetOf, strip, type Rampart } from '../../../shared/rampart.ts';
-import { pointInPoly, rect } from '../../../shared/shapes.ts';
+import { alongside, gatePoint, parapetOf, rampartRim, strip, type Rampart, type Rim } from '../../../shared/rampart.ts';
+import { distToSegment, pointInPoly, rect } from '../../../shared/shapes.ts';
 import { climateOf } from './climate.ts';
 import type { Layer, Spot } from './art.ts';
 import { circleD, len, lineD, norm, polyD, smoothBlob, sub } from './svg.ts';
 
-/** How far the outer face shows below the battlements, and the inner one below the open edge. */
-const FACE = 0.5;
-const BACK = 0.2;
-/** How wide the open edge's kerb is. */
-const KERB = 0.24;
+/** How wide the kerb is, on the side of the houses. */
+const KERB = 0.3;
 /** How tall the battlements stand over the walk (for the shadows of the hour). */
 export const BATTLEMENT_HEIGHT = 0.8;
 
@@ -34,6 +31,14 @@ const frame = (o: Point, a: number): At => {
   const [c, s] = [Math.cos(a), Math.sin(a)];
   return (t, q) => ({ x: o.x + c * t - s * q, y: o.y + s * t + c * q });
 };
+/** An outline moved inwards by `d`, corner for corner (the inside on its right hand). */
+const alongLoop = (pts: Point[], d: number): Point[] =>
+  pts.map((p, i) => {
+    const u = norm(sub(p, pts[(i + pts.length - 1) % pts.length]));
+    const v = norm(sub(pts[(i + 1) % pts.length], p));
+    const k = Math.max(0.3, 1 + u.x * v.x + u.y * v.y);
+    return { x: p.x - ((u.y + v.y) / k) * d, y: p.y + ((u.x + v.x) / k) * d };
+  });
 const box = (at: At, t0: number, t1: number, q0: number, q1: number) => [at(t0, q0), at(t1, q0), at(t1, q1), at(t0, q1)];
 
 /** The shape drawn for a picture without the art: round things, blocks and boards; the small stuff not at all. */
@@ -114,16 +119,6 @@ export function wallFires(place: Pick<Place, 'kind' | 'features' | 'seed' | 'con
   return rampartLayers(walls, place).spots.filter((s) => s.keys[0] === 'wall-brazier').map(({ x, y }) => ({ x, y }));
 }
 
-/** A tower or a gatehouse as a shape things can lie under, and a circle round it (to tell quickly). */
-interface Cover {
-  poly: Point[];
-  x: number;
-  y: number;
-  r: number;
-}
-const cover = (x: number, y: number, w: number, d: number, a: number): Cover => ({ poly: rect(x, y, w, d, a), x, y, r: Math.hypot(w, d) / 2 });
-const under = (p: Point, c: Cover) => (p.x - c.x) ** 2 + (p.y - c.y) ** 2 < c.r ** 2 && pointInPoly(p, c.poly);
-
 class Builder {
   readonly layers: Layer[] = [];
   readonly spots: Spot[] = [];
@@ -134,10 +129,9 @@ class Builder {
   readonly half: number;
   readonly flag: number;
   readonly foot = new Pass('foot');
+  readonly top = new Pass('top');
+  readonly up = new Pass('stairs');
   readonly snow: boolean;
-  /** The towers, and the gatehouses with them: what is built over the plain stretches. */
-  readonly towers: Cover[];
-  readonly over: Cover[];
 
   constructor(f: Rampart, place: Pick<Place, 'kind' | 'seed' | 'context'>, i: number) {
     this.f = f;
@@ -146,8 +140,6 @@ class Builder {
     this.half = f.thick / 2;
     this.snow = climateOf(place) === 'snow';
     this.flag = Math.floor(this.rng() * 4);
-    this.towers = f.towers.map((t) => cover(t.x, t.y, t.w, t.d, t.a));
-    this.over = [...this.towers, ...f.gates.filter((g) => g.top).map((g) => cover(g.x, g.y, g.len, g.d, g.a))];
   }
 
   // ---- little helpers ----
@@ -161,9 +153,7 @@ class Builder {
   /** A picture (and the plain shape drawn for it without the art). */
   private set(pass: Pass, name: string, keys: string[], p: Point, w: number, h: number, a: number, more: Partial<Spot> = {}) {
     if (this.snow && keys[0] === 'wall-moss') return;
-    // (nothing under a gatehouse or a tower that stands over it)
-    const above = pass.tag === 'wall' ? this.over : pass.tag === 'gate' ? this.towers : [];
-    if (above.some((q) => under(p, q) || (name === 'gear' && rect(p.x, p.y, w + FACE, (h || w) + FACE, a).some((c) => under(c, q))))) return;
+    if (name === 'jambs') pass.put('tint', polyD(rect(p.x, p.y, w, h, a)));
     this.spots.push({ group: pass.group(name), keys, x: p.x, y: p.y, w, h, a, ...more });
     if (this.snow && /^(high|low|trunks|posts|buttress)$/.test(name)) this.cap(pass, p, w, h, a);
     pass.put(name, plainShape(keys[0], p, w, h, a));
@@ -208,267 +198,507 @@ class Builder {
     });
   }
 
-  // ---- stone ----
+  // ---- stone: one building, its floor and its battlements round one outline ----
 
-  /** The outer face, seen a little from above: courses of blocks, darker to the foot. */
-  private face(pass: Pass, a: Point, b: Point, deep = FACE, corner = 0) {
-    const L = len(sub(b, a));
-    if (L < 0.2) return;
-    const at = frame(a, Math.atan2(b.y - a.y, b.x - a.x));
-    const ang = Math.atan2(b.y - a.y, b.x - a.x);
-    // (`corner`: how far it runs on at the foot, to meet the next face round a corner)
-    const band = (q0: number, q1: number) => polyD([at(-0.02 - corner * (q0 / deep), -q0), at(L + 0.02 + corner * (q0 / deep), -q0), at(L + 0.02 + corner * (q1 / deep), -q1), at(-0.02 - corner * (q1 / deep), -q1)]);
-    pass.lay('face', ang, band(deep, 0) + polyD(box(at, 0, L, 0, 0.1)));
-    pass.put('face-low', band(deep, deep * 0.5));
-    pass.put('face-foot', band(deep, deep * 0.74));
-    // (two courses, their joints out of step)
-    let joints = lineD(at(-corner / 2, -deep / 2), at(L + corner / 2, -deep / 2)) + (corner ? lineD(at(0, 0), at(-corner, -deep)) : '');
-    for (const [q0, q1, off] of [[-deep, -deep / 2, 0.3], [-deep / 2, 0, 0]] as const)
-      for (let t = off + this.span(0.3, 0.6); t < L - 0.1; t += this.span(0.45, 0.8)) joints += lineD(at(t, q0), at(t, q1));
-    pass.put('joints', joints);
-  }
-
-  /** Battlements along an edge, from a to b with the inside on the right hand: long blocks, short lower ones between. */
-  private battlement(pass: Pass, a: Point, b: Point, open: (p: Point) => boolean = () => false) {
-    const L = len(sub(b, a));
-    if (L < 0.3) return;
-    const ang = Math.atan2(b.y - a.y, b.x - a.x);
-    const at = frame(a, ang);
-    const deep = parapetOf(this.f);
-    const n = Math.max(1, Math.round((L - 0.9) / 1.62));
-    const step = (L - 0.9) / n;
-    const free = (t0: number, t1: number) => !open(at((t0 + t1) / 2, deep / 2));
-    // The low wall they stand on, and the dark along its foot on the walk.
-    for (let t = 0; t < L - 0.01; t += 0.5) {
-      const e = Math.min(L, t + 0.5);
-      if (!free(t, e)) continue;
-      pass.put('sill', polyD(box(at, t, e + 0.02, 0, deep - 0.06)));
-      pass.put('shade', polyD(box(at, t, e, deep - 0.08, deep + 0.55)));
-      pass.put('shade2', polyD(box(at, t, e, deep - 0.08, deep + 0.22)));
-    }
-    if (!open(at(L / 2, deep / 2))) this.drift(pass, at, L, deep - 0.05, 1, 0.85);
-    const block = (t: number, w: number) => {
-      const gone = this.some(this.worn > 0.3 ? 0.2 : 0.035);
-      const q = deep / 2 - 0.05;
-      if (!free(t - w / 2, t + w / 2)) return;
-      const c = at(t + this.span(-0.03, 0.03), q);
-      if (gone) {
-        this.set(pass, 'low', ['wall-block-worn', 'wall-block'], c, w * 0.55, deep * 0.8, ang + this.span(-0.3, 0.3));
-        if (this.some(0.7)) this.set(this.foot, 'bits', ['wall-rubble', 'rubble-small'], at(t + this.span(-0.4, 0.4), -this.span(0.6, 1.2)), this.span(0.6, 0.9), 0, this.span(0, 6), { fit: true });
-        return;
+  /**
+   * The slabs of a floor laid at an angle: each half a square, as the texture has them. Some a
+   * shade darker, browner or paler than the next, no two stretches alike; here and there a crack.
+   */
+  private slabs(poly: Point[], ang: number, bad: (p: Point) => boolean) {
+    const p = this.top;
+    const [c, s] = [Math.cos(ang), Math.sin(ang)];
+    const turned = poly.map((q) => ({ x: q.x * c + q.y * s, y: q.y * c - q.x * s }));
+    const xs = turned.map((q) => q.x);
+    const ys = turned.map((q) => q.y);
+    const S = 0.5;
+    for (let i = Math.floor(Math.min(...xs) / S); i * S < Math.max(...xs); i++)
+      for (let j = Math.floor(Math.min(...ys) / S); j * S < Math.max(...ys); j++) {
+        const m = { x: (i + 0.5) * S, y: (j + 0.5) * S };
+        const at: At = (t, q) => ({ x: (m.x + t) * c - (m.y + q) * s, y: (m.x + t) * s + (m.y + q) * c });
+        const r = this.rng();
+        if (r > 0.5 && r < 0.99) continue;
+        const mid = at(0, 0);
+        if (!pointInPoly(mid, poly) || bad(mid)) continue;
+        const h = S / 2 - 0.012;
+        const slab = polyD(box(at, -h, h, -h, h));
+        if (r < 0.17) p.put('slab-dim', slab);
+        else if (r < 0.215) p.put('slab-dark', slab);
+        else if (r < 0.38) p.put('slab-warm', slab);
+        else if (r <= 0.5) p.put('slab-pale', slab);
+        else if (this.some(0.35 + this.worn)) this.crack(p, mid);
       }
-      const bad = this.some(this.worn);
-      const [bw, bh] = [w * this.span(0.95, 1.05), deep * this.span(1.12, 1.24)];
-      const a2 = ang + this.span(-0.025, 0.025);
-      this.set(pass, 'high', bad ? ['wall-merlon-worn', 'wall-merlon'] : ['wall-merlon'], c, bw, bh, a2 + (this.some(0.5) ? Math.PI : 0));
-      if (this.some(0.3)) pass.put(this.some(0.5) ? 'dim' : 'pale', polyD(rect(c.x, c.y, bw * 0.96, bh * 0.94, a2)));
-      if (this.some(0.16)) this.set(pass, 'moss', ['wall-moss'], at(t + this.span(-0.3, 0.3), q + this.span(-0.15, 0.15)), this.span(0.25, 0.45), 0, this.span(0, 6), { fit: true });
-    };
-    // (a square block at each end, then long ones a gap apart)
-    for (const t of [0.34, L - 0.34]) if (free(t - 0.3, t + 0.3)) this.set(pass, 'high', ['wall-block'], at(t, deep / 2 - 0.02), 0.74, deep * 1.2, ang + (this.some(0.5) ? Math.PI : 0));
-    for (let i = 0; i < n; i++) {
-      const t = 0.45 + step * (i + 0.5);
-      const w = Math.min(step * 0.66, 1.1);
-      block(t, w);
-      // (the lower blocks between them)
-      for (const e of i < n - 1 ? [t + step / 2] : []) if (free(e - 0.2, e + 0.2)) this.set(pass, 'low', this.some(this.worn) ? ['wall-block-worn', 'wall-block'] : ['wall-block'], at(e, deep / 2 + 0.02), Math.max(0.3, step - w - 0.06), deep * 0.78, ang);
-      for (const e of i < n - 1 ? [t + step / 2] : []) if (free(e - 0.2, e + 0.2)) pass.put('low-shade', polyD(box(at, e - (step - w) / 2, e + (step - w) / 2, 0, deep)));
-    }
   }
 
-  /** The open inner edge: a kerb of long flat stones, no higher than the walk. */
-  private kerb(pass: Pass, a: Point, b: Point) {
-    const L = len(sub(b, a));
-    if (L < 0.2) return;
-    const ang = Math.atan2(b.y - a.y, b.x - a.x);
-    const at = frame(a, ang);
-    this.drift(pass, at, L, 0, -1, 0.55);
-    pass.lay('kerb', ang, polyD(box(at, 0, L, -KERB, 0)));
-    pass.put('kerb-line', lineD(at(0, -KERB), at(L, -KERB)));
-    let d = '';
-    for (let t = this.span(0.4, 1); t < L - 0.2; t += this.span(0.7, 1.25)) d += lineD(at(t, -KERB), at(t, 0));
-    pass.put('kerb-line', d);
-    pass.lay('face', ang, polyD(box(at, 0, L, 0, BACK)));
-    pass.put('face-low', polyD(box(at, 0, L, 0, BACK)));
-    d = '';
-    for (let t = this.span(0.3, 0.8); t < L; t += this.span(0.5, 0.9)) d += lineD(at(t, 0), at(t, BACK));
-    pass.put('joints', d);
+  private crack(pass: Pass, from: Point) {
+    let p = from;
+    let a = this.span(0, Math.PI * 2);
+    const pts = [p];
+    for (let i = 0; i < 4; i++) {
+      a += this.span(-0.6, 0.6);
+      p = { x: p.x + Math.cos(a) * this.span(0.08, 0.2), y: p.y + Math.sin(a) * this.span(0.08, 0.2) };
+      pts.push(p);
+    }
+    pass.put('crack', polyD(pts, false));
   }
 
-  /** What the years do to a floor of slabs: some darker or paler, patched, cracked, mossy. */
-  private wearFloor(pass: Pass, at: At, ang: number, L: number, q0: number, q1: number, free: (t: number) => boolean = () => true) {
-    const area = L * (q1 - q0);
-    const deep = q1 - q0;
-    for (let k = Math.round(area * 0.22); k > 0; k--) {
-      const c = at(Math.floor(this.span(0, L)) + 0.5, q0 + this.span(0.2, 0.8) * deep);
-      pass.put(this.some(0.6) ? 'slab-dim' : 'slab-pale', polyD(rect(c.x, c.y, 0.5, 0.5, ang)));
-    }
-    // (burnt patches where it has been fought over)
-    if (this.worn > 0.3)
-      for (let k = Math.round(area / 22 + this.span(-0.5, 0.5)); k > 0; k--) {
-        const c = at(this.span(0.5, L - 0.5), q0 + this.span(0.1, 0.9) * deep);
-        const r = this.span(0.5, 1.1);
-        const ring = Array.from({ length: 11 }, () => this.span(0.65, 1.15));
-        for (const m of [1, 0.72, 0.45]) pass.put(`scorch${m}`, smoothBlob(ring.map((e, i) => ({ x: c.x + Math.cos((i / 11) * Math.PI * 2) * r * e * m, y: c.y + Math.sin((i / 11) * Math.PI * 2) * r * e * m }))));
-      }
-    const cracks = Math.round(area * (0.03 + this.worn * 0.12));
-    for (let k = 0; k < cracks; k++) {
-      const t = this.span(0.2, L - 0.2);
-      if (!free(t)) continue;
-      let p = at(t, q0 + this.span(0.1, 0.9) * deep);
-      let a = this.span(0, Math.PI * 2);
-      const pts = [p];
-      for (let i = 0; i < 5; i++) {
-        a += this.span(-0.8, 0.8);
-        p = { x: p.x + Math.cos(a) * this.span(0.12, 0.3), y: p.y + Math.sin(a) * this.span(0.12, 0.3) };
-        pts.push(p);
-      }
-      pass.put('crack', polyD(pts, false));
-    }
-    for (let k = Math.round(area * 0.05); k > 0; k--) {
-      const edge = this.some(0.6) ? q0 + this.span(0, 0.2) : q1 - this.span(0.1, 0.4);
-      const t = this.span(0, L);
-      if (free(t)) this.set(pass, 'growth', ['wall-moss'], at(t, edge), this.span(0.3, 0.55), 0, this.span(0, 6), { fit: true });
-    }
-  }
-
-  /** The layers of a piece of wall, a gatehouse or a tower, from the foot up. */
-  private stoneLayers(p: Pass): Layer[] {
-    return [
-      p.flat('edge'),
-      ...p.tiled('face', 'floor:tile'),
-      p.flat('face-low'),
-      p.flat('face-foot'),
-      p.flat('joints'),
-      p.art('ivy'),
-      ...p.tiled('floor', 'floor:tile'),
-      ...p.tiled('patch', 'floor:tile'),
-      p.flat('slab-dim'),
-      p.flat('slab-pale'),
-      ...[1, 0.72, 0.45].map((m): Layer => ({ ...p.flat(`scorch${m}`), className: 'v-rp-scorch' })),
-      p.flat('hole'),
-      p.flat('bars'),
-      p.flat('frame'),
-      p.flat('steps-base'),
-      p.art('steps'),
-      p.plain('treads'),
-      p.flat('steps-shade'),
-      p.flat('steps-shade2'),
-      ...p.tiled('kerb', 'floor:tile'),
-      p.flat('kerb-line'),
-      p.art('growth'),
-      p.flat('sill'),
-      p.art('low'),
-      p.flat('low-shade'),
-      p.flat('crack'),
-      p.flat('shade'),
-      p.flat('shade2'),
-      ...p.snow('drift'),
-      p.art('gear'),
-      p.plain('embers'),
-      p.art('high'),
-      ...p.snow('cap'),
-      { d: '', className: '', slot: 'wallsun', art: p.group('high') },
-      p.flat('dim'),
-      p.flat('pale'),
-      p.art('moss'),
-      p.art('top'),
-    ];
+  /** A soft stain on the floor: damp, soot, old oil. */
+  private stain(name: string, c: Point, r: number) {
+    const ring = Array.from({ length: 11 }, () => this.span(0.65, 1.15));
+    for (const m of [1, 0.74, 0.48]) this.top.put(name, smoothBlob(ring.map((e, i) => ({ x: c.x + Math.cos((i / 11) * Math.PI * 2) * r * e * m, y: c.y + Math.sin((i / 11) * Math.PI * 2) * r * e * m }))));
   }
 
   stone() {
-    const { f, half } = this;
+    const { f, half, top, foot } = this;
     const deep = parapetOf(f);
-    const wall = new Pass('wall');
-    const gate = new Pass('gate');
-    const tower = new Pass('tower');
-    const stairs = new Pass('stairs');
+    const rim = rampartRim(f);
+    for (const loop of rim) top.put('rim', polyD(loop.map((r) => r.a)));
 
-    // Where the walk runs: no battlements across it, where it comes into a tower.
-    const walks = [...f.lines.flatMap((l) => strip(l, -half + deep * 0.75, half + 0.1)), ...f.gates.filter((g) => g.top).map((g) => rect(g.x, g.y, g.len + 0.4, g.d - deep * 2, g.a))];
-    const onWalk = (p: Point) => walks.some((q) => pointInPoly(p, q));
-
-    // ---- the stretches of wall ----
-    for (const line of f.lines) {
-      const out = alongside(line, -half);
-      const inn = alongside(line, half);
-      for (const q of strip(line, -half - FACE, half + BACK)) wall.put('edge', polyD(q));
-      for (let i = 1; i < line.length; i++) {
-        const ang = Math.atan2(line[i].y - line[i - 1].y, line[i].x - line[i - 1].x);
-        const L = len(sub(out[i], out[i - 1]));
-        const at = frame(out[i - 1], ang);
-        this.footOf(out[i - 1], out[i], inn[i - 1], inn[i]);
-        // Buttresses against the outer face, a good way apart.
-        const n = Math.floor(L / 5.2);
-        for (let k = 1; k <= n; k++) this.buttress(wall, at, ang, ((k - 0.5) * L) / n + this.span(-0.4, 0.4));
-        this.face(wall, out[i - 1], out[i]);
-        wall.lay('floor', ang, polyD([out[i - 1], out[i], inn[i], inn[i - 1]]));
-        // (a stretch laid again with other stones)
-        if (L > 4 && this.some(0.35)) {
-          const t = this.span(1.5, L - 2.5);
-          wall.lay('patch', ang + Math.PI / 4, polyD([at(t, deep), at(t + 1.5, deep), at(t + 1.5, deep + 0.5), at(t + 2, deep + 0.5), at(t + 2, deep + 1.5), at(t + 0.5, deep + 1.5), at(t + 0.5, deep + 1), at(t, deep + 1)]));
-        }
-        this.wearFloor(wall, at, ang, L, deep, f.thick - KERB);
-        this.battlement(wall, out[i - 1], out[i]);
-        this.kerb(wall, inn[i - 1], inn[i]);
-        for (let t = this.span(2, 7); t < L - 1.5; t += this.span(6, 13)) this.ivy(wall, at, ang, t);
-        for (let t = this.span(3, 6); t < L - 2; t += this.span(6, 10)) this.kit(wall, at, ang, t, deep, f.thick - KERB);
+    // ---- the floor, laid along each stretch; at a corner two layings meet in the tower ----
+    const runs = [...f.lines.flatMap((l) => l.slice(1).map((q, i) => [l[i], q])), ...f.gates.map((g) => [gatePoint(g, -g.len / 2, 0), gatePoint(g, g.len / 2, 0)])];
+    const angleBy = (p: Point) => {
+      const [a, b] = runs.reduce((x, y) => (distToSegment(p, y[0], y[1]) < distToSegment(p, x[0], x[1]) - 0.001 ? y : x));
+      return Math.atan2(b.y - a.y, b.x - a.x);
+    };
+    const burnt = (p: Point) => f.gates.some((g) => g.top && (p.x - g.x) ** 2 + (p.y - g.y) ** 2 < (g.w / 2 - 0.2) ** 2);
+    const lay = (poly: Point[], ang: number) => {
+      top.put('base', polyD(poly));
+      top.lay('floor', ang, polyD(poly));
+      this.slabs(poly, ang, burnt);
+    };
+    for (const l of f.lines) strip(l, -half, half).forEach((poly, i) => lay(poly, Math.atan2(l[i + 1].y - l[i].y, l[i + 1].x - l[i].x)));
+    for (const t of f.towers)
+      for (const e of [-1, 1]) {
+        const at = frame(t, t.a);
+        lay(box(at, e < 0 ? -t.w / 2 : 0, e < 0 ? 0 : t.w / 2, -t.d / 2, t.d / 2), angleBy(at((e * t.w) / 2.5, t.d / 2)));
       }
+    for (const g of f.gates) if (g.top) this.gate(g, lay);
+    for (const [a, b] of runs) {
+      const at = frame(a, Math.atan2(b.y - a.y, b.x - a.x));
+      for (let t = this.span(0, 2); t < dist(a, b); t += this.span(1.2, 3)) this.stain(this.some(0.6) ? 'damp' : 'trodden', at(t, this.span(-0.7, 0.9)), this.span(0.7, 1.7));
     }
-    for (const g of f.gates) this.gatehouse(gate, g);
-    for (const t of f.towers) this.tower(tower, t, onWalk);
-    for (const u of f.ups) this.stairs(stairs, u);
 
-    const ground = this.foot;
+    // ---- weather: damp along the battlements, darker patches where nobody walks ----
+    for (const { a, b, out } of rim.flat()) {
+      const L = len(sub(b, a));
+      const at = frame(a, Math.atan2(b.y - a.y, b.x - a.x));
+      for (let t = this.span(0, 3); t < L; t += this.span(1.6, 4.5)) this.stain('damp', at(t, out ? deep + this.span(0, 0.35) : this.span(0.3, 0.6)), this.span(0.45, 1.1));
+      if (out) for (let t = this.span(1, 10); t < L; t += this.span(6, 16)) this.set(top, 'growth', ['wall-moss'], at(t, deep + this.span(0.02, 0.1)), this.span(0.18, 0.3), 0, this.span(0, 6), { fit: true });
+      if (this.worn > 0.3) for (let t = this.span(1, 8); t < L; t += this.span(5, 12)) this.stain('scorch', at(t, this.span(0.6, f.thick - 0.6)), this.span(0.5, 1.1));
+      this.footOf(a, b);
+      this.gravel(at, L, 0, out ? -2 : -1.2, out ? 10 : 6);
+    }
+
+    // ---- the battlements round the outside, a low kerb on the side of the houses ----
+    const openings = f.ups.filter((u) => u.kind === 'stairs').map((u) => u.path[u.path.length - 2]);
+    for (const loop of rim) {
+      const off = (d: number) => alongLoop(loop.map((r) => r.a), d);
+      const [r0, r1] = [off(0), off(deep)];
+      const fades = [0.14, 0.28, 0.44, 0.62, 0.82, 1.05].map((d) => off(deep + d));
+      const [k1, k2] = [off(KERB), off(KERB + 0.2)];
+      loop.forEach(({ a, b, out }, i) => {
+        const j = (i + 1) % loop.length;
+        const ang = Math.atan2(b.y - a.y, b.x - a.x);
+        if (out) {
+          top.lay('sill', ang, polyD([r0[i], r0[j], r1[j], r1[i]]));
+          top.put('sill-dark', polyD([r0[i], r0[j], r1[j], r1[i]]));
+          top.put('sill-line', lineD(r1[i], r1[j]));
+          for (const r of fades) top.put('shade', polyD([r1[i], r1[j], r[j], r[i]]));
+        } else {
+          const at = frame(a, ang);
+          const L = len(sub(b, a));
+          const gaps = openings.flatMap((p) => {
+            const d = sub(p, a);
+            const [t, q] = [d.x * Math.cos(ang) + d.y * Math.sin(ang), -d.x * Math.sin(ang) + d.y * Math.cos(ang)];
+            return Math.abs(q) < 1.2 && t > 0 && t < L ? [[t - 0.55, t + 0.55]] : [];
+          });
+          this.kerb(at, ang, L, gaps, [k1[i], k1[j], k2[j], k2[i]]);
+        }
+      });
+      this.battlements(loop, deep);
+    }
+    this.gear(rim.flat(), openings, deep);
+    for (const t of f.towers) this.bay(t, deep);
+    for (const u of f.ups) this.stairs(u);
+
     this.layers.push(
-      { d: ground.d.get('earth') ?? '', className: 'v-rp-earth', width: 1.6, when: 'plain' },
-      ...ground.tiled('apron3', 'floor:flag'),
-      ...ground.tiled('apron2', 'floor:flag'),
-      ...ground.tiled('apron', 'floor:flag'),
-      ground.flat('mouth'),
-      ground.flat('mouth2'),
-      ground.flat('mouth3'),
-      ground.art('bits'),
-      ground.art('weeds'),
-      ground.art('doors'),
-      ground.art('things'),
-      ground.plain('embers'),
-      ...this.stoneLayers(stairs),
-      ...this.stoneLayers(wall),
-      ...this.stoneLayers(gate),
-      ...this.stoneLayers(tower),
+      { d: foot.d.get('earth') ?? '', className: 'v-rp-earth', width: 1.6, when: 'plain' },
+      ...[2.2, 1.1].map((width): Layer => ({ d: top.d.get('rim') ?? '', className: 'v-rp-ground', width })),
+      foot.flat('ruts'),
+      foot.flat('grit-dark'),
+      foot.flat('grit'),
+      foot.flat('grit-pale'),
+      foot.flat('mouth'),
+      foot.art('bits'),
+      foot.art('weeds'),
+      foot.art('jambs'),
+      foot.flat('tint'),
+      foot.art('doors'),
+      foot.art('things'),
+      foot.plain('embers'),
+      ...this.stairLayers(),
+      top.flat('base'),
+      top.flat('hole-dark'),
+      ...top.tiled('floor', 'floor:tile'),
+      ...top.tiled('deck', 'floor:tile'),
+      { d: top.d.get('rim') ?? '', className: 'v-rp-grime' },
+      top.flat('slab-dim'),
+      top.flat('slab-dark'),
+      top.flat('slab-warm'),
+      top.flat('slab-pale'),
+      top.flat('trodden'),
+      top.flat('damp'),
+      top.flat('scorch'),
+      top.flat('crack'),
+      top.art('growth'),
+      top.flat('bars'),
+      top.flat('bars-lit'),
+      top.flat('frame'),
+      top.flat('frame-lit'),
+      top.flat('shade'),
+      ...top.tiled('sill', 'floor:tile'),
+      top.flat('sill-dark'),
+      top.flat('sill-line'),
+      top.flat('kerb-shade'),
+      top.art('kerbs'),
+      top.art('low'),
+      top.flat('low-shade'),
+      { d: top.d.get('rim') ?? '', className: 'v-rp-rim' },
+      ...top.snow('drift'),
+      top.art('gear'),
+      top.art('laid'),
+      top.plain('embers'),
+      top.art('high'),
+      ...top.snow('cap'),
+      { d: '', className: '', slot: 'wallsun', art: top.group('high') },
+      top.flat('tint'),
+      top.flat('dim'),
+      top.flat('warm'),
+      top.art('top'),
     );
   }
 
-  /** The foot of the wall: gravel and dark earth, weeds and fallen stones along it. */
-  private footOf(o0: Point, o1: Point, i0: Point, i1: Point, stones = 1) {
-    this.foot.put('earth', lineD(o0, o1) + lineD(i0, i1));
-    for (const [a, b, side, thin] of [[o0, o1, -1, 0.75], [i0, i1, 1, 1.5]] as const) {
-      const L = len(sub(b, a));
-      const at = frame(a, Math.atan2(b.y - a.y, b.x - a.x));
-      const base = side < 0 ? (this.f.kind === 'stone' ? FACE : 0.1) : BACK;
-      for (let t = this.span(0, thin); t < L; t += this.span(0.4, 1.7) * thin) {
-        const p = at(t, side * (base + this.span(0.02, 0.45)));
-        if (this.inWay(p)) continue;
+  /**
+   * The battlements: one even row round the outside. A square block on every corner, then blocks
+   * and gaps of the same size all along a side, each gap closed by a lower, darker stone.
+   */
+  private battlements(loop: Rim[], deep: number) {
+    const { top } = this;
+    const n = loop.length;
+    const block = 0.62;
+    const gap = 0.2;
+    // How far a corner's own block reaches along the side after it (and, by symmetry, before it).
+    const corner = loop.map((r, i) => {
+      const before = loop[(i + n - 1) % n];
+      const u = norm(sub(before.b, before.a));
+      const v = norm(sub(r.b, r.a));
+      const turn = Math.atan2(u.x * v.y - u.y * v.x, u.x * v.x + u.y * v.y);
+      const k = 1 + u.x * v.x + u.y * v.y;
+      // (its middle: in from both sides alike)
+      const c = { x: r.a.x - ((u.y + v.y) / k) * (deep / 2), y: r.a.y + ((u.x + v.x) / k) * (deep / 2) };
+      const square = Math.abs(Math.abs(turn) - Math.PI / 2) < 0.15;
+      const along = (c.x - r.a.x) * v.x + (c.y - r.a.y) * v.y;
+      return { c, square, turn, reach: along + (square ? 0.27 : 0.24), a: square ? Math.atan2(v.y, v.x) : Math.atan2(u.y + v.y, u.x + v.x), both: before.out && r.out, one: before.out !== r.out };
+    });
+    corner.forEach((k, i) => {
+      if (!k.both && !k.one) return;
+      const r = loop[i].out ? loop[i] : loop[(i + n - 1) % n];
+      const ang = Math.atan2(r.b.y - r.a.y, r.b.x - r.a.x);
+      const [w, h] = k.square ? [0.56, 0.56] : [0.5, deep * 1.2];
+      this.stoneBlock(top, k.c, w, h, k.both ? k.a : ang, true);
+    });
+    loop.forEach((r, i) => {
+      if (!r.out) return;
+      const L = len(sub(r.b, r.a));
+      const at = frame(r.a, Math.atan2(r.b.y - r.a.y, r.b.x - r.a.x));
+      const ang = Math.atan2(r.b.y - r.a.y, r.b.x - r.a.x);
+      const [t0, t1] = [Math.max(0, corner[i].reach), L - Math.max(0, corner[(i + 1) % n].reach)];
+      const room = t1 - t0;
+      if (room < 0.12) return;
+      const m = Math.max(0, Math.round((room - gap) / (block + gap)));
+      const k = m ? room / (m * block + (m + 1) * gap) : 1;
+      const [bw, gw] = [block * k, m ? gap * k : room];
+      for (let g = 0; g <= m; g++) {
+        const c = t0 + g * (bw + gw) + gw / 2;
+        this.set(top, 'low', ['wall-block'], at(c, deep / 2), gw + 0.05, deep * 0.86, ang);
+        top.put('tint', polyD(box(at, c - gw / 2, c + gw / 2, 0, deep)));
+        top.put('low-shade', polyD(box(at, c - gw / 2 - 0.02, c + gw / 2 + 0.02, 0.02, deep - 0.03)));
+        if (g < m) {
+          const mid = c + gw / 2 + bw / 2;
+          if (this.worn > 0.3 && this.some(0.16)) {
+            // (knocked down: what is left of it, the rest at the foot of the wall)
+            this.set(top, 'low', ['wall-block-worn', 'wall-block'], at(mid, deep / 2), bw * 0.7, deep * 0.8, ang + this.span(-0.3, 0.3));
+            const p = at(mid + this.span(-0.4, 0.4), -this.span(0.5, 1.2));
+            if (!this.inWay(p)) this.set(this.foot, 'bits', ['wall-rubble', 'rubble-small'], p, this.span(0.6, 0.9), 0, this.span(0, 6), { fit: true });
+          } else this.stoneBlock(top, at(mid, deep / 2), bw * this.span(0.96, 1.03), deep * this.span(1.0, 1.1), ang);
+        }
+      }
+    });
+  }
+
+  private stoneBlock(pass: Pass, c: Point, w: number, h: number, a: number, corner = false) {
+    const bad = this.some(this.worn > 0.3 ? 0.45 : 0.07);
+    const turn = a + this.span(-0.015, 0.015) + (this.some(0.5) ? Math.PI : 0);
+    const key = corner || w < h * 1.25 ? 'wall-block' : 'wall-merlon';
+    this.set(pass, 'high', bad ? [`${key}-worn`, key] : [key], c, w, h, turn);
+    pass.put('tint', polyD(rect(c.x, c.y, w * 0.97, h * 0.97, turn)));
+    const r = this.rng();
+    if (r < 0.55) pass.put(r < 0.28 ? 'dim' : 'warm', polyD(rect(c.x, c.y, w * 0.95, h * 0.94, turn)));
+  }
+
+  /** The kerb on the side of the houses: long low stones, open where the stairs come up. */
+  private kerb(at: At, ang: number, L: number, gaps: number[][], shade: Point[]) {
+    const { top } = this;
+    const runs: [number, number][] = [];
+    let from = 0;
+    for (const [a, b] of [...gaps, [L, L]].sort((x, y) => x[0] - y[0])) {
+      if (a - from > 0.1) runs.push([from, a]);
+      from = Math.max(from, b);
+    }
+    if (!gaps.length) top.put('kerb-shade', polyD(shade));
+    for (const [a, b] of runs) {
+      if (gaps.length) top.put('kerb-shade', polyD(box(at, a, b, KERB, KERB + 0.2)));
+      const n = Math.max(1, Math.round((b - a) / 0.86));
+      for (let i = 0; i < n; i++) {
+        const w = (b - a) / n;
+        const c = at(a + w * (i + 0.5), KERB / 2);
+        this.set(top, 'kerbs', ['wall-merlon'], c, w * 0.99, KERB, ang + (this.some(0.5) ? Math.PI : 0));
+        top.put('tint', polyD(rect(c.x, c.y, w * 0.99, KERB, ang)));
         const r = this.rng();
-        if (r < 0.1 * stones * (1 + this.worn)) this.set(this.foot, 'bits', ['wall-rubble', 'rubble-small'], p, this.span(0.5, 1), 0, this.span(0, 6), { fit: true });
-        else if (r < 0.3) this.set(this.foot, 'bits', ['stone'], p, this.span(0.25, 0.5), 0, this.span(0, 6), { fit: true });
-        else this.set(this.foot, 'weeds', [r < 0.68 ? 'tuft' : r < 0.93 ? 'grass' : 'fern'], p, this.span(0.5, 0.95), 0, this.span(0, 6), { fit: true });
+        if (r < 0.45) top.put(r < 0.25 ? 'dim' : 'warm', polyD(rect(c.x, c.y, w * 0.97, KERB * 0.92, ang)));
       }
     }
   }
 
-  private buttress(pass: Pass, at: At, ang: number, t: number) {
-    if (this.inWay(at(t, 0), 1)) return;
-    const [w, d] = [0.95, 0.85];
-    pass.put('edge', polyD(box(at, t - w / 2, t + w / 2, -d - 0.12, 0)));
-    pass.lay('face', ang, polyD(box(at, t - w / 2, t + w / 2, -d - 0.12, 0)));
-    pass.put('face-foot', polyD(box(at, t - w / 2, t + w / 2, -d - 0.12, -d + 0.05)));
-    this.set(pass, 'ivy', ['wall-block'], at(t, -d / 2 - 0.12), w - 0.06, d - 0.02, ang);
+  /** The bridge over a gate: gratings one sees the road through, and what stands on the ground before it. */
+  private gate(g: Rampart['gates'][number], lay: (poly: Point[], ang: number) => void) {
+    const { top, foot } = this;
+    const at: At = (t, q) => gatePoint(g, t, q);
+    const [l, d, w] = [g.len / 2, g.d / 2, g.w / 2];
+    const jut = g.jut ?? 0;
+    const front = -d - jut;
+    if (jut) {
+      const b = w + 0.7;
+      lay([at(-b, -d), at(jut - b, front), at(b - jut, front), at(b, -d)], g.a);
+    }
+    const deck = [at(-l, -d), at(l, -d), at(l, d), at(-l, d)];
+    if (g.over !== 'road') return lay(deck, g.a);
+
+    // ---- the gratings, slanting in with the bridge's front ----
+    const n = g.w >= 3.5 ? 3 : 2;
+    const each = g.w / n;
+    const [q0, q1] = [-d + (jut ? 0.75 : 1.15), d - KERB - 0.6];
+    let holes = '';
+    for (let i = 0; i < n; i++) {
+      const c = -w + each * (i + 0.5);
+      const [t0, t1] = [c - each * 0.34, c + each * 0.34];
+      const cut = each * 0.42;
+      const [cl, cr] = [i === 0 && n > 2 ? cut : 0, i === n - 1 && n > 2 ? cut : 0];
+      const hole = [at(t0 + cl, q0), at(t1 - cr, q0), ...(cr ? [at(t1, q0 + cr)] : []), at(t1, q1), at(t0, q1), ...(cl ? [at(t0, q0 + cl)] : [])];
+      holes += polyD(hole);
+      top.put('hole-dark', polyD(hole));
+      top.put('frame', polyD(hole));
+      top.put('frame-lit', polyD(hole));
+      // (flat iron bars both ways, close enough to stand on)
+      const [m, k] = [Math.round((t1 - t0) / 0.155), Math.round((q1 - q0) / 0.2)];
+      for (let j = 1; j < m; j++) {
+        const t = t0 + ((t1 - t0) * j) / m;
+        const from = q0 + Math.max(0, cl - (t - t0), cr - (t1 - t));
+        for (const name of ['bars', 'bars-lit']) top.put(name, lineD(at(t, from), at(t, q1)));
+      }
+      for (let j = 1; j < k; j++) {
+        const q = q0 + ((q1 - q0) * j) / k;
+        for (const name of ['bars', 'bars-lit']) top.put(name, lineD(at(t0 + Math.max(0, cl - (q - q0)), q), at(t1 - Math.max(0, cr - (q - q0)), q)));
+      }
+    }
+    top.lay('deck', g.a, polyD(deck) + holes);
+    this.slabs(deck, g.a, (p) => {
+      const r = sub(p, g);
+      return Math.abs(r.x * Math.cos(g.a) + r.y * Math.sin(g.a)) < w + 0.1;
+    });
+
+    // ---- on the ground: the dark of the passage, its doors, the guards' fires ----
+    for (const [q2, q3] of [[-d - 0.35, d + 0.35], [-d, d]]) foot.put('mouth', polyD(box(at, -w, w, q2, q3)));
+    // (where every cart passes: two ruts right through, grit thrown up beside them)
+    for (const e of [-1, 1])
+      for (const reach of [10, 7.5, 5]) {
+        const pts: Point[] = [];
+        for (let q = -reach; q <= reach + 0.01; q += 1.25) pts.push(at(e * 0.72 + Math.sin(q * 0.55 + e) * 0.07, q));
+        foot.put('ruts', polyD(pts, false));
+      }
+    for (const e of [-1, 1]) for (const side of [-1, 1]) this.gravel((t, q) => at(side * (w + 0.5 - q), e * (d + 0.2 + t)), 8.5, 0, 1.7, 13);
+    for (let k = 0; k < 14; k++) {
+      const q = this.span(d + 0.3, d + 6.5) * (this.some(0.5) ? 1 : -1);
+      this.set(foot, 'bits', ['pebbles'], at((this.some(0.5) ? 1 : -1) * this.span(w * 0.62, w + 0.4), q), this.span(0.35, 0.8), 0, this.span(0, 6), { fit: true });
+    }
+    for (const e of [-1, 1]) {
+      this.set(foot, 'jambs', ['wall-block'], at(e * (w + 0.22), d + 0.2), 0.5, 0.56, g.a);
+      this.set(foot, 'doors', ['wall-door'], at(e * (w + 0.14), -d - w * 0.52 - 0.05), w + 0.05, 0.3, g.a + Math.PI / 2 - e * this.span(0, 0.05));
+      this.set(foot, 'things', ['wall-brazier'], at(e * (w + 1.45), -d - 1.05), 0.95, 0.95, this.span(0, 1), { fit: true });
+      this.set(foot, 'things', ['furniture:firewood'], at(e * (w + 2.12), -d - 0.62), 1, 0.5, g.a + Math.PI / 2);
+    }
+
+    // ---- on the bridge: the winch of the portcullis, the oil over its fire, wood beside it ----
+    const e = this.some(0.5) ? 1 : -1;
+    const kit = (key: string, t: number, q: number, a: number, b: number, turn = 0, more: Partial<Spot> = {}) => this.set(top, 'gear', [key], at(t, q), a, b, g.a + turn, more);
+    kit('wall-winch', e * (w + 0.95), -d + 1.05, 1.2, 1.1);
+    kit('wall-cauldron', -e * (w + 0.9), -d + 0.98, 1, 1, 0, { fit: true });
+    this.stain('scorch', at(-e * (w + 0.9), -d + 1.1), 0.75);
+    kit('furniture:firewood', -e * (w + 1.0), d - KERB - 0.32, 1.1, 0.48);
+    kit('furniture:barrel', -e * (w + 0.05), d - KERB - 0.36, 0.62, 0.62);
+    kit('wall-rack', e * (w + 0.9), d - KERB - 0.3, 1.4, 0.45, Math.PI);
+    if (jut) {
+      // (a table along the front, the watch's things on it)
+      kit('furniture:bench', 0, front + parapetOf(this.f) + 0.27, Math.max(1.4, g.w - 1.9), 0.42);
+      this.set(top, 'laid', ['wall-quiver'], at(-0.6, front + parapetOf(this.f) + 0.26), 0.3, 0.55, g.a + 1.4, { fit: true });
+      this.set(top, 'laid', ['wall-spear'], at(0.35, front + parapetOf(this.f) + 0.3), 0.12, 1.2, g.a + 1.5);
+    }
   }
 
-  private ivy(pass: Pass, at: At, ang: number, t: number) {
-    this.set(pass, 'ivy', ['wall-ivy'], at(t, -0.32), this.span(0.6, 0.85), this.span(1.5, 2.4), ang + (this.some(0.5) ? 1 : -1) * (Math.PI / 2) + this.span(-0.12, 0.12));
+  /** A tower's bay: racks along its sides, in the bigger ones a ballista aimed out over the land. */
+  private bay(t: Rampart['towers'][number], deep: number) {
+    const at = frame(t, t.a);
+    const [w, front] = [t.w / 2 - deep, -t.d / 2 + deep];
+    const kit = (name: string, key: string, x: number, y: number, a: number, b: number, turn = 0, more: Partial<Spot> = {}) => this.set(this.top, name, [key], at(x, y), a, b, t.a + turn, more);
+    const e = this.some(0.5) ? 1 : -1;
+    if (t.w > 4.4) {
+      kit('gear', 'wall-ballista', 0, front + 1.05, 2, 2);
+      kit('gear', 'furniture:crate', e * (w - 0.42), front + 0.42, 0.66, 0.66, this.span(-0.1, 0.1), { v: 1 });
+      kit('gear', 'furniture:barrel', e * (w - 0.4), front + 1.12, 0.62, 0.62);
+      kit('gear', 'wall-quiver', -e * (w - 0.3), front + 0.4, 0.34, 0.66, 0.2, { fit: true });
+      kit('gear', 'wall-quiver', -e * (w - 0.32), front + 0.95, 0.34, 0.66, -0.15, { fit: true });
+      this.set(this.top, 'top', ['wall-flag'], at(-e * (t.w / 2 - 0.3), -t.d / 2 - 0.25), 1.9, 0, t.a + Math.PI / 2 + e * 0.6, { fit: true, v: this.flag });
+      return;
+    }
+    // (a bench with shields and arrows along one side, a rack of arms along the other)
+    kit('gear', 'furniture:bench', -e * (w - 0.24), front + 1.1, 1.7, 0.42, Math.PI / 2);
+    kit('laid', 'wall-shield', -e * (w - 0.24), front + 0.62, 0.5, 0.5, this.span(0, 6), { fit: true });
+    kit('laid', 'wall-quiver', -e * (w - 0.24), front + 1.35, 0.3, 0.6, 0.12, { fit: true });
+    kit('gear', 'wall-rack', e * (w - 0.27), front + 1.05, 1.55, 0.5, (e * Math.PI) / 2);
+    if (this.some(0.5)) kit('gear', 'furniture:barrel', 0.1, front + 0.36, 0.6, 0.6, this.span(0, 6));
+    else kit('gear', 'wall-spear', this.span(-0.3, 0.3), front + 0.1, 0.12, 1.4, Math.PI / 2 + 0.05);
+  }
+
+  /** What stands along the walk, in groups that belong together, always leaving a clear way past. */
+  private gear(sides: Rim[], openings: Point[], deep: number) {
+    const { f, top } = this;
+    const away = [...f.gates.filter((g) => g.top).map((g) => ({ x: g.x, y: g.y, r: g.len / 2 + 0.6 })), ...openings.map((p) => ({ ...p, r: 1.8 }))];
+    let turn = Math.floor(this.rng() * 5);
+    for (const { a, b, out } of sides) {
+      const L = len(sub(b, a));
+      if (L < 3.6) continue;
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      const at = frame(a, ang);
+      if (f.towers.some((t) => pointInPoly(at(L / 2, 1), rect(t.x, t.y, t.w, t.d, t.a)))) continue;
+      const put = (name: string, key: string, t: number, q: number, w: number, h: number, more = 0, fit = false) => this.set(top, name, [key], at(t, q), w, h, ang + more, fit ? { fit } : {});
+      const n = Math.max(out ? 1 : 0, Math.floor(L / (out ? 8.5 : 12)));
+      for (let i = 0; i < n; i++) {
+        const t = out && n === 1 ? L / 2 : ((i + (out ? 0.5 : 0.62)) * L) / n + this.span(-0.8, 0.8);
+        if (t < 1.4 || t > L - 1.4 || away.some((o) => dist(o, at(t, 1)) < o.r + 1)) continue;
+        if (!out) {
+          // (a fire at the back of the walk, its wood beside it)
+          this.stain('scorch', at(t, KERB + 0.55), 0.62);
+          put('gear', 'wall-brazier', t, KERB + 0.48, 0.86, 0.86, this.span(0, 1), true);
+          put('gear', 'furniture:firewood', t + 1.12, KERB + 0.3, 1.1, 0.5, this.span(-0.04, 0.04));
+          continue;
+        }
+        turn++;
+        if (turn % 3 === 0) {
+          put('gear', 'furniture:crate', t - 0.72, deep + 0.4, 0.7, 0.7, this.span(-0.06, 0.06));
+          put('gear', 'furniture:barrel', t + 0.02, deep + 0.38, 0.64, 0.64, this.span(0, 6));
+          put('gear', 'furniture:barrel', t + 0.68, deep + 0.36, 0.64, 0.64, this.span(0, 6));
+        } else if (turn % 3 === 1) {
+          put('gear', 'wall-rack', t - 0.75, deep + 0.28, 1.5, 0.48);
+          put('gear', 'furniture:bench', t + 0.85, deep + 0.25, 1.4, 0.4);
+          put('laid', 'wall-shield', t + 0.55, deep + 0.25, 0.46, 0.46, this.span(0, 6), true);
+        } else {
+          put('gear', 'furniture:barrel', t - 0.6, deep + 0.36, 0.62, 0.62, this.span(0, 6));
+          put('gear', 'wall-quiver', t - 0.05, deep + 0.26, 0.3, 0.58, 0.1, true);
+          put('gear', 'wall-quiver', t + 0.28, deep + 0.26, 0.3, 0.58, -0.12, true);
+          put('gear', 'wall-spear', t + 1.1, deep + 0.12, 0.12, 1.35, Math.PI / 2 + 0.04);
+        }
+      }
+    }
+  }
+
+  /** Stairs along the inside: a first step on the ground, treads up into the light, a landing level with the walk. */
+  private stairs(u: Rampart['ups'][number]) {
+    const p = this.up;
+    const at = frame(u, u.a);
+    const [w, d] = [u.w / 2, u.d / 2];
+    const steps = Math.round(this.f.high / 5);
+    const land = u.path.length - 2 > steps ? u.w / (steps + 1) : 0;
+    const end = w - land;
+    // (which side the wall is on)
+    const wall = u.path[u.path.length - 1];
+    const inner = -(wall.x - u.x) * Math.sin(u.a) + (wall.y - u.y) * Math.cos(u.a) > 0 ? 1 : -1;
+    p.put('rim', polyD(box(at, -w, w, -d, d)));
+    p.put('base', polyD(box(at, -w, w, -d, d)));
+    // (the first step, a little wider, on the ground)
+    p.lay('floor', u.a, polyD(box(at, -w - 0.26, -w + 0.05, -d + 0.05, d)));
+    p.put('rim', polyD(box(at, -w - 0.26, -w, -d + 0.05, d)));
+    const n = Math.max(1, Math.round((end + w) / 2.6));
+    for (let i = 0; i < n; i++) this.set(p, 'steps', ['wall-stairs'], at(-w + ((end + w) * (i + 0.5)) / n, 0), (end + w) / n + 0.02, u.d, u.a);
+    for (let t = -w + 0.3; t < end; t += 0.3) p.put('treads', lineD(at(t, -d), at(t, d)));
+    if (land) {
+      p.lay('floor', u.a, polyD(box(at, end, w, -d, d)));
+      p.put('sill-line', lineD(at(end, -d), at(end, d)));
+    }
+    // (dark at the foot, up out of the wall's shade)
+    for (const k of [0.05, 0.35, 0.62, 0.86]) p.put('steps-shade', polyD(box(at, -w - 0.26, -w + (end + w) * k + 0.2, -d, d)));
+    p.put('steps-shade', polyD(inner > 0 ? box(at, -w, end, d - 0.24, d) : box(at, -w, end, -d, -d + 0.24)));
+    // A low wall on the open side, and across the end of the landing.
+    const q = -inner * (d - 0.11);
+    const m = Math.max(2, Math.round((2 * w) / 0.62));
+    for (let i = 0; i < m; i++) this.set(p, 'kerbs', ['wall-merlon'], at(-w + (2 * w * (i + 0.5)) / m, q), ((2 * w) / m) * 0.99, 0.22, u.a + (this.some(0.5) ? Math.PI : 0));
+    p.put('tint', polyD(box(at, -w, w, q - 0.11, q + 0.11)));
+    if (land) p.put('tint', polyD(box(at, w - 0.22, w, -d, d)));
+    if (land) for (const e of [-0.28, 0.28]) this.set(p, 'kerbs', ['wall-merlon'], at(w - 0.11, e * u.d * 0.8), u.d * 0.44, 0.22, u.a + Math.PI / 2);
+  }
+
+  private stairLayers(): Layer[] {
+    const p = this.up;
+    return [
+      { d: p.d.get('rim') ?? '', className: 'v-rp-ground', width: 0.9 },
+      p.flat('base'),
+      ...p.tiled('floor', 'floor:tile'),
+      p.art('steps'),
+      p.plain('treads'),
+      { d: p.d.get('rim') ?? '', className: 'v-rp-grime' },
+      p.flat('steps-shade'),
+      p.flat('sill-line'),
+      { d: p.d.get('rim') ?? '', className: 'v-rp-rim' },
+      p.art('kerbs'),
+      p.flat('tint'),
+    ];
+  }
+
+  /** Loose gravel: small stones trodden into the earth, most of them close to `at`'s line. */
+  private gravel(at: At, L: number, q0: number, q1: number, dense: number) {
+    for (let k = Math.round(L * Math.abs(q1 - q0) * dense); k > 0; k--) {
+      const p = at(this.span(0, L), q0 + (q1 - q0) * this.rng() ** 1.6);
+      const r = this.span(0.025, 0.06);
+      const a = this.span(0, 6);
+      const [x, y] = [Math.cos(a) * r, Math.sin(a) * r];
+      const n = (v: number) => Math.round(v * 100) / 100;
+      const pick = this.rng();
+      this.foot.put(pick < 0.55 ? 'grit-dark' : pick < 0.93 ? 'grit' : 'grit-pale', `M${n(p.x)},${n(p.y)}l${n(x)},${n(y)} ${n(-y * 1.3)},${n(x * 1.3)} ${n(-x * 1.2)},${n(-y * 0.8)}Z`);
+    }
+  }
+
+  /** At the foot of a side (its ground on the left hand of a to b): grit, weeds and fallen stones. */
+  private footOf(a: Point, b: Point, stones = 1) {
+    this.foot.put('earth', lineD(a, b));
+    const L = len(sub(b, a));
+    const at = frame(a, Math.atan2(b.y - a.y, b.x - a.x));
+    for (let t = this.span(0, 1); t < L; t += this.span(0.4, 1.6)) {
+      const p = at(t, -this.span(0.05, 0.6));
+      if (this.inWay(p)) continue;
+      const r = this.rng();
+      if (r < 0.07 * stones * (1 + this.worn)) this.set(this.foot, 'bits', ['wall-rubble', 'rubble-small'], p, this.span(0.4, 0.8), 0, this.span(0, 6), { fit: true });
+      else if (r < 0.3) this.set(this.foot, 'bits', ['stone'], p, this.span(0.2, 0.42), 0, this.span(0, 6), { fit: true });
+      else if (r < 0.45) this.set(this.foot, 'bits', ['pebbles'], p, this.span(0.4, 0.8), 0, this.span(0, 6), { fit: true });
+      else if (r < 0.8) this.set(this.foot, 'weeds', [r < 0.68 ? 'tuft' : 'grass'], p, this.span(0.4, 0.8), 0, this.span(0, 6), { fit: true });
+    }
   }
 
   /** What the guards keep up there, along the edges so the walk stays free. */
@@ -487,148 +717,6 @@ class Builder {
     else gear('furniture:firewood', 0, q0 + 0.3, 1.2, 0.5);
   }
 
-  private gatehouse(pass: Pass, g: Rampart['gates'][number]) {
-    const { half } = this;
-    const deep = parapetOf(this.f);
-    const at: At = (t, q) => gatePoint(g, t, q);
-    const [l, d, w] = [g.len / 2, g.d / 2, g.w / 2];
-    const ground = this.foot;
-    const road = g.over === 'road';
-
-    // ---- on the ground: flagstones, the doors open, the dark under the arch ----
-    if (road) {
-      for (const s of [-1, 1]) {
-        // (their far edge uneven, and worn away into the road)
-        for (const [name, q] of [['apron3', 2.3], ['apron2', 1.7], ['apron', 1.05]] as const) {
-          const pts = [at(-w - 0.25, 0)];
-          for (let i = 0; i <= 8; i++) pts.push(at((-w - 0.25) * (1 - i / 4) + this.span(-0.12, 0.12), s * (d + q + this.span(-0.35, 0.35))));
-          ground.lay(name, g.a, polyD([...pts, at(w + 0.25, 0)]));
-        }
-        for (let k = 0; k < 7; k++) this.set(ground, 'bits', ['pebbles'], at(this.span(-w, w), s * (d + this.span(1.2, 2.6))), this.span(0.4, 0.8), 0, this.span(0, 6), { fit: true });
-        for (const [name, q] of [['mouth', 1.7], ['mouth2', 1.05], ['mouth3', 0.55]] as const) ground.put(name, polyD([at(-w + 0.05, 0), at(-w + 0.05, s * (d + q)), at(w - 0.05, s * (d + q)), at(w - 0.05, 0)]));
-        // The doors, each leaf swung right back.
-        if (s < 0)
-          for (const e of [-1, 1]) {
-            const p = at(e * (w + 0.12), s * (d + w * 0.5 + 0.1));
-            this.set(ground, 'doors', ['wall-door'], p, w + 0.2, 0.34, g.a + Math.PI / 2 + e * this.span(0, 0.08));
-            this.set(ground, 'things', ['wall-brazier'], at(e * (w + 1.15), s * (d + 1.15)), 0.95, 0.95, this.span(0, 1), { fit: true });
-          }
-      }
-      if (this.some(0.7)) this.set(ground, 'things', ['furniture:firewood'], at((this.some(0.5) ? 1 : -1) * (w + 1.4), d + 0.7), 1.3, 0.6, g.a);
-      const side = this.some(0.5) ? 1 : -1;
-      this.set(ground, 'things', ['furniture:barrel'], at(side * (w + 0.9), d + 0.62), 0.7, 0.7, this.span(0, 6));
-      this.set(ground, 'things', ['furniture:crate'], at(side * (w + 1.65), d + 0.66), 0.7, 0.7, g.a + this.span(-0.2, 0.2), { v: 1 });
-    }
-    if (!g.top) return;
-
-    // ---- the building ----
-    for (const s of [-1, 1]) {
-      // (either side of the way through, and round it: the face with the arch)
-      const [a, b] = s < 0 ? [at(-l, -d), at(-w, -d)] : [at(w, -d), at(l, -d)];
-      this.footOf(a, b, s < 0 ? at(-l, d) : at(w, d), s < 0 ? at(-w, d) : at(l, d));
-    }
-    pass.put('edge', polyD([at(-l - 0.03, -d - FACE), at(l + 0.03, -d - FACE), at(l + 0.03, d + BACK), at(-l - 0.03, d + BACK)]));
-    this.face(pass, at(-l, -d), at(l, -d));
-    this.face(pass, at(l, -half), at(l, -d), 0.2);
-    this.face(pass, at(-l, -d), at(-l, -half), 0.2);
-    this.arch(pass, at, w, -d, -1);
-    pass.lay('floor', g.a, polyD(rect(g.x, g.y, g.len, g.d, g.a)));
-    this.wearFloor(pass, frame(at(-l, -d), g.a), g.a, g.len, deep, g.d - KERB, (t) => Math.abs(t - l) > w + 0.8);
-    this.kerb(pass, at(-l, d), at(l, d));
-    this.arch(pass, at, w, d, 1);
-
-    // The slot the portcullis hangs in, and the holes over the passage.
-    if (road) {
-      const slot = -d + deep + 0.42;
-      pass.put('hole', polyD(box(at, -w - 0.1, w + 0.1, slot - 0.2, slot + 0.2)));
-      this.set(pass, 'gear', ['wall-portcullis'], at(0, slot), g.w + 0.1, 0.36, g.a);
-      const n = g.w >= 3 ? 3 : 2;
-      const each = g.w / n;
-      for (let i = 0; i < n; i++) {
-        const c = -w + each * (i + 0.5);
-        const [t0, t1, q0, q1] = [c - each * 0.33, c + each * 0.33, slot + 0.55, d - KERB - 0.45];
-        if (q1 - q0 < 0.6) continue;
-        pass.put('hole', polyD(box(at, t0, t1, q0, q1)));
-        for (let t = t0 + 0.16; t < t1 - 0.05; t += 0.17) pass.put('bars', lineD(at(t, q0), at(t, q1)));
-        for (let q = q0 + 0.18; q < q1 - 0.05; q += 0.24) pass.put('bars', lineD(at(t0, q), at(t1, q)));
-        pass.put('frame', polyD(box(at, t0, t1, q0, q1)));
-      }
-    }
-    this.battlement(pass, at(-l, -d), at(l, -d));
-    if (d - half > 0.5) {
-      this.battlement(pass, at(-l, -half + 0.1), at(-l, -d));
-      this.battlement(pass, at(l, -d), at(l, -half + 0.1));
-    }
-    // What the guards need here: the winch, the oil, racks, fires at the back.
-    const mid = w + (l - w) / 2;
-    const s = this.some(0.5) ? 1 : -1;
-    if (road) this.set(pass, 'gear', ['wall-winch'], at(s * mid, -d + deep + 0.72), 1.35, 1.2, g.a);
-    else this.set(pass, 'gear', ['wall-rack'], at(s * mid, -d + deep + 0.3), 1.6, 0.55, g.a);
-    this.set(pass, 'gear', ['wall-cauldron'], at(-s * (mid - 0.35), -d + deep + 0.62), 1.05, 1.05, g.a, { fit: true });
-    this.set(pass, 'gear', ['wall-brazier'], at(-s * mid, d - KERB - 0.55), 0.95, 0.95, this.span(0, 1), { fit: true });
-    this.set(pass, 'gear', ['wall-rack'], at(s * mid, d - KERB - 0.3), 1.6, 0.5, g.a + Math.PI);
-    // Its banners, flying from the front corners.
-    for (const e of [-1, 1]) this.set(pass, 'top', ['wall-flag'], at(e * (l - 0.3), -d - 0.85), 2.5, 0, g.a + Math.PI / 2 - e * 0.35, { fit: true, v: this.flag });
-  }
-
-  /** The arch over a gate's mouth: wedge stones round a dark opening, in the face at `q`. */
-  private arch(pass: Pass, at: At, w: number, q: number, out: number) {
-    const reach = out < 0 ? 0.56 : 0.34;
-    pass.put('edge', polyD(box(at, -w - 0.42, w + 0.42, q, q + out * (reach + 0.12))));
-    const n = 2 * Math.round(w * 1.6) + 1;
-    for (let i = 0; i < n; i++) {
-      const t0 = -w - 0.38 + ((2 * w + 0.76) * i) / n;
-      const t1 = -w - 0.38 + ((2 * w + 0.76) * (i + 1)) / n;
-      const key = i === (n - 1) / 2 ? 0.12 : 0;
-      const c = at((t0 + t1) / 2, q + (out * (reach + key)) / 2);
-      this.set(pass, 'ivy', ['wall-block'], c, t1 - t0 - 0.02, reach + key, Math.atan2(at(1, 0).y - at(0, 0).y, at(1, 0).x - at(0, 0).x));
-    }
-  }
-
-  private tower(pass: Pass, t: Rampart['towers'][number], onWalk: (p: Point) => boolean) {
-    const at = frame(t, t.a);
-    const deep = parapetOf(this.f);
-    const [w, d] = [t.w / 2, t.d / 2];
-    const c = rect(t.x, t.y, t.w, t.d, t.a);
-    pass.put('edge', polyD(rect(t.x, t.y, t.w + FACE * 2, t.d + FACE * 2, t.a)));
-    for (let i = 0; i < 4; i++) {
-      const [a, b] = [c[i], c[(i + 1) % 4]];
-      this.face(pass, a, b, FACE, FACE);
-    }
-    this.footOf(c[0], c[1], c[3], c[2], 1.5);
-    pass.lay('floor', t.a, polyD(c));
-    const inner = frame(at(-w, -d), t.a);
-    this.wearFloor(pass, inner, t.a, t.w, deep, t.d - deep);
-    for (let i = 0; i < 4; i++) this.battlement(pass, c[i], c[(i + 1) % 4], onWalk);
-    // Its trapdoor in a back corner, the watch's things in the front ones.
-    const s = this.some(0.5) ? 1 : -1;
-    const [x, y] = [w - deep - 0.5, d - deep - 0.5];
-    this.set(pass, 'gear', ['trapdoor'], at(s * x, y), 0.9, 0.9, t.a);
-    if (Math.min(t.w, t.d) >= 4.4 && this.some(0.45)) this.set(pass, 'gear', ['wall-ballista'], at(0, -d + deep + 0.95), 1.9, 1.9, t.a);
-    else if (this.some(0.75)) this.set(pass, 'gear', ['wall-rack'], at(0, -d + deep + 0.28), 1.5, 0.5, t.a);
-    if (this.some(0.6)) this.set(pass, 'gear', ['wall-brazier'], at(-s * x, y), 0.85, 0.85, this.span(0, 1), { fit: true });
-    this.set(pass, 'gear', ['furniture:barrel'], at(s * x, -y), 0.7, 0.7, this.span(0, 6));
-    if (this.some(0.6)) this.set(pass, 'gear', [this.some(0.5) ? 'furniture:crate' : 'furniture:barrel'], at(-s * x, -y), 0.7, 0.7, t.a + this.span(-0.3, 0.3));
-    if (this.some(0.35)) this.set(pass, 'top', ['wall-flag'], at(-s * (w - 0.1), -d - 0.35), 1.7, 0, t.a + Math.PI / 2 - s * 0.6, { fit: true, v: this.flag });
-  }
-
-  private stairs(pass: Pass, u: Rampart['ups'][number]) {
-    const at = frame(u, u.a);
-    const [w, d] = [u.w / 2, u.d / 2];
-    pass.put('edge', polyD(rect(u.x, u.y, u.w + 0.16, u.d + 0.3, u.a)));
-    pass.put('steps-base', polyD(rect(u.x, u.y, u.w, u.d, u.a)));
-    const n = Math.max(1, Math.round(u.w / 2.6));
-    for (let i = 0; i < n; i++) this.set(pass, 'steps', ['wall-stairs'], at(-w + (u.w * (i + 0.5)) / n, 0), u.w / n + 0.02, u.d, u.a);
-    for (let t = -w + 0.3; t < w; t += 0.3) pass.put('treads', lineD(at(t, -d), at(t, d)));
-    // (low at the foot, up in the light at the top)
-    pass.put('steps-shade', polyD(box(at, -w, w * 0.3, -d, d)));
-    pass.put('steps-shade2', polyD(box(at, -w, -w * 0.35, -d, d)));
-    for (const s of [-1, 1]) {
-      pass.lay('kerb', u.a, polyD(box(at, -w, w, s * d - (s > 0 ? 0.16 : 0), s * d + (s > 0 ? 0 : 0.16))));
-      pass.put('kerb-line', lineD(at(-w, s * (d - 0.16)), at(w, s * (d - 0.16))));
-    }
-  }
-
   // ---- logs ----
 
   logs() {
@@ -644,7 +732,8 @@ class Builder {
         const ang = Math.atan2(line[i].y - line[i - 1].y, line[i].x - line[i - 1].x);
         const L = len(sub(out[i], out[i - 1]));
         const at = frame(out[i - 1], ang);
-        this.footOf(out[i - 1], out[i], inn[i - 1], inn[i], 0.3);
+        this.footOf(out[i - 1], out[i], 0.3);
+        this.footOf(inn[i], inn[i - 1], 0.3);
         if (f.walk) this.planks(wall, [out[i - 1], out[i], inn[i], inn[i - 1]], at, ang, L, f.thick, deep);
         this.trunks(wall, at, ang, L, deep);
         for (let t = this.span(2, 5); t < L - 1; t += this.span(4, 9)) this.stakes(at, ang, t);
@@ -804,13 +893,6 @@ class Builder {
     for (const s of [-1, 1]) this.set(pass, 'rails', ['wall-log'], at(0, s * (u.d / 2)), u.w + 0.1, 0.2, u.a);
   }
 }
-
-/** The walks, bridges and platforms on top of a wall: the shadows of its battlements fall on them (board/shadows.ts). */
-export const rampartTops = (f: Rampart): Point[][] => [
-  ...(f.walk ? f.lines.flatMap((l) => strip(l, -f.thick / 2, f.thick / 2)) : []),
-  ...f.gates.filter((g) => g.top).map((g) => rect(g.x, g.y, g.len, g.d, g.a)),
-  ...f.towers.map((t) => rect(t.x, t.y, t.w, t.d, t.a)),
-];
 
 /** Whether this picture is one of the blocks or trunks that stand up along the edge. */
 export const standsUp = (s: Spot) => /^rampart-.*-(high|trunks)$/.test(s.group);

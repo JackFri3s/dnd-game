@@ -5,7 +5,9 @@
 import { dist, type Point } from '../geometry.ts';
 import { angleDiff, boxOf, chaikin, distToPolyline, easeCorners, kinkedPath, nearestOnLine, toEdge, walker, wobblyPath } from '../shapes.ts';
 import { simplifyLine } from '../settle.ts';
+import { depthIn, inset, planRing, sidesOf } from './ring.ts';
 import type { Start } from './start.ts';
+import { BUILT } from './walls.ts';
 
 /** A road or a lane: its middle line and its width (lanes are the narrow ones between blocks). */
 export type Way = { pts: Point[]; w: number; lane?: boolean };
@@ -15,7 +17,7 @@ export type Way = { pts: Point[]; w: number; lane?: boolean };
 const WIDE = { main: 2.6, road: 2.1, lane: 1.4 };
 
 export function layRoads(village: Start) {
-  const { R, c, clampIn, ctx, defence, f, h, insideRing, ringOf, rng, shapeRng, sqShape, town, w } = village;
+  const { R, c, clampIn, ctx, defence, f, h, lean, rng, seed, shapeRng, sqShape, town, w } = village;
   const W = town ? { main: 3, road: 2.5, lane: 2 } : WIDE;
   // ---- roads: a main road through the village, branches, and lanes (whole squares wide) ----
   const roads: Way[] = [];
@@ -85,20 +87,33 @@ export function layRoads(village: Start) {
     river = chaikin(wobblyPath(rng, { x: rx + rng.range(-6, 6), y: -2 }, { x: rx + rng.range(-6, 6), y: h + 2 }, 7, 11), 3);
   }
 
+  // ---- the line of the wall, where the roads and the river cross it best ----
+  const make = defence ? BUILT[defence] : null;
+  const ring = make ? planRing({ seed, c, rx: R * (town ? 1.4 : 1.45), ry: R * (town ? 1.25 : 1.3), lean, w, h, thick: make.thick, room: make.room, roads, river, riverW }) : [];
+  const sides = sidesOf(ring);
+  const insideRing = (p: Point, m: number) => depthIn(sides, p) > m;
+
   // ---- lanes: from a road, square off it, on until they meet another road (making blocks of
   // houses between them), or end in a yard. Towns: they stay inside the wall, and one runs round
   // just inside it (in pieces, so it can stop at a river). ----
   if (town) {
-    // (just inside the wall and its stairs, no houses between it and the wall)
-    const off = defence === 'city' ? 5.4 : 4.6;
-    const inner = ringOf(R * 1.4 - off, R * 1.25 - off, 8);
-    if (inner.length) {
-      const n = inner.length;
-      for (let k = 0; k < 6; k++) {
-        const from = Math.floor((k / 6) * n + n * 0.01);
-        const to = Math.floor(((k + 1) / 6) * n - n * 0.01);
-        roads.push({ pts: Array.from({ length: to - from + 1 }, (_, i) => inner[(from + i) % n]), w: 2, lane: true });
-      }
+    // (the wall street: just inside the wall and its stairs, no houses between it and the wall)
+    const street = inset(ring, make!.thick / 2 + 3);
+    const half = { x: (street[0].x + street[1].x) / 2, y: (street[0].y + street[1].y) / 2 };
+    const round = walker(easeCorners([half, ...street.slice(1), street[0], half], 5));
+    // (all the way round, but for where the river is)
+    const n = Math.floor(round.length / 1.5);
+    const dry = Array.from({ length: n }, (_, i) => !river || distToPolyline(round.at(i * 1.5).p, river) > riverW / 2 + 2);
+    const from = Math.max(0, dry.indexOf(false));
+    for (let k = 0, pts: Point[] = []; k <= n; k++) {
+      const i = (from + k) % n;
+      if (k < n || dry[i]) pts.push(round.at(i * 1.5).p);
+      // (in pieces, none of them running back into itself)
+      if (k < n && dry[i] && pts.length < n / 3) continue;
+      const on = pts[pts.length - 1];
+      if (!dry[i]) pts.pop();
+      if (pts.length > 6) roads.push({ pts, w: 2, lane: true });
+      pts = dry[i] ? [on] : [];
     }
   }
   const laneTarget = (town ? { small: 14, medium: 22, large: 32 } : { small: 4, medium: 8, large: 13 })[ctx.size];
@@ -211,7 +226,7 @@ export function layRoads(village: Start) {
     }
   }
 
-  return { river, riverW, roads, forkSide, sqD, sqL, sqR, roadNear };
+  return { ring, river, riverW, roads, forkSide, sqD, sqL, sqR, roadNear };
 }
 
 export type Roads = Start & ReturnType<typeof layRoads>;

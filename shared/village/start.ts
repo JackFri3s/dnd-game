@@ -6,7 +6,6 @@ import { makeNoise, makeRng, placeName } from '../random.ts';
 import { readContext } from '../folk.ts';
 import { Occupancy } from './occupancy.ts';
 import type { Entrance, Feature, Npc, PlaceContext, SquareShape } from '../places.ts';
-import { distToPolyline, pointInPoly, r2 } from '../shapes.ts';
 import { villageDefence, type Defence } from './walls.ts';
 
 const TOWN = {
@@ -45,12 +44,8 @@ export function start(seed: number, ctx: PlaceContext, name: string | undefined,
   const npcs: Npc[] = [];
   const clampIn = (p: Point, m: number) => ({ x: Math.min(w - m, Math.max(m, p.x)), y: Math.min(h - m, Math.max(m, p.y)) });
 
-  // Where a town wall or a palisade goes: round the middle, following the lie of the land.
-  const wobble = [rng.range(0, Math.PI * 2), rng.range(0, Math.PI * 2), rng.range(0.03, 0.07), rng.range(0.02, 0.05)];
-  const ringOf = (rx: number, ry: number, m: number) => wallRing(c, rx, ry, wobble, w, h, m);
-  const ring = town ? ringOf(R * 1.4, R * 1.25, 3) : defence ? ringOf(R * 1.45, R * 1.3, 4) : [];
-  const ringLine = ring.length ? [...ring, ring[0]] : [];
-  const insideRing = (p: Point, m: number) => pointInPoly(p, ring) && distToPolyline(p, ringLine) > m;
+  // How the line of a wall leans, where there is one (see ring.ts).
+  const lean = [rng.range(0, Math.PI * 2), rng.range(0, Math.PI * 2), rng.range(0.03, 0.07), rng.range(0.02, 0.05)].map((v) => Math.sin(v * 7));
 
   // Villages: the square's shape and how clearly it is one (its own rng: towns stay as they are).
   // A long market place, a rounded one, an oval green, a wedge where a road forks off, an L, or
@@ -62,7 +57,7 @@ export function start(seed: number, ctx: PlaceContext, name: string | undefined,
   return {
     seed, ctx, town, rng, f, noise, w, h, R, max, villageName, c, clampIn,
     grid, features, walls, entrances, npcs,
-    defence, ring, ringOf, insideRing, shapeRng, sqShape, crisp,
+    defence, lean, shapeRng, sqShape, crisp,
     // (counted as the stages go: buildings put up, farms with a farmer, inns and where the first is)
     count: 0,
     farms: 0,
@@ -72,17 +67,3 @@ export function start(seed: number, ctx: PlaceContext, name: string | undefined,
 }
 
 export type Start = ReturnType<typeof start>;
-
-/**
- * A wall round a village: an ellipse (radii rx, ry round c) with a gentle wobble, as points
- * about a square and a half apart, kept `m` squares inside the map.
- */
-function wallRing(c: Point, rx: number, ry: number, wobble: number[], w: number, h: number, m: number): Point[] {
-  const [p1, p2, a1, a2] = wobble;
-  const n = Math.max(24, Math.ceil((Math.PI * (rx + ry)) / 1.5));
-  return Array.from({ length: n }, (_, i) => {
-    const a = (i / n) * Math.PI * 2;
-    const k = 1 + a1 * Math.sin(3 * a + p1) + a2 * Math.sin(5 * a + p2);
-    return { x: r2(Math.min(w - m, Math.max(m, c.x + Math.cos(a) * rx * k))), y: r2(Math.min(h - m, Math.max(m, c.y + Math.sin(a) * ry * k))) };
-  });
-}

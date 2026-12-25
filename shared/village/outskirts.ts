@@ -3,16 +3,30 @@
 import { dist, type Point } from '../geometry.ts';
 import { makeRng } from '../random.ts';
 import type { Feature } from '../places.ts';
-import { centreOf, distToPolyline, edges, onSquare, r2, rockOn } from '../shapes.ts';
+import { centreOf, distToPolyline, edges, onSquare, r2, rect, rockOn } from '../shapes.ts';
 import { NATURE, pickTree, villagePatches } from '../biome-land.ts';
 import { LOT } from '../settle.ts';
 import { dressFarmland, keepOff, patchwork } from '../farmland.ts';
 import type { Yarded } from './yards.ts';
 
 export function outskirts(village: Yarded) {
-  const { R, arrive, c, ctx, entrances, f, features, gardenTrees, grid, h, hedges, lookRng, lots, noise, ringDist, river, riverW, rng, roads, seed, town, w, wall, walls } = village;
+  const { R, arrive, c, ctx, entrances, f, features, gardenTrees, gateYards, grid, h, hedges, lookRng, lots, noise, ringDist, river, riverW, rng, roads, seed, town, w, wall, walls } = village;
   // ---- the wall round it (planned in walls.ts, before anything was built) ----
   if (wall) features.push(wall);
+  // (the yards behind its gates: cobbled, with what waits there; clear of the roads and of what
+  // the houses there put out)
+  for (const y of gateYards) {
+    for (const q of y.paved) {
+      const poly = q.map((p) => ({ x: r2(p.x), y: r2(p.y) }));
+      features.push({ t: 'square', poly, core: poly, shape: 'long', edge: 1 });
+    }
+    for (const x of y.things) {
+      const poly = rect(x.x, x.y, x.w * 0.92, x.h * 0.92, x.a);
+      if (roads.some((r) => poly.some((q) => distToPolyline(q, r.pts) < r.w / 2 + (r.lane ? 0 : 0.3))) || lots.hits(poly, 0.02)) continue;
+      lots.add(poly, LOT.prop);
+      features.push({ t: 'furniture', kind: x.kind, x: r2(x.x), y: r2(x.y), w: x.w, h: x.h, a: r2(x.a), ...(x.v ? { v: x.v } : {}), bid: 'gate' });
+    }
+  }
 
   // ---- farmland on the outskirts: the open land round the village divided into fields from the
   // roads and the stream out, up to the woods (see farmland.ts) ----

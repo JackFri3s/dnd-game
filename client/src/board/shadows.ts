@@ -12,14 +12,14 @@ import type { Feature, Place } from '../../../shared/places.ts';
 import { inBuilding } from '../../../shared/places.ts';
 import { furnitureKey, placeSalt } from '../../../shared/art.ts';
 import { makeRng } from '../../../shared/random.ts';
-import { rampartSolids } from '../../../shared/rampart.ts';
+import { gateDeck, rampartDeck, rampartSolids } from '../../../shared/rampart.ts';
 import { hull, rect } from '../../../shared/shapes.ts';
 import type { LoadedArt } from '../art.ts';
 import { spriteFor, thingBox } from '../art.ts';
 import { bakeIndoor } from './indoor.ts';
 import { drawPlace, type Spot } from '../map/art.ts';
 import { BRIDGE_HEIGHT, bridgeDeck } from '../map/bridges.ts';
-import { BATTLEMENT_HEIGHT, rampartTops, standsUp } from '../map/rampart.ts';
+import { BATTLEMENT_HEIGHT, standsUp } from '../map/rampart.ts';
 import { FENCE_BULK, fenceLook } from '../map/fences.ts';
 import { castOf, climateOf } from '../map/climate.ts';
 import { houseLook, partShape, partsOf, type Part } from '../map/houses.ts';
@@ -249,8 +249,17 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
   const sweepUp = (s: Pt[], height: number) => poly(tc, hull([...s, ...s.map((q) => ({ x: q.x + sv.x * height, y: q.y + sv.y * height }))]));
   for (const f of walls) {
     // (stairs lower than the wall they go up)
-    for (const s of rampartSolids({ ...f, ups: [] })) sweepUp(s, f.high / 5);
-    for (const u of f.ups) if (u.kind === 'stairs') sweepUp(rect(u.x, u.y, u.w, u.d, u.a), f.high / 10);
+    for (const s of rampartSolids({ ...f, ups: [], towers: [] })) sweepUp(s, f.high / 5);
+    // (its towers a storey higher)
+    for (const t of f.towers) sweepUp(rect(t.x, t.y, t.w, t.d, t.a), f.high / 5 + 1.6);
+    for (const u of f.ups) {
+      if (u.kind !== 'stairs') continue;
+      const [a, b, c, d] = rect(u.x, u.y, u.w, u.d, u.a);
+      poly(tc, hull([a, b, c, d, ...[b, c].map((q) => ({ x: q.x + (sv.x * f.high) / 5, y: q.y + (sv.y * f.high) / 5 }))]));
+    }
+    // (the bridge over a gate throws its own, from as high up as it is)
+    for (const g of f.gates)
+      if (g.top) for (const s of gateDeck(g)) poly(tc, hull([0.62, 1].flatMap((k) => s.map((q) => ({ x: q.x + ((sv.x * f.high) / 5) * k, y: q.y + ((sv.y * f.high) / 5) * k })))));
     any = true;
   }
   tc.fill('nonzero');
@@ -393,7 +402,7 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
       const blocks = drawing.spots.filter(standsUp).map((s) => rect(s.x, s.y, s.w * 0.95, s.h * 0.95, s.a));
       og.save();
       og.beginPath();
-      for (const f of walls) for (const q of rampartTops(f)) poly(og, q);
+      for (const f of walls) for (const q of rampartDeck(f)) poly(og, q);
       og.clip();
       og.beginPath();
       const far = { x: sv.x * BATTLEMENT_HEIGHT, y: sv.y * BATTLEMENT_HEIGHT };
