@@ -746,11 +746,13 @@ export class Overlay {
     if (have instanceof Texture) return have;
     if (have) return null;
     this.pics.set(p.key, 'loading');
-    const img = new Image();
-    img.src = p.url;
-    img
-      .decode()
-      .then(() => {
+    // (only its own part of the art's sheet, unpacked beside the page: the page would unpack the
+    // whole sheet for it, which held a phone up for more than a second)
+    const [x, y] = [Math.floor(p.sx), Math.floor(p.sy)];
+    fetch(p.url)
+      .then((r) => r.blob())
+      .then((b) => createImageBitmap(b, x, y, Math.ceil(p.sx + p.sw) - x, Math.ceil(p.sy + p.sh) - y))
+      .then((img) => {
         const R = 0.62;
         const px = 192;
         const c = document.createElement('canvas');
@@ -759,7 +761,8 @@ export class Overlay {
         ctx.beginPath();
         ctx.arc(R * px, R * px, R * px, 0, Math.PI * 2);
         ctx.clip();
-        ctx.drawImage(img, p.sx, p.sy, p.sw, p.sh, (p.x + R) * px, (p.y + R) * px, p.w * px, p.h * px);
+        ctx.drawImage(img, p.sx - x, p.sy - y, p.sw, p.sh, (p.x + R) * px, (p.y + R) * px, p.w * px, p.h * px);
+        img.close();
         this.pics.set(p.key, new Texture({ source: new ImageSource({ resource: c, scaleMode: 'linear' }) }));
         for (const t of this.tokens.values()) t.key = '';
         if (this.last) this.drawTokens(this.last);

@@ -113,8 +113,10 @@ async function loadImage(res: ImageRes): Promise<ImageBitmap | null> {
 /** The painter: answers asks with `send`. */
 export function tilePainter(send: (a: PainterAnswer) => void) {
   const painter = new TilePainter(makeCanvas);
-  const bitmaps: (ImageBitmap | null)[] = [];
-  const declared: { w: number; h: number }[] = [];
+  let bitmaps: (ImageBitmap | null)[] = [];
+  let declared: { w: number; h: number }[] = [];
+  /** The pictures unpacked now, by what they are of. */
+  let held = new Map<string, ImageBitmap | null>();
   let tile = 512;
   let overviewMax = 1024;
   let sharpMax = 1024;
@@ -200,13 +202,20 @@ export function tilePainter(send: (a: PainterAnswer) => void) {
     tile = ask.tile;
     overviewMax = ask.overviewMax;
     sharpMax = Math.max(overviewMax, ask.sharpMax);
+    // (another map counts its pictures from the start: those it shares with the last one stay, the
+    // others are let go, or a phone would keep every country it has been to)
+    const [now, sizes, holds] = ask.reset ? [[] as typeof bitmaps, [] as typeof declared, new Map() as typeof held] : [bitmaps, declared, held];
     await Promise.all(
       ask.images.map(async ({ n, res, bitmap }) => {
-        declared[n] = { w: res.w, h: res.h };
-        bitmaps[n] = bitmap ?? (await loadImage(res));
+        const key = JSON.stringify(res);
+        sizes[n] = { w: res.w, h: res.h };
+        now[n] = bitmap ?? held.get(key) ?? (await loadImage(res));
+        holds.set(key, now[n]);
       }),
     );
-    if (ask.images.length) painter.setBitmaps(bitmaps, declared);
+    if (ask.reset) for (const [key, b] of held) if (!holds.has(key)) b?.close();
+    [bitmaps, declared, held] = [now, sizes, holds];
+    if (ask.images.length || ask.reset) painter.setBitmaps(bitmaps, declared, ask.reset);
     const first = !ready || ask.reset;
     const dirty = painter.update(ask.order, ask.added, ask.patterns);
     const patches = first ? null : await patchesOf(dirty, ask.step, ask.seen);

@@ -143,22 +143,23 @@ export const PlaceLayer = memo(function PlaceLayer({
     return roofedOver(place, drawing, open);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place, drawing, open, seeThrough, !!cull]);
-  const items = useMemo(
-    () => {
-      const away = new Set(gone ? gone.split(';') : []);
-      const here = away.size ? drawing.items.filter((it) => !(it.k === 'furniture' && it.f.kind === 'townsfolk' && away.has(`${it.f.x},${it.f.y}`))) : drawing.items;
-      return !cull
-        ? here
-        : here.filter((it) => {
+  const inSight = useMemo(
+    () =>
+      !cull
+        ? drawing.items
+        : drawing.items.filter((it) => {
             if (it.k !== 'furniture' && it.k !== 'rug') return true;
             const f = it.f;
             if (!inView(f.x, f.y, Math.max(f.w, f.h))) return false;
             return !covered?.some((b) => inBuilding(b, f));
-          });
-    },
+          }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [drawing, viewKey, covered, gone],
+    [drawing, viewKey, covered],
   );
+  const items = useMemo(() => {
+    const away = new Set(gone ? gone.split(';') : []);
+    return away.size ? inSight.filter((it) => !(it.k === 'furniture' && it.f.kind === 'townsfolk' && away.has(`${it.f.x},${it.f.y}`))) : inSight;
+  }, [inSight, gone]);
   // (each thing keeps its key when another is left out, so the others aren't drawn and read again)
   const places = useMemo(() => new Map(drawing.items.map((it, i) => [it, i])), [drawing]);
   const sunHour = hour ?? HOURS.midday;
@@ -349,7 +350,7 @@ function StreamLayers({ climate, ground, tex, maskId }: { climate: Climate; grou
 const coatKey = (art: LoadedArt, keys: string[]) => keys.find((k) => art.index.things[k]?.length) ?? keys[0];
 
 /** Pictures for a group of spots (all the trees, all the wells…). */
-function SpotPictures({ art, seed, spots, opacity, climate = null, sun }: { art: LoadedArt; seed: number; spots: Spot[]; opacity?: number; climate?: Climate; sun?: { x: number; y: number } }) {
+const SpotPictures = memo(function SpotPictures({ art, seed, spots, opacity, climate = null, sun }: { art: LoadedArt; seed: number; spots: Spot[]; opacity?: number; climate?: Climate; sun?: { x: number; y: number } }) {
   return (
     <g className="art-spots">
       {spots.map((s, i) => {
@@ -362,7 +363,7 @@ function SpotPictures({ art, seed, spots, opacity, climate = null, sun }: { art:
       })}
     </g>
   );
-}
+});
 
 /** A piece's drawing size (small clutter is drawn 0.85 to 1.15 times, around its centre). */
 const sizeOf = (f: { s?: number }) => (typeof f.s === 'number' && Number.isFinite(f.s) ? Math.min(1.15, Math.max(0.85, f.s)) : 1);
@@ -377,7 +378,7 @@ function BoxPicture({ art, n, x, y, w, h, a, fill, flip, thing, coat }: { coat?:
   );
 }
 
-function ItemView({ item, art, seed, under, climate = null }: { climate?: Climate; item: Item; art: LoadedArt | null; seed: number; under: boolean }) {
+const ItemView = memo(function ItemView({ item, art, seed, under, climate = null }: { climate?: Climate; item: Item; art: LoadedArt | null; seed: number; under: boolean }) {
   // Furniture and rugs: a picture from the art when it has one.
   if (art && (item.k === 'furniture' || item.k === 'rug')) {
     const f = item.k === 'furniture' ? drawnAt(item.f, item.base) : item.f;
@@ -433,7 +434,7 @@ function ItemView({ item, art, seed, under, climate = null }: { climate?: Climat
     );
   }
   return <Furniture f={item.f} under={under} />;
-}
+});
 
 /**
  * Furniture fills whole squares (so pictures sized in squares fit); the drawn shapes of small

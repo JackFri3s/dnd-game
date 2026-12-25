@@ -215,10 +215,14 @@ export class TilePainter {
   }
 
   /** The pictures (by number) and the sizes the drawing gives them. */
-  setBitmaps(b: Bitmaps, declared: { w: number; h: number }[]) {
+  setBitmaps(b: Bitmaps, declared: { w: number; h: number }[], anew = false) {
     this.bitmaps = b;
     this.declared = declared;
     this.patternCache.clear();
+    if (anew) {
+      this.coats.clear();
+      this.occupied.clear();
+    }
     for (const k of this.coats.keys()) if (!b[Number(k.split('/')[1])]) this.coats.delete(k);
     for (const n of [...this.occupied.keys()]) if (!b[n]) this.occupied.delete(n);
   }
