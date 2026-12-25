@@ -49,6 +49,8 @@ https://dnd.chasingthemoon.org; `main` deploys automatically.
   away, so every session and agent follows it without him repeating it. Keep both short and current.
 - Save tokens: tight briefs with file pointers, continue existing agents, run only the relevant tests while
   working and the full suite once at the end, check your own screenshots small.
+- Test runs, speed measurements, retaken screenshots and waiting for checks go to the `tester` agent, which is cheap (Noah, 25 Dec).
+  Building agents run only the few tests of what they changed; the full suite runs once, after merging, by `tester`.
 - Bulk reading (long logs, docs, web pages, many files for a small answer) goes to the `reader` agent, which is
   cheap; decisions, code and anything about bugs, rules or secrets stay with the main session or its own agent.
 
