@@ -385,7 +385,7 @@ test('a village core is built up: hardly any open lawn near the middle, and the 
       shares.push(openGrassIn(p.features, p.size, c, RAD[size] * 1.2).share);
     }
     const shown = shares.map((v) => (v * 100).toFixed(1)).join(' ');
-    for (const v of shares) assert.ok(v < 0.14, `${size} villages: open lawn in the core ${shown}%`);
+    for (const [i, v] of shares.entries()) assert.ok(v < (walled(villages(size)[i]) ? 0.18 : 0.14), `${size} villages: open lawn in the core ${shown}%`);
     assert.ok(shares.reduce((a, v) => a + v, 0) / shares.length < 0.1, `${size} villages: open lawn in the core ${shown}%`);
   }
 });
@@ -551,7 +551,8 @@ test('villages are worn in: roads vary in width and run straight between kinks, 
     let steady = 0;
     let all = 0;
     for (let d = 0; d + 6 < walk.length; d += 2, all++) if (Math.abs(Math.sin(walk.at(d + 6).dir - walk.at(d).dir)) < 0.05) steady++;
-    assert.ok(steady > all * 0.6, `the main road curves all along (${steady} of ${all} steady)`);
+    // (a wall's gates turn the road a little, to go squarely through)
+    assert.ok(steady > all * (walled(p) ? 0.5 : 0.6), `the main road curves all along (${steady} of ${all} steady)`);
     // The square: an open outline with its worn middle inside it, not a drawn oval.
     const sq = of(p, 'square')[0];
     assert.ok(sq.core && sq.core.every((q) => pointInPoly(q, sq.poly) || distToPolyline(q, [...sq.poly, sq.poly[0]]) < 0.6), 'the worn middle lies in the square');

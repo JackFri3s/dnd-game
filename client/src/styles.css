@@ -1284,21 +1284,57 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .v-townwall { fill: none; stroke: #2a1f17; stroke-width: 1.9; stroke-linejoin: round; }
 .v-townwall-top { fill: none; stroke: #9c968a; stroke-width: 1.55; stroke-linejoin: round; }
 .v-townwall-crenel { fill: none; stroke: #6f6a60; stroke-width: 0.45; stroke-dasharray: 0.5 0.4; }
-/* The wall round a village, a town or a city (map/rampart.ts) */
-.v-rampart { stroke: #2a1f17; stroke-width: 0.2; stroke-linejoin: round; }
-.v-rampart.v-rampart-stone { fill: #8d877b; }
-.v-rampart.v-rampart-logs { fill: #6b4e33; }
-.v-rampart-walk.v-rampart-stone { fill: #aaa497; }
-.v-rampart-walk.v-rampart-logs { fill: #96744c; }
-.v-rampart-bridge { fill-opacity: 0.72; stroke: #2a1f17; stroke-width: 0.12; }
-.v-rampart-bridge.v-rampart-stone { fill: #aaa497; }
-.v-rampart-bridge.v-rampart-logs { fill: #96744c; }
-.v-rampart-mouth { fill: none; stroke: #17110c; stroke-width: 0.35; }
-.v-rampart-steps { fill: none; stroke: #3c352b; stroke-width: 0.08; }
-.v-rampart-ladder { fill: none; stroke: #d8b983; stroke-width: 0.13; stroke-linecap: round; }
-.v-rampart-crenel { fill: none; stroke-width: 0.5; }
-.v-rampart-crenel.v-rampart-stone { stroke: #d2ccbd; stroke-dasharray: 0.6 0.4; }
-.v-rampart-crenel.v-rampart-logs { stroke: #4a3421; stroke-width: 0.45; stroke-dasharray: 0.42 0.08; }
+/* The wall round a village, a town or a city (map/rampart.ts): stone */
+.v-rp-earth { fill: none; stroke: #120d08; stroke-opacity: 0.28; stroke-linecap: round; stroke-linejoin: round; }
+.v-rp-edge { fill: #1a1612; stroke: #14100c; stroke-width: 0.12; stroke-linejoin: round; }
+.v-rp-face { fill: #6d6960; }
+.v-rp-face-low, .v-rp-face-foot { fill: #0e0b08; fill-opacity: 0.3; }
+.v-rp-joints { fill: none; stroke: #15110d; stroke-width: 0.045; stroke-opacity: 0.85; }
+.v-rp-floor { fill: #9b968b; }
+.v-rp-patch { fill: #878277; stroke: #15110d; stroke-width: 0.04; }
+.v-rp-hole { fill: #21180f; stroke: #0d0a07; stroke-width: 0.08; }
+.v-rp-bars { fill: none; stroke: #56524b; stroke-width: 0.055; }
+.v-rp-frame { fill: none; stroke: #3b3833; stroke-width: 0.09; stroke-linejoin: round; }
+.v-rp-treads { fill: none; stroke: #2a2520; stroke-width: 0.06; }
+.v-rp-embers { fill: #e07a2c; stroke: #2a1a10; stroke-width: 0.08; }
+.v-rp-steps, .v-rp-steps-base { fill: #8d887d; stroke: #2a2520; stroke-width: 0.06; }
+.v-rp-steps-shade, .v-rp-steps-shade2 { fill: #0e0b08; fill-opacity: 0.17; }
+.v-rp-kerb { fill: #aca79b; }
+.v-rp-kerb-line { fill: none; stroke: #15110d; stroke-width: 0.05; stroke-opacity: 0.8; }
+.v-rp-sill { fill: #35322d; }
+.v-rp-low { fill: #6f6b62; stroke: #1a1612; stroke-width: 0.06; }
+.v-rp-high { fill: #bdb8ab; stroke: #1a1612; stroke-width: 0.07; }
+.v-rp-crack { fill: none; stroke: #14100c; stroke-width: 0.028; stroke-opacity: 0.7; stroke-linejoin: round; }
+.v-rp-shade { fill: #0e0b08; fill-opacity: 0.16; }
+.v-rp-shade2 { fill: #0e0b08; fill-opacity: 0.22; }
+.v-rp-scorch { fill: #0b0806; fill-opacity: 0.24; }
+.v-rp-low-shade { fill: #0e0b08; fill-opacity: 0.34; }
+.v-rp-dim, .v-rp-slab-dim { fill: #0e0b08; fill-opacity: 0.16; }
+.v-rp-pale, .v-rp-slab-pale { fill: #fff3d6; fill-opacity: 0.07; }
+.v-rp-ivy { fill: #7d786d; stroke: #1a1612; stroke-width: 0.05; }
+.v-rp-growth, .v-rp-moss, .v-rp-weeds { fill: none; }
+.v-rp-bits { fill: #7d786d; }
+.v-rp-apron, .v-rp-apron2, .v-rp-apron3 { fill: #948e81; }
+.v-rp-apron2 { opacity: 0.6; }
+.v-rp-apron3 { opacity: 0.35; }
+.v-rp-mouth, .v-rp-mouth2, .v-rp-mouth3 { fill: #0c0906; fill-opacity: 0.26; }
+.v-rp-doors, .v-rp-things, .v-rp-gear { fill: #7d5f40; stroke: #21170f; stroke-width: 0.06; }
+.v-rp-top { fill: #8c2f28; stroke: #21170f; stroke-width: 0.05; }
+.v-rp-snow { fill: #c3cbd5; opacity: 0.68; }
+.v-rp-snow-rim { fill: none; stroke: #aab4c2; stroke-opacity: 0.4; stroke-linejoin: round; }
+.v-rp-sun-dark { fill: #0b0710; fill-opacity: 0.3; }
+.v-rp-sun-lit { fill: #ffeac2; fill-opacity: 0.2; }
+/* and logs */
+.v-rp-under { fill: #1b130c; stroke: #120c07; stroke-width: 0.14; stroke-linejoin: round; }
+.v-rp-planks { fill: #96744c; }
+.v-rp-gaps { fill: none; stroke: #1b120a; stroke-width: 0.045; stroke-opacity: 0.75; }
+.v-rp-rails, .v-rp-beams, .v-rp-stakes { fill: #6b4e33; stroke: #21170f; stroke-width: 0.05; }
+.v-rp-ladder { fill: #b08a58; stroke: #21170f; stroke-width: 0.06; }
+.v-rp-trunk-shade { fill: #1b130c; }
+.v-rp-trunks { fill: #a37d50; stroke: #21170f; stroke-width: 0.06; }
+.v-rp-posts { fill: #84623d; stroke: #21170f; stroke-width: 0.07; }
+.v-rp-rope { fill: none; stroke: #9c8154; stroke-width: 0.04; stroke-linecap: round; }
+.v-rp-iron { fill: none; stroke: #2d2b29; stroke-width: 0.1; }
 /* Walls the DM drew outdoors: low dry-stone walls */
 .v-lowwall-shadow { fill: none; stroke: #1b2a14; stroke-opacity: 0.28; stroke-width: 0.6; stroke-linecap: round; }
 .v-lowwall { fill: none; stroke: #2a1f17; stroke-width: 0.6; stroke-linecap: round; stroke-linejoin: round; }

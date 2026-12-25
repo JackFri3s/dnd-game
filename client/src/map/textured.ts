@@ -13,7 +13,7 @@
 
 import type { Point } from '../../../shared/geometry.ts';
 import { looseWalls, type Feature, type Place } from '../../../shared/places.ts';
-import { inRampart } from '../../../shared/rampart.ts';
+import { inRampart, type Rampart } from '../../../shared/rampart.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 import { furnitureKey } from '../../../shared/art.ts';
 import { outerDoors, type OuterDoor, type Spot } from './art.ts';
@@ -23,7 +23,7 @@ import { texTint } from './biome-art.ts';
 import { climateOf, dressDecor } from './climate.ts';
 import { partsOf, type Part } from './houses.ts';
 import { offsetLine } from './svg.ts';
-import { boxOf, distToPolyline, pointInPoly } from '../../../shared/shapes.ts';
+import { boxOf, distToPolyline, pointInPoly, rect } from '../../../shared/shapes.ts';
 import { blur, clamp01, fieldNoise, maskPic, mulInto, onGrid, pic, shapeCanvas, sstep, strokeRoad, toImage, type Pic } from './raster.ts';
 
 export type { Pic };
@@ -188,6 +188,19 @@ const coreOf = (sq: Extract<Feature, { t: 'square' }>) => {
   const c = sq.core;
   return c && c.length >= 3 && c.every((q) => Number.isFinite(q.x) && Number.isFinite(q.y)) ? c : null;
 };
+
+/** The ground a wall stands on, `grow` squares past it all round (not the river under it). */
+function wallFoot(ctx: CanvasRenderingContext2D, f: Rampart, grow: number) {
+  ctx.lineWidth = f.thick + grow * 2;
+  for (const l of f.lines) {
+    linePath(ctx, l);
+    ctx.stroke();
+  }
+  for (const s of [...f.towers, ...f.gates.filter((g) => g.top && g.over === 'road').map((g) => ({ ...g, w: g.len }))]) {
+    polyPath(ctx, rect(s.x, s.y, s.w + grow * 2, s.d + grow * 2, s.a));
+    ctx.fill();
+  }
+}
 
 type Road = Extract<Feature, { t: 'road' }>;
 /** A footpath trodden across the grass (the map says so), not a cart road. */
@@ -494,6 +507,12 @@ function makeGround(place: Place): Ground {
     }
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
+    // Along the foot of a wall: bare earth and grit, thinning out into the grass.
+    for (const f of by('rampart')) {
+      ctx.globalAlpha = f.kind === 'stone' ? 0.9 : 0.66;
+      wallFoot(ctx, f, f.kind === 'stone' ? 1.5 : 1);
+    }
+    ctx.globalAlpha = 1;
     // Roads: a worn, patchy margin fraying into the grass, then the bare middle; footpaths
     // narrower and fainter (mostly trodden grass, bare in places).
     for (const r of roads) {
@@ -598,6 +617,11 @@ function makeGround(place: Place): Ground {
   }
   const foot = footShape.read();
   blur(foot, cw, ch, Math.max(1, Math.round(res * 0.6)));
+  // (close to a wall the ground lies in its dark)
+  const wallShape = by('rampart').length ? shapeCanvas(cw, ch, res) : null;
+  for (const f of by('rampart')) wallFoot(wallShape!.ctx, f, f.kind === 'stone' ? 1 : 0.6);
+  const under = wallShape?.read();
+  if (under) blur(under, cw, ch, Math.max(1, Math.round(res * 0.55)));
   const mudShape = shapeCanvas(cw, ch, res);
   {
     const m = mudShape.ctx;
@@ -694,6 +718,7 @@ function makeGround(place: Place): Ground {
       }
       if (mud[i] > 0.01) mulInto(fac, i, 92, 72, 52, (cobbleFields.length ? 0.35 - 0.2 * cobbleAt(ux, uy) : 0.35) * clamp01((mud[i] + (noise(ux * 1.3 + 900, uy * 1.3, 1) - 0.5) * 0.9 - 0.35) * 3));
       if (ruts[i] > 0.01) mulInto(fac, i, 70, 52, 34, 0.32 * ruts[i] * dirt[i] * (1 - cob) * sstep(0.5, 0.64, noise(ux * 0.45 + 700, uy * 0.45, 1)));
+      if (under && under[i] > 0.01) mulInto(fac, i, climate === 'snow' ? 70 : 34, climate === 'snow' ? 78 : 26, climate === 'snow' ? 96 : 18, (climate ? 0.6 : 0.78) * under[i] * (0.75 + 0.5 * noise(ux * 0.9 + 300, uy * 0.9, 1)));
       mulInto(fac, i, 150, 170, 130, 0.2 * foot[i] * (1 - worn[i]) * (1 - tint));
       // Broad light and dark across the land.
       mulInto(fac, i, dusk[0], dusk[1], dusk[2], 0.3 * sstep(0.4, 0.84, 1 + (broad(ux + 900, uy) - 0.5) * 2.4));

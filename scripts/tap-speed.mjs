@@ -42,7 +42,7 @@ function probe() {
 const t = { base, errors: [], seed: 777, log: () => {}, browser: { newContext: async (o) => { const c = await browser.newContext(o); await c.addInitScript(probe); return c; } } };
 let { table, dm, phones } = await startGame(t, { players: ['Ana'] });
 const [ana] = phones;
-await makePlace(dm, { kind: where === 'inn' ? 'Building' : 'Village' });
+await makePlace(dm, where === 'town' ? { kind: 'Town', description: 'a walled town', size: 'Small' } : { kind: where === 'inn' ? 'Building' : 'Village' });
 await dm.getByTestId('place-name').waitFor();
 await addMonster(dm, 'goblin warrior', 'Goblin Warrior');
 await dm.getByLabel('Token name').fill('Torva');

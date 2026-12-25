@@ -61,7 +61,7 @@ export const SIZE_SQUARES: Record<string, number> = { Tiny: 1, Small: 1, Medium:
  * The name of the art index this build of the game reads. A new art build that looks different
  * gets a new name, so screens still running the old game keep reading the old index and atlases.
  */
-export const ART_INDEX = 'index-18.json';
+export const ART_INDEX = 'index-19.json';
 
 export const ART_CREDIT = 'Map art and tokens from Forgotten Adventures, www.forgotten-adventures.net';
 
@@ -159,6 +159,12 @@ export const MAP_THINGS = [
   'top-hung', 'top-kitchen',
   // A chair knocked over, now and then in place of one (drawn only).
   'chair-fallen', 'floor-litter',
+  // The walls round towns and villages (client/src/map/rampart.ts): blocks of the battlements, steps,
+  // the gate's parts; trunks of a log wall; what the guards keep up there; what grows and lies at its foot.
+  'wall-merlon', 'wall-merlon-worn', 'wall-block', 'wall-block-worn', 'wall-stairs', 'wall-door', 'wall-portcullis', 'wall-winch',
+  'wall-spike', 'wall-post', 'wall-log', 'wall-log-gate', 'wall-ladder', 'wall-stakes',
+  'wall-brazier', 'wall-rack', 'wall-ballista', 'wall-cauldron', 'wall-spear', 'wall-shield', 'wall-quiver', 'wall-flag',
+  'wall-ivy', 'wall-moss', 'wall-rubble',
 ] as const;
 
 /**

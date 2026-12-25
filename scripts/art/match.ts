@@ -145,7 +145,7 @@ export const MAP_RULES: Record<string, MapRule> = {
   stump: { cat: /^Woodlands\/!Wilderness\/Flora\/Trees\/Stumps$/, name: /^Stump_Dark_A[1-7]_\dx\d$/, take: 4, keep: 3, aspect: 1 },
   // Trees of other countries (shared/places.ts TreeKind).
   'tree-pine': { cat: /^Mountain\/!Wilderness\/Flora\/Trees$/, name: /^Fir_Tree_Green_Large_A\d_\dx\d$/, take: 5, keep: 4, aspect: 1 },
-  'tree-dead': { cat: /^Woodlands\/!Wilderness\/Flora\/Trees\/Bare_Trees$/, name: /^Bare_Tree_Dark_A\d+_\d+x\d+$/, take: 6, keep: 4, aspect: 1 },
+  'tree-dead': { cat: /^Woodlands\/!Wilderness\/Flora\/Trees\/Bare_Trees$/, name: /^Bare_Tree_Dark_A\d+_\d+x\d+$/, take: 6, keep: 4, aspect: 1, scale: 0.7 },
   'tree-charred': { cat: /^Woodlands\/!Wilderness\/Flora\/Trees\/Bare_Trees$/, name: /^Bare_Tree_Ashen_A\d+_\d+x\d+$/, take: 5, keep: 2, aspect: 1 },
   'tree-palm': { cat: /^Jungle\/!Wilderness\/Flora\/Trees\/Palm_Trees$/, name: /^Palm_Tree_Green1_A[1-4]_\dx\d$/, take: 4, keep: 3, aspect: 1 },
   'tree-fey': { cat: /^Feywilds\/!Wilderness\/Flora\/Trees$/, name: /^Tree_Multicolor2_[AB]\d_[56]x[56]$/, take: 6, keep: 3, aspect: 1 },
@@ -171,6 +171,37 @@ export const MAP_RULES: Record<string, MapRule> = {
   'bridge-log-end': { cat: c('Structures/Bridges/Log_Bridges'), name: /^Log_Bridge_Wood_Ashen_End_A1_2x4$/, take: 1, keep: 1, aspect: 0.5, scale: 0.5 },
   'bridge-log-long': { cat: c('Structures/Bridges/Log_Bridges'), name: /^Log_Bridge_Wood_Ashen_Straight_B1_7x4$/, take: 1, keep: 1, aspect: 1.75, scale: 0.5 },
   'bridge-log-short': { cat: c('Structures/Bridges/Log_Bridges'), name: /^Log_Bridge_Wood_Ashen_Straight_B2_2x4$/, take: 1, keep: 1, aspect: 0.5, scale: 0.5 },
+  // The walls round towns and villages (client/src/map/rampart.ts), built piece by piece. Stone:
+  // the battlements' long blocks and the short ones between them, whole and broken; steps.
+  'wall-merlon': { cat: c('Structures/Building/Walls_and_Curbs/Wall_Stone_J'), name: /^Wall_Stone_Slate_J1_Straight_C_1x1$/, take: 1, keep: 1, aspect: 2 },
+  'wall-merlon-worn': { cat: c('Structures/Building/Walls_and_Curbs/Wall_Stone_J'), name: /^Wall_Stone_Slate_J2_Straight_C_1x1$/, take: 1, keep: 1, aspect: 2 },
+  'wall-block': { cat: c('Structures/Building/Walls_and_Curbs/Wall_Stone_J'), name: /^Wall_Stone_Slate_J1_Straight_D_1x1$/, take: 1, keep: 1, aspect: 1 },
+  'wall-block-worn': { cat: c('Structures/Building/Walls_and_Curbs/Wall_Stone_J'), name: /^Wall_Stone_Slate_J2_Straight_D_1x1$/, take: 1, keep: 1, aspect: 1 },
+  'wall-stairs': { cat: c('Structures/Building/Stairs_and_Ladders/Stairs_Stone/Paths'), name: /^Stairs_Stone_Slate_A_Path$/, take: 1, keep: 1, aspect: 3 },
+  // (its gate: open door leaves, the portcullis hanging in its slot, the winch that lifts it)
+  'wall-door': { cat: c('Structures/Building/Doors/Large_Doors'), name: /^Door_Large_Wood_Dark_C_2x1$/, take: 1, keep: 1, aspect: 7 },
+  'wall-portcullis': { cat: c('Structures/Building/Doors/Large_Doors'), name: /^Portcullis_Metal_Gray_A_2x1$/, take: 1, keep: 1, aspect: 7 },
+  'wall-winch': { cat: c('Structures/Mechanical_Parts/Winches'), name: /^Winch_Chain_Wood_Dark_Metal_Gray_B1_2x2$/, take: 1, keep: 1, aspect: 1, scale: 0.8 },
+  // Logs: sharpened trunks from above, cut trunks (posts), long trunks lying (rails, beams), a gate's leaf, a ladder.
+  'wall-spike': { cat: c('Structures/Building/Palisades'), name: /^Palisade_Pillar_Spike_Wood_Dark_A[1-3]_1x1$/, take: 3, keep: 3, aspect: 1 },
+  'wall-post': { cat: c('Structures/Building/Palisades'), name: /^Palisade_Pillar_Wood_Dark_B[1-3]_1x1$/, take: 3, keep: 3, aspect: 1 },
+  'wall-log': { cat: c('Structures/Building/Palisades'), name: /^Palisade_Plank_Wood_Dark_B[1-4]_2x1$/, take: 4, keep: 3, aspect: 8 },
+  'wall-log-gate': { cat: c('Structures/Building/Palisades'), name: /^Palisade_Gate_Wood_Dark_B1_2x1$/, take: 1, keep: 1, aspect: 7 },
+  'wall-ladder': { cat: c('Structures/Building/Stairs_and_Ladders/Ladders'), name: /^Ladder_Wood_Dark_Leaned_C3_1x1$/, take: 1, keep: 1, aspect: 1 },
+  'wall-stakes': { cat: c('Combat/Barricades'), name: /^Barricade_Spike_Dark_B[12]_2x2$/, take: 2, keep: 2, aspect: 1.8, scale: 0.75 },
+  // The guards' things up there.
+  'wall-brazier': { cat: /./, name: /^Brazier_Metal_Black_C1_Lit_1x1$/, take: 1, keep: 1, aspect: 1, scale: 1.4 },
+  'wall-rack': { cat: c('Combat/Weapons/Weapon_Racks'), name: /^Weapon_Rack_Wood_Dark_(C1|E1|F1|F3)_1x2$/, take: 4, keep: 4, aspect: 3, turn: 1 },
+  'wall-ballista': { cat: c('Combat/Siege_Weapons/Ballistas'), name: /^Ballista_Wood_Dark_A1_3x3$/, take: 1, keep: 1, aspect: 1, scale: 0.7 },
+  'wall-cauldron': { cat: c('Combat/Siege_Weapons'), name: /^Boiling_Oil_Cauldron_Gray_A_Dark_2x2$/, take: 1, keep: 1, aspect: 1, scale: 0.9 },
+  'wall-spear': { cat: c('Combat/Weapons/Polearms'), name: /^Spear_A_0[13]_1x2$/, take: 2, keep: 1, aspect: 0.1 },
+  'wall-shield': { cat: c('Combat/Weapons/Shields'), name: /^Shield_Wood_Dark_[AB]1_1x1$/, take: 2, keep: 2, aspect: 1, scale: 0.8 },
+  'wall-quiver': { cat: c('Combat/Weapons/Bows'), name: /^Arrow_Quiver_A_01_1x1$/, take: 1, keep: 1, aspect: 1, scale: 0.7 },
+  'wall-flag': { cat: /Banners/, name: /^Flag_Angled_Fabric_(Red|Blue|Green|Yellow)_A1_2x1$/, take: 4, keep: 4, aspect: 3, tone: { saturation: 0.85 } },
+  // Growing on it and lying at its foot.
+  'wall-ivy': { cat: /^Woodlands\/!Wilderness\/Flora\/Vines\/Ivy_Vines$/, name: /^Ivy_Green1_A(4_1x3|7_1x2)$/, take: 2, keep: 2, aspect: 0.4, scale: 0.8 },
+  'wall-moss': { cat: /^Woodlands\/!Wilderness\/Flora\/Moss$/, name: /^Moss_Green_B(1|10|13|14|17)_1x1$/, take: 5, keep: 5, aspect: 0.6, scale: 0.9, tone: { brightness: 0.52, saturation: 0.6 } },
+  'wall-rubble': { cat: c('Structures/Rubble/Rubble_Piles/Stone'), name: /^Rubble_Pile_Stone_Slate_A(1_1x1|2_1x1|3_2x2|10_2x2)$/, take: 4, keep: 4, aspect: 1, scale: 0.8 },
   // Tables laid with food and drink: 2 × 1 and 1 × 1 (an inn's sets, shared/tavern.ts); long ones
   // with a narrow top (the benches stand close along it).
   // (most laid, two cleared)

@@ -327,7 +327,8 @@
    ],
    "as": "object",
    "aspect": 1,
-   "keep": 4
+   "keep": 4,
+   "scale": 0.7
   },
   "tree-charred": {
    "files": [
@@ -745,6 +746,248 @@
    "as": "object",
    "aspect": 1,
    "keep": 3
+  },
+  "wall-merlon": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Walls_and_Curbs/Wall_Stone_J/Wall_Stone_Slate_J1_Straight_C_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 2,
+   "keep": 1
+  },
+  "wall-merlon-worn": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Walls_and_Curbs/Wall_Stone_J/Wall_Stone_Slate_J2_Straight_C_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 2,
+   "keep": 1
+  },
+  "wall-block": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Walls_and_Curbs/Wall_Stone_J/Wall_Stone_Slate_J1_Straight_D_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1
+  },
+  "wall-block-worn": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Walls_and_Curbs/Wall_Stone_J/Wall_Stone_Slate_J2_Straight_D_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1
+  },
+  "wall-stairs": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Stairs_and_Ladders/Stairs_Stone/Paths/Stairs_Stone_Slate_A_Path.webp"
+   ],
+   "as": "object",
+   "aspect": 3,
+   "keep": 1
+  },
+  "wall-door": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Doors/Large_Doors/Door_Large_Wood_Dark_C_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 7,
+   "keep": 1
+  },
+  "wall-portcullis": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Doors/Large_Doors/Portcullis_Metal_Gray_A_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 7,
+   "keep": 1
+  },
+  "wall-winch": {
+   "files": [
+    "core:!Core_Settlements/Structures/Mechanical_Parts/Winches/Winch_Chain_Wood_Dark_Metal_Gray_B1_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1,
+   "scale": 0.8
+  },
+  "wall-spike": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Palisades/Palisade_Pillar_Spike_Wood_Dark_A1_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Palisades/Palisade_Pillar_Spike_Wood_Dark_A2_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Palisades/Palisade_Pillar_Spike_Wood_Dark_A3_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3
+  },
+  "wall-post": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Palisades/Palisade_Pillar_Wood_Dark_B1_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Palisades/Palisade_Pillar_Wood_Dark_B2_1x1.webp",
+    "core:!Core_Settlements/Structures/Building/Palisades/Palisade_Pillar_Wood_Dark_B3_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3
+  },
+  "wall-log": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Palisades/Palisade_Plank_Wood_Dark_B1_2x1.webp",
+    "core:!Core_Settlements/Structures/Building/Palisades/Palisade_Plank_Wood_Dark_B2_2x1.webp",
+    "core:!Core_Settlements/Structures/Building/Palisades/Palisade_Plank_Wood_Dark_B3_2x1.webp",
+    "core:!Core_Settlements/Structures/Building/Palisades/Palisade_Plank_Wood_Dark_B4_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 8,
+   "keep": 3
+  },
+  "wall-log-gate": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Palisades/Palisade_Gate_Wood_Dark_B1_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 7,
+   "keep": 1
+  },
+  "wall-ladder": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Stairs_and_Ladders/Ladders/Ladder_Wood_Dark_Leaned_C3_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1
+  },
+  "wall-stakes": {
+   "files": [
+    "core:!Core_Settlements/Combat/Barricades/Barricade_Spike_Dark_B1_2x2.webp",
+    "core:!Core_Settlements/Combat/Barricades/Barricade_Spike_Dark_B2_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1.8,
+   "keep": 2,
+   "scale": 0.75
+  },
+  "wall-brazier": {
+   "files": [
+    "core:!Core_Settlements/Lightsources/Braziers/Lit/Brazier_Metal_Black_C1_Lit_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1,
+   "scale": 1.4
+  },
+  "wall-rack": {
+   "files": [
+    "core:!Core_Settlements/Combat/Weapons/Weapon_Racks/Weapon_Rack_Wood_Dark_C1_1x2.webp",
+    "core:!Core_Settlements/Combat/Weapons/Weapon_Racks/Weapon_Rack_Wood_Dark_E1_1x2.webp",
+    "core:!Core_Settlements/Combat/Weapons/Weapon_Racks/Weapon_Rack_Wood_Dark_F1_1x2.webp",
+    "core:!Core_Settlements/Combat/Weapons/Weapon_Racks/Weapon_Rack_Wood_Dark_F3_1x2.webp"
+   ],
+   "as": "object",
+   "aspect": 3,
+   "keep": 4,
+   "turn": 1
+  },
+  "wall-ballista": {
+   "files": [
+    "core:!Core_Settlements/Combat/Siege_Weapons/Ballistas/Ballista_Wood_Dark_A1_3x3.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1,
+   "scale": 0.7
+  },
+  "wall-cauldron": {
+   "files": [
+    "core:!Core_Settlements/Combat/Siege_Weapons/Boiling_Oil_Cauldron_Gray_A_Dark_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1,
+   "scale": 0.9
+  },
+  "wall-spear": {
+   "files": [
+    "core:!Core_Settlements/Combat/Weapons/Polearms/Spear_A_01_1x2.webp",
+    "core:!Core_Settlements/Combat/Weapons/Polearms/Spear_A_03_1x2.webp"
+   ],
+   "as": "object",
+   "aspect": 0.1,
+   "keep": 1
+  },
+  "wall-shield": {
+   "files": [
+    "core:!Core_Settlements/Combat/Weapons/Shields/Shield_Wood_Dark_A1_1x1.webp",
+    "core:!Core_Settlements/Combat/Weapons/Shields/Shield_Wood_Dark_B1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 2,
+   "scale": 0.8
+  },
+  "wall-quiver": {
+   "files": [
+    "core:!Core_Settlements/Combat/Weapons/Bows/Arrow_Quiver_A_01_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 1,
+   "scale": 0.7
+  },
+  "wall-flag": {
+   "files": [
+    "core:!Core_Settlements/Decor/Wall_Hangings/Flags_and_Banners/Angled_Flags/Flag_Angled_Fabric_Blue_A1_2x1.webp",
+    "core:!Core_Settlements/Decor/Wall_Hangings/Flags_and_Banners/Angled_Flags/Flag_Angled_Fabric_Green_A1_2x1.webp",
+    "core:!Core_Settlements/Decor/Wall_Hangings/Flags_and_Banners/Angled_Flags/Flag_Angled_Fabric_Red_A1_2x1.webp",
+    "core:!Core_Settlements/Decor/Wall_Hangings/Flags_and_Banners/Angled_Flags/Flag_Angled_Fabric_Yellow_A1_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 3,
+   "keep": 4,
+   "tone": {
+    "saturation": 0.85
+   }
+  },
+  "wall-ivy": {
+   "files": [
+    "core:Woodlands/!Wilderness/Flora/Vines/Ivy_Vines/Ivy_Green1_A4_1x3.webp",
+    "core:Woodlands/!Wilderness/Flora/Vines/Ivy_Vines/Ivy_Green1_A7_1x2.webp"
+   ],
+   "as": "object",
+   "aspect": 0.4,
+   "keep": 2,
+   "scale": 0.8
+  },
+  "wall-moss": {
+   "files": [
+    "core:Woodlands/!Wilderness/Flora/Moss/Moss_Green_B10_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Moss/Moss_Green_B13_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Moss/Moss_Green_B14_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Moss/Moss_Green_B17_1x1.webp",
+    "core:Woodlands/!Wilderness/Flora/Moss/Moss_Green_B1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 0.6,
+   "keep": 5,
+   "tone": {
+    "brightness": 0.52,
+    "saturation": 0.6
+   },
+   "scale": 0.9
+  },
+  "wall-rubble": {
+   "files": [
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Piles/Stone/Rubble_Pile_Stone_Slate_A10_2x2.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Piles/Stone/Rubble_Pile_Stone_Slate_A1_1x1.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Piles/Stone/Rubble_Pile_Stone_Slate_A2_1x1.webp",
+    "core:!Core_Settlements/Structures/Rubble/Rubble_Piles/Stone/Rubble_Pile_Stone_Slate_A3_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 4,
+   "scale": 0.8
   },
   "furniture:table": {
    "files": [

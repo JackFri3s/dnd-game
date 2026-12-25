@@ -2,7 +2,8 @@ import { memo, useMemo, type ReactNode } from 'react';
 import { doorState, inBuilding, type Door, type DoorState, type Entrance, type Feature, type Place } from '../../../shared/places.ts';
 import { drawPlace, outerDoors, roofedOver, type Item, type Layer, type Spot } from '../map/art.ts';
 import { roofSun } from '../map/roofs.ts';
-import { castOf, climateOf, dressTexture, litCoat, coatAt, type Climate } from '../map/climate.ts';
+import { rampartSun } from '../map/rampart.ts';
+import { castOf, climateOf, coatAt, dressTexture, litCoat, type Climate } from '../map/climate.ts';
 import type { Coat } from '../board/coat.ts';
 import { flatShade } from '../board/relief.ts';
 import type { Baked } from '../board/shadows.ts';
@@ -131,7 +132,7 @@ export const PlaceLayer = memo(function PlaceLayer({
   const visible = useMemo(() => {
     const out = new Map<string, Spot[]>();
     for (const [group, spots] of pictured) {
-      if (cull?.far && group === 'decor') out.set(group, []);
+      if (cull?.far && (group === 'decor' || group === 'rampart-foot-weeds')) out.set(group, []);
       else out.set(group, cull ? spots.filter((s) => inView(s.x, s.y, Math.max(s.w, s.h))) : spots);
     }
     return out;
@@ -179,6 +180,7 @@ export const PlaceLayer = memo(function PlaceLayer({
       return tex ? null : <path key={i} d={l.d} className={l.className} />;
     }
     if (l.slot === 'inshade') return sun?.inside ? <image key={i} className="v-sun" href={sun.inside} x={0} y={0} width={w} height={h} preserveAspectRatio="none" /> : null;
+    if (l.slot === 'wallsun') return art && l.art && pictured.has(l.art) ? rampartSun(visible.get(l.art)!, toSun).map((q, j) => <path key={`${i}-${j}`} d={q.d} className={q.className} />) : null;
     if (l.slot === 'smoke') {
       if (!art || !l.art || !pictured.has(l.art)) return null;
       return <SpotPictures key={i} art={art} seed={place.seed} spots={visible.get(l.art)!} opacity={sunHour.name === 'night' ? 0.25 : 0.38} />;
@@ -351,7 +353,7 @@ function SpotPictures({ art, seed, spots, opacity, climate = null, sun }: { art:
   return (
     <g className="art-spots">
       {spots.map((s, i) => {
-        const n = spriteFor(art, s.keys, seed, placeSalt(s.x, s.y));
+        const n = spriteFor(art, s.keys, seed, placeSalt(s.x, s.y), s.v);
         if (n === null) return null;
         // Plants, doors and windows keep their picture's shape.
         const sp = art.index.sprites[n];

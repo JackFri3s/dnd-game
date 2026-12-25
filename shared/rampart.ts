@@ -88,7 +88,7 @@ function roomWalls(g: Gate): number[][] {
 }
 
 /** The outside edge of the wall walk, where the battlements stand: cover from those below. */
-export function battlements(f: Rampart): number[][] {
+function battlements(f: Rampart): number[][] {
   const lines = (pts: Point[]) => pts.slice(1).map((q, i) => [pts[i].x, pts[i].y, q.x, q.y]);
   return [
     ...f.lines.flatMap((pts) => lines(alongside(pts, -f.thick / 2))),
