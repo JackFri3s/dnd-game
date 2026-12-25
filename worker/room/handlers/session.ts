@@ -3,16 +3,16 @@ import { cleanName, cleanTitle, num, requirePerson, requireRole } from '../clean
 import { DICE, rollDice } from '../dice.ts';
 import { type Game, send } from '../game.ts';
 import { assertSeatFree, ensurePlayerToken, firstFreeSeat, parkTokensOf, seatParty } from '../tokens.ts';
-import { type Attachment, GameError, type Handlers, type StoredMember, type StoredRoom } from '../types.ts';
+import { type Attachment, type Ctx, GameError, type Handlers, type StoredMember, type StoredRoom } from '../types.ts';
 import { addLog, worldOf } from '../world.ts';
 
 /** A device that (re)joins gets everything again: what it had is forgotten. */
 function afresh(ws: WebSocket): Attachment {
-  const { memberId, oldId } = ws.deserializeAttachment() as Attachment;
-  return { memberId, ...(oldId ? { oldId } : {}) };
+  const { placeRev: _, exploredRev: __, ...who } = ws.deserializeAttachment() as Attachment;
+  return who;
 }
 
-async function join(game: Game, room: StoredRoom, memberId: string, req: Requests['join']['args']): Promise<StoredMember> {
+async function join(game: Game, room: StoredRoom, { memberId, deviceId, oldPage }: Ctx, req: Requests['join']['args']): Promise<StoredMember> {
   if (req.role !== 'player' && req.role !== 'dm') throw new GameError('Invalid role.');
   const name = cleanName(req.name);
   if (!name) throw new GameError('Please enter a name.');
@@ -27,11 +27,13 @@ async function join(game: Game, room: StoredRoom, memberId: string, req: Request
 
   if (req.role === 'dm') {
     const otherDm = others.find((m) => m.role === 'dm' && !m.coDm);
+    // (a page from before device keys comes back with a key: then its device gets another id)
+    const device = oldPage ? {} : { deviceId };
     // Running a campaign that is open here (alone, or as a co-DM) takes its key, or having it on this device already.
     const key = room.campaign?.key;
     if (key) {
       const given = typeof req.coDmKey === 'string' ? req.coDmKey.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
-      const allowed = existing?.role === 'dm' || given === key || (await game.dmIndex(memberId).list()).includes(key);
+      const allowed = existing?.role === 'dm' || given === key || (await game.dmIndex(deviceId).list()).includes(key);
       if (!allowed) {
         throw new GameError(
           given ? 'That is not the key of the campaign in this game.'
@@ -40,10 +42,10 @@ async function join(game: Game, room: StoredRoom, memberId: string, req: Request
         );
       }
     }
-    if (!otherDm) return (room.members[memberId] = { id: memberId, role: 'dm', name, seat: null, color: '' });
+    if (!otherDm) return (room.members[memberId] = { id: memberId, role: 'dm', name, seat: null, color: '', ...device });
     if (!key) throw new GameError(`${otherDm.name} is already the Dungeon Master. They need to open a campaign before a co-DM can join.`);
-    await game.dmIndex(memberId).add(key); // shared: the campaign is now on the co-DM's device too
-    return (room.members[memberId] = { id: memberId, role: 'dm', name, seat: null, color: '', coDm: true });
+    await game.dmIndex(deviceId).add(key); // shared: the campaign is now on the co-DM's device too
+    return (room.members[memberId] = { id: memberId, role: 'dm', name, seat: null, color: '', coDm: true, ...device });
   }
 
   const players = others.filter((m) => m.role === 'player');
@@ -66,6 +68,11 @@ export const sessionRequests = {
     const { game, room, me, ws } = ctx;
     if (!me) throw new GameError('You are no longer in this game.');
     ws.serializeAttachment(afresh(ws));
+    // (a DM or Main Screen from before device keys: this device is the one)
+    if (me.role !== 'player' && !me.deviceId && !ctx.oldPage) {
+      me.deviceId = ctx.deviceId;
+      await game.save();
+    }
     game.broadcast(room);
     game.resendAsks(me);
     await game.scheduleCleanup();
@@ -73,8 +80,8 @@ export const sessionRequests = {
   },
 
   'join': async (ctx, msg) => {
-    const { game, room, memberId, ws } = ctx;
-    const member = await join(game, room, memberId, msg);
+    const { game, room, ws } = ctx;
+    const member = await join(game, room, ctx, msg);
     ws.serializeAttachment(afresh(ws));
     await game.commit(room);
     game.resendAsks(member);
@@ -110,6 +117,8 @@ export const sessionRequests = {
     const target = room.members[msg.memberId];
     // Players, and a co-DM (by the main DM).
     if (!target || !(target.role === 'player' || (target.role === 'dm' && target.coDm && !me.coDm))) throw new GameError('Player not found.');
+    // (kept out as co-DM: the campaign is no longer on their device either)
+    if (msg.keepOut === true && target.deviceId && room.campaign) await game.dmIndex(target.deviceId).drop(room.campaign.key);
     delete room.members[target.id];
     parkTokensOf(room, target.id);
     // Kept out: joining again from that device is refused until the DM lets them back in.
@@ -120,6 +129,18 @@ export const sessionRequests = {
       s.close(CLOSE_KICKED, 'Removed by the Dungeon Master.');
     }
     // The parked token is part of the campaign: save it there too.
+    return game.commit(room);
+  },
+
+  // Whoever has the campaign can lead its game: the main DM on another device, with the campaign's
+  // key or their account, isn't stuck behind the device that sits in their place.
+  'dm:lead': async (ctx) => {
+    const { game, room, me } = ctx;
+    requireRole(me, 'dm');
+    if (!me!.coDm) return null;
+    for (const m of Object.values(room.members)) if (m.role === 'dm') m.coDm = true;
+    delete me!.coDm;
+    game.notifyRole(room, 'dm', `${me!.name} is the main Dungeon Master now.`);
     return game.commit(room);
   },
 
@@ -156,7 +177,8 @@ export const sessionRequests = {
     const { game, room, me } = ctx;
     // Only for players: a DM has campaign keys and an account.
     requireRole(me, 'player');
-    return { code: room.code + (await game.newCarry(ctx.memberId)) } satisfies Requests['member:carry']['result'];
+    if (ctx.oldPage) throw new GameError('Please open the game again first.');
+    return { code: room.code + (await game.newCarry({ memberId: ctx.memberId, from: ctx.deviceId })) } satisfies Requests['member:carry']['result'];
   },
 
   'member:dice': async (ctx, msg) => {

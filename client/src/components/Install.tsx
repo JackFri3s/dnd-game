@@ -92,7 +92,7 @@ export function CarryCode({ store }: { store: GameStore }) {
       {code && (
         <>
           <strong className="carry-letters" translate="no" data-testid="carry-code">{spaced(code)}</strong>
-          <span className="hint">Works once, for 10 minutes. Only for your own devices: whoever types it in plays as you.</span>
+          <span className="hint">Works once, for 10 minutes. Only for your own devices: whoever types it in plays as you. A phone you carried over to before stops being you then.</span>
         </>
       )}
       <button type="button" className={code ? 'text-button' : 'button block'} onClick={get} data-testid="carry-get">{code ? 'Make a new code' : 'Get my code'}</button>

@@ -2,12 +2,14 @@
 // shows them; a device from before keys stays itself, also with its old page still open.
 import { check, device, joinAsPlayer, phone, startGame, until } from './helpers.mjs';
 
-/** Connects by hand with `query`, sends `ask` and gives the answer (and everything else that came). */
-const byHand = (page, code, query, ask) =>
+/** Connects by hand, showing `shown` as a page does (an older page: in the address), sends `ask` and gives the answer (and everything else that came). */
+const byHand = (page, code, shown, ask) =>
   page.evaluate(
-    ([code, query, ask]) =>
+    ([code, shown, ask]) =>
       new Promise((done) => {
-        const ws = new WebSocket(`${location.origin.replace('http', 'ws')}/ws/${code}?${new URLSearchParams(query)}`);
+        const { clientId, ...rest } = shown;
+        const url = `${location.origin.replace('http', 'ws')}/ws/${code}`;
+        const ws = clientId ? new WebSocket(`${url}?clientId=${clientId}`) : new WebSocket(url, ['dnd', ...Object.entries(rest).map(([k, v]) => `${k}.${v}`)]);
         const got = [];
         const end = (how) => (done({ ...how, got }), ws.close());
         ws.onopen = () => ws.send(JSON.stringify({ id: 1, ...ask }));
@@ -18,7 +20,7 @@ const byHand = (page, code, query, ask) =>
           if (msg.type === 'reply') setTimeout(() => end({ ok: msg.ok, data: msg.data, error: msg.error }), 300);
         };
       }),
-    [code, query, ask],
+    [code, shown, ask],
   );
 const stored = (page, k) => page.evaluate((k) => localStorage.getItem(k), k);
 
@@ -38,9 +40,9 @@ export default async function (t) {
   check(joined.ok, `Eve plays along: ${joined.error}`);
   check(!keys.some((k) => JSON.stringify(joined.got).includes(k)), 'no keys in what a player gets');
   for (const id of ids) {
-    for (const query of [{ key: 'f'.repeat(48), id }, { key: id }, { key: 'f'.repeat(48), old: id }, { clientId: id }]) {
-      const r = await byHand(eve, code, query, { type: 'rejoin' });
-      check(!r.ok && !r.got.some((m) => m.type === 'room:state'), `not let in with ${Object.keys(query)}`);
+    for (const shown of [{ key: 'f'.repeat(48), id }, { key: id }, { key: 'f'.repeat(48), old: id }, { clientId: id }]) {
+      const r = await byHand(eve, code, shown, { type: 'rejoin' });
+      check(!r.ok && !r.got.some((m) => m.type === 'room:state'), `not let in with ${Object.keys(shown)}`);
     }
   }
   const asDm = await byHand(eve, code, { key: 'f'.repeat(48), id: ids[1] }, { type: 'join', role: 'dm', name: 'Eve', seat: null });
@@ -62,8 +64,17 @@ export default async function (t) {
     },
     [old, code],
   );
+  // (in two tabs at once: both are him, and the game goes on in the last one)
+  const tab = await bo.context().newPage();
+  const addresses = [];
+  bo.on('websocket', (ws) => addresses.push(ws.url()));
+  await Promise.all([bo.goto(t.base + '/join'), tab.goto(t.base + '/join')]);
+  await until(async () => (await Promise.all([bo, tab].map((p) => p.getByTestId('player-game').count()))).includes(1), 'one of the tabs plays');
+  await tab.close();
   await bo.goto(t.base + '/join');
   await bo.getByTestId('player-game').waitFor();
+  const boKey = await stored(bo, 'dnd.key');
+  check(addresses.length > 0 && !addresses.some((a) => a.includes(boKey) || a.includes(old)), 'nothing secret in the addresses');
   await until(async () => (await stored(bo, 'dnd.clientId')) === null, 'the older id is put away');
   const boId = await stored(bo, 'dnd.id');
   const inGame = await bo.evaluate((c) => fetch('/api/rooms/' + c).then((r) => r.json()), code);
@@ -82,6 +93,21 @@ export default async function (t) {
   await dm.reload();
   await dm.getByTestId('dm-game').waitFor();
 
+  // ---- "no such game", or a fault, once: nobody forgets their game over it ----
+  for (const [page, there] of [[ana, 'player-game'], [table, 'table-place']]) {
+    let n = 0;
+    await page.routeWebSocket(/\/ws\//, (ws) => {
+      n++;
+      if (n === 1) return void ws.close({ code: 4004, reason: 'No game found with this code.' });
+      if (n === 2) return ws.onMessage((m) => ws.send(JSON.stringify({ type: 'reply', id: JSON.parse(m).id, ok: false, error: 'Something went wrong on the server.', broken: true })));
+      ws.connectToServer();
+    });
+    await page.reload();
+    await page.getByTestId(there).waitFor();
+    check(n >= 3, `it asked again (${n})`);
+  }
+  check(JSON.parse(await stored(table, 'dnd.session.table')).code === code, 'the Main Screen is still in the same game');
+
   // ---- the DM has left: running their campaign on another device takes its key ----
   await dm.getByRole('button', { name: 'Menu' }).click();
   await dm.getByTestId('tab-campaign').click();
@@ -97,4 +123,18 @@ export default async function (t) {
   await laptop.getByTestId('co-dm-key').fill(campaign);
   await laptop.getByRole('button', { name: 'Join as Dungeon Master' }).click();
   await laptop.getByTestId('dm-game').waitFor();
+
+  // ---- someone sits in the DM's place: with the campaign key they lead again, and keep that device out ----
+  const back = await device(t, {});
+  await back.goto(t.base + '/dm?code=' + code);
+  await back.getByLabel('Your name').fill('Mo');
+  await back.getByTestId('co-dm-key').fill(campaign);
+  await back.getByRole('button', { name: 'Join as co-DM' }).click();
+  await back.getByTestId('dm-game').waitFor();
+  await back.getByRole('button', { name: 'Menu' }).click();
+  await back.getByTestId('tab-campaign').click();
+  await back.locator('details.more summary').first().click();
+  await back.getByTestId('dm-lead').click();
+  await back.getByTestId('keep-out-Dee').click();
+  await laptop.getByText('removed you from the game').first().waitFor();
 }

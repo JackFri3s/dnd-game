@@ -3,9 +3,11 @@ import type { Homebrew } from '../../shared/homebrew.ts';
 import type { Area, Attempt, CampaignSettings, Character, ClientMessage, Combat, DiceRoll, Handout, Highlight, LogEntry, Member, Message, PartyStash, PendingTrip, PendingXp, Phase, Playing, Recap, RestAsk, RequestName, StoredPlace, TableSettings, Token } from '../../shared/protocol.ts';
 import type { Quest } from '../../shared/quests.ts';
 import type { Conversation } from '../../shared/talk.ts';
+import type { Device } from '../devices.ts';
 import type { Game } from './game.ts';
 
-export type StoredMember = Omit<Member, 'connected'>;
+/** `deviceId`: the device of a DM or Main Screen (worker/devices.ts), for the server only: see toMember. */
+export type StoredMember = Omit<Member, 'connected'> & { deviceId?: string };
 
 export interface StoredRoom {
   code: string;
@@ -70,10 +72,8 @@ export interface StoredRoom {
   showing?: string | null;
 }
 
-export interface Attachment {
-  memberId: string;
-  /** A page from before device keys: what it calls itself (see say() in game.ts). */
-  oldId?: string;
+/** What the server remembers of a connection: who it is (worker/devices.ts) and what it has. */
+export interface Attachment extends Device {
   placeRev?: number; // the version of the current place this device has
   exploredRev?: number; // and of what the party has explored there
 }
@@ -88,6 +88,10 @@ export interface Ctx {
   me: StoredMember | undefined;
   /** Who asks, also before they have joined (then `me` is not there yet). */
   memberId: string;
+  /** Their device, for its list of campaigns. */
+  deviceId: string;
+  /** The page is from before device keys. */
+  oldPage?: boolean;
   ws: WebSocket;
 }
 

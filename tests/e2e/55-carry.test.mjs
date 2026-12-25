@@ -62,4 +62,24 @@ export default async function (t) {
   await thief.goto(t.base + '/join?code=ABCD');
   await thief.locator('.code-input').waitFor();
   check((await thief.getByTestId('carry-open').count()) === 0, 'a device with a player of its own is not offered it');
+
+  // ---- a next phone: the app that was carried over to before is no longer her ----
+  await app.close();
+  await ana.getByRole('button', { name: 'Use this device instead' }).click();
+  await ana.getByTestId('player-game').waitFor();
+  const context = app.context();
+  await ana.getByTestId('menu').click();
+  await ana.getByTestId('carry-menu').click();
+  await ana.getByTestId('carry-get').click();
+  const next = (await ana.getByTestId('carry-code').innerText()).trim();
+  const phone3 = await device(t, phone());
+  await phone3.goto(t.base + '/join');
+  await phone3.getByTestId('carry-open').click();
+  await phone3.getByTestId('carry-input').fill(next);
+  await phone3.getByTestId('carry-go').click();
+  await phone3.getByTestId('player-game').waitFor();
+  const again = await context.newPage();
+  await again.goto(t.base + '/join');
+  await again.getByText('You are no longer in this game.').waitFor();
+  check((await phone3.getByTestId('player-game').count()) === 1, 'the new phone plays on');
 }

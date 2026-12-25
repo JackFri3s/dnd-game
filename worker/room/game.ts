@@ -99,27 +99,34 @@ export class Game {
 
   // ---------- storage ----------
 
+  /** (once, however many ask at the same time: they must all get the very same game) */
   async load(): Promise<StoredRoom | null> {
-    if (this.room === undefined) {
-      const stored = await this.ctx.storage.get<StoredRoom>('room');
-      if (stored) {
-        const places = await this.ctx.storage.list<StoredPlace>({ prefix: 'place:' });
-        stored.places = Object.fromEntries([...places.values()].map((p) => [p.id, p]));
-        const before = new Set(Object.keys(stored.places));
-        // (open land from before it had edges is converted: saved again, with the game)
-        const oldLand = Object.values(stored.places).filter((p) => (p.kind as string) === 'land').map((p) => p.id);
-        const oldIds = await updateRoomIds(stored);
-        this.room = withDefaults(stored);
-        // (saved in the middle of a fight, before the squares: everyone steps onto them)
-        settleOnSquares(this.room);
-        // Places made or changed by the migration of an older game still need saving; those it left out, deleting.
-        for (const id of Object.keys(this.room.places)) if (!before.has(id)) this.changedPlaces.add(id);
-        for (const id of oldLand) if (this.room.places[id]) this.changedPlaces.add(id);
-        if (oldIds) for (const [id, p] of Object.entries(this.room.places)) if (p.parked) this.changedPlaces.add(id);
-        for (const id of before) if (!this.room.places[id]) this.removedPlaces.add(id);
-      } else this.room = null;
+    if (this.room !== undefined) return this.room;
+    this.loading ??= this.read().finally(() => (this.loading = null));
+    return this.loading;
+  }
+  private loading: Promise<StoredRoom | null> | null = null;
+
+  private async read(): Promise<StoredRoom | null> {
+    const stored = await this.ctx.storage.get<StoredRoom>('room');
+    if (stored) {
+      const places = await this.ctx.storage.list<StoredPlace>({ prefix: 'place:' });
+      stored.places = Object.fromEntries([...places.values()].map((p) => [p.id, p]));
+      const before = new Set(Object.keys(stored.places));
+      // (open land from before it had edges is converted: saved again, with the game)
+      const oldLand = Object.values(stored.places).filter((p) => (p.kind as string) === 'land').map((p) => p.id);
+      const oldIds = await updateRoomIds(stored);
+      const room = withDefaults(stored);
+      // (saved in the middle of a fight, before the squares: everyone steps onto them)
+      settleOnSquares(room);
+      // Places made or changed by the migration of an older game still need saving; those it left out, deleting.
+      for (const id of Object.keys(room.places)) if (!before.has(id)) this.changedPlaces.add(id);
+      for (const id of oldLand) if (room.places[id]) this.changedPlaces.add(id);
+      if (oldIds) for (const [id, p] of Object.entries(room.places)) if (p.parked) this.changedPlaces.add(id);
+      for (const id of before) if (!room.places[id]) this.removedPlaces.add(id);
+      return (this.room = room);
     }
-    return this.room;
+    return (this.room = null);
   }
 
   /** A brand new game: everything in it is saved. */
@@ -174,19 +181,19 @@ export class Game {
   // ---------- carrying a player over to another device (carry.ts) ----------
 
   /** A code for this player to become themselves on another device. */
-  async newCarry(memberId: string): Promise<string> {
+  async newCarry(who: { memberId: string; from: string }): Promise<string> {
     const code = carryCode();
-    await this.ctx.storage.put('carry', giveCarry(await this.ctx.storage.get<Carry>('carry'), memberId, code, Date.now()));
+    await this.ctx.storage.put('carry', giveCarry(await this.ctx.storage.get<Carry>('carry'), who, code, Date.now()));
     return code;
   }
 
   /** Whose code this is (it's used up now); null when it's wrong, or they are no longer a player here. */
-  async takeCarry(code: string): Promise<StoredMember | null> {
+  async takeCarry(code: string): Promise<{ member: StoredMember; from: string } | null> {
     const room = await this.load();
-    const { memberId, left } = takeCarry(await this.ctx.storage.get<Carry>('carry'), code, Date.now());
+    const { who, left } = takeCarry(await this.ctx.storage.get<Carry>('carry'), code, Date.now());
     await this.ctx.storage.put('carry', left);
-    const member = memberId ? room?.members[memberId] : undefined;
-    return member?.role === 'player' ? member : null;
+    const member = who ? room?.members[who.memberId] : undefined;
+    return who && member?.role === 'player' ? { member, from: who.from } : null;
   }
 
   /** Marks a place for saving; `resend` (default) also sends the map to every screen again. */
@@ -254,8 +261,8 @@ export class Game {
     return this.env.CAMPAIGN.get(this.env.CAMPAIGN.idFromName(key));
   }
 
-  dmIndex(memberId: string) {
-    return deviceIndex(this.env, memberId);
+  dmIndex(deviceId: string) {
+    return deviceIndex(this.env, deviceId);
   }
 
   backups(key: string) {
@@ -289,6 +296,7 @@ export class Game {
     if (!opened) throw new GameError('No campaign found with that key.');
     await this.registerForBackups(key);
     room.campaign = { key, name: opened.summary.name };
+    await updateIds(opened.world);
     const oldIds = Object.keys(room.places);
     const dropped = applyWorld(room, opened.world);
     this.replacedWorld(room, [...oldIds, ...dropped]);
@@ -307,7 +315,8 @@ export class Game {
   }
 
   toMember(m: StoredMember, except?: WebSocket): Member {
-    return { ...m, connected: this.isConnected(m.id, except) };
+    const { deviceId: _, ...shown } = m;
+    return { ...shown, connected: this.isConnected(m.id, except) };
   }
 
   /** Sends a message to every connected device of a member for whom `to` is true. */

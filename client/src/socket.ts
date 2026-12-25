@@ -13,39 +13,11 @@ import {
   type ReactionCard,
   type Strike,
 } from '../../shared/protocol.ts';
+import { credentials, deviceKey, setMyId } from './device.ts';
 import { forgetKept } from './kept.ts';
 import { read, write } from './storage.ts';
 
 export { read, write };
-
-/**
- * This device's secret, so it can rejoin the same game after a reload. It only goes to the server
- * (worker/devices.ts); what others see of this device is `myId`, which the server makes from it.
- */
-const key: string = (() => {
-  const known = read('dnd.key');
-  if (known) return known;
-  // (not randomUUID: on a phone testing over plain http that isn't there)
-  const made = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('');
-  write('dnd.key', made);
-  return made;
-})();
-
-/** Who this device is to everyone in a game (null: the server hasn't said yet). */
-let me = read('dnd.id');
-export const myId = () => me;
-
-/** What this device shows the server. The id it had before keys goes along until the server has answered. */
-export function credentials(): Record<string, string> {
-  const old = read('dnd.clientId');
-  return { key, ...(me ? { id: me } : old ? { old } : {}) };
-}
-
-function setMyId(id: string) {
-  me = id;
-  // (what it was before goes only once the new one is safely kept)
-  if (write('dnd.id', id)) write('dnd.clientId', null);
-}
 
 export interface SavedSession {
   code: string;
@@ -79,8 +51,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-export const createRoom = () =>
-  api<{ code: string }>('/api/rooms', { method: 'POST', body: JSON.stringify(credentials()) });
+export const createRoom = async () =>
+  api<{ code: string }>('/api/rooms', { method: 'POST', body: JSON.stringify(await credentials()) });
 export const peekRoom = (code: string) => api<RoomPeek>(`/api/rooms/${code}`);
 
 // ---- carrying a player over to the installed app or a new phone (worker/room/carry.ts) ----
@@ -92,13 +64,19 @@ export const isFreshDevice = () => !['dnd.name', 'dnd.account', 'dnd.session.pla
 export async function carryOver(typed: string) {
   const letters = typed.toUpperCase().replace(/[^A-Z]/g, '');
   const code = letters.slice(0, CODE_LENGTH);
-  const { id, name } = await api<{ id: string; name: string }>(`/api/rooms/${code}/carry`, { method: 'POST', body: JSON.stringify({ code: letters.slice(CODE_LENGTH), key }) });
+  const { id, name } = await api<{ id: string; name: string }>(`/api/rooms/${code}/carry`, { method: 'POST', body: JSON.stringify({ code: letters.slice(CODE_LENGTH), key: await deviceKey() }) });
   if (!write('dnd.id', id)) throw new Error('This browser keeps nothing here (a private window?), so it can\'t remember you.');
   write('dnd.name', name);
   saveSession({ code }, 'player');
 }
 
 // ---- live connection to one game ----
+
+/** An error from a request; `refused`: the game itself said no (not a lost connection or a fault). */
+export type RequestError = Error & { refused?: boolean };
+
+/** The pause before a device asks once more. */
+const AGAIN_MS = 4000;
 
 export type ConnectionStatus = 'connecting' | 'open' | 'closed';
 export type EndReason = 'kicked' | 'replaced' | 'no-room';
@@ -144,11 +122,14 @@ export class GameConnection {
   private retry = 0;
   private retryTimer: number | undefined;
   private stopped = false;
+  private askedAgain = false;
   private waiters: { resolve: () => void; reject: (e: Error) => void }[] = [];
 
   constructor(
     readonly code: string,
     private handlers: Handlers,
+    /** The game this device was in: "no such game" is asked once more before it is believed. */
+    private known = false,
   ) {}
 
   start() {
@@ -205,11 +186,19 @@ export class GameConnection {
     for (const w of this.waiters.splice(0)) w.reject(new Error('Not connected.'));
   }
 
-  private connect() {
+  /** The game answered with something odd (e.g. in the middle of an update): connects afresh in a moment. */
+  again() {
+    const ws = this.ws;
+    if (ws) setTimeout(() => this.ws === ws && ws.close(), AGAIN_MS);
+  }
+
+  private async connect() {
     if (this.stopped) return;
     this.handlers.onStatus('connecting');
+    const { key, old } = await credentials();
+    if (this.stopped || this.ws) return;
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${location.host}/ws/${this.code}?${new URLSearchParams(credentials())}`);
+    const ws = new WebSocket(`${proto}://${location.host}/ws/${this.code}`, ['dnd', `key.${key}`, ...(old ? [`old.${old}`] : [])]);
     this.ws = ws;
 
     ws.onopen = () => {
@@ -229,11 +218,12 @@ export class GameConnection {
         const p = this.pending.get(msg.id);
         this.pending.delete(msg.id);
         if (msg.ok) p?.resolve(msg.data);
-        else p?.reject(new Error(msg.error));
+        else p?.reject(Object.assign(new Error(msg.error), { refused: !msg.broken }) as RequestError);
       } else if (msg.type === 'busy') this.pending.get(msg.id)?.busy();
       else if (msg.type === 'room:state') this.handlers.onState(msg.state);
       else if (msg.type === 'version') {
         setMyId(msg.you);
+        this.askedAgain = false;
         this.handlers.onVersion(msg.version);
       }
       else if (msg.type === 'notice') this.handlers.onNotice(msg.text);
@@ -255,6 +245,11 @@ export class GameConnection {
       for (const p of this.pending.values()) p.reject(new Error(message));
       this.pending.clear();
       this.handlers.onStatus('closed');
+      if (end === 'no-room' && this.known && !this.askedAgain) {
+        this.askedAgain = true;
+        this.retryTimer = window.setTimeout(() => void this.connect(), AGAIN_MS);
+        return;
+      }
       if (end) {
         for (const w of this.waiters.splice(0)) w.reject(new Error(message));
         this.close();
@@ -263,14 +258,14 @@ export class GameConnection {
       }
       // Try again after 0.5s, 1s, 2s, 4s ... up to 15s.
       const delay = Math.min(15000, 500 * 2 ** this.retry++);
-      this.retryTimer = window.setTimeout(() => this.connect(), delay);
+      this.retryTimer = window.setTimeout(() => void this.connect(), delay);
     };
   }
 
   private reconnectNow = () => {
     if (this.stopped || this.ws) return;
     clearTimeout(this.retryTimer);
-    this.connect();
+    void this.connect();
   };
 
   private onVisible = () => {

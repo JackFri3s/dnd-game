@@ -380,7 +380,7 @@ export const charactersRequests = {
     const problem = claimProblem(c, me!.id, !!c.ownerId && !!room.members[c.ownerId] && game.isConnected(c.ownerId), alreadyPlaying);
     if (problem) throw new GameError(problem);
     game.notifyRole(room, 'dm', `${me!.name} asks to play ${c.name}. If that's right, give it to them in the Characters list.`);
-    return null;
+    return { claimed: false } satisfies Requests['character:claim']['result'];
   },
 
   'character:retire': async (ctx, msg) => {

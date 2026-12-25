@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { getSettings } from './settings.ts';
 import { artLevel, startArt } from './art.ts';
 import { withoutFigure } from '../../shared/folk.ts';
+import { myId } from './device.ts';
 import { keepSame } from './keepSame.ts';
 import { keep } from './kept.ts';
 import { keepApp, serverVersion } from './update.ts';
@@ -11,10 +12,10 @@ import {
   GameConnection,
   createRoom,
   loadSession,
-  myId,
   saveSession,
   type ConnectionStatus,
   type EndReason,
+  type RequestError,
   type DiceAsk,
   type WaitingFor,
 } from './socket.ts';
@@ -180,8 +181,10 @@ export class GameStore {
             this.syncDice();
             this.loadArt(code);
           },
-          (e: Error) => {
+          (e: RequestError) => {
             if (conn !== this.conn) return;
+            // Only the game's own no ends it here: this device doesn't forget its game over a bad moment.
+            if (!e.refused) return conn.again();
             saveSession(null, this.role);
             this.disconnect();
             this.set({ ...EMPTY, notice: e.message });
@@ -232,7 +235,7 @@ export class GameStore {
               : 'That game no longer exists.';
         this.set({ ...EMPTY, code: reason === 'replaced' ? code : null, ended: reason, notice });
       },
-    });
+    }, loadSession(this.role)?.code === code);
     this.conn = conn;
     conn.start();
   }

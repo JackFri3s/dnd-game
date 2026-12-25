@@ -15,9 +15,9 @@ import { storyRequests } from './handlers/story.ts';
 import { tableRequests } from './handlers/table.ts';
 import { togetherRequests } from './handlers/together.ts';
 import { worldRequests } from './handlers/world.ts';
-import { type Device, deviceIndex } from '../devices.ts';
+import { type Device, deviceIndex, opened } from '../devices.ts';
 import { peekOf } from './players.ts';
-import { GameError, type AllHandlers, type Attachment, type Ctx } from './types.ts';
+import { GameError, type AllHandlers, type Attachment, type Ctx, type StoredMember } from './types.ts';
 import { UNDOABLE, undoSnapshot } from './undo.ts';
 import { withDefaults } from './world.ts';
 
@@ -45,6 +45,9 @@ declare const __APP_VERSION__: string;
 /** What has to wait while someone decides on a Reaction. */
 const HELD = new Set<ClientMessage['type']>(['combat:next', 'combat:together', 'combat:attack', 'combat:save', 'combat:act', 'combat:cast', 'combat:casting', 'spell:effect', 'spell:missile', 'combat:heal', 'combat:concentrate', 'combat:use', 'combat:second-wind', 'spell:weapon', 'spell:summon', 'spell:revive', 'item:use', 'area:add', 'token:move', 'dm:undo']);
 
+/** Whether a connection is this member. A player may have carried over from another device; whoever runs a game or shows it doesn't: only the device that joined is them. */
+const isTheirs = (m: StoredMember, who: Device) => m.role === 'player' || (m.deviceId ? m.deviceId === who.deviceId : !who.carried);
+
 /**
  * One game. Every device in the game holds a WebSocket to the same GameRoom,
  * which keeps the game's state and saves it in its own storage, so a game
@@ -56,7 +59,7 @@ export class GameRoom extends DurableObject<Env> {
   // ---------- called by the Worker ----------
 
   /** Creates the game. Returns false if this code is already used. */
-  async init(code: string, tableId: string): Promise<boolean> {
+  async start(code: string, { memberId: tableId, deviceId, oldId }: Device): Promise<boolean> {
     if (await this.game.load()) return false;
     await this.game.create(
       withDefaults({
@@ -64,15 +67,15 @@ export class GameRoom extends DurableObject<Env> {
         tableId,
         createdAt: Date.now(),
         members: {
-          [tableId]: { id: tableId, role: 'table', name: 'Main Screen', seat: null, color: '' },
+          [tableId]: { id: tableId, role: 'table', name: 'Main Screen', seat: null, color: '', ...(oldId ? {} : { deviceId }) },
         },
       }),
     );
     return true;
   }
 
-  /** Whether this game exists (used to stop people guessing codes). */
-  async exists(): Promise<boolean> {
+  /** Whether this game exists (used to stop people guessing codes). A game on the version before this one has no `ready`: see worker/index.ts. */
+  async ready(): Promise<boolean> {
     return !!(await this.game.load());
   }
 
@@ -97,33 +100,40 @@ export class GameRoom extends DurableObject<Env> {
   /** Someone typed a player's code on their other device: its key is that player's too from now on (see carry.ts). */
   async carry(code: string, ownId: string): Promise<{ id: string; name: string } | null> {
     if (!(await this.game.load())) return null;
-    const member = await this.game.takeCarry(code);
-    if (!member) return null;
-    await deviceIndex(this.env, member.id).welcome(ownId);
+    const taken = await this.game.takeCarry(code);
+    if (!taken) return null;
+    const { member, from } = taken;
+    await deviceIndex(this.env, member.id).share(from, ownId);
+    await deviceIndex(this.env, ownId).become(member.id);
     return { id: member.id, name: member.name };
   }
 
   /** WebSocket connections arrive here, from the Worker: it has checked who it is (worker/devices.ts). */
   async fetch(request: Request): Promise<Response> {
-    const { id: memberId, oldId } = JSON.parse(request.headers.get('x-device')!) as Device;
+    // (the Worker before this version sent devices on as they came: they try again)
+    if (new URL(request.url).pathname !== '/enter') return new Response(null, { status: 503 });
+    const who = JSON.parse(request.headers.get('x-device')!) as Device;
+    const { memberId } = who;
     const { 0: client, 1: server } = new WebSocketPair();
-    if (!(await this.game.load())) {
+    const room = await this.game.load();
+    const member = room?.members[memberId];
+    if (!room || (member && !isTheirs(member, who))) {
       // Not kept by the game (there is none): a plain accept, so the device really gets
       // this close (a hibernating socket closed this early was never told, and waited forever).
       server.accept();
-      server.close(CLOSE_NO_ROOM, 'No game found with this code.');
-      return new Response(null, { status: 101, webSocket: client });
+      server.close(CLOSE_NO_ROOM, room ? 'You run this game on your other device. Go on there.' : 'No game found with this code.');
+      return opened(request, client);
     }
     // Hibernation API: the game can sleep between messages without dropping connections.
     this.ctx.acceptWebSocket(server, [memberId]);
-    server.serializeAttachment({ memberId, ...(oldId ? { oldId } : {}) } satisfies Attachment);
+    server.serializeAttachment(who satisfies Attachment);
     // First of all: who it is here, and which version runs, so an older page notices (client/src/update.ts).
     send(server, { type: 'version', version: __APP_VERSION__, you: memberId });
     // The same device opened the game again (e.g. a second tab): the old one stops.
     for (const old of this.ctx.getWebSockets(memberId)) {
       if (old !== server) old.close(CLOSE_REPLACED, 'Opened on another tab or device.');
     }
-    return new Response(null, { status: 101, webSocket: client });
+    return opened(request, client);
   }
 
   // ---------- WebSocket events ----------
@@ -146,13 +156,13 @@ export class GameRoom extends DurableObject<Env> {
       // The DM's changes can be undone: remember what they changed.
       const room = await this.game.load();
       const before = room && room.members[memberId]?.role === 'dm' && UNDOABLE.has(msg.type) ? undoSnapshot(room, msg) : null;
-      const data = await this.handle(ws, memberId, msg);
+      const data = await this.handle(ws, msg);
       if (before && this.game.room) await this.game.recordUndo(this.game.room, before);
       send(ws, { type: 'reply', id: msg.id, ok: true, data });
     } catch (err) {
       if (!(err instanceof GameError)) console.error(err);
       const error = err instanceof GameError ? err.message : 'Something went wrong on the server.';
-      send(ws, { type: 'reply', id: msg.id, ok: false, error });
+      send(ws, { type: 'reply', id: msg.id, ok: false, error, ...(err instanceof GameError ? {} : { broken: true }) });
     } finally {
       clearInterval(busy);
     }
@@ -180,13 +190,14 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   /** Checks who is asking and hands the request to its handler (see handlers/). */
-  private async handle(ws: WebSocket, memberId: string, msg: ClientMessage): Promise<unknown> {
+  private async handle(ws: WebSocket, msg: ClientMessage): Promise<unknown> {
     const room = await this.game.load();
     if (!room) throw new GameError('This game no longer exists.');
     if (!Object.hasOwn(HANDLERS, msg.type)) throw new GameError('Unknown request.');
     // The fight stands still while someone decides on a Reaction (answering it, or going on, is never held up).
     if (HELD.has(msg.type) && room.combat && this.game.held()) throw new GameError('Wait a moment: someone is deciding on a Reaction. (The DM can go on without it.)');
-    const ctx: Ctx = { game: this.game, room, me: room.members[memberId], memberId, ws };
+    const { memberId, deviceId, oldId } = ws.deserializeAttachment() as Attachment;
+    const ctx: Ctx = { game: this.game, room, me: room.members[memberId], memberId, deviceId, ...(oldId ? { oldPage: true } : {}), ws };
     return (HANDLERS[msg.type] as (ctx: Ctx, msg: ClientMessage) => Promise<unknown>)(ctx, msg);
   }
 }

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import { idOfKey, idOfOld, isPublicId, whoIs } from '../../worker/devices.ts';
+import { idOfKey, idOfOld, isPublicId, shownIn, whoIs } from '../../worker/devices.ts';
 import { Game } from '../../worker/room/game.ts';
 import { charactersRequests } from '../../worker/room/handlers/characters.ts';
 import { sessionRequests } from '../../worker/room/handlers/session.ts';
@@ -43,12 +43,14 @@ const KEY = 'a'.repeat(48);
 const OTHER = 'b'.repeat(48);
 const OLD = '6b1f7c1e-0000-4000-8000-000000000001';
 
+const index = (env: Env, id: string) => env.DM_INDEX.get(`device:${id}` as never);
+const who = async (env: Env, sent: Record<string, unknown> | null) => (await whoIs(env, sent))?.memberId;
+
 test('a device is known by an id made from its key, and what others see of it opens nothing', async () => {
   const { env } = server();
-  const ana = (await whoIs(env, { key: KEY }))!.id;
+  const ana = (await who(env, { key: KEY }))!;
   assert.ok(isPublicId(ana));
-  assert.equal((await whoIs(env, { key: KEY, id: ana }))!.id, ana);
-  for (const sent of [{ key: OTHER, id: ana }, { key: ana }, { key: OTHER, old: ana }, { clientId: ana }]) assert.notEqual((await whoIs(env, sent))?.id, ana, JSON.stringify(sent));
+  for (const sent of [{ key: OTHER, id: ana }, { key: ana }, { key: OTHER, old: ana }, { clientId: ana }]) assert.notEqual(await who(env, sent), ana, JSON.stringify(sent));
   assert.equal(await whoIs(env, { id: ana }), null);
   assert.equal(await whoIs(env, null), null);
 });
@@ -57,30 +59,59 @@ test('a device from before keys stays the same person, with its campaigns, once'
   const { env, data } = server();
   data(`dm:${OLD}`).set('keys', ['CAMPAIGN01']);
   const page = await whoIs(env, { clientId: OLD }); // (a page that was still open)
-  assert.deepEqual(page, { id: await idOfOld(OLD), oldId: OLD });
+  const id = await idOfOld(OLD);
+  assert.deepEqual(page, { memberId: id, deviceId: id, oldId: OLD });
   const now = await whoIs(env, { key: KEY, old: OLD });
-  assert.equal(now!.id, page!.id);
-  assert.deepEqual(data(`device:${now!.id}`).get('keys'), ['CAMPAIGN01']);
-  // The answer got lost: asking again is no problem.
-  assert.equal((await whoIs(env, { key: KEY, old: OLD }))!.id, now!.id);
-  assert.equal((await whoIs(env, { key: KEY, id: now!.id }))!.id, now!.id);
+  assert.deepEqual(now, { memberId: id, deviceId: await idOfKey(KEY) });
+  assert.deepEqual(await index(env, now!.deviceId).list(), ['CAMPAIGN01']);
+  // The answer got lost, or another tab comes with only the key: the same person.
+  assert.deepEqual(await whoIs(env, { key: KEY, old: OLD }), now);
+  assert.deepEqual(await whoIs(env, { key: KEY }), now);
   assert.equal(await whoIs(env, { clientId: OLD }), null);
-  assert.equal((await whoIs(env, { key: OTHER, old: OLD }))!.id, await idOfKey(OTHER));
+  assert.equal(await who(env, { key: OTHER, old: OLD }), await idOfKey(OTHER));
 });
 
-test('a device someone carried over to is them, with its own key', async () => {
+test('an update that is only half there loses nothing: the device asks again', async () => {
+  const { env, data } = server();
+  data(`dm:${OLD}`).set('keys', ['CAMPAIGN01']);
+  const real = index(env, (await idOfKey(KEY))!);
+  const become = real.become;
+  real.become = () => Promise.reject(new Error('not there yet'));
+  await assert.rejects(whoIs(env, { key: KEY, old: OLD }));
+  real.become = become;
+  assert.equal(await who(env, { key: KEY, old: OLD }), await idOfOld(OLD));
+  assert.deepEqual(await real.list(), ['CAMPAIGN01']);
+});
+
+test('a device someone carried over to is them as a player, without their campaigns; the one before it is dropped', async () => {
   const { env } = server();
-  const ana = (await whoIs(env, { key: KEY }))!.id;
-  await env.DM_INDEX.get(`device:${ana}` as never).welcome((await idOfKey(OTHER))!);
-  assert.equal((await whoIs(env, { key: OTHER, id: ana }))!.id, ana);
-  assert.equal((await whoIs(env, { key: KEY, id: ana }))!.id, ana);
-  assert.notEqual((await whoIs(env, { key: 'c'.repeat(48), id: ana }))!.id, ana);
+  const [a, b, c] = await Promise.all([KEY, OTHER, 'c'.repeat(48)].map(async (k) => (await idOfKey(k))!));
+  const carry = async (from: string, to: string) => (await index(env, a).share(from, to), await index(env, to).become(a));
+  await index(env, a).add('CAMPAIGN01');
+  await carry(a, b);
+  assert.deepEqual(await whoIs(env, { key: OTHER }), { memberId: a, deviceId: b, carried: true });
+  assert.deepEqual(await index(env, b).list(), []);
+  // From the first phone to a third: the second is someone of its own again.
+  await carry(a, c);
+  assert.equal(await who(env, { key: OTHER }), b);
+  assert.equal(await who(env, { key: 'c'.repeat(48) }), a);
+  assert.equal(await who(env, { key: KEY }), a);
+  // From the third on to the second: the third asked, so it stays.
+  await carry(c, b);
+  assert.deepEqual([await who(env, { key: OTHER }), await who(env, { key: 'c'.repeat(48) })], [a, a]);
+});
+
+test('the credentials come beside the address, except from an older page', () => {
+  const ask = (path: string, offered?: string) => new Request(`https://x.test${path}`, { headers: offered ? { 'sec-websocket-protocol': offered } : {} });
+  assert.deepEqual(shownIn(ask('/ws/ABCD', `dnd, key.${KEY}, old.${OLD}`)), { key: KEY, old: OLD });
+  assert.deepEqual(shownIn(ask(`/ws/ABCD?key=${KEY}`)), {});
+  assert.deepEqual(shownIn(ask(`/ws/ABCD?clientId=${OLD}`)), { clientId: OLD });
 });
 
 const member = (id: string, role: string, more = {}) => ({ id, role, name: `${id} name`, seat: null, color: '', ...more });
 const table = (more = {}) =>
   withDefaults({
-    ...emptyWorld(), code: 'ABCD', tableId: 'tv', createdAt: 0, phase: 'playing', members: { tv: member('tv', 'table'), dm: member('dm-dev', 'dm'), ana: member('ana', 'player') },
+    ...emptyWorld(), code: 'ABCD', tableId: 'tv', createdAt: 0, phase: 'playing', members: { tv: member('tv', 'table'), 'dm-dev': member('dm-dev', 'dm'), ana: member('ana', 'player') },
     keptOut: [{ id: 'bad', name: 'Bad' }], playing: { by: 'tv', files: {} }, ...more,
   } as never) as StoredRoom;
 
@@ -112,12 +143,13 @@ test('an older game: people, what is theirs and who is kept out stay the same, o
 /** The game with stand-ins for its devices; `keys`: the campaigns a device has. */
 function playing(room: StoredRoom, keys: Record<string, string[]> = {}) {
   const notices: string[] = [];
-  const socket = { readyState: 0, send: (m: string) => void notices.push(m), deserializeAttachment: () => ({ memberId: 'dm-dev' }), serializeAttachment: () => {} };
+  const dropped: string[] = [];
+  const socket = { readyState: 0, send: (m: string) => void notices.push(m), deserializeAttachment: () => ({ memberId: 'dm-dev' }), serializeAttachment: () => {}, close: () => {} };
   const storage = { put: async () => {}, delete: async () => {}, setAlarm: async () => {}, list: async () => new Map(), get: async () => undefined };
-  const env = { DM_INDEX: { idFromName: (n: string) => n, get: (n: string) => ({ list: async () => keys[n.slice(7)] ?? [], add: async () => {} }) }, CAMPAIGN: { idFromName: (n: string) => n, get: () => ({ saveWorld: async () => {} }) } };
+  const env = { DM_INDEX: { idFromName: (n: string) => n, get: (n: string) => ({ list: async () => keys[n.slice(7)] ?? [], add: async () => {}, drop: async (k: string) => void dropped.push(`${n.slice(7)} ${k}`) }) }, CAMPAIGN: { idFromName: (n: string) => n, get: () => ({ saveWorld: async () => true }) } };
   const game = new Game({ getWebSockets: (id?: string) => (id && id !== 'dm-dev' ? [] : [socket]), storage } as never, env as never);
   game.room = room;
-  return { notices, as: (who: string) => ({ game, room, me: room.members[who], memberId: who, ws: socket }) as unknown as Ctx };
+  return { notices, dropped, as: (who: string) => ({ game, room, me: room.members[who], memberId: who, deviceId: who, ws: socket }) as unknown as Ctx };
 }
 
 test('the code alone shows what joining needs, and nothing of the game', () => {
@@ -157,4 +189,35 @@ test('a name does not hand over a character: the DM does, and what was theirs co
   assert.match(p.notices.join(), /asks to play Thorin/);
   await charactersRequests['character:assign'](p.as('dm-dev'), { characterId: 'c', memberId: 'new' } as never);
   assert.deepEqual([room.characters.c.ownerId, room.tokens.t.ownerId, room.tokens.owl.ownerId, room.members.ana], ['new', 'new', 'new', undefined]);
+});
+
+test('a DM whose place is taken gets it back with the campaign key, or the account, and removes the other device', async () => {
+  for (const how of ['key', 'account']) {
+    const room = table({ campaign: { key: 'CAMPAIGN01', name: 'Mines' } });
+    room.members['dm-dev'].deviceId = 'other-device';
+    const p = playing(room, how === 'account' ? { me: ['CAMPAIGN01'] } : {});
+    await sessionRequests.join(p.as('me'), { role: 'dm', name: 'Noor', seat: null, ...(how === 'key' ? { coDmKey: 'CAMPAIGN01' } : {}) } as never);
+    await assert.rejects(sessionRequests['dm:kick'](p.as('me'), { memberId: 'dm-dev', keepOut: true } as never));
+    await assert.rejects(sessionRequests['dm:lead'](p.as('ana'), {} as never));
+    await sessionRequests['dm:lead'](p.as('me'), {} as never);
+    assert.ok(!room.members.me.coDm && room.members['dm-dev'].coDm);
+    await sessionRequests['dm:kick'](p.as('me'), { memberId: 'dm-dev', keepOut: true } as never);
+    assert.deepEqual(p.dropped, ['other-device CAMPAIGN01']);
+    await assert.rejects(sessionRequests.join(p.as('dm-dev'), { role: 'dm', name: 'Eve', seat: null, coDmKey: 'CAMPAIGN01' } as never), /removed you/);
+  }
+});
+
+test('which device a DM uses is told to nobody', () => {
+  const room = table();
+  room.members['dm-dev'].deviceId = 'their-device';
+  const { as } = playing(room);
+  assert.doesNotMatch(JSON.stringify(as('ana').game.state(room)), /their-device/);
+});
+
+test('however many ask for a sleeping game at once, they all get the very same one', async () => {
+  const stored = table();
+  const storage = { get: async () => structuredClone(stored), list: async () => new Map(), setAlarm: async () => {} };
+  const game = new Game({ storage, getWebSockets: () => [] } as never, {} as never);
+  const [a, b, c] = await Promise.all([game.load(), game.load(), game.load()]);
+  assert.ok(a && a === b && b === c);
 });

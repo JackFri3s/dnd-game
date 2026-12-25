@@ -31,5 +31,6 @@
   ],
   // The Forgotten Adventures art (private: see docs/ART.md and worker/art.ts).
   "r2_buckets": [{ "binding": "ART", "bucket_name": "ctm-dnd" }],
-  "observability": { "enabled": true }
+  // (not each request: only what the code logs itself. Devices show who they are in requests.)
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } }
 }

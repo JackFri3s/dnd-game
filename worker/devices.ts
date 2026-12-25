@@ -2,18 +2,22 @@
 // to the server, which makes the id the others see out of it (one way). Everything past this file,
 // and everything stored or sent, knows people by that id only.
 //
-// What a device sends:
+// What a device sends (never in the address of a request, which ends up in logs):
 //   key         its secret
-//   id          the id the server gave it, when that isn't simply made from its key (below)
 //   old         the id it had before keys existed (dnd.clientId): becomes the same person, once
-//   clientId    a page from before keys existed that is still open
+//   clientId    a page from before keys existed that is still open (this one does come in the address)
 //
-// `DmIndex` (campaign.ts) keeps, for an id, which other keys belong to it: the one that took over an
-// old id, and those of the devices a player carried over to (room/carry.ts).
+// `DmIndex` (campaign.ts) keeps for each device whose place it has: its own, that of the id it had
+// before keys, or that of the player it carried over from (room/carry.ts).
 
+/** Who a device is in a game. */
 export interface Device {
-  /** The id everyone may see. */
-  id: string;
+  /** The id everyone may see: the person. */
+  memberId: string;
+  /** The device itself, for what isn't the person's: its list of campaigns. Never sent to anyone. */
+  deviceId: string;
+  /** It carried over from another device: a player there is a player here, nothing more. */
+  carried?: boolean;
   /** A page from before keys existed knows itself by this: see say() in room/game.ts. */
   oldId?: string;
 }
@@ -42,13 +46,38 @@ export async function whoIs(env: Env, sent: Record<string, unknown> | null): Pro
   if (!own) {
     if (!old(sent?.clientId)) return null;
     const id = await idOfOld(sent.clientId);
-    return (await deviceIndex(env, id).enter(sent.clientId, null)) ? { id, oldId: sent.clientId } : null;
+    return (await deviceIndex(env, id).claim(sent.clientId, null)) ? { memberId: id, deviceId: id, oldId: sent.clientId } : null;
   }
-  // (a wrong claim is no error: they are simply someone new)
-  if (isPublicId(sent?.id)) return { id: sent.id === own || (await deviceIndex(env, sent.id).knows(own)) ? sent.id : own };
+  const device = deviceIndex(env, own);
+  const person = await device.person();
+  if (person) {
+    const as = await deviceIndex(env, person).knows(own);
+    // (carried over once, and dropped since: someone of its own)
+    return as ? { memberId: person, deviceId: own, ...(as === 'carried' ? { carried: true } : {}) } : { memberId: own, deviceId: own };
+  }
   if (old(sent?.old)) {
     const id = await idOfOld(sent.old);
-    if (await deviceIndex(env, id).enter(sent.old, own)) return { id };
+    const had = await deviceIndex(env, id).claim(sent.old, own);
+    // (said once more when this answer gets lost: nothing happens twice)
+    if (had) {
+      await device.become(id, had);
+      return { memberId: id, deviceId: own };
+    }
   }
-  return { id: own };
+  return { memberId: own, deviceId: own };
+}
+
+/** What a page opens its connection with: `dnd`, and its credentials as `key.…` and `old.…` (a WebSocket can't send other headers). */
+export function shownIn(request: Request): Record<string, string> {
+  const offered = (request.headers.get('sec-websocket-protocol') ?? '').split(',').map((p) => p.trim());
+  const shown: Record<string, string> = {};
+  for (const p of offered) for (const k of ['key', 'old']) if (p.startsWith(`${k}.`)) shown[k] = p.slice(k.length + 1);
+  const clientId = new URL(request.url).searchParams.get('clientId');
+  return shown.key || !clientId ? shown : { clientId };
+}
+
+/** The answer that opens a connection. (The browser insists on one of the names it offered; an older page offers none.) */
+export function opened(request: Request, webSocket: WebSocket): Response {
+  const named = request.headers.has('sec-websocket-protocol');
+  return new Response(null, { status: 101, webSocket, headers: named ? { 'sec-websocket-protocol': 'dnd' } : {} });
 }

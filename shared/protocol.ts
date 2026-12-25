@@ -706,11 +706,11 @@ export const MAX_NAME_LENGTH = 24;
 // ---------------------------------------------------------------------------
 // HTTP
 // A device says who it is with its secret key (worker/devices.ts); everyone else only sees member ids.
-//   POST /api/rooms            { key, id? }  -> { code }        (Main Screen creates a game)
+//   POST /api/rooms            { key, old? }  -> { code }       (Main Screen creates a game)
 //   GET  /api/rooms/:code                    -> RoomPeek        (look at a game before joining)
 //   POST /api/rooms/:code/carry { code, key } -> { id, name }   (carry over from another device)
 // WebSocket
-//   /ws/:code?key=...&id=...   one connection per device per game
+//   /ws/:code                  one connection per device per game
 // ---------------------------------------------------------------------------
 
 /** A game as someone sees it who only has its code. */
@@ -733,6 +733,7 @@ export interface Requests {
   'seat:change': { args: { seat: SeatId }; result: null };
   'dm:kick': { args: { memberId: string; keepOut?: boolean }; result: null };
   'dm:letBackIn': { args: { memberId: string }; result: null };
+  'dm:lead': { args: Record<string, never>; result: null }; // a co-DM becomes the main DM
   // DM: start the campaign, or go back to the lobby (e.g. to show the join code again)
   'game:phase': { args: { phase: Phase }; result: null };
   // DM (or the Main Screen itself): calibration
@@ -949,7 +950,7 @@ export interface Requests {
   'character:delete': { args: { characterId: string }; result: null };
   'character:assign': { args: { characterId: string; memberId: string | null }; result: null }; // DM
   /** A player back on a new phone takes their own character (or, if that can't be told, the DM is asked). */
-  'character:claim': { args: { characterId: string }; result: null };
+  'character:claim': { args: { characterId: string }; result: { claimed: false } }; // (a page from before this only asked the DM reads `claimed`)
   // ---- custom content (anyone can add; the DM or the maker can change or delete) ----
   'homebrew:save': { args: { kind: HomebrewKind; entry: Record<string, unknown> }; result: { entryId: string } };
   'homebrew:delete': { args: { kind: HomebrewKind; entryId: string }; result: null };
@@ -1028,7 +1029,7 @@ export type ClientMessage = {
 
 export type ServerMessage =
   | { type: 'reply'; id: number; ok: true; data: unknown }
-  | { type: 'reply'; id: number; ok: false; error: string }
+  | { type: 'reply'; id: number; ok: false; error: string; broken?: true } // broken: a fault, not the game saying no
   | { type: 'busy'; id: number } // that request is still waiting for someone's dice or answer
   | { type: 'room:state'; state: RoomState }
   | { type: 'version'; version: string; you: string } // the first message: which build the server is, and this device's member id

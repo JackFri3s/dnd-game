@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { SEATS, type Member, type RoomPeek, type RoomState, type SeatId } from '../../../shared/protocol.ts';
-import { loadSession, myId, peekRoom, read, saveSession, write, type ApiError } from '../socket.ts';
+import { myId } from '../device.ts';
+import { loadSession, peekRoom, read, saveSession, write, type ApiError } from '../socket.ts';
 import { GameStore, useGame } from '../game.ts';
 import { seatNumber } from '../seats.ts';
 import { DiceAskDialog } from '../components/DiceAsk.tsx';
