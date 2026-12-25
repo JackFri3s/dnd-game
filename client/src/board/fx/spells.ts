@@ -757,7 +757,7 @@ function fill(a: Act, power: Power, f: Field, b: number) {
   });
   // What flies about, and what drifts off.
   if (f.kind === 'cone' || f.kind === 'line') F.embers(X, Y, 60, b, 0.9, { r: R * 1.05, dir: ang, wide: f.kind === 'cone' ? 0.9 : 0.12, seed: 9, size: 4, rise: 10, tint: c.spark, halo: c.deep });
-  else F.embers(X, Y, 70, b, 1.4, { r: R * 1.1, rise: power === 'cold' ? -20 : 40, seed: 9, size: 4, tint: c.spark, halo: c.deep });
+  else F.embers(X, Y, power === 'thunder' ? 24 : 70, b, 1.4, { r: R * 1.1, rise: power === 'cold' ? -20 : 40, seed: 9, size: power === 'thunder' ? 2.5 : 4, tint: power === 'thunder' ? c.light : c.spark, halo: c.deep });
   const [cx, cy, cr] = f.kind === 'cone' ? [X + Math.cos(ang) * R * 0.6, Y + Math.sin(ang) * R * 0.6, R * 0.5] : f.kind === 'line' ? [X + Math.cos(ang) * R * 0.5, Y + Math.sin(ang) * R * 0.5, R * 0.45] : [X, Y, R];
   if (power !== 'radiant' && power !== 'psychic' && f.kind !== 'line') smoke(a, cx, cy, cr, b - 0.2, power === 'lightning' ? 6 : 12, 50, [c.smoke, power === 'fire' ? 0x6e645c : c.smoke]);
   // The ground remembers.
