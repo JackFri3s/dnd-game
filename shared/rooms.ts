@@ -569,8 +569,10 @@ function stable(k: Kit, room: string) {
   }
   if (!stalls) return shed(k, barn);
   k.group([['farm tools']], { corner: 1.2 }, 0.5);
+  if (!barn) for (let i = 0; i < (k.area() >= 40 ? 3 : 1); i++) k.place('saddle stand', 1, 1, { near: door(k), corner: 0.4, use: true });
   hayrick(k, 2);
   k.group(store(k, [['sack', TIED], ['bucket'], ['barrel'], ['sack', TIED]], 3), { near: door(k) }, 0.5);
+  noBareWall(k, [['stores', 2, SET + (barn ? 6 : 1)], ['barrel', 1], ['hay', 2], ['bucket', 1], ['sack', 1, TIED], ['crate', 1, 1]], 0.52);
 }
 
 /** A trough at the head of a stall, and the beast in it, on its straw. */
@@ -608,11 +610,13 @@ function shed(k: Kit, barn: boolean) {
 
 function tackRoom(k: Kit) {
   const { rng } = k;
+  for (let i = 0; i < (k.area() >= 20 ? 3 : 2); i++) k.place('saddle stand', 1, 1, { corner: 0.6, use: true });
   k.place('rack', 2, 1, { use: true, v: 0 });
-  k.seated('workbench', 'stool');
+  k.seated('workbench', 'stool', { v: SET + 1 });
   k.group(store(k, [['sack', TIED], ['bucket'], ['sack', TIED], ['barrel']], 3), { corner: 1.4 }, 0.42);
   k.group([['chest'], ['basket', 0], ['farm tools']], { near: door(k) }, 0.42);
   if (k.area() >= 20) hayrick(k, rng.int(1, 2));
+  noBareWall(k, [['stores', 2, stores(k)], ['barrel', 1], ['bucket', 1], ['chest', 1], ['sack', 1, TIED]], 0.48);
 }
 
 // ---------------------------------------------------------------------------
