@@ -1,4 +1,4 @@
-// Small things worked out from the seed, never stored in the map (shared/furnish.ts keeps the
+// Small things worked out from the seed, never stored in the map (shared/rooms.ts keeps the
 // map small): mugs, plates and food along a bar or counter, a mug left on a bench, coal and slag on the floor round
 // a forge; rows of barrels or crates drawn one a square; and, without the art, which drawn
 // shape stands in for the newer kinds of furniture. Every screen works out the same.

@@ -175,13 +175,22 @@ paths. How the pieces fit together:
   stream): an end piece at each bank with the path's earth over it, long and short pieces fitted
   between. Drawn above the water and its shade; the deck casts its shadow of the hour on the water
   (it stands above it). Without the art: drawn planks or logs, rails and posts, and a soft shadow.
-- **Clutter by purpose** (`shared/furnish.ts`, `client/src/map/clutter.ts`): rooms are furnished round an anchor
-  (bar, hearth, forge, oven, bed) with its helpers close by, runs along the walls and heaps in the corners
-  (`heap` 2×2 and `stores` 2×1 are one record each, pictures of ready-made heaps). Small things are not stored:
-  the screens draw them from the seed (food and mugs along a bar or counter, tools on a workbench, coal and
-  slag round a forge); rows of barrels or crates (`barrels`, `crates`) are one record drawn a picture a square.
-  Without the art the newer kinds borrow an older drawn shape (`DRAWN_AS`).
-- **Planned rooms** (`shared/tavern.ts`, the inn's common room first; other rooms still as above): the room is
+- **Rooms by what they are for** (`shared/rooms.ts`, one plan a room; `shared/furnish.ts` does the placing): the
+  fire or the forge first, then what belongs beside it, the table where there is floor, stores together in a
+  corner, and it stops at a little under half the floor. `homeOf` says what the people live by and how well off
+  they are (0 poor, 1 plain, 2 rich, from the seed and the size, or the village's own poor and rich houses): that
+  picks the seats, the floor, the rugs and what stands about. Where it matters which picture a thing gets, the room sets
+  `v` (a table laid or bare, a rack of tools or, from 12 on, one of the weapon racks `wall-rack`; a counter's
+  `v` in threes says what is sold), and `varyLooks` leaves it.
+- **Nothing sticks out** (`client/src/map/settle.ts`): the pictures are often a little bigger than their squares and
+  walls have a thickness, so each picture is moved in from the walls and made a little smaller where it is hemmed in.
+  `tests/unit/interiors.test.ts` checks every kind of building (in the way, out of reach, bare, crammed, sticking
+  out); `REPORT=1` runs it over about 1800 buildings and prints how many of each fault.
+- **Small things** (`client/src/map/clutter.ts`) are not stored: the screens draw them from the seed (food and mugs
+  along a bar, wares on a shop's counter, papers on a desk, dominoes on the watch's table, tools on a workbench,
+  coal and slag round a forge); rows of barrels or crates (`barrels`, `crates`) are one record drawn a picture a
+  square. Without the art the newer kinds borrow an older drawn shape (`DRAWN_AS`).
+- **Planned rooms** (`shared/tavern.ts`, the inn's common room): the room is
   planned before it is furnished, like the references' taverns. The bar runs along a wall near the kitchen door
   with the keeper's walk behind it (kegs, a wine rack, a cupboard against the wall) and stools in front; the hearth
   sits on another wall with a stone apron and, in a big room, a rug and two armchairs turned to the fire; clear

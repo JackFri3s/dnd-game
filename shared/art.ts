@@ -117,7 +117,7 @@ export const FURNITURE_KINDS = [
   // More of what stands about a village (shared/pieces.ts).
   'basket', 'ladder', 'coop', 'plant pot', 'pottery', 'sign board', 'grindstone', 'farm tools', 'fishing net', 'fish basket',
   'beehive', 'milk churn', 'scarecrow', 'water butt', 'covered barrel',
-  // Rooms furnished by purpose (shared/furnish.ts): seats at the bar, cupboards and side tables
+  // Rooms furnished by purpose (shared/rooms.ts): seats at the bar, cupboards and side tables
   // with things on them, the forge's helpers, and heaps of stores (a 2×2 corner heap, a 2×1 run).
   // ('barrels' and 'crates', rows of them, are drawn one picture a square.)
   'stool', 'cupboard', 'side table', 'wine rack', 'keg', 'cauldron', 'bellows', 'quench', 'tool rack', 'coal', 'heap', 'stores',

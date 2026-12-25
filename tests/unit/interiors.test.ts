@@ -299,3 +299,13 @@ test('the insides of buildings: nothing in the way, nothing sticking out, every 
   const lines = [...found].map(([k, list]) => `${list.length} × ${k}: ${list[0]}`);
   assert.deepEqual(lines, [], `in ${buildings} buildings`);
 });
+
+test('no two homes are set out alike, and the same seed always gives the same one', () => {
+  const inside = (seed: number) => {
+    const p = generatePlace('building', seed, ctx(), 'x', 'house');
+    return p.features.flatMap((f) => (f.t === 'furniture' && f.bid ? [`${f.kind}${f.v ?? ''}@${f.x},${f.y}`] : [])).sort().join(' ');
+  };
+  const homes = Array.from({ length: 24 }, (_, i) => inside(i * 31 + 5));
+  assert.equal(new Set(homes).size, homes.length);
+  assert.equal(inside(5), homes[0]);
+});
