@@ -6,6 +6,7 @@ import { SIDE_ROTATION } from '../seats.ts';
 import { MapBoard } from '../components/MapBoard.tsx';
 import { read, write } from '../socket.ts';
 import { useSettings } from '../settings.ts';
+import { TableUpdate } from '../components/UpdateCard.tsx';
 import { CalibrationCard } from '../components/CalibrationCard.tsx';
 import { WaitingBar } from '../components/Reaction.tsx';
 import { StrikeLine, toldRolls, useBlowSounds, useStrikes } from '../components/Strikes.tsx';
@@ -116,7 +117,12 @@ export function TableScreen() {
   }
 
   if (game.state?.phase === 'playing' && code) {
-    return <TableBoard state={game.state} code={code} connected={game.status === 'open'} />;
+    return (
+      <>
+        <TableBoard state={game.state} code={code} connected={game.status === 'open'} />
+        <TableUpdate playing fighting={!!game.state.combat} />
+      </>
+    );
   }
 
   const members = game.state?.members ?? [];
@@ -138,6 +144,7 @@ export function TableScreen() {
 
   return (
     <main className="table-screen sheet-desk">
+      <TableUpdate playing={false} fighting={false} />
       {/* Seats around the edge only when the screen lies flat with players all around it. */}
       {flat &&
         SEATS.map((seat, i) => {

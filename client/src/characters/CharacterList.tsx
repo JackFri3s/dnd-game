@@ -47,7 +47,7 @@ export function CharacterList({ store, state }: { store: GameStore; state: RoomS
               <option value="">{c.ownerId ? 'Player not here' : 'Nobody'}</option>
               {players.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name}
+                  {p.name}{p.connected ? '' : ' · away'}
                 </option>
               ))}
             </select>

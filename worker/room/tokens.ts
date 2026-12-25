@@ -276,14 +276,14 @@ function takenSeats(room: StoredRoom, exceptId: string) {
   );
 }
 
-export function firstFreeSeat(room: StoredRoom, clientId: string): SeatId | null {
-  const taken = takenSeats(room, clientId);
+export function firstFreeSeat(room: StoredRoom, memberId: string): SeatId | null {
+  const taken = takenSeats(room, memberId);
   return SEATS.find((s) => !taken.has(s.id))?.id ?? null;
 }
 
-export function assertSeatFree(room: StoredRoom, seat: SeatId, clientId: string) {
+export function assertSeatFree(room: StoredRoom, seat: SeatId, memberId: string) {
   if (!SEATS.some((s) => s.id === seat)) throw new GameError('Unknown seat.');
-  if (takenSeats(room, clientId).has(seat)) throw new GameError('That seat is taken.');
+  if (takenSeats(room, memberId).has(seat)) throw new GameError('That seat is taken.');
 }
 
 /** The party's tokens that stand for a character. */

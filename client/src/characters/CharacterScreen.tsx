@@ -36,7 +36,7 @@ export function CharacterScreen({
   const [mode, setMode] = useState<Mode>(character ? 'sheet' : 'choose');
   const [lastRoll, setLastRoll] = useState<DiceRoll | null>(null);
   const [claimNote, setClaimNote] = useState<string | null>(null);
-  // Back on a new phone: characters whose player isn't connected can be taken back.
+  // Back on a new phone: characters whose player isn't connected can be asked for.
   const state = game.state;
   const claimable =
     game.me?.role === 'player' && state && !state.characters.some((x) => x.ownerId === game.me?.id)
@@ -46,9 +46,8 @@ export function CharacterScreen({
   async function claim(c: Character) {
     setClaimNote(null);
     try {
-      const { claimed } = await store.request('character:claim', { characterId: c.id });
-      if (claimed) onClose();
-      else setClaimNote('The Dungeon Master has been asked to give you this character.');
+      await store.request('character:claim', { characterId: c.id });
+      setClaimNote('The Dungeon Master has been asked to give you this character.');
     } catch (e) {
       setClaimNote((e as Error).message);
     }

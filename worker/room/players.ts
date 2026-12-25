@@ -1,5 +1,5 @@
 import { isBloodied } from '../../shared/options.ts';
-import type { Attempt, DiceRoll, Member, RoomState, Strike, Token } from '../../shared/protocol.ts';
+import type { Attempt, DiceRoll, Member, RoomPeek, RoomState, Strike, Token } from '../../shared/protocol.ts';
 import type { Sight } from '../../shared/vision.ts';
 import { regionShown, shopMoods } from './places.ts';
 import { darkvisionOf } from './rules.ts';
@@ -63,6 +63,18 @@ export function personal(room: StoredRoom, memberId: string): Pick<RoomState, 'h
       .filter((h) => Object.keys(h.given).some((id) => mine.has(id)))
       .map((h) => ({ ...h, given: Object.fromEntries(Object.entries(h.given).filter(([id]) => mine.has(id))) })),
     messages: (room.messages ?? []).filter((m) => mine.has(m.characterId)).slice(-MAX_MESSAGES_SHOWN),
+  };
+}
+
+/** What someone with only the code may know: what the page for joining shows, and nothing of the game itself. */
+export function peekOf(room: StoredRoom): RoomPeek {
+  return {
+    code: room.code,
+    campaign: room.campaign && { name: room.campaign.name },
+    table: { flat: room.table.flat },
+    members: Object.values(room.members).flatMap((m): RoomPeek['members'] =>
+      m.role === 'dm' ? [{ id: m.id, role: 'dm', name: m.name, ...(m.coDm ? { coDm: true } : {}) }] : m.role === 'player' ? [{ id: m.id, role: 'player', seat: m.seat }] : [],
+    ),
   };
 }
 

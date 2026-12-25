@@ -5,6 +5,11 @@ import { Home } from './pages/Home.tsx';
 import { applyLook } from './settings.ts';
 import { reportError, watchErrors } from './errors.ts';
 import { startTranslation } from './i18n.ts';
+import { watchInstall } from './install.ts';
+import { keepNow } from './kept.ts';
+import { loadSession } from './socket.ts';
+import { watchVersions } from './update.ts';
+import { UpdateCard } from './components/UpdateCard.tsx';
 
 // Each page is downloaded only when it is opened: a phone joining a game never loads the
 // Main Screen, and the Main Screen never loads the DM's tools.
@@ -17,6 +22,11 @@ const SpeedTestPage = lazy(() => import('./pages/SpeedTest.tsx').then((m) => ({ 
 
 applyLook();
 watchErrors();
+watchInstall();
+watchVersions();
+// (a phone can put the app away without another word)
+document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && keepNow());
+window.addEventListener('pagehide', keepNow);
 void startTranslation();
 
 // After a new version goes live, a part of the old one may no longer be there to download:
@@ -69,7 +79,14 @@ function App() {
   if (path === '/settings') return <SettingsPage />;
   if (path === '/signin') return <SignInPage />;
   if (path === '/speedtest') return <SpeedTestPage />;
-  return <Home />;
+  // The app on the Home Screen opens here: straight back into the game this device is in.
+  if (new URLSearchParams(location.search).has('app') && (loadSession('player') || loadSession('dm'))) return <JoinScreen initialRole="player" />;
+  return (
+    <>
+      <Home />
+      <UpdateCard />
+    </>
+  );
 }
 
 createRoot(document.getElementById('root')!).render(

@@ -30,13 +30,13 @@ function setup(tokens: Token[], order: string[] = tokens.map((t) => t.id)) {
   room.combat = { round: 1, turn: 0, order: order.map((tokenId) => ({ tokenId, init: 10 })), moved: {}, used: {} };
   let puts = 0;
   const device = (id: string) => {
-    let att: unknown = { clientId: id };
+    let att: unknown = { memberId: id };
     return { got: [] as Got[], readyState: 1, send(m: string) { this.got.push(JSON.parse(m)); }, deserializeAttachment: () => att, serializeAttachment: (a: unknown) => (att = a) };
   };
   const dev: Record<string, ReturnType<typeof device>> = { dm: device('dm'), ana: device('ana'), tv: device('tv') };
   const game = new Game({ getWebSockets: (id?: string) => (id ? [dev[id]].filter(Boolean) : Object.values(dev)), storage: { put: async () => void puts++, delete: async () => {}, setAlarm: async () => {}, list: async () => new Map(), get: async () => undefined } } as never, {} as never);
   game.room = room;
-  const as = (who: string) => ({ game, room, me: room.members[who], clientId: who, ws: dev[who] }) as unknown as Ctx;
+  const as = (who: string) => ({ game, room, me: room.members[who], memberId: who, ws: dev[who] }) as unknown as Ctx;
   const got = (who: string, type: string) => dev[who].got.filter((m) => m.type === type);
   const seen = new Set<string>();
   /** Answers every question that comes in while `p` runs; what was asked. */

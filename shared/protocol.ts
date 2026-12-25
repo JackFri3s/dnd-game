@@ -712,11 +712,22 @@ export const MAX_NAME_LENGTH = 24;
 
 // ---------------------------------------------------------------------------
 // HTTP
-//   POST /api/rooms            { clientId }  -> { code }        (Main Screen creates a game)
-//   GET  /api/rooms/:code                    -> RoomState       (look at a game before joining)
+// A device says who it is with its secret key (worker/devices.ts); everyone else only sees member ids.
+//   POST /api/rooms            { key, old? }  -> { code }       (Main Screen creates a game)
+//   GET  /api/rooms/:code                    -> RoomPeek        (look at a game before joining)
+//   POST /api/rooms/:code/carry { code, key } -> { id, name }   (carry over from another device)
 // WebSocket
-//   /ws/:code?clientId=...     one connection per device per game
+//   /ws/:code                  one connection per device per game
 // ---------------------------------------------------------------------------
+
+/** A game as someone sees it who only has its code. */
+export interface RoomPeek {
+  code: string;
+  campaign: { name: string } | null;
+  table: { flat?: boolean };
+  /** Who runs it, and which seats are taken. */
+  members: { id: string; role: 'dm' | 'player'; name?: string; coDm?: boolean; seat?: SeatId | null }[];
+}
 
 /** Requests a device can send over the WebSocket, and what each one answers. */
 export interface Requests {
@@ -724,9 +735,12 @@ export interface Requests {
   join: { args: { role: 'player' | 'dm'; name: string; seat: SeatId | null; coDmKey?: string }; result: { member: Member } };
   rejoin: { args: Record<string, never>; result: { member: Member } };
   leave: { args: Record<string, never>; result: null };
+  /** A player: a code that makes another device (the installed app, a new phone) theirs. Works once, for a few minutes. */
+  'member:carry': { args: Record<string, never>; result: { code: string } };
   'seat:change': { args: { seat: SeatId }; result: null };
   'dm:kick': { args: { memberId: string; keepOut?: boolean }; result: null };
   'dm:letBackIn': { args: { memberId: string }; result: null };
+  'dm:lead': { args: Record<string, never>; result: null }; // a co-DM becomes the main DM
   // DM: start the campaign, or go back to the lobby (e.g. to show the join code again)
   'game:phase': { args: { phase: Phase }; result: null };
   // DM (or the Main Screen itself): calibration
@@ -943,7 +957,7 @@ export interface Requests {
   'character:delete': { args: { characterId: string }; result: null };
   'character:assign': { args: { characterId: string; memberId: string | null }; result: null }; // DM
   /** A player back on a new phone takes their own character (or, if that can't be told, the DM is asked). */
-  'character:claim': { args: { characterId: string }; result: { claimed: boolean } };
+  'character:claim': { args: { characterId: string }; result: { claimed: false } }; // (a page from before this only asked the DM reads `claimed`)
   // ---- custom content (anyone can add; the DM or the maker can change or delete) ----
   'homebrew:save': { args: { kind: HomebrewKind; entry: Record<string, unknown> }; result: { entryId: string } };
   'homebrew:delete': { args: { kind: HomebrewKind; entryId: string }; result: null };
@@ -1022,9 +1036,10 @@ export type ClientMessage = {
 
 export type ServerMessage =
   | { type: 'reply'; id: number; ok: true; data: unknown }
-  | { type: 'reply'; id: number; ok: false; error: string }
+  | { type: 'reply'; id: number; ok: false; error: string; broken?: true } // broken: a fault, not the game saying no
   | { type: 'busy'; id: number } // that request is still waiting for someone's dice or answer
   | { type: 'room:state'; state: RoomState }
+  | { type: 'version'; version: string; you: string } // the first message: which build the server is, and this device's member id
   | { type: 'notice'; text: string }
   | { type: 'dice'; roll: DiceRoll }
   | { type: 'strikes'; strikes: Strike[]; /** This group (Strike.together) has made its last attack. */ ended?: string }

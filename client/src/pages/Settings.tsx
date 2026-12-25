@@ -5,6 +5,7 @@ import { artLevel } from '../art.ts';
 import { settingsBack, useSettings, updateSettings, type Look, type Settings } from '../settings.ts';
 import { KEVIN_MACLEOD } from '../sounds.ts';
 import { Icon } from '../components/Icon.tsx';
+import { InstallRow } from '../components/Install.tsx';
 
 const LOOKS: { id: Look; label: string }[] = [
   { id: 'parchment', label: 'Parchment' },
@@ -105,6 +106,7 @@ export function SettingsPage() {
             </Pick>
           ))}
         </Row>
+        <InstallRow />
         <AccountRow />
         <details className="hint" data-testid="sound-credits">
           <summary>Who made the music and sounds</summary>
