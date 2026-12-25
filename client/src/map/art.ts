@@ -18,7 +18,7 @@ import { buildingTurns } from './clutter.ts';
 import { bridgeLayers } from './bridges.ts';
 import { fieldLayers as fieldDrawing, rowsOf } from './fields.ts';
 import { biomeOf, type Biome } from '../../../shared/biomes.ts';
-import type { Coat } from '../board/coat.ts';
+import type { CoatRef } from '../board/coat.ts';
 import { desertColour } from './desert-colour.ts';
 import { climateOf, dressDecor, dressLayers, dressWalls, snowCaps } from './climate.ts';
 import { cliffLayers, decorLayers, groundImage, patchLayers, treeLayers } from './biome-art.ts';
@@ -39,8 +39,8 @@ export interface Layer {
    * of its CSS colour (stroked with it, for layers with a `width`), turned by `rot` radians.
    */
   tex?: string;
-  /** The texture made over for its country (map/climate.ts). */
-  coat?: Coat;
+  /** The texture made over for its country (map/climate.ts), or as old stone (map/rampart.ts). */
+  coat?: CoatRef;
   rot?: number;
   /**
    * Where the texture's pattern starts (map units; default the map's corner): a wall's strip
@@ -76,6 +76,8 @@ export interface Spot {
   fit?: boolean;
   /** Which of its pictures (taken modulo how many there are; none: picked from where it stands). */
   v?: number;
+  /** Made over as this (board/coat.ts), instead of as the country has it. */
+  coat?: CoatRef;
 }
 
 export interface Drawing {
@@ -85,8 +87,8 @@ export interface Drawing {
   shading?: string;
   /** Things drawn one by one (furniture, labels...): few, but each different. */
   items: Item[];
-  /** Roofs, one group per building, drawn over its inside (so one can be lifted). */
-  roofs?: { id: string; layers: Layer[] }[];
+  /** Roofs, one group per building, drawn over its inside (so one can be lifted); `inside`: a room under a wall's walk, only shown while someone is in it. */
+  roofs?: { id: string; layers: Layer[]; inside?: boolean }[];
   /** Things that can be pictures from the art packs, instead of their layers (see `Layer.art`). */
   spots: Spot[];
   /** Walls that are only drawn (round fields), for the shadows of the hour: wall lines, width, height. */
@@ -178,6 +180,8 @@ function villageDrawing(place: Place): Drawing {
 
   // With textures (map/textured.ts, as the approved test scene): the fields, the trodden grassy edge of the dirt, the dirt, then the cobbles.
   layers.push(...fieldLayers);
+  // (snow blown over the fields' edges, so none ends in a ruled line)
+  if (climate === 'snow') layers.push(...fieldDrifts(by('field'), place.seed));
   for (const slot of ['worn', 'dirt', 'cobbles'] as const) layers.push({ d: '', className: '', slot, when: 'tex' });
 
   // Rivers: a sandy shore, the banks, the water, and light on the water.
@@ -252,7 +256,7 @@ function villageDrawing(place: Place): Drawing {
   spots.push(...inner.spots);
 
   // Roofs: one group per building, so a roof can be lifted when someone is inside.
-  const roofs: { id: string; layers: Layer[] }[] = [];
+  const roofs: NonNullable<Drawing['roofs']> = [];
   const roofSpots: Spot[] = [];
   let ruins = '';
   buildings.forEach((b, i) => {
@@ -265,6 +269,7 @@ function villageDrawing(place: Place): Drawing {
     roofs.push({ id: b.id ?? `old${i}`, layers: roof.layers });
     roofSpots.push(...roof.spots);
   });
+  roofs.unshift(...rampartLayers(by('rampart'), place).roofs);
   if (colour?.cloths.length) roofs.unshift({ id: 'cloths', layers: colour.cloths });
   if (colour) spots.push(...colour.spots);
   layers.push({ d: ruins, className: 'v-ruin' });
@@ -870,6 +875,30 @@ export function outerDoors(place: Place): OuterDoor[] {
   }
   for (const { door } of best.values()) door.front = true;
   return out;
+}
+
+/** Drifts of snow lying over the edges of fields, uneven, thinning inwards. */
+function fieldDrifts(fields: Extract<Feature, { t: 'field' }>[], seed: number): Layer[] {
+  const rng = makeRng(seed ^ 0xd21f);
+  const d = ['', '', ''];
+  for (const f of fields)
+    f.poly.forEach((a, i) => {
+      const b = f.poly[(i + 1) % f.poly.length];
+      const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const [ux, uy] = [(b.x - a.x) / L, (b.y - a.y) / L];
+      for (let t = 0; t < L; t += 0.9 + rng() * 1.8) {
+        const [long, wide, turn] = [0.9 + rng() * 1.6, 0.35 + rng() * 0.9, (rng() - 0.5) * 0.7];
+        const [c, s] = [ux * Math.cos(turn) - uy * Math.sin(turn), uy * Math.cos(turn) + ux * Math.sin(turn)];
+        const ring = Array.from({ length: 6 }, () => 0.75 + rng() * 0.45);
+        [1, 0.78, 0.55].forEach((k, n) => {
+          d[n] += smoothBlob(ring.map((e, j) => {
+            const [p, q] = [Math.cos((j / 6) * Math.PI * 2) * long * e * k, Math.sin((j / 6) * Math.PI * 2) * wide * e * k];
+            return { x: a.x + ux * t + c * p - s * q, y: a.y + uy * t + s * p + c * q };
+          }));
+        });
+      }
+    });
+  return d.map((path) => ({ d: path, className: 'v-field-drift', tex: 'ground:sand', coat: 'snowfield', when: 'tex' }));
 }
 
 /**

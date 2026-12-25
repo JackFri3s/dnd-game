@@ -9,7 +9,7 @@ import type { Feature, Stand } from '../places.ts';
 import { inBuilding } from '../places.ts';
 import { findStands, placeFolk, varyLooks } from '../stands.ts';
 import { boxOf, distToPolyline, nearestOnLine, onSquare, pointInPoly, r2, rect, walker } from '../shapes.ts';
-import { LOT, simplifyLine } from '../settle.ts';
+import { LOT, polysOverlap, simplifyLine } from '../settle.ts';
 import type { Yarded } from './yards.ts';
 
 export function finish(village: Yarded): GeneratedPlace {
@@ -107,6 +107,7 @@ export function finish(village: Yarded): GeneratedPlace {
     features.push(...placeFolk(pr, stands));
     varyLooks(pr, features);
   }
+  if (features.some((x) => x.t === 'rampart')) clearCrowded(features);
   return {
     ...(stands ? { stands } : {}),
     name: villageName,
@@ -121,4 +122,23 @@ export function finish(village: Yarded): GeneratedPlace {
     start: onSquare(clampIn(arrive, 2.5)),
     context: ctx,
   };
+}
+
+/** Behind walls it is tight: what ended up in a neighbour's house or in something bigger goes again. */
+function clearCrowded(features: Feature[]) {
+  type Thing = Extract<Feature, { t: 'furniture' }>;
+  const houses = features.filter((x): x is Extract<Feature, { t: 'building' }> => x.t === 'building').map((b) => ({ b, box: boxOf(b.poly, 1), parts: b.parts?.length ? b.parts.map((q) => rect(q.x, q.y, q.w, q.h, q.a)) : [b.poly] }));
+  const things = features.filter((x): x is Thing => x.t === 'furniture' && !houses.some(({ b, box }) => x.x > box[0] && x.x < box[2] && x.y > box[1] && x.y < box[3] && inBuilding(b, x)));
+  const area = (x: Thing) => x.w * x.h;
+  const box = (x: Thing) => rect(x.x, x.y, x.w * 0.85, x.h * 0.85, x.a);
+  const gone = new Set<Feature>();
+  let stalls = 0;
+  for (const x of things) {
+    if (x.bid === 'sq' && /stall/.test(x.kind) && ++stalls > 14) gone.add(x);
+    const r = Math.max(x.w, x.h);
+    if (houses.some((o) => x.x > o.box[0] - r && x.x < o.box[2] + r && x.y > o.box[1] - r && x.y < o.box[3] + r && o.parts.some((q) => polysOverlap(q, box(x), -0.05)))) gone.add(x);
+  }
+  const big = things.filter((x) => area(x) > 1 && !gone.has(x));
+  for (const x of things) if (big.some((o) => o !== x && area(o) > area(x) && dist(o, x) < Math.max(o.w, o.h) && polysOverlap(box(o), box(x), -0.05))) gone.add(x);
+  if (gone.size) for (let i = features.length - 1; i >= 0; i--) if (gone.has(features[i])) features.splice(i, 1);
 }

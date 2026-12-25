@@ -120,7 +120,7 @@ export function dressLayers(climate: Climate, layers: Layer[]): Layer[] {
   if (!climate) return layers;
   return layers.map((l) => {
     // (snow on a town's wall is drawn on it, map/rampart.ts: it lies in drifts, not in spots)
-    if (!l.tex || (climate === 'snow' && l.className.startsWith('v-rp-') && !l.className.includes('apron'))) return l;
+    if (!l.tex || l.coat || (climate === 'snow' && l.className.startsWith('v-rp-') && !l.className.includes('apron'))) return l;
     const [tex, coat] = dressTexture(climate, l.tex);
     return tex === l.tex && !coat ? l : { ...l, tex, coat };
   });

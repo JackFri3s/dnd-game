@@ -2,8 +2,8 @@
 // kind, its pictures all known to the art, and nothing left lying under a tower.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { rampartLayers, wallFires } from '../../client/src/map/rampart.ts';
-import { MAP_THINGS } from '../../shared/art.ts';
+import { openWallRoofs, rampartLayers, wallFires } from '../../client/src/map/rampart.ts';
+import { MAP_THINGS, monsterKey } from '../../shared/art.ts';
 import { generatePlace } from '../../shared/generate.ts';
 import type { Rampart } from '../../shared/rampart.ts';
 import { pointInPoly, rect } from '../../shared/shapes.ts';
@@ -29,9 +29,9 @@ test('its pictures are ones the art knows, each with a layer to go in', () => {
   const known = new Set<string>(MAP_THINGS);
   for (const m of PLACES) {
     const { drawn } = m();
-    const groups = new Set(drawn.layers.map((l) => l.art).filter(Boolean));
+    const groups = new Set([...drawn.layers, ...drawn.roofs.flatMap((r) => r.layers)].map((l) => l.art).filter(Boolean));
     for (const s of drawn.spots) {
-      assert.ok(s.keys.some((k) => known.has(k) || k.startsWith('furniture:')), `${s.keys} is not in the art`);
+      assert.ok(s.keys.some((k) => known.has(k) || k.startsWith('furniture:') || k === monsterKey('raven')), `${s.keys} is not in the art`);
       assert.ok(groups.has(s.group), `${s.group} has no layer`);
       assert.ok([s.x, s.y, s.w, s.h, s.a].every(Number.isFinite) && s.w > 0);
     }
@@ -57,4 +57,22 @@ test('fires burn by the gates, and snow lies only where it snows', () => {
   const dry = rampartLayers(walls, { ...place, context: { ...place.context!, biome: 'desert' } });
   assert.ok(!dry.layers.some((l) => l.className === 'v-rp-snow' && l.d));
   assert.ok(snowy.drawn.layers.some((l) => l.className === 'v-rp-snow' && l.d));
+});
+
+test('a roof on the wall comes off for whoever stands under it, and only that one', () => {
+  const { place, drawn } = make('town', 'small', 'a walled town', 1);
+  assert.ok(drawn.roofs.length > 1);
+  const [first] = drawn.roofs;
+  const mid = { x: first.poly.reduce((s, p) => s + p.x, 0) / 4, y: first.poly.reduce((s, p) => s + p.y, 0) / 4 };
+  assert.deepEqual(openWallRoofs(place, [{ ...mid, up: 15 }]), [first.id]);
+  assert.deepEqual(openWallRoofs(place, [mid]), [], 'not for someone on the ground below');
+  assert.equal(openWallRoofs(place, 'all').length, drawn.roofs.length);
+});
+
+test('a guard room by a city gate is shown to whoever is in it, not to those on the walk above', () => {
+  const { place, drawn } = make('town', 'medium', 'a city', 7);
+  const room = drawn.roofs.find((r) => r.inside)!;
+  const mid = { x: room.poly.reduce((s, p) => s + p.x, 0) / 4, y: room.poly.reduce((s, p) => s + p.y, 0) / 4 };
+  assert.deepEqual(openWallRoofs(place, [mid]), [room.id]);
+  assert.deepEqual(openWallRoofs(place, [{ ...mid, up: 20 }]), []);
 });

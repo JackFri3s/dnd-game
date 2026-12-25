@@ -470,8 +470,9 @@ export function sanitizeFeatures(raw: unknown, bound: { w: number; h: number }):
           ...(f.walk ? { walk: true } : {}),
           lines: (Array.isArray(f.lines) ? f.lines.slice(0, 40) : []).map((l) => pts(l, 2)),
           towers: list(f.towers, 80).map(at),
-          gates: list(f.gates, 24).map((g) => ({ ...at(g), len: size(g.len), over: one(g.over, ['road', 'river'] as const, 'road'), ...(g.top ? { top: true } : {}), ...(g.rooms ? { rooms: true } : {}) })),
+          gates: list(f.gates, 24).map((g) => ({ ...at(g), len: size(g.len), over: one(g.over, ['road', 'river'] as const, 'road'), ...(g.top ? { top: true } : {}), ...(typeof g.jut === 'number' && g.jut > 0 ? { jut: num(g.jut, 0, 3) } : {}), ...(g.rooms ? { rooms: true } : {}) })),
           ups: list(f.ups, 80).map((u) => ({ kind: one(u.kind, ['stairs', 'ladder'] as const, 'ladder'), ...at(u), path: pts(u.path, 2).slice(0, 10) })),
+          ...(Array.isArray(f.ditch) && f.ditch.length ? { ditch: f.ditch.slice(0, 40).map((l) => pts(l, 2)) } : {}),
         });
         break;
       }

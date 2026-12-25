@@ -158,10 +158,12 @@ export type Feature = (
    *   hand (at (-uy, ux) for a stretch that runs along (ux, uy)). thick: how thick it stands there.
    * walk: people can walk along the top, between the parapet outside and the open inner edge
    *   (none: a bare row of logs, with lookouts). high: how high they stand up there, in feet.
-   * towers: square towers (stone) or lookout platforms (logs): middle, w along the wall, d across it.
+   * towers: square towers (stone; new ones only stand out on the outside, open to the walk) or lookout platforms (logs): middle, w along the wall, d across it.
    * gates: a gatehouse: middle, a the wall's direction, w the way through, len its whole length
    *   along the wall (a block either side of the way through), d how deep it is; top: the walk goes
-   *   on over it; over: it spans a road or the river; rooms: its blocks are guard rooms.
+   *   on over it, `jut` squares further out over the way through, its corners slanting; over: it spans a road or the river; rooms: its blocks are guard rooms.
+   * ditch: the middle of a dry ditch out before it, two squares wide (Difficult Terrain); boards go
+   *   over it at the first road gate.
    * ups: the ways up: the box it is drawn in (a: the way it climbs) and the squares it takes, from
    *   the foot on the ground, over the steps (stairs), to the first square of the walk.
    */
@@ -173,8 +175,9 @@ export type Feature = (
       walk?: boolean;
       lines: Point[][];
       towers: { x: number; y: number; w: number; d: number; a: number }[];
-      gates: { x: number; y: number; a: number; w: number; len: number; d: number; over: 'road' | 'river'; top?: boolean; rooms?: boolean }[];
+      gates: { x: number; y: number; a: number; w: number; len: number; d: number; over: 'road' | 'river'; top?: boolean; jut?: number; rooms?: boolean }[];
       ups: { kind: 'stairs' | 'ladder'; x: number; y: number; w: number; d: number; a: number; path: Point[] }[];
+      ditch?: Point[][];
     }
   | { t: 'well'; x: number; y: number }
   | { t: 'stall'; x: number; y: number; w: number; h: number; a: number; color: string } // market stall

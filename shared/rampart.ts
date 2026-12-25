@@ -9,12 +9,21 @@
 
 import type { Point } from './geometry.ts';
 import type { Feature } from './places.ts';
-import { edges, pointInPoly, r2, rect, segmentIntersection } from './shapes.ts';
+import { boxOf, distToSegment, edges, overlaps, pointInPoly, r2, rect, segmentIntersection } from './shapes.ts';
 
 export type Rampart = Extract<Feature, { t: 'rampart' }>;
 
 /** The battlements (a town's) or the logs (a palisade's) along the outside: this wide. */
-export const parapetOf = (f: Rampart) => (f.kind === 'stone' ? 0.6 : 0.5);
+export const parapetOf = (f: Rampart) => (f.kind === 'stone' ? 0.45 : 0.5);
+
+/** What sort of place keeps this wall: it tells in what stands on it and up against it, and how it is looked after. */
+export type Temper = 'kept' | 'patched' | 'garrison' | 'merchants';
+export function wallTemper(seed: number, words: string): Temper {
+  if (/war|siege|ruin|abandon|haunt|curs|desolat|burn|attack|undead|plague|poor|shabby/i.test(words)) return 'patched';
+  if (/garrison|fort|soldier|army|border|frontier/i.test(words)) return 'garrison';
+  if (/merchant|trade|trading|rich|wealthy|port\b/i.test(words)) return 'merchants';
+  return (['kept', 'garrison', 'merchants', 'patched'] as const)[(((seed ^ (seed >>> 7)) % 4) + 4) % 4];
+}
 
 // ---------------------------------------------------------------------------
 // Its shape, in pieces (for walls, for keeping clear of it, and for drawing it)
@@ -59,6 +68,17 @@ export function gateBlocks(g: Gate): Point[][] {
   });
 }
 
+/** The bridge of boards over a wall's ditch, before its first road gate: from, to, and how wide. */
+export function ditchBridge(f: Rampart): { a: Point; b: Point; w: number } | null {
+  const g = f.gates.find((x) => x.over === 'road');
+  if (!g || !f.ditch?.length) return null;
+  // (the ditch passes right before it there)
+  const under = f.ditch.flatMap((l) => [l[0], l[l.length - 1]]).find((p) => Math.abs((p.x - g.x) * Math.cos(g.a) + (p.y - g.y) * Math.sin(g.a)) < 0.1);
+  if (!under) return null;
+  const q = Math.hypot(under.x - g.x, under.y - g.y);
+  return { a: gatePoint(g, 0, -q - 1.6), b: gatePoint(g, 0, -q + 1.6), w: g.w + 0.6 };
+}
+
 /** Everything of it that stands solid on the ground (a guard room's walls aren't: see `roomWalls`). */
 export function rampartSolids(f: Rampart): Point[][] {
   return [
@@ -68,6 +88,13 @@ export function rampartSolids(f: Rampart): Point[][] {
     ...f.ups.filter((u) => u.kind === 'stairs').map((u) => rect(u.x, u.y, u.w, u.d, u.a)),
   ];
 }
+
+/** The guard rooms of a gate, inside their walls. */
+export const guardRooms = (g: Gate): Point[][] => {
+  if (!g.rooms) return [];
+  const [near, far, deep] = [g.w / 2 + 0.3, g.len / 2 - 0.3, g.d / 2 - 0.3];
+  return [-1, 1].map((side) => [gatePoint(g, side * near, -deep), gatePoint(g, side * far, -deep), gatePoint(g, side * far, deep), gatePoint(g, side * near, deep)]);
+};
 
 /** A guard room beside a gate: its four walls, with a way in from the passage two squares wide. */
 function roomWalls(g: Gate): number[][] {
@@ -87,13 +114,137 @@ function roomWalls(g: Gate): number[][] {
   });
 }
 
+/** The bridge over a gate: straight over the way through, and its jutting front (its corners slanting). */
+export function gateDeck(g: Gate): Point[][] {
+  const deck = rect(g.x, g.y, g.len, g.d, g.a);
+  if (!g.jut) return [deck];
+  const [b, q, j] = [g.w / 2 + 0.7, -g.d / 2, g.jut];
+  return [deck, [gatePoint(g, -b, 0), gatePoint(g, -b, q), gatePoint(g, j - b, q - j), gatePoint(g, b - j, q - j), gatePoint(g, b, q), gatePoint(g, b, 0)]];
+}
+
+/** Everything one can stand on up there, in pieces that touch or overlap: together they are one floor. */
+export const rampartDeck = (f: Rampart): Point[][] => [
+  ...(f.walk ? f.lines.flatMap((l) => strip(l, -f.thick / 2, f.thick / 2)) : []),
+  ...f.towers.map((t) => rect(t.x, t.y, t.w, t.d, t.a)),
+  ...f.gates.filter((g) => g.top).flatMap(gateDeck),
+];
+
+/** One side of the outline round the top: the floor on the right hand of a to b. */
+export interface Rim {
+  a: Point;
+  b: Point;
+  /** On the outside of the wall, where the battlements stand (else: on the side of the houses). */
+  out: boolean;
+}
+
+const rims = new WeakMap<Rampart, Rim[][]>();
+
+/** The outline round the whole top of a wall, as one building: loops of straight sides, each going on where the last ended. */
+export function rampartRim(f: Rampart): Rim[][] {
+  let known = rims.get(f);
+  if (!known) {
+    // Which side of the wall's middle line a point is on.
+    const middles = [...f.lines.flatMap((l) => l.slice(1).map((q, i) => [l[i], q])), ...f.gates.map((g) => [gatePoint(g, -g.len / 2, 0), gatePoint(g, g.len / 2, 0)])];
+    const across = (p: Point) => {
+      let [best, side] = [Infinity, 0];
+      for (const [a, b] of middles) {
+        const d = distToSegment(p, a, b);
+        const q = ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / (Math.hypot(b.x - a.x, b.y - a.y) || 1);
+        // (at a corner two of them are as near: the one it lies more to the side of tells)
+        if (d < best - 0.001 || (d < best + 0.001 && Math.abs(q) > Math.abs(side))) [best, side] = [d, q];
+      }
+      return side;
+    };
+    known = around(rampartDeck(f)).map((loop) =>
+      loop.map((a, i) => {
+        const b = loop[(i + 1) % loop.length];
+        return { a, b, out: across({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }) < 0.02 };
+      }),
+    );
+    rims.set(f, known);
+  }
+  return known;
+}
+
+/** The outline round some convex pieces that overlap or touch, as loops with the inside on the right hand. */
+function around(pieces: Point[][]): Point[][] {
+  const polys = pieces.map((p) => (p.reduce((a, q, i) => a + q.x * p[(i + 1) % p.length].y - p[(i + 1) % p.length].x * q.y, 0) < 0 ? [...p].reverse() : p));
+  const boxes = polys.map((p) => boxOf(p, 0.05));
+  const NEAR = 0.02;
+  const parts: { a: Point; b: Point }[] = [];
+  polys.forEach((poly, i) => {
+    const others = polys.flatMap((q, j) => (j !== i && overlaps(boxes[i], boxes[j]) ? [{ q, j }] : []));
+    poly.forEach((a, k) => {
+      const b = poly[(k + 1) % poly.length];
+      const L = Math.hypot(b.x - a.x, b.y - a.y);
+      if (L < NEAR) return;
+      const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+      const cuts = [0, L];
+      for (const { q } of others)
+        q.forEach((c, m) => {
+          const d = q[(m + 1) % q.length];
+          const x = segmentIntersection(a, b, c, d);
+          if (x) cuts.push((x.x - a.x) * u.x + (x.y - a.y) * u.y);
+          if (distToSegment(c, a, b) < NEAR) cuts.push((c.x - a.x) * u.x + (c.y - a.y) * u.y);
+        });
+      cuts.sort((x, y) => x - y);
+      for (let n = 1; n < cuts.length; n++) {
+        const [t0, t1] = [cuts[n - 1], cuts[n]];
+        if (t1 - t0 < NEAR) continue;
+        const m = { x: a.x + (u.x * (t0 + t1)) / 2, y: a.y + (u.y * (t0 + t1)) / 2 };
+        const hidden = others.some(({ q, j }) => {
+          let least = Infinity;
+          let same = false;
+          q.forEach((c, e) => {
+            const d = q[(e + 1) % q.length];
+            const l = Math.hypot(d.x - c.x, d.y - c.y) || 1;
+            const deep = ((d.x - c.x) * (m.y - c.y) - (d.y - c.y) * (m.x - c.x)) / l;
+            if (deep < least) [least, same] = [deep, (d.x - c.x) * u.x + (d.y - c.y) * u.y > 0];
+          });
+          // (on its very edge: two that face each other close up, of two alike one stays)
+          return least > NEAR || (least > -NEAR && (!same || j < i));
+        });
+        if (!hidden) parts.push({ a: { x: a.x + u.x * t0, y: a.y + u.y * t0 }, b: { x: a.x + u.x * t1, y: a.y + u.y * t1 } });
+      }
+    });
+  });
+  // One after the other round, straight on where two make one side.
+  const loops: Point[][] = [];
+  const left = new Set(parts);
+  for (const first of parts) {
+    if (!left.delete(first)) continue;
+    const pts = [first.a];
+    let at = first;
+    for (;;) {
+      let next: (typeof parts)[number] | null = null;
+      let near = 0.12;
+      for (const p of left) {
+        const d = Math.hypot(p.a.x - at.b.x, p.a.y - at.b.y);
+        if (d < near) [next, near] = [p, d];
+      }
+      if (!next) break;
+      left.delete(next);
+      pts.push(next.a);
+      at = next;
+    }
+    const loop = pts.filter((p, i) => {
+      const [o, q] = [pts[(i + pts.length - 1) % pts.length], pts[(i + 1) % pts.length]];
+      const turn = Math.atan2((p.x - o.x) * (q.y - p.y) - (p.y - o.y) * (q.x - p.x), (p.x - o.x) * (q.x - p.x) + (p.y - o.y) * (q.y - p.y));
+      return Math.abs(turn) > 0.02;
+    });
+    if (loop.length > 2) loops.push(loop);
+  }
+  return loops;
+}
+
 /** The outside edge of the wall walk, where the battlements stand: cover from those below. */
 function battlements(f: Rampart): number[][] {
+  if (f.kind === 'stone') return rampartRim(f).flatMap((loop) => loop.filter((r) => r.out).map(({ a, b }) => [a.x, a.y, b.x, b.y]));
   const lines = (pts: Point[]) => pts.slice(1).map((q, i) => [pts[i].x, pts[i].y, q.x, q.y]);
   return [
     ...f.lines.flatMap((pts) => lines(alongside(pts, -f.thick / 2))),
-    // (a tower's battlements go all round; a lookout is open on the inside, where its ladder is)
-    ...f.towers.flatMap((t) => edges(rect(t.x, t.y, t.w, t.d, t.a)).filter((_, i) => f.kind === 'stone' || i !== 2)),
+    // (a lookout is open on the inside, where its ladder is)
+    ...f.towers.flatMap((t) => edges(rect(t.x, t.y, t.w, t.d, t.a)).filter((_, i) => i !== 2)),
     ...f.gates.filter((g) => g.top).map((g) => {
       const [a, b] = [gatePoint(g, -g.len / 2, -g.d / 2), gatePoint(g, g.len / 2, -g.d / 2)];
       return [a.x, a.y, b.x, b.y];
@@ -158,14 +309,16 @@ function workOut(list: Rampart[]): WallTops {
   for (const f of list) {
     const solids = rampartSolids(f);
     for (const poly of solids) squaresIn(poly, (k) => out.solid.add(k));
-    for (const poly of standing(f)) squaresIn(poly, (k) => out.tops.set(k, f.high));
+    for (const k of standing(f)) out.tops.set(k, f.high);
     for (const u of f.ups) {
       const path = u.path.map((p) => squareKey(p.x, p.y));
       const n = path.length - 1;
       // (the steps between the ground and the walk, each a little higher)
+      // (one more than it takes: the last is their landing, level with the walk)
+      const steps = n - 2 >= Math.round(f.high / 5) ? n - 1 : n;
       for (let i = 1; i < n; i++) {
-        out.tops.set(path[i], Math.round((f.high * i) / n));
-        out.steps.add(path[i]);
+        out.tops.set(path[i], Math.round((f.high * i) / steps));
+        if (i < steps) out.steps.add(path[i]);
       }
       const ladder = u.kind === 'ladder' ? ladderSquares(f.high) : 0;
       out.up.set(path[0], { to: path[1], squares: ladder || 2 });
@@ -176,21 +329,40 @@ function workOut(list: Rampart[]): WallTops {
     out.faces.push(...faces, ...rooms);
     out.walls.push(...faces.map((s) => s.slice(0, 4)), ...rooms);
     // (seen from below, someone on the bridge over a gate stands on it as on the wall)
-    out.facesUp.push(...outlines([...solids, ...f.gates.filter((g) => g.top).map((g) => rect(g.x, g.y, g.len, g.d, g.a))]));
+    out.facesUp.push(...outlines([...solids, ...f.gates.filter((g) => g.top).flatMap(gateDeck)]));
     out.battlements.push(...battlements(f));
   }
   return out;
 }
 
-/** Where one can stand on top: clear of the battlements, and not half over the inner edge. */
-function standing(f: Rampart): Point[][] {
-  const edge = parapetOf(f) + 0.1;
-  return [
+/** The squares one can stand on: on the floor up there, clear of the battlements and not half over the inner edge. */
+function standing(f: Rampart): Set<number> {
+  const edge = parapetOf(f) + (f.kind === 'stone' ? 0.15 : 0.1);
+  const out = new Set<number>();
+  if (f.kind === 'stone') {
+    const rim = rampartRim(f).flat().map((r) => ({ ...r, box: boxOf([r.a, r.b], 1) }));
+    for (const poly of rampartDeck(f))
+      squaresIn(poly, (k) => {
+        const p = { x: (k % WIDE) + 0.5, y: Math.floor(k / WIDE) + 0.5 };
+        if (!out.has(k) && !rim.some((r) => p.x > r.box[0] && p.x < r.box[2] && p.y > r.box[1] && p.y < r.box[3] && distToSegment(p, r.a, r.b) < (r.out ? edge : 0.35))) out.add(k);
+      });
+    return out;
+  }
+  for (const poly of [
     ...(f.walk ? f.lines.flatMap((pts) => strip(pts, -f.thick / 2 + edge, f.thick / 2 - 0.35)) : []),
     ...f.towers.map((t) => rect(t.x, t.y, t.w - edge * 2, t.d - edge * 2, t.a)),
     // (a little longer than the gatehouse, so the walk runs on over it)
     ...f.gates.filter((g) => g.top).map((g) => rect(g.x, g.y, g.len + 0.6, g.d - edge * 2, g.a)),
-  ];
+  ])
+    squaresIn(poly, (k) => out.add(k));
+  return out;
+}
+
+/** The squares whose middle lies in an outline. */
+export function squaresOn(poly: Point[]): number[] {
+  const out: number[] = [];
+  squaresIn(poly, (k) => out.push(k));
+  return out;
 }
 
 function squaresIn(poly: Point[], add: (k: number) => void) {

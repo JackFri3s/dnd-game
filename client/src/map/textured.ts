@@ -13,7 +13,7 @@
 
 import type { Point } from '../../../shared/geometry.ts';
 import { looseWalls, type Feature, type Place } from '../../../shared/places.ts';
-import { inRampart, type Rampart } from '../../../shared/rampart.ts';
+import { alongside, inRampart, type Rampart } from '../../../shared/rampart.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 import { furnitureKey } from '../../../shared/art.ts';
 import { outerDoors, type OuterDoor, type Spot } from './art.ts';
@@ -189,17 +189,72 @@ const coreOf = (sq: Extract<Feature, { t: 'square' }>) => {
   return c && c.length >= 3 && c.every((q) => Number.isFinite(q.x) && Number.isFinite(q.y)) ? c : null;
 };
 
-/** The ground a wall stands on, `grow` squares past it all round (not the river under it). */
-function wallFoot(ctx: CanvasRenderingContext2D, f: Rampart, grow: number) {
-  ctx.lineWidth = f.thick + grow * 2;
+/** The bare ground round a wall: its strip outside wide here and narrow there (the way in at the gates always bare), and a little inside. */
+function wallEarth(ctx: CanvasRenderingContext2D, f: Rampart, vary: (x: number, y: number) => number) {
+  const stone = f.kind === 'stone';
+  wallBody(ctx, f, stone ? 1.15 : 0.7, stone ? 1.1 : 0.7);
+  const [from, wide] = stone ? [1.1, 2.6] : [0.4, 1.1];
   for (const l of f.lines) {
-    linePath(ctx, l);
+    const out = alongside(l, -f.thick / 2 - from);
+    const pts = [...out, ...(l.length > 2 ? [out[0]] : [])];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [a, b] = [pts[i], pts[i + 1]];
+      if (i === out.length - 1 && Math.hypot(b.x - a.x, b.y - a.y) > 3) break;
+      const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.5));
+      for (let k = 0; k <= n; k++) {
+        const [x, y] = [a.x + ((b.x - a.x) * k) / n, a.y + ((b.y - a.y) * k) / n];
+        ctx.beginPath();
+        ctx.arc(x, y, 0.25 + wide * vary(x, y), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  if (stone)
+    for (const g of f.gates) {
+      if (g.over !== 'road') continue;
+      polyPath(ctx, rect(g.x, g.y, g.w + 1.2, g.d + 13, g.a));
+      ctx.fill();
+    }
+  // (the ditch: raw earth on its bottom and banks)
+  // (its banks wander: sand and snow slip in, grass comes down to it)
+  for (const d of f.ditch ?? [])
+    for (let i = 0; i < d.length - 1; i++) {
+      const [a, b] = [d[i], d[i + 1]];
+      const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      for (let t = 0; t <= L; t += 0.5) {
+        const [x, y] = [a.x + ((b.x - a.x) * t) / L, a.y + ((b.y - a.y) * t) / L];
+        const [k, e] = [vary(x + 90, y), vary(x, y + 90) - 0.5];
+        ctx.beginPath();
+        ctx.arc(x - ((b.y - a.y) / L) * e * 1.5, y + ((b.x - a.x) / L) * e * 1.5, 0.75 + 0.95 * k, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+}
+
+/** The ground a wall takes up, `inside` and `outside` squares past its faces. */
+function wallBody(ctx: CanvasRenderingContext2D, f: Rampart, inside: number, outside: number) {
+  ctx.lineWidth = f.thick + inside + outside;
+  for (const l of f.lines) {
+    linePath(ctx, alongside(l, (inside - outside) / 2));
     ctx.stroke();
   }
-  for (const s of [...f.towers, ...f.gates.filter((g) => g.top && g.over === 'road').map((g) => ({ ...g, w: g.len }))]) {
-    polyPath(ctx, rect(s.x, s.y, s.w + grow * 2, s.d + grow * 2, s.a));
+  for (const t of [...f.towers, ...f.gates.filter((g) => g.top && g.over === 'road').map((g) => ({ ...g, w: g.len }))]) {
+    polyPath(ctx, rect(t.x, t.y, t.w + outside * 2, t.d + outside * 2, t.a));
     ctx.fill();
   }
+}
+
+/** Where rain runs off a wall's outside: points at its foot, and the way out from there. (Also for the lie of the land, board/relief.ts.) */
+export function runoffs(f: Rampart, line: Point[], rng: () => number) {
+  const out: { x: number; y: number; nx: number; ny: number }[] = [];
+  const side = alongside(line, -f.thick / 2 - (f.kind === 'stone' ? 1.2 : 0.4));
+  side.slice(1).forEach((b, i) => {
+    const a = side[i];
+    const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+    for (let t = 2 + rng() * 6; t < L - 1; t += 5 + rng() * 9) out.push({ x: a.x + u.x * t, y: a.y + u.y * t, nx: u.y, ny: -u.x });
+  });
+  return out.filter((p) => !f.gates.some((g) => Math.hypot(p.x - g.x, p.y - g.y) < g.w / 2 + 5));
 }
 
 type Road = Extract<Feature, { t: 'road' }>;
@@ -322,7 +377,9 @@ function cobblesOf(sq: Extract<Feature, { t: 'square' }>, place: Place, k: numbe
   // The edge broken at three sizes: broad bays and tongues, patches a few squares across, and
   // worn-through holes of earth well inside.
   const broken = 0.5 + 0.5 * loose;
-  const edgeLow = G8((x, y) => ((N.fbm(x * 0.5, y * 0.5) - 0.5) * 0.6 + (NH.fbm(x * 0.28 + 30, y * 0.28) - 0.5) * 0.8 - sstep(0.62, 0.66, NH.fbm(x * 0.22, y * 0.22)) * 1.2) * broken);
+  // (a small yard, as behind a town's gate, is worn at its edge but has no holes in it)
+  const holes = bw * bh < 420 ? 0 : 1.2;
+  const edgeLow = G8((x, y) => ((N.fbm(x * 0.5, y * 0.5) - 0.5) * 0.6 + (NH.fbm(x * 0.28 + 30, y * 0.28) - 0.5) * 0.8 - sstep(0.62, 0.66, NH.fbm(x * 0.22, y * 0.22)) * holes) * broken);
   const grimeAt = G8((x, y) => NG.fbm(x * 0.35, y * 0.35));
   const wornAt = G8((x, y) => NW.fbm(x * 0.5, y * 0.5));
   const jointAt = G8((x, y) => (NE.fbm(x * 0.5, y * 0.5) - 0.5) * 0.45 + (NE.value(x * 1.6 + 50, y * 1.6) - 0.5) * 0.2);
@@ -510,7 +567,7 @@ function makeGround(place: Place): Ground {
     // Along the foot of a wall: bare earth and grit, thinning out into the grass.
     for (const f of by('rampart')) {
       ctx.globalAlpha = f.kind === 'stone' ? 0.9 : 0.66;
-      wallFoot(ctx, f, f.kind === 'stone' ? 1.5 : 1);
+      wallEarth(ctx, f, (x, y) => sstep(0.25, 0.75, noise(x * 0.16 + 60, y * 0.16, 1) * 0.6 + noise(x * 0.5, y * 0.5 + 60, 1) * 0.4));
     }
     ctx.globalAlpha = 1;
     // Roads: a worn, patchy margin fraying into the grass, then the bare middle; footpaths
@@ -617,17 +674,33 @@ function makeGround(place: Place): Ground {
   }
   const foot = footShape.read();
   blur(foot, cw, ch, Math.max(1, Math.round(res * 0.6)));
-  // (close to a wall the ground lies in its dark)
-  const wallShape = by('rampart').length ? shapeCanvas(cw, ch, res) : null;
-  for (const f of by('rampart')) wallFoot(wallShape!.ctx, f, f.kind === 'stone' ? 1 : 0.6);
-  const under = wallShape?.read();
-  if (under) blur(under, cw, ch, Math.max(1, Math.round(res * 0.55)));
+  // Close to a town's wall the ground is damp and dark: `under` right at its stones, `near` some
+  // two squares out, fading; `pit` the ditch.
+  const ramparts = by('rampart');
+  const walled = (soft: number, draw: (g: CanvasRenderingContext2D, f: Rampart) => void) => {
+    if (!ramparts.length) return undefined;
+    const s = shapeCanvas(cw, ch, res);
+    for (const f of ramparts) draw(s.ctx, f);
+    const v = s.read();
+    blur(v, cw, ch, Math.max(1, Math.round(res * soft)));
+    return v;
+  };
+  const past = (f: Rampart) => (f.kind === 'stone' ? 1.1 : 0.3);
+  const under = walled(0.3, (g, f) => wallBody(g, f, 0.25, past(f) + 0.2));
+  const near = walled(1.05, (g, f) => wallBody(g, f, 0.5, past(f) + 0.7));
+  const pit = ramparts.some((f) => f.ditch?.length) ? walled(0.4, (g, f) => {
+    g.lineWidth = 2.3;
+    for (const d of f.ditch ?? []) {
+      linePath(g, d);
+      g.stroke();
+    }
+  }) : undefined;
   const mudShape = shapeCanvas(cw, ch, res);
   {
     const m = mudShape.ctx;
     // (No mud round wells: on the cobbles it read as a dark smudge.)
     for (const f of by('furniture')) {
-      if (!MUDDY.has(f.kind) || f.bid?.startsWith('b')) continue;
+      if (!MUDDY.has(f.kind) || f.bid?.startsWith('b') || f.bid === 'gate') continue;
       m.beginPath();
       m.arc(f.x, f.y, Math.max(f.w, f.h) * 0.55 + 0.5, 0, Math.PI * 2);
       m.fill();
@@ -654,6 +727,15 @@ function makeGround(place: Place): Ground {
         }
       }
     }
+    // (below a wall, where the rain comes off it)
+    const drip = makeRng(place.seed ^ 0xd219);
+    for (const f of ramparts)
+      for (const l of f.lines)
+        for (const p of runoffs(f, l, drip)) {
+          m.beginPath();
+          m.ellipse(p.x + p.nx * 0.5, p.y + p.ny * 0.5, 0.5 + drip() * 0.7, 0.4 + drip() * 0.35, Math.atan2(p.ny, p.nx) + Math.PI / 2, 0, Math.PI * 2);
+          m.fill();
+        }
   }
   const mud = mudShape.read();
   blur(mud, cw, ch, Math.max(1, Math.round(res * 0.4)));
@@ -685,6 +767,9 @@ function makeGround(place: Place): Ground {
   const tint = pale ? 1 : texTint(place)(0, 0);
   const dusk = climate === 'snow' ? [112, 122, 142] : climate === 'desert' ? [104, 80, 50] : [70, 58, 40];
   const slush = climate === 'snow' ? [128, 126, 130] : [176, 156, 126];
+  const depth = climate === 'snow' ? 0.42 : climate === 'desert' ? 0.7 : 0.52;
+  const soak = climate === 'snow' ? [112, 122, 146] : climate === 'desert' ? [112, 84, 56] : [92, 76, 54];
+  const deep = climate === 'snow' ? [88, 98, 124] : climate === 'desert' ? [52, 36, 22] : [30, 23, 15];
   const broad = coarseNoise(noise, 1 / 0.22, w + 900, h, 0.5);
   const fac = new Float32Array(cw * ch * 3).fill(1);
   const stream = streamOf(place);
@@ -718,7 +803,13 @@ function makeGround(place: Place): Ground {
       }
       if (mud[i] > 0.01) mulInto(fac, i, 92, 72, 52, (cobbleFields.length ? 0.35 - 0.2 * cobbleAt(ux, uy) : 0.35) * clamp01((mud[i] + (noise(ux * 1.3 + 900, uy * 1.3, 1) - 0.5) * 0.9 - 0.35) * 3));
       if (ruts[i] > 0.01) mulInto(fac, i, 70, 52, 34, 0.32 * ruts[i] * dirt[i] * (1 - cob) * sstep(0.5, 0.64, noise(ux * 0.45 + 700, uy * 0.45, 1)));
-      if (under && under[i] > 0.01) mulInto(fac, i, climate === 'snow' ? 70 : 34, climate === 'snow' ? 78 : 26, climate === 'snow' ? 96 : 18, (climate ? 0.6 : 0.78) * under[i] * (0.75 + 0.5 * noise(ux * 0.9 + 300, uy * 0.9, 1)));
+      if (near && near[i] > 0.01) {
+        // (uneven, so nothing shows where it starts)
+        const damp = near[i] * (0.45 + 1.1 * noise(ux * 0.35 + 300, uy * 0.35, 1)) * (0.8 + 0.4 * noise(ux * 2.1, uy * 2.1 + 80, 1));
+        mulInto(fac, i, soak[0], soak[1], soak[2], 0.55 * clamp01(damp) * (1 - 0.6 * (pit ? pit[i] : 0)));
+        mulInto(fac, i, deep[0], deep[1], deep[2], 0.56 * under![i] * (0.8 + 0.3 * noise(ux * 0.9 + 300, uy * 0.9, 1)));
+      }
+      if (pit && pit[i] > 0.01) mulInto(fac, i, soak[0], soak[1], soak[2], depth * sstep(0.15, 0.85, pit[i] + (noise(ux * 1.1 + 40, uy * 1.1, 1) - 0.5) * 0.4));
       mulInto(fac, i, 150, 170, 130, 0.2 * foot[i] * (1 - worn[i]) * (1 - tint));
       // Broad light and dark across the land.
       mulInto(fac, i, dusk[0], dusk[1], dusk[2], 0.3 * sstep(0.4, 0.84, 1 + (broad(ux + 900, uy) - 0.5) * 2.4));

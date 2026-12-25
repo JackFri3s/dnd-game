@@ -6,12 +6,12 @@
 
 import type { Feature, Place } from '../../../shared/places.ts';
 import { makeRng } from '../../../shared/random.ts';
-import { partOutline } from '../../../shared/shapes.ts';
+import { partOutline, rect } from '../../../shared/shapes.ts';
 import { fieldNoise, shapeCanvas, sstep } from '../map/raster.ts';
 import { partsOf } from '../map/houses.ts';
 import { offsetLine } from '../map/svg.ts';
 import type { Climate } from '../map/climate.ts';
-import type { Ground } from '../map/textured.ts';
+import { runoffs, type Ground } from '../map/textured.ts';
 
 type Pt = { x: number; y: number };
 
@@ -116,6 +116,13 @@ export async function reliefPicture(place: Place, ground: Ground, climate: Exclu
       }
     g.lineWidth = 1.6;
     for (const f of by('fence')) if (f.stone) line(g, f.pts);
+    // (earth thrown up against a town's wall)
+    for (const f of by('rampart')) {
+      const past = f.kind === 'stone' ? 1.5 : 0.6;
+      g.lineWidth = f.thick + past * 2;
+      for (const l of f.lines) line(g, l);
+      for (const t of f.towers) outline(g, rect(t.x, t.y, t.w + past * 2, t.d + past * 2, t.a));
+    }
   });
   // (snowdrifts and dunes of the map itself)
   const mounds = await shape(0.8, (g) => {
@@ -130,6 +137,28 @@ export async function reliefPicture(place: Place, ground: Ground, climate: Exclu
   }) : null;
   const waters = wet.length ? await shape(0.25, (g) => {
     for (const p of wet) outline(g, p.poly);
+  }) : null;
+  // (a town's ditch, and the gullies the rain cut from its wall)
+  const cut = by('rampart').length ? await shape(0.3, (g) => {
+    const rng = makeRng(place.seed ^ 0xd219);
+    g.lineCap = 'round';
+    for (const f of by('rampart')) {
+      g.lineWidth = 1.5;
+      for (const d of f.ditch ?? []) line(g, d.flatMap((p, i) => {
+        const q = d[Math.min(d.length - 1, i + 1)];
+        const n = Math.max(1, Math.round(Math.hypot(q.x - p.x, q.y - p.y)));
+        return Array.from({ length: n }, (_, k) => {
+          const at = { x: p.x + ((q.x - p.x) * k) / n, y: p.y + ((q.y - p.y) * k) / n };
+          return { x: at.x + (N.value(at.x * 0.5, at.y * 0.5) - 0.5) * 0.7, y: at.y + (N.value(at.x * 0.5 + 40, at.y * 0.5) - 0.5) * 0.7 };
+        });
+      }));
+      g.lineWidth = 0.3;
+      for (const l of f.lines)
+        for (const p of runoffs(f, l, rng)) {
+          const bend = rng() - 0.5;
+          line(g, [0, 0.8, 1.6, 2.3 + rng()].map((k) => ({ x: p.x + p.nx * k - p.ny * bend * k * 0.6, y: p.y + p.ny * k + p.nx * bend * k * 0.6 })));
+        }
+    }
   }) : null;
   const small = await shape(0.28, (g) => {
     g.lineWidth = 0.55;
@@ -244,6 +273,7 @@ export async function reliefPicture(place: Place, ground: Ground, climate: Exclu
         small[i] * (0.2 + 0.7 * many) * K.small +
         edge[i] * (1 - road[i]) * K.bank * (0.5 + many) -
         road[i] * K.road -
+        (cut ? cut[i] * (green ? 1.15 : 1.7) * (0.7 + 0.6 * many) : 0) -
         marks[i] * K.marks;
     }
     await rest();

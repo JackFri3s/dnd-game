@@ -4,7 +4,7 @@ import { drawPlace, outerDoors, roofedOver, type Item, type Layer, type Spot } f
 import { roofSun } from '../map/roofs.ts';
 import { rampartSun } from '../map/rampart.ts';
 import { castOf, climateOf, coatAt, dressTexture, litCoat, type Climate } from '../map/climate.ts';
-import type { Coat } from '../board/coat.ts';
+import type { Coat, CoatRef } from '../board/coat.ts';
 import { flatShade } from '../board/relief.ts';
 import type { Baked } from '../board/shadows.ts';
 import { HOURS, sunOf, type Hour } from '../board/light.ts';
@@ -22,7 +22,7 @@ const deg = (a: number) => (a * 180) / Math.PI;
  * picture. Cobbles: the stones, re-laid patches (turned and shifted), earth washed over them, in
  * the joints and in the gaps of missing stones, and their shade.
  */
-type GroundPattern = { key: string; coat?: Coat; deg: number; ox: number; oy: number };
+type GroundPattern = { key: string; coat?: CoatRef; deg: number; ox: number; oy: number };
 const GROUND_TEX = ['ground:grass', 'ground:grass2', 'ground:wild', 'ground:worn', 'ground:dirt', 'ground:cobble', 'ground:cobble2', 'ground:water'];
 /** Every mask picture the ground uses, with an id each. */
 function groundMasks(g: Ground, id: string): [string, Pic][] {
@@ -253,7 +253,7 @@ export const PlaceLayer = memo(function PlaceLayer({
         {sun?.over && <image className="v-sun" href={sun.over} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />}
         {/* Roofs: lifted where someone is inside; the DM sees through them. */}
         {drawing.roofs?.map((r) =>
-          open.has(r.id) ? null : (
+          (r.inside ? !open.has(r.id) && !seeThrough : open.has(r.id)) ? null : (
             <g key={r.id} className={`roof ${seeThrough ? 'see-through' : ''}`} data-roof={r.id}>
               {r.layers.map((l, i) => (l.slot === 'roofsun' ? (roofLight.get(r.id) ?? []).map((q, j) => layer(q, i * 100 + j)) : layer(l, i)))}
             </g>
@@ -280,7 +280,7 @@ const texKey = (tex: LoadedArt, key: string | undefined): string | null => {
   const alt = key.startsWith('roof:tile') ? 'roof:wood' : key === 'wall:frame' ? 'wall:stone' : key === 'wall:beam' ? 'wall:wood' : key === 'floor:wood2' || key === 'floor:wood3' ? 'floor:wood' : null;
   return alt && tex.tex[alt] ? alt : null;
 };
-const patternId = (key: string, d: number, ox = 0, oy = 0, coat?: Coat) => `tx-${key.replace(/[^a-z0-9]/g, '-')}${coat ? `-${coat}` : ''}-${d}${ox || oy ? `-${Math.round(ox * 100)}-${Math.round(oy * 100)}` : ''}`;
+const patternId = (key: string, d: number, ox = 0, oy = 0, coat?: CoatRef) => `tx-${key.replace(/[^a-z0-9]/g, '-')}${coat ? `-${coat.replace('~', '_')}` : ''}-${d}${ox || oy ? `-${Math.round(ox * 100)}-${Math.round(oy * 100)}` : ''}`;
 
 /** The fill of a piece of ground, as it is in the place's climate (null: the art has no such picture). */
 const groundFill = (tex: LoadedArt, climate: Climate, name: string, deg = 0, ox = 0, oy = 0) => {
@@ -358,7 +358,7 @@ function SpotPictures({ art, seed, spots, opacity, climate = null, sun }: { art:
         // Plants, doors and windows keep their picture's shape.
         const sp = art.index.sprites[n];
         const sh = s.fit && sp.w ? (s.w * sp.h) / sp.w : s.h;
-        return <Sprite key={i} n={n} x={s.x - s.w / 2} y={s.y - sh / 2} w={s.w} h={sh} rotate={s.a ? `rotate(${deg(s.a).toFixed(1)} ${s.x} ${s.y})` : undefined} opacity={opacity} coat={sun ? litCoat(coatAt(climate, coatKey(art, s.keys), seed, s), coatKey(art, s.keys), sun, s.a) : undefined} />;
+        return <Sprite key={i} n={n} x={s.x - s.w / 2} y={s.y - sh / 2} w={s.w} h={sh} rotate={s.a ? `rotate(${deg(s.a).toFixed(1)} ${s.x} ${s.y})` : undefined} opacity={opacity} coat={s.coat ?? (sun ? litCoat(coatAt(climate, coatKey(art, s.keys), seed, s), coatKey(art, s.keys), sun, s.a) : undefined)} />;
       })}
     </g>
   );

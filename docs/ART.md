@@ -135,17 +135,23 @@ paths. How the pieces fit together:
   caves a soft dark rim. These are only drawings: what blocks movement and sight are the walls in
   the place's data.
 - **Town and village walls** (`map/rampart.ts`; their shape is in `shared/rampart.ts`): built piece by piece from
-  the seed, like the reference `ref-38aec7ee`. Stone, from the ground up: earth and grit along the foot with a soft
-  dark at the wall (in the ground itself, `wallFoot` in textured.ts), rubble and weeds, the outer face in two
-  courses with buttresses and ivy, slabs, an open kerb inside, and battlements: long pale blocks with lower dark
-  ones between, each its own picture. Only what the rules count as cover stands up; an open edge has a kerb. A
-  gatehouse has its arch, doors swung out, the portcullis in its slot, gratings over the way through, winch and
-  cauldron, banners in one colour a town. Logs: one trunk picture each, lashed to a rail, planks on beams behind.
+  the seed, like the reference `ref-38aec7ee`. Heavy, worn and alive: every town has its own temper (`wallTemper`: kept, patched, garrison,
+  merchants), which sets its age, what each tower is for and what there is to come across along the walk (`rampart-finds.ts`). Stone: a
+  sloping foot of blocks, slabs, an open kerb inside, and battlements: long pale blocks with lower dark ones between, each its own
+  picture. Only what the rules count as cover stands up. A gatehouse has its arch, doors swung out, gratings over the way through, winch and
+  cauldron; a city's has two rows of gratings and guard rooms, seen (`inside`) while someone is in them. Roofs on walls lift like a
+  house's (`openWallRoofs`). Where a river goes through: quays, an iron grille, a hoist. Logs: thick trunks in a bank of field stones,
+  lashed to a rail, planks on beams behind, a roof over the gate, each lookout its own.
+- **The foot of a wall** belongs to the ground, never a picture laid on it (Noah saw the first one floating). textured.ts paints the road's own
+  earth there (`wallEarth`, wide here and narrow there), damp towards the wall and darkest at its stones (`near`, `under`), and the ditch
+  (`pit`); relief.ts raises the ground against the wall and cuts the ditch and the rain's gullies. On it lie single things with a shadow
+  of their own (`footOf`, `sunk`, `heap`), and grass grows in from outside. Keep earth and stones readable in the dark of the ditch.
   Each piece (stretch, gatehouse, tower) is a `Pass` with its own layers, a tower's over a wall's, and nothing is
   laid where a higher piece covers it. Guards' things stay by the edges, so whoever stands up there shows.
   The battlements' shadows fall on the walk (`over` in shadows.ts), each block is lit from the hour's sun
   (`rampartSun`), braziers glow at night (`wallFires`; drawing only, sight doesn't count them). A mood or
-  description of war or ruin breaks more blocks and burns the slabs (`WORN`).
+  description of war or ruin breaks more blocks and burns the slabs (`WORN`); a siege leaves ladders, arrows and hurled stones (`FOUGHT`).
+  Drawing data: about 450 KB for a small town, 170 for a large village, 720 for a large city. Small marks are dots (`Pass.dot`), numbers short.
 - **Fields** (`map/fields.ts`): any outline (strips, wedges, five-sided, curved). Soil turned along
   its furrows; crops get rows drawn (a dark furrow and a lit crest) along the field's long
   direction, or along its curved side. No outline: a field without a hedge or wall fades into the
@@ -333,8 +339,8 @@ woodland pictures (`client/src/map/climate.ts` says what becomes what; only vill
   the edge of the roof above them.
 - Trees in the snow: leafy ones stand bare, firs keep their snow.
 - The snow is a moody grey-white, never pure white: tokens and light must stand out on it.
-- Walls: sandy blocks in the desert; in the snow the stones and logs keep their own colour, with snow drawn on
-  each block and drifted along the edges (`cap`, `drift` in map/rampart.ts).
+- Walls: sandstone in the desert, frosted grey stone in the snow (old-stone coats plus 100 and 200, coat.ts), with snow drawn on
+  each block and drifted along the edges (`cap`, `drift` in map/rampart.ts). Snow drifts over the edges of fields (`fieldDrifts` in art.ts), so none ends in a ruled line.
 
 ### Building the art
 Unpack the two packs somewhere outside the repository (only read as data: nothing in them is run).

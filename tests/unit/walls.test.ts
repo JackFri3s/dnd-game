@@ -7,12 +7,13 @@ import { coverBetween } from '../../shared/cover.ts';
 import { reachableSpots, squaresBetween } from '../../shared/grid.ts';
 import { planMove } from '../../shared/movement.ts';
 import type { Token } from '../../shared/protocol.ts';
+import { difficultSquare } from '../../shared/terrain.ts';
 import { sightOf } from '../../shared/vision.ts';
 import { pushAway } from '../../worker/room/rules.ts';
 import type { StoredRoom } from '../../worker/room/types.ts';
 import { ensureDoorIds, type Feature, type Place } from '../../shared/places.ts';
 import { railFenceLayers } from '../../client/src/map/fences.ts';
-import { gatePoint, squareKey, wallTops, wayBeside, type Rampart } from '../../shared/rampart.ts';
+import { ditchBridge, gatePoint, squareKey, wallTops, wayBeside, type Rampart } from '../../shared/rampart.ts';
 import { pointInPoly } from '../../shared/shapes.ts';
 
 const make = (kind: 'town' | 'village', seed: number, description = '', size: 'small' | 'medium' | 'large' = 'medium', level = 1): Place => {
@@ -116,6 +117,17 @@ test("a DM's edit and a saved map keep the wall as it is", async () => {
     const kept = sanitizeFeatures(saved, p.size).find((f) => f.t === 'rampart');
     assert.deepEqual(kept, saved.find((f) => f.t === 'rampart'));
   }
+});
+
+test('a dry ditch is Difficult Terrain, the bridge of boards over it is not', () => {
+  const p = seeds.map((s) => make('town', s * 4 + 1, 'a garrison town')).find((x) => wallOf(x)?.ditch)!;
+  const wall = wallOf(p)!;
+  const hard = difficultSquare(p);
+  const over = ditchBridge(wall)!;
+  assert.ok(!hard({ x: (over.a.x + over.b.x) / 2, y: (over.a.y + over.b.y) / 2 }));
+  const l = wall.ditch![0];
+  const [a, b] = [l[Math.floor((l.length - 1) / 2)], l[Math.floor((l.length - 1) / 2) + 1]];
+  assert.ok(hard({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }));
 });
 
 // ---------------------------------------------------------------------------

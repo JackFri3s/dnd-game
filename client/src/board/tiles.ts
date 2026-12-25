@@ -300,9 +300,11 @@ export class TileLayer {
     const max = this.maxTilesFor(this.screen);
     if (this.tiles.size > max) {
       const now = stepFor(this.cam.scale, this.resolution);
+      // (those on screen never go: a corner of it can lie further from the middle than the ring above it)
+      const shown = new Set(this.tilesOver(now, this.seen()).map((p) => `${now}/${p.i}/${p.j}`));
       const far = (k: Tile) => {
         const w = this.tileWorld(k.step);
-        return Math.abs(k.step - now) * 1e6 + Math.hypot((k.i + 0.5) * w - this.cam.x, (k.j + 0.5) * w - this.cam.y);
+        return Math.abs(k.step - now) * 1e6 + (shown.has(`${k.step}/${k.i}/${k.j}`) ? 0 : 1e5) + Math.hypot((k.i + 0.5) * w - this.cam.x, (k.j + 0.5) * w - this.cam.y);
       };
       const order = [...this.tiles.entries()].sort((a, b) => far(b[1]) - far(a[1]));
       for (const [k, t] of order.slice(0, this.tiles.size - max)) this.forget(k, t);
@@ -433,12 +435,16 @@ export class TileLayer {
     const dist = (p: { i: number; j: number }) => Math.hypot((p.i + 0.5) * t - this.cam.x, (p.j + 0.5) * t - this.cam.y);
     const still = now - this.lastMove > 200;
     const key = (p: { i: number; j: number }) => `${step}/${p.i}/${p.j}`;
-    const want: TileJob[] = this.tilesOver(step, this.seen(), still ? 1 : 0)
+    // (of the ring only as many as are kept: one more would push another out, and be asked for again and again)
+    const here = this.tilesOver(step, this.seen());
+    const on = new Set(here.map(key));
+    const ring = still ? this.tilesOver(step, this.seen(), 1).filter((p) => !on.has(key(p))).sort((a, b) => dist(a) - dist(b)) : [];
+    const want: TileJob[] = [...here, ...ring.slice(0, Math.max(0, this.maxTilesFor(this.screen) - here.length))]
       .filter((p) => {
         const have = this.tiles.get(key(p));
         return !have || (have.stale && !(have.patched && now < this.restUntil));
       })
-      .sort((a, b) => dist(a) - dist(b))
+      .sort((a, b) => Number(on.has(key(b))) - Number(on.has(key(a))) || dist(a) - dist(b))
       .slice(0, ASK_AHEAD)
       .map((p) => ({ key: key(p), step, i: p.i, j: p.j }));
     const sig = want.map((w) => w.key).join(' ');
