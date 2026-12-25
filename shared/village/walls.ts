@@ -425,7 +425,7 @@ function gateYard(o: Opening, taken: Point[][], rank: number, rng: Rng): GateYar
     // (where the guards sit)
     thing('bench', -e * (j + 1.7), 0.55, 2, 1), thing('barrel', -e * (j + 3.2), 0.6, 1, 1),
     // (and water and hay for whoever waits)
-    thing('trough', -e * (j + 1.9), 5.5, 2, 0.84, 0.05), thing('hay', -e * (j + 3.7), 5.9, 2, 1, -0.5),
+    thing('trough', -e * (j + 1.9), 5.5, 2, 1, 0.05), thing('hay', -e * (j + 3.7), 5.9, 2, 1, -0.5),
   ];
   return { poly: box(l, r, deep), paved: { poly: line(1.12), core: line(0.86), way }, things: free(things) };
 }

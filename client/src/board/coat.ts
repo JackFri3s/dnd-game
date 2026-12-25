@@ -7,7 +7,7 @@
  * snow: laid thick (trees, bushes, rocks, hay) · dusted: a little in places (carts, barrels) ·
  * fir: a snowy fir's tiers of branches · rime: along bare branches · snowroof: lodged in the courses of a roof · furrow: drifted over a field's rows · snowfield: sand seen as snow · frost: frozen earth
  * and stones with snow in the hollows · withered: dead grass · dry: scrub and straw · sandy: sand
- * blown over it · slabs: a floor of square slabs grown old (`slabs~1`: well kept, `~2` worn, `~3` ancient; `~0`: its stone alone, without joints) · hewn: the blocks of an old wall (`hewn~0` to `~7`: eight well kept ones, `~8` to `~15` worn, `~16` to `~23` ancient) · gravel: loose gravel in patches (what lies between is left out) · clay: sunbaked plaster · faded: bleached by the sun · sunlit: sand in full light (the lie of the land darkens it, relief.ts) · trodden: earth the colour of the sand · crop: a thirsty green field · ripe: one of straw · icy: cold grey water ·
+ * blown over it · slabs: a floor of square slabs grown old (`slabs~1`: well kept, `~2` worn, `~3` ancient; `~0`: its stone alone, without joints) · hewn: the blocks of an old wall (`hewn~0` to `~7`: eight well kept ones, `~8` to `~15` worn, `~16` to `~23` ancient) · gravel: loose gravel in patches (what lies between is left out); a hundred more on each is the same in sandstone · clay: sunbaked plaster · faded: bleached by the sun · sunlit: sand in full light (the lie of the land darkens it, relief.ts) · trodden: earth the colour of the sand · crop: a thirsty green field · ripe: one of straw · icy: cold grey water ·
  * meadow: green country's ground in full light · tilled: its fields, the furrows deeper · leafy: its crowns and bushes ·
  * dye-…: the pale cloth of a picture dyed, the rest left alone · cloth-…: a rippled ground seen as dyed cloth.
  */
@@ -272,13 +272,22 @@ function chance(i: number, j: number, salt: number) {
   return ((k ^ (k >>> 16)) >>> 0) / 4294967296;
 }
 
+/** A length cut into uneven pieces, `lo` to `hi` long: where each ends (the last at the full length). */
+function cutsOf(all: number, lo: number, hi: number, salt: number, row: number): number[] {
+  const ends: number[] = [];
+  for (let at = 0, i = 0; at < all - lo * 0.5; i++) ends.push((at += lo + (hi - lo) * chance(i, row, salt + 60) ** 1.4));
+  const k = all / ends[ends.length - 1];
+  return ends.map((v, i) => (i === ends.length - 1 ? all + 1 : v * k));
+}
+
 /**
  * Old stone: what the years do to a floor of slabs and to hewn blocks, worked into the picture
  * itself, so no wear has to be drawn on the map. Joints open and fill with dirt, corners break off,
  * hairline cracks, slabs sunk or mended with other stone, damp, moss and lichen; and gravel with
  * its edges in patches.
  */
-function weather(p: Uint8ClampedArray, w: number, h: number, coat: 'slabs' | 'hewn' | 'gravel', n: number, uw: number, uh: number) {
+function weather(p: Uint8ClampedArray, w: number, h: number, coat: 'slabs' | 'hewn' | 'gravel', ref: number, uw: number, uh: number) {
+  const [n, sandstone] = [ref % 100, ref >= 100];
   // (a block's picture is laid some six tenths of a square long)
   if (coat === 'hewn') [uw, uh] = [0.62, (0.62 * h) / w];
   const px = w / uw; // (pixels a square)
@@ -298,8 +307,10 @@ function weather(p: Uint8ClampedArray, w: number, h: number, coat: 'slabs' | 'he
   };
   const dirt: RGB = [30, 24, 16];
   const age = coat === 'slabs' ? [0.4, 0.25, 0.65, 1][Math.min(3, n)] : coat === 'hewn' ? [0.25, 0.65, 1][Math.min(2, Math.floor(n / 8))] : 0;
-  const S = 0.5; // (how big a slab is)
-  const count = Math.round(uw / S);
+  // Its slabs: rows of uneven depth, each cut its own way, some twice as long as others.
+  const S = 0.5;
+  const rows = coat === 'slabs' && n ? cutsOf(uh, 0.4, 0.62, salt, 0) : [];
+  const cuts = rows.map((_, k) => cutsOf(uw, 0.38, 1.15, salt, k + 1));
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
@@ -315,19 +326,28 @@ function weather(p: Uint8ClampedArray, w: number, h: number, coat: 'slabs' | 'he
         p[i + 3] *= k * 0.92;
       } else if (coat === 'slabs') {
         const [ux, uy] = [x / px, y / px];
-        const [si, sj] = [Math.floor(ux / S) % count, Math.floor(uy / S) % count];
-        const [fx, fy] = [ux - Math.floor(ux / S) * S, uy - Math.floor(uy / S) * S];
+        // (the picture's own joints, half a square apart, are left out: only its grain stays)
+        const own = (v: number) => Math.min(v - Math.floor(v / S) * S, S - (v - Math.floor(v / S) * S));
+        if (Math.min(own(ux), own(uy)) < 0.055) lum = middle + (F - 0.5) * (hi - lo) * 0.3;
+        // Which slab this is, how far in from its edges; the joints waver, as if cut by hand.
+        let [si, sj, ex, ey, fx, fy] = [0, 0, 1, 1, 1, 1];
+        if (n) {
+          const at = (v: number, all: number) => ((v % all) + all) % all;
+          const [wx, wy] = [at(ux + (M - 0.5) * 0.07, uw), at(uy + (line(x, y) - 0.5) * 0.09 + (M - 0.5) * 0.04, uh)];
+          sj = rows.findIndex((v) => wy < v);
+          fy = wy - (sj ? rows[sj - 1] : 0);
+          ey = Math.min(fy, rows[sj] - wy);
+          si = cuts[sj].findIndex((v) => wx < v);
+          fx = wx - (si ? cuts[sj][si - 1] : 0);
+          ex = Math.min(fx, cuts[sj][si] - wx);
+        }
         const one = chance(si, sj, salt);
-        // (some slabs are longer or broader than others: no joint there)
-        const [ci, cj] = [Math.round(ux / S) % count, Math.round(uy / S) % count];
-        const [ex0, ey0] = [Math.min(fx, S - fx), Math.min(fy, S - fy)];
-        const [goneX, goneY] = [!n || chance(ci, sj, salt + 20) < 0.2, !n || chance(si, cj, salt + 21) < 0.14];
-        if ((goneX && ex0 < 0.05 && (goneY || ey0 > 0.05)) || (goneY && ey0 < 0.05 && ex0 > 0.05)) lum = middle;
-        const [ex, ey] = [goneX ? 1 : ex0, goneY ? 1 : ey0];
+        // (each corner has its own number, the same for the slabs that meet there)
+        const [ci, cj] = [Math.round((ux + 0.13) / 0.31), Math.round(uy / 0.31)];
         // Its colour: warm grey, darker and lighter in wide patches, each slab only a shade off.
-        let k = 0.93 + ((lum - middle) / (hi - lo)) * 0.17 + (B - 0.5) * 0.34 + (n ? (one - 0.5) * 0.09 : 0) + (F - 0.5) * 0.12;
-        const sunk = n > 0 && one < 0.05 * age + 0.01;
-        if (sunk) k *= 0.86;
+        let k = 0.93 + ((lum - middle) / (hi - lo)) * 0.17 + (B - 0.5) * 0.34 + (n ? (one - 0.5) * 0.13 : 0) + (F - 0.5) * 0.12;
+        const sunk = n > 0 && one < 0.09 * age + 0.015;
+        if (sunk) k *= 0.82;
         const warm = (n ? chance(si, sj, salt + 5) - 0.5 : 0) * 7 + Math.max(-0.2, M - 0.5) * 12;
         [r, g, b] = [(101 + warm) * k, (90 + warm * 0.45) * k, (72 - warm * 0.4) * k];
         // (a slab put in later: other stone, paler and cooler)
@@ -343,6 +363,13 @@ function weather(p: Uint8ClampedArray, w: number, h: number, coat: 'slabs' | 'he
         // Corners broken off.
         const reach = 0.03 + 0.2 * age * Math.max(0, chance(ci, cj, salt + 9) - 0.55) * 2;
         if (ex + ey < reach + (F - 0.5) * 0.06) mix(dirt, 0.6);
+        // A slab broken right through, its halves a shade apart.
+        if (n && chance(si, sj, salt + 30) < 0.03 + 0.09 * age) {
+          const lean = (chance(si, sj, salt + 31) - 0.5) * 1.6;
+          const off = (fx - 0.24) * (0.8 + Math.abs(lean)) + (fy - 0.24) * lean + (M - 0.5) * 0.16;
+          if (Math.abs(off) < 0.011 + 0.01 * F) mix(dirt, 0.78);
+          else if (off > 0) mix(dirt, 0.11);
+        }
         // Hairline cracks here and there.
         const crack = Math.abs(line(x, y) - 0.5 + (F - 0.5) * 0.03);
         if (crack < 0.0045 + 0.003 * F && B > 0.62 - 0.12 * age) mix(dirt, 0.62);
@@ -367,6 +394,13 @@ function weather(p: Uint8ClampedArray, w: number, h: number, coat: 'slabs' | 'he
         if (nib < 0) p[i + 3] = 0;
         else if (nib < 0.022) mix(dirt, 0.8);
         else if (nib < 0.05 && F > 0.45) mix(dirt, 0.25);
+      }
+      if (sandstone) {
+        // (sandstone, bleached by the sun, sand blown into every hollow)
+        const v = (r * 54 + g * 183 + b * 19) / 256;
+        const blown = coat === 'gravel' ? 0 : step(0.56, 0.8, B + (F - 0.5) * 0.3) * 0.5;
+        [r, g, b] = [v * 1.42 + 14, v * 1.18 + 8, v * 0.86 + 2];
+        mix([150, 116, 70], blown);
       }
       p[i] = r;
       p[i + 1] = g;

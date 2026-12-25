@@ -135,6 +135,7 @@ class Builder {
   readonly top = new Pass('top');
   readonly up = new Pass('stairs');
   readonly snow: boolean;
+  readonly desert: boolean;
   /** How many steps its stairs have. */
   private treads = 0;
 
@@ -145,6 +146,7 @@ class Builder {
     this.age = this.worn > 0.3 ? 2 : [0, 1, 1, 1, 2][Math.floor(this.rng() * 5)];
     this.half = f.thick / 2;
     this.snow = climateOf(place) === 'snow';
+    this.desert = climateOf(place) === 'desert';
     this.flag = Math.floor(this.rng() * 4);
   }
 
@@ -158,7 +160,7 @@ class Builder {
   }
   /** A picture (and the plain shape drawn for it without the art). */
   private set(pass: Pass, name: string, keys: string[], p: Point, w: number, h: number, a: number, more: Partial<Spot> = {}) {
-    if (this.snow && keys[0] === 'wall-moss') return;
+    if ((this.snow || this.desert) && (keys[0] === 'wall-moss' || keys[0] === 'wall-ivy')) return;
     this.spots.push({ group: pass.group(name), keys, x: p.x, y: p.y, w, h, a, ...more });
     if (this.snow && /^(high|low|trunks|posts|buttress)$/.test(name)) this.cap(pass, p, w, h, a);
     pass.put(name, plainShape(keys[0], p, w, h, a));
@@ -212,9 +214,13 @@ class Builder {
   }
   private stains = (pass: Pass, name: 'damp' | 'scorch' | 'trodden'): Layer[] => [0, 1, 2, 3, 4].map((i) => ({ d: pass.d.get(`${name}${i}`) ?? '', className: `v-rp-${name}` }));
 
+  /** Old stone as this wall is built of: in the desert sandstone. */
+  private old(coat: 'slabs' | 'hewn' | 'gravel', n: number): CoatRef {
+    return `${coat}~${n + (this.desert ? 100 : 0)}`;
+  }
   /** The coat of a block of the wall: old as the wall is, each worn in one of eight ways. */
   private hewn(): CoatRef {
-    return `hewn~${this.age * 8 + Math.floor(this.rng() * 8)}` as CoatRef;
+    return this.old('hewn', this.age * 8 + Math.floor(this.rng() * 8));
   }
 
   stone() {
@@ -317,13 +323,13 @@ class Builder {
     for (const t of f.towers) this.bay(t, deep);
     for (const u of f.ups) this.stairs(u);
 
-    const old = `slabs~${this.age + 1}` as CoatRef;
+    const old = this.old('slabs', this.age + 1);
     const rimD = top.d.get('rim') ?? '';
     this.layers.push(
       { d: foot.d.get('earth') ?? '', className: 'v-rp-earth', width: 1.6, when: 'plain' },
       ...[2.2, 1.1].map((width): Layer => ({ d: rimD, className: 'v-rp-ground', width })),
       // (loose gravel round its foot, thick close by, thinning out)
-      ...(['in', 'out'] as const).flatMap((side) => [5, 3.4, 1.8].map((w, n): Layer => ({ d: foot.d.get(`gravel-${side}`) ?? '', className: 'v-rp-gravel', width: side === 'in' ? w * 0.6 : w, tex: 'floor:cave', coat: `gravel~${n}` as CoatRef, when: 'tex' }))),
+      ...(['in', 'out'] as const).flatMap((side) => [5, 3.4, 1.8].map((w, n): Layer => ({ d: foot.d.get(`gravel-${side}`) ?? '', className: 'v-rp-gravel', width: side === 'in' ? w * 0.6 : w, tex: 'floor:cave', coat: this.old('gravel', n), when: 'tex' }))),
       foot.flat('ruts'),
       foot.flat('mouth0'),
       foot.flat('mouth1'),
@@ -331,7 +337,7 @@ class Builder {
       ...this.stains(foot, 'scorch'),
       foot.art('bits'),
       foot.art('weeds'),
-      { d: foot.d.get('footing') ?? '', className: 'v-rp-footing', tex: 'floor:tile', coat: 'slabs~0' as CoatRef },
+      { d: foot.d.get('footing') ?? '', className: 'v-rp-footing', tex: 'floor:tile', coat: this.old('slabs', 0) },
       foot.flat('door-dark'),
       foot.art('doors'),
       foot.art('jambs'),
@@ -368,7 +374,7 @@ class Builder {
       top.art('gear'),
       top.art('laid'),
       top.plain('embers'),
-      ...top.tiled('wedge', 'floor:tile', 'slabs~0' as CoatRef),
+      ...top.tiled('wedge', 'floor:tile', this.old('slabs', 0)),
       top.art('high'),
       ...top.snow('cap'),
       { d: '', className: '', slot: 'wallsun', art: top.group('high') },
@@ -554,8 +560,8 @@ class Builder {
     kit('wall-winch', e * (w + 0.95), -d + 1.05, 1.2, 1.1);
     kit('wall-cauldron', -e * (w + 0.9), -d + 0.98, 1, 1, 0, { fit: true });
     this.stain('scorch', at(-e * (w + 0.9), -d + 1.1), 0.75);
-    kit('furniture:firewood', -e * (w + 1.0), d - KERB - 0.32, 1.1, 0.48);
-    kit('furniture:barrel', -e * (w + 0.05), d - KERB - 0.36, 0.62, 0.62);
+    kit('furniture:firewood', -e * (w + 0.72), d - KERB - 0.3, 0.95, 0.44);
+    kit('furniture:barrel', -e * (w + 1.5), d - KERB - 0.36, 0.58, 0.58);
     kit('wall-rack', e * (w + 0.9), d - KERB - 0.3, 1.4, 0.45, Math.PI);
     if (jut) {
       // (a table along the front, the watch's things on it)
@@ -606,6 +612,7 @@ class Builder {
     const { f, top } = this;
     const away = [...f.gates.filter((g) => g.top).map((g) => ({ x: g.x, y: g.y, r: g.len / 2 + 0.6 })), ...openings.map((p) => ({ ...p, r: 1.8 }))];
     let turn = Math.floor(this.rng() * 5);
+    let corners = Math.floor(this.rng() * 4);
     for (const { a, b, out } of sides) {
       const L = len(sub(b, a));
       if (L < 3.6) continue;
@@ -613,7 +620,7 @@ class Builder {
       const at = frame(a, ang);
       if (f.towers.some((t) => pointInPoly(at(L / 2, 1), rect(t.x, t.y, t.w, t.d, t.a)))) continue;
       const put = (name: string, key: string, t: number, q: number, w: number, h: number, more = 0, fit = false) => this.set(top, name, [key], at(t, q), w, h, ang + more, fit ? { fit } : {});
-      const n = Math.max(out ? 1 : 0, Math.floor(L / (out ? 8.5 : 12)));
+      const n = Math.max(out ? 1 : 0, Math.floor(L / (out ? 7 : 12)));
       for (let i = 0; i < n; i++) {
         const t = out && n === 1 ? L / 2 : ((i + (out ? 0.5 : 0.62)) * L) / n + this.span(-0.8, 0.8);
         if (t < 1.4 || t > L - 1.4 || away.some((o) => dist(o, at(t, 1)) < o.r + 1)) continue;
@@ -626,6 +633,18 @@ class Builder {
           continue;
         }
         turn++;
+        if (t > 2.4 && t < L - 2.4 && ++corners % 5 === 0) {
+          // (a guards' corner: stools round a barrel with their mugs and dice, a bedroll, a cloak left lying, wood for the night)
+          put('litter', 'floor-litter', t, deep + 0.85, 1.1, 0, this.span(0, 6), true);
+          put('gear', 'furniture:barrel', t, deep + 0.4, 0.66, 0.66, this.span(0, 6));
+          put('laid', 'top-mug', t - 0.12, deep + 0.34, 0.19, 0, this.span(0, 6), true);
+          put('laid', 'top-mug', t + 0.13, deep + 0.48, 0.19, 0, this.span(0, 6), true);
+          for (const e of [-1, 1]) put('gear', 'furniture:stool', t + e * 0.72, deep + 0.42 + this.span(-0.05, 0.12), 0.46, 0.46, this.span(0, 6));
+          put('gear', 'furniture:bedroll', t - 1.85, deep + 0.36, 1.4, 0.58, this.span(-0.05, 0.05));
+          put('gear', 'wall-shield', t + 1.35, deep + 0.26, 0.5, 0.5, this.span(0, 6), true);
+          put('gear', 'wall-quiver', t + 1.8, deep + 0.28, 0.3, 0.58, 0.15, true);
+          continue;
+        }
         if (turn % 3 === 0) {
           put('litter', 'floor-litter', t + this.span(-0.6, 0.6), deep + 0.8, 0.9, 0, this.span(0, 6), true);
           put('gear', 'furniture:crate', t - 0.72, deep + 0.4, 0.7, 0.7, this.span(-0.06, 0.06));
@@ -691,7 +710,7 @@ class Builder {
     return [
       { d: p.d.get('rim') ?? '', className: 'v-rp-ground', width: 0.9 },
       p.flat('base'),
-      ...p.tiled('floor', 'floor:tile', 'slabs~0' as CoatRef),
+      ...p.tiled('floor', 'floor:tile', this.old('slabs', 0)),
       ...Array.from({ length: this.treads }, (_, i): Layer => ({ d: p.d.get(`tread${i}`) ?? '', className: 'v-rp-tread', fill: `rgba(12,8,4,${(0.5 * (1 - i / (this.treads - 1))).toFixed(2)})` })),
       ...[0.9, 0.45].map((width): Layer => ({ d: p.d.get('worn') ?? '', className: 'v-rp-path', width })),
       p.flat('noses'),
