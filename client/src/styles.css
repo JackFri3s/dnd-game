@@ -553,7 +553,9 @@ label.check input, .check-row input { width: auto; margin: 0; }
 
 /* ---------- In-game layout (phones and DM) ---------- */
 .page.join.in-play { max-width: none; padding: 0; height: 100%; }
-.page.join.in-play > .status:not(.toast) { position: fixed; top: 56px; left: 16px; right: 16px; z-index: 5; }
+/* Coming back to the game: a few small words at the top edge, over nothing and only if it takes a moment. */
+.reconnecting { position: fixed; z-index: 70; top: 0; left: 50%; translate: -50% 0; margin: 0; padding: env(safe-area-inset-top) 10px 1px; border-radius: 0 0 6px 6px; background: rgb(20 14 8 / 0.6); color: #f3e6c8; font-size: 11px; line-height: 14px; white-space: nowrap; pointer-events: none; opacity: 0; animation: reconnecting 0.3s 1.2s forwards; }
+@keyframes reconnecting { to { opacity: 1; } }
 .game-layout { position: relative; height: 100dvh; overflow: hidden; display: block; }
 .game-bar { display: flex; align-items: center; gap: 6px; padding: var(--sp-2) var(--sp-3); padding-top: max(8px, env(safe-area-inset-top)); overflow-x: auto; scrollbar-width: none; }
 .game-bar .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
