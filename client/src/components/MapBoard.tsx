@@ -2,6 +2,8 @@ import { spellsOn } from '../../../shared/spells.ts';
 import { mapText } from '../i18n.ts';
 import { folkGone, mapSeen, unseenText, useSight, type FogMode } from './FogLayer.tsx';
 import { WeatherLayer } from './WeatherLayer.tsx';
+import { type Stance, stances } from '../../../shared/stand.ts';
+import { wayTo } from '../../../shared/walk.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { MapEngine } from '../board/engine.ts';
 import type { OverlaySpec, Picked, TokenSpec } from '../board/overlay.ts';
@@ -26,7 +28,7 @@ import {
   type Point,
 } from '../../../shared/geometry.ts';
 import { type Step, cellsOf, snapToSquare, spanOf, squaresCovered, squaresPath, squaresText } from '../../../shared/grid.ts';
-import { planMove, reachable, type MoveWorld } from '../../../shared/movement.ts';
+import { reachable, type MoveWorld } from '../../../shared/movement.ts';
 import { heightAt } from '../../../shared/rampart.ts';
 import { SIDE_ROTATION, facingSide } from '../seats.ts';
 import { formatDistance, useSettings } from '../settings.ts';
@@ -255,9 +257,10 @@ export function MapBoard({
     y: Math.max(0, size.h + (inset?.top ?? 0) - (inset?.bottom ?? 0)) / 2,
   };
   // A token being dragged: where it started and where the finger/mouse is now (map units).
-  const [drag, setDrag] = useState<{ id: string; from: Step; at: Point } | null>(null);
+  // (`by`: from the finger to its middle; `far`: moved more than a tap does)
+  const [drag, setDrag] = useState<{ id: string; from: Step; at: Point; by: Point; tap: Point; far: boolean } | null>(null);
   // Moves sent to the server but not yet confirmed, shown right away.
-  const [pending, setPending] = useState<Record<string, Step>>({});
+  const [pending, setPending] = useState<Record<string, Step & { face?: number }>>({});
   const [frameDrag, setFrameDrag] = useState<{ start: Point; offset: Point } | null>(null);
   const frameGrab = useRef<Point | null>(null);
   const pointers = useRef(new Map<number, Point>()); // screen positions, for panning/pinching
@@ -412,6 +415,14 @@ export function MapBoard({
     };
   };
   const posOf = (t: Token): Step => pending[t.id] ?? t;
+  // In a fight the squares count; otherwise everyone walks and stands freely.
+  const fight = !!state.combat;
+  // Where everyone is drawn, and which way they look (only from the creatures this screen shows).
+  const standing = useMemo(() => {
+    const here = state.tokens.filter((t) => !unseen(t)).map((t) => (pending[t.id] ? { ...t, off: undefined, ...pending[t.id] } : t));
+    return stances(here, state.place && { ...state.place, doors: state.doors ?? {} }, fight);
+  }, [state.tokens, pending, state.place, state.doors, sight, fight]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stanceOf = (t: Token): Stance => standing.get(t.id) ?? { x: posOf(t).x, y: posOf(t).y, a: t.face ?? 90 };
 
   // ---- movement and range highlights, in squares ----
   // What a move needs to know: the map with its doors as they are now, spell areas, creatures.
@@ -477,12 +488,12 @@ export function MapBoard({
   // ---- the path and distance while dragging a token: square by square ----
   const dragToken = drag ? state.tokens.find((t) => t.id === drag.id) : null;
   const dragSpan = dragToken ? spanOf(dragToken) || 1 : 1;
-  const dragEnd = drag ? snapToSquare(drag.at, dragSpan, state.board) : null;
+  const dragEnd = drag ? (fight ? snapToSquare(drag.at, dragSpan, state.board) : { x: Math.round(drag.at.x * 20) / 20, y: Math.round(drag.at.y * 20) / 20 }) : null;
   const dragUp = drag && dragEnd ? heightAt(state.place?.features, dragEnd, !!drag.from.up, dragSpan) || undefined : undefined;
   const dragKey = drag && dragEnd ? `${drag.id}:${dragEnd.x},${dragEnd.y}` : '';
   const dragInfo = useMemo(() => {
     if (!drag || !dragToken || !dragEnd) return null;
-    const plan = planMove(moveWorld, { ...dragToken, ...drag.from }, dragEnd, !!moveAnywhere);
+    const plan = wayTo(moveWorld, { ...dragToken, ...drag.from }, dragEnd, { dm: moveAnywhere, fight });
     if ('error' in plan) return { ft: 0, over: false, blocked: true, why: plan.error, steps: [drag.from, dragEnd], difficult: false };
     // Difficult terrain costs double.
     const ft = plan.route.squares * 5;
@@ -519,6 +530,10 @@ export function MapBoard({
       else onSelectToken?.(null);
       return;
     }
+    // (someone walking past under the finger: they are meant, though they stand further on already)
+    const walker = engineRef.current?.overlay.walkerAt(toMap(e.clientX, e.clientY));
+    const walking = walker && !pointers.current.size && state.tokens.find((t) => t.id === walker);
+    if (walking) return onTapMap ? onTapMap(posOf(walking)) : onSelectToken?.(walking);
     if (grabArea(e, toMap(e.clientX, e.clientY))) return;
     (e.target as Element).setPointerCapture?.(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -615,39 +630,48 @@ export function MapBoard({
     onSelectToken?.(token);
     if (!canDrag(token)) return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-    setDrag({ id: token.id, from: posOf(token), at: toMap(e.clientX, e.clientY) });
+    const [at, tap] = [stanceOf(token), toMap(e.clientX, e.clientY)];
+    setDrag({ id: token.id, from: posOf(token), at, by: { x: at.x - tap.x, y: at.y - tap.y }, tap: { x: e.clientX, y: e.clientY }, far: false });
   }
   function onTokenPointerMove(e: React.PointerEvent, token: Token) {
     if (drag?.id !== token.id) return;
-    setDrag({ ...drag, at: toMap(e.clientX, e.clientY) });
+    const far = drag.far || Math.hypot(e.clientX - drag.tap.x, e.clientY - drag.tap.y) >= 6;
+    if (!far) return;
+    const at = toMap(e.clientX, e.clientY);
+    setDrag({ ...drag, at: clampToBoard({ x: at.x + drag.by.x, y: at.y + drag.by.y }, state.board), far });
   }
   function onTokenPointerUp(e: React.PointerEvent, token: Token) {
     if (drag?.id !== token.id) return;
     const raw = toMap(e.clientX, e.clientY);
-    // It lands on squares (the server lines it up the same way).
-    const to = snapToSquare(clampToBoard(raw, state.board), spanOf(token) || 1, state.board);
+    const down = clampToBoard({ x: raw.x + drag.by.x, y: raw.y + drag.by.y }, state.board);
+    // In a fight it lands on squares; walking about, as near as it fits (the server works it out the same way).
+    const wish = fight ? snapToSquare(down, spanOf(token) || 1, state.board) : down;
+    const moved = drag.far && dist(wish, posOf(token)) > 0.01;
+    const plan = moved ? wayTo(moveWorld, { ...token, ...drag.from }, wish, { dm: moveAnywhere, fight }) : null;
+    const to = plan?.to ?? wish;
+    const why = plan && 'error' in plan ? plan.error : '';
     // Someone standing there: not even asked. Walls and doors: the server says why (shown to the player).
-    const blocked = dragInfo?.blocked && /is in the way\.$/.test(dragInfo.why) && !/^A /.test(dragInfo.why);
-    const noWay = dragInfo?.blocked && !blocked;
+    const blocked = /is in the way\.$/.test(why) && !/^A /.test(why);
     setDrag(null);
-    if (onCrowd && dist(to, posOf(token)) < 0.01) {
+    if (onCrowd && !moved) {
       // (your own creature can be dragged, so it only asks once the finger is lifted without a move)
       const crowd = under(e);
       if (crowd.length > 1) onCrowd(crowd, raw);
       return;
     }
-    if (dist(to, posOf(token)) < 0.01 || !onBoard(raw, state.board) || blocked) return;
+    if (!moved || !onBoard(raw, state.board) || blocked) return;
     // (shown there right away, unless it has no way there: then it stays while the server answers)
     // (on the wall or on the ground, as the server will say)
     const up = heightAt(state.place?.features, to, !!posOf(token).up, spanOf(token) || 1) || undefined;
-    if (!noWay) setPending((p) => ({ ...p, [token.id]: { ...to, up } }));
-    onMoveToken(token, to).catch(() =>
-      setPending((p) => {
-        const next = { ...p };
-        delete next[token.id];
-        return next;
-      }),
-    );
+    const shown: Step & { face?: number } = { x: to.x, y: to.y, up };
+    if (plan && 'route' in plan) {
+      const [from, at] = plan.route.steps.slice(-2);
+      if (at && dist(from, at) > 0.05) shown.face = (Math.atan2(at.y - from.y, at.x - from.x) * 180) / Math.PI;
+      setPending((p) => ({ ...p, [token.id]: shown }));
+    }
+    // (then it is where the server says, which can be short of there: a pit on the way)
+    const settled = () => setPending((p) => (p[token.id] === shown ? Object.fromEntries(Object.entries(p).filter(([id]) => id !== token.id)) : p));
+    onMoveToken(token, to).then(settled, settled);
   }
 
   // ---- the Main Screen frame on the DM's map ----
@@ -794,7 +818,7 @@ export function MapBoard({
     .sort((a, b) => Number(!!a.up) - Number(!!b.up));
   const tokenInfo = tokenList.map((token) => {
     const dragging = drag?.id === token.id;
-    const at: Step = dragging && dragEnd ? { ...dragEnd, up: dragUp } : posOf(token);
+    const at: Stance & { up?: number } = { ...stanceOf(token), up: posOf(token).up, ...(dragging && drag.far ? { x: drag.at.x, y: drag.at.y, up: dragUp } : {}) };
     const rotation = faceSeats && token.kind === 'player' ? SIDE_ROTATION[seatSide(token.ownerId)] : 0;
     const conditions = token.conditions ?? [];
     const spells = spellsOn(token, state.tokens);
@@ -843,9 +867,6 @@ export function MapBoard({
     for (const p of waking ?? []) picked.push({ x: p.x, y: p.y, w: 0.4, h: 0.4, a: 0 });
   }
   if (chosen && 'at' in chosen) picked.push({ x: chosen.at.x, y: chosen.at.y, w: 0.5, h: 0.5, a: 0 });
-  else if (chosen) {
-    for (const t of tokenInfo) if (chosen.tokenIds.includes(t.token.id)) picked.push({ x: t.at.x, y: t.at.y, w: t.span * 0.9, h: t.span * 0.9, a: 0 });
-  }
   const spec: OverlaySpec = {
     px,
     tex,
@@ -897,7 +918,9 @@ export function MapBoard({
         color: token.color,
         label: token.label,
         kind: token.kind,
+        look: (at.a * Math.PI) / 180,
         rotation,
+        chosen: chosen && 'tokenIds' in chosen && chosen.tokenIds.includes(token.id) ? Math.round((1.08 + (2 * Math.max(0.5, 16 * px)) / span) * 10) / 10 : 0,
         selected: selectedTokenId === token.id,
         dragging,
         hidden: !!token.hidden,
@@ -921,7 +944,13 @@ export function MapBoard({
       };
     }),
     // (the DM sees every exit's name; the table and the phones once the party is near it)
-    bubbles: bubbles ? speechBubbles(state.tokens, bubbles) : [],
+    bubbles: bubbles ? speechBubbles(state.tokens.map((t) => ({ ...t, ...stanceOf(t) })), bubbles) : [],
+    scene: state.placeId,
+    wayOf: (id, from, to) => {
+      const t = state.tokens.find((x) => x.id === id);
+      const plan = t && wayTo(moveWorld, { ...t, ...from, up: undefined }, to, { fight: false });
+      return plan && 'route' in plan ? plan.route.steps : [from, to];
+    },
     distance:
       drag && dragInfo && dragEnd
         ? {
@@ -1185,6 +1214,7 @@ export function MapBoard({
             onPointerUp={(e) => onTokenPointerUp(e, token)}
             onPointerCancel={() => setDrag(null)}
             data-testid={`token-${token.name}`}
+            data-face={Math.round(at.a)}
             aria-label={token.name}
           >
             <i className="token-ring" />
@@ -1222,12 +1252,12 @@ export function MapBoard({
               const a = state.tokens.find((t) => t.id === from);
               const b = state.tokens.find((t) => t.id === to);
               if (!a || !b) return null;
-              const [p, q] = [posOf(a), posOf(b)];
+              const [p, q] = [stanceOf(a), stanceOf(b)];
               return <line key={from} className={lit ? 'lit' : ''} x1={p.x * U} y1={p.y * U} x2={q.x * U} y2={q.y * U} />;
             })}
           </svg>
         )}
-        {strikes && <StrikeNumbers strikes={strikes} tokens={state.tokens} at={posOf} unit={U} />}
+        {strikes && <StrikeNumbers strikes={strikes} tokens={state.tokens} at={stanceOf} unit={U} />}
         {bubbles &&
           Object.keys(bubbles).map((id) => {
             const t = state.tokens.find((x) => x.id === id);

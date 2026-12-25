@@ -1,3 +1,4 @@
+import { turnToFoes } from '../turning.ts';
 import { skillName } from '../../../shared/checks.ts';
 import { inAreaSquares, inRange, squaresOfArea } from '../../../shared/geometry.ts';
 import type { Combat, DiceRoll, Requests, RollOutcome, TimedEffect, Token } from '../../../shared/protocol.ts';
@@ -200,6 +201,7 @@ export const combatRequests = {
     delete room.pickedUp;
     for (const c of Object.values(room.characters)) delete c.ammoUsed;
     room.combat = { round: 0, turn: 0, order: ids.map((tokenId) => ({ tokenId, init: null })), moved: {}, used: {}, ...(surprised.length ? { surprised } : {}) };
+    turnToFoes(room, game.partySight(room));
     // Monsters and NPCs roll straight away; players roll on their phones.
     // Monsters of one kind roll once, and act at the same time.
     const shared = new Map<string, number>();

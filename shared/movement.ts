@@ -3,7 +3,7 @@
 // squares a creature can reach and the path while it is dragged (the same answer on both).
 
 import { type BoardSize, type Point, inRange } from './geometry.ts';
-import { type MoveRules, type Obstacle, type Route, type Step, boxOf, findRoute, freeToStop, obstacleFor, reachableSpots, snapToSquare, spanOf } from './grid.ts';
+import { type MoveRules, type Obstacle, type Route, type Step, boxOf, findRoute, freeToStop, obstacleFor, reachableSpots, snapToSquare, spanOf, stepBlocked } from './grid.ts';
 import { blockedBy, type Place } from './places.ts';
 import type { Area, Token } from './protocol.ts';
 import { heightAt, wallTops } from './rampart.ts';
@@ -17,6 +17,8 @@ export interface MoveWorld {
   place?: Pick<Place, 'walls' | 'features' | 'doors'> | null;
   areas: Area[];
   tokens: Token[];
+  /** Walking freely: people only block the ground they really stand on. */
+  loose?: boolean;
 }
 
 const OUT = ['incapacitated', 'unconscious', 'paralyzed', 'stunned', 'petrified', 'dead'];
@@ -29,7 +31,7 @@ function othersFor(w: MoveWorld, mover: Token): (Obstacle & { token: Token })[] 
     .map((t) => {
       const s = spanOf(t);
       const incapacitated = (t.conditions ?? []).some((c) => OUT.includes(c));
-      return { token: t, box: boxOf(t, s), up: !!t.up, ...obstacleFor(span, { span: s, ally: sameSide(mover, t), incapacitated }) };
+      return { token: t, box: boxOf(t, w.loose ? s * 0.5 : s), up: !!t.up, ...obstacleFor(span, { span: s, ally: sameSide(mover, t), incapacitated }) };
     });
 }
 
@@ -84,6 +86,21 @@ export function planMove(w: MoveWorld, mover: Token, to: Point, dm = false): Mov
   if (mover.up || height) return { error: height ? 'There is no way up there from here.' : 'There is no way down there from here.', to: end };
   const straight = dm ? null : blockedBy(w.place ?? undefined, mover, end);
   return { error: straight === 'door' ? 'A closed door is in the way.' : straight === 'wall' ? 'A wall is in the way.' : 'There is no way through from here.', to: end };
+}
+
+/** The way over the squares for a creature that stands freely (walk.ts straightens it), or null. `avoid`: squares better walked round. */
+export function squareWay(w: MoveWorld, mover: Token, to: Point, avoid?: (p: Point) => boolean): Step[] | null {
+  const span = spanOf(mover) || 1;
+  const rules = moveRulesFor(w, mover);
+  // From and to the middle of a square that isn't behind a wall from where it really stands.
+  const lined = (p: Point) => {
+    const s = snapToSquare(p, span, w.board);
+    if (!w.place || !stepBlocked(w.place, p, s)) return s;
+    const near = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => snapToSquare({ x: s.x + dx, y: s.y + dy }, span, w.board)));
+    return near.sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).find((q) => !stepBlocked(w.place!, p, q)) ?? s;
+  };
+  const route = findRoute({ ...rules, ...(avoid ? { avoid } : {}) }, lined(mover), lined(to), span);
+  return route && (route.steps.length > 1 ? route.steps : [route.steps[0], route.steps[0]]);
 }
 
 /** The spots a creature can still reach this turn (`feet` of movement left). */

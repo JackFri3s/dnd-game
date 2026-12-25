@@ -176,6 +176,8 @@ export const worldRequests = {
     place.features.splice(i, 1);
     const token = addToken(room, { name: uniqueName(room, npc.name.split(' ')[0], npc.name), kind: 'npc', color: '#808080', ownerId: null, ...freeSpot(room, figure) });
     token.npcId = npc.id;
+    // (looking the way the figure did: those pictures look down when they aren't turned)
+    token.face = (Math.round((figure.a * 180) / Math.PI) + 450) % 360;
     game.touchWoken(room, place.id, { x: figure.x, y: figure.y, npc, tokenId: token.id });
     // Their job's look (an innkeeper, a guard…) for their picture; ordinary people's numbers for a fight.
     token.look = npcGroup(npc.role);

@@ -3,6 +3,7 @@ import { SPIRITUAL_WEAPON } from '../../../shared/spells.ts';
 import { crowds, dist, inRange, onBoard } from '../../../shared/geometry.ts';
 import { type Step, snapToSquare, spanOf, spanOfSize } from '../../../shared/grid.ts';
 import { planMove } from '../../../shared/movement.ts';
+import { wayTo } from '../../../shared/walk.ts';
 import { blockedBy } from '../../../shared/places.ts';
 import { inRampart } from '../../../shared/rampart.ts';
 import type { Area, Requests } from '../../../shared/protocol.ts';
@@ -11,7 +12,9 @@ import { CELL, REGION } from '../../../shared/vision.ts';
 import { AREA_SHAPES, castOf, cleanName, cleanTitle, num, requirePerson, requireRole, sanitizeStats } from '../clean.ts';
 import { endConcentration, hasCondition, hpOf, isTurnOf, planUse, releaseGrapple, removeFromCombat, speedOf } from '../rules.ts';
 import { addToken, freeSpot, roomySpot, takeToken, uniqueName } from '../tokens.ts';
+import { playersSee } from '../players.ts';
 import { reachLeft } from '../reactions.ts';
+import { makeRoom, turnAlong, turnToParty } from '../turning.ts';
 import { offerStrike } from './attacks.ts';
 import { notice, springTrap } from '../traps.ts';
 import { GameError, type Handlers } from '../types.ts';
@@ -44,10 +47,14 @@ export const mapRequests = {
     if (me.role === 'player' && (hpOf(room, token)?.current ?? 1) <= 0 && token.characterId) throw new GameError(`${token.name} is at 0 hit points and can't move.`);
     const to = { x: num(msg.x, -1e6, 1e6), y: num(msg.y, -1e6, 1e6) };
     if (!onBoard(to, room.board)) throw new GameError('That is off the map.');
-    // Square by square: the cheapest way there (walls and closed doors stop players; the DM
-    // can put tokens anywhere), and where it ends, lined up with the squares.
+    // In a fight the cheapest way over the squares, and where it ends, lined up with them;
+    // otherwise a free walk to where the body fits. (Walls and closed doors stop players; the
+    // DM can put tokens anywhere.)
     const place = room.places[room.placeId];
-    const plan = planMove({ board: room.board, place, areas: room.areas, tokens: Object.values(room.tokens) }, token, to, me.role !== 'player');
+    // (walking about, a player neither bumps into nor walks round someone they can't see: that would give them away)
+    const sight = me.role === 'player' && !room.combat ? game.partySight(room) : null;
+    const around = Object.values(room.tokens).filter((t) => me.role !== 'player' || !!room.combat || t.id === token.id || playersSee(sight, t));
+    const plan = wayTo({ board: room.board, place, areas: room.areas, tokens: around }, token, to, { dm: me.role !== 'player', fight: !!room.combat });
     if ('error' in plan) throw new GameError(plan.error);
     const { route } = plan;
     const spot = plan.to;
@@ -117,17 +124,22 @@ export const mapRequests = {
       if (held.grappledBy?.id !== token.id) continue;
       const span = spanOf(held) || 1;
       const wall = !!behind && !!(token.up || held.up || end.up);
-      const to: Step = wall ? behind : snapToSquare({ x: held.x + end.x - token.x, y: held.y + end.y - token.y }, span, room.board);
+      const beside = { x: held.x + end.x - token.x, y: held.y + end.y - token.y };
+      const to: Step = wall ? behind : room.combat ? snapToSquare(beside, span, room.board) : beside;
       const others = Object.values(room.tokens).filter((t) => t.id !== held.id && t.id !== token.id && !t.left && t.summon?.spell !== SPIRITUAL_WEAPON);
       if ((wall || (!blockedBy(place, held, to) && !inRampart(place.features, to))) && !crowds(to, span, [...others, { ...token, ...end }])) {
         held.x = to.x;
         held.y = to.y;
         held.up = to.up;
+        delete held.off;
       } else releaseGrapple(held);
     }
+    turnAlong(token, steps[steps.length - 2] ?? token, end);
     token.x = end.x;
     token.y = end.y;
     token.up = end.up;
+    if (room.combat) makeRoom(game, room, token);
+    else if (token.kind === 'player') turnToParty(room, token);
     // An emanation (Spirit Guardians) goes wherever its caster goes.
     room.areas = room.areas.map((a) => (a.tokenId === token.id && a.shape === 'emanation' && !a.done ? { ...a, origin: { x: end.x, y: end.y }, target: { x: end.x, y: end.y } } : a));
     if (token.grappledBy && (!room.tokens[token.grappledBy.id] || !inRange(room.tokens[token.grappledBy.id], token, 5))) releaseGrapple(token);

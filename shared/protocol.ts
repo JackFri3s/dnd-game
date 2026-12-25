@@ -148,6 +148,12 @@ export interface Token {
   kind: TokenKind;
   /** Up on the wall round a village or a town: how high, in feet (left out: on the ground). Set by the server. */
   up?: number;
+  /** In a fight: how far from the middle of its squares it still stands, from before the fight (until it moves). */
+  off?: { x: number; y: number };
+  /** Which way it looks, in degrees (0 right, 90 down); left out: nobody turned it yet. Set by the server. */
+  face?: number;
+  /** The DM's only: it looks at someone the players can't see. They keep getting `face`. */
+  faceDm?: number;
   ownerId: string | null; // the player who controls it (null = DM only)
   speedFt: number;
   characterId?: string; // the character this token stands for

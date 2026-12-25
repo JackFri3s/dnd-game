@@ -1,3 +1,4 @@
+import { turnTo } from '../turning.ts';
 import { dist } from '../../../shared/geometry.ts';
 import type { Npc } from '../../../shared/places.ts';
 import type { DiceRoll, Recap, Requests, StoredPlace, Token } from '../../../shared/protocol.ts';
@@ -143,6 +144,8 @@ export const storyRequests = {
     const npcToken = room.tokens[msg.npcTokenId];
     if (!npcToken || npcToken.kind === 'player' || npcToken.summon || (npcToken.hidden && me!.role !== 'dm')) throw new GameError('There is nobody there to talk to.');
     if (dist(token, npcToken) > 8) throw new GameError(`Get closer to ${npcToken.name} to talk (within 40 ft).`);
+    turnTo(game.partySight(room), token, npcToken);
+    turnTo(game.partySight(room), npcToken, token);
     const option = TALK_OPTIONS.find((o) => o.kind === msg.kind) ?? (msg.kind === 'say' ? { kind: 'say' as TalkKind, label: 'Say' } : null);
     if (!option) throw new GameError('Unknown.');
     const text = cleanText(msg.text, 300);

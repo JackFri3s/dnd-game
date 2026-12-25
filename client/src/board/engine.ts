@@ -192,6 +192,8 @@ export class MapEngine {
     }
     this.tiles.ask(now);
     const fading = this.tiles.animate(now);
+    // (creatures walking or turning)
+    if (this.overlay.tick(now)) this.dirty = true;
     if (fading) this.dirty = true;
     const drew = this.dirty;
     if (this.dirty) {

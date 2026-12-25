@@ -21,7 +21,7 @@ function distToSeg(p: Point, a: Point, b: Point) {
   return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y);
 }
 
-type BoxTest = { box: number[]; test: Test };
+type BoxTest = { box: number[]; test: Test; deep?: boolean };
 /** Tests filed by 16-square cells of the map (open land has thousands). */
 const CELL = 16;
 const cache = new WeakMap<Feature[], { tests: Map<number, BoxTest[]>; bridges: Test[] }>();
@@ -36,7 +36,7 @@ function featureTests(features: Feature[]) {
     else if (f.t === 'puddle' && (f.kind === 'mud' || f.kind === 'deep' || f.kind === 'ice' || f.kind === 'sewage')) {
       const xs = f.poly.map((q) => q.x);
       const ys = f.poly.map((q) => q.y);
-      tests.push({ box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], test: (p) => pointInPoly(p, f.poly) });
+      tests.push({ box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], test: (p) => pointInPoly(p, f.poly), deep: f.kind === 'deep' });
     } else if (f.t === 'patch' && HARD_PATCHES.has(f.kind)) {
       const xs = f.poly.map((q) => q.x);
       const ys = f.poly.map((q) => q.y);
@@ -69,6 +69,12 @@ function featureTests(features: Feature[]) {
   out = { tests: cells, bridges };
   cache.set(features, out);
   return out;
+}
+
+/** Whether a point is in deep water: nobody stands or walks there. */
+export function deepWater(place: Pick<Place, 'features'>): Test {
+  const { tests, bridges } = featureTests(place.features);
+  return (p) => !!tests.get(cellKey(Math.floor(p.x / CELL), Math.floor(p.y / CELL)))?.some((t) => t.deep && t.test(p)) && !bridges.some((b) => b(p));
 }
 
 /** Areas on the map that make the ground difficult (by the spell's name). */
