@@ -314,7 +314,8 @@ paths. How the pieces fit together:
 - **Fire and holy light keep their inside.** Fire is painted (soot, dark orange, then lighter: `own`, no adding up of light), with only its first moment bright; beams are thin shafts, not a white bar. The numbers must stay readable on it.
 - **Healing** is a warm pool on the ground and green-gold light winding upwards; **a blessing** is a pale halo that comes down, with stars round it. Neither is a hard ring, and nobody should mistake one for the other.
 - **Light** multiplies what is under it (the painting gets brighter, not whiter), cut to what can be seen from there (`S.reach`); creatures near it throw a shadow away from it.
-- **Limits:** at most 520 pieces a frame (240 on a phone) and 8 scenes at once; fewer when frames get slow (`Effects.pace`). `data-effects` on the map says how many play, and the most pieces and squares of picture in one frame.
+- **Limits:** at most 520 pieces a frame (240 on a phone) and 8 scenes at once; fewer when frames get slow (`Effects.pace`). `data-effects` on the map says how many play, the most pieces and squares of picture in one frame, and how many blows were drawn as they landed.
+- **Every blow is seen.** The first frame after it lands shows it landing, however late that frame comes; a slow device loses pieces and smoothness, never a blow. A test holds this, with slow frames and without the sheet.
 - **Without the packs' art** everything is painted in code (`sheet.ts`), simpler but complete.
 - **Pictures from the packs:** one sheet, `fx-….webp` (2.8 MB; phones get `.sd.webp`, 0.8 MB), loaded when a fight begins. `npm run art:effects` makes it and a new index from the newest one; `art:build` empties its folder, so run it after that.
 

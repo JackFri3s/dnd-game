@@ -197,9 +197,9 @@ export class MapEngine {
     const fading = this.tiles.animate(now);
     // (creatures walking or turning)
     if ((this.dirty || now >= this.rested) && this.overlay.tick(now)) this.dirty = true;
-    // (for checks: how many effects play, and the most pieces and squares of picture so far)
-    const { running, peak, cover } = this.overlay.effects.load;
-    const effects = `${running} ${peak} ${cover}`;
+    // (for checks: see `load`)
+    const { running, peak, cover, shown } = this.overlay.effects.load;
+    const effects = `${running} ${peak} ${cover} ${shown}`;
     if (effects !== this.effects) this.host.dataset.effects = this.effects = effects;
     if (fading) this.dirty = true;
     const drew = this.dirty;

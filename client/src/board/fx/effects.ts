@@ -46,6 +46,8 @@ export type Pose = Pick<Body, 'dx' | 'dy' | 'turn' | 'size' | 'alpha' | 'fall' |
 
 /** Most scenes at once: more than that and the oldest are cut short. */
 const AT_ONCE = 8;
+/** How long after its end a blow nobody could see yet is still shown (ms). */
+const LATE = 2000;
 /** Marks outside a fight, and after one, are gone after this long (ms). */
 const FADE = 20_000;
 
@@ -69,6 +71,9 @@ export class Effects {
   private cameAt = new Map<string, number>();
   private warm = 0;
   private ticked = 0;
+  /** The scenes whose blow has been drawn. */
+  private landed = new WeakSet<Scene>();
+  private shown = 0;
   private slow = 0;
   private rested = 0;
   private ending: ReturnType<typeof setTimeout> | undefined;
@@ -104,9 +109,9 @@ export class Effects {
     return this.stage;
   }
 
-  /** For checks: how many play, and the most pieces and squares of picture in one frame so far. */
+  /** For checks: how many play, the most pieces and squares of picture in one frame so far, and how many blows were drawn as they landed. */
   get load() {
-    return { running: this.running.length, peak: this.stage?.peak ?? 0, cover: Math.round((this.stage?.widest ?? 0) / UNIT / UNIT) };
+    return { running: this.running.length, peak: this.stage?.peak ?? 0, cover: Math.round((this.stage?.widest ?? 0) / UNIT / UNIT), shown: this.shown };
   }
 
   update(spec: EffectsSpec) {
@@ -120,7 +125,9 @@ export class Effects {
       this.played.add(s.key);
       if (s.ends > now) this.running.push(s);
     }
-    if (this.running.length > AT_ONCE) for (const s of this.running.slice(0, -AT_ONCE)) this.finish(s);
+    // (too many at once: those that have been seen end early, never one still to come)
+    const seen = this.running.filter((s) => this.landed.has(s));
+    for (const s of seen.slice(0, Math.max(0, Math.min(seen.length, this.running.length - AT_ONCE)))) this.finish(s);
     const { stage } = this;
     if (stage) {
       this.fit(stage);
@@ -277,12 +284,22 @@ export class Effects {
     const at = Date.now();
     const before = this.held;
     this.pace(now);
-    const over = this.running.filter((x) => x.ends <= at);
+    // (one that ended before it was ever drawn still gets its frame, unless that was long ago: the screen was off)
+    const over = this.running.filter((x) => x.ends <= at && (this.landed.has(x) || at > x.ends + LATE));
     for (const s of over) this.finish(s);
     const bodies = this.bodies();
     const all = [...bodies.values()];
     S.begin();
-    for (const s of this.running) if (at >= s.start) this.draw(s, at, bodies, all);
+    for (const s of this.running) {
+      if (at < s.start) continue;
+      // However slowly the frames come, every blow is seen: the first frame after it lands shows it landing.
+      const first = at >= s.lands && !this.landed.has(s);
+      const before = S.pieces;
+      this.draw(s, first ? Math.min(at, s.lands + (s.area ? 200 : 60)) : at, bodies, all);
+      if (!first) continue;
+      this.landed.add(s);
+      if (S.pieces > before) this.shown++;
+    }
     this.shade(S, all);
     if (this.warm > 0) {
       // (every kind of drawing once, unseen: the graphics chip gets its pictures before they are needed)
