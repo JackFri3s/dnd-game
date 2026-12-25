@@ -59,6 +59,9 @@ and make players want to explore. Read this before any work on generators or map
   logs (more in dangerous country, always when the DM's words ask for it): bigger or richer ones with a walkway
   all along, small ones with a few lookout platforms on ladders. Towns: straight stretches with square towers and
   a gatehouse; cities thicker, with guard rooms. Lots of detail, as realistic as the references: not a clean drawing.
+  Round two (Noah, 25 Dec: a good base, but illogical and less detailed than its surroundings): one continuous
+  building with one floor and one row of battlements, towers as bays on the outside and on the corners, long straight
+  stretches, stairs that land at an opening, the road really running through the gate, things in sensible groups.
 - **Moodier light.** Noah (24 Dec): the references feel darker and more moody than our maps. Measured: ours are
   about 25% brighter (mean light 0.25 against 0.20) and 75% more colourful (0.22 against 0.13), mostly the bright green grass.
   Their light is uneven too: warm pools round fires, shade elsewhere. The grass itself matters
