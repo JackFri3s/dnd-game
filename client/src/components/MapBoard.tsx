@@ -1021,7 +1021,7 @@ export function MapBoard({
     fight: !!state.combat,
     calm: settings.effects === 'calm',
     blood: settings.blood === 'on',
-    small: typeof window !== 'undefined' && Math.min(window.screen.width, window.screen.height) < 700,
+    small: typeof window !== 'undefined' && Math.min(window.screen.width, window.screen.height) < 600,
   };
   const spec: OverlaySpec = {
     px,
