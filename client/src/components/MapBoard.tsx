@@ -15,8 +15,10 @@ import { coverText, type CoverLevel } from '../../../shared/cover.ts';
 import {
   clampToBoard,
   dist,
+  fromCaster,
   geometryOfArea,
   geometryPath,
+  inAreaSquares,
   onBoard,
   squaresOfArea,
   type Point,
@@ -74,6 +76,8 @@ interface Props {
   onTapMap?: (at: Point) => void;
   /** Tapping empty ground while nothing is being aimed (a player's turn: "This spot"). */
   onTapGround?: (at: Step) => void;
+  /** While aiming: the area drawn on the map is taken along with the finger (without it, only taps move it). */
+  onDragArea?: (at: Point) => void;
   /** A tap that could mean several creatures standing close together: the page asks which one. */
   onCrowd?: (tokens: Token[], at: Point) => void;
   /** Who (one, or the crowd a tap could mean) or where was tapped to act on: it glows. */
@@ -167,6 +171,7 @@ export function MapBoard({
   tableFrame,
   onTapMap,
   onTapGround,
+  onDragArea,
   onCrowd,
   chosen,
   areaPreview,
@@ -462,6 +467,20 @@ export function MapBoard({
     return { ft, over: counts && ft > limit + 0.5, blocked: false, why: '', steps: plan.route.steps, difficult: plan.route.squares > plan.route.steps.length - 1 };
   }, [dragKey, moveWorld]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ---- aiming: a press inside the area takes it along ----
+  const areaDrag = useRef<{ id: number; from: Point; by: Point; tap: Point; moved: boolean } | null>(null);
+  /** Whether this press takes hold of the area being aimed. `tap`: what it means if it doesn't move. */
+  function grabArea(e: React.PointerEvent, tap: Point): boolean {
+    if (!onDragArea || !areaPreview || pointers.current.size) return false;
+    const at = toMap(e.clientX, e.clientY);
+    if (!inAreaSquares(squaresOfArea(areaPreview, state.tokens), at)) return false;
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    // (a ball keeps its distance to the finger; a cone points at it)
+    const own = fromCaster(areaPreview, areaPreview.rangeFt);
+    areaDrag.current = { id: e.pointerId, from: { x: e.clientX, y: e.clientY }, by: own ? { x: 0, y: 0 } : { x: areaPreview.target.x - at.x, y: areaPreview.target.y - at.y }, tap, moved: false };
+    return true;
+  }
+
   // ---- panning & zooming (phones and DM) ----
   function onBackgroundPointerDown(e: React.PointerEvent) {
     if (tool && pointers.current.size === 0 && tool.down(toMap(e.clientX, e.clientY))) {
@@ -474,6 +493,7 @@ export function MapBoard({
       else onSelectToken?.(null);
       return;
     }
+    if (grabArea(e, toMap(e.clientX, e.clientY))) return;
     (e.target as Element).setPointerCapture?.(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     gesturing.current = true;
@@ -489,6 +509,13 @@ export function MapBoard({
   function onBackgroundPointerMove(e: React.PointerEvent) {
     if (toolPointer.current === e.pointerId) {
       tool?.move(toMap(e.clientX, e.clientY));
+      return;
+    }
+    const held = areaDrag.current;
+    if (held?.id === e.pointerId) {
+      held.moved ||= Math.hypot(held.from.x - e.clientX, held.from.y - e.clientY) >= 6;
+      const at = toMap(e.clientX, e.clientY);
+      if (held.moved) onDragArea?.({ x: at.x + held.by.x, y: at.y + held.by.y });
       return;
     }
     const prev = pointers.current.get(e.pointerId);
@@ -508,6 +535,11 @@ export function MapBoard({
     if (toolPointer.current === e.pointerId) {
       toolPointer.current = null;
       tool?.up(toMap(e.clientX, e.clientY));
+      return;
+    }
+    if (areaDrag.current?.id === e.pointerId) {
+      if (!areaDrag.current.moved) onTapMap?.(areaDrag.current.tap);
+      areaDrag.current = null;
       return;
     }
     const start = pointers.current.get(e.pointerId);
@@ -553,7 +585,7 @@ export function MapBoard({
       if (crowd.length > 1) return onCrowd(crowd, toMap(e.clientX, e.clientY));
     }
     if (onTapMap) {
-      onTapMap(posOf(token)); // aiming at a creature
+      if (!grabArea(e, posOf(token))) onTapMap(posOf(token)); // aiming at a creature
       return;
     }
     onSelectToken?.(token);
@@ -942,7 +974,7 @@ export function MapBoard({
             {Date.now() - area.at < 4000 && <i data-testid="spell-effect" />}
           </div>
         ))}
-        {preview && areaPreview && <div className="map-mark" style={box(areaPreview.origin.x - 0.5, areaPreview.origin.y - 0.5, 1, 1)} data-testid="area-preview" />}
+        {preview && areaPreview && <div className="map-mark" style={box(areaPreview.origin.x - 0.5, areaPreview.origin.y - 0.5, 1, 1)} data-testid="area-preview" data-target={`${areaPreview.target.x},${areaPreview.target.y}`} />}
         {/* Chests and the like first: doors, traps, townsfolk and tokens over them win the tap. */}
         {tapContainer &&
           containers.map((c) => {

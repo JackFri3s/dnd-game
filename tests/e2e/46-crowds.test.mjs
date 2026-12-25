@@ -1,5 +1,5 @@
 // Crowds and areas on the phone: a tap where several creatures stand close asks which one.
-import { addMonster, centre, check, dragNear, startGame, toTurnOf } from './helpers.mjs';
+import { addMonster, centre, check, dragNear, startGame, toTurnOf, until } from './helpers.mjs';
 
 export default async function (t) {
   const { dm, phones } = await startGame(t, {
@@ -34,4 +34,33 @@ export default async function (t) {
   await ana.getByTestId('which-Guard').click();
   await ana.getByTestId('pick-title').filter({ hasText: 'Guard' }).waitFor();
   await ana.getByTestId('do-Fire Bolt').waitFor();
+
+  // Fireball, from a tap on the ground between them: it goes there at once, and Ben is in it too.
+  await ana.getByTestId('pick-back').click();
+  await ana.getByTestId('near-Ben').click();
+  await ana.getByTestId('pick-back').click();
+  const at = await centre(ana.getByTestId('token-Ana'));
+  const square = (await ana.getByTestId('token-Ana').boundingBox()).width / 0.94;
+  await ana.mouse.click(at.x + square * 2, at.y + square);
+  await ana.getByTestId('pick-title').filter({ hasText: 'This spot' }).waitFor();
+  await ana.getByTestId('do-Fireball').click();
+  await ana.getByTestId('area-warning').filter({ hasText: 'Your own side is in it too' }).waitFor();
+  check((await ana.getByTestId('inside-Ana').innerText()).includes('your side'), 'she would hit herself');
+
+  // Dragged a little: it goes along with the finger, and the list follows.
+  const spot = async () => ana.getByTestId('area-preview').getAttribute('data-target');
+  const before = await spot();
+  const hold = { x: at.x + square * 2, y: at.y + square };
+  await ana.mouse.move(hold.x, hold.y);
+  await ana.mouse.down();
+  await ana.mouse.move(hold.x + square, hold.y, { steps: 4 });
+  await ana.mouse.up();
+  await until(async () => (await spot()) !== before, 'the area goes along with the finger');
+
+  // "Move it for me": nobody of her side in it any more, still someone to hit.
+  await ana.getByTestId('move-area').click();
+  await ana.getByTestId('area-warning').waitFor({ state: 'detached' });
+  check((await ana.locator('[data-testid^="inside-"]').count()) > 0, 'enemies are still in it');
+  await ana.getByTestId('cast').click();
+  await ana.getByTestId('attack-result').waitFor();
 }

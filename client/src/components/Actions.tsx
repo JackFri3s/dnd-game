@@ -6,6 +6,7 @@ import { OtherActions } from './OtherActions.tsx';
 import { HelpButton } from './RulesHelp.tsx';
 import { useSight } from './FogLayer.tsx';
 import type { Area, DiceRoll, Highlight, RoomState, SpellCast, Token } from '../../../shared/protocol.ts';
+import { spareSpot } from '../../../shared/aim.ts';
 import { areaSquares, describeArea, dist, fromCaster, inAreaSquares, inRange, type AreaSpec, type Point } from '../../../shared/geometry.ts';
 import { spanOf, squaresText } from '../../../shared/grid.ts';
 import { signed, spellDiceAt, durationRounds, type Ability, type AreaShape, type Character, type RulesData, type RulesSpell } from '../../../shared/rules.ts';
@@ -56,6 +57,16 @@ export interface Aim {
 /** What starts an aim: the spot comes from the map. */
 export type AimStart = Omit<Aim, 'target' | 'slotLevel'> & { slotLevel?: number };
 
+/** Where an area really goes when this spot is meant: a ball on a corner where four squares meet, a cube along the squares. */
+function onGrid({ spec, rangeFt }: Pick<AimStart, 'spec' | 'rangeFt'>, p: Point): Point {
+  if (spec.shape === 'sphere' || spec.shape === 'cylinder') return { x: Math.round(p.x), y: Math.round(p.y) };
+  if (spec.shape === 'cube' && !fromCaster(spec, rangeFt)) {
+    const half = Math.max(1, Math.round(spec.sizeFt / 5)) / 2;
+    return { x: Math.round(p.x - half) + half, y: Math.round(p.y - half) + half };
+  }
+  return { x: Math.round(p.x * 4) / 4, y: Math.round(p.y * 4) / 4 };
+}
+
 /** Everything a page needs to aim and cast an area. */
 export function useAim(store: GameStore, state: RoomState, highlight: LocalHighlight) {
   const [aim, setAim] = useState<Aim | null>(null);
@@ -98,11 +109,22 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
   const inside = spares ? covered.filter((x) => !x.ally) : covered;
   const spared = spares ? covered.filter((x) => x.ally).map((x) => x.token) : [];
 
+  // Its own side is in it: is there a spot close by that spares them?
+  const friends = inside.filter((x) => x.ally).map((x) => x.token);
+  const better = useMemo(() => {
+    if (!friends.length || !aim?.target || !token) return null;
+    // (all of the side has to stay out, not just the ones in it now)
+    const own = fromCaster(aim.spec, aim.rangeFt);
+    const around = state.tokens.filter((t) => seen(t) && !t.conditions?.includes('dead') && dist(t, aim.target!) < 40);
+    return spareSpot(aim.spec, token, aim.target, aim.rangeFt, spanOf(token) || 1, around.filter((t) => isAlly(token, t) && (t.id !== token.id || !own)), around.filter((t) => !isAlly(token, t)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [squares, state.tokens]);
+
   function tapMap(tapped: Point) {
     if (!aim || !token) return;
-    // Spheres and cylinders are centred on a corner of squares (where four squares meet).
-    const round = aim.spec.shape === 'sphere' || aim.spec.shape === 'cylinder';
-    const at = round ? { x: Math.round(tapped.x), y: Math.round(tapped.y) } : tapped;
+    const at = onGrid(aim, tapped);
+    // (dragged, but still over the same squares)
+    if (aim.target && dist(aim.target, at) < 0.01) return;
     const self = fromCaster(aim.spec, aim.rangeFt);
     if (!self && aim.rangeFt !== null && !inRange(token, at, aim.rangeFt) && dist(token, at) > 0.5) {
       setError('That is out of range.');
@@ -118,8 +140,7 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
     setError(null);
     // An area around the caster (Spirit Guardians) is already where it goes: no tap needed.
     const caster = state.tokens.find((t) => t.id === next.tokenId);
-    const round = next.spec.shape === 'sphere' || next.spec.shape === 'cylinder';
-    const target = next.spec.shape === 'emanation' && caster ? { x: caster.x, y: caster.y } : at ? (round ? { x: Math.round(at.x), y: Math.round(at.y) } : { x: at.x, y: at.y }) : null;
+    const target = next.spec.shape === 'emanation' && caster ? { x: caster.x, y: caster.y } : at ? onGrid(next, at) : null;
     setAim({ ...next, slotLevel: next.slotLevel ?? next.spellLevel, target });
     // Show the spell's range on this screen while aiming.
     if (next.rangeFt && !fromCaster(next.spec, next.rangeFt)) highlight.setLocal({ tokenId: next.tokenId, kind: 'spell', feet: next.rangeFt, label: next.label });
@@ -178,7 +199,7 @@ export function useAim(store: GameStore, state: RoomState, highlight: LocalHighl
     }
   }
 
-  return { aim, preview, inside, spared, error, tapMap, start, cancel, cast, setSlotLevel: (n: number) => aim && setAim({ ...aim, slotLevel: n }) };
+  return { aim, preview, inside, spared, better, error, tapMap, start, cancel, cast, setSlotLevel: (n: number) => aim && setAim({ ...aim, slotLevel: n }) };
 }
 
 /** Choose the spell slot to cast with (higher slots make many spells stronger). */
@@ -201,8 +222,9 @@ function SlotPicker({ levels, value, onChange }: { levels: number[]; value: numb
 /** The bar shown while aiming: what is being cast, the slot, and Cast / Cancel. */
 export function AimBar({ aimState, character, rules, onRoll }: { aimState: ReturnType<typeof useAim>; character: Character | null; rules: RulesData | null; onRoll?: (r: DiceRoll) => void }) {
   const { unit } = useSettings();
-  const { aim, preview, error, inside, spared } = aimState;
+  const { aim, preview, error, inside, spared, better } = aimState;
   const allies = inside.filter((x) => x.ally);
+  const foes = inside.length - allies.length;
   // Keep the Cast button in view in a short actions card (again once a spot is picked).
   const barRef = useRef<HTMLDivElement>(null);
   useReveal(barRef, aim ? `${aim.label}:${!!preview}` : null);
@@ -222,24 +244,29 @@ export function AimBar({ aimState, character, rules, onRoll }: { aimState: Retur
         </span>
       </div>
       <p className="hint">
-        {aim.spec.shape === 'emanation' ? 'It goes with you, centred on you.' : preview ? 'Tap somewhere else to move it, or cast it.' : self ? 'Tap the map to point it.' : `Tap a spot within ${aim.rangeFt === null ? 'range' : formatDistance(aim.rangeFt, unit)} to place it.`}
+        {aim.spec.shape === 'emanation' ? 'It goes with you, centred on you.' : preview ? self ? 'Drag it round to point it, then cast it.' : 'Drag it to move it, then cast it.' : self ? 'Tap the map to point it.' : `Tap a spot within ${aim.rangeFt === null ? 'range' : formatDistance(aim.rangeFt, unit)} to place it.`}
         {aim.spellLevel > 0 && !aim.via && !levels.length ? ' No spell slots left of this level or higher.' : ''}
       </p>
       {preview && (
         <div className={`area-inside ${allies.length ? 'warn' : ''}`} data-testid="area-inside">
           {inside.length ? (
-            <>
-              <strong>{inside.length === 1 ? '1 creature inside:' : `${inside.length} creatures inside:`}</strong>{' '}
-              {inside.map((x, i) => (
+            <div className="inside-chips">
+              {[...inside].sort((a, b) => Number(b.ally) - Number(a.ally)).map((x) => (
                 <span key={x.token.id} className={x.ally ? 'ally' : ''} data-testid={`inside-${x.token.name}`}>
-                  {i ? ', ' : ''}
-                  {x.ally ? `${x.token.name} (your side)` : x.token.name}
+                  <span translate="no">{x.token.name}</span>
+                  {x.ally && <small>your side</small>}
                 </span>
               ))}
-              {allies.length > 0 && <div className="hint">Careful: the spell hits your own side too.</div>}
-            </>
+            </div>
           ) : (
             'Nobody inside yet.'
+          )}
+          {allies.length > 0 && (
+            <p className="inside-warning" data-testid="area-warning">
+              <strong>Your own side is in it too.</strong>{' '}
+              {better && <span>{better.move === 'turn' ? 'Turn it a little and they are safe.' : `Move it ${formatDistance(better.move.ft, unit)} ${better.move.way} and they are safe.`}</span>}{' '}
+              {better && better.foes < foes && <span>{`Then ${better.foes} of the ${foes} enemies stay in it.`}</span>}
+            </p>
           )}
           {spared.length > 0 && <div className="hint" data-testid="area-spared">Your side is spared: {spared.map((t) => t.name).join(', ')}.</div>}
         </div>
@@ -248,8 +275,13 @@ export function AimBar({ aimState, character, rules, onRoll }: { aimState: Retur
       {error && <p className="error">{error}</p>}
       <div className="button-row">
         <button className="button" onClick={aimState.cancel}>Cancel</button>
-        <button className="button primary" disabled={!preview} onClick={() => aimState.cast(character).then((r) => r && onRoll?.(r))} data-testid="cast">
-          Cast <span translate={aim.spell ? 'no' : undefined}>{aim.label}</span>
+        {better && (
+          <button className="button primary" onClick={() => aimState.tapMap(better.target)} data-testid="move-area">
+            Move it for me
+          </button>
+        )}
+        <button className={`button ${better ? '' : 'primary'}`} disabled={!preview} onClick={() => aimState.cast(character).then((r) => r && onRoll?.(r))} data-testid="cast">
+          {allies.length ? 'Cast anyway' : <>Cast <span translate={aim.spell ? 'no' : undefined}>{aim.label}</span></>}
         </button>
       </div>
     </div>

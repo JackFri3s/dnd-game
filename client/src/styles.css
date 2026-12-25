@@ -854,8 +854,12 @@ button.turn-use-box:hover { background: var(--accent-soft); }
 .death-marks { display: inline-flex; align-items: center; gap: 3px; font: 600 var(--fs-xs) var(--font-ui); }
 .death-marks .dim { opacity: 0.25; }
 .area-inside { margin: 6px 0; padding: 6px var(--sp-2); font-size: var(--fs-s); }
-.area-inside.warn { border-color: #d97706; }
-.area-inside .ally { color: #b45309; font-weight: 700; }
+.area-inside.warn { border-color: var(--range); }
+.inside-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.inside-chips > span { display: inline-flex; align-items: baseline; gap: 5px; padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); }
+.inside-chips .ally { border-color: var(--range); color: var(--range); font-weight: 700; }
+.inside-warning { margin: 6px 0 0; }
+.inside-warning strong { color: var(--range); }
 
 /* ---------- Characters ---------- */
 .overlay { position: fixed; inset: 0; z-index: 50; overflow-y: auto; -webkit-overflow-scrolling: touch; }
