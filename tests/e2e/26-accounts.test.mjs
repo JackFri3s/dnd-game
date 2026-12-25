@@ -1,5 +1,5 @@
-// Accounts and co-DMs: the DM signs in with an emailed link (the test server hands the link
-// back instead of emailing it); on a second device, signed in to the same account, the
+// Accounts and co-DMs: the DM signs in with the code from an email, or the link in it (the test
+// server hands both back instead of emailing them); on a second device, signed in to the same account, the
 // campaign is there and the DM joins the game as co-DM without typing its key. A third
 // device needs the campaign key; the main DM can remove a co-DM.
 import { check, device, startGame } from './helpers.mjs';
@@ -13,13 +13,30 @@ async function signIn(t, page, email) {
   check((await page.getByTestId('signed-in').innerText()).includes(email), 'signed in with that address');
 }
 
+/** With the code, as on an installed app: closed and opened again while its owner looks for it. */
+async function signInWithCode(t, page, email) {
+  await page.goto(t.base + '/signin');
+  await page.getByTestId('account-email-input').fill(email);
+  await page.getByTestId('send-sign-in').click();
+  const code = (await page.getByTestId('test-sign-in-code').innerText()).trim();
+  await page.goto(t.base + '/');
+  await page.goto(t.base + '/signin');
+  await page.getByText(email).waitFor();
+  await page.getByTestId('sign-in-code').fill(code === '00000000' ? '11111111' : '00000000');
+  await page.getByTestId('use-sign-in-code').click();
+  await page.getByTestId('sign-in-error').filter({ hasText: "That code isn't right" }).waitFor();
+  await page.getByTestId('sign-in-code').fill(code);
+  await page.getByTestId('use-sign-in-code').click();
+  await page.getByTestId('signed-in').filter({ hasText: email }).waitFor();
+}
+
 export default async function (t) {
   const { dm, code } = await startGame(t, { players: [], start: false });
   const email = `dm-${Date.now()}@example.com`;
 
   // The DM signs in on their own device: the campaign goes to the account.
   const dmSettings = await dm.context().newPage();
-  await signIn(t, dmSettings, email);
+  await signInWithCode(t, dmSettings, email);
   await dmSettings.goto(t.base + '/settings');
   await dmSettings.getByTestId('account-email').filter({ hasText: email }).waitFor();
   await dmSettings.close();

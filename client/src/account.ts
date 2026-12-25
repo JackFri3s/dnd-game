@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react';
+import { getLang } from './i18n.ts';
 import { forgetKept } from './kept.ts';
 import { credentials } from './device.ts';
 import { api, read, write } from './socket.ts';
 
-// Signing in (optional): a link sent by email. The account keeps a DM's list of campaigns,
+// Signing in (optional): a code or a link sent by email. The account keeps a DM's list of campaigns,
 // so it follows them to every device they sign in on.
 
 const KEY = 'dnd.account';
@@ -39,14 +40,37 @@ export function useAccount(): { email: string } | null {
   );
 }
 
-/** Sends the sign-in link. While testing on this computer the server returns it instead. */
-export function startSignIn(email: string) {
-  return api<{ ok: true; link?: string }>('/api/auth/start', { method: 'POST', body: JSON.stringify({ email }) });
+/** The email this device waits for, kept because an installed app may be closed while its owner looks for the code. */
+const ASKED = 'dnd.signin';
+const ASKED_MS = 20 * 60 * 1000;
+export function askedFor(): string | null {
+  try {
+    const { email, at } = JSON.parse(read(ASKED) ?? '') as { email: string; at: number };
+    return Date.now() - at < ASKED_MS ? email : null;
+  } catch {
+    return null;
+  }
+}
+export const forgetAsked = () => void write(ASKED, null);
+
+/** Sends the sign-in email. While testing on this computer the server returns what it says instead. */
+export async function startSignIn(email: string) {
+  const res = await api<{ ok: true; link?: string; digits?: string }>('/api/auth/start', { method: 'POST', body: JSON.stringify({ email, lang: getLang(), ...(await credentials()) }) });
+  write(ASKED, JSON.stringify({ email, at: Date.now() }));
+  return res;
+}
+
+/** Uses the code from the email, on the device that asked for it. */
+export async function finishWithCode(email: string, digits: string) {
+  const res = await api<Stored>('/api/auth/finish', { method: 'POST', body: JSON.stringify({ email, digits, ...(await credentials()) }) });
+  forgetAsked();
+  set(res);
 }
 
 /** Uses the link (its part after #) on this device. */
 export async function finishSignIn(code: string) {
   const res = await api<Stored>('/api/auth/finish', { method: 'POST', body: JSON.stringify({ code, ...(await credentials()) }) });
+  forgetAsked();
   set(res);
   return res;
 }
