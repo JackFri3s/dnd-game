@@ -202,7 +202,8 @@ test('a DM whose place is taken gets it back with the campaign key, or the accou
     await sessionRequests['dm:lead'](p.as('me'), {} as never);
     assert.ok(!room.members.me.coDm && room.members['dm-dev'].coDm);
     await sessionRequests['dm:kick'](p.as('me'), { memberId: 'dm-dev', keepOut: true } as never);
-    assert.deepEqual(p.dropped, ['other-device CAMPAIGN01']);
+    // (what is on that device or its account stays theirs)
+    assert.deepEqual(p.dropped, []);
     await assert.rejects(sessionRequests.join(p.as('dm-dev'), { role: 'dm', name: 'Eve', seat: null, coDmKey: 'CAMPAIGN01' } as never), /removed you/);
   }
 });
