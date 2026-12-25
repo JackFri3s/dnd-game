@@ -1098,7 +1098,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .group-hits .hit { color: var(--range); font-weight: 700; }
 .group-hits .miss { color: var(--text-soft); }
 .aim-lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 4; }
-.aim-lines line { stroke: var(--range); stroke-width: max(4px, calc(2px * var(--inv))); stroke-dasharray: 14 10; opacity: 0.55; }
+.aim-lines line { stroke: #e2452f; stroke-width: max(4px, calc(2px * var(--inv))); stroke-dasharray: 14 10; opacity: 0.8; }
 .aim-lines line.lit { opacity: 1; stroke-width: max(7px, calc(3px * var(--inv))); }
 
 /* Something else, and rolls the DM asks for (Attempts.tsx). */
@@ -1113,7 +1113,7 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .roll-ask-what b { font: 400 var(--fs-huge)/1.1 var(--font-head); color: var(--accent); }
 .attempt-edge { position: absolute; top: 24px; left: 50%; translate: -50% 0; z-index: 25; width: max-content; max-width: min(90%, 560px); pointer-events: none; }
 .player-layout .attempt-edge { top: 130px; }
-.dm-layout .attempt-edge { top: 64px; }
+.dm-layout .attempt-edge { top: 64px; z-index: 11; }
 .attempt-result { display: flex; gap: var(--sp-3); align-items: center; padding: 14px 22px; border-radius: var(--r); background: var(--paper); background-color: var(--bg); color: var(--text); border-left: 6px solid var(--ok); box-shadow: var(--burn), var(--lift); pointer-events: auto; }
 .attempt-result.bad { border-left-color: var(--range); }
 .attempt-result > div { display: grid; gap: 2px; }

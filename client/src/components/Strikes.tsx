@@ -15,7 +15,10 @@ export type SeenStrike = ReturnType<typeof useStrikes>[number];
 export function useStrikes(store: GameStore) {
   const { strikes } = useGame(store);
   const [now, setNow] = useState(Date.now());
-  const fresh = strikes.filter((s) => Date.now() - s.at < LINE_MS);
+  // (a group's attacks stay until its last one: a Reaction in between can take a while)
+  const newest = strikes[strikes.length - 1];
+  const recent = (s: { at: number }) => Date.now() - s.at < LINE_MS;
+  const fresh = strikes.filter((s) => recent(s) || (!!s.together && s.together === newest.together && recent(newest)));
   useEffect(() => {
     if (!fresh.length) return;
     const t = setTimeout(() => setNow(Date.now()), 500);
