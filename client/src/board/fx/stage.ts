@@ -179,6 +179,8 @@ export class Stage {
   widest = 0;
   private walls: Seg[] = [];
   private seen = new Map<string, Shape | null>();
+  private roofsOf: Point[][] | null = null;
+  private roofs: (Shape & { r: number })[] = [];
 
   constructor(public pics: Pictures) {
     for (const c of [this.under, this.over]) c.scale.set(1 / UNIT);
@@ -206,6 +208,16 @@ export class Stage {
     if (this.seen.size > 60) this.seen.clear();
     this.seen.set(key, made);
     return made;
+  }
+
+  setRoofs(roofs: Point[][]) {
+    if (roofs === this.roofsOf) return;
+    this.roofsOf = roofs;
+    this.roofs = roofs.map((poly) => {
+      const pts = poly.map((p) => ({ x: p.x * UNIT, y: p.y * UNIT }));
+      const centre = { x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length };
+      return { centre, pts, r: Math.max(...pts.map((p) => Math.hypot(p.x - centre.x, p.y - centre.y))) };
+    });
   }
 
   /** A picture. */
@@ -260,14 +272,32 @@ export class Stage {
   private shine() {
     // (the strongest few: more than that nobody can tell apart)
     const lights = this.lights.sort((a, b) => b.k * b.r - a.k * a.r).slice(0, this.most < MOST.full ? 5 : 10);
-    for (const l of lights) {
+    // (several in one spot add up to a bright one, not to white)
+    const strong = lights.map((l, i) => l.k / lights.slice(0, i).reduce((sum, o) => sum + o.k * clamp(1.15 - Math.hypot(o.x - l.x, o.y - l.y) / o.r), 1));
+    // (at night there is less to brighten, so it takes more)
+    const dark = Math.min(1.9, 1 / Math.max(0.3, (((this.dim >> 16) & 255) * 0.35 + ((this.dim >> 8) & 255) * 0.5 + (this.dim & 255) * 0.15) / 255));
+    for (const [i, l] of lights.entries()) {
       const shape = this.reach(l.x, l.y, l.r);
       // "Multiply" with a colour without opacity gives ground × (1 + light): the painting gets brighter.
-      for (let k = Math.min(3, l.k); k > 0.02; k -= 1) {
+      for (let k = Math.min(2.6, strong[i]) * dark; k > 0.02; k -= 1) {
         const o = { w: 2 * l.r, a: Math.min(1, k), tint: l.colour };
         if (shape) this.pools.light.shape(this.pics.light, l.x, l.y, o, shape, 0xffffff);
         else this.pools.light.sprite(this.pics.light, l.x, l.y, o, 0xffffff);
         this.pieces++;
+      }
+      // (what stands high takes the light too, a little less of it)
+      if (i < 3 && l.r > 100)
+        for (const roof of this.roofs) {
+          if (Math.hypot(roof.centre.x - l.x, roof.centre.y - l.y) > l.r + roof.r || inside(roof, l.x, l.y)) continue;
+          this.pools.light.shape(this.pics.light, l.x, l.y, { w: 2 * l.r, a: Math.min(1, 0.6 * strong[i] * dark), tint: l.colour }, roof, 0xffffff);
+          this.pieces++;
+        }
+      // (brown ground has no blue to brighten: a blue light also lies on it as a haze)
+      const [red, blue] = [l.colour >> 16, l.colour & 255];
+      if (blue > red) {
+        this.clip = shape;
+        this.wide('fx', 'soft', l.x, l.y, { w: 1.7 * l.r, a: 0.09 * Math.min(2, strong[i]) * (blue / 255), tint: l.colour, add: true });
+        this.clip = null;
       }
     }
   }
@@ -309,7 +339,7 @@ export class Stage {
     const { kept, high } = this.keeping;
     this.keeping = null;
     this.clip = null;
-    if (kept.length) this.marks.push({ kept, high: false });
+    if (kept.length) this.marks.push({ kept, high: false, ...(area ? { area } : {}) });
     if (high.length && area) this.marks.push({ kept: high, high: true, area });
     // (at most so many: the oldest go)
     const most = this.most < MOST.full ? 160 : 420;
@@ -317,9 +347,9 @@ export class Stage {
     while (n > most && this.marks.length > 1) n -= this.marks.shift()!.kept.length;
     this.layMarks();
   }
-  /** Marks of areas that are over go; with `all`, every one. Whether something changed. */
+  /** Marks of areas that are over go; with `all`, those of no area too. Whether something changed. */
   clean(areas: (id: string) => boolean, all = false): boolean {
-    const left = all ? [] : this.marks.filter((m) => !m.area || areas(m.area));
+    const left = this.marks.filter((m) => (m.area ? areas(m.area) : !all));
     if (left.length === this.marks.length) return false;
     this.marks = left;
     this.layMarks();

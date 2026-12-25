@@ -22,17 +22,22 @@ function matter(a: Act, power: Power, x: number, y: number, w: number, t: number
     case 'fire':
       return F.flame(x, y, w, t, seed, k, seed % 3 ? undefined : ['fire43', 'fire45', 'fire46', 'fire47']);
     case 'cold':
-      S.s('over', ICE[seed % 5], x, y, { w: w * (0.55 + 0.25 * luck(seed, 2)) * back(clamp(k * 1.6)), rot: turn, a: clamp(k * 2), tint: 0xc4e8ff });
+      S.s('over', SMOKES[seed % 3], x, y, { w: w * 1.9, rot: turn + t * 0.3, a: 0.3 * k, tint: c.smoke });
+      S.s('over', ICE[seed % 5], x, y, { w: w * (0.3 + 0.35 * luck(seed, 2)) * back(clamp(k * 1.6)), rot: turn, a: clamp(k * 2), tint: 0xc4e8ff });
       S.s('fx', 'soft', x, y, { w: w * 1.1, a: 0.3 * k, tint: c.light, add: true });
       return S.s('fx', 'spark12', x, y, { w: w * 0.9, rot: turn, a: 0.5 * k * S.flicker(t, seed), tint: c.hot, add: true });
     case 'lightning': {
       const i = Math.floor(t * (S.calm ? 5 : 16) + seed * 3);
-      S.s('fx', ['zap1', 'zap3', 'zap4', 'spark1', 'spark4'][Math.floor(luck(i, seed) * 5)], x, y, { w: w * (0.9 + 0.5 * luck(i, seed + 1)), rot: luck(i, seed + 2) * 6.28, a: k * (0.55 + 0.45 * luck(i, seed + 3)), tint: c.hot, add: true });
+      S.s('fx', ['zap1', 'zap3', 'zap4', 'spark1', 'spark4'][Math.floor(luck(i, seed) * 5)], x, y, { w: w * (0.9 + 0.5 * luck(i, seed + 1)), rot: luck(i, seed + 2) * 6.28, a: k * (0.3 + 0.4 * luck(i, seed + 3)), tint: 0xb4c8ff, add: true });
       return S.s('fx', 'soft', x, y, { w: w * 0.9, a: 0.3 * k, tint: c.light, add: true });
     }
     case 'thunder':
       S.s('over', SMOKES[seed % 3], x, y, { w: w * 1.2, rot: turn + t, a: 0.5 * k, tint: c.smoke });
-      return S.s('fx', 'hoop4', x, y, { w: w * (0.6 + 0.6 * (1 - k)), rot: turn, a: 0.6 * k, tint: c.hot, add: true });
+      for (let i = 0; i < 4; i++) {
+        const [an, far] = [luck(i, seed + 5) * 6.28, w * (0.2 + 0.7 * (1 - k)) * (0.5 + luck(i, seed + 6))];
+        S.s('over', 'speck', x + Math.cos(an) * far, y + Math.sin(an) * far, { w: 3 + 4 * luck(i, seed + 7), sx: 1.4, rot: an, a: k, tint: i % 2 ? 0x2a221a : 0x6a5c4c });
+      }
+      return;
     case 'acid':
     case 'poison':
       S.s('over', SMOKES[seed % 3], x, y, { w: w * (1.15 + 0.3 * (1 - k)), rot: turn + t * 0.5, a: 0.75 * k, tint: c.smoke });
@@ -43,9 +48,10 @@ function matter(a: Act, power: Power, x: number, y: number, w: number, t: number
       }
       return;
     case 'necrotic':
-      S.s('over', ['smd6', 'smd9', 'smd13'][seed % 3], x, y, { w: w * 1.5, rot: turn + t * 0.8, a: 0.85 * k });
-      S.s('over', SMOKES[seed % 3], x, y, { w: w * 0.9, rot: turn - t, a: 0.45 * k, tint: c.deep });
-      return S.s('fx', 'arc7', x, y, { w: w * 0.9, rot: turn + t * 3, a: 0.5 * k * S.flicker(t, seed), tint: c.spark, add: true });
+      S.s('over', ['smd6', 'smd9', 'smd13'][seed % 3], x, y, { w: w * 2.1, rot: turn + t * 0.8, a: 0.8 * k });
+      S.s('over', ['puff12', 'puff14', 'puff16'][seed % 3], x + 6, y - 5, { w: w * 1.5, rot: turn - t * 0.7, a: 0.3 * k, tint: 0x4a2a7c });
+      S.s('fx', 'soft', x, y, { w: w * 1.3, a: 0.16 * k, tint: c.deep, add: true });
+      return seed % 4 ? undefined : S.s('fx', ['bolt1', 'bolt2', 'bolt3'][Math.floor(t * 9 + seed) % 3], x, y, { w: w * 1.5, rot: turn + t * 0.6, a: 0.7 * k * S.flicker(t, seed), tint: c.spark, add: true });
     case 'radiant':
       S.s('fx', 'soft', x, y, { w: w * 1.3, a: 0.4 * k, tint: c.light, add: true });
       S.s('fx', 'spark12', x, y, { w: w * 1.2, rot: turn + t, a: 0.8 * k * (0.6 + 0.6 * S.flicker(t, seed)), tint: c.hot, add: true });
@@ -84,7 +90,7 @@ export function flourish(a: Act, h: Hit, power: Power, ang: number) {
       for (let i = 0; i < Math.ceil(3 * few); i++) F.flame(x + (i - 1) * 9 * z, y + (i % 2 ? -7 : 5) * z, 24 * k * z, t, i + 11 + seed, 0.85 * k, ['small3', 'fire15', 'small8', 'fire10', 'fire13', 'fire14']);
       for (let i = 0; i < 3 * few; i++) {
         const u = (t * 0.8 + i / 3) % 1;
-        if (t > 0.2) S.s('top', ['smd6', 'smd9', 'smd13'][i], x + 14 * u, y - 34 * u, { w: 26 + 36 * u, a: 0.34 * Math.sin(u * 3.14) * k, rot: u + i });
+        if (t > 0.6) S.s('top', ['smd6', 'smd9', 'smd13'][i], x + 14 * u, y - 34 * u, { w: 26 + 36 * u, a: 0.3 * Math.sin(u * 3.14) * k, rot: u + i });
       }
       F.embers(x, y, 24 * few, t, 0.9, { r: 64 * z, seed });
       if (!scene.area) S.s('decal', 'blastB', q.x, q.y + 2, { w: 52 * z, a: 0.42 * clamp(t * 5), rot: 1 });
@@ -113,7 +119,7 @@ export function flourish(a: Act, h: Hit, power: Power, ang: number) {
     case 'poison':
       for (let i = 0; i < 6 * few; i++) matter(a, power, x + (luck(i, seed) - 0.5) * q.r * 1.4, y + (luck(i, seed + 1) - 0.5) * q.r * 1.2, 34 * z, t, i + seed, k * clamp(t * 7 - i * 0.2));
       F.embers(x, y, 18 * few, t, 0.8, { r: 46 * z, seed, tint: c.spark, halo: c.deep, rise: -20 });
-      if (power === 'acid' && !scene.area) S.s('decal', `spl${1 + (seed % 7)}`, q.x, q.y + 6, { w: 50 * z, a: 0.7 * clamp(t * 5), rot: seed, tint: 0x9cd048 });
+      if (power === 'acid' && !scene.area) S.s('decal', SMOKES[seed % 3], q.x, q.y + 6, { w: 74 * z, a: 0.7 * clamp(t * 5), rot: seed, tint: 0x5c7c1c });
       return;
     case 'necrotic':
       for (let i = 0; i < 5 * few; i++) {
@@ -304,7 +310,7 @@ function ray(a: Act, m: Spell) {
         const u = (luck(i, 3) + t * 1.8) % 1;
         S.s('fx', 'speck', mix(from.x, to.x, u) + (luck(i, 4) - 0.5) * 24, mix(from.y, to.y, u) + (luck(i, 5) - 0.5) * 24, { w: 4, a: k * (1 - u * 0.4), tint: c.spark, add: true });
       }
-      for (const u of [0.1, 0.5, 0.9]) S.light(mix(from.x, to.x, u), mix(from.y, to.y, u), 150 + D * 0.2, c.light, 1.6 * k);
+      for (const u of [0.1, 0.5, 0.9]) S.light(mix(from.x, to.x, u), mix(from.y, to.y, u), 130 + D * 0.15, c.light, 1.2 * k);
       if (m.power === 'cold') for (let i = 0; i < D / 26; i++) S.s('over', ICE[i % 5], mix(from.x, to.x, luck(i, 8)), mix(from.y, to.y, luck(i, 8)) + (luck(i, 9) - 0.5) * 20, { w: 9 + 8 * luck(i, 10), rot: i * 2, a: k, tint: 0xc4e8ff });
     }
     arrives(a, h, m.power, ang);
@@ -406,7 +412,7 @@ function strikeDown(a: Act, m: Spell) {
         S.s('fx', 'fork2', x, y, { w: 110 * z, ay: 0.98, rot: (luck(j, 2) - 0.5) * 0.7, sy: 1.8, a: k, tint: 0xffffff, add: true });
         S.s('decal', 'blastB', x, y, { w: 60 * z, a: 0.5 * clamp(h.t * 6) });
       }
-      S.light(x, y, 260 * z, c.light, 2.6 * k);
+      S.light(x, y, 225 * z, c.light, 1.6 * k);
       F.wave(x, y, h.t, 0.45, 80 * z, c.hot, 0.9);
     }
     arrives(a, h, m.power, ang);
@@ -660,17 +666,38 @@ function fill(a: Act, power: Power, f: Field, b: number) {
     const D = R * out3(clamp(run));
     const [mx, my] = [X + (Math.cos(ang) * D) / 2, Y + (Math.sin(ang) * D) / 2];
     const n = Math.max(1, Math.round(D / 220));
-    for (const [w, al, tint] of [[70, 0.45, c.deep], [34, 0.85, c.light], [11, 1, 0xffffff]]) S.s('fx', 'soft', mx, my, { w: D * 1.2, sy: w / Math.max(1, D) / 1.2, rot: ang, a: al * over, tint, add: true });
+    // (what runs or drifts comes in gushes, no beam)
+    const gush = power === 'acid' || power === 'poison' || power === 'necrotic' || power === 'cold';
+    for (const [w, al, tint] of gush ? [[90, 0.35, c.deep]] : [[70, 0.45, c.deep], [34, 0.85, c.light], [11, 1, 0xffffff]]) S.s('fx', 'soft', mx, my, { w: D * 1.2, sy: w / Math.max(1, D) / 1.2, rot: ang, a: al * over, tint, add: true });
     const step = Math.floor(t * (S.calm ? 6 : 20));
-    if (power !== 'fire')
+    if (gush)
+      for (let i = 0; i < (R / 11) * S.q; i++) {
+        const u = (luck(i, 51) + b * 2.2) % 1;
+        if (u * R > D) continue;
+        const off = (luck(i, 52) - 0.5) * 34 * (0.5 + u);
+        const [px, py] = [X + Math.cos(ang) * u * R - Math.sin(ang) * off, Y + Math.sin(ang) * u * R + Math.cos(ang) * off];
+        const name = power === 'necrotic' ? ['smd6', 'smd9', 'smd13'][i % 3] : SMOKES[i % 3];
+        S.s('over', name, px, py, { w: 34 + 46 * u * luck(i, 53) + 10, sx: 1.5, rot: ang + (luck(i, 54) - 0.5) * 0.6, a: 0.85 * over, tint: power === 'necrotic' ? 0xffffff : c.smoke });
+        S.s('fx', 'soft', px, py, { w: 30, a: 0.35 * over, tint: c.light, add: true });
+      }
+    else if (power !== 'fire')
       for (let j = 0; j < 3; j++)
         for (let i = 0; i < n; i++) S.s('fx', ['bolt1', 'bolt2', 'bolt3'][(step + j + i) % 3], X + Math.cos(ang) * D * ((i + 0.5) / n), Y + Math.sin(ang) * D * ((i + 0.5) / n), { w: (D / n) * 1.04, sy: (2.6 - j * 0.6) * ((step + i + j) % 2 ? 1 : -1), rot: ang, a: (1 - j * 0.25) * over, tint: j ? c.light : c.hot, add: true });
     else for (let i = 0; i < n; i++) S.s('fx', 'line30', X + Math.cos(ang) * D * ((i + 0.5) / n), Y + Math.sin(ang) * D * ((i + 0.5) / n), { w: (D / n) * 1.1, sy: 3.4, rot: ang, a: over, add: true });
     for (let i = 0; i <= n; i++) S.light(X + (Math.cos(ang) * D * i) / n, Y + (Math.sin(ang) * D * i) / n, 240, c.light, 2 * over);
   } else if (f.kind === 'round' || f.kind === 'square') {
-    if (b < 0.16) S.flash(X, Y, R * 1.3, c.hot, 0.8 * (1 - b / 0.16));
-    const rings = power === 'thunder' ? 5 : 2;
-    for (let i = 0; i < rings; i++) F.wave(X, Y, b - i * 0.1, 0.55, R * 1.02, i % 2 ? c.light : c.hot, 0.9, power === 'thunder' ? (i % 2 ? 'hoop4' : 'ring') : 'ring');
+    if (b < 0.16) S.flash(X, Y, R * 1.3, c.hot, 0.5 * (1 - b / 0.16));
+    // A ragged front of it runs out, and thunder comes in waves.
+    const front = clamp(b / 0.5);
+    if (front < 1)
+      for (let i = 0; i < 22 * S.q; i++) {
+        const an = (i / (22 * S.q)) * 6.28 + luck(i, 61) * 0.3;
+        const r = R * out3(front) * (0.8 + 0.2 * luck(i, 62));
+        S.s('over', SMOKES[i % 3], X + Math.cos(an) * r, Y + Math.sin(an) * r, { w: 50 + 60 * luck(i, 63), rot: an, a: 0.7 * (1 - front), tint: c.smoke });
+        S.s('fx', 'soft', X + Math.cos(an) * r, Y + Math.sin(an) * r, { w: 70, a: 0.4 * (1 - front), tint: c.light, add: true });
+      }
+    const rings = power === 'thunder' ? 5 : 1;
+    for (let i = 0; i < rings; i++) F.wave(X, Y, b - i * 0.1, 0.55, R * 1.02, i % 2 ? c.light : c.hot, power === 'thunder' ? 0.9 : 0.4, power === 'thunder' ? (i % 2 ? 'hoop4' : 'ring') : 'ring');
     if (power === 'lightning' && b < 0.9) {
       const step = Math.floor(t * (S.calm ? 5 : 15));
       S.wide('fx', 'zaparea', X, Y, { w: R * 2 * out3(clamp(run)), rot: luck(step, 2) * 6.28, a: over * (0.5 + 0.5 * luck(step, 3)), tint: c.hot, add: true });
@@ -714,9 +741,9 @@ function fill(a: Act, power: Power, f: Field, b: number) {
       const spot = f.kind === 'round' || f.kind === 'square' ? { x: X + (luck(i, 41) - 0.5) * R, y: Y + (luck(i, 42) - 0.5) * R } : { x: X + Math.cos(ang) * R * u, y: Y + Math.sin(ang) * R * u };
       S.s('decal', i % 2 ? 'blastB' : 'blastA', spot.x, spot.y, { w: f.kind === 'cone' ? R * 0.75 * u + 30 : f.kind === 'line' ? 90 : R * 0.9, a: (power === 'fire' ? 0.5 : 0.36) * mark, rot: i * 2 });
     }
-  else if (power === 'acid') spread(f.g, { x: X / UNIT, y: Y / UNIT }, 9, 8).forEach((s, i) => S.s('decal', `spl${1 + (i % 7)}`, s.x, s.y, { w: 46 + 30 * luck(i, 9), rot: i, a: 0.55 * mark, tint: 0x9cd048 }));
+  else if (power === 'acid') spread(f.g, { x: X / UNIT, y: Y / UNIT }, 9, 8).forEach((s, i) => S.s('decal', SMOKES[i % 3], s.x, s.y, { w: 60 + 40 * luck(i, 9), rot: i, a: 0.6 * mark, tint: 0x5c7c1c }));
   else if (power === 'thunder') S.wide('decal', 'blastD', X, Y, { w: R * 1.6, a: 0.4 * mark });
-  else if (power === 'cold') spread(f.g, { x: X / UNIT, y: Y / UNIT }, 8, 8).forEach((s, i) => S.s('decal', SMOKES[i % 3], s.x, s.y, { w: 90, rot: i, a: 0.3 * mark, tint: 0xe4f4ff }));
+  else if (power === 'cold') spread(f.g, { x: X / UNIT, y: Y / UNIT }, 16, 8).forEach((s, i) => S.s('decal', SMOKES[i % 3], s.x, s.y, { w: 80 + 50 * luck(i, 9), rot: i, a: 0.45 * mark, tint: 0xdcf0ff }));
 }
 
 /** Areas with a look of their own. Those that stay (a web, a fog) leave it on the map while they last. */
@@ -742,14 +769,15 @@ function looks(a: Act, m: Spell, f: Field, b: number) {
       return S.light(X, Y, R * 1.4, c.light, 0.9 * (1 - between(b, 0.4, 1.6)));
     case 'tentacles':
       S.wide('decal', 'smd19', X, Y, { w: R * 2.1 * clamp(b * 4), a: 0.9 });
-      spread(f.g, at, 12, 6).forEach((s, i) => {
+      spread(f.g, at, Math.min(18, n), 6).forEach((s, i) => {
         const g = back(grow(s, i));
+        S.s('decal', 'smd19', s.x, s.y, { w: 62 * g, rot: i, a: 0.9 });
         const lean = 0.5 * Math.sin(t * 2.6 + i * 1.7);
-        for (const [tint, w, o] of [[0x0c0610, 1.3, 0], [0x38204e, 1, 0], [0x7c50a8, 0.36, -2]] as const)
-          for (let k = 0; k < 13; k++) {
-            const u = k / 12;
+        for (const [tint, w, o] of [[0x060308, 1.3, 0], [0x22142e, 1, 0], [0x583c74, 0.3, -3]] as const)
+          for (let k = 0; k < 16; k++) {
+            const u = k / 15;
             const bend = -1.571 + lean * u * 2 + (luck(i, 5) - 0.5);
-            S.s('over', 'speck', s.x + Math.cos(bend) * u * 58 * g + o, s.y + Math.sin(bend) * u * 58 * g, { w: 19 * (1.1 - 0.85 * u) * w * g, a: 1 - between(b, 2.6, 3.4), tint });
+            S.s('over', 'speck', s.x + Math.cos(bend) * u * 74 * g + o, s.y + Math.sin(bend) * u * 74 * g, { w: 24 * (1.1 - 0.85 * u) * w * g, a: 1 - between(b, 2.6, 3.4), tint });
           }
       });
       return S.light(X, Y, R * 1.3, c.light, 0.7 * (1 - between(b, 0.5, 2)));

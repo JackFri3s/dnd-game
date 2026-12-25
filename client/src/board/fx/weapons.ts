@@ -442,7 +442,8 @@ function slam(a: Act, m: Beast) {
   const z = Math.max(1, Math.min(2.4, (p?.r ?? 30) / 30));
   const [x, y] = [q.x - Math.cos(ang) * q.r * 0.6, q.y - Math.sin(ang) * q.r * 0.6];
   if (h.t > 0 && !missed(h.strike)) {
-    F.wave(x, y, h.t, 0.32, 46 * z * m.force, 0xffe8c8, 0.7);
+    // (a fist makes no ring in the air; an ogre's or a dragon's does)
+    if (z > 1.3) F.wave(x, y, h.t, 0.32, 46 * z * m.force, 0xffe8c8, 0.5);
     F.dust(x, y, h.t, ang, 10, 44 * z, h.seed + 5, 0.65);
     if (h.t < 0.14) S.s('fx', 'spark4', x, y, { w: 70 * z, a: 1 - h.t / 0.14, rot: ang, tint: 0xffe8c0, add: true });
     if (gore) for (const s of [-1, 1]) if (h.t < 0.24) S.s('fx', 'soft', x + Math.cos(ang + 1.571) * s * 9 * z, y + Math.sin(ang + 1.571) * s * 9 * z, { w: 70 * z, sy: 0.1, rot: ang + s * 0.12, a: 1 - h.t / 0.24, tint: 0xfff0d8, add: true });

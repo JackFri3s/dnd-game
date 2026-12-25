@@ -89,6 +89,7 @@ function From({ at, className, testId, line, children }: { at: number; className
 function numberOf(s: SeenStrike): { text: string; look: string } {
   if (s.healed !== undefined) return { text: `+${s.healed}`, look: 'heal' };
   if (s.damage > 0) return { text: String(s.damage), look: s.result === 'crit' ? 'crit' : 'hurt' };
+  if (s.condition && s.result === 'failed') return { text: s.condition[0].toUpperCase() + s.condition.slice(1), look: 'none' };
   return { text: s.result === 'miss' ? 'Miss' : s.result === 'saved' ? 'Resists' : 'No damage', look: 'none' };
 }
 

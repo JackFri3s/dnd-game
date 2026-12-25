@@ -3,6 +3,7 @@
 // scorched ground, a web) stays until the fight is over; who has fallen lies there.
 
 import type { Texture } from 'pixi.js';
+import type { Point } from '../../../../shared/geometry.ts';
 import type { Seg } from '../../../../shared/vision.ts';
 import { COLOURS, Pieces, type Body } from './pieces.ts';
 import { pictures } from './sheet.ts';
@@ -16,6 +17,8 @@ export interface EffectsSpec {
   scenes: Scene[];
   /** The walls that stop light and fire. */
   walls: Seg[];
+  /** The roofs that are on: a fire outside lights them up too. */
+  roofs: Point[][];
   /** The areas on the map now: a web is there as long as its area is. */
   areas: string[];
   fight: boolean;
@@ -131,6 +134,7 @@ export class Effects {
     const { spec } = this;
     if (!spec) return;
     stage.setWalls(spec.walls);
+    stage.setRoofs(spec.roofs);
     stage.blood = spec.blood;
     stage.calm = spec.calm || this.map.still();
     const most = spec.small ? MOST.light : MOST.full;
@@ -144,7 +148,7 @@ export class Effects {
     clearTimeout(this.ending);
     this.ending = setTimeout(() => {
       if (this.running.length) return this.fade(4000);
-      if (this.stage?.clean(() => false, true)) this.map.redraw();
+      if (this.stage?.clean((id) => !!this.spec?.areas.includes(id), true)) this.map.redraw();
     }, after);
   }
 
@@ -201,10 +205,13 @@ export class Effects {
   }
 
   private bodies(): Map<string, Body> {
+    // (who falls in a scene that still plays is moved by that scene, from where they stood)
+    const now = Date.now();
+    const falling = new Set(this.running.flatMap((s) => s.on.filter((o) => o.strike.fell && now >= o.hit).map((o) => o.to)));
     return new Map(
       this.map.standing().map((s): [string, Body] => [
         s.id,
-        { id: s.id, x: s.x * UNIT, y: s.y * UNIT, r: s.span * 30, look: s.a, bleeds: s.bleeds, pic: s.pic, w: s.w * UNIT, dx: 0, dy: 0, turn: 0, size: 1, flash: 0, flashColour: 0xffffff, fall: 0, burnt: false, alpha: 1, ...(s.down ? this.pose(s.id, true) : {}) },
+        { id: s.id, x: s.x * UNIT, y: s.y * UNIT, r: s.span * 30, look: s.a, bleeds: s.bleeds, pic: s.pic, w: s.w * UNIT, dx: 0, dy: 0, turn: 0, size: 1, flash: 0, flashColour: 0xffffff, fall: 0, burnt: false, alpha: 1, ...(s.down && !falling.has(s.id) ? this.pose(s.id, true) : {}) },
       ]),
     );
   }
@@ -247,9 +254,9 @@ export class Effects {
   /** A scene is over: its marks stay. */
   private finish(s: Scene) {
     const { stage } = this;
+    const bodies = stage && this.bodies();
     this.running = this.running.filter((x) => x !== s);
-    if (!stage) return;
-    const bodies = this.bodies();
+    if (!stage || !bodies) return;
     const lasts = s.move.act === 'spell' && s.move.look && s.move.look !== 'fireball' && s.move.look !== 'hail' ? s.area?.id : undefined;
     stage.keep(() => this.draw(s, s.ends, bodies, [...bodies.values()]), lasts);
     if (lasts && !this.spec?.areas.includes(lasts)) stage.clean((id) => !!this.spec?.areas.includes(id));
@@ -314,7 +321,7 @@ export class Effects {
         const len = (9 + 13 * q * clamp(best.d / 90)) * Math.max(1, b.r / 34);
         for (let i = 1; i <= 3; i++) S.s('shadow', b.pic, x + (Math.cos(best.a) * len * i) / 3, y + (Math.sin(best.a) * len * i) / 3, { ...look, w: look.w * (1 + 0.05 * i), a: 0.3 * q * b.alpha, tint: 0 });
       }
-      if (b.flash > 0.01) S.s('over', b.pic, x, y, { ...look, a: b.flash * 0.75, tint: b.flashColour, add: true });
+      if (b.flash > 0.01) S.s('over', b.pic, x, y, { ...look, a: b.flash * 0.55, tint: b.flashColour, add: true });
     }
   }
 
@@ -344,4 +351,4 @@ export class Effects {
 }
 
 /** The colour of someone who lies there: darker, or burnt black. */
-export const fallenTint = (p: Pose) => (p.fall ? mixColour(0xffffff, p.burnt ? 0x4a3a34 : 0xb9a49c, p.fall) : 0xffffff);
+export const fallenTint = (p: Pose) => (p.fall ? mixColour(0xffffff, p.burnt ? 0x756258 : 0xb9a49c, p.fall) : 0xffffff);

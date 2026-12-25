@@ -6,6 +6,8 @@ import { type Stance, stances } from '../../../shared/stand.ts';
 import { wayTo } from '../../../shared/walk.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { MapEngine } from '../board/engine.ts';
+import { drawPlace, roofedOver } from '../map/art.ts';
+import { partOutline } from '../../../shared/shapes.ts';
 import { bleeds } from '../board/fx/table.ts';
 import type { OverlaySpec, Picked, TokenSpec } from '../board/overlay.ts';
 import { elementOf } from '../board/elements.ts';
@@ -170,6 +172,7 @@ interface Props {
 }
 
 /** The hit layer's pixels a map unit before the camera's zoom (its children are laid out in these). */
+const NO_ROOFS: Point[][] = [];
 const U = 100;
 /** Screen pixels at the top of the DM's map under the toolbar: the Main Screen frame's label stays below them. */
 const FRAME_TOP_PX = 64;
@@ -1001,9 +1004,19 @@ export function MapBoard({
     ? { ...specOf({ ...goes, at: { ...goes.at, x: way!.at.x, y: way!.at.y, a: (Math.atan2(way!.at.y - way!.line[way!.line.length - 2].y, way!.at.x - way!.line[way!.line.length - 2].x) * 180) / Math.PI } }), id: 'ghost', ghost: true, tag: 0, dragging: true, current: false, chosen: 0, condition: null, bloodied: null, spells: 0, hp: null, cover: null }
     : null;
   // The blows and spells, played on the map (board/fx/).
+  const closedRoofs = useMemo(
+    () => (place ? roofedOver(place, drawPlace(place), new Set(openRoofs.split(','))).flatMap((b) => (b.parts?.length ? b.parts.map(partOutline) : [b.poly])) : []),
+    [place, openRoofs],
+  );
+  // (a house with its roof on is shut: no light falls in at a window, over its roof)
+  const walls = useMemo(
+    () => (place ? [...sightBlockers(place, state.doors), ...closedRoofs.flatMap((r) => r.map((p, i) => [p.x, p.y, r[(i + 1) % r.length].x, r[(i + 1) % r.length].y]))] : []),
+    [place, state.doors, closedRoofs],
+  );
   const effects: OverlaySpec['effects'] = {
     scenes: [...new Set(strikes?.map((s) => s.scene) ?? [])],
-    walls: place ? sightBlockers(place, state.doors) : [],
+    walls,
+    roofs: roofs === 'see-through' ? NO_ROOFS : closedRoofs,
     areas: state.areas.map((a) => a.id),
     fight: !!state.combat,
     calm: settings.effects === 'calm',

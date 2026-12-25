@@ -39,17 +39,17 @@ export const angle = (p: { x: number; y: number }, q: { x: number; y: number }) 
 /** Each power's colours: its light, its hottest, its sparks, its smoke. */
 export const COLOURS: Record<Power, { light: number; hot: number; spark: number; deep: number; smoke: number }> = {
   fire: { light: 0xff8c30, hot: 0xffc070, spark: 0xffc860, deep: 0xff5a14, smoke: 0x6e645c },
-  cold: { light: 0x7cc4ff, hot: 0xd4f0ff, spark: 0xe8f8ff, deep: 0x4aa4f0, smoke: 0xdcecf8 },
-  lightning: { light: 0x86a8ff, hot: 0xdce6ff, spark: 0xf4f8ff, deep: 0x5a7cff, smoke: 0x9aa4b8 },
-  thunder: { light: 0xa8b8e8, hot: 0xe8eeff, spark: 0xf0f4ff, deep: 0x8494d0, smoke: 0xc8c0b4 },
+  cold: { light: 0x5e9cff, hot: 0xd4f0ff, spark: 0xe8f8ff, deep: 0x4aa4f0, smoke: 0xdcecf8 },
+  lightning: { light: 0x6e8cff, hot: 0xdce6ff, spark: 0xf4f8ff, deep: 0x5a7cff, smoke: 0x9aa4b8 },
+  thunder: { light: 0x8c9ce0, hot: 0xe8eeff, spark: 0xf0f4ff, deep: 0x8494d0, smoke: 0xc8c0b4 },
   acid: { light: 0xa0e040, hot: 0xe4ff9c, spark: 0xd8ff70, deep: 0x6cb81c, smoke: 0xb8dc60 },
   poison: { light: 0x7cc850, hot: 0xc8f0a0, spark: 0xb4ec7c, deep: 0x4c9c34, smoke: 0x84b858 },
   necrotic: { light: 0x9060d8, hot: 0xc8a4ff, spark: 0xb48cf0, deep: 0x5c2ca8, smoke: 0x2c2036 },
-  radiant: { light: 0xffdc86, hot: 0xfff4cc, spark: 0xfff0b0, deep: 0xffc84a, smoke: 0xfff0c8 },
-  force: { light: 0xb48cff, hot: 0xecdcff, spark: 0xe0ccff, deep: 0x8c54f0, smoke: 0xb8a4dc },
+  radiant: { light: 0xffc868, hot: 0xfff4cc, spark: 0xfff0b0, deep: 0xffc84a, smoke: 0xfff0c8 },
+  force: { light: 0xa078ff, hot: 0xecdcff, spark: 0xe0ccff, deep: 0x8c54f0, smoke: 0xb8a4dc },
   psychic: { light: 0xf07cd0, hot: 0xffd0f0, spark: 0xffb4e4, deep: 0xc83ca4, smoke: 0xd8a0cc },
   nature: { light: 0xa8d860, hot: 0xe8f8b8, spark: 0xd0ec8c, deep: 0x6ca038, smoke: 0xa09060 },
-  arcane: { light: 0x8cb0ff, hot: 0xdce8ff, spark: 0xd0e0ff, deep: 0x5c80f0, smoke: 0xb0b8d8 },
+  arcane: { light: 0x7094ff, hot: 0xdce8ff, spark: 0xd0e0ff, deep: 0x5c80f0, smoke: 0xb0b8d8 },
 };
 
 const FLAMES = ['fire9', 'fire10', 'fire11', 'fire13', 'fire14', 'fire15'];
