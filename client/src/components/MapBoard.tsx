@@ -38,6 +38,8 @@ import { containersOf, type Container } from '../../../shared/treasure.ts';
 import { shownView } from '../camera.ts';
 import { downState } from '../down.ts';
 import { useArt } from '../art.ts';
+import { StrikeNumbers, type SeenStrike } from './Strikes.tsx';
+import { isHurt } from './Combat.tsx';
 import { ArtDefs, tokenSprite, tokenSquares } from './ArtSprites.tsx';
 
 export interface Camera {
@@ -113,6 +115,8 @@ interface Props {
   inArea?: { id: string; ally: boolean }[];
   /** Tapping a trap (players: one they found; the DM: any). */
   onTapTrap?: (trap: Trap) => void;
+  /** What just happened to whom: a number at each creature. */
+  strikes?: SeenStrike[];
   /** What people just said, by token: shown as speech bubbles. */
   bubbles?: Record<string, string>;
   selectedTrapId?: string | null;
@@ -192,6 +196,7 @@ export function MapBoard({
   inArea,
   onTapTrap,
   bubbles,
+  strikes,
   selectedTrapId,
   onTapFolk,
   waking,
@@ -781,7 +786,9 @@ export function MapBoard({
     const why = unseenBy(token);
     const pic = tokenSprite(art, token, state);
     const span = spanOf(token) || 1;
-    return { token, dragging, at, rotation, spells, out, conditionText, why, pic, span };
+    // (in a fight, everyone sees who is badly hurt)
+    const bloodied = !!state.combat && !out && isHurt(state, token);
+    return { token, dragging, at, rotation, spells, out, conditionText, bloodied, why, pic, span };
   });
   // Doors on this screen (only tappable ones catch taps).
   const doorList = useMemo(() => (place ? shownDoors(place, openRoofs, roofs === 'see-through') : []), [place, openRoofs, roofs]);
@@ -852,7 +859,7 @@ export function MapBoard({
     encounters: place?.encounters?.map((m, i) => ({ x: m.x, y: m.y, dy: encounterRows[i] ?? 1.75, text: `${m.count} × ${m.monster.replace(/-/g, ' ')}` })) ?? [],
     frame: tableArea ? { x: tableArea.center.x - tableArea.w / 2, y: tableArea.center.y - tableArea.h / 2, w: tableArea.w, h: tableArea.h } : null,
     path: drag && dragInfo ? { squares: squaresPath(squaresCovered(dragInfo.steps.slice(1), dragSpan)), line: dragInfo.steps, over: dragInfo.over || dragInfo.blocked } : null,
-    tokens: tokenInfo.map(({ token, dragging, at, rotation, spells, out, conditionText, why, pic, span }): TokenSpec => {
+    tokens: tokenInfo.map(({ token, dragging, at, rotation, spells, out, conditionText, bloodied, why, pic, span }): TokenSpec => {
       const sp = pic !== null && art ? art.index.sprites[pic] : null;
       // (the picture drawn one square across, as the old map did: k units per sprite pixel)
       const k = sp ? 1 / sp.fw / sp.u : 0;
@@ -877,6 +884,7 @@ export function MapBoard({
             : null,
         inArea: inArea?.some((x) => x.id === token.id) ? (inArea.find((x) => x.id === token.id)!.ally ? 'ally' : 'foe') : null,
         condition: conditionText ? { text: conditionText, dying: out === 'dying' } : null,
+        bloodied: bloodied ? mapText('Bloodied') : null,
         spells: spells.length,
         cover: coverMarks?.[token.id] ? String(coverMarks[token.id]) : null,
         unseen: !!why,
@@ -1139,7 +1147,7 @@ export function MapBoard({
           </>
         )}
         {chosen && 'at' in chosen && <div className="map-mark" style={box(chosen.at.x - 0.5, chosen.at.y - 0.5, 1, 1)} data-testid="chosen-spot" />}
-        {tokenInfo.map(({ token, dragging, at, rotation, spells, out, conditionText, why, pic, span }) => (
+        {tokenInfo.map(({ token, dragging, at, rotation, spells, out, conditionText, bloodied, why, pic, span }) => (
           <div
             key={token.id}
             className={`token ${token.kind} ${token.hidden ? 'hidden-token' : ''} ${selectedTokenId === token.id ? 'selected' : ''} ${dragging ? 'dragging' : ''} ${canDrag(token) ? 'draggable' : ''} ${currentTokenId === token.id ? 'current' : ''} ${out === 'out' ? 'down' : ''} ${out === 'dying' ? 'dying' : ''} ${out === 'stable' ? 'stable' : ''} ${chosen && 'tokenIds' in chosen && chosen.tokenIds.includes(token.id) ? 'chosen' : ''}`}
@@ -1171,6 +1179,7 @@ export function MapBoard({
             {out === 'dying' && <i className="dying-ring" data-testid={`dying-${token.name}`} />}
             {inArea?.some((x) => x.id === token.id) && <i className="in-area-ring" data-testid={`in-area-${token.name}`} />}
             {conditionText && <span className="condition-label">{conditionText}</span>}
+            {bloodied && <span className="condition-label" data-testid={`bloodied-${token.name}`}>Bloodied</span>}
             {spells.length > 0 && (
               <span className="spell-mark" data-testid={`spells-${token.name}`} title={spells.map((x) => x.spell).join(', ')} />
             )}
@@ -1179,6 +1188,7 @@ export function MapBoard({
             {why && <span className="unseen-mark" data-testid={`unseen-${token.name}`} data-why={why} title={unseenText(why)} />}
           </div>
         ))}
+        {strikes && <StrikeNumbers strikes={strikes} tokens={state.tokens} at={posOf} unit={U} />}
         {bubbles &&
           Object.keys(bubbles).map((id) => {
             const t = state.tokens.find((x) => x.id === id);

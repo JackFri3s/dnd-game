@@ -19,6 +19,8 @@ import { formatDistance, useSettings } from '../settings.ts';
 import { roundsText, spellsOn } from '../../../shared/spells.ts';
 import { SpellPills } from './Vitals.tsx';
 import { MASTERY_TEXT, type Mastery } from '../../../shared/mastery.ts';
+import { isBloodied } from '../../../shared/options.ts';
+import { TokenFace } from './TokenFace.tsx';
 import { Icon } from './Icon.tsx';
 
 // ---------------------------------------------------------------------------
@@ -50,6 +52,9 @@ export function hpOfToken(state: RoomState, t: Token) {
   const ch = t.characterId ? state.characters.find((c) => c.id === t.characterId) : undefined;
   return ch?.hp ?? t.stats?.hp ?? null;
 }
+
+/** Half its hit points or less, dropped ones aside: worked out from them, or (a monster, on a player's screen) as the server says. */
+export const isHurt = (state: RoomState, t: Token) => t.bloodied ?? isBloodied(hpOfToken(state, t));
 
 let monstersLoading: Promise<RulesMonster[]> | null = null;
 export function useMonsters(): RulesMonster[] | null {
@@ -762,25 +767,39 @@ export function TurnOptions({ store, state, token }: { store: GameStore; state: 
 // Main Screen: the initiative order along the edges
 // ---------------------------------------------------------------------------
 
-export function InitiativeBar({ state, both }: { state: RoomState; both?: boolean }) {
+/** How wide one card of the turn order is, and what stays free at both sides for the game code (Main Screen pixels). */
+const TURN_CARD = 96;
+const TURN_SIDES = 340;
+
+/** The turn order on the Main Screen: a small picture of each, who is now and who is next. */
+export function InitiativeBar({ state, both, width }: { state: RoomState; both?: boolean; width: number }) {
   const { combat, current } = combatInfo(state);
   if (!combat) return null;
-  const order = combat.order.map((e) => ({ ...e, token: state.tokens.find((t) => t.id === e.tokenId) })).filter((e) => e.token);
+  // (what is dead or dropped has no turns any more)
+  const order = combat.order.flatMap((e) => {
+    const token = state.tokens.find((t) => t.id === e.tokenId);
+    const out = token && downState(token, state);
+    return token && (out !== 'out' || token.id === current?.id) ? [{ ...e, token, out }] : [];
+  });
+  const now = order.findIndex((e) => e.token.id === current?.id);
+  const next = now >= 0 && order.length > 1 ? order[(now + 1) % order.length].token.id : null;
+  // Too many for the screen: from the one whose turn it is, so now and next always show.
+  const room = Math.max(4, Math.floor((width - 2 * TURN_SIDES) / TURN_CARD));
+  const shown = order.length <= room ? order : [...order.slice(Math.max(0, now)), ...order.slice(0, Math.max(0, now))].slice(0, room);
   const bar = (
     <div className="initiative-bar" data-testid="initiative-bar">
-      <span className="round">{combat.round === 0 ? 'Roll initiative' : `Round ${combat.round}`}</span>
-      {order.map((e) => {
-        // Dying characters stand out; only the dead and dropped monsters are crossed out.
-        const out = downState(e.token!, state);
-        return (
-          <span key={e.tokenId} className={`init-chip ${current?.id === e.tokenId ? 'current' : ''} ${out === 'out' ? 'down' : ''} ${out === 'dying' ? 'dying' : ''}`}>
-            <span className="portrait tiny" style={{ background: e.token!.color }} aria-hidden="true">{e.token!.name.trim().charAt(0).toUpperCase()}</span>
-            {e.token!.name}
-            {out === 'dying' && <span className="dying-tag">dying</span>}
-            <span className="init">{e.init ?? '–'}</span>
+      {combat.round === 0 && <span className="round">Roll initiative</span>}
+      {shown.map(({ token, out, init }) => (
+        <span key={token.id} className={`turn-card ${token.id === current?.id ? 'now' : ''}`} data-testid={`turn-${token.name}`}>
+          <small>{token.id === current?.id ? 'now' : token.id === next ? 'next' : combat.round === 0 ? (init ?? '…') : ''}</small>
+          <span className="turn-face" style={{ borderColor: token.color }}>
+            <TokenFace token={token} state={state} size={44} />
           </span>
-        );
-      })}
+          {out === 'dying' || out === 'stable' ? <b className="hurt-tag">{out === 'dying' ? 'Dying' : 'Stable'}</b> : isHurt(state, token) ? <b className="hurt-tag">Bloodied</b> : null}
+          <strong translate="no">{token.name}</strong>
+        </span>
+      ))}
+      {shown.length < order.length && <span className="turn-more">{`+${order.length - shown.length}`}</span>}
     </div>
   );
   // At the bottom; with the screen flat on the table, also (upside down) at the top for the players across.

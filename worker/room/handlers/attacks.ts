@@ -240,7 +240,7 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
   }
   // Hits on a paralyzed or unconscious creature from within 5 ft are critical.
   const crit = hit && (d20 >= critMin || (melee && hasCondition(target, 'paralyzed', 'unconscious')));
-  const outcome: RollOutcome = { target: target.name, result: crit ? 'crit' : hit ? 'hit' : 'miss', damage: 0 };
+  const outcome: RollOutcome = { target: target.name, targetId: target.id, result: crit ? 'crit' : hit ? 'hit' : 'miss', damage: 0 };
   const details = [rollLine({ d20, ...(adv.mode ? { both: [d1, d2] as [number, number] } : {}), bonus: toHit, extras: blessed.notes, total: rollTotal, against: `AC ${ac}` })];
   const groups = [{ sides: 20, rolls: adv.mode ? [d1, d2] : [d1], kept: [d20], total: d20 }];
   const notes: string[] = adv.reasons.length ? [`${adv.mode === 'adv' ? 'advantage' : adv.mode === 'dis' ? 'disadvantage' : 'cancelled out'}: ${adv.reasons.join(', ')}`] : [];
@@ -280,6 +280,7 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
       rolledTotal += amount;
       const dealt = damage(room, target, amount, p.type, crit);
       outcome.damage += dealt.dealt;
+      if (dealt.fell) outcome.fell = true;
       if (dealt.note) notes.push(dealt.note);
     }
     if (allRolls.length) details.push(`damage ${damageLine(allRolls, bonusTotal, rolledTotal)}`);
@@ -310,6 +311,8 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
     label: `${attacker.name} attacks ${target.name}: ${cleanTitle(msg.label) || 'attack'} (AC ${ac})`,
     groups, modifier: toHit + blessed.total, total: rollTotal, at: Date.now(), outcomes: [outcome],
   });
+  // (a hit that was no spell and not from close by was shot or thrown)
+  game.struck(room, roll, attacker, { with: cleanTitle(msg.label) || 'attack', how: attackCast || opts.spellBeam || opts.from ? 'spell' : melee ? 'melee' : 'ranged', ...(msg.damageType ? { damageType: String(msg.damageType).slice(0, 20) } : {}) });
   return { roll, ...(cleaveFrom ? { cleaveFrom } : {}) };
 }
 
@@ -533,8 +536,9 @@ export const attacksRequests = {
       id: crypto.randomUUID(), byId: me!.id, byName: healer?.name ?? me!.name,
       label: `${healer ? `${healer.name} heals ` : ''}${target.name}: ${cleanTitle(msg.label) || 'Healing'}`,
       groups: dice.length ? [{ sides: dice[0].sides, rolls, kept: rolls, total }] : [], modifier: 0, total, at: Date.now(),
-      outcomes: [{ target: target.name, result: 'info', damage: 0, healed: regained, detail, ...(disciple ? { note: `Disciple of Life +${disciple}` } : {}) }],
+      outcomes: [{ target: target.name, targetId: target.id, result: 'info', damage: 0, healed: regained, detail, ...(disciple ? { note: `Disciple of Life +${disciple}` } : {}) }],
     });
+    game.struck(room, roll, healer, { with: cleanTitle(msg.label) || 'Healing', how: 'heal' });
     await game.commit(room);
     return { roll } satisfies Requests['combat:heal']['result'];
   },
@@ -650,16 +654,17 @@ export const attacksRequests = {
       total += amount;
       const parts = mine.map((v) => `${v} + 1`).join(', ');
       if (shielded.has(t.id)) {
-        outcomes.push({ target: t.name, result: 'miss', damage: 0, note: `${t.name} casts Shield: the darts vanish`, detail: `${mine.length} dart${mine.length > 1 ? 's' : ''}` });
+        outcomes.push({ target: t.name, targetId: t.id, result: 'miss', damage: 0, note: `${t.name} casts Shield: the darts vanish`, detail: `${mine.length} dart${mine.length > 1 ? 's' : ''}` });
         continue;
       }
       const dealt = damage(room, t, amount, 'force', false);
-      outcomes.push({ target: t.name, result: 'hit', damage: dealt.dealt, detail: `${mine.length} dart${mine.length > 1 ? 's' : ''}: ${parts} = ${amount}`, ...(dealt.note ? { note: dealt.note } : {}) });
+      outcomes.push({ target: t.name, targetId: t.id, ...(dealt.fell ? { fell: true } : {}), result: 'hit', damage: dealt.dealt, detail: `${mine.length} dart${mine.length > 1 ? 's' : ''}: ${parts} = ${amount}`, ...(dealt.note ? { note: dealt.note } : {}) });
     }
     const roll = game.recordRoll(room, {
       id: crypto.randomUUID(), byId: me.id, byName: caster.name, label: `${caster.name} casts Magic Missile`,
       groups: [{ sides: 4, rolls, kept: rolls, total }], modifier: 0, total, at: Date.now(), outcomes,
     });
+    game.struck(room, roll, caster, { with: 'Magic Missile', how: 'spell', damageType: 'force' });
     await game.commit(room);
     return { roll } satisfies Requests['spell:missile']['result'];
   },
@@ -713,7 +718,7 @@ export const attacksRequests = {
       if (cover?.level && cover.level !== 'total') r.total += cover.level;
       const saved = (r.total >= dc && !r.autoFail) || cover?.level === 'total';
       const amount = saved ? (half ? Math.floor(total / 2) : 0) : total;
-      const dealt = amount > 0 ? damage(room, target, amount, damageType, false) : { dealt: 0, note: '' };
+      const dealt = amount > 0 ? damage(room, target, amount, damageType, false) : { dealt: 0, note: '', fell: false };
       if (!saved && condition) {
         addCondition(target, condition);
         applied.push({ tokenId: target.id, condition });
@@ -732,6 +737,8 @@ export const attacksRequests = {
       const means = SAVE_MEANS[spell]?.[saved ? 'saved' : 'failed'];
       outcomes.push({
         target: target.name,
+        targetId: target.id,
+        ...(dealt.fell ? { fell: true } : {}),
         result: saved ? 'saved' : 'failed',
         damage: dealt.dealt,
         note: [cover?.level === 'total' ? `out of reach behind ${cover.by[0]}` : '', cover?.level && cover.level !== 'total' ? `${coverText(cover.level)} from ${cover.by.join(', ')}` : '', r.mode ? (r.mode === 'adv' ? 'advantage' : 'disadvantage') : '', !saved && condition ? condition : '', pushed, means ?? '', dealt.note].filter(Boolean).join(', '),
@@ -752,6 +759,7 @@ export const attacksRequests = {
       groups: dice.length ? [{ sides: dice[0].sides, rolls: damageRolls, kept: damageRolls, total }] : [],
       modifier: 0, total, at: Date.now(), outcomes,
     });
+    game.struck(room, rollRecord, attacker, { with: cleanTitle(msg.label) || 'Saving throw', how: 'spell', ...(damageType ? { damageType: damageType.slice(0, 20) } : {}) });
     await game.commit(room);
     return { roll: rollRecord } satisfies Requests['combat:save']['result'];
   },

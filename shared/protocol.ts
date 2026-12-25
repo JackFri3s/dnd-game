@@ -155,6 +155,8 @@ export interface Token {
   summon?: { by: string; spell: string; slotLevel?: number };
   /** Monsters and NPCs: their own numbers (player tokens use their character). */
   stats?: TokenStats;
+  /** Half its hit points or less: what players get to know of a monster, instead of the number. */
+  bloodied?: boolean;
   conditions?: string[]; // condition indexes, e.g. "prone", "poisoned"
   exhaustion?: number; // exhaustion level 1-6 (each: -2 to d20 rolls, -5 ft speed)
   raging?: boolean;
@@ -313,11 +315,36 @@ export interface RollOutcome {
   /** 'info': nothing hit or missed, just what happened (the note), e.g. what a search found. */
   result: 'hit' | 'crit' | 'miss' | 'saved' | 'failed' | 'info';
   damage: number;
+  /** Whose token it happened to, and whether this brought them down. */
+  targetId?: string;
+  fell?: boolean;
   note?: string; // e.g. "resisted", "down!"
   /** The numbers behind it, e.g. "d20 14 + 5 = 19 vs AC 15". */
   detail?: string;
   /** Healing: the hit points the target regained ("Ana regains 5 HP"). */
   healed?: number;
+}
+
+/**
+ * Something that just happened to a creature: an attack, a spell, healing, a trap. Every screen
+ * is told at once, just before the game's new state (so it still stands where it was), and only
+ * about what the people there may see. The numbers at the creature come from here, and so can
+ * anything that wants to show the blow itself.
+ */
+export interface Strike {
+  /** The roll it came from: a Fireball strikes several creatures with one. */
+  id: string;
+  /** The one who did it (left out for a trap, or when players can't see who). */
+  by?: string;
+  to: string;
+  /** "Longsword", "Fireball", the trap's name. */
+  with: string;
+  how: 'melee' | 'ranged' | 'spell' | 'heal' | 'trap';
+  damageType?: string;
+  result: RollOutcome['result'];
+  damage: number;
+  healed?: number;
+  fell?: boolean;
 }
 
 /** A movement or range area shown around a token on every screen. */
@@ -891,6 +918,7 @@ export type ServerMessage =
   | { type: 'room:state'; state: RoomState }
   | { type: 'notice'; text: string }
   | { type: 'dice'; roll: DiceRoll }
+  | { type: 'strikes'; strikes: Strike[] }
   | { type: 'room:kicked' }
   | { type: 'undo'; items: { label: string; at: number }[] } // DM only: what can be undone, newest first
   | { type: 'dice:ask'; askId: string; label: string; groups: { sides: number; count: number }[]; choices?: { id: string; label: string }[] } // roll your real dice, or choose a reaction

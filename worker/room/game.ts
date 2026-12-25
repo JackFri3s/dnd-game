@@ -1,10 +1,10 @@
 import { ART_TICKET_MS, artBucket, newTicket } from '../art.ts';
 import { publicPlace, summarize } from '../../shared/places.ts';
-import type { CampaignSummary, DiceRoll, Member, RoomState, ServerMessage, StoredPlace, World } from '../../shared/protocol.ts';
+import type { CampaignSummary, DiceRoll, Member, RoomState, ServerMessage, StoredPlace, Strike, Token, World } from '../../shared/protocol.ts';
 import type { Woken } from '../../shared/folk.ts';
 import { markExplored, sightBlockers, sightOf, type Sight, type Viewer } from '../../shared/vision.ts';
 import { randomInt } from './dice.ts';
-import { forPlayers, fullState, personal } from './players.ts';
+import { forPlayers, fullState, personal, strikesSeen } from './players.ts';
 import { darkvisionOf } from './rules.ts';
 import { seatParty, settleOnSquares } from './tokens.ts';
 import { GameError, type Attachment, type StoredMember, type StoredRoom } from './types.ts';
@@ -272,6 +272,22 @@ export class Game {
     room.rolls = [roll, ...room.rolls].slice(0, 20);
     this.sendTo(room, () => true, { type: 'dice', roll });
     return roll;
+  }
+
+  /**
+   * Tells every screen what a roll did to whom (see Strike): players only about creatures they
+   * can see, and not who did it when that one is out of their sight.
+   */
+  struck(room: StoredRoom, roll: DiceRoll, by: Token | null, what: Pick<Strike, 'with' | 'how' | 'damageType'>) {
+    const all = (roll.outcomes ?? []).flatMap((o): Strike[] =>
+      o.targetId
+        ? [{ id: roll.id, ...(by ? { by: by.id } : {}), to: o.targetId, ...what, result: o.result, damage: o.damage, ...(o.healed !== undefined ? { healed: o.healed } : {}), ...(o.fell ? { fell: true } : {}) }]
+        : [],
+    );
+    if (!all.length) return;
+    this.sendTo(room, (m) => m.role === 'dm', { type: 'strikes', strikes: all });
+    const strikes = strikesSeen(all, room, this.partySight(room));
+    if (strikes.length) this.sendTo(room, (m) => m.role !== 'dm', { type: 'strikes', strikes });
   }
 
   /**

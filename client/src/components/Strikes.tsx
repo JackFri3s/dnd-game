@@ -1,0 +1,96 @@
+import { useEffect, useState } from 'react';
+import type { RoomState, Token } from '../../../shared/protocol.ts';
+import { useGame, type GameStore } from '../game.ts';
+
+// What just happened in a fight, on every screen: a number at the creature itself, and one line
+// in words. Everything comes from the server's strikes (see Strike in shared/protocol.ts).
+
+/** How long a number stays at the creature, and the line on the screen (ms). */
+const NUMBER_MS = 2600;
+const LINE_MS = 9000;
+
+export type SeenStrike = ReturnType<typeof useStrikes>[number];
+
+/** The strikes still worth showing, newest last. */
+export function useStrikes(store: GameStore) {
+  const { strikes } = useGame(store);
+  const [now, setNow] = useState(Date.now());
+  const fresh = strikes.filter((s) => Date.now() - s.at < LINE_MS);
+  useEffect(() => {
+    if (!fresh.length) return;
+    const t = setTimeout(() => setNow(Date.now()), 500);
+    return () => clearTimeout(t);
+  }, [now, strikes]); // eslint-disable-line react-hooks/exhaustive-deps
+  return fresh;
+}
+
+/** "9", "+7", "Miss": the shortest way to say it. */
+function numberOf(s: SeenStrike): { text: string; look: string } {
+  if (s.healed !== undefined) return { text: `+${s.healed}`, look: 'heal' };
+  if (s.damage > 0) return { text: String(s.damage), look: s.result === 'crit' ? 'crit' : 'hurt' };
+  return { text: s.result === 'miss' ? 'Miss' : s.result === 'saved' ? 'Resists' : 'No damage', look: 'none' };
+}
+
+/** The numbers at the creatures, inside the map's layer that moves with the camera. `at`: where a token shows on this screen. */
+export function StrikeNumbers({ strikes, tokens, at, unit }: { strikes: SeenStrike[]; tokens: Token[]; at: (t: Token) => { x: number; y: number }; unit: number }) {
+  const shown = strikes.filter((s) => Date.now() - s.at < NUMBER_MS);
+  const before = new Map<string, number>();
+  return shown.map((s) => {
+    const t = tokens.find((x) => x.id === s.to);
+    if (!t) return null;
+    // (several rays at one creature: next to each other)
+    const n = before.get(s.to) ?? 0;
+    before.set(s.to, n + 1);
+    const p = at(t);
+    const { text, look } = numberOf(s);
+    return (
+      <div key={`${s.id}-${s.to}-${n}`} className={`strike-number ${look}`} style={{ left: (p.x + n * 0.5) * unit, top: (p.y - 0.35) * unit, animationDelay: `${n * 0.15}s` }} data-testid={`strike-${t.name}`}>
+        {look === 'crit' && <small>Critical Hit</small>}
+        {text}
+      </div>
+    );
+  });
+}
+
+/** One line saying what happened last: "Mira hits the Goblin Boss with Longsword: 9 damage". */
+export function StrikeLine({ state, strikes }: { state: RoomState; strikes: SeenStrike[] }) {
+  const last = strikes[strikes.length - 1];
+  if (!last) return null;
+  const all = strikes.filter((s) => s.id === last.id);
+  const name = (id?: string) => state.tokens.find((t) => t.id === id)?.name ?? 'Someone';
+  const who = last.by ? name(last.by) : null;
+  const roll = state.rolls.find((r) => r.id === last.id);
+  const d20 = roll?.groups.length === 1 && roll.groups[0].sides === 20 ? roll.total : null;
+  const down = all.filter((s) => s.fell).map((s) => name(s.to));
+  const one = all.length === 1 ? all[0] : null;
+  return (
+    <div className="strike-line" role="status" data-testid="strike-line">
+      {one ? (
+        <strong>{sentence(one, who, name(one.to))}</strong>
+      ) : (
+        <>
+          <strong>{last.how === 'trap' || !who ? last.with : `${who} casts ${last.with}`}</strong>
+          {all.slice(0, 5).map((s, i) => (
+            <span key={i} className={`strike-who ${numberOf(s).look}`}>
+              <span translate="no">{name(s.to)}</span> <b>{numberOf(s).text}</b>
+            </span>
+          ))}
+          {all.length > 5 && <span>{`and ${all.length - 5} more`}</span>}
+        </>
+      )}
+      {d20 !== null && <em>{`rolled ${d20}`}</em>}
+      {down.length > 0 && <strong className="strike-fell">{down.length === 1 ? `${down[0]} goes down!` : `${down.join(', ')} go down!`}</strong>}
+    </div>
+  );
+}
+
+function sentence(s: SeenStrike, who: string | null, to: string): string {
+  const by = who ?? 'Someone';
+  if (s.healed !== undefined) return who && s.by !== s.to ? `${by} heals ${to}: ${s.healed} HP` : `${to} regains ${s.healed} HP`;
+  if (s.how === 'trap') return s.damage > 0 ? `${s.with}: ${to} takes ${s.damage} damage` : `${s.with}: ${to} gets away unhurt`;
+  if (s.result === 'miss') return `${by} misses ${to} with ${s.with}`;
+  if (s.result === 'saved' && !s.damage) return `${to} resists ${s.with}`;
+  if (s.result === 'failed' && !s.damage) return `${s.with} works on ${to}`;
+  if (s.result === 'saved' || s.result === 'failed') return `${s.with}: ${to} takes ${s.damage} damage`;
+  return `${s.result === 'crit' ? 'Critical Hit! ' : ''}${by} hits ${to} with ${s.with}: ${s.damage} damage`;
+}

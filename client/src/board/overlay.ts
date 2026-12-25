@@ -48,6 +48,8 @@ export interface TokenSpec {
   pic: TokenPic | null;
   inArea: 'ally' | 'foe' | null;
   condition: { text: string; dying: boolean } | null;
+  /** "Bloodied" (in this screen's language) on a red tag, or null. */
+  bloodied: string | null;
   spells: number;
   /** Cover from the attacker (as shared/cover.ts: 2, 5 or 'total'), while aiming. */
   cover: string | null;
@@ -796,6 +798,21 @@ export class Overlay {
       inner.addChild(bg);
       const look = css.get(`${cl}>text.condition-label`);
       inner.addChild(label(t.condition.text, 0.17, look));
+      c.addChild(tag);
+    }
+    if (t.bloodied) {
+      // Under its name tag (lower when a condition stands there).
+      const tag = new Container();
+      tag.rotation = rot;
+      const inner = new Container();
+      const w = t.bloodied.length * 0.092 + 0.14;
+      inner.position.set(pic ? 0.18 + w / 2 : 0, t.condition ? 0.7 : pic ? 0.56 : 0.44);
+      const bg = g();
+      bg.roundRect((-w / 2) * S, -0.12 * S, w * S, 0.24 * S, 0.03 * S);
+      const look = fillOf(css.get('g.condition-tag.dying>rect.slip'));
+      if (look) bg.fill(look);
+      inner.addChild(bg, label(t.bloodied, 0.17, css.get('g.condition-tag.dying>text.condition-label')));
+      tag.addChild(inner);
       c.addChild(tag);
     }
     // Small round marks: a number or a fraction, or a line icon.

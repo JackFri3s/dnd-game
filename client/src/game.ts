@@ -4,7 +4,7 @@ import { artLevel, startArt } from './art.ts';
 import { withoutFigure } from '../../shared/folk.ts';
 import { keepSame } from './keepSame.ts';
 import type { DoorState } from '../../shared/places.ts';
-import type { Member, RequestName, Requests, Role, RoomState } from '../../shared/protocol.ts';
+import type { Member, RequestName, Requests, Role, RoomState, Strike } from '../../shared/protocol.ts';
 import {
   GameConnection,
   clientId,
@@ -27,9 +27,11 @@ export interface GameSnapshot {
   undo: { label: string; at: number }[];
   /** Rolls waiting for this person's real dice. */
   asks: DiceAsk[];
+  /** What just happened to whom, newest last (by this device's clock). */
+  strikes: (Strike & { at: number })[];
 }
 
-const EMPTY: GameSnapshot = { code: null, me: null, state: null, status: 'closed', ended: null, notice: null, undo: [], asks: [] };
+const EMPTY: GameSnapshot = { code: null, me: null, state: null, status: 'closed', ended: null, notice: null, undo: [], asks: [], strikes: [] };
 
 /**
  * Everything one screen knows about its game, plus the actions it can take.
@@ -191,6 +193,7 @@ export class GameStore {
       },
       onStatus: (status) => conn === this.conn && this.set({ status }),
       onUndo: (undo) => conn === this.conn && this.set({ undo }),
+      onStrikes: (strikes) => conn === this.conn && this.set({ strikes: [...this.snap.strikes, ...strikes.map((s) => ({ ...s, at: Date.now() }))].slice(-40) }),
       onDiceAsk: (ask) => conn === this.conn && this.set({ asks: [...this.snap.asks.filter((a) => a.askId !== ask.askId), ask] }),
       onDiceDone: (askId) => conn === this.conn && this.set({ asks: this.snap.asks.filter((a) => a.askId !== askId) }),
       onEnd: (reason) => {

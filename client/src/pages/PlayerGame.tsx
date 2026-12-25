@@ -7,6 +7,7 @@ import { doorState, reachesDoor, type Entrance } from '../../../shared/places.ts
 import type { Member, RoomState } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
 import { formatDistance, settingsLink, usePanelSide, useSettings } from '../settings.ts';
+import { useStrikes } from '../components/Strikes.tsx';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { ActionPanel, AimBar, useAim, useLocalHighlight } from '../components/Actions.tsx';
 import { Vitals, isDown } from '../components/Vitals.tsx';
@@ -83,6 +84,7 @@ export function PlayerGame({
   const highlight = useLocalHighlight();
   const aimState = useAim(store, state, highlight);
   const targeting = useTargeting(store, state, highlight);
+  const strikes = useStrikes(store);
   const { current, movedFt } = combatInfo(state);
   const [error, setError] = useState<string | null>(null);
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
@@ -324,6 +326,7 @@ export function PlayerGame({
             onTapGround={picking ? (at) => (targeting.clearResult(), setPick({ kind: 'ground', at })) : undefined}
             chosen={(!picking && pick?.kind !== 'crowd') || aimState.aim || !pick || pick.kind === 'all' ? null : pick.kind === 'token' ? { tokenIds: [pick.id] } : pick.kind === 'crowd' ? { tokenIds: pick.ids } : { at: pick.at }}
             onCrowd={(picking || targeting.pending) && !aimState.aim ? (ts, at) => (targeting.clearResult(), setPick({ kind: 'crowd', ids: ts.map((x) => x.id), at })) : undefined}
+            strikes={strikes}
             areaPreview={aimState.preview}
             onDragArea={aimState.aim ? aimState.tapMap : undefined}
             inArea={aimState.inside.map((x) => ({ id: x.token.id, ally: x.ally }))}

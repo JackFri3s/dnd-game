@@ -415,7 +415,7 @@ export function damage(room: StoredRoom, t: Token, amount: number, type: string,
       endConcentration(room, t);
     } else notes.push(`kept concentration (${r.total} vs DC ${dc})`);
   }
-  return { dealt: dealt.dealt, note: notes.filter(Boolean).join(', ') };
+  return { dealt: dealt.dealt, note: notes.filter(Boolean).join(', '), ...(!wasDown && (hpOf(room, t)?.current ?? 1) <= 0 ? { fell: true } : {}) };
 }
 
 /**

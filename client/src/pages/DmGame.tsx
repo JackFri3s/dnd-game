@@ -8,6 +8,7 @@ import type { GameStore } from '../game.ts';
 import { KeptOutList, RemoveButtons } from '../components/KeepOut.tsx';
 import { settingsLink, usePanelSide, useSettings } from '../settings.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
+import { StrikeLine, useStrikes } from '../components/Strikes.tsx';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { TableSound } from '../components/TableSound.tsx';
 import { MainScreenControls } from '../components/MainScreenControls.tsx';
@@ -118,6 +119,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const rules = useRules(state.homebrew);
   const aimState = useAim(store, state, highlight);
   const targeting = useTargeting(store, state, highlight);
+  const strikes = useStrikes(store);
   const { current, movedFt } = combatInfo(state);
   const monsters = useMonsters();
   const selectedMonster = selected?.stats?.monster ? monsters?.find((m) => m.index === selected.stats!.monster) : undefined;
@@ -214,6 +216,9 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
     <div className={`game-layout dm-layout panel-${side}`} data-testid="dm-game">
       {dmSound === 'on' && <TableSound state={state} volume={dmVolume} along={state.playing} />}
       <div className="game-board" ref={boardRef}>
+        <div className="strike-edge on-dm">
+          <StrikeLine state={state} strikes={strikes} />
+        </div>
         {preview && <div className="preview-banner">Preview of {preview.place.name}: only you can see it</div>}
         <MapBoard
           moveAnywhere
@@ -308,8 +313,9 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           movedFt={movedFt}
           currentTokenId={current?.id ?? null}
           showHp
+          strikes={strikes}
           areaPreview={aimState.preview}
-            onDragArea={aimState.aim ? aimState.tapMap : undefined}
+          onDragArea={aimState.aim ? aimState.tapMap : undefined}
           inArea={aimState.inside.map((x) => ({ id: x.token.id, ally: x.ally }))}
           coverMarks={targeting.coverMarks}
           localHighlight={preview ? null : highlight.local}

@@ -1,0 +1,48 @@
+// What players' screens get about a fight: never a monster's exact hit points, nor what they can't see.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { forPlayers, strikesSeen } from '../../worker/room/players.ts';
+import type { RoomState, Strike, Token } from '../../shared/protocol.ts';
+import type { StoredRoom } from '../../worker/room/types.ts';
+
+const stats = (current: number, max: number) => ({ hp: { current, max, temp: 0 }, ac: 15, monster: 'goblin' });
+const token = (id: string, more: object) => ({ id, name: id, x: 0, y: 0, kind: 'monster', ownerId: null, conditions: [], ...more }) as unknown as Token;
+const tokens = [
+  token('mira', { kind: 'player', ownerId: 'p1' }),
+  token('fresh', { stats: stats(7, 7) }),
+  token('hurt', { stats: stats(3, 7) }),
+  token('dropped', { stats: stats(0, 7), conditions: ['unconscious'] }),
+  token('owl', { stats: stats(1, 3), ownerId: 'p1', kind: 'npc' }),
+];
+
+function view(list: Token[]) {
+  const full = { tokens: list, quests: [], talks: [], doors: {}, traps: [], areas: [], highlight: null, combat: null } as unknown as RoomState;
+  return forPlayers(full, { tokens: Object.fromEntries(list.map((t) => [t.id, t])) } as unknown as StoredRoom, null);
+}
+
+test('players see that a monster is Bloodied, never its hit points', () => {
+  // (also when something is hidden: the other way through forPlayers)
+  for (const list of [tokens, [...tokens, token('lurker', { hidden: true, stats: stats(2, 9) })]]) {
+    const seen = view(list).tokens;
+    const get = (id: string) => seen.find((t) => t.id === id);
+    assert.equal(get('lurker'), undefined);
+    for (const id of ['fresh', 'hurt', 'dropped']) assert.ok(!('hp' in get(id)!.stats!), `${id} keeps its hit points`);
+    assert.equal(get('fresh')!.bloodied, undefined);
+    assert.equal(get('hurt')!.bloodied, true);
+    assert.equal(get('dropped')!.bloodied, undefined);
+    assert.equal(get('hurt')!.stats!.monster, 'goblin');
+    // What a player summoned is theirs.
+    assert.equal(get('owl')!.stats!.hp.current, 1);
+    // The DM's own copy is untouched.
+    assert.equal(tokens[2].stats!.hp.current, 3);
+  }
+});
+
+test('what happened: only to creatures they see, and not who did it out of the dark', () => {
+  const lurker = token('lurker', { hidden: true });
+  const room = { tokens: Object.fromEntries([...tokens, lurker].map((t) => [t.id, t])) } as unknown as StoredRoom;
+  const strike = (by: string, to: string): Strike => ({ id: 'r', by, to, with: 'Shortbow', how: 'ranged', result: 'hit', damage: 4 });
+  const seen = strikesSeen([strike('lurker', 'mira'), strike('mira', 'lurker'), strike('mira', 'hurt')], room, null);
+  assert.deepEqual(seen.map((s) => [s.by, s.to]), [[undefined, 'mira'], ['mira', 'hurt']]);
+  assert.ok(!('by' in seen[0]));
+});

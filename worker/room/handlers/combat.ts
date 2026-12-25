@@ -93,13 +93,14 @@ function pulseAreas(game: Game, room: StoredRoom, t: Token) {
     const rolls = p.damage.flatMap((d) => Array.from({ length: d.count }, () => randomInt(d.sides)));
     const total = rolls.reduce((x, y) => x + y, 0);
     const amount = saved ? (p.half ? Math.floor(total / 2) : 0) : total;
-    const dealt = amount > 0 ? damage(room, t, amount, p.damageType, false) : { dealt: 0, note: '' };
-    game.recordRoll(room, {
+    const dealt = amount > 0 ? damage(room, t, amount, p.damageType, false) : { dealt: 0, note: '', fell: false };
+    const roll = game.recordRoll(room, {
       id: crypto.randomUUID(), byId: room.tokens[a.tokenId ?? '']?.ownerId ?? 'dm', byName: room.tokens[a.tokenId ?? '']?.name ?? a.label,
       label: `${t.name} ends its turn in ${a.label} (DC ${p.dc} ${p.ability.toUpperCase()})`,
       groups: p.damage.length ? [{ sides: p.damage[0].sides, rolls, kept: rolls, total }] : [], modifier: 0, total, at: Date.now(),
-      outcomes: [{ target: t.name, result: saved ? 'saved' : 'failed', damage: dealt.dealt, detail: `save ${r.total} vs DC ${p.dc}`, ...(dealt.note ? { note: dealt.note } : {}) }],
+      outcomes: [{ target: t.name, targetId: t.id, result: saved ? 'saved' : 'failed', damage: dealt.dealt, detail: `save ${r.total} vs DC ${p.dc}`, ...(dealt.note ? { note: dealt.note } : {}), ...(dealt.fell ? { fell: true } : {}) }],
     });
+    game.struck(room, roll, caster ?? null, { with: a.label, how: 'spell', damageType: p.damageType });
   }
 }
 

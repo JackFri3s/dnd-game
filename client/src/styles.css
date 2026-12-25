@@ -621,7 +621,7 @@ label.check input, .check-row input { width: auto; margin: 0; }
 .near-chip { flex: 0 0 auto; display: grid; justify-items: center; gap: 1px; width: 82px; min-height: 64px; padding: 6px 4px; border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; box-shadow: var(--card-frame); }
 .near-chip.foe { border-top: 3px solid var(--range); }
 .near-chip.friend { border-top: 3px solid var(--ok); }
-.near-name { max-width: 100%; font: 400 var(--fs-s)/1.15 var(--font-head); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.near-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: 100%; overflow: hidden; font: 400 var(--fs-s)/1.1 var(--font-head); text-align: center; }
 .near-chip small { font: var(--fs-xs) var(--font-ui); color: var(--text-soft); }
 .near-chip small.hurt { color: var(--range); font-weight: 700; }
 .which-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
@@ -1065,14 +1065,41 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .initiative-edge { position: absolute; left: 50%; translate: -50% 0; z-index: 15; pointer-events: none; }
 .initiative-edge.bottom { bottom: 12px; }
 .initiative-edge.top { top: 12px; rotate: 180deg; }
-.initiative-bar { display: flex; gap: 6px; align-items: center; padding: 8px 12px; white-space: nowrap; font-size: var(--fs-l); }
-.initiative-bar .round { font: 400 var(--fs-xl) var(--font-head); color: var(--accent); margin-right: var(--sp-1); }
-.init-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px 3px 4px; border-radius: var(--r); border: 1px solid transparent; font-weight: 600; }
-.init-chip.current { background: var(--leather); border-color: var(--leather-edge); color: #fbecd2; box-shadow: var(--leather-frame); }
-.init-chip.down { opacity: 0.45; text-decoration: line-through; }
-.init-chip .init { opacity: 0.7; font: var(--fs-xs) var(--font-ui); }
-.init-chip.dying { border-color: var(--range); color: var(--range); }
-.init-chip .dying-tag { font: 700 var(--fs-xs) var(--font-ui); }
+.initiative-bar { display: flex; gap: 2px; align-items: stretch; padding: 8px 12px; white-space: nowrap; font-size: var(--fs-l); }
+.initiative-bar .round { align-self: center; font: 400 var(--fs-xxl) var(--font-head); color: var(--accent); margin: 0 var(--sp-2); }
+.turn-card { position: relative; width: 94px; display: flex; flex-direction: column; align-items: center; padding: 2px 4px 6px; border-radius: var(--r-s); }
+.turn-card small { height: 20px; font: 700 var(--fs-s)/20px var(--font-ui); color: var(--text-soft); }
+.turn-card strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; width: 100%; overflow: hidden; text-align: center; white-space: normal; font: 400 var(--fs-m)/1.1 var(--font-head); }
+.turn-card.now { background: var(--leather); box-shadow: var(--leather-frame); color: #fbecd2; }
+.turn-card.now small { color: inherit; }
+.turn-face { display: grid; place-items: center; width: 52px; height: 52px; border: 2px solid var(--line-strong); border-radius: 50%; overflow: hidden; background: var(--surface); }
+.turn-card.now .turn-face { background: rgb(255 240 210 / 0.25); }
+.hurt-tag { position: absolute; top: 60px; padding: 0 6px; border-radius: 3px; background: var(--range-fill); color: #fff; font: 700 13px/18px var(--font-ui); }
+.turn-more { align-self: center; padding: 0 var(--sp-2); font: 600 var(--fs-xl) var(--font-ui); color: var(--text-soft); }
+
+/* What just happened (Strikes.tsx): a number at the creature, and one line in words. */
+.map-hits .strike-number { z-index: 5; translate: -50% -100%; pointer-events: none; white-space: nowrap; text-align: center; color: #ffd9cf; font: 700 max(46px, calc(24px * var(--inv)))/1 var(--font-ui); -webkit-text-stroke: 0.16em #4c0d08; paint-order: stroke fill; animation: strike-rise 2.6s ease-out both; }
+.map-hits .strike-number small { display: block; font-size: 0.5em; }
+.map-hits .strike-number.crit { color: #ffd36b; font-size: max(62px, calc(32px * var(--inv))); }
+.map-hits .strike-number.heal { color: #d6ffc4; -webkit-text-stroke-color: #1d4a16; }
+.map-hits .strike-number.none { color: #f3e9d2; -webkit-text-stroke-color: #3a2a18; font-size: max(34px, calc(19px * var(--inv))); }
+@keyframes strike-rise {
+  0% { opacity: 0; transform: translateY(0.4em) scale(0.6); }
+  12% { opacity: 1; transform: translateY(0) scale(1.12); }
+  20% { transform: scale(1); }
+  75% { opacity: 1; transform: translateY(-0.35em); }
+  100% { opacity: 0; transform: translateY(-0.7em); }
+}
+@media (prefers-reduced-motion: reduce) { .map-hits .strike-number { animation: none; } }
+.strike-edge { position: absolute; left: 50%; bottom: 20px; translate: -50% 0; z-index: 15; max-width: min(72vw, 1100px); pointer-events: none; }
+.strike-edge.fight { bottom: 156px; }
+.strike-edge.on-dm { max-width: 90%; }
+.strike-line { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 14px; padding: 6px 18px; border-radius: var(--r); background: rgb(20 12 6 / 0.78); color: #f3e5c4; font-size: var(--fs-l); }
+.strike-line strong { font: 400 var(--fs-xl)/1.3 var(--font-head); }
+.strike-line em { opacity: 0.8; font-size: var(--fs-m); }
+.strike-who.hurt b, .strike-who.crit b, .strike-line .strike-fell { color: #ffb09c; }
+.strike-who.heal b { color: #c5f0b0; }
+.table-screen .strike-line strong { font-size: var(--fs-xxl); }
 .down-text { color: var(--range); }
 .token-status { margin: var(--sp-2) 0; }
 .monster-block { border-top: 1px solid var(--line); margin-top: var(--sp-2); padding-top: var(--sp-2); }
@@ -2071,11 +2098,6 @@ svg:has(.place.tex) .board-vignette { opacity: 0.35; }
 .unseen-mark .map-icon { stroke: #f4ead2; stroke-width: 2.2; }
 .travel-party { fill: #fff; stroke: #fff; stroke-width: 1.5; }
 /* The Main Screen is read from across the table: its turn order and dice are bigger. */
-.table-screen .initiative-bar { gap: 10px; padding: 10px 18px; font-size: var(--fs-xxl); }
-.table-screen .initiative-bar .round { font-size: var(--fs-xxl); }
-.table-screen .init-chip { gap: 10px; padding: 4px 16px 4px 6px; }
-.table-screen .init-chip .portrait { width: 36px; height: 36px; font-size: var(--fs-m); }
-.table-screen .init-chip .init { font-size: var(--fs-m); }
 .table-screen .roll-card { max-width: 460px; font-size: var(--fs-xl); }
 .table-screen .roll-card .hint { font-size: var(--fs-l); }
 .table-screen .roll-total strong { font-size: 64px; }

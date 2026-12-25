@@ -1,12 +1,12 @@
 // A player's turn on the phone: tap who (an enemy, a friend, yourself) or where on the map, and
 // the sheet shows only what works there, best first. What can't be used now is greyed, with the
 // reason. Everything else a character can do stays one tap away ("All my actions and spells").
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SPELL_EFFECTS, SUMMONINGS } from '../../../shared/effects.ts';
 import { describeArea, fromCaster, type Point } from '../../../shared/geometry.ts';
 import { feetBetween, spanOf, squaresBetween, type Step } from '../../../shared/grid.ts';
 import { planMove, reachable } from '../../../shared/movement.ts';
-import { averageOf, isBloodied, rankMoves, type Aimed, type Move, type Situation } from '../../../shared/options.ts';
+import { averageOf, rankMoves, type Aimed, type Move, type Situation } from '../../../shared/options.ts';
 import type { DiceRoll, RoomState, Token } from '../../../shared/protocol.ts';
 import { ABILITY_NAMES, classLevels, signed, type Character, type RulesData, type RulesSpell } from '../../../shared/rules.ts';
 import { ONLY_ON, sameSide } from '../../../shared/spells.ts';
@@ -15,7 +15,7 @@ import { downState } from '../down.ts';
 import type { GameStore } from '../game.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 import { castPlain, type useAim } from './Actions.tsx';
-import { combatInfo, hpOfToken, moveLeft, TurnOptions, type Pending, type useTargeting } from './Combat.tsx';
+import { combatInfo, hpOfToken, moveLeft, TurnOptions, type Pending, type useTargeting, isHurt } from './Combat.tsx';
 import { useSight } from './FogLayer.tsx';
 import { Icon } from './Icon.tsx';
 import { TokenFace } from './TokenFace.tsx';
@@ -29,7 +29,7 @@ function lookOf(state: RoomState, t: Token): NonNullable<Situation['target']>['s
   const down = downState(t, state);
   if (down) return down === 'out' ? 'dead' : down;
   const hp = hpOfToken(state, t);
-  if (isBloodied(hp)) return 'bloodied';
+  if (isHurt(state, t)) return 'bloodied';
   return hp && hp.current < hp.max ? 'hurt' : 'up';
 }
 
@@ -225,9 +225,14 @@ export function FightSheet({ store, state, token, character, rules, pick, onPick
   const { unit } = useSettings();
   const fmt = (ft: number) => formatDistance(ft, unit);
   const target = pick?.kind === 'token' ? state.tokens.find((t) => t.id === pick.id) : undefined;
+  // What a roll did stands at the top: back up there when the list was scrolled.
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (targeting.result) top.current?.closest('.sheet-body')?.scrollTo({ top: 0 });
+  }, [targeting.result]);
   if (pick?.kind === 'all') {
     return (
-      <div className="stack-sm" data-testid="fight-all">
+      <div className="stack-sm" data-testid="fight-all" ref={top}>
         {result}
         {all}
       </div>
@@ -235,7 +240,7 @@ export function FightSheet({ store, state, token, character, rules, pick, onPick
   }
   const spot = pick?.kind === 'ground' ? pick.at : null;
   return (
-    <div className="stack-sm fight-sheet" data-testid="fight-sheet">
+    <div className="stack-sm fight-sheet" data-testid="fight-sheet" ref={top}>
       {result}
       {target || spot ? (
         <Choices key={target?.id ?? 'spot'} {...{ store, state, token, character, rules, target, spot, targeting, aimState, fmt, onPick, onTalk }} />
