@@ -10,6 +10,7 @@ import { settingsLink, usePanelSide, useSettings } from '../settings.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
 import { WaitingBar } from '../components/Reaction.tsx';
 import { AskForRoll, AttemptResult, DmAttempts } from '../components/Attempts.tsx';
+import { useGroupOnMap } from '../components/GroupTurn.tsx';
 import { StrikeLine, useStrikes } from '../components/Strikes.tsx';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { TableSound } from '../components/TableSound.tsx';
@@ -59,6 +60,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>('world');
   const [popover, setPopover] = useState<Popover>(null);
+  const group = useGroupOnMap();
   const toggle = (p: Popover) => setPopover((now) => (now === p ? null : p));
   // A popover closes when the DM taps anywhere else.
   const popRef = useRef<HTMLDivElement>(null);
@@ -250,6 +252,8 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             }
           selectedTokenId={selectedId}
           onSelectToken={(t) => {
+            // (a row of the group is waiting for whom it attacks)
+            if (t && group.pick.current?.(t)) return;
             setSelectedId(t?.id ?? null);
             if (t) setPanel('add');
           }}
@@ -321,6 +325,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           currentTokenId={current?.id ?? null}
           showHp
           strikes={strikes}
+          aims={panel === 'combat' ? group.aims : undefined}
           areaPreview={aimState.preview}
           onDragArea={aimState.aim ? aimState.tapMap : undefined}
           inArea={aimState.inside.map((x) => ({ id: x.token.id, ally: x.ally }))}
@@ -617,6 +622,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             state={state}
             onRoll={targeting.show}
             targeting={targeting}
+            group={group}
             onSelect={(id) => {
               setSelectedId(id);
               setPanel('add');

@@ -1086,6 +1086,21 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .hurt-tag { position: absolute; top: 55px; padding: 0 6px; border-radius: 3px; background: var(--range-fill); color: #fff; font: 700 13px/17px var(--font-ui); }
 .turn-more { align-self: center; padding: 0 var(--sp-2); font: 600 var(--fs-xl) var(--font-ui); color: var(--text-soft); }
 
+/* Monsters of one kind acting together (GroupTurn.tsx). */
+.group-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.group-row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 48px; padding: 4px var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-s); background: none; color: var(--text); text-align: left; }
+.group-row.on { border-color: var(--accent); background: rgba(138, 28, 20, 0.1); }
+.group-row .grow { display: grid; min-width: 0; }
+.group-target { max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-foes { padding: 6px 0 4px; }
+.group-turn .pill { min-height: 40px; }
+.group-hits { display: grid; text-align: right; }
+.group-hits .hit { color: var(--range); font-weight: 700; }
+.group-hits .miss { color: var(--text-soft); }
+.aim-lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 4; }
+.aim-lines line { stroke: var(--range); stroke-width: max(4px, calc(2px * var(--inv))); stroke-dasharray: 14 10; opacity: 0.55; }
+.aim-lines line.lit { opacity: 1; stroke-width: max(7px, calc(3px * var(--inv))); }
+
 /* Something else, and rolls the DM asks for (Attempts.tsx). */
 .move-card.else { width: 100%; border-style: dashed; border-left-width: 1px; box-shadow: none; }
 .idea-label { font: 400 var(--fs-xl)/1.2 var(--font-head); color: var(--accent); }

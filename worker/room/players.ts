@@ -94,8 +94,11 @@ export function forPlayers(full: RoomState, room: StoredRoom, sight: Sight | nul
   // What the DM put in containers stays secret until they're searched; so do quests not
   // given yet, how people feel about the characters, and the DM's log.
   const { loot: _, log: __, travel: ___, keptOut: ____, playing: _____, ...rest } = full;
+  const combatSeen = full.combat && { ...full.combat };
+  if (combatSeen) delete combatSeen.together; // (it could name a hidden one)
   const state: RoomState = {
     ...rest,
+    combat: combatSeen,
     handouts: [],
     messages: [],
     ...(full.attempts ? { attempts: full.attempts.map(asPlayersSee) } : {}),

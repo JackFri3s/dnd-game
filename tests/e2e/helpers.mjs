@@ -233,7 +233,7 @@ export async function nextTurn(dm) {
   await dm.getByTestId('tab-combat').click();
   const panel = dm.getByTestId('combat-panel');
   const before = await panel.getAttribute('data-turn');
-  await dm.getByTestId('next-turn').click();
+  await dm.getByTestId('next-turn').or(dm.getByTestId('group-end')).click(); // (monsters of one kind end theirs together)
   await until(async () => (await panel.getAttribute('data-turn')) !== before, 'the turn should move on');
 }
 

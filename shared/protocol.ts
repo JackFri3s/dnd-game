@@ -278,6 +278,8 @@ export interface Combat {
   readied?: Record<string, string>;
   /** Monsters beaten in this fight (for experience). */
   defeated?: { id: string; name: string; xp: number }[];
+  /** Monsters of one kind that act at the same time, from the one whose turn it is on (DM only; left out when it's just one). */
+  together?: string[];
 }
 
 /** What a creature has used this turn (reset when its next turn starts). */
@@ -345,6 +347,8 @@ export interface Strike {
   damage: number;
   healed?: number;
   fell?: boolean;
+  /** Several monsters of one kind attacking together: the same for all of them. */
+  together?: string;
 }
 
 /** What happens to a creature when an idea works. */
@@ -799,7 +803,12 @@ export interface Requests {
   };
   'combat:initiative': { args: { tokenId: string; value?: number }; result: { init: number } }; // value omitted = roll
   'combat:begin': { args: Record<string, never>; result: null }; // DM: rolls anyone missing, round 1
-  'combat:next': { args: Record<string, never>; result: null }; // DM or whoever's turn it is
+  'combat:next': { args: { together?: boolean }; result: null }; // DM or whoever's turn it is (`together`: DM, the whole group whose turn it is)
+  /** DM: the monsters of one kind whose turn it is move and attack, one after another (see Combat.together). */
+  'combat:together': {
+    args: { rows: { attackerId: string; targetId: string; moveTo?: { x: number; y: number }; attacks: (StrikeWith & { melee?: boolean })[] }[] };
+    result: { rows: { attackerId: string; targetId: string; hits: { total: number; result: RollOutcome['result']; damage: number }[]; note?: string }[]; targets: { id: string; before: number | null; after: number | null }[] };
+  };
   'combat:end': { args: Record<string, never>; result: null }; // DM
   'combat:use': { args: { tokenId: string; what: TurnUseKey; value: boolean }; result: null };
   'combat:rage': { args: { tokenId: string; on: boolean }; result: null };

@@ -57,3 +57,8 @@ test('an idea on its way to the players: no number to beat, and not what is plan
   assert.equal(b.dc, 10);
   assert.equal(full.attempts![0].dc, 15);
 });
+
+test('who acts together stays with the DM: it could name a hidden creature', () => {
+  const full = { tokens: [], quests: [], talks: [], doors: {}, traps: [], areas: [], combat: { round: 1, turn: 0, order: [{ tokenId: 'a', init: 9 }], moved: {}, used: {}, together: ['a', 'b'] } } as unknown as RoomState;
+  assert.ok(!('together' in forPlayers(full, { tokens: {} } as unknown as StoredRoom, null).combat!));
+});

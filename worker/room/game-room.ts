@@ -13,6 +13,7 @@ import { savesRequests } from './handlers/saves.ts';
 import { sessionRequests } from './handlers/session.ts';
 import { storyRequests } from './handlers/story.ts';
 import { tableRequests } from './handlers/table.ts';
+import { togetherRequests } from './handlers/together.ts';
 import { worldRequests } from './handlers/world.ts';
 import { forPlayers } from './players.ts';
 import { GameError, type AllHandlers, type Attachment, type Ctx } from './types.ts';
@@ -34,10 +35,11 @@ const HANDLERS: AllHandlers = {
   ...savesRequests,
   ...artRequests,
   ...attemptRequests,
+  ...togetherRequests,
 };
 
 /** What has to wait while someone decides on a Reaction. */
-const HELD = new Set<ClientMessage['type']>(['combat:next', 'combat:attack', 'combat:save', 'combat:act', 'combat:cast', 'combat:casting', 'spell:effect', 'spell:missile', 'spell:weapon', 'token:move', 'dm:undo']);
+const HELD = new Set<ClientMessage['type']>(['combat:next', 'combat:together', 'combat:attack', 'combat:save', 'combat:act', 'combat:cast', 'combat:casting', 'spell:effect', 'spell:missile', 'spell:weapon', 'token:move', 'dm:undo']);
 
 /**
  * One game. Every device in the game holds a WebSocket to the same GameRoom,

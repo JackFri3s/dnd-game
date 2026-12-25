@@ -56,8 +56,9 @@ export function StrikeNumbers({ strikes, tokens, at, unit }: { strikes: SeenStri
 export function StrikeLine({ state, strikes }: { state: RoomState; strikes: SeenStrike[] }) {
   const last = strikes[strikes.length - 1];
   if (!last) return null;
-  const all = strikes.filter((s) => s.id === last.id);
+  const all = strikes.filter((s) => (last.together ? s.together === last.together : s.id === last.id));
   const name = (id?: string) => state.tokens.find((t) => t.id === id)?.name ?? 'Someone';
+  if (last.together && new Set(all.map((s) => s.id)).size > 1) return <GroupLine name={name} strikes={all} />;
   const who = last.by ? name(last.by) : null;
   const roll = state.rolls.find((r) => r.id === last.id);
   const d20 = roll?.groups.length === 1 && roll.groups[0].sides === 20 ? roll.total : null;
@@ -79,6 +80,27 @@ export function StrikeLine({ state, strikes }: { state: RoomState; strikes: Seen
         </>
       )}
       {d20 !== null && <em>{`rolled ${d20}`}</em>}
+      {down.length > 0 && <strong className="strike-fell">{down.length === 1 ? `${down[0]} goes down!` : `${down.join(', ')} go down!`}</strong>}
+    </div>
+  );
+}
+
+/** Monsters of one kind that attacked together: what each one they went for took. */
+function GroupLine({ name, strikes }: { name: (id?: string) => string; strikes: SeenStrike[] }) {
+  const targets = [...new Set(strikes.map((s) => s.to))];
+  const down = strikes.filter((s) => s.fell).map((s) => name(s.to));
+  const by = strikes.find((s) => s.by)?.by;
+  return (
+    <div className="strike-line" role="status" data-testid="strike-line">
+      <strong>{by ? `${name(by).replace(/ \d+$/, '')}: ${strikes.length} attacks` : `${strikes.length} attacks`}</strong>
+      {targets.map((id) => {
+        const damage = strikes.filter((s) => s.to === id).reduce((sum, s) => sum + s.damage, 0);
+        return (
+          <span key={id} className={`strike-who ${damage ? 'hurt' : 'none'}`}>
+            <span translate="no">{name(id)}</span> <b>{damage || 'unhurt'}</b>
+          </span>
+        );
+      })}
       {down.length > 0 && <strong className="strike-fell">{down.length === 1 ? `${down[0]} goes down!` : `${down.join(', ')} go down!`}</strong>}
     </div>
   );

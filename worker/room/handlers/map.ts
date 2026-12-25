@@ -9,7 +9,7 @@ import type { Area, Requests } from '../../../shared/protocol.ts';
 import { type Trap, armed, crossesTrap } from '../../../shared/traps.ts';
 import { CELL, REGION } from '../../../shared/vision.ts';
 import { AREA_SHAPES, castOf, cleanName, cleanTitle, num, requirePerson, requireRole, sanitizeStats } from '../clean.ts';
-import { endConcentration, hasCondition, hpOf, planUse, releaseGrapple, removeFromCombat, speedOf } from '../rules.ts';
+import { endConcentration, hasCondition, hpOf, isTurnOf, planUse, releaseGrapple, removeFromCombat, speedOf } from '../rules.ts';
 import { addToken, freeSpot, roomySpot, takeToken, uniqueName } from '../tokens.ts';
 import { reachLeft } from '../reactions.ts';
 import { offerStrike } from './attacks.ts';
@@ -56,7 +56,7 @@ export const mapRequests = {
     if (combat && combat.round > 0) {
       const current = combat.order[combat.turn]?.tokenId;
       if (me.role === 'player' && current !== token.id) throw new GameError("It's not your turn.");
-      if (current === token.id) {
+      if (isTurnOf(combat, token.id)) {
         if (me.role === 'player' && hasCondition(token, 'grappled', 'restrained', 'paralyzed', 'stunned', 'unconscious', 'petrified', 'dead')) {
           throw new GameError(`${token.name} can't move right now (${(token.conditions ?? []).join(', ')}).`);
         }
@@ -90,7 +90,7 @@ export const mapRequests = {
     const end = pit ? freeSpot(room, { x: trap!.x, y: trap!.y }, token.id, spanOf(token) || 1) : spot;
     // Leaving an enemy's reach on its own turn without Disengaging: they may strike first, from
     // where it still stood next to them. Brought down, it gets no further.
-    if (combat && combat.round > 0 && combat.order[combat.turn]?.tokenId === token.id && !combat.used[token.id]?.disengage) {
+    if (isTurnOf(combat, token.id) && !combat.used[token.id]?.disengage) {
       for (const { by, at } of reachLeft(room, token, [...steps.slice(0, -1), end])) {
         await offerStrike(ctx, by, token);
         if (room.tokens[token.id] !== token || room.placeId !== place.id) return game.commit(room);

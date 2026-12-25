@@ -1,6 +1,7 @@
 import { downState } from '../down.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { speedWithLoad } from '../../../shared/magic.ts';
+import { GroupTurn, type GroupOnMap } from './GroupTurn.tsx';
 import { MonsterHelper } from './MonsterHelper.tsx';
 import { HelpButton, openRulesHelp } from './RulesHelp.tsx';
 import { useReveal } from './reveal.ts';
@@ -43,7 +44,7 @@ export function combatInfo(state: RoomState) {
   return {
     combat: c,
     current,
-    movedFt: (t: Token) => (c && current?.id === t.id ? (c.moved[t.id] ?? 0) : 0),
+    movedFt: (t: Token) => (c && (current?.id === t.id || c.together?.includes(t.id)) ? (c.moved[t.id] ?? 0) : 0),
     used: (t: Token) => c?.used[t.id] ?? {},
   };
 }
@@ -822,16 +823,19 @@ export function CombatPanel({
   onSelect,
   onRoll,
   targeting,
+  group,
 }: {
   store: GameStore;
   state: RoomState;
   onSelect: (id: string) => void;
+  group?: GroupOnMap;
   onRoll?: (r: DiceRoll) => void;
   targeting?: ReturnType<typeof useTargeting>;
 }) {
   const { combat, current } = combatInfo(state);
   const { unit } = useSettings();
   const [statBlock, setStatBlock] = useState(false);
+  const [alone, setAlone] = useState<string | null>(null);
   const monsters = useMonsters();
   const [error, setError] = useState<string | null>(null);
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
@@ -871,6 +875,9 @@ export function CombatPanel({
     );
   }
 
+  // Several of one kind at once, unless the DM takes them one by one (for the whole of their turn).
+  const turnKey = `${combat.round}/${current?.stats?.monster}`;
+  const grouped = !!group && !!combat.together?.length && alone !== turnKey;
   const monster = current?.stats?.monster && monsters ? monsters.find((x) => x.index === current.stats!.monster) : undefined;
   const hpNow = current ? hpOfToken(state, current) : null;
   const acNow = current ? (current.characterId ? state.characters.find((c) => c.id === current.characterId)?.summary.ac : current.stats?.ac) : undefined;
@@ -928,7 +935,8 @@ export function CombatPanel({
       )}
       {error && <p className="error">{error}</p>}
 
-      {current && (
+      {grouped && monster && <GroupTurn key={turnKey} store={store} state={state} monster={monster} group={group} onAlone={() => setAlone(turnKey)} />}
+      {current && !(grouped && monster) && (
         <>
           <hr className="rule" />
           <div className="fight-now">
@@ -957,6 +965,7 @@ export function CombatPanel({
               <div className="section-head">
                 <h3 className="section-title grow">Attacks</h3>
               </div>
+              {!!combat.together?.length && !grouped && <button className="button block" onClick={() => setAlone(null)} data-testid="group-again">Back to the group</button>}
               <MonsterHelper key={current.id} store={store} state={state} token={current} monster={monster} onRoll={(r) => onRoll?.(r)} />
               <AttackCards store={store} monster={monster} token={current} targeting={targeting} />
             </>

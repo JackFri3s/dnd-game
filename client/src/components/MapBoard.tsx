@@ -117,6 +117,8 @@ interface Props {
   onTapTrap?: (trap: Trap) => void;
   /** What just happened to whom: a number at each creature. */
   strikes?: SeenStrike[];
+  /** Who is about to attack whom: a dashed line each. */
+  aims?: { from: string; to: string; lit?: boolean }[];
   /** What people just said, by token: shown as speech bubbles. */
   bubbles?: Record<string, string>;
   selectedTrapId?: string | null;
@@ -197,6 +199,7 @@ export function MapBoard({
   onTapTrap,
   bubbles,
   strikes,
+  aims,
   selectedTrapId,
   onTapFolk,
   waking,
@@ -1188,6 +1191,17 @@ export function MapBoard({
             {why && <span className="unseen-mark" data-testid={`unseen-${token.name}`} data-why={why} title={unseenText(why)} />}
           </div>
         ))}
+        {!!aims?.length && (
+          <svg className="aim-lines" width={1} height={1} aria-hidden="true">
+            {aims.map(({ from, to, lit }) => {
+              const a = state.tokens.find((t) => t.id === from);
+              const b = state.tokens.find((t) => t.id === to);
+              if (!a || !b) return null;
+              const [p, q] = [posOf(a), posOf(b)];
+              return <line key={from} className={lit ? 'lit' : ''} x1={p.x * U} y1={p.y * U} x2={q.x * U} y2={q.y * U} />;
+            })}
+          </svg>
+        )}
         {strikes && <StrikeNumbers strikes={strikes} tokens={state.tokens} at={posOf} unit={U} />}
         {bubbles &&
           Object.keys(bubbles).map((id) => {

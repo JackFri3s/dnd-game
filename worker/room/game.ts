@@ -286,6 +286,9 @@ export class Game {
     return roll;
   }
 
+  /** While monsters of one kind attack together: what they do is told as one. */
+  together: { id: string; ids: string[] } | null = null;
+
   /**
    * Tells every screen what a roll did to whom (see Strike): players only about creatures they
    * can see, and not who did it when that one is out of their sight.
@@ -293,7 +296,7 @@ export class Game {
   struck(room: StoredRoom, roll: DiceRoll, by: Token | null, what: Pick<Strike, 'with' | 'how' | 'damageType'>) {
     const all = (roll.outcomes ?? []).flatMap((o): Strike[] =>
       o.targetId
-        ? [{ id: roll.id, ...(by ? { by: by.id } : {}), to: o.targetId, ...what, result: o.result, damage: o.damage, ...(o.healed !== undefined ? { healed: o.healed } : {}), ...(o.fell ? { fell: true } : {}) }]
+        ? [{ id: roll.id, ...(by ? { by: by.id } : {}), to: o.targetId, ...what, result: o.result, damage: o.damage, ...(o.healed !== undefined ? { healed: o.healed } : {}), ...(o.fell ? { fell: true } : {}), ...(by && this.together?.ids.includes(by.id) ? { together: this.together.id } : {}) }]
         : [],
     );
     if (!all.length) return;
