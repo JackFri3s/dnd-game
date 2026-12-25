@@ -398,30 +398,11 @@ const texture = (resource: HTMLCanvasElement | ImageBitmap) => new Texture({ sou
 const part = (whole: Texture, x: number, y: number, w: number, h: number) => new Texture({ source: whole.source, frame: new Rectangle(x, y, w, h) });
 
 /** Every map's pictures: made once, kept while the page is open. */
-let own: { at: Map<string, Texture>; light: Texture } | null = null;
+let glow: Texture | null = null;
 let sheet: Map<string, Texture> | 'loading' | null = null;
-const simple = new Map<string, Texture>();
+const painted = new Map<string, Texture>();
 
-function paintOwn() {
-  if (own) return own;
-  const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 768;
-  const g = c.getContext('2d')!;
-  const places: [string, number, number][] = [];
-  let [x, y, row] = [2, 2, 0];
-  for (const [name, [w, h, paint]] of Object.entries(OWN)) {
-    if (x + w + 2 > c.width) [x, y, row] = [2, y + row + 4, 0];
-    const one = document.createElement('canvas');
-    one.width = w;
-    one.height = h;
-    paint(one.getContext('2d')!, w, h, rng(7));
-    g.drawImage(one, x, y);
-    places.push([name, x, y]);
-    x += w + 4;
-    row = Math.max(row, h);
-  }
-  const whole = texture(c);
+function paintGlow() {
   const N = 128;
   const d = new Uint8Array(N * N * 4);
   for (let j = 0; j < N; j++)
@@ -429,9 +410,17 @@ function paintOwn() {
       const q = Math.max(0, 1 - Math.hypot(i - N / 2 + 0.5, j - N / 2 + 0.5) / (N / 2));
       d.fill(255 * Math.min(1, q * q * (3 - 2 * q)), (j * N + i) * 4, (j * N + i) * 4 + 3);
     }
-  const light = new Texture({ source: new BufferImageSource({ resource: d, width: N, height: N, format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha', scaleMode: 'linear' }) });
-  own = { at: new Map(places.map(([name, px, py]) => [name, part(whole, px, py, OWN[name][0], OWN[name][1])])), light };
-  return own;
+  return new Texture({ source: new BufferImageSource({ resource: d, width: N, height: N, format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha', scaleMode: 'linear' }) });
+}
+
+/** One of our own pictures, with a clear edge around it. Painted when first asked for: all at once held a slow phone up for a second. */
+function paintOwn(name: string): Texture {
+  const [w, h, paint] = OWN[name];
+  const [one, c] = [document.createElement('canvas'), document.createElement('canvas')];
+  [one.width, one.height, c.width, c.height] = [w, h, w + 4, h + 4];
+  paint(one.getContext('2d')!, w, h, rng(7));
+  c.getContext('2d')!.drawImage(one, 2, 2);
+  return part(texture(c), 2, 2, w, h);
 }
 
 /**
@@ -449,7 +438,7 @@ function paintSimple(name: string): Texture {
 
 /** The effects' pictures. `ready` is called when the art's sheet has come in. */
 export function pictures(ready: () => void): Pictures {
-  const { at, light } = paintOwn();
+  const light = (glow ??= paintGlow());
   if (sheet === null) {
     const asked = loadEffectSheet();
     if (asked) {
@@ -470,10 +459,11 @@ export function pictures(ready: () => void): Pictures {
   return {
     light,
     get(name) {
-      const have = at.get(name) ?? (sheet instanceof Map ? sheet.get(name) : undefined) ?? simple.get(name);
+      const mine = name in OWN;
+      const have = (!mine && sheet instanceof Map ? sheet.get(name) : undefined) ?? painted.get(name);
       if (have) return have;
-      const made = paintSimple(name);
-      simple.set(name, made);
+      const made = mine ? paintOwn(name) : paintSimple(name);
+      painted.set(name, made);
       return made;
     },
   };
