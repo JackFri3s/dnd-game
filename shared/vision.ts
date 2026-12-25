@@ -374,18 +374,9 @@ export function seenRoofs(buildings: Building[], sight: Sight, viewers: Point[])
 /** The buildings whose roofs the party has seen before: ground right outside them is explored. */
 export function knownRoofs(buildings: Building[], explored: Record<string, string> | undefined): Building[] {
   if (!explored) return [];
-  const regions = new Map<string, Uint8Array | null>();
-  const isExplored = (p: Point) => {
-    const cx = Math.floor(p.x / CELL);
-    const cy = Math.floor(p.y / CELL);
-    if (cx < 0 || cy < 0) return false;
-    const key = `${Math.floor(cx / REGION)},${Math.floor(cy / REGION)}`;
-    if (!regions.has(key)) regions.set(key, explored[key] ? fromB64(explored[key]) : null);
-    const bits = regions.get(key);
-    return !!bits && exploredBit(bits, (cy % REGION) * REGION + (cx % REGION));
-  };
+  const known = exploredIn(explored);
   // Explored cells are 2 units wide: the ones touching the wall count too.
-  const near = (p: Point) => [-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => isExplored({ x: p.x + dx * CELL, y: p.y + dy * CELL })));
+  const near = (p: Point) => [-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => known({ x: p.x + dx * CELL, y: p.y + dy * CELL })));
   return buildings.filter((b) => aroundBuilding(b).some(near));
 }
 
@@ -396,6 +387,20 @@ export function knownRoofs(buildings: Building[], explored: Record<string, strin
 
 export const CELL = 2;
 export const REGION = 32;
+
+/** Whether a point was explored (what is explored now: ask again after a change). */
+export function exploredIn(explored: Record<string, string>): (p: Point) => boolean {
+  const regions = new Map<string, Uint8Array | null>();
+  return (p) => {
+    const cx = Math.floor(p.x / CELL);
+    const cy = Math.floor(p.y / CELL);
+    if (cx < 0 || cy < 0) return false;
+    const key = `${Math.floor(cx / REGION)},${Math.floor(cy / REGION)}`;
+    if (!regions.has(key)) regions.set(key, explored[key] ? fromB64(explored[key]) : null);
+    const bits = regions.get(key);
+    return !!bits && exploredBit(bits, (cy % REGION) * REGION + (cx % REGION));
+  };
+}
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 function toB64(bytes: Uint8Array) {
