@@ -1,5 +1,5 @@
-// The lie of the land in snow and desert country, as light and dark for the shadow picture
-// (board/shadows.ts): snowdrifts and dunes with a lit and a shaded side, banks blown up against
+// The lie of the land out of doors, as light and dark for the shadow picture
+// (board/shadows.ts): snowdrifts, dunes and grassy humps with a lit and a shaded side, banks blown up against
 // walls, fences and trees, roads trodden down with their ruts and a bank along each edge, and
 // footprints. One height for every point, lit by the sun of the hour. Worked out in pieces, so
 // the page can answer a tap in between.
@@ -7,7 +7,7 @@
 import type { Feature, Place } from '../../../shared/places.ts';
 import { makeRng } from '../../../shared/random.ts';
 import { partOutline } from '../../../shared/shapes.ts';
-import { fieldNoise, onGrid, shapeCanvas, sstep } from '../map/raster.ts';
+import { fieldNoise, shapeCanvas, sstep } from '../map/raster.ts';
 import { partsOf } from '../map/houses.ts';
 import { offsetLine } from '../map/svg.ts';
 import type { Climate } from '../map/climate.ts';
@@ -25,14 +25,22 @@ const TURN = 10;
 const TONES = {
   snow: { dark: [84, 104, 150], lit: [255, 253, 246], flat: 0.66 },
   desert: { dark: [92, 66, 50], lit: [255, 249, 232], flat: 0.66 },
+  green: { dark: [58, 60, 62], lit: [255, 248, 222], flat: 0.58 },
 } as const;
+
+/** The shade of flat ground, laid over all of it until the picture is worked out (so nothing flashes up pale). */
+export const flatShade = (climate: Exclude<Climate, null>) => {
+  const { dark, lit, flat } = TONES[climate];
+  return `rgb(${dark.map((d, i) => Math.round(d + (lit[i] - d) * flat)).join(', ')})`;
+};
 
 /** Gives the page its turn when the last one was a while ago. */
 export function turns() {
   let t = performance.now();
   return async (now = false) => {
     if (!now && performance.now() - t < TURN) return;
-    await new Promise<void>((done) => setTimeout(done, 0));
+    // (only when the page has nothing better to do: a tap always goes first)
+    await new Promise<void>((done) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(() => done(), { timeout: 120 }) : setTimeout(done, 0)));
     t = performance.now();
   };
 }
@@ -69,6 +77,7 @@ export async function reliefPicture(place: Place, ground: Ground, climate: Exclu
   const px = (u: number) => Math.max(1, Math.round(u * res));
   const N = fieldNoise(place.seed + 77);
   const snow = climate === 'snow';
+  const green = climate === 'green';
 
   const shape = async (soft: number, draw: (g: CanvasRenderingContext2D) => void) => {
     await rest(true);
@@ -107,6 +116,14 @@ export async function reliefPicture(place: Place, ground: Ground, climate: Exclu
   const mounds = await shape(0.8, (g) => {
     for (const p of by('patch')) if (p.kind === 'drift' || p.kind === 'dune') outline(g, p.poly);
   });
+  // Green country's painted patches (beaches, mud, the sea) aren't as bright as its ground: they
+  // keep their own light, and water lies flat.
+  const patches = green ? await shape(0.25, (g) => {
+    for (const p of by('patch')) outline(g, p.poly);
+  }) : null;
+  const waters = green ? await shape(0.25, (g) => {
+    for (const p of by('patch')) if (p.kind === 'water' || p.kind === 'sea' || p.kind === 'deep' || p.kind === 'ice') outline(g, p.poly);
+  }) : null;
   const small = await shape(0.28, (g) => {
     g.lineWidth = 0.55;
     g.lineCap = 'round';
@@ -182,13 +199,20 @@ export async function reliefPicture(place: Place, ground: Ground, climate: Exclu
       await rest();
       for (let i = 0; i < gw; i++) g[j * gw + i] = fn(i * step, j * step);
     }
-    // (between its points as onGrid does)
-    return onGrid((x, y) => g[Math.round(y / step) * gw + Math.round(x / step)], 0, 0, w, h, step);
+    return (x: number, y: number) => {
+      const [fx, fy] = [x / step, y / step];
+      const [i, j] = [Math.floor(fx), Math.floor(fy)];
+      const [u, v] = [fx - i, fy - j];
+      const at = Math.min(gh - 2, j) * gw + Math.min(gw - 2, i);
+      return (g[at] * (1 - u) + g[at + 1] * u) * (1 - v) + (g[at + gw] * (1 - u) + g[at + gw + 1] * u) * v;
+    };
   };
   const swell = await grid((x, y) => N.fbm(x * 0.075, y * 0.11, 2));
   const where = await grid((x, y) => N.fbm(x * 0.06 + 31, y * 0.06 + 7, 2));
   const patchy = await grid((x, y) => N.fbm(x * 0.35 + 60, y * 0.35, 2));
   const H = new Float32Array(cw * ch);
+  // (how high each thing stands: banks at walls, round small things, along the roads; how deep roads and ruts lie)
+  const K = snow ? { walls: 0.95, small: 0.6, bank: 0.9, road: 0.28, marks: 0.3 } : green ? { walls: 0.4, small: 0.5, bank: 0.55, road: 0.42, marks: 0.26 } : { walls: 0.8, small: 0.42, bank: 0.42, road: 0.14, marks: 0.2 };
   const [wind, tall, fall] = snow ? [0.15, 0.62, 0.72] : [0.105, 1.05, 0.76];
   for (let y = 0; y < ch; y++) {
     for (let x = 0; x < cw; x++) {
@@ -201,17 +225,19 @@ export async function reliefPicture(place: Place, ground: Ground, climate: Exclu
       const many = patchy(ux, uy);
       // (the shaded side is steep here and gentle there, and the crest comes and goes: never one even band)
       const top = fall - 0.3 * sstep(0.35, 0.65, swell(uy, ux));
-      const drift = (f < top ? sstep(0, 1, f / top) : 1 - sstep(0, 1, (f - top) / (1 - top))) * (0.55 + 0.7 * sstep(0.3, 0.7, many));
+      // (grass: low humps and hollows instead of drifts)
+      const drift = green ? 0 : (f < top ? sstep(0, 1, f / top) : 1 - sstep(0, 1, (f - top) / (1 - top))) * (0.55 + 0.7 * sstep(0.3, 0.7, many));
       const open = Math.max(0, 1 - walls[i] * 1.4) * (1 - edge[i]);
       H[i] =
-        sw * 2.4 * (0.3 + 0.7 * open) +
+        sw * (green ? 7 : 2.4) * (0.3 + 0.7 * open) +
+        (green ? many * 1.25 * (0.3 + 0.7 * open) : 0) +
         drift * tall * sstep(snow ? 0.42 : 0.36, 0.62, where(ux, uy)) * open +
         mounds[i] * (1 + 0.5 * many) +
-        walls[i] * (0.35 + 1.1 * many) * (snow ? 0.95 : 0.8) +
-        small[i] * (0.2 + 0.7 * many) * (snow ? 0.6 : 0.42) +
-        edge[i] * (1 - road[i]) * (snow ? 0.9 : 0.42) * (0.5 + many) -
-        road[i] * (snow ? 0.28 : 0.14) -
-        marks[i] * (snow ? 0.3 : 0.2);
+        walls[i] * (0.35 + 1.1 * many) * K.walls +
+        small[i] * (0.2 + 0.7 * many) * K.small +
+        edge[i] * (1 - road[i]) * K.bank * (0.5 + many) -
+        road[i] * K.road -
+        marks[i] * K.marks;
     }
     await rest();
   }
@@ -239,9 +265,14 @@ export async function reliefPicture(place: Place, ground: Ground, climate: Exclu
         const t = v > 0 ? flat + (1 - flat) * Math.tanh(v * 1.5) : flat + flat * Math.tanh(v * 1.25) * 0.92;
         const water = ground.stream ? ground.stream.at(x / res, y / res).water : 0;
         const k = ((y - y0) * cw + x) * 4;
+        const own = patches ? Math.max(patches[i], water) : 0;
+        const still = waters ? Math.max(waters[i], water) : water;
         for (let q = 0; q < 3; q++) {
-          const m = tones.dark[q] + (tones.lit[q] - tones.dark[q]) * t;
-          img.data[k + q] = m + (tones.dark[q] + (tones.lit[q] - tones.dark[q]) * 0.7 - m) * water;
+          const at = (s: number) => tones.dark[q] + (tones.lit[q] - tones.dark[q]) * s;
+          let m = at(t);
+          m += (at(green ? tones.flat : 0.7) - m) * still;
+          if (own) m += (Math.min(255, (m * 250) / at(tones.flat)) - m) * own;
+          img.data[k + q] = m;
         }
         img.data[k + 3] = 255;
       }

@@ -123,7 +123,8 @@ function makeGround(place: Place, overTexture: boolean) {
   const biome = place.context.biome ?? 'woodland';
   const pal = GROUND[biome];
   const alpha = overTexture ? TEX_TINT[biome] : 1;
-  const dim = overTexture ? TEX_DIM[biome] : 1;
+  // (in green country as much brighter as the ground's pictures there: the lie of the land darkens both again)
+  const dim = overTexture ? TEX_DIM[biome] * (climateOf(place) === 'green' ? 1.5 : 1) : 1;
   const sat = overTexture ? 0.72 : 1;
   if (alpha < 0.01) return null;
   const mix = (a: number, b: number, t: number) => a + (b - a) * t;

@@ -286,7 +286,12 @@ paths. How the pieces fit together:
   on a phone), a warm glow under the one whose turn it is. Things have none either: a door, chest, way in
   or trap that is tapped gets a soft gold glow in its own shape (`picked` in `board/overlay.ts`).
 
-### Snow and desert country
+### Out of doors: depth and countries
+**Green country** (woodland and the other green lands: `climateOf` gives `green`) has the same pictures as ever,
+in fuller light (coats `meadow`, `tilled`, `leafy`), under the lie of the land and the shadows below. The rule: the
+same brightness on average as before, with darker darks and brighter lights, so it stays moody. Volcanic land, the
+Underdark, caves and insides of houses are left as they are.
+
 The packs have nothing for snow or desert but palms and sand, so those countries are made from the
 woodland pictures (`client/src/map/climate.ts` says what becomes what; only villages and wild maps):
 - **Coats** (`client/src/board/coat.ts`): a picture made over pixel by pixel, once, when the painter first
@@ -295,11 +300,12 @@ woodland pictures (`client/src/map/climate.ts` says what becomes what; only vill
   join at their edges.
 - **What grows**: `dressDecor` takes the flowers, leaves and most tufts away, and puts agaves for ferns and
   cacti in the desert, after the plants are scattered, so no other country's plants move.
-- **The lie of the land** (`client/src/board/relief.ts`): drifts and dunes, snow and sand banked against walls,
-  fences and trees, roads trodden down with ruts and footprints, as heights lit by the hour's sun. It is
+- **The lie of the land** (`client/src/board/relief.ts`): drifts and dunes, humps and hollows in the grass, snow, sand
+  and earth banked against walls, fences and trees, roads trodden down with ruts and footprints, as heights lit by the hour's sun. It is
   multiplied into the hour's baked shadows, so moving the map and tapping cost nothing extra; it is worked out in
   short turns (`turns`), so the page stays free. The ground pictures are lighter there, and flat ground is
-  shaded to match: that leaves room for bright sunny sides.
+  shaded to match (`flatShade` until the picture is ready, so nothing flashes up pale): that leaves room for bright
+  sunny sides. Water lies flat, and green country's painted patches (beaches, mud) keep their own light.
 - **Shadows** (`shadows.ts`): longer at midday (`castOf`), softer, wider at the foot of walls, and trees throw the
   outline of their own crown. Round things are lit on the sunny side (`litCoat`: a coat with the eighth of a turn
   the sun stands at).
@@ -308,6 +314,9 @@ woodland pictures (`client/src/map/climate.ts` says what becomes what; only vill
   snow along fences and walls is a broken line (`snowCaps`).
 - **Desert roofs**: flat plaster with a low parapet and its shadow, beam ends, a hatch, rugs, jars and awnings;
   matting on lean-tos, a tiled dome on temples, halls, keeps and round towers.
+- **Desert colour** (`desert-colour.ts`): a little of it, over calm sand and plaster. Cloths between houses, awnings with a
+  rug and cushions, pots by the doors, and stalls whose pale cloth is dyed (coats `dye-…`, `cloth-…`), in five earthy dyes;
+  each town has its favourites. Overhead cloths are drawn with the roofs (the group `cloths`).
 - **Night** (`light.ts`): pale ground and roofs get their own calm grey-blue (`PALE_NIGHT`), and lit windows warm
   the edge of the roof above them.
 - Trees in the snow: leafy ones stand bare, firs keep their snow.

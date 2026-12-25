@@ -2,8 +2,9 @@ import { memo, useMemo, type ReactNode } from 'react';
 import { doorState, inBuilding, type Door, type DoorState, type Entrance, type Feature, type Place } from '../../../shared/places.ts';
 import { drawPlace, outerDoors, roofedOver, type Item, type Layer, type Spot } from '../map/art.ts';
 import { roofSun } from '../map/roofs.ts';
-import { castOf, climateOf, dressTexture, litCoat, spriteCoat, type Climate } from '../map/climate.ts';
+import { castOf, climateOf, dressTexture, litCoat, coatAt, type Climate } from '../map/climate.ts';
 import type { Coat } from '../board/coat.ts';
+import { flatShade } from '../board/relief.ts';
 import type { Baked } from '../board/shadows.ts';
 import { HOURS, sunOf, type Hour } from '../board/light.ts';
 import { groundOf, type Ground, type Pic } from '../map/textured.ts';
@@ -77,6 +78,8 @@ export const PlaceLayer = memo(function PlaceLayer({
   const open = useMemo(() => new Set(openRoofs.split(',')), [openRoofs]);
   const { w, h } = place.size;
   const climate = climateOf(place);
+  // (things on a square or in a yard carry its id too: only the ones in a house are indoors)
+  const houses = useMemo(() => new Set(place.features.flatMap((f) => (f.t === 'building' && f.id ? [f.id] : []))), [place]);
   // With the art: pictures instead of the drawn shapes they replace, in the same place in the
   // drawing order (the first of a group's layers). Without it, exactly the drawn map.
   const art = useArt();
@@ -167,6 +170,12 @@ export const PlaceLayer = memo(function PlaceLayer({
     if (l.when === (tex ? 'plain' : 'tex')) return null;
     if (l.slot === 'sun') {
       if (sun?.ground) return <image key={i} className="v-sun" href={sun.ground} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />;
+      if (tex && climate)
+        return (
+          <g key={i} className="v-sun">
+            <rect x={0} y={0} width={w} height={h} fill={flatShade(climate)} />
+          </g>
+        );
       return tex ? null : <path key={i} d={l.d} className={l.className} />;
     }
     if (l.slot === 'inshade') return sun?.inside ? <image key={i} className="v-sun" href={sun.inside} x={0} y={0} width={w} height={h} preserveAspectRatio="none" /> : null;
@@ -236,7 +245,7 @@ export const PlaceLayer = memo(function PlaceLayer({
         {drawing.layers.map(layer)}
         {drawing.shading && !tex && <image href={drawing.shading} x={0} y={0} width={w} height={h} preserveAspectRatio="none" className="v-shading" />}
         {items.map((item) => (
-          <ItemView key={places.get(item)} item={item} art={art} seed={place.seed} under={under} climate={item.k !== 'stall' && item.f.bid ? null : climate} />
+          <ItemView key={places.get(item)} item={item} art={art} seed={place.seed} under={under} climate={item.k !== 'stall' && item.f.bid && houses.has(item.f.bid) ? null : climate} />
         ))}
         {/* The tall things' shadows falling on the low things standing in them (stalls, carts). */}
         {sun?.over && <image className="v-sun" href={sun.over} x={0} y={0} width={w} height={h} preserveAspectRatio="none" />}
@@ -347,7 +356,7 @@ function SpotPictures({ art, seed, spots, opacity, climate = null, sun }: { art:
         // Plants, doors and windows keep their picture's shape.
         const sp = art.index.sprites[n];
         const sh = s.fit && sp.w ? (s.w * sp.h) / sp.w : s.h;
-        return <Sprite key={i} n={n} x={s.x - s.w / 2} y={s.y - sh / 2} w={s.w} h={sh} rotate={s.a ? `rotate(${deg(s.a).toFixed(1)} ${s.x} ${s.y})` : undefined} opacity={opacity} coat={sun ? litCoat(spriteCoat(climate, coatKey(art, s.keys)), coatKey(art, s.keys), sun) : spriteCoat(climate, coatKey(art, s.keys))} />;
+        return <Sprite key={i} n={n} x={s.x - s.w / 2} y={s.y - sh / 2} w={s.w} h={sh} rotate={s.a ? `rotate(${deg(s.a).toFixed(1)} ${s.x} ${s.y})` : undefined} opacity={opacity} coat={sun ? litCoat(coatAt(climate, coatKey(art, s.keys), seed, s), coatKey(art, s.keys), sun, s.a) : undefined} />;
       })}
     </g>
   );
@@ -390,7 +399,7 @@ function ItemView({ item, art, seed, under, climate = null }: { climate?: Climat
       const bits = item.k === 'furniture' ? bitsOf(f as typeof item.f, seed, item.room, item.kitchen) : [];
       return (
         <>
-          <BoxPicture art={art} n={n} x={f.x} y={f.y} w={f.w * k} h={f.h * k} a={f.a} fill={item.k === 'rug'} flip={item.k === 'furniture' && item.flip} thing={item.k === 'furniture' ? furnitureKey(item.f.kind) : undefined} coat={item.k === 'furniture' ? spriteCoat(climate, furnitureKey(item.f.kind)) : undefined} />
+          <BoxPicture art={art} n={n} x={f.x} y={f.y} w={f.w * k} h={f.h * k} a={f.a} fill={item.k === 'rug'} flip={item.k === 'furniture' && item.flip} thing={item.k === 'furniture' ? furnitureKey(item.f.kind) : undefined} coat={item.k === 'furniture' ? coatAt(climate, furnitureKey(item.f.kind), seed, item.f) : undefined} />
           {bits.map((b, i) => {
             const m = spriteFor(art, [b.key], seed, placeSalt(b.x, b.y));
             return m === null ? null : <BoxPicture key={i} art={art} n={m} x={b.x} y={b.y} w={b.w} h={b.h} a={b.a} />;

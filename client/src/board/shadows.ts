@@ -188,6 +188,8 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
     const deck = bridgeDeck(f);
     low.push({ draw: (c, dx, dy) => { c.beginPath(); poly(c, deck.map((q) => ({ x: q.x + dx, y: q.y + dy }))); c.fill(); }, ht: BRIDGE_HEIGHT[f.kind ?? 'plank'], lift: true });
   }
+  // (cloths hang free over the ground)
+  for (const q of drawing.cloths ?? []) low.push({ draw: (c, dx, dy) => { c.beginPath(); poly(c, q.map((p) => ({ x: p.x + dx, y: p.y + dy }))); c.fill(); }, ht: 1.7, lift: true });
   for (const s of drawing.spots) {
     if (s.group === 'well') low.push({ draw: sprite(s.keys, s.x, s.y, s.w, s.h, s.a, !!s.fit, 'round'), ht: 0.9, lift: false });
     else if (s.group === 'rock') low.push({ draw: sprite(s.keys, s.x, s.y, s.w, s.h, s.a, !!s.fit, 'round', false), ht: 0.7, lift: false });

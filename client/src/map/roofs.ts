@@ -269,10 +269,10 @@ export function roofSun(place: Place, sun: Point, sv: Point): Map<string, Layer[
     }
     // (the snow first: the light of the hour falls on it too)
     const layers: Layer[] = climate === 'snow' ? [roofSnow(f, place.seed, look, sun)] : [];
-    for (const [k, d] of dark) layers.push({ d, className: 'v-roof-sun', fill: `rgba(${climate === 'snow' ? '26, 38, 68' : '22, 16, 30'}, ${(k * (climate === 'snow' ? 0.56 : 0.36) + 0.04).toFixed(3)})` });
+    for (const [k, d] of dark) layers.push({ d, className: 'v-roof-sun', fill: `rgba(${climate === 'snow' ? '26, 38, 68' : climate === 'green' ? '20, 15, 20' : '22, 16, 30'}, ${(k * (climate === 'snow' ? 0.56 : climate === 'green' ? 0.46 : 0.36) + 0.04).toFixed(3)})` });
     // (the test scene lights these with soft light; paths are painted plainly, so more faintly and
     // in a warmer colour, which keeps the covering's own colour rather than paling it)
-    for (const [k, d] of lit) layers.push({ d, className: 'v-roof-lit', fill: `rgba(${climate === 'snow' ? '255, 236, 214' : '255, 206, 140'}, ${(k * 0.14).toFixed(3)})` });
+    for (const [k, d] of lit) layers.push({ d, className: 'v-roof-lit', fill: `rgba(${climate === 'snow' ? '255, 236, 214' : '255, 206, 140'}, ${(k * (climate === 'green' ? 0.2 : 0.14)).toFixed(3)})` });
     layers.push({ d: ridgeShadow, className: `v-ridge-shadow v-cap-${thatch ? 'thatch' : 'wood'}` });
     let chim = '';
     for (const c of look.chimneys) {
