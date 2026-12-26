@@ -87,10 +87,11 @@ export function JoinScreen({ initialRole }: { initialRole: Role }) {
       {game.notice} <span className="hint">(tap to close)</span>
     </p>
   );
+  const reconnecting = game.status !== 'open' && <p className="reconnecting" role="status" data-testid="reconnecting">Reconnecting…</p>;
   if (inGame && playing) {
     return (
       <main className="page join in-play">
-        {game.status !== 'open' && <p className="status warn">Connection lost, reconnecting…</p>}
+        {reconnecting}
         {notice}
         <UpdateCard fighting={!!game.state!.combat} />
         <DiceAskDialog store={store} state={game.state} asks={game.asks} />
@@ -112,7 +113,7 @@ export function JoinScreen({ initialRole }: { initialRole: Role }) {
     <main className="sheet-desk join">
       <UpdateCard />
       <section className="sheet-page">
-        {inGame && game.status !== 'open' && <p className="status warn">Connection lost, reconnecting…</p>}
+        {inGame && reconnecting}
         {notice}
         {inGame && (
           <Suspense fallback={null}>
