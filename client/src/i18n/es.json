@@ -2661,5 +2661,14 @@
 "Terms, conditions and spells": "Términos, estados y conjuros",
 "You can read, but not play. The game goes on by itself when the connection is back.": "Puedes leer, pero no jugar. La partida sigue sola cuando vuelva la conexión.",
 "No quests yet.": "Aún no hay misiones.",
-"The picture needs a connection.": "La imagen necesita conexión."
+"The picture needs a connection.": "La imagen necesita conexión.",
+"ask|Go back to": "¿Volver a",
+"Go back to": "Volver a",
+"your last game": "tu última partida",
+"(game": "(partida",
+"ask|as": "como",
+"as the Dungeon Master": "como Dungeon Master",
+"as a player": "como jugador",
+"Going back…": "Volviendo…",
+"You can read, but not play. When the connection is back, you can go back to the game.": "Puedes leer, pero no jugar. Cuando vuelva la conexión, podrás volver a la partida."
 }

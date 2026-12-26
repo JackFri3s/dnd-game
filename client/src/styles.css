@@ -446,6 +446,14 @@ label.check input, .check-row input { width: auto; margin: 0; }
 .carry-over input { margin: 0; min-height: 50px; font: 600 var(--fs-l) var(--font-ui); letter-spacing: 0.08em; text-align: center; }
 .update-card { position: fixed; z-index: 45; left: 50%; translate: -50% 0; bottom: max(12px, env(safe-area-inset-bottom)); width: min(420px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: var(--sp-3); background-color: var(--bg); box-shadow: 0 8px 30px rgb(30 15 5 / 0.45), var(--card-frame); }
 .update-card .button { flex: 1; }
+.go-back { width: min(400px, calc(100vw - 32px)); margin: auto; padding: 24px 22px 14px; flex-direction: column; align-items: center; gap: var(--sp-3); text-align: center; color: var(--text); background-color: var(--bg); box-shadow: var(--burn), var(--lift); }
+.go-back[open] { display: flex; }
+.go-back:focus { outline: none; }
+.go-back::backdrop { background: rgb(0 0 0 / 0.5); }
+.go-back h2 { margin: 0; font: 400 var(--fs-xxl)/1.15 var(--font-head); overflow-wrap: anywhere; }
+.go-back h2 strong { font-weight: 400; color: var(--accent); }
+.go-back .sheet-actions { width: 100%; margin-top: var(--sp-2); }
+.home-back { align-self: center; text-align: center; }
 .offline-line { display: flex; align-items: center; gap: var(--sp-2); margin: 0; }
 .offline-line .icon { flex: none; color: var(--accent); }
 /* People at the table: a face, the name, how they are doing. */

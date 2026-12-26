@@ -21,6 +21,10 @@ export { read, write };
 
 export interface SavedSession {
   code: string;
+  /** The campaign's name (phones and the DM's device). */
+  name?: string;
+  /** When this device was last in the game. */
+  at?: number;
 }
 export function loadSession(role: Role): SavedSession | null {
   try {
@@ -32,7 +36,7 @@ export function loadSession(role: Role): SavedSession | null {
 export function saveSession(session: SavedSession | null, role: Role) {
   // Left, removed or in another game: what was kept of the old one to read offline goes too.
   if (role === 'player' && session?.code !== loadSession('player')?.code) forgetKept();
-  write(`dnd.session.${role}`, session ? JSON.stringify(session) : null);
+  write(`dnd.session.${role}`, session ? JSON.stringify({ ...session, at: Date.now() }) : null);
 }
 
 // ---- HTTP ----
