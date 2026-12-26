@@ -203,7 +203,7 @@ void main() {
     ink += gold * vec3(0.6, 0.42, 0.12);
     col = mix(col, ink, t.r * (1.0 - less * 0.45) * mix(0.62, 1.0, top));
   }
-  col = mix(col, vec3(1.0, 0.66, 0.2) * (0.3 + 0.9 * dot(col, vec3(0.5))), gold * 0.6 * (1.0 - 0.55 * step(vCell.x, 5.0)));
+  col = mix(col, vec3(1.0, 0.66, 0.2) * (0.3 + 0.9 * dot(col, vec3(0.5))), gold * 0.85 * (1.0 - number(vCell.xy, vCell.z).r * step(vCell.x, 5.0)));
   col += gold * vec3(0.4, 0.24, 0.05) * edge;
   col *= dim;
   gl_FragColor = vec4(col, 1.0) * uAlpha;
@@ -235,6 +235,8 @@ export interface Shown {
   colour: string;
   /** What everyone should feel: a natural 20 or 1. */
   felt: 'best' | 'worst' | null;
+  /** The box of what it says, for the next throw to keep off. */
+  says: { x0: number; y0: number; x1: number; y1: number };
   /** They lie there at once. */
   still: boolean;
 }
@@ -399,7 +401,7 @@ export class DiceView {
       gl.uniform3f(u.uInk, ...((light > 0.5 ? [0.16, 0.09, 0.05] : light < 0.11 ? [1, 0.76, 0.36] : [1, 0.93, 0.76]) as V3));
       gl.uniform1f(u.uAlpha, alpha);
       for (const { d, p, q } of dice) {
-        const best = s.felt === 'best' && !d.dropped ? (s.still ? 0.35 : span(after, -30, 90) * (0.35 + 0.65 * (1 - span(after, 90, 1100)))) : 0;
+        const best = s.felt === 'best' && !d.dropped ? (s.still ? 0.8 : span(after, -30, 90) * (0.8 + 0.2 * (1 - span(after, 90, 1100)))) : 0;
         const worst = s.felt === 'worst' && !d.dropped ? (s.still ? 1 : span(after, 40, 420)) : 0;
         gl.uniform4f(u.uMood, best, worst, d.dropped ? span(after, 0, 260) : 0, this.dim);
         this.place(d.kind, d.size, p, q);

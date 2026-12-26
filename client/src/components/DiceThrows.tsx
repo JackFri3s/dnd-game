@@ -46,7 +46,7 @@ function handOf(state: RoomState, byId: string, upright: boolean): { side: Side;
 }
 
 /** What stands on the screen that dice shouldn't come to lie on. */
-const PLATES = '.initiative-bar, .table-corner, .table-join, .strike-line, .attempt-result, .table-dark-hint, .roll-card, .dice-told';
+const PLATES = '.initiative-bar, .table-corner, .table-join, .strike-line, .attempt-result, .table-dark-hint, .roll-card';
 
 /**
  * Dice thrown over the map: every roll everyone may know of, from the side of who rolled, until
@@ -103,7 +103,7 @@ export function DiceThrows({ state, thrown, told, points, screen, upright, onBro
     }
     // (where the line about a fight comes)
     if (state.combat) busy.push({ x0: screen.w * 0.27, x1: screen.w * 0.73, y0: screen.h - 236, y1: screen.h - 150 });
-    for (const s of v.shown) for (const d of s.thrown.dice) busy.push({ ...d.rest, r: d.size });
+    for (const s of v.shown) busy.push(s.says, ...s.thrown.dice.map((d) => ({ ...d.rest, r: d.size })));
     const text = small ? '' : roll.label + (roll.outcomes ?? []).map((o) => `${o.target} ${o.note ?? ''}`).join('');
     const label = small ? { w: 96, h: 58 } : { w: Math.min(420, 150 + text.length * 5), h: 96 + (roll.outcomes?.length ? 30 : 0) };
     const plan = throwDice({ dice, side: hand.side, reads, along: hand.along, screen, busy, label, ms, seed: roll.id, short: fight });
@@ -114,7 +114,9 @@ export function DiceThrows({ state, thrown, told, points, screen, upright, onBro
     const to = from + (small ? SHORT_MS + 130 * (dice.length - 1) : /initiative/i.test(roll.label) ? INITIATIVE_MS : readingTime(text)) + (felt ? 700 : 0);
     const start = performance.now();
     v.dim = state.settings?.time === 'night' ? 0.8 : 1;
-    v.shown.push({ thrown: plan, start, goes: start + (to - Date.now()), colour, felt, still });
+    const [halfW, halfH] = reads === 'left' || reads === 'right' ? [label.h / 2, label.w / 2] : [label.w / 2, label.h / 2];
+    const says = { x0: plan.label.x - halfW, x1: plan.label.x + halfW, y0: plan.label.y - halfH, y1: plan.label.y + halfH };
+    v.shown.push({ thrown: plan, says, start, goes: start + (to - Date.now()), colour, felt, still });
     v.wake();
     sound.roll(still ? [{ at: 0, hard: 0.8, across: 0.5, small: false }] : plan.hits, felt && { kind: felt, at: ms });
     setSays((all) => [...all.filter((o) => o.to > Date.now()), { roll, ...plan.label, reads, colour, from, to, small, felt }]);
