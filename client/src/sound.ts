@@ -115,6 +115,9 @@ class Layer {
   }
 }
 
+/** The quiet between two pieces of music, about five seconds. */
+const BREAK = () => 4 + Math.random() * 2;
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -244,7 +247,7 @@ class SoundEngine {
   private setMusic(m: Music) {
     if (m === 'off') return this.music.stop(2);
     // (a fight's music goes on without a break; elsewhere a little quiet between two pieces)
-    void this.music.play(() => this.own('music'), m === 'battle' ? 1.5 : 3, m === 'battle' ? undefined : () => 10 + Math.random() * 25);
+    void this.music.play(() => this.own('music'), m === 'battle' ? 1.5 : 3, m === 'battle' ? undefined : BREAK);
   }
 
   /** The end of a fight: a short piece, then on with the music of the place. */
@@ -258,7 +261,7 @@ class SoundEngine {
         return this.pick(`moment ${kind}`, MOMENTS[kind]);
       },
       1.5,
-      () => 6 + Math.random() * 20,
+      BREAK,
     );
   }
 

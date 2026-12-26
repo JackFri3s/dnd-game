@@ -58,6 +58,9 @@ export class GameStore {
 
   constructor(readonly role: Role) {}
 
+  /** The connection a join is being asked over. */
+  private joining: GameConnection | null = null;
+
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
@@ -94,8 +97,10 @@ export class GameStore {
 
   async join(code: string, args: Requests['join']['args']) {
     if (this.conn?.code !== code) this.open(code);
-    await this.conn!.ready();
-    const { member } = await this.conn!.request('join', args);
+    const conn = this.conn!;
+    await conn.ready();
+    this.joining = conn;
+    const { member } = await conn.request('join', args).finally(() => (this.joining = null));
     saveSession({ code }, this.role);
     this.set({ me: member, notice: null });
     this.syncDice();
@@ -192,6 +197,8 @@ export class GameStore {
             // Only the game's own no ends it here: this device doesn't forget its game over a bad moment.
             if (!e.refused) return conn.again();
             saveSession(null, this.role);
+            // (joining anew over this same connection already: that answer counts)
+            if (conn === this.joining) return;
             this.disconnect();
             this.set({ ...EMPTY, notice: e.message });
           },

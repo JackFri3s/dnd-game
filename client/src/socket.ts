@@ -191,6 +191,9 @@ export class GameConnection {
     document.removeEventListener('visibilitychange', this.onVisible);
     this.ws?.close(1000);
     this.ws = null;
+    // (no answer comes any more: whoever waits for one hears it now)
+    for (const p of this.pending.values()) p.reject(new Error('Not connected.'));
+    this.pending.clear();
     for (const w of this.waiters.splice(0)) w.reject(new Error('Not connected.'));
   }
 
