@@ -1,5 +1,6 @@
 // Following the party on the Main Screen: a tap on its frame keeps following, a drag points it,
-// one tap follows again; a leftover token doesn't widen the view; miniatures with a split party.
+// one tap follows again; a leftover token doesn't widen the view; a split party: it stays with whoever
+// moved last, at a size one can read; miniatures with a split party.
 import { centre, check, drag, dragToken, quietFor, startGame, until, visible } from './helpers.mjs';
 
 /** How many pixels 5 feet is on the Main Screen (its scale bar shows 10 feet). */
@@ -42,19 +43,23 @@ export default async function (t) {
   await dm.getByTestId('tab-table').click();
 
   // Bram walks off (the DM drags his token far away).
-  // (the Main Screen zooms out to keep both in view: wait until it has, and is still)
+  // (the Main Screen goes with him, and doesn't zoom far out to keep both in view)
   const together = await tableScale(table);
+  // (the DM zooms out first, to have room to go really far)
+  const size = async () => (await dm.getByTestId('token-Bram').boundingBox()).width;
+  const near = await size();
+  const mid = await centre(dm.getByTestId('token-Bram'));
+  await dm.mouse.move(mid.x, mid.y);
+  await until(async () => (await dm.mouse.wheel(0, 200), await quietFor(dm, 150), (await size()) < near / 2), 'the DM zooms out');
   const bram = await centre(dm.getByTestId('token-Bram'));
   const board = await dm.locator('.game-board').boundingBox();
-  // (far enough that both don't fit as close as the Main Screen goes: across and down)
+  // (far enough that both don't fit at a size one can read: across and down)
   await dragToken(dm, 'Bram', Math.min(board.x + board.width - 40, bram.x + 460) - bram.x, Math.min(board.y + board.height - 40, bram.y + 320) - bram.y);
-  let last = 0;
-  const apart = await until(async () => {
-    const now = await tableScale(table);
-    const settled = now < together - 1 && Math.abs(now - last) < 0.1;
-    last = now;
-    return settled && now;
-  }, 'the Main Screen zooms out to keep the split party in view', { every: 200 });
+  await until(async () => (await visible(table, 'Bram')) && !(await visible(table, 'Ana')), 'the Main Screen goes with Bram, who moved last');
+  check((await tableScale(table)) >= Math.min(together, 36) - 0.1, 'close enough to read');
+  // Ana takes a step: over to her.
+  await dragToken(dm, 'Ana', 40, 0);
+  await until(async () => (await visible(table, 'Ana')) && !(await visible(table, 'Bram')), 'and with Ana when she moves');
 
   // Real miniatures, party split: someone is always on the Main Screen.
   await dm.getByTestId('tab-table').click();
@@ -76,10 +81,6 @@ export default async function (t) {
   await dm.getByTestId('tab-party').click();
   await dm.getByRole('button', { name: /^Players/ }).click();
   await dm.locator('.list li', { hasText: 'Bram' }).getByRole('button', { name: 'Remove' }).click();
-  await table.waitForFunction((before) => {
-    const line = document.querySelector('.scale-line');
-    return line && line.getBoundingClientRect().width / 2 > before + 5;
-  }, apart);
   await until(() => visible(table, 'Ana'), 'Ana is framed'); // (after a short glide)
   check(!(await visible(table, 'Bram')), 'the leftover token does not widen the view');
 }
