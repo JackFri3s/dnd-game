@@ -72,7 +72,7 @@ export const SIZE_SQUARES: Record<string, number> = { Tiny: 1, Small: 1, Medium:
  * The name of the art index this build of the game reads. A new art build that looks different
  * gets a new name, so screens still running the old game keep reading the old index and atlases.
  */
-export const ART_INDEX = 'index-20.json';
+export const ART_INDEX = 'index-21.json';
 
 export const ART_CREDIT = 'Map art and tokens from Forgotten Adventures, www.forgotten-adventures.net';
 
@@ -134,12 +134,18 @@ export const FURNITURE_KINDS = [
   // More of what stands about a village (shared/pieces.ts).
   'basket', 'ladder', 'coop', 'plant pot', 'pottery', 'sign board', 'grindstone', 'farm tools', 'fishing net', 'fish basket',
   'beehive', 'milk churn', 'scarecrow', 'water butt', 'covered barrel',
-  // Rooms furnished by purpose (shared/furnish.ts): seats at the bar, cupboards and side tables
+  // Rooms furnished by purpose (shared/rooms.ts): seats at the bar, cupboards and side tables
   // with things on them, the forge's helpers, and heaps of stores (a 2×2 corner heap, a 2×1 run).
   // ('barrels' and 'crates', rows of them, are drawn one picture a square.)
   'stool', 'cupboard', 'side table', 'wine rack', 'keg', 'cauldron', 'bellows', 'quench', 'tool rack', 'coal', 'heap', 'stores',
   // An inn's common room (shared/tavern.ts): chairs by the fire, low partitions between booths.
   'armchair', 'partition',
+  // In homes (shared/rooms.ts): what one sleeps, dresses, washes and spins by.
+  'wardrobe', 'nightstand', 'washstand', 'cradle', 'spinning wheel', 'loom',
+  // Saddles on their stands, armour on its stand, tall candles in a temple or a hall.
+  'saddle stand', 'armor stand', 'candle stand',
+  // A lantern on a crate, a mill's hoist over its trapdoor, a temple's font.
+  'lantern', 'hoist', 'font',
   // Life: animals and townsfolk standing about (pictures only: they don't block anyone).
   'chicken', 'cat', 'dog', 'goat', 'pig', 'sheep', 'horse', 'ox', 'townsfolk',
 ] as const;

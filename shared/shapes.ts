@@ -51,7 +51,10 @@ export function distToSegment(p: Point, a: Point, b: Point) {
   const vx = b.x - a.x;
   const vy = b.y - a.y;
   const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / (vx * vx + vy * vy || 1)));
-  return Math.hypot(p.x - (a.x + t * vx), p.y - (a.y + t * vy));
+  // (a square root by hand: this runs millions of times for a large map, and Math.hypot is slow)
+  const dx = p.x - (a.x + t * vx);
+  const dy = p.y - (a.y + t * vy);
+  return Math.sqrt(dx * dx + dy * dy);
 }
 
 /** Shortest distance from p to a polyline (roads, rivers, fences). */

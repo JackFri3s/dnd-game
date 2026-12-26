@@ -28,6 +28,9 @@ export function attacksPerAction(classes: { classIndex: string; level: number }[
   return best;
 }
 
+/** Legendary Actions a round, for the monsters that have them. */
+export const LEGENDARY_ACTIONS = 3;
+
 const NO_ACTION = "You've already used your action this turn.";
 const NO_BONUS = "You've already used your Bonus Action this turn.";
 const NO_REACTION = "You've already used your reaction this round.";
@@ -45,7 +48,7 @@ export function useAttack(use: TurnUse, o: { myTurn: boolean; perAction: number;
   if (o.bonusAction) return use.bonus ? NO_BONUS : { ...use, bonus: true };
   const made = use.attacks ?? 0;
   // The action went on something else (a spell, Dash, Help…).
-  if (use.action && made === 0) return NO_ACTION;
+  if (use.action && made === 0 && !use.extras) return NO_ACTION;
   if (made >= o.perAction) return o.perAction > 1 ? `You've made all ${o.perAction} attacks of your Attack action this turn.` : NO_ACTION;
   return { ...use, action: true, attacks: made + 1 };
 }

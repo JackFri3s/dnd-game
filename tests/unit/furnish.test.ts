@@ -94,7 +94,7 @@ function reachable(p: ReturnType<typeof generatePlace>, from: { x: number; y: nu
   const walls = allWalls(p as Place);
   const solid = new Set<string>();
   for (const f of things(p)) {
-    if (f.kind === 'chair' || f.kind === 'stool' || f.kind === 'armchair' || f.kind === 'bench' || f.kind === 'partition') continue;
+    if (['chair', 'stool', 'armchair', 'bench', 'partition', 'cat', 'dog'].includes(f.kind)) continue;
     const c = Math.abs(Math.cos(f.a)) > 0.5;
     const w = c ? f.w : f.h;
     const h = c ? f.h : f.w;

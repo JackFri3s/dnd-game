@@ -1,16 +1,17 @@
 import { kindName, packKind, several, turnPlaces } from '../../../shared/groups.ts';
 import { downState } from '../down.ts';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { speedWithLoad } from '../../../shared/magic.ts';
 import { TurnFace } from './TurnFace.tsx';
 import { GroupTurn, type GroupOnMap } from './GroupTurn.tsx';
 import { MonsterHelper } from './MonsterHelper.tsx';
 import { HelpButton, openRulesHelp } from './RulesHelp.tsx';
 import { useReveal } from './reveal.ts';
-import type { Advantage, DiceRoll, RoomState, SpellCast, Token, TokenStats } from '../../../shared/protocol.ts';
+import type { Advantage, DiceRoll, RoomState, SpellCast, Token, TokenStats, TurnUse } from '../../../shared/protocol.ts';
 import type { LocalHighlight } from './Actions.tsx';
 import { ABILITIES, ABILITY_NAMES, classLevels, mod, signed, type Ability, type RulesData, type RulesMonster } from '../../../shared/rules.ts';
-import { attacksPerAction } from '../../../shared/turns.ts';
+import { attacksLeft, attacksOf, multiattackNames, useMonster } from '../../../shared/monster-turn.ts';
+import { LEGENDARY_ACTIONS, attacksPerAction } from '../../../shared/turns.ts';
 import { dist, inRange, type Point } from '../../../shared/geometry.ts';
 import { type Step, snapToSquare, spanOf, tapped } from '../../../shared/grid.ts';
 import { heightAt } from '../../../shared/rampart.ts';
@@ -129,7 +130,13 @@ export type Pending = (
   | { kind: 'weapon'; toHit: number; damageBonus: number; dice: string; again?: boolean }
   /** Misty Step: tap where to appear. */
   | { kind: 'teleport' }
-) & { attackerId: string; label: string; rangeFt: number; concentration?: string; onDone?: () => Promise<void>; cast?: SpellCast };
+) & {
+  /** The DM lets a monster do it though it has used that up. */
+  anyway?: boolean;
+  /** One of its Legendary Actions. */
+  legendary?: boolean;
+  attackerId: string; label: string; rangeFt: number; concentration?: string; onDone?: () => Promise<void>; cast?: SpellCast;
+};
 
 /** While aiming, for each creature it could be meant for: in reach, only at long range (Disadvantage), or not to be chosen. */
 export type Targets = Record<string, 'in' | 'far' | 'no'>;
@@ -270,6 +277,8 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
             ...(pending.weapon ? { weapon: pending.weapon, mastery: useMastery } : {}),
             ...(pending.cleave ? { cleave: true } : {}),
             ...(pending.nick ? { nick: true } : {}),
+            ...(pending.anyway ? { anyway: true } : {}),
+            ...(pending.legendary ? { legendary: true } : {}),
           }));
           outcomes.push(...(last.outcomes ?? []).map((o) => ({ ...o, target: `${step.label}: ${o.target}` })));
         }
@@ -315,6 +324,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
           ...(pending.condition ? { condition: pending.condition, ...(pending.lasting ? { lasting: pending.lasting } : {}) } : {}),
           ...(pending.concentration ? { concentration: pending.concentration } : {}),
           ...(pending.cast ? { cast: pending.cast } : {}),
+          ...(pending.anyway ? { anyway: true } : {}),
         }));
       } else if (pending.kind !== 'heal') {
         return; // (Misty Step goes to a spot, not a creature)
@@ -382,6 +392,8 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
         damageBonus: d.bonus,
         damageType: d.type,
         ...(pending.weapon ? { weapon: pending.weapon } : {}),
+        ...(pending.bonusAction ? { bonusAction: true } : {}),
+        ...(pending.anyway ? { anyway: true } : {}),
       });
       await pending.onDone?.();
       setResult(roll);
@@ -612,32 +624,59 @@ function diceLine(roll: DiceRoll): string | null {
   return `${parts.join(' + ')}${mod} =`;
 }
 
-const NUMBERS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+/** One of a monster's attacks, ready to roll. */
+export const strikeStep = (a: RulesMonster['actions'][number]) => ({
+  label: a.name,
+  toHit: a.attack!,
+  damage: `${a.damage![0].dice} ${a.damage![0].type}`,
+  extra: a.damage!.slice(1).filter((x) => !x.conditional).map((x) => ({ ...parseDamageText(x.dice).dice[0], type: x.type })).filter((x) => x.count),
+  rangeFt: a.range?.normal ?? a.reach ?? 5,
+  longFt: a.range?.long,
+  melee: !!a.reach && !a.range,
+});
 
-/** The attacks a monster's Multiattack makes, in order. */
-export function multiattackSequence(desc: string, attacks: RulesMonster['actions']) {
-  const out: { label: string; toHit: number; damage: string; extra?: { count: number; sides: number; type: string }[]; rangeFt: number; longFt?: number; melee: boolean }[] = [];
-  const toStep = (a: RulesMonster['actions'][number]) => ({
-    label: a.name,
-    toHit: a.attack!,
-    damage: `${a.damage![0].dice} ${a.damage![0].type}`,
-    extra: a.damage!.slice(1).filter((x) => !x.conditional).map((x) => ({ ...parseDamageText(x.dice).dice[0], type: x.type })).filter((x) => x.count),
-    rangeFt: a.range?.normal ?? a.reach ?? 5,
-    longFt: a.range?.long,
-    melee: !!a.reach && !a.range,
-  });
-  // "makes two Scimitar attacks" / "makes one Bite attack and two Claw attacks"
-  for (const m of desc.matchAll(/(one|two|three|four|five) ([A-Z][\w' ]*?) attacks?/g)) {
-    const a = attacks.find((x) => x.name.toLowerCase() === m[2].toLowerCase());
-    if (a) for (let i = 0; i < NUMBERS[m[1]]; i++) out.push(toStep(a));
-  }
-  // "makes two attacks, using Scimitar or Shortbow in any combination": use the first named.
-  if (!out.length) {
-    const count = NUMBERS[desc.match(/makes (one|two|three|four|five) attacks/)?.[1] ?? ''] ?? 0;
-    const a = attacks.find((x) => desc.includes(x.name)) ?? attacks[0];
-    if (a) for (let i = 0; i < count; i++) out.push(toStep(a));
-  }
-  return out;
+/** The attacks a monster's Multiattack makes, in order (where it may choose: with `prefer`). */
+const multiattackSequence = (monster: RulesMonster, prefer?: string) =>
+  multiattackNames(monster, prefer).map((n) => strikeStep(attacksOf(monster).find((a) => a.name === n)!));
+
+/** Whether it is this creature's turn: its own, or that of its group. */
+const onTurn = (state: RoomState, token: Token) => combatInfo(state).current?.id === token.id || !!state.combat?.together?.includes(token.id);
+
+/** Whether turns count for it: it is in a fight that has begun. */
+const inTurns = (state: RoomState, token: Token) => !!state.combat && state.combat.round > 0 && state.combat.order.some((e) => e.tokenId === token.id);
+
+/** Why a creature can't attack now (or use `name` from its stat block), in a few words; null when it can. The server says the same. */
+export function whyNotNow(state: RoomState, token: Token, monster: RulesMonster, name?: string): string | null {
+  if (!inTurns(state, token)) return null;
+  const after = useMonster(combatInfo(state).used(token), monster, { myTurn: onTurn(state, token), name, spent: token.spent });
+  return typeof after === 'string' ? after : null;
+}
+
+/** What is left of its Multiattack now: all of it outside a fight, none on somebody else's turn. */
+export function multiattackLeft(state: RoomState, token: Token, monster: RulesMonster, prefer?: string) {
+  const all = multiattackSequence(monster, prefer);
+  if (!inTurns(state, token)) return all;
+  return onTurn(state, token) ? all.slice(all.length - Math.min(all.length, attacksLeft(combatInfo(state).used(token), monster))) : [];
+}
+
+/** The DM's way past what a creature has used up: one tap, for the next thing it does this turn. */
+function useAnyway(state: RoomState, token: Token) {
+  const turn = `${state.combat?.round}:${state.combat?.turn}:${token.id}`;
+  const [past, setPast] = useState<string | null>(null);
+  return { on: past === turn, allow: () => setPast(turn), done: () => setPast(null) };
+}
+
+/** Says plainly that a creature has attacked (or used its Action), with the DM's way past it. */
+function SpentNote({ why, anyway }: { why: string; anyway?: ReturnType<typeof useAnyway> }) {
+  return (
+    <div className="spent-note" data-testid="spent-note">
+      <Icon name="check" size={18} />
+      <strong className="grow">{anyway?.on ? 'One more, past the rules' : why}</strong>
+      {anyway && !anyway.on && (
+        <button className="button small" onClick={anyway.allow} data-testid="attack-anyway">Attack anyway</button>
+      )}
+    </div>
+  );
 }
 
 export function outcomeText(r: string) {
@@ -680,7 +719,6 @@ export function CombatBar({ store, state, token, about, onBack }: {
   const u = token ? used(token) : {};
   const ch = token?.characterId ? state.characters.find((c) => c.id === token.characterId) : undefined;
   const { loaded, left } = token ? moveLeft(state, token) : { loaded: { speed: 0, note: '' }, left: 0 };
-  const toggle = (what: 'action' | 'bonus' | 'reaction') => token && run(store.request('combat:use', { tokenId: token.id, what, value: !u[what] }));
   const atZero = !!ch && ch.hp.current <= 0;
   // Extra Attack: the attacks still to make with this turn's Attack action.
   const attacksLeft = ch ? attacksPerAction(classLevels(ch)) - (u.attacks ?? 0) : 0;
@@ -722,16 +760,9 @@ export function CombatBar({ store, state, token, about, onBack }: {
           {/* At 0 HP there is nothing to do but the death save (shown with your hit points). */}
           {!atZero && <>
           {/* What's left this turn, as small chips (Dash, Disengage and Dodge are with the actions). */}
-          <div className="use-chips" data-i18n="turn">
-            {(['action', 'bonus', 'reaction'] as const).map((w) => (
-              <button key={w} className={`use-button ${u[w] ? 'used' : ''}`} onClick={() => toggle(w)} aria-pressed={!!u[w]} disabled={!!u[w]} title={u[w] ? 'Used this turn (the DM can give it back)' : 'Mark as used'}>
-                {{ action: 'Action', bonus: 'Bonus', reaction: 'Reaction' }[w]}
-                {/* (ready: just the word; once used it's crossed out and says so) */}
-                {w === 'action' && u.attacks && attacksLeft > 0 ? <small>{`${attacksLeft} attack${attacksLeft > 1 ? 's' : ''} left`}</small> : u[w] ? <small>used</small> : null}
-              </button>
-            ))}
+          <UseSigns used={u} attacksLeft={attacksLeft}>
             <b className="turn-feet" title="Movement left this turn" data-testid="feet-left">{`${formatDistance(left, unit)} left`}</b>
-          </div>
+          </UseSigns>
           </>}
         </>
       ) : about ? (
@@ -752,6 +783,40 @@ export function CombatBar({ store, state, token, about, onBack }: {
       )}
       {error && <p className="error">{error}</p>}
     </div>
+  );
+}
+
+const USES = ['action', 'bonus', 'reaction'] as const;
+const USE_NAMES = { action: 'Action', bonus: 'Bonus', reaction: 'Reaction' };
+/** What each is for, in one line, and its entry in the rules help. */
+const USE_MEANS = {
+  action: { term: 'action', line: 'One each turn: attack, cast a spell, Dash, Dodge, Help or Hide.' },
+  bonus: { term: 'bonus-action', line: 'One quick extra a turn, only for what says Bonus.' },
+  reaction: { term: 'reaction', line: "One each round, also on someone else's turn. You are asked when you can use it." },
+};
+
+/** What's left this turn, as signs: a full mark is ready, an empty one used. A tap says what it is and changes nothing. */
+function UseSigns({ used, attacksLeft, children }: { used: TurnUse; attacksLeft: number; children: ReactNode }) {
+  const [open, setOpen] = useState<(typeof USES)[number] | null>(null);
+  return (
+    <>
+      <div className="use-signs" data-i18n="turn">
+        {USES.map((w) => (
+          <button key={w} className={`use-sign ${used[w] ? 'used' : ''}`} onClick={() => setOpen(open === w ? null : w)} aria-expanded={open === w} data-testid={`sign-${w}`}>
+            <i aria-hidden="true" />
+            <span>{USE_NAMES[w]}</span>
+            {/* (ready: just the word; once used it's crossed out and says so) */}
+            {w === 'action' && used.attacks && attacksLeft > 0 ? <small>{`${attacksLeft} attack${attacksLeft > 1 ? 's' : ''} left`}</small> : used[w] ? <small>used</small> : null}
+          </button>
+        ))}
+        {children}
+      </div>
+      {open && (
+        <p className="hint use-means" role="status" data-testid="use-means">
+          <span>{USE_MEANS[open].line}</span> {used[open] && <span>Used: the DM can give it back.</span>} <HelpButton term={USE_MEANS[open].term} label={USE_NAMES[open]} />
+        </p>
+      )}
+    </>
   );
 }
 
@@ -1042,18 +1107,18 @@ export function CombatPanel({
               </div>
               {apart && !!combat.together?.length && <button className="button block" onClick={() => setApart(false)} data-testid="group-again">Back to the group</button>}
               <MonsterHelper key={current.id} store={store} state={state} token={current} monster={monster} onRoll={(r) => onRoll?.(r)} />
-              <AttackCards store={store} monster={monster} token={current} targeting={targeting} />
+              <AttackCards key={`attacks-${current.id}`} store={store} state={state} monster={monster} token={current} targeting={targeting} />
             </>
           )}
           <h3 className="label-caps">This turn</h3>
-          <TurnUse store={store} state={state} token={current} />
+          <TurnLeft key={`use-${current.id}`} store={store} state={state} token={current} monster={monster} />
           <TurnOptions store={store} state={state} token={current} />
           {monster && targeting && (
             <>
               <button className="text-button" onClick={() => setStatBlock(!statBlock)} aria-expanded={statBlock} data-testid="stat-block-toggle">
                 {statBlock ? 'Hide the stat block' : 'Stat block'}
               </button>
-              {statBlock && <MonsterBlock store={store} monster={monster} token={current} targeting={targeting} />}
+              {statBlock && <MonsterBlock dm store={store} state={state} monster={monster} token={current} targeting={targeting} />}
             </>
           )}
           <div className="fight-foot">
@@ -1081,8 +1146,8 @@ function HpChange({ store, token, onMore }: { store: GameStore; token: Token; on
     <>
       <div className="row hp-change">
         <input className="qty" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} placeholder="0" aria-label={`Hit points for ${token.name}`} />
-        <button className="button small" onClick={() => change(-1)}>Damage</button>
-        <button className="button small" onClick={() => change(1)}>Heal</button>
+        <button className="button small" disabled={!Number(amount)} onClick={() => change(-1)}>Damage</button>
+        <button className="button small" disabled={!Number(amount)} onClick={() => change(1)}>Heal</button>
         <span className="grow" />
         <button className="text-button" onClick={onMore} data-testid="fight-conditions">Conditions</button>
       </div>
@@ -1091,14 +1156,16 @@ function HpChange({ store, token, onMore }: { store: GameStore; token: Token; on
   );
 }
 
-/** What a creature has left this turn: movement, its action, bonus action and reaction (tap to mark one used or give it back). */
-function TurnUse({ store, state, token }: { store: GameStore; state: RoomState; token: Token }) {
+/** What a creature has left this turn: movement, its action, bonus action and reaction. Marked by hand only on purpose: for a house rule, or something done at the table. */
+function TurnLeft({ store, state, token, monster }: { store: GameStore; state: RoomState; token: Token; monster?: RulesMonster }) {
   const { unit } = useSettings();
   const { used } = combatInfo(state);
   const u = used(token);
   const { left } = moveLeft(state, token);
+  const more = monster && u.attacks ? attacksLeft(u, monster) : 0;
+  const [byHand, setByHand] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const toggle = (what: 'action' | 'bonus' | 'reaction') =>
+  const mark = (what: (typeof USES)[number]) =>
     store.request('combat:use', { tokenId: token.id, what, value: !u[what] }).then(() => setError(null), (e: Error) => setError(e.message));
   return (
     <>
@@ -1107,41 +1174,52 @@ function TurnUse({ store, state, token }: { store: GameStore; state: RoomState; 
           <b>{formatDistance(left, unit)}</b>
           <small>Movement</small>
         </span>
-        {(['action', 'bonus', 'reaction'] as const).map((w) => (
-          <button key={w} className={`turn-use-box ${u[w] ? 'used' : ''}`} onClick={() => toggle(w)} aria-pressed={!!u[w]} title={u[w] ? 'Used this turn: tap to give it back' : 'Tap to mark it used'}>
+        {USES.map((w) => (
+          <span key={w} className={`turn-use-box ${u[w] ? 'used' : ''}`} data-testid={`left-${w}`}>
             <b>{u[w] ? 'Used' : 'Ready'}</b>
-            <small>{{ action: 'Action', bonus: 'Bonus', reaction: 'Reaction' }[w]}</small>
-          </button>
+            <small>{w === 'action' && more ? `${more} attack${more > 1 ? 's' : ''} left` : USE_NAMES[w]}</small>
+          </span>
         ))}
       </div>
+      <button className="text-button" onClick={() => setByHand(!byHand)} aria-expanded={byHand} data-testid="mark-by-hand">Mark by hand</button>
+      {byHand && (
+        <div className="stack-sm">
+          <p className="hint">For a house rule, or something done at the table.</p>
+          <div className="button-row">
+            {USES.map((w) => (
+              <button key={w} className="button small" onClick={() => mark(w)} data-testid={`mark-${w}`}>
+                {u[w] ? { action: 'Give the Action back', bonus: 'Give the Bonus Action back', reaction: 'Give the Reaction back' }[w] : { action: 'Mark the Action used', bonus: 'Mark the Bonus Action used', reaction: 'Mark the Reaction used' }[w]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {error && <p className="error">{error}</p>}
     </>
   );
 }
 
 /** What a monster's attack does when aimed: the target, the roll, the damage. */
-function attackAim(token: Token, a: RulesMonster['actions'][number], label = a.name): Parameters<ReturnType<typeof useTargeting>['start']>[0] | null {
-  const main = a.damage?.[0];
-  if (!main) return null;
-  if (a.attack !== undefined) {
-    const extra = a.damage!.slice(1).filter((d) => !d.conditional).map((d) => ({ ...parseDamageText(d.dice).dice[0], type: d.type }));
-    return {
-      kind: 'attack',
-      attackerId: token.id,
-      label,
-      toHit: a.attack,
-      damage: `${main.dice} ${main.type}`,
-      extra: extra.filter((x) => x.count),
-      rangeFt: a.range?.normal ?? a.reach ?? 5,
-      longFt: a.range?.long,
-      melee: !!a.reach && !a.range,
-    };
-  }
-  return null;
+function attackAim(token: Token, a: RulesMonster['actions'][number]): Pending | null {
+  return a.attack !== undefined && a.damage?.length ? { kind: 'attack', attackerId: token.id, ...strikeStep(a) } : null;
+}
+
+/** Several attacks in a row against one target: what is left of a Multiattack. */
+function sequenceAim(token: Token, sequence: ReturnType<typeof multiattackSequence>): Pending {
+  return {
+    kind: 'attack',
+    attackerId: token.id,
+    label: 'Multiattack',
+    toHit: sequence[0].toHit,
+    damage: sequence[0].damage,
+    rangeFt: Math.max(...sequence.map((x) => x.rangeFt)),
+    melee: sequence.every((x) => x.melee),
+    sequence,
+  };
 }
 
 /** A monster's saving-throw action (a breath, a poison spray), aimed like an attack. */
-function saveAim(token: Token, a: RulesMonster['actions'][number]): Parameters<ReturnType<typeof useTargeting>['start']>[0] | null {
+function saveAim(token: Token, a: RulesMonster['actions'][number]): Pending | null {
   if (!a.dc) return null;
   const main = a.damage?.[0];
   return {
@@ -1157,21 +1235,20 @@ function saveAim(token: Token, a: RulesMonster['actions'][number]): Parameters<R
   };
 }
 
-/** A monster's attacks as cards: to hit, damage and reach, and a button to aim it. */
 /** A monster's spells are only words in its stat block: this says it casts one, for whoever may Counterspell it. */
-function CastingButton({ store, token }: { store: GameStore; token: Token }) {
+function CastingButton({ store, token, why, anyway }: { store: GameStore; token: Token; why: string | null; anyway: ReturnType<typeof useAnyway> }) {
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const say = () => {
     setBusy(true);
     store
-      .request('combat:casting', { tokenId: token.id })
+      .request('combat:casting', { tokenId: token.id, ...(anyway.on ? { anyway: true } : {}) })
       .then((r) => setSaid(r.stopped ? 'Stopped by Counterspell: nothing happens, and its Action is used.' : 'Nobody stops it: go ahead with the spell.'), (e: Error) => setSaid(e.message))
-      .finally(() => setBusy(false));
+      .finally(() => (setBusy(false), anyway.done()));
   };
   return (
     <>
-      <button className="button block" disabled={busy} onClick={say} data-testid="casts-spell">
+      <button className="button block" disabled={busy || (!!why && !anyway.on)} onClick={say} data-testid="casts-spell">
         <Icon name="sparkle" size={18} />
         It casts a spell
       </button>
@@ -1180,15 +1257,21 @@ function CastingButton({ store, token }: { store: GameStore; token: Token }) {
   );
 }
 
-function AttackCards({ store, monster, token, targeting }: { store: GameStore; monster: RulesMonster; token: Token; targeting: ReturnType<typeof useTargeting> }) {
+/** A monster's attacks as cards: to hit, damage and reach, and a button to aim it (or why it can't now). */
+function AttackCards({ store, state, monster, token, targeting }: { store: GameStore; state: RoomState; monster: RulesMonster; token: Token; targeting: ReturnType<typeof useTargeting> }) {
   const { unit } = useSettings();
   const fmt = (ft: number) => formatDistance(ft, unit);
+  const anyway = useAnyway(state, token);
   const actions = [...monster.actions, ...monster.bonusActions].filter((a) => (a.attack !== undefined && a.damage?.length) || a.dc);
-  const multi = monster.actions.find((a) => a.name === 'Multiattack');
-  const sequence = multi ? multiattackSequence(multi.desc, monster.actions.filter((a) => a.attack !== undefined && a.damage?.length)) : [];
+  const why = whyNotNow(state, token, monster);
+  const sequence = anyway.on ? multiattackSequence(monster) : multiattackLeft(state, token, monster);
+  const start = (p: Pending) => targeting.start(anyway.on ? { ...p, anyway: true, onDone: async () => anyway.done() } : p);
+  // (its spells: only its own turn's Action is counted)
+  const noSpell = onTurn(state, token) ? whyNotNow(state, token, monster, 'Spellcasting') : null;
   return (
     <div className="attack-cards">
-      {monster.actions.some((a) => /spellcasting/i.test(a.name)) && <CastingButton store={store} token={token} />}
+      {why && <SpentNote why={why} anyway={anyway} />}
+      {monster.actions.some((a) => /spellcasting/i.test(a.name)) && <CastingButton store={store} token={token} why={noSpell} anyway={anyway} />}
       {sequence.length > 1 && (
         <div className="attack-card lead">
           <span className="attack-big">
@@ -1199,22 +1282,7 @@ function AttackCards({ store, monster, token, targeting }: { store: GameStore; m
             <strong>Multiattack</strong>
             <span className="hint">{sequence.map((x) => x.label).join(', ')}</span>
           </span>
-          <button
-            className="button primary"
-            onClick={() =>
-              targeting.start({
-                kind: 'attack',
-                attackerId: token.id,
-                label: 'Multiattack',
-                toHit: sequence[0].toHit,
-                damage: sequence[0].damage,
-                rangeFt: Math.max(...sequence.map((x) => x.rangeFt)),
-                melee: sequence.every((x) => x.melee),
-                sequence,
-              })
-            }
-            aria-label="Multiattack"
-          >
+          <button className="button primary" onClick={() => start(sequenceAim(token, sequence))} aria-label="Multiattack">
             Attack
           </button>
         </div>
@@ -1223,6 +1291,7 @@ function AttackCards({ store, monster, token, targeting }: { store: GameStore; m
         const aim = attackAim(token, a) ?? saveAim(token, a);
         if (!aim) return null;
         const main = a.damage?.[0];
+        const off = anyway.on ? null : a.dc && a.attack === undefined ? whyNotNow(state, token, monster, a.name) : why;
         const where = a.range ? (a.range.long ? `${fmt(a.range.normal)} / ${fmt(a.range.long)}` : fmt(a.range.normal)) : `reach ${fmt(a.reach ?? 5)}`;
         return (
           <div key={a.name} className="attack-card">
@@ -1241,9 +1310,9 @@ function AttackCards({ store, monster, token, targeting }: { store: GameStore; m
             </span>
             <span className="grow">
               <strong>{a.name}</strong>
-              <span className="hint">{[main ? `${main.dice} ${main.type}` : '', where].filter(Boolean).join(' · ')}</span>
+              <span className="hint">{off ?? [main ? `${main.dice} ${main.type}` : '', where].filter(Boolean).join(' · ')}</span>
             </span>
-            <button className="button" onClick={() => targeting.start(aim)} aria-label={`${a.dc && a.attack === undefined ? 'Use' : 'Attack with'} ${a.name}`}>
+            <button className="button" disabled={!!off} onClick={() => start(aim)} aria-label={`${a.dc && a.attack === undefined ? 'Use' : 'Attack with'} ${a.name}`}>
               {a.dc && a.attack === undefined ? 'Use' : 'Attack'}
             </button>
           </div>
@@ -1283,8 +1352,8 @@ export function TokenStatus({ store, state, token, rules, dm }: { store: GameSto
             <strong data-testid="token-hp">{hp.current}</strong> / {hp.max} HP{hp.temp ? ` (+${hp.temp})` : ''}
           </span>
           <input className="qty" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} placeholder="0" aria-label="HP amount" />
-          <button className="button small" onClick={() => change(-1)}>Damage</button>
-          <button className="button small" onClick={() => change(1)}>Heal</button>
+          <button className="button small" disabled={!Number(amount)} onClick={() => change(-1)}>Damage</button>
+          <button className="button small" disabled={!Number(amount)} onClick={() => change(1)}>Heal</button>
         </div>
       )}
       {spellsOn(token, state.tokens).length > 0 && <SpellPills spells={spellsOn(token, state.tokens)} />}
@@ -1367,18 +1436,19 @@ export function TokenStatus({ store, state, token, rules, dm }: { store: GameSto
   );
 }
 
-const LEGENDARY = 3;
-
-/** A monster's stat block, with buttons to attack a target. */
-export function MonsterBlock({ store, monster, token, targeting }: { store: GameStore; monster: RulesMonster; token: Token; targeting: ReturnType<typeof useTargeting> }) {
+/** A monster's stat block, with buttons to attack a target. `dm`: with the way past what it has used up. */
+export function MonsterBlock({ store, state, monster, token, targeting, dm }: { store: GameStore; state: RoomState; dm?: boolean; monster: RulesMonster; token: Token; targeting: ReturnType<typeof useTargeting> }) {
   const { unit } = useSettings();
   const used = token.legendary ?? { actions: 0, resist: 0 };
   const resistMax = monster.traits.some((t) => t.name.startsWith('Legendary Resistance')) ? Number(monster.traits.find((t) => t.name.startsWith('Legendary Resistance'))!.desc.match(/(\d+)\/Day/)?.[1] ?? 3) : 0;
   const setUsed = (v: { actions?: number; resist?: number }) => store.request('monster:legendary', { tokenId: token.id, ...v }).catch(() => {});
   const actions = [...monster.actions, ...monster.bonusActions];
-  // "Multiattack: The goblin makes two Scimitar attacks" -> the attacks it lists.
-  const multi = monster.actions.find((a) => a.name === 'Multiattack');
-  const sequence = multi ? multiattackSequence(multi.desc, monster.actions.filter((a) => a.attack !== undefined && a.damage?.length)) : [];
+  const anyway = useAnyway(state, token);
+  const why = whyNotNow(state, token, monster);
+  const sequence = anyway.on ? multiattackSequence(monster) : multiattackLeft(state, token, monster);
+  const start = (p: Pending) => targeting.start(anyway.on ? { ...p, anyway: true, onDone: async () => anyway.done() } : p);
+  const fighting = inTurns(state, token);
+  const noLegendary = !fighting ? null : onTurn(state, token) ? "Only after someone else's turn" : used.actions >= LEGENDARY_ACTIONS ? 'None left this round' : null;
   return (
     <div className="monster-block" data-testid="monster-block">
       <div className="hint">
@@ -1420,13 +1490,14 @@ export function MonsterBlock({ store, monster, token, targeting }: { store: Game
         <div className="stack-sm legendary" data-testid="legendary-actions">
           <div className="row">
             <strong className="grow">Legendary actions</strong>
-            <span className="pips" aria-label={`${LEGENDARY - used.actions} of ${LEGENDARY} left this round`}>
-              {Array.from({ length: LEGENDARY }, (_, i) => (
-                <span key={i} className={`pip ${i < LEGENDARY - used.actions ? 'on' : ''}`} />
+            <span className="pips" aria-label={`${LEGENDARY_ACTIONS - used.actions} of ${LEGENDARY_ACTIONS} left this round`}>
+              {Array.from({ length: LEGENDARY_ACTIONS }, (_, i) => (
+                <span key={i} className={`pip ${i < LEGENDARY_ACTIONS - used.actions ? 'on' : ''}`} />
               ))}
             </span>
+            {noLegendary && <span className="hint">{noLegendary}</span>}
           </div>
-          <p className="hint small">Used right after another creature's turn; {LEGENDARY} per round, back at the start of its turn.</p>
+          <p className="hint small">Used right after another creature's turn; {LEGENDARY_ACTIONS} per round, back at the start of its turn.</p>
           {monster.legendary.map((l) => {
             // "...makes one Rend attack": the attack it names.
             const named = monster.actions.find((a) => a.attack !== undefined && a.damage?.length && new RegExp(`\\b${a.name}\\b`, 'i').test(l.desc));
@@ -1435,70 +1506,47 @@ export function MonsterBlock({ store, monster, token, targeting }: { store: Game
                 <p className="prose">
                   <strong>{l.name}.</strong> {l.desc}
                 </p>
-                <button
+                {(named || fighting) && <button
                   className="button small"
-                  disabled={used.actions >= LEGENDARY}
-                  onClick={() => {
-                    setUsed({ actions: used.actions + 1 });
-                    if (named) {
-                      targeting.start({
-                        kind: 'attack',
-                        attackerId: token.id,
-                        label: `${l.name} (${named.name})`,
-                        toHit: named.attack!,
-                        damage: `${named.damage![0].dice} ${named.damage![0].type}`,
-                        rangeFt: named.range?.normal ?? named.reach ?? 5,
-                        longFt: named.range?.long,
-                        melee: !!named.reach && !named.range,
-                      });
-                    }
-                  }}
+                  disabled={!!noLegendary}
+                  onClick={() => (named ? targeting.start({ ...attackAim(token, named)!, label: `${l.name} (${named.name})`, legendary: true }) : setUsed({ actions: used.actions + 1 }))}
                   data-testid={`legendary-${l.name}`}
                 >
                   Use{named ? `: ${named.name}` : ''}
-                </button>
+                </button>}
               </div>
             );
           })}
         </div>
       )}
+      {why && <SpentNote why={why} anyway={dm ? anyway : undefined} />}
       {sequence.length > 1 && (
         <button
           className="button primary block"
-          onClick={() =>
-            targeting.start({
-              kind: 'attack',
-              attackerId: token.id,
-              label: 'Multiattack',
-              toHit: sequence[0].toHit,
-              damage: sequence[0].damage,
-              rangeFt: Math.max(...sequence.map((x) => x.rangeFt)),
-              melee: sequence.every((x) => x.melee),
-              sequence,
-            })
-          }
+          onClick={() => start(sequenceAim(token, sequence))}
           data-testid="multiattack"
         >
           Multiattack ({sequence.map((x) => x.label).join(', ')})
         </button>
       )}
       {actions.map((a) => {
-        const main = a.damage?.[0];
+        const noSave = a.dc && !anyway.on ? whyNotNow(state, token, monster, a.name) : null;
         return (
           <div key={a.name} className="monster-action">
             <p className="prose">
               <strong>{a.name}.</strong> {a.desc}
             </p>
-            {a.attack !== undefined && main && (
-              <button className="button small primary" onClick={() => targeting.start(attackAim(token, a)!)}>
+            {attackAim(token, a) && (
+              <button className="button small primary" disabled={!!why && !anyway.on} onClick={() => start(attackAim(token, a)!)}>
                 Attack with {a.name}
               </button>
             )}
             {a.dc && (
-              <button className="button small primary" onClick={() => targeting.start(saveAim(token, a)!)}>
+              <button className="button small primary" disabled={!!noSave} title={noSave ?? undefined} onClick={() => start(saveAim(token, a)!)}>
                 {a.name}: DC {a.dc.value} {ABILITY_NAMES[a.dc.ability]} save
               </button>
             )}
+            {noSave && <span className="hint">{noSave}</span>}
           </div>
         );
       })}
