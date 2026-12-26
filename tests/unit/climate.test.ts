@@ -38,7 +38,7 @@ test('snow lies on the light side of a picture and leaves its outline, its gaps 
 });
 
 test('coats are the same every time (every screen shows the same map)', () => {
-  for (const coat of ['snow', 'dusted', 'snowroof', 'snowfield', 'frost', 'withered', 'dry', 'sandy', 'clay', 'furrow', 'faded', 'fir', 'rime', 'sunlit', 'trodden', 'crop', 'ripe', 'icy', 'meadow', 'tilled', 'leafy', 'cloth-linen', 'fir~3'] as const) {
+  for (const coat of ['snow', 'dusted', 'snowroof', 'snowfield', 'frost', 'withered', 'dry', 'sandy', 'clay', 'furrow', 'faded', 'fir', 'rime', 'sunlit', 'trodden', 'crop', 'ripe', 'icy', 'meadow', 'tilled', 'leafy', 'daylit', 'cloth-linen', 'fir~3'] as const) {
     const [a, b] = [leafy(32), leafy(32)];
     coatPixels(a, 32, 32, coat, 5, 5);
     coatPixels(b, 32, 32, coat, 5, 5);
@@ -158,4 +158,18 @@ test('a dye colours pale cloth and nothing else', () => {
 test('dyes: several in one town', () => {
   const seen = new Set(Array.from({ length: 60 }, (_, i) => dyeAt(9, i * 1.3, i * 2.1)));
   assert.ok(seen.size >= 4);
+});
+
+test('dark things out in the open are lifted, their ink and light ones left alone', () => {
+  const flat = (v: number) => new Uint8ClampedArray(16 * 16 * 4).map((_, i) => (i % 4 === 3 ? 255 : i < 16 * 4 ? 4 : v));
+  const [cloak, sheet] = [flat(45), flat(150)];
+  coatPixels(cloak, 16, 16, 'daylit', 1, 1);
+  coatPixels(sheet, 16, 16, 'daylit', 1, 1);
+  assert.ok(cloak[16 * 4] > 70, 'a dark cloak shows');
+  assert.ok(cloak[0] < 12, 'its outline stays');
+  assert.deepEqual(sheet, flat(150));
+  assert.equal(spriteCoat('green', 'furniture:townsfolk'), 'daylit');
+  assert.equal(spriteCoat('snow', 'furniture:townsfolk'), 'daylit');
+  assert.equal(spriteCoat(null, 'furniture:barrel'), undefined, 'indoors keeps its own light');
+  assert.equal(spriteCoat('green', 'furniture:campfire'), undefined);
 });

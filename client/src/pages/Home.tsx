@@ -1,6 +1,8 @@
 import { Icon, type IconName } from '../components/Icon.tsx';
 import { CarryOver, InstallInvite } from '../components/Install.tsx';
 import { installed } from '../install.ts';
+import { lastGame } from '../lastGame.ts';
+import { GoBackTo } from './GoBack.tsx';
 
 /** One way to play: a card with an icon, a title and one plain line. */
 function Way({ href, icon, title, text, lead, testId }: { href: string; icon: IconName; title: string; text: string; lead?: 'phone' | 'desk'; testId: string }) {
@@ -23,6 +25,7 @@ function Way({ href, icon, title, text, lead, testId }: { href: string; icon: Ic
  * first; on a big screen an open book, starting a game here first.
  */
 export function Home() {
+  const last = lastGame();
   return (
     <main className="sheet-desk home">
       <div className="book">
@@ -41,6 +44,11 @@ export function Home() {
           </div>
           <h1 className="page-title desk-only">How do you want to play?</h1>
           <hr />
+          {last && (
+            <a className="text-button home-back" href={`/${last.role === 'dm' ? 'dm' : 'join'}?code=${last.code}`} data-testid="home-back">
+              <GoBackTo name={last.name} code={last.code} />
+            </a>
+          )}
           <InstallInvite />
           {installed() && <CarryOver button />}
           <nav className="ways">

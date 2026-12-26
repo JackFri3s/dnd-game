@@ -241,6 +241,12 @@ paths. How the pieces fit together:
   (`INDOOR_NIGHT`) with warm pools round the fires and a candle on most tables and the bar (drawn only: what can
   be seen is the fog's and vision's business), kept inside the walls (`indoor` in the light spec): none on the
   grass. In a village, a building with its roof lifted gets the same lamps after dark.
+- **Things in the open** (people, crates, barrels, carts, wells) are painted very dark in the packs: the coat `daylit`
+  (board/coat.ts) lifts each by how dark it is, ink and light things not at all, out of doors only.
+- **Porches and doorsteps** (`map/porches.ts`, at front doors in villages): hewn steps at temples, halls, keeps and in the
+  desert, elsewhere a slab, a stoop of two or three boards or a porch with posts, side rails and a step down. Each board
+  is its own piece with uneven ends, nails and splits, in brown, grey or dark wood by the roof. A mat, a potted bush, a
+  bucket, boots beside some, never before the door. Snow and sand lie on them; their decks throw and take shadows.
 - **Doors and windows** are pack pictures at their own shape, a little thicker than life so they read
   across the table. Doors stand between two jambs of the wall's own timber or stone (`wallAt`; none
   round a secret door), in two leaves from 1.6 squares wide, and swing on their hinges; outside doors
@@ -289,7 +295,9 @@ paths. How the pieces fit together:
   tiles, multiplied): buildings by their eaves and ridge (`storeys`), town walls, towers, fences,
   rocks, trees (crowns from half way up, with sun through the leaves), and the things in the
   streets by their height: stalls, carts, lamp posts and the like by their picture's own outline,
-  barrels, crates and bushes as discs and boxes. A soft contact shadow under everything, and the
+  barrels, crates and bushes as discs and boxes the size of their picture. At the foot of each a contact shadow:
+  deep and wide round houses only, a thin line, lighter the lower it is, under small things (a wide one drowned them
+  in black clouds on Noah's TV: look at pictures with the contrast raised too, `-sigmoidal-contrast 5x45%`). The
   tall things' shadows laid again over the low things standing in them. The first bake on a page
   takes longer (the atlases are decoded once); the last hour's shadows stay until the new ones are
   ready.
