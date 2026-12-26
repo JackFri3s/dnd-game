@@ -1,0 +1,232 @@
+// What of a place can move, worked out once from the place itself: which parts of the map are
+// leaves in the wind and which are running water (one small picture that says how much, read by
+// wind.ts), and where things live: chimneys, lamps, fires, chickens, the birds' ground.
+
+import type { Point } from '../../../../shared/geometry.ts';
+import type { Feature, Place } from '../../../../shared/places.ts';
+import { alwaysDark } from '../../../../shared/vision.ts';
+import { makeRng } from '../../../../shared/random.ts';
+import { distToPolyline, pointInPoly, rect, segmentIntersection } from '../../../../shared/shapes.ts';
+import { furnitureKey, hashKey, placeSalt } from '../../../../shared/art.ts';
+import { spriteFor, thingBox, type LoadedArt } from '../../art.ts';
+import { lampPosts } from '../light.ts';
+import { drawPlace } from '../../map/art.ts';
+import { climateOf } from '../../map/climate.ts';
+import { houseLook, partShape, partsOf } from '../../map/houses.ts';
+import { groundOf } from '../../map/textured.ts';
+
+type Building = Extract<Feature, { t: 'building' }>;
+type Tree = Point & { r: number };
+
+/** A picture out of the art, cut and turned as the map draws it. */
+export interface Cut {
+  url: string;
+  sx: number;
+  sy: number;
+  sw: number;
+  sh: number;
+  /** Its size on the map (squares). */
+  w: number;
+  h: number;
+}
+export interface Hen extends Point {
+  a: number;
+  pic: Cut;
+  /** Where it can walk to: nothing stands between any two of them. */
+  spots: Point[];
+}
+
+export interface Alive {
+  /** The moving parts: r how much leaves move, g water, b and a which way it flows (128: not at all). */
+  parts: { data: Uint8Array; w: number; h: number };
+  size: { w: number; h: number };
+  chimneys: (Point & { house: Building; busy: number })[];
+  lamps: Point[];
+  trees: Tree[];
+  hens: Hen[];
+  /** Open ground where birds come down, and the crowns they come from. */
+  birds: { ground: Point; from: Tree; to: Tree }[];
+  /** Where fireflies fly: by the water and at the edge of the trees. */
+  dusk: Point[];
+  stream: boolean;
+}
+
+/** Pictures of leaves a pixel (six to the square is plenty: wind is soft). */
+const RES = 6;
+/** What bends in the wind, by the key of its picture (the rest of the trees stand still). */
+const BEND: Record<string, number> = { tree: 1, 'tree-small': 1, 'tree-pine': 0.6, 'tree-palm': 1.1, 'tree-fey': 1, 'tree-dead': 0.25 };
+
+/** Chance of its own for a spot of the map, the same on every screen. */
+const rngFor = (seed: number, x: number, y: number) => makeRng(hashKey(placeSalt(x, y), seed));
+
+const made = new WeakMap<Place, Alive>();
+
+/** What lives in this place, or null: only villages and open land, by the hour's daylight or moon. */
+export function aliveOf(place: Place, art: LoadedArt): Alive | null {
+  if (place.kind === 'building' || alwaysDark(place)) return null;
+  let alive = made.get(place);
+  if (!alive) made.set(place, (alive = make(place, art)));
+  return alive;
+}
+
+function make(place: Place, art: LoadedArt): Alive {
+  const { w: W, h: H } = place.size;
+  const climate = climateOf(place);
+  const buildings = place.features.filter((f): f is Building => f.t === 'building');
+  const spots = drawPlace(place).spots;
+  const trees = spots.flatMap((s) => {
+    const bend = BEND[s.keys.find((k) => BEND[k]) ?? ''];
+    return s.group === 'tree' && bend ? [{ x: s.x, y: s.y, r: s.w / 2, bend }] : [];
+  });
+  const ground = groundOf(place);
+  const stream = ground?.stream ?? null;
+  const [w, h] = [Math.ceil(W * RES), Math.ceil(H * RES)];
+  const sheet = () => {
+    const c = document.createElement('canvas');
+    [c.width, c.height] = [w, h];
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.setTransform(RES, 0, 0, RES, 0, 0);
+    return g;
+  };
+  const path = (g: CanvasRenderingContext2D, poly: Point[]) => {
+    g.beginPath();
+    for (const p of poly) g.lineTo(p.x, p.y);
+    g.closePath();
+  };
+
+  // The leaves: most at the top of the crown (its middle), a little past its edge nothing.
+  const leaves = sheet();
+  leaves.globalCompositeOperation = 'lighten';
+  for (const t of trees) {
+    const most = 255 * t.bend * Math.min(1, 0.45 + t.r * 0.22);
+    const fade = leaves.createRadialGradient(t.x, t.y, 0, t.x, t.y, t.r * 1.12);
+    for (const [at, k] of [[0, 1], [0.55, 0.85], [0.86, 0.6], [1, 0]]) fade.addColorStop(at, `rgb(${Math.round(most * k)},0,0)`);
+    leaves.fillStyle = fade;
+    leaves.fillRect(t.x - t.r * 1.2, t.y - t.r * 1.2, t.r * 2.4, t.r * 2.4);
+  }
+  // (what stands above the leaves stays where it is: a roof doesn't sway)
+  leaves.globalCompositeOperation = 'source-over';
+  leaves.fillStyle = leaves.strokeStyle = '#000';
+  leaves.lineJoin = 'round';
+  leaves.lineWidth = 0.5;
+  for (const b of buildings)
+    for (const p of partsOf(b)) {
+      path(leaves, p.round ? rect(p.x, p.y, p.w, p.w, 0) : partShape(p));
+      leaves.fill();
+      leaves.stroke();
+    }
+
+  // The way the water runs: a broad stroke along it, its colour the direction.
+  const flow = stream ? sheet() : null;
+  if (flow) {
+    flow.fillStyle = 'rgb(128,128,0)';
+    flow.fillRect(0, 0, W, H);
+    flow.lineCap = 'round';
+    for (const f of place.features)
+      if (f.t === 'water')
+        for (let i = 1; i < f.pts.length; i++) {
+          const [a, b] = [f.pts[i - 1], f.pts[i]];
+          const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+          flow.strokeStyle = `rgb(${Math.round(128 + (120 * (b.x - a.x)) / d)},${Math.round(128 + (120 * (b.y - a.y)) / d)},0)`;
+          flow.lineWidth = f.w * 1.8 + 2;
+          flow.beginPath();
+          flow.moveTo(a.x, a.y);
+          flow.lineTo(b.x, b.y);
+          flow.stroke();
+        }
+  }
+  // (what lies in the water or over it: bridges, stones, reeds)
+  const over = stream ? sheet() : null;
+  if (over && stream) {
+    over.lineCap = 'butt';
+    over.strokeStyle = over.fillStyle = '#f00';
+    for (const f of place.features)
+      if (f.t === 'bridge') {
+        over.lineWidth = f.w + 0.7;
+        over.beginPath();
+        over.moveTo(f.a.x, f.a.y);
+        over.lineTo(f.b.x, f.b.y);
+        over.stroke();
+      }
+    for (const s of stream.decor) {
+      if (s.group.includes('foam') || s.keys[0] === 'foam') continue;
+      over.beginPath();
+      over.ellipse(s.x, s.y, s.w * 0.42, s.h * 0.42, s.a, 0, 7);
+      over.fill();
+    }
+  }
+  const leaf = leaves.getImageData(0, 0, w, h).data;
+  const way = flow?.getImageData(0, 0, w, h).data;
+  const dry = over?.getImageData(0, 0, w, h).data;
+  const data = new Uint8Array(w * h * 4);
+  for (let i = 0, k = 0; i < w * h; i++, k += 4) {
+    data[k] = leaf[k];
+    data[k + 2] = data[k + 3] = 128;
+    if (!stream || !way) continue;
+    data[k + 2] = way[k];
+    data[k + 3] = way[k + 1];
+    const water = stream.at(((i % w) + 0.5) / RES, (Math.floor(i / w) + 0.5) / RES).water;
+    if (water > 0) data[k + 1] = 255 * water * (1 - (dry?.[k] ?? 0) / 255);
+  }
+
+  const chimneys = buildings.flatMap((b) => {
+    const look = houseLook(b, place.seed, climate);
+    return look.smoke && !b.ruined ? look.chimneys.map((c) => ({ x: c.x, y: c.y, house: b, busy: b.type === 'smithy' || b.type === 'inn' ? 1.3 : 0.8 + 0.4 * rngFor(place.seed, c.x, c.y)() })) : [];
+  });
+  const things = place.features.flatMap((f) => (f.t === 'furniture' || f.t === 'stall' ? [{ x: f.x, y: f.y, r: 'w' in f ? Math.max(f.w, f.h) / 2 : 1 }] : []));
+  const walls = [...place.walls.map((s) => [{ x: s[0], y: s[1] }, { x: s[2], y: s[3] }] as const), ...place.features.flatMap((f) => (f.t === 'fence' ? f.pts.slice(1).map((p, i) => [f.pts[i], p] as const) : []))];
+  const open = (p: Point, room: number) =>
+    p.x > 1 && p.y > 1 && p.x < W - 1 && p.y < H - 1 &&
+    !buildings.some((b) => partsOf(b).some((q) => pointInPoly(p, rect(q.x, q.y, q.w + 2 * room, q.h + 2 * room, q.a)))) &&
+    !things.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < t.r + room) &&
+    !trees.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < t.r * 0.5) &&
+    !(stream && stream.at(p.x, p.y).water > 0);
+  const clear = (a: Point, b: Point) => !walls.some(([c, d]) => segmentIntersection(a, b, c, d));
+
+  const hens = place.features.flatMap((f): Hen[] => {
+    if (f.t !== 'furniture' || f.kind !== 'chicken') return [];
+    const n = spriteFor(art, [furnitureKey('chicken')], place.seed, placeSalt(f.x, f.y), f.v, f);
+    if (n === null) return [];
+    const [sp, k] = [art.index.sprites[n], art.k];
+    const box = thingBox(furnitureKey('chicken'), sp, f.w, f.h);
+    const rng = rngFor(place.seed, f.x, f.y);
+    const spots: Point[] = [{ x: f.x, y: f.y }];
+    for (let i = 0; i < 40 && spots.length < 6; i++) {
+      const [a, d] = [rng() * 6.28, 0.5 + rng() * 1.7];
+      const p = { x: f.x + Math.cos(a) * d, y: f.y + Math.sin(a) * d };
+      // (its own box is among the things: only the others are in its way)
+      if (open(p, 0.12) && spots.every((q) => clear(p, q))) spots.push(p);
+    }
+    return [{ x: f.x, y: f.y, a: f.a, spots, pic: { url: art.urls[sp.a], sx: sp.x * k, sy: sp.y * k, sw: sp.w * k, sh: sp.h * k, w: box.w, h: box.h } }];
+  });
+
+  const rng = rngFor(place.seed, 3, 5);
+  const leafy = trees.filter((t) => t.r > 1.2 && t.bend > 0.5);
+  const birds: Alive['birds'] = [];
+  const square = place.features.find((f) => f.t === 'square');
+  for (let i = 0; i < 400 && birds.length < 8 && leafy.length > 2; i++) {
+    const p = { x: rng() * W, y: rng() * H };
+    if (i < 60 && square?.t === 'square') {
+      const c = square.poly[Math.floor(rng() * square.poly.length)];
+      const o = square.poly[Math.floor(rng() * square.poly.length)];
+      [p.x, p.y] = [(c.x + o.x) / 2, (c.y + o.y) / 2];
+    }
+    if (!open(p, 1.1) || birds.some((b) => Math.hypot(b.ground.x - p.x, b.ground.y - p.y) < 14)) continue;
+    const near = leafy.filter((t) => Math.hypot(t.x - p.x, t.y - p.y) > 6 && Math.hypot(t.x - p.x, t.y - p.y) < 24);
+    if (near.length > 1) birds.push({ ground: p, from: near[Math.floor(rng() * near.length)], to: near[Math.floor(rng() * near.length)] });
+  }
+
+  const lamps = lampPosts(place);
+  // (no fireflies in snow or sand, and none in a lamp's light)
+  const dusk: Point[] = [];
+  const waters = place.features.flatMap((f) => (f.t === 'water' ? [f] : []));
+  if (!climate || climate === 'green')
+    for (let i = 0; i < 3000 && dusk.length < 260; i++) {
+      const p = { x: rng() * W, y: rng() * H };
+      const byWater = waters.some((f) => distToPolyline(p, f.pts) < f.w / 2 + 2.2);
+      const byTree = trees.some((t) => Math.abs(Math.hypot(t.x - p.x, t.y - p.y) - t.r) < 1.1);
+      if ((byWater || (byTree && rng() < 0.5 && open(p, 0.2))) && !lamps.some((l) => Math.hypot(l.x - p.x, l.y - p.y) < 5)) dusk.push(p);
+    }
+  console.warn('LV', JSON.stringify({ birds: birds.map((b) => [Math.round(b.ground.x), Math.round(b.ground.y)]), hens: hens.map((q) => [Math.round(q.x), Math.round(q.y), q.spots.length]), lamps }));
+  return { parts: { data, w, h }, size: { w: W, h: H }, chimneys, lamps, trees: leafy, hens, birds, dusk, stream: !!stream };
+}

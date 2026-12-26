@@ -2,8 +2,9 @@
 // the layers that change (overlay.ts), drawn only when something changed (no frames while
 // nothing moves). Downloaded when a map is first shown.
 
-import { Application, ImageSource, Sprite, Texture, Ticker } from 'pixi.js';
+import { Application, Container, ImageSource, Sprite, Texture, Ticker } from 'pixi.js';
 import { CssProbe } from './css.ts';
+import { Living, type LivingSpec } from './living/living.ts';
 import { Overlay } from './overlay.ts';
 import { cappedResolution } from './paint.ts';
 import { TILE, TileLayer, type Camera } from './tiles.ts';
@@ -53,18 +54,50 @@ export class MapEngine {
       return Math.max(40, Math.ceil(across * down * 1.6));
     });
     this.overlay = new Overlay(this.css);
-    this.tiles.onChange = () => this.request();
+    this.tiles.onChange = () => {
+      this.repaint = true;
+      this.request();
+    };
     this.overlay.onChange = () => this.request();
-    app.stage.addChild(this.tiles.container, this.overlay.world);
+    this.ground.addChild(this.tiles.container);
+    app.stage.addChild(this.ground, this.overlay.world);
     app.stage.eventMode = 'none';
     app.stage.interactiveChildren = false;
     addEventListener('pointerdown', this.press, { capture: true, passive: true });
     this.frame = requestAnimationFrame(this.loop);
   }
 
+  /** The map's tiles; while the place is alive they are drawn into a picture first (living/wind.ts), again only when `repaint` says so. */
+  private ground = new Container();
+  private repaint = true;
+  private living: Living | null = null;
+  /** The living place couldn't be kept up here: it stays still. */
+  onQuit: () => void = () => {};
+
+  /** The place as it lives now (null: it stands still). */
+  live(spec: LivingSpec | null) {
+    const { living } = this;
+    if (living && spec && living.spec.place === spec.place && living.spec.art === spec.art && living.spec.small === spec.small) return living.update(spec);
+    if (living) {
+      living.wind.mesh.removeFromParent();
+      living.destroy();
+      this.living = null;
+      this.app.stage.addChildAt(this.ground, 0);
+    }
+    const next = (this.living = spec && Living.make(spec, { ...this.overlay.alive, quit: () => this.onQuit() }, this.size, this.resolution));
+    if (next) {
+      this.ground.removeFromParent();
+      this.app.stage.addChildAt(next.wind.mesh, 0);
+      next.view(this.cam, this.mid);
+      this.repaint = true;
+    }
+    this.request();
+  }
+
   /** A tap anywhere: its answer goes before the next frame of an effect. */
   private press = () => {
     const now = performance.now();
+    this.living?.makeWay(now);
     this.rested = Math.max(this.rested, now + this.overlay.effects.makeWay(now));
   };
 
@@ -150,6 +183,7 @@ export class MapEngine {
     if (w < 1 || h < 1 || (w === this.size.w && h === this.size.h)) return;
     this.size = { w, h };
     this.app.renderer.resize(w, h);
+    this.living?.resize(w, h);
     this.drawVignette();
     this.view(this.cam, this.mid, false);
   }
@@ -167,6 +201,8 @@ export class MapEngine {
     this.tiles.view(cam, { w, h }, moving);
     this.tiles.container.position.set(mid.x - w / 2, mid.y - h / 2);
     this.overlay.place(cam, mid);
+    this.living?.view(cam, mid);
+    this.repaint = true;
     this.request();
     if (!moving) this.tiles.ask(performance.now());
   }
@@ -212,11 +248,16 @@ export class MapEngine {
     const { running, peak, cover, shown } = this.overlay.effects.load;
     const effects = `${running} ${peak} ${cover} ${shown}`;
     if (effects !== this.effects) this.host.dataset.effects = this.effects = effects;
-    if (fading) this.dirty = true;
+    if (fading) this.dirty = this.repaint = true;
+    // (the living place comes last, and its frames don't keep the loop awake: see the end)
+    const calm = !this.dirty;
+    if (now >= this.rested && this.living?.tick(now)) this.dirty = true;
     const drew = this.dirty;
     if (this.dirty) {
       this.dirty = false;
       const t0 = performance.now();
+      if (this.living && this.repaint) this.app.renderer.render({ container: this.ground, target: this.living.wind.map, clear: true, clearColor: [0, 0, 0, 0] });
+      this.repaint = false;
       this.app.render();
       this.onFrame(performance.now() - t0);
       this.breath = this.overlay.effects.rest();
@@ -229,14 +270,14 @@ export class MapEngine {
       const s = this.tiles.stats;
       if (painted === 'yes') this.host.dataset.tiles = `${s.made} ${s.made ? Math.round(s.paintMs / s.made) : 0}`;
     }
-    this.idle = drew || fading || painted === 'no' || now < this.rested ? 0 : this.idle + 1;
+    this.idle = (drew && !calm) || fading || painted === 'no' || now < this.rested ? 0 : this.idle + 1;
     if (this.idle < 30) this.wake();
     else {
       clearTimeout(this.beat);
       this.beat = setTimeout(() => {
         this.idle = 29;
         this.wake();
-      }, 1000);
+      }, this.living && !document.hidden ? this.living.due(now) : 1000);
     }
   };
 
@@ -245,6 +286,7 @@ export class MapEngine {
     removeEventListener('pointerdown', this.press, { capture: true });
     cancelAnimationFrame(this.frame);
     clearTimeout(this.beat);
+    this.living?.destroy();
     this.tiles.destroy();
     this.overlay.destroy();
     this.css.destroy();

@@ -62,6 +62,7 @@ export const PlaceLayer = memo(function PlaceLayer({
   sun,
   hour,
   gone = '',
+  living = false,
 }: {
   place: Place;
   openRoofs?: string;
@@ -74,6 +75,8 @@ export const PlaceLayer = memo(function PlaceLayer({
   view?: PlaceView;
   /** People in the scenery who became tokens since this place was drawn ("x,y;x,y"): left out. */
   gone?: string;
+  /** The place is alive (board/living/): its smoke and chickens move, so they aren't in the picture. */
+  living?: boolean;
 }) {
   const drawing = useMemo(() => drawPlace(place), [place]);
   const open = useMemo(() => new Set(openRoofs.split(',')), [openRoofs]);
@@ -158,8 +161,8 @@ export const PlaceLayer = memo(function PlaceLayer({
   );
   const items = useMemo(() => {
     const away = new Set(gone ? gone.split(';') : []);
-    return away.size ? inSight.filter((it) => !(it.k === 'furniture' && it.f.kind === 'townsfolk' && away.has(`${it.f.x},${it.f.y}`))) : inSight;
-  }, [inSight, gone]);
+    return away.size || living ? inSight.filter((it) => !(it.k === 'furniture' && ((living && it.f.kind === 'chicken') || (it.f.kind === 'townsfolk' && away.has(`${it.f.x},${it.f.y}`))))) : inSight;
+  }, [inSight, gone, living]);
   // (each thing keeps its key when another is left out, so the others aren't drawn and read again)
   const places = useMemo(() => new Map(drawing.items.map((it, i) => [it, i])), [drawing]);
   const sunHour = hour ?? HOURS.midday;
@@ -183,7 +186,7 @@ export const PlaceLayer = memo(function PlaceLayer({
     if (l.slot === 'inshade') return sun?.inside ? <image key={i} className="v-sun" href={sun.inside} x={0} y={0} width={w} height={h} preserveAspectRatio="none" /> : null;
     if (l.slot === 'wallsun') return art && l.art && pictured.has(l.art) ? rampartSun(visible.get(l.art)!, toSun).map((q, j) => <path key={`${i}-${j}`} d={q.d} className={q.className} />) : null;
     if (l.slot === 'smoke') {
-      if (!art || !l.art || !pictured.has(l.art)) return null;
+      if (living || !art || !l.art || !pictured.has(l.art)) return null;
       return <SpotPictures key={i} art={art} seed={place.seed} spots={visible.get(l.art)!} opacity={sunHour.name === 'night' ? 0.25 : 0.38} />;
     }
     if (l.slot) {

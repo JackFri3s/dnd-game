@@ -482,13 +482,24 @@ export class Overlay {
   private fxUnder = new Container();
   private fxOver = new Container();
   private tagsLayer = new Container();
+  /** What lives in the place (living/): on the ground, in the light of the hour, and over the creatures. */
+  private lifeUnder = new Container();
+  private lifeOver = new Container();
+  readonly alive = {
+    place: (stage: { under: Container; over: Container }) => {
+      this.lifeUnder.addChild(stage.under);
+      this.lifeOver.addChild(stage.over);
+    },
+    light: (x: number, y: number) => (this.sun ? this.lightAt(x, y) : 0xffffff),
+    folk: (): Point[] => [...this.tokens.values()],
+  };
   readonly effects = new Effects({
     place: (stage) => {
       this.fxUnder.addChild(stage.under);
       this.fxOver.addChild(stage.over);
     },
     standing: () => [...this.tokens.values()].filter((f) => !f.shown.ghost).map((f) => this.standing(f)),
-    light: (x, y) => (this.sun ? this.lightAt(x, y) : 0xffffff),
+    light: this.alive.light,
     redraw: () => this.onChange(),
     still,
   });
@@ -500,6 +511,7 @@ export class Overlay {
     this.world.eventMode = 'none';
     this.world.interactiveChildren = false;
     this.world.addChild(
+      this.lifeUnder,
       this.light.c,
       this.highlights.c,
       this.fields.c,
@@ -512,6 +524,7 @@ export class Overlay {
       this.path.c,
       this.lightsLayer,
       this.tokensLayer,
+      this.lifeOver,
       this.fxOver,
       this.tagsLayer,
       this.bubbles.c,

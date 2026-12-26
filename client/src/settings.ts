@@ -27,9 +27,11 @@ export interface Settings {
   /** The effects of a fight: all of them, or calm (no flashes, no flicker). */
   effects: 'full' | 'calm';
   blood: 'on' | 'off';
+  /** The place moves (wind, water, smoke, animals) or stands still. */
+  living: 'on' | 'off';
 }
 
-const DEFAULTS: Settings = { unit: 'ft', look: 'parchment', sound: 'on', dmSound: 'off', dmVolume: 0.8, dice: 'screen', graphics: 'auto', dmRoofs: 'on', effects: 'full', blood: 'on' };
+const DEFAULTS: Settings = { unit: 'ft', look: 'parchment', sound: 'on', dmSound: 'off', dmVolume: 0.8, dice: 'screen', graphics: 'auto', dmRoofs: 'on', effects: 'full', blood: 'on', living: 'on' };
 const listeners = new Set<() => void>();
 
 let current: Settings = (() => {
@@ -46,6 +48,7 @@ let current: Settings = (() => {
     if (saved.dmRoofs !== 'on' && saved.dmRoofs !== 'off') saved.dmRoofs = 'on';
     if (saved.effects !== 'calm') saved.effects = 'full';
     if (saved.blood !== 'off') saved.blood = 'on';
+    if (saved.living !== 'off') saved.living = 'on';
     return saved;
   } catch {
     return DEFAULTS;

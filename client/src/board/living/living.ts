@@ -1,0 +1,210 @@
+// The living place: wind and water (wind.ts) and all that lives in it (life.ts), by one clock.
+// Calm by nature, and the last in line: it draws thirty times a second at most (fewer on phones),
+// stands still for a moment when somebody taps, waits while the map has something else to do, and
+// on a device that can't keep up it draws less often, then stops for good.
+
+import type { Texture } from 'pixi.js';
+import type { Point } from '../../../../shared/geometry.ts';
+import type { Place } from '../../../../shared/places.ts';
+import { pointInPoly } from '../../../../shared/shapes.ts';
+import { knownRoofs } from '../../../../shared/vision.ts';
+import { spriteFor, type LoadedArt } from '../../art.ts';
+import type { Hour, LightSpec } from '../light.ts';
+import { askSheet, forgetSheet, pictures } from '../fx/sheet.ts';
+import { Stage } from '../fx/stage.ts';
+import { aliveOf, type Alive } from './ground.ts';
+import { Life, type Now } from './life.ts';
+import { cutOut } from './pictures.ts';
+import { Wind } from './wind.ts';
+
+export interface LivingSpec {
+  place: Place;
+  art: LoadedArt;
+  hour: Hour;
+  light: LightSpec | null;
+  rain: boolean;
+  /** Rooms one looks into (their roofs are lifted). */
+  open: Point[][];
+  /** What the party sees `now`, or has seen (null: everything is shown, nothing is hidden). */
+  sees: ((p: Point, now?: boolean) => boolean) | null;
+  explored: Record<string, string> | undefined;
+  /** A phone: less of everything, less often. */
+  small: boolean;
+  /** No flicker. */
+  calm: boolean;
+}
+/** What the map lends it. */
+export interface MapOf {
+  place: (stage: Stage) => void;
+  light: (x: number, y: number) => number;
+  folk: () => Point[];
+  /** This device can't keep up: the map is to stand still, as it does without. */
+  quit: () => void;
+}
+
+/** Frames a second: the Main Screen and computers, and phones. */
+const RATE = { big: 30, small: 18 };
+/** At most so many pieces on the screen. */
+const MOST = 1100;
+
+export class Living {
+  readonly wind: Wind;
+  readonly spec: LivingSpec;
+  private alive: Alive;
+  private stage: Stage;
+  private life: Life;
+  private map: MapOf;
+  private t = 0;
+  private last = 0;
+  private waits = 0;
+  private every: number;
+  /** How long a frame takes to come (ms, evened out), and how many were counted. */
+  private slow = 0;
+  private counted = 0;
+  private rain = 0;
+  private wet = 0;
+  private known = new Map<Alive['chimneys'][number], boolean>();
+  private smoke: Texture | null = null;
+  private cuts: Texture[] = [];
+  private gone = false;
+  private cam = { x: 0, y: 0, scale: 40 };
+  private mid = { x: 0, y: 0 };
+  private size: { w: number; h: number };
+
+  static make(spec: LivingSpec, map: MapOf, size: { w: number; h: number }, resolution: number): Living | null {
+    const alive = aliveOf(spec.place, spec.art);
+    return alive && new Living(spec, alive, map, size, resolution);
+  }
+
+  private constructor(spec: LivingSpec, alive: Alive, map: MapOf, size: { w: number; h: number }, resolution: number) {
+    this.spec = spec;
+    this.alive = alive;
+    this.map = map;
+    this.size = size;
+    this.wind = new Wind(alive, size.w, size.h, resolution);
+    this.stage = new Stage(pictures());
+    this.stage.most = MOST;
+    this.life = new Life(this.stage, alive);
+    map.place(this.stage);
+    this.every = 1000 / (spec.small ? RATE.small : RATE.big);
+    this.rain = this.wet = spec.rain ? 1 : 0;
+    // (another place, or another day: never the same moment again)
+    this.t = 40 + (spec.place.seed % 400);
+    const keep = (tex: Texture) => {
+      if (this.gone) tex.destroy(true);
+      else this.cuts.push(tex);
+      return tex;
+    };
+    alive.hens.forEach((h, i) => void cutOut(h.pic).then((tex) => (this.life.hens[i] = keep(tex)), () => {}));
+    const n = spriteFor(spec.art, ['smoke'], spec.place.seed, '0');
+    if (n !== null) {
+      const [s, k] = [spec.art.index.sprites[n], spec.art.k];
+      void cutOut({ url: spec.art.urls[s.a], sx: s.x * k, sy: s.y * k, sw: s.w * k, sh: s.h * k, w: 1, h: 1 }).then((tex) => (this.smoke = keep(tex)), () => {});
+    }
+    this.update(spec);
+  }
+
+  update(spec: LivingSpec) {
+    Object.assign(this.spec, spec);
+    this.stage.calm = spec.calm;
+    this.wind.open(spec.open);
+    this.known.clear();
+    if (this.fires.length && !spec.small) askSheet(this.sheetCame);
+  }
+  private sheetCame = () => {};
+
+  private get fires() {
+    return (this.spec.light?.lights ?? []).filter((l) => l.kind === 'fire' && !l.beam && !this.spec.light!.roofs.some((r) => pointInPoly(l, r))).map((l) => ({ x: l.x, y: l.y, r: l.rx }));
+  }
+
+  view(cam: { x: number; y: number; scale: number }, mid: Point) {
+    this.cam = cam;
+    this.mid = mid;
+    this.wind.view(cam, mid);
+  }
+  resize(w: number, h: number) {
+    this.size = { w, h };
+    this.wind.size(w, h);
+  }
+
+  /** Somebody taps: the answer goes first. */
+  makeWay(now: number) {
+    this.waits = now + (this.spec.small ? 700 : 350);
+  }
+
+  /** When the next picture is due (ms from now). */
+  due(now: number) {
+    return Math.max(4, this.last + this.every - now, this.waits - now);
+  }
+
+  /** Moves everything on. Whether there is something new to draw. */
+  tick(now: number): boolean {
+    const passed = now - this.last;
+    if (document.hidden || now < this.waits || passed < this.every - 4) return false;
+    this.last = now;
+    // (after a rest it goes on where it was: nothing jumps)
+    const dt = Math.min(passed, 100) / 1000;
+    if (passed < 1000 && !this.pace(passed)) return false;
+    this.t += dt;
+    const { spec, cam, mid, size, alive } = this;
+    const to = (v: number, end: number, seconds: number) => (v < end ? Math.min(end, v + dt / seconds) : Math.max(end, v - dt / seconds));
+    this.rain = to(this.rain, spec.rain ? 1 : 0, 6);
+    this.wet = to(this.wet, spec.rain ? 1 : 0, spec.rain ? 9 : 45);
+    const { hour } = spec;
+    const night = hour.name === 'night';
+    const bright = 1 - 0.75 * this.rain;
+    const glint = { morning: [1, 0.93, 0.78], midday: [0.86, 0.95, 1], evening: [1, 0.72, 0.5], night: [0.75, 0.88, 1] }[hour.name].map((v) => v * (night ? 0.8 : 0.62) * bright) as [number, number, number];
+    this.wind.blow({ t: this.t, wind: (spec.small ? 0.7 : 1) + 0.5 * this.rain, rain: this.rain, wet: this.wet, clouds: night ? 0 : 0.15 * (1 - this.rain), glint });
+    const seen = this.known;
+    const sees = (p: Point & { house?: Alive['chimneys'][number]['house'] }, now?: boolean) => {
+      if (!spec.sees) return true;
+      if (!p.house) return spec.sees(p, now);
+      // (a chimney belongs to a house whose outside they have seen)
+      const c = p as Alive['chimneys'][number];
+      let k = seen.get(c);
+      if (k === undefined) seen.set(c, (k = knownRoofs([c.house], spec.explored).length > 0));
+      return k;
+    };
+    const at: Now = {
+      t: this.t,
+      view: { x0: cam.x - mid.x / cam.scale, y0: cam.y - mid.y / cam.scale, x1: cam.x + (size.w - mid.x) / cam.scale, y1: cam.y + (size.h - mid.y) / cam.scale },
+      lamps: hour.lamps,
+      shadow: hour.shadow,
+      night,
+      rain: this.rain,
+      sees,
+      light: this.map.light,
+      fires: this.fires,
+      panes: (spec.light?.lights ?? []).flatMap((l) => (l.beam ? [{ x: l.x - Math.cos(l.a) * l.ry, y: l.y - Math.sin(l.a) * l.ry }] : [])),
+      open: spec.open,
+      folk: this.map.folk(),
+      much: spec.small ? 0.35 : 1,
+      smoke: this.smoke,
+    };
+    // (zoomed far out nobody can make out a leaf)
+    if (cam.scale > 9 || alive.chimneys.length < 40) this.life.draw(at);
+    return true;
+  }
+
+  /** Draws less often when the frames come slowly; false: it has given up. */
+  private pace(passed: number): boolean {
+    this.slow = this.slow ? this.slow * 0.9 + passed * 0.1 : passed;
+    if (++this.counted < 24 || this.slow < this.every * 1.7 + 8) return true;
+    this.counted = 0;
+    this.slow = 0;
+    if (this.every < 80) {
+      this.every *= 1.6;
+      return true;
+    }
+    this.map.quit();
+    return false;
+  }
+
+  destroy() {
+    this.gone = true;
+    forgetSheet(this.sheetCame);
+    this.wind.destroy();
+    this.stage.destroy();
+    for (const t of this.cuts) t.destroy(true);
+  }
+}
