@@ -267,6 +267,9 @@ if (await ana.getByTestId('end-turn').count()) {
     await measure('phone', `fight: ${name}`, () => touch(ana, spot), [[ana, q('[data-testid="pick-title"]')]]);
     await ana.getByTestId('pick-back').dispatchEvent('click', {}, { timeout: 2000 }).catch(() => {});
   }
+  // (how far she reaches, painted round her, and who can be chosen)
+  await ana.getByTestId('all-actions').dispatchEvent('click');
+  await measure('phone', 'fight: choose Shove', () => ana.getByTestId('action-shove').dispatchEvent('pointerdown').then(() => ana.getByTestId('action-shove').dispatchEvent('click')), [[ana, q('[data-testid="local-highlight"]')]]);
 }
 
 if (json) writeFileSync(json, JSON.stringify({ place: where, rows }, null, 1));
