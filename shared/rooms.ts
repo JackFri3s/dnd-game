@@ -202,6 +202,7 @@ function livingRoom(k: Kit) {
   if (!bedroom) sleep(k, { chest: k.area() < 18 ? 0 : 0.8 });
   // (a cramped one next to its kitchen has the fire there)
   const h = k.area() < 14 && has(k, 'kitchen') ? null : fire(k, { pot: !has(k, 'kitchen') && k.area() >= 14 });
+  if (h) fireside(k, h);
   const table = eat(k, h);
   if (k.area() >= 12) k.place(home.wealth ? 'shelf' : 'cupboard', 2, 1, { v: home.wealth ? rng.pick(CROCKERY) : own ? SET + rng.int(0, 3) : rng.pick([0, 3]), use: true, ...(h ? { near: mid(h), maxd: 5 } : {}) });
   livelihood(k);
@@ -670,6 +671,23 @@ export function altar(k: Kit) {
   k.place('altar', 2, 1, { far: door(k), use: true, v });
 }
 
+/** An arm of a cross-shaped temple: a side chapel, candles at its far wall, a rug to kneel on, flowers. `way`: the square one comes in by. */
+export function chapel(k: Kit, way: [number, number]) {
+  const { rng } = k;
+  if (k.cell(...way) === FREE) k.g.mark(...way, 1, 1, CLEAR);
+  const at = { x: way[0] + 0.5, y: way[1] + 0.5 };
+  const s = k.place('side table', 2, 1, { far: at, corner: -2, v: ON_TABLE.candles, use: true });
+  if (s) {
+    for (const t of [-1, 2]) {
+      const [X, Y] = k.cellOf(s, t, 0);
+      if (k.fits(X, Y, 1, 1)) k.put('candle stand', { X, Y, w: 1, h: 1, a: 0, side: -1 }, 1, 1);
+    }
+    const [x, y] = k.cellOf(s, 1, 2);
+    k.rugNear({ x, y }, 3, 2, 2);
+  }
+  noBareWall(k, [['plant pot', 1, SET + rng.int(0, 2)], ['shelf', 2, 4], ['plant pot', 1, SET + rng.int(0, 2)], ['candle stand', 1], ['chest', 1], ['urn', 1, 0]], 0.36);
+}
+
 /** The altar at the back, a runner up the aisle, pews in rows either side facing it. */
 function nave(k: Kit, apse: boolean) {
   const { r, rng } = k;
@@ -727,7 +745,6 @@ function pillars(k: Kit, g: Grid) {
 function greatHall(k: Kit) {
   const { rng, home, r } = k;
   const h = fire(k);
-  if (h) fireside(k, h);
   if (home.type === 'keep' || rng.chance(0.4)) {
     const s = k.place('throne', 1, 1, { far: door(k), use: true, corner: -2, v: rng.int(0, 2) });
     if (s) k.rugNear({ x: s.X + 0.5 + [0, -2, 0, 2][s.side], y: s.Y + 0.5 + [2, 0, -2, 0][s.side] }, 3, 2, 2);

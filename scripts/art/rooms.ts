@@ -24,8 +24,8 @@ const PAD = 8;
 const MARGIN = 0.4; // room round a set for what hangs over its edges, in squares
 const LEVELS = Object.keys(ART_LEVELS) as ArtLevel[];
 
-/** One picture in a set: its name in the pack, its middle from the set's middle (squares; the wall is at -y), its turn (degrees), its size, and more: `lit` glows, `flat` throws no shadow, `dark` is its brightness and colour, `tone` each on its own (flour is a sack made pale), `crop` keeps only this much of its middle (squares). */
-type Part = [name: string, x: number, y: number, turn?: number, size?: number, more?: { lit?: boolean; flat?: boolean; dark?: number; tone?: [brightness: number, saturation: number]; crop?: [w: number, h: number] }];
+/** One picture in a set: its name in the pack, its middle from the set's middle (squares; the wall is at -y), its turn (degrees), its size, and more: `lit` glows, `flat` throws no shadow, `dark` is its brightness and colour, `tone` each on its own (flour is a sack made pale), `faint` lets what is under it show, `crop` keeps only this much of its middle (squares). */
+type Part = [name: string, x: number, y: number, turn?: number, size?: number, more?: { lit?: boolean; flat?: boolean; dark?: number; tone?: [brightness: number, saturation: number]; crop?: [w: number, h: number]; faint?: number }];
 interface SetPiece {
   key: string;
   w: number;
@@ -249,8 +249,8 @@ const carpet = (n: string, h: number, y = 0): Part => [`Carpet_${n}_A1`, 0, y, 0
 const edge = (n: string, x: number, y: number, turn: number, h: number): Part => [`Carpet_Edge_${n}_Straight_A1_1x1`, x, y, turn, 1, { flat: true, crop: [h, 1] }];
 set('runner-end', 2, 1, ...RUNNERS.map(([n, e]): Part[] => [carpet(n, 0.76, 0.12), edge(e, 0, -0.25, 0, 1), edge(e, -0.4, -0.25, 0, 0.75), edge(e, 0.4, -0.25, 0, 0.75), edge(e, -0.75, 0.12, -90, 0.76), edge(e, 0.75, 0.12, 90, 0.76), [`Carpet_Edge_${e}_Corner_A1_1x1`, -0.75, -0.25, 0, 1, { flat: true }], [`Carpet_Edge_${e}_Corner_A1_1x1`, 0.75, -0.25, 90, 1, { flat: true }]]));
 set('runner', 2, 2, ...RUNNERS.map(([n, e]): Part[] => [carpet(n, 2), ...[-0.5, 0.5].flatMap((y) => [edge(e, -0.75, y, -90, 1), edge(e, 0.75, y, 90, 1)])]));
-const PALE: Part[5] = { flat: true, tone: [1.5, 0.3] };
-const step = (x: number, y: number, turn: number): Part => ['Tracks_Dirt_02_Foot_A1_1x1', x, y, turn, 0.5, { flat: true, tone: [1.9, 0.25] }];
+const PALE: Part[5] = { flat: true, tone: [0.92, 0.6], faint: 0.55 };
+const step = (x: number, y: number, turn: number): Part => ['Tracks_Dirt_02_Foot_A1_1x1', x, y, turn, 0.5, { flat: true, tone: [1.6, 0.4], faint: 0.7 }];
 set('lie-flour', 2, 2, [['Chimney_Smoke_C_3x3', -0.2, -0.15, 0, 0.5, PALE], step(0.3, 0.25, 130), step(0.42, 0.5, 124), step(0.66, 0.46, 132)], [['Chimney_Smoke_D_3x3', 0.1, -0.2, 40, 0.55, PALE], step(-0.1, 0.34, 190), step(-0.26, 0.6, 196)], [['Chimney_Smoke_B_2x2', 0, 0, 0, 0.7, PALE]]);
 set('lie-flowers', 1, 1, [posy('C1_White', -0.12, 0), posy('D1_Red', 0.14, 0.05)], [posy('B1_Blue', -0.1, 0.05), posy('C1_Yellow', 0.13, -0.03)], [posy('B1_Purple', 0, 0, 1)]);
 // (what the beasts leave, trodden into the straw, and their hoofs)
@@ -301,6 +301,7 @@ function picture([name, , , turn = 0, size = 1, more = {}]: Part) {
         let img = sharp(await sharp(join(root, f.path)).ensureAlpha().resize(Math.max(1, Math.round(f.px.w * k)), Math.max(1, Math.round(f.px.h * k)), { kernel: 'lanczos3' }).png().toBuffer());
         if (more.dark) img = sharp(await img.modulate({ brightness: more.dark, saturation: more.dark }).png().toBuffer());
         if (more.tone) img = sharp(await img.modulate({ brightness: more.tone[0], saturation: more.tone[1] }).png().toBuffer());
+        if (more.faint) img = sharp(await img.linear([1, 1, 1, more.faint], [0, 0, 0, 0]).png().toBuffer());
         if (more.crop) {
           const [w, h] = more.crop.map(px);
           const m = await img.metadata();

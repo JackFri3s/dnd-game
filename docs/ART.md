@@ -187,7 +187,7 @@ paths. How the pieces fit together:
   art is built, every part over its own small shadow, so the map draws one picture for all of it. The generator
   asks for one with `v` from 12 on (`pictureOf` in clutter.ts: `set-…`). Beds, hearths, cupboards, stores
   along a wall, millstones, side tables (what lies on one: `ON_TABLE` in rooms.ts, by trade, or books, a map, offerings, candles),
-  a miller's sacks, hay, goods half unpacked (`set-iron` from the third on), flowers in a tub, a stable's barrow.
+  a miller's sacks, hay, goods half unpacked (`set-iron` from the third on), flowers in a tub, a stable's barrow. The arms of a cross-shaped temple are side chapels.
 - **Rugs**: a rug's colour is its picture (`RUG_COLORS` in shared/furnish.ts, in the order of `set-rug`): worn ones first, fine ones
   last; each floor has its own order (`rugsOf`, by wealth), so no two near each other are the same. One at least 2.5 times as long as
   it is wide is a runner: two ends and a middle that repeats (`runner-end`, `runner`), one carpet however long.

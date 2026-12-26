@@ -179,9 +179,9 @@ const INDOOR_NIGHT = rgbHex(118, 100, 112);
  */
 const INDOOR_DAY = rgbHex(222, 210, 192);
 /** A building's own map by day: brighter than the art, which is toned for the open air. */
-const INDOOR_GRADE: Grade = { saturate: 1, contrast: 1, brightness: 1.38, gain: [1, 1, 1] };
+const INDOOR_GRADE: Grade = { saturate: 1, contrast: 1, brightness: 1.48, gain: [1, 1, 1] };
 /** The yard round it keeps the open air's tone. */
-const YARD = rgbHex(185, 185, 185);
+const YARD = rgbHex(172, 172, 172);
 /** The colour grade over a map's tiles (null: none): the hour's outdoors, a lighter one in a building by day. */
 export const gradeOf = (place: Place, hour: Hour): Grade | null => (place.kind === 'building' ? (hour.name === 'night' ? null : INDOOR_GRADE) : alwaysDark(place) ? null : tileGrade(hour));
 /** Daylight through a window onto the floor (added onto INDOOR_DAY: back to about full colour). */
@@ -273,7 +273,7 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
           glows.push({ x: f.x - Math.sin(f.a) * out, y: f.y + Math.cos(f.a) * out, rx: r, ry: r, a: 0, color: EMBER, alpha: 0.34 });
         }
       const inside = [...buildings.values()].flatMap(outlines);
-      return { ambient: INDOOR_DAY, box, wash: [], sunGlow: null, lights, glows, roofs: [], inside, vignette: hour.vignette, sun: null };
+      return { ambient: INDOOR_DAY, box, wash: [], sunGlow: null, lights: [], indoor: { lights, within: inside }, glows, roofs: [], inside, vignette: hour.vignette, sun: null };
     }
     return { ambient: null, box, wash: [], sunGlow: null, lights, glows, roofs: [], vignette: null, sun: null };
   }

@@ -13,7 +13,7 @@ import type { BuildingPart, BuildingType, Feature, Boards, FloorMaterial, Roof }
 import { makeRng, type Rng } from './random.ts';
 import { pointInPoly, r2, traceOutlines } from './shapes.ts';
 import { CLEAR, Kit, SOLID, TALL, yard, type Grid, type OuterEdge } from './furnish.ts';
-import { altar, furnishBay, furnishRoom, homeOf } from './rooms.ts';
+import { altar, chapel, furnishBay, furnishRoom, homeOf } from './rooms.ts';
 import { hashKey } from './art.ts';
 
 export type Shape = 'rect' | 'L' | 'T' | 'U' | 'cross' | 'apse' | 'tower' | 'bay' | 'round';
@@ -994,6 +994,18 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
     if (r.open) {
       // A chancel: the altar against its back wall.
       if (r.y >= D) altar(kitFor(r, ri));
+      // A transept: a chapel in each arm, beside the nave.
+      else {
+        const nave = rooms.find((q) => !q.open && q.name === r.name);
+        const mid = r.y + Math.floor(r.h / 2);
+        const arms: [Box, number][] = nave ? [[{ ...r, w: nave.x - r.x }, nave.x - 1], [{ ...r, x: nave.x + nave.w, w: r.x + r.w - nave.x - nave.w }, nave.x + nave.w]] : [];
+        arms.forEach(([arm, x], i) => {
+          if (arm.w < 2) return;
+          const k = new Kit(grid, arm, makeRng(hashKey(`${furnishSeed}:${ri}:${i}`)), [], home);
+          chapel(k, [x, mid]);
+          k.layRugs();
+        });
+      }
       return;
     }
     if (!upper && r.name !== 'common room' && r.w * r.h < 45 && onEdge(doorsAt[0], r)) {

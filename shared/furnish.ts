@@ -439,6 +439,8 @@ export class Kit {
         for (let Y = r.y; Y + h <= r.y + r.h; Y++)
           for (let X = r.x; X + w <= r.x + r.w; X++) {
             if (!this.fits(X, Y, w, h)) continue;
+            // (two long tables never end to end: what lies on them is drawn a little past their squares)
+            if (kind === 'long table' && this.added.some((f) => f.t === 'furniture' && f.kind === kind && Math.abs(f.x - X - w / 2) < (w + (Math.cos(f.a) ** 2 > 0.5 ? f.w : f.h)) / 2 + 0.6 && Math.abs(f.y - Y - h / 2) < (h + (Math.cos(f.a) ** 2 > 0.5 ? f.h : f.w)) / 2 + 0.6)) continue;
             const seats: Seat[] = [];
             const add = (x: number, y: number, a: number, pair: number, end: boolean) => {
               if (!this.inRoom(x, y) || this.g.cellAt(x, y) !== FREE) return;
