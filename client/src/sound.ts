@@ -12,6 +12,9 @@ const RETRY = 30_000;
 /** Playing along with the Main Screen: how long to wait for its next recording before playing this one again (s). */
 const ALONG_WAIT = 60;
 
+/** How much louder than recorded the dice are: a knock is over before an ear has measured it. */
+const DICE_LOUD = 2.6;
+
 const fetchSound = async (file: string) => {
   const res = await fetch(`/api/sound/${file}`);
   if (!res.ok) throw new Error(`sound ${res.status}`);
@@ -195,7 +198,7 @@ class SoundEngine {
     this.scene = scene;
     this.along = along;
     this.master.gain.setTargetAtTime(scene.volume, this.ctx.currentTime, 0.3);
-    this.knocks.gain.setTargetAtTime(scene.volume, this.ctx.currentTime, 0.3);
+    this.knocks.gain.setTargetAtTime(scene.volume * DICE_LOUD, this.ctx.currentTime, 0.3);
     if (scene.dice && !old?.dice) for (const file of DICE) void this.load(file);
     if (scene.ambience !== old?.ambience) this.setLittle(scene.ambience);
     if (along) return this.playAlong(along, scene.music === 'battle' ? 1.5 : 3);
@@ -315,7 +318,7 @@ class SoundEngine {
   private duck(from: number, to: number) {
     const now = this.ctx!.currentTime;
     this.under.gain.cancelScheduledValues(now);
-    this.under.gain.setTargetAtTime(0.42, now + from, 0.06);
+    this.under.gain.setTargetAtTime(0.3, now + from, 0.05);
     this.under.gain.setTargetAtTime(1, now + to, 0.35);
   }
 

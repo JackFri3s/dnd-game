@@ -6,6 +6,14 @@ import { addMonster, check, quietFor, startGame, until } from './helpers.mjs';
 export default async function (t) {
   const { table, dm, phones } = await startGame(t, { players: ['Ana'] });
   const [ana] = phones;
+  // (this browser allows sound at once; a TV's waits for a tap)
+  await table.addInitScript(() => {
+    const real = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state').get;
+    let tapped = false;
+    window.addEventListener('pointerdown', () => (tapped = true), true);
+    Object.defineProperty(BaseAudioContext.prototype, 'state', { get() { return tapped ? real.call(this) : 'suspended'; } });
+  });
+  await table.reload();
   await table.getByTestId('sound-hint').waitFor();
   await table.mouse.click(640, 300);
   await table.getByTestId('sound-hint').waitFor({ state: 'detached' });

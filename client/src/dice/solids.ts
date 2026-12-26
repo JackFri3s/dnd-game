@@ -116,7 +116,7 @@ function pointsOf(kind: Kind): V3[] {
 }
 
 /** How big a number is on each kind, against the die (whose corners are 1 from the middle). */
-const GLYPH: Record<Kind, number> = { 4: 0.7, 6: 1, 8: 0.84, 10: 0.7, 12: 0.8, 20: 0.63, 100: 0.7 };
+const GLYPH: Record<Kind, number> = { 4: 0.7, 6: 1, 8: 0.84, 10: 0.7, 12: 0.88, 20: 0.74, 100: 0.7 };
 
 function build(kind: Kind): Solid {
   const raw = pointsOf(kind);

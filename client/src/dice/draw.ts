@@ -174,7 +174,7 @@ void main() {
   vec3 body = uBody * (0.86 + 0.13 * cloud);
   float vein = smoothstep(0.16, 0.0, abs(cloud - 0.35)) * 0.16;
   body = mix(body, vec3(0.80, 0.66, 0.40), vein * (1.0 - ash));
-  body = mix(body, vec3(dot(body, vec3(0.34, 0.5, 0.16))) * vec3(0.98, 0.92, 0.88), max(ash * 0.94, less * 0.65));
+  body = mix(body, vec3(dot(body, vec3(0.34, 0.5, 0.16))) * (1.0 + ash * 0.7) * vec3(0.98, 0.92, 0.88), max(ash * 0.94, less * 0.65));
   // (its sides are a touch rounded, so light runs over them)
   vec3 round = normalize(n + (vTurned - n * dot(vTurned, n)) * 0.34);
   float lit = dot(round, uLight);
@@ -195,15 +195,16 @@ void main() {
   col *= mix(0.8, 1.06, top);
   if (vCell.x < 5.0) {
     vec4 t = number(vCell.xy, vCell.z);
+    if (ash > 0.0) col = mix(col, vec3(0.03, 0.02, 0.02), number((vCell.xy - 0.5) * 0.6 + 0.5, 63.0).r * ash);
     col = mix(col, col * 0.42, t.g * 0.62 * (1.0 - t.r));
     // (the number on top is the one that counts: those down the sides stay quiet)
     vec3 ink = uInk * mix(0.42, 1.06, soft) * mix(0.5, 1.0, top);
-    ink = mix(ink, vec3(0.62, 0.58, 0.52), ash * 0.6);
+    ink = mix(ink, vec3(0.86, 0.80, 0.70), ash * 0.7);
     ink += gold * vec3(0.6, 0.42, 0.12);
     col = mix(col, ink, t.r * (1.0 - less * 0.45) * mix(0.62, 1.0, top));
-    if (ash > 0.0) col = mix(col, vec3(0.05, 0.03, 0.03), number((vCell.xy - 0.5) * 0.62 + 0.5, 63.0).r * ash * n.z);
   }
-  col += gold * vec3(0.42, 0.26, 0.05) * (0.45 + 0.55 * edge);
+  col = mix(col, vec3(1.0, 0.66, 0.2) * (0.3 + 0.9 * dot(col, vec3(0.5))), gold * 0.6 * (1.0 - 0.55 * step(vCell.x, 5.0)));
+  col += gold * vec3(0.4, 0.24, 0.05) * edge;
   col *= dim;
   gl_FragColor = vec4(col, 1.0) * uAlpha;
 }`;
@@ -475,7 +476,7 @@ export class DiceView {
           const a = (i / 9) * 6.283 + luck(i);
           const far = r * (0.7 + go * (0.9 + luck(i + 9)));
           const wide = r * (0.45 + go * 0.75);
-          spot(p[0] + Math.cos(a) * far, p[1] + Math.sin(a) * far, wide, wide, [0.42, 0.37, 0.32], 0.4 * (1 - go) * alpha, 1);
+          spot(p[0] + Math.cos(a) * far, p[1] + Math.sin(a) * far, wide, wide, [0.6, 0.54, 0.46], 0.62 * (1 - go) * alpha, 1);
         }
       }
     }

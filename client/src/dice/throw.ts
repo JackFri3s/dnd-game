@@ -32,6 +32,8 @@ interface Flight extends DieThrown {
 }
 /** Numbers per step in `way`. */
 const EACH = 7;
+/** How far from the edge of the screen a die turns back (its size): seen from above the middle, it leans outwards there. */
+const WALL = 1.35;
 const HZ = 240;
 const KEEP = 4;
 
@@ -145,11 +147,11 @@ function roll(bodies: Body[], half: { w: number; h: number }) {
       if (touches) b.v = [b.v[0] * Math.exp(-dt * 1.1), b.v[1] * Math.exp(-dt * 1.1), b.v[2]];
       // The edges of the screen are the edges of a tray.
       for (const [i, edge] of [half.w, half.h].entries()) {
-        const over = Math.abs(b.p[i]) - (edge - b.r * 0.95);
+        const over = Math.abs(b.p[i]) - (edge - b.r * WALL);
         const out = Math.sign(b.p[i]);
         if (over <= 0 || b.v[i] * out <= 0) continue;
         hit(b, t, Math.abs(b.v[i]) * 0.8);
-        b.p[i] = out * (edge - b.r * 0.95);
+        b.p[i] = out * (edge - b.r * WALL);
         b.v[i] *= -0.6;
         b.w = add(b.w, i ? [0, 0, b.v[0] / b.r] : [0, 0, -b.v[1] / b.r], 0.3 * out);
       }
@@ -230,7 +232,8 @@ function settle(at: Spot[], sizes: number[], ask: ThrowAsk) {
     own.forEach((p, i) => {
       const r = sizes[i] * 1.05;
       const [px, py] = [x + p.x, y + p.y];
-      c += 4 * (Math.max(0, r - px) + Math.max(0, r - py) + Math.max(0, px + r - w) + Math.max(0, py + r - h));
+      const m = r * WALL;
+      c += 4 * (Math.max(0, m - px) + Math.max(0, m - py) + Math.max(0, px + m - w) + Math.max(0, py + m - h));
       for (const b of ask.busy) c += overlap(b, px, py, r);
     });
     const [tx, ty] = [x + tag.x, y + tag.y];
@@ -259,7 +262,7 @@ export function throwDice(ask: ThrowAsk): Throw {
   const base = dieSize(ask.screen, ask.dice.length);
   let best: { run: ReturnType<typeof roll>; bodies: Body[]; placed: ReturnType<typeof settle>; cost: number } | null = null;
   // A few throws, and the one that ends best: only a little has to be put right.
-  for (let turn = 0; turn < (ask.dice.length > 6 ? 2 : ask.dice.length > 2 ? 3 : 5); turn++) {
+  for (let turn = 0; turn < (ask.dice.length > 10 ? 1 : ask.dice.length > 6 ? 2 : ask.dice.length > 2 ? 3 : 5); turn++) {
     const lean = some(-0.5, 0.5) - (ask.along - 0.5) * 0.7;
     const go = unit(add(inward, across, lean));
     const speed = Math.min(deep, 1500) * (ask.short ? some(1.5, 2.1) : some(2.2, 3.4)) + base * 4;

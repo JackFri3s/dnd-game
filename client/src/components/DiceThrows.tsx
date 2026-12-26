@@ -111,7 +111,7 @@ export function DiceThrows({ state, thrown, told, points, screen, upright, onBro
     const colour = !who || who.role === 'dm' ? DM_DICE : who.color;
     const felt = feltOf(roll);
     const from = Date.now() + (still ? 0 : ms - READABLE / 2);
-    const to = from + (small ? SHORT_MS : /initiative/i.test(roll.label) ? INITIATIVE_MS : readingTime(text)) + (felt ? 700 : 0);
+    const to = from + (small ? SHORT_MS + 130 * (dice.length - 1) : /initiative/i.test(roll.label) ? INITIATIVE_MS : readingTime(text)) + (felt ? 700 : 0);
     const start = performance.now();
     v.dim = state.settings?.time === 'night' ? 0.8 : 1;
     v.shown.push({ thrown: plan, start, goes: start + (to - Date.now()), colour, felt, still });

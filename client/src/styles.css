@@ -1058,11 +1058,11 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .dice-layer { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
 .dice-layer canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100%; }
 .dice-told-at { position: absolute; translate: -50% -50%; width: max-content; }
-.dice-told { display: flex; align-items: center; gap: 14px; padding: 6px 18px 6px 14px; border-radius: var(--r); border-left: 5px solid; background: rgb(20 12 6 / 0.82); color: #f3e5c4; font-size: var(--fs-l); animation: strike-told 0.25s ease-out both, dice-gone 0.42s ease-in forwards; }
+.dice-told { display: flex; align-items: center; gap: 14px; padding: 6px 18px 6px 14px; border-radius: var(--r); border-left: 5px solid; background: rgb(20 12 6 / 0.82); color: #f3e5c4; font-size: var(--fs-xl); animation: strike-told 0.25s ease-out both, dice-gone 0.42s ease-in forwards; }
 .dice-told .roll-total { display: flex; flex-direction: column; align-items: center; }
-.dice-told .roll-total small { font: 500 var(--fs-m)/1 var(--font-ui); margin-bottom: 3px; }
+.dice-told .roll-total small { opacity: 0.9; font: 500 var(--fs-l)/1 var(--font-ui); margin-bottom: 3px; }
 .table-screen .dice-told strong { font: 700 52px/1.05 var(--font-ui); color: #ffeec2; }
-.dice-what { display: grid; max-width: 330px; line-height: 1.2; }
+.dice-what { display: grid; max-width: 380px; line-height: 1.2; }
 .dice-what b { font: 400 var(--fs-xl)/1.2 var(--font-head); }
 .dice-what small, .dice-what em { opacity: 0.85; }
 .dice-what strong { font: inherit !important; }
