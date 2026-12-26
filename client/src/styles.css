@@ -835,6 +835,8 @@ label.check input, .check-row input { width: auto; margin: 0; }
 .attack-big { display: grid; justify-items: center; min-width: 52px; color: var(--accent); }
 .attack-big b { font: 700 var(--fs-xl)/1 var(--font-ui); }
 .attack-big small { font: var(--fs-xs) var(--font-ui); color: var(--text-soft); }
+.spent-note { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; padding: 4px 10px; border: 1px dashed var(--line-strong); border-radius: var(--r-s); }
+.spent-note .icon { flex: none; }
 .turn-use { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-2); }
 .turn-use-box { display: grid; justify-items: center; gap: 2px; min-height: 56px; padding: 6px 4px; border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); color: var(--text); font: inherit; }
 .turn-use-box b { font: 400 var(--fs-m)/1.1 var(--font-head); }

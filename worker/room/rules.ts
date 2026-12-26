@@ -1,5 +1,6 @@
 import { actingNow } from '../../shared/groups.ts';
 import srd from '../../client/src/rules/srd-2024.json' with { type: 'json' };
+import monsterData from '../../client/src/rules/monsters-2024.json' with { type: 'json' };
 import { type Cover, coverBetween } from '../../shared/cover.ts';
 import { rollBuffDice } from '../../shared/effects.ts';
 import { xpForCr } from '../../shared/encounters.ts';
@@ -13,9 +14,10 @@ import { type Combat, type DiceRoll, HOUSE_DEFAULTS, type SpellCast, type Token,
 import { mergeHomebrew } from '../../shared/homebrew.ts';
 import { withMagic } from '../../shared/magic.ts';
 import { ammoFor, ammoLeft, noAmmoText, withoutOne } from '../../shared/ammo.ts';
-import { ABILITIES, type Ability, type Character, type RulesData, type RulesItem, carriedWeight, classLevels, derive, mod, profBonus } from '../../shared/rules.ts';
+import { ABILITIES, type Ability, type Character, type RulesData, type RulesItem, type RulesMonster, carriedWeight, classLevels, derive, mod, profBonus } from '../../shared/rules.ts';
 import { MASTERY_TEXT, WEAPON_MASTERY, type Mastery, masteredWeapons, weaponAbility } from '../../shared/mastery.ts';
 import { spendSlot } from '../../shared/rest.ts';
+import { rechargesOn, useMonster } from '../../shared/monster-turn.ts';
 import { attacksPerAction, castingCost, useAttack, useBonusAction, useSpell } from '../../shared/turns.ts';
 import { SPIRITUAL_WEAPON, spellRounds } from '../../shared/spells.ts';
 import { num } from './clean.ts';
@@ -106,6 +108,10 @@ export function saveOf(room: StoredRoom, t: Token, ability: Ability) {
 }
 
 /** The rules' spells: casting times and levels, for the action a spell takes. */
+const MONSTERS = new Map((monsterData as unknown as { monsters: RulesMonster[] }).monsters.map((m) => [m.index, m]));
+/** A creature's stat block, when it comes from the rules. */
+export const monsterOf = (t: Token) => MONSTERS.get(t.stats?.monster ?? '');
+
 const SPELLS = (srd as unknown as { spells: { index: string; name: string; level: number; castingTime: string; duration: string; concentration: boolean; save?: string }[] }).spells;
 /** The rules' weapons, for weapon mastery. */
 const ITEMS = (srd as unknown as { items: RulesItem[] }).items;
@@ -229,11 +235,12 @@ export function useUpMarks(attacker: Token, target: Token) {
 
 /**
  * What an attack, a spell or a Bonus Action (a potion, Second Wind) uses on this turn (Action,
- * Bonus Action, Reaction, the one spell slot a turn), checked before anything is rolled. Players are held to it; the DM may always
- * act (and can fix things with the toggles). Spell slots are spent here too. Returns a
+ * Bonus Action, Reaction, the one spell slot a turn), checked before anything is rolled. Players are held to it, and so are
+ * monsters and summoned creatures, unless the DM says so (`anyway`); a character the DM may always act
+ * with (and can fix things by hand). `part`: something else than an attack from its stat block. Spell slots are spent here too. Returns a
  * function that marks it all used, called once the request has gone through.
  */
-export function planUse(room: StoredRoom, me: StoredMember | undefined, token: Token, what: { bonusAction?: boolean } | { cast: SpellCast } | { takes: 'bonus' }): () => void {
+export function planUse(room: StoredRoom, me: StoredMember | undefined, token: Token, what: { bonusAction?: boolean; anyway?: boolean } | { part: string; anyway?: boolean } | { cast: SpellCast } | { takes: 'bonus' }): () => void {
   const player = me?.role === 'player';
   const c = characterOf(room, token);
   if (player && ((c && c.hp.current <= 0) || hasCondition(token, 'unconscious', 'dead'))) throw new GameError(`${token.name} is at 0 hit points and can't act.`);
@@ -258,14 +265,17 @@ export function planUse(room: StoredRoom, me: StoredMember | undefined, token: T
     if (inFight) next = useSpell(next, { myTurn, cost: castingCost(spell?.castingTime), slot: slotLevel > 0 });
   } else if ('takes' in what) {
     if (inFight) next = useBonusAction(next, { myTurn });
+  } else if (inFight && c) {
+    if (!('part' in what)) next = useAttack(next, { myTurn, perAction: attacksPerAction(classLevels(c)), bonusAction: what.bonusAction });
   } else if (inFight) {
-    // Extra Attack counts for characters; monsters' Multiattack is run by the DM (or the summoner), so it isn't limited.
-    const perAction = c ? attacksPerAction(classLevels(c)) : 99;
-    next = useAttack(next, { myTurn, perAction, bonusAction: what.bonusAction });
+    const after = useMonster(next as TurnUse, monsterOf(token), { myTurn, spent: token.spent, ...('part' in what ? { name: what.part } : {}) });
+    if (typeof after === 'string' && !(what.anyway && me?.role === 'dm')) throw new GameError(`${token.name}: ${after}`);
+    next = after;
   }
   if (typeof next === 'string' && player) throw new GameError(next);
   return () => {
     if (inFight && typeof next !== 'string') combat!.used[token.id] = next;
+    if (inFight && 'part' in what && rechargesOn(monsterOf(token), what.part)) token.spent = [...new Set([...(token.spent ?? []), what.part])];
     if (c && slotLevel) useSlot(room, c, slotLevel);
   };
 }

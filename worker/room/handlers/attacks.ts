@@ -10,7 +10,7 @@ import { castOf, cleanName, cleanTitle, num, requireDmOrOwner, requirePerson, re
 import { diceList } from '../dice.ts';
 import { AREA_FLARE_MS, type Game } from '../game.ts';
 import { randomInt } from '../dice.ts';
-import { acOf, addCondition, carriesShield, isLightWeapon, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, isTurnOf, markUsed, planAmmo, planUse, profOf, pushAway, rollSave, saveMode, sheetOf, spellDcOf, spellInfo, stabilize, useUpMarks, weaponMasteryOf } from '../rules.ts';
+import { acOf, addCondition, carriesShield, isLightWeapon, attackAdvantage, buffRoll, characterOf, concentrate, coverOf, damage, deleteToken, endConcentration, exhaustionPenalty, hasCondition, heal, house, hpOf, isTurnOf, markUsed, monsterOf, planAmmo, planUse, profOf, pushAway, rollSave, saveMode, sheetOf, spellDcOf, spellInfo, stabilize, useUpMarks, weaponMasteryOf } from '../rules.ts';
 import { addToken, freeSpot, rollerOf } from '../tokens.ts';
 import { filled } from '../../../shared/solid.ts';
 import { magicShows, playersSee } from '../players.ts';
@@ -19,7 +19,7 @@ import { type Ctx, GameError, type Handlers, type StoredMember, type StoredRoom 
 import { usesLeft } from '../../../shared/rest.ts';
 import { ABILITIES, classLevels } from '../../../shared/rules.ts';
 import { critRange, discipleOfLife } from '../../../shared/features.ts';
-import { useNick } from '../../../shared/turns.ts';
+import { LEGENDARY_ACTIONS, useNick } from '../../../shared/turns.ts';
 
 /**
  * Dragonborn Breath Weapon: it replaces one attack of the Attack action, and can be used
@@ -173,6 +173,14 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
       combat.used[attacker.id] = { ...combat.used[attacker.id], cleave: true };
       delete combat.used[attacker.id].cleaveFrom;
     };
+  } else if (msg.legendary && me?.role === 'dm' && !characterOf(room, attacker)) {
+    // A Legendary Action: right after someone else's turn, three a round.
+    const { actions, resist } = attacker.legendary ?? { actions: 0, resist: 0 };
+    const fighting = !!combat && combat.round > 0;
+    if (fighting && !msg.anyway && (myTurn || actions >= LEGENDARY_ACTIONS)) throw new GameError(`${attacker.name}: ${myTurn ? "Only after someone else's turn" : 'No Legendary Actions left this round'}`);
+    spendAttack = () => {
+      if (fighting) attacker.legendary = { actions: Math.min(LEGENDARY_ACTIONS, actions + 1), resist };
+    };
   } else if (msg.nick) {
     // Nick: a Light weapon's extra attack as part of the Attack action.
     if (mastery?.mastery !== 'nick') throw new GameError('Nick needs a weapon with the Nick mastery that you have mastered.');
@@ -189,7 +197,7 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
       if (msg.weapon && !isLightWeapon(msg.weapon)) throw new GameError('The off-hand attack needs a Light weapon.');
       if (!combat!.used[attacker.id]?.light) throw new GameError('The off-hand attack comes after an attack with a Light weapon this turn.');
     }
-    const spend = planUse(room, me, attacker, attackCast ? { cast: attackCast } : { bonusAction: !!msg.bonusAction });
+    const spend = planUse(room, me, attacker, attackCast ? { cast: attackCast } : { bonusAction: !!msg.bonusAction, anyway: !!msg.anyway });
     const light = !attackCast && !msg.bonusAction && isLightWeapon(msg.weapon);
     // Another attack: the chance to Cleave has passed.
     spendAttack = () => {
@@ -374,8 +382,9 @@ export const attacksRequests = {
     requireRole(me, 'dm');
     const caster = room.tokens[msg.tokenId];
     if (!caster) throw new GameError('Token not found.');
+    // On its own turn that is its Action (or one attack of its Multiattack); a Legendary Action isn't.
+    if (isTurnOf(room.combat, caster.id)) planUse(room, me, caster, { part: 'Spellcasting', anyway: !!msg.anyway })();
     const stopped = await offerCounterspell(game, room, caster);
-    if (stopped && room.combat) markUsed(room.combat, caster.id, { action: true });
     await game.commit(room);
     return { stopped } satisfies Requests['combat:casting']['result'];
   },
@@ -748,6 +757,9 @@ export const attacksRequests = {
       if (wrong) throw new GameError(`${only.text} ${wrong.name} isn't one.`);
     }
     if (saveCast && attacker) planUse(room, me, attacker, { cast: saveCast })();
+    // A monster's breath, its Constrict: whatever its stat block says that takes.
+    const part = attacker && !characterOf(room, attacker) ? [...(monsterOf(attacker)?.actions ?? []), ...(monsterOf(attacker)?.bonusActions ?? [])].find((a) => a.dc && a.name === msg.label) : undefined;
+    if (part) planUse(room, me, attacker!, { part: part.name, anyway: !!msg.anyway })();
     breath?.mark();
     const dice = breath ? breath.dice : diceList(msg.damage);
     const damageType = breath ? breath.type : String(msg.damageType ?? '');
