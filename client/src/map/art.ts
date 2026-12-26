@@ -20,6 +20,7 @@ import { fieldLayers as fieldDrawing, rowsOf } from './fields.ts';
 import { biomeOf, type Biome } from '../../../shared/biomes.ts';
 import type { CoatRef } from '../board/coat.ts';
 import { desertColour } from './desert-colour.ts';
+import { porchesOf } from './porches.ts';
 import { climateOf, dressDecor, dressLayers, dressWalls, snowCaps } from './climate.ts';
 import { cliffLayers, decorLayers, groundImage, patchLayers, treeLayers } from './biome-art.ts';
 
@@ -93,6 +94,8 @@ export interface Drawing {
   spots: Spot[];
   /** Walls that are only drawn (round fields), for the shadows of the hour: wall lines, width, height. */
   casters?: { segs: number[][]; w: number; h: number }[];
+  /** Porches and steps at the doors (map/porches.ts), for their shadows: outline and height. */
+  porches?: { poly: Point[]; ht: number }[];
   /** Cloths stretched overhead (map/desert-colour.ts), for their shadows. */
   cloths?: Point[][];
 }
@@ -221,7 +224,8 @@ function villageDrawing(place: Place): Drawing {
   // Bridges over the water and its shade (map/bridges.ts).
   const bridges = bridgeLayers(by('bridge'), place.seed);
   layers.push(...bridges.layers);
-  layers.push(...porchLayers(place));
+  const porches = porchesOf(place, () => outerDoors(place), climate);
+  layers.push(...porches.layers);
   // (a desert town's colours: rugs and cushions here, cloths overhead with the roofs)
   const colour = climate === 'desert' && place.kind === 'village' ? desertColour(place) : null;
   if (colour) layers.push({ d: '', className: '', art: 'cloth-rug', when: 'tex' }, ...colour.ground, { d: '', className: '', art: 'cloth-pot', when: 'tex' });
@@ -230,7 +234,7 @@ function villageDrawing(place: Place): Drawing {
   layers.push(...decorLayers(place, 'ground').map((l): Layer => ({ ...l, when: 'plain' })), ...decorLayers(place, 'patches'));
 
   // Rocks.
-  const spots: Spot[] = [...bridges.spots];
+  const spots: Spot[] = [...bridges.spots, ...porches.spots];
   for (const r of by('rock')) {
     layers.push({ d: polyD(r.poly), className: 'v-rock', art: 'rock' });
     spots.push({ group: 'rock', keys: ['rock'], ...boxOf(r.poly), a: 0 });
@@ -335,11 +339,12 @@ function villageDrawing(place: Place): Drawing {
 
   const casters = [
     { segs: looseWalls(place), ...FENCE_BULK.drystone },
+    { segs: porches.rails, w: 0.09, h: 0.7 },
   ];
   spots.push(...roofSpots);
   const over = layers.slice(insideTo);
   const dressed = climate ? [...dressLayers(climate, layers.slice(0, insideAt)), ...dressWalls(climate, layers.slice(insideAt, insideTo)), ...dressLayers(climate, over), ...snowCaps(climate, over)] : layers;
-  return { layers: dressed, items, roofs, spots, shading: shadingImage(place), casters, ...(colour ? { cloths: colour.shapes } : {}) };
+  return { layers: dressed, items, roofs, spots, shading: shadingImage(place), casters, porches: porches.decks, ...(colour ? { cloths: colour.shapes } : {}) };
 }
 
 /**
@@ -918,40 +923,6 @@ function roughener(seed: number, amount = 0.14) {
     });
     return out;
   };
-}
-
-/** With textures: a step or a porch of planks outside every front door (drawing only; nothing blocks). */
-function porchLayers(place: Place): Layer[] {
-  const rng = makeRng(place.seed ^ 0x90c4);
-  const decks = new Map<number, string>();
-  let edge = '';
-  let treads = '';
-  let steps = '';
-  for (const o of outerDoors(place)) {
-    const roll = rng();
-    if (!o.front || STONE_BUILDINGS.has(o.building.type)) continue;
-    // A step or a small stoop: about a square deep, a little wider than the door.
-    const depth = 0.7 + (roll > 0.75 ? 0.3 : 0);
-    const wide = Math.min(o.w + 0.6, 2.6);
-    const c = add(o, o.out, 0.15 + depth / 2);
-    const deck = rect(c.x, c.y, wide, depth, o.a);
-    const deg = ((Math.round((o.a * 180) / Math.PI) % 180) + 180) % 180;
-    decks.set(deg, (decks.get(deg) ?? '') + polyD(deck));
-    edge += polyD(deck);
-    // Steps down off it: tread edges across the outer part, each with a shadow below it.
-    const along = { x: Math.cos(o.a), y: Math.sin(o.a) };
-    const n = depth > 0.8 ? 2 : 1;
-    for (let k = 1; k <= n; k++) {
-      const at = add(o, o.out, 0.15 + depth - (k * depth) / (n + 1.5));
-      treads += lineD(add(at, along, -wide / 2 + 0.06), add(at, along, wide / 2 - 0.06));
-      const lo = add(at, o.out, 0.07);
-      steps += lineD(add(lo, along, -wide / 2 + 0.06), add(lo, along, wide / 2 - 0.06));
-    }
-  }
-  const out: Layer[] = [{ d: edge, className: 'v-porch-edge', when: 'tex' }];
-  for (const [deg, d] of decks) out.push({ d, className: 'v-porch', tex: 'floor:wood', rot: (deg * Math.PI) / 180 + Math.PI / 2, when: 'tex' });
-  out.push({ d: steps, className: 'v-porch-step-shadow', when: 'tex' }, { d: treads, className: 'v-porch-tread', when: 'tex' });
-  return out;
 }
 
 /** How thick each kind of wall is drawn (map units; the walls that block are lines). */

@@ -1776,10 +1776,26 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .i-rock-ground { stroke: none; }
 .t-shade, .t-cobble-shade { pointer-events: none; mix-blend-mode: multiply; }
 /* Porches of planks at front doors (textured map only), with a dark edge and a step's shadow. */
-.v-porch-edge { fill: none; stroke: #17110c; stroke-width: 0.22; stroke-linejoin: round; }
-.v-porch { stroke: #2a1d12; stroke-width: 0.05; }
-.v-porch-tread { fill: none; stroke: #1a120b; stroke-width: 0.06; stroke-linecap: butt; }
-.v-porch-step-shadow { fill: none; stroke: rgba(20, 14, 8, 0.4); stroke-width: 0.12; stroke-linecap: butt; }
+.v-porch { stroke: none; }
+.v-porch-earth { fill: rgba(44, 30, 16, 0.2); }
+.v-porch-under { fill: #120d09; }
+.v-porch-joint { fill: #221c16; }
+.v-porch-nose { fill: none; stroke: rgba(255, 244, 216, 0.17); stroke-width: 0.05; }
+.v-porch-dim { fill: rgba(26, 17, 9, 0.26); }
+.v-porch-new { fill: rgba(206, 176, 128, 0.15); }
+.v-porch-light { fill: none; stroke: rgba(255, 236, 200, 0.2); stroke-width: 0.022; }
+.v-porch-splits { fill: none; stroke: rgba(18, 11, 6, 0.75); stroke-width: 0.018; stroke-linejoin: round; }
+.v-porch-nails { fill: none; stroke: rgba(16, 12, 10, 0.8); stroke-width: 0.036; stroke-linecap: round; }
+.v-porch-shade { fill: rgba(14, 10, 6, 0.42); }
+.v-porch-grime { fill: rgba(34, 24, 12, 0.24); }
+.v-porch-drift { fill: rgba(196, 206, 220, 0.42); }
+.v-porch-drift.desert { fill: rgba(166, 132, 84, 0.3); }
+.v-porch-mat { fill: #8a7347; stroke: #1c140c; stroke-width: 0.035; }
+.v-porch-weave { fill: none; stroke: rgba(52, 38, 18, 0.5); stroke-width: 0.026; }
+.v-porch-hem { fill: none; stroke: rgba(78, 38, 22, 0.7); stroke-width: 0.03; }
+.v-porch-rail { fill: none; stroke: #140f0b; stroke-width: 0.15; }
+.v-porch-boot { fill: #4a3322; stroke: #120d09; stroke-width: 0.028; }
+.v-porch-boot-top { fill: #17100b; }
 .v-field-drift { fill: #ccd3de; opacity: 0.5; stroke: none; }
 .v-field-tex { stroke: none; }
 /* Fields of any shape (map/fields.ts): no outline (they fade into the grass), rows of crops or furrows on top. */

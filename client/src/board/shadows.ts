@@ -3,7 +3,8 @@
 // - `ground`, over the ground and under everything standing on it: every building, wall,
 //   tower, tree, rock, stall, cart, barrel and bush pushed along the sun's direction by its
 //   height (a picture's own outline, swept, so each shadow matches its thing), the trees'
-//   with sun coming through the leaves, and a soft dark contact shadow round the foot of each.
+//   with sun coming through the leaves, and a contact shadow at the foot of each: deep and wide
+//   round a house, tight and light under a basket.
 // - `over`, laid over the things on the ground: the shadows of the tall things (buildings,
 //   town walls, trees) falling on the low ones (stalls, carts, crates) that stand in them.
 // Both are opaque (white where there is no shadow), so they are quick to make and to paint.
@@ -20,6 +21,7 @@ import { bakeIndoor } from './indoor.ts';
 import { drawPlace, type Spot } from '../map/art.ts';
 import { BRIDGE_HEIGHT, bridgeDeck } from '../map/bridges.ts';
 import { BATTLEMENT_HEIGHT, standsUp } from '../map/rampart.ts';
+import { drawnAt } from '../map/clutter.ts';
 import { FENCE_BULK, fenceLook } from '../map/fences.ts';
 import { castOf, climateOf } from '../map/climate.ts';
 import { houseLook, partShape, partsOf, type Part } from '../map/houses.ts';
@@ -142,13 +144,13 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
 
   // A picture's outline (from the art), or a plain shape, at a box turned by a.
   const sprite = (keys: string[], x: number, y: number, bw: number, bh: number, a: number, fit: boolean, shape: 'box' | 'round', outlined = true, variant?: number): Thing['draw'] => {
-    const n = art && outlined ? spriteFor(art, keys, place.seed, placeSalt(x, y), variant, fit ? undefined : { w: bw, h: bh }) : null;
+    const n = art ? spriteFor(art, keys, place.seed, placeSalt(x, y), variant, fit ? undefined : { w: bw, h: bh }) : null;
     const sp = n !== null && art ? art.index.sprites[n] : null;
     const img = sp && art ? art.images[sp.a] : null;
-    if (sp && img && sp.w) {
+    // (plants keep their shape; furniture is drawn at its own size in its box, as on the map)
+    const b = !sp?.w ? { x: -bw * 0.45, y: -bh * 0.45, w: bw * 0.9, h: bh * 0.9 } : fit ? { x: -bw / 2, y: -(bw * sp.h) / sp.w / 2, w: bw, h: (bw * sp.h) / sp.w } : thingBox(keys[0], sp, bw, bh);
+    if (outlined && sp?.w && img) {
       const k = art!.k;
-      // (plants keep their shape; furniture is drawn at its own size in its box, as on the map)
-      const b = fit ? { x: -bw / 2, y: -(bw * sp.h) / sp.w / 2, w: bw, h: (bw * sp.h) / sp.w } : thingBox(keys[0], sp, bw, bh);
       return (c, dx, dy) => {
         c.save();
         c.translate(x + dx, y + dy);
@@ -162,8 +164,8 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
       c.translate(x + dx, y + dy);
       if (a) c.rotate(a);
       c.beginPath();
-      if (shape === 'round') c.ellipse(0, 0, bw * 0.42, bh * 0.42, 0, 0, Math.PI * 2);
-      else c.rect(-bw * 0.45, -bh * 0.45, bw * 0.9, bh * 0.9);
+      if (shape === 'round') c.ellipse(b.x + b.w / 2, b.y + b.h / 2, b.w * 0.47, b.h * 0.47, 0, 0, Math.PI * 2);
+      else c.rect(b.x, b.y, b.w, b.h);
       c.fill();
       c.restore();
     };
@@ -177,7 +179,7 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
       const f = it.f;
       low.push({ draw: sprite([furnitureKey('market stall'), 'market-stall'], f.x, f.y, f.w, f.h, f.a, false, 'box'), ht: 1.3, lift: false });
     } else if (it.k === 'furniture' && !indoors(it.f)) {
-      const f = it.f;
+      const f = drawnAt(it.f, it.base);
       const ht = HEIGHT[f.kind] ?? 0.5;
       if (ht <= 0) continue;
       const k = typeof f.s === 'number' && Number.isFinite(f.s) ? Math.min(1.15, Math.max(0.85, f.s)) : 1;
@@ -190,10 +192,13 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
     const deck = bridgeDeck(f);
     low.push({ draw: (c, dx, dy) => { c.beginPath(); poly(c, deck.map((q) => ({ x: q.x + dx, y: q.y + dy }))); c.fill(); }, ht: BRIDGE_HEIGHT[f.kind ?? 'plank'], lift: true });
   }
+  // (porches and doorsteps stand a step up: in the picture too, so the eaves' shadow falls on them)
+  for (const { poly: q, ht } of drawing.porches ?? []) low.push({ draw: (c, dx, dy) => { c.beginPath(); poly(c, q.map((p) => ({ x: p.x + dx, y: p.y + dy }))); c.fill(); }, ht, lift: false });
   // (cloths hang free over the ground)
   for (const q of drawing.cloths ?? []) low.push({ draw: (c, dx, dy) => { c.beginPath(); poly(c, q.map((p) => ({ x: p.x + dx, y: p.y + dy }))); c.fill(); }, ht: 1.7, lift: true });
   for (const s of drawing.spots) {
     if (s.group === 'well') low.push({ draw: sprite(s.keys, s.x, s.y, s.w, s.h, s.a, !!s.fit, 'round'), ht: 0.9, lift: false });
+    else if (s.group === 'porch-thing') low.push({ draw: sprite(s.keys, s.x, s.y, s.w, s.h, s.a, !!s.fit, 'round', false), ht: 0.35, lift: false });
     else if (s.group === 'rock') low.push({ draw: sprite(s.keys, s.x, s.y, s.w, s.h, s.a, !!s.fit, 'round', false), ht: 0.7, lift: false });
   }
   if (tex) {
@@ -444,15 +449,18 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
     }
   }
   colourise(tall, css);
-  // (contact shadows: the outlines of buildings and things, softened)
+  // (contact shadows: the outlines of the buildings, then of the things, softened)
+  const DARK = 'rgb(20,16,12)';
+  sc.clearRect(0, 0, w, h);
   sc.beginPath();
   for (const b of buildings) if (!b.ruined) for (const p of partsOf(b)) (p.round ? poly(sc, circlePts(p.x, p.y, p.w / 2)) : poly(sc, partShape(p)));
   sc.fill();
-  colourise(sil, 'rgb(20,16,12)');
+  colourise(sil, DARK);
   const out = white();
   out.g.globalCompositeOperation = 'multiply';
-  // Snow and desert: the lie of the land under it all (board/relief.ts), a deep soft shade round
-  // the foot of the houses, and softer edges to the longer shadows.
+  // Out of doors: the lie of the land under it all (board/relief.ts), a deep soft shade round
+  // the foot of the houses only (round small things it drowned them: a black cloud on a TV), and
+  // softer edges to the longer shadows.
   const lie = tex && climate ? await reliefPicture(place, groundOf(place), climate, sunOf(hour), hour.name === 'night' ? 0.7 : 1) : null;
   if (lie) {
     out.g.imageSmoothingQuality = 'high';
@@ -464,6 +472,17 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
   }
   out.g.filter = blurPx(0.09);
   out.g.globalAlpha = 0.55;
+  out.g.drawImage(sil, 0, 0);
+  // Small things: a thin dark line where they touch the ground, the lower the lighter.
+  sc.clearRect(0, 0, w, h);
+  for (const t of low) {
+    sc.globalAlpha = 0.22 + 0.24 * Math.min(1, t.ht);
+    t.draw(sc, 0, 0);
+  }
+  sc.globalAlpha = 1;
+  colourise(sil, DARK);
+  out.g.filter = blurPx(0.055);
+  out.g.globalAlpha = 1;
   out.g.drawImage(sil, 0, 0);
   out.g.filter = blurPx((lie ? 0.1 : 0.045) * lenF);
   out.g.globalAlpha = hour.shadow.alpha;
