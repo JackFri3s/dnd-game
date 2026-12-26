@@ -841,7 +841,6 @@ label.check input, .check-row input { width: auto; margin: 0; }
 .turn-use-box b { font: 400 var(--fs-m)/1.1 var(--font-head); }
 .turn-use-box small { font: var(--fs-xs) var(--font-ui); color: var(--text-soft); }
 .turn-use-box.used { color: var(--text-soft); }
-.turn-use-box.used b { text-decoration: line-through; }
 .fight-foot { position: sticky; bottom: calc(-1 * var(--sp-4)); margin: var(--sp-2) calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)); padding: var(--sp-2) var(--sp-4) var(--sp-4); background: var(--paper); background-color: var(--bg); background-attachment: local; }
 .selected-head { display: flex; align-items: center; gap: 10px; padding-bottom: var(--sp-2); background: var(--rule) bottom / 100% 9px no-repeat; }
 .selected-head strong { font: 400 var(--fs-xl)/1.2 var(--font-head); }

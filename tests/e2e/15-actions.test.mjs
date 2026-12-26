@@ -91,7 +91,8 @@ export default async function (t) {
   await dm.getByTestId('legendary-Pounce').click();
   await dm.getByTestId('target-bar').waitFor();
   await dm.getByTestId('target-bar').getByRole('button', { name: 'Cancel' }).click();
-  await dm.locator('[data-testid="legendary-actions"] .pips[aria-label="2 of 3 left this round"]').waitFor();
+  // (thought better of it: nothing is used up)
+  await dm.locator('[data-testid="legendary-actions"] .pips[aria-label="3 of 3 left this round"]').waitFor();
   await dm.getByTestId('legendary-resistance').getByRole('button', { name: 'Use one' }).click();
   await dm.getByTestId('legendary-resistance').filter({ hasText: '2 of 3 left' }).waitFor();
 }
