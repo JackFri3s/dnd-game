@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { several } from '../../../shared/groups.ts';
+import { attacksLeft } from '../../../shared/monster-turn.ts';
 import type { Requests, RoomState, Token } from '../../../shared/protocol.ts';
 import type { RulesMonster } from '../../../shared/rules.ts';
 import { useGame, type GameStore } from '../game.ts';
@@ -58,7 +59,7 @@ export function GroupTurn({ store, state, monster, group, calm, onAlone }: { sto
   const done = group.done?.turn === turn ? group.done.result : null;
   const all = combat.together!.map((id) => state.tokens.find((t) => t.id === id)).filter((t): t is Token => !!t);
   const able = all.filter((t) => (hpOfToken(state, t)?.current ?? 1) > 0 && !(t.conditions ?? []).some((c) => CANT_ACT.includes(c)));
-  const ready = able.filter((t) => !combat.used[t.id]?.action);
+  const ready = able.filter((t) => attacksLeft(combat.used[t.id] ?? {}, monster) > 0);
   const readyIds = ready.map((t) => t.id).join();
   const foes = able[0] ? targetsFor(state, able[0]) : [];
   const nameOf = (id: string) => state.tokens.find((t) => t.id === id)?.name ?? 'Someone';

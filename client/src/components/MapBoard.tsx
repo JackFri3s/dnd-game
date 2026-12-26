@@ -14,7 +14,7 @@ import { elementOf } from '../board/elements.ts';
 import { tagSizes } from '../board/tags.ts';
 import { SvgWalker } from '../board/walk.ts';
 import { exploredPictures, paintFog, type FogColours, type FogPicture } from '../board/fog.ts';
-import { hourOf, lightFor, tileGrade } from '../board/light.ts';
+import { hourOf, gradeOf, lightFor } from '../board/light.ts';
 import { bakeShadows, type Baked } from '../board/shadows.ts';
 import type { LoadedArt } from '../art.ts';
 import { type Aiming, type Area, type Highlight, type RoomState, type Token } from '../../../shared/protocol.ts';
@@ -835,8 +835,8 @@ export function MapBoard({
     const another = sceneKey !== lastScene.current;
     if (another) walker.anew();
     const walked = walker.walk(svg);
-    // The hour's colour grade over the map's tiles, outdoors (the art has the midday one already).
-    const grade = place && place.kind !== 'building' && !alwaysDark(place) ? tileGrade(sunHour) : null;
+    // The hour's colour grade over the map's tiles (the art has the midday one already).
+    const grade = place ? gradeOf(place, sunHour) : null;
     if (grade) walked.ops.push({ k: 'grade', w: Math.ceil(state.board.w), h: Math.ceil(state.board.h), ...grade });
     if (gridOn) {
       // The squares: faint lines over everything, hidden when zoomed far out (and on textured maps

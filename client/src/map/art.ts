@@ -15,11 +15,14 @@ import { rampartLayers } from './rampart.ts';
 import { FENCE_BULK, dryStoneLayers, fenceLook, hedgeLayers, railFenceLayers, type FenceLook } from './fences.ts';
 import { partsOf } from './houses.ts';
 import { buildingTurns } from './clutter.ts';
+import { livedIn } from './lived.ts';
+import { gapsOf, innerWallOf, wallOf, type Gaps } from './settle.ts';
 import { bridgeLayers } from './bridges.ts';
 import { fieldLayers as fieldDrawing, rowsOf } from './fields.ts';
 import { biomeOf, type Biome } from '../../../shared/biomes.ts';
 import type { CoatRef } from '../board/coat.ts';
 import { desertColour } from './desert-colour.ts';
+import { porchesOf } from './porches.ts';
 import { climateOf, dressDecor, dressLayers, dressWalls, snowCaps } from './climate.ts';
 import { cliffLayers, decorLayers, groundImage, patchLayers, treeLayers } from './biome-art.ts';
 
@@ -93,13 +96,15 @@ export interface Drawing {
   spots: Spot[];
   /** Walls that are only drawn (round fields), for the shadows of the hour: wall lines, width, height. */
   casters?: { segs: number[][]; w: number; h: number }[];
+  /** Porches and steps at the doors (map/porches.ts), for their shadows: outline and height. */
+  porches?: { poly: Point[]; ht: number }[];
   /** Cloths stretched overhead (map/desert-colour.ts), for their shadows. */
   cloths?: Point[][];
 }
 
 export type Item =
-  | { k: 'furniture'; f: Extract<Feature, { t: 'furniture' }>; flip?: boolean; base?: number; room?: Point[]; kitchen?: boolean }
-  | { k: 'rug'; f: Extract<Feature, { t: 'rug' }> }
+  | { k: 'furniture'; f: Extract<Feature, { t: 'furniture' }>; flip?: boolean; base?: number; room?: Point[]; use?: string; gaps?: Gaps; join?: boolean }
+  | { k: 'rug'; f: Extract<Feature, { t: 'rug' }>; gaps?: Gaps }
   | { k: 'stall'; f: Extract<Feature, { t: 'stall' }> }
 
 
@@ -221,7 +226,8 @@ function villageDrawing(place: Place): Drawing {
   // Bridges over the water and its shade (map/bridges.ts).
   const bridges = bridgeLayers(by('bridge'), place.seed);
   layers.push(...bridges.layers);
-  layers.push(...porchLayers(place));
+  const porches = porchesOf(place, () => outerDoors(place), climate);
+  layers.push(...porches.layers);
   // (a desert town's colours: rugs and cushions here, cloths overhead with the roofs)
   const colour = climate === 'desert' && place.kind === 'village' ? desertColour(place) : null;
   if (colour) layers.push({ d: '', className: '', art: 'cloth-rug', when: 'tex' }, ...colour.ground, { d: '', className: '', art: 'cloth-pot', when: 'tex' });
@@ -230,7 +236,7 @@ function villageDrawing(place: Place): Drawing {
   layers.push(...decorLayers(place, 'ground').map((l): Layer => ({ ...l, when: 'plain' })), ...decorLayers(place, 'patches'));
 
   // Rocks.
-  const spots: Spot[] = [...bridges.spots];
+  const spots: Spot[] = [...bridges.spots, ...porches.spots];
   for (const r of by('rock')) {
     layers.push({ d: polyD(r.poly), className: 'v-rock', art: 'rock' });
     spots.push({ group: 'rock', keys: ['rock'], ...boxOf(r.poly), a: 0 });
@@ -247,7 +253,8 @@ function villageDrawing(place: Place): Drawing {
   spots.push(...trees.spots);
 
   // Insides of the buildings (under their roofs): floors, furniture, walls, windows.
-  const insides = place.features.filter((f) => f.bid);
+  // (with the buildings themselves: what stands in them keeps off their walls)
+  const insides = place.features.filter((f) => f.bid || (f.t === 'building' && f.id));
   const inner = drawInside(insides, buildings.flatMap((b) => b.walls ?? []), rng, 'wood', wallSetsOf(buildings), buildingTurns(buildings));
   const insideAt = layers.length;
   layers.push(...inner.layers);
@@ -335,11 +342,12 @@ function villageDrawing(place: Place): Drawing {
 
   const casters = [
     { segs: looseWalls(place), ...FENCE_BULK.drystone },
+    { segs: porches.rails, w: 0.09, h: 0.7 },
   ];
   spots.push(...roofSpots);
   const over = layers.slice(insideTo);
   const dressed = climate ? [...dressLayers(climate, layers.slice(0, insideAt)), ...dressWalls(climate, layers.slice(insideAt, insideTo)), ...dressLayers(climate, over), ...snowCaps(climate, over)] : layers;
-  return { layers: dressed, items, roofs, spots, shading: shadingImage(place), casters, ...(colour ? { cloths: colour.shapes } : {}) };
+  return { layers: dressed, items, roofs, spots, shading: shadingImage(place), casters, porches: porches.decks, ...(colour ? { cloths: colour.shapes } : {}) };
 }
 
 /**
@@ -522,6 +530,9 @@ function floorLayers(f: Extract<Feature, { t: 'floor' }>): Layer[] {
   ];
 }
 
+/** Things whose small things (map/clutter.ts) depend on their room. */
+const ROOM_TELLS = new Set(['oven', 'counter', 'chair', 'table']);
+
 /** The stones in front of a hearth: a rounded apron out from its front. */
 function apron(f: Extract<Feature, { t: 'furniture' }>): Point[] {
   // (its back to the wall: it faces (-sin a, cos a))
@@ -576,7 +587,7 @@ function drawInside(
   for (const f of by('cells')) layers.push({ d: f.d, className: 'i-floor i-cells', fill: FLOOR_PATTERN[f.material ?? cellsMaterial], tex: `floor:${f.material ?? cellsMaterial}` });
   // Stone under the fires (an apron in front of each hearth) and a threshold stone in each doorway.
   let stones = '';
-  // (and a stone chimney breast behind each hearth, built out from the wall: drawn with the walls)
+  // (and a stone chimney breast behind each hearth, part of the wall it stands at: no wider than the hearth, so it never meets a window's frame or a corner)
   const breasts: number[][] = [];
   for (const f of by('furniture')) {
     if (f.kind !== 'hearth' || !f.bid) continue;
@@ -585,9 +596,10 @@ function drawInside(
       const fy = Math.cos(f.a);
       const ux = Math.cos(f.a);
       const uy = Math.sin(f.a);
-      const bx = f.x - fx * (f.h / 2 - 0.12);
-      const by2 = f.y - fy * (f.h / 2 - 0.12);
-      const half = f.w / 2 + 0.45;
+      const bx = f.x - fx * (f.h / 2);
+      const by2 = f.y - fy * (f.h / 2);
+      // (the band runs on by half its own thickness)
+      const half = f.w / 2 - 0.1 - WALL_T.breast / 2;
       breasts.push([bx - ux * half, by2 - uy * half, bx + ux * half, by2 + uy * half]);
     }
     // (kept to its room's floor: a hearth by a corner gets a flat side)
@@ -608,7 +620,8 @@ function drawInside(
   // The floors' light and shade: worn paths, stains, dark along the walls, the furniture's shadows (board/indoor.ts).
   layers.push({ d: '', className: '', slot: 'inshade', when: 'tex' });
 
-  for (const r of by('rug')) items.push({ k: 'rug', f: r });
+  const gaps = gapsOf(features, turnOf);
+  for (const r of by('rug')) items.push({ k: 'rug', f: r, gaps: gaps({ ...r, t: 'furniture', kind: 'rug' }) });
   const puddles: Record<string, string> = {};
   for (const p of by('puddle')) puddles[p.kind ?? 'water'] = (puddles[p.kind ?? 'water'] ?? '') + (p.kind === 'sewage' ? polyD(p.poly) : smoothBlob(p.poly));
   for (const k of PUDDLE_KINDS) {
@@ -663,22 +676,33 @@ function drawInside(
   for (const r of by('rock')) if (!r.bid) rocks += polyD(r.poly);
   if (cellsMaterial === 'cave' || by('cells').length) layers.push({ d: rocks, className: 'i-rock', tex: 'rock:cave' });
 
+  // How much further a counter's run goes past one end of a piece.
+  const run = (f: Extract<Feature, { t: 'furniture' }>, end: number): number => {
+    const x = f.x + Math.cos(f.a) * f.w * end;
+    const y = f.y + Math.sin(f.a) * f.w * end;
+    const next = by('furniture').find((o) => o.kind === 'counter' && o.bid === f.bid && Math.hypot(o.x - x, o.y - y) < 0.2 && Math.abs(Math.sin(o.a - f.a)) < 0.1);
+    return next ? next.w + run(next, end) : 0;
+  };
   // How far one end of a piece (-1 its left, 1 its right) is from the nearest wall.
   const nearWall = (f: Extract<Feature, { t: 'furniture' }>, end: number) => {
-    const p = { x: f.x + Math.cos(f.a) * (f.w / 2) * end, y: f.y + Math.sin(f.a) * (f.w / 2) * end };
+    // (a counter's: the end of the whole run it is part of)
+    const reach = f.w / 2 + (f.kind === 'counter' ? run(f, end) : 0);
+    const p = { x: f.x + Math.cos(f.a) * reach * end, y: f.y + Math.sin(f.a) * reach * end };
     let best = Infinity;
     for (const set of [walls, ...wallSets.map((w) => w.walls)])
       for (const [x1, y1, x2, y2] of set) {
+        // (a town has thousands: only those close by)
+        if (Math.min(x1, x2) > p.x + 20 || Math.max(x1, x2) < p.x - 20 || Math.min(y1, y2) > p.y + 20 || Math.max(y1, y2) < p.y - 20) continue;
         const L2 = (x2 - x1) ** 2 + (y2 - y1) ** 2 || 1;
         const t = Math.max(0, Math.min(1, ((p.x - x1) * (x2 - x1) + (p.y - y1) * (y2 - y1)) / L2));
         best = Math.min(best, Math.hypot(p.x - x1 - t * (x2 - x1), p.y - y1 - t * (y2 - y1)));
       }
     return best;
   };
-  // (the room an oven stands in: what hangs by it stays inside its walls)
+  // (the room a thing stands in: what hangs by an oven stays inside its walls, what lies on a desk or a counter is what its room is for)
   const roomOf = (f: Point) => {
     const fl = by('floor').find((q) => !q.raised && q.room && pointInPoly(f, q.poly));
-    return fl ? { room: fl.poly, kitchen: fl.room === 'kitchen' } : {};
+    return fl ? { room: fl.poly, use: fl.room } : {};
   };
   // (partitions are low walls: drawn with the walls below)
   const parts: number[][] = [];
@@ -711,11 +735,15 @@ function drawInside(
   };
   // (seats first: tucked in, their fronts go under the table's edge, as in the references)
   const seat = (f: Extract<Feature, { t: 'furniture' }>) => f.kind === 'chair' || f.kind === 'stool' || f.kind === 'bench';
+  // (what lies about the rooms, under everything else)
+  for (const f of livedIn(features, wallSets.flatMap((s) => s.walls))) items.push({ k: 'furniture', f, base: turnOf(f) });
   for (const f0 of [...furniture.filter(seat), ...furniture.filter((f) => !seat(f))]) {
     if (f0.kind === 'partition') continue;
     const f = offParts(f0);
-    // (a bar's pictures fade out at their left end, to run into a wall: that end goes to the wall)
-    items.push({ k: 'furniture', f, base: turnOf(f), ...(f.kind === 'bar' ? { flip: nearWall(f, 1) < nearWall(f, -1) - 0.01 } : {}), ...(f.kind === 'oven' || f.kind === 'counter' || f.kind === 'chair' ? roomOf(f) : {}) });
+    // (a bar's and a counter's pictures fade out at their left end, to run into a wall: that end goes to the wall, or under the piece before it)
+    const flip = (f.kind === 'bar' || f.kind === 'counter') && nearWall(f, 1) < nearWall(f, -1) - 0.01;
+    const gap = gaps(f0);
+    items.push({ k: 'furniture', f, base: turnOf(f), gaps: gap && flip ? { ...gap, l: gap.r, r: gap.l } : gap, ...(flip ? { flip } : {}), ...(f.kind === 'counter' && run(f, flip ? 1 : -1) ? { join: true } : {}), ...(ROOM_TELLS.has(f.kind) ? roomOf(f) : {}) });
   }
 
   // Columns, with a shadow.
@@ -738,7 +766,7 @@ function drawInside(
   // The walls themselves, in thick ink (with textures: planks or stone laid along them).
   layers.push({ d: wallsD(walls), className: 'i-wall', when: 'plain' }, { d: wallsD(parts), className: 'i-partition', when: 'plain' });
   for (const set of wallSets) layers.push(...wallLayers(set.walls, set.mat));
-  layers.push(...wallLayers(parts, 'part'), ...wallLayers(breasts, 'stone'));
+  layers.push(...wallLayers(parts, 'part'), ...wallLayers(breasts, 'breast'));
 
   // Windows are built into the walls (doors are drawn live: they open and close): with textures a
   // timber frame through the wall's thickness, its sill and jambs, and the glass picture in it.
@@ -773,19 +801,14 @@ function drawInside(
  * inn with timber posts along them, 'inner' the thinner timber walls between rooms, 'part' the
  * low partitions between booths.
  */
-export type WallMat = 'wood' | 'stone' | 'dungeon' | 'cave' | 'town' | 'low' | 'fence' | 'frame' | 'inner' | 'part';
-
-const STONE_BUILDINGS = new Set(['temple', 'keep', 'tower', 'hall']);
+export type WallMat = 'wood' | 'stone' | 'breast' | 'dungeon' | 'cave' | 'town' | 'low' | 'fence' | 'frame' | 'inner' | 'part';
 
 /**
- * Buildings' walls by what they're made of: outside walls of stone (temples, keeps, towers,
- * halls), stone with timber posts (inns) or timber (the rest); inside walls thinner timber (stone
- * in stone buildings).
+ * Buildings' walls by what they're made of: outside walls and those between rooms (map/settle.ts).
  */
 function wallSetsOf(buildings: Building[]): { walls: number[][]; mat: WallMat }[] {
   const sets = new Map<WallMat, number[][]>();
   for (const b of buildings) {
-    const stone = STONE_BUILDINGS.has(b.type);
     for (const w of b.walls ?? []) {
       const [x1, y1, x2, y2] = w;
       const L = Math.hypot(x2 - x1, y2 - y1);
@@ -794,7 +817,7 @@ function wallSetsOf(buildings: Building[]): { walls: number[][]; mat: WallMat }[
       const n = { x: -(y2 - y1) / L, y: (x2 - x1) / L };
       const inPlus = inBuilding(b, add(m, n, 0.35));
       const outer = !inPlus || !inBuilding(b, add(m, n, -0.35));
-      const mat: WallMat = stone ? 'stone' : !outer ? 'inner' : b.type === 'inn' ? 'frame' : 'wood';
+      const mat: WallMat = outer ? wallOf(b) : innerWallOf(b);
       const list = sets.get(mat) ?? [];
       // (outside walls run with the inside on their left (-n): the strip's inner face goes there)
       list.push(outer && inPlus ? [x2, y2, x1, y1] : w);
@@ -920,44 +943,10 @@ function roughener(seed: number, amount = 0.14) {
   };
 }
 
-/** With textures: a step or a porch of planks outside every front door (drawing only; nothing blocks). */
-function porchLayers(place: Place): Layer[] {
-  const rng = makeRng(place.seed ^ 0x90c4);
-  const decks = new Map<number, string>();
-  let edge = '';
-  let treads = '';
-  let steps = '';
-  for (const o of outerDoors(place)) {
-    const roll = rng();
-    if (!o.front || STONE_BUILDINGS.has(o.building.type)) continue;
-    // A step or a small stoop: about a square deep, a little wider than the door.
-    const depth = 0.7 + (roll > 0.75 ? 0.3 : 0);
-    const wide = Math.min(o.w + 0.6, 2.6);
-    const c = add(o, o.out, 0.15 + depth / 2);
-    const deck = rect(c.x, c.y, wide, depth, o.a);
-    const deg = ((Math.round((o.a * 180) / Math.PI) % 180) + 180) % 180;
-    decks.set(deg, (decks.get(deg) ?? '') + polyD(deck));
-    edge += polyD(deck);
-    // Steps down off it: tread edges across the outer part, each with a shadow below it.
-    const along = { x: Math.cos(o.a), y: Math.sin(o.a) };
-    const n = depth > 0.8 ? 2 : 1;
-    for (let k = 1; k <= n; k++) {
-      const at = add(o, o.out, 0.15 + depth - (k * depth) / (n + 1.5));
-      treads += lineD(add(at, along, -wide / 2 + 0.06), add(at, along, wide / 2 - 0.06));
-      const lo = add(at, o.out, 0.07);
-      steps += lineD(add(lo, along, -wide / 2 + 0.06), add(lo, along, wide / 2 - 0.06));
-    }
-  }
-  const out: Layer[] = [{ d: edge, className: 'v-porch-edge', when: 'tex' }];
-  for (const [deg, d] of decks) out.push({ d, className: 'v-porch', tex: 'floor:wood', rot: (deg * Math.PI) / 180 + Math.PI / 2, when: 'tex' });
-  out.push({ d: steps, className: 'v-porch-step-shadow', when: 'tex' }, { d: treads, className: 'v-porch-tread', when: 'tex' });
-  return out;
-}
-
 /** How thick each kind of wall is drawn (map units; the walls that block are lines). */
-const WALL_T: Record<WallMat, number> = { wood: 0.3, stone: 0.4, dungeon: 0.5, cave: 0.3, town: 0.8, low: 0.35, fence: 0.16, frame: 0.34, inner: 0.2, part: 0.16 };
+const WALL_T: Record<WallMat, number> = { wood: 0.3, stone: 0.4, breast: 0.4, dungeon: 0.5, cave: 0.3, town: 0.8, low: 0.35, fence: 0.16, frame: 0.34, inner: 0.2, part: 0.16 };
 const WALL_TEX: Record<WallMat, string> = {
-  wood: 'wall:wood', stone: 'wall:stone', dungeon: 'wall:dungeon', cave: 'rock:cave', town: 'wall:town', low: 'wall:low', fence: 'wall:fence',
+  wood: 'wall:wood', stone: 'wall:stone', breast: 'wall:stone', dungeon: 'wall:dungeon', cave: 'rock:cave', town: 'wall:town', low: 'wall:low', fence: 'wall:fence',
   frame: 'wall:frame', inner: 'wall:beam', part: 'wall:beam',
 };
 /**

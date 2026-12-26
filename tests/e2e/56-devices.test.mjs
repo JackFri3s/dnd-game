@@ -60,7 +60,7 @@ export default async function (t) {
       localStorage.removeItem('dnd.key');
       localStorage.removeItem('dnd.id');
       localStorage.setItem('dnd.clientId', old);
-      localStorage.setItem('dnd.session.player', JSON.stringify({ code }));
+      localStorage.setItem('dnd.session.player', JSON.stringify({ code, at: Date.now() }));
     },
     [old, code],
   );

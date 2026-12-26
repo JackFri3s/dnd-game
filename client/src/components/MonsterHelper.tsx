@@ -6,7 +6,8 @@ import { heightAt } from '../../../shared/rampart.ts';
 import type { DiceRoll, RoomState, Token } from '../../../shared/protocol.ts';
 import type { RulesMonster } from '../../../shared/rules.ts';
 import type { GameStore } from '../game.ts';
-import { combatInfo, hpOfToken, multiattackSequence, parseDamageText } from './Combat.tsx';
+import { attacksOf } from '../../../shared/monster-turn.ts';
+import { combatInfo, hpOfToken, multiattackLeft, parseDamageText, strikeStep, whyNotNow } from './Combat.tsx';
 
 // The monster helper: on a monster's turn, suggests whom to go for and how,
 // and does it in one tap (move into reach, then attack). The DM can always do it by hand.
@@ -37,20 +38,10 @@ export function planFor(state: RoomState, me: Token, monster: RulesMonster, want
   const pool = want ? [want] : targetsFor(state, me).slice(0, 3);
   if (!pool.length) return null;
 
-  const attacks = monster.actions.filter((a) => a.attack !== undefined && a.damage?.length);
-  const step = (a: (typeof attacks)[number]) => ({
-    label: a.name,
-    toHit: a.attack!,
-    damage: `${a.damage![0].dice} ${a.damage![0].type}`,
-    extra: a.damage!.slice(1).filter((x) => !x.conditional).map((x) => ({ ...parseDamageText(x.dice).dice[0], type: x.type })).filter((x) => x.count),
-    rangeFt: a.range?.normal ?? a.reach ?? 5,
-    longFt: a.range?.long,
-    melee: !!a.reach && !a.range,
-  });
-  const multi = monster.actions.find((a) => a.name === 'Multiattack');
-  const sequence = multi ? multiattackSequence(multi.desc, attacks) : [];
-  const melee = attacks.filter((a) => a.reach && !a.range).map(step);
-  const ranged = attacks.filter((a) => a.range).map(step);
+  const sequence = (prefer?: string) => multiattackLeft(state, me, monster, prefer);
+  const first = sequence();
+  const melee = attacksOf(monster).filter((a) => a.reach && !a.range).map(strikeStep);
+  const ranged = attacksOf(monster).filter((a) => a.range).map(strikeStep);
   if (!melee.length && !ranged.length) return null;
 
   const { movedFt } = combatInfo(state);
@@ -66,13 +57,15 @@ export function planFor(state: RoomState, me: Token, monster: RulesMonster, want
 
   const against = (target: Token): Plan => {
     const inReach = (s: { rangeFt: number }, from: Point) => inRange(from, target, s.rangeFt);
-    const best = (from: Point) =>
-      sequence.length > 1 && sequence.every((s) => inReach(s, from)) ? { list: sequence, name: 'Multiattack' } : (() => {
-        const m = melee.find((s) => inReach(s, from));
-        if (m) return { list: [m], name: m.label };
-        const r = ranged.find((s) => inReach(s, from));
-        return r ? { list: [r], name: r.label } : null;
-      })();
+    const several = (list: Plan['attack']) => (list.length > 1 ? { list, name: 'Multiattack' } : null);
+    const best = (from: Point) => {
+      if (first.length && first.every((s) => inReach(s, from))) return several(first) ?? { list: first, name: first[0].label };
+      const s = melee.find((x) => inReach(x, from)) ?? ranged.find((x) => inReach(x, from));
+      if (!s) return null;
+      // (a Multiattack that may choose is made with whatever reaches: every shot from afar)
+      const same = sequence(s.label);
+      return (same.every((x) => x.label === s.label) ? several(same) : null) ?? { list: [s], name: s.label };
+    };
     // In range already with something?
     const here = best(me);
     if (here) return { target, attack: here.list, name: here.name, moveTo: null, moveFt: 0, short: false, blocked: false };
@@ -84,7 +77,7 @@ export function planFor(state: RoomState, me: Token, monster: RulesMonster, want
       .sort((a, b) => squaresBetween(at(a.at), target) - squaresBetween(at(b.at), target) || a.squares - b.squares)[0];
     const go = ready ?? closer;
     const after = go ? best(at(go.at)) : null;
-    const plan = after ?? { list: melee.length ? (sequence.length > 1 ? sequence : [melee[0]]) : [ranged[0]], name: melee.length ? (sequence.length > 1 ? 'Multiattack' : melee[0].label) : ranged[0].label };
+    const plan = after ?? several(first) ?? { list: [melee[0] ?? ranged[0]], name: (melee[0] ?? ranged[0]).label };
     return {
       target,
       attack: plan.list,
@@ -96,13 +89,13 @@ export function planFor(state: RoomState, me: Token, monster: RulesMonster, want
       blocked: !go && left >= 5,
     };
   };
-  const first = against(pool[0]);
-  if (!first.short) return first;
+  const nearest = against(pool[0]);
+  if (!nearest.short) return nearest;
   for (const t of pool.slice(1)) {
     const p = against(t);
     if (!p.short) return p;
   }
-  return first;
+  return nearest;
 }
 
 /** One of a plan's attacks, as the server wants it. */
@@ -115,7 +108,8 @@ export function strikeOf(s: Plan['attack'][number]) {
 export function MonsterHelper({ store, state, token, monster, onRoll, calm, children }: { store: GameStore; state: RoomState; token: Token; monster: RulesMonster; onRoll: (r: DiceRoll) => void; calm?: { done: boolean; end: (next: boolean) => ReactNode }; children?: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const plan = planFor(state, token, monster);
+  // (it has attacked: nothing more to suggest, its attacks below say so)
+  const plan = whyNotNow(state, token, monster) ? null : planFor(state, token, monster);
   if (!plan && !calm) return null;
 
   async function run(move: boolean, attack: boolean) {

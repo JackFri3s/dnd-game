@@ -112,7 +112,8 @@ export function patchwork(rng: Rng, w: number, h: number, guides: Guide[], open:
         const l2 = vx * vx + vy * vy || 1;
         const u = ((px - a.x) * vx + (py - a.y) * vy) / l2;
         const k = Math.max(0, Math.min(1, u));
-        const d = Math.hypot(px - a.x - vx * k, py - a.y - vy * k);
+        const [dx, dy] = [px - a.x - vx * k, py - a.y - vy * k];
+        const d = Math.sqrt(dx * dx + dy * dy);
         if (d < near.d) near = { d, s: lens[gi][i] + k * Math.sqrt(l2), side: vx * (py - a.y) - vy * (px - a.x) > 0 ? 1 : 0, end: (i === 0 && u < 0) || (i === pts.length - 2 && u > 1) };
       }
       const t = near.d - g.w / 2;

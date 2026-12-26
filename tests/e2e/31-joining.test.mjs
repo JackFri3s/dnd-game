@@ -1,7 +1,8 @@
 // Joining: a late joiner without a character has no token (no initiative, no travel);
 // a player back on another phone gets their character's token, not a second one; a wrong
-// code says there's no such game; next session's link wins over the game a device was in.
-import { check, device, joinAsPlayer, mainScreen, phone, quietFor, startGame } from './helpers.mjs';
+// code says there's no such game; next session's link wins over the game a device was in;
+// after a longer time away a device asks before it goes back into its game.
+import { awayFor, check, device, joinAsPlayer, mainScreen, phone, quietFor, startGame } from './helpers.mjs';
 
 export default async function (t) {
   const { table, dm, phones, code } = await startGame(t, { players: ['Ana'] });
@@ -77,4 +78,80 @@ export default async function (t) {
   await ana2.getByTestId('go-back-old-game').click();
   await ana2.getByTestId('player-game').waitFor();
   await ana2.getByTestId('token-Ana').waitFor();
+
+  await goingBack(t, { ana: ana2, dm, code, code2 });
+}
+
+async function goingBack(t, { ana, dm, code, code2 }) {
+  const card = ana.getByTestId('go-back-card');
+  check(!ana.url().includes('code='), `the address no longer names a game: ${ana.url()}`);
+
+  // Not away for long: straight back, also in the app.
+  await awayFor(t, ana, 5);
+  await ana.goto(t.base + '/join');
+  await ana.getByTestId('player-game').waitFor();
+  await ana.goto(t.base + '/?app');
+  await ana.getByTestId('player-game').waitFor();
+  await ana.reload();
+  await ana.getByTestId('player-game').waitFor();
+
+  // A long time away: the question comes first, and nothing is joined before the answer.
+  await awayFor(t, ana, 60);
+  let sockets = 0;
+  ana.on('websocket', () => sockets++);
+  await ana.goto(t.base + '/?app');
+  await card.getByRole('heading', { name: 'Go back to Test campaign?' }).waitFor();
+  check((await card.innerText()).includes('as Ana'), `who she is: ${await card.innerText()}`);
+  check(await ana.evaluate(() => document.activeElement?.dataset.testid === 'go-back-card'), 'the focus is on the question');
+  await ana.keyboard.press('Tab');
+  check(await ana.evaluate(() => document.activeElement?.dataset.testid === 'go-back'), 'and "Go back" comes first');
+  await quietFor(ana, 1500);
+  check(sockets === 0, 'no connection to the game before the answer');
+
+  // Not now: the first page, still offering it, and it does not ask again on this visit.
+  await ana.getByTestId('not-now').click();
+  await card.waitFor({ state: 'detached' });
+  await ana.getByTestId('home-back').filter({ hasText: 'Test campaign' }).waitFor();
+  await ana.getByTestId('home-player').click();
+  await ana.getByTestId('go-back-old-game').filter({ hasText: 'Test campaign' }).waitFor();
+  check((await card.count()) === 0 && sockets === 0, 'not asked twice, and still not in the game');
+  await ana.getByTestId('go-back-old-game').click();
+  await ana.getByTestId('player-game').waitFor();
+
+  // Escape is "Not now" too; the link of the same game is an answer in itself.
+  await awayFor(t, ana, 60);
+  await ana.goto(t.base + '/');
+  await card.waitFor();
+  await ana.keyboard.press('Escape');
+  await card.waitFor({ state: 'detached' });
+  await ana.goto(t.base + '/join?code=' + code);
+  await ana.getByTestId('player-game').waitFor();
+
+  // Yes: back in, and a reload stays in. In Spanish.
+  await ana.evaluate(() => localStorage.setItem('dnd.lang', 'es'));
+  await awayFor(t, ana, 60);
+  await ana.goto(t.base + '/');
+  await card.filter({ hasText: /¿Volver a Test campaign\?\s*como Ana/ }).waitFor();
+  await ana.getByTestId('go-back').click();
+  await ana.getByTestId('player-game').waitFor();
+  await ana.reload();
+  await ana.getByTestId('player-game').waitFor();
+  await ana.evaluate(() => localStorage.setItem('dnd.lang', 'en'));
+
+  // The DM, whose new game has no campaign yet.
+  await awayFor(t, dm, 60);
+  await dm.goto(t.base + '/dm');
+  await dm.getByRole('dialog', { name: 'Go back to your last game?' }).filter({ hasText: 'as the Dungeon Master' }).waitFor();
+  await dm.getByTestId('go-back').click();
+  await dm.getByTestId('dm-lobby').filter({ hasText: code2 }).waitFor();
+
+  // No longer in the game: it says so, and shows the page for joining.
+  await ana.goto(t.base + '/settings');
+  await ana.evaluate(() => localStorage.setItem('dnd.key', 'a'.repeat(48)));
+  await awayFor(t, ana, 60);
+  await ana.goto(t.base + '/');
+  await ana.getByTestId('go-back').click();
+  await ana.getByText('You are no longer in this game.').waitFor();
+  await ana.locator('.code-input').waitFor();
+  check((await card.count()) === 0, 'and the question is gone');
 }

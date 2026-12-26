@@ -1,15 +1,21 @@
-// Where the Main Screen looks: what the DM points at, or (automatically) the party,
-// or in combat whoever's turn it is with the creatures around them.
+// Where the Main Screen looks: what the DM points at, or (automatically) whoever moved last, or
+// in a fight whoever's turn it is, close enough to read, with those near them as far as they fit.
 
 import type { RoomState, Token } from '../../shared/protocol.ts';
+import type { Point } from '../../shared/geometry.ts';
 import type { Camera } from './components/MapBoard.tsx';
 
 const PAD = 4; // map units around what's framed
+/** As far out as it goes by itself (pixels per 5 ft), and only so that both ends of a shot or a spell are seen. */
 const MIN_AUTO_SCALE = 18;
 // Not too close: a few creatures standing together still show the room around them.
 const MAX_AUTO_SCALE = 60;
-/** In a fight, the whole fight is shown if it fits at least this big (pixels per 5 ft). */
+/** Companions are taken in only while everyone still shows this big (pixels per 5 ft). */
 const READABLE_SCALE = 36;
+/** How much of the half screen around the middle whoever leads can walk about in before the view follows. */
+const CALM = 0.7;
+/** Someone else leads only when the one it follows has stood still this long (ms): two who walk at once don't swing it to and fro. */
+const SETTLE_MS = 2500;
 /** Combatants this close to the creature whose turn it is (map units: 40 ft) are framed with it. */
 const ENGAGED = 8;
 
@@ -38,7 +44,7 @@ export function partyTokens(state: RoomState): Token[] {
 export function autoFocus(state: RoomState): Token[] {
   const combat = state.combat;
   if (combat && combat.round > 0) {
-    const current = state.tokens.find((t) => t.id === combat.order[combat.turn]?.tokenId);
+    const current = state.tokens.find((t) => t.id === combat.order[combat.turn]?.tokenId && !t.hidden);
     if (current) {
       const fighters = state.tokens.filter((t) => t !== current && !t.hidden && !dead(t) && combat.order.some((o) => o.tokenId === t.id));
       const far = (t: Token) => Math.hypot(t.x - current.x, t.y - current.y);
@@ -56,15 +62,8 @@ export function autoFocus(state: RoomState): Token[] {
   return partyTokens(state);
 }
 
-/** The whole fight (when it fits big enough, the screen shows all of it instead of jumping about). */
-function wholeFight(state: RoomState): Token[] {
-  const combat = state.combat;
-  if (!combat || combat.round === 0) return [];
-  return state.tokens.filter((t) => !t.hidden && !dead(t) && combat.order.some((o) => o.tokenId === t.id));
-}
-
 type Box = { minX: number; maxX: number; minY: number; maxY: number };
-function box(tokens: Token[]): Box {
+function box(tokens: Point[]): Box {
   const xs = tokens.map((t) => t.x);
   const ys = tokens.map((t) => t.y);
   return { minX: Math.min(...xs) - PAD, maxX: Math.max(...xs) + PAD, minY: Math.min(...ys) - PAD, maxY: Math.max(...ys) + PAD };
@@ -119,10 +118,57 @@ export function keepOnMap(c: Camera, screen: { w: number; h: number }, board: { 
   return { ...c, x: fit(c.x, screen.w / c.scale / 2, board.w), y: fit(c.y, screen.h / c.scale / 2, board.h) };
 }
 
-export interface CameraHints {
-  /** The token that moved last (the Main Screen remembers it): preferred when the party is split. */
-  lastMovedId?: string | null;
+/** Whom the Main Screen follows outside a fight: whoever moved last, without swinging between two who walk at once. */
+export class Lead {
+  id: string | null = null;
+  private at = 0;
+  private next: { id: string; at: number } | null = null;
+
+  moved(id: string, now: number) {
+    if (id === this.id || !this.id || now - this.at >= SETTLE_MS) {
+      if (this.next?.id === id) this.next = null;
+      this.id = id;
+      this.at = now;
+    } else this.next = { id, at: now };
+  }
+
+  /** The other one takes over once the one it follows stands still; how long until then (null: nobody waits). */
+  settle(now: number): number | null {
+    if (!this.next) return null;
+    const wait = this.at + SETTLE_MS - now;
+    if (wait > 0) return wait;
+    // (someone who had stopped before the one it follows did is left alone)
+    if (this.next.at >= this.at) [this.id, this.at] = [this.next.id, this.next.at];
+    this.next = null;
+    return null;
+  }
 }
+
+export interface CameraHints {
+  /** Who leads outside a fight (the Main Screen remembers it, see Lead). */
+  lead?: string | null;
+  /** Both ends of what is being aimed, or was just struck: they have to be seen. */
+  ends?: Point[];
+  /** What the screen shows now: it stays there as long as that does. */
+  held?: Camera | null;
+  /** Something is happening on the map right now: the view keeps still, unless it can't be seen. */
+  still?: boolean;
+}
+
+/** `first`, and of the others, closest first, whoever fits in with them at this scale. */
+function whoFits<T extends Point>(first: Point[], others: T[], screen: { w: number; h: number }, scale: number): Point[] {
+  const [lead] = first;
+  const group = [...first];
+  // (what has to be seen may already need it further out: nobody else makes that worse)
+  const least = Math.min(scale, fitScale(box(first), screen));
+  for (const t of [...others].sort((a, b) => Math.hypot(a.x - lead.x, a.y - lead.y) - Math.hypot(b.x - lead.x, b.y - lead.y))) {
+    if (fitScale(box([...group, t]), screen) >= least) group.push(t);
+  }
+  return group;
+}
+
+const within = (c: Camera, screen: { w: number; h: number }, share: number, edge = 0) => (p: Point) =>
+  Math.abs(p.x - c.x) <= (screen.w / c.scale / 2) * share - edge && Math.abs(p.y - c.y) <= (screen.h / c.scale / 2) * share - edge;
 
 export function tableCamera(state: RoomState, screen: { w: number; h: number }, hints: CameraHints = {}): Camera {
   const miniatures = !!state.settings?.miniatures;
@@ -131,32 +177,49 @@ export function tableCamera(state: RoomState, screen: { w: number; h: number }, 
   const directed: Camera = { x: state.view.x, y: state.view.y, scale: miniatures ? fixed : cam.scale };
   // Pointed by the DM: exactly there (they see the frame on their map).
   if (cam.mode === 'directed' || !screen.w || !screen.h) return directed;
-  let focus = autoFocus(state);
-  if (!focus.length) return directed;
+  const { held, ends = [] } = hints;
   const combat = state.combat && state.combat.round > 0 ? state.combat : null;
-  const currentId = combat?.order[combat.turn]?.tokenId ?? null;
+  const current = combat ? state.tokens.find((t) => t.id === combat.order[combat.turn]?.tokenId && !t.hidden) : undefined;
+  // The turn of someone the players can't see: moving would tell them where.
+  if (combat && !current && held) return held;
+  // Real miniatures stand on the screen: nothing moves under them while a blow lands.
+  if (miniatures && hints.still && held) return held;
+  const focus = autoFocus(state);
+  if (!focus.length) return directed;
+  const lead = current ?? focus.find((t) => t.id === hints.lead);
+
+  if (miniatures) {
+    const view = { w: screen.w / fixed, h: screen.h / fixed };
+    const group = fitScale(box(focus), screen) < fixed ? biggestGroup(focus, view, lead?.id, !!current) : focus;
+    return framed(group.length ? group : focus, Math.max(4, Math.min(300, fixed)), screen, state.board);
+  }
+
   const zoom = cam.zoom ?? 1;
-
-  // In a fight: the whole fight if it can be shown big enough (no jumping between turns).
-  if (combat && !miniatures) {
-    const all = wholeFight(state);
-    if (all.length > focus.length && fitScale(box(all), screen) * zoom >= READABLE_SCALE) focus = all;
-  }
-
-  const want = fitScale(box(focus), screen);
-  let scale = miniatures ? fixed : Math.max(MIN_AUTO_SCALE, Math.min(MAX_AUTO_SCALE, want)) * zoom;
-  scale = Math.max(4, Math.min(300, scale));
   // Never so far out that the whole map is smaller than the screen (grey all round).
-  if (!miniatures) scale = Math.max(scale, Math.min(MAX_AUTO_SCALE, Math.ceil(Math.max(screen.w / state.board.w, screen.h / state.board.h))));
-  // Doesn't fit even zoomed out as far as it goes: frame the biggest group that does.
-  if (want < scale) {
-    const group = biggestGroup(focus, { w: screen.w / scale, h: screen.h / scale }, currentId ?? hints.lastMovedId, !!currentId);
-    if (group.length) focus = group;
+  const fills = Math.min(MAX_AUTO_SCALE, Math.ceil(Math.max(screen.w / state.board.w, screen.h / state.board.h)));
+  const scaleOf = (group: Point[]) => Math.max(4, fills, Math.min(300, Math.max(MIN_AUTO_SCALE, Math.min(MAX_AUTO_SCALE, fitScale(box(group), screen))) * zoom));
+  // (nobody moved yet: where most of them stand)
+  const first: Point[] = lead ? [lead, ...ends] : biggestGroup(focus, { w: screen.w / READABLE_SCALE, h: screen.h / READABLE_SCALE });
+  let group = whoFits(first, focus.filter((t) => t !== lead), screen, READABLE_SCALE);
+  const scale = scaleOf(group);
+  // Zoomed in by the DM: only who fits that close.
+  if (fitScale(box(group), screen) < scale) group = whoFits(first.slice(0, lead ? 1 : undefined), group, screen, scale);
+  const want = framed(group, scale, screen, state.board);
+
+  if (held) {
+    if (hints.still && ends.every(within(held, screen, 1, 1))) return held;
+    // Small steps, and turns that can be seen from here, don't move the table.
+    if ((!lead || within(held, screen, CALM)(lead)) && [...ends, ...group].every(within(held, screen, 1, 1)) && held.scale >= want.scale * 0.6) return held;
   }
-  const b = box(focus);
+  return want;
+}
+
+/** Their middle in the middle, as far as the map goes. */
+function framed(group: Point[], scale: number, screen: { w: number; h: number }, board: { w: number; h: number }): Camera {
+  const b = box(group);
   // Rounded, so small steps of one token don't keep nudging the whole table.
   const r = (v: number) => Math.round(v * 2) / 2;
-  return keepOnMap({ x: r((b.minX + b.maxX) / 2), y: r((b.minY + b.maxY) / 2), scale: Math.round(scale) }, screen, state.board);
+  return keepOnMap({ x: r((b.minX + b.maxX) / 2), y: r((b.minY + b.maxY) / 2), scale: Math.round(scale) }, screen, board);
 }
 
 /**

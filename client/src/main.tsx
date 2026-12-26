@@ -7,7 +7,7 @@ import { reportError, watchErrors } from './errors.ts';
 import { startTranslation } from './i18n.ts';
 import { watchInstall } from './install.ts';
 import { keepNow } from './kept.ts';
-import { loadSession } from './socket.ts';
+import { lastGame, saidNotNow, wasAway } from './lastGame.ts';
 import { watchVersions } from './update.ts';
 import { UpdateCard } from './components/UpdateCard.tsx';
 
@@ -79,14 +79,16 @@ function App() {
   if (path === '/settings') return <SettingsPage />;
   if (path === '/signin') return <SignInPage />;
   if (path === '/speedtest') return <SpeedTestPage />;
-  // The app on the Home Screen opens here: straight back into the game this device is in.
-  if (new URLSearchParams(location.search).has('app') && (loadSession('player') || loadSession('dm'))) return <JoinScreen initialRole="player" />;
-  return (
+  const start = (
     <>
       <Home />
       <UpdateCard />
     </>
   );
+  // The app on the Home Screen opens here too: straight back into the game this device is in, or asking first.
+  const last = lastGame();
+  if (last && !saidNotNow(last) && (wasAway(last) || new URLSearchParams(location.search).has('app'))) return <JoinScreen initialRole="player" start={start} />;
+  return start;
 }
 
 createRoot(document.getElementById('root')!).render(

@@ -56,7 +56,7 @@ export default async function (t) {
   const ask = ana.getByTestId('roll-ask');
   await ask.filter({ hasText: 'The DM says: try it!' }).filter({ hasText: 'Athletics' }).waitFor();
   check(!/You need/.test(await ask.innerText()), 'the number to beat is not shown');
-  await ana.locator('.use-button', { hasText: 'Action' }).filter({ hasText: 'used' }).waitFor();
+  await ana.locator('.use-sign', { hasText: 'Action' }).filter({ hasText: 'used' }).waitFor();
   await ana.getByTestId('roll-ask-roll').click();
   const result = table.getByTestId('attempt-result');
   await result.filter({ hasText: /It works!|It fails/ }).filter({ hasText: 'I kick the table over at him' }).waitFor();

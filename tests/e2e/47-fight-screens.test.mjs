@@ -58,6 +58,13 @@ export default async function (t) {
     check(!off.length, `on a ${width} x ${height} phone these buttons are cut off: ${off.join(', ')}`);
   }
 
+  // A character's page opened from the panel lies over those buttons: its way back works.
+  await dm.setViewportSize({ width: 412, height: 780 });
+  await dm.getByTestId('tab-party').click();
+  await dm.getByRole('button', { name: 'New pre-made character' }).click();
+  await dm.getByRole('heading', { name: 'Make your character' }).waitFor();
+  await dm.locator('.back-link').click({ timeout: 5000 });
+
   // There, what to do now is on the screen without scrolling, and it is one red button.
   await dm.setViewportSize({ width: 360, height: 640 });
   await dm.getByTestId('tab-combat').click();
