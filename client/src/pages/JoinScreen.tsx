@@ -1,8 +1,10 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { SEATS, type Member, type RoomPeek, type RoomState, type SeatId } from '../../../shared/protocol.ts';
 import { myId } from '../device.ts';
 import { loadSession, peekRoom, read, saveSession, write, type ApiError } from '../socket.ts';
 import { GameStore, useGame } from '../game.ts';
+import { lastGame, saidNotNow, sayNotNow, stillHere, wasAway, type LastGame } from '../lastGame.ts';
+import { GoBackCard, GoBackTo, useLastName } from './GoBack.tsx';
 import { seatNumber } from '../seats.ts';
 import { DiceAskDialog } from '../components/DiceAsk.tsx';
 import { useWakeLock } from '../wakeLock.ts';
@@ -46,31 +48,73 @@ function useKeptInstead(waiting: boolean, connected: boolean) {
   return waiting ? shown : null;
 }
 
-type Role = 'player' | 'dm';
+const watchOnline = (fn: () => void) => {
+  const kinds = ['online', 'offline'] as const;
+  kinds.forEach((k) => window.addEventListener(k, fn));
+  return () => kinds.forEach((k) => window.removeEventListener(k, fn));
+};
+const useOnline = () => useSyncExternalStore(watchOnline, () => navigator.onLine);
+
+/** Keeps when this device was last in its game, and what the campaign is called (see lastGame.ts). */
+function useStillHere(role: Role, code: string | null, name: string | undefined) {
+  useEffect(() => {
+    if (!code) return;
+    const here = () => stillHere(role, code, name);
+    const hidden = () => document.visibilityState === 'hidden' && here();
+    here();
+    // (now and then, for a page that ends without a word)
+    const timer = setInterval(here, 60_000);
+    document.addEventListener('visibilitychange', hidden);
+    window.addEventListener('pagehide', here);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', hidden);
+      window.removeEventListener('pagehide', here);
+    };
+  }, [role, code, name]);
+}
+
+type Role = LastGame['role'];
+/** The last game: asking about it, on the way back after a yes, not now, or nothing to ask (any more). */
+type Return = 'ask' | 'going' | 'not-now' | 'settled';
 const stores = { player: new GameStore('player'), dm: new GameStore('dm') };
 
-/** The page for players and the DM: join a game, then the lobby, then the game itself. */
-export function JoinScreen({ initialRole }: { initialRole: Role }) {
+/** The page for players and the DM: join a game, then the lobby, then the game itself. `start`: the page to show instead of the join form while the last game is only offered. */
+export function JoinScreen({ initialRole, start }: { initialRole: Role; start?: ReactNode }) {
   // The game this device was in last time (if any), and the game in the link (if any).
   const [last] = useState(lastGame);
   const [linkCode] = useState(() => new URLSearchParams(window.location.search).get('code')?.toUpperCase() || null);
-  // A code in the link wins: a new session's link must not land in last week's game.
-  const [resume, setResume] = useState(() => !!last && (!linkCode || linkCode === last.code));
-  // Same role as last time (a DM is usually the DM again).
-  const [role, setRole] = useState<Role>(() => last?.role ?? initialRole);
+  const [back, setBack] = useState<Return>(() => {
+    // The link of this very game was the choice itself.
+    if (!last || linkCode === last.code) return 'settled';
+    // A code in the link wins: a new session's link must not land in last week's game.
+    if (linkCode || saidNotNow(last)) return 'not-now';
+    return wasAway(last) ? 'ask' : 'settled';
+  });
+  // Same role as last time (a DM is usually the DM again), unless they chose another way in after "Not now".
+  const [role, setRole] = useState<Role>(() => (last && (linkCode || back !== 'not-now') ? last.role : initialRole));
   const store = stores[role];
   const game = useGame(store);
 
+  // Not away for long, or the link of this game: straight back.
   useEffect(() => {
-    if (resume) store.resume();
-  }, [store, resume]);
+    if (back === 'settled' && last) stores[last.role].resume();
+    // (only when the page opens)
+  }, []);
 
-  /** Back to the game this device was in last time, instead of the one in the link. */
+  /** Back to the game this device was in last time. */
   function goBack() {
     if (!last) return;
-    window.history.replaceState(null, '', window.location.pathname);
     setRole(last.role);
-    setResume(true);
+    stores[last.role].resume();
+    setBack('going');
+  }
+
+  function notNow() {
+    store.stop();
+    sayNotNow(last!.code);
+    setRole(initialRole);
+    setBack('not-now');
   }
 
   /** Leave the game and come back to the join form in the other role. */
@@ -80,8 +124,30 @@ export function JoinScreen({ initialRole }: { initialRole: Role }) {
   }
 
   const inGame = game.me && game.state;
+  useStillHere(role, inGame ? game.code : null, game.state?.campaign?.name);
+  // In a game: the address no longer names it, or this tab, opened again next week, would go in without asking.
+  useEffect(() => {
+    if (!inGame) return;
+    sayNotNow(null);
+    const url = new URL(location.href);
+    url.pathname = role === 'dm' ? '/dm' : '/join';
+    url.searchParams.delete('code');
+    url.searchParams.delete('app');
+    window.history.replaceState(null, '', url);
+  }, [!!inGame, role]);
+  // Back in, or it didn't work out (the game says why).
+  const arrived = !!inGame || !game.code || !!game.ended;
+  useEffect(() => {
+    if (inGame || (back === 'going' && arrived)) setBack('settled');
+  }, [back, arrived, !!inGame]);
+
+  const offered = back === 'settled' ? null : last;
+  const lastName = useLastName(offered);
+  const online = useOnline();
   const playing = game.state?.phase === 'playing';
-  const kept = useKeptInstead(role === 'player' && !!game.code && !inGame && loadSession('player')?.code === game.code, game.status === 'open');
+  // (without a connection there is nothing to go back to yet: first what can be read, then the question)
+  const unreachable = back === 'ask' ? !online : !!game.code && !inGame && loadSession('player')?.code === game.code;
+  const kept = useKeptInstead(role === 'player' && unreachable, game.status === 'open');
   const notice = game.notice && (
     <p className={`status ${inGame && playing ? 'toast' : ''}`} onClick={() => store.dismissNotice()} role="status">
       {game.notice} <span className="hint">(tap to close)</span>
@@ -109,8 +175,20 @@ export function JoinScreen({ initialRole }: { initialRole: Role }) {
       </main>
     );
   }
+  const card = offered && back !== 'not-now' && !kept && !inGame && (
+    <GoBackCard last={offered} name={lastName.name} going={back === 'going'} onGoBack={goBack} onNotNow={notNow} />
+  );
+  if (start && offered && !kept && !inGame) {
+    return (
+      <>
+        {card}
+        {start}
+      </>
+    );
+  }
   return (
     <main className="sheet-desk join">
+      {card}
       <UpdateCard />
       <section className="sheet-page">
         {inGame && reconnecting}
@@ -130,23 +208,21 @@ export function JoinScreen({ initialRole }: { initialRole: Role }) {
               <DmLobby store={store} state={game.state!} />
             )
           ) : kept ? (
-            <Offline {...kept} />
+            <Offline {...kept} asks={back === 'ask'} />
           ) : (
-            <JoinForm store={store} role={role} onRoleChange={setRole} oldGame={!resume && last && last.code !== linkCode ? last : null} onGoBack={goBack} />
+            <JoinForm
+              store={store}
+              role={role}
+              onRoleChange={setRole}
+              linkCode={linkCode}
+              oldGame={back === 'not-now' && last && !lastName.gone ? { code: last.code, name: lastName.name } : null}
+              onGoBack={goBack}
+            />
           )}
         </Suspense>
       </section>
     </main>
   );
-}
-
-/** The game this device was in last time, and in which role. */
-function lastGame(): { role: Role; code: string } | null {
-  for (const role of ['dm', 'player'] as const) {
-    const code = loadSession(role)?.code;
-    if (code) return { role, code };
-  }
-  return null;
 }
 
 const NO_GAME = "There's no game with that code. Check the code on the Main Screen.";
@@ -155,18 +231,19 @@ function JoinForm({
   store,
   role,
   onRoleChange,
+  linkCode,
   oldGame,
   onGoBack,
 }: {
   store: GameStore;
   role: Role;
   onRoleChange: (r: Role) => void;
-  oldGame: { role: Role; code: string } | null;
+  linkCode: string | null;
+  /** The game this device was in before, to offer going back. */
+  oldGame: { code: string; name: string } | null;
   onGoBack: () => void;
 }) {
-  const [code, setCode] = useState(
-    () => new URLSearchParams(window.location.search).get('code')?.toUpperCase() ?? '',
-  );
+  const [code, setCode] = useState(linkCode ?? '');
   const [name, setName] = useState(() => read('dnd.name') ?? '');
   const [seat, setSeat] = useState<SeatId | null>(null);
   const [preview, setPreview] = useState<RoomPeek | null>(null);
@@ -174,8 +251,6 @@ function JoinForm({
   const [busy, setBusy] = useState(false);
   // The code was looked up and there is no such game.
   const [missing, setMissing] = useState(false);
-  // The name of the game this device was in before (to offer going back), if it still exists.
-  const [oldName, setOldName] = useState<string | null>(null);
 
   // Look up the game as soon as a full code is typed, to show free seats.
   useEffect(() => {
@@ -202,20 +277,6 @@ function JoinForm({
       cancelled = true;
     };
   }, [code]);
-
-  const oldCode = oldGame?.code;
-  useEffect(() => {
-    setOldName(null);
-    if (!oldCode) return;
-    let cancelled = false;
-    peekRoom(oldCode).then(
-      (s) => !cancelled && setOldName(s.campaign?.name ?? ''),
-      () => {},
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [oldCode]);
 
   const dm = preview?.members.find((m) => m.role === 'dm' && !m.coDm);
   const dmTaken = !!dm && dm.id !== myId();
@@ -341,9 +402,9 @@ function JoinForm({
         <button type="button" className="text-button" onClick={() => onRoleChange(role === 'dm' ? 'player' : 'dm')} data-testid="switch-role">
           {role === 'dm' ? 'I am a player' : 'I am the Dungeon Master'}
         </button>
-        {oldGame && oldName !== null && (
+        {oldGame && (
           <button type="button" className="text-button" onClick={onGoBack} data-testid="go-back-old-game">
-            Go back to {oldName ? <strong>{oldName}</strong> : 'your last game'} (game {oldGame.code}) instead
+            <GoBackTo {...oldGame} />
           </button>
         )}
       </div>

@@ -47,7 +47,7 @@ export default async function (t) {
   await ana.getByTestId('do-weapon-Mace').click();
   await ana.getByTestId('fight-sheet').getByTestId('attack-result').filter({ hasText: /vs AC/ }).waitFor();
   check(await ana.getByTestId('end-turn').isVisible(), 'End turn stays in view');
-  await ana.locator('.use-button', { hasText: 'Action' }).filter({ hasText: 'used' }).waitFor();
+  await ana.locator('.use-sign', { hasText: 'Action' }).filter({ hasText: 'used' }).waitFor();
   await ana.getByTestId('do-weapon-Mace').filter({ hasText: 'Your attacks are used' }).waitFor();
 
   // A friend: ways to help; the Action is gone, so they say so.

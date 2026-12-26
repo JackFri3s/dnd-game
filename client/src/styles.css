@@ -446,6 +446,15 @@ label.check input, .check-row input { width: auto; margin: 0; }
 .carry-over input { margin: 0; min-height: 50px; font: 600 var(--fs-l) var(--font-ui); letter-spacing: 0.08em; text-align: center; }
 .update-card { position: fixed; z-index: 45; left: 50%; translate: -50% 0; bottom: max(12px, env(safe-area-inset-bottom)); width: min(420px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: var(--sp-3); background-color: var(--bg); box-shadow: 0 8px 30px rgb(30 15 5 / 0.45), var(--card-frame); }
 .update-card .button { flex: 1; }
+.go-back { width: min(400px, calc(100vw - 32px)); margin: auto; padding: 24px 22px 14px; flex-direction: column; align-items: center; gap: var(--sp-3); text-align: center; color: var(--text); background-color: var(--bg); box-shadow: var(--burn), var(--lift); }
+.go-back[open] { display: flex; }
+.go-back:focus { outline: none; }
+.go-back::backdrop { background: rgb(0 0 0 / 0.5); }
+.go-back h2 { margin: 0; font: 400 var(--fs-xxl)/1.15 var(--font-head); overflow-wrap: anywhere; }
+.go-back h2 strong { font-weight: 400; color: var(--accent); }
+.go-back .sheet-actions { width: 100%; margin-top: var(--sp-2); }
+.home-back { align-self: center; }
+.home-back, .sheet-actions .text-button { text-align: center; }
 .offline-line { display: flex; align-items: center; gap: var(--sp-2); margin: 0; }
 .offline-line .icon { flex: none; color: var(--accent); }
 /* People at the table: a face, the name, how they are doing. */
@@ -609,27 +618,25 @@ label.check input, .check-row input { width: auto; margin: 0; }
 .turn-head > .grow { min-width: 0; display: grid; }
 .turn-title { min-width: 0; font: 400 var(--fs-xxl)/1.1 var(--font-head); color: var(--accent); }
 .turn-sub { color: var(--text-soft); font: var(--fs-s) var(--font-ui); }
-.use-chips .turn-feet { align-self: center; padding-left: 4px; font: 700 var(--fs-s) var(--font-ui); }
+.use-signs .turn-feet { align-self: center; font: 700 var(--fs-s) var(--font-ui); }
 .turn-sub .hurt { color: var(--range); }
 .turn-feet { font-weight: 700; color: var(--move); white-space: nowrap; }
-/* In a fight on a phone: small chips and options, so the cards keep their room. */
-.player-layout.in-combat .combat-bar .use-chips .use-button { height: 30px; min-height: 30px; }
 .player-layout.in-combat .turn-options-row { margin-bottom: 0; }
 .combat-bar .end-turn { flex: none; min-height: 44px; padding: 6px 14px; }
 .combat-bar .chip-row { margin-top: 6px; }
 .combat-bar > .button.block { margin-top: var(--sp-2); }
-.combat-bar .use-chips { display: flex; gap: 6px; margin-top: var(--sp-1); }
-.combat-bar .use-chips .use-button {
-  position: relative; flex: 1 1 auto; min-width: 0; height: 32px; min-height: 32px; flex-direction: row; gap: 4px;
-  padding: 0 6px; border-radius: var(--r-pill); font-size: var(--fs-s); white-space: nowrap; overflow: visible;
-}
-.combat-bar .use-chips .use-button small { font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; }
-/* (a finger-sized area to tap around each small chip) */
-.combat-bar .use-chips .use-button::after { content: ''; position: absolute; inset: -6px -3px; }
+/* What's left this turn: signs, not buttons (no frame). A full mark is ready, an empty one used. */
+.use-signs { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; }
+.use-sign { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0; border: 0; background: none; color: var(--text); font: 600 var(--fs-s) var(--font-ui); white-space: nowrap; cursor: help; }
+.use-sign i { flex: none; width: 9px; height: 9px; transform: rotate(45deg); border: 1.5px solid var(--move); border-radius: 1px; background: var(--move); }
+.use-sign small { font: 500 var(--fs-xs) var(--font-ui); color: var(--move); }
+.use-sign.used, .use-sign.used small { color: var(--text-soft); }
+.use-sign.used span { text-decoration: line-through; }
+.use-sign.used i { border-color: var(--text-soft); background: none; }
+.use-means { margin: 0 0 6px; }
+.use-means .help-btn { min-height: 24px; vertical-align: middle; }
 .use-button { flex-direction: column; gap: 0; padding: 4px; font-size: var(--fs-s); }
 .use-button small { font: 500 var(--fs-xs) var(--font-ui); color: var(--move); }
-.use-button.used { color: var(--text-soft); text-decoration: line-through; }
-.use-button.used small { color: var(--text-soft); }
 .turn-options-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 10px; }
 .turn-options-row .use-button { min-height: 44px; }
 .turn-options .error { margin: -4px 0 8px; }
@@ -826,12 +833,14 @@ label.check input, .check-row input { width: auto; margin: 0; }
 .attack-big { display: grid; justify-items: center; min-width: 52px; color: var(--accent); }
 .attack-big b { font: 700 var(--fs-xl)/1 var(--font-ui); }
 .attack-big small { font: var(--fs-xs) var(--font-ui); color: var(--text-soft); }
+.spent-note { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; padding: 4px 10px; border: 1px dashed var(--line-strong); border-radius: var(--r-s); }
+.spent-note .icon { flex: none; }
 .turn-use { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-2); }
-.turn-use-box { display: grid; justify-items: center; gap: 2px; min-height: 56px; padding: 6px 4px; border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); color: var(--text); font: inherit; }
+.turn-use-box { display: grid; justify-items: center; align-content: center; gap: 2px; padding: 4px; border-left: 1px solid var(--line); }
+.turn-use-box:first-child { border-left: 0; }
 .turn-use-box b { font: 400 var(--fs-m)/1.1 var(--font-head); }
 .turn-use-box small { font: var(--fs-xs) var(--font-ui); color: var(--text-soft); }
-button.turn-use-box:hover { background: var(--accent-soft); }
-.turn-use-box.used { color: var(--text-soft); border-style: dashed; }
+.turn-use-box.used { color: var(--text-soft); }
 .fight-foot { position: sticky; bottom: calc(-1 * var(--sp-4)); margin: var(--sp-2) calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)); padding: var(--sp-2) var(--sp-4) var(--sp-4); background: var(--paper); background-color: var(--bg); background-attachment: local; }
 .selected-head { display: flex; align-items: center; gap: 10px; padding-bottom: var(--sp-2); background: var(--rule) bottom / 100% 9px no-repeat; }
 .selected-head strong { font: 400 var(--fs-xl)/1.2 var(--font-head); }
@@ -1785,10 +1794,26 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .i-rock-ground { stroke: none; }
 .t-shade, .t-cobble-shade { pointer-events: none; mix-blend-mode: multiply; }
 /* Porches of planks at front doors (textured map only), with a dark edge and a step's shadow. */
-.v-porch-edge { fill: none; stroke: #17110c; stroke-width: 0.22; stroke-linejoin: round; }
-.v-porch { stroke: #2a1d12; stroke-width: 0.05; }
-.v-porch-tread { fill: none; stroke: #1a120b; stroke-width: 0.06; stroke-linecap: butt; }
-.v-porch-step-shadow { fill: none; stroke: rgba(20, 14, 8, 0.4); stroke-width: 0.12; stroke-linecap: butt; }
+.v-porch { stroke: none; }
+.v-porch-earth { fill: rgba(44, 30, 16, 0.2); }
+.v-porch-under { fill: #120d09; }
+.v-porch-joint { fill: #221c16; }
+.v-porch-nose { fill: none; stroke: rgba(255, 244, 216, 0.17); stroke-width: 0.05; }
+.v-porch-dim { fill: rgba(26, 17, 9, 0.26); }
+.v-porch-new { fill: rgba(206, 176, 128, 0.15); }
+.v-porch-light { fill: none; stroke: rgba(255, 236, 200, 0.2); stroke-width: 0.022; }
+.v-porch-splits { fill: none; stroke: rgba(18, 11, 6, 0.75); stroke-width: 0.018; stroke-linejoin: round; }
+.v-porch-nails { fill: none; stroke: rgba(16, 12, 10, 0.8); stroke-width: 0.036; stroke-linecap: round; }
+.v-porch-shade { fill: rgba(14, 10, 6, 0.42); }
+.v-porch-grime { fill: rgba(34, 24, 12, 0.24); }
+.v-porch-drift { fill: rgba(196, 206, 220, 0.42); }
+.v-porch-drift.desert { fill: rgba(166, 132, 84, 0.3); }
+.v-porch-mat { fill: #8a7347; stroke: #1c140c; stroke-width: 0.035; }
+.v-porch-weave { fill: none; stroke: rgba(52, 38, 18, 0.5); stroke-width: 0.026; }
+.v-porch-hem { fill: none; stroke: rgba(78, 38, 22, 0.7); stroke-width: 0.03; }
+.v-porch-rail { fill: none; stroke: #140f0b; stroke-width: 0.15; }
+.v-porch-boot { fill: #4a3322; stroke: #120d09; stroke-width: 0.028; }
+.v-porch-boot-top { fill: #17100b; }
 .v-field-drift { fill: #ccd3de; opacity: 0.5; stroke: none; }
 .v-field-tex { stroke: none; }
 /* Fields of any shape (map/fields.ts): no outline (they fade into the grass), rows of crops or furrows on top. */

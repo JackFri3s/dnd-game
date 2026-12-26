@@ -22,8 +22,9 @@ import { streamOf, type Stream } from './stream.ts';
 import { texTint } from './biome-art.ts';
 import { climateOf, dressDecor } from './climate.ts';
 import { partsOf, type Part } from './houses.ts';
+import { porchesOf } from './porches.ts';
 import { offsetLine } from './svg.ts';
-import { boxOf, distToPolyline, pointInPoly, rect } from '../../../shared/shapes.ts';
+import { boxOf, centreOf, distToPolyline, pointInPoly, rect } from '../../../shared/shapes.ts';
 import { blur, clamp01, fieldNoise, maskPic, mulInto, onGrid, pic, shapeCanvas, sstep, strokeRoad, toImage, type Pic } from './raster.ts';
 
 export type { Pic };
@@ -952,6 +953,16 @@ function decorOf(place: Place, dirt: Float32Array, res: number, cw: number, part
     place.entrances.some((e) => Math.hypot(p.x - e.x, p.y - e.y) < 1.4);
   // Doorways and the ground in front of them stay clear (tokens stand there).
   const byDoor = (p: Point, r: number) => doorsAt(p).some((o) => Math.hypot(o.x + o.out.x * 1.1 - p.x, o.y + o.out.y * 1.1 - p.y) < r + 1.6);
+  // (nor does anything grow up through a porch: a little hangs over its edge)
+  const decks = porchesOf(place, () => doors, climateOf(place)).decks.map((d) => ({ poly: d.poly, mid: centreOf(d.poly), reach: Math.max(...d.poly.map((q) => Math.hypot(q.x - d.poly[0].x, q.y - d.poly[0].y))) / 2 }));
+  const onPorch = (s: Spot) =>
+    decks.some((d) => {
+      const [dx, dy] = [s.x - d.mid.x, s.y - d.mid.y];
+      const far = Math.hypot(dx, dy);
+      if (far > d.reach + s.w) return false;
+      const k = Math.max(0, far - s.w * 0.4) / (far || 1);
+      return pointInPoly({ x: d.mid.x + dx * k, y: d.mid.y + dy * k }, d.poly);
+    });
   const onRoad = (p: Point, r: number) =>
     roads.some((rd) => distToPolyline(p, rd.pts) < rd.w / 2 + r) ||
     squares.some((sq) => pointInPoly(p, sq.poly)) ||
@@ -1026,7 +1037,7 @@ function decorOf(place: Place, dirt: Float32Array, res: number, cw: number, part
       else if (kind < 0.66) add(['grass'], p, 0.7 * s, a);
       else if (kind < 0.78) add(['fern', 'tuft'], p, (near ? 1.5 : 1.25) * s, rng() * Math.PI * 2);
       else if (kind < (near ? 0.93 : 0.89)) add(['bush', 'tuft'], p, 1.35 * s, rng() * Math.PI * 2);
-      else if (kind < 0.975) add(['flowers', 'tuft'], p, 0.8 * s, a);
+      else if (kind < 0.975) add(['flowers', 'tuft'], p, 0.45 * s, a);
       else add(['stump', 'tuft'], p, 1.1 * s, rng() * Math.PI * 2);
     }
 
@@ -1192,7 +1203,7 @@ function decorOf(place: Place, dirt: Float32Array, res: number, cw: number, part
       }
     }
   }
-  return out;
+  return out.filter((s) => !onPorch(s));
 }
 
 const cache = new WeakMap<Place, Ground>();

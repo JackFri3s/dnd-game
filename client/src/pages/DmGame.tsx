@@ -584,7 +584,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
                   <button className="section-toggle" onClick={() => setShowStats(!showStats)} aria-expanded={showStats}>
                     Stat block <Icon name={showStats ? 'chevronUp' : 'chevronDown'} size={16} />
                   </button>
-                  {showStats && <MonsterBlock store={store} monster={selectedMonster} token={selected} targeting={targeting} />}
+                  {showStats && <MonsterBlock key={selected.id} dm store={store} state={state} monster={selectedMonster} token={selected} targeting={targeting} />}
                 </>
               )}
               <h4 className="section-label">Token</h4>

@@ -376,7 +376,8 @@ test('doors and stairs are never blocked by furniture', () => {
       const solid = new Set<string>();
       for (const f of place.features) {
         if (f.t !== 'furniture' || f.kind === 'chair') continue;
-        const [w, h] = upright(f.a) ? [f.w, f.h] : [f.h, f.w];
+        // (a table may stand a few degrees off the grid)
+        const [w, h] = Math.cos(f.a) ** 2 > 0.5 ? [f.w, f.h] : [f.h, f.w];
         for (let x = f.x - w / 2; x < f.x + w / 2; x++) for (let y = f.y - h / 2; y < f.y + h / 2; y++) solid.add(`${x},${y}`);
       }
       for (const d of place.features) {

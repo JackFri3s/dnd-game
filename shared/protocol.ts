@@ -180,6 +180,8 @@ export interface Token {
   shielded?: boolean;
   /** Legendary monsters: legendary actions used this round, Legendary Resistances used today. */
   legendary?: { actions: number; resist: number };
+  /** The DM's only: what a monster has to wait for (its breath), until it recharges or the fight is over. */
+  spent?: string[];
   /** Held by a grapple: who holds it and the DC to escape. */
   grappledBy?: { id: string; dc: number };
   /** Hidden (the Hide action): what a search has to beat to find it. */
@@ -307,6 +309,7 @@ export interface TurnUse {
   dodge?: boolean;
   sneak?: boolean; // Sneak Attack used this turn
   attacks?: number; // attacks made with this turn's Attack action (Extra Attack allows more)
+  extras?: number; // monsters: what their Multiattack does besides its attacks ("and uses Constrict")
   slot?: boolean; // a spell slot was expended to cast a spell this turn (only one a turn)
   deathSave?: boolean; // the death saving throw of this turn is rolled
   nick?: boolean; // Nick: the Light weapon's extra attack was part of the Attack action
@@ -822,7 +825,7 @@ export interface Requests {
   'door:repair': { args: { doorId: string }; result: null }; // DM: mend a broken door
   'door:force': { args: { doorId: string; tokenId: string; how: 'force' | 'pick' }; result: { roll: DiceRoll; success: boolean } };
   'door:smash': {
-    args: { doorId: string; attackerId: string; label: string; toHit: number; damage: { count: number; sides: number }[]; damageBonus: number; damageType: string; weapon?: string };
+    args: { doorId: string; attackerId: string; label: string; toHit: number; damage: { count: number; sides: number }[]; damageBonus: number; damageType: string; weapon?: string; bonusAction?: boolean; anyway?: boolean };
     result: { roll: DiceRoll };
   };
   'token:move': { args: { tokenId: string; x: number; y: number }; result: null };
@@ -920,6 +923,8 @@ export interface Requests {
       mastery?: boolean; // use the mastery property (Push and Topple are a choice); default yes
       cleave?: boolean; // Cleave's extra attack against a second creature
       nick?: boolean; // Nick: a Light weapon's extra attack as part of the Attack action
+      anyway?: boolean; // the DM lets a monster attack though it has used that up
+      legendary?: boolean; // DM: it takes one of its Legendary Actions
     };
     /** cleaveFrom: the hit allows Cleave's extra attack (on a creature within 5 ft of this one). */
     result: { roll: DiceRoll; cleaveFrom?: string };
@@ -943,6 +948,7 @@ export interface Requests {
       /** How long the condition lasts: rounds (1 minute = 10), and whether the target repeats the save each turn. */
       lasting?: { rounds?: number; repeatSave?: boolean };
       cast?: SpellCast;
+      anyway?: boolean; // the DM lets a monster do it though it has used that up
     };
     result: { roll: DiceRoll };
   };
@@ -979,7 +985,7 @@ export interface Requests {
   'try:request': { args: { tokenIds: string[]; check: string; dc?: number | null; showDc?: boolean; words?: string; secret?: boolean }; result: { results: { tokenId: string; total: number; ok?: boolean }[] } };
   'try:roll': { args: { attemptId: string; tokenId: string }; result: null };
   'reaction:skip': { args: { askId: string }; result: null }; // DM: go on without waiting for this Reaction
-  'combat:casting': { args: { tokenId: string }; result: { stopped: boolean } }; // DM: this monster casts a spell (someone may Counterspell it)
+  'combat:casting': { args: { tokenId: string; anyway?: boolean }; result: { stopped: boolean } }; // DM: this monster casts a spell (someone may Counterspell it)
   // ---- dice (rolled by the server, so everyone can trust them) ----
   'dice:roll': { args: DiceRequest; result: { roll: DiceRoll } };
 

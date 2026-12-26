@@ -2,7 +2,7 @@
 // and the spots along the roads and round the square that suit each kind of building.
 
 import { dist, type Point } from '../geometry.ts';
-import { innName, makeRng, personName } from '../random.ts';
+import { innName, makeRng, personName, type Rng } from '../random.ts';
 import { hashKey } from '../art.ts';
 import { freshName, makeNpc } from '../folk.ts';
 import type { Way } from './roads.ts';
@@ -61,6 +61,12 @@ export function footprint(type: BuildingType, seed: number, where: keyof typeof 
   if (type !== 'inn') return [w, d];
   const k = innScale(seed, where, n);
   return [w * k, d * k];
+}
+
+/** What a shop is called, by what it sells (a number is still drawn for it, so nothing after it moves). */
+function shopName(rng: Rng, trade: string) {
+  rng();
+  return ({ baker: 'Bakery', apothecary: 'Apothecary', tailor: 'Tailor', trader: 'Trading Post', butcher: 'Butcher', cobbler: 'Cobbler' } as Record<string, string>)[trade] ?? 'General Store';
 }
 
 /** What was built, for the yards and the things outside. */
@@ -175,7 +181,7 @@ export function builders(village: Squared) {
     const picked = pickShape(rng, type);
     const shape: Shape = opts.barn ? 'rect' : opts.tight && (type === 'house' || type === 'shop') && (picked === 'tower' || picked === 'round' || picked === 'bay') ? 'rect' : picked;
     const look = town ? null : lookOf(type, opts);
-    const made = makeBuilding(rng, { id: `b${village.count + 1}`, type, c: cc, u, n, W, D, shape, roof: town ? (opts.barn ? (rng.chance(0.5) ? 'thatch' : 'wood') : roofFor(type)) : ROOF_OF[look!], label, ruined, cellar, upstairs, seed: rng.int(1, 1e9) });
+    const made = makeBuilding(rng, { id: `b${village.count + 1}`, type, c: cc, u, n, W, D, shape, roof: town ? (opts.barn ? (rng.chance(0.5) ? 'thatch' : 'wood') : roofFor(type)) : ROOF_OF[look!], label, ruined, cellar, upstairs, seed: rng.int(1, 1e9), ...(opts.poor || opts.rich ? { wealth: opts.poor ? ('poor' as const) : ('rich' as const) } : {}) });
     if (!fits(made.footprint, opts.snug ? 0.04 : 0.45)) return null;
     // (never in front of another building's door, and its own door never up against a wall)
     const dp = made.door.front;
@@ -201,11 +207,14 @@ export function builders(village: Squared) {
         const eu = { x: (m[1].x - m[0].x) / W, y: (m[1].y - m[0].y) / W };
         const en = { x: (m[3].x - m[0].x) / D, y: (m[3].y - m[0].y) / D };
         const ends = type === 'inn' || type === 'hall' || opts.rich ? [-1, 1] : [lookRng.chance(0.5) ? -1 : 1];
-        mb.chimneys = ends.map((sx) => {
+        const over = ends.map((sx) => {
           const along = sx * Math.max(0.5, W / 2 - lookRng.range(0.9, 1.4));
           const across = lookRng.range(-0.25, 0.25) * D;
           return { x: r2(mc.x + eu.x * along + en.x * across), y: r2(mc.y + eu.y * along + en.y * across) };
         });
+        // (over its fires, one for two side by side)
+        const fires = made.fires.filter((p, i) => !made.fires.slice(0, i).some((q) => dist(p, q) < 1.5)).map((p) => ({ x: r2(p.x), y: r2(p.y) }));
+        mb.chimneys = fires.length ? fires : over;
         if (type === 'smithy' || lookRng.chance(f.dark ? 0.15 : 0.55)) mb.smoke = true;
       }
     }
@@ -220,7 +229,7 @@ export function builders(village: Squared) {
         : type === 'smithy'
           ? `${owner?.name.split(' ')[0]}'s Smithy`
           : type === 'shop'
-            ? `${owner?.name.split(' ')[0]}'s ${rng.pick(['General Store', 'Bakery', 'Apothecary', 'Tailor', 'Trading Post', 'Butcher', 'Cobbler'])}`
+            ? `${owner?.name.split(' ')[0]}'s ${shopName(rng, made.trade)}`
             : type === 'hall'
               ? town
                 ? 'Guildhall'

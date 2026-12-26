@@ -105,13 +105,62 @@ test('in a group every one of them attacks with its Action, not its Reaction', (
   assert.deepEqual([t.room.combat!.used.g2.action, t.room.combat!.used.g2.reaction], [true, undefined]);
 });
 
+const strike = (t: ReturnType<typeof setup>, who: string, attackerId: string, more = {}) => attacksRequests['combat:attack'](t.as(who), { attackerId, targetId: 'ana', ...hit, ...more } as never);
+
+test('a monster has its attacks and no more, until the DM says so', async () => {
+  const boss = { ...hp(20), monster: 'goblin-boss' };
+  const t = setup([tok('g1', 9.5, 10.5), tok('boss', 11.5, 10.5, { stats: boss as Token['stats'] }), ana(10.5, 10.5)]);
+  await strike(t, 'dm', 'g1');
+  await assert.rejects(strike(t, 'dm', 'g1'), /g1: Attacked this turn/);
+  await strike(t, 'dm', 'g1', { anyway: true });
+  // On somebody else's turn it takes the Reaction, once.
+  await strike(t, 'dm', 'boss');
+  await assert.rejects(strike(t, 'dm', 'boss'), /Reaction used/);
+  // Its own turn: the two of its Multiattack.
+  t.room.combat!.turn = 1;
+  await strike(t, 'dm', 'boss');
+  await strike(t, 'dm', 'boss');
+  await assert.rejects(strike(t, 'dm', 'boss'), /Attacked this turn/);
+  // Outside a fight nothing is counted.
+  t.room.combat = null;
+  for (let i = 0; i < 3; i++) await strike(t, 'dm', 'g1');
+});
+
+test("a player's summoned creature is held to its attacks too, and a player can't go past it", async () => {
+  const t = setup([tok('wolf', 9.5, 10.5, { ownerId: 'ana', summon: { by: 'ana', spell: 'Conjure' } }), ana(10.5, 10.5)]);
+  await strike(t, 'ana', 'wolf');
+  await assert.rejects(strike(t, 'ana', 'wolf', { anyway: true }), /Attacked this turn/);
+});
+
+test('a breath takes the Action, has to come back, and players hear nothing of it', async () => {
+  const t = setup([tok('drake', 9.5, 10.5, { stats: { ...hp(100), monster: 'young-red-dragon' } as Token['stats'] }), ana(10.5, 10.5)]);
+  const breathe = (more = {}) => attacksRequests['combat:save'](t.as('dm'), { attackerId: 'drake', targetIds: ['ana'], label: 'Fire Breath', ability: 'dex', dc: 17, damage: [{ count: 1, sides: 6 }], damageBonus: 0, damageType: 'fire', half: true, ...more } as never);
+  await breathe();
+  assert.equal(t.room.combat!.used.drake.action, true);
+  assert.deepEqual(t.room.tokens.drake.spent, ['Fire Breath']);
+  assert.equal(forPlayers(fullState(t.room), t.room, null).tokens.find((x) => x.id === 'drake')!.spent, undefined);
+  t.room.combat!.used = {};
+  await assert.rejects(breathe(), /Not back yet/);
+  await breathe({ anyway: true });
+  await combatRequests['combat:end'](t.as('dm'), {} as never);
+  assert.equal(t.room.tokens.drake.spent, undefined);
+});
+
+test('a Legendary Action comes after another turn, three a round, and leaves the Reaction alone', async () => {
+  const t = setup([ana(10.5, 10.5), tok('drake', 9.5, 10.5, { stats: { ...hp(100), monster: 'adult-red-dragon' } as Token['stats'] })]);
+  for (let i = 0; i < 3; i++) await strike(t, 'dm', 'drake', { legendary: true });
+  await assert.rejects(strike(t, 'dm', 'drake', { legendary: true }), /No Legendary Actions left/);
+  assert.equal(t.room.combat!.used.drake?.reaction, undefined);
+});
+
 test('a group moves and attacks with one save, and one picture after the moves and one at the end', async () => {
   const t = setup([tok('g1', 9.5, 10.5), tok('g2', 11.5, 14.5), tok('g3', 10.5, 9.5), ana(10.5, 10.5)]);
   t.room.combat!.together = ['g1', 'g2', 'g3'];
   const r = (await togetherRequests['combat:together'](t.as('dm'), { id: 1, type: 'combat:together', rows: [
     { attackerId: 'g1', targetId: 'ana', attacks: [hit, hit] }, { attackerId: 'g2', targetId: 'ana', moveTo: { x: 11.5, y: 11.5 }, attacks: [hit] }, { attackerId: 'g3', targetId: 'ana', attacks: [hit] },
   ] } as never)) as { rows: { hits: unknown[] }[] };
-  assert.deepEqual(r.rows.map((x) => x.hits.length), [2, 1, 1]);
+  // (a goblin has one attack: a second one asked for is not made)
+  assert.deepEqual(r.rows.map((x) => x.hits.length), [1, 1, 1]);
   assert.equal(t.puts(), 1);
   assert.equal(t.got('ana', 'room:state').length, 2);
   assert.equal(t.got('ana', 'strikes').at(-1)!.ended, t.got('ana', 'strikes')[0].strikes[0].together);
@@ -256,6 +305,7 @@ test('a shot beyond normal range has Disadvantage, and says why', async () => {
   assert.equal(roll.groups[0].rolls.length, 2);
   assert.match(roll.outcomes[0].note!, /long range/);
   t.room.tokens.ana.x = 20.5;
+  t.room.combat!.used = {};
   const near = (await attacksRequests['combat:attack'](t.as('dm'), shot as never)) as typeof roll extends never ? never : { roll: { groups: { rolls: number[] }[] } };
   assert.equal(near.roll.groups[0].rolls.length, 1);
 });

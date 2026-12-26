@@ -37,6 +37,8 @@ interface Piece {
  * The tables of a common room are laid with food: the packs' laden tables are the first four of
  * each size (their bare ones after), and two pushed together are of one wood (0 and 1, 2 and 3).
  */
+/** A hearth with its fire burning and what cooks on it (docs/ART.md, set pieces). */
+const HEARTH = 12;
 const laden = (k: Kit) => k.rng.int(0, 3);
 
 /** The turn of a seat facing (fx, fy): its back the other way. */
@@ -551,7 +553,7 @@ function hearth(k: Kit, barSpot: Spot | null, front: Point | null): Spot | null 
   // Scored once each: a comparator that draws from the rng would depend on the engine's sort.
   const ranked = spots.map((s) => ({ s, v: score(s) })).sort((a, b) => b.v - a.v);
   for (const { s } of ranked.slice(0, 8)) {
-    if (!k.put('hearth', s, 2, 1)) continue;
+    if (!k.put('hearth', s, 2, 1, 0, HEARTH + ((s.X + s.Y) % 3))) continue;
     // The apron in front stays clear (the screens draw its stones).
     for (let t = 0; t < 2; t++) {
       const [x, y] = k.cellOf(s, t, 1);

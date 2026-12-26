@@ -625,7 +625,7 @@ export function PlayerGame({
                   Back to {myToken.name}
                 </button>
               </div>
-              <SummonBlock store={store} token={summon} targeting={targeting} />
+              <SummonBlock store={store} state={state} token={summon} targeting={targeting} />
             </div>
           ) : down ? (
             <p className="hint">At 0 hit points: your death saves are at the top of the screen.</p>
@@ -740,9 +740,9 @@ function slotsLeft(c: Character): { level: number; total: number; left: number }
 }
 
 /** A summoned creature's stat block, with its attacks (the monster data loads only when needed). */
-function SummonBlock({ store, token, targeting }: { store: GameStore; token: Token; targeting: ReturnType<typeof useTargeting> }) {
+function SummonBlock({ store, state, token, targeting }: { store: GameStore; state: RoomState; token: Token; targeting: ReturnType<typeof useTargeting> }) {
   const monsters = useMonsters();
   const monster = token.stats?.monster ? monsters?.find((m) => m.index === token.stats!.monster) : undefined;
   if (!monsters) return <p className="hint">Loading its stat block…</p>;
-  return monster ? <MonsterBlock store={store} monster={monster} token={token} targeting={targeting} /> : null;
+  return monster ? <MonsterBlock store={store} state={state} monster={monster} token={token} targeting={targeting} /> : null;
 }

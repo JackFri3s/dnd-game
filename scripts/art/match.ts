@@ -345,14 +345,14 @@ export const TEXTURE_RULES: Record<string, TextureRule> = {
   'ground:dirt2': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_A_01$/, kind: 'tile', units: 5, middle: { rgb: [104, 86, 52], contrast: 1 } },
   // Indoor boards (as the references' taverns): dark, worn walnut with scratches and chips laid in,
   // big enough tiles that no repeat shows across a room. Staggered boards, wide boards, herringbone.
-  'floor:wood': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_F_Walnut$/, kind: 'tile', units: 6, turn: 1, over: [/^Wood_Floor_Scratches_Overlay_AG1$/, /^Wood_Damage_Overlay_AG2$/], tone: { brightness: 1.3, saturation: 1.08, contrast: 1.14 } },
-  'floor:planks': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_B_Ashen$/, kind: 'tile', units: 9, turn: 1, tone: { contrast: 1.12 } },
+  'floor:wood': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_F_Walnut$/, kind: 'tile', units: 6, turn: 1, over: [/^Wood_Floor_Scratches_Overlay_AG1$/, /^Wood_Damage_Overlay_AG2$/], tone: { brightness: 1.56, saturation: 0.66, contrast: 1.14 } },
+  'floor:planks': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_B_Ashen$/, kind: 'tile', units: 9, turn: 1, tone: { brightness: 1.0, saturation: 0.88, contrast: 1.12 } },
   // Brick laid herringbone, a kitchen's floor (warm, easy to scrub).
-  'floor:brick': { cat: T('Stone_Floors'), name: /^Herringbone_A_Red$/, kind: 'tile', units: 2.2, tone: { saturation: 0.72, brightness: 0.8, contrast: 1.08 } },
+  'floor:brick': { cat: T('Stone_Floors'), name: /^Herringbone_A_Red$/, kind: 'tile', units: 2.2, tone: { saturation: 0.46, brightness: 0.86, contrast: 1.04 } },
   'floor:stone': { cat: T('Stone_Floors'), name: /^Rectangular_Tiles_A_01$/, kind: 'tile', units: 3 },
   'floor:flag': { cat: T('Stone_Floors'), name: /^Large_Flagstone_A_01$/, kind: 'tile', units: 4 },
   'floor:tile': { cat: T('Stone_Square_Tiles'), name: /^Stone_Square_Tiles_01_A$/, kind: 'tile', units: 5 },
-  'floor:earth': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_C_01$/, kind: 'tile', units: 5 },
+  'floor:earth': { cat: new RegExp(W + 'Dirt$'), name: /^Dirt_C_01$/, kind: 'tile', units: 5, tone: { brightness: 1.45, saturation: 0.95 } },
   'floor:cave': { cat: new RegExp(M + 'Rock$'), name: /^Cave_Floor_01_A$/, kind: 'tile', units: 5 },
   'roof:wood': { cat: T('Roof'), name: /^Roof_Texture_Wood_Dark_Shingle_A1$/, kind: 'tile', units: 4, tone: { saturation: 0.85, brightness: 0.88 } },
   'roof:slate': { cat: T('Roof'), name: /^Roof_Texture_Slate_Black_A1$/, kind: 'tile', units: 4, tone: { saturation: 0.8, brightness: 0.9 } },
@@ -367,7 +367,7 @@ export const TEXTURE_RULES: Record<string, TextureRule> = {
   // laying of the same fans for re-laid patches.
   'ground:cobble': { cat: T('Stone_Floors'), name: /^Cobblestone_Square_B_01$/, kind: 'tile', units: 2.2, tone: { brightness: 1.02, saturation: 0.75, contrast: 1.25 } },
   'ground:cobble2': { cat: T('Stone_Floors'), name: /^Cobblestone_Square_B_03$/, kind: 'tile', units: 2.2, tone: { brightness: 1.02, saturation: 0.75, contrast: 1.25 } },
-  'wall:wood': { cat: WALLS('Walls_and_Curbs/Wall_Wood_D'), name: /^Wall_Wood_Walnut_D_Straight_Path$/, kind: 'strip', units: 0.3 },
+  'wall:wood': { cat: WALLS('Walls_and_Curbs/Wall_Wood_D'), name: /^Wall_Wood_Walnut_D_Straight_Path$/, kind: 'strip', units: 0.3, tone: { brightness: 1.14, saturation: 0.74 } },
   'wall:stone': { cat: WALLS('Walls_and_Curbs/Wall_Stone_C'), name: /^Wall_Stone_Earthy_C_Straight_Path$/, kind: 'strip', units: 0.4 },
   'wall:dungeon': { cat: WALLS('Walls_and_Curbs/Wall_Stone_D'), name: /^Wall_Stone_Earthy_D_Straight_Path$/, kind: 'strip', units: 0.5 },
   'wall:town': { cat: WALLS('Walls_and_Curbs/Wall_Stone_C'), name: /^Wall_Stone_Slate_C_Straight_Path$/, kind: 'strip', units: 0.8 },
@@ -376,13 +376,13 @@ export const TEXTURE_RULES: Record<string, TextureRule> = {
   // An inn's outside walls: pale dressed stone with a timber sill along the inside (the strip's top).
   'wall:frame': { cat: WALLS('Walls_and_Curbs/Wall_StoneWood_D'), name: /^Wall_StoneWood_Sandstone_Dark_D_Straight_Path$/, kind: 'strip', units: 0.34, whole: true, tone: { saturation: 0.55, brightness: 1.05 } },
   // Timber walls between rooms and the low partitions between booths: one dark beam.
-  'wall:beam': { cat: WALLS('Walls_and_Curbs/Wall_Wood_B'), name: /^Wall_Wood_Walnut_B_Straight_Path$/, kind: 'strip', units: 0.2, whole: true },
-  'floor:wood2': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_E_Walnut$/, kind: 'tile', units: 6, turn: 1, over: [/^Wood_Floor_Scratches_Overlay_AG2$/, /^Wood_Damage_Overlay_AG3$/], tone: { brightness: 1.22, saturation: 1.05, contrast: 1.12 } },
-  'floor:wood3': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_K_Walnut$/, kind: 'tile', units: 2.2, over: [/^Wood_Floor_Scratches_Overlay_H1$/], tone: { brightness: 1.38, saturation: 1.12, contrast: 1.4 } },
+  'wall:beam': { cat: WALLS('Walls_and_Curbs/Wall_Wood_B'), name: /^Wall_Wood_Walnut_B_Straight_Path$/, kind: 'strip', units: 0.2, whole: true, tone: { brightness: 1.2, saturation: 0.76 } },
+  'floor:wood2': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_E_Walnut$/, kind: 'tile', units: 6, turn: 1, over: [/^Wood_Floor_Scratches_Overlay_AG2$/, /^Wood_Damage_Overlay_AG3$/], tone: { brightness: 1.54, saturation: 0.66, contrast: 1.12 } },
+  'floor:wood3': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_K_Walnut$/, kind: 'tile', units: 2.2, over: [/^Wood_Floor_Scratches_Overlay_H1$/], tone: { brightness: 1.74, saturation: 0.66, contrast: 1.36 } },
   // Parquet: square panels of short boards, each way in turn, about a square each (the reference
   // tavern's main floor: a fine place's common room).
-  'floor:wood4': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_H_Walnut$/, kind: 'tile', units: 5, over: [/^Wood_Floor_Scratches_Overlay_I1$/, /^Wood_Damage_Overlay_I2$/], tone: { brightness: 1.3, saturation: 1.1, contrast: 1.14 } },
-  'wall:post': { cat: T('Wood'), name: /^Wood_Texture_A_Walnut$/, kind: 'tile', units: 1.2 },
+  'floor:wood4': { cat: T('Wooden_Floors'), name: /^Wooden_Flooring_H_Walnut$/, kind: 'tile', units: 5, over: [/^Wood_Floor_Scratches_Overlay_I1$/, /^Wood_Damage_Overlay_I2$/], tone: { brightness: 1.6, saturation: 0.66, contrast: 1.14 } },
+  'wall:post': { cat: T('Wood'), name: /^Wood_Texture_A_Walnut$/, kind: 'tile', units: 1.2, tone: { brightness: 1.14, saturation: 0.74 } },
   'rock:cave': { cat: new RegExp(M + 'Rock$'), name: /^Rock_A_01$/, kind: 'tile', units: 6 },
   'rock:dungeon': { cat: new RegExp(M + 'Rock$'), name: /^Rock_Texture_H_01$/, kind: 'tile', units: 5 },
   // Dry country and cold (client/src/board/coat.ts makes snow of the same pictures): bare sand, sand

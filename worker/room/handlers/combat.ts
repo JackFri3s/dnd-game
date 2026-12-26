@@ -3,13 +3,14 @@ import { skillName } from '../../../shared/checks.ts';
 import { inAreaSquares, inRange, squaresOfArea } from '../../../shared/geometry.ts';
 import type { Combat, DiceRoll, Requests, RollOutcome, TimedEffect, Token } from '../../../shared/protocol.ts';
 import { deathSaveOutcome } from '../../../shared/rest.ts';
+import { rechargesOn } from '../../../shared/monster-turn.ts';
 import { deathSaveProblem, undoMoveAction, useMoveAction } from '../../../shared/turns.ts';
 import { packKind } from '../../../shared/groups.ts';
 import { sameSide } from '../../../shared/spells.ts';
 import { cleanTitle, num, requireDmOrOwner, requirePerson, requireRole } from '../clean.ts';
 import type { Game } from '../game.ts';
 import { roundPassesOutside } from '../time.ts';
-import { actTogether, addCondition, buffRoll, characterOf, checkBonus, exhaustionPenalty, coverOf, damage, endConcentration, hasCondition, heal, hpOf, isTurnOf, markUsed, marksAtTurnEnd, marksAtTurnStart, monsterXp, planUse, profOf, pushAway, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
+import { actTogether, addCondition, buffRoll, characterOf, checkBonus, exhaustionPenalty, coverOf, damage, endConcentration, hasCondition, heal, hpOf, isTurnOf, markUsed, monsterOf, marksAtTurnEnd, marksAtTurnStart, monsterXp, planUse, profOf, pushAway, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
 import { addLog } from '../world.ts';
 import { rollerOf } from '../tokens.ts';
@@ -115,6 +116,9 @@ function startOfTurn(room: StoredRoom, combat: Combat, id: string) {
   const t = room.tokens[id];
   if (t?.legendary) t.legendary.actions = 0;
   if (t) delete t.shielded;
+  // Its breath may come back: a d6 for each.
+  if (t?.spent) t.spent = t.spent.filter((name) => randomInt(6) < (rechargesOn(monsterOf(t), name) ?? 0));
+  if (!t?.spent?.length) delete t?.spent;
   // The Sap and Slow it caused wear off.
   marksAtTurnStart(room, id);
   // Help and Ready last until your next turn.
@@ -315,6 +319,7 @@ export const combatRequests = {
     for (const t of Object.values(room.tokens)) {
       delete t.shielded;
       delete t.marks;
+      delete t.spent;
     }
     return game.commit(room);
   },
@@ -326,8 +331,8 @@ export const combatRequests = {
     if (!combat || !token) throw new GameError('Not in a fight.');
     requireDmOrOwner(me, token.ownerId);
     if (!['action', 'bonus', 'reaction', 'dash', 'disengage', 'dodge', 'sneak', 'slot'].includes(msg.what)) throw new GameError('Unknown.');
-    // Players can mark something used, but only the DM gives it back (fixing a mistake).
-    if (me.role !== 'dm' && !msg.value && ['action', 'bonus', 'reaction', 'slot'].includes(msg.what)) throw new GameError('Only the DM can give that back.');
+    // What a turn has left is counted by itself: only the DM marks it by hand (a house rule, a mistake), used or given back.
+    if (me.role !== 'dm' && ['action', 'bonus', 'reaction', 'slot'].includes(msg.what)) throw new GameError('Only the DM marks that by hand.');
     const what = msg.what;
     if ((what === 'dash' || what === 'disengage' || what === 'dodge') && msg.value) {
       // Dash, Disengage and Dodge take the Action (Cunning Action: the Bonus Action). The DM may
@@ -346,7 +351,7 @@ export const combatRequests = {
     }
     combat.used[token.id] = { ...(combat.used[token.id] ?? {}), [msg.what]: !!msg.value };
     // Giving the action back (the DM fixing a mistake) gives its attacks back too.
-    if (msg.what === 'action' && !msg.value) delete combat.used[token.id].attacks;
+    if (msg.what === 'action' && !msg.value) for (const k of ['attacks', 'extras'] as const) delete combat.used[token.id][k];
     return game.commit(room);
   },
 
@@ -502,6 +507,8 @@ export const combatRequests = {
     const token = room.tokens[msg.tokenId];
     if (!token) throw new GameError('Token not found.');
     requireDmOrOwner(me, token.ownerId);
+    // Starting it takes the Bonus Action.
+    if (msg.on && !token.raging) planUse(room, me, token, { takes: 'bonus' })();
     token.raging = !!msg.on;
     return game.commit(room);
   },

@@ -21,9 +21,9 @@ type Part = 'character' | 'bag' | 'quests';
 /**
  * A player's phone without a connection: their own character, bag, quests and the rules, as last
  * seen, to read and nothing else. The game keeps trying underneath (GameConnection) and takes
- * this page's place as soon as it is back.
+ * this page's place as soon as it is back (`asks`: after a longer time away, the question whether to go back does).
  */
-export function Offline({ kept, at }: { kept: Kept; at: number }) {
+export function Offline({ kept, at, asks }: { kept: Kept; at: number; asks: boolean }) {
   const [part, setPart] = useState<Part | null>(null);
   const rules = useRules(kept.homebrew);
   const { character } = kept;
@@ -61,7 +61,9 @@ export function Offline({ kept, at }: { kept: Kept; at: number }) {
             <Way icon="scroll" title="Quests and handouts" text={open ? `In progress: ${open}` : 'What you were asked and given'} onClick={() => setPart('quests')} testId="offline-quests" />
             <Way icon="book" title="Rules help" text="Terms, conditions and spells" onClick={() => openRulesHelp()} testId="offline-rules" />
           </nav>
-          <p className="hint">You can read, but not play. The game goes on by itself when the connection is back.</p>
+          <p className="hint">
+            {asks ? 'You can read, but not play. When the connection is back, you can go back to the game.' : 'You can read, but not play. The game goes on by itself when the connection is back.'}
+          </p>
         </>
       )}
       <RulesHelpHost homebrew={kept.homebrew} />
