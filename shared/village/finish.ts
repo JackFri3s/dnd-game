@@ -127,7 +127,11 @@ export function finish(village: Yarded): GeneratedPlace {
 /** Behind walls it is tight: what ended up in a neighbour's house or in something bigger goes again. */
 function clearCrowded(features: Feature[]) {
   type Thing = Extract<Feature, { t: 'furniture' }>;
-  const houses = features.filter((x): x is Extract<Feature, { t: 'building' }> => x.t === 'building').map((b) => ({ b, box: boxOf(b.poly, 1), parts: b.parts?.length ? b.parts.map((q) => rect(q.x, q.y, q.w, q.h, q.a)) : [b.poly] }));
+  const houses = features.filter((x): x is Extract<Feature, { t: 'building' }> => x.t === 'building').map((b) => {
+    const parts = b.parts?.length ? b.parts.map((q) => rect(q.x, q.y, q.w, q.h, q.a)) : [b.poly];
+    // (its wings too: what stands in one is indoors)
+    return { b, box: boxOf(parts.flat(), 1), parts };
+  });
   const things = features.filter((x): x is Thing => x.t === 'furniture' && !houses.some(({ b, box }) => x.x > box[0] && x.x < box[2] && x.y > box[1] && x.y < box[3] && inBuilding(b, x)));
   const area = (x: Thing) => x.w * x.h;
   const box = (x: Thing) => rect(x.x, x.y, x.w * 0.85, x.h * 0.85, x.a);

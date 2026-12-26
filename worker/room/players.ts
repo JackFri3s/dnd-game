@@ -151,7 +151,7 @@ function asPlayersSee({ dc, effect, happened, targetId, ...a }: Attempt, seen: (
 }
 
 /** A creature as players see it: a monster's hit points stay with the DM, only Bloodied shows. */
-function withoutNumbers({ faceDm: _, ...t }: Token): Token {
+function withoutNumbers({ faceDm: _, spent: __, ...t }: Token): Token {
   // (their own characters and what they summoned keep theirs)
   if (!t.stats || t.kind === 'player' || t.ownerId) return t;
   const { hp, ...stats } = t.stats;
@@ -199,7 +199,8 @@ export function forPlayers(full: RoomState, room: StoredRoom, sight: Sight | nul
   if (combat) {
     const current = combat.order[combat.turn]?.tokenId;
     const order = combat.order.filter((o) => !hidden.has(o.tokenId));
-    combat = { ...combat, order, turn: order.findIndex((o) => o.tokenId === current) };
+    const known = <T>(of: Record<string, T>) => Object.fromEntries(Object.entries(of).filter(([id]) => !hidden.has(id)));
+    combat = { ...combat, order, used: known(combat.used), moved: known(combat.moved), turn: order.findIndex((o) => o.tokenId === current) };
   }
   return {
     ...state,

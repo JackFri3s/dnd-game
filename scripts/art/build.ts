@@ -28,7 +28,7 @@ const PAD = 8;
 const MB = 1024 * 1024;
 export const BUDGET: Record<ArtLevel, number> = { ultra: 25 * MB, high: 15.5 * MB, medium: 8.5 * MB, low: 3.5 * MB };
 /** WebP quality per level (lighter levels a little lower). */
-const QUALITY: Record<ArtLevel, number> = { ultra: 88, high: 85, medium: 86, low: 82 };
+export const QUALITY: Record<ArtLevel, number> = { ultra: 88, high: 85, medium: 86, low: 82 };
 const LEVELS = Object.keys(ART_LEVELS) as ArtLevel[];
 
 export const OUT_DIR = process.env.ART_OUT || join(BUILD_DIR, 'art');
@@ -38,16 +38,16 @@ export const OUT_DIR = process.env.ART_OUT || join(BUILD_DIR, 'art');
  * touch more contrast): the packs' own bright, clear colours, as in the approved look. The light
  * of the hour is laid over them in the game (client/src/board/light.ts).
  */
-const GRADE = { brightness: 1.1, saturation: 1.12 };
-const CONTRAST = 1.06;
-const CONTRAST_OFFSET = -128 * (CONTRAST - 1);
+export const GRADE = { brightness: 1.1, saturation: 1.12 };
+export const CONTRAST = 1.06;
+export const CONTRAST_OFFSET = -128 * (CONTRAST - 1);
 
 /**
  * Then calmer, as the references: things a little, plants more and warmer (less blue); trees and
  * bushes lighter than the grass, so they stand out of it. Creatures
  * and people keep their full colours, so they stand out on the map.
  */
-const CALM = { thing: { saturation: 0.82, gain: [0.9, 0.9, 0.9] }, plant: { saturation: 0.85, gain: [0.874, 0.806, 0.605] }, tree: { saturation: 0.85, gain: [1.16, 1.06, 0.78] } };
+export const CALM = { thing: { saturation: 0.82, gain: [0.9, 0.9, 0.9] }, plant: { saturation: 0.85, gain: [0.874, 0.806, 0.605] }, tree: { saturation: 0.85, gain: [1.16, 1.06, 0.78] } };
 const PLANTS = new Set(['tuft', 'grass', 'fern', 'leaves', 'crop', 'reeds', 'agave']);
 const TREES = new Set(['tree', 'tree-small', 'tree-pine', 'bush']);
 type Look = keyof typeof CALM | null;
@@ -163,7 +163,7 @@ function drawnRange(data: Buffer, w: number, h: number): [number, number] {
  * middle, so they still join seamlessly; strips keep their middle rows only (no outline), resized
  * three in a row.
  */
-async function loadTexture(root: string, f: PackFile, t: MappedTexture, overs: string[] = []): Promise<{ files: Record<ArtLevel, Buffer>; tex: Omit<ArtTexture, 'file'> }> {
+export async function loadTexture(root: string, f: PackFile, t: MappedTexture, overs: string[] = []): Promise<{ files: Record<ArtLevel, Buffer>; tex: Omit<ArtTexture, 'file'> }> {
   const turn = ((t.turn ?? 0) % 4 + 4) % 4;
   let img = sharp(join(root, f.path)).ensureAlpha();
   // (worn-in overlays first, stretched to the tile: scratches and chips in the boards)

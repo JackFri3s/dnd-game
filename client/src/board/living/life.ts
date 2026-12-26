@@ -119,9 +119,9 @@ export class Life {
     const [X, Y] = [l.x * UNIT, l.y * UNIT];
     const k = n.lamps * (0.72 + 0.5 * this.waver(n.t, i));
     S.light(X, Y, 172, 0xffb468, 0.42 * k);
-    S.glow(X, Y, 44, 0xff9c3c, 0.3 * k);
-    S.glow(X, Y, 13, 0xffd890, 0.95 * k);
-    S.glow(X, Y, 5, 0xfff4d8, 0.9 * k);
+    S.glow(X, Y, 44, 0xff8a34, 0.26 * k);
+    S.glow(X, Y, 11, 0xffb878, 0.6 * k);
+    S.glow(X, Y, 4.5, 0xffe9cf, 0.85 * k);
     // Two moths, round and round.
     if (n.much > 0.5 && n.rain < 0.3)
       for (const m of [1, 2]) {
@@ -199,7 +199,7 @@ export class Life {
   private fireflies(n: Now, inView: (p: Point, r: number) => boolean) {
     const { S } = this;
     const near = this.alive.dusk.filter((p) => inView(p, 0));
-    this.keep(this.flies, n.rain > 0.1 ? 0 : Math.round(Math.min(near.length * 0.6, 34 * n.much)), n.t, (seed) => {
+    this.keep(this.flies, n.rain > 0.1 ? 0 : Math.round(Math.min(near.length * 0.9, 40 * n.much)), n.t, (seed) => {
       const p = near[Math.floor(luck(seed, 1) * near.length)];
       return { x: p.x, y: p.y, born: n.t + luck(seed, 3) * 5, lasts: 9 + 8 * luck(seed, 4) };
     });
@@ -213,9 +213,9 @@ export class Life {
       // (it lights up quickly and dies away slowly, never all at once)
       const beat = (age / (2.4 + 2 * r) + r) % 1;
       const k = clamp(beat / 0.1) * Math.exp(-Math.max(0, beat - 0.1) * 4.2) * between(age, 0, 1.5) * (1 - between(age, f.lasts - 1.5, f.lasts));
-      S.glow(x * UNIT, y * UNIT, 26, 0x9fc83c, 0.13 * k);
-      S.glow(x * UNIT, y * UNIT, 7.5, 0xc4ec58, 0.6 * k);
-      S.glow(x * UNIT, y * UNIT, 2.6, 0xf6ffc4, k);
+      S.glow(x * UNIT, y * UNIT, 34, 0x9fc83c, 0.2 * k);
+      S.glow(x * UNIT, y * UNIT, 9.5, 0xc4ec58, 0.75 * k);
+      S.glow(x * UNIT, y * UNIT, 3.2, 0xf6ffc4, k);
     }
   }
 
@@ -345,11 +345,11 @@ export class Life {
     const { S } = this;
     const { x0, y0, x1, y1 } = n.view;
     const [w, h] = [x1 - x0, y1 - y0];
-    const count = Math.round(n.rain * n.much * Math.min(330, 90 + w * h * 0.55));
+    const count = Math.round(n.rain * n.much * Math.min(560, 160 + w * h * 0.8));
     S.dim = n.light((x0 + x1) / 2, (y0 + y1) / 2);
     const tex = picture('drop');
     const lean = 0.2;
-    const len = Math.max(0.35, h * 0.034);
+    const len = Math.max(0.35, h * 0.042);
     for (let i = 0; i < count; i++) {
       const life = n.t / (0.42 + 0.2 * luck(i, 1)) + luck(i, 2);
       const p = life % 1;

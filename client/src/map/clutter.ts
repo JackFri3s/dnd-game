@@ -1,10 +1,10 @@
-// Small things worked out from the seed, never stored in the map (shared/furnish.ts keeps the
+// Small things worked out from the seed, never stored in the map (shared/rooms.ts keeps the
 // map small): mugs, plates and food along a bar or counter, a mug left on a bench, coal and slag on the floor round
 // a forge; rows of barrels or crates drawn one a square; and, without the art, which drawn
 // shape stands in for the newer kinds of furniture. Every screen works out the same.
 
 import type { Feature } from '../../../shared/places.ts';
-import { hashKey, placeSalt } from '../../../shared/art.ts';
+import { furnitureKey, hashKey, placeSalt } from '../../../shared/art.ts';
 import { pointInPoly } from '../../../shared/shapes.ts';
 
 type Furniture = Extract<Feature, { t: 'furniture' }>;
@@ -17,6 +17,8 @@ export interface Bit {
   w: number;
   h: number;
   a: number;
+  /** Which of its pictures (else from the seed). */
+  v?: number;
 }
 
 /** Rows of one thing (a record `w` squares long): the thing each square holds. */
@@ -35,10 +37,50 @@ export const DRAWN_AS: Record<string, string> = {
   quench: 'urn',
   bellows: 'sack',
   coal: 'ore',
+  wardrobe: 'shelf',
+  nightstand: 'chest',
+  washstand: 'chest',
+  cradle: 'chest',
+  loom: 'desk',
+  'saddle stand': 'chest',
+  'armor stand': 'urn',
+  'candle stand': 'urn',
+  lantern: 'crate',
+  hoist: 'crate',
+  font: 'urn',
+  'spinning wheel': 'grindstone',
 };
 
 /** Without the art: heaps drawn as the things in them, one a square. */
 export const HEAP_OF: Record<string, string[]> = { heap: ['crate', 'sack', 'barrel', 'crate'], stores: ['crate', 'sack', 'barrel'] };
+
+/**
+ * From this `v` on, a piece is one of a second list of pictures: a rack one of the pack's big weapon
+ * racks (the smaller ones hang tools), the others a set piece (scripts/art/rooms.ts): a workbench
+ * with work on it, a made bed, a forge under its hood.
+ */
+const SECOND = 12;
+const SECOND_KEY: Record<string, string> = {
+  rack: 'wall-rack', forge: 'set-forge', bellows: 'set-bellows', anvil: 'set-anvil', quench: 'set-quench', coal: 'set-coal', workbench: 'set-bench', 'tool rack': 'set-tools',
+  'side table': 'set-ware', goods: 'set-iron', stores: 'set-stores', millstone: 'set-mill', hearth: 'set-hearth', bed: 'set-bed', cupboard: 'set-cupboard',
+  sack: 'set-sack', heap: 'set-heap', hay: 'set-hay', wheelbarrow: 'set-barrow', 'plant pot': 'set-flowers',
+};
+
+/** The picture a piece of furniture gets: its key and which one. (What lies about, map/lived.ts, has keys of its own.) */
+export const pictureOf = (f: Furniture): { key: string; v?: number } => {
+  const second = f.v !== undefined && f.v >= SECOND ? SECOND_KEY[f.kind] : undefined;
+  return second ? { key: second, v: f.v! - SECOND } : { key: /^(lie|hang)-/.test(f.kind) ? f.kind : furnitureKey(f.kind), v: f.v };
+};
+/** Whether it is a set piece: everything on it is already in its picture. */
+const isSet = (f: Furniture) => pictureOf(f).key.startsWith('set-');
+
+/** What lies on a shop's counter, by its wares (a counter's `v` in threes: shared/rooms.ts): a bit of everything, cloth and papers, food, tools. */
+const WARES: [key: string, v?: number][][] = [
+  [['top-bar', 1], ['top-tools'], ['top-bar', 4]],
+  [['top-bar', 4], ['top-bar', 3]],
+  [['top-bar', 2], ['top-bar', 1], ['top-kitchen']],
+  [['top-tools'], ['top-tools'], ['top-bar', 4]],
+];
 
 const SEATS = new Set(['chair', 'armchair', 'stool']);
 
@@ -73,7 +115,8 @@ export function buildingTurns(features: readonly { t: string }[]): (f: Furniture
   const turn = new Map<string, number>();
   for (const b of features) if (b.t === 'building') {
     const bb = b as Extract<Feature, { t: 'building' }>;
-    if (bb.id && bb.spec?.u) turn.set(bb.id, Math.atan2(bb.spec.u.y, bb.spec.u.x));
+    const [p, q] = bb.poly;
+    if (bb.id) turn.set(bb.id, bb.spec?.u ? Math.atan2(bb.spec.u.y, bb.spec.u.x) : bb.poly.length === 4 ? Math.atan2(q.y - p.y, q.x - p.x) : 0);
   }
   return (f) => (f.bid ? (turn.get(f.bid) ?? 0) : 0);
 }
@@ -105,16 +148,17 @@ export function squaresOf(f: Furniture, kind: string, seed: number): Furniture[]
 
 /**
  * The small things on or round a piece of furniture (none for most); `room`: the floor it stands
- * on, if known, and whether it's a kitchen.
+ * on, if known, and what that room is for.
  */
-export function bitsOf(f: Furniture, seed: number, room?: { x: number; y: number }[], kitchen = false): Bit[] {
+export function bitsOf(f: Furniture, seed: number, room?: { x: number; y: number }[], use?: string): Bit[] {
   const ux = Math.cos(f.a);
   const uy = Math.sin(f.a);
   // (the way it faces: away from the wall at its back)
   const fx = -uy;
   const fy = ux;
   const out: Bit[] = [];
-  if (f.kind === 'counter' && kitchen) {
+  if (isSet(f)) return out;
+  if (f.kind === 'counter' && use === 'kitchen') {
     // A kitchen's counter: boards of chopped food and a pan along it, and hams and sausages hung
     // from the beam over its back.
     for (let i = 0; i < Math.round(f.w); i++) {
@@ -129,6 +173,22 @@ export function bitsOf(f: Furniture, seed: number, room?: { x: number; y: number
       const k = 0.75 + rand(seed, f, i + 130) * 0.2;
       out.push({ key: 'top-hung', x: f.x + ux * s + fx * o, y: f.y + uy * s + fy * o, w: k, h: k, a: f.a + (rand(seed, f, i + 140) - 0.5) * 0.7 });
     }
+  } else if (f.kind === 'counter' && use === 'shop floor') {
+    // A shop's: what it sells, one lot a square, and a gap to pay over.
+    const wares = WARES[Math.floor((f.v ?? 0) / 3) % WARES.length];
+    for (let i = 0; i < Math.round(f.w); i++) {
+      if (rand(seed, f, i) > 0.8) continue;
+      const s = i - (f.w - 1) / 2 + (rand(seed, f, i + 20) - 0.5) * 0.2;
+      const [key, v] = wares[Math.floor(rand(seed, f, i + 60) * wares.length)];
+      out.push({ key, v, x: f.x + ux * s, y: f.y + uy * s, w: 0.72, h: 0.72, a: f.a + (rand(seed, f, i + 40) - 0.5) * 0.6 });
+    }
+  } else if (f.kind === 'desk') {
+    // Books, papers, a pen.
+    const s = (rand(seed, f, 2) - 0.5) * (f.w - 1.1);
+    out.push({ key: 'top-bar', v: rand(seed, f, 1) < 0.6 ? 3 : 4, x: f.x + ux * s, y: f.y + uy * s, w: 0.72, h: 0.72, a: f.a + (rand(seed, f, 3) - 0.5) * 0.5 });
+  } else if (f.kind === 'table' && (use === 'guard room' || use === 'barracks' || use === 'lookout')) {
+    // The watch's game of dominoes.
+    out.push({ key: 'top-bar', v: 0, x: f.x, y: f.y, w: 0.8, h: 0.8, a: f.a + (rand(seed, f, 3) - 0.5) * 0.8 });
   } else if (f.kind === 'bar' || f.kind === 'counter') {
     for (let i = 0; i < Math.round(f.w); i++) {
       if (rand(seed, f, i) > 0.7) continue;

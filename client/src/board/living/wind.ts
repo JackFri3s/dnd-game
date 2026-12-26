@@ -33,6 +33,8 @@ uniform vec4 uBoard;
 uniform vec4 uWeather;
 uniform vec3 uGlint;
 
+const mat2 SKEW = mat2(0.447, 0.337, -0.337, 0.447);
+
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
@@ -46,7 +48,10 @@ float rings(vec2 at, float t, float wide) {
   float k = fract(turn);
   vec2 c = 0.25 + 0.5 * vec2(hash(cell + floor(turn) * 1.7), hash(cell + 9.1 + floor(turn) * 2.3));
   float d = length(fract(at) - c);
-  return smoothstep(0.07, 0.0, abs(d - k * wide)) * (1.0 - k) * (1.0 - k);
+  // (half of them miss, and no two are as strong; a ring is lit from one side only)
+  float strong = max(0.0, hash(cell + floor(turn) * 3.1 + 4.4) * 1.9 - 0.9);
+  float side = 0.45 + 0.55 * dot(normalize(fract(at) - c + 1e-4), vec2(-0.7, -0.7));
+  return strong * side * smoothstep(0.045, 0.0, abs(d - k * wide)) * (1.0 - k) * (1.0 - k);
 }
 
 void main() {
@@ -80,8 +85,9 @@ void main() {
     // (drawn out along the current, as ripples are)
     streak = 0.0;
     for (int i = -2; i <= 2; i++) {
-      vec2 q = (at + way * float(i) * 0.17 + (n.rg - 0.5) * 0.5) * 0.56;
-      streak += 0.2 * mix(texture(uNoise, q - run * 2.67 * k1).b, texture(uNoise, q + 0.61 - run * 2.67 * k2).b, to2);
+      // (turned a little, or the chance's own rows would line up with the water)
+      vec2 q = at + way * float(i) * 0.17 + (n.rg - 0.5) * 0.6;
+      streak += 0.2 * mix(texture(uNoise, SKEW * (q - way * 2.95 * k1)).b, texture(uNoise, SKEW * (q - way * 2.95 * k2) + 0.61).b, to2);
     }
     off += water * ((n.rg - 0.5) * 0.17 + way * (streak - 0.5) * 0.12);
   }
@@ -97,7 +103,7 @@ void main() {
     float sun = smoothstep(0.44, 0.66, texture(uNoise, at * 0.035 - way * t * 0.004).g);
     float twinkle = smoothstep(0.5, 0.78, texture(uNoise, at * 0.24 - way * t * 0.09 + n.rg * 0.1).a) * smoothstep(0.42, 0.7, texture(uNoise, at * 0.19 + t * 0.043).a);
     c *= 1.0 - water * 0.3 * smoothstep(0.5, 0.36, streak);
-    c += uGlint * water * crest * (0.1 + 0.16 * sun + 1.25 * twinkle * (0.25 + 0.75 * sun));
+    c += uGlint * water * crest * (0.12 + 0.2 * sun + 1.5 * twinkle * (0.25 + 0.75 * sun));
     // (it laps at its banks)
     float edge = part.g + 0.16 * (n.r - 0.5);
     c += uGlint * 0.13 * smoothstep(0.25, 0.5, edge) * smoothstep(0.85, 0.55, edge) * smoothstep(0.4, 0.65, n.b);
@@ -116,7 +122,7 @@ void main() {
     float bare = (1.0 - grass) * (1.0 - leaves) * (1.0 - water);
     float pool = smoothstep(0.5, 0.66, texture(uNoise, at * 0.083 + 0.21).r) * bare;
     c = mix(c, c * 0.8 + vec3(0.028, 0.034, 0.043) * (0.7 + texture(uNoise, at * 0.2 + t * 0.012).b), wet * pool);
-    float drops = rings(at * 1.7, t * 1.15, 0.42) + rings(at * 2.3 + 5.3, t * 1.3, 0.4);
+    float drops = rings(at * 1.5, t * 1.15, 0.45) + rings(at * 2.1 + 5.3, t * 1.3, 0.42);
     c += vec3(0.62, 0.7, 0.78) * rain * outside * drops * (water * 0.55 + (1.0 - water) * (1.0 - leaves) * (0.05 + 0.16 * pool));
   }
   colour = vec4(c, map.a);

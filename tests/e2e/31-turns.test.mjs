@@ -85,7 +85,7 @@ export default async function (t) {
   await tapToken(ana, 'Ana');
   await ana.getByTestId('attack-result').filter({ hasText: /Ana regains \d+ HP/ }).waitFor();
   await ana.getByTestId('hp-notice').filter({ hasText: 'healed' }).waitFor();
-  await ana.locator('.use-button', { hasText: 'Bonus' }).filter({ hasText: 'used' }).waitFor();
+  await ana.locator('.use-sign', { hasText: 'Bonus' }).filter({ hasText: 'used' }).waitFor();
   await ana.getByTestId('attack-result').click();
 
   await ana.getByTestId('card-Guiding Bolt').click();
@@ -99,8 +99,22 @@ export default async function (t) {
   await aim(ana);
   await tapToken(ana, 'Goblin Boss');
   await ana.getByTestId('attack-result').waitFor();
-  await ana.locator('.use-button', { hasText: 'Action' }).filter({ hasText: 'used' }).waitFor();
-  check(await ana.getByRole('button', { name: 'Action used' }).isDisabled(), 'a used action cannot be taken back by the player');
+  await ana.locator('.use-sign', { hasText: 'Action' }).filter({ hasText: 'used' }).waitFor();
+  // The signs only say what they are: a tap uses nothing up and gives nothing back.
+  for (const [sign, used] of [['action', true], ['reaction', false]]) {
+    await ana.getByTestId(`sign-${sign}`).click();
+    await ana.getByTestId('use-means').waitFor();
+    check(/used/.test(await ana.getByTestId(`sign-${sign}`).innerText()) === used, `a tap on the ${sign} sign changes nothing`);
+  }
+  const mine = await ana.getByTestId('combat-bar').getAttribute('data-token');
+  const marked = await rawRequest(ana, 'combat:use', { tokenId: mine, what: 'reaction', value: true });
+  check(marked.ok === false, 'a player cannot mark their Reaction used by hand');
+  // The DM can, on purpose, both ways.
+  await dm.getByTestId('mark-by-hand').click();
+  for (const word of ['Used', 'Ready']) {
+    await dm.getByTestId('mark-reaction').click();
+    await dm.getByTestId('left-reaction').filter({ hasText: word }).waitFor();
+  }
   await ana.getByTestId('attack-result').click();
   await ana.getByTestId('card-Mace').click();
   await aim(ana);

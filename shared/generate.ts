@@ -130,6 +130,7 @@ export function generateUpperFloor(seed: number, building: Extract<Feature, { t:
     shape: spec.shape as Shape,
     roof: building.roof ?? 'wood',
     seed: spec.seed,
+    wealth: spec.wealth,
     floor: 'upper',
   });
   const { size, move, features } = placeAlone(made);

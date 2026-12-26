@@ -221,7 +221,7 @@ function make(place: Place, art: LoadedArt): Alive {
   const dusk: Point[] = [];
   const waters = place.features.flatMap((f) => (f.t === 'water' ? [f] : []));
   if (!climate || climate === 'green')
-    for (let i = 0; i < 3000 && dusk.length < 260; i++) {
+    for (let i = 0; i < 9000 && dusk.length < 520; i++) {
       const p = { x: rng() * W, y: rng() * H };
       const byWater = waters.some((f) => distToPolyline(p, f.pts) < f.w / 2 + 2.2);
       const byTree = trees.some((t) => Math.abs(Math.hypot(t.x - p.x, t.y - p.y) - t.r) < 1.1);

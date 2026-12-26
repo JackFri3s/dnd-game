@@ -51,6 +51,17 @@ export default async function (t) {
   await dm.getByTestId('monster-helper').filter({ hasText: 'Ana' }).waitFor();
   await dm.getByTestId('helper-do').click();
   await dm.getByTestId('attack-result').filter({ hasText: 'Ana' }).waitFor();
+  // It has attacked: its buttons say so and do nothing, until the DM taps "Attack anyway" (for one more).
+  const panel = dm.getByTestId('combat-panel');
+  await panel.getByTestId('spent-note').filter({ hasText: 'Attacked this turn' }).waitFor();
+  const scimitar = panel.getByRole('button', { name: 'Attack with Scimitar' });
+  check(await scimitar.isDisabled(), 'a goblin that has attacked cannot attack by accident');
+  await panel.getByTestId('attack-anyway').click();
+  await scimitar.click();
+  await dm.locator('.map-board.aiming').waitFor();
+  await tapToken(dm, 'Ana');
+  await panel.getByTestId('attack-anyway').waitFor();
+  check(await scimitar.isDisabled(), 'that was one more, not a free turn');
 
   // Ana's next turn: Ready an action (it takes her action for the turn) and use it.
   await toTurnOf(dm, ana);
@@ -80,7 +91,8 @@ export default async function (t) {
   await dm.getByTestId('legendary-Pounce').click();
   await dm.getByTestId('target-bar').waitFor();
   await dm.getByTestId('target-bar').getByRole('button', { name: 'Cancel' }).click();
-  await dm.locator('[data-testid="legendary-actions"] .pips[aria-label="2 of 3 left this round"]').waitFor();
+  // (thought better of it: nothing is used up)
+  await dm.locator('[data-testid="legendary-actions"] .pips[aria-label="3 of 3 left this round"]').waitFor();
   await dm.getByTestId('legendary-resistance').getByRole('button', { name: 'Use one' }).click();
   await dm.getByTestId('legendary-resistance').filter({ hasText: '2 of 3 left' }).waitFor();
 }
