@@ -8,7 +8,7 @@ import { createServer, request } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
-import { check, device, quietFor, startGame, until } from './helpers.mjs';
+import { awayFor, check, device, quietFor, startGame, until } from './helpers.mjs';
 
 const NEXT = 'newvers';
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
@@ -126,6 +126,16 @@ async function play(t, front) {
   await ana.context().setOffline(false);
   await ana.getByTestId('player-game').waitFor({ timeout: 25000 });
   await ana.getByTestId('token-Ana').waitFor();
+
+  // ---- the same after a long time away: to read at once, and back only after the question ----
+  await awayFor(t, ana, 60);
+  await ana.context().setOffline(true);
+  await ana.goto(t.base + '/?app');
+  await ana.getByTestId('offline-character').waitFor();
+  check((await ana.getByTestId('go-back-card').count()) === 0, 'no question while there is no connection');
+  await ana.context().setOffline(false);
+  await ana.getByTestId('go-back').click();
+  await ana.getByTestId('player-game').waitFor({ timeout: 25000 });
 
   // ---- a new version goes live in the middle of a fight: nobody is asked yet ----
   await dm.getByTestId('tab-combat').click();
