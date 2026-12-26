@@ -453,7 +453,8 @@ label.check input, .check-row input { width: auto; margin: 0; }
 .go-back h2 { margin: 0; font: 400 var(--fs-xxl)/1.15 var(--font-head); overflow-wrap: anywhere; }
 .go-back h2 strong { font-weight: 400; color: var(--accent); }
 .go-back .sheet-actions { width: 100%; margin-top: var(--sp-2); }
-.home-back { align-self: center; text-align: center; }
+.home-back { align-self: center; }
+.home-back, .sheet-actions .text-button { text-align: center; }
 .offline-line { display: flex; align-items: center; gap: var(--sp-2); margin: 0; }
 .offline-line .icon { flex: none; color: var(--accent); }
 /* People at the table: a face, the name, how they are doing. */
