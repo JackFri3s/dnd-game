@@ -42,8 +42,8 @@ export default async function (t) {
   await dm.locator('[data-testid="table-frame-label"]', { hasText: 'Following the party' }).waitFor();
   await dm.getByTestId('tab-table').click();
 
-  // Bram walks off (the DM drags his token far away).
-  // (the Main Screen goes with him, and doesn't zoom far out to keep both in view)
+  // Ana and Bram walk off, each their own way (the DM drags them).
+  // (the Main Screen goes along with one, and doesn't zoom far out to keep both in view)
   const together = await tableScale(table);
   // (the DM zooms out first, to have room to go really far)
   const size = async () => (await dm.getByTestId('token-Bram').boundingBox()).width;
@@ -51,10 +51,9 @@ export default async function (t) {
   const mid = await centre(dm.getByTestId('token-Bram'));
   await dm.mouse.move(mid.x, mid.y);
   await until(async () => (await dm.mouse.wheel(0, 200), await quietFor(dm, 150), (await size()) < near / 2), 'the DM zooms out');
-  const bram = await centre(dm.getByTestId('token-Bram'));
-  const board = await dm.locator('.game-board').boundingBox();
-  // (far enough that both don't fit at a size one can read: across and down)
-  await dragToken(dm, 'Bram', Math.min(board.x + board.width - 40, bram.x + 460) - bram.x, Math.min(board.y + board.height - 40, bram.y + 320) - bram.y);
+  // (to two corners of the map: together they don't fit at a size one can read)
+  await dragToken(dm, 'Ana', -280, -170);
+  await dragToken(dm, 'Bram', 280, 160);
   await until(async () => (await visible(table, 'Bram')) && !(await visible(table, 'Ana')), 'the Main Screen goes with Bram, who moved last');
   check((await tableScale(table)) >= Math.min(together, 36) - 0.1, 'close enough to read');
   // Ana takes a step: over to her.
