@@ -1044,7 +1044,7 @@ export function MapBoard({
     reach: [highlight, local].flatMap((h) => h?.reach ?? []).filter((r, i, all) => all.findIndex((x) => x.id === r.id) === i),
     targets: tokenInfo.flatMap(({ token, at, span }) => {
       const can = targets?.[token.id];
-      return can && can !== 'no' ? [{ id: token.id, x: at.x, y: at.y, size: span, stroke: can === 'far' ? 'far' : localHighlight?.kind === 'spell' ? 'magic' : 'reach' }] : [];
+      return can && can !== 'no' ? [{ id: token.id, x: at.x, y: at.y, size: span, stroke: can === 'far' ? 'far' : localHighlight?.kind === 'spell' ? 'charm' : 'reach' }] : [];
     }),
     aims: (aims ?? []).flatMap(({ from, to, lit }) => {
       const [a, b] = [from, to].map((id) => state.tokens.find((t) => t.id === id));

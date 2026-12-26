@@ -3,7 +3,7 @@
 //   'reach'  hand and blade: one full stroke
 //   'shot'   bow and thrown weapon: a thinner stroke with short ticks that point outwards
 //   'far'    their long range: loose dabs, no stroke
-//   'magic'  a spell: two threads wound round each other
+//   'magic'  a spell: two threads wound round each other ('charm': one stroke of their colour, round someone)
 // (Where someone can walk is light without an edge, see field.ts: the two never look alike.)
 // The line runs where the squares end that count, its corners cut round so that the middle of every
 // square that counts lies inside.
@@ -12,7 +12,7 @@ import { Container, ImageSource, MeshSimple, Texture } from 'pixi.js';
 import type { Box } from '../../../shared/grid.ts';
 import type { Point } from '../../../shared/geometry.ts';
 
-export type Stroke = 'reach' | 'shot' | 'far' | 'magic';
+export type Stroke = 'reach' | 'shot' | 'far' | 'magic' | 'charm';
 
 /** One range round a creature: its squares, and how many more it goes. */
 export interface ReachSpec {
@@ -30,7 +30,7 @@ export interface ReachSpec {
 
 const CRIMSON = { deep: [168, 22, 34], warm: [222, 58, 52], pale: [255, 190, 160], wash: [186, 36, 40] };
 const VIOLET = { deep: [92, 52, 206], warm: [136, 92, 250], pale: [232, 218, 255], wash: [112, 66, 236] };
-const paints: Record<Stroke, typeof CRIMSON> = { reach: CRIMSON, shot: CRIMSON, far: CRIMSON, magic: VIOLET };
+const paints: Record<Stroke, typeof CRIMSON> = { reach: CRIMSON, shot: CRIMSON, far: CRIMSON, magic: VIOLET, charm: VIOLET };
 /** The dark under a line: it shows on snow and sand as well as on cobbles. */
 const INK = [28, 8, 12];
 
@@ -90,7 +90,7 @@ function linePixels(stroke: Stroke): { data: Uint8ClampedArray<ArrayBuffer>; w: 
         }
       } else {
         const tick = (u * TICKS) % 1;
-        const [top, bottom] = stroke === 'reach' ? [0.22, 0.78] : stroke === 'shot' ? [0.56, 0.86] : [0.3, 0.72];
+        const [top, bottom] = stroke === 'reach' || stroke === 'charm' ? [0.22, 0.78] : stroke === 'shot' ? [0.56, 0.86] : [0.3, 0.72];
         // (a dab begins full and is lifted off)
         const dab = stroke === 'far' ? smooth(tick, 0.16, 0.22) * (1 - smooth(tick + (hairs - 0.5) * 0.3, 0.5, 0.8)) : 1;
         paint = band(top, bottom, 0.05) * dab;
@@ -152,10 +152,10 @@ function washTexture(stroke: Stroke): Texture {
 }
 
 /** Mixes the paints while the map loads, one after the other, so the first tap doesn't wait for them. */
-export function mixPaints(strokes: Stroke[] = ['shot', 'far', 'magic']) {
+export function mixPaints(strokes: Stroke[] = ['shot', 'far', 'magic', 'charm']) {
   if (!strokes.length) return;
   lineTexture(strokes[0]);
-  washTexture(strokes[0]);
+  if (strokes[0] !== 'charm') washTexture(strokes[0]);
   setTimeout(() => mixPaints(strokes.slice(1)), 50);
 }
 
@@ -260,7 +260,7 @@ function stopAtWall(p: Drawn, mx: number, my: number, behind: Set<string>, walls
 }
 
 /** How wide a line is: in map units, but never too thin to see zoomed out. */
-export const lineWidth = (stroke: Stroke, px: number) => Math.round(Math.max(stroke === 'reach' ? 0.24 : 0.3, (stroke === 'reach' ? 9 : 12) * px) * 50) / 50;
+export const lineWidth = (stroke: Stroke, px: number) => Math.round(Math.max(...(stroke === 'reach' || stroke === 'charm' ? [0.24, 9 * px] : [0.3, 12 * px])) * 50) / 50;
 
 /** One range, painted: the wash, then the line. */
 export function paintReach(spec: ReachSpec, px: number): Container {

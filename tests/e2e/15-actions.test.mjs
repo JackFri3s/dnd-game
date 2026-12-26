@@ -1,5 +1,5 @@
 // Other actions: Hide (refused in plain sight), Grapple, Shove, Help, Ready, and surprise.
-import { addMonster, allActions, check, dragNear, nextTurn, nextTurnUntil, startGame, tapToken, toTurnOf } from './helpers.mjs';
+import { addMonster, allActions, check, dragNear, nextTurn, nextTurnUntil, startGame, tapToken, toTurnOf, until } from './helpers.mjs';
 
 export default async function (t) {
   const { table, dm, phones } = await startGame(t, { players: ['Ana'] });
@@ -18,6 +18,13 @@ export default async function (t) {
   // Grapple: the goblin saves or is grappled.
   await ana.getByTestId('action-grapple').click();
   await ana.getByTestId('target-bar').waitFor();
+  // (the map points out who can be grabbed: the goblin, not once it stands further off)
+  const can = ana.locator('[data-testid="target-Goblin Warrior"]');
+  await until(async () => (await can.getAttribute('data-reach')) === 'in', 'the goblin beside her is circled');
+  await dragNear(dm, 'Goblin Warrior', 'Ana', 3 * unit, 0);
+  await until(async () => (await can.getAttribute('data-reach')) === 'no', 'three squares off it is out of reach');
+  await dragNear(dm, 'Goblin Warrior', 'Ana', unit, 0);
+  await until(async () => (await can.getAttribute('data-reach')) === 'in', 'back beside her it is circled again');
   await tapToken(ana, 'Goblin Warrior');
   await ana.getByTestId('attack-result').filter({ hasText: 'grapple' }).waitFor();
   await ana.getByTestId('attack-result').click();
