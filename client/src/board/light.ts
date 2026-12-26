@@ -8,6 +8,7 @@ import type { Feature, Place } from '../../../shared/places.ts';
 import { inBuilding } from '../../../shared/places.ts';
 import { outerDoors } from '../map/art.ts';
 import { climateOf } from '../map/climate.ts';
+import { livedIn } from '../map/lived.ts';
 import { partShape, partsOf } from '../map/houses.ts';
 import { wallFires } from '../map/rampart.ts';
 import { alwaysDark, lightsOf, litAtNight, type TimeOfDay } from '../../../shared/vision.ts';
@@ -107,7 +108,7 @@ export function sunOf(hour: Hour): { x: number; y: number } {
  * The grade the map's tiles get at an hour, on top of the art's own (every picture already has
  * the midday grade from the art build, scripts/art/build.ts): null at midday.
  */
-export function tileGrade(hour: Hour): Grade | null {
+function tileGrade(hour: Hour): Grade | null {
   const noon = HOURS.midday.grade;
   const g: Grade = { saturate: hour.grade.saturate / noon.saturate, contrast: hour.grade.contrast / noon.contrast, brightness: hour.grade.brightness / noon.brightness, gain: hour.grade.gain };
   const off = Math.abs(g.saturate - 1) + Math.abs(g.contrast - 1) + Math.abs(g.brightness - 1) + g.gain.reduce((a, v) => a + Math.abs(v - 1), 0);
@@ -161,6 +162,8 @@ interface Beam {
 }
 
 const FIRE = 0xffaa5a;
+/** Close to an open fire by day: deep orange, so it warms the floor without a haze. */
+const EMBER = 0xff6a1c;
 /** The night over snow and sand (multiplied): the ground, and the pale roofs. */
 const PALE_NIGHT = { snow: [rgbHex(80, 93, 126), rgbHex(66, 77, 102)], desert: [rgbHex(96, 101, 132), rgbHex(88, 90, 112)] } as const;
 /** Firelight: what it leaves of the ground's colours (multiplied, so nothing turns hazy). */
@@ -170,13 +173,19 @@ const PANE = 0xffb45a;
 /** Inside at night, away from the lamps (multiplied). */
 const INDOOR_NIGHT = rgbHex(118, 100, 112);
 /**
- * Inside by day, away from the windows: a little warm and dim (multiplied over everything). The
- * floors' own shade is darker (board/indoor.ts), so the furniture stands out bright and crisp on
- * them, as in the references' taverns.
+ * Inside by day, away from the windows: a little warm and dim (multiplied over everything), on a map
+ * made brighter as a whole (INDOOR_GRADE), so the windows' daylight can stand out from it and a
+ * room still reads from across the table.
  */
-const INDOOR_DAY = rgbHex(246, 236, 220);
+const INDOOR_DAY = rgbHex(222, 210, 192);
+/** A building's own map by day: brighter than the art, which is toned for the open air. */
+const INDOOR_GRADE: Grade = { saturate: 1, contrast: 1, brightness: 1.48, gain: [1, 1, 1] };
+/** The yard round it keeps the open air's tone. */
+const YARD = rgbHex(172, 172, 172);
+/** The colour grade over a map's tiles (null: none): the hour's outdoors, a lighter one in a building by day. */
+export const gradeOf = (place: Place, hour: Hour): Grade | null => (place.kind === 'building' ? (hour.name === 'night' ? null : INDOOR_GRADE) : alwaysDark(place) ? null : tileGrade(hour));
 /** Daylight through a window onto the floor (added onto INDOOR_DAY: back to about full colour). */
-const DAYLIGHT = [66, 78, 100] as const;
+const DAYLIGHT = [58, 68, 84] as const;
 /** Where a candle or lamp stands at night. */
 const CANDLED = new Set(['table', 'long table', 'bar', 'counter', 'side table', 'desk']);
 
@@ -185,6 +194,12 @@ const lit = (x: number, y: number) => (Math.abs(Math.sin(x * 12.9898 + y * 78.23
 
 /** The outline of each part of a building (round parts as 16 corners). */
 const outlines = (b: Building) => partsOf(b).map((p) => (p.round ? Array.from({ length: 16 }, (_, i) => ({ x: p.x + Math.cos((i / 16) * Math.PI * 2) * (p.w / 2), y: p.y + Math.sin((i / 16) * Math.PI * 2) * (p.w / 2) })) : partShape(p)));
+
+/** Candles burning on the floor (map/lived.ts) or in the picture of a table or a font. */
+const flames = (features: Feature[]) => [
+  ...livedIn(features, []).filter((f) => f.kind === 'lie-candles' || f.kind === 'lie-candle'),
+  ...features.filter((f): f is Extract<Feature, { t: 'furniture' }> => f.t === 'furniture' && (f.kind === 'candle stand' || (f.kind === 'font' && f.w > 1) || (f.kind === 'side table' && (f.v === 23 || f.v === 25)))),
+];
 
 /** Lamps lit on the tables, the bar and the desks among `features` (a pool of light and a little bloom each). */
 function candles(features: Feature[], lights: LightSpec['lights'], glows: LightSpec['glows']) {
@@ -220,6 +235,10 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
       const lamps: LightSpec['lights'] = [];
       for (const l of sources) lamps.push({ x: l.x, y: l.y, rx: Math.min(8, l.r) * 0.85, ry: Math.min(8, l.r) * 0.85, a: 0, k: 1, kind: 'fire' });
       candles(place.features, lamps, glows);
+      for (const f of flames(place.features)) {
+        lamps.push({ x: f.x, y: f.y, rx: 2.4, ry: 2.4, a: 0, k: 0.8, kind: 'fire' });
+        glows.push({ x: f.x, y: f.y, rx: 0.5, ry: 0.5, a: 0, color: BLOOM, alpha: 0.35 });
+      }
       const within = place.features.flatMap((f) => (f.t === 'building' ? outlines(f) : []));
       return { ambient: INDOOR_NIGHT, box, wash: [], sunGlow: null, lights, glows, roofs: [], indoor: { lights: lamps, within }, vignette: hour.vignette, sun: null };
     }
@@ -239,10 +258,22 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
         const deep = 2.4 + Math.min(0.8, f.w * 0.3);
         lights.push({ x: f.x + nx * deep * 0.45, y: f.y + ny * deep * 0.45, rx: deep, ry: Math.max(0.9, f.w * 0.75 + 0.35), a: Math.atan2(ny, nx), k: 1, kind: 'fire', rgb: DAYLIGHT });
       }
-      // (and the fires, a little: a warm pool round the hearth)
-      for (const l of sources) lights.push({ x: l.x, y: l.y, rx: Math.min(6, l.r) * 0.6, ry: Math.min(6, l.r) * 0.6, a: 0, k: 0.35, kind: 'fire' });
+      // (and the fires: warm on what stands nearest; over the floor it is in the floor's own shade, board/indoor.ts)
+      for (const l of sources) {
+        const r = Math.min(6, l.r) * 0.6;
+        lights.push({ x: l.x, y: l.y, rx: r, ry: r, a: 0, k: 0.45, kind: 'fire' });
+        glows.push({ x: l.x, y: l.y, rx: 1.9, ry: 1.9, a: 0, color: WARMED, alpha: 0.8, warms: true });
+      }
+      // (each candle a little flame of light of its own)
+      for (const f of flames(place.features)) glows.push({ x: f.x, y: f.y, rx: 1, ry: 1, a: 0, color: BLOOM, alpha: 0.2 });
+      // (hot in front of an open fire: out from it, so none falls outside its wall)
+      for (const f of place.features)
+        if (f.t === 'furniture' && (f.kind === 'forge' || f.kind === 'hearth')) {
+          const [r, out] = f.kind === 'forge' ? [2.6, 1.3] : [1.7, 0.8];
+          glows.push({ x: f.x - Math.sin(f.a) * out, y: f.y + Math.cos(f.a) * out, rx: r, ry: r, a: 0, color: EMBER, alpha: 0.34 });
+        }
       const inside = [...buildings.values()].flatMap(outlines);
-      return { ambient: INDOOR_DAY, box, wash: [], sunGlow: null, lights, glows, roofs: [], inside, vignette: hour.vignette, sun: null };
+      return { ambient: INDOOR_DAY, box, wash: [], sunGlow: null, lights: [], indoor: { lights, within: inside }, glows, roofs: [], inside, vignette: hour.vignette, sun: null };
     }
     return { ambient: null, box, wash: [], sunGlow: null, lights, glows, roofs: [], vignette: null, sun: null };
   }
@@ -372,7 +403,7 @@ export function lightMap(spec: LightSpec): HTMLCanvasElement | null {
   g.setTransform(px, 0, 0, px, -box.x * px, -box.y * px);
   g.fillStyle = css(spec.ambient);
   if (spec.inside) {
-    g.fillStyle = '#fff';
+    g.fillStyle = css(YARD);
     g.fillRect(box.x, box.y, box.w, box.h);
     g.fillStyle = css(spec.ambient);
     g.beginPath();

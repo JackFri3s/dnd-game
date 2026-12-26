@@ -134,7 +134,7 @@ export type Feature = (
       /** Its walls: the outline (with doorways) and the walls between rooms. */
       walls?: number[][];
       /** How it was made, so its upper floor can be made later with the same shape. */
-      spec?: { seed: number; c: Point; u: Point; n: Point; W: number; D: number; shape: string };
+      spec?: { seed: number; c: Point; u: Point; n: Point; W: number; D: number; shape: string; wealth?: 'poor' | 'rich' };
       /**
        * For drawing it (villages; older buildings have none): its roof covering, how many storeys
        * tall it stands, where its chimneys come through the roof (map squares) and whether they smoke.

@@ -8,11 +8,12 @@
 // Outside the floors it is white (no change), so it can lie over the whole map.
 
 import type { Feature, Place } from '../../../shared/places.ts';
-import { furnitureKey, placeSalt } from '../../../shared/art.ts';
+import { placeSalt } from '../../../shared/art.ts';
 import { makeNoise, makeRng } from '../../../shared/random.ts';
 import type { LoadedArt } from '../art.ts';
 import { spriteFor, thingBox } from '../art.ts';
-import { buildingTurns, drawnAt } from '../map/clutter.ts';
+import { buildingTurns, drawnAt, pictureOf } from '../map/clutter.ts';
+import { gapsOf, settle, type Gaps } from '../map/settle.ts';
 
 type Ctx = CanvasRenderingContext2D;
 type Pt = { x: number; y: number };
@@ -20,6 +21,8 @@ type Furniture = Extract<Feature, { t: 'furniture' }>;
 
 /** Things lying flat on the floor: no drop shadow, only a faint edge. */
 const FLAT = new Set(['rug', 'bedroll', 'planks', 'bones', 'coal']);
+/** How far the light of a flame shows on the floor by day. */
+const SHINES: Record<string, number> = { forge: 3.5, hearth: 2.9, oven: 2, altar: 1.8, 'candle stand': 1.7, lantern: 2 };
 /** Tall things throw a longer shadow. */
 const TALL = new Set(['shelf', 'cupboard', 'wine rack', 'keg', 'rack', 'tool rack', 'hearth', 'oven', 'forge', 'bar', 'stall', 'bed', 'heap', 'stores', 'barrels', 'crates', 'partition']);
 
@@ -52,7 +55,7 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
   // what stands on them reads bright; the light over the room is kept pale, see board/light.ts) ----
   const out = canvas();
   const g = ctx(out);
-  g.fillStyle = 'rgb(212,194,174)';
+  g.fillStyle = 'rgb(246,240,231)';
   g.beginPath();
   for (const f of floors) path(g, f.poly);
   g.fill();
@@ -65,7 +68,7 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
   for (let j = 0; j < NH; j++)
     for (let i = 0; i < NW; i++) {
       const n = noise(i / 2, j / 2, 4) * 0.65 + noise(i / 2 + 31, j / 2 + 17, 1.6) * 0.35;
-      const v = Math.round(255 * (0.83 + n * 0.22));
+      const v = Math.round(255 * (0.88 + n * 0.18));
       const o = (j * NW + i) * 4;
       img.data[o] = v;
       img.data[o + 1] = Math.round(v * 0.985);
@@ -114,6 +117,17 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
     const bar = furniture.find((f) => f.kind === 'bar' && inside(f, fl.poly));
     // (in front of the bar: a square out from it)
     const heart = bar ? { x: bar.x - Math.sin(bar.a) * 1.1, y: bar.y + Math.cos(bar.a) * 1.1 } : c;
+    // (a smithy's floor is worn where the smith goes: from the fire to the anvil, on to the tub)
+    const [forge, anvil, tub] = ['forge', 'anvil', 'quench'].map((kind) => furniture.find((f) => f.kind === kind && inside(f, fl.poly)));
+    if (forge && anvil) {
+      wg.lineWidth = 1.5;
+      wg.globalAlpha = 0.6;
+      wg.beginPath();
+      wg.moveTo(forge.x - Math.sin(forge.a) * 1.4, forge.y + Math.cos(forge.a) * 1.4);
+      wg.lineTo(anvil.x, anvil.y);
+      if (tub) wg.lineTo(tub.x, tub.y);
+      wg.stroke();
+    }
     for (const d of ds) {
       // (a step into the room, square to the door's wall)
       const nx = -Math.sin(d.a);
@@ -152,6 +166,62 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
   }
   g.restore();
 
+  // Soot round the fires: black by the forge and thinning out over the floor in blotches, with coal
+  // dust where the coal lies; a little by a hearth. (The fire's own light lies over it: board/light.ts.)
+  const smudge = (x: number, y: number, r: number, alpha: number) => {
+    const s = g.createRadialGradient(x, y, 0, x, y, r);
+    s.addColorStop(0, `rgba(26,22,20,${alpha})`);
+    s.addColorStop(0.45, `rgba(26,22,20,${alpha * 0.55})`);
+    s.addColorStop(1, 'rgba(26,22,20,0)');
+    g.fillStyle = s;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  for (const f of furniture) {
+    const fl = floors.find((q) => inside(f, q.poly));
+    if (!fl || (f.kind !== 'forge' && f.kind !== 'hearth' && f.kind !== 'coal')) continue;
+    g.save();
+    g.beginPath();
+    path(g, fl.poly);
+    g.clip();
+    if (f.kind === 'forge') {
+      g.fillStyle = 'rgba(26,24,24,0.2)';
+      g.fill();
+      smudge(f.x, f.y, 3, 0.6);
+      for (let i = 0; i < 60; i++) {
+        const [a, d] = [rng() * Math.PI * 2, 1.2 + rng() * 5];
+        smudge(f.x + Math.cos(a) * d, f.y + Math.sin(a) * d, 0.25 + rng() * 0.8, 0.75 * (1 - d / 8));
+      }
+    } else smudge(f.x - Math.sin(f.a) * 0.4, f.y + Math.cos(f.a) * 0.4, f.kind === 'coal' ? 1.2 : 1.5, 0.42);
+    g.restore();
+  }
+  // Firelight on the floor in front of each fire: warm and bright close by, broken up a little, gone
+  // a few squares out.
+  for (const f of furniture) {
+    const fl = floors.find((q) => inside(f, q.poly));
+    const reach = SHINES[f.kind];
+    if (!fl || !reach) continue;
+    g.save();
+    g.beginPath();
+    path(g, fl.poly);
+    g.clip();
+    const shine = (x: number, y: number, r: number, alpha: number) => {
+      const s = g.createRadialGradient(x, y, 0, x, y, r);
+      s.addColorStop(0, `rgba(255,190,112,${alpha})`);
+      s.addColorStop(0.4, `rgba(255,164,84,${alpha * 0.62})`);
+      s.addColorStop(0.75, `rgba(240,140,70,${alpha * 0.2})`);
+      s.addColorStop(1, 'rgba(230,130,60,0)');
+      g.fillStyle = s;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    };
+    const at = { x: f.x - Math.sin(f.a) * 0.4, y: f.y + Math.cos(f.a) * 0.4 };
+    shine(at.x, at.y, reach, reach > 2.5 ? 0.85 : 0.6);
+    for (let i = 0; i < 14; i++) {
+      const [a, d] = [rng() * Math.PI * 2, reach * (0.3 + rng() * 0.5)];
+      shine(at.x + Math.cos(a) * d, at.y + Math.sin(a) * d, 0.4 + rng() * 0.7, 0.3 * (1 - d / reach));
+    }
+    g.restore();
+  }
+
   // Dark where the floor meets the walls: a broad shade a square or so out (deepest in the
   // corners, where two walls' shade overlaps), and a tight, dark line right at the wall's foot.
   const walls = place.features.flatMap((f) => (f.t === 'building' && f.walls ? f.walls : []));
@@ -175,9 +245,9 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalCompositeOperation = 'multiply';
   for (const [width, blur, alpha] of [
-    [1.8, 0.55, 0.5],
-    [0.8, 0.2, 0.55],
-    [0.5, 0.06, 0.45],
+    [1.6, 0.5, 0.26],
+    [0.8, 0.2, 0.45],
+    [0.5, 0.06, 0.42],
   ]) {
     wallLines(width);
     g.filter = `blur(${Math.max(0.6, blur * px)}px)`;
@@ -193,10 +263,11 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
   const sc = ctx(sil);
   const tc = ctx(tall);
   const turnOf = buildingTurns(place.features);
+  const gaps = gapsOf(place.features, turnOf);
   for (const f of furniture) {
     if (FLAT.has(f.kind)) continue;
     const c = TALL.has(f.kind) ? tc : sc;
-    outline(c, f, art, place.seed, turnOf(f));
+    outline(c, f, art, place.seed, turnOf(f), gaps(f));
   }
   for (const f of place.features) if (f.t === 'column' && f.bid) outline(tc, { t: 'furniture', kind: 'pillar', x: f.x, y: f.y, w: f.r * 2, h: f.r * 2, a: 0 }, null, place.seed);
   const tint = (c: HTMLCanvasElement) => {
@@ -220,8 +291,8 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
     [sil, 0.04, 0.05, 0.62],
     [tall, 0.06, 0.06, 0.66],
     // (a broad, faint shade round everything that stands on the floor: the references' deep shade under furniture)
-    [sil, 0.06, 0.32, 0.3],
-    [tall, 0.1, 0.4, 0.35],
+    [sil, 0.06, 0.32, 0.22],
+    [tall, 0.1, 0.4, 0.26],
   ] as [HTMLCanvasElement, number, number, number][]) {
     g.filter = `blur(${Math.max(0.6, blur * px)}px)`;
     g.globalAlpha = alpha;
@@ -256,7 +327,7 @@ export async function bakeIndoor(place: Place, art: LoadedArt | null, px: number
 }
 
 /** A piece of furniture's outline (its picture's, at its own size), filled black. */
-function outline(c: Ctx, f0: Furniture, art: LoadedArt | null, seed: number, base = 0) {
+function outline(c: Ctx, f0: Furniture, art: LoadedArt | null, seed: number, base = 0, gaps?: Gaps) {
   const f = drawnAt(f0, base);
   const k = typeof f.s === 'number' && Number.isFinite(f.s) ? Math.min(1.15, Math.max(0.85, f.s)) : 1;
   const w = f.w * k;
@@ -264,11 +335,11 @@ function outline(c: Ctx, f0: Furniture, art: LoadedArt | null, seed: number, bas
   c.save();
   c.translate(f.x, f.y);
   if (f.a) c.rotate(f.a);
-  const n = art ? spriteFor(art, [furnitureKey(f.kind)], seed, placeSalt(f.x, f.y), f.v, f) : null;
+  const n = art ? spriteFor(art, [pictureOf(f).key], seed, placeSalt(f.x, f.y), pictureOf(f).v, f) : null;
   const sp = n !== null && art ? art.index.sprites[n] : null;
   const img = sp && art ? art.images[sp.a] : null;
   if (sp && img && sp.w && art) {
-    const b = thingBox(furnitureKey(f.kind), sp, w, h);
+    const b = settle(f.kind, thingBox(pictureOf(f).key, sp, w, h), f.w, f.h, gaps);
     c.drawImage(img, sp.x * art.k, sp.y * art.k, sp.w * art.k, sp.h * art.k, b.x, b.y, b.w, b.h);
   } else {
     c.fillStyle = '#000';
