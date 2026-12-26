@@ -142,7 +142,7 @@ function washTexture(stroke: Stroke): Texture {
   canvas.height = 2;
   const ctx = canvas.getContext('2d')!;
   const fade = ctx.createLinearGradient(0, 0, 128, 0);
-  const [most, least] = stroke === 'far' ? [0.16, 0] : [0.34, 0.04];
+  const [most, least] = stroke === 'far' ? [0.12, 0] : [0.3, 0.03];
   for (let i = 0; i <= 8; i++) fade.addColorStop(i / 8, `rgba(${paints[stroke].wash.join(',')},${least + (most - least) * (1 - i / 8) ** 2})`);
   ctx.fillStyle = fade;
   ctx.fillRect(0, 0, 128, 2);
@@ -188,7 +188,9 @@ function brushed(points: Drawn[], wide: number, stroke: Stroke, closed: boolean)
 }
 
 /** How round the corners are: the middle of the corner's own square stays well inside. */
-const ROUND = 1.25;
+const ROUND = 1.3;
+/** A long edge is drawn in several swings of the brush, about this many squares each. */
+const SWING = 6;
 
 /** The edge of the squares that count, round and a little uneven, stopping at the walls. */
 export function reachEdge({ box, squares, behind, walls, board }: Pick<ReachSpec, 'box' | 'squares' | 'behind' | 'walls' | 'board'>): Drawn[] {
@@ -211,13 +213,16 @@ export function reachEdge({ box, squares, behind, walls, board }: Pick<ReachSpec
     }
   });
   const [mx, my] = [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2];
-  // (drawn by hand: it sways, more on a long line, never as far as the next square's middle)
-  const sway = squares > 6 ? 0.36 : 0.14;
-  for (const p of out) {
-    const k = ((noise(p.x / 2.6 + 11, p.y / 2.6 + 7) - 0.5) * sway) / Math.hypot(p.x - mx, p.y - my);
+  // (drawn by hand: it sways, never as far as the next square's middle; a long edge is made of
+  // swings that bow outwards and thin out where one ends and the next begins)
+  const long = squares > 3;
+  const swings = Math.round((2 * (x1 - x0 + y1 - y0)) / SWING);
+  for (const [i, p] of out.entries()) {
+    const swing = Math.sin(Math.PI * (((i / out.length) * swings + 0.35 * noise((i / out.length) * GRAIN, 21)) % 1));
+    const k = (long ? 0.4 * swing - 0.04 + (noise(p.x / 2.6 + 11, p.y / 2.6 + 7) - 0.5) * 0.12 : (noise(p.x / 2.6 + 11, p.y / 2.6 + 7) - 0.5) * 0.14) / Math.max(Math.abs(p.x - mx), Math.abs(p.y - my));
     p.x += (p.x - mx) * k;
     p.y += (p.y - my) * k;
-    p.full *= 0.86 + 0.28 * noise(p.x * 0.9, p.y * 0.9 + 40);
+    p.full *= (0.86 + 0.28 * noise(p.x * 0.9, p.y * 0.9 + 40)) * (long ? 0.3 + 0.85 * Math.min(1, swing * 2.2) : 1);
     if (behind.size) stopAtWall(p, mx, my, behind, walls);
     if (p.x < 0 || p.y < 0 || p.x > board.w || p.y > board.h) {
       p.x = Math.min(board.w, Math.max(0, p.x));
@@ -323,7 +328,7 @@ export function struckAt(from: Point, to: Point, strong: boolean, px: number): C
   const c = new Container();
   const len = Math.hypot(to.x - from.x, to.y - from.y);
   const [a, b] = [0.5, Math.max(0.6, len - 0.62)];
-  const wide = lineWidth('reach', px) * (strong ? 1.25 : 0.8);
+  const wide = lineWidth('reach', px) * (strong ? 1.5 : 1.1);
   const n = Math.max(6, Math.ceil(len / 0.3));
   const bend = Math.min(0.35, len * 0.06);
   const points: Drawn[] = [];

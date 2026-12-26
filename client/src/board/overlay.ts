@@ -989,7 +989,7 @@ export class Overlay {
     const cls = `g.token.${t.kind}${t.hidden ? '.hidden-token' : ''}${t.selected ? '.selected' : ''}${t.dragging ? '.dragging' : ''}${t.current ? '.current' : ''}${t.out === 'out' ? '.down' : ''}${t.out === 'dying' ? '.dying' : ''}${t.out === 'stable' ? '.stable' : ''}`;
     const whole = css.get(cls);
     // (on the DM's map, a creature the party can't see is faded)
-    c.alpha = whole.opacity * (t.editing ? 0.45 : 1) * (t.unseen ? 0.62 : 1) * (t.outOfReach ? 0.5 : 1) * (t.ghost ? 0.5 : 1);
+    c.alpha = whole.opacity * (t.editing ? 0.45 : 1) * (t.unseen ? 0.62 : 1) * (t.outOfReach ? 0.62 : 1) * (t.ghost ? 0.5 : 1);
     tags.alpha = c.alpha;
     // No rings: a pale light on the ground under the one picked (or dragged), and a warm glow
     // under the one whose turn it is.

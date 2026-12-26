@@ -177,7 +177,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     // The range shows on this screen only.
     highlight.setLocal({
       tokenId: p.attackerId,
-      kind: p.kind === 'attack' || p.kind === 'act' ? 'range' : 'spell',
+      kind: (p.kind === 'attack' && !p.cast) || p.kind === 'act' ? 'range' : 'spell',
       feet: p.rangeFt,
       label: p.label,
       ...(p.kind === 'attack' && p.longFt ? { longFeet: p.longFt } : {}),
