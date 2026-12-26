@@ -114,6 +114,12 @@ export class GameStore {
     this.set({ ...EMPTY });
   }
 
+  /** Stops trying to get into a game; this device doesn't forget it. */
+  stop() {
+    this.disconnect();
+    this.set({ ...EMPTY });
+  }
+
   request<K extends RequestName>(type: K, args: Requests[K]['args']) {
     if (!this.conn) return Promise.reject(new Error('Not in a game.'));
     return this.conn.request(type, args);

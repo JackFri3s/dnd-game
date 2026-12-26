@@ -76,6 +76,18 @@ export async function joinAsPlayer(t, page, code, name) {
   await page.getByRole('button', { name: 'Join as a player' }).click();
 }
 
+/** This device was last in its game that long ago. Leaves it on the Settings page: open the game's page next. */
+export async function awayFor(t, page, minutes) {
+  // (leaving the game's page notes the time once more, so that comes first)
+  await page.goto(t.base + '/settings');
+  await page.evaluate((ms) => {
+    for (const key of ['dnd.session.player', 'dnd.session.dm']) {
+      const saved = JSON.parse(localStorage.getItem(key));
+      if (saved) localStorage.setItem(key, JSON.stringify({ ...saved, at: saved.at - ms }));
+    }
+  }, minutes * 60_000);
+}
+
 /**
  * A Main Screen with a new game, a DM with a new campaign (none if `campaign` is null), and
  * players who joined. Each player gets a simple character, or the one described in
