@@ -208,17 +208,17 @@ function porchDrawing(place: Place, doors: OuterDoor[], climate: Climate): Porch
     if (climate === 'snow' || climate === 'desert') {
       // (each drift three times, smaller and smaller, so it thins out at its edge)
       const drift = (u: number, v: number, ru: number, rv: number) => {
-        const ring = Array.from({ length: 8 }, (_, i) => ({ c: Math.cos((i / 8) * Math.PI * 2) * ru, s: Math.sin((i / 8) * Math.PI * 2) * rv, k: 0.6 + rng() * 0.75 }));
+        const ring = Array.from({ length: 6 }, (_, i) => ({ c: Math.cos((i / 6) * Math.PI * 2) * ru, s: Math.sin((i / 6) * Math.PI * 2) * rv, k: 0.6 + rng() * 0.75 }));
         [1, 0.76, 0.5].forEach((k, n) => put(`drift-${n}`, smoothBlob(ring.map((e) => at(u + e.c * e.k * k, v + e.s * e.k * k)))));
       };
       const w = stone ? door / 2 + (grand ? 0.5 : 0.26) : 0;
       const far = grand ? 0.36 * grand : deep;
       for (const side of [-1, 1]) {
         const u = side < 0 ? -(w || left) : w || right;
-        for (let v = 0.05; v < far; v += span(0.14, 0.3)) drift(u - side * span(-0.02, 0.1), v, span(0.09, 0.2), span(0.14, 0.26));
+        for (let v = 0.05; v < far; v += span(0.2, 0.34)) drift(u - side * span(-0.02, 0.1), v, span(0.09, 0.2), span(0.14, 0.26));
         // (more in the corner at the wall, a little along the open edge)
         drift(u - side * 0.12, 0.08, span(0.2, 0.34), span(0.1, 0.18));
-        if (porch) for (let t = 0.25; t < Math.abs(u) - door / 2; t += span(0.25, 0.5)) drift(u - side * t, deep - span(0, 0.07), span(0.18, 0.32), span(0.05, 0.1));
+        if (porch) for (let t = 0.25; t < Math.abs(u) - door / 2; t += span(0.32, 0.55)) drift(u - side * t, deep - span(0, 0.07), span(0.18, 0.32), span(0.05, 0.1));
       }
     }
 
