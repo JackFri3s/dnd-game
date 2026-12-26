@@ -1,13 +1,13 @@
 import { kindName, packKind, several, turnPlaces } from '../../../shared/groups.ts';
 import { downState } from '../down.ts';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { speedWithLoad } from '../../../shared/magic.ts';
 import { TurnFace } from './TurnFace.tsx';
 import { GroupTurn, type GroupOnMap } from './GroupTurn.tsx';
 import { MonsterHelper } from './MonsterHelper.tsx';
 import { HelpButton, openRulesHelp } from './RulesHelp.tsx';
 import { useReveal } from './reveal.ts';
-import type { Advantage, DiceRoll, RoomState, SpellCast, Token, TokenStats } from '../../../shared/protocol.ts';
+import type { Advantage, DiceRoll, RoomState, SpellCast, Token, TokenStats, TurnUse } from '../../../shared/protocol.ts';
 import type { LocalHighlight } from './Actions.tsx';
 import { ABILITIES, ABILITY_NAMES, classLevels, mod, signed, type Ability, type RulesData, type RulesMonster } from '../../../shared/rules.ts';
 import { attacksLeft, attacksOf, multiattackNames, useMonster } from '../../../shared/monster-turn.ts';
@@ -691,7 +691,6 @@ export function CombatBar({ store, state, token, about, onBack }: {
   const u = token ? used(token) : {};
   const ch = token?.characterId ? state.characters.find((c) => c.id === token.characterId) : undefined;
   const { loaded, left } = token ? moveLeft(state, token) : { loaded: { speed: 0, note: '' }, left: 0 };
-  const toggle = (what: 'action' | 'bonus' | 'reaction') => token && run(store.request('combat:use', { tokenId: token.id, what, value: !u[what] }));
   const atZero = !!ch && ch.hp.current <= 0;
   // Extra Attack: the attacks still to make with this turn's Attack action.
   const attacksLeft = ch ? attacksPerAction(classLevels(ch)) - (u.attacks ?? 0) : 0;
@@ -733,16 +732,9 @@ export function CombatBar({ store, state, token, about, onBack }: {
           {/* At 0 HP there is nothing to do but the death save (shown with your hit points). */}
           {!atZero && <>
           {/* What's left this turn, as small chips (Dash, Disengage and Dodge are with the actions). */}
-          <div className="use-chips" data-i18n="turn">
-            {(['action', 'bonus', 'reaction'] as const).map((w) => (
-              <button key={w} className={`use-button ${u[w] ? 'used' : ''}`} onClick={() => toggle(w)} aria-pressed={!!u[w]} disabled={!!u[w]} title={u[w] ? 'Used this turn (the DM can give it back)' : 'Mark as used'}>
-                {{ action: 'Action', bonus: 'Bonus', reaction: 'Reaction' }[w]}
-                {/* (ready: just the word; once used it's crossed out and says so) */}
-                {w === 'action' && u.attacks && attacksLeft > 0 ? <small>{`${attacksLeft} attack${attacksLeft > 1 ? 's' : ''} left`}</small> : u[w] ? <small>used</small> : null}
-              </button>
-            ))}
+          <UseSigns used={u} attacksLeft={attacksLeft}>
             <b className="turn-feet" title="Movement left this turn" data-testid="feet-left">{`${formatDistance(left, unit)} left`}</b>
-          </div>
+          </UseSigns>
           </>}
         </>
       ) : about ? (
@@ -763,6 +755,40 @@ export function CombatBar({ store, state, token, about, onBack }: {
       )}
       {error && <p className="error">{error}</p>}
     </div>
+  );
+}
+
+const USES = ['action', 'bonus', 'reaction'] as const;
+const USE_NAMES = { action: 'Action', bonus: 'Bonus', reaction: 'Reaction' };
+/** What each is for, in one line, and its entry in the rules help. */
+const USE_MEANS = {
+  action: { term: 'action', line: 'One each turn: attack, cast a spell, Dash, Dodge, Help or Hide.' },
+  bonus: { term: 'bonus-action', line: 'One quick extra a turn, only for what says Bonus.' },
+  reaction: { term: 'reaction', line: "One each round, also on someone else's turn. You are asked when you can use it." },
+};
+
+/** What's left this turn, as signs: a full mark is ready, an empty one used. A tap says what it is and changes nothing. */
+function UseSigns({ used, attacksLeft, children }: { used: TurnUse; attacksLeft: number; children: ReactNode }) {
+  const [open, setOpen] = useState<(typeof USES)[number] | null>(null);
+  return (
+    <>
+      <div className="use-signs" data-i18n="turn">
+        {USES.map((w) => (
+          <button key={w} className={`use-sign ${used[w] ? 'used' : ''}`} onClick={() => setOpen(open === w ? null : w)} aria-expanded={open === w} data-testid={`sign-${w}`}>
+            <i aria-hidden="true" />
+            <span>{USE_NAMES[w]}</span>
+            {/* (ready: just the word; once used it's crossed out and says so) */}
+            {w === 'action' && used.attacks && attacksLeft > 0 ? <small>{`${attacksLeft} attack${attacksLeft > 1 ? 's' : ''} left`}</small> : used[w] ? <small>used</small> : null}
+          </button>
+        ))}
+        {children}
+      </div>
+      {open && (
+        <p className="hint use-means" role="status" data-testid="use-means">
+          <span>{USE_MEANS[open].line}</span> {used[open] && <span>Used: the DM can give it back.</span>} <HelpButton term={USE_MEANS[open].term} label={USE_NAMES[open]} />
+        </p>
+      )}
+    </>
   );
 }
 
@@ -1053,11 +1079,11 @@ export function CombatPanel({
               </div>
               {apart && !!combat.together?.length && <button className="button block" onClick={() => setApart(false)} data-testid="group-again">Back to the group</button>}
               <MonsterHelper key={current.id} store={store} state={state} token={current} monster={monster} onRoll={(r) => onRoll?.(r)} />
-              <AttackCards key={current.id} store={store} state={state} monster={monster} token={current} targeting={targeting} />
+              <AttackCards key={`attacks-${current.id}`} store={store} state={state} monster={monster} token={current} targeting={targeting} />
             </>
           )}
           <h3 className="label-caps">This turn</h3>
-          <TurnUse store={store} state={state} token={current} />
+          <TurnLeft key={`use-${current.id}`} store={store} state={state} token={current} monster={monster} />
           <TurnOptions store={store} state={state} token={current} />
           {monster && targeting && (
             <>
@@ -1092,8 +1118,8 @@ function HpChange({ store, token, onMore }: { store: GameStore; token: Token; on
     <>
       <div className="row hp-change">
         <input className="qty" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} placeholder="0" aria-label={`Hit points for ${token.name}`} />
-        <button className="button small" onClick={() => change(-1)}>Damage</button>
-        <button className="button small" onClick={() => change(1)}>Heal</button>
+        <button className="button small" disabled={!Number(amount)} onClick={() => change(-1)}>Damage</button>
+        <button className="button small" disabled={!Number(amount)} onClick={() => change(1)}>Heal</button>
         <span className="grow" />
         <button className="text-button" onClick={onMore} data-testid="fight-conditions">Conditions</button>
       </div>
@@ -1102,14 +1128,16 @@ function HpChange({ store, token, onMore }: { store: GameStore; token: Token; on
   );
 }
 
-/** What a creature has left this turn: movement, its action, bonus action and reaction (tap to mark one used or give it back). */
-function TurnUse({ store, state, token }: { store: GameStore; state: RoomState; token: Token }) {
+/** What a creature has left this turn: movement, its action, bonus action and reaction. Marked by hand only on purpose: for a house rule, or something done at the table. */
+function TurnLeft({ store, state, token, monster }: { store: GameStore; state: RoomState; token: Token; monster?: RulesMonster }) {
   const { unit } = useSettings();
   const { used } = combatInfo(state);
   const u = used(token);
   const { left } = moveLeft(state, token);
+  const more = monster && u.attacks ? attacksLeft(u, monster) : 0;
+  const [byHand, setByHand] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const toggle = (what: 'action' | 'bonus' | 'reaction') =>
+  const mark = (what: (typeof USES)[number]) =>
     store.request('combat:use', { tokenId: token.id, what, value: !u[what] }).then(() => setError(null), (e: Error) => setError(e.message));
   return (
     <>
@@ -1118,13 +1146,26 @@ function TurnUse({ store, state, token }: { store: GameStore; state: RoomState; 
           <b>{formatDistance(left, unit)}</b>
           <small>Movement</small>
         </span>
-        {(['action', 'bonus', 'reaction'] as const).map((w) => (
-          <button key={w} className={`turn-use-box ${u[w] ? 'used' : ''}`} onClick={() => toggle(w)} aria-pressed={!!u[w]} title={u[w] ? 'Used this turn: tap to give it back' : 'Tap to mark it used'}>
+        {USES.map((w) => (
+          <span key={w} className={`turn-use-box ${u[w] ? 'used' : ''}`} data-testid={`left-${w}`}>
             <b>{u[w] ? 'Used' : 'Ready'}</b>
-            <small>{{ action: 'Action', bonus: 'Bonus', reaction: 'Reaction' }[w]}</small>
-          </button>
+            <small>{w === 'action' && more ? `${more} attack${more > 1 ? 's' : ''} left` : USE_NAMES[w]}</small>
+          </span>
         ))}
       </div>
+      <button className="text-button" onClick={() => setByHand(!byHand)} aria-expanded={byHand} data-testid="mark-by-hand">Mark by hand</button>
+      {byHand && (
+        <div className="stack-sm">
+          <p className="hint">For a house rule, or something done at the table.</p>
+          <div className="button-row">
+            {USES.map((w) => (
+              <button key={w} className="button small" onClick={() => mark(w)} data-testid={`mark-${w}`}>
+                {u[w] ? { action: 'Give the Action back', bonus: 'Give the Bonus Action back', reaction: 'Give the Reaction back' }[w] : { action: 'Mark the Action used', bonus: 'Mark the Bonus Action used', reaction: 'Mark the Reaction used' }[w]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {error && <p className="error">{error}</p>}
     </>
   );
@@ -1283,8 +1324,8 @@ export function TokenStatus({ store, state, token, rules, dm }: { store: GameSto
             <strong data-testid="token-hp">{hp.current}</strong> / {hp.max} HP{hp.temp ? ` (+${hp.temp})` : ''}
           </span>
           <input className="qty" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} placeholder="0" aria-label="HP amount" />
-          <button className="button small" onClick={() => change(-1)}>Damage</button>
-          <button className="button small" onClick={() => change(1)}>Heal</button>
+          <button className="button small" disabled={!Number(amount)} onClick={() => change(-1)}>Damage</button>
+          <button className="button small" disabled={!Number(amount)} onClick={() => change(1)}>Heal</button>
         </div>
       )}
       {spellsOn(token, state.tokens).length > 0 && <SpellPills spells={spellsOn(token, state.tokens)} />}
@@ -1437,14 +1478,14 @@ export function MonsterBlock({ store, state, monster, token, targeting, dm }: { 
                 <p className="prose">
                   <strong>{l.name}.</strong> {l.desc}
                 </p>
-                <button
+                {(named || fighting) && <button
                   className="button small"
                   disabled={!!noLegendary}
-                  onClick={() => (named ? targeting.start({ ...attackAim(token, named)!, label: `${l.name} (${named.name})`, legendary: true }) : fighting && setUsed({ actions: used.actions + 1 }))}
+                  onClick={() => (named ? targeting.start({ ...attackAim(token, named)!, label: `${l.name} (${named.name})`, legendary: true }) : setUsed({ actions: used.actions + 1 }))}
                   data-testid={`legendary-${l.name}`}
                 >
                   Use{named ? `: ${named.name}` : ''}
-                </button>
+                </button>}
               </div>
             );
           })}

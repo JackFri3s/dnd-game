@@ -331,8 +331,8 @@ export const combatRequests = {
     if (!combat || !token) throw new GameError('Not in a fight.');
     requireDmOrOwner(me, token.ownerId);
     if (!['action', 'bonus', 'reaction', 'dash', 'disengage', 'dodge', 'sneak', 'slot'].includes(msg.what)) throw new GameError('Unknown.');
-    // Players can mark something used, but only the DM gives it back (fixing a mistake).
-    if (me.role !== 'dm' && !msg.value && ['action', 'bonus', 'reaction', 'slot'].includes(msg.what)) throw new GameError('Only the DM can give that back.');
+    // What a turn has left is counted by itself: only the DM marks it by hand (a house rule, a mistake), used or given back.
+    if (me.role !== 'dm' && ['action', 'bonus', 'reaction', 'slot'].includes(msg.what)) throw new GameError('Only the DM marks that by hand.');
     const what = msg.what;
     if ((what === 'dash' || what === 'disengage' || what === 'dodge') && msg.value) {
       // Dash, Disengage and Dodge take the Action (Cunning Action: the Bonus Action). The DM may
@@ -507,6 +507,8 @@ export const combatRequests = {
     const token = room.tokens[msg.tokenId];
     if (!token) throw new GameError('Token not found.');
     requireDmOrOwner(me, token.ownerId);
+    // Starting it takes the Bonus Action.
+    if (msg.on && !token.raging) planUse(room, me, token, { takes: 'bonus' })();
     token.raging = !!msg.on;
     return game.commit(room);
   },

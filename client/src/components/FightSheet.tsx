@@ -197,10 +197,7 @@ function movesOf(store: GameStore, state: RoomState, kit: Kit, minSlot: number, 
     ...(kit.rageNumber && !me.raging
       ? [other('rage', 'Rage', `${kit.rageNumber.value} damage, resist B/P/S`, 9, {
           on: ['self'], cost: 'bonus', rangeFt: null, price: 'Bonus',
-          run: async () => {
-            await store.request('combat:rage', { tokenId: me.id, on: true });
-            await store.request('combat:use', { tokenId: me.id, what: 'bonus', value: true });
-          },
+          run: () => store.request('combat:rage', { tokenId: me.id, on: true }).then(() => null),
         })]
       : []),
     other('hide', 'Hide', 'Stealth check of 15, out of sight first', 2, { on: ['self'], cost: 'action', rangeFt: null, price: 'Action', run: () => store.request('combat:act', { what: 'hide', tokenId: me.id }).then((r) => r.roll) }),
