@@ -44,6 +44,13 @@ A helper gets file paths and a short brief, never the chat. One at a time; two o
 - Bigger or visual changes: agree on the direction with Noah first, with mockups or films.
 - Replacing a feature removes its old code, styles and tests.
 
+## Less code
+Once the plan is set, write the smallest change that does all of it:
+- Stop at the first that works: not needed, already in this repo, built into the language or browser, an installed dependency, new code.
+- Nothing "for later": no wrappers, options or settings nobody asked for. Removing beats adding.
+- A bug: check every caller, then fix the cause once, in the shared code.
+- Never cut: input checks, care for saved data and secrets, accessibility, or anything Noah asked for.
+
 ## Testing: once, at the end of a feature
 - Build the whole feature first, writing its tests as you go. No typecheck, tests or measurements in between.
 - Then one run: `typecheck`, `lint:unused`, `test:unit`, the browser tests of what changed, and tap speed if the map or its state changed. CI runs the full suite (no browser tests when only Markdown changed).
