@@ -1,0 +1,13 @@
+# What the code map (graphify) leaves out: generated or data only.
+node_modules/
+dist/
+art-build/
+.wrangler/
+.claude/
+docs/demo-day/
+package-lock.json
+worker/worker-configuration.d.ts
+client/src/rules/*.json
+client/src/i18n/es.json
+scripts/art/mapping.json
+tests/unit/fixtures/

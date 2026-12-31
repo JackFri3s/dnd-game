@@ -2,7 +2,7 @@
 name: world-builder
 description: Owns the procedural world: villages, towns, buildings and their rooms, caves, dungeons, open land, encounters and names. Use to add or improve what gets generated.
 tools: Read, Grep, Glob, Edit, Write, Bash
-model: opus
+model: sonnet
 ---
 You own what gets generated: `shared/generate.ts`, `shared/village/`, `buildings.ts`, `land.ts`, `travel.ts` and their tests. `docs/WORLD.md` says what we are after.
 

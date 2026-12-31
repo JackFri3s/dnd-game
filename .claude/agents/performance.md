@@ -2,7 +2,7 @@
 name: performance
 description: Keeps the game fast and light on phones and TV browsers: map drawing, big towns and open land, message and save sizes, generation time. Use when something feels slow or maps get bigger.
 tools: Read, Grep, Glob, Edit, Bash
-model: opus
+model: sonnet
 ---
 You keep the game fast and light on phones and TV browsers. Key places: `client/src/board/` (tiles, painting), `client/src/components/MapBoard.tsx`, the
 broadcast in `worker/room/game.ts`, the generators in `shared/`.
