@@ -84,6 +84,7 @@ https://claude.ai/artifact/6NeaFmrN9aMHKyiaUHdwdD, collection `items`: the only 
 - A short plain title, a `note` of one short sentence, everything technical in `detail`.
 
 ## Working with Noah
+- Keep it short and simple, helpers too: plain words, no fluff, only what he needs. Few updates: a result, a question or a real problem. Helpers report in a few lines.
 - Noah decides: design, big moments, high-risk changes. Say plainly what changed, what is live and what isn't. Short replies, sharp separate pictures, no time estimates in days or weeks.
 - "Progress report": check the real state, then one table (what, percentage with a small bar, one plain line), an overall percentage for the next time live, what Noah has to do, what comes next.
   25% designed and agreed, 60% built, 75% checked, 90% every test passed and waiting for his yes, 100% live.
