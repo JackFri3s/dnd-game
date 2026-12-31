@@ -5,6 +5,8 @@ Keep this under 40 lines: replace, don't add. The to-do list holds what's next; 
 **Live:** `main` 82f5559, art `index-21.json`.
 **Active task:** none. Next single step: item `reach1`: review the diff of the reach branch and show Noah its pictures.
 
+**Waiting for Noah:** branch `claude/project-thread-3vop80`, every sent field marked in `shared/audience.ts`. Not on `main`.
+
 ## Paused work
 Stopped by the usage limit, **not reviewed**: read each diff before merging. The branches are not on GitHub. They are in the private bucket `ctm-dnd-source`,
 `backup/2026-12-31/`: `work-7.bundle` (code) and `pictures-7.tgz` (pictures, films). Fetch with the Cloudflare key saved on the environment, then

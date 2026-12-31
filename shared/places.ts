@@ -1,6 +1,7 @@
 // Places: the world is a set of maps (a village, a building's interior, a cave...)
 // linked by entrances. Each is generated from a seed and can be edited by the DM.
 
+import { place, strip } from './audience.ts';
 import type { Biome } from './biomes.ts';
 import type { UndergroundKind } from './underground.ts';
 import type { Trap } from './traps.ts';
@@ -372,7 +373,6 @@ export const isTown = (p: Pick<Place, 'kind' | 'features'>) => p.kind === 'villa
 
 /** What players and the Main Screen may see of a place: no secrets, no hidden doors, no planned monsters. */
 export function publicPlace(p: Place): Place {
-  const { encounters: _, doors: __, explored: ___, traps: ____, loot: _____, shops: ______, stands: _______, ...rest } = p;
   // Secret doors nobody has found yet are just wall to the players.
   const hiddenDoors = p.features.filter((f): f is Door => f.t === 'door' && isHiddenDoor(p.doors, f));
   // (on whole hundredths, so they lie dead straight in their wall, and part of the building they're
@@ -385,7 +385,7 @@ export function publicPlace(p: Place): Place {
     return own.length ? { ...f, walls: [...f.walls, ...own.map((o) => o.line)] } : f;
   });
   const loose = filled.filter(({ d }) => !inside(d)).map((o) => o.line);
-  return { ...rest, features, walls: loose.length ? [...p.walls, ...loose] : p.walls, npcs: [], entrances: p.entrances.filter((e) => !e.hidden) };
+  return strip({ ...p, features, walls: loose.length ? [...p.walls, ...loose] : p.walls, entrances: p.entrances.filter((e) => !e.hidden) }, place);
 }
 
 /** A secret door the party hasn't found. */
