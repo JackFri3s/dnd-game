@@ -2,7 +2,8 @@
 
 Keep this under 40 lines: replace, don't add. The to-do list holds what's next; this holds only what a fresh session must know to go on.
 
-**Live:** `main` with the secrets fix (every field sent to players is marked in `shared/audience.ts`), art `index-21.json`.
+**Live:** `main` with the secrets fix (every field sent to players is marked in `shared/audience.ts`) and no circular imports, art `index-21.json`.
+Merging a paused branch: fight helpers are now in `components/fight.ts`, wall drawing in `map/walls.ts`, power effects in `board/fx/powers.ts`.
 **Active task:** none. Next single step: item `reach1`: review the diff of the reach branch and show Noah its pictures.
 
 ## Paused work
