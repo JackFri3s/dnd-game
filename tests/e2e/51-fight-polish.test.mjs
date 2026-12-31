@@ -53,7 +53,6 @@ export default async function (t) {
   await ana.getByRole('button', { name: 'Cancel' }).click();
 
   // Something else: the ideas, the words and the button stand above where the keyboard comes.
-  await openMore(ana);
   await ana.getByTestId('something-else').click();
   for (const el of [ana.locator('.idea-card .pill').last(), ana.getByLabel('What do you want to try?'), ana.getByTestId('idea-send')]) {
     const box = await el.boundingBox();

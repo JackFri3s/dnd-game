@@ -43,7 +43,6 @@ export default async function (t) {
   await toTurnOf(dm, ana);
   await openMore(ana);
   await ana.getByTestId('near-Goblin Boss').click();
-  await openMore(ana);
   await ana.getByTestId('something-else').click();
   await ana.getByLabel('What do you want to try?').fill('I kick the table over at him');
   await ana.getByTestId('idea-send').click();
@@ -65,7 +64,6 @@ export default async function (t) {
   if (/It works/.test(await result.innerText())) await result.filter({ hasText: 'Goblin Boss is Prone' }).waitFor();
 
   // Another one: the DM simply says no.
-  await openMore(ana);
   await ana.getByTestId('something-else').click();
   await ana.getByLabel('What do you want to try?').fill('I fly away');
   await ana.getByTestId('idea-send').click();
