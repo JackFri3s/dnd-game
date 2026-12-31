@@ -26,7 +26,7 @@ A helper gets file paths and a short brief, never the chat. One at a time; two o
 ## Guards
 `.claude/settings.json` may not be in effect in a project thread, so keep these yourself:
 - Never read or print `.env*` or `.dev.vars*`. No `rm -rf`. No `general-purpose` or `Explore` helpers.
-- Ask Noah before pushing to `main`, rebasing or adding a dependency. Pushing a thread's own work branch is fine.
+- Get Noah's yes before pushing to `main`, rebasing or adding a dependency. Pushing a thread's own work branch is fine.
 
 ## Finding things cheaply
 - Ask the code map first: `graphify def NAME`, `graphify callers NAME`, `graphify outline FILE`, `graphify importers FILE`. Then read only those lines (at most 150 at a time).
@@ -35,8 +35,10 @@ A helper gets file paths and a short brief, never the chat. One at a time; two o
 - Never print whole files or repeat unchanged code. Long output goes to a file; show the end.
 
 ## Working on it
-- **Plan gate:** before anything but a trivial one-file edit, 3 to 5 lines: files, tests, risk.
-- **Approval gate:** only tiny one-file edits go straight ahead. Wait for "Go" on several files, saved data or messages between screens, rules or math, and dependencies.
+- **STRICT, plan first:** no agent, helper or main chat writes any code before there is a plan made by the coordinator (in a terminal: the main chat).
+  The thread reads the code and sends the coordinator what it found. The coordinator sets a short plan: what changes, which files, what is out of scope.
+  Write only the code the plan needs. If the plan has to change, stop and check with the coordinator first.
+- **Approval gate:** wait for Noah's "Go" on several files, saved data or messages between screens, rules or math, and dependencies. Never ask again for what he already approved.
 - **Rules and math:** a change to dice, modifiers, CR, spells or prices comes with unit tests.
 - **Anti-loop:** two failed fixes for the same problem: stop, write in `state.md` what was tried, the exact error and what is ruled out, then ask `advisor` or Noah.
 - Bigger or visual changes: agree on the direction with Noah first, with mockups or films.
@@ -84,6 +86,7 @@ https://claude.ai/artifact/6NeaFmrN9aMHKyiaUHdwdD, collection `items`: the only 
 - A short plain title, a `note` of one short sentence, everything technical in `detail`.
 
 ## Working with Noah
+- He doesn't open threads to give permission: questions and approvals go through the coordinator to the project chat.
 - Keep it short and simple, helpers too: plain words, no fluff, only what he needs. Few updates: a result, a question or a real problem. Helpers report in a few lines.
 - Noah decides: design, big moments, high-risk changes. Say plainly what changed, what is live and what isn't. Short replies, sharp separate pictures, no time estimates in days or weeks.
 - "Progress report": check the real state, then one table (what, percentage with a small bar, one plain line), an overall percentage for the next time live, what Noah has to do, what comes next.
