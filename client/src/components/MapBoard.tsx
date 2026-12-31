@@ -1042,7 +1042,8 @@ export function MapBoard({
     px,
     tex,
     pale: !place || place.ground === 'paper' || climateOf(place) === 'snow',
-    reach: [highlight, local].flatMap((h) => h?.reach ?? []).filter((r, i, all) => all.findIndex((x) => x.id === r.id) === i),
+    // (the one being aimed comes first: it wins over a shared one round the same creature)
+    reach: [local, highlight].flatMap((h) => h?.reach ?? []).filter((r, i, all) => all.findIndex((x) => x.id === r.id) === i),
     targets: tokenInfo.flatMap(({ token, at, span }) => {
       const can = targets?.[token.id];
       return can && can !== 'no' ? [{ id: token.id, x: at.x, y: at.y, size: span, stroke: can === 'far' ? 'far' : localHighlight?.kind === 'spell' ? 'charm' : 'reach' }] : [];
