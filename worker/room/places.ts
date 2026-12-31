@@ -4,7 +4,7 @@ import { setDown } from '../../shared/arrive.ts';
 import type { PendingTrip, StoredPlace, Token } from '../../shared/protocol.ts';
 import { generateRoadside, milesBetween, planTrip, tripText } from '../../shared/travel.ts';
 import { roundNumbers } from './clean.ts';
-import { pinOf, regionShown as shownRegion, rootOf } from './region.ts';
+import { pinOf, rootOf } from './region.ts';
 import type { Game } from './game.ts';
 import { partyCharacterIds, partyLevel, partyLevels } from './tokens.ts';
 import { GameError, type StoredRoom } from './types.ts';
@@ -20,9 +20,6 @@ export function newPlaceId(room: StoredRoom) {
 }
 
 export { knownPlaces, regionSeed, rootOf } from './region.ts';
-
-/** The regional map for the Main Screen (see region.ts), with the party's levels for a trip on the road. */
-export const regionShown = (room: StoredRoom) => shownRegion(room, partyLevels(room));
 
 /** The party moves to another place; monsters and NPCs stay behind in theirs. */
 export function goTo(game: Game, room: StoredRoom, destId: string) {
@@ -106,22 +103,6 @@ function removePlace(game: Game, room: StoredRoom, id: string) {
   if (room.pins?.[id]) delete room.pins[id];
   if (room.known?.[id] !== undefined) delete room.known[id];
   room.visited = (room.visited ?? []).filter((v) => v !== id);
-}
-
-/** Prices by how each shopkeeper here feels about each character: shop key → character → change. */
-export function shopMoods(room: StoredRoom): Record<string, Record<string, number>> {
-  const place = room.places[room.placeId];
-  const out: Record<string, Record<string, number>> = {};
-  for (const n of place?.npcs ?? []) {
-    const home = place.entrances.find((e) => e.id === n.entranceId);
-    const conv = room.talks?.[n.id];
-    if (!home?.bid || !conv) continue;
-    for (const [cid, a] of Object.entries(conv.attitude)) {
-      const mod = a === 'friendly' ? -0.1 : a === 'hostile' ? 0.2 : 0;
-      if (mod) (out[home.bid] ??= {})[cid] = mod;
-    }
-  }
-  return out;
 }
 
 /** Day and night: shopkeepers go home (or to the inn) at night and come back in the morning. */

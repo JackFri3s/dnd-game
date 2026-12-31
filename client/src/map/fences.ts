@@ -8,7 +8,8 @@ import type { Feature } from '../../../shared/places.ts';
 import { makeRng } from '../../../shared/random.ts';
 import { rect } from '../../../shared/shapes.ts';
 import { P, polyD } from './svg.ts';
-import { wallLayers, type Layer, type Spot } from './art.ts';
+import type { Layer, Spot } from './art.ts';
+import { wallLayers } from './walls.ts';
 
 /** How a fence is built: a timber rail fence, a hedge, or a low dry-stone wall. */
 export type FenceLook = 'rail' | 'hedge' | 'drystone';

@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Bash(npm run test:unit*)",
+      "Bash(npm run typecheck*)",
+      "Bash(npm run lint*)",
+      "Bash(tsc --noEmit*)",
+      "Bash(node --experimental-strip-types --no-warnings --test *)",
+      "Bash(graphify def *)",
+      "Bash(graphify callers *)",
+      "Bash(graphify callees *)",
+      "Bash(graphify outline *)",
+      "Bash(graphify importers *)",
+      "Bash(scripts/code-map.sh)"
+    ],
+    "ask": [
+      "Bash(npm install*)",
+      "Bash(git push*)",
+      "Bash(git rebase*)"
+    ],
+    "deny": [
+      "Read(.env*)",
+      "Edit(.env*)",
+      "Read(.dev.vars*)",
+      "Edit(.dev.vars*)",
+      "Bash(rm -rf*)",
+      "Bash(rm -fr*)",
+      "Agent(general-purpose)",
+      "Agent(Explore)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/code-map.sh --install >/dev/null", "async": true, "timeout": 180 }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "if": "Bash(git commit *)", "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/code-map.sh >/dev/null", "async": true, "timeout": 120 },
+          { "type": "command", "if": "Bash(git mv *)", "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/code-map.sh >/dev/null", "async": true, "timeout": 120 }
+        ]
+      }
+    ]
+  }
+}

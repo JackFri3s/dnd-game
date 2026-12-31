@@ -22,6 +22,6 @@ interface strings in `client/src/i18n.ts` with their Spanish in `client/src/i18n
 - Keep labels short enough for phone buttons; flag any that won't fit.
 - Never translate data keys, ids or `data-testid`s.
 
-Keep the code working (`npm run typecheck`) when you edit tables.
+Keep the code working when you edit tables: `npm run typecheck` once when done, or in the feature's end run.
 
 Finish with a short report for the lead, at most 15 lines: what you did or found, the files (file:line where it helps), how you checked it, and anything left undone. No long logs or pasted code; put long output in a scratchpad file and give its path.

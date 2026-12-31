@@ -1193,9 +1193,6 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .group-hits { display: grid; text-align: right; }
 .group-hits .hit { color: var(--range); font-weight: 700; }
 .group-hits .miss { color: var(--text-soft); }
-.aim-lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 4; }
-.aim-lines line { stroke: #e2452f; stroke-width: max(4px, calc(2px * var(--inv))); stroke-dasharray: 14 10; opacity: 0.8; }
-.aim-lines line.lit { opacity: 1; stroke-width: max(7px, calc(3px * var(--inv))); }
 
 /* Something else, and rolls the DM asks for (Attempts.tsx). */
 .move-card.else { width: 100%; border-style: dashed; border-left-width: 1px; box-shadow: none; }
@@ -1405,10 +1402,6 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .table-frame .handle { width: 200px; padding: 0 10px; background: var(--frame); color: var(--board); cursor: move; touch-action: none; }
 .table-frame .frame-follow { left: calc(206px * var(--inv)); width: 140px; padding: 0 10px; background: var(--bg); color: var(--text); border: 2px solid var(--frame); cursor: pointer; }
 .board-bg { fill: var(--board); stroke: var(--line-strong); stroke-width: 0.03; }
-.highlight { stroke: none; }
-.highlight.range { fill: var(--range); fill-opacity: 0.16; stroke: var(--range); stroke-opacity: 0.25; }
-.highlight.spell { fill: var(--spell); fill-opacity: 0.1; stroke: var(--spell); stroke-opacity: 0.2; }
-.highlight.far { fill-opacity: 0.07; stroke-dasharray: 0.2 0.15; }
 /* Stays in view while the controls below scroll. */
 .area-label { fill: var(--spell); font-family: var(--font-ui); font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: var(--board); stroke-width: 0.06; pointer-events: none; }
 /* The squares a dragged token passes, and the squares of a spell area (its true shape faintly over them). */
@@ -1445,7 +1438,6 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .condition-label { fill: var(--text); font-family: var(--font-ui); font-weight: 600; text-anchor: middle; paint-order: stroke; stroke: var(--board); stroke-width: 0.04; pointer-events: none; }
 .hp-bar-bg { fill: var(--line-strong); }
 .hp-bar { fill: var(--move); }
-.local-highlight .highlight { fill-opacity: 0.1; stroke-opacity: 0.9; }
 /* ---------- Places (generated maps) ----------
    Maps are a painted, physical-looking thing: the same colours in every look and theme
    (the Parchment look lays its paper texture over them). */

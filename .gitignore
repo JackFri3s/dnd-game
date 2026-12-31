@@ -11,3 +11,6 @@ tests/e2e/output/
 
 # Art built from the Forgotten Adventures packs: never committed (see docs/ART.md)
 art-build/
+
+# The code map (scripts/code-map.sh)
+graphify-out/

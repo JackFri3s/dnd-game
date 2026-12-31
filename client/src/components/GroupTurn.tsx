@@ -4,7 +4,7 @@ import { attacksLeft } from '../../../shared/monster-turn.ts';
 import type { Requests, RoomState, Token } from '../../../shared/protocol.ts';
 import type { RulesMonster } from '../../../shared/rules.ts';
 import { useGame, type GameStore } from '../game.ts';
-import { hpOfToken } from './Combat.tsx';
+import { hpOfToken } from './fight.ts';
 import { planFor, strikeOf, targetsFor, type Plan } from './MonsterHelper.tsx';
 import { TokenFace } from './TokenFace.tsx';
 

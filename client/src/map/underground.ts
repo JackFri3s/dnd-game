@@ -7,7 +7,8 @@ import type { Point } from '../../../shared/geometry.ts';
 import type { Feature, Place } from '../../../shared/places.ts';
 import { makeRng } from '../../../shared/random.ts';
 import { P, n2, polyD } from './svg.ts';
-import { wallLayers, type Layer, type Spot } from './art.ts';
+import type { Layer, Spot } from './art.ts';
+import { wallLayers } from './walls.ts';
 
 
 /** The loops of an SVG path made of M…L…Z (cave and dungeon floors). */

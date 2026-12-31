@@ -21,13 +21,15 @@ function view(list: Token[]) {
   return forPlayers(full, { tokens: Object.fromEntries(list.map((t) => [t.id, t])) } as unknown as StoredRoom, null);
 }
 
-test('players see that a monster is Bloodied, never its hit points', () => {
+test('players see that a monster is Bloodied, never its hit points, Armor Class or saves', () => {
   // (also when something is hidden: the other way through forPlayers)
   for (const list of [tokens, [...tokens, token('lurker', { hidden: true, stats: stats(2, 9) })]]) {
     const seen = view(list).tokens;
     const get = (id: string) => seen.find((t) => t.id === id);
     assert.equal(get('lurker'), undefined);
     for (const id of ['fresh', 'hurt', 'dropped']) assert.ok(!('hp' in get(id)!.stats!), `${id} keeps its hit points`);
+    for (const id of ['fresh', 'hurt', 'dropped']) assert.ok(!('ac' in get(id)!.stats!) && !('saves' in get(id)!.stats!), `${id} keeps its Armor Class`);
+    assert.equal(get('owl')!.stats!.ac, 15);
     assert.equal(get('fresh')!.bloodied, undefined);
     assert.equal(get('hurt')!.bloodied, true);
     assert.equal(get('dropped')!.bloodied, undefined);

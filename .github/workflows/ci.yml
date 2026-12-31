@@ -1,5 +1,6 @@
 # Checks every push: types, unit tests, and the browser tests (DM, players and Main Screen
 # playing together against a local copy of the game, Durable Objects included).
+# A change to nothing but Markdown skips the browser tests; the run still counts as passed.
 name: Checks
 
 on:
@@ -7,6 +8,27 @@ on:
   pull_request:
 
 jobs:
+  # What changed: on main since the push before, elsewhere everything the branch adds to main
+  # (not just the last push, which may follow code that was never tested). In doubt, test.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      game: ${{ steps.diff.outputs.game }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$GITHUB_REF" = refs/heads/main ]; then base=$BEFORE; else base=$(git merge-base origin/main HEAD) || base=; fi
+          files=$(git diff --name-only --no-renames "$base" HEAD) || files=
+          game=true
+          if [ -n "$files" ] && ! grep -qvE '\.md$' <<< "$files" && ! grep -q '^public/' <<< "$files"; then game=false; fi
+          echo "game=$game" | tee -a "$GITHUB_OUTPUT"
+
   code:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -25,6 +47,8 @@ jobs:
   # The browser tests in three parts, each on its own machine, one test at a time: a test opens
   # up to five screens that all draw the map, and two at once made slow machines miss their time.
   browser:
+    needs: changes
+    if: needs.changes.outputs.game == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:

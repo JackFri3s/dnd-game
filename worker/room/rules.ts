@@ -643,3 +643,19 @@ export function endConcentration(room: StoredRoom, t: Token) {
   }
   delete t.concentration;
 }
+
+/** Prices by how each shopkeeper here feels about each character: shop key → character → change. */
+export function shopMoods(room: StoredRoom): Record<string, Record<string, number>> {
+  const place = room.places[room.placeId];
+  const out: Record<string, Record<string, number>> = {};
+  for (const n of place?.npcs ?? []) {
+    const home = place.entrances.find((e) => e.id === n.entranceId);
+    const conv = room.talks?.[n.id];
+    if (!home?.bid || !conv) continue;
+    for (const [cid, a] of Object.entries(conv.attitude)) {
+      const mod = a === 'friendly' ? -0.1 : a === 'hostile' ? 0.2 : 0;
+      if (mod) (out[home.bid] ??= {})[cid] = mod;
+    }
+  }
+  return out;
+}

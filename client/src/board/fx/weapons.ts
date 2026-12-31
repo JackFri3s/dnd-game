@@ -2,7 +2,7 @@
 
 import { between, back, clamp, in3, inOut, luck, mix, out3, type Stage } from './stage.ts';
 import { COLOURS, angle, type Body, type Pieces } from './pieces.ts';
-import { flourish } from './spells.ts';
+import { flourish } from './powers.ts';
 import { lengthOf, shotSpeed, SIZES, UNIT, type Beast, type Move } from './table.ts';
 import { TRAIL } from './sheet.ts';
 import type { Scene } from './when.ts';

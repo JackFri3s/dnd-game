@@ -9,7 +9,8 @@ import { derive, durationRounds, signed, spellDiceAt, withSummary, type Ability,
 import { LASTING, SPIRITUAL_WEAPON, TELEPORTS, attackRollsOf, concentrationQuestion, missileDarts, spiritualWeaponDice } from '../../../shared/spells.ts';
 import type { GameStore } from '../game.ts';
 import type { AimStart } from './Actions.tsx';
-import { combatInfo, hpOfToken, parseDamageText, type Pending } from './Combat.tsx';
+import { type Pending } from './Combat.tsx';
+import { combatInfo, hpOfToken, parseDamageText } from './fight.ts';
 
 /** How something is used once it is chosen. */
 export type Use = { aim: AimStart } | { pending: Pending } | { cast: SpellCast; concentration?: string; onCast: () => Promise<void> };

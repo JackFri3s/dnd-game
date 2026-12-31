@@ -5,12 +5,13 @@ import { speedWithLoad } from '../../../shared/magic.ts';
 import { TurnFace } from './TurnFace.tsx';
 import { GroupTurn, type GroupOnMap } from './GroupTurn.tsx';
 import { MonsterHelper } from './MonsterHelper.tsx';
+import { parseDamageText, combatInfo, hpOfToken, multiattackSequence, onTurn, inTurns, whyNotNow, multiattackLeft, strikeStep } from './fight.ts';
 import { HelpButton, openRulesHelp } from './RulesHelp.tsx';
 import { useReveal } from './reveal.ts';
 import type { Advantage, DiceRoll, RoomState, SpellCast, Token, TokenStats, TurnUse } from '../../../shared/protocol.ts';
 import type { LocalHighlight } from './Actions.tsx';
 import { ABILITIES, ABILITY_NAMES, classLevels, mod, signed, type Ability, type RulesData, type RulesMonster } from '../../../shared/rules.ts';
-import { attacksLeft, attacksOf, multiattackNames, useMonster } from '../../../shared/monster-turn.ts';
+import { attacksLeft } from '../../../shared/monster-turn.ts';
 import { LEGENDARY_ACTIONS, attacksPerAction } from '../../../shared/turns.ts';
 import { dist, inRange, type Point } from '../../../shared/geometry.ts';
 import { type Step, snapToSquare, spanOf, tapped } from '../../../shared/grid.ts';
@@ -20,46 +21,15 @@ import { monsterSkills } from '../../../shared/checks.ts';
 import type { Door } from '../../../shared/places.ts';
 import { coverBetween, type CoverLevel } from '../../../shared/cover.ts';
 import { formatDistance, useSettings } from '../settings.ts';
-import { roundsText, spellsOn } from '../../../shared/spells.ts';
+import { roundsText, sameSide, spellsOn } from '../../../shared/spells.ts';
 import { SpellPills } from './Vitals.tsx';
 import { useComing, type SeenStrike } from './Strikes.tsx';
 import { MASTERY_TEXT, type Mastery } from '../../../shared/mastery.ts';
-import { isBloodied } from '../../../shared/options.ts';
 import { Icon } from './Icon.tsx';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/** "1d8+3 slashing" -> dice, bonus and type. */
-export function parseDamageText(text: string) {
-  const dice = [...text.matchAll(/(\d+)d(\d+)/g)].map((m) => ({ count: Number(m[1]), sides: Number(m[2]) }));
-  // ("3 bludgeoning", a punch: no dice at all)
-  const bonus = Number((dice.length ? undefined : text.match(/^\s*(\d+)\b/)?.[1]) ?? text.match(/d\d+\s*([+-−]\s*\d+)/)?.[1]?.replace('−', '-').replace(/\s/g, '') ?? 0);
-  const type = text.match(/[a-zA-Z]+\s*$/)?.[0] ?? '';
-  return { dice, bonus, type };
-}
-
-/** Whose turn it is, and helpers about the running fight. */
-export function combatInfo(state: RoomState) {
-  const c = state.combat;
-  const current = c && c.round > 0 ? state.tokens.find((t) => t.id === c.order[c.turn]?.tokenId) ?? null : null;
-  return {
-    combat: c,
-    current,
-    movedFt: (t: Token) => (c && (current?.id === t.id || c.together?.includes(t.id)) ? (c.moved[t.id] ?? 0) : 0),
-    used: (t: Token) => c?.used[t.id] ?? {},
-  };
-}
-
-/** A token's hit points: its character's, or its own (monsters). */
-export function hpOfToken(state: RoomState, t: Token) {
-  const ch = t.characterId ? state.characters.find((c) => c.id === t.characterId) : undefined;
-  return ch?.hp ?? t.stats?.hp ?? null;
-}
-
-/** Half its hit points or less, dropped ones aside: worked out from them, or (a monster, on a player's screen) as the server says. */
-export const isHurt = (state: RoomState, t: Token) => t.bloodied ?? isBloodied(hpOfToken(state, t));
 
 let monstersLoading: Promise<RulesMonster[]> | null = null;
 export function useMonsters(): RulesMonster[] | null {
@@ -138,6 +108,22 @@ export type Pending = (
   attackerId: string; label: string; rangeFt: number; concentration?: string; onDone?: () => Promise<void>; cast?: SpellCast;
 };
 
+/** While aiming, for each creature it could be meant for: in reach, only at long range (Disadvantage), or not to be chosen. */
+export type Targets = Record<string, 'in' | 'far' | 'no'>;
+
+/** Whether this is something one does to that creature (anyone else can still be tapped, but isn't pointed out). */
+function meantFor(p: Pending, me: Token, t: Token, fighting: boolean): boolean {
+  const is = (c: string) => !!t.conditions?.includes(c);
+  if (p.kind === 'revive') return is('dead');
+  if (p.kind === 'teleport' || is('dead')) return false;
+  if (p.kind === 'heal' || p.kind === 'buff' || p.kind === 'potion') return (t.id !== me.id || p.kind !== 'potion') && (sameSide(me, t) || t.kind === 'npc');
+  if (t.id === me.id) return false;
+  if (p.kind === 'act' && p.what === 'stabilize') return is('unconscious') && !is('stable');
+  // (the party isn't pointed at people who only stand by; people of the place can turn on each other)
+  if (t.kind === 'npc' && !t.ownerId) return me.kind === 'monster' || !(me.ownerId || me.kind === 'player') || fighting;
+  return !sameSide(me, t);
+}
+
 export function useTargeting(store: GameStore, state: RoomState, highlight: LocalHighlight) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [result, setResult] = useState<DiceRoll | null>(null);
@@ -168,7 +154,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     // The range shows on this screen only.
     highlight.setLocal({
       tokenId: p.attackerId,
-      kind: p.kind === 'attack' || p.kind === 'act' ? 'range' : 'spell',
+      kind: (p.kind === 'attack' && !p.cast) || p.kind === 'act' ? 'range' : 'spell',
       feet: p.rangeFt,
       label: p.label,
       ...(p.kind === 'attack' && p.longFt ? { longFeet: p.longFt } : {}),
@@ -348,6 +334,18 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     return out;
   }, [coverKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const targets = useMemo(() => {
+    if (!pending || !attacker) return null;
+    const out: Targets = {};
+    for (const t of state.tokens) {
+      if (t.left || !meantFor(pending, attacker, t, !!state.combat?.order.some((o) => o.tokenId === t.id))) continue;
+      const within = (feet: number) => t.id === attacker.id || inRange(attacker, t, feet);
+      const far = pending.kind === 'attack' ? pending.longFt : undefined;
+      out[t.id] = coverMarks?.[t.id] === 'total' ? 'no' : within(pending.rangeFt) ? 'in' : far && within(far) ? 'far' : 'no';
+    }
+    return out;
+  }, [pending, state.tokens, coverMarks]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /** Attacking a door instead of a creature: doors have an AC and hit points, and break. */
   async function tapDoor(door: Door) {
     if (!pending || pending.kind !== 'attack' || !door.id) return;
@@ -424,7 +422,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     }
   }
 
-  return { inFight, pending, result, error, start, cancel, tap, doNow, teleportTo, tapDoor, picked, castBuff: () => castBuff(pending, picked), fireMany: () => fireMany(pending, picked), advantage, setAdvantage, sneak, setSneak, useMastery, setUseMastery, coverMarks, show: setResult, clearResult: () => setResult(null) };
+  return { inFight, pending, result, error, start, cancel, tap, doNow, teleportTo, tapDoor, picked, castBuff: () => castBuff(pending, picked), fireMany: () => fireMany(pending, picked), advantage, setAdvantage, sneak, setSneak, useMastery, setUseMastery, coverMarks, targets, show: setResult, clearResult: () => setResult(null) };
 }
 
 /** While choosing a target: what's being done, advantage, and Cancel. */
@@ -597,41 +595,6 @@ function diceLine(roll: DiceRoll): string | null {
   });
   const mod = roll.modifier ? ` ${roll.modifier < 0 ? '−' : '+'} ${Math.abs(roll.modifier)}` : '';
   return `${parts.join(' + ')}${mod} =`;
-}
-
-/** One of a monster's attacks, ready to roll. */
-export const strikeStep = (a: RulesMonster['actions'][number]) => ({
-  label: a.name,
-  toHit: a.attack!,
-  damage: `${a.damage![0].dice} ${a.damage![0].type}`,
-  extra: a.damage!.slice(1).filter((x) => !x.conditional).map((x) => ({ ...parseDamageText(x.dice).dice[0], type: x.type })).filter((x) => x.count),
-  rangeFt: a.range?.normal ?? a.reach ?? 5,
-  longFt: a.range?.long,
-  melee: !!a.reach && !a.range,
-});
-
-/** The attacks a monster's Multiattack makes, in order (where it may choose: with `prefer`). */
-const multiattackSequence = (monster: RulesMonster, prefer?: string) =>
-  multiattackNames(monster, prefer).map((n) => strikeStep(attacksOf(monster).find((a) => a.name === n)!));
-
-/** Whether it is this creature's turn: its own, or that of its group. */
-const onTurn = (state: RoomState, token: Token) => combatInfo(state).current?.id === token.id || !!state.combat?.together?.includes(token.id);
-
-/** Whether turns count for it: it is in a fight that has begun. */
-const inTurns = (state: RoomState, token: Token) => !!state.combat && state.combat.round > 0 && state.combat.order.some((e) => e.tokenId === token.id);
-
-/** Why a creature can't attack now (or use `name` from its stat block), in a few words; null when it can. The server says the same. */
-export function whyNotNow(state: RoomState, token: Token, monster: RulesMonster, name?: string): string | null {
-  if (!inTurns(state, token)) return null;
-  const after = useMonster(combatInfo(state).used(token), monster, { myTurn: onTurn(state, token), name, spent: token.spent });
-  return typeof after === 'string' ? after : null;
-}
-
-/** What is left of its Multiattack now: all of it outside a fight, none on somebody else's turn. */
-export function multiattackLeft(state: RoomState, token: Token, monster: RulesMonster, prefer?: string) {
-  const all = multiattackSequence(monster, prefer);
-  if (!inTurns(state, token)) return all;
-  return onTurn(state, token) ? all.slice(all.length - Math.min(all.length, attacksLeft(combatInfo(state).used(token), monster))) : [];
 }
 
 /** The DM's way past what a creature has used up: one tap, for the next thing it does this turn. */

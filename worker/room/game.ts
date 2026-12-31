@@ -1,3 +1,4 @@
+import { strip, woken as wokenRules } from '../../shared/audience.ts';
 import { ART_TICKET_MS, artBucket, newTicket } from '../art.ts';
 import { publicPlace, summarize } from '../../shared/places.ts';
 import type { Aiming, CampaignSummary, DiceRoll, Member, ReactionCard, RoomState, ServerMessage, StoredPlace, Strike, StrikeWith, Token, World } from '../../shared/protocol.ts';
@@ -623,6 +624,8 @@ export class Game {
     const { parked: _, explored, ...current } = room.places[room.placeId];
     const exploredRev = room.exploredRev ?? 0;
     const cache = new Map<string, string>();
+    // (made once, however many screens get it)
+    let shownPlace: ReturnType<typeof publicPlace> | undefined;
     // (a small change to a map they already have, instead of the whole map again)
     const woken = this.woken?.rev === room.placeRev ? this.woken.change : null;
     const message = (dm: boolean, withPlace: 'all' | 'woken' | '', withExplored: boolean, player?: string) => {
@@ -631,8 +634,8 @@ export class Game {
         const state: RoomState = {
           ...(dm ? forDm : base),
           ...(player ? personal(room, player) : {}),
-          ...(withPlace === 'all' ? { place: dm ? current : publicPlace(current) } : {}),
-          ...(withPlace === 'woken' && woken ? { woken: dm ? woken : { x: woken.x, y: woken.y } } : {}),
+          ...(withPlace === 'all' ? { place: dm ? current : (shownPlace ??= publicPlace(current)) } : {}),
+          ...(withPlace === 'woken' && woken ? { woken: dm ? woken : strip(woken, wokenRules) } : {}),
           ...(withExplored ? { explored: explored ?? {} } : {}),
         };
         cache.set(key, JSON.stringify({ type: 'room:state', state } satisfies ServerMessage));

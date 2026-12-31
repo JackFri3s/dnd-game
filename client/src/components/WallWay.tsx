@@ -4,7 +4,8 @@ import type { RoomState, Token } from '../../../shared/protocol.ts';
 import { wayBeside, type WayUp } from '../../../shared/rampart.ts';
 import type { GameStore } from '../game.ts';
 import { formatDistance, useSettings } from '../settings.ts';
-import { combatInfo, moveLeft } from './Combat.tsx';
+import { moveLeft } from './Combat.tsx';
+import { combatInfo } from './fight.ts';
 
 /**
  * A player's character stands by the stairs or a ladder of the wall: one tap to go up, or down.

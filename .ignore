@@ -1,0 +1,8 @@
+# Left out of searches: a hit in one of these can print a whole file of data.
+client/src/rules/srd-2024.json
+client/src/rules/monsters-2024.json
+worker/worker-configuration.d.ts
+package-lock.json
+scripts/art/mapping.json
+tests/unit/fixtures/
+graphify-out/

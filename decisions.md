@@ -1,0 +1,13 @@
+# Decisions
+
+Choices that stay. Add at the end, never rewrite; a changed choice is a new line that names the old one. Everything before 31 December 2026 is in `DESIGN.md`.
+
+- **2026-12-31 · Standalone repo.** Nothing from other projects, orchestrators or personal memory is used here.
+- **2026-12-31 · Models.** Haiku reads and tests, Sonnet builds, Opus only for design direction, architecture and after two failed fixes. `coder`, `world-builder`, `performance` and `bug-hunter` went from Opus to Sonnet.
+- **2026-12-31 · One helper at a time**, a fresh session per feature. Long chats and several strong helpers at once used up the weekly limit.
+- **2026-12-31 · Docs.** `CLAUDE.md` rules and pointers, `state.md` for going on, `decisions.md` for choices, the to-do artifact for the work. `DESIGN.md` stays as the archive.
+- **2026-12-31 · Folders.** The top level stays (`client`, `shared`, `worker`, `tests`): renaming it would touch nearly every import. Big files are split inside it, one at a time.
+- **2026-12-31 · Code map.** Graphify (`graphifyy`, pinned in `scripts/code-map.sh`), code only, without an AI service. The map isn't committed.
+- **2026-12-31 · Testing.** One test run at the end of a feature, not small ones along the way: they waste tokens. CI still has to pass before anything goes live.
+- **2026-12-31 · Messages.** Short and simple from the main chat, threads and helpers: no fluff, few updates.
+- **2026-12-31 · Plan first.** No code before the coordinator has made a plan from what the thread found. Questions for Noah go through the coordinator to the project chat.
