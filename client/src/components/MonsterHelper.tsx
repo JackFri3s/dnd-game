@@ -7,7 +7,7 @@ import type { DiceRoll, RoomState, Token } from '../../../shared/protocol.ts';
 import type { RulesMonster } from '../../../shared/rules.ts';
 import type { GameStore } from '../game.ts';
 import { attacksOf } from '../../../shared/monster-turn.ts';
-import { combatInfo, hpOfToken, multiattackLeft, parseDamageText, strikeStep, whyNotNow } from './Combat.tsx';
+import { combatInfo, hpOfToken, multiattackLeft, parseDamageText, strikeStep, whyNotNow } from './fight.ts';
 
 // The monster helper: on a monster's turn, suggests whom to go for and how,
 // and does it in one tap (move into reach, then attack). The DM can always do it by hand.

@@ -3,8 +3,9 @@ import type { Attempt, DiceRoll, Member, RoomPeek, RoomState, Strike, Token } fr
 import { SUMMONINGS } from '../../shared/effects.ts';
 import { TELEPORTS } from '../../shared/spells.ts';
 import { exploredIn, type Sight } from '../../shared/vision.ts';
-import { regionShown, shopMoods } from './places.ts';
-import { darkvisionOf } from './rules.ts';
+import { regionShown } from './region.ts';
+import { partyLevels } from './tokens.ts';
+import { darkvisionOf, shopMoods } from './rules.ts';
 import type { StoredRoom } from './types.ts';
 
 const MAX_MESSAGES_SHOWN = 100;
@@ -51,7 +52,7 @@ export function fullState(room: StoredRoom, members: Member[]): RoomState {
     showing: (room.showing && room.handouts?.find((h) => h.id === room.showing)) || null,
     messages: (room.messages ?? []).slice(-MAX_MESSAGES_SHOWN),
     // Only what the party knows (see regionShown), so the same for everyone.
-    region: regionShown(room),
+    region: regionShown(room, partyLevels(room)),
   };
 }
 

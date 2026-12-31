@@ -4,10 +4,10 @@
 import type { Biome } from './biomes.ts';
 import type { UndergroundKind } from './underground.ts';
 import type { Trap } from './traps.ts';
-import { dist, type Point } from './geometry.ts';
+import type { Point } from './geometry.ts';
 import type { Loot } from './treasure.ts';
 import { inRampart, wallTops } from './rampart.ts';
-import { distToPolyline, pointInPoly } from './shapes.ts';
+import { dist, distToPolyline, pointInPoly } from './shapes.ts';
 
 /** 'wild': open land (a forest clearing, a road through the hills, a stretch of coast). */
 export type PlaceKind = 'blank' | 'village' | 'building' | 'cave' | 'dungeon' | 'wild';

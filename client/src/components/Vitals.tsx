@@ -3,7 +3,7 @@ import type { DiceRoll, RoomState, Token } from '../../../shared/protocol.ts';
 import type { Character } from '../../../shared/rules.ts';
 import type { GameStore } from '../game.ts';
 import { HelpButton } from './RulesHelp.tsx';
-import { combatInfo } from './Combat.tsx';
+import { combatInfo } from './fight.ts';
 import { roundsText, spellsOn } from '../../../shared/spells.ts';
 
 /** A character at 0 hit points: dying (rolling death saves), stable, or dead. */
