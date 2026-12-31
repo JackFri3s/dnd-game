@@ -10,6 +10,7 @@ import { pointInPoly } from '../../../../shared/shapes.ts';
 import { knownRoofs } from '../../../../shared/vision.ts';
 import { spriteFor, type LoadedArt } from '../../art.ts';
 import type { Hour, LightSpec } from '../light.ts';
+import { shutWallRoofs } from '../../map/rampart.ts';
 import { askSheet, forgetSheet, pictures } from '../fx/sheet.ts';
 import { Stage } from '../fx/stage.ts';
 import { aliveOf, type Alive } from './ground.ts';
@@ -25,6 +26,8 @@ export interface LivingSpec {
   rain: boolean;
   /** Rooms one looks into (their roofs are lifted). */
   open: Point[][];
+  /** The ids of all lifted roofs, those on the walls too. */
+  lifted: string[];
   /** What the party sees `now`, or has seen (null: everything is shown, nothing is hidden). */
   sees: ((p: Point, now?: boolean) => boolean) | null;
   explored: Record<string, string> | undefined;
@@ -109,13 +112,17 @@ export class Living {
     this.stage.calm = spec.calm;
     this.wind.open(spec.open);
     this.known.clear();
+    const lights = spec.light?.lights ?? [];
+    this.panes = lights.flatMap((l) => (l.beam ? [{ x: l.x - Math.cos(l.a) * l.ry, y: l.y - Math.sin(l.a) * l.ry }] : []));
+    const roofs = [...(spec.light?.roofs ?? []), ...shutWallRoofs(spec.place, spec.lifted)];
+    // (fires in the open; the lamps have a light of their own)
+    this.fires = lights.filter((l) => l.kind === 'fire' && !this.alive.lamps.some((p) => p.x === l.x && p.y === l.y) && !roofs.some((r) => pointInPoly(l, r))).map((l) => ({ x: l.x, y: l.y, r: l.rx }));
     if (this.fires.length && !spec.small) askSheet(this.sheetCame);
   }
   private sheetCame = () => {};
 
-  private get fires() {
-    return (this.spec.light?.lights ?? []).filter((l) => l.kind === 'fire' && !l.beam && !this.spec.light!.roofs.some((r) => pointInPoly(l, r))).map((l) => ({ x: l.x, y: l.y, r: l.rx }));
-  }
+  private fires: Now['fires'] = [];
+  private panes: Point[] = [];
 
   view(cam: { x: number; y: number; scale: number }, mid: Point) {
     this.cam = cam;
@@ -175,7 +182,7 @@ export class Living {
       sees,
       light: this.map.light,
       fires: this.fires,
-      panes: (spec.light?.lights ?? []).flatMap((l) => (l.beam ? [{ x: l.x - Math.cos(l.a) * l.ry, y: l.y - Math.sin(l.a) * l.ry }] : [])),
+      panes: this.panes,
       open: spec.open,
       folk: this.map.folk(),
       much: spec.small ? 0.35 : 1,

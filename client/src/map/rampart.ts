@@ -126,6 +126,12 @@ export function openWallRoofs(place: Pick<Place, 'kind' | 'features' | 'seed' | 
   return rampartLayers(walls, place).roofs.filter((r) => people === 'all' || people.some((p) => !p.up === !!r.inside && pointInPoly(p, r.poly))).map((r) => r.id);
 }
 
+/** The roofs on its walls that are on now (`open`: the ids of those lifted). */
+export function shutWallRoofs(place: Pick<Place, 'kind' | 'features' | 'seed' | 'context'>, open: string[]): Point[][] {
+  const walls = place.features.filter((f): f is Rampart => f.t === 'rampart');
+  return rampartLayers(walls, place).roofs.filter((r) => open.includes(r.id) === !!r.inside).map((r) => r.poly);
+}
+
 /** Where fires burn on the walls (braziers and cauldrons): only to draw their light at night. */
 export function wallFires(place: Pick<Place, 'kind' | 'features' | 'seed' | 'context'>): Point[] {
   const walls = place.features.filter((f): f is Rampart => f.t === 'rampart');

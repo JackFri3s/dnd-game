@@ -1050,14 +1050,15 @@ export function MapBoard({
     e.onQuit = () => setTooSlow(true);
     if (!living || !place || !art) return e.live(null);
     const known = sight && seen.explored ? exploredIn(seen.explored) : null;
-    const opened = new Set(openRoofs.split(','));
+    const lifted = openRoofs.split(',');
     e.live({
       place,
       art,
       hour,
       light: lightFor(place, hour, [], openRoofs),
       rain: state.settings.weather === 'rain',
-      open: place.features.flatMap((f) => (f.t === 'building' && f.id && opened.has(f.id) ? (f.parts?.length ? f.parts.map(partOutline) : [f.poly]) : [])),
+      lifted,
+      open: place.features.flatMap((f) => (f.t === 'building' && f.id && lifted.includes(f.id) ? (f.parts?.length ? f.parts.map(partOutline) : [f.poly]) : [])),
       sees: !sight || fog === 'dm' ? null : (p, now) => (!now && !!known?.(p)) || sight.sight.sees(p),
       explored: seen.explored,
       small: smallScreen,

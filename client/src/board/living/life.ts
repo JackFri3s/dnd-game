@@ -107,10 +107,10 @@ export class Life {
       const side = (Math.sin(n.t * 0.41 + p * 4 + seed * 2) * 0.5 + (own - 0.5) * 1.3) * p;
       const [x, y] = [c.x + WIND.x * far - WIND.y * side, c.y + WIND.y * far + WIND.x * side];
       const w = (0.42 + 2.1 * p ** 0.8) * UNIT * (0.85 + 0.3 * own);
-      const a = busy * 0.62 * Math.min(1, p * 9) * (1 - p) ** 1.7;
+      const a = busy * (n.night ? 0.4 : 0.62) * Math.min(1, p * 9) * (1 - p) ** 1.7;
       const rot = own * 6.28 + p * (own - 0.5) * 2.4;
       if (n.much > 0.5 && i % 2 && !n.night) S.s('shadow', tex, (x + n.shadow.dx * 2.2) * UNIT, (y + n.shadow.dy * 2.2) * UNIT, { w: w * 1.1, a: a * 0.4 * n.shadow.alpha, rot, tint: 0x1c2030 });
-      S.s('low', tex, x * UNIT, y * UNIT, { w, a, rot, tint: mixColour(0xb9b6b2, 0xeae9e6, p * 2) });
+      S.s('low', tex, x * UNIT, y * UNIT, { w, a, rot, tint: n.night ? 0xc9bfae : mixColour(0xb9b6b2, 0xeae9e6, p * 2) });
     }
   }
 
