@@ -31,5 +31,5 @@ description: The routine for a round of visual map or screen work: build and ser
 - `git diff --shortstat origin/main...HEAD`: report lines added and removed. Delete code your change makes unused.
 
 ## 6. Tests
-- While working: typecheck, and only the tests for your area (`node tests/e2e/run.mjs <filter>`, single unit files).
-- Once at the end: `npm run test:unit` and the full e2e suite with `WORKERS=2` on fresh data.
+- No test runs while working. Once, when the feature is done: typecheck, `npm run lint:unused`, `npm run test:unit` and the e2e tests for your area
+  (`node tests/e2e/run.mjs <filter>`, fresh data). CI runs the full suite.

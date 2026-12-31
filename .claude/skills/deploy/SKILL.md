@@ -9,7 +9,8 @@ description: Ship a commit to the live game (dnd.chasingthemoon.org) safely. Che
 ## 1. Pick the commit
 - Default: the current `HEAD`. Get it with `git rev-parse HEAD`.
 - `git fetch origin main`, then `git merge-base --is-ancestor origin/main <sha>`. If that fails, the commit doesn't
-  contain the live code: merge or rebase onto `origin/main` first, run typecheck and unit tests, commit, and use the new sha.
+  contain the live code: merge or rebase onto `origin/main` first, commit, and use the new sha. CI checks it; no local test run.
+- The commit must not have `[skip ci]` in its message.
 - `git status --porcelain` must be empty, and no Forgotten Adventures art (`.webp`, `.png`, `.jpg` from the pack) may be in the commit.
 
 ## 2. Get CI to run on it

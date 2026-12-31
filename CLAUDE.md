@@ -9,14 +9,14 @@ Live at https://dnd.chasingthemoon.org; `main` deploys automatically. This repo 
 
 ## Who does what (models)
 Each file in `.claude/agents/` sets its helper's model:
-- **Haiku:** `reader` (reading, searching, logs), `tester` (tests, measurements, waiting for CI), `explainer` (how does X work).
+- **Haiku:** `reader` (reading, searching, logs), `tester` (the end-of-feature test run, measurements, waiting for CI), `explainer` (how does X work).
 - **Sonnet:** `coder`, `world-builder`, `performance`, `bug-hunter`, `fixer` (small fixes), `merger`, `rules-keeper`, `playtester`, `writer`, `sound-designer`.
 - **Opus:** `design` for a new look or direction only, `advisor` for architecture, secrets, saves, and after 2 failed fixes.
 
 **In the Claude project (the normal way):**
 - The coordinator (Opus) plans, opens one thread per feature and reports. It has no copy of this repo.
 - A thread (Sonnet) builds, fixes, merges and writes itself, not through a Sonnet helper. For an area such as world or sound, it reads that helper's file first.
-- Minor work goes to Haiku: more than a lookup of reading, longer test runs, waiting for CI.
+- Minor work goes to Haiku: more than a lookup of reading, the end-of-feature test run, waiting for CI.
 - Opus only through `design` and `advisor`. `bug-hunter` and `rules-keeper` give a second look before a deploy.
 
 **In a terminal on Opus:** the main chat thinks, plans and judges, and hands everything else to the helpers. Only Noah switches its model (`/model`).
@@ -37,10 +37,16 @@ A helper gets file paths and a short brief, never the chat. One at a time; two o
 ## Working on it
 - **Plan gate:** before anything but a trivial one-file edit, 3 to 5 lines: files, tests, risk.
 - **Approval gate:** only tiny one-file edits go straight ahead. Wait for "Go" on several files, saved data or messages between screens, rules or math, and dependencies.
-- **Rules and math:** run or add unit tests before changing dice, modifiers, CR, spells or prices.
+- **Rules and math:** a change to dice, modifiers, CR, spells or prices comes with unit tests.
 - **Anti-loop:** two failed fixes for the same problem: stop, write in `state.md` what was tried, the exact error and what is ruled out, then ask `advisor` or Noah.
 - Bigger or visual changes: agree on the direction with Noah first, with mockups or films.
 - Replacing a feature removes its old code, styles and tests.
+
+## Testing: once, at the end of a feature
+- Build the whole feature first, writing its tests as you go. No typecheck, tests or measurements in between.
+- Then one run: `typecheck`, `lint:unused`, `test:unit`, the browser tests of what changed, and tap speed if the map or its state changed. CI runs the full suite.
+- Something failed: fix it and re-run only that.
+- Every push starts CI, so a push that only saves unfinished work has `[skip ci]` in its last commit message. The finished commit doesn't.
 
 ## Rules that must hold
 - Nothing goes live without Noah's yes. Show him pictures first. Live means pushed to `main`, and only a commit whose CI run passed.
@@ -48,7 +54,7 @@ A helper gets file paths and a short brief, never the chat. One at a time; two o
 - The server decides, screens only ask: every request is checked in its handler (helpers in `clean.ts`).
 - Forgotten Adventures art never goes into this public repo (only `public/icon-*.png`). Uploads to R2 get new names; nothing there is overwritten or deleted.
 - Secrets only through the secure credential form. Noah's email goes nowhere.
-- A tap on the map answers at once on every device. Measure when a change touches the map or its state.
+- A tap on the map answers at once on every device. Measure when a change touches the map or its state (in the end run).
 - A WebSocket message is at most 1 MiB, a saved value at most 2 MB.
 - Generators give the same result from the same seed.
 - Plain, friendly English in the UI, game terms as in the 2024 rules, and Spanish in the same change. Line icons from `Icon.tsx`, no emojis.
@@ -67,7 +73,6 @@ A helper gets file paths and a short brief, never the chat. One at a time; two o
   Sign-in tests need `.dev.vars` with `EMAIL_TEST_MODE=on` before the build. Slow local runs: move `.wrangler/state` away and restart.
 - Tap speed: with that server running, `node scripts/tap-speed.mjs --base http://localhost:4173 --place village|inn --budget`
 - After changing bindings in `wrangler.jsonc`: `npm run types`. Deploying: skill `deploy`. Map or screen art: skill `round-check`.
-- Only the tests of what changed before a commit; the full suite runs once, in CI.
 
 ## Where to read more (only when needed)
 `decisions.md` (new choices) · `DESIGN.md` (older ones, long: search it) · `docs/WORLD.md` (before generator or map-art work) · `docs/ART.md` · `docs/UI.md` · `docs/SOUND.md` · `PLAN.md`

@@ -8,3 +8,4 @@ Choices that stay. Add at the end, never rewrite; a changed choice is a new line
 - **2026-12-31 · Docs.** `CLAUDE.md` rules and pointers, `state.md` for going on, `decisions.md` for choices, the to-do artifact for the work. `DESIGN.md` stays as the archive.
 - **2026-12-31 · Folders.** The top level stays (`client`, `shared`, `worker`, `tests`): renaming it would touch nearly every import. Big files are split inside it, one at a time.
 - **2026-12-31 · Code map.** Graphify (`graphifyy`, pinned in `scripts/code-map.sh`), code only, without an AI service. The map isn't committed.
+- **2026-12-31 · Testing.** One test run at the end of a feature, not small ones along the way: they waste tokens. CI still has to pass before anything goes live.
