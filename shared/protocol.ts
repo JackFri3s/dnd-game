@@ -215,7 +215,7 @@ export type Aiming =
  * of the attacker's next turn; Vex (advantage on the attacker's next attack against
  * `targetId`) lasts until the end of the attacker's next turn (`ends`: its turn ends to go).
  */
-interface MasteryMark {
+export interface MasteryMark {
   kind: 'sap' | 'slow' | 'vex';
   by: string; // the attacker's token id
   targetId?: string;
@@ -513,7 +513,7 @@ export interface World {
 }
 
 /** A place on the regional map the party knows (as players and the Main Screen get it). */
-interface RegionPlace {
+export interface RegionPlace {
   id: string;
   name: string;
   kind: PlaceSummary['kind'];

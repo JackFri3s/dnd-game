@@ -1,3 +1,4 @@
+import { diceRoll, handout, message, roomState, strike, strip } from '../../shared/audience.ts';
 import { isBloodied } from '../../shared/options.ts';
 import type { Attempt, DiceRoll, Member, RoomPeek, RoomState, Strike, Token } from '../../shared/protocol.ts';
 import { SUMMONINGS } from '../../shared/effects.ts';
@@ -64,8 +65,8 @@ export function personal(room: StoredRoom, memberId: string): Pick<RoomState, 'h
   return {
     handouts: (room.handouts ?? [])
       .filter((h) => Object.keys(h.given).some((id) => mine.has(id)))
-      .map((h) => ({ ...h, given: Object.fromEntries(Object.entries(h.given).filter(([id]) => mine.has(id))) })),
-    messages: (room.messages ?? []).filter((m) => mine.has(m.characterId)).slice(-MAX_MESSAGES_SHOWN),
+      .map((h) => strip({ ...h, given: Object.fromEntries(Object.entries(h.given).filter(([id]) => mine.has(id))) }, handout)),
+    messages: (room.messages ?? []).filter((m) => mine.has(m.characterId)).slice(-MAX_MESSAGES_SHOWN).map((m) => strip(m, message)),
   };
 }
 
@@ -102,17 +103,18 @@ const asFigure = ({ id, x, y, name, label, color, kind, ownerId, speedFt, npcId,
 
 /** A roll as players get it: nothing of a creature they couldn't see when it was rolled (null: nothing left). */
 export function rollSeen({ unseen, ...roll }: DiceRoll): DiceRoll | null {
-  if (!unseen) return roll;
+  if (!unseen) return strip(roll, diceRoll);
   const outcomes = roll.outcomes?.filter((o) => (o.targetId ? !unseen.targets.includes(o.targetId) : !unseen.by));
   const names = (roll.outcomes ?? []).filter((o) => o.targetId && unseen.targets.includes(o.targetId)).map((o) => o.target);
   if (unseen.by && !outcomes?.length) return null;
   // (what hit them they do learn, not who it was; notes and working out can hold names)
-  return {
+  const seen: DiceRoll = {
     ...roll,
     label: names.reduce((l, n) => l.replaceAll(n, 'someone'), roll.label),
     ...(unseen.by ? { byName: 'Something', label: 'Something attacks' } : {}),
     ...(outcomes ? { outcomes: outcomes.map(({ note: _note, detail: _detail, ...o }) => o) } : {}),
   };
+  return strip(seen, diceRoll);
 }
 
 /** Whether a creature belongs to the players: a character, or what one of them summoned. */
@@ -138,7 +140,7 @@ export function strikesSeen(strikes: Strike[], room: StoredRoom, sight: Sight | 
   const shows = (s: Strike) => !!s.by && !!room.tokens[s.by] && magicShows(room, sight, room.tokens[s.by], strikes.filter((o) => o.id === s.id).map((o) => o.to));
   return strikes
     .filter((s) => seen(s.to) && (s.how !== 'cast' || seen(s.by)) && (!quiet(s) || plain(s) || shows(s)))
-    .map(({ by, areaId, ...s }) => (seen(by) ? { ...s, by, ...(areaId ? { areaId } : {}) } : s));
+    .map(({ by, areaId, ...s }) => strip(seen(by) ? { ...s, by, ...(areaId ? { areaId } : {}) } : s, strike));
 }
 
 /** Something being tried, without what only the DM knows: the number to beat (unless shown), what is planned, and creatures out of sight. */
@@ -151,11 +153,11 @@ function asPlayersSee({ dc, effect, happened, targetId, ...a }: Attempt, seen: (
   };
 }
 
-/** A creature as players see it: a monster's hit points stay with the DM, only Bloodied shows. */
-function withoutNumbers({ faceDm: _, spent: __, ...t }: Token): Token {
+/** A creature as players see it: a monster's numbers stay with the DM, of its hit points only Bloodied shows. */
+function withoutNumbers(t: Token): Token {
   // (their own characters and what they summoned keep theirs)
   if (!t.stats || t.kind === 'player' || t.ownerId) return t;
-  const { hp, ...stats } = t.stats;
+  const { hp, ac: _, saves: __, ...stats } = t.stats;
   return { ...t, stats: stats as Token['stats'], ...(isBloodied(hp) ? { bloodied: true } : {}) };
 }
 
@@ -169,33 +171,27 @@ function withoutQuietMagic(t: Token, all: Token[]): Token {
 }
 
 export function forPlayers(full: RoomState, room: StoredRoom, sight: Sight | null): RoomState {
-  // What the DM put in containers stays secret until they're searched; so do quests not
-  // given yet, how people feel about the characters, and the DM's log.
-  const { loot: _, log: __, travel: ___, keptOut: ____, playing: _____, ...rest } = full;
+  // What's always the DM's is marked in shared/audience.ts; here: what depends on how things stand.
   const combatSeen = full.combat && { ...full.combat };
   if (combatSeen) {
-    // (who acts together, and which kinds the DM plays one by one, could name a hidden one)
-    delete combatSeen.together;
+    // (which kinds the DM plays one by one could name a hidden one)
     if (combatSeen.apart) combatSeen.apart = combatSeen.apart.filter((k) => full.tokens.some((t) => t.stats?.monster === k && room.tokens[t.id] && playersSee(sight, room.tokens[t.id])));
   }
   const state: RoomState = {
-    ...rest,
+    ...full,
     combat: combatSeen,
     rolls: (full.rolls ?? []).flatMap((r) => rollSeen(r) ?? []),
     handouts: [],
     messages: [],
     ...(full.attempts ? { attempts: full.attempts.map((a) => asPlayersSee(a, (id) => !!room.tokens[id] && playersSee(sight, room.tokens[id]))) } : {}),
     quests: full.quests.filter((q) => q.status !== 'secret'),
-    talks: full.talks.map((t) => ({ ...t, attitude: {} })),
   };
   // Hidden by the DM, or out of the party's sight.
   const hidden = new Set(Object.values(room.tokens).filter((t) => !playersSee(sight, t)).map((t) => t.id));
-  // Players learn a door is locked by trying it.
-  const doors = Object.fromEntries(Object.entries(state.doors).map(([id, d]) => [id, { open: d.open, ...(d.broken ? { broken: true } : {}) }]));
   const traps = (state.traps ?? []).filter((t) => t.found || t.sprung);
   const inSight = state.tokens.filter((t) => !hidden.has(t.id));
   const tokens = state.tokens.flatMap((t) => (!hidden.has(t.id) ? [withoutQuietMagic(withoutNumbers(t), inSight)] : stillInPicture(room, room.tokens[t.id]) ? [asFigure(t)] : []));
-  if (!hidden.size) return { ...state, places: [], tokens, doors, traps };
+  if (!hidden.size) return strip({ ...state, tokens, traps }, roomState);
   let combat = state.combat;
   if (combat) {
     const current = combat.order[combat.turn]?.tokenId;
@@ -203,14 +199,13 @@ export function forPlayers(full: RoomState, room: StoredRoom, sight: Sight | nul
     const known = <T>(of: Record<string, T>) => Object.fromEntries(Object.entries(of).filter(([id]) => !hidden.has(id)));
     combat = { ...combat, order, used: known(combat.used), moved: known(combat.moved), turn: order.findIndex((o) => o.tokenId === current) };
   }
-  return {
+  const seen: RoomState = {
     ...state,
-    places: [],
     tokens,
     areas: state.areas.filter((a) => !a.tokenId || !hidden.has(a.tokenId)),
     highlight: state.highlight && hidden.has(state.highlight.tokenId) ? null : state.highlight,
     combat,
-    doors,
     traps,
   };
+  return strip(seen, roomState);
 }
