@@ -1,6 +1,6 @@
 // Reactions with one kind of card: an Opportunity Attack (a player's and the DM's) and
 // Counterspell. The fight waits for the answer; the DM can go on with one tap.
-import { addMonster, centre, check, drag, dragNear, nextTurnUntil, startGame, toTurnOf, until } from './helpers.mjs';
+import { addMonster, centre, drag, dragNear, nextTurnUntil, quietFor, startGame, toTurnOf, until } from './helpers.mjs';
 
 export default async function (t) {
   const { table, dm, phones } = await startGame(t, {
@@ -56,6 +56,8 @@ export default async function (t) {
 
   // Ana walks away from the mage in turn: now the DM is asked. Said no: she simply goes.
   await toTurnOf(dm, ana);
+  // (the DM's view may glide to whose turn it is: read where they stand once it has)
+  await quietFor(dm, 1000);
   const a = await centre(dm.getByTestId('token-Ana'));
   const m = await centre(dm.getByTestId('token-Mage'));
   await drag(dm, a, { x: m.x, y: m.y - unit }, 6);
@@ -77,5 +79,6 @@ export default async function (t) {
   await ana.getByTestId('react-ask').waitFor();
   await dm.getByTestId('go-on').click();
   await ana.getByTestId('react-ask').waitFor({ state: 'detached' });
-  check((await table.getByTestId('waiting-bar').count()) === 0, 'the fight goes on');
+  // (the Main Screen hears it a moment after Ana's phone)
+  await table.getByTestId('waiting-bar').waitFor({ state: 'detached' });
 }
