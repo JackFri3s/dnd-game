@@ -3,21 +3,34 @@
 A digital D&D 5e (2024 rules, SRD 5.2.1) table: a **Main Screen** (TV), **player phones** and the **DM's device**, in one game over WebSockets.
 Live at https://dnd.chasingthemoon.org; `main` deploys automatically. This repo stands alone: no context, memory or files from other projects.
 
-## Start of a session
+## Start of a thread
 1. Read `state.md` (short), then only what the task needs. Never reread old chats.
-2. The to-do list says what's next; the item `handoff1` is its front page. One feature or scene per session, then a fresh one.
+2. The to-do list says what's next; the item `handoff1` is its front page. One thread per feature or scene.
 
 ## Who does what (models)
-Each file in `.claude/agents/` sets its helper's model, so this is enforced. The main chat's model isn't: only Noah can switch it (`/model`).
-If the main chat runs on Opus, it thinks, plans and judges; it hands everything below to a helper.
+Each file in `.claude/agents/` sets its helper's model:
 - **Haiku:** `reader` (reading, searching, logs), `tester` (tests, measurements, waiting for CI), `explainer` (how does X work).
 - **Sonnet:** `coder`, `world-builder`, `performance`, `bug-hunter`, `fixer` (small fixes), `merger`, `rules-keeper`, `playtester`, `writer`, `sound-designer`.
 - **Opus:** `design` for a new look or direction only, `advisor` for architecture, secrets, saves, and after 2 failed fixes.
-- A helper gets file paths and a short brief, never the chat. One at a time; two only when Noah asks for speed. A lookup of one or two calls: do it yourself.
+
+**In the Claude project (the normal way):**
+- The coordinator (Opus) plans, opens one thread per feature and reports. It has no copy of this repo.
+- A thread (Sonnet) builds, fixes, merges and writes itself, not through a Sonnet helper. For an area such as world or sound, it reads that helper's file first.
+- Minor work goes to Haiku: more than a lookup of reading, longer test runs, waiting for CI.
+- Opus only through `design` and `advisor`. `bug-hunter` and `rules-keeper` give a second look before a deploy.
+
+**In a terminal on Opus:** the main chat thinks, plans and judges, and hands everything else to the helpers. Only Noah switches its model (`/model`).
+
+A helper gets file paths and a short brief, never the chat. One at a time; two only when Noah asks for speed. A lookup of one or two calls: do it yourself.
+
+## Guards
+`.claude/settings.json` may not be in effect in a project thread, so keep these yourself:
+- Never read or print `.env*` or `.dev.vars*`. No `rm -rf`. No `general-purpose` or `Explore` helpers.
+- Ask Noah before pushing to `main`, rebasing or adding a dependency. Pushing a thread's own work branch is fine.
 
 ## Finding things cheaply
 - Ask the code map first: `graphify def NAME`, `graphify callers NAME`, `graphify outline FILE`, `graphify importers FILE`. Then read only those lines (at most 150 at a time).
-- `graphify query` is noisy: prefer the commands above. Map missing or old: `scripts/code-map.sh` (a hook also runs it at the start, after commits and moves).
+- `graphify query` is noisy: prefer the commands above. No `graphify`: `scripts/code-map.sh --install`. Map old: `scripts/code-map.sh` (where hooks run, they do both).
 - Searches skip big data files (`.ignore`). For rules data use a small script that prints one entry, never the file.
 - Never print whole files or repeat unchanged code. Long output goes to a file; show the end.
 
