@@ -2,7 +2,7 @@
 // where it is put, on every screen; a fight starts without anyone jumping; in it the light, the
 // dotted way and the feet show on the phone, the DM's map and the Main Screen; the area being
 // aimed shows there too; and the DM's "Show the grid" still draws the lines everywhere.
-import { addMonster, centre, check, dragNear, quietFor, startGame, toTurnOf, until } from './helpers.mjs';
+import { addMonster, centre, check, dragNear, startGame, toTurnOf, until } from './helpers.mjs';
 
 /** Where a token is drawn, in map units, on one screen. */
 async function mapSpot(page, name) {
@@ -78,10 +78,14 @@ export default async function (t) {
 
   // A spot is chosen, then she Dashes: what is left goes up at once.
   await ana.getByTestId('pick-back').click();
-  await quietFor(ana, 800); // (the map makes room for the smaller panel first)
-  const here = await centre(ana.getByTestId('token-Ana'));
-  await ana.touchscreen.tap(here.x + unit, here.y);
-  await ana.getByTestId('move-path').waitFor();
+  // (the map makes room for the smaller panel and may still be gliding: a tap that hit someone else is taken back)
+  await until(async () => {
+    const back = ana.getByTestId('pick-back');
+    if (await back.count()) await back.click();
+    const here = await centre(ana.getByTestId('token-Ana'));
+    await ana.touchscreen.tap(here.x + unit, here.y);
+    return ana.getByTestId('move-path').waitFor({ timeout: 2000 }).then(() => true, () => false);
+  }, 'a spot to walk to is chosen', { timeout: 30000 });
   const left = async () => Number(/(\d+) ft left/.exec(await ana.getByTestId('move-distance').textContent())?.[1]);
   const had = await left();
   await dm.getByTestId('tab-combat').click();

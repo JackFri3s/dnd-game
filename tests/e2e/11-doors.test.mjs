@@ -28,19 +28,22 @@ export default async function (t) {
   check((await door.getAttribute('class')).includes('closed'), 'the front door starts closed');
 
   // Walking out through the closed front door is refused.
-  const tok = await centre(ana.getByTestId('token-Ana'));
-  const d = await centre(door);
-  const out = { x: tok.x + (d.x - tok.x) * 2.2, y: tok.y + (d.y - tok.y) * 2.2 };
-  const walkOut = () => drag(ana, tok, out, 6);
-  await walkOut();
-  await ana.locator('.error', { hasText: 'A closed door is in the way.' }).waitFor();
+  // (a drag begun while the map still glides misses Ana: measured again and repeated until it shows)
+  const walkOut = (seen, message) =>
+    until(async () => {
+      const tok = await centre(ana.getByTestId('token-Ana'));
+      const d = await centre(door);
+      await drag(ana, tok, { x: tok.x + (d.x - tok.x) * 2.2, y: tok.y + (d.y - tok.y) * 2.2 }, 6);
+      return until(seen, message, { timeout: 3000 }).catch(() => false);
+    }, message, { timeout: 30000 });
+  const refused = ana.locator('.error', { hasText: 'A closed door is in the way.' });
+  await walkOut(() => refused.isVisible(), 'the closed door refuses the walk');
 
   // Opening it (Ana is next to it), then walking out (watched on the DM's map: the phone follows Ana).
   await door.dispatchEvent('pointerdown');
   await table.locator(`[data-testid="${doorId}"].open`).waitFor();
   const before = await centre(dm.getByTestId('token-Ana'));
-  await walkOut();
-  await until(async () => {
+  await walkOut(async () => {
     const after = await centre(dm.getByTestId('token-Ana'));
     return Math.hypot(after.x - before.x, after.y - before.y) > 10;
   }, 'Ana walks out through the open door');
