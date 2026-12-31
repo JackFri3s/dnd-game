@@ -1,5 +1,5 @@
 // Crowds and areas on the phone: a tap where several creatures stand close asks which one.
-import { addMonster, centre, check, drag, dragNear, startGame, toTurnOf, until } from './helpers.mjs';
+import { addMonster, centre, check, drag, dragNear, startGame, toTurnOf, until, openMore } from './helpers.mjs';
 
 export default async function (t) {
   const { dm, phones } = await startGame(t, {
@@ -41,6 +41,7 @@ export default async function (t) {
 
   // Fireball, from a tap on the ground between them: it goes there at once, and Ben is in it too.
   await ana.getByTestId('pick-back').click();
+  await openMore(ana);
   await ana.getByTestId('near-Ben').click();
   await ana.getByTestId('pick-back').click();
   const at = await centre(ana.getByTestId('token-Ana'));

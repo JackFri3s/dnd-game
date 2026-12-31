@@ -2,7 +2,7 @@
 // greyed with the reason), a friend shows help, the ground shows walking and area spells;
 // an attack is two taps and its result stands in the same card; End turn and what's used stay
 // in view; the row of creatures does the same as a tap on the map.
-import { addMonster, centre, check, dragNear, startGame, tapToken, toTurnOf, until } from './helpers.mjs';
+import { addMonster, centre, check, dragNear, startGame, tapToken, toTurnOf, until, openMore } from './helpers.mjs';
 
 export default async function (t) {
   const { dm, phones } = await startGame(t, {
@@ -24,6 +24,7 @@ export default async function (t) {
   await toTurnOf(dm, ana);
 
   // Nothing picked yet: the creatures around her, as an alternative to the map.
+  await openMore(ana);
   await ana.getByTestId('near-Ogre').waitFor();
   await ana.getByTestId('near-Ben').waitFor();
 
@@ -53,6 +54,7 @@ export default async function (t) {
   // A friend: ways to help; the Action is gone, so they say so.
   await ana.getByTestId('fight-sheet').getByTestId('attack-result').click();
   await ana.getByTestId('pick-back').click();
+  await openMore(ana);
   await ana.getByTestId('near-Ben').click();
   await ana.getByTestId('pick-title').filter({ hasText: 'Ben' }).waitFor();
   await ana.getByTestId('do-Bless').filter({ hasText: 'Your Action is used' }).waitFor();

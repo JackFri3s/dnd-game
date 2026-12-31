@@ -1,7 +1,7 @@
 // A turn on the phone: an area spell shows who is inside (friends as a warning) and goes away
 // after it is cast; the phone shows your hit points and a notice when you are hurt or healed;
 // only one spell slot a turn, one Action; at 0 HP only death saves, one a turn.
-import { addMonster, aim, allActions, check, dragNear, startGame, tapToken, toTurnOf } from './helpers.mjs';
+import { addMonster, aim, allActions, check, dragNear, startGame, tapToken, toTurnOf, openMore } from './helpers.mjs';
 
 /** Lets the test send a request of its own on a phone's connection (to check the server refuses it). */
 async function watchSocket(page) {
@@ -124,6 +124,7 @@ export default async function (t) {
   // Dash takes the Action too: with it gone, no Dash.
   // (Dash, Disengage and Dodge are with the creatures around you)
   await ana.getByTestId('pick-back').click();
+  await openMore(ana);
   await ana.getByTestId('turn-options').getByRole('button', { name: 'Dash' }).click();
   await ana.getByTestId('turn-options').locator('.error', { hasText: 'already used your action' }).waitFor();
   check((await ana.getByTestId('turn-options').getByRole('button', { name: 'Dash' }).getAttribute('aria-pressed')) === 'false', 'Dash is not on');

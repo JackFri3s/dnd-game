@@ -1,6 +1,6 @@
 // A fight on the shared screens: the number at the creature itself, one line saying what
 // happened, who is now and next, and Bloodied for everyone (the hit points only for the DM).
-import { addMonster, centre, check, dragNear, quietFor, startGame, toTurnOf, until } from './helpers.mjs';
+import { addMonster, centre, check, dragNear, quietFor, startGame, toTurnOf, until, openMore } from './helpers.mjs';
 
 export default async function (t) {
   const { table, dm, phones } = await startGame(t, { players: ['Ana'], characters: [{ cls: 'fighter', hp: 40, items: [['mace', 'Mace']] }] });
@@ -22,6 +22,7 @@ export default async function (t) {
   check(bar.x + bar.width <= code.x, 'the turn order covers the game code');
 
   // The DM knocks the ogre down to half: every screen says Bloodied, only the DM has the number.
+  await openMore(ana);
   await ana.getByTestId('near-Ogre').click();
   check(!/Bloodied/.test(await ana.getByTestId('combat-bar').innerText()), 'not Bloodied yet');
   await dm.locator('.turn-order .turn-name', { hasText: 'Ogre' }).click();

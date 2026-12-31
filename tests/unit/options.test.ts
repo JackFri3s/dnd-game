@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { averageOf, isBloodied, rankMoves, whyNot, warningOf, type Move, type Situation } from '../../shared/options.ts';
+import { averageOf, bestMoves, isBloodied, rankMoves, whyNot, warningOf, type Move, type Situation } from '../../shared/options.ts';
 
 const mace: Move = { id: 'mace', name: 'Mace', on: ['enemy'], cost: 'attack', rangeFt: 5, worth: 6 };
 const bolt: Move = { id: 'fire-bolt', name: 'Fire Bolt', on: ['enemy'], cost: 'action', rangeFt: 120, worth: 11 };
@@ -68,4 +68,12 @@ test('averages of dice', () => {
   assert.equal(averageOf('2d6+3 fire'), 10);
   assert.equal(averageOf('1d8 − 1 piercing'), 3.5);
   assert.equal(averageOf(''), 0);
+});
+
+test('the few suggested moves: one of each kind, on whom it suits best, nothing that cannot be used', () => {
+  const near = at({ target: { state: 'up', creature: 'Fey' } });
+  const hurt = at({ aimed: 'friend', target: { state: 'bloodied' } });
+  // (Scorching Ray and Bless are spells too: only the best spell is offered)
+  assert.deepEqual(bestMoves(all, [near, hurt], 3).map((x) => [x.move.name, x.at]), [['Healing Word', 1], ['Fire Bolt', 0], ['Scorching Ray', 0]]);
+  assert.deepEqual(bestMoves(all, [at({ use: { action: true } })], 3), []);
 });

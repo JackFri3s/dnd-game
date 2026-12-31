@@ -272,7 +272,7 @@ export function FightSheet({ store, state, token, character, rules, pick, onPick
       ) : (
         <>
           <Moment {...{ store, state, token, character, rules, targeting, aimState, fmt }} />
-          <button className="text-button fight-more" onClick={() => setMore(!more)} aria-expanded={more} data-testid="fight-more">
+          <button className="text-button fight-more moment-more" onClick={() => setMore(!more)} aria-expanded={more} data-testid="fight-more">
             {more ? 'Show less' : 'More'}
             <Icon name={more ? 'chevronUp' : 'chevronDown'} size={16} />
           </button>
@@ -305,7 +305,7 @@ function Moment({ store, state, token, character, rules, targeting, aimState, fm
   const canAct = !used(token).action;
   const slots = kit.d?.spellcasting?.slots ?? [];
   return (
-    <div className="move-list" data-testid="moment">
+    <div className="move-list moment" data-testid="moment">
       {best.map(({ move: m, at }) => {
         const { t } = around[at];
         const level = m.slot?.level ?? 0;
@@ -319,7 +319,7 @@ function Moment({ store, state, token, character, rules, targeting, aimState, fm
             </span>
             {t.id !== token.id && (
               <span className="move-who">
-                <TokenFace token={t} state={state} size={30} />
+                <TokenFace token={t} state={state} size={24} />
                 <small translate="no">{t.label ?? t.name}</small>
               </span>
             )}

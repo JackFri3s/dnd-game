@@ -3,7 +3,7 @@
 // player's Long Rest waits for the DM's yes, levelling up needs XP or the DM, the DM rolls a
 // death save outside a fight, a Dragonborn's Breath Weapon counts its uses, and a potion
 // can't be drunk on someone else's turn.
-import { allActions, addMonster, aim, check, dragNear, makeCharacter, nextTurnUntil, startGame, tapToken, toTurnOf, until } from './helpers.mjs';
+import { allActions, addMonster, aim, check, dragNear, makeCharacter, nextTurnUntil, startGame, tapToken, toTurnOf, until, openMore } from './helpers.mjs';
 
 /** The hit points shown on a phone's play screen ("8/20 HP" gives 8). */
 async function hpOf(p) {
@@ -122,6 +122,7 @@ export default async function (t) {
   await ben.locator('.error', { hasText: 'on your own turn' }).waitFor();
   // On his turn: tap himself, then drink it.
   await toTurnOf(dm, ben);
+  await openMore(ben);
   await ben.getByTestId('near-Ben').click();
   await ben.getByTestId('do-potion-Potion of Healing').click();
   await ben.getByTestId('attack-result').filter({ hasText: /drinks a Potion of Healing/ }).waitFor();
