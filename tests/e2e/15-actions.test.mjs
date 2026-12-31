@@ -2,7 +2,8 @@
 import { addMonster, allActions, check, dragNear, nextTurn, nextTurnUntil, startGame, tapToken, toTurnOf } from './helpers.mjs';
 
 export default async function (t) {
-  const { table, dm, phones } = await startGame(t, { players: ['Ana'] });
+  // (enough Hit Points that no luck of the goblin's puts her down)
+  const { table, dm, phones } = await startGame(t, { players: ['Ana'], characters: [{ hp: 60 }] });
   const [ana] = phones;
 
   // A goblin right next to Ana.
