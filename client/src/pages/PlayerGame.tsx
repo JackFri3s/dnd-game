@@ -385,6 +385,7 @@ export function PlayerGame({
             onDragArea={aimState.aim ? aimState.tapMap : undefined}
             inArea={aimState.inside.map((x) => ({ id: x.token.id, ally: x.ally }))}
             coverMarks={targeting.coverMarks}
+            targets={targeting.targets}
             movedFt={movedFt}
             currentTokenId={current?.id ?? null}
             localHighlight={highlight.local}

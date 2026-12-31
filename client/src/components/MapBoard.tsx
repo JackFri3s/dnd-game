@@ -10,6 +10,7 @@ import { drawPlace, roofedOver } from '../map/art.ts';
 import { partOutline } from '../../../shared/shapes.ts';
 import { bleeds } from '../board/fx/table.ts';
 import type { OverlaySpec, Picked, TokenSpec } from '../board/overlay.ts';
+import type { ReachSpec, Stroke } from '../board/reach.ts';
 import { elementOf } from '../board/elements.ts';
 import { tagSizes } from '../board/tags.ts';
 import { SvgWalker } from '../board/walk.ts';
@@ -18,7 +19,7 @@ import { hourOf, gradeOf, lightFor } from '../board/light.ts';
 import { bakeShadows, type Baked } from '../board/shadows.ts';
 import type { LoadedArt } from '../art.ts';
 import { type Aiming, type Area, type Highlight, type RoomState, type Token } from '../../../shared/protocol.ts';
-import { coverText, type CoverLevel } from '../../../shared/cover.ts';
+import { coverBetween, coverText, type CoverLevel } from '../../../shared/cover.ts';
 import {
   clampToBoard,
   dist,
@@ -29,7 +30,7 @@ import {
   squaresOfArea,
   type Point,
 } from '../../../shared/geometry.ts';
-import { type Step, cellsOf, snapToSquare, spanOf, squaresCovered } from '../../../shared/grid.ts';
+import { type Box, type Step, cellsOf, snapToSquare, spanOf, squaresCovered } from '../../../shared/grid.ts';
 import { planMove, reachable, type MoveWorld } from '../../../shared/movement.ts';
 import { heightAt } from '../../../shared/rampart.ts';
 import { openWallRoofs } from '../map/rampart.ts';
@@ -48,7 +49,7 @@ import { shownView } from '../camera.ts';
 import { downState } from '../down.ts';
 import { artLost, useArt } from '../art.ts';
 import { StrikeNumbers, type SeenStrike } from './Strikes.tsx';
-import { moveLeft } from './Combat.tsx';
+import { moveLeft, type Targets } from './Combat.tsx';
 import { isHurt } from './fight.ts';
 import { ArtDefs, tokenSprite, tokenSquares } from './ArtSprites.tsx';
 
@@ -118,7 +119,7 @@ interface Props {
   aimsOf?: Aiming[];
   /** Tells the other screens what is being chosen here (null: nothing any more). */
   onAim?: (aim: Aiming | null) => void;
-  /** A range shown only on this screen (dashed), before it is shown on the table. */
+  /** A range shown only on this screen, before it is shown on the table. */
   localHighlight?: Highlight | null;
   /** Tapping a door, cave mouth or stairs. */
   onTapEntrance?: (entrance: Entrance) => void;
@@ -137,13 +138,15 @@ interface Props {
   meId?: string;
   /** While aiming: the cover each possible target has from the attacker. */
   coverMarks?: Record<string, CoverLevel> | null;
+  /** While aiming: who can be chosen. */
+  targets?: Targets | null;
   /** While aiming an area: the creatures inside it (allies get a warning ring). */
   inArea?: { id: string; ally: boolean }[];
   /** Tapping a trap (players: one they found; the DM: any). */
   onTapTrap?: (trap: Trap) => void;
   /** What just happened to whom: a number at each creature. */
   strikes?: SeenStrike[];
-  /** Who is about to attack whom: a dashed line each. */
+  /** Who is about to attack whom: a stroke each. */
   aims?: { from: string; to: string; lit?: boolean }[];
   /** What people just said, by token: shown as speech bubbles. */
   bubbles?: Record<string, string>;
@@ -230,6 +233,7 @@ export function MapBoard({
   fog,
   meId,
   coverMarks,
+  targets,
   inArea,
   onTapTrap,
   bubbles,
@@ -487,15 +491,16 @@ export function MapBoard({
     if (h.kind === 'move') {
       // The squares it can still reach this turn: walls, closed doors and creatures in the way,
       // difficult ground costing double.
-      return { kind: h.kind, near: '', far: '', field: fieldFor(t, Math.max(0, h.feet - (movedFt?.(t) ?? 0))) };
+      return { field: fieldFor(t, Math.max(0, h.feet - (movedFt?.(t) ?? 0))), reach: [] };
     }
-    // A range counts squares from the creature's space (diagonals too): a square around it.
-    const me = cellsOf(at, span);
-    const ring = (feet: number) => {
-      const n = Math.floor(feet / 5 + 1e-6);
-      return `M${me.x0 - n},${me.y0 - n}H${me.x1 + n}V${me.y1 + n}H${me.x0 - n}Z`;
+    // A range counts squares from the creature's space (diagonals too).
+    const range = (feet: number, stroke: Stroke): ReachSpec => {
+      const squares = Math.floor(feet / 5 + 1e-6);
+      const box = cellsOf(at, span);
+      return { id: `${t.id} ${stroke === 'far' ? 'far' : 'near'}`, stroke, box, squares, ...behindWalls(state.place, state.doors, at, box, squares), board: state.board };
     };
-    return { kind: h.kind, field: null, near: ring(h.feet), far: h.longFeet ? ring(h.longFeet) : '' };
+    const near = h.kind === 'spell' ? 'magic' : h.longFeet || h.feet > 15 ? 'shot' : 'reach';
+    return { field: null, reach: [...(h.longFeet ? [range(h.longFeet, 'far')] : []), range(h.feet, near)] };
   };
   const highlight = useMemo(() => squaresFor(state.highlight), [state.highlight, moveWorld, pending, movedFt]); // eslint-disable-line react-hooks/exhaustive-deps
   const sameAsShared =
@@ -1003,6 +1008,7 @@ export function MapBoard({
       spells: spells.length,
       cover: coverMarks?.[token.id] ? String(coverMarks[token.id]) : null,
       unseen: !!why,
+      outOfReach: targets?.[token.id] === 'no',
       up: !!at.up,
       hp: showHp && token.stats?.hp ? { current: token.stats.hp.current, max: token.stats.hp.max } : null,
     };
@@ -1010,7 +1016,7 @@ export function MapBoard({
   // Where they mean to go, someone pale stands already (not while they are dragged there themselves).
   const goes = way && way.line.length > 1 && !drag ? tokenInfo.find((x) => x.token.id === goer!.id) : undefined;
   const ghost: TokenSpec | null = goes
-    ? { ...specOf({ ...goes, at: { ...goes.at, x: way!.at.x, y: way!.at.y, a: (Math.atan2(way!.at.y - way!.line[way!.line.length - 2].y, way!.at.x - way!.line[way!.line.length - 2].x) * 180) / Math.PI } }), id: 'ghost', ghost: true, tag: 0, dragging: true, current: false, chosen: 0, condition: null, bloodied: null, spells: 0, hp: null, cover: null }
+    ? { ...specOf({ ...goes, at: { ...goes.at, x: way!.at.x, y: way!.at.y, a: (Math.atan2(way!.at.y - way!.line[way!.line.length - 2].y, way!.at.x - way!.line[way!.line.length - 2].x) * 180) / Math.PI } }), id: 'ghost', ghost: true, tag: 0, dragging: true, current: false, chosen: 0, condition: null, bloodied: null, spells: 0, hp: null, cover: null, outOfReach: false }
     : null;
   // The blows and spells, played on the map (board/fx/).
   const closedRoofs = useMemo(
@@ -1036,7 +1042,15 @@ export function MapBoard({
     px,
     tex,
     pale: !place || place.ground === 'paper' || climateOf(place) === 'snow',
-    highlights: [highlight, local].flatMap((h, i) => (h && !h.field ? [{ kind: h.kind, near: h.near, far: h.far, local: i === 1 }] : [])),
+    reach: [highlight, local].flatMap((h) => h?.reach ?? []).filter((r, i, all) => all.findIndex((x) => x.id === r.id) === i),
+    targets: tokenInfo.flatMap(({ token, at, span }) => {
+      const can = targets?.[token.id];
+      return can && can !== 'no' ? [{ id: token.id, x: at.x, y: at.y, size: span, stroke: can === 'far' ? 'far' : localHighlight?.kind === 'spell' ? 'charm' : 'reach' }] : [];
+    }),
+    aims: (aims ?? []).flatMap(({ from, to, lit }) => {
+      const [a, b] = [from, to].map((id) => state.tokens.find((t) => t.id === id));
+      return a && b ? [{ id: from, from: { x: stanceOf(a).x, y: stanceOf(a).y }, to: { x: stanceOf(b).x, y: stanceOf(b).y }, strong: !!lit }] : [];
+    }),
     fields: [highlight?.field, local?.field, field].flatMap((f) => (f ? [f] : [])).filter((f, i, all) => all.findIndex((x) => x.key === f.key) === i),
     areas: areaShapes.map(({ area, d, label: at }) => {
       const caster = state.tokens.find((t) => t.id === area.tokenId);
@@ -1370,21 +1384,12 @@ export function MapBoard({
               <span className="spell-mark" data-testid={`spells-${token.name}`} title={spells.map((x) => x.spell).join(', ')} />
             )}
             {coverMarks?.[token.id] ? <span className={`cover-mark cover-${coverMarks[token.id]}`} data-testid={`cover-${token.name}`} title={coverText(coverMarks[token.id])} /> : null}
+            {targets?.[token.id] && <i data-testid={`target-${token.name}`} data-reach={targets[token.id]} />}
             {at.up ? <span className="wall-mark" data-testid={`on-wall-${token.name}`} title="Up on the wall" /> : null}
             {why && <span className="unseen-mark" data-testid={`unseen-${token.name}`} data-why={why} title={unseenText(why)} />}
           </div>
         ))}
-        {!!aims?.length && (
-          <svg className="aim-lines" width={1} height={1} aria-hidden="true">
-            {aims.map(({ from, to, lit }) => {
-              const a = state.tokens.find((t) => t.id === from);
-              const b = state.tokens.find((t) => t.id === to);
-              if (!a || !b) return null;
-              const [p, q] = [stanceOf(a), stanceOf(b)];
-              return <line key={from} className={lit ? 'lit' : ''} x1={p.x * U} y1={p.y * U} x2={q.x * U} y2={q.y * U} />;
-            })}
-          </svg>
-        )}
+        {spec.aims.map((a) => <div key={a.id} className="map-mark" style={box(a.to.x - 0.5, a.to.y - 0.5, 1, 1)} data-testid="aim-line" />)}
         {strikes && <StrikeNumbers strikes={strikes} tokens={state.tokens} at={stanceOf} unit={U} />}
         {bubbles &&
           Object.keys(bubbles).map((id) => {
@@ -1434,6 +1439,24 @@ function speechBubbles(tokens: Token[], bubbles: Record<string, string>) {
 
 function clamp(v: number, min: number, max: number) {
   return Math.min(max, Math.max(min, v));
+}
+
+const NOTHING_BEHIND: Pick<ReachSpec, 'behind' | 'walls'> = { behind: new Set(), walls: [] };
+/** Squares looked at round someone: beyond that a range is a matter of distance (who stands behind a wall shows on them). */
+const CLOSE = 3;
+let lastBehind: { key: string; place: unknown; doors: unknown; out: Pick<ReachSpec, 'behind' | 'walls'> } | null = null;
+/** The squares close by that a wall cuts off (Total Cover), and the walls there: a reach stops at them. */
+function behindWalls(place: RoomState['place'], doors: RoomState['doors'], at: Step, box: Box, squares: number): Pick<ReachSpec, 'behind' | 'walls'> {
+  if (!place || squares > CLOSE) return NOTHING_BEHIND;
+  const key = JSON.stringify([at.x, at.y, at.up, box, squares]);
+  if (lastBehind?.key === key && lastBehind.place === place && lastBehind.doors === doors) return lastBehind.out;
+  const [x0, y0, x1, y1] = [box.x0 - squares, box.y0 - squares, box.x1 + squares, box.y1 + squares];
+  const walls = sightBlockers(place, doors).filter((w) => Math.min(w[0], w[2]) < x1 && Math.max(w[0], w[2]) > x0 && Math.min(w[1], w[3]) < y1 && Math.max(w[1], w[3]) > y0);
+  const behind = new Set<string>();
+  if (walls.length)
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (coverBetween(place, doors, at, { x: x + 0.5, y: y + 0.5, up: at.up }).level === 'total') behind.add(`${x},${y}`);
+  lastBehind = { key, place, doors, out: { behind, walls } };
+  return lastBehind.out;
 }
 
 /** A value, one frame after it changed: for heavy work that can wait until what matters is on screen. */
