@@ -21,7 +21,7 @@ export function MainScreenControls({ store, state, dmCamera, onCentre }: { store
   const miniatures = !!state.settings?.miniatures;
   const shown = shownView(state);
   const followZoom = state.table.camera?.zoom ?? 1;
-  // Following: the zoom is a step closer or further than "the whole party", and it keeps following.
+  // Following: the zoom is a step closer or further than it would choose itself, and it keeps following.
   const zoom = (factor: number) =>
     run(
       mode === 'auto'
@@ -43,7 +43,7 @@ export function MainScreenControls({ store, state, dmCamera, onCentre }: { store
       </div>
       <p className="hint">
         {mode === 'auto'
-          ? 'The Main Screen frames the whole party, and in a fight whoever’s turn it is with those around them. Zooming keeps it following. Dragging its frame on your map points it somewhere yourself.'
+          ? 'The Main Screen stays with whoever moved last, and in a fight with whoever’s turn it is, and shows who is near them. Zooming keeps it following. Dragging its frame on your map points it somewhere yourself.'
           : 'The Main Screen shows what you point it at. Drag the "Main Screen" frame on your map, or:'}
       </p>
       {nobody && <p className="hint" data-testid="table-nobody">No characters on the map yet: the Main Screen stays where you pointed it.</p>}

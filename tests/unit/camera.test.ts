@@ -1,7 +1,7 @@
 // The Main Screen camera: who the party is, split parties, fights, the map edge, zoom.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { autoFocus, biggestGroup, keepOnMap, partyTokens, tableCamera } from '../../client/src/camera.ts';
+import { Lead, autoFocus, biggestGroup, keepOnMap, partyTokens, tableCamera } from '../../client/src/camera.ts';
 import type { Member, RoomState, Token } from '../../shared/protocol.ts';
 
 const screen = { w: 1280, h: 720 };
@@ -60,15 +60,16 @@ test('real miniatures, split party: frames a group, not the empty middle', () =>
   assert.ok(onScreen(cam, a) && onScreen(cam, b), 'the bigger group is on screen');
   // Equal groups: the one with whoever moved last.
   const s2 = room([a, c], [member('a'), member('c')], { settings: { miniatures: true } } as Partial<RoomState>);
-  assert.ok(onScreen(tableCamera(s2, screen, { lastMovedId: 'c' }), c));
-  assert.ok(onScreen(tableCamera(s2, screen, { lastMovedId: 'a' }), a));
+  assert.ok(onScreen(tableCamera(s2, screen, { lead: 'c' }), c));
+  assert.ok(onScreen(tableCamera(s2, screen, { lead: 'a' }), a));
 });
 
-test('fully digital, a party too wide to fit: someone is still on screen', () => {
+test('nobody has moved yet and the party is far apart: someone is on screen, big enough to read', () => {
   const a = token('a', 0.5, 100); // tokens stand at least their radius from the edge
   const b = token('b', 199.5, 100);
   const cam = tableCamera(room([a, b], [member('a'), member('b')]), screen);
   assert.ok(onScreen(cam, a) || onScreen(cam, b));
+  assert.ok(cam.scale >= 36);
 });
 
 test('biggest group: the window with the most tokens, ties to the preferred one', () => {
@@ -82,7 +83,78 @@ test('biggest group on a small view (miniatures at true scale): two close togeth
   assert.deepEqual(biggestGroup(ts, { w: 9, h: 8 }, 'c').map((t) => t.id), ['a', 'b']);
 });
 
-test('in a fight: whose turn it is with the nearest foe, or the whole fight when it fits', () => {
+test('outside a fight: stays with whoever moved last, companions only as far as they fit', () => {
+  const [a, b, c] = [token('a', 40, 100), token('b', 52, 103), token('c', 120, 100)];
+  const s = room([a, b, c], ['a', 'b', 'c'].map((id) => member(id)));
+  const withA = tableCamera(s, screen, { lead: 'a' });
+  assert.ok(onScreen(withA, a) && onScreen(withA, b) && !onScreen(withA, c));
+  const withC = tableCamera(s, screen, { lead: 'c', held: withA });
+  assert.ok(onScreen(withC, c) && !onScreen(withC, a));
+  assert.ok(withA.scale >= 36 && withC.scale >= 36, 'never far out to fit them all');
+});
+
+test('small steps do not move the view, leaving its middle does', () => {
+  const at = (x: number) => room([token('a', x, 100), token('b', 100, 101)], [member('a'), member('b')]);
+  const held = tableCamera(at(101), screen, { lead: 'a' });
+  assert.equal(tableCamera(at(102.5), screen, { lead: 'a', held }), held);
+  const gone = tableCamera(at(112), screen, { lead: 'a', held });
+  assert.notDeepEqual(gone, held);
+  assert.ok(onScreen(gone, token('a', 112, 100)));
+});
+
+test('two who walk at once: it stays with the first until that one stands still', () => {
+  const lead = new Lead();
+  lead.moved('a', 0);
+  lead.moved('b', 500);
+  lead.moved('a', 1000);
+  lead.moved('b', 1500);
+  assert.equal(lead.id, 'a');
+  assert.equal(lead.settle(1500), 2000);
+  assert.equal(lead.settle(3500), null);
+  assert.equal(lead.id, 'b');
+  // Someone who moves long after leads at once.
+  lead.moved('a', 9000);
+  assert.equal(lead.id, 'a');
+  // Who had stopped before the other did isn't gone back to.
+  lead.moved('b', 9100);
+  lead.moved('a', 9200);
+  lead.settle(12000);
+  assert.equal(lead.id, 'a');
+});
+
+const fight = (turn: number, ...ids: string[]) => ({ combat: { round: 1, turn, order: ids.map((tokenId) => ({ tokenId, init: 10 })), moved: {}, used: {} } }) as Partial<RoomState>;
+
+test('in a fight: with whoever has the turn and who is near; both ends while they aim or strike', () => {
+  const [a, orc] = [token('a', 60, 100), token('orc', 63, 100, { kind: 'monster', ownerId: null })];
+  const [b, wolf] = [token('b', 100, 100), token('wolf', 102, 100, { kind: 'monster', ownerId: null })];
+  const s = (turn: number) => room([a, orc, b, wolf], [member('a'), member('b')], fight(turn, 'a', 'orc', 'b', 'wolf'));
+  const first = tableCamera(s(0), screen);
+  assert.ok(onScreen(first, a) && onScreen(first, orc) && !onScreen(first, b) && first.scale >= 36);
+  // The orc, seen from here, takes its turn: nothing moves. Then over to the other two.
+  assert.equal(tableCamera(s(1), screen, { held: first }), first);
+  const second = tableCamera(s(2), screen, { held: first });
+  assert.ok(onScreen(second, b) && onScreen(second, wolf) && !onScreen(second, a));
+  // An arrow at the orc: both ends, further out than otherwise.
+  const shot = tableCamera(s(2), screen, { held: second, ends: [b, orc], still: true });
+  assert.ok(onScreen(shot, b) && onScreen(shot, orc));
+  // While it flies nothing moves any more, also when the next turn begins.
+  assert.equal(tableCamera(s(3), screen, { held: shot, ends: [b, orc], still: true }), shot);
+});
+
+test('the turn of someone unseen: the view stays, wherever they are', () => {
+  const [a, far] = [token('a', 60, 100), token('b', 150, 100)];
+  const orc = token('orc', 63, 100, { kind: 'monster', ownerId: null });
+  // (players' screens are told that it is nobody's turn)
+  const s = room([a, far, orc], [member('a'), member('b')], fight(-1, 'a', 'orc', 'b'));
+  const held = { x: 61.5, y: 100, scale: 60 };
+  assert.equal(tableCamera(s, screen, { held, lead: 'b' }), held);
+  // The DM's own state has them, marked hidden: not framed either.
+  const spy = token('spy', 20, 20, { kind: 'monster', ownerId: null, hidden: true });
+  const dm = room([a, spy], [member('a')], fight(0, 'spy', 'a'));
+  assert.ok(!onScreen(tableCamera(dm, screen), spy));
+});
+
+test('in a fight: whose turn it is with the nearest foe', () => {
   const hero = token('hero', 50, 50);
   const orc = token('orc', 62, 50, { kind: 'monster', ownerId: null }); // 60 ft away: not "near"
   const combat = { round: 1, turn: 0, order: [{ tokenId: 'hero', init: 15 }, { tokenId: 'orc', init: 10 }], moved: {}, used: {} };

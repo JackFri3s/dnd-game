@@ -1,22 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { SEATS, type Member, type RoomState } from '../../../shared/protocol.ts';
+import { SEATS, type Aiming, type Member, type RoomState } from '../../../shared/protocol.ts';
 import { GameStore, useGame } from '../game.ts';
 import { SIDE_ROTATION } from '../seats.ts';
-import { MapBoard } from '../components/MapBoard.tsx';
+import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { read, write } from '../socket.ts';
 import { useSettings } from '../settings.ts';
 import { TableUpdate } from '../components/UpdateCard.tsx';
 import { CalibrationCard } from '../components/CalibrationCard.tsx';
 import { WaitingBar } from '../components/Reaction.tsx';
-import { StrikeLine, toldRolls, useBlowSounds, useStrikes } from '../components/Strikes.tsx';
+import { StrikeLine, toldRolls, useBlowSounds, useStrikes, type SeenStrike } from '../components/Strikes.tsx';
 import { AttemptResult } from '../components/Attempts.tsx';
 import { RollToasts } from '../components/RollToasts.tsx';
 import { DiceThrows } from '../components/DiceThrows.tsx';
 import { diceOf } from '../dice/when.ts';
 import { spanOf } from '../../../shared/grid.ts';
 import { InitiativeBar, combatInfo } from '../components/Combat.tsx';
-import { tableCamera } from '../camera.ts';
+import { Lead, partyTokens, tableCamera } from '../camera.ts';
 import { useFullscreen, useWakeLock } from '../wakeLock.ts';
 import { RecapOverlay, useBubbles } from '../components/Story.tsx';
 import { TableHandout } from '../components/Handouts.tsx';
@@ -253,16 +253,7 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  // Which token moved last: when the party splits up and not everyone fits, the screen stays with them.
-  const positions = useRef(new Map<string, string>());
-  const lastMoved = useRef<string | null>(null);
-  for (const t of state.tokens) {
-    const at = `${t.x},${t.y}`;
-    const was = positions.current.get(t.id);
-    if (was !== undefined && was !== at) lastMoved.current = t.id;
-    positions.current.set(t.id, at);
-  }
-  const camera = tableCamera(state, screen, { lastMovedId: lastMoved.current });
+  const camera = useFollow(state, screen, strikes, Object.values(aims));
   const scale = camera.scale;
   // Where the tokens are on this screen: dice cards keep out of their way.
   const tokenSpots = state.tokens.filter((t) => !t.hidden).map((t) => ({ x: (t.x - camera.x) * scale + screen.w / 2, y: (t.y - camera.y) * scale + screen.h / 2, r: scale * 0.55 * spanOf(t) }));
@@ -332,6 +323,47 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
       <TableSound state={state} wanted={wantsSound} thrown={!diceBroken} hint report={(playing) => store.request('sound:playing', { playing })} />
     </main>
   );
+}
+
+/** Where this screen looks: with whoever's turn it is or who moved last, and still while something happens (see tableCamera). */
+function useFollow(state: RoomState, screen: { w: number; h: number }, strikes: SeenStrike[], aims: Aiming[]): Camera {
+  const [, again] = useState(0);
+  const now = Date.now();
+  // Who moved last.
+  const lead = useRef(new Lead());
+  const positions = useRef(new Map<string, string>());
+  const party = new Set(partyTokens(state).map((t) => t.id));
+  for (const t of state.tokens) {
+    const at = `${t.x},${t.y}`;
+    const was = positions.current.get(t.id);
+    if (was !== undefined && was !== at && party.has(t.id)) lead.current.moved(t.id, now);
+    positions.current.set(t.id, at);
+  }
+  const wait = lead.current.settle(now);
+  useEffect(() => {
+    if (wait === null) return;
+    const t = setTimeout(() => again((n) => n + 1), wait + 20);
+    return () => clearTimeout(t);
+  });
+  // Both ends of a blow stay in view for the rest of that turn: no going to and fro between shots.
+  const turn = state.combat ? `${state.combat.round}:${state.combat.turn}` : null;
+  const struck = useRef<{ key: string; turn: string | null; ids: string[] } | null>(null);
+  const live = strikes.filter((s) => s.scene.ends > now);
+  const key = live.at(-1)?.scene.key;
+  if (key && key !== struck.current?.key) struck.current = { key, turn, ids: live.flatMap((s) => (s.by ? [s.by, s.to] : [s.to])) };
+  if (!live.length && (!turn || struck.current?.turn !== turn)) struck.current = null;
+  const spotOf = (id: string | null) => state.tokens.filter((t) => t.id === id);
+  const actor = combatInfo(state).current?.id;
+  const ends = [
+    ...(struck.current?.ids ?? []).flatMap(spotOf),
+    ...aims.flatMap((a) => (a.kind === 'move' ? (a.tokenId === actor ? [a.to] : []) : [...spotOf(a.area.tokenId), a.area.target])),
+  ];
+  const held = useRef<{ key: string; camera: Camera } | null>(null);
+  // (another place, another size or zoom: nothing to hold on to)
+  const view = JSON.stringify([state.placeId, screen, state.table.camera, state.settings?.miniatures, state.table.pxPerMm]);
+  const camera = tableCamera(state, screen, { lead: lead.current.id, ends, still: live.length > 0, held: held.current?.key === view ? held.current.camera : null });
+  held.current = { key: view, camera };
+  return camera;
 }
 
 /** The DM drew the curtain (or is preparing): nothing of the map shows. */
