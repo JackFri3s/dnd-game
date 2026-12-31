@@ -20,7 +20,7 @@ import { monsterSkills } from '../../../shared/checks.ts';
 import type { Door } from '../../../shared/places.ts';
 import { coverBetween, type CoverLevel } from '../../../shared/cover.ts';
 import { formatDistance, useSettings } from '../settings.ts';
-import { roundsText, spellsOn } from '../../../shared/spells.ts';
+import { roundsText, sameSide, spellsOn } from '../../../shared/spells.ts';
 import { SpellPills } from './Vitals.tsx';
 import { useComing, type SeenStrike } from './Strikes.tsx';
 import { MASTERY_TEXT, type Mastery } from '../../../shared/mastery.ts';
@@ -138,6 +138,22 @@ export type Pending = (
   attackerId: string; label: string; rangeFt: number; concentration?: string; onDone?: () => Promise<void>; cast?: SpellCast;
 };
 
+/** While aiming, for each creature it could be meant for: in reach, only at long range (Disadvantage), or not to be chosen. */
+export type Targets = Record<string, 'in' | 'far' | 'no'>;
+
+/** Whether this is something one does to that creature (anyone else can still be tapped, but isn't pointed out). */
+function meantFor(p: Pending, me: Token, t: Token, fighting: boolean): boolean {
+  const is = (c: string) => !!t.conditions?.includes(c);
+  if (p.kind === 'revive') return is('dead');
+  if (p.kind === 'teleport' || is('dead')) return false;
+  if (p.kind === 'heal' || p.kind === 'buff' || p.kind === 'potion') return (t.id !== me.id || p.kind !== 'potion') && (sameSide(me, t) || t.kind === 'npc');
+  if (t.id === me.id) return false;
+  if (p.kind === 'act' && p.what === 'stabilize') return is('unconscious') && !is('stable');
+  // (the party isn't pointed at people who only stand by; people of the place can turn on each other)
+  if (t.kind === 'npc' && !t.ownerId) return me.kind === 'monster' || !(me.ownerId || me.kind === 'player') || fighting;
+  return !sameSide(me, t);
+}
+
 export function useTargeting(store: GameStore, state: RoomState, highlight: LocalHighlight) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [result, setResult] = useState<DiceRoll | null>(null);
@@ -168,7 +184,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     // The range shows on this screen only.
     highlight.setLocal({
       tokenId: p.attackerId,
-      kind: p.kind === 'attack' || p.kind === 'act' ? 'range' : 'spell',
+      kind: (p.kind === 'attack' && !p.cast) || p.kind === 'act' ? 'range' : 'spell',
       feet: p.rangeFt,
       label: p.label,
       ...(p.kind === 'attack' && p.longFt ? { longFeet: p.longFt } : {}),
@@ -348,6 +364,18 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     return out;
   }, [coverKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const targets = useMemo(() => {
+    if (!pending || !attacker) return null;
+    const out: Targets = {};
+    for (const t of state.tokens) {
+      if (t.left || !meantFor(pending, attacker, t, !!state.combat?.order.some((o) => o.tokenId === t.id))) continue;
+      const within = (feet: number) => t.id === attacker.id || inRange(attacker, t, feet);
+      const far = pending.kind === 'attack' ? pending.longFt : undefined;
+      out[t.id] = coverMarks?.[t.id] === 'total' ? 'no' : within(pending.rangeFt) ? 'in' : far && within(far) ? 'far' : 'no';
+    }
+    return out;
+  }, [pending, state.tokens, coverMarks]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /** Attacking a door instead of a creature: doors have an AC and hit points, and break. */
   async function tapDoor(door: Door) {
     if (!pending || pending.kind !== 'attack' || !door.id) return;
@@ -424,7 +452,7 @@ export function useTargeting(store: GameStore, state: RoomState, highlight: Loca
     }
   }
 
-  return { inFight, pending, result, error, start, cancel, tap, doNow, teleportTo, tapDoor, picked, castBuff: () => castBuff(pending, picked), fireMany: () => fireMany(pending, picked), advantage, setAdvantage, sneak, setSneak, useMastery, setUseMastery, coverMarks, show: setResult, clearResult: () => setResult(null) };
+  return { inFight, pending, result, error, start, cancel, tap, doNow, teleportTo, tapDoor, picked, castBuff: () => castBuff(pending, picked), fireMany: () => fireMany(pending, picked), advantage, setAdvantage, sneak, setSneak, useMastery, setUseMastery, coverMarks, targets, show: setResult, clearResult: () => setResult(null) };
 }
 
 /** While choosing a target: what's being done, advantage, and Cancel. */

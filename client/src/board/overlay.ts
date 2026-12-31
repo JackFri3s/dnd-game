@@ -4,6 +4,7 @@
 // changes (the map's camera only moves the whole layer). Colours come from the stylesheet
 // (css.ts), so themes and looks apply.
 
+import { Fading, circled, lineWidth, mixPaints, paintReach, struckAt, type ReachSpec, type Stroke } from './reach.ts';
 import { OWN_SIDE, elementColours, type Element } from './elements.ts';
 import { type FieldSpec, fieldLight } from './field.ts';
 import { TAG } from './tags.ts';
@@ -72,6 +73,8 @@ export interface TokenSpec {
   /** Cover from the attacker (as shared/cover.ts: 2, 5 or 'total'), while aiming. */
   cover: string | null;
   unseen: boolean;
+  /** Can't be chosen with what is being aimed: pale. */
+  outOfReach: boolean;
   /** Up on the wall. */
   up: boolean;
   hp: { current: number; max: number } | null;
@@ -88,7 +91,12 @@ export interface Picked {
 export interface OverlaySpec {
   /** One screen pixel in map units (line widths that stay the same on screen). */
   px: number;
-  highlights: { kind: string; near: string; far: string; local: boolean }[];
+  /** How far someone reaches, shoots or casts (reach.ts). */
+  reach: ReachSpec[];
+  /** Who can be chosen while aiming. */
+  targets: { id: string; x: number; y: number; size: number; stroke: Stroke }[];
+  /** Who is about to go for whom. */
+  aims: { id: string; from: Point; to: Point; strong: boolean }[];
   areas: { id: string; d: string; element: Element; label: string; at: Point; rot: number }[];
   preview: { d: string; element: Element } | null;
   traps: { id: string; x: number; y: number; r: number; pit: boolean; found: boolean; disarmed: boolean; label: string | null }[];
@@ -452,7 +460,7 @@ class Part {
 export class Overlay {
   readonly world = new Container();
   private light = new Part();
-  private highlights = new Part();
+  private reach = new Fading(still);
   private areas = new Part();
   private picked = new Part();
   private traps = new Part();
@@ -474,7 +482,7 @@ export class Overlay {
   private fogSprite: Sprite | null = null;
   private fogTexture: Texture | null = null;
   private distance = new Part();
-  private warmup = new Container<Sprite>();
+  private warmup = new Container();
   private warmFrames = 0;
   private glows = new Map<string, Texture>();
   private pics = new Map<string, Texture | 'loading' | 'failed'>();
@@ -501,8 +509,8 @@ export class Overlay {
     this.world.interactiveChildren = false;
     this.world.addChild(
       this.light.c,
-      this.highlights.c,
       this.fields.c,
+      this.reach.c,
       this.areas.c,
       this.fxUnder,
       this.picked.c,
@@ -529,6 +537,8 @@ export class Overlay {
         speck.blendMode = blend;
         this.warmup.addChild(speck);
       }
+    setTimeout(mixPaints, 200);
+    this.warmup.addChild(paintReach({ id: '', stroke: 'reach', box: { x0: 1, y0: 1, x1: 2, y1: 2 }, squares: 1, behind: new Set(), walls: [], board: { w: 3, h: 3 } }, 0));
   }
 
   /** Where the camera is: map units to screen pixels. */
@@ -543,7 +553,8 @@ export class Overlay {
 
   /** The stylesheet changed: everything is drawn again. */
   restyle() {
-    for (const p of [this.highlights, this.areas, this.picked, this.traps, this.entrances, this.frame, this.path, this.fields, this.bubbles, this.labels, this.distance]) p.clear();
+    this.reach.clear();
+    for (const p of [this.areas, this.picked, this.traps, this.entrances, this.frame, this.path, this.fields, this.bubbles, this.labels, this.distance]) p.clear();
     for (const t of this.tokens.values()) t.key = '';
     if (this.last) this.update(this.last);
   }
@@ -557,15 +568,12 @@ export class Overlay {
     if (this.scene !== spec.scene) this.effects.clear();
     this.effects.update(spec.effects);
 
-    this.highlights.update(JSON.stringify([spec.highlights, px]), (c) => {
-      for (const h of spec.highlights) {
-        const gr = g();
-        const chain = `${h.local ? 'g.local-highlight>' : ''}path.highlight.${h.kind}`;
-        if (h.far) shape(gr, flatten(h.far), css.get(`${chain}.far`), { width: 1.5 * px });
-        shape(gr, flatten(h.near || 'M0,0Z'), css.get(chain), { width: 2 * px, dash: h.local ? [8 * px, 6 * px] : null });
-        c.addChild(gr);
-      }
-    });
+    const wide = [lineWidth('reach', px), lineWidth('shot', px)];
+    this.reach.update([
+      ...spec.reach.map((r) => ({ id: r.id, key: JSON.stringify([r.stroke, r.box, r.squares, [...r.behind], r.board, wide]), draw: () => paintReach(r, px) })),
+      ...spec.targets.map((t) => ({ id: `target ${t.id}`, key: JSON.stringify([t, wide]), draw: () => circled(t, t.size, t.stroke, px, idRng(t.id)() * Math.PI * 2) })),
+      ...spec.aims.map((a) => ({ id: `aim ${a.id}`, key: JSON.stringify([a, wide]), draw: () => struckAt(a.from, a.to, a.strong, px) })),
+    ]);
 
     // (an area that is bursting right now is all fire, no outline)
     const quiet = spec.areas.filter((a) => !this.effects.fills(a.id));
@@ -882,6 +890,7 @@ export class Overlay {
       if (this.effects.changed && this.last) this.update(this.last);
       for (const f of this.tokens.values()) this.pose(f);
     }
+    if (this.reach.tick(now)) busy = true;
     for (const f of this.tokens.values()) {
       if (!f.walk && f.a === f.to.a) continue;
       busy = true;
@@ -980,7 +989,7 @@ export class Overlay {
     const cls = `g.token.${t.kind}${t.hidden ? '.hidden-token' : ''}${t.selected ? '.selected' : ''}${t.dragging ? '.dragging' : ''}${t.current ? '.current' : ''}${t.out === 'out' ? '.down' : ''}${t.out === 'dying' ? '.dying' : ''}${t.out === 'stable' ? '.stable' : ''}`;
     const whole = css.get(cls);
     // (on the DM's map, a creature the party can't see is faded)
-    c.alpha = whole.opacity * (t.editing ? 0.45 : 1) * (t.unseen ? 0.62 : 1) * (t.ghost ? 0.5 : 1);
+    c.alpha = whole.opacity * (t.editing ? 0.45 : 1) * (t.unseen ? 0.62 : 1) * (t.outOfReach ? 0.62 : 1) * (t.ghost ? 0.5 : 1);
     tags.alpha = c.alpha;
     // No rings: a pale light on the ground under the one picked (or dragged), and a warm glow
     // under the one whose turn it is.

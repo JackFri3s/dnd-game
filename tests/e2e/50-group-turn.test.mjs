@@ -28,7 +28,7 @@ export default async function (t) {
   await dm.getByTestId('group-Goblin Warrior 3').click();
   await dm.getByTestId('token-Ben').click();
   await dm.getByTestId('group-Goblin Warrior 3').filter({ hasText: 'Ben' }).waitFor();
-  check((await dm.locator('.aim-lines line').count()) === 3, 'a line from each goblin to its target');
+  check((await dm.getByTestId('aim-line').count()) === 3, 'a line from each goblin to its target');
 
   // All at once: three results, and one line on the Main Screen.
   await dm.getByTestId('group-attack').click();

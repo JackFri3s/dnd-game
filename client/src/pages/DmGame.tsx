@@ -355,6 +355,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           onDragArea={aimState.aim ? aimState.tapMap : undefined}
           inArea={aimState.inside.map((x) => ({ id: x.token.id, ally: x.ally }))}
           coverMarks={targeting.coverMarks}
+          targets={targeting.targets}
           localHighlight={preview ? null : highlight.local}
           bubbles={preview ? undefined : bubbles}
         />
