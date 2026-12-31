@@ -46,7 +46,7 @@ A helper gets file paths and a short brief, never the chat. One at a time; two o
 
 ## Testing: once, at the end of a feature
 - Build the whole feature first, writing its tests as you go. No typecheck, tests or measurements in between.
-- Then one run: `typecheck`, `lint:unused`, `test:unit`, the browser tests of what changed, and tap speed if the map or its state changed. CI runs the full suite.
+- Then one run: `typecheck`, `lint:unused`, `test:unit`, the browser tests of what changed, and tap speed if the map or its state changed. CI runs the full suite (no browser tests when only Markdown changed).
 - Something failed: fix it and re-run only that.
 - Every push starts CI, so a push that only saves unfinished work has `[skip ci]` in its last commit message. The finished commit doesn't.
 
