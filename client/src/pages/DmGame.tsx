@@ -24,7 +24,8 @@ import { RealDiceToggle } from '../components/RealDiceToggle.tsx';
 import { openRulesHelp } from '../components/RulesHelp.tsx';
 import { HouseRulesPanel } from '../components/HouseRules.tsx';
 import { ActionPanel, AimBar, useAim, useLocalHighlight } from '../components/Actions.tsx';
-import { CombatPanel, MonsterBlock, MonsterPicker, RollResult, TargetBar, TokenStatus, combatInfo, useMonsters, useTargeting } from '../components/Combat.tsx';
+import { CombatPanel, MonsterBlock, MonsterPicker, RollResult, TargetBar, TokenStatus, useMonsters, useTargeting } from '../components/Combat.tsx';
+import { combatInfo } from '../components/fight.ts';
 import { useRules } from '../rules/index.ts';
 import { CharacterList } from '../characters/CharacterList.tsx';
 import { seatNumber } from '../seats.ts';
@@ -355,6 +356,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           onDragArea={aimState.aim ? aimState.tapMap : undefined}
           inArea={aimState.inside.map((x) => ({ id: x.token.id, ally: x.ally }))}
           coverMarks={targeting.coverMarks}
+          targets={targeting.targets}
           localHighlight={preview ? null : highlight.local}
           bubbles={preview ? undefined : bubbles}
         />

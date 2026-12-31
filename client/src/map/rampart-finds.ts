@@ -7,8 +7,8 @@ import type { Point } from '../../../shared/geometry.ts';
 import type { Temper } from '../../../shared/rampart.ts';
 import { rect } from '../../../shared/shapes.ts';
 import type { Layer } from './art.ts';
+import { roofGeometry } from './houses.ts';
 import type { Builder, Pass } from './rampart.ts';
-import { roofGeometry } from './roofs.ts';
 import { LIGHT, circleD, lineD, polyD, smoothBlob } from './svg.ts';
 
 /** A frame laid on the map: a point `along` a direction and `across` it (more than 0: inwards). */

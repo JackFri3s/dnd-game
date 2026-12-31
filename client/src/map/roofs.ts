@@ -5,7 +5,7 @@ import type { Point } from '../../../shared/geometry.ts';
 import type { Feature, Place } from '../../../shared/places.ts';
 import { centreOf, rect } from '../../../shared/shapes.ts';
 import { LIGHT, add, circleD, len, lineD, norm, polyD, sub } from './svg.ts';
-import { ROOF_TEX, houseLook, partCorners, partShape, partsOf, type Part } from './houses.ts';
+import { ROOF_TEX, houseLook, partShape, partsOf, type Part, roofGeometry, type Facet } from './houses.ts';
 import { climateOf, dressLayers, type Climate } from './climate.ts';
 import { flatRoof, flatRoofSun, roofSnow } from './roofs-climate.ts';
 import type { Layer, Spot } from './art.ts';
@@ -15,95 +15,6 @@ type Building = Extract<Feature, { t: 'building' }>;
 /** The outline of a piece as a path (moved by `off`). */
 export function partD(p: Part, off: Point = { x: 0, y: 0 }) {
   return p.round ? circleD(p.x + off.x, p.y + off.y, p.w / 2) : polyD(partShape(p).map((q) => add(q, off)));
-}
-
-/** One face of a roof: its outline, the way it faces (out and down the slope), its eave. */
-interface Facet {
-  poly: Point[];
-  dir: Point;
-  eave: [Point, Point];
-}
-
-/** A part's roof: its faces, ridge and hips, and gable ends (a gable runs its ridge end to end). */
-export function roofGeometry(part: Part): { facets: Facet[]; ridge: [Point, Point][]; gables: [Point, Point][] } {
-  const c = { x: part.x, y: part.y };
-  if (part.round) {
-    const r = part.w / 2;
-    const n = 14;
-    const facets: Facet[] = [];
-    const ridge: [Point, Point][] = [];
-    for (let k = 0; k < n; k++) {
-      const a1 = (k / n) * Math.PI * 2;
-      const a2 = ((k + 1) / n) * Math.PI * 2;
-      const mid = (a1 + a2) / 2;
-      const p1 = { x: c.x + Math.cos(a1) * r, y: c.y + Math.sin(a1) * r };
-      const p2 = { x: c.x + Math.cos(a2) * r, y: c.y + Math.sin(a2) * r };
-      facets.push({ poly: [c, p1, p2], dir: { x: Math.cos(mid), y: Math.sin(mid) }, eave: [p1, p2] });
-      if (k % 2 === 0) ridge.push([p1, c]);
-    }
-    return { facets, ridge, gables: [] };
-  }
-  const corners = partCorners(part);
-  if (part.roof === 'lean') {
-    // A lean-to: one slope from the wall it leans on (corners 0-1) down to its far side.
-    const [q0, q1, q2, q3] = corners;
-    const dir = norm(sub(q3, q0));
-    return { facets: [{ poly: [q0, q1, q2, q3], dir, eave: [q2, q3] }], ridge: [], gables: [[q1, q2], [q3, q0]] };
-  }
-  const turned = len(sub(corners[1], corners[0])) < len(sub(corners[2], corners[1]));
-  const [p0, p1, p2, p3] = turned ? [corners[1], corners[2], corners[3], corners[0]] : corners;
-  const L = len(sub(p1, p0));
-  const W = len(sub(p2, p1));
-  const u = norm(sub(p1, p0));
-  const gable = part.roof === 'gable';
-  const rl = gable ? L / 2 : Math.max(0, (L - W) / 2);
-  const r1 = add(c, u, -rl);
-  const r2 = add(c, u, rl);
-  const facing = (poly: Point[]) => norm(sub({ x: (poly[0].x + poly[1].x) / 2, y: (poly[0].y + poly[1].y) / 2 }, c));
-  const facets: Facet[] = [
-    { poly: [p0, p1, r2, r1], dir: facing([p0, p1]), eave: [p0, p1] },
-    { poly: [p2, p3, r1, r2], dir: facing([p2, p3]), eave: [p2, p3] },
-  ];
-  if (!gable) facets.push({ poly: [p1, p2, r2], dir: facing([p1, p2]), eave: [p1, p2] }, { poly: [p3, p0, r1], dir: facing([p3, p0]), eave: [p3, p0] });
-  let ridge: [Point, Point][] = [[r1, r2]];
-  if (!gable) ridge.push([p0, r1], [p3, r1], [p1, r2], [p2, r2]);
-  // Cut corners (hipped roofs): a small face of their own over the cut, as steep as the others,
-  // meeting the corner's hip part way up.
-  const cut = part.cut;
-  if (cut && !gable) {
-    const order = turned ? [1, 2, 3, 0] : [0, 1, 2, 3];
-    [p0, p1, p2, p3].forEach((P, i) => {
-      const k = cut[order[i]] ?? 0;
-      if (!(k > 0)) return;
-      const R = i === 0 || i === 3 ? r1 : r2;
-      const prev = [p0, p1, p2, p3][(i + 3) % 4];
-      const next = [p0, p1, p2, p3][(i + 1) % 4];
-      const A = add(P, norm(sub(prev, P)), k);
-      const B = add(P, norm(sub(next, P)), k);
-      const hip = len(sub(R, P));
-      const H = add(P, sub(R, P), Math.min(0.95, (k * 2.414) / (hip || 1)));
-      for (const f of facets) {
-        const j = f.poly.indexOf(P);
-        if (j < 0) continue;
-        const before = f.poly[(j + f.poly.length - 1) % f.poly.length];
-        const after = f.poly[(j + 1) % f.poly.length];
-        // (toward a corner: the cut's end on that wall; toward the ridge: up the hip)
-        const onEdge = (q: Point, e: Point) => {
-          const d = sub(q, P);
-          const v = sub(e, P);
-          return Math.abs(d.x * v.y - d.y * v.x) < 1e-6 && d.x * v.x + d.y * v.y > 0;
-        };
-        const toward = (q: Point) => (onEdge(q, prev) ? A : onEdge(q, next) ? B : H);
-        f.poly = [...f.poly.slice(0, j), toward(before), toward(after), ...f.poly.slice(j + 1)];
-        if (f.eave[0] === P) f.eave = [toward(f.eave[1]), f.eave[1]];
-        else if (f.eave[1] === P) f.eave = [f.eave[0], toward(f.eave[0])];
-      }
-      facets.push({ poly: [A, B, H], dir: norm(sub(P, H)), eave: [A, B] });
-      ridge = ridge.map(([a, b]) => (a === P ? [H, b] : b === P ? [a, H] : [a, b]));
-      ridge.push([A, H], [B, H]);
-    });
-  }
-  return { facets, ridge, gables: gable ? [[p1, p2], [p3, p0]] : [] };
 }
 
 /** A band along a face's eave, `from` to `to` in from the edge. */

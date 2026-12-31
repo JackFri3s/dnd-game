@@ -1,5 +1,5 @@
 // Crowds and areas on the phone: a tap where several creatures stand close asks which one.
-import { addMonster, centre, check, dragNear, startGame, toTurnOf, until } from './helpers.mjs';
+import { addMonster, centre, check, drag, dragNear, startGame, toTurnOf, until } from './helpers.mjs';
 
 export default async function (t) {
   const { dm, phones } = await startGame(t, {
@@ -26,6 +26,9 @@ export default async function (t) {
   await ana.mouse.move(map.x + 150, map.y + 250);
   await ana.mouse.wheel(0, 700);
   await ana.waitForTimeout(700);
+  // (the crowd lies half under the sheet at the bottom: push the map up until all of it shows)
+  await drag(ana, { x: map.x + 150, y: map.y + 320 }, { x: map.x + 150, y: map.y + 210 });
+  await ana.waitForTimeout(500);
   const bandit = await centre(ana.getByTestId('token-Bandit'));
   const cultist = await centre(ana.getByTestId('token-Cultist'));
   await ana.mouse.click((bandit.x + cultist.x) / 2, (bandit.y + cultist.y) / 2);

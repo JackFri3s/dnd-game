@@ -1,8 +1,14 @@
 // Shape helpers shared by the generators: rectangles, lines and distances, outlines of filled
 // cells, rounding staircase corners, simplifying outlines.
 
-import { dist, type Point } from './geometry.ts';
 import type { Rng } from './random.ts';
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** The corners of a w × h rectangle centred on (cx, cy), turned by angle a. */
 export const rect = (cx: number, cy: number, w: number, h: number, a: number): Point[] => {

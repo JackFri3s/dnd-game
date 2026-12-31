@@ -2,8 +2,9 @@
 
 Keep this under 40 lines: replace, don't add. The to-do list holds what's next; this holds only what a fresh session must know to go on.
 
-**Live:** `main` 880243f (rules tidy-up only, same game as 82f5559), art `index-21.json`.
-**Active task:** none. Next single step: item `reach1`: review the diff of the reach branch and show Noah its pictures.
+**Live:** `main` with the secrets fix (every field sent to players is marked in `shared/audience.ts`), `reach1` (ranges painted on the ground) and no circular imports, art `index-21.json`.
+Merging a paused branch: fight helpers are now in `components/fight.ts`, wall drawing in `map/walls.ts`, power effects in `board/fx/powers.ts`.
+**Active task:** none.
 
 ## Paused work
 Stopped by the usage limit, **not reviewed**: read each diff before merging. The branches are not on GitHub. They are in the private bucket `ctm-dnd-source`,
@@ -12,7 +13,6 @@ Stopped by the usage limit, **not reviewed**: read each diff before merging. The
 
 | Item | Branch | Where it is |
 |---|---|---|
-| `reach1` | `worktree-agent-af6deb4afe8565195` (0a16fd0) | Built, pictures in `reach/`, not shown yet |
 | `dice3d1` | `worktree-agent-a6c4c7dc2e0009302` (fd98e1e) | Round 1 works; round 2 not started. Noah's yes holds once round 2 is in |
 | `g5` living village | `worktree-agent-ab8b5f5446a9e09d6` (621a3a4) | Half built, no film |
 | `calm1`, `fightsimple1`, `tabs1` | `worktree-agent-a847bbffa9eaecbdf` (0ec54c0) | Half built, no pictures |

@@ -8,8 +8,7 @@ import { makeRng } from '../../../shared/random.ts';
 import { boxOf as boundsOf, rect } from '../../../shared/shapes.ts';
 import { roofSnowSrc } from '../board/roof-snow.ts';
 import { add, circleD, len, lineD, n2, norm, polyD, sub } from './svg.ts';
-import { partShape, partsOf, type HouseLook, type Part } from './houses.ts';
-import { roofGeometry } from './roofs.ts';
+import { partShape, partsOf, type HouseLook, type Part, roofGeometry } from './houses.ts';
 import type { Layer, Spot } from './art.ts';
 
 type Building = Extract<Feature, { t: 'building' }>;

@@ -13,7 +13,8 @@ import { seeAll } from '../camera.ts';
 import { MapBoard, type Camera } from '../components/MapBoard.tsx';
 import { ActionPanel, AimBar, useAim, useLocalHighlight } from '../components/Actions.tsx';
 import { Vitals, isDown } from '../components/Vitals.tsx';
-import { CombatBar, MonsterBlock, RollResult, TargetBar, TurnOptions, combatInfo, useMonsters, useTargeting } from '../components/Combat.tsx';
+import { CombatBar, MonsterBlock, RollResult, TargetBar, TurnOptions, useMonsters, useTargeting } from '../components/Combat.tsx';
+import { combatInfo } from '../components/fight.ts';
 import type { Token } from '../../../shared/protocol.ts';
 import { FightSheet, WhichOne, pickHead, type Pick } from '../components/FightSheet.tsx';
 import { StuckDoorBar, TrapBar } from '../components/DoorActions.tsx';
@@ -384,6 +385,7 @@ export function PlayerGame({
             onDragArea={aimState.aim ? aimState.tapMap : undefined}
             inArea={aimState.inside.map((x) => ({ id: x.token.id, ally: x.ally }))}
             coverMarks={targeting.coverMarks}
+            targets={targeting.targets}
             movedFt={movedFt}
             currentTokenId={current?.id ?? null}
             localHighlight={highlight.local}

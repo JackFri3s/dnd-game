@@ -5,11 +5,8 @@
 
 import type { AreaShape } from './rules.ts';
 import { type Box, type Spot, boxOf, cellsOf, feetBetween, overlaps, snapToSquare, spanOf, squaresUnder } from './grid.ts';
-
-export interface Point {
-  x: number;
-  y: number;
-}
+import { type Point, dist } from './shapes.ts';
+export { type Point, dist };
 
 const FEET_PER_UNIT = 5;
 /** A Medium creature takes one square: its token is drawn a little under one unit across. */
@@ -21,7 +18,6 @@ export interface BoardSize {
 }
 
 export const toUnits = (feet: number) => feet / FEET_PER_UNIT;
-export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Keeps a point (a view, a spot) on the board. */
 export function clampToBoard(p: Point, board: BoardSize): Point {

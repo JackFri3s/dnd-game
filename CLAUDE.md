@@ -52,7 +52,7 @@ A helper gets file paths and a short brief, never the chat. One at a time; two o
 
 ## Rules that must hold
 - Nothing goes live without Noah's yes. Show him pictures first. Live means pushed to `main`, and only a commit whose CI run passed.
-- Players never receive DM secrets: anything new in the state or in a message goes through `forPlayers()`.
+- Players never receive DM secrets: every new field gets its mark in `shared/audience.ts` (the typecheck insists); what depends on the moment is decided in `forPlayers()`.
 - The server decides, screens only ask: every request is checked in its handler (helpers in `clean.ts`).
 - Forgotten Adventures art never goes into this public repo (only `public/icon-*.png`). Uploads to R2 get new names; nothing there is overwritten or deleted.
 - Secrets only through the secure credential form. Noah's email goes nowhere.

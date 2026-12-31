@@ -1,6 +1,6 @@
 import { type RoomState, type Token } from '../../../shared/protocol.ts';
 import { downState } from '../down.ts';
-import { isHurt } from './Combat.tsx';
+import { isHurt } from './fight.ts';
 import { Icon } from './Icon.tsx';
 import { TokenFace } from './TokenFace.tsx';
 

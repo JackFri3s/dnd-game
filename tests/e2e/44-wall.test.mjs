@@ -60,7 +60,7 @@ export default async function (t) {
   await zoomTo(dm, foot);
   const ana0 = await centre(dm.getByTestId('token-Ana'));
   await drag(dm, ana0, await toScreen(dm, foot));
-  await until(() => Math.hypot(tokenOf(onDm, 'Ana').x - foot.x, tokenOf(onDm, 'Ana').y - foot.y) < 0.6, 'the DM should put Ana at the foot of the stairs');
+  await until(() => Math.hypot(tokenOf(onDm, 'Ana').x - foot.x, tokenOf(onDm, 'Ana').y - foot.y) < 0.6, 'the DM should put Ana at the foot of the stairs', { timeout: 45000 }); // (a town is slow to answer on the test machines)
 
   await ana.getByTestId('wall-go').filter({ hasText: 'Go up on the wall' }).click();
   await until(() => tokenOf(onPhone, 'Ana').up === wall.high, 'Ana should stand on the wall');

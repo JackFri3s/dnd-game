@@ -12,13 +12,14 @@ import { ABILITIES, type Ability, BACKGROUND_TOOL_CHOICE, type CharacterItem } f
 import { roundGp } from '../../shared/treasure.ts';
 import { isUndergroundKind } from '../../shared/underground.ts';
 import { GameError, type StoredMember, type StoredRoom } from './types.ts';
-import { KEY_LENGTH } from './world.ts';
 
 /** A string from a device, cut to `max` characters ('' if it isn't one). */
 const str = (v: unknown, max = 60) => (typeof v === 'string' ? v.slice(0, max) : '');
 
 /** A whole number from a device, kept between `min` and `max` (`dflt` if it isn't a number). */
 const int = (v: unknown, min: number, max: number, dflt = min) => (Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Math.round(Number(v)))) : dflt);
+
+export const KEY_LENGTH = 10;
 
 export function requireRole(me: StoredMember | undefined, ...roles: StoredMember['role'][]) {
   if (!me || !roles.includes(me.role)) {

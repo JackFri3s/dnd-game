@@ -4,15 +4,13 @@ import { ensureDoorIds } from '../../shared/places.ts';
 import { DEFAULT_HEX_MM, DEFAULT_PX_PER_MM, DEFAULT_SETTINGS, type StoredPlace, type World } from '../../shared/protocol.ts';
 import { TRAPS, TRAP_KINDS } from '../../shared/traps.ts';
 import type { CampaignExport, SnapshotWorld } from '../campaign.ts';
-import { cleanTitle } from './clean.ts';
+import { KEY_LENGTH, cleanTitle } from './clean.ts';
 import { convertOldLand } from './old-land.ts';
 import { GameError, type StoredRoom } from './types.ts';
 
 const DEFAULT_BOARD = { w: 40, h: 25 };
 
 const KEY_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
-export const KEY_LENGTH = 10;
 
 /** A new campaign key: letters and digits that are hard to mix up. */
 export function newCampaignKey() {
