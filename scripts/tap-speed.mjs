@@ -14,7 +14,7 @@
 // on the live site: the taps start once it is loaded and painted).
 import { chromium, devices } from 'playwright';
 import { writeFileSync } from 'node:fs';
-import { addMonster, centre, makePlace, startGame } from '../tests/e2e/helpers.mjs';
+import { addMonster, centre, makePlace, openMore, startGame } from '../tests/e2e/helpers.mjs';
 
 // The budget, for a phone 4x slower than this computer. (In a headless browser every frame that
 // draws the map costs about 50-150 ms by itself: graphics are done without a graphics card.)
@@ -248,6 +248,7 @@ for (let i = 0; i < 8 && !(await ana.getByTestId('end-turn').count()); i++) {
 if (await ana.getByTestId('end-turn').count()) {
   // (off the screen or under a button after all the moving above: the row of faces instead)
   const free = await ana.evaluate(() => { const e = document.querySelector('[data-testid="token-Goblin Warrior"]'); const r = e?.getBoundingClientRect(); return !!r && !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('[data-testid="token-Goblin Warrior"]'); });
+  if (!free) await openMore(ana);
   const foe = ana.getByTestId(free ? 'token-Goblin Warrior' : 'near-Goblin Warrior');
   if (await foe.count()) {
     await measure('phone', 'fight: tap an enemy', () => tapEl(ana, foe), [[ana, q('[data-testid="move-list"] .move-card')]]);
@@ -268,6 +269,7 @@ if (await ana.getByTestId('end-turn').count()) {
     await ana.getByTestId('pick-back').dispatchEvent('click', {}, { timeout: 2000 }).catch(() => {});
   }
   // (how far she reaches, painted round her, and who can be chosen)
+  await openMore(ana);
   await ana.getByTestId('all-actions').dispatchEvent('click');
   await measure('phone', 'fight: choose Shove', () => ana.getByTestId('action-shove').dispatchEvent('pointerdown').then(() => ana.getByTestId('action-shove').dispatchEvent('click')), [[ana, q('[data-testid="local-highlight"]')]]);
 }

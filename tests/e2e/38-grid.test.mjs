@@ -67,6 +67,8 @@ export default async function (t) {
   check(Math.max(Math.abs(now.x - Math.floor(now.x) - 0.5), Math.abs(now.y - Math.floor(now.y) - 0.5)) < 0.2, 'in the fight she stands about in the middle of a square');
 
   // The area she aims shows on the other screens too, with the goblin glowing in it.
+  const zoom = async () => Number((await ana.locator('[data-camera]').getAttribute('data-camera')).split(',')[2]); // (pixels a square)
+  const usual = await zoom();
   await openMore(ana);
   await ana.getByTestId('near-Goblin Warrior').click();
   await ana.getByTestId('do-Fireball').click();
@@ -79,14 +81,11 @@ export default async function (t) {
 
   // A spot is chosen, then she Dashes: what is left goes up at once.
   await ana.getByTestId('pick-back').click();
-  // (the map makes room for the smaller panel and may still be gliding: a tap that hit someone else is taken back)
-  await until(async () => {
-    const back = ana.getByTestId('pick-back');
-    if (await back.count()) await back.click();
-    const here = await centre(ana.getByTestId('token-Ana'));
-    await ana.touchscreen.tap(here.x + unit, here.y);
-    return ana.getByTestId('move-path').waitFor({ timeout: 2000 }).then(() => true, () => false);
-  }, 'a spot to walk to is chosen', { timeout: 30000 });
+  // (the phone zoomed out to show the area, and goes back a moment after: a square is only `unit` pixels again then)
+  await until(async () => Math.abs((await zoom()) - usual) < 0.5, 'the map is back from the area she aimed');
+  const here = await centre(ana.getByTestId('token-Ana'));
+  await ana.touchscreen.tap(here.x + unit, here.y);
+  await ana.getByTestId('move-path').waitFor();
   const left = async () => Number(/(\d+) ft left/.exec(await ana.getByTestId('move-distance').textContent())?.[1]);
   const had = await left();
   await dm.getByTestId('tab-combat').click();
