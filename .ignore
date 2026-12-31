@@ -5,5 +5,4 @@ worker/worker-configuration.d.ts
 package-lock.json
 scripts/art/mapping.json
 tests/unit/fixtures/
-docs/demo-day/
 graphify-out/

@@ -4,7 +4,6 @@ dist/
 art-build/
 .wrangler/
 .claude/
-docs/demo-day/
 package-lock.json
 worker/worker-configuration.d.ts
 client/src/rules/*.json
