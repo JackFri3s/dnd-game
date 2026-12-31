@@ -152,11 +152,11 @@ function asPlayersSee({ dc, effect, happened, targetId, ...a }: Attempt, seen: (
   };
 }
 
-/** A creature as players see it: a monster's hit points stay with the DM, only Bloodied shows. */
+/** A creature as players see it: a monster's numbers stay with the DM, of its hit points only Bloodied shows. */
 function withoutNumbers(t: Token): Token {
   // (their own characters and what they summoned keep theirs)
   if (!t.stats || t.kind === 'player' || t.ownerId) return t;
-  const { hp, ...stats } = t.stats;
+  const { hp, ac: _, saves: __, ...stats } = t.stats;
   return { ...t, stats: stats as Token['stats'], ...(isBloodied(hp) ? { bloodied: true } : {}) };
 }
 

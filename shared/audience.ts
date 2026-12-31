@@ -68,8 +68,8 @@ const tableSettings = rules<TableSettings>()({
 
 const tokenStats = rules<TokenStats>()({
   hp: { current: 'part', max: 'part', temp: 'part' },
-  ac: 'all',
-  saves: { str: 'all', dex: 'all', con: 'all', int: 'all', wis: 'all', cha: 'all' },
+  ac: 'part',
+  saves: { str: 'part', dex: 'part', con: 'part', int: 'part', wis: 'part', cha: 'part' },
   initiative: 'all',
   resistances: 'all',
   immunities: 'all',
@@ -403,7 +403,7 @@ const feature = rules<Feature>()({
   v: 'all',
   s: 'all',
   open: 'all',
-  locked: 'all',
+  locked: 'dm',
   secret: 'all',
   round: 'all',
 });

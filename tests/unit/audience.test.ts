@@ -14,6 +14,7 @@ test('what is the DM’s is left out, emptied lists stay, and what has no mark i
       combat: { round: 1, together: true, used: { t: { action: true, notListed: 1 } } },
       talks: [{ key: 'k', attitude: { mira: 'hostile' } }],
       doors: { d1: { open: false, locked: true, secret: true } },
+      place: { features: [{ t: 'door', x: 1, locked: true }] },
     },
     roomState,
   );
@@ -24,5 +25,6 @@ test('what is the DM’s is left out, emptied lists stay, and what has no mark i
     combat: { round: 1, used: { t: { action: true } } },
     talks: [{ key: 'k', attitude: {} }],
     doors: { d1: { open: false } },
+    place: { features: [{ t: 'door', x: 1 }] },
   });
 });
