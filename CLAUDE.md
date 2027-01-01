@@ -82,7 +82,7 @@ Once the plan is set, write the smallest change that does all of it:
 - `npm run typecheck` · `npm run lint:unused` · `npm run test:unit` (one file: `node --experimental-strip-types --no-warnings --test FILE`)
 - Browser tests: `npm run build`, `npm run serve:test` (port 4173), `BASE=http://localhost:4173 node tests/e2e/run.mjs [filter]`. Also `WORKERS=2`, `SHARD=1/5`, `REPEAT=5`.
   Sign-in tests need `.dev.vars` with `EMAIL_TEST_MODE=on` before the build. Slow local runs: move `.wrangler/state` away and restart.
-- Tap speed: with that server running, `node scripts/tap-speed.mjs --base http://localhost:4173 --place village|inn --budget`
+- Tap speed, once, at the end of a feature that changes the map or its state: build `main` in a copy and serve it on port 4174, then `node scripts/tap-speed.mjs --base http://localhost:4173 --compare http://localhost:4174 --place village|inn`. Art in both, as `art-build/art`. About 40 minutes (75 with its second look): run it in the background.
 - After changing bindings in `wrangler.jsonc`: `npm run types`. Deploying: skill `deploy`. Map or screen art: skill `round-check`.
 
 ## Facts about project threads
