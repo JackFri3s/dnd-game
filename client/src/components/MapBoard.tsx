@@ -4,7 +4,7 @@ import { folkGone, mapSeen, unseenText, useSight, type FogMode } from './FogLaye
 import { WeatherLayer } from './WeatherLayer.tsx';
 import { type Stance, stances } from '../../../shared/stand.ts';
 import { wayTo } from '../../../shared/walk.ts';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { MapEngine } from '../board/engine.ts';
 import { drawPlace, roofedOver } from '../map/art.ts';
 import { partOutline } from '../../../shared/shapes.ts';
@@ -42,7 +42,7 @@ import type { Entrance } from '../../../shared/places.ts';
 import { DoorLayer, ENTRANCE_ICON, PlaceLayer, encounterLabelRows, shownDoors, type PlaceView } from './PlaceLayer.tsx';
 import type { Trap } from '../../../shared/traps.ts';
 import { allWalls, doorLine, doorState, inBuilding, isHiddenDoor, type Door } from '../../../shared/places.ts';
-import { alwaysDark, exploredIn, sightBlockers } from '../../../shared/vision.ts';
+import { alwaysDark, sightBlockers } from '../../../shared/vision.ts';
 import { TRAPS } from '../../../shared/traps.ts';
 import { containersOf, type Container } from '../../../shared/treasure.ts';
 import { shownView } from '../camera.ts';
@@ -51,6 +51,7 @@ import { artLost, useArt } from '../art.ts';
 import { StrikeNumbers, type SeenStrike } from './Strikes.tsx';
 import type { Targets } from './targeting.ts';
 import { isHurt, moveLeft } from './fight.ts';
+import { smallScreen, useLiving } from './useLiving.ts';
 import { ArtDefs, tokenSprite, tokenSquares } from './ArtSprites.tsx';
 
 export interface Camera {
@@ -58,14 +59,6 @@ export interface Camera {
   y: number;
   scale: number; // screen pixels per map unit
 }
-
-/** This device asks for less motion: the place stands still. */
-const stillness = typeof window === 'undefined' ? null : window.matchMedia?.('(prefers-reduced-motion: reduce)');
-const onLessMotion = (fn: () => void) => {
-  stillness?.addEventListener('change', fn);
-  return () => stillness?.removeEventListener('change', fn);
-};
-const smallScreen = typeof window !== 'undefined' && Math.min(window.screen.width, window.screen.height) < 600;
 
 /** A map tool that takes presses on the map (the DM's map editor). */
 export interface MapTool {
@@ -811,11 +804,6 @@ export function MapBoard({
   // Weather outdoors, on the Main Screen and phones (not over the insides of buildings: see WeatherLayer).
   const weather = fog && fog !== 'dm' && state.place && state.settings.weather !== 'clear' && !['cave', 'dungeon', 'building'].includes(state.place.kind) ? state.settings.weather : null;
 
-  // The place alive (board/living/): with the art, unless this device asked for a still map or can't keep up.
-  const lessMotion = useSyncExternalStore(onLessMotion, () => !!stillness?.matches);
-  const [tooSlow, setTooSlow] = useState(false);
-  const living = settings.living === 'on' && !lessMotion && !tooSlow && !!art && Object.keys(art.tex).length > 0 && (state.place?.kind === 'village' || state.place?.kind === 'wild');
-
   // The map as drawn: the same drawing (and shadows, and tiles) when only people stepped out of
   // the scenery to become tokens; those figures are left out of it (`drawn.gone`).
   const drawn = useDrawn(state.place);
@@ -827,6 +815,7 @@ export function MapBoard({
 
   // ---- the shadows of the hour: one picture per map and time of day, in the tiles ----
   const hour = hourOf(state.settings.time, state.settings.daylight);
+  const living = useLiving({ engine: engineRef, ready: engineState, settings, art, place, hour, openRoofs, weather: state.settings.weather, sight, explored: seen.explored, all: fog === 'dm' });
   const [sun, setSun] = useState<{ place: unknown; hour: ReturnType<typeof hourOf>; url: Baked | null } | null>(null);
   useEffect(() => {
     if (!place) return;
@@ -1051,27 +1040,6 @@ export function MapBoard({
     blood: settings.blood === 'on',
     small: smallScreen,
   };
-  useLayoutEffect(() => {
-    const e = engineRef.current;
-    if (!e) return;
-    e.onQuit = () => setTooSlow(true);
-    if (!living || !place || !art) return e.live(null);
-    const known = sight && seen.explored ? exploredIn(seen.explored) : null;
-    const lifted = openRoofs.split(',');
-    e.live({
-      place,
-      art,
-      hour,
-      light: lightFor(place, hour, [], openRoofs),
-      rain: state.settings.weather === 'rain',
-      lifted,
-      open: place.features.flatMap((f) => (f.t === 'building' && f.id && lifted.includes(f.id) ? (f.parts?.length ? f.parts.map(partOutline) : [f.poly]) : [])),
-      sees: !sight || fog === 'dm' ? null : (p, now) => (!now && !!known?.(p)) || sight.sight.sees(p),
-      explored: seen.explored,
-      small: smallScreen,
-      calm: settings.effects === 'calm',
-    });
-  }, [engineState, living, place, art, hour, openRoofs, state.settings.weather, sight, seen.explored, fog, settings.effects]); // eslint-disable-line react-hooks/exhaustive-deps
   const spec: OverlaySpec = {
     px,
     tex,

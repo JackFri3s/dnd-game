@@ -1,7 +1,7 @@
 // The living place: wind and water (wind.ts) and all that lives in it (life.ts), by one clock.
 // Calm by nature, and the last in line: it draws thirty times a second at most (fewer on phones),
 // stands still for a moment when somebody taps, waits while the map has something else to do, and
-// on a device that can't keep up it draws less often, then stops for good.
+// on a device that can't keep up it draws less often, then without wind and water, then stops for good.
 
 import type { Texture } from 'pixi.js';
 import type { Point } from '../../../../shared/geometry.ts';
@@ -49,6 +49,8 @@ export interface MapOf {
 const RATE = { big: 30, small: 18 };
 /** At most so many pieces on the screen. */
 const MOST = 1100;
+/** Each step down for a slow device: times this much longer between frames (1: wind and water go). */
+const STEPS = [1.6, 1, 2, 1.7];
 
 export class Living {
   readonly wind: Wind;
@@ -61,9 +63,12 @@ export class Living {
   private last = 0;
   private waits = 0;
   private every: number;
-  /** How long a frame takes to come (ms, evened out), and how many were counted. */
+  /** Of the last frames: how many were counted, and how many of those took too long. */
   private slow = 0;
   private counted = 0;
+  private step = 0;
+  /** Too slow for wind and water: the map lies still under what lives on it. */
+  plain = false;
   private rain = 0;
   private wet = 0;
   private known = new Map<Alive['chimneys'][number], boolean>();
@@ -150,8 +155,9 @@ export class Living {
     if (document.hidden || now < this.waits || passed < this.every - 4) return false;
     this.last = now;
     // (after a rest it goes on where it was: nothing jumps)
-    const dt = Math.min(passed, 100) / 1000;
-    if (passed < 1000 && !this.pace(passed)) return false;
+    const dt = Math.min(passed, 250) / 1000;
+    // (what a frame costs: how long until the screen is ready for the next)
+    requestAnimationFrame(() => this.pace(performance.now() - now));
     this.t += dt;
     const { spec, cam, mid, size, alive } = this;
     const to = (v: number, end: number, seconds: number) => (v < end ? Math.min(end, v + dt / seconds) : Math.max(end, v - dt / seconds));
@@ -193,18 +199,19 @@ export class Living {
     return true;
   }
 
-  /** Draws less often when the frames come slowly; false: it has given up. */
-  private pace(passed: number): boolean {
-    this.slow = this.slow ? this.slow * 0.9 + passed * 0.1 : passed;
-    if (++this.counted < 24 || this.slow < this.every * 1.7 + 8) return true;
-    this.counted = 0;
-    this.slow = 0;
-    if (this.every < 80) {
-      this.every *= 1.6;
-      return true;
-    }
-    this.map.quit();
-    return false;
+  /** Steps down when most frames take too much of the time between them, and in the end gives up. */
+  private pace(cost: number) {
+    // (a screen that was put away says nothing)
+    if (this.gone || cost > 1000) return;
+    if (cost > Math.max(45, this.every / 2)) this.slow++;
+    if (++this.counted < 24) return;
+    const tooSlow = this.slow >= 16;
+    this.counted = this.slow = 0;
+    if (!tooSlow) return;
+    const longer = STEPS[this.step++];
+    if (longer === undefined) return this.map.quit();
+    if (longer === 1) this.plain = true;
+    this.every *= longer;
   }
 
   destroy() {

@@ -1,0 +1,66 @@
+// The map hands the place over to be lived in (board/living/): with the art, unless this device
+// asked for a still map (its switch, or less motion) or can't keep up.
+
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from 'react';
+import type { Place } from '../../../shared/places.ts';
+import { partOutline } from '../../../shared/shapes.ts';
+import { exploredIn } from '../../../shared/vision.ts';
+import type { LoadedArt } from '../art.ts';
+import type { MapEngine } from '../board/engine.ts';
+import { lightFor, type Hour } from '../board/light.ts';
+import type { Settings } from '../settings.ts';
+import type { useSight } from './FogLayer.tsx';
+
+const stillness = typeof window === 'undefined' ? null : window.matchMedia?.('(prefers-reduced-motion: reduce)');
+const onLessMotion = (fn: () => void) => {
+  stillness?.addEventListener('change', fn);
+  return () => stillness?.removeEventListener('change', fn);
+};
+/** A phone: less of everything on the map. */
+export const smallScreen = typeof window !== 'undefined' && Math.min(window.screen.width, window.screen.height) < 600;
+
+/** Keeps the map's place alive. Whether it is, so the still things it moves are left out. */
+export function useLiving(o: {
+  engine: RefObject<MapEngine | null>;
+  /** Changes when the engine has arrived. */
+  ready: unknown;
+  settings: Settings;
+  art: LoadedArt | null;
+  place: Place | null | undefined;
+  hour: Hour;
+  openRoofs: string;
+  weather: string;
+  sight: ReturnType<typeof useSight>;
+  explored: Record<string, string> | undefined;
+  /** The DM's map: nothing is hidden. */
+  all: boolean;
+}): boolean {
+  const { engine, settings, art, place, hour, openRoofs, weather, sight, explored, all } = o;
+  const lessMotion = useSyncExternalStore(onLessMotion, () => !!stillness?.matches);
+  const [tooSlow, setTooSlow] = useState(false);
+  const living = settings.living === 'on' && !lessMotion && !tooSlow && !!art && Object.keys(art.tex).length > 0 && (place?.kind === 'village' || place?.kind === 'wild');
+  useEffect(() => {
+    if (engine.current) engine.current.onQuit = () => setTooSlow(true);
+  }, [engine, o.ready]);
+  useLayoutEffect(() => {
+    const e = engine.current;
+    if (!e) return;
+    if (!living || !place || !art) return e.live(null);
+    const known = sight && explored ? exploredIn(explored) : null;
+    const lifted = openRoofs.split(',');
+    e.live({
+      place,
+      art,
+      hour,
+      light: lightFor(place, hour, [], openRoofs),
+      rain: weather === 'rain',
+      lifted,
+      open: place.features.flatMap((f) => (f.t === 'building' && f.id && lifted.includes(f.id) ? (f.parts?.length ? f.parts.map(partOutline) : [f.poly]) : [])),
+      sees: !sight || all ? null : (p, now) => (!now && !!known?.(p)) || sight.sight.sees(p),
+      explored,
+      small: smallScreen,
+      calm: settings.effects === 'calm',
+    });
+  }, [o.ready, living, place, art, hour, openRoofs, weather, sight, explored, all, settings.effects]); // eslint-disable-line react-hooks/exhaustive-deps
+  return living;
+}

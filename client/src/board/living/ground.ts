@@ -227,6 +227,5 @@ function make(place: Place, art: LoadedArt): Alive {
       const byTree = trees.some((t) => Math.abs(Math.hypot(t.x - p.x, t.y - p.y) - t.r) < 1.1);
       if ((byWater || (byTree && rng() < 0.5 && open(p, 0.2))) && !lamps.some((l) => Math.hypot(l.x - p.x, l.y - p.y) < 5)) dusk.push(p);
     }
-  console.warn('LV', JSON.stringify({ birds: birds.map((b) => [Math.round(b.ground.x), Math.round(b.ground.y)]), hens: hens.map((q) => [Math.round(q.x), Math.round(q.y), q.spots.length]), lamps }));
   return { parts: { data, w, h }, size: { w: W, h: H }, chimneys, lamps, trees: leafy, hens, birds, dusk, stream: !!stream };
 }

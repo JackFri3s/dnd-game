@@ -91,6 +91,7 @@ export class MapEngine {
       next.view(this.cam, this.mid);
       this.repaint = true;
     }
+    this.host.dataset.living = next ? 'yes' : 'no';
     this.request();
   }
 
@@ -252,11 +253,17 @@ export class MapEngine {
     // (the living place comes last, and its frames don't keep the loop awake: see the end)
     const calm = !this.dirty;
     if (now >= this.rested && this.living?.tick(now)) this.dirty = true;
+    // (too slow for wind and water: the ground is drawn as it is, and only what lives on it moves)
+    if (this.living?.plain && this.living.wind.mesh.parent) {
+      this.living.wind.mesh.removeFromParent();
+      this.app.stage.addChildAt(this.ground, 0);
+      this.host.dataset.living = 'plain';
+    }
     const drew = this.dirty;
     if (this.dirty) {
       this.dirty = false;
       const t0 = performance.now();
-      if (this.living && this.repaint) this.app.renderer.render({ container: this.ground, target: this.living.wind.map, clear: true, clearColor: [0, 0, 0, 0] });
+      if (this.living && !this.living.plain && this.repaint) this.app.renderer.render({ container: this.ground, target: this.living.wind.map, clear: true, clearColor: [0, 0, 0, 0] });
       this.repaint = false;
       this.app.render();
       this.onFrame(performance.now() - t0);
