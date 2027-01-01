@@ -42,13 +42,13 @@ import { allWalls, doorLine, doorState, inBuilding, isHiddenDoor } from '../../.
 import { alwaysDark, sightBlockers } from '../../../shared/vision.ts';
 import { TRAPS } from '../../../shared/traps.ts';
 import { containersOf } from '../../../shared/treasure.ts';
-import { shownView } from '../camera.ts';
 import { downState } from '../down.ts';
 import { artLost, useArt } from '../art.ts';
 import { isHurt, moveLeft } from './fight.ts';
 import { smallScreen, useLiving } from './useLiving.ts';
 import { ArtDefs, tokenSprite, tokenSquares } from './ArtSprites.tsx';
 import type { AreaPreview, Camera, Props } from './mapboard/types.ts';
+import { TableFrame, useTableFrame } from './mapboard/TableFrame.tsx';
 import { GroundMarks, TokenHits } from './mapboard/TokenHits.tsx';
 import { MapThings } from './mapboard/MapThings.tsx';
 import { U, box, clamp, dragText, shadowsOf, speechBubbles, useAfterFrame, useDrawn } from './mapboard/helpers.ts';
@@ -60,8 +60,6 @@ const softCorners = (a: { shape: Area['shape'] }) => (a.shape === 'emanation' ? 
 const TELL_MS = 90;
 
 const NO_ROOFS: Point[][] = [];
-/** Screen pixels at the top of the DM's map under the toolbar: the Main Screen frame's label stays below them. */
-const FRAME_TOP_PX = 64;
 /** The whole map, for the drawing that goes into tiles (they cover all of it, in time). */
 const ALL_VIEW: PlaceView = { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6, far: false };
 
@@ -177,8 +175,8 @@ export function MapBoard({
   const [drag, setDrag] = useState<{ id: string; from: Step; at: Point; by: Point; tap: Point; far: boolean } | null>(null);
   // Moves sent to the server but not yet confirmed, shown right away.
   const [pending, setPending] = useState<Record<string, Step & { face?: number }>>({});
-  const [frameDrag, setFrameDrag] = useState<{ start: Point; offset: Point } | null>(null);
-  const frameGrab = useRef<Point | null>(null);
+  const frame = useTableFrame(state, tableFrame);
+  const { tableArea } = frame;
   const pointers = useRef(new Map<number, Point>()); // screen positions, for panning/pinching
   const pinch = useRef<{ dist: number; scale: number } | null>(null);
 
@@ -657,17 +655,6 @@ export function MapBoard({
     onMoveToken(token, to).then(settled, settled);
   }
 
-  // ---- the Main Screen frame on the DM's map ----
-  const tableArea = (() => {
-    const t = state.table;
-    if (!tableFrame || !t.viewport) return null;
-    // What the Main Screen really shows (it reports it), else what it was told to show.
-    const shown = shownView(state);
-    const unitPx = shown.scale;
-    const center = frameDrag ? { x: frameDrag.start.x + frameDrag.offset.x, y: frameDrag.start.y + frameDrag.offset.y } : shown;
-    return { w: t.viewport.w / unitPx, h: t.viewport.h / unitPx, center };
-  })();
-
   const seatSide = (ownerId: string | null) => facingSide(state.members.find((m) => m.id === ownerId));
 
   // Buildings someone from the party is in: their roofs come off (or every roof, when the DM
@@ -1089,76 +1076,7 @@ export function MapBoard({
           tapEntrance={tapEntrance}
           selectedEntranceId={selectedEntranceId}
         />
-        {/* The Main Screen's frame: its handle, to move what the Main Screen shows. */}
-        {tableArea && (
-          <div
-            className="table-frame"
-            style={(() => {
-              // The handle sits at the frame's top-left corner, but kept on screen: a frame bigger
-              // than the DM's view would push its label off the map's edge (and under the toolbar,
-              // which covers the top FRAME_TOP_PX pixels).
-              const left = tableArea.center.x - tableArea.w / 2;
-              const top = tableArea.center.y - tableArea.h / 2;
-              const seenLeft = camera.x - mid.x / camera.scale + 8 / camera.scale;
-              const seenTop = camera.y - mid.y / camera.scale + FRAME_TOP_PX / camera.scale;
-              const x = Math.max(left, Math.min(seenLeft, left + tableArea.w - 200 / camera.scale));
-              const y = Math.max(top, Math.min(seenTop, top + tableArea.h - 30 / camera.scale));
-              return { left: x * U, top: y * U };
-            })()}
-          >
-            <div
-              className="handle"
-              data-testid="table-frame-handle"
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-                frameGrab.current = toMap(e.clientX, e.clientY);
-                // Where the frame was when grabbed: while following, the Main Screen keeps reporting
-                // new views, and the frame must not jump under the finger.
-                setFrameDrag({ start: { x: tableArea.center.x, y: tableArea.center.y }, offset: { x: 0, y: 0 } });
-              }}
-              onPointerMove={(e) => {
-                if (!frameGrab.current) return;
-                const now = toMap(e.clientX, e.clientY);
-                const offset = { x: now.x - frameGrab.current.x, y: now.y - frameGrab.current.y };
-                setFrameDrag((d) => (d ? { ...d, offset } : d));
-              }}
-              onPointerUp={() => {
-                // Only a real drag points the Main Screen somewhere. A tap on the frame (easy to do
-                // while it sits on the party) must not quietly stop it following the party.
-                const dragged = frameDrag && Math.hypot(frameDrag.offset.x, frameDrag.offset.y) / px > 6;
-                if (frameGrab.current && tableArea && dragged) tableFrame!.onMove(tableArea.center);
-                frameGrab.current = null;
-                setFrameDrag(null);
-              }}
-              onPointerCancel={() => {
-                frameGrab.current = null;
-                setFrameDrag(null);
-              }}
-            >
-              <span data-testid="table-frame-label">
-                {/* In a fight it follows whoever's turn it is, not the party. */}
-                {tableFrame!.following ? (state.combat && state.combat.round > 0 ? 'Following the fight' : 'Following the party') : 'Main Screen: you choose'}
-              </span>
-            </div>
-            {/* Not following: one tap to follow the party again, right on the frame. */}
-            {!tableFrame!.following && tableFrame!.onFollow && (
-              <button
-                className="frame-follow"
-                aria-label="Follow the party"
-                data-testid="frame-follow"
-                onPointerDown={(e) => e.stopPropagation()}
-                onPointerUp={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  tableFrame!.onFollow!();
-                }}
-              >
-                Follow the party
-              </button>
-            )}
-          </div>
-        )}
+        {tableArea && <TableFrame frame={frame} tableArea={tableArea} tableFrame={tableFrame!} state={state} camera={camera} mid={mid} px={px} toMap={toMap} />}
         <TokenHits
           state={state}
           spec={spec}
