@@ -27,6 +27,6 @@ Stopped by the usage limit, **not reviewed**: read each diff before merging. The
 ## Failed or ruled out
 (what was tried · exact error · ruled out)
 - A Fireball stutters on a machine with no graphics card, with or without the dice (main without them: 14 to 21 fps). It is the fire effect. Noah tries a real TV; if it stutters there, make the fire lighter.
-- A single tap speed run is noisy on this kind of cloud machine ("fight: tap an enemy" 123 to 435 ms on the same code). Check with `--compare` against `main` instead (CLAUDE.md); it is on `claude/project-thread-vuuz9p`, not merged: it goes out with the next release Noah approves.
+- A single tap speed run is noisy on this kind of cloud machine ("fight: tap an enemy" 123 to 435 ms on the same code). Check with `--compare` against `main` instead (CLAUDE.md).
 - A machine with no graphics card can't keep the living map up (~110 ms a frame even without wind and water): it stills itself after a few seconds.
 - `31-map-drawing` can't pass on a local server with the art on. Trust CI.
