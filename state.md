@@ -6,12 +6,10 @@ Keep this under 40 lines: replace, don't add. The to-do list holds what's next; 
 Merging a paused branch: fight helpers are now in `components/fight.ts`, wall drawing in `map/walls.ts`, power effects in `board/fx/powers.ts`.
 `Combat.tsx` is gone: `targeting.ts`, `TargetBar`, `RollResult`, `CombatBar`, `CombatPanel`, `TurnUse`, `MonsterAttacks`, `TokenStatus`, `InitiativeBar`,
 `MonsterPicker`, `monsters.ts` (all in `components/`).
-**Waiting for Noah:** smoother animations (to-do `anim1`), not live, waits for Noah's yes, on `claude/project-thread-vlzkv3`: the living map draws every frame it should
-(30 a second, phones too; a slowed device recovers), walks don't jump, rain and snow slide. Wind and water in fights: to-do `anim2`.
-**Also waiting, on top of it:** living world round 1 (`village2`), on `claude/project-thread-2656hg`: blowing snow and sand, cats, flags and washing, flames indoors (the living map runs in buildings, without `wind.ts`), villagers busy where they stand. Film and pictures: project files `village2/round1/`. Later rounds (daily schedules, errands): `village2/round2-findings.md`.
+**Live too:** smoother animations (the living map draws 30 a second, phones too; a slowed device recovers; walks don't jump) and living world round 1: blowing snow and sand, cats, flags and washing, flames indoors (the living map runs in buildings, without `wind.ts`), villagers busy where they stand. Next: daily schedules, then errands (`village2/round2-findings.md` in project files). Wind and water in fights: to-do `anim2`.
 Live too: `MapBoard.tsx` split (it keeps the taps, pan and drag; `components/mapboard/` has the camera, highlights, overlay spec, painting, engine, hit layer parts, types)
 and styles split into `client/src/styles/` (one file per area, `styles.css` only imports them, order matters; the email branch's `.sign-in-code` line goes in `styles/outside.css`).
-The living village went live with a switch, "Living map" (`board/living/`, `components/useLiving.ts`). What was left out is to-do `village2`.
+The living village went live with a switch, "Living map" (`board/living/`, `components/useLiving.ts`). The rest of the living world is to-do `village2`.
 
 ## Paused work
 Stopped by the usage limit, **not reviewed**: read each diff before merging. The branches are not on GitHub. They are in the private bucket `ctm-dnd-source`,
