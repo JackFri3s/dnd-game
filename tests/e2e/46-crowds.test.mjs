@@ -29,10 +29,20 @@ export default async function (t) {
   // (the crowd lies half under the sheet at the bottom: push the map up until all of it shows)
   await drag(ana, { x: map.x + 150, y: map.y + 320 }, { x: map.x + 150, y: map.y + 210 });
   await ana.waitForTimeout(500);
-  const bandit = await centre(ana.getByTestId('token-Bandit'));
-  const cultist = await centre(ana.getByTestId('token-Cultist'));
-  await ana.mouse.click((bandit.x + cultist.x) / 2, (bandit.y + cultist.y) / 2);
-  await ana.getByTestId('which-one').waitFor();
+  // (measured again until nothing lies over the spot: the sheet may still be moving)
+  const tap = await until(async () => {
+    const [bandit, cultist] = [await centre(ana.getByTestId('token-Bandit')), await centre(ana.getByTestId('token-Cultist'))];
+    const at = { x: (bandit.x + cultist.x) / 2, y: (bandit.y + cultist.y) / 2 };
+    return (await ana.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.map-board'), at)) && at;
+  }, 'the crowd is clear of the sheet', { timeout: 30000 });
+  await ana.mouse.click(tap.x, tap.y);
+  await ana
+    .getByTestId('which-one')
+    .waitFor()
+    .catch(async (e) => {
+      const sheet = await ana.locator('.game-controls').evaluate((el) => `${el.className}, ${el.offsetHeight}px high`);
+      throw new Error(`${e.message}\nthe sheet: ${sheet}; tapped ${Math.round(tap.x)},${Math.round(tap.y)}`);
+    });
   await ana.getByTestId('which-Commoner').waitFor();
   check((await ana.locator('.token.chosen').count()) >= 2, 'all that the tap could mean glow');
   await ana.getByTestId('which-Guard').click();
