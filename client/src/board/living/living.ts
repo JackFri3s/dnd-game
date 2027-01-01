@@ -196,7 +196,7 @@ export class Living {
    */
   hold(acting: boolean, now: number): boolean {
     // (a held-up frame moves it on only a little: nothing jumps)
-    const dt = Math.min(now - this.held, 50) / 1000;
+    const dt = Math.min(now - this.held, 100) / 1000;
     this.held = now;
     const k = acting ? Math.max(0, this.stirred - dt / 0.2) : Math.min(1, this.stirred + dt / 0.8);
     if (k === this.stirred || !this.wind) return false;

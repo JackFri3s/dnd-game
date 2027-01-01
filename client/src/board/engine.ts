@@ -252,7 +252,7 @@ export class MapEngine {
     if (fading) this.dirty = this.repaint = true;
     // (the living place comes last, and its frames don't keep the loop awake: see the end)
     const calm = !this.dirty;
-    if (this.living?.hold(this.overlay.acting, now)) this.dirty = true;
+    if (now >= this.rested && this.living?.hold(this.overlay.acting, now)) this.dirty = true;
     if (now >= this.rested && this.living?.tick(now)) this.dirty = true;
     // (too slow for wind and water: the ground is drawn as it is, and only what lives on it moves;
     // and back again once the device keeps up)
