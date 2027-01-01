@@ -1,0 +1,249 @@
+/* ---------- Dice and results ---------- */
+.roll-toast {
+  position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); translate: -50% 0; z-index: 60;
+  display: flex; align-items: center; gap: var(--sp-3); padding: 10px 18px;
+}
+.roll-toast strong { font: 700 var(--fs-xxl) var(--font-ui); color: var(--accent); }
+.roll-toast.result { top: calc(64px + env(safe-area-inset-top)); bottom: auto; max-width: min(92vw, 520px); font-size: var(--fs-m); }
+.roll-toast.result strong { font-size: var(--fs-m); color: var(--text); }
+.roll-toast.result.on-map { position: fixed; translate: -50% 0; max-height: 40dvh; overflow-y: auto; transition: opacity 0.6s ease; cursor: pointer; }
+.roll-toast.result.fading { opacity: 0; }
+/* Dice thrown over the map (DiceThrows.tsx), and the small line by them. */
+/* (over the map, but under the numbers at the creatures) */
+.table-screen .map-hits { z-index: 1; }
+.dice-layer { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.dice-layer canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100%; }
+.dice-told-at { position: absolute; translate: -50% -50%; width: max-content; }
+.dice-told { display: flex; align-items: center; gap: 14px; padding: 6px 18px 6px 14px; border-radius: var(--r); border-left: 5px solid; background: rgb(20 12 6 / 0.82); color: #f3e5c4; font-size: var(--fs-xl); animation: strike-told 0.25s ease-out both, dice-gone 0.42s ease-in forwards; }
+.dice-told .roll-total { display: flex; flex-direction: column; align-items: center; }
+.dice-told .roll-total small { opacity: 0.9; font: 500 var(--fs-l)/1 var(--font-ui); margin-bottom: 3px; }
+.table-screen .dice-told strong { font: 700 52px/1.05 var(--font-ui); color: #ffeec2; }
+.dice-what { display: grid; max-width: 380px; line-height: 1.2; }
+.dice-what b { font: 400 var(--fs-xl)/1.2 var(--font-head); }
+.dice-what small, .dice-what em { opacity: 0.85; }
+.dice-what strong { font: inherit !important; }
+.dice-told.small { padding: 1px 14px; gap: 8px; }
+.table-screen .dice-told.small strong { font-size: 40px; }
+.dice-told.best strong, .dice-told.best b { color: #ffcf5c; }
+.dice-told.worst strong, .dice-told.worst b { color: #ff9a86; }
+@keyframes dice-gone { to { opacity: 0; } }
+.sound-hint { position: absolute; left: 50%; top: 22px; translate: -50% 0; z-index: 14; padding: 4px 16px; border-radius: var(--r-pill); background: rgb(20 12 6 / 0.62); color: #f3e5c4; font-size: var(--fs-l); pointer-events: none; }
+/* Dice rolls on the Main Screen */
+.roll-layer { position: absolute; inset: 0; pointer-events: none; z-index: 20; }
+.roll-stack { position: absolute; width: 0; height: 0; }
+.roll-stack-inner { position: absolute; translate: -50% -50%; display: flex; flex-direction: column; gap: var(--sp-2); align-items: center; }
+.roll-bottom { left: 50%; top: calc(100% - 64px); }
+.roll-top { left: 50%; top: 64px; }
+/* Top and bottom cards grow away from the edge, so however tall they get they stay clear of the initiative bars there. */
+.roll-bottom .roll-stack-inner { translate: -50% -100%; }
+.roll-top .roll-stack-inner { translate: -50% 0; }
+.roll-left { left: 130px; top: 50%; }
+.roll-right { left: calc(100% - 130px); top: 50%; }
+.roll-card { min-width: 240px; max-width: 360px; padding: 14px 22px; text-align: center; animation: roll-in 0.25s ease-out; font-size: var(--fs-l); }
+.roll-card .hint { font-size: var(--fs-s); }
+.roll-total strong { display: block; font: 700 var(--fs-huge)/1.1 var(--font-ui); color: var(--accent); }
+.roll-total small, .roll-sets small { opacity: 0.75; }
+.roll-sets { justify-content: center; margin: 4px 0; }
+.roll-sets span { display: flex; flex-direction: column; align-items: center; }
+.roll-sets strong { font: 700 var(--fs-xxl) var(--font-ui); }
+.roll-card .outcome { font-size: var(--fs-l); }
+.roll-card .outcome strong { font-size: var(--fs-l); }
+.roll-card.crit::before { box-shadow: var(--burn), 0 0 0 3px var(--crit), var(--lift); }
+.roll-card.fumble::before { box-shadow: var(--burn), 0 0 0 3px var(--fumble), var(--lift); }
+@keyframes roll-in { from { transform: scale(0.8); opacity: 0; } to { transform: none; opacity: 1; } }
+.dice-tumble { display: flex; gap: 6px; justify-content: center; padding: 4px 0; min-height: 68px; }
+.die { width: 64px; height: 64px; transition: transform 70ms linear; }
+.die polygon { fill: var(--surface-2); stroke: var(--accent); stroke-width: 4; }
+.die text { fill: var(--text); font-weight: 800; font-family: var(--font-ui); }
+.roll-settled { animation: roll-pop 260ms ease-out; }
+@keyframes roll-pop { from { transform: scale(1.25); opacity: 0.4; } to { transform: scale(1); opacity: 1; } }
+.dice-ask { z-index: 60; }
+.dice-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.dice-name { min-width: 72px; font-weight: 600; }
+.die-input { width: 64px; text-align: center; font: 600 var(--fs-l) var(--font-ui); margin: 0; }
+.die-input.bad { border-color: var(--danger); }
+.overlay.dice-ask { background: rgb(0 0 0 / 0.5); display: flex; align-items: center; justify-content: center; padding: var(--sp-4); }
+/* (a Reaction: at the bottom, so the map above still shows who it is about) */
+.overlay.dice-ask.react { align-items: flex-end; background: linear-gradient(rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.55)); }
+.react-head h3 { margin: 0; font: 400 var(--fs-xxl)/1.1 var(--font-head); letter-spacing: 0; color: var(--accent); font-variant: normal; }
+.react-head { display: flex; align-items: center; gap: var(--sp-3); }
+.react-numbers { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: baseline; }
+.react-numbers b { font: 400 var(--fs-xl)/1.2 var(--font-head); text-align: right; }
+.waiting-bar { display: flex; align-items: center; gap: var(--sp-3); padding: 8px 16px; border-radius: var(--r); background: rgb(20 12 6 / 0.85); color: #f3e5c4; font: 400 var(--fs-xl)/1.3 var(--font-head); }
+.waiting-bar em { font-size: var(--fs-l); opacity: 0.85; }
+.waiting-bar .button { pointer-events: auto; min-height: 40px; background-color: var(--bg); }
+.overlay.dice-ask .overlay-inner { width: 100%; max-width: 440px; margin: 0; padding: 20px; background: var(--paper); background-color: var(--bg); box-shadow: var(--burn), var(--lift); border-radius: var(--r); }
+/* In a game, messages float as a small toast over the map instead of covering the controls. */
+.status.toast { position: fixed; z-index: 30; top: 62px; left: 50%; translate: -50% 0; width: max-content; max-width: min(520px, calc(100vw - 32px)); padding: 10px 16px; animation: toast-in 0.2s ease-out; }
+@keyframes toast-in { from { opacity: 0; translate: -50% -8px; } }
+
+/* ---------- Combat ---------- */
+.combat-bar { padding: 10px var(--sp-3); margin-bottom: var(--sp-3); }
+.initiative-edge { position: absolute; left: 50%; translate: -50% 0; z-index: 15; pointer-events: none; }
+.initiative-edge.bottom { bottom: 12px; }
+.initiative-edge.top { top: 12px; rotate: 180deg; }
+.initiative-bar { display: flex; gap: 2px; align-items: stretch; padding: 8px 12px; white-space: nowrap; font-size: var(--fs-l); }
+.initiative-bar .round { align-self: center; font: 400 var(--fs-xxl) var(--font-head); color: var(--accent); margin: 0 var(--sp-2); }
+.turn-card { position: relative; width: 94px; display: flex; flex-direction: column; align-items: center; padding: 2px 4px 6px; border-radius: var(--r-s); }
+.turn-card small { height: 20px; font: 700 var(--fs-s)/20px var(--font-ui); color: var(--text-soft); }
+.turn-card strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; width: 100%; overflow: hidden; text-align: center; white-space: normal; font: 400 var(--fs-m)/1.1 var(--font-head); }
+.turn-card.now { background: var(--leather); box-shadow: var(--leather-frame); color: #fbecd2; }
+.turn-card.now small { color: inherit; }
+.turn-face { position: relative; flex: none; display: inline-block; }
+.turn-pic { display: grid; place-items: center; width: 100%; height: 100%; border: 2px solid var(--line-strong); border-radius: 50%; overflow: hidden; background: var(--surface); }
+.turn-card.now .turn-pic { background: rgb(255 240 210 / 0.25); }
+/* Bloodied: a red edge and a drop on it; how many it stands for: a number on the other side. */
+.turn-face.hurt .turn-pic { border-color: var(--range-fill) !important; box-shadow: 0 0 0 1px var(--range-fill); }
+.turn-hurt { position: absolute; left: -9%; bottom: 2%; display: grid; place-items: center; width: 46%; height: 46%; border-radius: 50%; background: var(--range-fill); color: #fff; box-shadow: 0 0 0 1.5px var(--bg); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.turn-hurt path { fill: currentColor; }
+.turn-count { position: absolute; right: -12%; top: -8%; min-width: 44%; padding: 0 4px; border-radius: 999px; background: var(--text); color: var(--bg); text-align: center; font: 700 var(--fs-m)/1.35 var(--font-ui); box-shadow: 0 0 0 1.5px var(--bg); }
+.turn-order .turn-count { font-size: var(--fs-xs); }
+.turn-card em { font: 700 var(--fs-s)/1.2 var(--font-ui); color: var(--range); }
+.turn-card.now em { color: inherit; }
+/* Several of one kind in one row of the DM's list. */
+.turn-order li.turn-pack { padding: 0; }
+.turn-open { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 44px; padding: 6px var(--sp-2); border: 0; background: none; color: var(--text); text-align: left; }
+.turn-order li.in-pack { padding-left: 22px; }
+.pack-hp { display: inline-flex; gap: 3px; height: 20px; }
+.pack-hp > i { position: relative; width: 6px; border-radius: 2px; background: var(--line-strong); overflow: hidden; }
+.pack-hp > i > i { position: absolute; inset: auto 0 0 0; background: var(--ok); }
+.pack-hp > i.low > i { background: var(--range-fill); }
+.pack-init { min-width: 24px; text-align: center; font: 700 var(--fs-m) var(--font-ui); }
+.turn-more { align-self: center; padding: 0 var(--sp-2); font: 600 var(--fs-xl) var(--font-ui); color: var(--text-soft); }
+
+/* Monsters of one kind acting together (GroupTurn.tsx). */
+.group-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.group-row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 48px; padding: 4px var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-s); background: none; color: var(--text); text-align: left; }
+.group-row.on { border-color: var(--accent); background: rgba(138, 28, 20, 0.1); }
+.group-row .grow { display: grid; min-width: 0; }
+.group-target { max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-foes { padding: 6px 0 4px; }
+.group-turn .pill { min-height: 40px; }
+.group-hits { display: grid; text-align: right; }
+.group-hits .hit { color: var(--range); font-weight: 700; }
+.group-hits .miss { color: var(--text-soft); }
+
+/* Something else, and rolls the DM asks for (Attempts.tsx). */
+.move-card.else { width: 100%; border-style: dashed; border-left-width: 1px; box-shadow: none; }
+.overlay.dice-ask.idea-over { align-items: flex-start; padding: max(8px, env(safe-area-inset-top)) 8px 8px; }
+.overlay.dice-ask.idea-over .overlay-inner { padding: 14px 16px; }
+.idea-label { font: 400 var(--fs-xl)/1.2 var(--font-head); color: var(--accent); }
+.idea-card textarea { width: 100%; font: 400 var(--fs-l)/1.4 var(--font-body); }
+.idea-card .pill, .decide-card .pill, [data-testid='ask-for-roll'] .pill { min-height: 40px; }
+.idea-waiting { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px dashed var(--line-strong); border-radius: var(--r-s); }
+.idea-waiting .grow { display: grid; }
+.idea-words { font: italic 400 var(--fs-l)/1.35 var(--font-body); }
+.roll-ask-what { display: flex; align-items: baseline; gap: var(--sp-2); font: 400 var(--fs-xl) var(--font-head); }
+.roll-ask-what b { font: 400 var(--fs-huge)/1.1 var(--font-head); color: var(--accent); }
+.attempt-edge { position: absolute; top: 24px; left: 50%; translate: -50% 0; z-index: 25; width: max-content; max-width: min(90%, 560px); pointer-events: none; }
+.player-layout .attempt-edge { top: 130px; }
+.dm-layout .attempt-edge { top: 64px; z-index: 11; }
+.attempt-result { display: flex; gap: var(--sp-3); align-items: center; padding: 14px 22px; border-radius: var(--r); background: var(--paper); background-color: var(--bg); color: var(--text); border-left: 6px solid var(--ok); box-shadow: var(--burn), var(--lift); pointer-events: auto; }
+.attempt-result.bad { border-left-color: var(--range); }
+.attempt-result > div { display: grid; gap: 2px; }
+.attempt-result strong { font: 400 var(--fs-huge)/1.1 var(--font-head); color: var(--ok); }
+.attempt-result.bad strong { color: var(--range); }
+.attempt-result q { font: italic 400 var(--fs-l)/1.3 var(--font-body); }
+.attempt-result ul, .secret-rolls { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: var(--fs-l); }
+.attempt-result em, .secret-rolls em { color: var(--text-soft); }
+.attempt-total { font-size: var(--fs-l); }
+.dm-attempts { position: absolute; z-index: 18; display: grid; gap: var(--sp-2); width: min(372px, calc(100% - 20px)); max-height: calc(100% - 74px); overflow-y: auto; }
+.dm-attempts.at-tl, .dm-attempts.at-tr { top: 62px; }
+.dm-attempts.at-bl, .dm-attempts.at-br { bottom: 10px; }
+.dm-attempts.at-tl, .dm-attempts.at-bl { left: 10px; }
+.dm-attempts.at-tr, .dm-attempts.at-br { right: 10px; }
+.dm-attempts .pill-grid { margin-bottom: 0; }
+.dm-attempts select.pill { width: auto; max-width: 92px; padding: 0 4px 0 10px; }
+.dm-attempts .pill { padding: 3px 8px; }
+.decide-card h3 { font-size: var(--fs-l); }
+/* Opened, it grows sideways rather than down over the map. */
+@container (min-width: 780px) {
+  .dm-attempts:has(.opened) { width: 744px; }
+  .dm-attempts .opened { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--sp-5, 24px); align-items: start; }
+}
+.card-more { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; }
+.dm-attempts .hud { position: static; padding: var(--sp-3) var(--sp-4); border-radius: var(--r); background: var(--paper); background-color: var(--bg); box-shadow: var(--burn), var(--lift); }
+.attempt-wait { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.attempt-who { display: flex; align-items: center; gap: var(--sp-2); min-height: 34px; }
+
+/* What just happened (Strikes.tsx): a number at the creature, and one line in words. */
+.map-hits .strike-piles { z-index: 5; translate: -50% -100%; display: flex; align-items: flex-end; gap: calc(6px * var(--inv)); pointer-events: none; }
+.map-hits .strike-piles > div { display: flex; flex-direction: column-reverse; align-items: center; }
+.map-hits .strike-number.gone { visibility: hidden; }
+.map-hits .strike-number { padding: 0.08em 0; white-space: nowrap; text-align: center; color: #ffd9cf; font: 700 max(46px, calc(24px * var(--inv)))/1 var(--font-ui); -webkit-text-stroke: 0.16em #4c0d08; paint-order: stroke fill; animation: strike-rise 2.6s ease-out both; }
+.map-hits .strike-number small { display: block; font-size: 0.5em; }
+.map-hits .strike-number.crit { color: #ffd36b; font-size: max(62px, calc(32px * var(--inv))); }
+.map-hits .strike-number.heal { color: #d6ffc4; -webkit-text-stroke-color: #1d4a16; }
+.map-hits .strike-number.none { color: #f3e9d2; -webkit-text-stroke-color: #3a2a18; font-size: max(34px, calc(19px * var(--inv))); }
+@keyframes strike-rise {
+  0% { opacity: 0; transform: translateY(0.4em) scale(0.6); }
+  12% { opacity: 1; transform: translateY(0) scale(1.12); }
+  20% { transform: scale(1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .map-hits .strike-number { animation-name: strike-shown; } .strike-line { animation-duration: 0.01s; } }
+@keyframes strike-shown { from { opacity: 0; } 1% { opacity: 1; } 99% { opacity: 1; } to { opacity: 0; } }
+.strike-edge { position: absolute; width: max-content; left: 50%; bottom: 20px; translate: -50% 0; z-index: 15; max-width: min(72vw, 1100px); pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.strike-edge.fight { bottom: 156px; }
+.strike-edge.on-dm { max-width: 90%; }
+.strike-line { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 14px; padding: 6px 18px; border-radius: var(--r); background: rgb(20 12 6 / 0.78); color: #f3e5c4; font-size: var(--fs-l); }
+/* (it comes when the scene has been seen, see Strikes.tsx) */
+.strike-line { animation: strike-told 0.35s ease-out both; }
+@keyframes strike-told { from { opacity: 0; translate: 0 8px; } }
+.strike-line strong { font: 400 var(--fs-xl)/1.3 var(--font-head); }
+.strike-line em { opacity: 0.8; font-size: var(--fs-m); }
+.strike-who.hurt b, .strike-who.crit b, .strike-line .strike-fell { color: #ffb09c; }
+.strike-who.heal b { color: #c5f0b0; }
+.table-screen .strike-line strong { font-size: var(--fs-xxl); }
+.down-text { color: var(--range); }
+.token-status { margin: var(--sp-2) 0; }
+.monster-block { border-top: 1px solid var(--line); margin-top: var(--sp-2); padding-top: var(--sp-2); }
+.monster-abilities { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; font: var(--fs-xs) var(--font-ui); margin: 6px 0; }
+.monster-action { padding: 4px 0; border-bottom: 1px dashed var(--line-strong); }
+.monster-helper { border-left: 4px solid var(--range); }
+.exhaustion { margin: var(--sp-2) 0; }
+.pips { display: inline-flex; gap: 4px; }
+.pip { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--range-fill); }
+.pip.on { background: var(--range); }
+
+/* Action cards */
+.actions .label { margin: 10px 0 4px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--sp-2); }
+.action-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 64px; padding: 9px 11px; border-left-width: 4px; }
+.action-card strong { font: 400 var(--fs-l)/1.2 var(--font-head); }
+.action-card span { font: var(--fs-xs)/1.3 var(--font-ui); color: var(--text-soft); }
+.action-card .hint { font-size: var(--fs-xs); }
+.action-card.move { border-left-color: var(--move); }
+.action-card.range, .action-card.rage { border-left-color: var(--range); }
+.action-card.spell { border-left-color: var(--spell); }
+.action-card.heal { border-left-color: var(--ok); }
+.action-card:disabled { opacity: 0.55; }
+.action-card.rage.on { background: var(--range-fill); color: #fff; }
+.action-card.rage.on span, .action-card.rage.on strong { color: #fff; }
+/* The bar for what's selected / being aimed / targeted */
+.action-bar { padding: 10px var(--sp-3); margin-bottom: var(--sp-3); border-left-width: 4px; }
+.action-bar.move { border-left-color: var(--move); }
+.action-bar.range { border-left-color: var(--range); }
+.action-bar.spell { border-left-color: var(--spell); }
+.action-bar-title { display: flex; flex-direction: column; gap: 2px; }
+.action-bar-title strong { font: 400 var(--fs-xl)/1.2 var(--font-head); }
+.action-bar p { margin: 6px 0; }
+.action-bar .segmented { margin: var(--sp-2) 0; }
+.aim-bar { display: flex; align-items: center; gap: var(--sp-2); padding: 4px 0; }
+.aim-bar strong { color: var(--spell); }
+.slot-picker { margin: var(--sp-2) 0; }
+.concentration-row { padding: var(--sp-2) 10px; border-color: var(--spell); margin-bottom: var(--sp-2); }
+.rules-help .rules-entry h2 { margin: 0 0 var(--sp-2); }
+.rules-help .rules-entry p { line-height: 1.5; }
+
+/* The DM's curtain on the Main Screen (and the waiting screen on phones while preparing). */
+.waiting-scene { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; text-align: center; padding: var(--sp-5);
+  background: radial-gradient(ellipse at center, #3b2a19 0%, #140d07 75%); color: #f1e4c6; animation: curtain-in 0.6s ease-out; }
+.waiting-scene .waiting-inner { max-width: 520px; display: grid; gap: var(--sp-3); justify-items: center; }
+.waiting-scene .waiting-title { font: 400 clamp(1.8rem, 5vw, 3.4rem)/1.1 var(--font-head); color: #dcb468; letter-spacing: 0.04em; margin: 0; }
+.waiting-scene p { margin: 0; opacity: 0.85; }
+.waiting-scene.on-phone { position: absolute; z-index: 35; }
+@keyframes curtain-in { from { opacity: 0; } }
+

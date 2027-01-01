@@ -1,0 +1,118 @@
+/* Interiors, caves and dungeons: ink on paper */
+.i-paper { fill: #ebe7dd; }
+.i-halo { fill: none; stroke: #8c8678; stroke-width: 1.1; opacity: 0.35; stroke-linecap: round; stroke-linejoin: round; }
+.i-hatch { fill: none; stroke: #4a463f; stroke-width: 0.045; opacity: 0.8; stroke-linecap: round; }
+.i-floor { stroke: none; }
+/* Each room's own tone over its boards (multiplied), so rooms side by side read apart. */
+.i-tone { mix-blend-mode: multiply; }
+.i-floor-tone { stroke: none; }
+/* (where one room's floor meets the next: a dark joint, as boards butt against a threshold) */
+.i-floor-seam { fill: none; stroke: #120c08; stroke-width: 0.07; stroke-opacity: 0.85; stroke-linejoin: round; }
+/* (a raised floor: its shade on the floor below, the lit lip of its edge, its step) */
+.i-floor-drop { fill: none; stroke: #0b0705; stroke-width: 0.62; stroke-opacity: 0.62; stroke-linejoin: round; }
+.i-floor-edge { fill: none; stroke: #1a0f08; stroke-width: 0.2; stroke-linejoin: round; }
+.i-floor-lip { fill: none; stroke: #e6b878; stroke-width: 0.075; stroke-opacity: 0.95; stroke-linejoin: round; }
+.i-floor-glow { fill: #ffd49a; fill-opacity: 0.16; stroke: none; }
+.i-floor-step { fill: #000; fill-opacity: 0.12; stroke: #120c08; stroke-width: 0.07; stroke-linejoin: round; }
+/* (a window's timber frame through the wall, under its glass) */
+.i-window-frame { stroke: #140f0b; stroke-width: 0.05; stroke-linejoin: miter; }
+.i-floor-tone-0 { fill: #f6ede2; }
+.i-floor-tone-1 { fill: #e6d2bb; }
+.i-floor-tone-2 { fill: #ddd6cc; }
+.i-floor-tone-3 { fill: #d2bea6; }
+/* Hearth aprons and threshold stones. */
+.i-stone-edge { fill: none; stroke: #1a130d; stroke-width: 0.1; stroke-linejoin: round; }
+.i-stone { stroke: none; }
+.i-sill { stroke: #140f0b; stroke-width: 0.04; }
+.i-partition { fill: none; stroke: #1f1b17; stroke-width: 0.14; stroke-linecap: square; }
+.i-cells { fill-rule: evenodd; }
+.i-wall { fill: none; stroke: #1f1b17; stroke-width: 0.32; stroke-linecap: round; stroke-linejoin: round; }
+.place-cave .i-wall { stroke-width: 0.26; }
+.i-window { fill: #bfe0ea; stroke: #1f1b17; stroke-width: 0.06; }
+.i-column { fill: #c9c3b6; stroke: #1f1b17; stroke-width: 0.1; }
+.i-column-shadow { fill: #000; opacity: 0.22; }
+.i-puddle { stroke-width: 0.06; }
+.i-puddle-water { fill: #7fa7b8; fill-opacity: 0.55; stroke: #3d6474; }
+.i-puddle-mud { fill: #7d6a4f; fill-opacity: 0.5; stroke: #4d3f2c; }
+.i-puddle-blood { fill: #7a1f1f; fill-opacity: 0.55; stroke: #4a1010; }
+/* Textured: dark, still water and mud that sit in the stone instead of on it. */
+.place.tex .i-puddle-water { fill: #24414c; fill-opacity: 0.72; stroke: #0f1d22; }
+.place.tex .i-puddle-mud { fill: #3a2f22; fill-opacity: 0.7; stroke: #1d160f; }
+.i-debris { fill: #a39d90; stroke: #3d3a33; stroke-width: 0.04; }
+.i-rock { fill: #9a9486; stroke: #1f1b17; stroke-width: 0.1; stroke-linejoin: round; }
+.i-stairs { fill: #d9d4c8; stroke: #1f1b17; stroke-width: 0.08; }
+.i-stairs-steps { fill: none; stroke: #1f1b17; stroke-width: 0.06; }
+.i-stairs-dark { fill: #000; opacity: 0.18; }
+.i-rug { stroke: #2a1f17; stroke-width: 0.05; }
+.i-rug-border { fill: none; stroke: #e8d9a8; stroke-width: 0.08; opacity: 0.85; }
+.i-rug-border.thin { stroke-width: 0.04; stroke-dasharray: 0.15 0.1; }
+.m-wood { fill: #b98c5e; }
+.m-wood-line { fill: none; stroke: #7a5534; stroke-width: 0.035; }
+.m-wood-grain { fill: none; stroke: #a17447; stroke-width: 0.03; }
+.m-stone { fill: #9b958a; }
+.m-stone-2 { fill: #c4beb2; }
+.m-stone-3 { fill: #b8b1a4; }
+.m-flag { fill: #ece9e2; }
+.m-flag-2 { fill: #e4e0d7; }
+.m-flag-3 { fill: #e8e4dc; }
+.m-flag-line { fill: none; stroke: #b8b2a6; stroke-width: 0.035; stroke-dasharray: 0.16 0.1; }
+.m-tile { fill: #d8cfbd; }
+.m-tile-2 { fill: #b9ab93; }
+.m-earth { fill: #a99073; }
+.m-earth-dot { fill: none; stroke: #7b6650; stroke-width: 0.08; stroke-linecap: round; }
+.m-cave { fill: #cfc7b6; }
+.m-cave-line { fill: none; stroke: #a69d8a; stroke-width: 0.05; stroke-linecap: round; }
+.fu rect, .fu ellipse, .fu circle, .fu path { stroke-linejoin: round; }
+.fu-wood { fill: #9b6a3f; stroke: #2a1f17; stroke-width: 0.06; }
+.fu-wood-dark { fill: #6f4a2b; stroke: #2a1f17; stroke-width: 0.06; }
+.fu-gold-wood { fill: #b58b3a; stroke: #2a1f17; stroke-width: 0.06; }
+.fu-grain { stroke: #7b5231; stroke-width: 0.03; }
+.fu-grain-box { fill: none; stroke: #7b5a33; stroke-width: 0.05; }
+.fu-ink { fill: none; stroke: #2a1f17; stroke-width: 0.05; }
+.fu-paper { fill: #f1ead8; stroke: #8a7f6a; stroke-width: 0.02; }
+.fu-candle { fill: #f5d76e; stroke: #8a6a1f; stroke-width: 0.03; }
+.fu-mug { fill: #c9c1b0; stroke: #2a1f17; stroke-width: 0.03; }
+.fu-metal { fill: #8a8a8a; stroke: #2a1f17; stroke-width: 0.03; }
+.fu-pillow { fill: #f1ede2; stroke: #2a1f17; stroke-width: 0.04; }
+.fu-fold { stroke: #000; stroke-width: 0.04; opacity: 0.3; }
+.fu-chest { fill: #7d5130; stroke: #2a1f17; stroke-width: 0.06; }
+.fu-band { stroke: #3a3530; stroke-width: 0.08; }
+.fu-gold { fill: #d9b44a; stroke: #2a1f17; stroke-width: 0.02; }
+.fu-barrel { fill: #94653b; stroke: #2a1f17; stroke-width: 0.06; }
+.fu-hoop { fill: none; stroke: #3a3530; stroke-width: 0.05; }
+.fu-urn { fill: #b0603a; stroke: #2a1f17; stroke-width: 0.05; }
+.fu-dark { fill: #2a1f17; }
+.fu-crate { fill: #b48a52; stroke: #2a1f17; stroke-width: 0.06; }
+.fu-sack { fill: #cdb98d; stroke: #2a1f17; stroke-width: 0.05; }
+.fu-stone { fill: #8f897d; stroke: #1f1b17; stroke-width: 0.07; }
+.fu-stone-light { fill: #cfc9bc; stroke: #1f1b17; stroke-width: 0.07; }
+.fu-coals { fill: #3a2a22; }
+.fu-fire { fill: #e8812a; opacity: 0.9; }
+.fu-fire-core { fill: #f7d35a; }
+.fu-iron { fill: #4d4d4f; stroke: #111; stroke-width: 0.05; }
+.fu-cloth { fill: #7a2f4a; stroke: #2a1f17; stroke-width: 0.03; }
+.fu-hay { fill: #d6b860; stroke: #7a6526; stroke-width: 0.05; }
+.fu-hay-line { stroke: #9a7f30; stroke-width: 0.04; }
+.fu-straw { fill: #d9c27a; fill-opacity: 0.55; }
+.fu-fence { fill: none; stroke: #5b4330; stroke-width: 0.12; }
+.fu-shadow { fill: #000; opacity: 0.2; }
+.fu-carving { fill: none; stroke: #6f695e; stroke-width: 0.05; }
+.fu-bones line { stroke: #efe8d6; stroke-width: 0.1; stroke-linecap: round; }
+.fu-rubble path { fill: #a39d90; stroke: #3d3a33; stroke-width: 0.04; }
+.hidden-ring { fill: none; stroke: #e2705c; stroke-width: 0.06; stroke-dasharray: 0.2 0.14; }
+.hidden-badge { fill: #c4402e; stroke: #15100d; }
+.hidden-eye { fill: #fbf7ee; stroke: #15100d; }
+.entrance.hidden { opacity: 0.6; }
+.entrance.tappable { cursor: pointer; }
+.map-board.aiming .entrances { pointer-events: none; }
+.encounter-ring { fill: var(--range); fill-opacity: 0.08; stroke: var(--range); stroke-width: 0.08; stroke-dasharray: 0.3 0.2; }
+.encounter-text { fill: var(--range); text-anchor: middle; font-family: var(--font-ui); font-weight: 700; pointer-events: none; paint-order: stroke; stroke: rgba(0, 0, 0, 0.75); stroke-width: 0.12px; stroke-linejoin: round; }
+.encounter-mark { pointer-events: none; }
+.map-board.editing .token, .map-board.editing .entrances, .map-board.editing .table-frame, .map-board.editing .table-frame * { pointer-events: none; }
+.map-board.editing .token { opacity: 0.45; }
+.edit-outline { fill: none; stroke: var(--path); stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; stroke-width: 2px; }
+.edit-handle { fill: #fff; stroke: var(--path); vector-effect: non-scaling-stroke; stroke-width: 2px; }
+.edit-draft { fill: var(--path); fill-opacity: 0.15; stroke: var(--path); vector-effect: non-scaling-stroke; stroke-width: 2px; }
+.edit-line { stroke: var(--path); vector-effect: non-scaling-stroke; stroke-width: 3px; stroke-linecap: round; }
+.token.hidden-token { opacity: 0.45; }
+.token.hidden-token .token-ring { stroke-dasharray: 0.12 0.08; }

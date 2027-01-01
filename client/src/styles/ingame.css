@@ -1,0 +1,389 @@
+/* ---------- In-game layout (phones and DM) ---------- */
+.page.join.in-play { max-width: none; padding: 0; height: 100%; }
+/* Coming back to the game: a few small words at the top edge, over nothing and only if it takes a moment. */
+.reconnecting { position: fixed; z-index: 70; top: 0; left: 50%; translate: -50% 0; margin: 0; padding: env(safe-area-inset-top) 10px 1px; border-radius: 0 0 6px 6px; background: rgb(20 14 8 / 0.6); color: #f3e6c8; font-size: 11px; line-height: 14px; white-space: nowrap; pointer-events: none; opacity: 0; animation: reconnecting 0.3s 1.2s forwards; }
+@keyframes reconnecting { to { opacity: 1; } }
+.game-layout { position: relative; height: 100dvh; overflow: hidden; display: block; }
+.game-bar { display: flex; align-items: center; gap: 6px; padding: var(--sp-2) var(--sp-3); padding-top: max(8px, env(safe-area-inset-top)); overflow-x: auto; scrollbar-width: none; }
+.game-bar .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-menu { display: flex; flex-direction: column; align-items: flex-start; padding: 10px var(--sp-3); }
+.game-menu .button-row { width: 100%; margin: 0; }
+.game-board { flex: 1; min-height: 0; min-width: 0; position: relative; }
+.game-controls { padding: 10px var(--sp-3); padding-bottom: max(10px, env(safe-area-inset-bottom)); max-height: 48dvh; overflow-y: auto; }
+.panel-right .game-controls { width: min(380px, 42vw); max-height: none; overflow-y: auto; }
+.swatches { display: flex; gap: var(--sp-2); }
+.swatch { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--bg); outline: 1px solid var(--line-strong); }
+.swatch.on { outline: 2px solid var(--accent); }
+.hud { position: absolute; z-index: 12; }
+.icon { display: block; flex: none; }
+.portrait {
+  flex: none; display: inline-grid; place-items: center; width: 52px; height: 52px; border-radius: 50%;
+  color: #fff; font: 700 var(--fs-xl)/1 var(--font-ui); text-shadow: 0 1px 2px rgb(0 0 0 / 0.55);
+  border: 2px solid var(--bg); box-shadow: 0 0 0 2px var(--line-strong);
+}
+.portrait.small { width: 30px; height: 30px; font-size: var(--fs-s); border-width: 1.5px; box-shadow: 0 0 0 1.5px var(--line-strong); }
+.portrait.tiny { width: 20px; height: 20px; font-size: 10px; border-width: 1px; box-shadow: 0 0 0 1px var(--line-strong); }
+
+/* ---- the player's phone ---- */
+.player-layout .game-board { position: absolute; inset: 0; }
+.hud-top { top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.hud-top > * { pointer-events: auto; }
+.hero.game-bar { display: flex; align-items: center; gap: 9px; padding: 8px 10px; overflow: visible; flex-wrap: nowrap; }
+.hero .portrait { width: 44px; height: 44px; font-size: var(--fs-l); }
+.hero-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.hero-title { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; }
+.hero-title .bar-name { flex: 0 1 auto; min-width: 100px; font: 400 var(--fs-xl)/1.15 var(--font-head); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hero-title .bar-name.long { font-size: var(--fs-l); min-width: 140px; }
+.hero-title .bar-name.longer { font-size: var(--fs-m); min-width: 150px; }
+.hero-class { flex: 1 1 0; min-width: 0; text-align: right; color: var(--text-soft); font: var(--fs-xs) var(--font-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hero-title .hero-slots { flex: none; align-self: center; }
+.hero .vitals { position: static; margin: 0; padding: 0; background: none; min-width: 0; }
+.hero .vitals-hp { height: 22px; border-radius: var(--r-pill); }
+.hero .vitals-hp-text { line-height: 20px; font-size: var(--fs-xs); }
+.hero .seal { width: 48px; height: 48px; }
+.hero .seal::after { inset: 6px; }
+.hero .hp-notice { padding: 4px 8px; margin-top: 4px; }
+.hero .death-state { margin-top: 6px; }
+.hero .death-state .button { font-size: var(--fs-s); min-height: 40px; padding: 6px 10px; }
+.hero-slots { display: inline-flex; flex-wrap: wrap; gap: 10px; padding-left: 3px; }
+.hero-slot-group { display: inline-flex; gap: 5px; }
+.hero-slot { width: 9px; height: 9px; transform: rotate(45deg); border: 1.5px solid var(--spell); border-radius: 1px; }
+.hero-slot.on { background: var(--spell); }
+
+/* The turn, at the top of the actions sheet */
+.game-controls .combat-bar { margin: 0 0 var(--sp-2); padding: 0; border: 0; background: none; box-shadow: none; }
+.turn-head { display: flex; align-items: center; gap: var(--sp-2); }
+.turn-head > .grow { min-width: 0; display: grid; }
+.turn-title { min-width: 0; font: 400 var(--fs-xxl)/1.1 var(--font-head); color: var(--accent); }
+.turn-sub { color: var(--text-soft); font: var(--fs-s) var(--font-ui); }
+.use-signs .turn-feet { align-self: center; font: 700 var(--fs-s) var(--font-ui); }
+.turn-sub .hurt { color: var(--range); }
+.turn-feet { font-weight: 700; color: var(--move); white-space: nowrap; }
+.player-layout.in-combat .turn-options-row { margin-bottom: 0; }
+.combat-bar .end-turn { flex: none; min-height: 44px; padding: 6px 14px; }
+.combat-bar .chip-row { margin-top: 6px; }
+.combat-bar > .button.block { margin-top: var(--sp-2); }
+/* What's left this turn: signs, not buttons (no frame). A full mark is ready, an empty one used. */
+.use-signs { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; }
+.use-sign { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0; border: 0; background: none; color: var(--text); font: 600 var(--fs-s) var(--font-ui); white-space: nowrap; cursor: help; }
+.use-sign i { flex: none; width: 9px; height: 9px; transform: rotate(45deg); border: 1.5px solid var(--move); border-radius: 1px; background: var(--move); }
+.use-sign small { font: 500 var(--fs-xs) var(--font-ui); color: var(--move); }
+.use-sign.used, .use-sign.used small { color: var(--text-soft); }
+.use-sign.used span { text-decoration: line-through; }
+.use-sign.used i { border-color: var(--text-soft); background: none; }
+.use-means { margin: 0 0 6px; }
+.use-means .help-btn { min-height: 24px; vertical-align: middle; }
+.use-button { flex-direction: column; gap: 0; padding: 4px; font-size: var(--fs-s); }
+.use-button small { font: 500 var(--fs-xs) var(--font-ui); color: var(--move); }
+.turn-options-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 10px; }
+.turn-options-row .use-button { min-height: 44px; }
+.turn-options .error { margin: -4px 0 8px; }
+
+/* Tap who, then what: the creatures around you, and the cards of what works there */
+.fight-hint { margin: 2px 0 6px; }
+.near-row { display: flex; gap: 6px; margin: 0 calc(-1 * var(--sp-3)); padding: 0 var(--sp-3) 4px; overflow-x: auto; scrollbar-width: thin; }
+.near-chip { flex: 0 0 auto; display: grid; justify-items: center; gap: 1px; width: 82px; min-height: 64px; padding: 6px 4px; border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; box-shadow: var(--card-frame); }
+.near-chip.foe { border-top: 3px solid var(--range); }
+.near-chip.friend { border-top: 3px solid var(--ok); }
+.near-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: 100%; overflow: hidden; font: 400 var(--fs-s)/1.1 var(--font-head); text-align: center; }
+.near-chip small { font: var(--fs-xs) var(--font-ui); color: var(--text-soft); }
+.near-chip small.hurt { color: var(--range); font-weight: 700; }
+.which-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.which-grid .near-chip { width: auto; }
+.token-face { flex: none; display: inline-grid; place-items: center; border-radius: 50%; color: #fff; font: 700 12px var(--font-ui); }
+.token-face.pic { border-radius: 0; }
+.token-face i { display: block; background-repeat: no-repeat; }
+.move-list { display: grid; gap: 6px; }
+.move-card { display: flex; align-items: center; gap: var(--sp-2); min-height: 52px; padding: 6px 12px; text-align: left; border: 1px solid var(--line-strong); border-left: 4px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; box-shadow: var(--card-frame); }
+.move-card .grow { display: grid; min-width: 0; }
+.move-card strong { font: 400 var(--fs-l)/1.2 var(--font-head); }
+.move-card .grow span { font: var(--fs-s)/1.3 var(--font-ui); color: var(--text-soft); }
+.move-card .grow span.error { color: var(--range); }
+.move-card b { flex: none; font: 400 var(--fs-m) var(--font-head); color: var(--accent); }
+.move-card .grow .move-uses { font-size: var(--fs-xs); }
+.move-card .move-who { flex: none; display: grid; justify-items: center; gap: 1px; min-width: 38px; }
+.move-card .move-who small { font: 600 var(--fs-xs)/1 var(--font-ui); color: var(--text-soft); }
+.move-card.range { border-left-color: var(--range); }
+.move-card.spell { border-left-color: var(--spell); }
+.move-card.heal { border-left-color: var(--ok); }
+.move-card.heal strong { color: var(--ok); }
+.move-card.move { border-left-color: var(--move); }
+/* (greyed, but the reason has to be readable) */
+.move-card.cant { opacity: 1; min-height: 44px; border-style: dashed; border-left-style: solid; box-shadow: none; background: none; cursor: default; }
+.move-card.cant strong, .move-card.cant .grow span { color: var(--text-soft); }
+.fight-more { display: block; margin: 0 auto; min-height: 40px; }
+/* The few suggested moves: low cards, and "More" stays in sight under them on a small phone. */
+.move-list.moment { gap: 4px; }
+.moment .move-card { min-height: 44px; padding: 2px 10px; }
+.moment .move-card strong { font-size: var(--fs-m); }
+.moment .move-card .grow { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--sp-2); }
+.moment .move-card .grow span { flex-basis: 100%; line-height: 1.2; }
+.moment .move-card .grow .move-uses { flex-basis: auto; order: -1; margin-left: auto; }
+.moment .move-card .grow strong { order: -2; }
+.fight-more.moment-more { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.fight-more.moment-more[aria-expanded="false"] { position: sticky; bottom: -4px; z-index: 1; width: 100%; background: var(--paper); background-color: var(--bg); background-attachment: local; }
+.slot-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 -10px; }
+.slot-row button { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-pill); background: none; color: var(--text); font: var(--fs-s) var(--font-ui); cursor: pointer; }
+.slot-row button.on { border-color: var(--spell); background: var(--accent-soft); }
+.slot-row button:disabled { opacity: 0.55; cursor: default; }
+.slot-row .hero-slot { display: inline-block; margin-left: 2px; }
+.roll-in-card { padding: 8px 12px; border: 1px solid var(--accent); border-radius: var(--r-s); background: var(--surface); box-shadow: var(--card-frame); font-size: var(--fs-m); cursor: pointer; }
+.roll-in-card .hint { margin: 0; }
+
+/* Labelled buttons on the map's right edge, and where you are */
+.map-buttons { right: 10px; display: flex; flex-direction: column; gap: var(--sp-2); }
+.hud.map-buttons.no-room { display: none; }
+.side-btn { width: 64px; min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px 2px; color: var(--accent); font: 400 var(--fs-s)/1.1 var(--font-head); }
+.side-btn span { color: var(--text); }
+.side-btn.on::before { box-shadow: var(--burn), inset 0 0 0 2px var(--accent), var(--lift); }
+.place-chip { align-self: flex-start; max-width: calc(100% - 84px); padding: 6px 14px; font: 400 var(--fs-l)/1.2 var(--font-head); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-top { display: flex; flex-direction: column; gap: 6px; }
+.hero-tools { display: flex; flex-direction: column; gap: 4px; margin-left: 2px; }
+.hero-tools .icon-btn { width: 40px; height: 40px; }
+
+/* The actions card and the dock */
+.hud-bottom { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 6px; }
+.player-layout .game-controls { position: relative; max-height: 38dvh; overflow-y: auto; padding: 0 var(--sp-3) 10px; border-radius: var(--r); overscroll-behavior: contain; }
+.player-layout.panel-bottom .game-controls { max-height: 28dvh; }
+.player-layout .game-controls.tucked { padding-bottom: 0; }
+.sheet-handle {
+  position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: center; gap: var(--sp-2);
+  width: calc(100% + 24px); min-height: 44px; margin: 0 -12px 4px; padding: 4px 12px; border: 0;
+  background: var(--paper); background-color: var(--bg); background-attachment: local; color: var(--text-soft); font: var(--fs-xs) var(--font-ui);
+}
+.game-controls.tucked .sheet-handle { margin-bottom: 0; }
+.sheet-handle .grip { width: 36px; height: 4px; border-radius: 2px; background: var(--line-strong); }
+.sheet-handle-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player-layout .game-menu { max-height: 50dvh; overflow-y: auto; padding: var(--sp-3); border-radius: var(--r); }
+.dock { display: flex; gap: 2px; padding: 4px; }
+.dock.in-menu { width: 100%; padding: 0 0 var(--sp-2); }
+.dock.in-menu::before { display: none; }
+/* In a fight: the turn stays at the top of the sheet, what can be done scrolls under it. With
+   someone tapped the sheet has one height, so going from one to the next doesn't move the map. */
+.player-layout.in-combat .game-controls { display: flex; flex-direction: column; overflow: hidden; }
+.player-layout.in-combat .game-controls > * { flex: none; }
+.player-layout.in-combat .sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 calc(-1 * var(--sp-3)); padding: 0 var(--sp-3) 4px; }
+.player-layout.in-combat.panel-bottom .game-controls { max-height: 46dvh; }
+.player-layout.in-combat.picked.panel-bottom .game-controls:not(.tucked) { height: 46dvh; max-height: 400px; }
+.player-layout.in-combat .sheet-handle { min-height: 24px; }
+.dock-btn {
+  position: relative; flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-soft); font: 400 var(--fs-s)/1.1 var(--font-head); padding: 4px 2px;
+}
+.dock-btn span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dock-btn:hover { color: var(--text); }
+.dock-btn.on { color: var(--accent); border-bottom-color: var(--accent); }
+.dock-btn.dot::after { right: calc(50% - 16px); }
+
+/* Wide screens: the actions stand at the side instead */
+.player-layout.panel-right .hud-top { max-width: 560px; right: calc(min(380px, 42vw) + 20px); }
+.player-layout.panel-right .hud-bottom { top: max(8px, env(safe-area-inset-top)); width: min(380px, 42vw); left: auto; }
+.player-layout.panel-right .game-controls, .player-layout.panel-right .game-menu { flex: 1 1 auto; max-height: none; min-height: 0; }
+.player-layout.panel-right .game-controls.tucked { flex: 0 0 auto; margin-top: auto; }
+/* Messages float just under your character */
+.page.join.in-play .status.toast { top: calc(max(8px, env(safe-area-inset-top)) + 96px); }
+
+/* ---- the DM ---- */
+/* The map, with a few plates over it (the fight, the toolbar, the menu), and the panel at the side (below on narrow screens). */
+.dm-layout { display: grid; grid-template-columns: minmax(0, 1fr) min(420px, 40vw); grid-template-rows: minmax(0, 1fr); grid-template-areas: 'board panel'; }
+.dm-layout.panel-bottom { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: 'board' 'panel'; }
+.dm-layout .game-board { grid-area: board; position: relative; min-width: 0; min-height: 0; container-type: inline-size; }
+.dm-panel { grid-area: panel; z-index: 2; min-height: 0; max-height: none; overflow-y: auto; padding: var(--sp-2) var(--sp-4) var(--sp-4); padding-top: max(8px, env(safe-area-inset-top)); }
+/* A page opened from the panel (a character, a quest) lies over the buttons on the map too. */
+.dm-panel:has(.overlay) { z-index: 50; }
+.dm-layout.panel-bottom .dm-panel { max-height: 46dvh; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+.dm-tabs { position: sticky; top: calc(-1 * max(8px, env(safe-area-inset-top))); z-index: 3; flex-wrap: nowrap; margin: 0 calc(-1 * var(--sp-2)) var(--sp-3); padding: 0 var(--sp-2); background-color: var(--bg); }
+.dm-tabs > button { flex: 1 1 auto; min-width: 0; padding-inline: 4px; }
+@media (max-width: 400px), (max-width: 900px) and (max-height: 500px) { .dm-tabs > button { padding-inline: 2px; font-size: var(--fs-s); } }
+.panel-title { margin-bottom: var(--sp-2); }
+.panel-title h2 { margin: 0; }
+.dm-top { top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; align-items: flex-start; gap: 8px; pointer-events: none; }
+.dm-top > * { pointer-events: auto; }
+.dm-top > .grow { pointer-events: none; }
+.plate { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 3px 6px; color: var(--text); }
+.tool { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 4px 10px; border: 0; border-radius: var(--r-s); background: none; color: var(--text); font: 400 var(--fs-m)/1.1 var(--font-head); white-space: nowrap; }
+.tool:hover:not(:disabled) { background: var(--accent-soft); }
+.tool.on { color: var(--accent); }
+.tool:disabled { color: var(--text-soft); opacity: 0.6; }
+.tool .icon { color: var(--accent); }
+.tool + .tool { border-left: 1px solid var(--line); border-radius: 0; }
+.tool-note { max-width: 210px; overflow: hidden; text-overflow: ellipsis; color: var(--text-soft); font: var(--fs-xs) var(--font-ui); }
+.icon-tool { justify-content: center; min-width: 44px; padding: 4px; }
+.plate.tool, .plate.icon-tool { padding: 3px 12px; min-height: 44px; }
+.plate.icon-tool { padding: 3px; }
+.fight-chip { flex: none; white-space: nowrap; gap: 8px; padding: 3px 14px; border: 0; font: 400 var(--fs-m)/1.1 var(--font-head); }
+.fight-chip .icon { color: var(--accent); }
+.hud.dm-pop { top: calc(max(10px, env(safe-area-inset-top)) + 52px); right: 10px; width: min(440px, calc(100% - 20px)); max-height: calc(100% - 74px); overflow-y: auto; padding: var(--sp-3) var(--sp-4); border-radius: var(--r); }
+.menu-list { display: grid; gap: var(--sp-2); }
+
+.menu-list .button { justify-content: flex-start; }
+.dm-layout .preview-banner { top: calc(max(10px, env(safe-area-inset-top)) + 54px); }
+@container (max-width: 1080px) { .dm-top.fighting .tool-note { display: none; } }
+@container (max-width: 820px) {
+  .tool-note, .tool-words { display: none; }
+}
+@container (max-width: 560px) {
+  .dm-toolbar .tool { font-size: 0; gap: 0; padding: 4px 8px; }
+  .dm-toolbar .tool .icon { width: 20px; height: 20px; }
+  .fight-start { font-size: 0; gap: 0; }
+}
+.edge-note { display: flex; align-items: center; gap: var(--sp-2); padding: 4px 4px 4px var(--sp-3); margin-bottom: var(--sp-3); }
+.edge-note .text-button { text-align: left; white-space: normal; }
+
+/* The Places panel */
+.section-head { display: flex; align-items: baseline; gap: var(--sp-2); margin-top: var(--sp-3); }
+.section-title { margin: 0; font: 400 var(--fs-l)/1.2 var(--font-head); color: var(--accent); }
+.section-head .section-title { flex: 1; }
+.section-head .hint { margin: 0; }
+.place-here { position: relative; display: grid; gap: 2px; padding: var(--sp-3) var(--sp-4); }
+.place-here .place-here-name { font: 400 var(--fs-xxl)/1.1 var(--font-head); color: var(--text); }
+.ways-list { margin: 0; }
+.ways-list > li { display: flex; align-items: center; gap: var(--sp-2); padding: 0; }
+.ways-list > li.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.ways-list > li.sub-way { padding-left: var(--sp-4); }
+.way-pick { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 52px; padding: 6px var(--sp-2); border: 0; background: none; color: var(--text); font: inherit; text-align: left; }
+.way-pick strong { display: block; font: 400 var(--fs-m)/1.2 var(--font-head); }
+.way-pick .hint { margin: 0; }
+.way-pick .hint.new { color: var(--accent); }
+.icon-ring.small { width: 36px; height: 36px; }
+.search-field { display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); color: var(--text-soft); }
+.search-field input { flex: 1; min-width: 0; border: 0; background: none; box-shadow: none; padding-inline: 0; }
+.places-new { margin-top: var(--sp-4); }
+
+/* The Scene menu */
+.fog-choice { display: grid; gap: 2px; width: 100%; padding: var(--sp-2) var(--sp-3); text-align: left; }
+.fog-choice strong { font: 400 var(--fs-m)/1.2 var(--font-head); }
+.scene-menu .segmented { width: 100%; }
+.scene-menu .segmented > button { flex: 1 1 0; }
+.row-buttons { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
+
+/* The fight, in the DM's panel */
+.turn-order { margin: 0; }
+.turn-order li { display: flex; align-items: center; gap: var(--sp-2); padding: 6px var(--sp-2); }
+.turn-name { text-align: left; font: 400 var(--fs-m)/1.2 var(--font-head); color: var(--text); text-decoration: none; }
+.turn-name .now { color: var(--accent); font: var(--fs-xs) var(--font-ui); }
+.init-input { width: 56px; text-align: center; font-weight: 700; }
+.fight-now { display: flex; align-items: center; gap: var(--sp-2); }
+.fight-now-name { margin: 0; font: 400 var(--fs-xxl)/1.1 var(--font-head); }
+.fight-now .seal small { font-size: 9px; }
+.hp-change .qty { width: 64px; }
+.attack-cards { display: grid; gap: var(--sp-2); }
+.attack-card { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-s); box-shadow: var(--card-frame); }
+.attack-card.lead { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--card-frame); }
+.attack-card .grow { display: grid; min-width: 0; }
+.attack-card strong { font: 400 var(--fs-l)/1.2 var(--font-head); }
+.attack-card .hint { margin: 0; }
+.attack-big { display: grid; justify-items: center; min-width: 52px; color: var(--accent); }
+.attack-big b { font: 700 var(--fs-xl)/1 var(--font-ui); }
+.attack-big small { font: var(--fs-xs) var(--font-ui); color: var(--text-soft); }
+.spent-note { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; padding: 4px 10px; border: 1px dashed var(--line-strong); border-radius: var(--r-s); }
+.spent-note .icon { flex: none; }
+.turn-use { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-2); }
+.turn-use-box { display: grid; justify-items: center; align-content: center; gap: 2px; padding: 4px; border-left: 1px solid var(--line); }
+.turn-use-box:first-child { border-left: 0; }
+.turn-use-box b { font: 400 var(--fs-m)/1.1 var(--font-head); }
+.turn-use-box small { font: var(--fs-xs) var(--font-ui); color: var(--text-soft); }
+.turn-use-box.used { color: var(--text-soft); }
+.fight-foot { position: sticky; bottom: calc(-1 * var(--sp-4)); margin: var(--sp-2) calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)); padding: var(--sp-2) var(--sp-4) var(--sp-4); background: var(--paper); background-color: var(--bg); background-attachment: local; }
+.fight-foot.button-row { margin-top: var(--sp-2); }
+/* On a phone (CombatPanel's `calm`): the order in one line, who it is, and the one thing to do. */
+.calm .table-frame:not(:has(.frame-follow)) { display: none; }
+.calm .dm-tabs { margin-bottom: var(--sp-1); }
+.turn-strip { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 46px; padding: 0; border: 0; background: none; color: var(--text); text-align: left; }
+.turn-strip > .icon, .calm .fight-now-name .icon { flex: none; color: var(--accent); }
+.turn-round { flex: none; font: 400 var(--fs-m)/1.1 var(--font-head); color: var(--accent); }
+.turn-faces { flex: 1; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.turn-faces > span { padding: 3px; border-radius: var(--r-s); }
+.turn-faces > .now { background: var(--leather); box-shadow: var(--leather-frame); }
+.turn-faces .now .turn-pic { background: var(--surface); }
+.turn-faces .turn-count { font-size: var(--fs-xs); }
+button.fight-now { width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; }
+button.fight-now .grow { display: grid; }
+.calm .fight-now-name { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xl); color: var(--accent); }
+.calm .fight-now .seal { width: 46px; height: 46px; }
+.calm .fight-now .seal b { font-size: var(--fs-m); }
+.calm-idea { min-height: 28px; }
+.calm .attack-cards { display: flex; flex-wrap: wrap; gap: 6px; }
+.calm .attack-cards > .button { width: auto; }
+.calm .attack-card, .calm .attack-card.lead { position: relative; min-height: 44px; padding: 2px 12px; border: 1px solid var(--line-strong); box-shadow: none; }
+.calm .attack-card:focus-within { outline: 2px solid var(--accent); }
+.calm .attack-card strong { font-size: var(--fs-m); }
+.calm .attack-card .hint, .calm .attack-big { display: none; }
+.calm .attack-card > .button { position: absolute; inset: 0; opacity: 0; }
+.calm .fight-panel :is(.text-button, .button, .pill, .segmented > button) { min-height: 44px; }
+.calm .fight-panel > .action-bar { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+/* (its buttons stay at the bottom of the panel, also with the turn order open above) */
+.calm .group-turn { display: contents; }
+.group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); }
+.group-head .hint { margin: 0; }
+.group-head > .fight-now-name { flex: 0 0 100%; }
+.calm .group-head > .fight-now-name { flex: 0 1 auto; }
+.calm .group-head > .hint { flex: 1; }
+.calm .group-rows { grid-template-columns: 1fr 1fr; }
+.calm .group-rows > .open { grid-column: 1 / -1; }
+.selected-head { display: flex; align-items: center; gap: 10px; padding-bottom: var(--sp-2); background: var(--rule) bottom / 100% 9px no-repeat; }
+.selected-head strong { font: 400 var(--fs-xl)/1.2 var(--font-head); }
+.selected-head .hint { margin: 0; }
+.init-hp { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font: var(--fs-xs) var(--font-ui); }
+.hp-meter { display: inline-block; width: 52px; height: 6px; border-radius: 3px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.hp-meter > span { display: block; height: 100%; background: var(--move); }
+.hp-meter.low > span { background: var(--range); }
+.current-row { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+
+/* Narrow phones: the name, the sheet button and the menu on the first line, the other buttons below. */
+@media (max-width: 430px) {
+  .game-bar { flex-wrap: wrap; overflow-x: visible; }
+  .game-bar .bar-name { min-width: 0; flex: 1 1 0; }
+  .game-bar .icon-btn { width: 40px; height: 40px; order: 3; margin-top: 6px; }
+  .game-bar .icon-btn.menu-btn { order: 1; margin-top: 0; }
+  .game-bar::after { content: ''; flex-basis: 100%; height: 0; order: 2; }
+  .hero.game-bar::after { display: none; }
+}
+/* Fingers need about 40 px: small buttons, pills and chips grow on touch screens. */
+@media (max-width: 600px), (pointer: coarse) {
+  button.pill, button.chip, .button.small, .text-button, .segmented > button, .stepper .button, .roll-chip { min-height: 40px; }
+  .stepper .button, .roll-chip { min-width: 40px; }
+  select, input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']) { min-height: 40px; }
+  /* The help button stays small in the text, with a bigger invisible area to tap. */
+  .help-btn { display: inline-grid; place-items: center; min-width: 40px; min-height: 40px; margin: -12px -10px; }
+  .skill-row, .expandable-head { min-height: 40px; }
+  button.diamond { position: relative; }
+  button.diamond::after { content: ''; position: absolute; inset: -11px; }
+}
+@media (max-height: 760px) {
+  .player-layout:not(.in-combat).panel-bottom .game-controls { max-height: 24dvh; }
+  .player-layout.panel-bottom .game-menu { max-height: 40dvh; }
+}
+
+/* ---------- Your numbers during play ---------- */
+.vitals { position: sticky; top: -10px; z-index: 2; margin: -10px 0 var(--sp-2); padding: 10px 0 4px; }
+.vitals-row { display: flex; align-items: center; gap: var(--sp-2); }
+.vitals-hp { position: relative; flex: 1; height: 30px; border-radius: var(--r-pill); overflow: hidden; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.vitals-bar { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--move) 55%, transparent); transition: width 0.4s; }
+.vitals-hp.low .vitals-bar { background: color-mix(in srgb, var(--range) 65%, transparent); }
+.vitals-hp-text { position: relative; display: block; line-height: 28px; padding: 0 10px; font: 700 var(--fs-s) var(--font-ui); }
+.vitals-conditions { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-1); }
+.hp-notice { margin-top: 6px; padding: var(--sp-2) 10px; border-radius: var(--r); font-weight: 700; text-align: center; animation: hp-pop 0.4s ease-out; }
+.hp-notice.hurt { background: var(--range-fill); color: #fff; }
+.hp-notice.healed { background: #3d7a3f; color: #fff; }
+@keyframes hp-pop { from { transform: scale(0.9); opacity: 0; } to { transform: none; opacity: 1; } }
+.death-state { margin-top: var(--sp-2); padding: var(--sp-2) 10px; border-color: var(--range); display: grid; gap: 6px; min-width: 0; }
+.death-state > * { min-width: 0; }
+.death-state .row { flex-wrap: wrap; row-gap: 2px; }
+.death-state .button { white-space: normal; line-height: 1.2; overflow-wrap: anywhere; }
+.death-marks { display: inline-flex; align-items: center; gap: 3px; font: 600 var(--fs-xs) var(--font-ui); }
+.death-marks .dim { opacity: 0.25; }
+.area-inside { margin: 6px 0; padding: 6px var(--sp-2); font-size: var(--fs-s); }
+.area-inside.warn { border-color: var(--range); }
+.inside-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.inside-chips > span { display: inline-flex; align-items: baseline; gap: 5px; padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); }
+.inside-chips .ally { border-color: var(--range); color: var(--range); font-weight: 700; }
+.inside-chips .ally .icon { align-self: center; }
+.inside-warning { margin: 6px 0 0; }
+/* Aiming an area on a phone: only what's needed to decide, so the map keeps the room. */
+.player-layout.aiming-area.panel-bottom .combat-bar, .player-layout.aiming-area.panel-bottom .action-bar .hint.placed { display: none; }
+.player-layout.in-combat.picked.aiming-area.panel-bottom .game-controls:not(.tucked) { height: auto; }
+.player-layout.aiming-area.panel-bottom .action-bar { margin-bottom: 4px; }
+.aim-buttons .button { flex: 1 1 auto; padding: 0 var(--sp-2); }
+.inside-warning strong { color: var(--range); }
+

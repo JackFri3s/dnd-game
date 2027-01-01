@@ -1,0 +1,477 @@
+/* ---------- Places (generated maps) ----------
+   Maps are a painted, physical-looking thing: the same colours in every look and theme
+   (the Parchment look lays its paper texture over them). */
+.place path { vector-effect: none; }
+.place polyline, .place line { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Villages */
+.v-grass { fill: #9cbf84; }
+.v-shading { mix-blend-mode: multiply; opacity: 0.9; }
+.v-contour { fill: none; stroke: #e9f2d6; stroke-width: 0.12; opacity: 0.45; }
+.v-field { stroke: #6f5a43; stroke-width: 0.14; stroke-linejoin: round; }
+.v-field-soil { fill: #a88a73; }
+.v-field-green { fill: #8ea86a; }
+.v-field-gold { fill: #cdb26a; }
+.v-furrows { fill: none; stroke: #5d4836; stroke-width: 0.07; opacity: 0.55; stroke-linecap: round; }
+.v-shore { fill: none; stroke: #e8e2b8; opacity: 0.85; stroke-linecap: round; stroke-linejoin: round; }
+.v-bank { fill: none; stroke: #2c4d5c; stroke-linecap: round; stroke-linejoin: round; }
+.v-water { fill: none; stroke: #4f93a8; stroke-linecap: round; stroke-linejoin: round; }
+.v-water-light { fill: none; stroke: #b9e0e6; stroke-width: 0.14; opacity: 0.7; }
+.v-road-edge { fill: none; stroke: #b9c79a; stroke-linecap: round; stroke-linejoin: round; }
+.v-road { fill: none; stroke: #e6e9cc; stroke-linecap: round; stroke-linejoin: round; }
+.v-footpath { opacity: 0.6; }
+.v-square { fill: #eeefd8; stroke: #c7cfa6; stroke-width: 0.2; }
+/* Bridges (map/bridges.ts): a soft shadow on the water, planks across with rails on posts, or logs. */
+.v-bridge-shadow { fill: #10282c; opacity: 0.32; }
+.v-bridge { fill: #a07a52; stroke: #3c2a1c; stroke-width: 0.14; }
+.v-bridge-planks { fill: none; stroke: #6e5136; stroke-width: 0.06; }
+.v-bridge-rail { fill: none; stroke: #3c2a1c; stroke-width: 0.2; stroke-linecap: round; stroke-linejoin: round; }
+.v-bridge-post { fill: #6e5136; stroke: #2a1f17; stroke-width: 0.06; }
+.v-bridge-under { fill: #17110c; }
+.v-bridge-log { fill: #7d5f40; stroke: #2a1f17; stroke-width: 0.12; }
+.v-bridge-logs { fill: none; stroke: #3c2a1c; stroke-width: 0.05; }
+.v-shadow { fill: #12301d; opacity: 0.28; }
+.v-sun { mix-blend-mode: multiply; }
+.v-rock { fill: #a8a395; stroke: #3d3a33; stroke-width: 0.14; stroke-linejoin: round; }
+.v-rock-light { fill: #cbc6b8; opacity: 0.7; }
+.v-tree-outline { fill: none; stroke: #1d3328; stroke-width: 0.36; stroke-linejoin: round; }
+.v-tree { fill: #3f6b52; }
+.v-tree-2 { fill: #4a7a5a; }
+.v-tree-light { fill: #6b9a75; opacity: 0.55; }
+.v-roof { stroke: none; }
+.v-roof-wood.shade-0 { fill: #c08e68; }
+.v-roof-wood.shade-1 { fill: #a5744f; }
+.v-roof-wood.shade-2 { fill: #855a3c; }
+.v-roof-slate.shade-0 { fill: #8b9aa6; }
+.v-roof-slate.shade-1 { fill: #707f8c; }
+.v-roof-slate.shade-2 { fill: #56626d; }
+.v-roof-thatch.shade-0 { fill: #d4b779; }
+.v-roof-thatch.shade-1 { fill: #b99a5c; }
+.v-roof-thatch.shade-2 { fill: #977a43; }
+.v-roof-lines { fill: none; stroke: #3b2a1e; stroke-width: 0.05; opacity: 0.45; }
+.v-ridge { fill: none; stroke: #2e2118; stroke-width: 0.09; stroke-linecap: round; }
+.v-building-outline { fill: none; stroke: #2a1f17; stroke-width: 0.16; stroke-linejoin: round; }
+.v-ruin { fill: #8e8574; fill-opacity: 0.6; stroke: #2a1f17; stroke-width: 0.16; stroke-dasharray: 0.7 0.35; }
+.v-well { fill: #a8a395; stroke: #2a1f17; stroke-width: 0.12; }
+.v-well-water { fill: #3d6f80; }
+.v-fence { fill: none; stroke: #5b4330; stroke-width: 0.18; stroke-dasharray: 0.35 0.15; stroke-linecap: butt; }
+.v-hedge { fill: none; stroke: #4f6a2c; stroke-linecap: round; stroke-linejoin: round; }
+.v-townwall { fill: none; stroke: #2a1f17; stroke-width: 1.9; stroke-linejoin: round; }
+.v-townwall-top { fill: none; stroke: #9c968a; stroke-width: 1.55; stroke-linejoin: round; }
+.v-townwall-crenel { fill: none; stroke: #6f6a60; stroke-width: 0.45; stroke-dasharray: 0.5 0.4; }
+/* The wall round a village, a town or a city (map/rampart.ts): stone */
+.v-rp-earth { fill: none; stroke: #120d08; stroke-opacity: 0.28; stroke-linecap: round; stroke-linejoin: round; }
+.v-rp-edge { fill: #1a1612; stroke: #14100c; stroke-width: 0.12; stroke-linejoin: round; }
+.v-rp-ground { fill: none; stroke: #0b0805; stroke-opacity: 0.14; stroke-linejoin: round; }
+.v-rp-rim { fill: none; stroke: #0f0c09; stroke-width: 0.075; stroke-linejoin: round; }
+.v-rp-base { fill: #4d4a43; stroke: #4d4a43; stroke-width: 0.05; }
+.v-rp-floor, .v-rp-deck { fill: #8b867a; }
+.v-rp-deck { fill-rule: evenodd; }
+.v-rp-dim { fill: #17110a; fill-opacity: 0.24; }
+.v-rp-trodden { fill: #ffe6b8; fill-opacity: 0.025; }
+.v-rp-path { fill: none; stroke: #ffe6b8; stroke-opacity: 0.05; stroke-linecap: round; stroke-linejoin: round; }
+.v-rp-blocks { fill: #7d786d; stroke: #14100c; stroke-width: 0.04; }
+.v-rp-sunk { fill: none; stroke: #0b0704; stroke-opacity: 0.3; stroke-linecap: round; }
+.v-rp-grime { fill: none; stroke: #1d160c; stroke-opacity: 0.3; stroke-linecap: round; }
+.v-rp-batter-base { fill: #17120d; stroke: #100c08; stroke-width: 0.12; stroke-linejoin: round; }
+.v-rp-batter { fill: #847e72; stroke: #120e0a; stroke-width: 0.06; stroke-linejoin: round; }
+.v-rp-batter-pale { fill: #ffeccb; fill-opacity: 0.09; }
+.v-rp-batter-deep { fill: #0c0806; fill-opacity: 0.2; }
+.v-rp-batter-edge { fill: none; stroke: #ffe9c4; stroke-width: 0.05; stroke-opacity: 0.28; stroke-linecap: round; }
+.v-rp-batter-dark { fill: #0c0806; fill-opacity: 0.12; }
+.v-rp-batter-lit { fill: #ffe2ae; fill-opacity: 0.07; }
+.v-rp-batter-low { fill: #0c0806; fill-opacity: 0.2; }
+.v-rp-butt-shade { fill: #0c0806; fill-opacity: 0.6; }
+.v-rp-crown-shade { fill: #080504; fill-opacity: 0.4; }
+.v-rp-butts, .v-rp-corbels { fill: #8d877a; stroke: #17120d; stroke-width: 0.06; }
+.v-rp-heap { fill: #7d786d; }
+.v-rp-ditch { fill: none; stroke: #170f07; stroke-opacity: 0.34; stroke-linecap: round; stroke-linejoin: round; }
+.v-rp-bank { fill: none; stroke: #3b2c19; stroke-opacity: 0.45; }
+.v-rp-worn-boards { fill: #1d130a; fill-opacity: 0.2; }
+.v-rp-turn { fill: #120c07; fill-opacity: 0.5; }
+.v-rp-walls { fill: #6f6a60; stroke: #100c08; stroke-width: 0.12; }
+.v-rp-dark { fill: #080504; fill-opacity: 0.4; }
+.v-rp-raised { fill: #ffedcc; fill-opacity: 0.09; }
+.v-rp-step0 { fill: #0c0806; fill-opacity: 0.2; }
+.v-rp-step1 { fill: #0c0806; fill-opacity: 0.07; }
+.v-rp-patch-stone { fill: #a08b66; }
+.v-rp-patch { fill: #a8743a; fill-opacity: 0.15; }
+.v-rp-patch-line { fill: none; stroke: #1a130b; stroke-width: 0.07; stroke-opacity: 0.7; stroke-linejoin: round; }
+.v-rp-face { fill: #1d1914; fill-opacity: 0.72; }
+.v-rp-face-foot { fill: none; stroke: #070504; stroke-width: 0.06; stroke-opacity: 0.8; }
+.v-rp-pit { fill: #090605; }
+.v-rp-crack { fill: none; stroke: #0b0806; stroke-width: 0.14; stroke-linejoin: round; }
+.v-rp-boards { fill: #96744c; }
+.v-rp-iron-ring { fill: none; stroke: #23211f; stroke-width: 0.13; }
+.v-rp-lime { fill: #dcd6c4; fill-opacity: 0.55; }
+.v-rp-dust { fill: #e2d8bd; fill-opacity: 0.06; }
+.v-rp-fall { fill: #080504; fill-opacity: 0.34; }
+.v-rp-cloth { stroke: #120d09; stroke-width: 0.05; stroke-linejoin: round; }
+.v-rp-device { fill-opacity: 0.86; }
+.v-rp-fold { fill: #090605; fill-opacity: 0.2; }
+.v-rp-hem { fill: none; stroke: #f0dca8; stroke-width: 0.035; stroke-opacity: 0.35; }
+.v-rp-hide { fill: #76573a; stroke: #1b120b; stroke-width: 0.04; stroke-linejoin: round; }
+.v-rp-hide2 { fill: #8f7a5c; stroke: #1b120b; stroke-width: 0.04; stroke-linejoin: round; }
+.v-rp-bell0 { fill: #463010; stroke: #130c05; stroke-width: 0.08; }
+.v-rp-bell1 { fill: #6b4c1c; }
+.v-rp-bell2 { fill: #7a5a22; stroke: #4a3412; stroke-width: 0.04; }
+.v-rp-bell3 { fill: #5a4118; stroke: #2b1d0a; stroke-width: 0.05; }
+.v-rp-bell-lit { fill: none; stroke: #f3d48a; stroke-width: 0.1; stroke-opacity: 0.6; stroke-linecap: round; }
+.v-rp-dove { fill: #c9c6bf; stroke: #2a2722; stroke-width: 0.025; }
+.v-rp-dove2 { fill: #77797c; stroke: #1f1d1a; stroke-width: 0.025; }
+.v-rp-birds { fill: none; }
+.v-rp-poles { fill: #6b4e33; stroke: #21170f; stroke-width: 0.05; }
+.v-rp-roof-under { fill: none; stroke: #080504; stroke-opacity: 0.3; stroke-linejoin: round; }
+.v-rp-eave { fill: none; stroke: #0a0806; stroke-opacity: 0.22; }
+.v-rp-rust { fill: none; stroke: #6e3312; stroke-width: 0.26; stroke-opacity: 0.22; stroke-linejoin: round; stroke-linecap: round; }
+.v-rp-door-dark { fill: #0c0906; fill-opacity: 0.16; }
+.v-rp-streak { fill: none; stroke: #14100a; stroke-width: 0.06; stroke-opacity: 0.32; stroke-linecap: round; }
+.v-rp-scratch { fill: none; stroke: #c9b792; stroke-width: 0.022; stroke-opacity: 0.4; stroke-linecap: round; }
+.v-rp-wedge { fill: #b0aa9b; stroke: #14100c; stroke-width: 0.06; stroke-linejoin: round; }
+.v-rp-noses { fill: none; stroke: #e2cfa8; stroke-width: 0.07; stroke-opacity: 0.38; stroke-linejoin: round; }
+.v-rp-risers { fill: none; stroke: #0f0b07; stroke-width: 0.07; stroke-opacity: 0.85; stroke-linejoin: round; }
+.v-rp-wedge-dim { fill: #17130e; fill-opacity: 0.26; }
+.v-rp-quay { fill: #7d786d; stroke: #14100c; stroke-width: 0.05; }
+.v-rp-grille { fill: none; stroke: #16130f; stroke-width: 0.15; }
+.v-rp-grille-bars { fill: none; stroke: #453f36; stroke-width: 0.09; stroke-linecap: round; }
+.v-rp-dips { fill: #0f0b07; fill-opacity: 0.2; }
+.v-rp-wedge-lit { fill: none; stroke: #ffe9c4; stroke-width: 0.05; stroke-opacity: 0.25; }
+.v-rp-steps-shade { fill: #0e0b08; fill-opacity: 0.28; }
+.v-rp-damp { fill: #15130a; fill-opacity: 0.14; }
+.v-rp-aged { fill: #1a1009; fill-opacity: 0.24; }
+.v-rp-scorch { fill: #0b0806; fill-opacity: 0.13; }
+.v-rp-hole-dark { fill: #0b0805; fill-opacity: 0.2; }
+.v-rp-bars { fill: none; stroke: #17130f; stroke-width: 0.085; }
+.v-rp-bars-lit { fill: none; stroke: #6f604a; stroke-width: 0.036; }
+.v-rp-frame { fill: none; stroke: #131110; stroke-width: 0.13; stroke-linejoin: round; }
+.v-rp-frame-lit { fill: none; stroke: #5d564b; stroke-width: 0.05; stroke-linejoin: round; }
+.v-rp-shade { fill: #0a0705; fill-opacity: 0.13; }
+.v-rp-sill { fill: #6f6b62; }
+.v-rp-sill-dark { fill: #0e0b08; fill-opacity: 0.45; }
+.v-rp-sill-line { fill: none; stroke: #0f0c09; stroke-width: 0.05; }
+.v-rp-kerb-shade { fill: #0a0705; fill-opacity: 0.24; }
+.v-rp-kerbs { fill: #8d877a; stroke: #1a1612; stroke-width: 0.05; }
+.v-rp-low { fill: #6f6b62; stroke: #1a1612; stroke-width: 0.05; }
+.v-rp-low-shade { fill: #0e0b08; fill-opacity: 0.42; }
+.v-rp-high { fill: #b0aa9b; stroke: #1a1612; stroke-width: 0.06; }
+.v-rp-jambs { fill: #7d786d; stroke: #1a1612; stroke-width: 0.06; }
+.v-rp-steps { fill: #8d887d; stroke: #2a2520; stroke-width: 0.06; }
+.v-rp-embers { fill: #e07a2c; stroke: #2a1a10; stroke-width: 0.08; }
+.v-rp-growth, .v-rp-ivy, .v-rp-litter, .v-rp-weeds { fill: none; }
+.v-rp-bits { fill: #7d786d; }
+.v-rp-ruts { fill: none; stroke: #1c1208; stroke-width: 0.32; stroke-opacity: 0.24; stroke-linecap: round; stroke-linejoin: round; }
+.v-rp-mouth, .v-rp-mouth0, .v-rp-mouth1, .v-rp-mouth2 { fill: #0c0906; fill-opacity: 0.24; }
+.v-rp-doors, .v-rp-things, .v-rp-gear, .v-rp-laid { fill: #7d5f40; stroke: #21170f; stroke-width: 0.06; }
+.v-rp-top { fill: #8c2f28; stroke: #21170f; stroke-width: 0.05; }
+.v-rp-snow { fill: #c3cbd5; opacity: 0.68; }
+.v-rp-snow-roof { opacity: 0.88; }
+.v-rp-snow-ridge { fill: none; stroke: #e6ecf5; stroke-width: 0.22; stroke-opacity: 0.55; stroke-linecap: round; }
+.v-rp-arrows { fill: none; stroke: #4a3218; stroke-width: 0.06; }
+.v-rp-feathers { fill: none; stroke: #a89b82; stroke-width: 0.045; }
+.v-rp-snow-rim { fill: none; stroke: #aab4c2; stroke-opacity: 0.4; stroke-linejoin: round; }
+.v-rp-sun-dark { fill: #0b0710; fill-opacity: 0.3; }
+.v-rp-sun-lit { fill: #ffeac2; fill-opacity: 0.2; }
+/* and logs */
+.v-rp-pale { fill: #fff3d6; fill-opacity: 0.07; }
+.v-rp-shade2 { fill: #0e0b08; fill-opacity: 0.22; }
+.v-rp-under { fill: #1b130c; stroke: #120c07; stroke-width: 0.14; stroke-linejoin: round; }
+.v-rp-planks { fill: #96744c; }
+.v-rp-gaps { fill: none; stroke: #1b120a; stroke-width: 0.045; stroke-opacity: 0.75; }
+.v-rp-rails, .v-rp-beams, .v-rp-stakes { fill: #6b4e33; stroke: #21170f; stroke-width: 0.05; }
+.v-rp-ladder { fill: #b08a58; stroke: #21170f; stroke-width: 0.06; }
+.v-rp-trunk-shade { fill: #1b130c; }
+.v-rp-trunks { fill: #a37d50; stroke: #21170f; stroke-width: 0.06; }
+.v-rp-posts { fill: #84623d; stroke: #21170f; stroke-width: 0.07; }
+.v-rp-rope { fill: none; stroke: #9c8154; stroke-width: 0.04; stroke-linecap: round; }
+.v-rp-iron { fill: none; stroke: #2d2b29; stroke-width: 0.1; }
+/* Walls the DM drew outdoors: low dry-stone walls */
+.v-lowwall-shadow { fill: none; stroke: #1b2a14; stroke-opacity: 0.28; stroke-width: 0.6; stroke-linecap: round; }
+.v-lowwall { fill: none; stroke: #2a1f17; stroke-width: 0.6; stroke-linecap: round; stroke-linejoin: round; }
+.v-lowwall-top { fill: none; stroke: #a9a395; stroke-width: 0.4; stroke-linecap: round; stroke-linejoin: round; }
+.v-lowwall-stones { fill: none; stroke: #6f6a60; stroke-width: 0.4; stroke-dasharray: 0.06 0.38; }
+.v-tower { fill: #9c968a; stroke: #2a1f17; stroke-width: 0.16; }
+.v-tower-top { fill: #7d776c; stroke: #5a554c; stroke-width: 0.12; stroke-dasharray: 0.35 0.3; }
+.v-item-shadow { fill: #000; opacity: 0.2; }
+.ink-thin { stroke: #2a1f17; stroke-width: 0.05; }
+.stripe { stroke: #f4efe2; stroke-width: 0.18; opacity: 0.8; }
+
+/* Biomes on painted maps (client/src/map/biome-art.ts): patches of ground, ridges, trees of every
+   kind, small plants. Paths with a stroke width set in the layer (`width`) are bands. */
+.b-soft { stroke-linejoin: round; }
+.b-sand-rim { fill: none; stroke: #ddcb98; stroke-opacity: 0.45; }
+.b-sand { fill: #e2d1a0; }
+.b-dirt-rim { fill: none; stroke: #a78f66; stroke-opacity: 0.3; }
+.b-dirt { fill: #b19a6e; fill-opacity: 0.72; }
+.b-moss-rim { fill: none; stroke: #5f8a45; stroke-opacity: 0.25; }
+.b-moss { fill: #648f46; fill-opacity: 0.5; }
+.b-ash-rim { fill: none; stroke: #3d3836; stroke-opacity: 0.3; }
+.b-ash { fill: #3f3a38; fill-opacity: 0.7; }
+.b-snow-rim { fill: none; stroke: #f2f5f8; stroke-opacity: 0.5; }
+.b-snow { fill: #f4f7fa; fill-opacity: 0.9; }
+.b-glow-rim { fill: none; stroke: #c4f5d6; stroke-opacity: 0.25; }
+.b-glow { fill: #c9f7dc; fill-opacity: 0.38; }
+.b-sea-foam { fill: none; stroke: #eef3ec; stroke-linejoin: round; }
+.b-sea { fill: #5b9cae; }
+.b-sea-deep { fill: #3a7590; }
+.b-waves { fill: none; stroke: #a9d3dc; stroke-width: 0.1; opacity: 0.6; stroke-linecap: round; }
+.b-marsh-rim { fill: none; stroke: #4f6140; stroke-opacity: 0.5; stroke-linejoin: round; }
+.b-marsh { fill: #66784c; fill-opacity: 0.85; }
+.b-marsh-pool { fill: #3f5f58; fill-opacity: 0.85; stroke: #2e3f33; stroke-width: 0.1; }
+.b-mud-rim { fill: none; stroke: #5a4632; stroke-opacity: 0.7; stroke-linejoin: round; }
+.b-mud { fill: #79623f; }
+.b-mud-wet { fill: #5f4c33; fill-opacity: 0.7; }
+.b-thicket-rim { fill: none; stroke: #2f4a26; stroke-opacity: 0.5; stroke-linejoin: round; }
+.b-thicket { fill: #3e5c30; }
+.b-scree-rim { fill: none; stroke: #a69e8b; stroke-opacity: 0.4; stroke-linejoin: round; }
+.b-scree { fill: #b3ab98; fill-opacity: 0.85; }
+.b-dune-shade { fill: #c29f63; }
+.b-dune { fill: #dfc287; }
+.b-dune-light { fill: #f0dca8; fill-opacity: 0.7; }
+.b-ripples { fill: none; stroke: #b08d55; stroke-width: 0.07; opacity: 0.55; stroke-linecap: round; }
+.b-pond-bank { fill: none; stroke: #6d5b3e; stroke-linejoin: round; }
+.b-pond { fill: #4a8ea3; stroke: #2c4d5c; stroke-width: 0.14; }
+.b-pond-light { fill: #8cc6d2; fill-opacity: 0.35; }
+.b-ice-rim { fill: none; stroke: #9bbccb; stroke-linejoin: round; }
+.b-ice { fill: #cde5ee; stroke: #6f97a8; stroke-width: 0.1; }
+.b-ice-light { fill: #f2fafc; fill-opacity: 0.6; }
+.b-ice-cracks { fill: none; stroke: #7fa6b8; stroke-width: 0.06; stroke-linejoin: round; }
+.b-drift-shade { fill: #b9c6d4; }
+.b-drift { fill: #fbfcfd; stroke: #dde5ee; stroke-width: 0.1; }
+/* With the pictures: the same patches calmer and darker, to go with the ground (docs/ART.md, "Colour"). */
+.tex .b-sand-rim { stroke: #938a70; }
+.tex .b-sand { fill: #978e75; }
+.tex .b-dirt-rim { stroke: #645946; }
+.tex .b-dirt { fill: #6a604b; }
+.tex .b-moss-rim { stroke: #3f5333; }
+.tex .b-moss { fill: #425634; }
+.tex .b-snow-rim { stroke: #b3b5b7; }
+.tex .b-snow { fill: #b5b7b9; }
+.tex .b-sea-foam { stroke: #787977; }
+.tex .b-sea { fill: #384c51; }
+.tex .b-sea-deep { fill: #273941; }
+.tex .b-waves { stroke: #5b686b; }
+.tex .b-marsh-rim { stroke: #333b2c; }
+.tex .b-marsh { fill: #414935; }
+.tex .b-marsh-pool { fill: #2b3a37; stroke: #1e2621; }
+.tex .b-mud-rim { stroke: #352c22; }
+.tex .b-mud { fill: #483d2d; }
+.tex .b-mud-wet { fill: #382f24; }
+.tex .b-thicket-rim { stroke: #202c1c; }
+.tex .b-thicket { fill: #293723; }
+.tex .b-scree-rim { stroke: #666259; }
+.tex .b-scree { fill: #6e6a61; }
+.tex .b-dune-shade { fill: #7e6c4e; }
+.tex .b-dune { fill: #938466; }
+.tex .b-dune-light { fill: #a0957b; }
+.tex .b-ripples { stroke: #726044; }
+.tex .b-pond-bank { stroke: #41392b; }
+.tex .b-pond { fill: #30454b; stroke: #1c252a; }
+.tex .b-pond-light { fill: #506165; }
+.tex .b-ice-rim { stroke: #778a93; }
+.tex .b-ice { fill: #9ba9ae; stroke: #576f79; }
+.tex .b-ice-light { fill: #b4b9ba; }
+.tex .b-ice-cracks { stroke: #637a85; }
+.tex .b-drift-shade { fill: #8b929b; }
+.tex .b-drift { fill: #bababb; stroke: #a5a9af; }
+.b-lava-crust { fill: none; stroke: #1c1311; stroke-linejoin: round; }
+.b-lava { fill: #c9401c; }
+.b-lava-heart { fill: #f39a2e; fill-opacity: 0.85; }
+.b-lava-cracks { fill: none; stroke: #521a0e; stroke-width: 0.12; stroke-linejoin: round; stroke-linecap: round; }
+.b-pit-cracks { fill: none; stroke: #3a2c20; stroke-width: 0.09; stroke-linecap: round; stroke-linejoin: round; opacity: 0.8; }
+.b-pit-rim { fill: none; stroke: #4e3c2b; stroke-linejoin: round; }
+.b-pit { fill: #1d1510; stroke: #120c09; stroke-width: 0.12; }
+.b-pit-deep { fill: #050403; }
+.b-cliff-shadow { fill: #1b2614; opacity: 0.22; }
+.b-ridge-face { fill: #5e4d3a; stroke: #3d3024; stroke-width: 0.08; stroke-linejoin: round; }
+.b-cliff-face { fill: #8b8579; stroke: #3d3a33; stroke-width: 0.1; stroke-linejoin: round; }
+.b-cliff-marks { fill: none; stroke: #2f261d; stroke-width: 0.07; opacity: 0.6; stroke-linecap: round; }
+.b-cliff-lit { fill: none; stroke: #e2dcc0; stroke-width: 0.12; opacity: 0.55; stroke-linecap: round; stroke-linejoin: round; }
+.b-cliff-edge { fill: none; stroke: #241a12; stroke-width: 0.2; stroke-linecap: round; stroke-linejoin: round; }
+/* Trees by kind (leafy ones use .v-tree*, coloured here) */
+.b-tree-birch { fill: #5f8a4c; }
+.b-tree-birch-2 { fill: #6c9452; }
+.b-tree-birch-light { fill: #9cb978; }
+.b-tree-jungle { fill: #2f7a3e; }
+.b-tree-jungle-2 { fill: #3f8f45; }
+.b-tree-jungle-light { fill: #78b85c; }
+.b-tree-jungle-outline { stroke: #10301a; }
+.b-tree-fey { fill: #5c8f8a; }
+.b-tree-fey-2 { fill: #9a76a6; }
+.b-tree-fey-light { fill: #e2b8e0; }
+.b-tree-willow { fill: #7f9a6c; }
+.b-tree-willow-light { fill: #b2c497; }
+.b-willow-strands { fill: none; stroke: #4e6a45; stroke-width: 0.07; opacity: 0.8; }
+.b-tree-pine { fill: #33594a; }
+.b-tree-pine-upper { fill: #406e58; }
+.b-tree-pine-top { fill: #5f8d6e; }
+.b-tree-pine-outline, .b-tree-snowy-outline { stroke: #1a3126; stroke-width: 0.2; }
+.b-tree-snowy { fill: #3a5a50; }
+.b-tree-snowy-upper { fill: #4a6c5d; }
+.b-tree-snowy-top { fill: #f3f7fa; }
+.b-tree-dead-branches { fill: none; stroke: #5a4835; stroke-width: 0.16; stroke-linecap: round; stroke-linejoin: round; }
+.b-tree-dead-trunk { fill: #4a3a2b; stroke: #2a1f17; stroke-width: 0.08; }
+.b-tree-charred-branches { fill: none; stroke: #1c1816; stroke-width: 0.18; stroke-linecap: round; stroke-linejoin: round; }
+.b-tree-charred-trunk { fill: #141110; }
+.b-palm { fill: #5f9a4a; stroke: #1f3a1f; stroke-width: 0.08; stroke-linejoin: round; }
+.b-palm-ribs { fill: none; stroke: #2f5a2a; stroke-width: 0.06; }
+.b-palm-heart { fill: #6b4f30; }
+.b-mush-rim { stroke: #2a1f17; stroke-width: 0.12; }
+.b-mush-wild-rim { fill: #e8dcc0; }
+.b-mush-wild { fill: #a8452f; }
+.b-mush-fey-rim { fill: #b89ab8; }
+.b-mush-fey { fill: #b45a9e; }
+.b-mush-deep-rim { fill: #2b3a4a; }
+.b-mush-deep { fill: #4f7fa3; }
+.b-mush-spots { fill: #f6efe0; opacity: 0.85; }
+.b-cactus { fill: #5e8a4c; stroke: #233a1d; stroke-width: 0.08; }
+.b-cactus-ribs { fill: none; stroke: #3d6331; stroke-width: 0.05; }
+.b-crystal { fill: #7fb6d8; stroke: #1f3550; stroke-width: 0.08; stroke-linejoin: round; }
+.b-crystal-lit { fill: #d9f1ff; opacity: 0.55; }
+/* Small plants and stones */
+.b-d-tuft { fill: none; stroke: #4a7238; stroke-width: 0.06; stroke-linecap: round; opacity: 0.65; }
+.b-d-reeds { fill: none; stroke: #4f5f2a; stroke-width: 0.09; stroke-linecap: round; }
+.b-d-fern { fill: #4c7d3e; stroke: #2a4a25; stroke-width: 0.04; }
+.b-d-leaves { fill: #3f8a43; stroke: #1d4422; stroke-width: 0.05; }
+.b-d-bush-outline { fill: none; stroke: #22381f; stroke-width: 0.22; stroke-linejoin: round; }
+.b-d-bush { fill: #4b7338; }
+.b-d-bush-light { fill: #7da35e; opacity: 0.6; }
+.b-d-flowers { fill: #f1e2a0; stroke: #8f6f3a; stroke-width: 0.03; }
+.b-d-glowflowers { fill: #f3b6f0; stroke: #fff; stroke-width: 0.03; }
+.b-d-pebbles { fill: #a39c8c; stroke: #5a554c; stroke-width: 0.03; }
+.b-d-stones { fill: #9a9384; stroke: #48443c; stroke-width: 0.05; stroke-linejoin: round; }
+.b-d-shrooms { fill: #c9b9a0; stroke: #5d4630; stroke-width: 0.04; }
+.b-d-scrub { fill: none; stroke: #8a7a4f; stroke-width: 0.06; stroke-linecap: round; }
+.b-d-twigs { fill: none; stroke: #5d4a36; stroke-width: 0.08; stroke-linecap: round; stroke-linejoin: round; }
+.b-d-cactus { fill: #6b9452; stroke: #2f4a25; stroke-width: 0.05; }
+.b-d-shards { fill: #9cc8e8; stroke: #2f4f70; stroke-width: 0.04; stroke-linejoin: round; }
+.b-d-crack { fill: none; stroke: #e5602a; stroke-width: 0.08; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
+.b-d-lily { fill: #6a9a4a; stroke: #2f5228; stroke-width: 0.04; }
+
+/* Textured maps (the art packs' textures, `.place.tex`): bright and crisp, like a painted battlemap.
+   Walls: a dark outline under a band of planks or stone, square posts at the joins. */
+.w-outline { fill: none; stroke: #140f0b; stroke-linecap: square; stroke-linejoin: miter; }
+.w-low.w-outline, .w-fence.w-outline { stroke: #1a140e; stroke-opacity: 0.85; }
+.w-band { stroke: none; }
+.w-post { stroke: #140f0b; stroke-width: 0.05; stroke-linejoin: miter; }
+.w-cave-shadow { fill: none; stroke: #000; stroke-opacity: 0.3; stroke-linecap: round; stroke-linejoin: round; }
+.w-cave.w-outline { stroke: #0f0c0a; stroke-linecap: round; stroke-linejoin: round; }
+.w-cave-rock { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.i-rock-ground { stroke: none; }
+.t-shade, .t-cobble-shade { pointer-events: none; mix-blend-mode: multiply; }
+/* Porches of planks at front doors (textured map only), with a dark edge and a step's shadow. */
+.v-porch { stroke: none; }
+.v-porch-earth { fill: rgba(44, 30, 16, 0.2); }
+.v-porch-under { fill: #120d09; }
+.v-porch-joint { fill: #221c16; }
+.v-porch-nose { fill: none; stroke: rgba(255, 244, 216, 0.17); stroke-width: 0.05; }
+.v-porch-dim { fill: rgba(26, 17, 9, 0.26); }
+.v-porch-new { fill: rgba(206, 176, 128, 0.15); }
+.v-porch-light { fill: none; stroke: rgba(255, 236, 200, 0.2); stroke-width: 0.022; }
+.v-porch-splits { fill: none; stroke: rgba(18, 11, 6, 0.75); stroke-width: 0.018; stroke-linejoin: round; }
+.v-porch-nails { fill: none; stroke: rgba(16, 12, 10, 0.8); stroke-width: 0.036; stroke-linecap: round; }
+.v-porch-shade { fill: rgba(14, 10, 6, 0.42); }
+.v-porch-grime { fill: rgba(34, 24, 12, 0.24); }
+.v-porch-drift { fill: rgba(196, 206, 220, 0.42); }
+.v-porch-drift.desert { fill: rgba(166, 132, 84, 0.3); }
+.v-porch-mat { fill: #8a7347; stroke: #1c140c; stroke-width: 0.035; }
+.v-porch-weave { fill: none; stroke: rgba(52, 38, 18, 0.5); stroke-width: 0.026; }
+.v-porch-hem { fill: none; stroke: rgba(78, 38, 22, 0.7); stroke-width: 0.03; }
+.v-porch-rail { fill: none; stroke: #140f0b; stroke-width: 0.15; }
+.v-porch-boot { fill: #4a3322; stroke: #120d09; stroke-width: 0.028; }
+.v-porch-boot-top { fill: #17100b; }
+.v-field-drift { fill: #ccd3de; opacity: 0.5; stroke: none; }
+.v-field-tex { stroke: none; }
+/* Fields of any shape (map/fields.ts): no outline (they fade into the grass), rows of crops or furrows on top. */
+.v-rows { fill: none; stroke: rgba(24, 20, 8, 0.42); stroke-linecap: round; stroke-linejoin: round; }
+.v-rows-lit { fill: none; stroke: rgba(236, 226, 150, 0.12); stroke-linecap: round; stroke-linejoin: round; }
+.v-roof-tex { stroke: none; }
+/* A desert town's cloths (map/desert-colour.ts): dyed, striped, with folds, ropes and poles. */
+.v-cloth, .v-cushion { stroke: none; }
+.v-cloth-stripe { fill: rgba(236, 218, 184, 0.34); stroke: none; }
+.v-cloth-fold { fill: none; stroke: rgba(24, 12, 8, 0.32); stroke-width: 0.1; stroke-linecap: round; }
+.v-cloth-lit { fill: none; stroke: rgba(255, 238, 204, 0.22); stroke-width: 0.07; stroke-linecap: round; }
+.v-cloth-edge { fill: none; stroke: #1d120b; stroke-width: 0.07; stroke-linejoin: round; }
+.v-cloth-rope { fill: none; stroke: #2a1d12; stroke-width: 0.05; stroke-linecap: round; }
+.v-cloth-pole { fill: #7a5634; stroke: #1b130c; stroke-width: 0.05; }
+.v-cushion-edge { fill: none; stroke: #1d120b; stroke-width: 0.05; stroke-linejoin: round; }
+/* The squares' cobbles (map/textured.ts): earth packed into the joints, missing stones. */
+/* Streams (map/stream.ts): light shallows near the banks, ripples with the current, foam at rocks. */
+.t-shallow { fill: rgb(196, 188, 136); stroke: none; }
+.biome-snow .t-shallow { fill: rgb(176, 192, 208); }
+.t-ripples { fill: none; stroke: rgba(226, 238, 232, 0.32); stroke-width: 0.07; stroke-linecap: round; }
+.t-foam { fill: none; stroke: rgba(240, 246, 242, 0.55); stroke-width: 0.12; stroke-linecap: round; }
+.t-joints { mix-blend-mode: lighten; }
+.t-joints rect { fill: rgb(112, 94, 68); stroke: none; }
+.t-pits-shade { fill: rgba(46, 32, 18, 0.55); stroke: rgba(14, 10, 6, 0.5); stroke-width: 0.035; stroke-linejoin: round; }
+.v-roof-shade { stroke: none; }
+.v-roof-shade.shade-0 { fill: #fff3d8; opacity: 0.1; }
+.v-roof-shade.shade-1 { fill: #000; opacity: 0.12; }
+.v-roof-shade.shade-2 { fill: #000; opacity: 0.4; }
+/* Roofs with textures, as the approved test scene: the light of the hour on each face (fills
+   set per face), dark eaves, wooden ridge caps (thicker on thatch), barge boards on gables. */
+.v-roof-sun { stroke: none; }
+.v-roof-lit { stroke: none; }
+.v-eave { stroke: none; }
+.v-eave-1 { fill: rgba(10, 8, 6, 0.36); }
+.v-eave-2 { fill: rgba(10, 8, 6, 0.14); }
+.v-ridge-shadow { fill: none; stroke: rgba(0, 0, 0, 0.25); stroke-width: 0.36; stroke-linecap: round; }
+.v-ridge-shadow.v-cap-thatch { stroke-width: 0.5; }
+.v-ridge-dark { fill: none; stroke: #1b130c; stroke-width: 0.27; stroke-linecap: round; }
+.v-ridge-dark.v-cap-thatch { stroke-width: 0.36; }
+.v-ridge-cap { fill: none; stroke: #7a5634; stroke-width: 0.19; stroke-linecap: round; }
+.v-ridge-cap.v-cap-thatch { stroke: #8a6a3c; stroke-width: 0.28; }
+.v-ridge-glint { fill: none; stroke: rgba(255, 230, 180, 0.35); stroke-width: 0.05; stroke-linecap: round; }
+.v-barge-dark { fill: none; stroke: #1b130c; stroke-width: 0.24; stroke-linecap: round; }
+.v-barge { fill: none; stroke: #6b4a2c; stroke-width: 0.15; stroke-linecap: round; }
+.v-chimney { fill: #8d8274; stroke: #2a1f17; stroke-width: 0.08; }
+.v-chimney-shadow { fill: rgba(10, 8, 20, 0.35); stroke: none; }
+.place.tex .v-ridge { stroke: #120c08; stroke-width: 0.12; }
+.place.tex .v-building-outline { stroke: #140e08; stroke-width: 0.08; }
+.place.tex .v-bridge, .place.tex .v-bridge-log { stroke: #160f0a; stroke-width: 0.12; }
+.place.tex .v-bank { stroke: #2b2419; stroke-opacity: 0.9; }
+.place.tex .v-water { stroke: #2e4c55; }
+.place.tex .v-water-light { stroke: #8fb4b8; opacity: 0.14; stroke-width: 0.1; }
+.place.tex .v-tower { stroke: #140f0b; }
+.place.tex .v-tower-top { stroke: #140f0b; stroke-dasharray: none; stroke-width: 0.08; }
+.place.tex .i-rock { stroke: #0f0c0a; stroke-width: 0.12; }
+.place.tex .i-column { fill: #7d776b; }
+
+/* (the ground's patches as part of the snow or the sand round them) */
+.tex.biome-snow .b-scree-rim { stroke: rgba(110, 118, 130, 0.16); }
+.tex.biome-snow .b-scree { fill: rgba(104, 112, 126, 0.3); }
+.tex.biome-snow .b-d-stones { fill: #8b929b; stroke: #3c434c; }
+.tex.biome-snow .b-ice-rim { stroke: #98a3b0; }
+.tex.biome-snow .b-ice { fill: #7d8f9f; stroke: #5d6e7f; }
+.tex.biome-snow .b-ice-light { fill: #a3b0bb; }
+.tex.biome-snow .b-ice-cracks { stroke: #55687a; }
+/* (snowdrifts and dunes are part of the lie of the land, board/relief.ts) */
+.tex.biome-snow :is(.b-drift-shade, .b-drift, .b-snow, .b-snow-rim), .tex.biome-desert :is(.b-sand, .b-sand-rim, .b-dune-shade, .b-dune, .b-dune-light, .b-ripples) { display: none; }
+.tex.biome-desert .b-scree-rim { stroke: rgba(90, 68, 40, 0.16); }
+.tex.biome-desert .b-scree { fill: rgba(96, 74, 44, 0.3); }
+
+/* Snow and desert (map/climate.ts, map/roofs-climate.ts): snow along the tops of rails and walls,
+   flat plastered roofs with a parapet, tiled domes; the ground's patches under the same sky. */
+.v-snowcap { fill: none; stroke: #b3bdc9; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1.2 0.55 0.5 0.4 2 0.7; }
+.v-snowcap-shade { stroke: #6f8099; stroke-opacity: 0.75; }
+.v-flat-beam { fill: #4a3421; stroke: #17100a; stroke-width: 0.05; }
+.v-flat-wall { fill: #b3996f; stroke: none; }
+.v-flat-floor { fill: #a88d62; stroke: none; }
+.v-flat-tone { fill: rgba(54, 38, 18, 0.16); stroke: none; }
+.v-flat-lip { fill: none; stroke: rgba(40, 27, 13, 0.7); stroke-width: 0.06; stroke-linejoin: round; }
+.v-flat-edge { fill: none; stroke: #1f150c; stroke-width: 0.09; stroke-linejoin: round; }
+.v-flat-shadow { fill: rgba(30, 18, 22, 0.42); stroke: none; }
+.v-flat-shadow-soft { fill: rgba(30, 18, 22, 0.2); stroke: none; }
+.v-flat-things { fill: rgba(30, 18, 22, 0.46); fill-rule: nonzero; }
+.v-flat-bright { fill: rgba(255, 226, 172, 0.42); stroke: none; }
+.v-flat-dull { fill: rgba(24, 14, 16, 0.5); stroke: none; }
+.v-flat-glint { fill: none; stroke: rgba(255, 232, 186, 0.4); stroke-width: 0.07; }
+.v-dome-base { fill: #a28a60; stroke: #1f150c; stroke-width: 0.09; }
+.v-dome { stroke: #1f150c; stroke-width: 0.1; }
+.v-dome-0 { fill: #5d7a78; }
+.v-dome-1 { fill: #8d6a32; }
+.v-dome-2 { fill: #82806a; }
+.v-dome-petals { fill: rgba(226, 214, 178, 0.34); stroke: rgba(24, 18, 10, 0.4); stroke-width: 0.05; }
+.v-dome-top { fill: #a9843f; stroke: #1f150c; stroke-width: 0.07; }
+.v-dome-shade { fill: rgba(16, 12, 26, 0.23); fill-rule: evenodd; stroke: none; }
+.v-dome-shine { fill: rgba(255, 240, 205, 0.16); stroke: none; }
+
