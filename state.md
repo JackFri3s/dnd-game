@@ -2,12 +2,11 @@
 
 Keep this under 40 lines: replace, don't add. The to-do list holds what's next; this holds only what a fresh session must know to go on.
 
-**Live:** `main` with the calm fight screen, ranges painted on the ground, the secrets fix (every field sent to players is marked in `shared/audience.ts`), thrown dice on the Main Screen (off switch: "Rolling dice"), and faster checks (five browser parts, shared out by the test times in `tests/e2e/run.mjs`), art `index-21.json`.
+**Live:** `main` with the calm fight screen, ranges painted on the ground, the secrets fix (every field sent to players is marked in `shared/audience.ts`), thrown dice on the Main Screen (off switch: "Rolling dice"), and faster checks (five browser parts, shared out by the test times in `tests/e2e/run.mjs`), `Combat.tsx` split into smaller files, the living village, art `index-21.json`.
 Merging a paused branch: fight helpers are now in `components/fight.ts`, wall drawing in `map/walls.ts`, power effects in `board/fx/powers.ts`.
 `Combat.tsx` is gone: `targeting.ts`, `TargetBar`, `RollResult`, `CombatBar`, `CombatPanel`, `TurnUse`, `MonsterAttacks`, `TokenStatus`, `InitiativeBar`,
 `MonsterPicker`, `monsters.ts` (all in `components/`).
-**Active task:** the living village (`board/living/`, `components/useLiving.ts`; switch "Living map"), Noah's yes to go live after one full run, on `claude/project-thread-hcgm0o`.
-Left out on purpose: people with a purpose, indoor life, a cat, blowing snow and sand, cloth and flags. Email (`claude/project-thread-7l51k9`) waits for Noah and dad: not in this.
+**Active task:** none. The living village went live with a switch, "Living map" (`board/living/`, `components/useLiving.ts`). What was left out is to-do `village2`.
 
 ## Paused work
 Stopped by the usage limit, **not reviewed**: read each diff before merging. The branches are not on GitHub. They are in the private bucket `ctm-dnd-source`,
@@ -17,7 +16,7 @@ Stopped by the usage limit, **not reviewed**: read each diff before merging. The
 | Item | Branch | Where it is |
 |---|---|---|
 | `tabs1` | none (notes in `pictures-7.tgz`, `tabs/what-is-there.txt`) | Not built |
-| `w6` email | `worktree-agent-a7badbdaf67847895` (a3c1f06) | On hold; branch `claude/project-thread-7l51k9` |
+| `w6` email | `worktree-agent-a7badbdaf67847895` (a3c1f06) | On hold until Noah is with dad; branch `claude/project-thread-7l51k9` |
 
 ## Failed or ruled out
 (what was tried · exact error · ruled out)
