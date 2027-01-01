@@ -2,10 +2,9 @@
 
 Keep this under 40 lines: replace, don't add. The to-do list holds what's next; this holds only what a fresh session must know to go on.
 
-**Live:** `main` with the secrets fix (every field sent to players is marked in `shared/audience.ts`), `reach1` (ranges painted on the ground) and no circular imports, art `index-21.json`.
+**Live:** `main` with the calm fight screen, ranges painted on the ground, the secrets fix (every field sent to players is marked in `shared/audience.ts`), and faster checks (five browser parts, shared out by the test times in `tests/e2e/run.mjs`), art `index-21.json`.
 Merging a paused branch: fight helpers are now in `components/fight.ts`, wall drawing in `map/walls.ts`, power effects in `board/fx/powers.ts`.
-**Active task:** calm fight screen (`calm1`, `fightsimple1`) finished on `claude/project-thread-ccbpcf`, with the review fixes of
-`claude/project-thread-wfi8cd`. Every test passed here. Not live: waiting for Noah's yes.
+**Active task:** none.
 
 ## Paused work
 Stopped by the usage limit, **not reviewed**: read each diff before merging. The branches are not on GitHub. They are in the private bucket `ctm-dnd-source`,
