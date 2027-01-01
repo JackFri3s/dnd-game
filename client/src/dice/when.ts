@@ -53,3 +53,23 @@ export const rollsFor = (roll: DiceRoll, fight: boolean) => (diceStill() || !dic
 
 /** How long something stays to be read, for its length (ms): short things 3.2 s, at most 7. */
 export const readingTime = (text: string) => Math.min(7000, 3200 + Math.max(0, text.length - 40) * 30);
+
+// A roll whose dice can't be drawn (not ready yet, or the browser lost its graphics) gets its card
+// after all, so no roll goes unseen.
+let missed: ReadonlySet<string> = new Set();
+const waiting = new Set<() => void>();
+export const missedRolls = () => missed;
+export function onMissed(tell: () => void) {
+  waiting.add(tell);
+  return () => void waiting.delete(tell);
+}
+
+/** Whether to throw the dice of a roll on this view. If not, and nothing else tells it (`told`), its card shows. */
+export function canThrow(id: string, view: { works: boolean } | null, told: ReadonlySet<string>): boolean {
+  if (view?.works) return true;
+  if (!told.has(id)) {
+    missed = new Set(missed).add(id);
+    waiting.forEach((tell) => tell());
+  }
+  return false;
+}

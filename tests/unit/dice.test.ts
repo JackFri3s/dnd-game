@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { Timetable } from '../../client/src/board/fx/when.ts';
 import { solid, turned, type Kind } from '../../client/src/dice/solids.ts';
 import { numbersOf, throwDice } from '../../client/src/dice/throw.ts';
-import { diceOf } from '../../client/src/dice/when.ts';
+import { canThrow, diceOf, missedRolls } from '../../client/src/dice/when.ts';
 import type { DiceRoll, Side } from '../../shared/protocol.ts';
 import { rollSeen } from '../../worker/room/players.ts';
 
@@ -70,6 +70,15 @@ test('dice leave the room above a creature free for its numbers', () => {
     for (const d of t.dice)
       for (const c of creatures) assert.ok(!(Math.abs(d.rest.x - c.x) < 2 * c.r && d.rest.y > c.y - 4 * c.r && d.rest.y < c.y), `throw ${i}: not where a number stands`);
   }
+});
+
+test('a roll whose dice can’t be drawn gets its card, unless something else tells it', () => {
+  const told = new Set(['strike']);
+  assert.equal(canThrow('ready', { works: true }, told), true);
+  assert.equal(canThrow('early', null, told), false);
+  assert.equal(canThrow('lost', { works: false }, told), false);
+  assert.equal(canThrow('strike', null, told), false);
+  assert.deepEqual([...missedRolls()], ['early', 'lost']);
 });
 
 test('nothing is thrown for someone players can’t see, not even on the DM’s device', () => {
