@@ -34,11 +34,11 @@ export default async function (t) {
 
   // The DM's switch: no dice, the card instead.
   await dm.getByTestId('tab-table').click();
-  await dm.getByTestId('rolling-dice').uncheck();
+  await dm.getByTestId('rolling-dice').click();
   await table.locator('.dice-layer').waitFor({ state: 'detached' });
   await ana.getByRole('button', { name: 'Strength check' }).click();
-  await table.locator('.roll-toast').filter({ hasText: 'Ana' }).first().waitFor();
-  await dm.getByTestId('rolling-dice').check();
+  await table.locator('.roll-card').filter({ hasText: 'Ana' }).first().waitFor();
+  await dm.getByTestId('rolling-dice').click();
   await table.locator('.dice-layer').waitFor({ state: 'attached' });
 
   // A monster the players see, and one they don't.
