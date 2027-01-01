@@ -12,6 +12,9 @@ const RETRY = 30_000;
 /** Playing along with the Main Screen: how long to wait for its next recording before playing this one again (s). */
 const ALONG_WAIT = 60;
 
+/** A short sound is never twice the same: a little higher or lower, louder or softer, longer or shorter. */
+const vary = () => ({ rate: 0.93 + Math.random() * 0.14, volume: 0.85 + Math.random() * 0.3, length: 0.85 + Math.random() * 0.15 });
+
 /** How much louder than recorded the dice are: about 5 dB over the battle music. */
 const DICE_LOUD = 2.1;
 
@@ -30,6 +33,8 @@ class Layer {
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** The recording it plays, or played last (none: told to be quiet). */
   file: string | undefined;
+  /** Paused: what is on waits where it is. */
+  private held = false;
 
   constructor(
     private ctx: AudioContext,
@@ -55,6 +60,14 @@ class Layer {
         () => {},
       );
     }
+  }
+
+  hold(held: boolean) {
+    if (held === this.held) return;
+    this.held = held;
+    const { el, url } = this.sides[this.side];
+    if (held) el.pause();
+    else if (url && !el.ended) el.play().catch(() => {});
   }
 
   private setFile(file: string | undefined) {
@@ -98,7 +111,7 @@ class Layer {
     s.gain.gain.cancelScheduledValues(this.ctx.currentTime);
     s.gain.gain.value = 0;
     s.gain.gain.setTargetAtTime(1, this.ctx.currentTime, fade / 3);
-    s.el.play().catch(() => {});
+    if (!this.held) s.el.play().catch(() => {});
     const pause = rest();
     const go = () => {
       s.el.ontimeupdate = s.el.onended = null;
@@ -118,13 +131,15 @@ class Layer {
   }
 }
 
-/** The quiet between two pieces of music, about five seconds. */
-const BREAK = () => 4 + Math.random() * 2;
+/** The quiet between two pieces of music (s): about five seconds unless the DM says otherwise. */
+const GAPS = { none: () => 0, short: () => 4 + Math.random() * 2, long: () => 18 + Math.random() * 4 };
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private small!: GainNode;
+  private places!: GainNode;
+  private songs!: GainNode;
   private knocks!: GainNode;
   private place!: Layer;
   private extra!: Layer;
@@ -171,12 +186,13 @@ class SoundEngine {
         g.connect(this.master);
         return g;
       };
-      const places = bus(1.1);
+      this.places = bus(1.1);
+      this.songs = bus(0.75);
       this.small = bus(1);
       const changed = () => this.onChange?.();
-      this.place = new Layer(ctx, places, changed);
-      this.extra = new Layer(ctx, places, changed);
-      this.music = new Layer(ctx, bus(0.75), changed);
+      this.place = new Layer(ctx, this.places, changed);
+      this.extra = new Layer(ctx, this.places, changed);
+      this.music = new Layer(ctx, this.songs, changed);
     }
     for (const l of [this.place, this.extra, this.music]) l.unlock();
     await this.ctx.resume();
@@ -197,14 +213,25 @@ class SoundEngine {
     const old = this.scene;
     this.scene = scene;
     this.along = along;
-    this.master.gain.setTargetAtTime(scene.volume, this.ctx.currentTime, 0.3);
-    this.knocks.gain.setTargetAtTime(scene.volume * DICE_LOUD, this.ctx.currentTime, 0.3);
+    const level = (node: GainNode, to: number) => node.gain.setTargetAtTime(to, this.ctx!.currentTime, 0.3);
+    level(this.master, scene.volume);
+    level(this.knocks, scene.volume * scene.diceVolume * DICE_LOUD);
+    level(this.places, 1.1 * scene.placeVolume * (scene.hush ? 0.4 : 1));
+    level(this.songs, 0.75 * scene.musicVolume);
+    level(this.small, scene.effectsVolume);
+    this.music.hold(scene.paused);
+    // (what the DM just asked for: only a change counts, not what was asked before this screen began)
+    if (old && scene.cue && scene.cue.n !== old.cue?.n) void this.once(scene.cue.file, 0.9, 0, this.small, 8);
     if (scene.dice && !old?.dice) for (const file of DICE) void this.load(file);
     if (scene.ambience !== old?.ambience) this.setLittle(scene.ambience);
     if (along) return this.playAlong(along, scene.music === 'battle' ? 1.5 : 3);
     // A new place, or somewhere else in it: another recording from the pile.
     if (scene.ambience !== old?.ambience || scene.visit !== old.visit) this.setPlace(scene.ambience);
     if (scene.music !== old?.music) this.setMusic(scene.music);
+    else if (old && scene.skip !== old.skip) this.setMusic(scene.music);
+    if (old && scene.ambience === old.ambience && scene.visit === old.visit && scene.reroll !== old.reroll) this.setPlace(scene.ambience);
+    const { song } = scene;
+    if (old && song && song.n !== old.song?.n) this.startWith(song.file);
   }
 
   /** The Main Screen's recordings: a layer changes when the Main Screen's does. */
@@ -259,23 +286,31 @@ class SoundEngine {
 
   private setMusic(m: Music) {
     if (m === 'off') return this.music.stop(2);
-    // (a fight's music goes on without a break; elsewhere a little quiet between two pieces)
-    void this.music.play(() => this.own('music'), m === 'battle' ? 1.5 : 3, m === 'battle' ? undefined : BREAK);
+    void this.music.play(() => this.own('music'), m === 'battle' ? 1.5 : 3, this.rest);
   }
 
-  /** The end of a fight: a short piece, then on with the music of the place. */
-  moment(kind: Moment) {
-    if (!this.ctx || !this.running || !this.scene || this.scene.music === 'off' || this.along) return;
+  /** A fight's music goes on without a break; elsewhere a little quiet between two pieces. */
+  private rest = () => (!this.scene || this.scene.music === 'battle' ? 0 : GAPS[this.scene.gap]());
+
+  /** This piece now, then on with the music of the place. */
+  private startWith(file: string, fade = 1.5) {
     let played = false;
     void this.music.play(
       () => {
         if (played) return this.own('music');
         played = true;
-        return this.pick(`moment ${kind}`, MOMENTS[kind]);
+        return file;
       },
-      1.5,
-      BREAK,
+      fade,
+      this.rest,
     );
+  }
+
+  /** The end of a fight: a short piece, then on with the music of the place. */
+  moment(kind: Moment) {
+    if (!this.ctx || !this.running || !this.scene || this.scene.music === 'off' || this.along) return;
+    const file = this.pick(`moment ${kind}`, MOMENTS[kind]);
+    if (file) this.startWith(file);
   }
 
   /** Something lands in a fight: a few seconds of it, no more. */
@@ -290,18 +325,18 @@ class SoundEngine {
     if (!buffer || !this.running) return;
     const src = ctx.createBufferSource();
     src.buffer = buffer;
-    // (never exactly the same twice)
-    src.playbackRate.value = 0.94 + Math.random() * 0.12;
+    const v = vary();
+    src.playbackRate.value = v.rate;
     const gain = ctx.createGain();
-    gain.gain.value = volume;
+    gain.gain.value = volume * v.volume;
     const side = ctx.createStereoPanner();
     side.pan.value = pan;
     src.connect(gain).connect(side).connect(out);
     src.start();
-    if (most && buffer.duration > most) {
-      gain.gain.setTargetAtTime(0, ctx.currentTime + most - 1, 0.35);
-      src.stop(ctx.currentTime + most + 0.5);
-    }
+    // (cut to a few seconds where asked, and always faded out a little before its own end)
+    const ends = ctx.currentTime + Math.min(most ?? Infinity, buffer.duration / v.rate) * v.length;
+    gain.gain.setTargetAtTime(0, ends - Math.min(1, (ends - ctx.currentTime) * 0.25), 0.15);
+    src.stop(ends + 0.3);
   }
 
   private async load(file: string): Promise<AudioBuffer | null> {
@@ -339,14 +374,15 @@ class SoundEngine {
     for (const h of heard) {
       const [file, from, long] = KNOCKS[Math.floor(Math.random() * KNOCKS.length)];
       const loud = 0.3 + 0.7 * Math.sqrt(h.hard);
-      const rate = (h.small ? 1.12 : 0.92) * (0.93 + Math.random() * 0.14);
+      const v = vary();
+      const rate = (h.small ? 1.12 : 0.92) * v.rate;
       const pan = (h.across - 0.5) * 1.2;
       void this.load(file).then((recorded) => {
         if (!this.running) return;
         const [buffer, begin] = recorded ? [recorded, from] : [this.madeUp(), 0];
-        this.knock(buffer, t0 + h.at / 1000, loud, rate, pan, begin, long);
+        this.knock(buffer, t0 + h.at / 1000, loud * v.volume, rate, pan, begin, long * v.length);
         // (the table under it: the same knock, deep)
-        if (h.hard > 0.25) this.knock(buffer, t0 + h.at / 1000, loud * 0.9, rate * 0.4, pan, begin, long, true);
+        if (h.hard > 0.25) this.knock(buffer, t0 + h.at / 1000, loud * v.volume * 0.9, rate * 0.4, pan, begin, long * v.length, true);
       });
     }
     if (!felt) return;

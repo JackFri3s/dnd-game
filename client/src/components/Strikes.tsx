@@ -6,7 +6,7 @@ import { Timetable } from '../board/fx/when.ts';
 import { READABLE, rollsFor } from '../dice/when.ts';
 import { useGame, type GameStore } from '../game.ts';
 import { sound } from '../sound.ts';
-import { blowSound } from '../sounds.ts';
+import { blowSounds } from '../sounds.ts';
 
 // What just happened in a fight, on every screen: a number at the creature itself, and one line
 // in words. Everything comes from the server's strikes (see Strike in shared/protocol.ts). The
@@ -95,9 +95,10 @@ export function useBlowSounds(strikes: SeenStrike[]) {
     for (const { scene } of strikes) {
       if (heard.current.has(scene.key)) continue;
       heard.current.add(scene.key);
-      const plays = blowSound(scene);
-      const wait = scene.lands - Date.now();
-      if (plays && wait > -200) setTimeout(() => sound.blow(plays.file, plays.volume), wait);
+      for (const { file, volume, at } of blowSounds(scene)) {
+        const wait = at - Date.now();
+        if (wait > -200) setTimeout(() => sound.blow(file, volume), wait);
+      }
     }
   }, [strikes]);
 }

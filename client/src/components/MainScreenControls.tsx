@@ -5,14 +5,10 @@ import type { Camera } from './mapboard/types.ts';
 import { CalibrationControls } from './CalibrationControls.tsx';
 import { Icon } from './Icon.tsx';
 import { autoFocus, shownView } from '../camera.ts';
-import { updateSettings, useSettings } from '../settings.ts';
-import { sound } from '../sound.ts';
-import { AMBIENCES, MUSICS, SOUND_DEFAULTS, soundScene } from '../sounds.ts';
-import type { SoundSettings } from '../../../shared/protocol.ts';
 
 /**
  * DM, the Main Screen menu: what it shows (following the party, or what the DM points at),
- * the curtain, how it lies on the table, sound, and miniatures.
+ * the curtain, how it lies on the table, and miniatures.
  */
 export function MainScreenControls({ store, state, dmCamera, onCentre }: { store: GameStore; state: RoomState; dmCamera: Camera; onCentre: () => void }) {
   const [error, setError] = useState<string | null>(null);
@@ -120,8 +116,6 @@ export function MainScreenControls({ store, state, dmCamera, onCentre }: { store
       </label>
       <p className="hint">Rolls are thrown as dice over the map. Off: they show as cards.</p>
 
-      <SoundControls state={state} set={(sound) => run(store.request('campaign:settings', { settings: { sound } }))} />
-
       <h3 className="label-caps">Miniatures</h3>
       <div className="segmented">
         <button className={!miniatures ? 'on' : ''} onClick={() => run(store.request('campaign:settings', { settings: { miniatures: false } }))} data-testid="mode-digital">
@@ -138,63 +132,6 @@ export function MainScreenControls({ store, state, dmCamera, onCentre }: { store
       </p>
       {miniatures && <CalibrationControls store={store} table={state.table} />}
       {error && <p className="error">{error}</p>}
-    </div>
-  );
-}
-
-/** DM: what the Main Screen plays. "Automatic" picks from the place, the time, the weather and fights. */
-function SoundControls({ state, set }: { state: RoomState; set: (s: SoundSettings) => void }) {
-  const s = { ...SOUND_DEFAULTS, ...(state.settings.sound ?? {}) };
-  const here = useSettings();
-  const now = soundScene(state);
-  const switchHere = (on: boolean) => {
-    // (right inside the tap: phones and tablets allow sound only then)
-    if (on) void sound.start();
-    updateSettings({ dmSound: on ? 'on' : 'off' });
-  };
-  const label = (list: { id: string; label: string }[], id: string) => list.find((x) => x.id === id)?.label ?? id;
-  return (
-    <div className="stack-sm" data-testid="sound-controls">
-      <h3 className="label-caps">Sound on the Main Screen</h3>
-      <label className="field">
-        <span>Sounds of the place</span>
-        <select value={s.ambience} onChange={(e) => set({ ambience: e.target.value as SoundSettings['ambience'] })} data-testid="sound-ambience">
-          <option value="auto">Automatic (now: {label(AMBIENCES, now.ambience)})</option>
-          {AMBIENCES.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="field">
-        <span>Music</span>
-        <select value={s.music} onChange={(e) => set({ music: e.target.value as SoundSettings['music'] })} data-testid="sound-music">
-          <option value="auto">Automatic (now: {label(MUSICS, now.music)})</option>
-          {MUSICS.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="field">
-        <span>Volume</span>
-        <input type="range" min={0} max={1} step={0.05} defaultValue={s.volume} onChange={(e) => set({ volume: Number(e.target.value) })} aria-label="Volume" data-testid="sound-volume" />
-      </label>
-      <label className="check">
-        <input type="checkbox" checked={s.dice} onChange={(e) => set({ dice: e.target.checked })} /> Dice sounds
-      </label>
-      <p className="hint">The Main Screen starts its sound at the first tap or key press on it (browsers ask for that). It can be turned off in its Settings.</p>
-      <label className="check">
-        <input type="checkbox" checked={here.dmSound === 'on'} onChange={(e) => switchHere(e.target.checked)} data-testid="sound-here" /> Also play sound on this device
-      </label>
-      {here.dmSound === 'on' && (
-        <label className="field">
-          <span>Volume on this device</span>
-          <input type="range" min={0} max={1} step={0.05} value={here.dmVolume} onChange={(e) => updateSettings({ dmVolume: Number(e.target.value) })} aria-label="Volume on this device" data-testid="sound-here-volume" />
-        </label>
-      )}
     </div>
   );
 }
