@@ -1108,6 +1108,24 @@ button.diamond:disabled { cursor: default; opacity: 1; }
 .roll-toast.result strong { font-size: var(--fs-m); color: var(--text); }
 .roll-toast.result.on-map { position: fixed; translate: -50% 0; max-height: 40dvh; overflow-y: auto; transition: opacity 0.6s ease; cursor: pointer; }
 .roll-toast.result.fading { opacity: 0; }
+/* Dice thrown over the map (DiceThrows.tsx), and the small line by them. */
+.dice-layer { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
+.dice-layer canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100%; }
+.dice-told-at { position: absolute; translate: -50% -50%; width: max-content; }
+.dice-told { display: flex; align-items: center; gap: 14px; padding: 6px 18px 6px 14px; border-radius: var(--r); border-left: 5px solid; background: rgb(20 12 6 / 0.82); color: #f3e5c4; font-size: var(--fs-xl); animation: strike-told 0.25s ease-out both, dice-gone 0.42s ease-in forwards; }
+.dice-told .roll-total { display: flex; flex-direction: column; align-items: center; }
+.dice-told .roll-total small { opacity: 0.9; font: 500 var(--fs-l)/1 var(--font-ui); margin-bottom: 3px; }
+.table-screen .dice-told strong { font: 700 52px/1.05 var(--font-ui); color: #ffeec2; }
+.dice-what { display: grid; max-width: 380px; line-height: 1.2; }
+.dice-what b { font: 400 var(--fs-xl)/1.2 var(--font-head); }
+.dice-what small, .dice-what em { opacity: 0.85; }
+.dice-what strong { font: inherit !important; }
+.dice-told.small { padding: 1px 14px; gap: 8px; }
+.table-screen .dice-told.small strong { font-size: 40px; }
+.dice-told.best strong, .dice-told.best b { color: #ffcf5c; }
+.dice-told.worst strong, .dice-told.worst b { color: #ff9a86; }
+@keyframes dice-gone { to { opacity: 0; } }
+.sound-hint { position: absolute; left: 50%; top: 22px; translate: -50% 0; z-index: 14; padding: 4px 16px; border-radius: var(--r-pill); background: rgb(20 12 6 / 0.62); color: #f3e5c4; font-size: var(--fs-l); pointer-events: none; }
 /* Dice rolls on the Main Screen */
 .roll-layer { position: absolute; inset: 0; pointer-events: none; z-index: 20; }
 .roll-stack { position: absolute; width: 0; height: 0; }

@@ -3,6 +3,7 @@ import { geometryOfArea } from '../../../shared/geometry.ts';
 import { several } from '../../../shared/groups.ts';
 import type { RoomState, Token } from '../../../shared/protocol.ts';
 import { Timetable } from '../board/fx/when.ts';
+import { READABLE, rollsFor } from '../dice/when.ts';
 import { useGame, type GameStore } from '../game.ts';
 import { sound } from '../sound.ts';
 import { blowSound } from '../sounds.ts';
@@ -13,15 +14,23 @@ import { blowSound } from '../sounds.ts';
 
 /** How long a number stays at the creature, and the line on the screen (ms). */
 const NUMBER_MS = 2600;
-const LINE_MS = 6000;
+const LINE_MS = 3400;
+/** More of it for each one more that is in it, up to this much. */
+const LINE_MORE = { each: 450, most: 2400 };
 /** How long the scene has the screen to itself: after a blow, after a whole area (ms). */
 const SCENE_MS = { blow: 350, area: 1500 };
+/** Until when the line about a strike stays. */
+const lineEnds = (s: { hit: number; together?: string; scene: { area?: unknown; on: unknown[] } }) =>
+  s.hit + (s.scene.area ? SCENE_MS.area : SCENE_MS.blow) + LINE_MS + (s.together ? LINE_MORE.most : Math.min(LINE_MORE.most, LINE_MORE.each * Math.max(0, s.scene.on.length - 1)));
 
 export type SeenStrike = ReturnType<typeof useStrikes>[number];
 
-/** The strikes still worth showing, oldest first, each with its scene and when it lands. `going`: its group is still attacking. */
-export function useStrikes(store: GameStore) {
-  const { strikes, struckAll, state } = useGame(store);
+/**
+ * The strikes still worth showing, oldest first, each with its scene and when it lands. `going`: its group is still attacking.
+ * `dice`: this screen throws the dice (DiceThrows.tsx), so a blow lands as its die comes to rest.
+ */
+export function useStrikes(store: GameStore, dice = false) {
+  const { strikes, struckAll, state, thrown } = useGame(store);
   const [now, setNow] = useState(Date.now());
   const times = useRef(new Timetable());
   const steps = useRef(new Map<string, { x: number; y: number; until: number }>());
@@ -39,8 +48,13 @@ export function useStrikes(store: GameStore) {
       return area ? { ...area, g: geometryOfArea(area, state!.tokens) } : null;
     },
     walks: (id) => steps.current.get(id)?.until ?? 0,
+    dice: (id) => {
+      const t = dice ? thrown.find((o) => o.roll.id === id) : undefined;
+      const ms = t ? rollsFor(t.roll, t.fight) : 0;
+      return ms ? t!.at + ms - READABLE : 0;
+    },
   });
-  const recent = (s: { hit: number; scene: { ends: number } }) => Date.now() < Math.max(s.hit + LINE_MS, s.scene.ends);
+  const recent = (s: (typeof timed)[number]) => Date.now() < Math.max(lineEnds(s), s.scene.ends);
   // (a group's attacks stay until its last one: a Reaction in between can take a while)
   const live = new Set(timed.filter(recent).map((s) => s.together));
   const lastGroup = timed.filter((s) => s.together).pop()?.together;
@@ -50,7 +64,7 @@ export function useStrikes(store: GameStore) {
   useEffect(() => {
     // (drawn again only when something goes: the numbers, later the line. Redrawing the page
     // on a clock would make taps wait on a slow device)
-    const next = Math.min(...fresh.flatMap((s) => [s.hit + NUMBER_MS, s.hit + LINE_MS, s.scene.ends]).filter((at) => at > Date.now()));
+    const next = Math.min(...fresh.flatMap((s) => [s.hit + NUMBER_MS, lineEnds(s), s.scene.ends]).filter((at) => at > Date.now()));
     if (next === Infinity) return;
     const t = setTimeout(() => setNow(Date.now()), next - Date.now() + 20);
     return () => clearTimeout(t);
@@ -150,7 +164,7 @@ export function StrikeNumbers({ strikes, tokens, at, unit }: { strikes: SeenStri
 /** One line saying what happened last: "Mira hits the Goblin Boss with Longsword: 9 damage". */
 export function StrikeLine({ state, strikes: every }: { state: RoomState; strikes: SeenStrike[] }) {
   // (magic that harms nobody is only seen; and what is told goes, though its fire still burns)
-  const strikes = every.filter((s) => s.how !== 'cast' && (s.going || Date.now() < s.hit + LINE_MS));
+  const strikes = every.filter((s) => s.how !== 'cast' && (s.going || Date.now() < lineEnds(s)));
   const last = strikes[strikes.length - 1];
   if (!last) return null;
   const all = every.filter((s) => s.how !== 'cast').filter((s) => (last.together ? s.together === last.together : s.id === last.id));

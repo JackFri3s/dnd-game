@@ -14,6 +14,9 @@ import { AttemptResult } from '../components/Attempts.tsx';
 import { RollToasts } from '../components/RollToasts.tsx';
 import { InitiativeBar } from '../components/Combat.tsx';
 import { combatInfo } from '../components/fight.ts';
+import { DiceThrows } from '../components/DiceThrows.tsx';
+import { diceOf } from '../dice/when.ts';
+import { spanOf } from '../../../shared/grid.ts';
 import { Lead, partyTokens, tableCamera } from '../camera.ts';
 import { useFullscreen, useWakeLock } from '../wakeLock.ts';
 import { RecapOverlay, useBubbles } from '../components/Story.tsx';
@@ -239,9 +242,11 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
   useWakeLock(true);
   useFullscreenKey();
   const bubbles = useBubbles(state);
-  const strikes = useStrikes(store);
+  const strikes = useStrikes(store, true);
   useBlowSounds(strikes);
-  const { waits, aims } = useGame(store);
+  const { waits, aims, thrown } = useGame(store);
+  // (a browser that can't draw them shows the rolls as cards)
+  const [diceBroken, setDiceBroken] = useState(false);
   const wantsSound = useSettings().sound !== 'off';
   const [screen, setScreen] = useState({ w: window.innerWidth, h: window.innerHeight });
   useEffect(() => {
@@ -252,7 +257,8 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
   const camera = useFollow(state, screen, strikes, Object.values(aims));
   const scale = camera.scale;
   // Where the tokens are on this screen: dice cards keep out of their way.
-  const tokenSpots = state.tokens.filter((t) => !t.hidden).map((t) => ({ x: (t.x - camera.x) * scale + screen.w / 2, y: (t.y - camera.y) * scale + screen.h / 2 }));
+  const tokenSpots = state.tokens.filter((t) => !t.hidden).map((t) => ({ x: (t.x - camera.x) * scale + screen.w / 2, y: (t.y - camera.y) * scale + screen.h / 2, r: scale * 0.55 * spanOf(t) }));
+  const toldElsewhere = [...toldRolls(strikes), ...(state.attempts ?? []).flatMap((a) => a.rollIds ?? [])];
   // Leaving the map (lobby, calibration): the DM's frame shouldn't keep showing this view.
   useEffect(() => () => void store.request('table:viewport', { w: window.innerWidth, h: window.innerHeight, shown: null }).catch(() => {}), []);
   // Tell the game what the table shows, for the frame on the DM's map.
@@ -289,9 +295,10 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
         {waits.length > 0 && <WaitingBar waits={waits} />}
       </div>
       <RecapOverlay state={state} />
-      <RollToasts state={state} flat={!state.table.flat} avoid={{ points: tokenSpots, screen }} told={[...toldRolls(strikes), ...(state.attempts ?? []).flatMap((a) => a.rollIds ?? [])]} />
+      <RollToasts state={state} flat={!state.table.flat} avoid={{ points: tokenSpots, screen }} told={diceBroken ? toldElsewhere : [...toldElsewhere, ...thrown.filter((t) => diceOf(t.roll).length).map((t) => t.roll.id)]} />
+      {!diceBroken && <DiceThrows state={state} thrown={thrown} told={new Set(toldElsewhere)} points={tokenSpots} screen={screen} upright={!state.table.flat} onBroken={() => setDiceBroken(true)} />}
       <div className="attempt-edge">
-        <AttemptResult state={state} />
+        <AttemptResult state={state} after={diceBroken ? 0 : 1550} />
       </div>
       <TableHandout state={state} />
       {isTooDark(state) && (
@@ -314,7 +321,7 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
         </span>
         {state.settings?.miniatures && !state.table.calibrated ? <span className="hint">Not calibrated: the DM can calibrate for miniatures.</span> : <ScaleBar pxPer5ft={scale} />}
       </div>
-      <TableSound state={state} wanted={wantsSound} report={(playing) => store.request('sound:playing', { playing })} />
+      <TableSound state={state} wanted={wantsSound} thrown={!diceBroken} hint report={(playing) => store.request('sound:playing', { playing })} />
     </main>
   );
 }

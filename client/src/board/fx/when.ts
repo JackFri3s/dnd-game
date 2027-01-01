@@ -38,6 +38,8 @@ export interface Around {
   area: (id: string) => Area | null;
   /** Until when it is still walking (ms; 0: it stands). */
   walks?: (id: string) => number;
+  /** When the dice of a roll can be read on this screen (ms; 0: none roll): nothing lands before that. */
+  dice?: (roll: string) => number;
 }
 
 /** Keeps the scenes of the strikes seen so far; each strike gets its time once, when it comes in. */
@@ -79,6 +81,8 @@ export class Timetable {
       const same = before.by === lead.by;
       start = Math.min(start + MOST_WAIT, Math.max(start, before.lands + (quick ? 60 : same ? 340 : 220)));
     }
+    // (the blow is on its way while the die comes to rest)
+    start = Math.max(start, (around.dice?.(lead.id) ?? 0) - lands * 1000);
     const burst = start + lands * 1000;
     const centre = area ? area.target : null;
     const scene: Scene = {

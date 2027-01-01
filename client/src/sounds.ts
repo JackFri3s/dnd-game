@@ -389,6 +389,21 @@ export const MOMENTS: Record<Moment, string[]> = {
   ],
 };
 
+/** One knock of a die on wood, cut out of those recordings: which, from where and how long (s). */
+export const KNOCKS: [file: string, from: number, long: number][] = [
+  ['snd-dice-ca3130d3.mp3', 0, 0.055],
+  ['snd-dice-3b3670d1.mp3', 0, 0.08],
+  ['snd-dice-3b3670d1.mp3', 0.08, 0.055],
+  ['snd-dice-2b05fd20.mp3', 0.26, 0.13],
+  ['snd-dice-2b05fd20.mp3', 0.415, 0.115],
+  ['snd-dice-2b05fd20.mp3', 0.535, 0.085],
+  ['snd-dice-2b05fd20.mp3', 0.62, 0.08],
+  ['snd-dice-52193351.mp3', 0, 0.1],
+];
+
+/** A natural 20 rings, a natural 1 is a dull heap of stones. */
+export const FELT = { best: { file: ANVIL, volume: 0.55, rate: 1.5 }, worst: { file: STONES, volume: 0.9, rate: 0.62 } };
+
 /** Dice thrown on wood. */
 export const DICE = ['snd-dice-ca3130d3.mp3', 'snd-dice-3b3670d1.mp3', 'snd-dice-2b05fd20.mp3', 'snd-dice-52193351.mp3'];
 

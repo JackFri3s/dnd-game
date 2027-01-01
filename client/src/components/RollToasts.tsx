@@ -1,15 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { type DiceRoll, type RoomState } from '../../../shared/protocol.ts';
+import type { DiceRoll, RollOutcome, RoomState } from '../../../shared/protocol.ts';
+import { readingTime } from '../dice/when.ts';
 import { SIDE_ROTATION, facingSide } from '../seats.ts';
 import { healedText, outcomeText } from './Combat.tsx';
 
-const SHOW_MS = 9000;
-const INITIATIVE_MS = 4000;
+const INITIATIVE_MS = 2800;
 
-/**
- * On the Main Screen: recent dice rolls, shown at the edge where the roller sits
- * and turned to face them (the DM's rolls appear at the bottom).
- */
 /** Where a stack of cards may sit along its edge (fractions of the screen), best first. */
 const SPOTS: Record<string, number[]> = { top: [0.5, 0.2, 0.8], bottom: [0.5, 0.8], left: [0.5, 0.3], right: [0.5, 0.3, 0.7] };
 const CARD_W = 340;
@@ -37,7 +33,13 @@ function stackSpot(side: string, cards: number, avoid: { x: number; y: number }[
   return along ? { left: at } : { top: at };
 }
 
+/** What a roll did to someone, or came to. */
+export const rollOutcome = (o: RollOutcome) =>
+  o.healed !== undefined ? healedText(o) : <><strong>{o.target}</strong>: {o.result === 'info' ? o.note : `${outcomeText(o.result)}${o.damage > 0 ? ` · ${o.damage} damage` : ''}${o.note ? ` (${o.note})` : ''}`}</>;
+
 /**
+ * What happened as cards at the edge where the roller sits, turned to face them (the DM's at the
+ * bottom): what had no dice to throw (DiceThrows.tsx), the lobby, and a screen that can't draw dice.
  * `flat`: one upright stack at the top (a player's own screen at home).
  * `avoid` (Main Screen): where the tokens are on the screen, so the cards don't cover them.
  */
@@ -51,7 +53,7 @@ export function RollToasts({ state, flat, avoid, told }: { state: RoomState; fla
   const seen = useRef(new Map<string, number>());
   for (const r of state.rolls) if (!seen.current.has(r.id)) seen.current.set(r.id, Date.now());
   // Initiative stays up only briefly: the initiative bar shows it from then on.
-  const showFor = (r: DiceRoll) => (/initiative/i.test(r.label) ? INITIATIVE_MS : SHOW_MS);
+  const showFor = (r: DiceRoll) => (/initiative/i.test(r.label) ? INITIATIVE_MS : TUMBLE_MS + readingTime(r.label + (r.outcomes ?? []).map((o) => `${o.target} ${o.note ?? ''} ${o.detail ?? ''}`).join('')));
   // (what was told once stays told: it doesn't come up as a card when its line has gone)
   const past = useRef(new Set<string>());
   for (const id of told ?? []) past.current.add(id);
@@ -107,7 +109,7 @@ export function RollToasts({ state, flat, avoid, told }: { state: RoomState; fla
                 )}
                 {r.outcomes?.map((o, i) => (
                   <div key={i} className="outcome">
-                    {o.healed !== undefined ? healedText(o) : <><strong>{o.target}</strong>: {o.result === 'info' ? o.note : `${outcomeText(o.result)}${o.damage > 0 ? ` · ${o.damage} damage` : ''}${o.note ? ` (${o.note})` : ''}`}</>}
+                    {rollOutcome(o)}
                     {o.detail && <div className="hint small">{o.detail}</div>}
                   </div>
                 ))}
