@@ -67,7 +67,7 @@ export function TableSound({ state, wanted = true, volume = 1, along = null, thr
 
   useEffect(() => {
     if (wanted && running) sound.set({ ...scene, volume: scene.volume * volume }, along);
-  }, [wanted, running, along, volume, scene.ambience, scene.visit, scene.music, scene.volume, scene.dice]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [wanted, running, along, volume, JSON.stringify(scene)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A fight that ends well, or badly, gets its own piece (after the scene is set: it plays over that music).
   const last = useRef(state);

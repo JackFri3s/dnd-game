@@ -2,16 +2,26 @@
 
 The Main Screen (and a player at home) plays recordings: the background of the place, small sounds now
 and then, music and dice. Which play when: `client/src/sounds.ts`. Playing them: `client/src/sound.ts`
-(needs a tap first: `components/TableSound.tsx`). The DM's controls: `MainScreenControls.tsx`.
+(needs a tap first: `components/TableSound.tsx`). The DM's controls: the speaker button, `components/SoundPage.tsx`.
 
 - Every visit to a place draws a new background from its shuffled pile: everything once before anything
   again, never the same twice in a row. A background that ends fades into the next.
 - "Automatic" follows the party: the building they stand in, market stalls or water nearby, weather, hour.
-- The DM can hear it too: "Also play sound on this device" under the Main Screen menu's sound controls, off by
+- The DM can hear it too: "Also play sound on this device" on the sound page, off by
   default and remembered on that device, with its own volume (times the game's). Nothing is downloaded while it's off.
   The Main Screen tells the game which recordings it plays (`sound:playing`, passed on to the DM only) and the
   DM's device plays those; if the Main Screen plays nothing, it picks its own. Not in exact step.
 - Small sounds go by the clock (`littleSound`), so both devices play the same ones without asking.
+- The sound page: next song, pick a song, pause (the music), quiet between songs (none, about 5 s, about 20 s),
+  another place recording, sounds set off by hand, and a volume each for music, place, effects and dice.
+  "Next", "another" and the set-off sounds are settings with a number that changes; a screen acts on the change only.
+- In a fight in a tavern the chatter drops to 40%.
+- Weapons and spells (`blowSounds` in `sounds.ts`): sword, mace or club, axe, thrust, bow and arrow, punch, bite, a
+  miss; fire, cold, lightning, thunder, force, healing, and one plain spell sound. No recording of their own: claw,
+  gore and sting (the stab), lash and touch (the punch, or the spell sound), acid, poison, necrotic, radiant,
+  psychic, nature (the plain spell sound).
+- Short sounds (dice, fights, spells, set-off and small place sounds) are never twice the same: pitch ±7%,
+  loudness ±15%, a little shorter now and then (`vary` in `sound.ts`). Music and backgrounds stay as recorded.
 - Loudness is the same for all: backgrounds and small sounds -24 LUFS, music -18.
 - Dice: a knock for every bounce that is seen, cut out of the dice recordings (`KNOCKS`), at that moment and from that
   side. They go past the compressor, about 5 dB over the battle music. A roll only the DM knows of makes no sound on any device.
@@ -27,7 +37,7 @@ for f in art-build/sounds/*.mp3; do npx wrangler r2 object put "ctm-dnd/$(basena
 ```
 
 ## Where they come from
-Only CC0, or CC BY with its credit in Settings (`KEVIN_MACLEOD` in `sounds.ts`). Noah listens before anything
+Only CC0, or CC BY with its credit in Settings (`KEVIN_MACLEOD` and `CC_BY_SOUNDS` in `sounds.ts`). Noah listens before anything
 new goes in. Turned down as too eerie or not fitting: Myst on the Moor, Darkest Child, Thatched Villagers,
 Exploring Town, The Woodsman.
 
@@ -161,3 +171,26 @@ Exploring Town, The Woodsman.
 | `snd-exploration-19e795d9.mp3` | Exploration | randommind | https://opengameart.org/content/medieval-exploration | CC0 |
 | `snd-lord-of-the-land-7bf4a790.mp3` | Lord of the Land | Kevin MacLeod | https://incompetech.com | CC BY 4.0 |
 | `snd-skye-cuillin-9c4be019.mp3` | Skye Cuillin | Kevin MacLeod | https://incompetech.com | CC BY 4.0 |
+| `snd-anvil-hammering-5c26b7c4.mp3` | Anvil hammering | LarsErikErtzgaardRingen | https://freesound.org/s/609757/ | CC0 |
+| `snd-steady-hammering-b41f5e93.mp3` | Steady hammering | klankbeeld | https://freesound.org/s/207758/ | CC BY 4.0 |
+| `snd-chanting-e7ed7340.mp3` | Chanting | MIKEJONESBONES | https://freesound.org/s/400930/ | CC0 |
+| `snd-church-bells-bb6e838c.mp3` | Church bells | nicktight | https://freesound.org/s/277513/ | CC0 |
+| `snd-swamp-insects-d73b91b6.mp3` | Swamp insects | RyanKingArt | https://freesound.org/s/547690/ | CC0 |
+| `snd-swamp-frogs-at-night-080fc6dd.mp3` | Swamp frogs at night | tonant | https://freesound.org/s/260760/ | CC0 |
+| `snd-medieval-market-da340dce.mp3` | Medieval market | Metzik | https://freesound.org/s/371222/ | CC BY 4.0 |
+| `snd-medieval-street-c7beb91d.mp3` | Medieval street | OGsoundFX | https://freesound.org/s/423119/ | CC BY 4.0 |
+| `snd-sword-hit-f8454fd6.mp3` | Sword hit | qubodup | https://freesound.org/s/442769/ | CC0 |
+| `snd-wood-thud-e6d66981.mp3` | Wood thud | deleted_user_2104797 | https://freesound.org/s/325267/ | CC0 |
+| `snd-axe-chop-d88743de.mp3` | Axe chop | kyles | https://freesound.org/s/452554/ | CC0 |
+| `snd-stab-f0077507.mp3` | Stab | Mixedupmoviestuff | https://freesound.org/s/179222/ | CC0 |
+| `snd-bow-shot-dc583cfa.mp3` | Bow shot | saturdaysoundguy | https://freesound.org/s/394180/ | CC0 |
+| `snd-arrow-hit-5c0472b2.mp3` | Arrow hit | Twisted_Euphoria | https://freesound.org/s/205938/ | CC0 |
+| `snd-punch-99917576.mp3` | Punch | florianreichelt | https://freesound.org/s/460509/ | CC0 |
+| `snd-bite-9d00f5d8.mp3` | Bite | Breviceps | https://freesound.org/s/445987/ | CC0 |
+| `snd-swing-miss-25300aec.mp3` | Swing and miss | SypherZent | https://freesound.org/s/420668/ | CC0 |
+| `snd-fire-spell-90ec5155.mp3` | Fire spell | colorsCrimsonTears | https://freesound.org/s/563541/ | CC0 |
+| `snd-ice-spell-18f19fc3.mp3` | Ice spell | JarredGibb | https://freesound.org/s/263913/ | CC0 |
+| `snd-zap-spell-f437bbc6.mp3` | Zap spell | michael_grinnell | https://freesound.org/s/512471/ | CC0 |
+| `snd-healing-spell-63a9e4ba.mp3` | Healing spell | colorsCrimsonTears | https://freesound.org/s/562292/ | CC0 |
+| `snd-magic-missiles-1c70e8f3.mp3` | Magic missiles | spookymodem | https://freesound.org/s/249817/ | CC0 |
+| `snd-spell-cast-92218fff.mp3` | Spell cast | SecureSubset | https://freesound.org/s/786291/ | CC0 |

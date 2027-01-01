@@ -59,7 +59,7 @@ export default async function (t) {
   await p.getByText('Back to the map', { exact: true }).click();
 
   // Sound: the DM picks the tavern; the Main Screen starts it at the first key press (or tap).
-  await dm.getByTestId('tab-table').click();
+  await dm.getByTestId('tab-sound').click();
   await dm.getByTestId('sound-ambience').selectOption('tavern');
   await dm.getByTestId('sound-music').selectOption('off');
   await table.keyboard.press('Shift');
@@ -84,6 +84,31 @@ export default async function (t) {
   check(asked.length > 0, 'the recordings are downloaded once it is on');
   await dm.getByTestId('sound-music').selectOption('battle');
   await same('the same music starts on both', ([, , music]) => music);
+
+  // The sound page: the next song, one picked by hand, pause, and a sound set off.
+  const song = async () => (await files(table)).split(' ')[2];
+  const first = await song();
+  await dm.getByTestId('music-next').click();
+  await until(async () => (await song()) !== first, 'the next song plays');
+  await dm.getByTestId('pick-song').click();
+  await dm.getByTestId('song-list').getByRole('button', { name: 'Death and Axes' }).click();
+  await same('the picked song plays on both', ([, , music]) => music.startsWith('snd-death-and-axes'));
+  await dm.getByTestId('song-list').getByRole('button', { name: 'Back' }).click();
+  await dm.getByTestId('song-now').getByText('Death and Axes').waitFor();
+  await table.evaluate(() => {
+    const pause = HTMLMediaElement.prototype.pause;
+    window.__paused = 0;
+    HTMLMediaElement.prototype.pause = function () {
+      window.__paused++;
+      return pause.call(this);
+    };
+  });
+  await dm.getByTestId('music-pause').click();
+  await table.waitForFunction(() => window.__paused > 0);
+  await dm.getByTestId('music-pause').click();
+  const cue = table.waitForRequest((r) => r.url().includes('/api/sound/snd-door-'));
+  await dm.getByRole('button', { name: 'Door', exact: true }).click();
+  await cue;
   await dm.getByTestId('sound-here-volume').fill('0.3');
   await dm.getByTestId('sound-ambience').selectOption('none');
   await dm.getByTestId('sound-music').selectOption('off');
@@ -91,7 +116,7 @@ export default async function (t) {
   await dm.getByTestId('sound-ambience').selectOption('forest');
   // Remembered after a reload: it starts at the first tap.
   await dm.reload();
-  await dm.getByTestId('tab-table').click();
+  await dm.getByTestId('tab-sound').click();
   await same('it plays again after a reload', ([place]) => place);
   check((await dm.getByTestId('sound-here-volume').inputValue()) === '0.3', 'the volume of this device is remembered');
   check((await p.getByTestId('sound-playing').count()) === 0, 'the player’s phone stays quiet');
@@ -102,7 +127,7 @@ export default async function (t) {
   await until(async () => (await files(dm))?.includes('snd-') && (await files(table)) === null, 'the DM’s device plays on its own');
   await dm.getByTestId('sound-here').uncheck();
   await until(async () => (await files(dm)) === null, 'switched off, it stops');
-  await dm.getByTestId('tab-table').click();
+  await dm.getByTestId('tab-sound').click();
 
   // Playing from home: the Main Screen's view and its handouts on the phone.
   await p.getByRole('button', { name: 'Menu' }).click();
