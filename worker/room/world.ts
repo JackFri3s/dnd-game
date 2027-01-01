@@ -227,6 +227,8 @@ function checkPlace(p: StoredPlace) {
     p.size.w > 0 && p.size.w <= 2000 && p.size.h > 0 && p.size.h <= 2000 &&
     Array.isArray(p.features) && Array.isArray(p.walls) && Array.isArray(p.entrances) && Array.isArray(p.npcs) && p.start && p.context;
   if (!ok) throw new GameError('This backup has a damaged map in it.');
+  if (p.indoors !== undefined && !Array.isArray(p.indoors)) delete p.indoors;
+  if (p.stands !== undefined && !Array.isArray(p.stands)) delete p.stands;
   if (p.traps !== undefined) {
     p.traps = (Array.isArray(p.traps) ? p.traps : [])
       .filter((t) => t && typeof t.id === 'string' && TRAP_KINDS.includes(t.kind) && Number.isFinite(t.x) && Number.isFinite(t.y))

@@ -14,7 +14,8 @@ export interface Frame {
   a: number;
 }
 
-export type MapData = Pick<Place, 'features' | 'walls' | 'entrances'>;
+/** (`slot`: the time its villagers stood for when this copy was taken, so a late edit can't undo their move.) */
+export type MapData = Pick<Place, 'features' | 'walls' | 'entrances' | 'slot'>;
 
 export const rot = (p: Point, a: number) => ({ x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) });
 

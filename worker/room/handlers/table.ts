@@ -105,7 +105,7 @@ export const tableRequests = {
       ...(s.voices === 'dm' || s.voices === 'auto' ? { voices: s.voices } : {}),
       ...(s.sound && typeof s.sound === 'object' ? { sound: cleanSound({ ...room.settings.sound, ...s.sound }) } : {}),
     };
-    if (s.time === 'day' || s.time === 'night') dailyLife(room);
+    if (s.time === 'day' || s.time === 'night' || s.daylight) dailyLife(game, room);
     // Day turning to night (or back): hours go by, and spells with a duration run out.
     if ((s.time === 'day' || s.time === 'night') && s.time !== before) passTime(game, room, DAY_NIGHT_MINUTES);
     return game.commit(room);

@@ -1037,7 +1037,7 @@ export interface Requests {
   /** A nightly backup comes back as a new campaign (a copy), so nothing is overwritten. */
   'campaign:restore-backup': { args: { backupId: string }; result: { campaign: CampaignSummary } };
   /** DM: the map drawn by hand (what's on it, its walls and its ways in and out). */
-  'place:map': { args: { placeId: string; features: Place['features']; walls: Place['walls']; entrances: Place['entrances'] }; result: null };
+  'place:map': { args: { placeId: string; features: Place['features']; walls: Place['walls']; entrances: Place['entrances']; slot?: Place['slot'] }; result: null };
 }
 export type RequestName = keyof Requests;
 

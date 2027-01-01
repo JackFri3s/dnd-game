@@ -189,8 +189,10 @@ function jobFor(rng: Rng, place: Pick<Place, 'features' | 'stands'>, f: Townsfol
  * the same person (from the place's seed and where they stand), so it never depends on luck.
  */
 export function wakeFolk(place: Pick<Place, 'seed' | 'features' | 'stands' | 'npcs' | 'entrances' | 'context'>, f: Townsfolk): Npc {
-  const rng = makeRng(hashKey(`folk:${placeSalt(f.x, f.y)}`, place.seed));
-  const role = jobFor(rng, place, f);
+  // (who they are goes by where they began, wherever the day has taken them: shared/daily.ts)
+  const at = f.who ?? f;
+  const rng = makeRng(hashKey(`folk:${placeSalt(at.x, at.y)}`, place.seed));
+  const role = jobFor(rng, place, { ...f, x: at.x, y: at.y });
   const npc = makeNpc(rng, role, readContext(place.context, rng), undefined, place.npcs);
   // At a building's door: that building is where they're usually found.
   const home = f.bid && f.bid !== 'folk' ? place.entrances.find((e) => e.bid === f.bid && e.kind === 'building') : undefined;

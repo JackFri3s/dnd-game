@@ -354,6 +354,7 @@ const buildingPart = rules<BuildingPart>()({ x: 'all', y: 'all', w: 'all', h: 'a
 
 const feature = rules<Feature>()({
   t: 'all',
+  who: point,
   pts: point,
   w: 'all',
   ws: 'all',
@@ -439,6 +440,8 @@ export const place = rules<Place>()({
   traps: 'dm',
   loot: 'dm',
   stands: 'dm',
+  indoors: 'dm',
+  slot: 'dm',
   shops: 'dm',
 });
 

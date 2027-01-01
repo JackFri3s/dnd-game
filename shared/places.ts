@@ -191,7 +191,7 @@ export type Feature = (
    * none: picked from where it stands), so things of a kind side by side look different.
    * s: drawn a little bigger or smaller than its squares (0.85–1.15; none: 1), for loose heaps.
    */
-  | { t: 'furniture'; kind: string; x: number; y: number; w: number; h: number; a: number; v?: number; s?: number }
+  | { t: 'furniture'; kind: string; x: number; y: number; w: number; h: number; a: number; v?: number; s?: number; who?: Point } // who: where a villager began (shared/daily.ts)
   | { t: 'door'; x: number; y: number; a: number; w: number; id?: string; open?: boolean; locked?: boolean; secret?: boolean } // across a doorway, a = direction of the wall; open/locked/secret as made (see Place.doors)
   | { t: 'window'; x: number; y: number; a: number; w: number }
   | { t: 'column'; x: number; y: number; r: number; round?: boolean }
@@ -275,6 +275,10 @@ export interface Place {
    * the screens don't draw them. Older places have none.
    */
   stands?: Stand[];
+  /** Villagers indoors for the night, off the map (shared/daily.ts). */
+  indoors?: Feature[];
+  /** The time of day its villagers were last set out for (none: as the map was made). */
+  slot?: 'morning' | 'midday' | 'evening' | 'night';
   /** Its shops: haggled deals (character id → −0.1…) and limited goods sold. */
   shops?: Record<string, { deals?: Record<string, number>; sold?: Record<string, number> }>;
 }

@@ -155,12 +155,12 @@ const corners = (f: Frame) => [
   const r = rot(p, f.a);
   return { x: r.x + f.x, y: r.y + f.y };
 });
-const dataOf = (p: Place): MapData => ({ features: p.features, walls: p.walls, entrances: p.entrances });
+const dataOf = (p: Place): MapData => ({ features: p.features, walls: p.walls, entrances: p.entrances, slot: p.slot });
 /**
  * A quick fingerprint of a map, to notice it was changed by something else (the land growing,
  * a building made): what the server tidies (rounding, door ids) doesn't change it.
  */
-const signature = (d: MapData) => `${d.features.length}/${d.walls.length}/${d.entrances.map((e) => e.id).join(' ')}`;
+const signature = (d: MapData) => `${d.slot}/${d.features.length}/${d.walls.length}/${d.entrances.map((e) => e.id).join(' ')}`;
 
 /** Where a wall drawn from `start` ends: on a corner of squares, straight along a grid line. */
 function wallEnd(start: Point, at: Point): Point {

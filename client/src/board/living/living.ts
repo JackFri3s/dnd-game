@@ -14,7 +14,8 @@ import type { Hour, LightSpec } from '../light.ts';
 import { shutWallRoofs } from '../../map/rampart.ts';
 import { askSheet, forgetSheet, pictures } from '../fx/sheet.ts';
 import { Stage } from '../fx/stage.ts';
-import { aliveOf, type Alive } from './ground.ts';
+import { aliveOf, cutFigure, type Alive } from './ground.ts';
+import type { Walk } from './walks.ts';
 import { Life, type Now } from './life.ts';
 import { cutOut } from './pictures.ts';
 import { Wind } from './wind.ts';
@@ -34,6 +35,8 @@ export interface LivingSpec {
   explored: Record<string, string> | undefined;
   /** Who has stepped out of the scenery since the place was drawn (`Villager.key`, joined). */
   gone: string;
+  /** Villagers on their way to where they now stand. */
+  walks: Walk[];
   /** A phone: less of everything, less often. */
   small: boolean;
   /** No flicker. */
@@ -151,6 +154,10 @@ export class Living {
     };
     for (const [list, into] of [[alive.hens, this.life.hens], [alive.cats, this.life.cats], [alive.folk, this.life.folk]] as const)
       list.forEach((h, i) => void cutOut(h.pic).then((tex) => (into[i] = keep(tex)), () => {}));
+    for (const w of spec.walks) {
+      const pic = cutFigure(spec.place, spec.art, w.f);
+      if (pic) void cutOut(pic).then((tex) => this.life.walks.push({ ...w, pic, tex: keep(tex) }), () => {});
+    }
     const n = spriteFor(spec.art, ['smoke'], spec.place.seed, '0');
     if (n !== null) {
       const [s, k] = [spec.art.index.sprites[n], spec.art.k];
