@@ -2,7 +2,7 @@
 // where it is put, on every screen; a fight starts without anyone jumping; in it the light, the
 // dotted way and the feet show on the phone, the DM's map and the Main Screen; the area being
 // aimed shows there too; and the DM's "Show the grid" still draws the lines everywhere.
-import { addMonster, centre, check, dragNear, quietFor, startGame, toTurnOf, until } from './helpers.mjs';
+import { addMonster, centre, check, dragNear, startGame, toTurnOf, until, openMore } from './helpers.mjs';
 
 /** Where a token is drawn, in map units, on one screen. */
 async function mapSpot(page, name) {
@@ -67,6 +67,9 @@ export default async function (t) {
   check(Math.max(Math.abs(now.x - Math.floor(now.x) - 0.5), Math.abs(now.y - Math.floor(now.y) - 0.5)) < 0.2, 'in the fight she stands about in the middle of a square');
 
   // The area she aims shows on the other screens too, with the goblin glowing in it.
+  const zoom = async () => Number((await ana.locator('[data-camera]').getAttribute('data-camera')).split(',')[2]); // (pixels a square)
+  const usual = await zoom();
+  await openMore(ana);
   await ana.getByTestId('near-Goblin Warrior').click();
   await ana.getByTestId('do-Fireball').click();
   for (const page of [dm, table]) {
@@ -78,7 +81,8 @@ export default async function (t) {
 
   // A spot is chosen, then she Dashes: what is left goes up at once.
   await ana.getByTestId('pick-back').click();
-  await quietFor(ana, 800); // (the map makes room for the smaller panel first)
+  // (the phone zoomed out to show the area, and goes back a moment after: a square is only `unit` pixels again then)
+  await until(async () => Math.abs((await zoom()) - usual) < 0.5, 'the map is back from the area she aimed');
   const here = await centre(ana.getByTestId('token-Ana'));
   await ana.touchscreen.tap(here.x + unit, here.y);
   await ana.getByTestId('move-path').waitFor();

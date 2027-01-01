@@ -103,20 +103,35 @@ function fits(m: Move, s: Situation): boolean {
  * can't, more before less, and what costs a big spell slot a little later than what is free.
  */
 export function rankMoves<T extends Move>(moves: T[], s: Situation): { move: T; why: string | null }[] {
-  const state = s.target?.state;
-  const score = (m: T) => {
-    // (two d20 and the lower counts: about a third fewer hits)
-    let v = (m.worth * (warningOf(m, s) ? 0.65 : 1)) / (1 + 0.15 * (m.slot?.level ?? 0));
-    if (m.only === 'dying') v += 4;
-    // Healing leads for someone hurt or down, and trails for someone unhurt.
-    if (m.heals) v += state === 'dying' || state === 'bloodied' ? 100 : state === 'hurt' ? 5 : -100;
-    return v;
-  };
   return moves
     .filter((m) => fits(m, s))
-    .map((move, i) => ({ move, why: whyNot(move, s), v: score(move), i }))
+    .map((move, i) => ({ move, why: whyNot(move, s), v: valueOf(move, s), i }))
     .sort((a, b) => Number(!!a.why) - Number(!!b.why) || b.v - a.v || a.i - b.i)
     .map(({ move, why }) => ({ move, why }));
+}
+
+/** How good a move is right now. */
+function valueOf(m: Move, s: Situation): number {
+  const state = s.target?.state;
+  // (two d20 and the lower counts: about a third fewer hits)
+  let v = (m.worth * (warningOf(m, s) ? 0.65 : 1)) / (1 + 0.15 * (m.slot?.level ?? 0));
+  if (m.only === 'dying') v += 4;
+  // Healing leads for someone hurt or down, and trails for someone unhurt.
+  if (m.heals) v += state === 'dying' || state === 'bloodied' ? 100 : state === 'hurt' ? 5 : -100;
+  return v;
+}
+
+/** What kind of choice it is: two that do much the same don't both need to be offered. */
+const sortOf = (m: Move) => (m.heals ? 'heal' : m.cost === 'offhand' || m.cost === 'nick' ? 'second' : !m.slot ? (m.shootsPast === undefined ? 'strike' : 'shoot') : m.slot.level ? (m.on.includes('ground') ? 'area' : 'spell') : 'cantrip');
+
+/**
+ * The few good choices at the start of a turn, before anyone is tapped: the best move of each kind,
+ * with whom it suits best. Small tricks (Grapple, Shove) and what can't be used now are left out.
+ */
+export function bestMoves<T extends Move>(moves: T[], around: Situation[], most: number): { move: T; at: number }[] {
+  const all = around.flatMap((s, at) => moves.filter((m) => m.worth >= 2 && fits(m, s) && !whyNot(m, s)).map((move) => ({ move, at, v: valueOf(move, s) }))).filter((x) => x.v > 0).sort((a, b) => b.v - a.v || a.at - b.at);
+  const sorts = new Set<string>();
+  return all.filter((x) => !sorts.has(sortOf(x.move)) && sorts.add(sortOf(x.move))).slice(0, most).map(({ move, at }) => ({ move, at }));
 }
 
 /** The average of dice in words: "2d6+3 fire" is 10. */

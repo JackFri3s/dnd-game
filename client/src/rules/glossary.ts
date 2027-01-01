@@ -43,7 +43,7 @@ export const GLOSSARY: Term[] = [
 
   // Combat
   { id: 'armor-class', group: 'Combat', name: 'Armor Class (AC)', text: 'How hard a creature is to hit. An attack hits if d20 + the attack bonus is at least the target\'s AC.' },
-  { id: 'cover', group: 'Combat', name: 'Cover', text: 'Things between you and an attacker protect you. Half cover (a low wall, furniture, another creature): +2 to AC and Dexterity saves. Three-quarters cover (an arrow slit, a thick tree): +5. Total cover (a full wall): you can\'t be targeted directly.' },
+  { id: 'cover', group: 'Combat', name: 'Cover', text: 'Things between you and an attacker protect you. Half cover (a low wall, furniture, another creature): +2 to AC and Dexterity saves. Three-quarters cover (an arrow slit, a thick tree): +5. Total cover (a full wall): you can\'t be targeted directly. While you choose a target the map marks it: ½, ¾, or a cross for total cover.' },
   { id: 'surprise', group: 'Combat', name: 'Surprise', text: 'If a fight starts while you\'re caught off guard, you roll initiative with disadvantage.' },
   { id: 'resistance', group: 'Combat', name: 'Resistance, vulnerability, immunity', text: 'Resistance halves damage of that type, vulnerability doubles it, and immunity means none is taken.' },
 

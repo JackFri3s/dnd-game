@@ -28,7 +28,12 @@ export default async function (t) {
   check((await door.getAttribute('class')).includes('closed'), 'the front door starts closed');
 
   // Walking out through the closed front door is refused.
-  const tok = await centre(ana.getByTestId('token-Ana'));
+  // (in the new place the phone first has to look at Ana: asked sooner, she is still off the screen)
+  const tok = await until(async () => {
+    const at = await centre(ana.getByTestId('token-Ana'));
+    const [, , square, x, y] = (await ana.locator('[data-camera]').getAttribute('data-camera')).split(',').map(Number);
+    return Math.hypot(at.x - x, at.y - y) < square && at;
+  }, 'the phone looks at Ana');
   const d = await centre(door);
   const out = { x: tok.x + (d.x - tok.x) * 2.2, y: tok.y + (d.y - tok.y) * 2.2 };
   const walkOut = () => drag(ana, tok, out, 6);

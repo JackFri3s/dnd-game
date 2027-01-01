@@ -1,7 +1,7 @@
 // Something that isn't on any list: a player says what they try, the DM picks a check and a
 // number (never sent to the players), and everyone sees how it went. The DM can also ask for
 // a roll with nothing typed, outside a fight too, or roll in secret.
-import { addMonster, check, dragNear, startGame, toTurnOf } from './helpers.mjs';
+import { addMonster, check, dragNear, startGame, toTurnOf, openMore } from './helpers.mjs';
 
 export default async function (t) {
   const { table, dm, phones } = await startGame(t, { players: ['Ana', 'Ben'], characters: [{ hp: 40 }, { hp: 40 }] });
@@ -41,6 +41,7 @@ export default async function (t) {
   for (const p of phones) await p.getByTestId('roll-initiative').click();
   await dm.getByTestId('begin-combat').click();
   await toTurnOf(dm, ana);
+  await openMore(ana);
   await ana.getByTestId('near-Goblin Boss').click();
   await ana.getByTestId('something-else').click();
   await ana.getByLabel('What do you want to try?').fill('I kick the table over at him');

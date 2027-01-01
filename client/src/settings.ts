@@ -108,6 +108,20 @@ export function usePanelSide(): PanelSide {
   return wide ? 'right' : 'bottom';
 }
 
+const HAND = '(max-width: 560px), (max-height: 500px) and (max-width: 950px)';
+
+/** A phone, upright or sideways: the DM's fight shows one thing to do, the rest a tap away. */
+export function useHandheld(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      const mq = window.matchMedia(HAND);
+      mq.addEventListener('change', changed);
+      return () => mq.removeEventListener('change', changed);
+    },
+    () => window.matchMedia(HAND).matches,
+  );
+}
+
 /** The Settings page, remembering the page it was opened from (a game) to go back to. */
 export function settingsLink() {
   return `/settings?from=${encodeURIComponent(location.pathname + location.search)}`;

@@ -1,6 +1,6 @@
 // The fight on small screens: aiming a big area on a 360x740 phone, ideas above the keyboard,
 // the DM's windows beside the creatures and never over them, and the DM's map showing the fight.
-import { addMonster, centre, check, dragNear, nextTurnUntil, startGame, toTurnOf, until } from './helpers.mjs';
+import { addMonster, centre, check, dragNear, nextTurnUntil, startGame, toTurnOf, until, openMore } from './helpers.mjs';
 
 export default async function (t) {
   const { dm, phones } = await startGame(t, {
@@ -35,6 +35,7 @@ export default async function (t) {
   await until(async () => (await scale()) > 40, 'back to the fight');
 
   // Fireball on the goblins with Ana in it: all of it shows, without scrolling.
+  await openMore(ana);
   await ana.getByTestId('near-Goblin Warrior').click();
   await ana.getByTestId('do-Fireball').click();
   await ana.getByTestId('area-warning').waitFor();

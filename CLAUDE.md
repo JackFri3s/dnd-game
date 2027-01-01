@@ -55,6 +55,8 @@ Once the plan is set, write the smallest change that does all of it:
 - Build the whole feature first, writing its tests as you go. No typecheck, tests or measurements in between.
 - Then one run: `typecheck`, `lint:unused`, `test:unit`, the browser tests of what changed, and tap speed if the map or its state changed. CI runs the full suite (no browser tests when only Markdown changed; on `main`, nothing again for a commit that already passed a full run on a branch).
 - Something failed: fix it and re-run only that.
+- An unreliable test is fixed the first time it fails, not just re-run. Wait for the thing itself, never a fixed time.
+- Changes that have Noah's yes go live together: one branch, `state.md` and the to-do list written first, one full run.
 - Every push starts CI, so a push that only saves unfinished work has `[skip ci]` in its last commit message. The finished commit doesn't.
 
 ## Rules that must hold
@@ -94,7 +96,8 @@ https://claude.ai/artifact/6NeaFmrN9aMHKyiaUHdwdD, collection `items`: the only 
 
 ## Working with Noah
 - He doesn't open threads to give permission: questions and approvals go through the coordinator to the project chat.
-- Keep it short and simple, helpers too: plain words, no fluff, only what he needs. Few updates: a result, a question or a real problem. Helpers report in a few lines.
+- Keep it short and simple, helpers too: plain words, no fluff, only what he needs. Helpers report in a few lines.
+- No check-ins or progress updates, between chats either: a thread writes when it's done or stuck, or has a question.
 - Noah decides: design, big moments, high-risk changes. Say plainly what changed, what is live and what isn't. Short replies, sharp separate pictures, no time estimates in days or weeks.
 - "Progress report": check the real state, then one table (what, percentage with a small bar, one plain line), an overall percentage for the next time live, what Noah has to do, what comes next.
   25% designed and agreed, 60% built, 75% checked, 90% every test passed and waiting for his yes, 100% live.

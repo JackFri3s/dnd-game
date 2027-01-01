@@ -1,6 +1,6 @@
 // A fight on the shared screens: the number at the creature itself, one line saying what
 // happened, who is now and next, and Bloodied for everyone (the hit points only for the DM).
-import { addMonster, centre, check, dragNear, quietFor, startGame, toTurnOf, until } from './helpers.mjs';
+import { addMonster, centre, check, dragNear, quietFor, startGame, toTurnOf, until, openMore } from './helpers.mjs';
 
 export default async function (t) {
   const { table, dm, phones } = await startGame(t, { players: ['Ana'], characters: [{ cls: 'fighter', hp: 40, items: [['mace', 'Mace']] }] });
@@ -22,6 +22,7 @@ export default async function (t) {
   check(bar.x + bar.width <= code.x, 'the turn order covers the game code');
 
   // The DM knocks the ogre down to half: every screen says Bloodied, only the DM has the number.
+  await openMore(ana);
   await ana.getByTestId('near-Ogre').click();
   check(!/Bloodied/.test(await ana.getByTestId('combat-bar').innerText()), 'not Bloodied yet');
   await dm.locator('.turn-order .turn-name', { hasText: 'Ogre' }).click();
@@ -64,4 +65,38 @@ export default async function (t) {
   await dm.getByRole('button', { name: 'New pre-made character' }).click();
   await dm.getByRole('heading', { name: 'Make your character' }).waitFor();
   await dm.locator('.back-link').click({ timeout: 5000 });
+
+  // There, what to do now is on the screen without scrolling, and it is one red button.
+  await dm.setViewportSize({ width: 360, height: 640 });
+  await dm.getByTestId('tab-combat').click();
+  const now = async (id, message) => {
+    const b = await until(() => dm.getByTestId(id).boundingBox(), message);
+    check(b.y > 0 && b.y + b.height <= 640 && b.height >= 44, `${message}: ${JSON.stringify(b)}`);
+    check((await dm.locator('.dm-panel .button.primary').count()) === 1, 'one red button at a time');
+  };
+  await now('next-turn', "Ana's turn can be ended");
+  await dm.getByTestId('next-turn').click();
+  await dm.getByTestId('fight-now').filter({ hasText: 'Ogre' }).waitFor();
+  await now('helper-do', 'the suggested attack is there');
+  // Choosing an attack by hand says so, and can be called off.
+  await dm.getByRole('button', { name: 'Attack with Greatclub' }).click();
+  await dm.getByTestId('target-bar').getByRole('button', { name: 'Cancel' }).click();
+  // The whole order, and the creature's hit points and turn, are one tap away.
+  await dm.getByTestId('turn-strip').click();
+  await dm.getByTestId('end-fight').waitFor();
+  await dm.getByTestId('turn-strip').click();
+  await dm.getByTestId('fight-about').click();
+  await dm.getByTestId('turn-use').waitFor();
+  await dm.getByTestId('fight-about').click();
+  // What it rolled stands in the panel, not over the map, and then its turn can end.
+  await dm.getByTestId('helper-do').click();
+  await dm.getByTestId('combat-panel').getByTestId('attack-result').waitFor();
+  await now('next-turn', "the ogre's turn can be ended");
+  // The last enemy falls: ending the fight comes first.
+  await dm.getByTestId('fight-about').click();
+  await dm.getByLabel('Hit points for Ogre').fill('99');
+  await dm.getByRole('button', { name: 'Damage' }).click();
+  await now('fight-over', 'the fight can be ended');
+  await dm.getByTestId('fight-over').click();
+  await dm.getByTestId('combat-panel').waitFor({ state: 'detached' });
 }

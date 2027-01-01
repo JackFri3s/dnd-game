@@ -185,10 +185,18 @@ export function whichFirst(waits) {
   return Promise.race(named);
 }
 
+/** In a fight, on the phone with nothing tapped: opens "More" (who is around, Dash and Dodge, something else). */
+export async function openMore(page) {
+  const more = page.getByTestId('fight-more');
+  await more.waitFor();
+  if ((await more.getAttribute('aria-expanded')) === 'false') await more.click();
+}
+
 /** In a fight, on the phone: every card the character has ("All my actions and spells"). */
 export async function allActions(page) {
   if (await page.getByTestId('fight-all').count()) return;
   if (await page.getByTestId('pick-back').count()) await page.getByTestId('pick-back').click();
+  await openMore(page);
   await page.getByTestId('all-actions').click();
   await page.getByTestId('fight-all').waitFor();
 }
