@@ -238,6 +238,7 @@ export const diceRoll = rules<DiceRoll>()({
   total: 'all',
   at: 'all',
   outcomes: rollOutcome,
+  damageDice: { sides: 'all', rolls: 'all' },
   unseen: 'dm',
 });
 
@@ -447,7 +448,7 @@ const houseRules = rules<HouseRules>()({ encumbrance: 'all', flanking: 'all', cr
 
 const soundSettings = rules<SoundSettings>()({ ambience: 'all', music: 'all', volume: 'all', dice: 'all' });
 
-const campaignSettings = rules<CampaignSettings>()({ miniatures: 'all', grid: 'all', fog: 'all', fogLook: 'all', time: 'all', daylight: 'all', weather: 'all', house: houseRules, voices: 'all', sound: soundSettings });
+const campaignSettings = rules<CampaignSettings>()({ miniatures: 'all', rollingDice: 'all', grid: 'all', fog: 'all', fogLook: 'all', time: 'all', daylight: 'all', weather: 'all', house: houseRules, voices: 'all', sound: soundSettings });
 
 const partyStash = rules<PartyStash>()({ gold: 'all', items: characterItem });
 

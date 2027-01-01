@@ -14,8 +14,7 @@ and then, music and dice. Which play when: `client/src/sounds.ts`. Playing them:
 - Small sounds go by the clock (`littleSound`), so both devices play the same ones without asking.
 - Loudness is the same for all: backgrounds and small sounds -24 LUFS, music -18.
 - Dice: a knock for every bounce that is seen, cut out of the dice recordings (`KNOCKS`), at that moment and from that
-  side. They go past the compressor and everything else goes down to 0.3 while they roll: before, each roll did start its recording, but no louder than the
-  music around it. A roll only the DM knows of makes no sound on any device.
+  side. They go past the compressor, about 5 dB over the battle music. A roll only the DM knows of makes no sound on any device.
 - Until somebody taps the Main Screen or presses a key the browser allows no sound: it says so in one line (`sound-hint`).
 
 ## Where the files are

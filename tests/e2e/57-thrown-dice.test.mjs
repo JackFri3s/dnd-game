@@ -28,6 +28,18 @@ export default async function (t) {
   await table.getByTestId('table-roll').filter({ hasText: 'Ana' }).locator('.roll-total strong', { hasText: new RegExp(`^${total}$`) }).waitFor();
   await until(async () => (await table.getByTestId('table-roll').count()) === 0, 'what it says goes again', { timeout: 6500 });
   await canvas.waitFor({ state: 'hidden' });
+  // (the numbers at the creatures are painted over the dice)
+  const z = (selector) => table.locator(selector).evaluate((el) => Number(getComputedStyle(el).zIndex));
+  check((await z('.map-hits')) > (await z('.dice-layer')), 'dice lie under the numbers');
+
+  // The DM's switch: no dice, the card instead.
+  await dm.getByTestId('open-main-screen').click();
+  await dm.getByTestId('rolling-dice').uncheck();
+  await table.locator('.dice-layer').waitFor({ state: 'detached' });
+  await ana.getByRole('button', { name: 'Strength check' }).click();
+  await table.locator('.roll-toast').filter({ hasText: 'Ana' }).first().waitFor();
+  await dm.getByTestId('rolling-dice').check();
+  await table.locator('.dice-layer').waitFor({ state: 'attached' });
 
   // A monster the players see, and one they don't.
   await addMonster(dm, 'goblin war', 'Goblin Warrior');

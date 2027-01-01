@@ -31,7 +31,8 @@ const KINDS: Kind[] = [4, 6, 8, 10, 12, 20];
 /** The dice to throw for a roll. None: nothing was rolled, or it isn't for these eyes. */
 export function diceOf(roll: DiceRoll): DieThrown[] {
   if (roll.unseen?.by || fromNobody(roll)) return [];
-  const all = roll.groups.flatMap((g) => {
+  const groups = [...roll.groups, ...(roll.damageDice ?? []).map((g) => ({ ...g, kept: g.rolls }))];
+  const all = groups.flatMap((g) => {
     const kept = [...g.kept];
     return g.rolls.flatMap((v): DieThrown[] => {
       const at = kept.indexOf(v);

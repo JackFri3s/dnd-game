@@ -94,6 +94,7 @@ export const tableRequests = {
     room.settings = {
       ...room.settings,
       ...(typeof s.miniatures === 'boolean' ? { miniatures: s.miniatures } : {}),
+      ...(typeof s.rollingDice === 'boolean' ? { rollingDice: s.rollingDice } : {}),
       ...(typeof s.fog === 'boolean' ? { fog: s.fog } : {}),
       ...(s.fogLook === 'land' || s.fogLook === 'open' ? { fogLook: s.fogLook } : {}),
       ...(typeof s.grid === 'boolean' ? { grid: s.grid } : {}),

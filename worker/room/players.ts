@@ -102,8 +102,10 @@ function stillInPicture(room: StoredRoom, t: Token): boolean {
 const asFigure = ({ id, x, y, name, label, color, kind, ownerId, speedFt, npcId, look, face, stood }: Token): Token => ({ id, x, y, name, label, color, kind, ownerId, speedFt, npcId, look, face, stood });
 
 /** A roll as players get it: nothing of a creature they couldn't see when it was rolled (null: nothing left). */
-export function rollSeen({ unseen, ...roll }: DiceRoll): DiceRoll | null {
-  if (!unseen) return strip(roll, diceRoll);
+export function rollSeen({ unseen, ...full }: DiceRoll): DiceRoll | null {
+  if (!unseen) return strip(full, diceRoll);
+  // (damage dice would tell that someone out of sight did it, or was hit)
+  const { damageDice: _hidden, ...roll } = full;
   const outcomes = roll.outcomes?.filter((o) => (o.targetId ? !unseen.targets.includes(o.targetId) : !unseen.by));
   const names = (roll.outcomes ?? []).filter((o) => o.targetId && unseen.targets.includes(o.targetId)).map((o) => o.target);
   if (unseen.by && !outcomes?.length) return null;

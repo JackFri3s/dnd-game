@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Attempt, ReactionCard, Token } from '../../shared/protocol.ts';
+import type { Attempt, DiceRoll, ReactionCard, Token } from '../../shared/protocol.ts';
 import { Game } from '../../worker/room/game.ts';
 import { attacksRequests } from '../../worker/room/handlers/attacks.ts';
 import { attemptRequests } from '../../worker/room/handlers/attempts.ts';
@@ -340,4 +340,22 @@ test('Bane: who resists is told apart, and a quiet spell on itself stays with th
   assert.deepEqual([t.got('ana', 'strikes').length, t.got('tv', 'dice').length], before);
   assert.equal(t.got('dm', 'strikes').length, 2);
   assert.equal(forPlayers(fullState(t.room, []), t.room, null).rolls!.length, 1);
+});
+
+test('a hit sends its damage dice to be thrown, a miss none, and nothing from someone unseen', async () => {
+  const t = setup([ana(5.5, 5.5), tok('g1', 6.5, 5.5)]);
+  const dice = () => t.got('tv', 'dice').at(-1)!.roll.damageDice;
+  // (a natural 1 misses whatever the bonus: again until it hits)
+  let roll;
+  do ({ roll } = (await strike(t, 'dm', 'g1', { anyway: true })) as never as { roll: DiceRoll });
+  while (roll.outcomes![0].result === 'miss');
+  assert.deepEqual(dice().map((g: Got) => [g.sides, g.rolls.length]), [[6, roll.outcomes![0].result === 'crit' ? 2 : 1]]);
+  t.room.tokens.ana.stats!.ac = 40;
+  do ({ roll } = (await strike(t, 'dm', 'g1', { anyway: true, toHit: 0 })) as never as { roll: DiceRoll });
+  while (roll.outcomes![0].result !== 'miss'); // (a natural 20 hits whatever the AC)
+  assert.equal(dice(), undefined);
+  t.room.tokens.ana.stats!.ac = 1;
+  t.room.tokens.g1.hidden = true;
+  await strike(t, 'dm', 'g1', { anyway: true });
+  assert.equal(dice(), undefined);
 });

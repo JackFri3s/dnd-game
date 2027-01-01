@@ -14,6 +14,9 @@ interface Spot {
 /** What dice shouldn't lie on: a creature or another die (`r`), or a box on the screen. */
 export type Busy = (Spot & { r: number }) | { x0: number; y0: number; x1: number; y1: number };
 
+/** Where the numbers of a blow stand: above a creature (`r`: as in `Busy`). */
+export const numbersOf = ({ x, y, r }: Spot & { r: number }): Busy => ({ x0: x - 2 * r, x1: x + 2 * r, y0: y - 4 * r, y1: y });
+
 export interface Throw {
   dice: Flight[];
   /** When everything lies still (ms). */
@@ -125,7 +128,7 @@ function roll(bodies: Body[], half: { w: number; h: number }) {
           const u = add(b.v, cross(b.w, arm));
           if (u[2] >= 0) continue;
           const turn = arm[0] * arm[0] + arm[1] * arm[1];
-          const bounce = u[2] < -b.r * 3.2 ? 0.46 : 0;
+          const bounce = u[2] < -b.r * 3.2 ? 0.24 : 0;
           const push = (-(1 + bounce) * u[2]) / (1 + turn / inertia);
           hit(b, t, push);
           b.v[2] += push;
@@ -152,7 +155,7 @@ function roll(bodies: Body[], half: { w: number; h: number }) {
         if (over <= 0 || b.v[i] * out <= 0) continue;
         hit(b, t, Math.abs(b.v[i]) * 0.8);
         b.p[i] = out * (edge - b.r * WALL);
-        b.v[i] *= -0.6;
+        b.v[i] *= -0.4;
         b.w = add(b.w, i ? [0, 0, b.v[0] / b.r] : [0, 0, -b.v[1] / b.r], 0.3 * out);
       }
       const calm = Math.hypot(...b.v) < b.r * 0.5 && Math.hypot(...b.w) < 0.8 && b.p[2] < b.r;
@@ -265,7 +268,7 @@ export function throwDice(ask: ThrowAsk): Throw {
   for (let turn = 0; turn < (ask.dice.length > 10 ? 1 : ask.dice.length > 6 ? 2 : ask.dice.length > 2 ? 3 : 5); turn++) {
     const lean = some(-0.5, 0.5) - (ask.along - 0.5) * 0.7;
     const go = unit(add(inward, across, lean));
-    const speed = Math.min(deep, 1500) * (ask.short ? some(1.5, 2.1) : some(2.2, 3.4)) + base * 4;
+    const speed = Math.min(deep, 1500) * (ask.short ? some(1.1, 1.5) : some(1.5, 2.3)) + base * 3;
     const from = add([inward[0] * -(w / 2), inward[1] * -(h / 2), 0], across, (ask.along - 0.5) * wide * (inward[1] < 0 || inward[0] > 0 ? -1 : 1));
     const bodies = ask.dice.map((d, i): Body => {
       const r = base * SIZE[d.kind];
@@ -275,9 +278,9 @@ export function throwDice(ask: ThrowAsk): Throw {
       const way = unit(add(go, across, some(-0.16, 0.16)));
       const roller = cross([0, 0, 1], way);
       return {
-        kind: d.kind, r, p: [p[0], p[1], r * some(2.2, 4)], v: [way[0] * v, way[1] * v, r * some(-6, 5)],
+        kind: d.kind, r, p: [p[0], p[1], r * some(1.6, 2.6)], v: [way[0] * v, way[1] * v, r * some(-4, 2)],
         q: qunit([some(-1, 1), some(-1, 1), some(-1, 1), some(-1, 1)]),
-        w: add(add([0, 0, 0], roller, (v / r) * some(0.7, 1.1)), [some(-6, 6), some(-6, 6), some(-9, 9)]), still: 0, hitAt: -1,
+        w: add(add([0, 0, 0], roller, (v / r) * some(0.6, 0.9)), [some(-3, 3), some(-3, 3), some(-5, 5)]), still: 0, hitAt: -1,
       };
     });
     const run = roll(bodies, { w: w / 2, h: h / 2 });

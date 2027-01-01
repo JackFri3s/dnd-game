@@ -12,8 +12,8 @@ const RETRY = 30_000;
 /** Playing along with the Main Screen: how long to wait for its next recording before playing this one again (s). */
 const ALONG_WAIT = 60;
 
-/** How much louder than recorded the dice are: a knock is over before an ear has measured it. */
-const DICE_LOUD = 2.6;
+/** How much louder than recorded the dice are: about 5 dB over the battle music. */
+const DICE_LOUD = 2.1;
 
 const fetchSound = async (file: string) => {
   const res = await fetch(`/api/sound/${file}`);
@@ -125,8 +125,6 @@ class SoundEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private small!: GainNode;
-  /** Everything but the dice, and the dice. */
-  private under!: GainNode;
   private knocks!: GainNode;
   private place!: Layer;
   private extra!: Layer;
@@ -159,8 +157,7 @@ class SoundEngine {
       this.ctx = ctx;
       this.master = ctx.createGain();
       this.master.gain.value = 0;
-      this.under = ctx.createGain();
-      this.master.connect(ctx.createDynamicsCompressor()).connect(this.under).connect(ctx.destination);
+      this.master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
       // Dice go past all that: the compressor would press a short knock down into the music. Made
       // louder, with their tips rounded off so that nothing cracks.
       this.knocks = ctx.createGain();
@@ -317,18 +314,9 @@ class SoundEngine {
     return load.catch(() => null);
   }
 
-  /** The rest goes down for a moment, so the dice are heard over it. */
-  private duck(from: number, to: number) {
-    const now = this.ctx!.currentTime;
-    this.under.gain.cancelScheduledValues(now);
-    this.under.gain.setTargetAtTime(0.3, now + from, 0.05);
-    this.under.gain.setTargetAtTime(1, now + to, 0.35);
-  }
-
   /** Dice clatter somewhere (a screen that doesn't throw them itself): a throw or two, more for a handful. */
   dice(count = 1) {
     if (!count || !this.ctx || !this.running || !this.scene?.dice) return;
-    this.duck(0, 0.7);
     for (let d = 0; d < Math.min(3, Math.ceil(count / 2)); d++) {
       const file = this.pick('dice', DICE);
       if (file) setTimeout(() => void this.once(file, 1 - d * 0.2, Math.random() - 0.5, this.knocks), d * 90);
@@ -348,7 +336,6 @@ class SoundEngine {
         if (h.hard > last.hard) heard[heard.length - 1] = h;
       } else heard.push(h);
     }
-    if (heard.length) this.duck(0, heard[heard.length - 1].at / 1000 + 0.1);
     for (const h of heard) {
       const [file, from, long] = KNOCKS[Math.floor(Math.random() * KNOCKS.length)];
       const loud = 0.3 + 0.7 * Math.sqrt(h.hard);

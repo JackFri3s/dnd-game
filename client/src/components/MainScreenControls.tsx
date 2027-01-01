@@ -114,6 +114,12 @@ export function MainScreenControls({ store, state, dmCamera, onCentre }: { store
           : 'Everything on it faces the bottom edge. Turn this on when players sit all around a screen lying flat.'}
       </p>
 
+      <label className="check">
+        <input type="checkbox" checked={state.settings.rollingDice !== false} onChange={(e) => run(store.request('campaign:settings', { settings: { rollingDice: e.target.checked } }))} data-testid="rolling-dice" />
+        Rolling dice
+      </label>
+      <p className="hint">Rolls are thrown as dice over the map. Off: they show as cards.</p>
+
       <SoundControls state={state} set={(sound) => run(store.request('campaign:settings', { settings: { sound } }))} />
 
       <h3 className="label-caps">Miniatures</h3>

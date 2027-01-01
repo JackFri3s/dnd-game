@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DiceRoll, RoomState, Side } from '../../../shared/protocol.ts';
 import { DiceView, FADE_MS, type Shown } from '../dice/draw.ts';
-import { throwDice, type Busy } from '../dice/throw.ts';
+import { numbersOf, throwDice, type Busy } from '../dice/throw.ts';
 import { READABLE, diceOf, diceStill, readingTime, rollsFor } from '../dice/when.ts';
 import type { ThrownRoll } from '../game.ts';
 import { SIDE_ROTATION, facingSide } from '../seats.ts';
@@ -96,7 +96,7 @@ export function DiceThrows({ state, thrown, told, points, screen, upright, onBro
     const ms = still ? 1 : Math.max(500, at + rollsFor(roll, fight) - Date.now());
     const hand = handOf(state, roll.byId, upright);
     const reads: Side = upright ? 'bottom' : hand.side;
-    const busy: Busy[] = [...points];
+    const busy: Busy[] = [...points, ...points.map(numbersOf)];
     for (const el of document.querySelectorAll(PLATES)) {
       const b = el.getBoundingClientRect();
       if (b.width) busy.push({ x0: b.left - 8, y0: b.top - 8, x1: b.right + 8, y1: b.bottom + 8 });

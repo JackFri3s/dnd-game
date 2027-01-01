@@ -242,11 +242,12 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
   useWakeLock(true);
   useFullscreenKey();
   const bubbles = useBubbles(state);
-  const strikes = useStrikes(store, true);
+  // (a browser that can't draw them, or the DM's switch: the rolls show as cards)
+  const [diceBroken, setDiceBroken] = useState(false);
+  const noDice = diceBroken || state.settings?.rollingDice === false;
+  const strikes = useStrikes(store, !noDice);
   useBlowSounds(strikes);
   const { waits, aims, thrown } = useGame(store);
-  // (a browser that can't draw them shows the rolls as cards)
-  const [diceBroken, setDiceBroken] = useState(false);
   const wantsSound = useSettings().sound !== 'off';
   const [screen, setScreen] = useState({ w: window.innerWidth, h: window.innerHeight });
   useEffect(() => {
@@ -295,10 +296,10 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
         {waits.length > 0 && <WaitingBar waits={waits} />}
       </div>
       <RecapOverlay state={state} />
-      <RollToasts state={state} flat={!state.table.flat} avoid={{ points: tokenSpots, screen }} told={diceBroken ? toldElsewhere : [...toldElsewhere, ...thrown.filter((t) => diceOf(t.roll).length).map((t) => t.roll.id)]} />
-      {!diceBroken && <DiceThrows state={state} thrown={thrown} told={new Set(toldElsewhere)} points={tokenSpots} screen={screen} upright={!state.table.flat} onBroken={() => setDiceBroken(true)} />}
+      <RollToasts state={state} flat={!state.table.flat} avoid={{ points: tokenSpots, screen }} told={noDice ? toldElsewhere : [...toldElsewhere, ...thrown.filter((t) => diceOf(t.roll).length).map((t) => t.roll.id)]} />
+      {!noDice && <DiceThrows state={state} thrown={thrown} told={new Set(toldElsewhere)} points={tokenSpots} screen={screen} upright={!state.table.flat} onBroken={() => setDiceBroken(true)} />}
       <div className="attempt-edge">
-        <AttemptResult state={state} after={diceBroken ? 0 : 1550} />
+        <AttemptResult state={state} after={noDice ? 0 : 1550} />
       </div>
       <TableHandout state={state} />
       {isTooDark(state) && (
@@ -321,7 +322,7 @@ function TableBoard({ state, code, connected }: { state: RoomState; code: string
         </span>
         {state.settings?.miniatures && !state.table.calibrated ? <span className="hint">Not calibrated: the DM can calibrate for miniatures.</span> : <ScaleBar pxPer5ft={scale} />}
       </div>
-      <TableSound state={state} wanted={wantsSound} thrown={!diceBroken} hint report={(playing) => store.request('sound:playing', { playing })} />
+      <TableSound state={state} wanted={wantsSound} thrown={!noDice} hint report={(playing) => store.request('sound:playing', { playing })} />
     </main>
   );
 }

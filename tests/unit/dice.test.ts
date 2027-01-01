@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Timetable } from '../../client/src/board/fx/when.ts';
 import { solid, turned, type Kind } from '../../client/src/dice/solids.ts';
-import { throwDice } from '../../client/src/dice/throw.ts';
+import { numbersOf, throwDice } from '../../client/src/dice/throw.ts';
 import { diceOf } from '../../client/src/dice/when.ts';
 import type { DiceRoll, Side } from '../../shared/protocol.ts';
 import { rollSeen } from '../../worker/room/players.ts';
@@ -50,6 +50,26 @@ test('which dice are thrown for a roll', () => {
   assert.deepEqual(diceOf(roll({ groups: [{ sides: 100, rolls: [100, 45, 3], kept: [100, 45, 3], total: 148 }] })).map((d) => [d.kind, d.value]), [[100, 10], [10, 10], [100, 4], [10, 5], [100, 10], [10, 3]]);
   assert.equal(diceOf(roll({ groups: [{ sides: 4, rolls: [7], kept: [7], total: 7 }] }))[0].kind, 8, 'a number the die doesn’t have: the next one that does');
   assert.equal(diceOf(roll({ groups: [] })).length, 0);
+});
+
+test('the damage dice of a hit are thrown with its d20, unless someone unseen is in it', () => {
+  const damageDice = [{ sides: 6, rolls: [3, 5] }];
+  assert.deepEqual(diceOf(roll({ damageDice })).map((d) => [d.kind, d.value, d.dropped]), [[20, 14, false], [6, 3, false], [6, 5, false]]);
+  const outcomes = [{ target: 'Ana', targetId: 'a', result: 'hit' as const, damage: 8 }];
+  assert.deepEqual(rollSeen(roll({ damageDice, outcomes }))!.damageDice, damageDice);
+  assert.equal(rollSeen(roll({ damageDice, outcomes, unseen: { by: true, targets: [] } }))!.damageDice, undefined);
+  assert.equal(rollSeen(roll({ damageDice, outcomes, unseen: { targets: ['a'] } }))!.damageDice, undefined);
+});
+
+test('dice leave the room above a creature free for its numbers', () => {
+  const creatures = [{ x: 640, y: 360, r: 40 }, { x: 760, y: 330, r: 70 }, { x: 500, y: 300, r: 40 }];
+  const busy = [...creatures, ...creatures.map(numbersOf)];
+  for (let i = 0; i < 20; i++) {
+    const dice = Array.from({ length: 8 }, () => ({ kind: 6 as Kind, value: 1 + (i % 6), dropped: false }));
+    const t = throwDice({ dice, side: SIDES[i % 4], reads: 'bottom', along: 0.5, screen, busy, label: { w: 96, h: 58 }, ms: 900, seed: `numbers ${i}`, short: true });
+    for (const d of t.dice)
+      for (const c of creatures) assert.ok(!(Math.abs(d.rest.x - c.x) < 2 * c.r && d.rest.y > c.y - 4 * c.r && d.rest.y < c.y), `throw ${i}: not where a number stands`);
+  }
 });
 
 test('nothing is thrown for someone players can’t see, not even on the DM’s device', () => {

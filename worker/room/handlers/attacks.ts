@@ -258,6 +258,7 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
   const notes: string[] = adv.reasons.length ? [`${adv.mode === 'adv' ? 'advantage' : adv.mode === 'dis' ? 'disadvantage' : 'cancelled out'}: ${adv.reasons.join(', ')}`] : [];
   if (cover.level) notes.push(`${coverText(cover.level)} from ${cover.by.join(', ')}`);
   if (shieldNote) notes.push(shieldNote);
+  let damageDice: DiceRoll['damageDice'];
   if (hit) {
     const sneak = msg.sneakAttack && !(combat?.used[attacker.id]?.sneak) ? diceList([msg.sneakAttack]) : [];
     if (sneak.length && combat) markUsed(combat, attacker.id, { sneak: true });
@@ -279,6 +280,7 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
       `${attacker.name}: damage${crit ? (critMax ? ' (critical hit: extra dice at their maximum)' : ' (critical hit: dice doubled)') : ''}`,
       parts.flatMap((p) => p.dice.map((g) => ({ sides: g.sides, count: g.count * (crit && !critMax ? 2 : 1) }))),
     );
+    damageDice = parts.flatMap((p) => p.dice).map((g, i) => ({ sides: g.sides, rolls: asked[i] ?? [] }));
     let k = 0;
     const allRolls: number[] = [];
     let bonusTotal = 0;
@@ -321,7 +323,7 @@ async function attackWith(ctx: Ctx, attacker: Token, target: Token, msg: AttackM
   const roll = game.recordRoll(room, {
     id: crypto.randomUUID(), byId: me!.id, byName: attacker.name,
     label: `${attacker.name} attacks ${target.name}: ${cleanTitle(msg.label) || 'attack'} (AC ${ac})`,
-    groups, modifier: toHit + blessed.total, total: rollTotal, at: Date.now(), outcomes: [outcome],
+    groups, modifier: toHit + blessed.total, total: rollTotal, at: Date.now(), outcomes: [outcome], ...(damageDice?.length ? { damageDice } : {}),
   }, undefined, attacker);
   // (a hit that was no spell and not from close by was shot or thrown)
   game.struck(room, roll, attacker, { with: cleanTitle(msg.label) || 'attack', how: attackCast || opts.spellBeam || opts.from ? 'spell' : melee ? 'melee' : 'ranged', ...struckWith(attackCast?.spell ?? opts.spellBeam, msg.weapon), ...(msg.damageType ? { damageType: String(msg.damageType).slice(0, 20) } : {}) }, () => (guard && !hit ? { guard } : {}));

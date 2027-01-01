@@ -82,6 +82,8 @@ export type Daylight = 'morning' | 'midday' | 'evening';
 export interface CampaignSettings {
   /** Real miniatures on the Main Screen: it stays at true size (5 ft = 1 inch) and only pans. */
   miniatures: boolean;
+  /** Rolls are thrown as dice over the Main Screen (left out: they are). */
+  rollingDice?: boolean;
   /** Faint lines of the 5 ft squares on every map (on unless the DM hides them). */
   grid?: boolean;
   /** Fog of war: players see only what their characters can see. */
@@ -591,6 +593,8 @@ export interface DiceRoll {
   total: number; // all kept dice + modifier
   at: number;
   outcomes?: RollOutcome[]; // attacks and saves: what happened to each target
+  /** The damage dice of an attack that hit, to be thrown with its d20. */
+  damageDice?: { sides: number; rolls: number[] }[];
   /** DM only: the creatures in it the players couldn't see when it was rolled (see rollSeen). `by`: the one who rolled. */
   unseen?: { by?: boolean; targets: string[] };
 }
