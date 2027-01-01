@@ -6,12 +6,15 @@ import { addMonster, centre, check, dragNear, startGame, toTurnOf, until, openMo
 
 /** Where a token is drawn, in map units, on one screen. */
 async function mapSpot(page, name) {
-  // (the token first: that waits until the map has stopped moving)
-  const at = await centre(page.getByTestId(`token-${name}`));
-  const board = page.getByTestId('board');
-  const box = await board.boundingBox();
-  const unit = box.width / Number(await board.getAttribute('data-squares')); // pixels per square
-  return { x: (at.x - box.x) / unit, y: (at.y - box.y) / unit, unit };
+  // (the token first: that waits until the map has stopped moving. Then both are read in one go:
+  // on a busy machine the map can move between two looks.)
+  await centre(page.getByTestId(`token-${name}`));
+  const token = await page.getByTestId(`token-${name}`).elementHandle();
+  return page.getByTestId('board').evaluate((board, token) => {
+    const [t, b] = [token.getBoundingClientRect(), board.getBoundingClientRect()];
+    const unit = b.width / Number(board.getAttribute('data-squares')); // pixels per square
+    return { x: (t.x + t.width / 2 - b.x) / unit, y: (t.y + t.height / 2 - b.y) / unit, unit };
+  }, token);
 }
 const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 

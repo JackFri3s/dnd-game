@@ -161,6 +161,7 @@ export async function addMonster(dm, query, name) {
 /**
  * Centre of an element on the page, once it has stopped moving: maps glide to a new view
  * (following a token, a new place), and a tap on a spot that's still sliding misses.
+ * (It takes three looks, and on a busy machine one look can take seconds: hence the long wait.)
  */
 export async function centre(locator) {
   let last = null;
@@ -171,7 +172,7 @@ export async function centre(locator) {
     else still = 0;
     last = box;
     return still >= 2 && box;
-  }, 'the element should be on screen and stop moving', { every: 60 });
+  }, 'the element should be on screen and stop moving', { every: 60, timeout: 30000 });
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 }
 
