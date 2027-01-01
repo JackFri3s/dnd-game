@@ -108,7 +108,7 @@ export interface Props {
   bubbles?: Record<string, string>;
   selectedTrapId?: string | null;
   /** DM: tapping someone standing about in the scenery (townsfolk), to bring them to life. */
-  onTapFolk?: (at: Point) => void;
+  onTapFolk?: (at: Point, to?: Point) => void;
   /** Townsfolk being brought to life right now: they glow until they are a person. */
   waking?: Point[];
   /** DM: tapping a chest, barrel, crate or desk, to see or decide what's inside. */

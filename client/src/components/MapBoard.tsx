@@ -265,7 +265,10 @@ export function MapBoard({
     if (start && Math.hypot(start.x - e.clientX, start.y - e.clientY) < 6) {
       // (just beside creatures drawn smaller than a fingertip: that meant them, not the ground)
       const near = onCrowd && live.current.scale < 2 * FINGER_PX ? under(e) : [];
-      if (near.length > 1) onCrowd!(near, toMap(e.clientX, e.clientY));
+      // (someone out on an errand: tapped where they are now)
+      const walker = tapFolk && !near.length ? engineRef.current?.walkerAt(toMap(e.clientX, e.clientY)) : null;
+      if (walker) tapFolk!(walker.home, walker.at);
+      else if (near.length > 1) onCrowd!(near, toMap(e.clientX, e.clientY));
       else if (near.length === 1) onTapMap ? onTapMap(posOf(near[0]), near[0].id) : onSelectToken?.(near[0]);
       else if (onTapMap) onTapMap(toMap(e.clientX, e.clientY));
       else if (onTapGround) {
@@ -382,7 +385,7 @@ export function MapBoard({
 
   // ---- shadows, tiles, fog and light ----
   const hour = hourOf(state.settings.time, state.settings.daylight);
-  const living = useLiving({ engine: engineRef, ready: engineState, settings, art, place, hour, openRoofs, weather: state.settings.weather, sight, explored: seen.explored, gone, party: state.tokens.filter((t) => t.kind === 'player'), all: fog === 'dm' });
+  const living = useLiving({ engine: engineRef, ready: engineState, settings, art, place, hour, openRoofs, weather: state.settings.weather, sight, explored: seen.explored, gone, party: state.tokens.filter((t) => t.kind === 'player'), fight: !!state.combat, all: fog === 'dm' });
   const gridOn = !!state.settings.grid || !!tool;
   const tex = !!art && Object.keys(art.tex).length > 0;
   const { sunUrl, sunHour } = useMapPaint({ engineRef, engineState, sourceRef, boxRef, walker, fogPicture, state, seen, place, gone, hour, art, openRoofs, roofs, showLocks, gridOn, tex, styleTick, living, fog, fogLook, sight });
@@ -546,7 +549,7 @@ export function MapBoard({
           tapTrap={tapTrap}
           selectedTrapId={selectedTrapId}
           folk={folk}
-          tapFolk={tapFolk}
+          tapFolk={tapFolk && ((at) => engineRef.current?.isOut(at) || tapFolk(at))}
           waking={waking}
           entranceR={entranceR}
           tapEntrance={tapEntrance}

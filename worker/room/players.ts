@@ -16,6 +16,7 @@ export function fullState(room: StoredRoom, members: Member[]): RoomState {
   const place = room.places[room.placeId];
   return {
     code: room.code,
+    now: Date.now(),
     members,
     phase: room.phase,
     campaign: room.campaign && { name: room.campaign.name },

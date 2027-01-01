@@ -3,6 +3,7 @@
 // stands in the village.
 
 import { folkId } from '../../../../shared/daily.ts';
+import { errandsAt, indoors, MINUTE, NEAR } from '../../../../shared/errands.ts';
 import { dist, type Point } from '../../../../shared/geometry.ts';
 import type { Feature, Place } from '../../../../shared/places.ts';
 import type { Token } from '../../../../shared/protocol.ts';
@@ -38,6 +39,10 @@ export interface Walk {
   /** Which way they look. */
   look?: number;
   done?: boolean;
+  /** An errand (shared/errands.ts), there and back: when they set off, on the server's clock. */
+  errand?: number;
+  /** A fight broke out: since when they have been fading home. */
+  home?: number;
 }
 
 const folk = (p: Place) => p.features.filter((f): f is Figure => f.t === 'furniture' && f.kind === 'townsfolk');
@@ -93,6 +98,34 @@ export function routeFor(place: Place, from: Point, to: Point, players: Point[] 
     left -= d;
   }
   return { way, jump: true };
+}
+
+export const lengthOf = (way: Point[]) => way.slice(1).reduce((sum, p, i) => sum + dist(way[i], p), 0);
+
+/**
+ * The errands of one minute. Who goes and where is the map's alone to say, so every screen
+ * agrees; only the way they take there goes round the party.
+ */
+export function errandWalks(place: Place, minute: number, players: Point[]): Walk[] {
+  const { count, tries } = errandsAt(place, minute);
+  // (errands stay out of doors, but for stepping out of their own)
+  const inOnTheWay = (way: Point[]) =>
+    way.slice(1).some((b, i) => {
+      const a = way[i];
+      const n = Math.ceil(dist(a, b) / 0.25);
+      return Array.from({ length: n + 1 }, (_, q) => ({ x: a.x + ((b.x - a.x) * q) / (n || 1), y: a.y + ((b.y - a.y) * q) / (n || 1) })).some((p) => dist(p, way[0]) > 1.2 && indoors(place, p));
+    });
+  const short = (r: Route) => !!r.way && !r.jump && lengthOf(r.way) <= NEAR && !inOnTheWay(r.way);
+  const chosen = [];
+  for (const e of tries) {
+    if (chosen.length >= count) break;
+    if (short(routeFor(place, e.f, e.to))) chosen.push(e);
+  }
+  return chosen.flatMap(({ f, to }, i) => {
+    const route = routeFor(place, f, to, players);
+    if (!route.way || route.jump) return [];
+    return [{ id: folkId(f), key: `${f.x},${f.y}`, f, from: { x: f.x, y: f.y }, to, out: false, route, errand: minute * MINUTE + 2000 + i * 4000 }];
+  });
 }
 
 /**

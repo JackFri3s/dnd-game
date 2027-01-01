@@ -1,6 +1,7 @@
 import { npcGroup } from '../../../shared/art.ts';
+import { NEAR } from '../../../shared/errands.ts';
 import { COMMONER_STATS, MAX_NPCS, folkAt, wakeFolk } from '../../../shared/folk.ts';
-import { clampToBoard } from '../../../shared/geometry.ts';
+import { clampToBoard, dist } from '../../../shared/geometry.ts';
 import { generateFor, generatePlace } from '../../../shared/generate.ts';
 import { type Feature, type GenerateKind, PLACE_KINDS, ensureDoorIds, inBuilding, insideDoor } from '../../../shared/places.ts';
 import type { PendingTrip, Requests, StoredPlace } from '../../../shared/protocol.ts';
@@ -176,7 +177,10 @@ export const worldRequests = {
     place.npcs.push(npc);
     // The figure in the scenery goes: the person is a token now (never both).
     place.features.splice(i, 1);
-    const token = addToken(room, { name: uniqueName(room, npc.name.split(' ')[0], npc.name), kind: 'npc', color: '#808080', ownerId: null, ...freeSpot(room, figure) });
+    // (tapped while out on an errand: they stand where they were tapped, if that is anywhere near)
+    const to = msg.to && { x: num(msg.to.x, 0, room.board.w), y: num(msg.to.y, 0, room.board.h) };
+    const from = to && dist(to, figure) <= NEAR + 2 ? to : figure;
+    const token = addToken(room, { name: uniqueName(room, npc.name.split(' ')[0], npc.name), kind: 'npc', color: '#808080', ownerId: null, ...freeSpot(room, from) });
     token.npcId = npc.id;
     token.stood = { x: token.x, y: token.y };
     // (looking the way the figure did: those pictures look down when they aren't turned)

@@ -39,10 +39,11 @@ export function useLiving(o: {
   gone: string;
   /** Where the party stands: villagers walk round them. */
   party: Point[];
+  fight: boolean;
   /** The DM's map: nothing is hidden. */
   all: boolean;
 }): boolean {
-  const { engine, settings, art, place, hour, openRoofs, weather, sight, explored, gone, party, all } = o;
+  const { engine, settings, art, place, hour, openRoofs, weather, sight, explored, gone, party, fight, all } = o;
   const lessMotion = useSyncExternalStore(onLessMotion, () => !!stillness?.matches);
   const [tooSlow, setTooSlow] = useState(false);
   // (the map as it was last, to see who has moved on since: once for each new map)
@@ -74,9 +75,11 @@ export function useLiving(o: {
       explored,
       gone,
       walks: last.current?.walks ?? [],
+      fight,
+      party,
       small: smallScreen,
       calm: settings.effects === 'calm',
     });
-  }, [o.ready, living, place, art, hour, openRoofs, weather, sight, explored, gone, all, settings.effects]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [o.ready, living, place, art, hour, openRoofs, weather, sight, explored, gone, fight, all, settings.effects]); // eslint-disable-line react-hooks/exhaustive-deps
   return living;
 }

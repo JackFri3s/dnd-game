@@ -339,12 +339,12 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           onTapFolk={
             preview || editing || !state.place
               ? undefined
-              : (at) => {
+              : (at, to) => {
                   // Someone in the scenery becomes a real person: their token is chosen, ready to move or talk through.
                   if (wakingNow.current.some((p) => p.x === at.x && p.y === at.y)) return;
                   wakingNow.current = [...wakingNow.current, at];
                   setWaking(wakingNow.current);
-                  store.request('folk:wake', { placeId: state.place!.id, ...at }).then(
+                  store.request('folk:wake', { placeId: state.place!.id, ...at, ...(to ? { to } : {}) }).then(
                     ({ tokenId }) => woke(at, tokenId),
                     (e: Error) => {
                       setError(e.message);

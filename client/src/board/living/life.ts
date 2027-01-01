@@ -9,7 +9,7 @@ import { pointInPoly } from '../../../../shared/shapes.ts';
 import { UNIT } from '../fx/table.ts';
 import { between, clamp, luck, mix, mixColour, type Stage } from '../fx/stage.ts';
 import type { Alive, Cut, Flame, Hen, Villager } from './ground.ts';
-import type { Walk } from './walks.ts';
+import { lengthOf, type Walk } from './walks.ts';
 import { contactShadow } from '../spots.ts';
 import { picture } from './pictures.ts';
 
@@ -25,6 +25,8 @@ const STILL = 0.4;
 const APART = 0.4;
 /** A map that never comes to rest (someone keeps moving it) doesn't hold them for ever. */
 const LONGEST = 8;
+/** Seconds someone on an errand stays there. */
+const PAUSE = 6;
 
 /** This moment on the map. */
 export interface Now {
@@ -56,6 +58,10 @@ export interface Now {
   still: boolean;
   /** This screen can't keep up with people walking. */
   fade: boolean;
+  /** The server's clock (ms), whether there is a fight, and whether this screen is too slow for errands. */
+  clock: number;
+  fight: boolean;
+  slow: boolean;
 }
 
 const turnTo = (from: number, to: number, k: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
@@ -100,6 +106,8 @@ export class Life {
   private waited = 0;
   /** Someone is on the way, on their feet: the map is drawn more often for them. */
   walking = false;
+  /** Someone is on the way to where the day takes them: trees and water are held still for that. */
+  holding = false;
 
   constructor(S: Stage, alive: Alive) {
     this.S = S;
@@ -125,7 +133,7 @@ export class Life {
     const dt = Math.min(Math.max(0, n.t - (this.last || n.t)), 0.05);
     this.last = n.t;
     // Nobody sets off until every way is known and the map has been painted again; then one by one.
-    const due = this.walks.filter((w) => w.t === undefined);
+    const due = this.walks.filter((w) => w.t === undefined && !w.errand);
     if (due.length) {
       this.calm = n.still ? this.calm + dt : 0;
       this.waited += dt;
@@ -134,9 +142,10 @@ export class Life {
         this.waited = 0;
       }
     }
-    this.walking = false;
-    this.walks = this.walks.filter((w) => this.onTheWay(w, dt, n) || !(w.done = true));
-    for (const w of this.walks) if (w.key) coming.add(w.key);
+    this.walking = this.holding = false;
+    this.walks = this.walks.filter((w) => (w.errand ? this.onErrand(w, dt, n) : this.onTheWay(w, dt, n)) || !(w.done = true));
+    // (an errand not begun yet leaves them where they are)
+    for (const w of this.walks) if (w.key && !(w.errand && n.clock < w.errand)) coming.add(w.key);
     alive.folk.forEach((v, i) => inView(v, 2) && shows(v) && !n.gone.has(v.key) && !coming.has(v.key) && this.villager(v, this.folk[i], i, n));
     alive.flames.forEach((f, i) => inView(f, 2) && shows(f) && n.sees(f) && this.flame(f, i, n));
     this.leavesFall(n, inView);
@@ -406,17 +415,75 @@ export class Life {
       w.at = { x: mix(a.x, b.x, k), y: mix(a.y, b.y, k) };
       // (they turn into the way they go, and roll from foot to foot)
       const heading = way ? Math.atan2(b.y - a.y, b.x - a.x) - Math.PI / 2 : w.f.a;
-      w.look = turnTo(w.look ?? w.f.a, heading, Math.min(1, dt * 10));
-      const step = way ? Math.sin((gone / STRIDE) * Math.PI) : 0;
-      const side = 0.05 * step;
-      this.stroller(w, { x: w.at.x + Math.cos(w.look) * side, y: w.at.y + Math.sin(w.look) * side }, w.look + 0.17 * step, alpha, n, 0.08 * Math.abs(step));
+      this.stepping(w, heading, way ? gone : 0, alpha, dt, n);
       this.walking ||= !!way;
+      this.holding ||= !!way;
       return true;
     }
     const since = (w.t - walked) / FADE;
     if (!jump || !w.key || since >= 1) return false;
     this.stroller(w, w.to, w.f.a, since, n);
     return true;
+  }
+
+  /** One step of the way: they turn into the way they go, and roll from foot to foot. */
+  private stepping(w: Life['walks'][number], heading: number, gone: number, alpha: number, dt: number, n: Now) {
+    const at = w.at!;
+    w.look = turnTo(w.look ?? w.f.a, heading, Math.min(1, dt * 10));
+    const step = Math.sin((gone / STRIDE) * Math.PI);
+    const side = 0.05 * step;
+    this.stroller(w, { x: at.x + Math.cos(w.look) * side, y: at.y + Math.sin(w.look) * side }, w.look + 0.17 * step, alpha, n, 0.08 * Math.abs(step));
+  }
+
+  /**
+   * An errand, there and back, by the server's clock: whoever comes to the map halfway through
+   * sees them where they should be by then. A fight sends them home. Whether it is still on.
+   */
+  private onErrand(w: Life['walks'][number], dt: number, n: Now) {
+    const way = w.route!.way!;
+    const t = (n.clock - w.errand!) / 1000;
+    if (n.gone.has(w.key!) || n.slow) return false;
+    if (n.fight) {
+      if (t < 0) return false;
+      w.home ??= n.clock;
+    }
+    if (t < 0) return true;
+    if (w.home !== undefined) {
+      const since = (n.clock - w.home) / 1000 / FADE;
+      if (since < 1) this.stroller(w, w.at ?? w.from, w.look ?? w.f.a, 1 - since, n);
+      else this.stroller(w, w.from, w.f.a, Math.min(1, since - 1), n);
+      return since < 2;
+    }
+    const total = lengthOf(way);
+    const there = total / PACE;
+    if (t >= 2 * there + PAUSE) return false;
+    const back = t > there + PAUSE;
+    const gone = back ? total - (t - there - PAUSE) * PACE : Math.min(t * PACE, total);
+    let far = gone;
+    let i = 1;
+    while (i < way.length - 1 && far > dist(way[i - 1], way[i])) far -= dist(way[i - 1], way[i++]);
+    const [a, b] = [way[i - 1], way[i]];
+    const k = far / (dist(a, b) || 1);
+    w.at = { x: mix(a.x, b.x, k), y: mix(a.y, b.y, k) };
+    const heading = Math.atan2(b.y - a.y, b.x - a.x) + (back ? Math.PI / 2 : -Math.PI / 2);
+    if (t > there && !back) {
+      this.stroller(w, w.at, w.look ?? w.f.a, 1, n);
+    } else {
+      this.stepping(w, heading, gone, 1, dt, n);
+      this.walking = true;
+    }
+    return true;
+  }
+
+  /** Whoever is out on an errand at about `p`, and where exactly. */
+  walkerAt(p: Point) {
+    const near = this.walks.filter((w) => w.errand && w.at && w.home === undefined && dist(w.at, p) < 0.7).sort((a, b) => dist(a.at!, p) - dist(b.at!, p))[0];
+    return near ? { home: { x: near.f.x, y: near.f.y }, at: near.at! } : null;
+  }
+
+  /** Whether whoever lives at `home` is out on an errand. */
+  isOut(home: Point) {
+    return this.walks.some((w) => w.errand && w.at && w.f.x === home.x && w.f.y === home.y);
   }
 
   private stroller(w: Life['walks'][number], at: Point, rot: number, alpha: number, n: Now, bob = 0) {

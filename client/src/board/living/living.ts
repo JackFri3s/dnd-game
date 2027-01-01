@@ -16,6 +16,9 @@ import { askSheet, forgetSheet, pictures } from '../fx/sheet.ts';
 import { Stage } from '../fx/stage.ts';
 import { aliveOf, cutFigure, type Alive } from './ground.ts';
 import type { Walk } from './walks.ts';
+import { MINUTE } from '../../../../shared/errands.ts';
+import { serverNow } from '../../clock.ts';
+import { planErrands } from './plan.ts';
 import { Life, type Now } from './life.ts';
 import { cutOut } from './pictures.ts';
 import { Wind } from './wind.ts';
@@ -37,6 +40,10 @@ export interface LivingSpec {
   gone: string;
   /** Villagers on their way to where they now stand. */
   walks: Walk[];
+  /** No errands in a fight. */
+  fight: boolean;
+  /** Where the party stands: villagers walk round them. */
+  party: Point[];
   /** A phone: less of everything, less often. */
   small: boolean;
   /** No flicker. */
@@ -164,16 +171,50 @@ export class Living {
     for (const [list, into] of [[alive.hens, this.life.hens], [alive.cats, this.life.cats], [alive.folk, this.life.folk]] as const)
       list.forEach((h, i) => void cutOut(h.pic).then((tex) => (into[i] = tex), () => {}));
     this.life.walks = spec.walks.filter((w) => !w.done);
-    for (const w of this.life.walks) {
-      w.pic = cutFigure(spec.place, spec.art, w.f) ?? undefined;
-      if (w.pic) void cutOut(w.pic).then((tex) => (w.tex = tex), () => {});
-    }
+    for (const w of this.life.walks) this.dress(w);
     const n = spriteFor(spec.art, ['smoke'], spec.place.seed, '0');
     if (n !== null) {
       const [s, k] = [spec.art.index.sprites[n], spec.art.k];
       void cutOut({ url: spec.art.urls[s.a], sx: s.x * k, sy: s.y * k, sw: s.w * k, sh: s.h * k, w: 1, h: 1 }).then((tex) => (this.smoke = tex), () => {});
     }
     this.update(spec);
+  }
+
+  private dress(w: Walk & { pic?: ReturnType<typeof cutFigure> | undefined; tex?: Texture }) {
+    w.pic = cutFigure(this.spec.place, this.spec.art, w.f) ?? undefined;
+    if (w.pic) void cutOut(w.pic).then((tex) => (w.tex = tex), () => {});
+  }
+
+  /** The minute whose errands have been asked for. */
+  private minute = 0;
+  private errands(clock: number, slow: boolean) {
+    const minute = Math.floor(clock / MINUTE);
+    if (minute === this.minute || this.spec.place.kind !== 'village') return;
+    this.minute = minute;
+    if (slow || this.spec.fight) return;
+    planErrands(this.spec.place, minute, this.spec.party, (walks) => {
+      if (this.gone) return;
+      // (the same list the map keeps: a new time of day takes them on from where they are)
+      const list = this.spec.walks;
+      for (let i = list.length - 1; i >= 0; i--) if (list[i].done) list.splice(i, 1);
+      for (const w of walks) {
+        if (list.some((o) => o.id === w.id)) continue;
+        this.dress(w);
+        list.push(w);
+        this.life.walks.push(w);
+      }
+    });
+  }
+
+  walkerAt(p: Point) {
+    return this.life.walkerAt(p);
+  }
+  isOut(home: Point) {
+    return this.life.isOut(home);
+  }
+  /** Someone walks to where the day takes them, and this device keeps up with it. */
+  get holding() {
+    return this.life.holding && gait.tier < GAITS.length;
   }
 
   update(spec: LivingSpec) {
@@ -232,14 +273,17 @@ export class Living {
   /** Moves everything on. Whether there is something new to draw. */
   tick(now: number, still: boolean): boolean {
     const passed = now - this.last;
-    const { walking } = this;
+    const { walking, holding } = this;
+    const clock = serverNow();
+    const slow = this.speed.plain || gait.tier >= GAITS.length;
+    this.errands(clock, slow);
     // (a tap doesn't stop those who are walking)
     if (document.hidden || (!walking && now < this.waits) || passed < (walking ? GAITS[gait.tier].every : this.speed.every) - 4) return false;
     this.last = now;
     // (after a rest it goes on where it was: nothing jumps)
     const dt = Math.min(passed, 250) / 1000;
     // (what a frame costs: how long until the screen is ready for the next)
-    requestAnimationFrame(() => this.pace(performance.now() - now, walking));
+    requestAnimationFrame(() => this.pace(performance.now() - now, holding));
     this.t += dt;
     const { spec, cam, mid, size, alive } = this;
     const to = (v: number, end: number, seconds: number) => (v < end ? Math.min(end, v + dt / seconds) : Math.max(end, v - dt / seconds));
@@ -278,6 +322,9 @@ export class Living {
       smoke: this.smoke,
       still,
       fade: gait.tier >= GAITS.length,
+      clock,
+      fight: this.spec.fight,
+      slow,
     };
     // (zoomed far out nobody can make out a leaf)
     if (cam.scale > 9 || alive.chimneys.length < 40) this.life.draw(at);

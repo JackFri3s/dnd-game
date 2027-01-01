@@ -510,6 +510,7 @@ export const message = rules<Message>()({ id: 'all', characterId: 'all', fromDm:
 
 export const roomState = rules<RoomState>()({
   code: 'all',
+  now: 'all',
   members: member,
   phase: 'all',
   campaign: { name: 'all' },
