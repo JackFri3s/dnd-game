@@ -112,6 +112,9 @@ export function SettingsPage() {
         </Row>
         <InstallRow />
         <AccountRow />
+        <a className="text-button" href="/test" data-testid="test-table-link">
+          Test table: play a game by yourself
+        </a>
         <details className="hint" data-testid="sound-credits">
           <summary>Who made the music and sounds</summary>
           <p>

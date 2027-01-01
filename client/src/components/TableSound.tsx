@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Playing, RoomState } from '../../../shared/protocol.ts';
 import { sound } from '../sound.ts';
 import { fightEnd, soundScene, spotOf } from '../sounds.ts';
+import { useAway } from '../testSeat.ts';
 
 /** How long the party stays somewhere before its sounds change (ms): not at every step over a doorstep. */
 const SETTLE = 2500;
@@ -22,6 +23,8 @@ const TAPS = ['pointerdown', 'pointerup', 'click', 'keydown'] as const;
  * keeps the sound back.
  */
 export function TableSound({ state, wanted = true, volume = 1, along = null, thrown, hint, report }: { state: RoomState; wanted?: boolean; volume?: number; along?: Playing | null; thrown?: boolean; hint?: boolean; report?: (playing: Playing | null) => Promise<unknown> }) {
+  const away = useAway();
+  const audible = wanted && !away;
   const [running, setRunning] = useState(sound.running);
   const [playing, setPlaying] = useState<Playing>({});
   useEffect(() => {
@@ -45,7 +48,7 @@ export function TableSound({ state, wanted = true, volume = 1, along = null, thr
   const scene = soundScene(state, spot);
 
   useEffect(() => {
-    if (!wanted) {
+    if (!audible) {
       sound.stop();
       setRunning(false);
       return;
@@ -63,18 +66,18 @@ export function TableSound({ state, wanted = true, volume = 1, along = null, thr
     return () => {
       for (const t of TAPS) window.removeEventListener(t, go);
     };
-  }, [wanted, running]);
+  }, [audible, running]);
 
   useEffect(() => {
-    if (wanted && running) sound.set({ ...scene, volume: scene.volume * volume }, along);
-  }, [wanted, running, along, volume, JSON.stringify(scene)]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (audible && running) sound.set({ ...scene, volume: scene.volume * volume }, along);
+  }, [audible, running, along, volume, JSON.stringify(scene)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A fight that ends well, or badly, gets its own piece (after the scene is set: it plays over that music).
   const last = useRef(state);
   useEffect(() => {
     const end = fightEnd(last.current, state);
     last.current = state;
-    if (end) sound.moment(end);
+    if (end && !away) sound.moment(end);
   }, [state]);
 
   // Dice clatter for each new roll (not for those from before this screen appeared).
@@ -84,7 +87,7 @@ export function TableSound({ state, wanted = true, volume = 1, along = null, thr
       if (heard.current.has(r.id)) continue;
       heard.current.add(r.id);
       // (nor a roll only the DM knows of: the others at the table would hear it from the DM's device)
-      if (!thrown && !r.unseen?.by) sound.dice(r.groups.reduce((n, g) => n + g.rolls.length, 0));
+      if (!away && !thrown && !r.unseen?.by) sound.dice(r.groups.reduce((n, g) => n + g.rolls.length, 0));
     }
   }, [state.rolls]); // eslint-disable-line react-hooks/exhaustive-deps
 

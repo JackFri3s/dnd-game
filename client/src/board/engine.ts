@@ -8,6 +8,7 @@ import { Living, type LivingSpec } from './living/living.ts';
 import { Overlay } from './overlay.ts';
 import { cappedResolution } from './paint.ts';
 import { TILE, TileLayer, type Camera } from './tiles.ts';
+import { isAway, watchAway } from '../testSeat.ts';
 
 /** Whether this browser can draw with WebGL at all. */
 export function hasWebGL(): boolean {
@@ -64,8 +65,11 @@ export class MapEngine {
     app.stage.eventMode = 'none';
     app.stage.interactiveChildren = false;
     addEventListener('pointerdown', this.press, { capture: true, passive: true });
+    this.unwatch = watchAway(() => isAway() || this.request());
     this.frame = requestAnimationFrame(this.loop);
   }
+
+  private unwatch: () => void;
 
   /** The map's tiles; while the place is alive they are drawn into a picture first (living/wind.ts), again only when `repaint` says so. */
   private ground = new Container();
@@ -236,7 +240,8 @@ export class MapEngine {
 
   private loop = (now: number) => {
     this.frame = 0;
-    if (!this.running) return;
+    // (out of sight on the test table: nothing is drawn until it shows again)
+    if (!this.running || isAway()) return;
     if (this.breath) this.rested = now + this.breath;
     this.breath = 0;
     if (now - this.swept > SWEEP) {
@@ -298,6 +303,7 @@ export class MapEngine {
 
   destroy() {
     this.running = false;
+    this.unwatch();
     removeEventListener('pointerdown', this.press, { capture: true });
     cancelAnimationFrame(this.frame);
     clearTimeout(this.beat);

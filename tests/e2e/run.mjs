@@ -34,7 +34,7 @@ const seconds = {
   '55-carry': 28, '01-campaign': 26, '07-camera': 25, '19-death': 24, '14-traps': 23, '33-creation': 23,
   '43-secret-door-fog': 23, '24-story': 22, '09-prep': 21, '20-summons': 21, '27-upstairs': 21, '13-fog':
   20, '35-keep-out': 20, '08-real-dice': 19, '39-unseen-target': 19, '04-saves': 15, '10-help-app': 14,
-  '30-language': 10, '26-accounts': 9, '41-speedtest': 8, '21-multiclass': 7, '32-new-version': 3,
+  '30-language': 10, '26-accounts': 9, '41-speedtest': 8, '21-multiclass': 7, '32-new-version': 3, '59-test-table': 40,
 };
 const timeOf = (file) => seconds[file.replace('.test.mjs', '')] ?? 40;
 const all = readdirSync(here).filter((f) => f.endsWith('.test.mjs') && f.includes(filter)).sort();

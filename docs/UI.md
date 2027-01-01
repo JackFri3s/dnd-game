@@ -39,6 +39,12 @@
 - **A player's turn with nothing tapped** (`Moment` in `FightSheet`): up to three suggested moves in plain words, as low cards;
   who is around, Dash and Dodge, and "something else" are under "More", which stays in sight on a small phone.
 
+## The test table (`/test`, linked in Settings)
+Playing alone: `pages/TestTable.tsx` runs the Main Screen, the DM and up to four test players as frames in one new
+game, with a bar to switch. A frame knows itself by its name (`testSeat.ts`), keeps its own storage under `test.`
+(`storage.ts`, so use `read`/`write`, never `localStorage`), joins by itself (`test-table/useTestSeat.ts`) and neither
+draws the map nor plays sound while out of sight. It only sends what real devices send.
+
 ## Rules
 - Reuse the design system in `client/src/styles/` (one file per area, loaded in order by `styles.css`) rather than inventing new looks:
   - **Buttons, three kinds:** `.button` (outline, the usual one), `.button.primary` (stamped red leather, one
