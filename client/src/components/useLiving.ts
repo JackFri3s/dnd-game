@@ -45,7 +45,7 @@ export function useLiving(o: {
   const last = useRef<{ place: Place; walks: Walk[] } | null>(null);
   if (place && last.current?.place !== place) {
     const before = last.current?.place;
-    last.current = { place, walks: before && before.id === place.id ? walksBetween(before, place, new Set(gone.split(';'))) : [] };
+    last.current = { place, walks: before && before.id === place.id ? walksBetween(before, place, new Set(gone.split(';')), last.current?.walks) : [] };
   }
   const living = settings.living === 'on' && !lessMotion && !tooSlow && !!art && Object.keys(art.tex).length > 0 && (place?.kind === 'village' || place?.kind === 'wild' || place?.kind === 'building');
   useEffect(() => {

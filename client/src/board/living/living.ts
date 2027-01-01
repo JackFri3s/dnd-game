@@ -148,9 +148,10 @@ export class Living {
     this.t = 40 + (spec.place.seed % 400);
     for (const [list, into] of [[alive.hens, this.life.hens], [alive.cats, this.life.cats], [alive.folk, this.life.folk]] as const)
       list.forEach((h, i) => void cutOut(h.pic).then((tex) => (into[i] = tex), () => {}));
-    for (const w of spec.walks) {
-      const pic = cutFigure(spec.place, spec.art, w.f);
-      if (pic) void cutOut(pic).then((tex) => this.life.walks.push({ ...w, pic, tex }), () => {});
+    this.life.walks = spec.walks.filter((w) => !w.done);
+    for (const w of this.life.walks) {
+      w.pic = cutFigure(spec.place, spec.art, w.f) ?? undefined;
+      if (w.pic) void cutOut(w.pic).then((tex) => (w.tex = tex), () => {});
     }
     const n = spriteFor(spec.art, ['smoke'], spec.place.seed, '0');
     if (n !== null) {

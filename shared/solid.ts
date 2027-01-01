@@ -5,7 +5,7 @@ import type { Point } from './geometry.ts';
 import type { Feature } from './places.ts';
 
 /** Furniture one stands or sits on, or steps over: it is in nobody's way. */
-const UNDERFOOT = new Set([
+export const UNDERFOOT = new Set([
   'chair', 'stool', 'bench', 'armchair', 'pew', 'throne', 'bedroll', 'circle', 'nest', 'grate', 'planks', 'cobweb', 'sconce', 'beam',
   'bones', 'skeleton', 'body', 'rubble', 'candles', 'clothes line', 'sign', 'hay', 'chicken', 'cat', 'dog', 'fungus', 'tools',
 ]);

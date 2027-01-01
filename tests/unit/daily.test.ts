@@ -56,7 +56,7 @@ test('the screens see who walks: to a new spot, indoors at night, out again', ()
   const night = go(made, 'night');
   const leaving = walksBetween(made, night, new Set());
   assert.equal(leaving.length, folk(made).length);
-  assert.ok(leaving.every((w) => !w.key && w.path.length >= 2));
+  assert.ok(leaving.every((w) => !w.key && !w.out));
   const out = walksBetween(night, go(night, 'morning'), new Set());
   assert.ok(out.length === leaving.length && out.every((w) => w.key));
   // (one brought to life is no walker)

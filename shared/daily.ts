@@ -15,6 +15,8 @@ export const slotOf = (time: TimeOfDay, daylight: 'morning' | 'midday' | 'evenin
 const WANTS: Record<Exclude<Slot, 'night'>, StandWhy[]> = { morning: ['work', 'well'], midday: ['stall', 'square'], evening: ['door', 'inn'] };
 /** Two people never stand closer than this. */
 const ROOM = 0.9;
+/** Spots this near (as the crow flies) come first, so nobody has far to walk. */
+const NEAR = 18;
 
 type Figure = Extract<Feature, { t: 'furniture' }>;
 const isFolk = (f: Feature): f is Figure => f.t === 'furniture' && f.kind === 'townsfolk';
@@ -40,7 +42,11 @@ export function dayAt(place: Pick<Place, 'seed' | 'stands' | 'features' | 'indoo
   const out = people.map((f) => {
     const me = marked(f);
     const home = me.who!;
-    const spots = stands.filter((s) => WANTS[slot].includes(s.why) && free(s));
+    const open = stands.filter((s) => WANTS[slot].includes(s.why) && free(s));
+    // (where they are now: indoors, that is about where they began)
+    const now = (place.indoors ?? []).includes(f) ? home : f;
+    const close = open.filter((s) => dist(s, now) <= NEAR);
+    const spots = close.length ? close : open;
     // (in the evening their own door, if they have one; else each keeps to their part of the village)
     const own = slot === 'evening' ? spots.filter((s) => s.bid && s.bid === me.bid) : [];
     const near = (own.length ? own : spots).sort((a, b) => dist(a, home) - dist(b, home)).slice(0, 4);

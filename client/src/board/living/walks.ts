@@ -1,63 +1,99 @@
 // Villagers on their way (shared/daily.ts moves them on the map; here the screens show them
-// getting there): who moved between the map as it was and as it is, and their way along the roads.
+// getting there): who moved between the map as it was and as it is, and their way round what
+// stands in the village.
 
 import { folkId } from '../../../../shared/daily.ts';
 import { dist, type Point } from '../../../../shared/geometry.ts';
 import type { Feature, Place } from '../../../../shared/places.ts';
+import type { Token } from '../../../../shared/protocol.ts';
+import { UNDERFOOT } from '../../../../shared/solid.ts';
+import { wayTo } from '../../../../shared/walk.ts';
+
+/** A route longer than this is only begun: they fade out and turn up at the other end. */
+export const FAR = 25;
+const FIRST = 12;
 
 type Figure = Extract<Feature, { t: 'furniture' }>;
+/** The way to walk (null: there is none), and whether they turn up at the end after its last step. */
+export interface Route {
+  way: Point[] | null;
+  jump: boolean;
+}
 export interface Walk {
+  /** Who (`folkId`). */
+  id: string;
   /** Where on the map they will stand (`Villager.key`); null: they go indoors. */
   key: string | null;
   f: Figure;
-  path: Point[];
+  from: Point;
+  to: Point;
+  /** They come out of a door, so nobody is there before they set off. */
+  out: boolean;
+  /** Seconds before they set off: not all at once, and after the map has been drawn again. */
+  delay: number;
+  plan: () => Route;
+  // (kept as they go, so a map that is sent again doesn't start them over)
+  route?: Route;
+  t?: number;
+  at?: Point;
+  done?: boolean;
 }
 
 const folk = (p: Place) => p.features.filter((f): f is Figure => f.t === 'furniture' && f.kind === 'townsfolk');
 
-/** Along the roads from a to b: straight when it is near, or when no road leads there. */
-function wayTo(place: Place, a: Point, b: Point): Point[] {
-  if (dist(a, b) < 8) return [a, b];
-  const nodes: Point[] = [];
-  const next: number[][] = [];
-  const road: number[] = [];
-  const join = (i: number, j: number) => {
-    next[i].push(j);
-    next[j].push(i);
-  };
-  place.features.forEach((f, r) => {
-    if (f.t !== 'road') return;
-    f.pts.forEach((p, i) => {
-      nodes.push(p);
-      next.push([]);
-      road.push(r);
-      if (i) join(nodes.length - 2, nodes.length - 1);
-    });
+type Rect = { x: number; y: number; w: number; h: number; a: number };
+const blocks = (f: Feature): Rect | null =>
+  (f.t === 'furniture' && f.kind !== 'townsfolk' && !UNDERFOOT.has(f.kind)) || f.t === 'stall' ? f : f.t === 'well' ? { x: f.x, y: f.y, w: 1.8, h: 1.8, a: 0 } : null;
+const inRect = (r: Rect, p: Point) => {
+  const [dx, dy, cos, sin] = [p.x - r.x, p.y - r.y, Math.cos(r.a), Math.sin(r.a)];
+  return Math.abs(dx * cos + dy * sin) < r.w / 2 + 0.15 && Math.abs(dy * cos - dx * sin) < r.h / 2 + 0.15;
+};
+/** Its outline as walls, a little wider, so nobody brushes through a corner. */
+const sides = (r: Rect): number[][] => {
+  const [cos, sin] = [Math.cos(r.a), Math.sin(r.a)];
+  const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [r.x + (i * (r.w + 0.3) * cos - j * (r.h + 0.3) * sin) / 2, r.y + (i * (r.w + 0.3) * sin + j * (r.h + 0.3) * cos) / 2]);
+  return c.map((p, i) => [...p, ...c[(i + 1) % 4]]);
+};
+
+/**
+ * A villager's way from a to b, by the game's own way of walking freely, with doors open. For
+ * them furniture, stalls, carts, wells and fences are walls too, but for what they stand at.
+ */
+export function routeFor(place: Place, from: Point, to: Point): Route {
+  // (what stands where they start or end, also on the middle of that square, is let through)
+  const ends = [from, to].flatMap((p) => [p, { x: Math.floor(p.x) + 0.5, y: Math.floor(p.y) + 0.5 }]);
+  const walls = [...place.walls];
+  const features = place.features.filter((f) => {
+    if (f.t === 'furniture' && f.kind === 'townsfolk') return false;
+    if (f.t === 'fence') for (let i = 1; i < f.pts.length; i++) walls.push([f.pts[i - 1].x, f.pts[i - 1].y, f.pts[i].x, f.pts[i].y]);
+    const r = blocks(f);
+    if (!r) return true;
+    if (ends.some((p) => inRect(r, p))) return false;
+    walls.push(...sides(r));
+    return true;
   });
-  if (!nodes.length) return [a, b];
-  // (where roads meet or pass close by, one can cross over)
-  for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) if (road[i] !== road[j] && dist(nodes[i], nodes[j]) < 3) join(i, j);
-  const nearest = (p: Point) => nodes.reduce((best, q, i) => (dist(p, q) < dist(p, nodes[best]) ? i : best), 0);
-  const [from, to] = [nearest(a), nearest(b)];
-  const far = nodes.map(() => Infinity);
-  const back = nodes.map(() => -1);
-  const done = nodes.map(() => false);
-  far[from] = 0;
-  for (;;) {
-    let at = -1;
-    for (let i = 0; i < nodes.length; i++) if (!done[i] && far[i] < Infinity && (at < 0 || far[i] < far[at])) at = i;
-    if (at < 0 || at === to) break;
-    done[at] = true;
-    for (const j of next[at]) if (far[at] + dist(nodes[at], nodes[j]) < far[j]) [far[j], back[j]] = [far[at] + dist(nodes[at], nodes[j]), at];
+  const doors = Object.fromEntries(features.flatMap((f) => (f.t === 'door' && f.id ? [[f.id, { open: true }]] : [])));
+  const mover = { id: 'villager', kind: 'npc', name: '', x: from.x, y: from.y } as Token;
+  const plan = wayTo({ board: place.size, place: { walls, features, doors }, areas: [], tokens: [mover] }, mover, to, { fight: false });
+  if ('error' in plan) return { way: null, jump: true };
+  const steps: Point[] = [from, ...plan.route.steps.slice(1), to];
+  const long = steps.slice(1).reduce((sum, p, i) => sum + dist(steps[i], p), 0);
+  if (long <= FAR) return { way: steps, jump: false };
+  const way = [from];
+  for (let i = 1, left = FIRST; left > 0; i++) {
+    const [a, b] = [steps[i - 1], steps[i]];
+    const d = dist(a, b);
+    way.push(d <= left ? b : { x: a.x + ((b.x - a.x) * left) / d, y: a.y + ((b.y - a.y) * left) / d });
+    left -= d;
   }
-  if (far[to] === Infinity) return [a, b];
-  const way: Point[] = [];
-  for (let i = to; i >= 0; i = back[i]) way.unshift(nodes[i]);
-  return [a, ...way, b];
+  return { way, jump: true };
 }
 
-/** Who walks from the map `before` to the map `now` (`gone`: figures brought to life since `before`). */
-export function walksBetween(before: Place, now: Place, gone: Set<string>): Walk[] {
+/**
+ * Who walks from the map `before` to the map `now` (`gone`: figures brought to life since
+ * `before`). `still`: the walks of the map before, of which the unfinished ones go on.
+ */
+export function walksBetween(before: Place, now: Place, gone: Set<string>, still: Walk[] = []): Walk[] {
   const was = new Map(folk(before).filter((f) => !gone.has(`${f.x},${f.y}`)).map((f) => [folkId(f), f]));
   /** The door they come out of and go in at: their own, else the nearest to where they began. */
   const door = (f: Figure): Point => {
@@ -66,14 +102,29 @@ export function walksBetween(before: Place, now: Place, gone: Set<string>): Walk
     const own = doors.find((e) => e.bid && e.bid === f.bid);
     return own ?? doors.reduce<Point>((best, e) => (dist(e, home) < dist(best, home) ? e : best), doors[0] ?? home);
   };
+  const going = new Map(still.filter((w) => !w.done).map((w) => [w.id, w]));
   const walks: Walk[] = [];
-  for (const f of folk(now)) {
+  const set = (f: Figure, old: Figure | undefined, key: string | null) => {
     const id = folkId(f);
+    const under = going.get(id);
+    going.delete(id);
+    // (someone still on the way turns from where they have got to)
+    const from = under ? (under.at ?? under.from) : (old ?? door(f));
+    const to = key ? f : door(f);
+    walks.push({ id, key, f, from: { x: from.x, y: from.y }, to: { x: to.x, y: to.y }, out: under ? under.out && !under.at : !old, delay: 1.5 + 0.4 * walks.length, plan: () => routeFor(now, from, to) });
+  };
+  const here = new Map(folk(now).map((f) => [folkId(f), f]));
+  for (const [id, f] of here) {
     const old = was.get(id);
     was.delete(id);
     if (old && old.x === f.x && old.y === f.y) continue;
-    walks.push({ key: `${f.x},${f.y}`, f, path: wayTo(now, old ?? door(f), f) });
+    set(f, old, `${f.x},${f.y}`);
   }
-  for (const f of was.values()) walks.push({ key: null, f, path: wayTo(now, f, door(f)) });
+  for (const f of was.values()) set(f, f, null);
+  // (those already on their way to where the map still has them, or indoors)
+  for (const w of going.values()) {
+    const f = here.get(w.id);
+    if (w.key ? f && `${f.x},${f.y}` === w.key && !gone.has(w.key) : !f) walks.push(w);
+  }
   return walks;
 }
