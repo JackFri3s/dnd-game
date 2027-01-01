@@ -1,7 +1,8 @@
 // The living place: wind and water (wind.ts) and all that lives in it (life.ts), by one clock.
 // Calm by nature, and the last in line: it draws thirty times a second at most (fewer on phones),
 // stands still for a moment when somebody taps, waits while the map has something else to do, and
-// on a device that can't keep up it draws less often, then without wind and water, then stops for good.
+// on a device that can't keep up it draws less often, then without wind and water, then stops for good
+// (it tries a step up again after a good while: see Pace).
 
 import type { Texture } from 'pixi.js';
 import type { Point } from '../../../../shared/geometry.ts';
@@ -46,11 +47,59 @@ export interface MapOf {
 }
 
 /** Frames a second: the Main Screen and computers, and phones. */
-const RATE = { big: 30, small: 18 };
+const RATE = { big: 30, small: 30 };
 /** At most so many pieces on the screen. */
 const MOST = 1100;
 /** Each step down for a slow device: times this much longer between frames (1: wind and water go). */
 const STEPS = [1.6, 1, 2, 1.7];
+/** Good spells of 24 frames in a row before the first step back up. */
+const RECOVER = 10;
+
+/**
+ * How far a slow device has been stepped down. It steps down when most frames take too long, back
+ * up after a long good while (twice as long each time it has been tried), and past the last step
+ * gives up.
+ */
+export class Pace {
+  private base: number;
+  private step = 0;
+  private slow = 0;
+  private counted = 0;
+  private good = 0;
+  private need = RECOVER;
+
+  constructor(base: number) {
+    this.base = base;
+  }
+
+  /** Ms from one frame to the next. */
+  get every() {
+    return STEPS.slice(0, this.step).reduce((ms, longer) => ms * longer, this.base);
+  }
+
+  /** Too slow for wind and water. */
+  get plain() {
+    return this.step > STEPS.indexOf(1);
+  }
+
+  /** What one frame cost (ms). True: this device can't keep up at all. */
+  frame(cost: number): boolean {
+    if (cost > Math.max(45, this.every / 2)) this.slow++;
+    if (++this.counted < 24) return false;
+    const slow = this.slow;
+    this.counted = this.slow = 0;
+    if (slow >= 16) {
+      this.good = 0;
+      if (this.step === STEPS.length) return true;
+      this.step++;
+    } else if (this.step && slow <= 4 && ++this.good >= this.need) {
+      this.step--;
+      this.good = 0;
+      this.need *= 2;
+    } else if (slow > 4) this.good = 0;
+    return false;
+  }
+}
 
 export class Living {
   readonly wind: Wind;
@@ -62,13 +111,7 @@ export class Living {
   private t = 0;
   private last = 0;
   private waits = 0;
-  private every: number;
-  /** Of the last frames: how many were counted, and how many of those took too long. */
-  private slow = 0;
-  private counted = 0;
-  private step = 0;
-  /** Too slow for wind and water: the map lies still under what lives on it. */
-  plain = false;
+  private speed: Pace;
   private rain = 0;
   private wet = 0;
   private known = new Map<Alive['chimneys'][number], boolean>();
@@ -94,7 +137,7 @@ export class Living {
     this.stage.most = MOST;
     this.life = new Life(this.stage, alive);
     map.place(this.stage);
-    this.every = 1000 / (spec.small ? RATE.small : RATE.big);
+    this.speed = new Pace(1000 / (spec.small ? RATE.small : RATE.big));
     this.rain = this.wet = spec.rain ? 1 : 0;
     // (another place, or another day: never the same moment again)
     this.t = 40 + (spec.place.seed % 400);
@@ -144,10 +187,15 @@ export class Living {
     this.waits = now + (this.spec.small ? 700 : 350);
   }
 
+  /** Too slow for wind and water: the map lies still under what lives on it. */
+  get plain() {
+    return this.speed.plain;
+  }
+
   /** Moves everything on. Whether there is something new to draw. */
   tick(now: number): boolean {
     const passed = now - this.last;
-    if (document.hidden || now < this.waits || passed < this.every - 4) return false;
+    if (document.hidden || now < this.waits || passed < this.speed.every - 4) return false;
     this.last = now;
     // (after a rest it goes on where it was: nothing jumps)
     const dt = Math.min(passed, 250) / 1000;
@@ -194,19 +242,9 @@ export class Living {
     return true;
   }
 
-  /** Steps down when most frames take too much of the time between them, and in the end gives up. */
   private pace(cost: number) {
     // (a screen that was put away says nothing)
-    if (this.gone || cost > 1000) return;
-    if (cost > Math.max(45, this.every / 2)) this.slow++;
-    if (++this.counted < 24) return;
-    const tooSlow = this.slow >= 16;
-    this.counted = this.slow = 0;
-    if (!tooSlow) return;
-    const longer = STEPS[this.step++];
-    if (longer === undefined) return this.map.quit();
-    if (longer === 1) this.plain = true;
-    this.every *= longer;
+    if (!this.gone && cost <= 1000 && this.speed.frame(cost)) this.map.quit();
   }
 
   destroy() {

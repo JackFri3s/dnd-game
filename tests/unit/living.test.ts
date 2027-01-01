@@ -14,6 +14,7 @@ const brush = (): unknown =>
 Object.assign(globalThis, { document: { createElement: () => ({ width: 0, height: 0, getContext: brush }) } });
 const { Stage } = await import('../../client/src/board/fx/stage.ts');
 const { Life } = await import('../../client/src/board/living/life.ts');
+const { Pace } = await import('../../client/src/board/living/living.ts');
 type Now = Parameters<InstanceType<typeof Life>['draw']>[0];
 
 const pic = { width: 64, height: 64 } as Texture;
@@ -80,4 +81,28 @@ test('no rain falls into a room one looks into', () => {
   const inRoom = (o: Partial<Now>) => live({ rain: 1, night: true, ...o }).put.filter((p) => p.layer === 'over' && p.x > 5 && p.x < 15 && p.y > 5 && p.y < 15).length;
   assert.ok(inRoom({}) > 100);
   assert.equal(inRoom({ open: [room] }), 0);
+});
+
+test('a slow screen steps down, comes back up later each time, and one that cannot keep up ends still', () => {
+  const pace = new Pace(1000 / 30);
+  const spell = (cost: number, n = 1) => {
+    let gone = false;
+    for (let i = 0; i < 24 * n; i++) gone = pace.frame(cost) || gone;
+    return gone;
+  };
+  const full = pace.every;
+  spell(100);
+  assert.ok(pace.every > full);
+  spell(10, 9);
+  assert.ok(pace.every > full, 'not back at once');
+  spell(10);
+  assert.equal(pace.every, full);
+  spell(100);
+  spell(10, 19);
+  assert.ok(pace.every > full, 'the next try waits twice as long');
+  spell(10);
+  assert.equal(pace.every, full);
+  assert.equal(spell(100, 4), false);
+  assert.ok(pace.plain);
+  assert.equal(spell(100), true);
 });

@@ -253,11 +253,14 @@ export class MapEngine {
     // (the living place comes last, and its frames don't keep the loop awake: see the end)
     const calm = !this.dirty;
     if (now >= this.rested && this.living?.tick(now)) this.dirty = true;
-    // (too slow for wind and water: the ground is drawn as it is, and only what lives on it moves)
-    if (this.living?.plain && this.living.wind.mesh.parent) {
-      this.living.wind.mesh.removeFromParent();
-      this.app.stage.addChildAt(this.ground, 0);
-      this.host.dataset.living = 'plain';
+    // (too slow for wind and water: the ground is drawn as it is, and only what lives on it moves;
+    // and back again once the device keeps up)
+    if (this.living && this.living.plain === !!this.living.wind.mesh.parent) {
+      const { plain, wind } = this.living;
+      (plain ? wind.mesh : this.ground).removeFromParent();
+      this.app.stage.addChildAt(plain ? this.ground : wind.mesh, 0);
+      this.host.dataset.living = plain ? 'plain' : 'yes';
+      this.dirty = this.repaint = true;
     }
     const drew = this.dirty;
     if (this.dirty) {
