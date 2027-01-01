@@ -59,7 +59,18 @@ export default async function (t) {
   const foot = up.path[0];
   await zoomTo(dm, foot);
   const ana0 = await centre(dm.getByTestId('token-Ana'));
-  await drag(dm, ana0, await toScreen(dm, foot));
+  // (all in one go, as a busy device hands it over: the lift must not count as a tap just because
+  // the screen hasn't caught up with the move)
+  await dm.getByTestId('token-Ana').evaluate((el, [from, to]) => {
+    const say = (type, at) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, isPrimary: true, button: 0, clientX: at.x, clientY: at.y }));
+    say('pointerdown', from);
+    // (the token is held from here on: the rest follows in a later task, together)
+    return new Promise((done) => setTimeout(() => {
+      say('pointermove', to);
+      say('pointerup', to);
+      done();
+    }, 100));
+  }, [ana0, await toScreen(dm, foot)]);
   await until(() => Math.hypot(tokenOf(onDm, 'Ana').x - foot.x, tokenOf(onDm, 'Ana').y - foot.y) < 0.6, 'the DM should put Ana at the foot of the stairs', { timeout: 45000 }); // (a town is slow to answer on the test machines)
 
   await ana.getByTestId('wall-go').filter({ hasText: 'Go up on the wall' }).click();

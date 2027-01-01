@@ -324,7 +324,9 @@ export function MapBoard({
     const down = clampToBoard({ x: raw.x + drag.by.x, y: raw.y + drag.by.y }, state.board);
     // In a fight it lands on squares; walking about, as near as it fits (the server works it out the same way).
     const wish = fight ? snapToSquare(down, spanOf(token) || 1, state.board) : down;
-    const moved = drag.far && dist(wish, posOf(token)) > 0.01;
+    // (the lift's own distance counts too: on a busy device it can come before the screen has caught up with the last move)
+    const far = drag.far || Math.hypot(e.clientX - drag.tap.x, e.clientY - drag.tap.y) >= 6;
+    const moved = far && dist(wish, posOf(token)) > 0.01;
     const plan = moved ? wayTo(moveWorld, { ...token, ...drag.from }, wish, { dm: moveAnywhere, fight }) : null;
     const to = plan?.to ?? wish;
     const why = plan && 'error' in plan ? plan.error : '';
