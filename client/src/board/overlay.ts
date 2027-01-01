@@ -219,14 +219,18 @@ interface Walk {
   /** How far along each point is. */
   at: number[];
   length: number;
-  /** When it set off (0: with the next frame) and how long it takes. */
-  start: number;
+  /** How long it has been walking, when it was last moved on (0: not yet), and how long it takes. */
+  t: number;
+  last: number;
   ms: number;
 }
 
 const wantsStill = typeof window === 'undefined' ? null : window.matchMedia?.('(prefers-reduced-motion: reduce)');
 /** This device asks for less motion: everyone is where they go at once. */
 const still = () => !!wantsStill?.matches;
+
+/** The most a walk moves on in one frame (ms). */
+const STRIDE = 50;
 
 /** A walk along these points, its corners cut round. Brisk: a second and a half at most, however far. */
 function walkAlong(way: Point[]): Walk {
@@ -246,7 +250,7 @@ function walkAlong(way: Point[]): Walk {
   const at = [0];
   for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
   const length = at[at.length - 1];
-  return { pts, at, length, start: 0, ms: Math.min(1500, 220 + 170 * length) };
+  return { pts, at, length, t: 0, last: 0, ms: Math.min(1500, 220 + 170 * length) };
 }
 
 function pointOn(w: Walk, d: number): Point {
@@ -910,8 +914,10 @@ export class Overlay {
       let look = f.to.a;
       if (f.walk) {
         const w = f.walk;
-        w.start ||= now;
-        const k = Math.min(1, (now - w.start) / w.ms);
+        // (a held-up frame moves it on only a little: it doesn't jump)
+        w.t += Math.min(now - (w.last || now), STRIDE);
+        w.last = now;
+        const k = Math.min(1, w.t / w.ms);
         // (sets off and stops gently)
         const d = w.length * (k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) ** 2);
         const [p, q] = [pointOn(w, d), pointOn(w, Math.min(w.length, d + 0.3))];
