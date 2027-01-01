@@ -7,7 +7,11 @@ import type { Step } from '../../../../shared/grid.ts';
 import type { Door, Entrance } from '../../../../shared/places.ts';
 import type { Trap } from '../../../../shared/traps.ts';
 import type { Container } from '../../../../shared/treasure.ts';
-import type { FogMode } from '../FogLayer.tsx';
+import type { spellsOn } from '../../../../shared/spells.ts';
+import type { Stance } from '../../../../shared/stand.ts';
+import type { downState } from '../../down.ts';
+import type { tokenSprite } from '../ArtSprites.tsx';
+import type { FogMode, useSight } from '../FogLayer.tsx';
 import type { SeenStrike } from '../Strikes.tsx';
 import type { Targets } from '../targeting.ts';
 
@@ -124,4 +128,19 @@ export interface Props {
   moveAnywhere?: boolean;
   /** The speed test: numbers about the map (frames, tiles) as they come. */
   onEngine?: (engine: MapEngine | null) => void;
+}
+
+/** A creature as this screen draws it. */
+export interface TokenInfo {
+  token: Token;
+  dragging: boolean;
+  at: Stance & { up?: number };
+  rotation: number;
+  spells: ReturnType<typeof spellsOn>;
+  out: ReturnType<typeof downState>;
+  conditionText: string | null;
+  bloodied: boolean;
+  why: ReturnType<NonNullable<ReturnType<typeof useSight>>['sight']['why']> | null;
+  pic: ReturnType<typeof tokenSprite>;
+  span: number;
 }

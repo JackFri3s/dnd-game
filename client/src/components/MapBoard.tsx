@@ -1,6 +1,6 @@
 import { sameSide, spellsOn } from '../../../shared/spells.ts';
 import { mapText } from '../i18n.ts';
-import { mapSeen, unseenText, useSight } from './FogLayer.tsx';
+import { mapSeen, useSight } from './FogLayer.tsx';
 import { WeatherLayer } from './WeatherLayer.tsx';
 import { type Stance, stances } from '../../../shared/stand.ts';
 import { wayTo } from '../../../shared/walk.ts';
@@ -18,7 +18,7 @@ import { exploredPictures, paintFog, type FogColours, type FogPicture } from '..
 import { hourOf, gradeOf, lightFor } from '../board/light.ts';
 import { type Baked } from '../board/shadows.ts';
 import { type Aiming, type Area, type Highlight, type RoomState, type Token } from '../../../shared/protocol.ts';
-import { coverBetween, coverText } from '../../../shared/cover.ts';
+import { coverBetween } from '../../../shared/cover.ts';
 import {
   clampToBoard,
   dist,
@@ -45,11 +45,11 @@ import { containersOf } from '../../../shared/treasure.ts';
 import { shownView } from '../camera.ts';
 import { downState } from '../down.ts';
 import { artLost, useArt } from '../art.ts';
-import { StrikeNumbers } from './Strikes.tsx';
 import { isHurt, moveLeft } from './fight.ts';
 import { smallScreen, useLiving } from './useLiving.ts';
 import { ArtDefs, tokenSprite, tokenSquares } from './ArtSprites.tsx';
 import type { AreaPreview, Camera, Props } from './mapboard/types.ts';
+import { GroundMarks, TokenHits } from './mapboard/TokenHits.tsx';
 import { MapThings } from './mapboard/MapThings.tsx';
 import { U, box, clamp, dragText, shadowsOf, speechBubbles, useAfterFrame, useDrawn } from './mapboard/helpers.ts';
 
@@ -1055,19 +1055,21 @@ export function MapBoard({
       )}
       {/* The things to tap, see-through, over the drawn map; moved with the camera. */}
       <div className="map-hits" ref={hitsRef}>
-        <div className="map-area" style={box(0, 0, state.board.w, state.board.h)} data-testid="board" data-squares={state.board.w} data-place={place?.kind} data-biome={place?.context?.biome ?? 'woodland'} data-underground={place?.context?.underground} />
-        {gridOn && camera.scale >= 10 && <div className="map-area" style={box(0, 0, Math.floor(state.board.w), Math.floor(state.board.h))} data-testid="grid" data-squares={Math.floor(state.board.w)} />}
-        {fog && sight && place && <div className="map-mark" style={box(0, 0, state.board.w, state.board.h)} data-testid="fog" />}
-        {[highlight, local].map((h, i) => {
-          const t = h && state.tokens.find((x) => x.id === (i ? localHighlight : state.highlight)?.tokenId);
-          return h && t ? <div key={i} className="map-mark" style={box(posOf(t).x - 0.5, posOf(t).y - 0.5, 1, 1)} data-testid={i ? 'local-highlight' : 'highlight'} /> : null;
-        })}
-        {areaShapes.map(({ area, label: at }) => (
-          <div key={area.id} className="map-mark" style={box(at.x - 0.5, at.y, 1, 0.5)} data-testid={`area-${area.label}`}>
-            {Date.now() - area.at < 4000 && <i data-testid="spell-effect" />}
-          </div>
-        ))}
-        {preview && aimed && <div className="map-mark" style={box(aimed.origin.x - 0.5, aimed.origin.y - 0.5, 1, 1)} data-testid="area-preview" data-target={`${aimed.target.x},${aimed.target.y}`} />}
+        <GroundMarks
+          state={state}
+          camera={camera}
+          place={place}
+          gridOn={gridOn}
+          fog={fog}
+          sight={sight}
+          highlight={highlight}
+          local={local}
+          localHighlight={localHighlight}
+          posOf={posOf}
+          areaShapes={areaShapes}
+          preview={preview}
+          aimed={aimed}
+        />
         <MapThings
           state={state}
           place={place}
@@ -1157,63 +1159,27 @@ export function MapBoard({
             )}
           </div>
         )}
-        {spec.path && <div className="map-mark" style={box(spec.path.at.x - 0.5, spec.path.at.y - 0.5, 1, 1)} data-testid="move-path" />}
-        {spec.distance && (
-          <div className="map-mark" style={box(spec.distance.x - 0.5, spec.distance.y, 1, 0.5)} data-testid="move-distance">
-            {spec.distance.lines.join(' · ')}
-          </div>
-        )}
-        {field && <div className="map-mark" style={box(stanceOf(reacher!).x - 0.5, stanceOf(reacher!).y - 0.5, 1, 1)} data-testid="move-light" data-squares={field.squares.size} />}
-        {chosen && 'at' in chosen && <div className="map-mark" style={box(chosen.at.x - 0.5, chosen.at.y - 0.5, 1, 1)} data-testid="chosen-spot" />}
-        {tokenInfo.map(({ token, dragging, at, rotation, spells, out, conditionText, bloodied, why, pic, span }) => (
-          <div
-            key={token.id}
-            className={`token ${token.kind} ${token.hidden ? 'hidden-token' : ''} ${selectedTokenId === token.id ? 'selected' : ''} ${dragging ? 'dragging' : ''} ${canDrag(token) ? 'draggable' : ''} ${currentTokenId === token.id ? 'current' : ''} ${out === 'out' ? 'down' : ''} ${out === 'dying' ? 'dying' : ''} ${out === 'stable' ? 'stable' : ''} ${chosen && 'tokenIds' in chosen && chosen.tokenIds.includes(token.id) ? 'chosen' : ''}`}
-            style={box(at.x - span / 2, at.y - span / 2, span, span)}
-            onPointerDown={(e) => onTokenPointerDown(e, token)}
-            onPointerMove={(e) => onTokenPointerMove(e, token)}
-            onPointerUp={(e) => onTokenPointerUp(e, token)}
-            onPointerCancel={() => setDrag(null)}
-            data-testid={`token-${token.name}`}
-            data-face={Math.round(at.a)}
-            aria-label={token.name}
-          >
-            <i className="token-ring" />
-            {pic !== null ? (
-              <>
-                <i className="token-pic" />
-                <i className="token-ring-top" />
-                <span className="token-tag">
-                  <span className="token-label" data-rotation={rotation}>
-                    {token.label}
-                  </span>
-                </span>
-              </>
-            ) : (
-              <span className="token-label" data-rotation={rotation}>
-                {token.label}
-              </span>
-            )}
-            {out === 'dying' && <i className="dying-ring" data-testid={`dying-${token.name}`} />}
-            {lit?.some((x) => x.id === token.id) && <i data-testid={`in-area-${token.name}`} />}
-            {conditionText && <span className="condition-label">{conditionText}</span>}
-            {bloodied && <span className="condition-label" data-testid={`bloodied-${token.name}`}>Bloodied</span>}
-            {spells.length > 0 && (
-              <span className="spell-mark" data-testid={`spells-${token.name}`} title={spells.map((x) => x.spell).join(', ')} />
-            )}
-            {coverMarks?.[token.id] ? <span className={`cover-mark cover-${coverMarks[token.id]}`} data-testid={`cover-${token.name}`} title={coverText(coverMarks[token.id])} /> : null}
-            {targets?.[token.id] && <i data-testid={`target-${token.name}`} data-reach={targets[token.id]} />}
-            {at.up ? <span className="wall-mark" data-testid={`on-wall-${token.name}`} title="Up on the wall" /> : null}
-            {why && <span className="unseen-mark" data-testid={`unseen-${token.name}`} data-why={why} title={unseenText(why)} />}
-          </div>
-        ))}
-        {spec.aims.map((a) => <div key={a.id} className="map-mark" style={box(a.to.x - 0.5, a.to.y - 0.5, 1, 1)} data-testid="aim-line" />)}
-        {strikes && <StrikeNumbers strikes={strikes} tokens={state.tokens} at={stanceOf} unit={U} />}
-        {bubbles &&
-          Object.keys(bubbles).map((id) => {
-            const t = state.tokens.find((x) => x.id === id);
-            return t ? <div key={id} className="map-mark" style={box(t.x - 0.5, t.y - 1.2, 1, 0.6)} data-testid={`bubble-${t.name}`} /> : null;
-          })}
+        <TokenHits
+          state={state}
+          spec={spec}
+          field={field}
+          reacher={reacher}
+          stanceOf={stanceOf}
+          chosen={chosen}
+          tokenInfo={tokenInfo}
+          selectedTokenId={selectedTokenId}
+          canDrag={canDrag}
+          currentTokenId={currentTokenId}
+          onTokenPointerDown={onTokenPointerDown}
+          onTokenPointerMove={onTokenPointerMove}
+          onTokenPointerUp={onTokenPointerUp}
+          onTokenPointerCancel={() => setDrag(null)}
+          lit={lit}
+          coverMarks={coverMarks}
+          targets={targets}
+          strikes={strikes}
+          bubbles={bubbles}
+        />
         {/* The map editor's handles and the shape being drawn (map units). */}
         {tool?.overlay && (
           <svg className="map-edit" style={box(0, 0, state.board.w, state.board.h)} viewBox={`0 0 ${state.board.w} ${state.board.h}`}>
