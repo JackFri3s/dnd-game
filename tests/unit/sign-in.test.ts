@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
+import { idOfKey } from '../../worker/devices.ts';
 import { signInEmail } from '../../worker/email.ts';
 
 registerHooks({
@@ -83,7 +84,11 @@ function site(refuse?: { code?: string }, allow: string | undefined = [ANA, 'b@e
     const res = await worker.fetch!(new Request(`https://x.test/api/auth/${path}`, { method: 'POST', body: JSON.stringify(body), headers: { 'cf-connecting-ip': ip } }) as never, env as never, {} as never);
     return { status: res.status, body: (await res.json()) as Record<string, string> };
   };
-  return { post, mails };
+  const devices = async (key: string) => {
+    const index = env.DM_INDEX as { idFromName: (n: string) => string; get: (n: string) => InstanceType<typeof DmIndex> };
+    return index.get(index.idFromName(`device:${await idOfKey(key)}`));
+  };
+  return { post, mails, devices };
 }
 const PHONE = { key: 'a'.repeat(48) };
 
@@ -153,6 +158,28 @@ test('deleting an account forgets the address and every sign-in', async () => {
   assert.equal((await post('delete', { session: `${session.split('.')[0]}.${'x'.repeat(32)}`, ...PHONE })).status, 401);
   assert.equal((await post('delete', { session, ...PHONE })).status, 200);
   assert.equal((await post('me', { session })).status, 401);
+});
+
+test('a device from before a deletion sees nothing of a new account for the same address, and can always sign out', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000_000_000 });
+  const { post, mails, devices } = site();
+  const signIn = async (key: string) => {
+    await post('start', { email: ANA, key });
+    const digits = /(\d{4} \d{4})/.exec(String(mails.at(-1)!.text))![1];
+    return (await post('finish', { email: ANA, digits, key })).body.session;
+  };
+  const tablet = { key: 't'.repeat(48) };
+  await signIn(tablet.key);
+  await post('delete', { session: await signIn(PHONE.key), ...PHONE });
+  t.mock.timers.tick(1);
+  await signIn(PHONE.key);
+  const laptop = 'l'.repeat(48);
+  await signIn(laptop);
+  await (await devices(laptop)).add('NEWKEY');
+  assert.deepEqual(await (await devices(tablet.key)).list(), []);
+  assert.deepEqual(await (await devices(PHONE.key)).list(), ['NEWKEY']);
+  await post('signout', PHONE);
+  assert.deepEqual(await (await devices(PHONE.key)).list(), []);
 });
 
 test('the email holds the code and the link, as text and as a page', () => {

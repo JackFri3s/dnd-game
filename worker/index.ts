@@ -175,7 +175,11 @@ async function serve(request: Request, env: Env): Promise<Response> {
       }
       case '/api/auth/me': {
         const email = session && (await account(session[0]).check(session[1]));
-        return email ? json({ email }) : json({ error: 'Signed out.' }, 401);
+        if (email) return json({ email });
+        // Signed out elsewhere, or expired: the account's campaigns leave this device too.
+        const id = await device();
+        if (id) await deviceIndex(env, id).unlink();
+        return json({ error: 'Signed out.' }, 401);
       }
       case '/api/auth/delete': {
         if (!session || !(await account(session[0]).check(session[1]))) return json({ error: 'Signed out.' }, 401);
@@ -187,11 +191,10 @@ async function serve(request: Request, env: Env): Promise<Response> {
         return json({ ok: true });
       }
       case '/api/auth/signout': {
-        if (session && (await account(session[0]).check(session[1]))) {
-          await account(session[0]).signOut(session[1]);
-          const id = await device();
-          if (id) await deviceIndex(env, id).unlink();
-        }
+        if (session && (await account(session[0]).check(session[1]))) await account(session[0]).signOut(session[1]);
+        // (a device may always sign itself out, also when its session is gone)
+        const id = await device();
+        if (id) await deviceIndex(env, id).unlink();
         return json({ ok: true });
       }
     }

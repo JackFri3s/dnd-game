@@ -218,8 +218,10 @@ interface Belongings {
  * account, the account's campaigns are on it too, and new ones are added to the account.
  */
 export class DmIndex extends DurableObject<Env> {
-  private account() {
-    return this.ctx.storage.get<string>('account').then((id) => (id ? this.env.ACCOUNT.get(this.env.ACCOUNT.idFromName(id)) : null));
+  /** The account it is signed in to, kept as "<account id>.<when that account was made>". */
+  private async account() {
+    const [id, born] = ((await this.ctx.storage.get<string>('account')) ?? '').split('.');
+    return id ? { stub: this.env.ACCOUNT.get(this.env.ACCOUNT.idFromName(id)), born: Number(born) } : null;
   }
 
   // ---- as a device ----
@@ -278,26 +280,30 @@ export class DmIndex extends DurableObject<Env> {
     const own = await this.own();
     const account = await this.account();
     if (!account) return own;
-    const shared = await account.campaigns();
+    const shared = await account.stub.campaigns(account.born);
     return [...own, ...shared.filter((k) => !own.includes(k))];
   }
   async add(key: string) {
     const keys = await this.own();
     if (!keys.includes(key)) await this.ctx.storage.put('keys', [key, ...keys]);
-    await (await this.account())?.addCampaigns([key]);
+    const account = await this.account();
+    await account?.stub.addCampaigns(account.born, [key]);
   }
   async remove(key: string) {
     await this.ctx.storage.put('keys', (await this.own()).filter((k) => k !== key));
-    await (await this.account())?.removeCampaign(key);
+    const account = await this.account();
+    await account?.stub.removeCampaign(account.born, key);
   }
   /** Signed in: this device's campaigns go to the account, and the account's show here. */
   async link(accountId: string) {
-    await this.ctx.storage.put('account', accountId);
-    await (await this.account())!.addCampaigns(await this.own());
+    const born = await this.env.ACCOUNT.get(this.env.ACCOUNT.idFromName(accountId)).born();
+    await this.ctx.storage.put('account', `${accountId}.${born}`);
+    const account = (await this.account())!;
+    await account.stub.addCampaigns(account.born, await this.own());
   }
   /** Its account is about to be deleted: the account's campaigns stay on this device. */
   async keepAll(accountId: string) {
-    if ((await this.ctx.storage.get('account')) !== accountId) return;
+    if (!(await this.ctx.storage.get<string>('account'))?.startsWith(`${accountId}.`)) return;
     await this.ctx.storage.put('keys', await this.list());
     await this.unlink();
   }

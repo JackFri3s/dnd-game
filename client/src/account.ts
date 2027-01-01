@@ -87,11 +87,12 @@ export async function finishSignIn(code: string) {
   return res;
 }
 
+/** Signs out. The server first: if it can't be reached, the device stays signed in and can try again. */
 export async function signOut() {
   const s = current;
+  if (s) await api('/api/auth/signout', { method: 'POST', body: JSON.stringify({ session: s.session, ...(await credentials()) }) });
   set(null);
   forgetKept();
-  if (s) await api('/api/auth/signout', { method: 'POST', body: JSON.stringify({ session: s.session, ...(await credentials()) }) }).catch(() => {});
 }
 
 /** Deletes the account and its email address; this device keeps its campaigns. */
@@ -107,8 +108,10 @@ export async function deleteAccount() {
 export function checkAccount() {
   const s = current;
   if (!s) return;
-  api<{ email: string }>('/api/auth/me', { method: 'POST', body: JSON.stringify({ session: s.session }) }).then(
-    (r) => r.email !== s.email && set({ ...s, email: r.email }),
-    (e: Error) => e.message === 'Signed out.' && set(null),
-  );
+  void credentials()
+    .then((c) => api<{ email: string }>('/api/auth/me', { method: 'POST', body: JSON.stringify({ session: s.session, ...c }) }))
+    .then(
+      (r) => r.email !== s.email && set({ ...s, email: r.email }),
+      (e: Error) => e.message === 'Signed out.' && set(null),
+    );
 }

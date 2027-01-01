@@ -2738,5 +2738,6 @@
 "Only the DM marks that by hand.": "Solo el DM marca eso a mano.",
 "Delete account": "Eliminar cuenta",
 "Delete your account and its email address? You are signed out everywhere. This device keeps its campaigns; your other devices may need the campaign key.": "¿Eliminar tu cuenta y su dirección de correo? Se cerrará tu sesión en todas partes. Este dispositivo conserva sus campañas; en los demás puede que necesites la clave de campaña.",
-"Signing in by email isn't set up on this site yet. Campaign keys work without it.": "Entrar con el correo todavía no está configurado en este sitio. Las claves de campaña funcionan sin ello."
+"Signing in by email isn't set up on this site yet. Campaign keys work without it.": "Entrar con el correo todavía no está configurado en este sitio. Las claves de campaña funcionan sin ello.",
+"Sign in on this device? Only do this if you asked for the email yourself.": "¿Iniciar sesión en este dispositivo? Hazlo solo si pediste tú el correo."
 }

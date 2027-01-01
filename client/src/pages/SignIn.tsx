@@ -31,7 +31,7 @@ export function AccountRow() {
         )}
       </span>
       {account ? (
-        <button className="pill" onClick={() => void signOut()} data-testid="sign-out">
+        <button className="pill" onClick={() => void signOut().catch((e: Error) => setError(e.message))} data-testid="sign-out">
           Sign out
         </button>
       ) : (
@@ -43,9 +43,8 @@ export function AccountRow() {
   );
 }
 
-// The emailed link works once: read it once per page load (effects can run twice).
+// The link's secret part, read before it is taken out of the address.
 const code = window.location.pathname === '/signin' ? window.location.hash.slice(1) : '';
-let signingIn: ReturnType<typeof finishSignIn> | null = null;
 
 /**
  * /signin: a Dungeon Master asks for an email and types in the code it holds; /signin#… is the
@@ -199,14 +198,16 @@ function AskForEmail() {
 const spaced = (typed: string) => typed.replace(/\D/g, '').slice(0, 8).replace(/^(\d{4})(?=\d)/, '$1 ');
 
 function FinishSignIn() {
-  const [state, setState] = useState<{ email?: string; error?: string }>({});
-  useEffect(() => {
-    history.replaceState(null, '', '/signin'); // don't keep the link in the address bar
-    (signingIn ??= finishSignIn(code)).then(
+  const [state, setState] = useState<{ email?: string; error?: string; busy?: boolean }>({});
+  useEffect(() => history.replaceState(null, '', '/signin'), []); // don't keep the link in the address bar
+  // Only on a tap: opening the link alone (a mail scanner, or a link someone else sent) does nothing.
+  const use = () => {
+    setState({ busy: true });
+    finishSignIn(code).then(
       (r) => setState({ email: r.email }),
       (e: Error) => setState({ error: e.message }),
     );
-  }, []);
+  };
   return state.email ? (
     <SignedIn email={state.email} />
   ) : state.error ? (
@@ -220,6 +221,14 @@ function FinishSignIn() {
       </div>
     </>
   ) : (
-    <p className="hint">Signing in…</p>
+    <>
+      <p className="lede">Sign in on this device? Only do this if you asked for the email yourself.</p>
+      <div className="grow" />
+      <div className="sheet-actions">
+        <button className="button primary block big" disabled={state.busy} onClick={use} data-testid="use-sign-in-link">
+          Sign in
+        </button>
+      </div>
+    </>
   );
 }

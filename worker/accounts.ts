@@ -120,7 +120,15 @@ export class Account extends DurableObject<Env> {
     await this.ctx.storage.delete(`session:${await sha256(session)}`);
   }
 
-  async campaigns(): Promise<string[]> {
+  // A device remembers when the account it signed in to was made (`born`): after the account
+  // is deleted, a new one for the same address shows nothing on a device from before.
+
+  async born(): Promise<number | null> {
+    return (await this.ctx.storage.get<number>('createdAt')) ?? null;
+  }
+
+  async campaigns(born: number): Promise<string[]> {
+    if ((await this.born()) !== born) return [];
     return (await this.ctx.storage.get<string[]>('campaigns')) ?? [];
   }
 
@@ -129,16 +137,15 @@ export class Account extends DurableObject<Env> {
     await this.ctx.storage.deleteAll();
   }
 
-  async addCampaigns(keys: string[]) {
-    // (a deleted account: a device still pointing here writes nothing back)
-    if (!(await this.ctx.storage.get('email'))) return;
-    const list = await this.campaigns();
+  async addCampaigns(born: number, keys: string[]) {
+    if ((await this.born()) !== born) return;
+    const list = await this.campaigns(born);
     const added = keys.filter((k) => !list.includes(k));
     if (added.length) await this.ctx.storage.put('campaigns', [...added, ...list]);
   }
 
-  async removeCampaign(key: string) {
-    if (!(await this.ctx.storage.get('email'))) return;
-    await this.ctx.storage.put('campaigns', (await this.campaigns()).filter((k) => k !== key));
+  async removeCampaign(born: number, key: string) {
+    if ((await this.born()) !== born) return;
+    await this.ctx.storage.put('campaigns', (await this.campaigns(born)).filter((k) => k !== key));
   }
 }

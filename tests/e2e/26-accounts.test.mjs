@@ -9,6 +9,7 @@ async function signIn(t, page, email) {
   await page.getByTestId('account-email-input').fill(email);
   await page.getByTestId('send-sign-in').click();
   await page.getByTestId('test-sign-in-link').click();
+  await page.getByTestId('use-sign-in-link').click();
   await page.getByTestId('signed-in').waitFor();
   check((await page.getByTestId('signed-in').innerText()).includes(email), 'signed in with that address');
 }

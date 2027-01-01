@@ -5,6 +5,7 @@ Keep this under 40 lines: replace, don't add. The to-do list holds what's next; 
 **Live:** `main` with the calm fight screen, ranges painted on the ground, the secrets fix (every field sent to players is marked in `shared/audience.ts`), thrown dice on the Main Screen (off switch: "Rolling dice"), and faster checks (five browser parts, shared out by the test times in `tests/e2e/run.mjs`), art `index-21.json`.
 Merging a paused branch: fight helpers are now in `components/fight.ts`, wall drawing in `map/walls.ts`, power effects in `board/fx/powers.ts`.
 **Active task:** none.
+**Email sign-in** (`w6`), ready, not live: branch `claude/project-thread-7l51k9`, reviewed and fixed. Left: full CI run (after `split1` is live), Noah adds the domain to Email Sending and the Worker secret `SIGN_IN_ALLOWED`, his yes. Off and hidden without the secret.
 
 ## Paused work
 Stopped by the usage limit, **not reviewed**: read each diff before merging. The branches are not on GitHub. They are in the private bucket `ctm-dnd-source`,
@@ -15,7 +16,6 @@ Stopped by the usage limit, **not reviewed**: read each diff before merging. The
 |---|---|---|
 | `g5` living village | `worktree-agent-ab8b5f5446a9e09d6` (621a3a4) | Half built, no film |
 | `tabs1` | none (notes in `pictures-7.tgz`, `tabs/what-is-there.txt`) | Not built |
-| `w6` email | `worktree-agent-a7badbdaf67847895` (a3c1f06) | On hold by Noah's choice |
 
 ## Failed or ruled out
 (what was tried · exact error · ruled out)
