@@ -26,8 +26,9 @@ export default async function (t) {
   await ana.mouse.move(map.x + 150, map.y + 250);
   await ana.mouse.wheel(0, 700);
   await ana.waitForTimeout(700);
-  // (the crowd lies half under the sheet at the bottom: push the map up until all of it shows)
-  await drag(ana, { x: map.x + 150, y: map.y + 320 }, { x: map.x + 150, y: map.y + 210 });
+  // (the crowd lies half under the sheet at the bottom: push the map up until all of it shows.
+  // By the left edge, on bare ground: pushed by one of the crowd, the map stays and asks which.)
+  await drag(ana, { x: map.x + 40, y: map.y + 320 }, { x: map.x + 40, y: map.y + 210 });
   await ana.waitForTimeout(500);
   // (measured again until nothing lies over the spot: the sheet may still be moving)
   const tap = await until(async () => {
