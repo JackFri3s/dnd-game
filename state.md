@@ -12,6 +12,9 @@ Live too: `MapBoard.tsx` split (it keeps the taps, pan and drag; `components/map
 and styles split into `client/src/styles/` (one file per area, `styles.css` only imports them, order matters; the email branch's `.sign-in-code` line goes in `styles/outside.css`).
 The living village went live with a switch, "Living map" (`board/living/`, `components/useLiving.ts`). The rest of the living world is to-do `village2`.
 
+**Not live, waiting for Noah:** branch `claude/project-thread-paq7q1`: the DM's sound page (speaker button), quieter tavern in fights, 23 new recordings
+(already in `ctm-dnd`), weapon and spell sounds, slight random variation on short sounds.
+
 ## Paused work
 Stopped by the usage limit, **not reviewed**: read each diff before merging. The branches are not on GitHub. They are in the private bucket `ctm-dnd-source`,
 `backup/2026-12-31/`: `work-7.bundle` (code) and `pictures-7.tgz` (pictures, films). Fetch with the Cloudflare key saved on the environment, then

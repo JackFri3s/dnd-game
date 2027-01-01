@@ -3,7 +3,7 @@ import { AccountRow } from './SignIn.tsx';
 import { LANGS, getLang, setLang } from '../i18n.ts';
 import { artLevel, forgetArtFit } from '../art.ts';
 import { settingsBack, useSettings, updateSettings, type Look, type Settings } from '../settings.ts';
-import { KEVIN_MACLEOD } from '../sounds.ts';
+import { CC_BY_SOUNDS, KEVIN_MACLEOD } from '../sounds.ts';
 import { Icon } from '../components/Icon.tsx';
 import { InstallRow } from '../components/Install.tsx';
 
@@ -118,6 +118,15 @@ export function SettingsPage() {
             <span translate="no">{KEVIN_MACLEOD.map((t) => `“${t}”`).join(', ')}</span>: by{' '}
             <span translate="no">Kevin MacLeod</span> (<a href="https://incompetech.com" target="_blank" rel="noreferrer">incompetech.com</a>), licensed under{' '}
             <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">Creative Commons: By Attribution 4.0</a>. The volume was changed.
+          </p>
+          <p>
+            {CC_BY_SOUNDS.map((c, i) => (
+              <span key={c.url} translate="no">
+                {i > 0 && ', '}
+                <a href={c.url} target="_blank" rel="noreferrer">“{c.title}”</a> ({c.by})
+              </span>
+            ))}
+            : <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">Creative Commons: By Attribution 4.0</a>. <span>Shortened and made as loud as the rest.</span>
           </p>
           <p>The other music and the sounds of places were given away freely by musicians and recordists on freesound.org and opengameart.org. Thank you!</p>
         </details>

@@ -1,7 +1,7 @@
 // Which sounds play when (client/src/sounds.ts), and the shuffled piles.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fightEnd, LITTLE, LITTLE_EVERY, littleSound, MOMENTS, MUSIC, MUSICS, AMBIENCES, Pile, PLACES, soundScene, spotOf } from '../../client/src/sounds.ts';
+import { blowSounds, CUES, songTitle, fightEnd, LITTLE, LITTLE_EVERY, littleSound, MOMENTS, MUSIC, MUSICS, AMBIENCES, Pile, PLACES, soundScene, spotOf } from '../../client/src/sounds.ts';
 import { generatePlace } from '../../shared/generate.ts';
 import type { RoomState } from '../../shared/protocol.ts';
 import { cleanPlaying, cleanSound } from '../../worker/room/clean.ts';
@@ -119,4 +119,39 @@ test('what the Main Screen says it plays is checked, and only the DM gets it', (
   assert.equal(cleanPlaying('snd-a.mp3'), null);
   const full = state('village', { quests: [], talks: [], doors: {}, playing: { music } });
   assert.ok(!('playing' in forPlayers(full, { tokens: {} } as unknown as StoredRoom, null)));
+});
+
+test('old sound settings still load as before, and what the DM asks for is checked', () => {
+  const old = { ambience: 'forest' as const, music: 'auto' as const, volume: 0.5, dice: false };
+  assert.deepEqual(cleanSound(old), old);
+  const scene = soundScene(state('village', { settings: { time: 'day', weather: 'clear', sound: old } }));
+  assert.deepEqual([scene.gap, scene.paused, scene.musicVolume, scene.diceVolume, scene.dice], ['short', false, 1, 1, false]);
+  const song = { file: CUES[0].file, n: 5 };
+  assert.deepEqual(cleanSound({ song, cue: song, gap: 'long', paused: true, musicVolume: 3, skip: 2 }), { song, cue: song, gap: 'long', paused: true, musicVolume: 1, skip: 2 });
+  assert.deepEqual(cleanSound({ song: { file: '../secret', n: 1 }, cue: { file: CUES[0].file, n: -1 }, gap: 'huge' as 'long', skip: 1.5 }), {});
+});
+
+test('chatter drops in a tavern only while there is a fight', () => {
+  const inn = state('building', {}, 'inn');
+  assert.equal(soundScene(inn).hush, false);
+  assert.equal(soundScene({ ...inn, combat: { round: 1, order: [] } } as unknown as RoomState).hush, true);
+});
+
+test('each weapon and spell has its sound, and a miss a whoosh', () => {
+  const heard = (move: Record<string, unknown>, result = 'hit') =>
+    blowSounds({ move, on: [{ to: 'b', hit: 0, strike: { result, damage: 5 } }], start: 0, lands: 900 } as never).map((s) => s.file.replace(/^snd-|-[0-9a-f]{8}\.mp3$/g, ''));
+  assert.deepEqual(heard({ act: 'swing', tool: 'longsword' }), ['sword-hit']);
+  assert.deepEqual(heard({ act: 'swing', tool: 'mace', blunt: true }), ['wood-thud']);
+  assert.deepEqual(heard({ act: 'swing', tool: 'greataxe' }), ['axe-chop']);
+  assert.deepEqual(heard({ act: 'shoot', shot: 'arrow', draw: 0.4 }), ['bow-shot', 'arrow-hit']);
+  assert.deepEqual(heard({ act: 'shoot', shot: 'arrow', draw: 0.4 }, 'miss'), ['bow-shot']);
+  assert.deepEqual(heard({ act: 'bite' }, 'miss'), ['swing-miss']);
+  assert.deepEqual(heard({ act: 'spell', form: 'ray', power: 'cold' }), ['ice-spell']);
+  assert.deepEqual(heard({ act: 'spell', form: 'bolt', power: 'acid' }), ['spell-cast']);
+});
+
+test('a song has a readable name', () => {
+  assert.equal(songTitle('snd-market-day-a0b643cf.mp3'), 'Market Day');
+  assert.equal(songTitle('snd-curse-of-the-scarab-bd1b79f0.mp3'), 'Curse of the Scarab');
+  assert.equal(songTitle('snd-the-bards-tale-a858b8f4.mp3'), 'The Bard’s Tale');
 });

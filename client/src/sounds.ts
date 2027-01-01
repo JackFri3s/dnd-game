@@ -41,7 +41,10 @@ export const MUSICS: { id: Music; label: string }[] = [
   { id: 'off', label: 'No music' },
 ];
 
-export const SOUND_DEFAULTS: Required<SoundSettings> = { ambience: 'auto', music: 'auto', volume: 0.8, dice: true };
+export const SOUND_DEFAULTS: Required<Omit<SoundSettings, 'song' | 'cue'>> = {
+  ambience: 'auto', music: 'auto', volume: 0.8, dice: true, paused: false, gap: 'short',
+  musicVolume: 1, placeVolume: 1, effectsVolume: 1, diceVolume: 1, skip: 0, reroll: 0,
+};
 
 /** The music that goes with a place. */
 const MUSIC_OF: Record<Ambience, Music> = {
@@ -83,10 +86,12 @@ export function spotOf(state: RoomState): Spot {
 }
 
 
-export interface Scene extends Spot {
+export interface Scene extends Spot, Required<Omit<SoundSettings, 'ambience' | 'music' | 'song' | 'cue'>> {
   music: Music;
-  volume: number;
-  dice: boolean;
+  song?: SoundSettings['song'];
+  cue?: SoundSettings['cue'];
+  /** A fight in a tavern: the chatter drops. */
+  hush: boolean;
 }
 
 /** What plays: the DM's choice, or picked from where the party is and any fight. */
@@ -104,7 +109,7 @@ export function soundScene(state: RoomState, spot = spotOf(state)): Scene {
   else if (/war/i.test(mood)) music = 'sad';
   else if (/mysterious/i.test(mood)) music = 'mystery';
   else music = MUSIC_OF[ambience === 'none' ? spot.ambience : ambience];
-  return { ambience, visit: spot.visit, music, volume: Math.max(0, Math.min(1, s.volume)), dice: s.dice };
+  return { ...s, ambience, visit: spot.visit, music, volume: Math.max(0, Math.min(1, s.volume)), hush: !!state.combat && ambience === 'tavern' };
 }
 
 export type Moment = 'victory' | 'defeat';
@@ -169,6 +174,8 @@ export const PLACES: Partial<Record<Ambience, string[]>> = {
   ],
   market: [
     'snd-market-7e1e8552.mp3',
+    'snd-medieval-market-da340dce.mp3',
+    'snd-medieval-street-c7beb91d.mp3',
     'snd-village-913c2ce5.mp3',
   ],
   tavern: [
@@ -187,10 +194,14 @@ export const PLACES: Partial<Record<Ambience, string[]>> = {
   smithy: [
     'snd-blacksmith-workshop-4fe850d6.mp3',
     'snd-by-the-blacksmith-3f278aa0.mp3',
+    'snd-anvil-hammering-5c26b7c4.mp3',
+    'snd-steady-hammering-b41f5e93.mp3',
   ],
   temple: [
     'snd-small-quiet-church-d63b9774.mp3',
     'snd-quiet-church-127714b2.mp3',
+    'snd-chanting-e7ed7340.mp3',
+    'snd-church-bells-bb6e838c.mp3',
   ],
   forest: [
     'snd-wind-and-birds-c4d26860.mp3',
@@ -205,6 +216,8 @@ export const PLACES: Partial<Record<Ambience, string[]>> = {
   swamp: [
     'snd-frogs-and-crickets-6855bfdb.mp3',
     'snd-forest-swamp-b7f044ba.mp3',
+    'snd-swamp-insects-d73b91b6.mp3',
+    'snd-swamp-frogs-at-night-080fc6dd.mp3',
   ],
   sea: [
     'snd-pier-and-boats-99246f45.mp3',
@@ -295,18 +308,97 @@ const HOUSE = [
   'snd-creaking-wood-7c3232e0.mp3',
 ];
 
-/** What a blow or a spell sounds like as it lands (few have a recording: the rest is silent). */
-export function blowSound(scene: Pick<FightScene, 'move' | 'on' | 'late'>): { file: string; volume: number } | null {
-  const { move } = scene;
-  if (scene.late) return null;
+/** The recordings of weapons and spells. */
+const HIT = {
+  sword: 'snd-sword-hit-f8454fd6.mp3',
+  thud: 'snd-wood-thud-e6d66981.mp3',
+  axe: 'snd-axe-chop-d88743de.mp3',
+  stab: 'snd-stab-f0077507.mp3',
+  bow: 'snd-bow-shot-dc583cfa.mp3',
+  arrow: 'snd-arrow-hit-5c0472b2.mp3',
+  punch: 'snd-punch-99917576.mp3',
+  bite: 'snd-bite-9d00f5d8.mp3',
+  miss: 'snd-swing-miss-25300aec.mp3',
+  fire: 'snd-fire-spell-90ec5155.mp3',
+  ice: 'snd-ice-spell-18f19fc3.mp3',
+  zap: 'snd-zap-spell-f437bbc6.mp3',
+  heal: 'snd-healing-spell-63a9e4ba.mp3',
+  missiles: 'snd-magic-missiles-1c70e8f3.mp3',
+  spell: 'snd-spell-cast-92218fff.mp3',
+};
+
+type Blow = Pick<FightScene, 'move' | 'on' | 'late' | 'start' | 'lands'>;
+export interface BlowSound {
+  file: string;
+  volume: number;
+  /** When it is heard (ms, as Date.now()). */
+  at: number;
+}
+
+/** The sound of a spell: by what it is made of. (There is none for acid, poison and the like: they get the plain one.) */
+function spellSound(form: string, power: string): string {
+  if (form === 'heal' || form === 'raise') return HIT.heal;
+  if (power === 'fire') return HIT.fire;
+  if (power === 'cold') return HIT.ice;
+  if (power === 'lightning') return HIT.zap;
+  if (power === 'thunder') return THUNDER[1];
+  if (form === 'darts' || (power === 'force' && (form === 'bolt' || form === 'ray' || form === 'burst' || form === 'strike'))) return HIT.missiles;
+  return HIT.spell;
+}
+
+/** What a weapon, a claw or a spell sounds like, and when. */
+export function blowSounds(scene: Blow): BlowSound[] {
+  const { move, lands } = scene;
+  if (scene.late) return [];
+  const at = (file: string, volume = 0.7, when = lands): BlowSound => ({ file, volume, at: when });
   if (move.act === 'spell') {
-    if (move.power === 'thunder' || move.power === 'lightning') return { file: THUNDER[1], volume: 1 };
+    const first = at(spellSound(move.form, move.power), 0.8);
     // (a far growl under a big fire)
-    if (move.form === 'burst' && move.power === 'fire') return { file: THUNDER[2], volume: 0.7 };
-    return null;
+    return move.form === 'burst' && move.power === 'fire' ? [first, at(THUNDER[2], 0.7)] : [first];
   }
-  if (scene.on.some((o) => o.strike.guard === 'shield')) return { file: ANVIL, volume: 0.5 };
-  return move.act === 'slam' && scene.on.some((o) => o.strike.damage > 0) ? { file: STONES, volume: 0.5 } : null;
+  const hit = scene.on.some((o) => o.strike.result !== 'miss');
+  const shield = scene.on.some((o) => o.strike.guard === 'shield');
+  if (move.act === 'shoot') {
+    const arrow = move.shot === 'arrow' || move.shot === 'bolt' || move.shot === 'needle';
+    const loosed = at(HIT.bow, 0.7, scene.start + move.draw * 1000);
+    const landed = shield ? [at(ANVIL, 0.5)] : hit ? [at(arrow ? HIT.arrow : HIT.thud)] : [];
+    return [loosed, ...landed];
+  }
+  if (shield) return [at(ANVIL, 0.5)];
+  if (!hit) return [at(HIT.miss)];
+  if (move.act === 'swing') return [at(move.blunt ? HIT.thud : /axe/i.test(move.tool) ? HIT.axe : HIT.sword)];
+  if (move.act === 'thrust') return [at(HIT.stab)];
+  if (move.act === 'throw') return [at(/axe/i.test(move.tool) ? HIT.axe : move.sticks ? HIT.stab : HIT.thud)];
+  if (move.act === 'bite') return [at(HIT.bite)];
+  // (no recording of a claw: a stab is the closest)
+  if (move.act === 'claw' || move.act === 'gore' || move.act === 'sting') return [at(HIT.stab)];
+  return [at(move.act === 'touch' && move.power ? HIT.spell : HIT.punch)];
+}
+
+/** Sounds the DM can set off by hand. */
+export const CUES: { label: string; file: string }[] = [
+  { label: 'Door', file: INN[0] },
+  { label: 'Bell', file: 'snd-tolling-bell-2e5ddc2c.mp3' },
+  { label: 'Thunder', file: THUNDER[1] },
+  { label: 'Wolf', file: NIGHT[2] },
+  { label: 'Crow', file: WOODS[2] },
+  { label: 'Owl', file: NIGHT[0] },
+  { label: 'Laughter', file: INN[1] },
+  { label: 'Anvil', file: ANVIL },
+  { label: 'Horse', file: 'snd-horse-whinny-cfa6ba2c.mp3' },
+];
+
+/** Titles that a file name doesn't spell out. */
+const TITLES: Record<string, string> = {
+  'kings-feast': 'King’s Feast', 'the-bards-tale': 'The Bard’s Tale', 'lament-for-a-warriors-soul': 'Lament for a Warrior’s Soul',
+  'fiddles-mcginty': 'Fiddles McGinty', 'suonatore-di-liuto': 'Suonatore di Liuto',
+};
+const SMALL_WORDS = new Set(['a', 'and', 'for', 'of', 'the']);
+
+/** The name of a piece of music, from its file. */
+export function songTitle(file: string): string {
+  const name = file.replace(/^snd-|-[0-9a-f]{8}\.mp3$/g, '');
+  return TITLES[name] ?? name.split('-').map((w, i) => (i && SMALL_WORDS.has(w) ? w : w[0].toUpperCase() + w.slice(1))).join(' ');
 }
 
 /** Small sounds now and then, over the background. */
@@ -409,3 +501,10 @@ export const DICE = ['snd-dice-ca3130d3.mp3', 'snd-dice-3b3670d1.mp3', 'snd-dice
 
 /** His pieces ask for this credit (Settings shows it). */
 export const KEVIN_MACLEOD = ['The Britons', 'Minstrel Guild', 'Pippin the Hunchback', 'Fiddles McGinty', 'Ascending the Vale', 'Skye Cuillin', 'Lord of the Land', 'Suonatore di Liuto', 'Teller of the Tales', 'Errigal', 'The Other Side of the Door', 'Folk Round', 'Hidden Past', 'Willow and the Light', 'Angevin B', 'Drums of the Deep', 'Oppressive Gloom', 'Gloom Horizon', 'Crusade', 'Clash Defiant', 'Prelude and Action', 'Strength of the Titans', 'Curse of the Scarab', 'Heavy Heart', 'Decline', 'Angevin', 'Village Consort', 'Midnight Tale', 'Death and Axes', 'Night Vigil'];
+
+/** These ask for a credit too: place recordings, shortened and made as loud as the rest. */
+export const CC_BY_SOUNDS = [
+  { title: 'solid steel hammering LOOP', by: 'klankbeeld', url: 'https://freesound.org/people/klankbeeld/sounds/207758/' },
+  { title: 'Medieval market', by: 'Metzik', url: 'https://freesound.org/people/Metzik/sounds/371222/' },
+  { title: 'Medieval City', by: 'OGsoundFX', url: 'https://freesound.org/people/OGsoundFX/sounds/423119/' },
+];
