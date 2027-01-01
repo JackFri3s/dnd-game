@@ -295,6 +295,12 @@ export class DmIndex extends DurableObject<Env> {
     await this.ctx.storage.put('account', accountId);
     await (await this.account())!.addCampaigns(await this.own());
   }
+  /** Its account is about to be deleted: the account's campaigns stay on this device. */
+  async keepAll(accountId: string) {
+    if ((await this.ctx.storage.get('account')) !== accountId) return;
+    await this.ctx.storage.put('keys', await this.list());
+    await this.unlink();
+  }
   /** Signed out: only the campaigns opened on this device stay. */
   async unlink() {
     await this.ctx.storage.delete('account');

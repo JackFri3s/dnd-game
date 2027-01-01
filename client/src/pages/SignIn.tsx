@@ -1,19 +1,31 @@
 import { useEffect, useState } from 'react';
-import { askedFor, checkAccount, finishSignIn, finishWithCode, forgetAsked, signOut, startSignIn, useAccount } from '../account.ts';
+import { askedFor, checkAccount, deleteAccount, finishSignIn, finishWithCode, forgetAsked, signOut, startSignIn, useAccount, useSignInOn } from '../account.ts';
 import { Icon } from '../components/Icon.tsx';
 
-/** Settings: the account, one row (signed in as… / sign in). */
+/** Settings: the account, one row (signed in as… / sign in). Hidden while the site can't send email. */
 export function AccountRow() {
   const account = useAccount();
+  const on = useSignInOn();
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => checkAccount(), []);
+  if (!account && !on) return null;
+  const remove = () =>
+    confirm('Delete your account and its email address? You are signed out everywhere. This device keeps its campaigns; your other devices may need the campaign key.') &&
+    deleteAccount().catch((e: Error) => setError(e.message));
   return (
     <div className="setting-row" data-testid="account">
       <span className="grow">
         <span className="setting-name">Account</span>
         {account ? (
-          <span className="hint block">
-            Signed in as <strong data-testid="account-email">{account.email}</strong>
-          </span>
+          <>
+            <span className="hint block">
+              Signed in as <strong data-testid="account-email">{account.email}</strong>
+            </span>
+            <button className="text-button danger" onClick={() => void remove()} data-testid="delete-account">
+              Delete account
+            </button>
+            {error && <span className="error block">{error}</span>}
+          </>
         ) : (
           <span className="hint block">For Dungeon Masters: your campaigns on every device</span>
         )}
@@ -80,6 +92,7 @@ function SignedIn({ email }: { email: string }) {
 
 function AskForEmail() {
   const account = useAccount();
+  const on = useSignInOn();
   const [email, setEmail] = useState(() => askedFor() ?? '');
   const [sent, setSent] = useState(() => !!askedFor());
   const [test, setTest] = useState<{ link?: string; digits?: string }>({});
@@ -103,6 +116,7 @@ function AskForEmail() {
     );
 
   if (account) return <SignedIn email={account.email} />;
+  if (on === false) return <p className="lede">Signing in by email isn't set up on this site yet. Campaign keys work without it.</p>;
   if (sent)
     return (
       <form

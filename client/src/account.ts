@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { getLang } from './i18n.ts';
 import { forgetKept } from './kept.ts';
 import { credentials } from './device.ts';
@@ -38,6 +38,18 @@ export function useAccount(): { email: string } | null {
     },
     () => current,
   );
+}
+
+/** Whether this site can send sign-in emails yet (null: not known yet). */
+export function useSignInOn(): boolean | null {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    api<{ on: boolean }>('/api/auth/ready', { method: 'POST' }).then(
+      (r) => setOn(r.on),
+      () => {},
+    );
+  }, []);
+  return on;
 }
 
 /** The email this device waits for, kept because an installed app may be closed while its owner looks for the code. */
@@ -80,6 +92,15 @@ export async function signOut() {
   set(null);
   forgetKept();
   if (s) await api('/api/auth/signout', { method: 'POST', body: JSON.stringify({ session: s.session, ...(await credentials()) }) }).catch(() => {});
+}
+
+/** Deletes the account and its email address; this device keeps its campaigns. */
+export async function deleteAccount() {
+  const s = current;
+  if (!s) return;
+  await api('/api/auth/delete', { method: 'POST', body: JSON.stringify({ session: s.session, ...(await credentials()) }) });
+  set(null);
+  forgetKept();
 }
 
 /** Checks the session is still good (it can be signed out elsewhere, or expire). */

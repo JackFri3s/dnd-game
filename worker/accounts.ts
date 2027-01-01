@@ -30,6 +30,15 @@ export function normalEmail(value: unknown): string | null {
   return email.length <= 200 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
 }
 
+/**
+ * Who may ask for a sign-in email: the addresses in the SIGN_IN_ALLOWED secret, set in Cloudflare
+ * (never in this public repo). None: signing in is off.
+ */
+export function signInAllowed(env: Env): string[] {
+  const list = (env as Env & { SIGN_IN_ALLOWED?: string }).SIGN_IN_ALLOWED ?? '';
+  return list.split(/[\s,;]+/).flatMap((a) => normalEmail(a) ?? []);
+}
+
 export const accountId = async (email: string) => sha256(`account:${email}`);
 
 /** Eight digits (a phone shows its number keys for them): a hundred million, for five tries. */
@@ -115,13 +124,21 @@ export class Account extends DurableObject<Env> {
     return (await this.ctx.storage.get<string[]>('campaigns')) ?? [];
   }
 
+  /** Forgets the address, the list of campaigns and every sign-in. The campaigns themselves stay. */
+  async delete() {
+    await this.ctx.storage.deleteAll();
+  }
+
   async addCampaigns(keys: string[]) {
+    // (a deleted account: a device still pointing here writes nothing back)
+    if (!(await this.ctx.storage.get('email'))) return;
     const list = await this.campaigns();
     const added = keys.filter((k) => !list.includes(k));
     if (added.length) await this.ctx.storage.put('campaigns', [...added, ...list]);
   }
 
   async removeCampaign(key: string) {
+    if (!(await this.ctx.storage.get('email'))) return;
     await this.ctx.storage.put('campaigns', (await this.campaigns()).filter((k) => k !== key));
   }
 }

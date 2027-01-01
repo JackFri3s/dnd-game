@@ -4,7 +4,7 @@ export { Campaign, DmIndex } from './campaign.ts';
 export { Guard, Ops, Backups } from './ops.ts';
 export { Account } from './accounts.ts';
 import type { ErrorReport } from './ops.ts';
-import { accountId, normalEmail } from './accounts.ts';
+import { accountId, normalEmail, signInAllowed } from './accounts.ts';
 import { appHelper } from './app.ts';
 import { sendSignInEmail, signInEmail } from './email.ts';
 import { deviceIndex, idOfKey, opened, shownIn, whoIs } from './devices.ts';
@@ -128,12 +128,19 @@ async function serve(request: Request, env: Env): Promise<Response> {
     // A session is "<account id>.<secret>".
     const session = typeof body?.session === 'string' && /^[0-9a-f]{64}\.[\w-]{20,64}$/.test(body.session) ? body.session.split('.') : null;
     const device = async () => (await whoIs(env, body))?.deviceId;
+    const allowed = signInAllowed(env);
+    const on = testServer || allowed.length > 0;
+    const notYet = () => json({ error: 'We can\'t send email to this address yet: that still has to be set up for this site. Campaign keys work without signing in.' }, 403);
     switch (url.pathname) {
+      case '/api/auth/ready':
+        return json({ on });
       case '/api/auth/start': {
+        if (!on) return notYet();
         const email = normalEmail(body?.email);
         if (!email) return json({ error: 'That doesn\'t look like an email address.' }, 400);
         if (!(await guard(env, request).hit('login', LIMITS.login.limit, LIMITS.login.windowMs))) return tooMany();
-        // (nothing here says whether there is an account: every address is answered the same way)
+        if (allowed.length && !allowed.includes(email)) return notYet();
+        // (nothing here says whether there is an account)
         const id = await accountId(email);
         const login = await account(id).startLogin(email, (await device()) ?? null);
         if (!login) return json({ error: 'Several emails went to this address already. Use the newest one, or try again in an hour.' }, 429);
@@ -141,7 +148,7 @@ async function serve(request: Request, env: Env): Promise<Response> {
         // Testing on this computer (.dev.vars): what the email says comes back instead of being sent.
         if (testServer) return json({ ok: true, link, digits: login.digits });
         const sent = await sendSignInEmail(env, email, signInEmail(login.digits, link, body?.lang === 'es' ? 'es' : 'en'));
-        if (sent === 'not-yet') return json({ error: 'We can\'t send email to this address yet: that still has to be set up for this site. Campaign keys work without signing in.' }, 403);
+        if (sent === 'not-yet') return notYet();
         if (sent === 'later') return json({ error: 'The email could not be sent right now. Please try again later.' }, 502);
         return json({ ok: true });
       }
@@ -169,6 +176,15 @@ async function serve(request: Request, env: Env): Promise<Response> {
       case '/api/auth/me': {
         const email = session && (await account(session[0]).check(session[1]));
         return email ? json({ email }) : json({ error: 'Signed out.' }, 401);
+      }
+      case '/api/auth/delete': {
+        if (!session || !(await account(session[0]).check(session[1]))) return json({ error: 'Signed out.' }, 401);
+        const id = await device();
+        // (without knowing the device, its campaigns could not be kept on it)
+        if (!id) return json({ error: 'Invalid device id.' }, 400);
+        await deviceIndex(env, id).keepAll(session[0]);
+        await account(session[0]).delete();
+        return json({ ok: true });
       }
       case '/api/auth/signout': {
         if (session && (await account(session[0]).check(session[1]))) {

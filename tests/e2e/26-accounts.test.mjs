@@ -85,4 +85,11 @@ export default async function (t) {
   await laptop.goto(t.base + '/settings');
   await laptop.getByTestId('sign-out').click();
   await laptop.getByTestId('open-sign-in').waitFor();
+
+  // Deleting the account: the device keeps its campaigns.
+  await signIn(t, laptop, email);
+  await laptop.goto(t.base + '/settings');
+  laptop.once('dialog', (d) => d.accept());
+  await laptop.getByTestId('delete-account').click();
+  await laptop.getByTestId('open-sign-in').waitFor();
 }

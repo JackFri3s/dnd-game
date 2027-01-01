@@ -18,6 +18,7 @@ function memory() {
     get: async (k: string) => data.get(k),
     put: async (k: string | object, v?: unknown) => void (typeof k === 'string' ? data.set(k, v) : Object.entries(k).forEach(([a, b]) => data.set(a, b))),
     delete: async (k: string | string[]) => void [k].flat().forEach((x) => data.delete(x)),
+    deleteAll: async () => data.clear(),
     list: async ({ prefix }: { prefix: string }) => new Map([...data].filter(([k]) => k.startsWith(prefix))),
   };
 }
@@ -61,9 +62,9 @@ test('only the newest email counts, for twenty minutes, and an address gets five
 });
 
 /** The Worker with everything in memory; `refuse`: the error Cloudflare answers a send with. */
-function site(refuse?: { code?: string }) {
+function site(refuse?: { code?: string }, allow: string | undefined = [ANA, 'b@example.com', ...Array.from({ length: 10 }, (_, i) => `a${i}@example.com`)].join(', ')) {
   const mails: Record<string, unknown>[] = [];
-  const env: Record<string, unknown> = { EMAIL_FROM: 'game@example.com' };
+  const env: Record<string, unknown> = { EMAIL_FROM: 'game@example.com', SIGN_IN_ALLOWED: allow };
   const space = (Kind: new (ctx: never, env: never) => object) => {
     const made = new Map<string, object>();
     return { idFromName: (n: string) => n, get: (n: string) => made.get(n) ?? made.set(n, new Kind({ storage: memory() } as never, env as never)).get(n) };
@@ -131,6 +132,27 @@ test('one visitor asks ten times an hour at most, whatever the address', async (
   assert.equal((await post('start', { email: 'b@example.com', ...PHONE })).status, 429);
   assert.equal(mails.length, 10);
   assert.equal((await post('start', { email: 'b@example.com', ...PHONE }, '2.2.2.2')).status, 200);
+});
+
+test('without the list signing in is off, and with it only those addresses get an email', async () => {
+  const off = site(undefined, '');
+  assert.deepEqual((await off.post('ready', {})).body, { on: false });
+  assert.equal((await off.post('start', { email: ANA, ...PHONE })).status, 403);
+  const some = site(undefined, ` ${ANA.toUpperCase()} `);
+  assert.deepEqual((await some.post('ready', {})).body, { on: true });
+  assert.equal((await some.post('start', { email: 'stranger@example.com', ...PHONE })).status, 403);
+  assert.equal((await some.post('start', { email: ANA, ...PHONE })).status, 200);
+  assert.deepEqual([off.mails.length, some.mails.length], [0, 1]);
+});
+
+test('deleting an account forgets the address and every sign-in', async () => {
+  const { post, mails } = site();
+  await post('start', { email: ANA, ...PHONE });
+  const digits = /(\d{4} \d{4})/.exec(String(mails[0].text))![1];
+  const { session } = (await post('finish', { email: ANA, digits, ...PHONE })).body;
+  assert.equal((await post('delete', { session: `${session.split('.')[0]}.${'x'.repeat(32)}`, ...PHONE })).status, 401);
+  assert.equal((await post('delete', { session, ...PHONE })).status, 200);
+  assert.equal((await post('me', { session })).status, 401);
 });
 
 test('the email holds the code and the link, as text and as a page', () => {
