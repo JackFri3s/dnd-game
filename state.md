@@ -2,15 +2,14 @@
 
 Keep this under 40 lines: replace, don't add. The to-do list holds what's next; this holds only what a fresh session must know to go on.
 
-**Live:** `main` with the calm fight screen, ranges painted on the ground, the secrets fix (every field sent to players is marked in `shared/audience.ts`), thrown dice on the Main Screen (off switch: "Rolling dice"), and faster checks (five browser parts, shared out by the test times in `tests/e2e/run.mjs`), `Combat.tsx` split into smaller files, the living village, art `index-21.json`.
+**Live:** `main` with the calm fight screen, ranges painted on the ground, the secrets fix (every field sent to players is marked in `shared/audience.ts`), thrown dice on the Main Screen (off switch: "Rolling dice"), and faster checks (five browser parts, shared out by the test times in `tests/e2e/run.mjs`), `Combat.tsx`, `MapBoard.tsx` and the styles split into smaller files, the living village, art `index-21.json`.
 Merging a paused branch: fight helpers are now in `components/fight.ts`, wall drawing in `map/walls.ts`, power effects in `board/fx/powers.ts`.
 `Combat.tsx` is gone: `targeting.ts`, `TargetBar`, `RollResult`, `CombatBar`, `CombatPanel`, `TurnUse`, `MonsterAttacks`, `TokenStatus`, `InitiativeBar`,
 `MonsterPicker`, `monsters.ts` (all in `components/`).
-**Active task:** smoother animations (to-do `anim1`) and two clean-ups, not live, wait for Noah's yes, all on `claude/project-thread-vlzkv3`.
-Animations: the living map draws every frame it should (30 a second, phones too; a slowed device recovers), walks don't jump, rain and snow slide. Wind and water in fights: to-do `anim2`.
-Clean-ups (also alone on `claude/project-thread-73f0bf`):
-`MapBoard.tsx` split (it keeps the taps, pan and drag; `components/mapboard/` has the camera, highlights, overlay spec, painting, engine, hit layer parts, types)
-and styles split into `client/src/styles/` (one file per area, `styles.css` only imports them, order matters; the email branch's `.sign-in-code` line then goes in `styles/outside.css`).
+**Active task:** smoother animations (to-do `anim1`), not live, waits for Noah's yes, on `claude/project-thread-vlzkv3`: the living map draws every frame it should
+(30 a second, phones too; a slowed device recovers), walks don't jump, rain and snow slide. Wind and water in fights: to-do `anim2`.
+Live too: `MapBoard.tsx` split (it keeps the taps, pan and drag; `components/mapboard/` has the camera, highlights, overlay spec, painting, engine, hit layer parts, types)
+and styles split into `client/src/styles/` (one file per area, `styles.css` only imports them, order matters; the email branch's `.sign-in-code` line goes in `styles/outside.css`).
 The living village went live with a switch, "Living map" (`board/living/`, `components/useLiving.ts`). What was left out is to-do `village2`.
 
 ## Paused work
