@@ -80,6 +80,10 @@ export function SettingsPage() {
           <Pick on={settings.sound !== 'off'} onClick={() => updateSettings({ sound: 'on' })} testId="sound-on">On</Pick>
           <Pick on={settings.sound === 'off'} onClick={() => updateSettings({ sound: 'off' })} testId="sound-off">Off</Pick>
         </Row>
+        <Row name="Living map" note="Wind, water, smoke and animals">
+          <Pick on={settings.living === 'on'} onClick={() => updateSettings({ living: 'on' })} testId="living-on">On</Pick>
+          <Pick on={settings.living === 'off'} onClick={() => updateSettings({ living: 'off' })} testId="living-off">Off</Pick>
+        </Row>
         <Row name="Fight effects" note="Calm: no flashes or flickering light">
           <Pick on={settings.effects === 'full'} onClick={() => updateSettings({ effects: 'full' })} testId="effects-full">Full</Pick>
           <Pick on={settings.effects === 'calm'} onClick={() => updateSettings({ effects: 'calm' })} testId="effects-calm">Calm</Pick>

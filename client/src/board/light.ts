@@ -195,6 +195,9 @@ const lit = (x: number, y: number) => (Math.abs(Math.sin(x * 12.9898 + y * 78.23
 /** The outline of each part of a building (round parts as 16 corners). */
 const outlines = (b: Building) => partsOf(b).map((p) => (p.round ? Array.from({ length: 16 }, (_, i) => ({ x: p.x + Math.cos((i / 16) * Math.PI * 2) * (p.w / 2), y: p.y + Math.sin((i / 16) * Math.PI * 2) * (p.w / 2) })) : partShape(p)));
 
+/** Where the lanterns of the lamp posts hang: at the end of each post. */
+export const lampPosts = (place: Pick<Place, 'features'>) => place.features.flatMap((f) => (f.t === 'furniture' && f.kind === 'lamp post' ? [{ x: f.x + Math.sin(f.a) * f.h * 0.36, y: f.y - Math.cos(f.a) * f.h * 0.36 }] : []));
+
 /** Candles burning on the floor (map/lived.ts) or in the picture of a table or a font. */
 const flames = (features: Feature[]) => [
   ...livedIn(features, []).filter((f) => f.kind === 'lie-candles' || f.kind === 'lie-candle'),
@@ -288,6 +291,8 @@ export function lightFor(place: Place, hour: Hour, carried: { x: number; y: numb
   // by glows a little: the day's tint is nearly white, so lifting it hardly shows.
   // (the watch's braziers up on the walls and by the gates: only drawn, sight doesn't count them)
   const watch = wallFires(place).map((p) => ({ ...p, r: 6 }));
+  // (and the lamp posts, once they are lit)
+  if (hour.lamps > 0.3) watch.push(...lampPosts(place).map((p) => ({ ...p, r: 5 })));
   for (const l of [...lightsOf(place, []), ...watch]) {
     if (covered(l)) continue;
     const r = Math.min(8, l.r) * 0.6;
