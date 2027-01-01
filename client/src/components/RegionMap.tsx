@@ -9,7 +9,7 @@ import { mapText } from '../i18n.ts';
 // The regional map, drawn like a hand-made fantasy map: a painted picture of the sea and the
 // land's colours (one small picture each, stretched smoothly by the browser), and on top of
 // it inked coasts, rivers, mountains, trees and lettering, joined into a few paths per CSS
-// class (`.rg-*` in styles.css). Light from the top left.
+// class (`.rg-*` in styles/map-land.css). Light from the top left.
 
 const W = REGION.w;
 const H = REGION.h;

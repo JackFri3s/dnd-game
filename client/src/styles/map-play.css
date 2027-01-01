@@ -1,0 +1,93 @@
+/* Doors: drawn live, so they can open and close */
+.door .door-leaf { fill: #9a6b40; stroke: #1f1b17; stroke-width: 0.07; }
+.doors.outside .door .door-leaf:not(.pic) { fill: #5a3c25; }
+.door .door-swing { fill: none; stroke: #1f1b17; stroke-width: 0.04; stroke-dasharray: 0.12 0.1; opacity: 0.6; }
+.door .door-leaf.pic { fill: none; stroke: none; }
+/* (the ring with the eye round it says the rest: board/overlay.ts) */
+.door.secret { opacity: 0.55; }
+.door.tappable { cursor: pointer; }
+.door.locked .door-leaf { stroke: var(--range); stroke-width: 0.1; }
+.door.locked .door-leaf.pic { stroke-width: 0.045; }
+.door-lock { fill: var(--range); }
+.map-board.aiming .doors, .map-board.editing .doors { pointer-events: none; }
+.roof.see-through { opacity: 0.32; }
+
+/* Fog of war */
+.fog-unexplored { fill: #0c0d12; }
+.fog-remembered { fill: rgba(10, 12, 22, 0.58); }
+.fog-night { fill: rgba(18, 28, 70, 0.28); }
+.fog-dm .fog-unexplored { opacity: 0.38; }
+.fog-dm .fog-remembered { opacity: 0.35; }
+.fog-dm .fog-night { opacity: 0.6; }
+/* "The lay of the land" outdoors: the land the party can't see stays readable, dim and grey. */
+.fog-land .fog-unexplored { fill: rgba(30, 31, 36, 0.74); }
+.fog-land .fog-remembered { fill: rgba(34, 36, 44, 0.5); }
+/* Weather over the map (Main Screen and phones, outdoors; WeatherLayer.tsx) */
+.weather { position: absolute; pointer-events: none; }
+.weather.weather-rain {
+  background-image: repeating-linear-gradient(105deg, rgba(200, 215, 235, 0.0) 0 14px, rgba(200, 215, 235, 0.32) 14px 15px);
+  background-size: 120px 120px;
+  animation: rain-fall 0.45s linear infinite;
+  background-color: rgba(40, 55, 80, 0.12);
+}
+.weather.weather-snow {
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.9) 1.5px, transparent 2.5px), radial-gradient(circle, rgba(255, 255, 255, 0.7) 1px, transparent 2px);
+  background-size: 90px 90px, 55px 55px;
+  background-position: 0 0, 20px 30px;
+  animation: snow-fall 6s linear infinite;
+}
+.weather.weather-fog { background: radial-gradient(ellipse at 50% 50%, rgba(225, 228, 232, 0.08), rgba(225, 228, 232, 0.55) 70%); }
+@keyframes rain-fall { to { background-position: -30px 120px; } }
+@keyframes snow-fall { to { background-position: 30px 90px, -20px 140px; } }
+@media (prefers-reduced-motion: reduce) { .weather { animation: none; } }
+
+/* Cover badges while aiming */
+.spell-mark circle { fill: #5b3f8f; stroke: #f4ead2; stroke-width: 0.03; }
+.spell-mark text { text-anchor: middle; fill: #fff; font-weight: 700; }
+.cover-mark circle { fill: #f4ead2; stroke: #5b4628; stroke-width: 0.04; }
+.cover-mark text { text-anchor: middle; fill: #3a2c18; font-weight: 700; }
+.cover-mark.cover-5 circle { fill: #e9d58f; }
+.cover-mark.cover-total circle { fill: #c9533f; }
+.cover-mark.cover-total text { fill: #fff; }
+.door.broken .door-leaf { opacity: 0.85; }
+/* On the DM's map: the party can't see this creature (fog of war). */
+.unseen-mark circle { fill: #2b2f3a; stroke: #f4ead2; stroke-width: 0.03; }
+.unseen-mark text { text-anchor: middle; fill: #f4ead2; font-weight: 700; }
+
+/* Up on the wall round a village or a town */
+.hurt-mark circle { fill: #a3271c; stroke: #f4ead2; stroke-width: 0.03; }
+.hurt-mark .map-icon { stroke: #fff; stroke-width: 2.4; }
+.ally-mark circle { fill: #f6d86a; stroke: #2c2010; stroke-width: 0.05; }
+.ally-mark text { text-anchor: middle; fill: #2c2010; font-weight: 700; }
+.wall-mark circle { fill: #6b6255; stroke: #f4ead2; stroke-width: 0.03; }
+
+/* Traps and secret doors */
+.trap .trap-area { fill: rgba(200, 50, 30, 0.18); stroke: #b33a22; stroke-width: 0.06; stroke-dasharray: 0.15 0.1; }
+.trap.unfound .trap-area { fill: rgba(200, 50, 30, 0.08); stroke: #e2705c; }
+.trap.unfound .trap-icon, .trap.unfound .trap-label { opacity: 0.6; }
+.trap.disarmed .trap-area { fill: rgba(90, 90, 90, 0.15); stroke: #666; }
+.trap .trap-pit { fill: #1b1611; stroke: #4a3a28; stroke-width: 0.08; }
+.trap .trap-label { text-anchor: middle; fill: #5a1d10; font-weight: 600; paint-order: stroke; stroke: #f4ead2; stroke-width: 0.06; }
+.trap.tappable { cursor: pointer; }
+.bubble-box { fill: #fffdf6; stroke: #2a2a2a; stroke-width: 0.04; }
+.bubble-text { fill: #1a1a1a; font-family: inherit; }
+@media (prefers-reduced-motion: reduce) { .roll-settled { animation: none; } }
+.region-overlay { position: fixed; inset: 0; z-index: 18; display: grid; place-items: center; background: #15120e; }
+.region-table-map { width: min(100vw, 150vh); height: auto; display: block; }
+.travel-route.done { stroke-dasharray: none; opacity: 0.55; }
+.travel-pin.unknown { opacity: 0.5; }
+.rg-border-line { fill: none; stroke: #3a2c1e; stroke-width: 0.22; stroke-dasharray: 0.05 0.7; stroke-linecap: round; opacity: 0.5; }
+.rg-bridge { fill: #cbb48a; stroke: #2b2721; stroke-width: 0.08; }
+.travel-map { width: 100%; height: auto; border-radius: var(--r-l); border: 1px solid var(--line-strong); touch-action: none; user-select: none; background: #4a5c60; }
+.travel-land { fill: #4a5c60; }
+.travel-scale text, .travel-miles { font-size: 2.2px; fill: #2a2620; text-anchor: middle; font-family: var(--font-head); font-weight: 700; paint-order: stroke; stroke: #efe4c8; stroke-width: 0.5px; }
+.travel-route { fill: none; stroke: #8b2e1f; stroke-width: 0.55; stroke-dasharray: 1.3 0.8; stroke-linecap: round; }
+.travel-pin { cursor: grab; }
+.travel-hit { fill: transparent; }
+.travel-here-ring { fill: rgb(47 111 214 / 0.25); stroke: #2f6fd6; stroke-width: 0.45; }
+.travel-to-ring { fill: rgb(139 46 31 / 0.18); stroke: #8b2e1f; stroke-width: 0.4; stroke-dasharray: 0.9 0.5; }
+.travel-party-badge { fill: #2f6fd6; stroke: #f3ead7; stroke-width: 0.3; }
+.travel-name { font-size: 2.3px; font-weight: 700; fill: #241c14; text-anchor: middle; font-family: var(--font-head); paint-order: stroke; stroke: #efe4c8; stroke-width: 0.7px; stroke-linejoin: round; pointer-events: none; }
+.travel-pin.here .travel-name { fill: #1d4f9e; }
+.travel-pin.to .travel-name { fill: #7a2617; }
+

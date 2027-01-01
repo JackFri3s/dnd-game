@@ -1,0 +1,63 @@
+/* ---------- The map board ---------- */
+.map-board { position: relative; overflow: hidden; display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; background: var(--board-outside); }
+/* The map: PixiJS draws into .map-canvas; .map-source is the drawing it reads (never shown);
+   .map-hits holds the see-through things to tap, moved with the camera (laid out at 100 px a square). */
+.map-source { display: none; }
+.map-canvas { position: absolute; inset: 0; }
+.map-message { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--text); }
+.map-hits { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; pointer-events: none; --inv: 1; }
+.map-hits > *, .map-hits .entrances > * { position: absolute; box-sizing: border-box; }
+.map-hits .map-area, .map-hits .map-mark { pointer-events: none; opacity: 0; }
+.map-hits .token { border-radius: 50%; pointer-events: auto; color: transparent; font-size: 30px; }
+.map-hits .token > * { position: absolute; inset: 0; pointer-events: none; border-radius: 50%; }
+.map-hits .token > .token-ring { inset: 3%; }
+.map-hits .door { pointer-events: none; }
+.map-hits .door.tappable, .map-hits .entrance.tappable, .map-hits .trap.tappable { pointer-events: auto; cursor: pointer; }
+.map-hits .entrance, .map-hits .trap { border-radius: 50%; pointer-events: none; }
+/* DM: people standing about in the scenery can be brought to life. Under a mouse, they and the chests glow softly
+   (a finger leaves no hover behind); what is tapped glows on the map itself (board/overlay.ts). */
+.map-hits .folk { border-radius: 50%; pointer-events: auto; cursor: pointer; }
+.map-hits .container-hit { border-radius: 50%; pointer-events: auto; cursor: pointer; }
+@media (hover: hover) {
+  .map-hits .folk:hover, .map-hits .container-hit:hover { background: radial-gradient(closest-side, rgb(255 226 150 / 0.5), rgb(255 200 96 / 0.22) 62%, transparent); }
+}
+.map-hits .map-edit { pointer-events: none; overflow: visible; }
+.table-frame { width: 0; height: 0; }
+.table-frame > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(var(--inv)); pointer-events: auto; font: 600 13px var(--font-ui); height: 30px; border-radius: 4px; display: flex; align-items: center; white-space: nowrap; }
+.table-frame .handle { width: 200px; padding: 0 10px; background: var(--frame); color: var(--board); cursor: move; touch-action: none; }
+.table-frame .frame-follow { left: calc(206px * var(--inv)); width: 140px; padding: 0 10px; background: var(--bg); color: var(--text); border: 2px solid var(--frame); cursor: pointer; }
+.board-bg { fill: var(--board); stroke: var(--line-strong); stroke-width: 0.03; }
+/* Stays in view while the controls below scroll. */
+.area-label { fill: var(--spell); font-family: var(--font-ui); font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: var(--board); stroke-width: 0.06; pointer-events: none; }
+/* The squares a dragged token passes, and the squares of a spell area (its true shape faintly over them). */
+.map-board.aiming { cursor: crosshair; }
+.distance-text { fill: #fff; font-family: var(--font-ui); font-weight: 600; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+.token.selected .token-ring { stroke: var(--path); stroke-width: 0.1; }
+.token { cursor: default; }
+.token.draggable { cursor: grab; }
+.token.dragging { cursor: grabbing; opacity: 0.85; }
+.token-ring { fill: var(--board); stroke-width: 0.06; }
+.token-body { stroke: rgb(0 0 0 / 0.25); stroke-width: 0.02; }
+.token-label { fill: #fff; font: 600 0.3px var(--font-ui); text-anchor: middle; pointer-events: none; }
+.token-monster-mark { fill: none; stroke: #fff; stroke-width: 0.025; stroke-dasharray: 0.06 0.05; stroke-opacity: 0.8; }
+/* Pictures from the art packs (client/src/art.ts): the ring on top, the short name on a small tag. */
+.token-ring-top { fill: none; }
+.token-tag circle { stroke: rgb(0 0 0 / 0.4); stroke-width: 0.02; }
+.token-tag .token-label { font-size: 0.17px; }
+.token.down .token-tag { opacity: 0.62; }
+.art-credit-line { margin-top: var(--sp-3); font-size: 11px; text-align: center; }
+.art-credit { position: absolute; z-index: 1; font-size: 10px; line-height: 1.2; color: rgb(255 255 255 / 0.75); text-shadow: 0 0 3px rgb(0 0 0 / 0.8); pointer-events: none; max-width: 60%; }
+.table-frame .frame { fill: none; stroke: var(--frame); }
+.map-board.aiming .table-frame, .map-board.aiming .table-frame * { pointer-events: none; }
+.turn-ring { fill: none; stroke: var(--range); stroke-width: 0.06; stroke-dasharray: 0.12 0.08; animation: turn-spin 6s linear infinite; }
+@keyframes turn-spin { to { stroke-dashoffset: -2; } }
+.token.down .token-body, .token.down .token-ring { opacity: 0.35; }
+.token.dying .token-body, .token.dying .token-ring, .token.stable .token-body, .token.stable .token-ring { opacity: 0.6; }
+.dying-ring { fill: none; stroke: var(--range); stroke-width: 0.06; stroke-dasharray: 0.06 0.06; animation: dying-pulse 1.6s ease-in-out infinite; pointer-events: none; }
+@keyframes dying-pulse { 50% { stroke-opacity: 0.25; } }
+.condition-tag rect { fill: var(--board); stroke: var(--line); stroke-width: 0.02; }
+.condition-tag.dying rect { fill: var(--range); stroke: none; }
+.condition-tag.dying .condition-label { fill: #fff; stroke: none; }
+.condition-label { fill: var(--text); font-family: var(--font-ui); font-weight: 600; text-anchor: middle; paint-order: stroke; stroke: var(--board); stroke-width: 0.04; pointer-events: none; }
+.hp-bar-bg { fill: var(--line-strong); }
+.hp-bar { fill: var(--move); }

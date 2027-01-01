@@ -1,0 +1,42 @@
+/* The hidden map speed test (/speedtest): full screen while it runs, then a card to screenshot. */
+.speedtest.running { position: fixed; inset: 0; }
+.speedtest-stage { position: absolute; inset: 0; background: var(--board-outside); }
+.speedtest-badge { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); margin: 0; padding: 4px 12px; border-radius: var(--r-pill); background: rgb(0 0 0 / 0.6); color: #fff; font-size: var(--fs-s); pointer-events: none; white-space: nowrap; }
+.speedtest-start { font-size: var(--fs-l); padding: 14px 20px; }
+.speedtest-results h1 { font-size: var(--fs-l); margin: 0; }
+.speedtest-verdict { font-size: var(--fs-l); font-weight: 700; color: var(--primary); }
+.speedtest-row { border-top: 1px solid var(--line); padding-top: 8px; }
+.speedtest-row h3 { margin: 0 0 6px; }
+.speedtest-numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 10px; margin: 0; }
+.speedtest-numbers dt { color: var(--text-soft); font-size: var(--fs-xs); line-height: 1.2; }
+.speedtest-numbers dd { margin: 0; font-size: var(--fs-m); font-weight: 600; font-variant-numeric: tabular-nums; }
+.speedtest-device { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; font-size: var(--fs-s); }
+.speedtest-device dt { color: var(--text-soft); }
+.speedtest-device dd { margin: 0; overflow-wrap: anywhere; }
+
+/* ---------- Slips: map labels and creature tags share one look (parchment, or dark vellum by candlelight) ---------- */
+.slip { fill: var(--slip); stroke: var(--slip-line); stroke-width: 0.025; }
+.token-tag .token-label, .condition-label { fill: var(--slip-text); stroke: none; font-family: var(--font-body); font-weight: 600; text-anchor: middle; pointer-events: none; }
+.condition-tag.dying .slip { fill: var(--range-fill); stroke: none; }
+.condition-tag.dying .condition-label { fill: #fff; }
+/* The 5 ft squares: faint dark lines, the same in both looks (the map doesn't change with the look). */
+.grid-line { stroke: #3a230b; stroke-opacity: 0.22; }
+svg:has(.place.tex) .grid-line { stroke: #efe4c4; stroke-opacity: 0.2; }
+.board-vignette { pointer-events: none; }
+svg:has(.place.tex) .board-vignette { opacity: 0.35; }
+.calib-hex { fill: var(--surface); stroke: var(--text); }
+.conditions .pill { font-size: var(--fs-xs); padding: 3px 8px; }
+.stat.inspiration.on .diamond { background: var(--accent); }
+/* Line icons on the map (Icon.tsx MapIcon): stroked in the mark's colour. */
+.entrance-icon, .trap-icon, .map-icon, .travel-party { fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.entrance-icon { stroke: var(--path); }
+.trap .trap-icon { stroke: #b33a22; }
+.spell-mark .map-icon { stroke: #fff; }
+.cover-mark .map-icon { stroke: #fff; stroke-width: 3; }
+.wall-mark .map-icon { stroke: #f4ead2; }
+.unseen-mark .map-icon { stroke: #f4ead2; stroke-width: 2.2; }
+.travel-party { fill: #fff; stroke: #fff; stroke-width: 1.5; }
+/* The Main Screen is read from across the table: its turn order and dice are bigger. */
+.table-screen .roll-card { max-width: 460px; font-size: var(--fs-xl); }
+.table-screen .roll-card .hint { font-size: var(--fs-l); }
+.table-screen .roll-total strong { font-size: 64px; }

@@ -43,7 +43,7 @@ function groundMasks(g: Ground, id: string): [string, Pic][] {
 
 /**
  * The drawn map of a place: a painted village, or an inked interior, cave or dungeon.
- * See map/art.ts for how it's worked out, and `.v-*` / `.i-*` in styles.css for colours.
+ * See map/art.ts for how it's worked out, and `.v-*` / `.i-*` in styles/map-*.css for colours.
  */
 /**
  * The part of the map a screen has painted (map units, snapped outwards to whole cells so it

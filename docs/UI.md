@@ -40,7 +40,7 @@
   who is around, Dash and Dodge, and "something else" are under "More", which stays in sight on a small phone.
 
 ## Rules
-- Reuse the design system in `styles.css` rather than inventing new looks:
+- Reuse the design system in `client/src/styles/` (one file per area, loaded in order by `styles.css`) rather than inventing new looks:
   - **Buttons, three kinds:** `.button` (outline, the usual one), `.button.primary` (stamped red leather, one
     main action per view) and `.text-button` (quiet italic link-style). Sizes with `.small`/`.big`; `.on` marks
     the chosen one. Chips, pills and seat picks share the outline look.
