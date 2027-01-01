@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { heardClock } from './clock.ts';
 import { getSettings } from './settings.ts';
 import { artLevel, startArt } from './art.ts';
 import { withoutFigure } from '../../shared/folk.ts';
@@ -217,6 +218,8 @@ export class GameStore {
         if (conn !== this.conn) return;
         // The map of the current place is only sent when it changes: keep the one we have.
         const prev = this.sent;
+        if (state.now) heardClock(state.now);
+        delete state.now;
         if (!state.place && prev?.place && prev.placeId === state.placeId) state = { ...state, place: prev.place };
         // (someone in the scenery came to life: that one change is made to the map this screen has)
         if (state.woken && state.place) state = { ...state, place: withoutFigure(state.place, state.woken) };

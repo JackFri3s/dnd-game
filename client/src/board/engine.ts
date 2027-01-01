@@ -4,6 +4,7 @@
 
 import { Application, Container, ImageSource, Sprite, Texture, Ticker } from 'pixi.js';
 import { CssProbe } from './css.ts';
+import type { Point } from '../../../shared/geometry.ts';
 import { Living, type LivingSpec } from './living/living.ts';
 import { Overlay } from './overlay.ts';
 import { cappedResolution } from './paint.ts';
@@ -81,6 +82,14 @@ export class MapEngine {
   onQuit: () => void = () => {};
 
   /** The place as it lives now (null: it stands still). */
+  /** Who is out on an errand at about `p` (the DM may tap them). */
+  walkerAt(p: Point) {
+    return this.living?.walkerAt(p) ?? null;
+  }
+  isOut(home: Point) {
+    return !!this.living?.isOut(home);
+  }
+
   live(spec: LivingSpec | null) {
     const { living } = this;
     if (living && spec && living.spec.place === spec.place && living.spec.art === spec.art && living.spec.small === spec.small) return living.update(spec);
@@ -259,7 +268,7 @@ export class MapEngine {
     if (fading) this.dirty = this.repaint = true;
     // (the living place comes last, and its frames don't keep the loop awake: see the end)
     const calm = !this.dirty;
-    if (now >= this.rested && this.living?.hold(this.overlay.acting || this.living.walking, now)) this.dirty = true;
+    if (now >= this.rested && this.living?.hold(this.overlay.acting || this.living.holding, now)) this.dirty = true;
     if (now >= this.rested && this.living?.tick(now, this.shaded && this.tiles.settled)) this.dirty = true;
     // (too slow for wind and water: the ground is drawn as it is, and only what lives on it moves;
     // and back again once the device keeps up)
