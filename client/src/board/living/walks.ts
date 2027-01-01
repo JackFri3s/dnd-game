@@ -16,7 +16,7 @@ export interface Walk {
 const folk = (p: Place) => p.features.filter((f): f is Figure => f.t === 'furniture' && f.kind === 'townsfolk');
 
 /** Along the roads from a to b: straight when it is near, or when no road leads there. */
-export function wayTo(place: Place, a: Point, b: Point): Point[] {
+function wayTo(place: Place, a: Point, b: Point): Point[] {
   if (dist(a, b) < 8) return [a, b];
   const nodes: Point[] = [];
   const next: number[][] = [];

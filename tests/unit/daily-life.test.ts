@@ -6,6 +6,7 @@ import { generatePlace } from '../../shared/generate.ts';
 import { ensureDoorIds, goodFooting, inBuilding, isTown, summarize, type Place } from '../../shared/places.ts';
 import type { StoredRoom } from '../../worker/room/types.ts';
 import { dailyLife } from '../../worker/room/places.ts';
+import type { Game } from '../../worker/room/game.ts';
 
 const make = (kind: 'village' | 'town', seed: number) => {
   const place = { ...generatePlace(kind, seed, { description: '', mood: '', size: 'medium', level: 1 }), id: 'p1', parentId: null } as unknown as Place;
@@ -27,7 +28,7 @@ test('going home at night and coming back, nobody lands on the furniture', () =>
     const inside = (bid?: string) => place.features.find((f) => f.t === 'building' && f.id === bid) as Parameters<typeof inBuilding>[0];
     for (const time of ['night', 'day'] as const) {
       room.settings.time = time;
-      dailyLife(room);
+      dailyLife({ clearUndo() {}, touchPlace() {} } as unknown as Game, room);
       for (const t of Object.values(room.tokens)) {
         assert.ok(goodFooting(place, t), `${seed}: ${t.name} stands badly by ${time}, at ${t.x},${t.y}`);
         if (time === 'night') assert.ok(inBuilding(inside(inn.bid), t), `${seed}: ${t.name} is in the inn`);
