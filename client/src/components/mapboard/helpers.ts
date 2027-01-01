@@ -78,3 +78,9 @@ export function shadowsOf(place: NonNullable<RoomState['place']>, hour: ReturnTy
   while (baked.length > 4) baked.shift();
   return url;
 }
+
+/** The hit layer's pixels a map unit before the camera's zoom (its children are laid out in these). */
+export const U = 100;
+
+/** Where something on the map lies in the hit layer. */
+export const box = (x: number, y: number, w: number, h: number, extra?: React.CSSProperties): React.CSSProperties => ({ left: x * U, top: y * U, width: w * U, height: h * U, ...extra });

@@ -50,7 +50,8 @@ import { isHurt, moveLeft } from './fight.ts';
 import { smallScreen, useLiving } from './useLiving.ts';
 import { ArtDefs, tokenSprite, tokenSquares } from './ArtSprites.tsx';
 import type { AreaPreview, Camera, Props } from './mapboard/types.ts';
-import { clamp, dragText, shadowsOf, speechBubbles, useAfterFrame, useDrawn } from './mapboard/helpers.ts';
+import { MapThings } from './mapboard/MapThings.tsx';
+import { U, box, clamp, dragText, shadowsOf, speechBubbles, useAfterFrame, useDrawn } from './mapboard/helpers.ts';
 
 /** What goes out from a creature on every side reads as a round light (its corner squares stay in it). */
 const softCorners = (a: { shape: Area['shape'] }) => (a.shape === 'emanation' ? 1 : 0);
@@ -58,9 +59,7 @@ const softCorners = (a: { shape: Area['shape'] }) => (a.shape === 'emanation' ? 
 /** A moment to draw what was tapped before the other screens hear of it, and then not too often. */
 const TELL_MS = 90;
 
-/** The hit layer's pixels a map unit before the camera's zoom (its children are laid out in these). */
 const NO_ROOFS: Point[][] = [];
-const U = 100;
 /** Screen pixels at the top of the DM's map under the toolbar: the Main Screen frame's label stays below them. */
 const FRAME_TOP_PX = 64;
 /** The whole map, for the drawing that goes into tiles (they cover all of it, in time). */
@@ -1004,7 +1003,6 @@ export function MapBoard({
   const tapFolk = onTapMap || tool ? undefined : onTapFolk;
   // (only where someone can tap them: the scenery stays out of the hit layer elsewhere)
   const folk = useMemo(() => (state.place && tapFolk ? state.place.features.flatMap((f) => (f.t === 'furniture' && f.kind === 'townsfolk' ? [{ x: f.x, y: f.y }] : [])) : []), [state.place, !!tapFolk]); // eslint-disable-line react-hooks/exhaustive-deps
-  const box = (x: number, y: number, w: number, h: number, extra?: React.CSSProperties): React.CSSProperties => ({ left: x * U, top: y * U, width: w * U, height: h * U, ...extra });
 
   return (
     <div
@@ -1070,91 +1068,25 @@ export function MapBoard({
           </div>
         ))}
         {preview && aimed && <div className="map-mark" style={box(aimed.origin.x - 0.5, aimed.origin.y - 0.5, 1, 1)} data-testid="area-preview" data-target={`${aimed.target.x},${aimed.target.y}`} />}
-        {/* Chests and the like first: doors, traps, townsfolk and tokens over them win the tap. */}
-        {tapContainer &&
-          containers.map((c) => {
-            const r = Math.min(Math.max(c.r, 0.4), 0.9);
-            return (
-              <div
-                key={c.key}
-                className={`container-hit ${selectedContainerKey === c.key ? 'selected' : ''}`}
-                style={box(c.x - r, c.y - r, 2 * r, 2 * r)}
-                title="What’s inside"
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  tapContainer(c);
-                }}
-                data-testid={`container-${c.kind}`}
-              />
-            );
-          })}
-        {place &&
-          doorList.map((d) => {
-            const { open, locked, broken, secret, found } = doorState(state.doors ?? {}, d);
-            return (
-              <div
-                key={d.id ?? `${d.x},${d.y}`}
-                className={`door ${broken ? 'broken' : open ? 'open' : 'closed'} ${showLocks && locked ? 'locked' : ''} ${showLocks && secret && !found ? 'secret' : ''} ${selectedDoorId === d.id ? 'selected' : ''} ${tapDoor ? 'tappable' : ''}`}
-                style={box(d.x - d.w / 2, d.y - 0.4, d.w, 0.8, { transform: `rotate(${(d.a * 180) / Math.PI}deg)` })}
-                onPointerDown={(e) => {
-                  if (!tapDoor) return;
-                  e.stopPropagation();
-                  tapDoor(d);
-                }}
-                data-testid={`door-${d.id}`}
-              />
-            );
-          })}
-        {place &&
-          (state.traps ?? []).map((t) => {
-            const r = Math.max(t.r, 0.45);
-            return (
-              <div
-                key={t.id}
-                className={`trap ${t.found ? 'found' : 'unfound'} ${t.sprung ? 'sprung' : ''} ${t.disarmed ? 'disarmed' : ''} ${selectedTrapId === t.id ? 'selected' : ''} ${tapTrap ? 'tappable' : ''}`}
-                style={box(t.x - r, t.y - r, 2 * r, 2 * r)}
-                onPointerDown={(e) => {
-                  if (!tapTrap) return;
-                  e.stopPropagation();
-                  tapTrap(t);
-                }}
-                data-testid={`trap-${t.kind}`}
-              />
-            );
-          })}
-        {tapFolk &&
-          folk.map((f) => (
-            <div
-              key={`${f.x},${f.y}`}
-              className={`folk ${waking?.some((w) => w.x === f.x && w.y === f.y) ? 'waking' : ''}`}
-              style={box(f.x - 0.45, f.y - 0.45, 0.9, 0.9)}
-              title="Bring to life"
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                tapFolk({ x: f.x, y: f.y });
-              }}
-              data-testid="folk"
-            />
-          ))}
-        {place && (
-          <div className="entrances">
-            {place.entrances
-              .filter((e) => !e.embedded)
-              .map((e) => (
-                <div
-                  key={e.id}
-                  className={`entrance ${e.kind} ${e.hidden ? 'hidden' : ''} ${e.targetId ? 'made' : ''} ${selectedEntranceId === e.id ? 'selected' : ''} ${tapEntrance ? 'tappable' : ''}`}
-                  style={box(e.x - entranceR, e.y - entranceR, 2 * entranceR, 2 * entranceR)}
-                  onPointerDown={(ev) => {
-                    if (!tapEntrance) return;
-                    ev.stopPropagation();
-                    tapEntrance(e);
-                  }}
-                  data-testid={`entrance-${e.name}`}
-                />
-              ))}
-          </div>
-        )}
+        <MapThings
+          state={state}
+          place={place}
+          containers={containers}
+          tapContainer={tapContainer}
+          selectedContainerKey={selectedContainerKey}
+          doorList={doorList}
+          tapDoor={tapDoor}
+          selectedDoorId={selectedDoorId}
+          showLocks={showLocks}
+          tapTrap={tapTrap}
+          selectedTrapId={selectedTrapId}
+          folk={folk}
+          tapFolk={tapFolk}
+          waking={waking}
+          entranceR={entranceR}
+          tapEntrance={tapEntrance}
+          selectedEntranceId={selectedEntranceId}
+        />
         {/* The Main Screen's frame: its handle, to move what the Main Screen shows. */}
         {tableArea && (
           <div
