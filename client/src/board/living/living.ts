@@ -122,7 +122,6 @@ export class Living {
   private wet = 0;
   private known = new Map<Alive['chimneys'][number], boolean>();
   private smoke: Texture | null = null;
-  private cuts: Texture[] = [];
   private gone = false;
   private cam = { x: 0, y: 0, scale: 40 };
   private mid = { x: 0, y: 0 };
@@ -147,21 +146,16 @@ export class Living {
     this.rain = this.wet = spec.rain ? 1 : 0;
     // (another place, or another day: never the same moment again)
     this.t = 40 + (spec.place.seed % 400);
-    const keep = (tex: Texture) => {
-      if (this.gone) tex.destroy(true);
-      else this.cuts.push(tex);
-      return tex;
-    };
     for (const [list, into] of [[alive.hens, this.life.hens], [alive.cats, this.life.cats], [alive.folk, this.life.folk]] as const)
-      list.forEach((h, i) => void cutOut(h.pic).then((tex) => (into[i] = keep(tex)), () => {}));
+      list.forEach((h, i) => void cutOut(h.pic).then((tex) => (into[i] = tex), () => {}));
     for (const w of spec.walks) {
       const pic = cutFigure(spec.place, spec.art, w.f);
-      if (pic) void cutOut(pic).then((tex) => this.life.walks.push({ ...w, pic, tex: keep(tex) }), () => {});
+      if (pic) void cutOut(pic).then((tex) => this.life.walks.push({ ...w, pic, tex }), () => {});
     }
     const n = spriteFor(spec.art, ['smoke'], spec.place.seed, '0');
     if (n !== null) {
       const [s, k] = [spec.art.index.sprites[n], spec.art.k];
-      void cutOut({ url: spec.art.urls[s.a], sx: s.x * k, sy: s.y * k, sw: s.w * k, sh: s.h * k, w: 1, h: 1 }).then((tex) => (this.smoke = keep(tex)), () => {});
+      void cutOut({ url: spec.art.urls[s.a], sx: s.x * k, sy: s.y * k, sw: s.w * k, sh: s.h * k, w: 1, h: 1 }).then((tex) => (this.smoke = tex), () => {});
     }
     this.update(spec);
   }
@@ -266,6 +260,5 @@ export class Living {
     forgetSheet(this.sheetCame);
     this.wind?.destroy();
     this.stage.destroy();
-    for (const t of this.cuts) t.destroy(true);
   }
 }
