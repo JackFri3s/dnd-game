@@ -7,15 +7,18 @@ import type { Feature, Place } from '../../../../shared/places.ts';
 import { alwaysDark } from '../../../../shared/vision.ts';
 import { makeRng } from '../../../../shared/random.ts';
 import { distToPolyline, pointInPoly, rect, segmentIntersection } from '../../../../shared/shapes.ts';
-import { furnitureKey, hashKey, placeSalt } from '../../../../shared/art.ts';
+import { hashKey, placeSalt } from '../../../../shared/art.ts';
 import { spriteFor, thingBox, type LoadedArt } from '../../art.ts';
-import { lampPosts } from '../light.ts';
+import { flamesIn, lampPosts } from '../light.ts';
 import { drawPlace } from '../../map/art.ts';
+import { drawnAt, pictureOf, sizeOf } from '../../map/clutter.ts';
+import { rampartLayers } from '../../map/rampart.ts';
 import { climateOf } from '../../map/climate.ts';
 import { houseLook, partShape, partsOf } from '../../map/houses.ts';
 import { groundOf } from '../../map/textured.ts';
 
 type Building = Extract<Feature, { t: 'building' }>;
+type Furniture = Extract<Feature, { t: 'furniture' }>;
 type Tree = Point & { r: number };
 
 /** A picture out of the art, cut and turned as the map draws it. */
@@ -34,6 +37,23 @@ export interface Hen extends Point {
   pic: Cut;
   /** Where it can walk to: nothing stands between any two of them. */
   spots: Point[];
+  /** Under a roof: only seen when one looks in. */
+  inside?: boolean;
+}
+/** Someone standing about, busy where they stand. */
+export interface Villager extends Point {
+  a: number;
+  pic: Cut;
+  /** What names them when they are brought to life (FogLayer `folkGone`). */
+  key: string;
+  inside?: boolean;
+  /** The anvil a smith works at. */
+  anvil?: Point;
+}
+/** A fire or a candle indoors. */
+export interface Flame extends Point {
+  kind: 'hearth' | 'forge' | 'candle';
+  inside?: boolean;
 }
 
 export interface Alive {
@@ -44,6 +64,11 @@ export interface Alive {
   lamps: Point[];
   trees: Tree[];
   hens: Hen[];
+  cats: Hen[];
+  folk: Villager[];
+  flames: Flame[];
+  /** Snow or sand blows along the ground there. */
+  drift: 'snow' | 'desert' | null;
   /** Open ground where birds come down, and the crowns they come from. */
   birds: { ground: Point; from: Tree; to: Tree }[];
   /** Where fireflies fly: by the water and at the edge of the trees. */
@@ -61,9 +86,9 @@ const rngFor = (seed: number, x: number, y: number) => makeRng(hashKey(placeSalt
 
 const made = new WeakMap<Place, Alive>();
 
-/** What lives in this place, or null: only villages and open land, by the hour's daylight or moon. */
+/** What lives in this place, or null: villages, open land and the insides of buildings (never underground). */
 export function aliveOf(place: Place, art: LoadedArt): Alive | null {
-  if (place.kind === 'building' || alwaysDark(place)) return null;
+  if (alwaysDark(place)) return null;
   let alive = made.get(place);
   if (!alive) made.set(place, (alive = make(place, art)));
   return alive;
@@ -72,8 +97,33 @@ export function aliveOf(place: Place, art: LoadedArt): Alive | null {
 function make(place: Place, art: LoadedArt): Alive {
   const { w: W, h: H } = place.size;
   const climate = climateOf(place);
+  const indoors = place.kind === 'building';
   const buildings = place.features.filter((f): f is Building => f.t === 'building');
-  const spots = drawPlace(place).spots;
+  const furniture = place.features.filter((f): f is Furniture => f.t === 'furniture');
+  const roofed = (p: Point) => !indoors && buildings.some((b) => partsOf(b).some((q) => pointInPoly(p, partShape(q))));
+  /** Its picture as the map draws it, or null (no art for it: it stays in the map). */
+  const cut = (f: Furniture): Cut | null => {
+    const at = drawnAt(f);
+    const { key, v } = pictureOf(f);
+    const n = spriteFor(art, [key], place.seed, placeSalt(at.x, at.y), v, at);
+    if (n === null) return null;
+    const [sp, k] = [art.index.sprites[n], art.k];
+    const box = thingBox(key, sp, f.w, f.h);
+    return { url: art.urls[sp.a], sx: sp.x * k, sy: sp.y * k, sw: sp.w * k, sh: sp.h * k, w: box.w * sizeOf(f), h: box.h * sizeOf(f) };
+  };
+  // Flames indoors, and whoever stands about.
+  const flames: Flame[] = [
+    ...furniture.flatMap((f): Flame[] => (f.kind === 'hearth' || f.kind === 'forge' ? [{ x: f.x, y: f.y, kind: f.kind, inside: roofed(f) }] : [])),
+    ...flamesIn(place.features).map((f): Flame => ({ x: f.x, y: f.y, kind: 'candle', inside: roofed(f) })),
+  ];
+  const anvils = furniture.filter((f) => f.kind === 'anvil');
+  const folk = furniture.flatMap((f): Villager[] => {
+    const pic = f.kind === 'townsfolk' ? cut(f) : null;
+    if (!pic) return [];
+    const anvil = anvils.find((o) => Math.hypot(o.x - f.x, o.y - f.y) < 2.2);
+    return [{ x: f.x, y: f.y, a: f.a, pic, key: `${f.x},${f.y}`, inside: roofed(f), ...(anvil ? { anvil: { x: anvil.x, y: anvil.y } } : {}) }];
+  });
+  const spots = indoors ? [] : drawPlace(place).spots;
   const trees = spots.flatMap((s) => {
     const bend = BEND[s.keys.find((k) => BEND[k]) ?? ''];
     return s.group === 'tree' && bend ? [{ x: s.x, y: s.y, r: s.w / 2, bend }] : [];
@@ -116,6 +166,20 @@ function make(place: Place, art: LoadedArt): Alive {
       leaves.stroke();
     }
 
+  // Flags and washing move as the leaves do, and ripple (a mark of their own: see wind.ts).
+  const cloth = sheet();
+  cloth.fillStyle = '#fff';
+  const ramparts = place.features.filter((f): f is Extract<Feature, { t: 'rampart' }> => f.t === 'rampart');
+  const hung = [
+    ...rampartLayers(ramparts, place).spots.filter((s) => s.keys[0] === 'wall-flag').map((s) => ({ x: s.x, y: s.y, rx: s.w / 2, ry: s.w / 2, a: s.a })),
+    ...furniture.filter((f) => f.kind === 'clothes line').map((f) => ({ x: f.x, y: f.y, rx: f.w / 2, ry: f.h / 2, a: f.a })),
+  ];
+  for (const c of hung) {
+    cloth.beginPath();
+    cloth.ellipse(c.x, c.y, c.rx, c.ry, c.a, 0, 7);
+    cloth.fill();
+  }
+
   // The way the water runs: a broad stroke along it, its colour the direction.
   const flow = stream ? sheet() : null;
   if (flow) {
@@ -156,15 +220,19 @@ function make(place: Place, art: LoadedArt): Alive {
     }
   }
   const leaf = leaves.getImageData(0, 0, w, h).data;
+  const rag = hung.length ? cloth.getImageData(0, 0, w, h).data : null;
   const way = flow?.getImageData(0, 0, w, h).data;
   const dry = over?.getImageData(0, 0, w, h).data;
   const data = new Uint8Array(w * h * 4);
   for (let i = 0, k = 0; i < w * h; i++, k += 4) {
     data[k] = leaf[k];
     data[k + 2] = data[k + 3] = 128;
-    if (!stream || !way) continue;
-    data[k + 2] = way[k];
-    data[k + 3] = way[k + 1];
+    if (stream && way) {
+      data[k + 2] = way[k];
+      data[k + 3] = way[k + 1];
+    }
+    if (rag && rag[k] > 127) [data[k], data[k + 2]] = [255, 255];
+    if (!stream) continue;
     const water = stream.at(((i % w) + 0.5) / RES, (Math.floor(i / w) + 0.5) / RES).water;
     if (water > 0) data[k + 1] = 255 * water * (1 - (dry?.[k] ?? 0) / 255);
   }
@@ -183,22 +251,27 @@ function make(place: Place, art: LoadedArt): Alive {
     !(stream && stream.at(p.x, p.y).water > 0);
   const clear = (a: Point, b: Point) => !walls.some(([c, d]) => segmentIntersection(a, b, c, d));
 
-  const hens = place.features.flatMap((f): Hen[] => {
-    if (f.t !== 'furniture' || f.kind !== 'chicken') return [];
-    const n = spriteFor(art, [furnitureKey('chicken')], place.seed, placeSalt(f.x, f.y), f.v, f);
-    if (n === null) return [];
-    const [sp, k] = [art.index.sprites[n], art.k];
-    const box = thingBox(furnitureKey('chicken'), sp, f.w, f.h);
-    const rng = rngFor(place.seed, f.x, f.y);
-    const spots: Point[] = [{ x: f.x, y: f.y }];
-    for (let i = 0; i < 40 && spots.length < 6; i++) {
-      const [a, d] = [rng() * 6.28, 0.5 + rng() * 1.7];
-      const p = { x: f.x + Math.cos(a) * d, y: f.y + Math.sin(a) * d };
-      // (its own box is among the things: only the others are in its way)
-      if (open(p, 0.12) && spots.every((q) => clear(p, q))) spots.push(p);
-    }
-    return [{ x: f.x, y: f.y, a: f.a, spots, pic: { url: art.urls[sp.a], sx: sp.x * k, sy: sp.y * k, sw: sp.w * k, sh: sp.h * k, w: box.w, h: box.h } }];
-  });
+  const beasts = (kind: 'chicken' | 'cat') =>
+    furniture.flatMap((f): Hen[] => {
+      const pic = f.kind === kind ? cut(f) : null;
+      if (!pic) return [];
+      const inside = indoors || roofed(f);
+      const rng = rngFor(place.seed, f.x, f.y);
+      const spots: Point[] = [{ x: f.x, y: f.y }];
+      // (one that is indoors stays put)
+      for (let i = 0; i < 40 && spots.length < 6 && !inside; i++) {
+        const [a, d] = [rng() * 6.28, 0.5 + rng() * 1.7];
+        const p = { x: f.x + Math.cos(a) * d, y: f.y + Math.sin(a) * d };
+        // (its own box is among the things: only the others are in its way)
+        if (open(p, 0.12) && spots.every((q) => clear(p, q))) spots.push(p);
+      }
+      return [{ x: f.x, y: f.y, a: f.a, spots, pic, inside: !indoors && inside }];
+    });
+  const hens = beasts('chicken');
+  const cats = beasts('cat');
+  const drift = climate === 'snow' || climate === 'desert' ? climate : null;
+  // (indoors nothing of the outdoors moves: no wind, smoke, birds or fireflies)
+  if (indoors) return { parts: { data: new Uint8Array(4), w: 1, h: 1 }, size: { w: W, h: H }, chimneys: [], lamps: [], trees: [], hens, cats, folk, flames, drift, birds: [], dusk: [], stream: false };
 
   const rng = rngFor(place.seed, 3, 5);
   const leafy = trees.filter((t) => t.r > 1.2 && t.bend > 0.5);
@@ -227,5 +300,5 @@ function make(place: Place, art: LoadedArt): Alive {
       const byTree = trees.some((t) => Math.abs(Math.hypot(t.x - p.x, t.y - p.y) - t.r) < 1.1);
       if ((byWater || (byTree && rng() < 0.5 && open(p, 0.2))) && !lamps.some((l) => Math.hypot(l.x - p.x, l.y - p.y) < 5)) dusk.push(p);
     }
-  return { parts: { data, w, h }, size: { w: W, h: H }, chimneys, lamps, trees: leafy, hens, birds, dusk, stream: !!stream };
+  return { parts: { data, w, h }, size: { w: W, h: H }, chimneys, lamps, trees: leafy, hens, cats, folk, flames, drift, birds, dusk, stream: !!stream };
 }

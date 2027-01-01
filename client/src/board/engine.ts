@@ -79,18 +79,18 @@ export class MapEngine {
     const { living } = this;
     if (living && spec && living.spec.place === spec.place && living.spec.art === spec.art && living.spec.small === spec.small) return living.update(spec);
     if (living) {
-      living.wind.mesh.removeFromParent();
+      living.wind?.mesh.removeFromParent();
       living.destroy();
       this.living = null;
       this.app.stage.addChildAt(this.ground, 0);
     }
     const next = (this.living = spec && Living.make(spec, { ...this.overlay.alive, quit: () => this.onQuit() }, this.size, this.resolution));
-    if (next) {
+    if (next?.wind) {
       this.ground.removeFromParent();
       this.app.stage.addChildAt(next.wind.mesh, 0);
-      next.view(this.cam, this.mid);
       this.repaint = true;
     }
+    next?.view(this.cam, this.mid);
     this.host.dataset.living = next ? 'yes' : 'no';
     this.request();
   }
@@ -255,8 +255,9 @@ export class MapEngine {
     if (now >= this.rested && this.living?.tick(now)) this.dirty = true;
     // (too slow for wind and water: the ground is drawn as it is, and only what lives on it moves;
     // and back again once the device keeps up)
-    if (this.living && this.living.plain === !!this.living.wind.mesh.parent) {
-      const { plain, wind } = this.living;
+    const wind = this.living?.wind;
+    if (wind && this.living!.plain === !!wind.mesh.parent) {
+      const { plain } = this.living!;
       (plain ? wind.mesh : this.ground).removeFromParent();
       this.app.stage.addChildAt(plain ? this.ground : wind.mesh, 0);
       this.host.dataset.living = plain ? 'plain' : 'yes';
@@ -266,7 +267,7 @@ export class MapEngine {
     if (this.dirty) {
       this.dirty = false;
       const t0 = performance.now();
-      if (this.living && !this.living.plain && this.repaint) this.app.renderer.render({ container: this.ground, target: this.living.wind.map, clear: true, clearColor: [0, 0, 0, 0] });
+      if (wind && !this.living!.plain && this.repaint) this.app.renderer.render({ container: this.ground, target: wind.map, clear: true, clearColor: [0, 0, 0, 0] });
       this.repaint = false;
       this.app.render();
       this.onFrame(performance.now() - t0);

@@ -32,13 +32,15 @@ export function useLiving(o: {
   weather: string;
   sight: ReturnType<typeof useSight>;
   explored: Record<string, string> | undefined;
+  /** Who stepped out of the scenery (useDrawn). */
+  gone: string;
   /** The DM's map: nothing is hidden. */
   all: boolean;
 }): boolean {
-  const { engine, settings, art, place, hour, openRoofs, weather, sight, explored, all } = o;
+  const { engine, settings, art, place, hour, openRoofs, weather, sight, explored, gone, all } = o;
   const lessMotion = useSyncExternalStore(onLessMotion, () => !!stillness?.matches);
   const [tooSlow, setTooSlow] = useState(false);
-  const living = settings.living === 'on' && !lessMotion && !tooSlow && !!art && Object.keys(art.tex).length > 0 && (place?.kind === 'village' || place?.kind === 'wild');
+  const living = settings.living === 'on' && !lessMotion && !tooSlow && !!art && Object.keys(art.tex).length > 0 && (place?.kind === 'village' || place?.kind === 'wild' || place?.kind === 'building');
   useEffect(() => {
     if (engine.current) engine.current.onQuit = () => setTooSlow(true);
   }, [engine, o.ready]);
@@ -53,14 +55,15 @@ export function useLiving(o: {
       art,
       hour,
       light: lightFor(place, hour, [], openRoofs),
-      rain: weather === 'rain',
+      rain: weather === 'rain' && place.kind !== 'building',
       lifted,
       open: place.features.flatMap((f) => (f.t === 'building' && f.id && lifted.includes(f.id) ? (f.parts?.length ? f.parts.map(partOutline) : [f.poly]) : [])),
       sees: !sight || all ? null : (p, now) => (!now && !!known?.(p)) || sight.sight.sees(p),
       explored,
+      gone,
       small: smallScreen,
       calm: settings.effects === 'calm',
     });
-  }, [o.ready, living, place, art, hour, openRoofs, weather, sight, explored, all, settings.effects]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [o.ready, living, place, art, hour, openRoofs, weather, sight, explored, gone, all, settings.effects]); // eslint-disable-line react-hooks/exhaustive-deps
   return living;
 }

@@ -32,6 +32,8 @@ export interface LivingSpec {
   /** What the party sees `now`, or has seen (null: everything is shown, nothing is hidden). */
   sees: ((p: Point, now?: boolean) => boolean) | null;
   explored: Record<string, string> | undefined;
+  /** Who has stepped out of the scenery since the place was drawn (`Villager.key`, joined). */
+  gone: string;
   /** A phone: less of everything, less often. */
   small: boolean;
   /** No flicker. */
@@ -102,7 +104,8 @@ export class Pace {
 }
 
 export class Living {
-  readonly wind: Wind;
+  /** None indoors: there is no wind or water to draw there. */
+  readonly wind: Wind | null;
   readonly spec: LivingSpec;
   private alive: Alive;
   private stage: Stage;
@@ -132,7 +135,7 @@ export class Living {
     this.alive = alive;
     this.map = map;
     this.size = size;
-    this.wind = new Wind(alive, size.w, size.h, resolution);
+    this.wind = spec.place.kind === 'building' ? null : new Wind(alive, size.w, size.h, resolution);
     this.stage = new Stage(pictures());
     this.stage.most = MOST;
     this.life = new Life(this.stage, alive);
@@ -146,7 +149,8 @@ export class Living {
       else this.cuts.push(tex);
       return tex;
     };
-    alive.hens.forEach((h, i) => void cutOut(h.pic).then((tex) => (this.life.hens[i] = keep(tex)), () => {}));
+    for (const [list, into] of [[alive.hens, this.life.hens], [alive.cats, this.life.cats], [alive.folk, this.life.folk]] as const)
+      list.forEach((h, i) => void cutOut(h.pic).then((tex) => (into[i] = keep(tex)), () => {}));
     const n = spriteFor(spec.art, ['smoke'], spec.place.seed, '0');
     if (n !== null) {
       const [s, k] = [spec.art.index.sprites[n], spec.art.k];
@@ -158,28 +162,30 @@ export class Living {
   update(spec: LivingSpec) {
     Object.assign(this.spec, spec);
     this.stage.calm = spec.calm;
-    this.wind.open(spec.open);
+    this.wind?.open(spec.open);
+    this.gone_ = new Set(spec.gone.split(';'));
     this.known.clear();
     const lights = spec.light?.lights ?? [];
     this.panes = lights.flatMap((l) => (l.beam ? [{ x: l.x - Math.cos(l.a) * l.ry, y: l.y - Math.sin(l.a) * l.ry }] : []));
     const roofs = [...(spec.light?.roofs ?? []), ...shutWallRoofs(spec.place, spec.lifted)];
     // (fires in the open; the lamps have a light of their own)
-    this.fires = lights.filter((l) => l.kind === 'fire' && !this.alive.lamps.some((p) => p.x === l.x && p.y === l.y) && !roofs.some((r) => pointInPoly(l, r))).map((l) => ({ x: l.x, y: l.y, r: l.rx }));
+    this.fires = lights.filter((l) => l.kind === 'fire' && !this.alive.lamps.some((p) => p.x === l.x && p.y === l.y) && !this.alive.flames.some((p) => Math.hypot(p.x - l.x, p.y - l.y) < 0.6) && !roofs.some((r) => pointInPoly(l, r))).map((l) => ({ x: l.x, y: l.y, r: l.rx }));
     if (this.fires.length && !spec.small) askSheet(this.sheetCame);
   }
   private sheetCame = () => {};
 
   private fires: Now['fires'] = [];
   private panes: Point[] = [];
+  private gone_ = new Set<string>();
 
   view(cam: { x: number; y: number; scale: number }, mid: Point) {
     this.cam = cam;
     this.mid = mid;
-    this.wind.view(cam, mid);
+    this.wind?.view(cam, mid);
   }
   resize(w: number, h: number) {
     this.size = { w, h };
-    this.wind.size(w, h);
+    this.wind?.size(w, h);
   }
 
   /** Somebody taps: the answer goes first. */
@@ -210,7 +216,7 @@ export class Living {
     const night = hour.name === 'night';
     const bright = 1 - 0.75 * this.rain;
     const glint = { morning: [1, 0.93, 0.78], midday: [0.86, 0.95, 1], evening: [1, 0.72, 0.5], night: [0.75, 0.88, 1] }[hour.name].map((v) => v * (night ? 0.8 : 0.62) * bright) as [number, number, number];
-    this.wind.blow({ t: this.t, wind: (spec.small ? 0.7 : 1) + 0.5 * this.rain, rain: this.rain, wet: this.wet, clouds: night ? 0 : 0.15 * (1 - this.rain), glint });
+    this.wind?.blow({ t: this.t, wind: (spec.small ? 0.7 : 1) + 0.5 * this.rain, rain: this.rain, wet: this.wet, clouds: night ? 0 : 0.15 * (1 - this.rain), glint });
     const seen = this.known;
     const sees = (p: Point & { house?: Alive['chimneys'][number]['house'] }, now?: boolean) => {
       if (!spec.sees) return true;
@@ -233,6 +239,7 @@ export class Living {
       fires: this.fires,
       panes: this.panes,
       open: spec.open,
+      gone: this.gone_,
       folk: this.map.folk(),
       much: spec.small ? 0.35 : 1,
       smoke: this.smoke,
@@ -250,7 +257,7 @@ export class Living {
   destroy() {
     this.gone = true;
     forgetSheet(this.sheetCame);
-    this.wind.destroy();
+    this.wind?.destroy();
     this.stage.destroy();
     for (const t of this.cuts) t.destroy(true);
   }

@@ -8,7 +8,7 @@ import type { Point } from '../../../../shared/geometry.ts';
 import { pointInPoly } from '../../../../shared/shapes.ts';
 import { UNIT } from '../fx/table.ts';
 import { between, clamp, luck, mix, mixColour, type Stage } from '../fx/stage.ts';
-import type { Alive, Hen } from './ground.ts';
+import type { Alive, Flame, Hen, Villager } from './ground.ts';
 import { picture } from './pictures.ts';
 
 /** Which way the wind blows (to the right and a little up, as the smoke always has). */
@@ -35,6 +35,8 @@ export interface Now {
   open: Point[][];
   /** Creatures walking about. */
   folk: Point[];
+  /** Villagers who have stepped out of the scenery. */
+  gone: Set<string>;
   /** How many of everything (1: a big screen). */
   much: number;
   smoke: Texture | null;
@@ -42,6 +44,19 @@ export interface Now {
 
 const turnTo = (from: number, to: number, k: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
 const soft = (k: number) => k * k * (3 - 2 * k);
+
+/** How a hen or a cat goes about: seconds between moves, squares a second, how often it stays put. */
+interface Gait {
+  long: number;
+  more: number;
+  pace: number;
+  stays: number;
+  rock: number;
+  step: number;
+  pecks: boolean;
+}
+const HEN: Gait = { long: 5.5, more: 4.5, pace: 0.62, stays: 0.3, rock: 0.09, step: 21, pecks: true };
+const CAT: Gait = { long: 15, more: 12, pace: 0.5, stays: 0.6, rock: 0.05, step: 9, pecks: false };
 
 /** Something that is born, lives a while and is born again elsewhere. */
 interface Brief extends Point {
@@ -60,11 +75,15 @@ export class Life {
   private S: Stage;
   private alive: Alive;
   hens: (Texture | null)[];
+  cats: (Texture | null)[];
+  folk: (Texture | null)[];
 
   constructor(S: Stage, alive: Alive) {
     this.S = S;
     this.alive = alive;
     this.hens = alive.hens.map(() => null);
+    this.cats = alive.cats.map(() => null);
+    this.folk = alive.folk.map(() => null);
   }
 
   draw(n: Now) {
@@ -72,7 +91,13 @@ export class Life {
     const inView = (p: Point, r: number) => p.x > n.view.x0 - r && p.x < n.view.x1 + r && p.y > n.view.y0 - r && p.y < n.view.y1 + r;
     S.begin();
     S.dim = 0xffffff;
-    if (!n.night) alive.hens.forEach((h, i) => inView(h, 3) && this.hen(h, i, n));
+    // (what is under a roof shows only while one looks in)
+    const shows = (p: Point & { inside?: boolean }) => !p.inside || n.open.some((poly) => pointInPoly(p, poly));
+    if (alive.drift) this.drift(alive.drift, n);
+    if (!n.night) alive.hens.forEach((h, i) => inView(h, 3) && this.walker(h, this.hens[i], i, HEN, n));
+    alive.cats.forEach((c, i) => inView(c, 3) && shows(c) && this.walker(c, this.cats[i], i + 500, CAT, n));
+    alive.folk.forEach((v, i) => inView(v, 2) && shows(v) && !n.gone.has(v.key) && this.villager(v, this.folk[i], i, n));
+    alive.flames.forEach((f, i) => inView(f, 2) && shows(f) && n.sees(f) && this.flame(f, i, n));
     this.leavesFall(n, inView);
     for (const [i, c] of alive.chimneys.entries()) if (inView(c, 5) && n.sees(c)) this.smoke(c, i, c.busy, n);
     if (n.lamps > 0.3) {
@@ -219,15 +244,15 @@ export class Life {
     }
   }
 
-  private hen(h: Hen, i: number, n: Now) {
+  /** A hen or a cat: it stands or sits a while, looking about, then goes to another of its spots. */
+  private walker(h: Hen, tex: Texture | null, i: number, gait: Gait, n: Now) {
     const { S } = this;
-    const tex = this.hens[i];
     if (!tex) return;
-    const long = 5.5 + 4.5 * luck(i, 21);
+    const long = gait.long + gait.more * luck(i, 21);
     const time = n.t + luck(i, 22) * 40;
     const slot = Math.floor(time / long);
     // (in the rain they stay where they are)
-    const spot = (k: number) => (h.spots.length < 2 || luck(k, i + 300) < 0.3 ? null : Math.floor(luck(k, i + 90) * h.spots.length));
+    const spot = (k: number) => (h.spots.length < 2 || luck(k, i + 300) < gait.stays ? null : Math.floor(luck(k, i + 90) * h.spots.length));
     const where = (k: number): Point => {
       for (let q = k; q > k - 5; q--) {
         const s = spot(q);
@@ -239,7 +264,7 @@ export class Life {
     const d = Math.hypot(to.x - from.x, to.y - from.y);
     const u = time - slot * long;
     const facing = (a: Point, b: Point, k: number) => (Math.hypot(b.x - a.x, b.y - a.y) > 0.05 ? Math.atan2(b.y - a.y, b.x - a.x) : luck(k, i + 7) * 6.28);
-    const goes = clamp((u - 0.5) / Math.max(0.01, d / 0.62));
+    const goes = clamp((u - 0.5) / Math.max(0.01, d / gait.pace));
     const walks = goes > 0 && goes < 1;
     let look = turnTo(facing(where(slot - 2), from, slot - 1), facing(from, to, slot), soft(clamp(u / 0.6)));
     // Standing: it looks about, and picks at the ground.
@@ -249,18 +274,122 @@ export class Life {
       const turn = (k: number) => (luck(k, i + 50) - 0.5) * 1.1;
       look += mix(turn(g - 1), turn(g), soft(clamp(((time % 1.4) / 1.4) * 4))) * clamp(u - 0.6);
       const q = time * 2.3;
-      if (luck(Math.floor(q), i + 61) > 0.52) peck = Math.sin(Math.PI * (q % 1)) ** 2;
+      if (gait.pecks && luck(Math.floor(q), i + 61) > 0.52) peck = Math.sin(Math.PI * (q % 1)) ** 2;
     }
     // (walking, it goes in little pushes, and rocks)
-    const push = walks ? goes * d + 0.025 * Math.sin(goes * d * 21) : goes * d;
+    const push = walks && gait.pecks ? goes * d + 0.025 * Math.sin(goes * d * 21) : goes * d;
     const x = from.x + ((to.x - from.x) * push) / (d || 1) + Math.cos(look) * 0.055 * peck;
     const y = from.y + ((to.y - from.y) * push) / (d || 1) + Math.sin(look) * 0.055 * peck;
     if (!n.sees({ x, y }, true)) return;
-    const rock = walks ? 0.09 * Math.sin(goes * d * 21) : 0;
+    const rock = walks ? gait.rock * Math.sin(goes * d * gait.step) : 0;
+    // (sitting, one sees it breathe)
+    const breath = walks || gait.pecks ? 0 : 0.03 * Math.sin(n.t * 2.1 + i);
     const w = h.pic.w * UNIT;
     const len = h.pic.h * UNIT;
     S.s('shadow', 'soft', (x + 0.03 + n.shadow.dx * 0.1) * UNIT, (y + 0.05 + n.shadow.dy * 0.1) * UNIT, { w: w * 1.7, sy: (len / w) * 0.85, rot: look - Math.PI / 2, a: 0.55, tint: 0x0c0e08 });
-    S.s('low', tex, x * UNIT, y * UNIT, { w, sy: 1 - 0.1 * peck, rot: look - Math.PI / 2 + rock });
+    S.s('low', tex, x * UNIT, y * UNIT, { w: w * (1 + breath), sy: 1 - 0.1 * peck, rot: look - Math.PI / 2 + rock });
+  }
+
+  /**
+   * Someone busy where they stand: one picture from above, so they turn, lean and shift a step.
+   * A smith turns to the anvil and strikes it, and sparks fly. Only while someone sees them;
+   * from memory they stand as still as the map's own pictures. (Their shadow is in the map.)
+   */
+  private villager(v: Villager, tex: Texture | null, i: number, n: Now) {
+    const { S } = this;
+    if (!tex || !n.sees(v)) return;
+    let { x, y } = v;
+    let rot = v.a;
+    let lean = 0;
+    let struck = -1;
+    if (n.sees(v, true)) {
+      // (a new thing to do every few seconds, each in their own time)
+      const time = n.t / (3.5 + 3 * luck(i, 141)) + luck(i, 142);
+      const slot = Math.floor(time);
+      const k = soft(clamp((time - slot) * 3));
+      const pose = (q: number) => ({ turn: (luck(q, i + 143) - 0.5) * 1.3, step: luck(q, i + 144) < 0.35 ? 0.16 : 0 });
+      const [was, is] = [pose(slot - 1), pose(slot)];
+      const step = mix(was.step, is.step, k);
+      // (a picture that isn't turned looks down the map, and `a` is how far it is turned)
+      rot = v.anvil ? Math.atan2(v.anvil.y - v.y, v.anvil.x - v.x) - Math.PI / 2 + 0.12 * mix(was.turn, is.turn, k) : v.a + mix(was.turn, is.turn, k);
+      const [fx, fy] = [-Math.sin(rot), Math.cos(rot)];
+      if (v.anvil) {
+        // (three blows, then a look at the work)
+        const beat = (n.t * 1.25 + luck(i, 145) * 7) % 5;
+        const q = beat % 1;
+        if (beat < 3) {
+          lean = q < 0.6 ? -0.05 * soft(q / 0.6) : 0.13 * (1 - between(q, 0.72, 1));
+          if (q >= 0.62) struck = (q - 0.62) / 0.38;
+        }
+      } else lean = 0.03 * Math.sin(n.t * 1.1 + i * 2.3) + step;
+      x += fx * lean;
+      y += fy * lean;
+    }
+    S.dim = n.light(v.x, v.y);
+    S.s('low', tex, x * UNIT, y * UNIT, { w: v.pic.w * UNIT * (1 + 0.015 * Math.sin(n.t * 1.9 + i)), rot });
+    S.dim = 0xffffff;
+    if (struck >= 0 && v.anvil) {
+      const [X, Y] = [v.anvil.x * UNIT, v.anvil.y * UNIT];
+      S.glow(X, Y, 22, 0xffa040, 0.55 * (1 - struck));
+      for (let q = 0; q < 7; q++) {
+        const a = luck(q, i + 150) * 6.28;
+        const far = (8 + 30 * luck(q, i + 151)) * struck;
+        S.s('fx', 'soft', X + Math.cos(a) * far, Y + Math.sin(a) * far, { w: 4, a: 1 - struck, tint: 0xffd070, add: true });
+      }
+    }
+  }
+
+  /** The flames of a room: a hearth's and a forge's, or a candle's. */
+  private flame(f: Flame, i: number, n: Now) {
+    const { S } = this;
+    const [X, Y] = [f.x * UNIT, f.y * UNIT];
+    const w = this.waver(n.t, i + 61);
+    if (f.kind === 'candle') {
+      S.glow(X, Y, 26, 0xffa850, 0.14 + 0.22 * w);
+      S.glow(X, Y, 5, 0xffe6b0, 0.35 + 0.6 * w);
+      return;
+    }
+    S.glow(X, Y, 82, 0xff7a28, 0.1 + 0.2 * w);
+    const flames = ['fire2', 'fire7', 'fire5', 'fire8', 'small3'];
+    for (let q = 0; q < 2 + Math.round(3 * n.much); q++) {
+      const life = n.t * (S.calm ? 0.4 : 1) + q / 5;
+      const p = life % 1;
+      const own = luck(q + 17 * Math.floor(life), i + 9);
+      S.s('fx', flames[Math.floor(own * 5)], X + (own - 0.5) * 22, Y + (luck(q, i) - 0.5) * 10 - p * 5, { w: 19 * (0.7 + 0.5 * own) * (1 - 0.35 * p), a: 0.75 * Math.sin(Math.PI * p), rot: own * 6.28, own: true, add: q % 2 === 0 });
+    }
+  }
+
+  /** Snow or sand lifted by the wind: thin veils that race along the ground, each patch of land in its own time. */
+  private drift(kind: 'snow' | 'desert', n: Now) {
+    const { S } = this;
+    const LAND = 6;
+    const { x0, y0, x1, y1 } = n.view;
+    // (zoomed far out, fewer for the same land)
+    const share = n.much / Math.max(1, ((x1 - x0) * (y1 - y0)) / (LAND * LAND * 40));
+    const [tint, strong] = kind === 'snow' ? [0xffffff, 0.55] : [0xe2c48c, 0.45];
+    const rot = Math.atan2(WIND.y, WIND.x);
+    for (let cx = Math.floor(x0 / LAND) - 1; cx * LAND < x1; cx++)
+      for (let cy = Math.floor(y0 / LAND); (cy - 1) * LAND < y1; cy++) {
+        const id = cx * 4099 + cy;
+        if (luck(id, 91) > share) continue;
+        const life = n.t / (3.5 + 3 * luck(id, 92)) + luck(id, 93);
+        const p = life % 1;
+        const own = id + 977 * Math.floor(life);
+        // (and lulls between)
+        if (luck(own, 94) > 0.7) continue;
+        const x = (cx + luck(own, 95)) * LAND + WIND.x * p * 7;
+        const y = (cy + luck(own, 96)) * LAND + WIND.y * p * 7;
+        if (!n.sees({ x, y }) || n.open.some((poly) => pointInPoly({ x, y }, poly))) continue;
+        const a = Math.sin(Math.PI * p);
+        S.dim = n.light(x, y);
+        S.s('low', 'soft', x * UNIT, y * UNIT, { w: UNIT * (2.6 + 1.6 * luck(own, 97)), sy: 0.17, rot, a: strong * a, tint });
+        for (let q = 0; q < 7 * n.much; q++) {
+          const back = (luck(q, own) - 0.5) * 3.4;
+          const side = (luck(q, own + 1) - 0.5) * 0.9 + 0.12 * Math.sin(n.t * 3 + q);
+          S.s('low', 'soft', (x + WIND.x * back - WIND.y * side) * UNIT, (y + WIND.y * back + WIND.x * side) * UNIT, { w: 4 + 3 * luck(q, own + 2), a: 0.85 * a, tint });
+        }
+      }
+    S.dim = 0xffffff;
   }
 
   private flock(b: Alive['birds'][number], i: number, n: Now) {

@@ -13,7 +13,7 @@ import { groundOf, type Ground, type Pic } from '../map/textured.ts';
 import { furnitureKey, hashKey, placeSalt } from '../../../shared/art.ts';
 import { hasArt, spriteFor, thingBox, useArt, type LoadedArt } from '../art.ts';
 import { COUNTER_FADE, settle, type Box, type Gaps } from '../map/settle.ts';
-import { DRAWN_AS, HEAP_OF, ROWS, bitsOf, drawnAt, fallenChair, pictureOf, squaresOf } from '../map/clutter.ts';
+import { DRAWN_AS, HEAP_OF, ROWS, bitsOf, drawnAt, fallenChair, pictureOf, squaresOf, sizeOf } from '../map/clutter.ts';
 import { Sprite } from './ArtSprites.tsx';
 import type { IconName } from './Icon.tsx';
 
@@ -163,8 +163,10 @@ export const PlaceLayer = memo(function PlaceLayer({
   );
   const items = useMemo(() => {
     const away = new Set(gone ? gone.split(';') : []);
-    return away.size || living ? inSight.filter((it) => !(it.k === 'furniture' && ((living && it.f.kind === 'chicken') || (it.f.kind === 'townsfolk' && away.has(`${it.f.x},${it.f.y}`))))) : inSight;
-  }, [inSight, gone, living]);
+    // (what the living layer draws: only those the art has a picture for, else they'd be gone)
+    const moves = (f: Extract<Item, { k: 'furniture' }>['f']) => (f.kind === 'chicken' || f.kind === 'cat' || f.kind === 'townsfolk') && !!art && spriteFor(art, [pictureOf(f).key], 0, '') !== null;
+    return away.size || living ? inSight.filter((it) => !(it.k === 'furniture' && ((living && moves(it.f)) || (it.f.kind === 'townsfolk' && away.has(`${it.f.x},${it.f.y}`))))) : inSight;
+  }, [inSight, gone, living, art]);
   // (each thing keeps its key when another is left out, so the others aren't drawn and read again)
   const places = useMemo(() => new Map(drawing.items.map((it, i) => [it, i])), [drawing]);
   const sunHour = hour ?? HOURS.midday;
@@ -370,8 +372,6 @@ const SpotPictures = memo(function SpotPictures({ art, seed, spots, opacity, cli
   );
 });
 
-/** A piece's drawing size (small clutter is drawn 0.85 to 1.15 times, around its centre). */
-const sizeOf = (f: { s?: number }) => (typeof f.s === 'number' && Number.isFinite(f.s) ? Math.min(1.15, Math.max(0.85, f.s)) : 1);
 
 /** A picture in a thing's box, turned with it (furniture at its own size, rugs filling it). */
 function BoxPicture({ art, n, x, y, w, h, a, fill, flip, thing, coat, keep }: { coat?: Coat; art: LoadedArt; n: number; x: number; y: number; w: number; h: number; a: number; fill?: boolean; flip?: boolean; thing?: string; keep?: (b: Box) => Box }) {

@@ -71,6 +71,10 @@ void main() {
   vec2 shake = texture(uNoise, at * 0.31 + vec2(t * 0.071, -t * 0.053)).rg - 0.5;
   vec2 off = leaves * wind * (vec2(0.95, -0.35) * lean * 0.075 + shake * (0.05 + 0.13 * gust));
 
+  // Cloth (flags, washing: ground.ts marks it): short waves run along it, downwind.
+  float cloth = smoothstep(0.985, 1.0, part.b) * on.x * on.y;
+  off += cloth * wind * vec2(0.35, 0.94) * sin(dot(at, vec2(0.94, -0.35)) * 8.0 - t * 5.0) * (0.035 + 0.035 * gust);
+
   // The water: the bed seen through it wavers, ripples run down it.
   vec2 way = (part.ba * 255.0 - 128.0) / 120.0;
   float k1 = fract(t * 0.31);

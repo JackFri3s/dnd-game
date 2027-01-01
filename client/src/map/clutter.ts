@@ -247,3 +247,6 @@ export function bitsOf(f: Furniture, seed: number, room?: { x: number; y: number
   }
   return out;
 }
+
+/** A piece's drawing size (small clutter is drawn 0.85 to 1.15 times, around its centre). */
+export const sizeOf = (f: { s?: number }) => (typeof f.s === 'number' && Number.isFinite(f.s) ? Math.min(1.15, Math.max(0.85, f.s)) : 1);

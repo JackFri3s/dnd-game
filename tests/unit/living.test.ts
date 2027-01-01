@@ -26,10 +26,14 @@ const place = {
   hens: [{ ...at(12, 20), a: 0, pic: { w: 0.4, h: 0.6 }, spots: [at(12, 20), at(13, 20)] }],
   birds: [{ ground: at(22, 22), from: { ...at(30, 10), r: 3 }, to: { ...at(34, 16), r: 2 } }],
   dusk: [at(25, 6), at(27, 7), at(29, 15), at(14, 25)],
+  cats: [{ ...at(6, 25), a: 0, pic: { w: 0.5, h: 0.7 }, spots: [at(6, 25), at(7, 25)] }],
+  folk: [{ ...at(36, 25), a: 0, pic: { w: 1, h: 1 }, key: '36,25' }, { ...at(36, 5), a: 0, pic: { w: 1, h: 1 }, key: '36,5', anvil: at(37, 5) }],
+  flames: [{ ...at(6, 5), kind: 'hearth', inside: true }, { ...at(8, 5), kind: 'candle', inside: true }],
+  drift: null,
 } as unknown as Alive;
 
 /** Two minutes of it: everything that was put on the map, and where (squares). */
-function live(o: Partial<Now> = {}) {
+function live(o: Partial<Now> = {}, land: Partial<Alive> = {}) {
   const S = new Stage({ get: () => pic, light: pic });
   S.most = 5000;
   const put: { layer: string; x: number; y: number }[] = [];
@@ -38,11 +42,13 @@ function live(o: Partial<Now> = {}) {
     if ((look.a ?? 1) > 0.004 && layer !== 'shadow') put.push({ layer, x: x / 60, y: y / 60 });
     s(layer, name, x, y, look);
   };
-  const life = new Life(S, place);
+  const life = new Life(S, { ...place, ...land });
   life.hens = [pic];
+  life.cats = [pic];
+  life.folk = [pic, pic];
   let lights = 0;
   for (let t = 100; t < 220; t += 0.25) {
-    life.draw({ t, view: { x0: 0, y0: 0, x1: 40, y1: 30 }, lamps: 0, shadow: { dx: 0.5, dy: -0.3, alpha: 0.5 }, night: false, rain: 0, sees: () => true, light: () => 0xffffff, fires: [], panes: [], open: [], folk: [], much: 1, smoke: null, ...o });
+    life.draw({ t, view: { x0: 0, y0: 0, x1: 40, y1: 30 }, lamps: 0, shadow: { dx: 0.5, dy: -0.3, alpha: 0.5 }, night: false, rain: 0, sees: () => true, light: () => 0xffffff, fires: [], panes: [], open: [], folk: [], gone: new Set<string>(), much: 1, smoke: null, ...o });
     lights += S.lights.length;
   }
   S.destroy();
@@ -105,4 +111,26 @@ test('a slow screen steps down, comes back up later each time, and one that cann
   assert.equal(spell(100, 4), false);
   assert.ok(pace.plain);
   assert.equal(spell(100), true);
+});
+
+const near = (put: { x: number; y: number }[], x: number, y: number, r = 1) => put.filter((p) => Math.hypot(p.x - x, p.y - y) < r).length;
+
+test('what is under a roof shows only while one looks in', () => {
+  assert.equal(near(live({ night: true }).put, 6, 5, 0.9), 0);
+  const roof = [at(4, 3), at(10, 3), at(10, 7), at(4, 7)];
+  assert.ok(near(live({ night: true, open: [roof] }).put, 6, 5, 0.9) > 100);
+});
+
+test('a villager works where they stand, holds still from memory, and is gone once brought to life', () => {
+  const where = (o: Partial<Now>) => new Set(live(o).put.filter((p) => p.layer === 'low' && Math.hypot(p.x - 36, p.y - 25) < 0.5).map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`)).size;
+  assert.ok(where({}) > 10, 'busy');
+  assert.equal(where({ sees: (_, now) => !now }), 1, 'remembered: still');
+  assert.equal(where({ gone: new Set(['36,25']) }), 0);
+  assert.ok(near(live({}).put.filter((p) => p.layer === 'fx'), 37, 5) > 20, 'sparks at the anvil');
+});
+
+test('snow blows over open ground, and not where nobody has looked', () => {
+  const snow = { drift: 'snow' } as const;
+  assert.ok(live({ night: true }, snow).put.length - live({ night: true }).put.length > 500);
+  assert.equal(live({ sees: () => false }, snow).put.length, 0);
 });
