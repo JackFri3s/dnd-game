@@ -284,6 +284,11 @@ export class DiceView {
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     canvas.addEventListener('webglcontextlost', () => (this.lost = true));
+    // Drawn once unseen: a graphics chip gets its programs ready at the first drawing, which would stall the first throw.
+    this.shown = [{ thrown: { dice: [{ kind: 20, value: 20, dropped: false, size: 1, way: new Float32Array(14), rest: { x: 0, y: 0 } }], ms: 1, hits: [], label: { x: 0, y: 0 } }, start: 0, goes: 0, colour: '#000000', felt: 'best', says: { x0: 0, y0: 0, x1: 0, y1: 0 }, still: false }];
+    this.draw(100);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    this.shown = [];
   }
 
   /** Null: this browser can't (the cards say it all then). */
@@ -341,7 +346,11 @@ export class DiceView {
     this.shown = this.shown.filter((s) => s.goes === null || now < s.goes + FADE_MS);
     this.canvas.style.display = this.shown.length ? 'block' : 'none';
     if (!this.shown.length || this.lost) return;
-    this.draw(now);
+    // When they all go together, the finished picture fades as a whole: nothing is drawn again.
+    const [{ goes }] = this.shown;
+    const fades = goes !== null && now >= goes && this.shown.every((s) => s.goes === goes);
+    this.canvas.style.opacity = fades ? String(1 - span(now, goes, goes + FADE_MS)) : '';
+    if (!fades) this.draw(now);
     const moves = this.shown.some((s) => (!s.still && now < s.start + s.thrown.ms + (s.felt ? 1700 : 60)) || now < s.start + 350 || (s.goes !== null && now >= s.goes));
     if (moves) this.wake();
     else {

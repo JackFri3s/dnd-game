@@ -33,7 +33,7 @@ export default async function (t) {
   check((await z('.map-hits')) > (await z('.dice-layer')), 'dice lie under the numbers');
 
   // The DM's switch: no dice, the card instead.
-  await dm.getByTestId('open-main-screen').click();
+  await dm.getByTestId('tab-table').click();
   await dm.getByTestId('rolling-dice').uncheck();
   await table.locator('.dice-layer').waitFor({ state: 'detached' });
   await ana.getByRole('button', { name: 'Strength check' }).click();
