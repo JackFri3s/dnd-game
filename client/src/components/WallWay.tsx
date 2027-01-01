@@ -4,7 +4,7 @@ import type { RoomState, Token } from '../../../shared/protocol.ts';
 import { wayBeside, type WayUp } from '../../../shared/rampart.ts';
 import type { GameStore } from '../game.ts';
 import { formatDistance, useSettings } from '../settings.ts';
-import { moveLeft } from './Combat.tsx';
+import { moveLeft } from './fight.ts';
 import { combatInfo } from './fight.ts';
 
 /**

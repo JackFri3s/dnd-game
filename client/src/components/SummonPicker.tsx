@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { SUMMONINGS } from '../../../shared/effects.ts';
 import type { SpellCast, Token } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
-import { monsterStats, useMonsters } from './Combat.tsx';
+import { monsterStats, useMonsters } from './monsters.ts';
 
 /** Find Familiar, Animate Dead…: choose the creature, and it appears next to the caster. */
 export function SummonPicker({

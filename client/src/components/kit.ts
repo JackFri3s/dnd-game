@@ -9,7 +9,7 @@ import { derive, durationRounds, signed, spellDiceAt, withSummary, type Ability,
 import { LASTING, SPIRITUAL_WEAPON, TELEPORTS, attackRollsOf, concentrationQuestion, missileDarts, spiritualWeaponDice } from '../../../shared/spells.ts';
 import type { GameStore } from '../game.ts';
 import type { AimStart } from './Actions.tsx';
-import { type Pending } from './Combat.tsx';
+import { type Pending } from './targeting.ts';
 import { combatInfo, hpOfToken, parseDamageText } from './fight.ts';
 
 /** How something is used once it is chosen. */

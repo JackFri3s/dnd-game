@@ -6,7 +6,7 @@ import { canReach, coinsText, containersOf, lootText, rollLoot, type Container }
 import { SHOP_LABEL, bundleOf, isOpen, sellPrice, shopAt, stockFor, withDeal, type Shop } from '../../../shared/shops.ts';
 import { DIFFICULTY_TEXT, difficultyOf, partyBudget, shareXp } from '../../../shared/encounters.ts';
 import { makeRng } from '../../../shared/random.ts';
-import { monsterStats, useMonsters } from './Combat.tsx';
+import { monsterStats, useMonsters } from './monsters.ts';
 import { downState } from '../down.ts';
 import { inParty } from '../../../shared/party.ts';
 import { asSpellScroll } from '../../../shared/magic.ts';

@@ -1,6 +1,7 @@
 // What the fight's screens work out from the state and a monster's stat block. No components here, so
-// the cards Combat.tsx is built from can use them without importing it back.
+// the fight's screens can use them without importing each other.
 
+import { speedWithLoad } from '../../../shared/magic.ts';
 import { attacksLeft, attacksOf, multiattackNames, useMonster } from '../../../shared/monster-turn.ts';
 import { isBloodied } from '../../../shared/options.ts';
 import type { RoomState, Token } from '../../../shared/protocol.ts';
@@ -69,4 +70,15 @@ export function multiattackLeft(state: RoomState, token: Token, monster: RulesMo
   const all = multiattackSequence(monster, prefer);
   if (!inTurns(state, token)) return all;
   return onTurn(state, token) ? all.slice(all.length - Math.min(all.length, attacksLeft(combatInfo(state).used(token), monster))) : [];
+}
+
+/** How far a creature can still move this turn (Slow, what it carries, Exhaustion and Dash count, as on the server). */
+export function moveLeft(state: RoomState, token: Token) {
+  const { movedFt, used } = combatInfo(state);
+  const ch = token.characterId ? state.characters.find((c) => c.id === token.characterId) : undefined;
+  // Slow (weapon mastery): 10 ft less until the attacker's next turn.
+  const slowed = token.marks?.some((m) => m.kind === 'slow') ? 10 : 0;
+  const loaded = speedWithLoad(Math.max(0, (ch?.summary.speedFt ?? token.speedFt ?? 30) - slowed), state.settings.house?.encumbrance, ch?.summary.load);
+  const speed = Math.max(0, loaded.speed - 5 * (token.exhaustion ?? 0)) * (used(token).dash ? 2 : 1);
+  return { loaded, left: Math.max(0, speed - movedFt(token)) };
 }

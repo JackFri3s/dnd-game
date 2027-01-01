@@ -49,8 +49,8 @@ import { shownView } from '../camera.ts';
 import { downState } from '../down.ts';
 import { artLost, useArt } from '../art.ts';
 import { StrikeNumbers, type SeenStrike } from './Strikes.tsx';
-import { moveLeft, type Targets } from './Combat.tsx';
-import { isHurt } from './fight.ts';
+import type { Targets } from './targeting.ts';
+import { isHurt, moveLeft } from './fight.ts';
 import { ArtDefs, tokenSprite, tokenSquares } from './ArtSprites.tsx';
 
 export interface Camera {

@@ -4,7 +4,7 @@ import type { RulesMonster } from '../../../shared/rules.ts';
 import type { GameStore } from '../game.ts';
 import { useRules } from '../rules/index.ts';
 import type { DiceAsk, WaitingFor } from '../socket.ts';
-import { useMonsters } from './Combat.tsx';
+import { useMonsters } from './monsters.ts';
 import { parseDamageText } from './fight.ts';
 import { kitOf } from './kit.ts';
 import { Icon } from './Icon.tsx';

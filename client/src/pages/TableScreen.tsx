@@ -12,7 +12,7 @@ import { WaitingBar } from '../components/Reaction.tsx';
 import { StrikeLine, toldRolls, useBlowSounds, useStrikes, type SeenStrike } from '../components/Strikes.tsx';
 import { AttemptResult } from '../components/Attempts.tsx';
 import { RollToasts } from '../components/RollToasts.tsx';
-import { InitiativeBar } from '../components/Combat.tsx';
+import { InitiativeBar } from '../components/InitiativeBar.tsx';
 import { combatInfo } from '../components/fight.ts';
 import { DiceThrows } from '../components/DiceThrows.tsx';
 import { diceOf } from '../dice/when.ts';

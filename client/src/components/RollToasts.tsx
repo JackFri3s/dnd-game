@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DiceRoll, RollOutcome, RoomState } from '../../../shared/protocol.ts';
 import { readingTime } from '../dice/when.ts';
 import { SIDE_ROTATION, facingSide } from '../seats.ts';
-import { healedText, outcomeText } from './Combat.tsx';
+import { healedText, outcomeText } from './RollResult.tsx';
 
 const INITIATIVE_MS = 2800;
 

@@ -9,7 +9,7 @@ import { BIOMES, type Biome } from '../../../shared/biomes.ts';
 import { newSeed } from '../../../shared/random.ts';
 import { UNDERGROUND_KINDS, type UndergroundKind } from '../../../shared/underground.ts';
 import type { GameStore } from '../game.ts';
-import { monsterStats, useMonsters } from './Combat.tsx';
+import { monsterStats, useMonsters } from './monsters.ts';
 import { TravelPanel } from './Travel.tsx';
 import { Icon } from './Icon.tsx';
 

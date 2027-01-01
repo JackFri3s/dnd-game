@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { DiceRoll, RoomState, Token } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
-import type { useTargeting } from './Combat.tsx';
+import type { useTargeting } from './targeting.ts';
 import { HelpButton, openRulesHelp } from './RulesHelp.tsx';
 import { Icon } from './Icon.tsx';
 

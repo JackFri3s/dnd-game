@@ -12,7 +12,7 @@ import { spareSpot } from '../../../shared/aim.ts';
 import { areaSquares, describeArea, dist, fromCaster, inAreaSquares, inRange, type AreaSpec, type Point } from '../../../shared/geometry.ts';
 import { spanOf, squaresText } from '../../../shared/grid.ts';
 import { signed, spellDiceAt, durationRounds, type Ability, type AreaShape, type Character, type RulesData, type RulesSpell } from '../../../shared/rules.ts';
-import { type useTargeting } from './Combat.tsx';
+import { type useTargeting } from './targeting.ts';
 import { parseDamageText } from './fight.ts';
 import { freeSlotLevels, kitOf, spellLasting, type Use } from './kit.ts';
 import type { GameStore } from '../game.ts';
