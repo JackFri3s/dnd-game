@@ -144,11 +144,6 @@ export class Living {
     this.waits = now + (this.spec.small ? 700 : 350);
   }
 
-  /** When the next picture is due (ms from now). */
-  due(now: number) {
-    return Math.max(4, this.last + this.every - now, this.waits - now);
-  }
-
   /** Moves everything on. Whether there is something new to draw. */
   tick(now: number): boolean {
     const passed = now - this.last;

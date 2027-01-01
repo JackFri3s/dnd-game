@@ -215,8 +215,8 @@ export class MapEngine {
   }
 
   /**
-   * The loop runs while something happens (drawing, tiles still to paint, ghosts fading) and
-   * stops after a quiet half second, so a still map costs the device nothing (the panel over it
+   * The loop runs while something happens (drawing, tiles still to paint, ghosts fading, a place
+   * alive) and stops after a quiet half second, so a still map costs the device nothing (the panel over it
    * scrolls without the map's frames in the way). request() starts it again; a slow beat checks
    * now and then anyway.
    */
@@ -278,13 +278,14 @@ export class MapEngine {
       if (painted === 'yes') this.host.dataset.tiles = `${s.made} ${s.made ? Math.round(s.paintMs / s.made) : 0}`;
     }
     this.idle = (drew && !calm) || fading || painted === 'no' || now < this.rested ? 0 : this.idle + 1;
-    if (this.idle < 30) this.wake();
+    // (a living place asks for every frame and draws when it is due: a timer lands a frame late)
+    if (this.idle < 30 || this.living) this.wake();
     else {
       clearTimeout(this.beat);
       this.beat = setTimeout(() => {
         this.idle = 29;
         this.wake();
-      }, this.living && !document.hidden ? this.living.due(now) : 1000);
+      }, 1000);
     }
   };
 
