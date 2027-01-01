@@ -6,7 +6,9 @@ Keep this under 40 lines: replace, don't add. The to-do list holds what's next; 
 Merging a paused branch: fight helpers are now in `components/fight.ts`, wall drawing in `map/walls.ts`, power effects in `board/fx/powers.ts`.
 `Combat.tsx` is gone: `targeting.ts`, `TargetBar`, `RollResult`, `CombatBar`, `CombatPanel`, `TurnUse`, `MonsterAttacks`, `TokenStatus`, `InitiativeBar`,
 `MonsterPicker`, `monsters.ts` (all in `components/`).
-**Active task:** two clean-ups, not live, wait for Noah's yes, tested together on `claude/project-thread-73f0bf`:
+**Active task:** smoother animations (to-do `anim1`) and two clean-ups, not live, wait for Noah's yes, all on `claude/project-thread-vlzkv3`.
+Animations: the living map draws every frame it should (30 a second, phones too; a slowed device recovers), walks don't jump, rain and snow slide. Wind and water in fights: to-do `anim2`.
+Clean-ups (also alone on `claude/project-thread-73f0bf`):
 `MapBoard.tsx` split (it keeps the taps, pan and drag; `components/mapboard/` has the camera, highlights, overlay spec, painting, engine, hit layer parts, types)
 and styles split into `client/src/styles/` (one file per area, `styles.css` only imports them, order matters; the email branch's `.sign-in-code` line then goes in `styles/outside.css`).
 The living village went live with a switch, "Living map" (`board/living/`, `components/useLiving.ts`). What was left out is to-do `village2`.
