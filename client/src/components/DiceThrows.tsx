@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DiceRoll, RoomState, Side } from '../../../shared/protocol.ts';
 import { DiceView, FADE_MS, type Shown } from '../dice/draw.ts';
 import { numbersOf, throwDice, type Busy } from '../dice/throw.ts';
-import { READABLE, diceOf, diceStill, readingTime, rollsFor } from '../dice/when.ts';
+import { READABLE, canThrow, diceOf, diceStill, readingTime, rollsFor } from '../dice/when.ts';
 import type { ThrownRoll } from '../game.ts';
 import { SIDE_ROTATION, facingSide } from '../seats.ts';
 import { sound } from '../sound.ts';
@@ -87,9 +87,8 @@ export function DiceThrows({ state, thrown, told, points, screen, upright, onBro
 
   const go = ({ roll, at, fight }: ThrownRoll) => {
     const v = view.current;
-    if (!v) return;
-    if (!v.works) return onBroken();
     const { state, told, points, screen, upright } = now.current;
+    if (!canThrow(roll.id, v, told) || !v) return v ? onBroken() : undefined;
     const dice = diceOf(roll);
     const still = diceStill();
     const small = told.has(roll.id);

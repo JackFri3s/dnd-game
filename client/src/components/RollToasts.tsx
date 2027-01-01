@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { DiceRoll, RollOutcome, RoomState } from '../../../shared/protocol.ts';
-import { readingTime } from '../dice/when.ts';
+import { missedRolls, onMissed, readingTime } from '../dice/when.ts';
 import { SIDE_ROTATION, facingSide } from '../seats.ts';
 import { healedText, outcomeText } from './Combat.tsx';
 
@@ -57,7 +57,8 @@ export function RollToasts({ state, flat, avoid, told }: { state: RoomState; fla
   // (what was told once stays told: it doesn't come up as a card when its line has gone)
   const past = useRef(new Set<string>());
   for (const id of told ?? []) past.current.add(id);
-  const fresh = state.rolls.filter((r) => !old.has(r.id) && !past.current.has(r.id) && now - seen.current.get(r.id)! < showFor(r));
+  const missed = useSyncExternalStore(onMissed, missedRolls);
+  const fresh = state.rolls.filter((r) => !old.has(r.id) && (missed.has(r.id) || !past.current.has(r.id)) && now - seen.current.get(r.id)! < showFor(r));
 
   useEffect(() => {
     if (!fresh.length) return;
