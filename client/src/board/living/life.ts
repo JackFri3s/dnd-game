@@ -10,7 +10,7 @@ import { UNIT } from '../fx/table.ts';
 import { between, clamp, luck, mix, mixColour, type Stage } from '../fx/stage.ts';
 import type { Alive, Cut, Flame, Hen, Villager } from './ground.ts';
 import type { Walk } from './walks.ts';
-import { contactShadow } from '../overlay.ts';
+import { contactShadow } from '../spots.ts';
 import { picture } from './pictures.ts';
 
 /** Which way the wind blows (to the right and a little up, as the smoke always has). */

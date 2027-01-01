@@ -4,6 +4,7 @@
 // changes (the map's camera only moves the whole layer). Colours come from the stylesheet
 // (css.ts), so themes and looks apply.
 
+import { contactShadow, spot } from './spots.ts';
 import { Fading, circled, lineWidth, mixPaints, paintReach, struckAt, type ReachSpec, type Stroke } from './reach.ts';
 import { OWN_SIDE, elementColours, type Element } from './elements.ts';
 import { type FieldSpec, fieldLight } from './field.ts';
@@ -128,22 +129,6 @@ export interface OverlaySpec {
   pale: boolean;
 }
 
-/** Soft round spots (a token's shadow on the ground, the warm glow of the one whose turn it is), made once. */
-const spots = new Map<string, Texture>();
-function spot(name: string, stops: [number, string][]): Texture {
-  let t = spots.get(name);
-  if (t) return t;
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const ctx = c.getContext('2d')!;
-  const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-  for (const [at, colour] of stops) grad.addColorStop(at, colour);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 128, 128);
-  t = new Texture({ source: new ImageSource({ resource: c, scaleMode: 'linear' }) });
-  spots.set(name, t);
-  return t;
-}
 /** The parts of a creature's token that take the light of the hour. */
 type Lit = {
   pic: Sprite | null;
@@ -159,12 +144,6 @@ type Lit = {
 const bare = (): Lit => ({ pic: null, shadow: null, turns: [], flat: [], width: 0, alpha: 1 });
 /** One tint on top of another. */
 const tinted = (a: number, b: number) => [16, 8, 0].reduce((sum, s) => sum | (Math.round((((a >> s) & 255) * ((b >> s) & 255)) / 255) << s), 0);
-export const contactShadow = () =>
-  spot('shadow', [
-    [0, 'rgba(15,12,8,0.55)'],
-    [0.6, 'rgba(15,12,8,0.3)'],
-    [1, 'rgba(15,12,8,0)'],
-  ]);
 /** The light on the ground under a picked (or your own, or dragged) creature: pale and soft. */
 const pickGlow = () =>
   spot('pick', [
