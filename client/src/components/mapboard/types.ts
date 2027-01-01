@@ -144,3 +144,24 @@ export interface TokenInfo {
   pic: ReturnType<typeof tokenSprite>;
   span: number;
 }
+
+/**
+ * A token being dragged: where it started and where the finger/mouse is now (map units).
+ * `by`: from the finger to its middle; `far`: moved more than a tap does.
+ */
+export interface Drag {
+  id: string;
+  from: Step;
+  at: Point;
+  by: Point;
+  tap: Point;
+  far: boolean;
+}
+
+/** The way shown while choosing a move: square by square, and what it costs. */
+export interface Way {
+  line: Point[];
+  at: Point;
+  over: boolean;
+  lines: string[];
+}

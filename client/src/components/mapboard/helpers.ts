@@ -84,3 +84,6 @@ export const U = 100;
 
 /** Where something on the map lies in the hit layer. */
 export const box = (x: number, y: number, w: number, h: number, extra?: React.CSSProperties): React.CSSProperties => ({ left: x * U, top: y * U, width: w * U, height: h * U, ...extra });
+
+/** Squares looked at for a way while a creature is dragged: a blocked spot in a town would take half a second. */
+export const DRAG_SEARCH = 2500;

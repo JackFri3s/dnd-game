@@ -1,4 +1,4 @@
-import { sameSide, spellsOn } from '../../../shared/spells.ts';
+import { sameSide } from '../../../shared/spells.ts';
 import { mapText } from '../i18n.ts';
 import { useSight } from './FogLayer.tsx';
 import { WeatherLayer } from './WeatherLayer.tsx';
@@ -8,11 +8,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MapEngine } from '../board/engine.ts';
 import { drawPlace, roofedOver } from '../map/art.ts';
 import { partOutline } from '../../../shared/shapes.ts';
-import { bleeds } from '../board/fx/table.ts';
-import type { OverlaySpec, Picked, TokenSpec } from '../board/overlay.ts';
 import type { ReachSpec, Stroke } from '../board/reach.ts';
 import { elementOf } from '../board/elements.ts';
-import { tagSizes } from '../board/tags.ts';
 import { SvgWalker } from '../board/walk.ts';
 import { type FogPicture } from '../board/fog.ts';
 import { hourOf } from '../board/light.ts';
@@ -33,26 +30,24 @@ import { planMove, reachable, type MoveWorld } from '../../../shared/movement.ts
 import { heightAt } from '../../../shared/rampart.ts';
 import { openWallRoofs } from '../map/rampart.ts';
 import { tallNear } from '../../../shared/solid.ts';
-import { climateOf } from '../map/climate.ts';
-import { SIDE_ROTATION, facingSide } from '../seats.ts';
+import { facingSide } from '../seats.ts';
 import { formatDistance, useSettings } from '../settings.ts';
-import { DoorLayer, ENTRANCE_ICON, PlaceLayer, encounterLabelRows, shownDoors, type PlaceView } from './PlaceLayer.tsx';
-import { allWalls, doorLine, doorState, inBuilding, isHiddenDoor } from '../../../shared/places.ts';
+import { DoorLayer, PlaceLayer, encounterLabelRows, shownDoors, type PlaceView } from './PlaceLayer.tsx';
+import { allWalls, doorLine, doorState, inBuilding } from '../../../shared/places.ts';
 import { sightBlockers } from '../../../shared/vision.ts';
-import { TRAPS } from '../../../shared/traps.ts';
 import { containersOf } from '../../../shared/treasure.ts';
-import { downState } from '../down.ts';
 import { useArt } from '../art.ts';
-import { isHurt, moveLeft } from './fight.ts';
-import { smallScreen, useLiving } from './useLiving.ts';
-import { ArtDefs, tokenSprite, tokenSquares } from './ArtSprites.tsx';
-import type { AreaPreview, Camera, Props } from './mapboard/types.ts';
+import { moveLeft } from './fight.ts';
+import { useLiving } from './useLiving.ts';
+import { ArtDefs } from './ArtSprites.tsx';
+import type { AreaPreview, Camera, Drag, Props } from './mapboard/types.ts';
+import { overlaySpec, pickedSpots, tokenViews } from './mapboard/overlaySpec.ts';
 import { useMapPaint } from './mapboard/useMapPaint.ts';
 import { useMapEngine } from './mapboard/useMapEngine.ts';
 import { TableFrame, useTableFrame } from './mapboard/TableFrame.tsx';
 import { GroundMarks, TokenHits } from './mapboard/TokenHits.tsx';
 import { MapThings } from './mapboard/MapThings.tsx';
-import { U, box, clamp, dragText, speechBubbles, useAfterFrame, useDrawn } from './mapboard/helpers.ts';
+import { DRAG_SEARCH, U, box, clamp, dragText, useAfterFrame, useDrawn } from './mapboard/helpers.ts';
 
 /** What goes out from a creature on every side reads as a round light (its corner squares stay in it). */
 const softCorners = (a: { shape: Area['shape'] }) => (a.shape === 'emanation' ? 1 : 0);
@@ -60,14 +55,11 @@ const softCorners = (a: { shape: Area['shape'] }) => (a.shape === 'emanation' ? 
 /** A moment to draw what was tapped before the other screens hear of it, and then not too often. */
 const TELL_MS = 90;
 
-const NO_ROOFS: Point[][] = [];
 /** The whole map, for the drawing that goes into tiles (they cover all of it, in time). */
 const ALL_VIEW: PlaceView = { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6, far: false };
 
 /** How far from the middle of a fingertip a tap may still mean something (screen pixels). */
 const FINGER_PX = 14;
-/** Squares looked at for a way while a creature is dragged: a blocked spot in a town would take half a second. */
-const DRAG_SEARCH = 2500;
 
 const MIN_SCALE = 8;
 
@@ -168,9 +160,8 @@ export function MapBoard({
     x: Math.max(0, size.w + (inset?.left ?? 0) - (inset?.right ?? 0)) / 2,
     y: Math.max(0, size.h + (inset?.top ?? 0) - (inset?.bottom ?? 0)) / 2,
   };
-  // A token being dragged: where it started and where the finger/mouse is now (map units).
-  // (`by`: from the finger to its middle; `far`: moved more than a tap does)
-  const [drag, setDrag] = useState<{ id: string; from: Step; at: Point; by: Point; tap: Point; far: boolean } | null>(null);
+  // A token being dragged.
+  const [drag, setDrag] = useState<Drag | null>(null);
   // Moves sent to the server but not yet confirmed, shown right away.
   const [pending, setPending] = useState<Record<string, Step & { face?: number }>>({});
   const frame = useTableFrame(state, tableFrame);
@@ -629,105 +620,12 @@ export function MapBoard({
   // (the tap area covers the way's picture: a cave's mouth, stairs, a trapdoor)
   const entranceR = Math.max(0.9, Math.min(1.4, 12 / camera.scale));
   const encounterRows = useMemo(() => (place ? encounterLabelRows(place) : []), [place]);
-  const tokenList = (art ? [...state.tokens].sort((a, b) => tokenSquares(b) - tokenSquares(a)) : state.tokens).filter((t) => !unseen(t))
-    // (whoever is up on the wall over whoever walks under it)
-    .sort((a, b) => Number(!!a.up) - Number(!!b.up));
-  const tokenInfo = tokenList.map((token) => {
-    const dragging = drag?.id === token.id;
-    const at: Stance & { up?: number } = { ...stanceOf(token), up: posOf(token).up, ...(dragging && drag.far ? { x: drag.at.x, y: drag.at.y, up: dragUp } : {}) };
-    const rotation = faceSeats && token.kind === 'player' ? SIDE_ROTATION[seatSide(token.ownerId)] : 0;
-    const conditions = token.conditions ?? [];
-    const spells = spellsOn(token, state.tokens);
-    const out = downState(token, state);
-    // Dying: a "dying" tag instead of the conditions (a dead or dropped creature just lies there).
-    const shown = out === 'dying' ? ['dying'] : conditions.filter((c) => c !== 'unconscious');
-    const conditionText = shown.length ? `${shown[0]}${shown.length > 1 ? ` +${shown.length - 1}` : ''}`.replace(/^[a-z]+/, (w) => mapText(w)) : null;
-    const why = unseenBy(token);
-    const pic = tokenSprite(art, token, state);
-    const span = spanOf(token) || 1;
-    // (in a fight, everyone sees who is badly hurt)
-    const bloodied = !!state.combat && !out && isHurt(state, token);
-    return { token, dragging, at, rotation, spells, out, conditionText, bloodied, why, pic, span };
-  });
-  const tagSize = tagSizes(
-    tokenInfo.map(({ token, dragging, at, span }) => {
-      const tapped = selectedTokenId === token.id || (!!chosen && 'tokenIds' in chosen && chosen.tokenIds.includes(token.id));
-      return { id: token.id, x: at.x, y: at.y, span, label: token.label, rank: dragging || tapped || currentTokenId === token.id ? 0 : token.kind === 'player' ? 1 : 2 };
-    }),
-    camera.scale,
-  );
+  const tokenInfo = tokenViews({ state, art, unseen, drag, dragUp, stanceOf, posOf, faceSeats, seatSide, unseenBy });
   // Doors on this screen (only tappable ones catch taps).
   const doorList = useMemo(() => (place ? shownDoors(place, openRoofs, roofs === 'see-through') : []), [place, openRoofs, roofs]);
   const tapContainer = onTapMap || tool ? undefined : onTapContainer;
   const containers = useMemo(() => (place && tapContainer ? containersOf(place) : []), [place, !!tapContainer]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The things tapped: each glows in its own shape (creatures have their own light under them).
-  const picked: Picked[] = [];
-  if (place) {
-    const door = selectedDoorId ? doorList.find((d) => d.id === selectedDoorId) : undefined;
-    if (door) {
-      const { open, broken } = doorState(state.doors ?? {}, door);
-      // (an open door's leaf stands turned on its hinge, as DoorLayer draws it)
-      const turn = open && !broken ? (-80 * Math.PI) / 180 : 0;
-      const at = { x: -door.w / 2 + (Math.cos(turn) * door.w) / 2, y: (Math.sin(turn) * door.w) / 2 };
-      const [cos, sin] = [Math.cos(door.a), Math.sin(door.a)];
-      picked.push({ x: door.x + at.x * cos - at.y * sin, y: door.y + at.x * sin + at.y * cos, w: door.w, h: 0.3, a: door.a + turn });
-    }
-    const way = place.entrances.find((e) => e.id === selectedEntranceId && !e.embedded);
-    if (way) picked.push({ x: way.x, y: way.y, w: 1.3, h: 1.3, a: 0 });
-    const trap = state.traps?.find((t) => t.id === selectedTrapId);
-    if (trap) picked.push({ x: trap.x, y: trap.y, w: trap.r, h: trap.r, a: 0 });
-    const box = selectedContainerKey ? containers.find((c) => c.key === selectedContainerKey) : undefined;
-    const thing = box && place.features.find((f) => f.t === 'furniture' && f.kind === box.kind && f.x === box.x && f.y === box.y);
-    // (the pictures keep their shape, so they fill a little less than their box)
-    if (thing?.t === 'furniture') picked.push({ x: thing.x, y: thing.y, w: thing.w * 0.75, h: thing.h * 0.75, a: thing.a });
-    for (const p of waking ?? []) picked.push({ x: p.x, y: p.y, w: 0.4, h: 0.4, a: 0 });
-  }
-  if (chosen && 'at' in chosen) picked.push({ x: chosen.at.x, y: chosen.at.y, w: 0.5, h: 0.5, a: 0 });
-  const specOf = ({ token, dragging, at, rotation, spells, out, conditionText, bloodied, why, pic, span }: (typeof tokenInfo)[number]): TokenSpec => {
-    const sp = pic !== null && art ? art.index.sprites[pic] : null;
-    // (the picture drawn one square across, as the old map did: k units per sprite pixel)
-    const k = sp ? 1 / sp.fw / sp.u : 0;
-    return {
-      id: token.id,
-      x: at.x,
-      y: at.y,
-      span,
-      color: token.color,
-      label: token.label,
-      kind: token.kind,
-      look: (at.a * Math.PI) / 180,
-      size: at.size ?? 1,
-      rotation,
-      chosen: chosen && 'tokenIds' in chosen && chosen.tokenIds.includes(token.id) ? Math.round((1.08 + (2 * Math.max(0.5, 16 * px)) / span) * 10) / 10 : 0,
-      selected: selectedTokenId === token.id,
-      dragging,
-      hidden: !!token.hidden,
-      current: currentTokenId === token.id,
-      out: out === 'out' || out === 'dying' || out === 'stable' ? out : null,
-      bleeds: bleeds(token.stats),
-      editing: !!tool,
-      pic:
-        sp && art
-          ? { url: art.urls[sp.a], sx: sp.x * art.k, sy: sp.y * art.k, sw: sp.w * art.k, sh: sp.h * art.k, x: -sp.cx * k, y: -sp.cy * k, w: sp.w * k, h: sp.h * k, key: `${pic}` }
-          : null,
-      inArea: lit?.some((x) => x.id === token.id) ? (lit.find((x) => x.id === token.id)!.ally ? 'ally' : (preview?.element ?? 'magic')) : null,
-      condition: conditionText ? { text: conditionText, dying: out === 'dying' } : null,
-      tag: tagSize.get(token.id) ?? 1,
-      // (zoomed out the word would be too small to read)
-      bloodied: bloodied ? (camera.scale * span < 45 ? '' : mapText('Bloodied')) : null,
-      spells: spells.length,
-      cover: coverMarks?.[token.id] ? String(coverMarks[token.id]) : null,
-      unseen: !!why,
-      outOfReach: targets?.[token.id] === 'no',
-      up: !!at.up,
-      hp: showHp && token.stats?.hp ? { current: token.stats.hp.current, max: token.stats.hp.max } : null,
-    };
-  };
-  // Where they mean to go, someone pale stands already (not while they are dragged there themselves).
-  const goes = way && way.line.length > 1 && !drag ? tokenInfo.find((x) => x.token.id === goer!.id) : undefined;
-  const ghost: TokenSpec | null = goes
-    ? { ...specOf({ ...goes, at: { ...goes.at, x: way!.at.x, y: way!.at.y, a: (Math.atan2(way!.at.y - way!.line[way!.line.length - 2].y, way!.at.x - way!.line[way!.line.length - 2].x) * 180) / Math.PI } }), id: 'ghost', ghost: true, tag: 0, dragging: true, current: false, chosen: 0, condition: null, bloodied: null, spells: 0, hp: null, cover: null, outOfReach: false }
-    : null;
+  const picked = pickedSpots({ state, place, doorList, containers, selectedDoorId, selectedEntranceId, selectedTrapId, selectedContainerKey, waking, chosen });
   // The blows and spells, played on the map (board/fx/).
   const closedRoofs = useMemo(
     () => (place ? roofedOver(place, drawPlace(place), new Set(openRoofs.split(','))).flatMap((b) => (b.parts?.length ? b.parts.map(partOutline) : [b.poly])) : []),
@@ -738,84 +636,52 @@ export function MapBoard({
     () => (place ? [...sightBlockers(place, state.doors), ...closedRoofs.flatMap((r) => r.map((p, i) => [p.x, p.y, r[(i + 1) % r.length].x, r[(i + 1) % r.length].y]))] : []),
     [place, state.doors, closedRoofs],
   );
-  const effects: OverlaySpec['effects'] = {
-    scenes: [...new Set(strikes?.map((s) => s.scene) ?? [])],
-    walls,
-    roofs: roofs === 'see-through' ? NO_ROOFS : closedRoofs,
-    areas: state.areas.map((a) => a.id),
-    fight: !!state.combat,
-    calm: settings.effects === 'calm',
-    blood: settings.blood === 'on',
-    small: smallScreen,
-  };
-  const spec: OverlaySpec = {
+  const spec = overlaySpec({
+    state,
+    camera,
     px,
     tex,
-    pale: !place || place.ground === 'paper' || climateOf(place) === 'snow',
-    // (the one being aimed comes first: it wins over a shared one round the same creature)
-    reach: [local, highlight].flatMap((h) => h?.reach ?? []).filter((r, i, all) => all.findIndex((x) => x.id === r.id) === i),
-    targets: tokenInfo.flatMap(({ token, at, span }) => {
-      const can = targets?.[token.id];
-      return can && can !== 'no' ? [{ id: token.id, x: at.x, y: at.y, size: span, stroke: can === 'far' ? 'far' : localHighlight?.kind === 'spell' ? 'charm' : 'reach' }] : [];
-    }),
-    aims: (aims ?? []).flatMap(({ from, to, lit }) => {
-      const [a, b] = [from, to].map((id) => state.tokens.find((t) => t.id === id));
-      return a && b ? [{ id: from, from: { x: stanceOf(a).x, y: stanceOf(a).y }, to: { x: stanceOf(b).x, y: stanceOf(b).y }, strong: !!lit }] : [];
-    }),
-    fields: [highlight?.field, local?.field, field].flatMap((f) => (f ? [f] : [])).filter((f, i, all) => all.findIndex((x) => x.key === f.key) === i),
-    areas: areaShapes.map(({ area, d, label: at }) => {
-      const caster = state.tokens.find((t) => t.id === area.tokenId);
-      const rot = faceSeats && caster?.kind === 'player' ? SIDE_ROTATION[seatSide(caster.ownerId)] : 0;
-      return { id: area.id, d, element: elementOf(area.label), label: area.label, at, rot };
-    }),
-    labels: areaShapes.map(({ area, label: at }) => {
-      const caster = state.tokens.find((t) => t.id === area.tokenId);
-      const rot = faceSeats && caster?.kind === 'player' ? SIDE_ROTATION[seatSide(caster.ownerId)] : 0;
-      return { area: area.id, text: area.label, x: at.x, y: at.y, rot, size: 0.34 };
-    }),
-    effects,
+    art,
+    place,
+    settings,
+    tool,
+    tokenInfo,
+    selectedTokenId,
+    chosen,
+    currentTokenId,
+    lit,
     preview,
-    traps: place
-      ? (state.traps ?? []).map((t) => {
-          const pit = !!t.sprung && (t.kind === 'pit' || t.kind === 'spiked-pit');
-          const dm = !!showLocks;
-          return {
-            id: t.id,
-            x: t.x,
-            y: t.y,
-            r: t.r,
-            pit,
-            found: !!t.found,
-            disarmed: !!t.disarmed,
-            label: dm || t.found ? `${TRAPS[t.kind].name}${t.disarmed ? ' (disarmed)' : t.sprung && !pit ? ' (sprung)' : ''}` : null,
-          };
-        })
-      : [],
-    entrances: place
-      ? place.entrances.filter((e) => !e.embedded).map((e) => ({ id: e.id, x: e.x, y: e.y, icon: ENTRANCE_ICON[e.kind], kind: e.kind, hidden: !!e.hidden, r: entranceR, object: !tex && (e.kind === 'cave' || e.kind === 'deeper' || e.kind === 'up') }))
-      : [],
-    secretDoors: showLocks ? doorList.filter((d) => isHiddenDoor(state.doors, d)).map((d) => ({ x: d.x, y: d.y, w: d.w, a: d.a })) : [],
+    coverMarks,
+    targets,
+    showHp,
+    drag,
+    dragEnd,
+    dragSpan,
+    way,
+    goer: goer || null,
+    noWay,
+    moveWorld,
+    stanceOf,
+    seatSide,
+    faceSeats,
+    local,
+    highlight,
+    localHighlight,
+    field,
+    aims,
+    areaShapes,
+    strikes,
+    walls,
+    closedRoofs,
+    roofs,
+    showLocks,
+    entranceR,
+    doorList,
     picked,
-    encounters: place?.encounters?.map((m, i) => ({ x: m.x, y: m.y, dy: encounterRows[i] ?? 1.75, text: `${m.count} × ${m.monster.replace(/-/g, ' ')}` })) ?? [],
-    frame: tableArea ? { x: tableArea.center.x - tableArea.w / 2, y: tableArea.center.y - tableArea.h / 2, w: tableArea.w, h: tableArea.h } : null,
-    // (from where one is drawn, not from the middle of its square)
-    path: way && goer ? { line: way.line.map((p, i) => (i || drag ? p : { ...p, x: stanceOf(goer).x, y: stanceOf(goer).y })), over: way.over, at: way.at, span: Math.max(1, spanOf(goer)) } : null,
-    tokens: [...(ghost ? [ghost] : []), ...tokenInfo.map(specOf)],
-    // (the DM sees every exit's name; the table and the phones once the party is near it)
-    bubbles: bubbles ? speechBubbles(state.tokens.map((t) => ({ ...t, ...stanceOf(t) })), bubbles) : [],
-    scene: state.placeId,
-    wayOf: (id, from, to) => {
-      const t = state.tokens.find((x) => x.id === id);
-      const plan = t && wayTo({ ...moveWorld, budget: { left: DRAG_SEARCH } }, { ...t, ...from, up: undefined }, to, { fight: false });
-      return plan && 'route' in plan ? plan.route.steps : [from, to];
-    },
-    // (walking about nobody counts feet: only why it can't go there)
-    distance: way && goer
-      ? { lines: way.lines, x: way.at.x, y: way.at.y + spanOf(goer) / 2 + 0.2, over: way.over }
-      : noWay && dragEnd
-        ? { lines: [dragText(noWay)], x: dragEnd.x, y: dragEnd.y + dragSpan / 2 + 0.2, over: true }
-        : null,
-  };
+    encounterRows,
+    tableArea,
+    bubbles,
+  });
   useLayoutEffect(() => {
     const e = engineRef.current;
     if (!e) return;
