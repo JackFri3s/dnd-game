@@ -85,6 +85,16 @@ Once the plan is set, write the smallest change that does all of it:
 - Tap speed: with that server running, `node scripts/tap-speed.mjs --base http://localhost:4173 --place village|inn --budget`
 - After changing bindings in `wrangler.jsonc`: `npm run types`. Deploying: skill `deploy`. Map or screen art: skill `round-check`.
 
+## Facts about project threads
+- Browser tests run as they are: Chromium is already there, so no `playwright install`.
+- A test that fails now and then: load the machine to reproduce it (`REPEAT=18 WORKERS=6`), since it may pass alone.
+- A test's dice for names and places come from its file name: a copy under another name plays a different game.
+- A failed CI job: `gh api repos/jackfri3s/dnd-game/actions/jobs/ID/logs`; its screenshots are the run's `test-output-N` artifact.
+- Where the map is looking: `data-camera` (x, y, pixels a square, screen middle x, y). Tests wait on it.
+- On a branch CI looks at everything it adds to `main`: a Markdown commit on top of code runs the browser tests again.
+- Deleting branches on GitHub is refused (403): give Noah the command.
+- Plugins and hooks set up in the repo don't load in a thread.
+
 ## Where to read more (only when needed)
 `decisions.md` (new choices) · `DESIGN.md` (older ones, long: search it) · `docs/WORLD.md` (before generator or map-art work) · `docs/ART.md` · `docs/UI.md` · `docs/SOUND.md` · `PLAN.md`
 
