@@ -299,7 +299,7 @@ export class Life {
   /**
    * Someone busy where they stand: one picture from above, so they turn, lean and shift a step.
    * A smith turns to the anvil and strikes it, and sparks fly. Only while someone sees them;
-   * from memory they stand as still as the map's own pictures.
+   * from memory they stand as still as the map's own pictures. (Their shadow is in the map.)
    */
   private villager(v: Villager, tex: Texture | null, i: number, n: Now) {
     const { S } = this;
@@ -331,7 +331,6 @@ export class Life {
       x += fx * lean;
       y += fy * lean;
     }
-    this.footing(x, y, v.pic.w * UNIT, n);
     S.dim = n.light(v.x, v.y);
     S.s('low', tex, x * UNIT, y * UNIT, { w: v.pic.w * UNIT * (1 + 0.015 * Math.sin(n.t * 1.9 + i)), rot });
     S.dim = 0xffffff;
@@ -344,11 +343,6 @@ export class Life {
         S.s('fx', 'soft', X + Math.cos(a) * far, Y + Math.sin(a) * far, { w: 4, a: 1 - struck, tint: 0xffd070, add: true });
       }
     }
-  }
-
-  /** The soft shadow under someone on their feet (the map bakes none for those who move). */
-  private footing(x: number, y: number, wide: number, n: Now) {
-    this.S.s('shadow', 'soft', (x + 0.05 + n.shadow.dx * 0.3) * UNIT, (y + 0.08 + n.shadow.dy * 0.3) * UNIT, { w: wide * 0.9, a: 0.5, tint: 0x0c0e08 });
   }
 
   /** Someone walking to where the day takes them: one picture, gliding with a bob. Whether they are still going. */
@@ -368,7 +362,7 @@ export class Life {
     const step = n.t * 9 + w.f.x;
     const rot = Math.atan2(b.y - a.y, b.x - a.x) - Math.PI / 2 + 0.08 * Math.sin(step);
     const wide = w.pic.w * UNIT;
-    this.footing(x, y, wide, n);
+    S.s('shadow', 'soft', (x + 0.05 + n.shadow.dx * 0.3) * UNIT, (y + 0.08 + n.shadow.dy * 0.3) * UNIT, { w: wide * 0.9, a: 0.5, tint: 0x0c0e08 });
     S.dim = n.light(x, y);
     S.s('low', w.tex, x * UNIT, y * UNIT, { w: wide * (1 + 0.04 * Math.abs(Math.sin(step))), rot });
     S.dim = 0xffffff;

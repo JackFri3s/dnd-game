@@ -65,11 +65,11 @@ export function useMapPaint({
   useEffect(() => {
     if (!place) return;
     let stale = false;
-    void shadowsOf(place, hour, art, living).then((url) => !stale && setSun({ place, hour, url }));
+    void shadowsOf(place, hour, art).then((url) => !stale && setSun({ place, hour, url }));
     return () => {
       stale = true;
     };
-  }, [place, hour.name, art, living]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [place, hour.name, art]); // eslint-disable-line react-hooks/exhaustive-deps
   // (the last hour's shadows stay until the new ones are made, so the tiles are painted once;
   // the roofs' light changes with them)
   const sunUrl = sun && sun.place === place ? sun.url : null;
