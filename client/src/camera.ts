@@ -3,7 +3,7 @@
 
 import type { RoomState, Token } from '../../shared/protocol.ts';
 import type { Point } from '../../shared/geometry.ts';
-import type { Camera } from './components/MapBoard.tsx';
+import type { Camera } from './components/mapboard/types.ts';
 
 const PAD = 4; // map units around what's framed
 /** As far out as it goes by itself (pixels per 5 ft), and only so that both ends of a shot or a spell are seen. */

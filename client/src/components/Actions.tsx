@@ -17,7 +17,7 @@ import { parseDamageText } from './fight.ts';
 import { freeSlotLevels, kitOf, spellLasting, type Use } from './kit.ts';
 import type { GameStore } from '../game.ts';
 import { formatDistance, formatRange, useSettings } from '../settings.ts';
-import type { AreaPreview } from './MapBoard.tsx';
+import type { AreaPreview } from './mapboard/types.ts';
 import { DAMAGE_TYPES } from '../../../shared/homebrew.ts';
 import { scrollNumbers, speedWithLoad } from '../../../shared/magic.ts';
 import { PULSING, SPIRITUAL_WEAPON, sameSide } from '../../../shared/spells.ts';

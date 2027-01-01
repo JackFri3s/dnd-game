@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { RoomState } from '../../../shared/protocol.ts';
 import type { GameStore } from '../game.ts';
-import type { Camera } from './MapBoard.tsx';
+import type { Camera } from './mapboard/types.ts';
 import { CalibrationControls } from './CalibrationControls.tsx';
 import { Icon } from './Icon.tsx';
 import { autoFocus, shownView } from '../camera.ts';

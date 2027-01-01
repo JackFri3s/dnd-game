@@ -5,7 +5,8 @@
 // `?quick=1` makes the round about 2 s (for the browser tests).
 
 import { useEffect, useRef, useState } from 'react';
-import { MapBoard, type Camera } from '../components/MapBoard.tsx';
+import { MapBoard } from '../components/MapBoard.tsx';
+import type { Camera } from '../components/mapboard/types.ts';
 import type { MapEngine } from '../board/engine.ts';
 import type { RoomState } from '../../../shared/protocol.ts';
 import { heapMb, painted, runPath } from '../speedtest/path.ts';

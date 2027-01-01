@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Point } from '../../../shared/geometry.ts';
 import { BUILDING_TYPES, inBuilding, type BuildingType, type Entrance, type Feature, type FloorMaterial, type Place, type Roof } from '../../../shared/places.ts';
 import type { GameStore } from '../game.ts';
-import type { MapTool } from './MapBoard.tsx';
+import type { MapTool } from './mapboard/types.ts';
 import { makeBuilding, type Shape } from '../../../shared/buildings.ts';
 import { RUG_COLORS } from '../../../shared/furnish.ts';
 import { makeRng } from '../../../shared/random.ts';
