@@ -277,8 +277,8 @@ export class Living {
     const clock = serverNow();
     const slow = this.speed.plain || gait.tier >= GAITS.length;
     this.errands(clock, slow);
-    // (a tap doesn't stop those who are walking)
-    if (document.hidden || (!walking && now < this.waits) || passed < (walking ? GAITS[gait.tier].every : this.speed.every) - 4) return false;
+    // (a tap doesn't stop those who are walking; errands are drawn like everything else, 30 a second)
+    if (document.hidden || (!walking && now < this.waits) || passed < (holding ? GAITS[gait.tier].every : this.speed.every) - 4) return false;
     this.last = now;
     // (after a rest it goes on where it was: nothing jumps)
     const dt = Math.min(passed, 250) / 1000;
