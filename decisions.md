@@ -12,3 +12,4 @@ Choices that stay. Add at the end, never rewrite; a changed choice is a new line
 - **2026-12-31 · Messages.** Short and simple from the main chat, threads and helpers: no fluff, few updates.
 - **2026-12-31 · Plan first.** No code before the coordinator has made a plan from what the thread found. Questions for Noah go through the coordinator to the project chat.
 - **2027-01-01 · Thrown dice.** A calm throw and soft sound, damage dice only on a hit, and the DM can switch "Rolling dice" off. Noah's yes to take them live.
+- **2027-01-01 · Living village.** What was built goes live (wind, water, smoke, lamps, animals, rain), with a "Living map" switch per device; a device that can't keep up stills itself. People with a purpose, indoor life, cat, snow and sand and flags come later.

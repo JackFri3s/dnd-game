@@ -6,8 +6,8 @@ Keep this under 40 lines: replace, don't add. The to-do list holds what's next; 
 Merging a paused branch: fight helpers are now in `components/fight.ts`, wall drawing in `map/walls.ts`, power effects in `board/fx/powers.ts`.
 `Combat.tsx` is gone: `targeting.ts`, `TargetBar`, `RollResult`, `CombatBar`, `CombatPanel`, `TurnUse`, `MonsterAttacks`, `TokenStatus`, `InitiativeBar`,
 `MonsterPicker`, `monsters.ts` (all in `components/`).
-**Active task:** `Combat.tsx` split into smaller files (code only moves) and a small dice fix (a roll whose dice can't be drawn gets its card), both on
-`claude/project-thread-4sbied`. Goes live once its CI run is green and Noah says yes.
+**Active task:** the living village (`board/living/`, `components/useLiving.ts`; switch "Living map"), Noah's yes to go live after one full run, on `claude/project-thread-hcgm0o`.
+Left out on purpose: people with a purpose, indoor life, a cat, blowing snow and sand, cloth and flags. Email (`claude/project-thread-7l51k9`) waits for Noah and dad: not in this.
 
 ## Paused work
 Stopped by the usage limit, **not reviewed**: read each diff before merging. The branches are not on GitHub. They are in the private bucket `ctm-dnd-source`,
@@ -16,12 +16,12 @@ Stopped by the usage limit, **not reviewed**: read each diff before merging. The
 
 | Item | Branch | Where it is |
 |---|---|---|
-| `g5` living village | `worktree-agent-ab8b5f5446a9e09d6` (621a3a4) | Half built, no film |
 | `tabs1` | none (notes in `pictures-7.tgz`, `tabs/what-is-there.txt`) | Not built |
-| `w6` email | `worktree-agent-a7badbdaf67847895` (a3c1f06) | On hold by Noah's choice |
+| `w6` email | `worktree-agent-a7badbdaf67847895` (a3c1f06) | On hold; branch `claude/project-thread-7l51k9` |
 
 ## Failed or ruled out
 (what was tried · exact error · ruled out)
 - A Fireball stutters on a machine with no graphics card, with or without the dice (main without them: 14 to 21 fps). It is the fire effect. Noah tries a real TV; if it stutters there, make the fire lighter.
-- A phone sometimes freezes 261 to 264 ms on "fight: tap far ground" (limit 250). Not the new rooms: six alternating runs were otherwise the same. Cause unknown.
+- Tap speed on this kind of cloud machine is noisy: a phone's "fight: tap an enemy" answered in 189 to 435 ms and "tap far ground" froze up to 330 ms, living map on and off alike (1 January). Cause unknown.
+- A machine with no graphics card can't keep the living map up (~110 ms a frame even without wind and water): it stills itself after a few seconds.
 - `31-map-drawing` can't pass on a local server with the art on. Trust CI.
