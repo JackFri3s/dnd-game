@@ -29,13 +29,14 @@ export interface Walk {
   to: Point;
   /** They come out of a door, so nobody is there before they set off. */
   out: boolean;
-  /** Seconds before they set off: not all at once, and after the map has been drawn again. */
-  delay: number;
-  plan: () => Route;
   // (kept as they go, so a map that is sent again doesn't start them over)
   route?: Route;
+  /** The route is being worked out. */
+  asked?: boolean;
   t?: number;
   at?: Point;
+  /** Which way they look. */
+  look?: number;
   done?: boolean;
 }
 
@@ -57,12 +58,17 @@ const sides = (r: Rect): number[][] => {
 
 /**
  * A villager's way from a to b, by the game's own way of walking freely, with doors open. For
- * them furniture, stalls, carts, wells and fences are walls too, but for what they stand at.
+ * them furniture, stalls, carts, wells, fences and the party (`players`) are walls too, but for
+ * what they stand at.
  */
-export function routeFor(place: Place, from: Point, to: Point): Route {
+export function routeFor(place: Place, from: Point, to: Point, players: Point[] = []): Route {
   // (what stands where they start or end, also on the middle of that square, is let through)
   const ends = [from, to].flatMap((p) => [p, { x: Math.floor(p.x) + 0.5, y: Math.floor(p.y) + 0.5 }]);
   const walls = [...place.walls];
+  for (const { x, y } of players) {
+    const r = { x, y, w: 0.9, h: 0.9, a: 0 };
+    if (!ends.some((p) => inRect(r, p))) walls.push(...sides(r));
+  }
   const features = place.features.filter((f) => {
     if (f.t === 'furniture' && f.kind === 'townsfolk') return false;
     if (f.t === 'fence') for (let i = 1; i < f.pts.length; i++) walls.push([f.pts[i - 1].x, f.pts[i - 1].y, f.pts[i].x, f.pts[i].y]);
@@ -111,7 +117,7 @@ export function walksBetween(before: Place, now: Place, gone: Set<string>, still
     // (someone still on the way turns from where they have got to)
     const from = under ? (under.at ?? under.from) : (old ?? door(f));
     const to = key ? f : door(f);
-    walks.push({ id, key, f, from: { x: from.x, y: from.y }, to: { x: to.x, y: to.y }, out: under ? under.out && !under.at : !old, delay: 1.5 + 0.4 * walks.length, plan: () => routeFor(now, from, to) });
+    walks.push({ id, key, f, from: { x: from.x, y: from.y }, to: { x: to.x, y: to.y }, out: under ? under.out && !under.at : !old });
   };
   const here = new Map(folk(now).map((f) => [folkId(f), f]));
   for (const [id, f] of here) {

@@ -106,6 +106,19 @@ export class Pace {
   }
 }
 
+/**
+ * How often the map is drawn while villagers walk: 60 a second, 30 if that is too much, and if
+ * even that is, they fade across instead of walking (kept while the page is open).
+ */
+const GAITS = [{ every: 1000 / 60, late: 25 }, { every: 1000 / 30, late: 45 }];
+const gait = { tier: 0, slow: 0, counted: 0 };
+function walkedFrame(cost: number) {
+  if (cost > GAITS[gait.tier].late) gait.slow++;
+  if (++gait.counted < 30) return;
+  if (gait.slow >= 15) gait.tier++;
+  gait.slow = gait.counted = 0;
+}
+
 export class Living {
   /** None indoors: there is no wind or water to draw there. */
   readonly wind: Wind | null;
@@ -217,14 +230,16 @@ export class Living {
   }
 
   /** Moves everything on. Whether there is something new to draw. */
-  tick(now: number): boolean {
+  tick(now: number, still: boolean): boolean {
     const passed = now - this.last;
-    if (document.hidden || now < this.waits || passed < this.speed.every - 4) return false;
+    const { walking } = this;
+    // (a tap doesn't stop those who are walking)
+    if (document.hidden || (!walking && now < this.waits) || passed < (walking ? GAITS[gait.tier].every : this.speed.every) - 4) return false;
     this.last = now;
     // (after a rest it goes on where it was: nothing jumps)
     const dt = Math.min(passed, 250) / 1000;
     // (what a frame costs: how long until the screen is ready for the next)
-    requestAnimationFrame(() => this.pace(performance.now() - now));
+    requestAnimationFrame(() => this.pace(performance.now() - now, walking));
     this.t += dt;
     const { spec, cam, mid, size, alive } = this;
     const to = (v: number, end: number, seconds: number) => (v < end ? Math.min(end, v + dt / seconds) : Math.max(end, v - dt / seconds));
@@ -261,15 +276,24 @@ export class Living {
       folk: this.map.folk(),
       much: spec.small ? 0.35 : 1,
       smoke: this.smoke,
+      still,
+      fade: gait.tier >= GAITS.length,
     };
     // (zoomed far out nobody can make out a leaf)
     if (cam.scale > 9 || alive.chimneys.length < 40) this.life.draw(at);
     return true;
   }
 
-  private pace(cost: number) {
+  /** Someone is walking, and this device keeps up with it. */
+  get walking() {
+    return this.life.walking && gait.tier < GAITS.length;
+  }
+
+  private pace(cost: number, walking: boolean) {
     // (a screen that was put away says nothing)
-    if (!this.gone && cost <= 1000 && this.speed.frame(cost)) this.map.quit();
+    if (this.gone || cost > 1000) return;
+    if (walking) walkedFrame(cost);
+    else if (this.speed.frame(cost)) this.map.quit();
   }
 
   destroy() {

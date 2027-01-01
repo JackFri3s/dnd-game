@@ -71,6 +71,8 @@ export class MapEngine {
   private ground = new Container();
   private repaint = true;
   private living: Living | null = null;
+  /** The shadows on the map are those of the place and hour it shows (useMapPaint). */
+  shaded = true;
   /** The living place couldn't be kept up here: it stays still. */
   onQuit: () => void = () => {};
 
@@ -252,8 +254,8 @@ export class MapEngine {
     if (fading) this.dirty = this.repaint = true;
     // (the living place comes last, and its frames don't keep the loop awake: see the end)
     const calm = !this.dirty;
-    if (now >= this.rested && this.living?.hold(this.overlay.acting, now)) this.dirty = true;
-    if (now >= this.rested && this.living?.tick(now)) this.dirty = true;
+    if (now >= this.rested && this.living?.hold(this.overlay.acting || this.living.walking, now)) this.dirty = true;
+    if (now >= this.rested && this.living?.tick(now, this.shaded && this.tiles.settled)) this.dirty = true;
     // (too slow for wind and water: the ground is drawn as it is, and only what lives on it moves;
     // and back again once the device keeps up)
     const wind = this.living?.wind;

@@ -164,6 +164,24 @@ export function withoutFigure<P extends Pick<Place, 'features' | 'npcs'>>(place:
   };
 }
 
+/**
+ * The figure brought to life (taken out of `prev` to make `next`) when nothing else that is drawn
+ * changed, else null. Several gone at once is the day moving on (they go indoors at night): the
+ * map has changed, and they walk there.
+ */
+export function folkGone<P extends Pick<Place, 'features'>>(prev: P, next: P): string[] | null {
+  const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
+  for (const k of keys) if (k !== 'features' && k !== 'npcs' && (prev as unknown as Record<string, unknown>)[k] !== (next as unknown as Record<string, unknown>)[k]) return null;
+  const away: string[] = [];
+  let j = 0;
+  for (const f of prev.features) {
+    if (next.features[j] === f) j++;
+    else if (f.t === 'furniture' && f.kind === 'townsfolk') away.push(`${f.x},${f.y}`);
+    else return null;
+  }
+  return j === next.features.length && away.length <= 1 ? away : null;
+}
+
 /** A job for someone standing at `f`: from their spot (a stall, a door, a yard…) and what is there. */
 function jobFor(rng: Rng, place: Pick<Place, 'features' | 'stands'>, f: Townsfolk): string {
   const stand = (place.stands ?? []).find((s) => Math.hypot(s.x - f.x, s.y - f.y) < 0.2);

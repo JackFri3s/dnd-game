@@ -178,7 +178,7 @@ export async function bakeShadows(place: Place, hour: Hour, art: LoadedArt | nul
     if (it.k === 'stall') {
       const f = it.f;
       low.push({ draw: sprite([furnitureKey('market stall'), 'market-stall'], f.x, f.y, f.w, f.h, f.a, false, 'box'), ht: 1.3, lift: false });
-    } else if (it.k === 'furniture' && !indoors(it.f)) {
+    } else if (it.k === 'furniture' && !indoors(it.f) && it.f.kind !== 'townsfolk') {
       const f = drawnAt(it.f, it.base);
       const ht = HEIGHT[f.kind] ?? 0.5;
       if (ht <= 0) continue;

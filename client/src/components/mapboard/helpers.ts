@@ -4,7 +4,7 @@ import { bakeShadows, type Baked } from '../../board/shadows.ts';
 import { hourOf } from '../../board/light.ts';
 import type { LoadedArt } from '../../art.ts';
 import type { RoomState, Token } from '../../../../shared/protocol.ts';
-import { folkGone } from '../FogLayer.tsx';
+import { folkGone } from '../../../../shared/folk.ts';
 
 /** Why it can't go there, in few words. (The map isn't translated with the page: it is here.) */
 export const dragText = (why: string) => mapText(/closed door/.test(why) ? 'Open the door first (tap it)' : why.startsWith('A ') || why.startsWith('There') ? 'No way through' : 'Someone is there');

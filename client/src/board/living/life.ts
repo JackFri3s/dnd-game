@@ -10,6 +10,7 @@ import { UNIT } from '../fx/table.ts';
 import { between, clamp, luck, mix, mixColour, type Stage } from '../fx/stage.ts';
 import type { Alive, Cut, Flame, Hen, Villager } from './ground.ts';
 import type { Walk } from './walks.ts';
+import { contactShadow } from '../overlay.ts';
 import { picture } from './pictures.ts';
 
 /** Which way the wind blows (to the right and a little up, as the smoke always has). */
@@ -17,6 +18,13 @@ const WIND = { x: 0.94, y: -0.34 };
 /** A villager's stroll, squares a second (about a person's own pace), and how long they take to fade. */
 const PACE = 0.9;
 const FADE = 0.8;
+/** One step, squares: the sway and the bob go with the ground covered. */
+const STRIDE = 0.55;
+/** Seconds the map must have stood painted before anyone sets off, and between one and the next. */
+const STILL = 0.4;
+const APART = 0.4;
+/** A map that never comes to rest (someone keeps moving it) doesn't hold them for ever. */
+const LONGEST = 8;
 
 /** This moment on the map. */
 export interface Now {
@@ -44,6 +52,10 @@ export interface Now {
   /** How many of everything (1: a big screen). */
   much: number;
   smoke: Texture | null;
+  /** The map is painted with everything on it. */
+  still: boolean;
+  /** This screen can't keep up with people walking. */
+  fade: boolean;
 }
 
 const turnTo = (from: number, to: number, k: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
@@ -84,7 +96,10 @@ export class Life {
   /** Villagers on their way (`since`: when they set off). */
   walks: (Walk & { pic?: Cut; tex?: Texture })[] = [];
   private last = 0;
-  private planned = false;
+  private calm = 0;
+  private waited = 0;
+  /** Someone is on the way, on their feet: the map is drawn more often for them. */
+  walking = false;
 
   constructor(S: Stage, alive: Alive) {
     this.S = S;
@@ -106,9 +121,20 @@ export class Life {
     alive.cats.forEach((c, i) => inView(c, 3) && shows(c) && this.walker(c, this.cats[i], i + 500, CAT, n));
     const coming = new Set<string>();
     // (after a rest they go on from where they were)
-    const dt = Math.min(Math.max(0, n.t - (this.last || n.t)), 0.25);
+    // (and a held-up frame moves them on only a little, as it does a token)
+    const dt = Math.min(Math.max(0, n.t - (this.last || n.t)), 0.05);
     this.last = n.t;
-    this.planned = false;
+    // Nobody sets off until every way is known and the map has been painted again; then one by one.
+    const due = this.walks.filter((w) => w.t === undefined);
+    if (due.length) {
+      this.calm = n.still ? this.calm + dt : 0;
+      this.waited += dt;
+      if (due.every((w) => w.route) && (this.calm >= STILL || this.waited >= LONGEST)) {
+        due.forEach((w, i) => (w.t = -APART * i));
+        this.waited = 0;
+      }
+    }
+    this.walking = false;
     this.walks = this.walks.filter((w) => this.onTheWay(w, dt, n) || !(w.done = true));
     for (const w of this.walks) if (w.key) coming.add(w.key);
     alive.folk.forEach((v, i) => inView(v, 2) && shows(v) && !n.gone.has(v.key) && !coming.has(v.key) && this.villager(v, this.folk[i], i, n));
@@ -308,7 +334,7 @@ export class Life {
   /**
    * Someone busy where they stand: one picture from above, so they turn, lean and shift a step.
    * A smith turns to the anvil and strikes it, and sparks fly. Only while someone sees them;
-   * from memory they stand as still as the map's own pictures. (Their shadow is in the map.)
+   * from memory they stand as still as the map's own pictures.
    */
   private villager(v: Villager, tex: Texture | null, i: number, n: Now) {
     const { S } = this;
@@ -340,6 +366,7 @@ export class Life {
       x += fx * lean;
       y += fy * lean;
     }
+    this.contact(x, y, 1, n);
     S.dim = n.light(v.x, v.y);
     S.s('low', tex, x * UNIT, y * UNIT, { w: v.pic.w * UNIT * (1 + 0.015 * Math.sin(n.t * 1.9 + i)), rot });
     S.dim = 0xffffff;
@@ -354,17 +381,14 @@ export class Life {
     }
   }
 
-  /** Someone on the way to where the day takes them: one picture, strolling with a bob. Whether they are still going. */
+  /** Someone on the way to where the day takes them: one picture, strolling with a swaying step. Whether they are still going. */
   private onTheWay(w: Life['walks'][number], dt: number, n: Now) {
     if (w.key && n.gone.has(w.key)) return false;
-    w.t = (w.t ?? -w.delay) + dt;
-    // (one way is worked out in a frame at most; until theirs is, they wait)
-    if (w.t >= 0 && !w.route) {
-      if (this.planned) w.t = 0;
-      else [this.planned, w.route] = [true, w.plan()];
-    }
-    if (w.t < 0 || !w.route) {
-      if (!w.out) this.stroller(w, w.from, w.f.a, 1, n);
+    if (w.t !== undefined) w.t += dt;
+    // (a screen that can't keep up shows no walking: they fade away here and in there)
+    if (n.fade && w.route?.way) Object.assign(w, { route: { way: null, jump: true }, from: w.at ?? w.from, out: false, t: w.t === undefined ? undefined : Math.min(w.t, 0) });
+    if (w.t === undefined || w.t < 0 || !w.route) {
+      if (!w.out) this.stroller(w, w.from, w.look ?? w.f.a, 1, n);
       return true;
     }
     const { way, jump } = w.route;
@@ -372,15 +396,21 @@ export class Life {
     // (no way there: they stand for the moment it takes to fade)
     const walked = way ? legs.reduce((a, b) => a + b, 0) / PACE : w.out ? 0 : FADE;
     if (w.t < walked) {
-      let far = w.t * PACE;
+      const gone = w.t * PACE;
+      let far = gone;
       let i = 0;
       while (i < legs.length - 1 && far > legs[i]) far -= legs[i++];
       const [a, b] = way ? [way[i], way[i + 1]] : [w.from, w.from];
       const k = way ? far / (legs[i] || 1) : 0;
       const alpha = Math.min(1, w.out ? w.t / FADE : 1, jump ? (walked - w.t) / FADE : 1);
       w.at = { x: mix(a.x, b.x, k), y: mix(a.y, b.y, k) };
-      const step = way ? n.t * 5 + w.f.x : 0;
-      this.stroller(w, w.at, way ? Math.atan2(b.y - a.y, b.x - a.x) - Math.PI / 2 + 0.08 * Math.sin(step) : w.f.a, alpha, n, 0.04 * Math.abs(Math.sin(step)));
+      // (they turn into the way they go, and roll from foot to foot)
+      const heading = way ? Math.atan2(b.y - a.y, b.x - a.x) - Math.PI / 2 : w.f.a;
+      w.look = turnTo(w.look ?? w.f.a, heading, Math.min(1, dt * 10));
+      const step = way ? Math.sin((gone / STRIDE) * Math.PI) : 0;
+      const side = 0.05 * step;
+      this.stroller(w, { x: w.at.x + Math.cos(w.look) * side, y: w.at.y + Math.sin(w.look) * side }, w.look + 0.17 * step, alpha, n, 0.08 * Math.abs(step));
+      this.walking ||= !!way;
       return true;
     }
     const since = (w.t - walked) / FADE;
@@ -392,11 +422,16 @@ export class Life {
   private stroller(w: Life['walks'][number], at: Point, rot: number, alpha: number, n: Now, bob = 0) {
     const { S } = this;
     if (!w.tex || !w.pic || !n.sees(at, true)) return;
-    const wide = w.pic.w * UNIT;
-    S.s('shadow', 'soft', (at.x + 0.05 + n.shadow.dx * 0.3) * UNIT, (at.y + 0.08 + n.shadow.dy * 0.3) * UNIT, { w: wide * 0.9, a: 0.5 * alpha, tint: 0x0c0e08 });
+    this.contact(at.x, at.y, alpha, n);
     S.dim = n.light(at.x, at.y);
-    S.s('low', w.tex, at.x * UNIT, at.y * UNIT, { w: wide * (1 + bob), rot, a: alpha });
+    S.s('low', w.tex, at.x * UNIT, at.y * UNIT, { w: w.pic.w * UNIT * (1 + bob), rot, a: alpha });
     S.dim = 0xffffff;
+  }
+
+  /** The soft shadow under someone's feet, the same as a token's. */
+  private contact(x: number, y: number, alpha: number, n: Now) {
+    const { dx, dy, alpha: sun } = n.shadow;
+    this.S.s('shadow', contactShadow(), (x + 0.03 + dx * 0.18) * UNIT, (y + 0.03 + dy * 0.18) * UNIT, { w: 1.05 * UNIT, sy: 0.97 / 1.05, a: alpha * Math.min(1, sun / 0.55) });
   }
 
   /** The flames of a room: a hearth's and a forge's, or a candle's. */

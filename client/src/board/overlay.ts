@@ -159,7 +159,7 @@ type Lit = {
 const bare = (): Lit => ({ pic: null, shadow: null, turns: [], flat: [], width: 0, alpha: 1 });
 /** One tint on top of another. */
 const tinted = (a: number, b: number) => [16, 8, 0].reduce((sum, s) => sum | (Math.round((((a >> s) & 255) * ((b >> s) & 255)) / 255) << s), 0);
-const contactShadow = () =>
+export const contactShadow = () =>
   spot('shadow', [
     [0, 'rgba(15,12,8,0.55)'],
     [0.6, 'rgba(15,12,8,0.3)'],

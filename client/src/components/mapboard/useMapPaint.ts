@@ -75,6 +75,12 @@ export function useMapPaint({
   const sunUrl = sun && sun.place === place ? sun.url : null;
   const sunHour = sun && sun.place === place ? sun.hour : hour;
 
+  // (villagers wait with setting off until the map is painted with them)
+  const shaded = !place || (sun?.place === place && sun.hour === hour);
+  useLayoutEffect(() => {
+    if (engineRef.current) engineRef.current.shaded = shaded;
+  }, [engineRef, engineState, shaded]);
+
   // ---- the map that never moves: read from its drawing, painted into tiles ----
   const lastScene = useRef('');
   useLayoutEffect(() => {

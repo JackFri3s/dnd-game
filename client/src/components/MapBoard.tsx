@@ -382,7 +382,7 @@ export function MapBoard({
 
   // ---- shadows, tiles, fog and light ----
   const hour = hourOf(state.settings.time, state.settings.daylight);
-  const living = useLiving({ engine: engineRef, ready: engineState, settings, art, place, hour, openRoofs, weather: state.settings.weather, sight, explored: seen.explored, gone, all: fog === 'dm' });
+  const living = useLiving({ engine: engineRef, ready: engineState, settings, art, place, hour, openRoofs, weather: state.settings.weather, sight, explored: seen.explored, gone, party: state.tokens.filter((t) => t.kind === 'player'), all: fog === 'dm' });
   const gridOn = !!state.settings.grid || !!tool;
   const tex = !!art && Object.keys(art.tex).length > 0;
   const { sunUrl, sunHour } = useMapPaint({ engineRef, engineState, sourceRef, boxRef, walker, fogPicture, state, seen, place, gone, hour, art, openRoofs, roofs, showLocks, gridOn, tex, styleTick, living, fog, fogLook, sight });

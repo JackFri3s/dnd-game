@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { routeFor, walksBetween, FAR } from '../../client/src/board/living/walks.ts';
 import { dist, type Point } from '../../shared/geometry.ts';
+import { folkGone } from '../../shared/folk.ts';
 import type { Feature, Place } from '../../shared/places.ts';
 
 const place = (features: Feature[]) => ({ id: 'p1', seed: 1, size: { w: 60, h: 40 }, walls: [], features, entrances: [] }) as unknown as Place;
@@ -42,4 +43,17 @@ test('a map sent again leaves those on the way walking; a new day takes them on 
   assert.deepEqual(walksBetween(b, place([]), new Set(['9.5,5.5']), [walk]), [], 'brought to life: gone');
   walk.done = true;
   assert.deepEqual(walksBetween(b, { ...b }, new Set(), [walk]), []);
+});
+
+test('they go round the party', () => {
+  const me = { x: 10.5, y: 10.5 };
+  const r = routeFor(place([]), { x: 6.5, y: 10.5 }, { x: 14.5, y: 10.5 }, [me]);
+  assert.ok(r.way && along(r.way).every((p) => Math.abs(p.x - me.x) > 0.45 || Math.abs(p.y - me.y) > 0.45));
+});
+
+test('one brought to life needs no new map; everyone going in at night does', () => {
+  const [a, b] = [who(5.5, 5.5), who(9.5, 5.5)];
+  const was = place([a, b, stall]);
+  assert.deepEqual(folkGone(was, { ...was, features: [a, stall] }), ['9.5,5.5']);
+  assert.equal(folkGone(was, { ...was, features: [stall] }), null);
 });

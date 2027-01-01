@@ -1,3 +1,4 @@
+import { folkGone } from '../../../shared/folk.ts';
 import { useMemo } from 'react';
 import type { Place } from '../../../shared/places.ts';
 import type { RoomState, Token } from '../../../shared/protocol.ts';
@@ -37,20 +38,6 @@ export function useSight(state: RoomState, mode: FogMode, meId?: string, wanted 
     }
     return found;
   }, [on, place, key]); // eslint-disable-line react-hooks/exhaustive-deps
-}
-
-/** The figures taken out of `prev` to make `next` when nothing else that is drawn changed, else null. */
-export function folkGone(prev: Place, next: Place): string[] | null {
-  const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
-  for (const k of keys) if (k !== 'features' && k !== 'npcs' && (prev as unknown as Record<string, unknown>)[k] !== (next as unknown as Record<string, unknown>)[k]) return null;
-  const away: string[] = [];
-  let j = 0;
-  for (const f of prev.features) {
-    if (next.features[j] === f) j++;
-    else if (f.t === 'furniture' && f.kind === 'townsfolk') away.push(`${f.x},${f.y}`);
-    else return null;
-  }
-  return j === next.features.length ? away : null;
 }
 
 /**

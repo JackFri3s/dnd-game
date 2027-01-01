@@ -442,6 +442,8 @@ const ItemView = memo(function ItemView({ item, art, seed, under, climate = null
       const bits = item.k === 'furniture' ? bitsOf(f as typeof item.f, seed, item.room, item.use) : [];
       return (
         <>
+          {/* (people cast no baked shadow: they move. The same soft one a token has.) */}
+          {item.k === 'furniture' && item.f.kind === 'townsfolk' && [[0.5, 0.2], [0.36, 0.22]].map(([r, a]) => <ellipse key={r} cx={f.x + 0.06} cy={f.y + 0.08} rx={r} ry={r * 0.92} fill={`rgba(15,12,8,${a})`} />)}
           <BoxPicture art={art} n={n} x={f.x} y={f.y} w={f.w * k} h={f.h * k} a={f.a} fill={item.k === 'rug'} flip={item.k === 'furniture' && item.flip} thing={item.k === 'furniture' ? picture.key : undefined} keep={(b) => fitted(item, b)} coat={item.k === 'furniture' ? coatAt(climate, furnitureKey(item.f.kind), seed, item.f) : undefined} />
           {bits.map((b, i) => {
             const m = spriteFor(art, [b.key], seed, placeSalt(b.x, b.y), b.v);
