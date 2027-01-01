@@ -351,7 +351,7 @@ export class DiceView {
     const fades = goes !== null && now >= goes && this.shown.every((s) => s.goes === goes);
     this.canvas.style.opacity = fades ? String(1 - span(now, goes, goes + FADE_MS)) : '';
     if (!fades) this.draw(now);
-    const moves = this.shown.some((s) => (!s.still && now < s.start + s.thrown.ms + (s.felt ? 1700 : 60)) || now < s.start + 350 || (s.goes !== null && now >= s.goes));
+    const moves = this.shown.some((s) => (!s.still && now < s.start + s.thrown.ms + (s.felt ? 1700 : 280)) || now < s.start + 350 || (s.goes !== null && now >= s.goes));
     if (moves) this.wake();
     else {
       // (they only lie there: nothing to draw until the next one goes)
