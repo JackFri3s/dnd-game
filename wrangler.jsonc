@@ -29,6 +29,10 @@
     { "tag": "v3", "new_sqlite_classes": ["Guard", "Ops", "Backups"] },
     { "tag": "v4", "new_sqlite_classes": ["Account"] }
   ],
+  // Signing in by email (worker/email.ts): the address the emails come from has to be on a domain
+  // added to Email Sending in the same Cloudflare account (see the README).
+  "send_email": [{ "name": "EMAIL" }],
+  "vars": { "EMAIL_FROM": "game@chasingthemoon.org" },
   // The Forgotten Adventures art (private: see docs/ART.md and worker/art.ts).
   "r2_buckets": [{ "binding": "ART", "bucket_name": "ctm-dnd" }],
   // (not each request: only what the code logs itself. Devices show who they are in requests.)

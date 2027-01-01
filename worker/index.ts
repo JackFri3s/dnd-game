@@ -4,8 +4,9 @@ export { Campaign, DmIndex } from './campaign.ts';
 export { Guard, Ops, Backups } from './ops.ts';
 export { Account } from './accounts.ts';
 import type { ErrorReport } from './ops.ts';
-import { accountId, normalEmail, sendSignInEmail } from './accounts.ts';
+import { accountId, normalEmail } from './accounts.ts';
 import { appHelper } from './app.ts';
+import { sendSignInEmail, signInEmail } from './email.ts';
 import { deviceIndex, idOfKey, opened, shownIn, whoIs } from './devices.ts';
 import { ART_FILE, artBucket, artFile, isTicket } from './art.ts';
 import { SOUND_PATH, soundFile } from './sound.ts';
@@ -36,6 +37,7 @@ const LIMITS = {
   miss: { limit: 40, windowMs: 10 * 60 * 1000 }, // wrong game codes per 10 minutes
   error: { limit: 30, windowMs: 60 * 60 * 1000 }, // error reports per hour
   login: { limit: 10, windowMs: 60 * 60 * 1000 }, // sign-in emails per hour
+  digits: { limit: 30, windowMs: 60 * 60 * 1000 }, // sign-in codes typed in per hour
   carry: { limit: 10, windowMs: 10 * 60 * 1000 }, // wrong codes for carrying over per 10 minutes
 };
 
@@ -131,18 +133,32 @@ async function serve(request: Request, env: Env): Promise<Response> {
         const email = normalEmail(body?.email);
         if (!email) return json({ error: 'That doesn\'t look like an email address.' }, 400);
         if (!(await guard(env, request).hit('login', LIMITS.login.limit, LIMITS.login.windowMs))) return tooMany();
-        const e = env as Env & { RESEND_API_KEY?: string; EMAIL_FROM?: string };
-        if (!testServer && !(e.RESEND_API_KEY && e.EMAIL_FROM)) return json({ error: 'Signing in by email isn\'t set up on this server yet. Campaign keys still work.' }, 503);
+        // (nothing here says whether there is an account: every address is answered the same way)
         const id = await accountId(email);
-        const token = await account(id).startLogin(email);
-        if (!token) return tooMany();
-        const link = `${url.origin}/signin#${id}.${token}`;
-        // Testing on this computer (.dev.vars): the link comes back instead of being emailed.
-        if (testServer) return json({ ok: true, link });
-        if (!(await sendSignInEmail(env, email, link))) return json({ error: 'The email could not be sent. Please try again later.' }, 502);
+        const login = await account(id).startLogin(email, (await device()) ?? null);
+        if (!login) return json({ error: 'Several emails went to this address already. Use the newest one, or try again in an hour.' }, 429);
+        const link = `${url.origin}/signin#${id}.${login.token}`;
+        // Testing on this computer (.dev.vars): what the email says comes back instead of being sent.
+        if (testServer) return json({ ok: true, link, digits: login.digits });
+        const sent = await sendSignInEmail(env, email, signInEmail(login.digits, link, body?.lang === 'es' ? 'es' : 'en'));
+        if (sent === 'not-yet') return json({ error: 'We can\'t send email to this address yet: that still has to be set up for this site. Campaign keys work without signing in.' }, 403);
+        if (sent === 'later') return json({ error: 'The email could not be sent right now. Please try again later.' }, 502);
         return json({ ok: true });
       }
       case '/api/auth/finish': {
+        // The code from the email, typed in on the device that asked for it.
+        if (typeof body?.digits === 'string') {
+          const email = normalEmail(body.email);
+          const digits = body.digits.replace(/\D/g, '');
+          const id = await device();
+          if (!(await guard(env, request).hit('digits', LIMITS.digits.limit, LIMITS.digits.windowMs))) return tooMany();
+          const who = email && (await accountId(email));
+          const done = who && id && digits.length === 8 ? await account(who).finishWithDigits(id, digits) : 'wrong';
+          if (done === 'wrong') return json({ error: 'That code isn\'t right. Look in the newest email and try again.' }, 400);
+          if (done === 'gone') return json({ error: 'This code has expired or was tried too often. Ask for a new email.' }, 400);
+          await deviceIndex(env, id!).link(who!);
+          return json({ session: `${who}.${done.session}`, email: done.email });
+        }
         const code = typeof body?.code === 'string' ? body.code.match(/^([0-9a-f]{64})\.([\w-]{20,64})$/) : null;
         const done = code && (await account(code[1]).finishLogin(code[2]));
         if (!done) return json({ error: 'This sign-in link has expired or was already used. Ask for a new one.' }, 400);

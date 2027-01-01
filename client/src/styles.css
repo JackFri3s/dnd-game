@@ -389,6 +389,7 @@ label.check input, .check-row input { width: auto; margin: 0; }
 .page-title { margin: 0; font: 400 var(--fs-xxl)/1.15 var(--font-head); color: var(--text); }
 .page-title.place-name::first-letter { font-size: 1.3em; }
 .wordmark { margin: 0; font: 400 var(--fs-huge)/1 var(--font-label); letter-spacing: 0.1em; color: var(--accent); }
+.sign-in-code { min-height: 56px; font: 600 var(--fs-xl) var(--font-ui); letter-spacing: 0.12em; text-align: center; }
 .lede { margin: 0; font-size: var(--fs-l); line-height: 1.45; color: var(--text-soft); }
 .fine { font-size: var(--fs-s); color: var(--text-soft); }
 .fine strong { color: var(--text); }

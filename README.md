@@ -141,7 +141,7 @@ The game runs on **Cloudflare Workers**. Each game gets its own **Durable Object
 
 You can also deploy from your own computer with `npm run deploy`.
 
-**Optional: signing in by email.** DMs can sign in with a link sent by email, so their campaigns follow them to every device (campaign keys work without it). Make a [Resend](https://resend.com) account and API key, then add the secret `RESEND_API_KEY` and the variable `EMAIL_FROM` to the Worker. Locally, a `.dev.vars` file with `EMAIL_TEST_MODE=on` shows the link on screen instead.
+**Optional: signing in by email.** DMs can sign in with a code or link sent by email, so their campaigns follow them to every device (campaign keys work without it). It uses [Cloudflare Email Service](https://developers.cloudflare.com/email-service/): in `wrangler.jsonc`, set `EMAIL_FROM` to an address on a domain of yours in the same account, and add that domain under **Compute → Email Service → Email Sending → Onboard Domain**. Sending to anyone needs the Workers Paid plan; the free plan only sends to addresses you have verified yourself (**Email Routing → Destination Addresses**). Onboarding adds a strict DMARC record if the domain has none: relax it first if you also send mail from that domain another way. Locally, a `.dev.vars` file with `EMAIL_TEST_MODE=on` shows the code and link on screen instead.
 </details>
 
 ## Project layout

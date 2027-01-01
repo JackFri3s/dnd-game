@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { checkAccount, finishSignIn, signOut, startSignIn, useAccount } from '../account.ts';
+import { askedFor, checkAccount, finishSignIn, finishWithCode, forgetAsked, signOut, startSignIn, useAccount } from '../account.ts';
 import { Icon } from '../components/Icon.tsx';
 
 /** Settings: the account, one row (signed in as… / sign in). */
@@ -36,8 +36,8 @@ const code = window.location.pathname === '/signin' ? window.location.hash.slice
 let signingIn: ReturnType<typeof finishSignIn> | null = null;
 
 /**
- * /signin: a Dungeon Master asks for a sign-in link by email; /signin#… is the page that link
- * opens, which signs this device in.
+ * /signin: a Dungeon Master asks for an email and types in the code it holds; /signin#… is the
+ * page the link in it opens, which signs that device in.
  */
 export function SignInPage() {
   // The link opened in this same tab (pasted, or the test server's link): only the part after #
@@ -58,65 +58,103 @@ export function SignInPage() {
         </div>
         <h1 className="page-title">Your campaigns, everywhere</h1>
         <hr />
-        {code ? <FinishSignIn /> : <AskForLink />}
+        {code ? <FinishSignIn /> : <AskForEmail />}
       </section>
     </main>
   );
 }
 
-function AskForLink() {
+function SignedIn({ email }: { email: string }) {
+  return (
+    <>
+      <p className="lede" data-testid="signed-in">
+        You're signed in as <strong translate="no">{email}</strong> on this device.
+      </p>
+      <div className="grow" />
+      <div className="sheet-actions">
+        <a className="button primary block big" href="/">Continue</a>
+      </div>
+    </>
+  );
+}
+
+function AskForEmail() {
   const account = useAccount();
-  const [email, setEmail] = useState('');
-  const [sent, setSent] = useState(false);
-  const [testLink, setTestLink] = useState<string | null>(null);
+  const [email, setEmail] = useState(() => askedFor() ?? '');
+  const [sent, setSent] = useState(() => !!askedFor());
+  const [test, setTest] = useState<{ link?: string; digits?: string }>({});
+  const [digits, setDigits] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => checkAccount(), []);
 
-  const send = () => {
+  const run = (p: Promise<void>) => {
     setBusy(true);
-    startSignIn(email)
-      .then(
-        (r) => {
-          setSent(true);
-          setTestLink(r.link ?? null);
-          setError(null);
-        },
-        (e: Error) => setError(e.message),
-      )
-      .finally(() => setBusy(false));
+    setError(null);
+    p.catch((e: Error) => setError(e.message)).finally(() => setBusy(false));
   };
-
-  if (account)
-    return (
-      <>
-        <p className="lede">
-          You're signed in as <strong>{account.email}</strong> on this device.
-        </p>
-        <div className="grow" />
-        <div className="sheet-actions">
-          <a className="button primary block big" href="/">Continue</a>
-        </div>
-      </>
+  const send = () =>
+    run(
+      startSignIn(email).then((r) => {
+        setSent(true);
+        setTest(r);
+        setDigits('');
+      }),
     );
+
+  if (account) return <SignedIn email={account.email} />;
   if (sent)
     return (
-      <>
+      <form
+        className="sheet-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(finishWithCode(email, digits));
+        }}
+      >
         <p className="lede">
-          We sent a sign-in link to <strong>{email}</strong>. Open it on this device: it works once, for 20 minutes.
+          We sent an email to <strong translate="no">{email}</strong>. Type in the code from it here.
         </p>
-        {testLink && (
+        <label className="field">
+          <span className="label-caps">Code from the email</span>
+          <input
+            className="sign-in-code"
+            value={digits}
+            onChange={(e) => setDigits(spaced(e.target.value))}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="1234 5678"
+            data-testid="sign-in-code"
+          />
+          <span className="hint">It works once, for 20 minutes. Nothing there? Look in your spam folder. The link in the email signs in the device you open it on.</span>
+        </label>
+        {test.link && (
           <p className="hint">
-            Testing: <a href={testLink} data-testid="test-sign-in-link">open the link</a>
+            Testing: <span data-testid="test-sign-in-code">{test.digits}</span> <a href={test.link} data-testid="test-sign-in-link">open the link</a>
           </p>
         )}
+        {error && <p className="error" data-testid="sign-in-error">{error}</p>}
         <div className="grow" />
         <div className="sheet-actions">
-          <button className="text-button" onClick={() => setSent(false)}>
+          <button className="button primary block big" disabled={digits.length !== 9 || busy} data-testid="use-sign-in-code">
+            Sign in
+          </button>
+          <button type="button" className="text-button" disabled={busy} onClick={send}>
+            Send a new email
+          </button>
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => {
+              forgetAsked();
+              setSent(false);
+              setError(null);
+            }}
+          >
             Use another address
           </button>
         </div>
-      </>
+      </form>
     );
   return (
     <form
@@ -126,22 +164,25 @@ function AskForLink() {
         if (email) send();
       }}
     >
-      <p className="lede">For Dungeon Masters. Sign in and your campaigns open on any phone, tablet or laptop. No password: we email you a link.</p>
+      <p className="lede">For Dungeon Masters. Sign in and your campaigns open on any phone, tablet or laptop. No password: we email you a code.</p>
       <label className="field">
         <span className="label-caps">Email</span>
         <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" data-testid="account-email-input" />
         <span className="hint">Players never need this. Campaign keys keep working without an account.</span>
       </label>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" data-testid="sign-in-error">{error}</p>}
       <div className="grow" />
       <div className="sheet-actions">
         <button className="button primary block big" disabled={!email || busy} data-testid="send-sign-in">
-          Email me a link
+          Email me a code
         </button>
       </div>
     </form>
   );
 }
+
+/** "12345678" as "1234 5678", as it stands in the email. */
+const spaced = (typed: string) => typed.replace(/\D/g, '').slice(0, 8).replace(/^(\d{4})(?=\d)/, '$1 ');
 
 function FinishSignIn() {
   const [state, setState] = useState<{ email?: string; error?: string }>({});
@@ -153,24 +194,14 @@ function FinishSignIn() {
     );
   }, []);
   return state.email ? (
-    <>
-      <p className="lede" data-testid="signed-in">
-        You're signed in as <strong>{state.email}</strong> on this device.
-      </p>
-      <div className="grow" />
-      <div className="sheet-actions">
-        <a className="button primary block big" href="/">
-          Continue
-        </a>
-      </div>
-    </>
+    <SignedIn email={state.email} />
   ) : state.error ? (
     <>
       <p className="error">{state.error}</p>
       <div className="grow" />
       <div className="sheet-actions">
         <a className="button block" href="/signin">
-          Ask for a new link
+          Ask for a new email
         </a>
       </div>
     </>

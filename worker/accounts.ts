@@ -1,16 +1,18 @@
 import { DurableObject } from 'cloudflare:workers';
 
-// Accounts: a DM signs in with a link sent to their email address, and their list of
+// Accounts: a DM signs in with a code or a link sent to their email address (email.ts), and their list of
 // campaigns then follows them to every device they sign in on. Campaign keys keep
 // working without an account.
 //
 // One Account object per email address, named by a hash of the address. It keeps the
-// address (to show "signed in as…"), the campaign keys, sign-in links waiting to be
-// used (hashed, 20 minutes) and the devices' sessions (hashed).
+// address (to show "signed in as…"), the campaign keys, sign-in emails waiting to be
+// used (code and link hashed, 20 minutes) and the devices' sessions (hashed).
 
 const LINK_MS = 20 * 60 * 1000;
 const SESSION_MS = 365 * 24 * 60 * 60 * 1000;
 const MAX_LINKS_PER_HOUR = 5;
+/** Wrong codes before an email's code and link are void. */
+const MAX_WRONG = 5;
 
 async function sha256(text: string): Promise<string> {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
@@ -30,30 +32,69 @@ export function normalEmail(value: unknown): string | null {
 
 export const accountId = async (email: string) => sha256(`account:${email}`);
 
+/** Eight digits (a phone shows its number keys for them): a hundred million, for five tries. */
+function newDigits(): string {
+  // (numbers past the last whole hundred million are left out, so every code is as likely)
+  for (;;) {
+    const [n] = crypto.getRandomValues(new Uint32Array(1));
+    if (n < 4_200_000_000) return String(n % 100_000_000).padStart(8, '0');
+  }
+}
+
 interface Pending {
   at: number;
 }
+/** An email that went out: its link, and its code for the device that asked for it (worker/devices.ts). */
+interface Sent extends Pending {
+  device: string | null;
+  digits: string;
+  wrong: number;
+}
 
 export class Account extends DurableObject<Env> {
-  /** A new sign-in link (its secret part); null when too many were asked for lately. */
-  async startLogin(email: string): Promise<string | null> {
+  /** A new sign-in email's link (its secret part) and code; null when too many were asked for lately. */
+  async startLogin(email: string, device: string | null): Promise<{ token: string; digits: string } | null> {
     const now = Date.now();
     const recent = ((await this.ctx.storage.get<number[]>('asked')) ?? []).filter((t) => now - t < 60 * 60 * 1000);
     if (recent.length >= MAX_LINKS_PER_HOUR) return null;
     await this.ctx.storage.put('asked', [...recent, now]);
     if (!(await this.ctx.storage.get('email'))) await this.ctx.storage.put({ email, createdAt: now });
+    // Only the newest email a device asked for counts; what is too old goes.
+    const old = [...(await this.ctx.storage.list<Sent>({ prefix: 'link:' }))].filter(([, l]) => now - l.at > LINK_MS || (device && l.device === device));
+    if (old.length) await this.ctx.storage.delete(old.map(([k]) => k));
     const token = randomToken();
-    await this.ctx.storage.put(`link:${await sha256(token)}`, { at: now } satisfies Pending);
-    return token;
+    const digits = newDigits();
+    await this.ctx.storage.put(`link:${await sha256(token)}`, { at: now, device, digits: await sha256(`digits:${digits}`), wrong: 0 } satisfies Sent);
+    return { token, digits };
   }
 
-  /** Uses a sign-in link (once): a new session for the device, or null. */
+  /** Uses a sign-in link (once, and its code with it): a new session for the device, or null. */
   async finishLogin(token: string): Promise<{ session: string; email: string } | null> {
     const key = `link:${await sha256(token)}`;
-    const link = await this.ctx.storage.get<Pending>(key);
+    const link = await this.ctx.storage.get<Sent>(key);
     if (!link) return null;
     await this.ctx.storage.delete(key);
-    if (Date.now() - link.at > LINK_MS) return null;
+    return Date.now() - link.at > LINK_MS ? null : this.newSession();
+  }
+
+  /** The same with the code from the email, only on the device that asked for it. `wrong`: it can be tried again; `gone`: nothing (left) to try. */
+  async finishWithDigits(device: string, digits: string): Promise<{ session: string; email: string } | 'wrong' | 'gone'> {
+    const given = await sha256(`digits:${digits}`);
+    // (from here to the end of the count only the storage is waited for: no try slips in between)
+    const mine = [...(await this.ctx.storage.list<Sent>({ prefix: 'link:' }))].find(([, l]) => l.device === device && Date.now() - l.at <= LINK_MS);
+    if (!mine) return 'gone';
+    const [key, sent] = mine;
+    if (sent.digits === given) {
+      await this.ctx.storage.delete(key);
+      return this.newSession();
+    }
+    const wrong = sent.wrong + 1;
+    if (wrong >= MAX_WRONG) await this.ctx.storage.delete(key);
+    else await this.ctx.storage.put(key, { ...sent, wrong });
+    return wrong >= MAX_WRONG ? 'gone' : 'wrong';
+  }
+
+  private async newSession() {
     const session = randomToken();
     await this.ctx.storage.put(`session:${await sha256(session)}`, { at: Date.now() } satisfies Pending);
     return { session, email: (await this.ctx.storage.get<string>('email'))! };
@@ -83,23 +124,4 @@ export class Account extends DurableObject<Env> {
   async removeCampaign(key: string) {
     await this.ctx.storage.put('campaigns', (await this.campaigns()).filter((k) => k !== key));
   }
-}
-
-/** Sends the sign-in email (through Resend, when its key is set as a secret). */
-export async function sendSignInEmail(env: Env, to: string, link: string): Promise<boolean> {
-  const e = env as Env & { RESEND_API_KEY?: string; EMAIL_FROM?: string };
-  if (!e.RESEND_API_KEY || !e.EMAIL_FROM) return false;
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${e.RESEND_API_KEY}`, 'content-type': 'application/json' },
-    body: JSON.stringify({
-      from: e.EMAIL_FROM,
-      to,
-      subject: 'Your sign-in link',
-      text: `Open this link to sign in (it works once, for 20 minutes):\n\n${link}\n\nIf you didn't ask for it, you can ignore this email.`,
-      html: `<p>Open this link to sign in (it works once, for 20 minutes):</p><p><a href="${link}">Sign in</a></p><p style="color:#666">If you didn't ask for it, you can ignore this email.</p>`,
-    }),
-  });
-  if (!res.ok) console.error('sign-in email failed', res.status, (await res.text()).slice(0, 300));
-  return res.ok;
 }
