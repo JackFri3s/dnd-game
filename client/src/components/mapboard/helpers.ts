@@ -68,12 +68,12 @@ export function useDrawn(place: DrawnPlace | undefined): { place: DrawnPlace | u
 }
 
 /** Baked shadows, kept for the last few maps and hours (each a picture address). */
-const baked: { place: unknown; hour: string; art: unknown; living: boolean; url: Promise<Baked | null> }[] = [];
-export function shadowsOf(place: NonNullable<RoomState['place']>, hour: ReturnType<typeof hourOf>, art: LoadedArt | null, living: boolean): Promise<Baked | null> {
-  const have = baked.find((b) => b.place === place && b.hour === hour.name && b.art === art && b.living === living);
+const baked: { place: unknown; hour: string; art: unknown; url: Promise<Baked | null> }[] = [];
+export function shadowsOf(place: NonNullable<RoomState['place']>, hour: ReturnType<typeof hourOf>, art: LoadedArt | null): Promise<Baked | null> {
+  const have = baked.find((b) => b.place === place && b.hour === hour.name && b.art === art);
   if (have) return have.url;
-  const url = bakeShadows(place, hour, art, living).catch(() => null);
-  baked.push({ place, hour: hour.name, art, living, url });
+  const url = bakeShadows(place, hour, art).catch(() => null);
+  baked.push({ place, hour: hour.name, art, url });
   // (the pictures stay: the map's painter may still read them)
   while (baked.length > 4) baked.shift();
   return url;
