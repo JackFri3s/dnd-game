@@ -43,11 +43,12 @@ import { alwaysDark, sightBlockers } from '../../../shared/vision.ts';
 import { TRAPS } from '../../../shared/traps.ts';
 import { containersOf } from '../../../shared/treasure.ts';
 import { downState } from '../down.ts';
-import { artLost, useArt } from '../art.ts';
+import { useArt } from '../art.ts';
 import { isHurt, moveLeft } from './fight.ts';
 import { smallScreen, useLiving } from './useLiving.ts';
 import { ArtDefs, tokenSprite, tokenSquares } from './ArtSprites.tsx';
 import type { AreaPreview, Camera, Props } from './mapboard/types.ts';
+import { useMapEngine } from './mapboard/useMapEngine.ts';
 import { TableFrame, useTableFrame } from './mapboard/TableFrame.tsx';
 import { GroundMarks, TokenHits } from './mapboard/TokenHits.tsx';
 import { MapThings } from './mapboard/MapThings.tsx';
@@ -154,12 +155,10 @@ export function MapBoard({
   const sourceRef = useRef<SVGSVGElement>(null);
   const hitsRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<MapEngine | null>(null);
-  const [engineState, setEngineState] = useState<'loading' | 'ready' | 'no-webgl' | 'failed'>('loading');
   const walker = useMemo(() => new SvgWalker(), []);
   const fogPicture = useRef<FogPicture | null>(null);
   const fogDoors = useRef(state.doors);
-  const [styleTick, setStyleTick] = useState(0);
-  const [size, setSize] = useState({ w: 0, h: 0 });
+  const { engineState, styleTick, size } = useMapEngine({ boxRef, hostRef, engineRef, walker, fogPicture, onEngine });
   // While panning or zooming, the camera lives here: the map is drawn from it each frame, and
   // the rest of the page hears of the new camera when the gesture ends.
   const live = useRef<Camera>(camera);
@@ -179,68 +178,6 @@ export function MapBoard({
   const { tableArea } = frame;
   const pointers = useRef(new Map<number, Point>()); // screen positions, for panning/pinching
   const pinch = useRef<{ dist: number; scale: number } | null>(null);
-
-  useEffect(() => {
-    const el = boxRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  // The map's canvas, once this device can draw it (PixiJS is downloaded with the first map).
-  useEffect(() => {
-    let dead = false;
-    const host = hostRef.current;
-    if (!host) return;
-    import('../board/engine.ts').then(
-      async ({ MapEngine, hasWebGL }) => {
-        if (dead) return;
-        if (!hasWebGL()) return setEngineState('no-webgl');
-        try {
-          const e = await MapEngine.create(host, host.clientWidth, host.clientHeight);
-          if (dead) return e.destroy();
-          e.tiles.onLost = (pictures) => void artLost(pictures);
-          engineRef.current = e;
-          setEngineState('ready');
-        } catch {
-          if (!dead) setEngineState('no-webgl');
-        }
-      },
-      () => !dead && setEngineState('failed'),
-    );
-    return () => {
-      dead = true;
-      walker.stop();
-      fogPicture.current = null;
-      engineRef.current?.destroy();
-      engineRef.current = null;
-    };
-  }, []);
-  useEffect(() => {
-    onEngine?.(engineState === 'ready' ? engineRef.current : null);
-  }, [engineState]); // eslint-disable-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => {
-    engineRef.current?.resize(size.w, size.h);
-  }, [size.w, size.h, engineState]);
-
-  // A new theme or look: the map's colours are read again.
-  useEffect(() => {
-    const again = () => {
-      walker.forget();
-      engineRef.current?.css.forget();
-      engineRef.current?.overlay.restyle();
-      setStyleTick((n) => n + 1);
-    };
-    const mo = new MutationObserver(again);
-    mo.observe(document.documentElement, { attributes: true });
-    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
-    mq?.addEventListener?.('change', again);
-    return () => {
-      mo.disconnect();
-      mq?.removeEventListener?.('change', again);
-    };
-  }, [walker]);
 
   /** Puts the map where the live camera is (the canvas and the layer of things to tap). */
   function placeLayers() {
