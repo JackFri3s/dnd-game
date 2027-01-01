@@ -6,7 +6,8 @@ Keep this under 40 lines: replace, don't add. The to-do list holds what's next; 
 Merging a paused branch: fight helpers are now in `components/fight.ts`, wall drawing in `map/walls.ts`, power effects in `board/fx/powers.ts`.
 `Combat.tsx` is gone: `targeting.ts`, `TargetBar`, `RollResult`, `CombatBar`, `CombatPanel`, `TurnUse`, `MonsterAttacks`, `TokenStatus`, `InitiativeBar`,
 `MonsterPicker`, `monsters.ts` (all in `components/`).
-**Active task:** none. The living village went live with a switch, "Living map" (`board/living/`, `components/useLiving.ts`). What was left out is to-do `village2`.
+**Active task:** styles split into `client/src/styles/` (one file per area, `styles.css` only imports them, order matters), on `claude/project-thread-xqi5dq`, not live: waits for Noah's yes. The email branch's one line (`.sign-in-code`) then goes in `styles/outside.css`.
+The living village went live with a switch, "Living map" (`board/living/`, `components/useLiving.ts`). What was left out is to-do `village2`.
 
 ## Paused work
 Stopped by the usage limit, **not reviewed**: read each diff before merging. The branches are not on GitHub. They are in the private bucket `ctm-dnd-source`,
