@@ -449,7 +449,8 @@ export const woken = rules<Woken>()({ x: 'all', y: 'all', npc: 'dm', tokenId: 'd
 
 const houseRules = rules<HouseRules>()({ encumbrance: 'all', flanking: 'all', crits: 'all' });
 
-const soundSettings = rules<SoundSettings>()({ ambience: 'all', music: 'all', volume: 'all', dice: 'all' });
+const soundSettings = rules<SoundSettings>()({ ambience: 'all', music: 'all', volume: 'all', dice: 'all', paused: 'all', gap: 'all', musicVolume: 'all', placeVolume: 'all', effectsVolume: 'all', diceVolume: 'all',
+  skip: 'all', reroll: 'all', song: rules<NonNullable<SoundSettings['song']>>()({ file: 'all', n: 'all' }), cue: rules<NonNullable<SoundSettings['cue']>>()({ file: 'all', n: 'all' }) });
 
 const campaignSettings = rules<CampaignSettings>()({ miniatures: 'all', rollingDice: 'all', grid: 'all', fog: 'all', fogLook: 'all', time: 'all', daylight: 'all', weather: 'all', house: houseRules, voices: 'all', sound: soundSettings });
 

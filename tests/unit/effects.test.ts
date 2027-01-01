@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { POWERS, SIZES, bleeds, landsAt, lengthOf, lingers, moveOf, powerOf, type Move } from '../../client/src/board/fx/table.ts';
 import { Timetable, type Around } from '../../client/src/board/fx/when.ts';
-import { blowSound } from '../../client/src/sounds.ts';
+import { blowSounds } from '../../client/src/sounds.ts';
 import type { Strike } from '../../shared/protocol.ts';
 
 const data = (name: string) => JSON.parse(readFileSync(new URL(`../../client/src/rules/${name}.json`, import.meta.url), 'utf8'));
@@ -146,7 +146,7 @@ test('an area bursts once, for everyone in it, further out a little later', () =
   const [scene] = timed.map((s) => s.scene);
   assert.deepEqual(scene.on.map((o) => o.to), ['c', 'far']);
   assert.ok(scene.on[1].hit > scene.on[0].hit && scene.on[0].hit > scene.start + 1000, 'it has to fly there first');
-  assert.equal(blowSound(scene)?.file.startsWith('snd-'), true);
+  assert.equal(blowSounds(scene)[0]?.file.startsWith('snd-fire-spell'), true);
   // Someone who walks into it later: the ball doesn't burst again.
   const later = plan.plan([...all, { ...strike({ ...ball, id: 'r2', to: 'b' }), at: at + 5000 }], around);
   assert.equal(later[3].scene.late, true);

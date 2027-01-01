@@ -215,15 +215,32 @@
 .fight-chip .icon { color: var(--accent); }
 .hud.dm-pop { top: calc(max(10px, env(safe-area-inset-top)) + 52px); right: 10px; width: min(440px, calc(100% - 20px)); max-height: calc(100% - 74px); overflow-y: auto; padding: var(--sp-3) var(--sp-4); border-radius: var(--r); }
 .menu-list { display: grid; gap: var(--sp-2); }
+.song-now { font: 400 var(--fs-xl)/1.2 var(--font-head); }
+.sound-page .button-row.even { display: grid; grid-template-columns: 1fr 1fr; }
+.sound-page .segmented > button { flex: 1 1 0; }
+.sound-page .moods > button { flex: 1 0 22%; }
+.sound-page .button.song { justify-content: space-between; }
+.cue-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); }
+.sound-page .cue-grid .button { padding-inline: var(--sp-1); }
+.level { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 10px; min-height: 40px; margin: 0; }
+.level input { width: 100%; margin: 0; }
 
 .menu-list .button { justify-content: flex-start; }
 .dm-layout .preview-banner { top: calc(max(10px, env(safe-area-inset-top)) + 54px); }
 @container (max-width: 1080px) { .dm-top.fighting .tool-note { display: none; } }
 @container (max-width: 820px) {
+  /* (a whole page of its own on a phone, over the side panel too) */
+  .hud.dm-pop.sound-page { position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 56px); bottom: max(8px, env(safe-area-inset-bottom)); left: 8px; right: 8px; width: auto; max-height: none; z-index: 60; }
   .tool-note, .tool-words { display: none; }
 }
 @container (max-width: 560px) {
-  .dm-toolbar .tool { font-size: 0; gap: 0; padding: 4px 8px; }
+  .dm-toolbar .tool { font-size: 0; gap: 0; padding: 4px 5px; }
+  .dm-top .plate.tool, .dm-top .plate.icon-tool { padding-inline: 9px; }
+}
+@container (max-width: 400px) {
+  /* (the little arrows make room for the sound button) */
+  .dm-toolbar .tool .icon ~ .icon { display: none; }
+  .dm-toolbar .tool:not(.icon-tool) { padding-inline: 9px; }
   .dm-toolbar .tool .icon { width: 20px; height: 20px; }
   .fight-start { font-size: 0; gap: 0; }
 }

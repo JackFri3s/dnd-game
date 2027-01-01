@@ -16,6 +16,7 @@ import { MapBoard } from '../components/MapBoard.tsx';
 import type { Camera } from '../components/mapboard/types.ts';
 import { TableSound } from '../components/TableSound.tsx';
 import { MainScreenControls } from '../components/MainScreenControls.tsx';
+import { SoundPage } from '../components/SoundPage.tsx';
 import { SceneMenu, sceneSummary } from '../components/SceneMenu.tsx';
 import { keepOnMap, seeAll, shownView } from '../camera.ts';
 import { downState } from '../down.ts';
@@ -59,7 +60,7 @@ const TABS: { id: Panel; label: string; icon: IconName }[] = [
   { id: 'party', label: 'Party', icon: 'people' },
 ];
 /** The menus that open from the top bar, over the map. */
-type Popover = 'scene' | 'ask' | 'table' | 'menu' | null;
+type Popover = 'scene' | 'ask' | 'table' | 'sound' | 'menu' | null;
 
 /** Pixels per 5 ft at which the DM can comfortably tap a token. */
 const TAPPABLE_SCALE = 32;
@@ -413,6 +414,9 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
             <button className={`tool icon-tool ${popover === 'ask' ? 'on' : ''}`} onClick={() => toggle('ask')} aria-expanded={popover === 'ask'} aria-label="Ask for a roll" title="Ask for a roll" data-pop="ask" data-testid="ask-roll">
               <Icon name="dice" size={20} />
             </button>
+            <button className={`tool icon-tool ${popover === 'sound' ? 'on' : ''}`} onClick={() => toggle('sound')} aria-expanded={popover === 'sound'} aria-label="Sound" title="Sound" data-pop="sound" data-testid="tab-sound">
+              <Icon name="speakerOn" size={20} />
+            </button>
           </div>
           {!combat && (
             <button className="plate tool fight-start" onClick={() => setPanel('combat')} data-testid="tab-combat">
@@ -442,6 +446,11 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
                 const shown = shownView(state);
                 setCamera(onMap({ ...camera, x: shown.x, y: shown.y }));
               }} />
+          </div>
+        )}
+        {popover === 'sound' && (
+          <div className="hud dm-pop sound-page" ref={popRef}>
+            <SoundPage store={store} state={state} />
           </div>
         )}
         {popover === 'menu' && (

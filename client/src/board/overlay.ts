@@ -969,6 +969,11 @@ export class Overlay {
     return { id: f.id, x: f.x, y: f.y, a: f.a, span: t.span, w: width * t.span, pic: pic?.texture ?? null, down: !!t.out, bleeds: t.bleeds };
   }
 
+  /** Whether an effect or a walk is playing. */
+  get acting(): boolean {
+    return this.effects.load.running > 0 || [...this.tokens.values()].some((f) => f.walk);
+  }
+
   /** Who is walking past a point right now (a tap there means them, not the ground). */
   walkerAt(p: Point): string | null {
     for (const [id, f] of this.tokens) if (f.walk && Math.hypot(f.x - p.x, f.y - p.y) < 0.5 * f.c.scale.x) return id;

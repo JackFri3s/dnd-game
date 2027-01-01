@@ -116,6 +116,21 @@ export interface SoundSettings {
   volume?: number;
   /** Dice sounds on the Main Screen. */
   dice?: boolean;
+  /** The music is paused. */
+  paused?: boolean;
+  /** The quiet between two pieces of music (none in a fight). */
+  gap?: 'none' | 'short' | 'long';
+  /** 0–1 each, times `volume`. */
+  musicVolume?: number;
+  placeVolume?: number;
+  effectsVolume?: number;
+  diceVolume?: number;
+  /** What the DM asked for just now: each changes its number, and screens act on the change. */
+  skip?: number;
+  reroll?: number;
+  /** A piece of music picked by hand, and a sound set off by hand. */
+  song?: { file: string; n: number };
+  cue?: { file: string; n: number };
 }
 
 /** The recordings the Main Screen plays now, by layer (none: that layer is quiet). */

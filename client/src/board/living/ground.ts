@@ -79,7 +79,7 @@ export interface Alive {
 /** Pictures of leaves a pixel (six to the square is plenty: wind is soft). */
 const RES = 6;
 /** What bends in the wind, by the key of its picture (the rest of the trees stand still). */
-const BEND: Record<string, number> = { tree: 1, 'tree-small': 1, 'tree-pine': 0.6, 'tree-palm': 1.1, 'tree-fey': 1, 'tree-dead': 0.25 };
+const BEND: Record<string, number> = { tree: 1, 'tree-small': 1, 'tree-pine': 0.6, 'tree-palm': 1.1, 'tree-fey': 1, 'tree-dead': 0 };
 
 /** Chance of its own for a spot of the map, the same on every screen. */
 const rngFor = (seed: number, x: number, y: number) => makeRng(hashKey(placeSalt(x, y), seed));
@@ -127,8 +127,8 @@ function make(place: Place, art: LoadedArt): Alive {
   });
   const spots = indoors ? [] : drawPlace(place).spots;
   const trees = spots.flatMap((s) => {
-    const bend = BEND[s.keys.find((k) => BEND[k]) ?? ''];
-    return s.group === 'tree' && bend ? [{ x: s.x, y: s.y, r: s.w / 2, bend }] : [];
+    const bend = BEND[s.keys.find((k) => k in BEND) ?? ''];
+    return s.group === 'tree' && bend ? [{ x: s.x, y: s.y, r: s.w / 2, bend, spot: s }] : [];
   });
   const ground = groundOf(place);
   const stream = ground?.stream ?? null;
@@ -146,15 +146,29 @@ function make(place: Place, art: LoadedArt): Alive {
     g.closePath();
   };
 
-  // The leaves: most at the top of the crown (its middle), a little past its edge nothing.
+  // The leaves: the crown's own shape as its picture has it, most at its top (its middle).
   const leaves = sheet();
+  leaves.fillRect(0, 0, W, H);
   leaves.globalCompositeOperation = 'lighten';
+  const crown = document.createElement('canvas').getContext('2d')!;
   for (const t of trees) {
+    const n = spriteFor(art, t.spot.keys, place.seed, placeSalt(t.x, t.y), t.spot.v);
+    if (n === null) continue;
+    const [sp, k] = [art.index.sprites[n], art.k];
+    const [wide, high] = [t.spot.w, t.spot.fit && sp.w ? (t.spot.w * sp.h) / sp.w : t.spot.h];
     const most = 255 * t.bend * Math.min(1, 0.45 + t.r * 0.22);
-    const fade = leaves.createRadialGradient(t.x, t.y, 0, t.x, t.y, t.r * 1.12);
-    for (const [at, k] of [[0, 1], [0.55, 0.85], [0.86, 0.6], [1, 0]]) fade.addColorStop(at, `rgb(${Math.round(most * k)},0,0)`);
-    leaves.fillStyle = fade;
-    leaves.fillRect(t.x - t.r * 1.2, t.y - t.r * 1.2, t.r * 2.4, t.r * 2.4);
+    const side = Math.ceil(Math.hypot(wide, high) * RES);
+    crown.canvas.width = crown.canvas.height = side;
+    crown.translate(side / 2, side / 2);
+    crown.rotate(t.spot.a);
+    crown.drawImage(art.images[sp.a], sp.x * k, sp.y * k, sp.w * k, sp.h * k, (-wide / 2) * RES, (-high / 2) * RES, wide * RES, high * RES);
+    crown.setTransform(1, 0, 0, 1, 0, 0);
+    crown.globalCompositeOperation = 'source-in';
+    const fade = crown.createRadialGradient(side / 2, side / 2, 0, side / 2, side / 2, t.r * RES);
+    for (const [at, q] of [[0, 1], [0.55, 0.85], [1, 0.6]]) fade.addColorStop(at, `rgb(${Math.round(most * q)},0,0)`);
+    crown.fillStyle = fade;
+    crown.fillRect(0, 0, side, side);
+    leaves.drawImage(crown.canvas, t.x - side / RES / 2, t.y - side / RES / 2, side / RES, side / RES);
   }
   // (what stands above the leaves stays where it is: a roof doesn't sway)
   leaves.globalCompositeOperation = 'source-over';
@@ -167,18 +181,32 @@ function make(place: Place, art: LoadedArt): Alive {
       leaves.fill();
       leaves.stroke();
     }
+  // (nor do fences, walls, or a washing line and the ground under it)
+  const line = (pts: Point[], wide: number) => {
+    leaves.lineWidth = wide;
+    leaves.beginPath();
+    for (const p of pts) leaves.lineTo(p.x, p.y);
+    leaves.stroke();
+  };
+  for (const s of place.walls) line([{ x: s[0], y: s[1] }, { x: s[2], y: s[3] }], 0.7);
+  for (const f of place.features) {
+    if (f.t === 'fence') line(f.pts, 0.7);
+    if (f.t === 'rampart') for (const run of f.lines) line(run, f.thick + 0.2);
+    if (f.t === 'furniture' && f.kind === 'clothes line') {
+      leaves.beginPath();
+      leaves.ellipse(f.x, f.y, f.w / 2 + 0.2, f.h / 2 + 0.2, f.a, 0, 7);
+      leaves.fill();
+    }
+  }
 
-  // Flags and washing move as the leaves do, and ripple (a mark of their own: see wind.ts).
+  // Flags move as the leaves do, and ripple (a mark of their own: see wind.ts).
   const cloth = sheet();
   cloth.fillStyle = '#fff';
   const ramparts = place.features.filter((f): f is Extract<Feature, { t: 'rampart' }> => f.t === 'rampart');
-  const hung = [
-    ...rampartLayers(ramparts, place).spots.filter((s) => s.keys[0] === 'wall-flag').map((s) => ({ x: s.x, y: s.y, rx: s.w / 2, ry: s.w / 2, a: s.a })),
-    ...furniture.filter((f) => f.kind === 'clothes line').map((f) => ({ x: f.x, y: f.y, rx: f.w / 2, ry: f.h / 2, a: f.a })),
-  ];
+  const hung = rampartLayers(ramparts, place).spots.filter((s) => s.keys[0] === 'wall-flag');
   for (const c of hung) {
     cloth.beginPath();
-    cloth.ellipse(c.x, c.y, c.rx, c.ry, c.a, 0, 7);
+    cloth.ellipse(c.x, c.y, c.w / 2, c.w / 2, c.a, 0, 7);
     cloth.fill();
   }
 

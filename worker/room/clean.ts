@@ -75,8 +75,25 @@ const AMBIENCES = ['village', 'market', 'tavern', 'home', 'smithy', 'temple', 'f
 
 const MUSICS = ['town', 'inn', 'travel', 'night', 'mystery', 'tense', 'battle', 'sad', 'off', 'auto'] as const;
 
+/** A recording's name (worker/sound.ts serves no other). */
+const recording = (v: unknown) => (typeof v === 'string' && /^snd-[a-z0-9-]{1,60}\.mp3$/.test(v) ? v : undefined);
+const GAPS = ['none', 'short', 'long'] as const;
+
 export function cleanSound(s: SoundSettings): SoundSettings {
+  const level = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : undefined);
+  const count = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : undefined);
+  const levels = (['musicVolume', 'placeVolume', 'effectsVolume', 'diceVolume'] as const).flatMap((k) => (level(s[k]) === undefined ? [] : [[k, level(s[k])]]));
+  const picked = (['song', 'cue'] as const).flatMap((k) => {
+    const file = recording(s[k]?.file);
+    const n = count(s[k]?.n);
+    return file && n !== undefined ? [[k, { file, n }]] : [];
+  });
   return {
+    ...Object.fromEntries([...levels, ...picked]),
+    ...(typeof s.paused === 'boolean' ? { paused: s.paused } : {}),
+    ...(GAPS.find((g) => g === s.gap) ? { gap: s.gap } : {}),
+    ...(count(s.skip) !== undefined ? { skip: s.skip } : {}),
+    ...(count(s.reroll) !== undefined ? { reroll: s.reroll } : {}),
     ...(AMBIENCES.find((a) => a === s.ambience) ? { ambience: s.ambience } : {}),
     ...(MUSICS.find((m) => m === s.music) ? { music: s.music } : {}),
     ...(typeof s.volume === 'number' && Number.isFinite(s.volume) ? { volume: Math.max(0, Math.min(1, s.volume)) } : {}),
@@ -88,8 +105,7 @@ export function cleanSound(s: SoundSettings): SoundSettings {
 export function cleanPlaying(p: unknown): Playing | null {
   if (!p || typeof p !== 'object') return null;
   const { place, extra, music } = p as Record<string, unknown>;
-  const file = (v: unknown) => (typeof v === 'string' && /^snd-[a-z0-9-]{1,60}\.mp3$/.test(v) ? v : undefined);
-  return { place: file(place), extra: file(extra), music: file(music) };
+  return { place: recording(place), extra: recording(extra), music: recording(music) };
 }
 
 export function cleanHouse(h: Record<string, unknown>) {
