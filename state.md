@@ -6,8 +6,8 @@ Keep this under 40 lines: replace, don't add. The to-do list holds what's next; 
 Merging a paused branch: fight helpers are now in `components/fight.ts`, wall drawing in `map/walls.ts`, power effects in `board/fx/powers.ts`.
 `Combat.tsx` is gone: `targeting.ts`, `TargetBar`, `RollResult`, `CombatBar`, `CombatPanel`, `TurnUse`, `MonsterAttacks`, `TokenStatus`, `InitiativeBar`,
 `MonsterPicker`, `monsters.ts` (all in `components/`).
-**Active task:** `Combat.tsx` split into smaller files (code only moves) on `claude/project-thread-4sbied`, on top of the dice branch. Left: once dice is
-on `main`, merge it, typecheck, lint:unused, `graphify cycles`, one full run. Then wait for Noah's yes.
+**Active task:** `Combat.tsx` split into smaller files (code only moves) and a small dice fix (a roll whose dice can't be drawn gets its card), both on
+`claude/project-thread-4sbied`. Goes live once its CI run is green and Noah says yes.
 
 ## Paused work
 Stopped by the usage limit, **not reviewed**: read each diff before merging. The branches are not on GitHub. They are in the private bucket `ctm-dnd-source`,
