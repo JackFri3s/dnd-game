@@ -23,15 +23,16 @@ import { containersOf } from '../../../shared/treasure.ts';
 import { useArt } from '../art.ts';
 import { useLiving } from './useLiving.ts';
 import { ArtDefs } from './ArtSprites.tsx';
-import type { Camera, Drag, Props } from './mapboard/types.ts';
+import type { Drag, Props } from './mapboard/types.ts';
 import { overlaySpec, pickedSpots, tokenViews } from './mapboard/overlaySpec.ts';
 import { useMapPaint } from './mapboard/useMapPaint.ts';
 import { useMapEngine } from './mapboard/useMapEngine.ts';
 import { useHighlights } from './mapboard/useHighlights.ts';
+import { useCamera } from './mapboard/useCamera.ts';
 import { TableFrame, useTableFrame } from './mapboard/TableFrame.tsx';
 import { GroundMarks, TokenHits } from './mapboard/TokenHits.tsx';
 import { MapThings } from './mapboard/MapThings.tsx';
-import { U, box, clamp, useAfterFrame, useDrawn } from './mapboard/helpers.ts';
+import { box, clamp, useAfterFrame, useDrawn } from './mapboard/helpers.ts';
 
 /** The whole map, for the drawing that goes into tiles (they cover all of it, in time). */
 const ALL_VIEW: PlaceView = { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6, far: false };
@@ -128,16 +129,6 @@ export function MapBoard({
   const walker = useMemo(() => new SvgWalker(), []);
   const fogPicture = useRef<FogPicture | null>(null);
   const { engineState, styleTick, size } = useMapEngine({ boxRef, hostRef, engineRef, walker, fogPicture, onEngine });
-  // While panning or zooming, the camera lives here: the map is drawn from it each frame, and
-  // the rest of the page hears of the new camera when the gesture ends.
-  const live = useRef<Camera>(camera);
-  const gesturing = useRef(false);
-  const wheelTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  // Where the camera's centre is on the board: the middle of what isn't covered.
-  const mid = {
-    x: Math.max(0, size.w + (inset?.left ?? 0) - (inset?.right ?? 0)) / 2,
-    y: Math.max(0, size.h + (inset?.top ?? 0) - (inset?.bottom ?? 0)) / 2,
-  };
   // A token being dragged.
   const [drag, setDrag] = useState<Drag | null>(null);
   // Moves sent to the server but not yet confirmed, shown right away.
@@ -147,73 +138,7 @@ export function MapBoard({
   const pointers = useRef(new Map<number, Point>()); // screen positions, for panning/pinching
   const pinch = useRef<{ dist: number; scale: number } | null>(null);
 
-  /** Puts the map where the live camera is (the canvas and the layer of things to tap). */
-  function placeLayers() {
-    const c = live.current;
-    engineRef.current?.view(c, mid, gesturing.current || !!glide.current);
-    const el = hitsRef.current;
-    if (el) {
-      el.style.transform = `translate(${mid.x - c.x * c.scale}px, ${mid.y - c.y * c.scale}px) scale(${c.scale / U})`;
-      el.style.setProperty('--inv', String(U / c.scale));
-    }
-    // (where the map is, for the browser tests: centre, pixels a square, and the centre on the board)
-    boxRef.current?.setAttribute('data-camera', `${c.x},${c.y},${c.scale},${mid.x},${mid.y}`);
-  }
-  // A new camera from outside glides there (a short, smooth move); the end of a gesture is already there.
-  const glide = useRef<{ to: Camera; frame: number } | null>(null);
-  const gliding = useRef(state.placeId);
-  const asked = useRef(camera);
-  useLayoutEffect(() => {
-    // Another place: cut straight there (gliding across a map the party isn't on looks odd).
-    const newPlace = gliding.current !== state.placeId;
-    gliding.current = state.placeId;
-    const same = (a: Camera, b: Camera) => a.x === b.x && a.y === b.y && a.scale === b.scale;
-    // (asked to look somewhere right after a turn of the wheel: that counts, not where the wheel had got
-    // to, also when it is the very view asked for last time)
-    if (asked.current !== camera && gesturing.current && !pointers.current.size) {
-      clearTimeout(wheelTimer.current);
-      gesturing.current = false;
-    }
-    asked.current = camera;
-    if (!gesturing.current && !same(live.current, camera) && !(glide.current && same(glide.current.to, camera))) {
-      if (glide.current) cancelAnimationFrame(glide.current.frame);
-      glide.current = null;
-      const from = live.current;
-      const far = Math.hypot(from.x - camera.x, from.y - camera.y) > 80;
-      if (far || newPlace || !size.w) {
-        live.current = camera;
-      } else {
-        const to = camera;
-        const start = performance.now();
-        const step = (now: number) => {
-          const t = Math.min(1, (now - start) / 380);
-          const e = 1 - (1 - t) ** 3;
-          live.current = { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, scale: from.scale * (to.scale / from.scale) ** e };
-          placeLayers();
-          if (t < 1 && glide.current) glide.current.frame = requestAnimationFrame(step);
-          else glide.current = null;
-        };
-        glide.current = { to, frame: requestAnimationFrame(step) };
-      }
-    }
-    placeLayers();
-  });
-
-  function moveCamera(next: Camera) {
-    live.current = next;
-    placeLayers();
-  }
-  /** The hand takes over from a glide still under way. */
-  function stopGlide() {
-    if (glide.current) cancelAnimationFrame(glide.current.frame);
-    glide.current = null;
-  }
-  function endGesture() {
-    gesturing.current = false;
-    placeLayers();
-    const c = live.current;
-    if (c.x !== camera.x || c.y !== camera.y || c.scale !== camera.scale) onCameraChange?.(c);
-  }
+  const { live, gesturing, wheelTimer, mid, moveCamera, stopGlide, endGesture, toMap } = useCamera({ camera, onCameraChange, inset, size, placeId: state.placeId, engineRef, boxRef, hitsRef, pointers });
 
   // Once the server confirms a move (or the token is moved elsewhere), drop the pending copy.
   useEffect(() => {
@@ -227,14 +152,6 @@ export function MapBoard({
   // Another place: nothing from the old map is pending any more.
   useEffect(() => setPending({}), [state.placeId]);
 
-  const toMap = (clientX: number, clientY: number): Point => {
-    const rect = boxRef.current!.getBoundingClientRect();
-    const c = live.current;
-    return {
-      x: (clientX - rect.left - mid.x) / c.scale + c.x,
-      y: (clientY - rect.top - mid.y) / c.scale + c.y,
-    };
-  };
   const posOf = (t: Token): Step => pending[t.id] ?? t;
   // In a fight the squares count; otherwise everyone walks and stands freely.
   const fight = !!state.combat;
