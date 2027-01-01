@@ -147,10 +147,23 @@ export function picture(name: keyof typeof PICTURES | string): Texture {
   return made;
 }
 
-/** A picture cut out of the art's sheets (unpacked beside the page). */
-export async function cutOut(c: Cut): Promise<Texture> {
-  const [x, y] = [Math.floor(c.sx), Math.floor(c.sy)];
-  const blob = await (await fetch(c.url)).blob();
-  const image = await createImageBitmap(blob, x, y, Math.ceil(c.sw), Math.ceil(c.sh));
-  return new Texture({ source: new ImageSource({ resource: image, scaleMode: 'linear', autoGenerateMipmaps: true }) });
+const cut = new Map<string, Promise<Texture>>();
+/**
+ * A picture cut out of the art's sheets (unpacked beside the page). Each is cut once and kept:
+ * cutting unpacks a whole sheet, and a map that changes (villagers moving on) needs them at once.
+ */
+export function cutOut(c: Cut): Promise<Texture> {
+  const [x, y, w, h] = [Math.floor(c.sx), Math.floor(c.sy), Math.ceil(c.sw), Math.ceil(c.sh)];
+  const key = `${c.url} ${x} ${y} ${w} ${h}`;
+  let made = cut.get(key);
+  if (!made) {
+    made = (async () => {
+      const blob = await (await fetch(c.url)).blob();
+      const image = await createImageBitmap(blob, x, y, w, h);
+      return new Texture({ source: new ImageSource({ resource: image, scaleMode: 'linear', autoGenerateMipmaps: true }) });
+    })();
+    cut.set(key, made);
+    made.catch(() => cut.delete(key));
+  }
+  return made;
 }

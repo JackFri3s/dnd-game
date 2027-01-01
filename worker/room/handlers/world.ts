@@ -232,6 +232,8 @@ export const worldRequests = {
     requireRole(me, 'dm');
     const place = room.places[msg.placeId];
     if (!place) throw new GameError('Place not found.');
+    // (a copy from before the villagers moved would bring them back twice, or lose them)
+    if (msg.slot !== place.slot) throw new GameError('The villagers have moved on. Make that change again.');
     const bound = { w: place.size.w, h: place.size.h };
     place.features = sanitizeFeatures(msg.features, bound);
     ensureDoorIds(place.features);

@@ -98,6 +98,19 @@ export default async function (t) {
   await until(async () => (await dm.getByTestId('folk').count()) === folk, 'the figure is back');
   check((await wake()) === name, 'the same figure is the same person');
 
+  // The day goes on: indoors at night, out again in the morning, and the one brought to life isn't one of them.
+  const time = async (id) => {
+    await dm.getByTestId('scene-menu').click();
+    await dm.getByTestId(`time-${id}`).click();
+    await dm.getByTestId('scene-menu').click();
+  };
+  await time('night');
+  await until(async () => (await dm.getByTestId('folk').count()) === 0, 'everyone is indoors');
+  await time('morning');
+  await until(async () => (await dm.getByTestId('folk').count()) === folk - 1, 'they are out again');
+  check((await dm.getByTestId(`token-${name}`).count()) === 1, 'the person brought to life is still there');
+  await time('day');
+
   // The party talks to them.
   const size = (await dm.getByTestId('token-Ana').boundingBox()).width;
   await dragNear(dm, name, 'Ana', size * 1.5, 0);

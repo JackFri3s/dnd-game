@@ -86,6 +86,17 @@ const rngFor = (seed: number, x: number, y: number) => makeRng(hashKey(placeSalt
 
 const made = new WeakMap<Place, Alive>();
 
+/** A figure's picture as the map draws it, or null (no art for it: it stays in the map). */
+export function cutFigure(place: Place, art: LoadedArt, f: Furniture): Cut | null {
+  const at = drawnAt(f);
+  const { key, v } = pictureOf(f);
+  const n = spriteFor(art, [key], place.seed, placeSalt(at.x, at.y), v, at);
+  if (n === null) return null;
+  const [sp, k] = [art.index.sprites[n], art.k];
+  const box = thingBox(key, sp, f.w, f.h);
+  return { url: art.urls[sp.a], sx: sp.x * k, sy: sp.y * k, sw: sp.w * k, sh: sp.h * k, w: box.w * sizeOf(f), h: box.h * sizeOf(f) };
+}
+
 /** What lives in this place, or null: villages, open land and the insides of buildings (never underground). */
 export function aliveOf(place: Place, art: LoadedArt): Alive | null {
   if (alwaysDark(place)) return null;
@@ -101,16 +112,7 @@ function make(place: Place, art: LoadedArt): Alive {
   const buildings = place.features.filter((f): f is Building => f.t === 'building');
   const furniture = place.features.filter((f): f is Furniture => f.t === 'furniture');
   const roofed = (p: Point) => !indoors && buildings.some((b) => partsOf(b).some((q) => pointInPoly(p, partShape(q))));
-  /** Its picture as the map draws it, or null (no art for it: it stays in the map). */
-  const cut = (f: Furniture): Cut | null => {
-    const at = drawnAt(f);
-    const { key, v } = pictureOf(f);
-    const n = spriteFor(art, [key], place.seed, placeSalt(at.x, at.y), v, at);
-    if (n === null) return null;
-    const [sp, k] = [art.index.sprites[n], art.k];
-    const box = thingBox(key, sp, f.w, f.h);
-    return { url: art.urls[sp.a], sx: sp.x * k, sy: sp.y * k, sw: sp.w * k, sh: sp.h * k, w: box.w * sizeOf(f), h: box.h * sizeOf(f) };
-  };
+  const cut = (f: Furniture) => cutFigure(place, art, f);
   // Flames indoors, and whoever stands about.
   const flames: Flame[] = [
     ...furniture.flatMap((f): Flame[] => (f.kind === 'hearth' || f.kind === 'forge' ? [{ x: f.x, y: f.y, kind: f.kind, inside: roofed(f) }] : [])),

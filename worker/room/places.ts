@@ -1,6 +1,7 @@
 import { type Point, clampToBoard } from '../../shared/geometry.ts';
 import { ensureDoorIds, inBuilding, insideDoor, type Entrance, type Feature } from '../../shared/places.ts';
 import { setDown } from '../../shared/arrive.ts';
+import { dayAt, slotOf } from '../../shared/daily.ts';
 import type { PendingTrip, StoredPlace, Token } from '../../shared/protocol.ts';
 import { generateRoadside, milesBetween, planTrip, tripText } from '../../shared/travel.ts';
 import { roundNumbers } from './clean.ts';
@@ -54,6 +55,7 @@ export function goTo(game: Game, room: StoredRoom, destId: string) {
   game.touchPlace(room, dest.id);
   room.placeRev++;
   addLog(room, `The party went to ${dest.name}.`);
+  routine(game, room);
 }
 
 /**
@@ -105,8 +107,27 @@ function removePlace(game: Game, room: StoredRoom, id: string) {
   room.visited = (room.visited ?? []).filter((v) => v !== id);
 }
 
+/**
+ * The villagers of the map the party is on go where the time of day takes them (shared/daily.ts).
+ * Not in a fight: they catch up at the next change.
+ */
+function routine(game: Game, room: StoredRoom) {
+  const place = room.places[room.placeId];
+  const slot = slotOf(room.settings.time, room.settings.daylight);
+  if (room.combat || slot === (place.slot ?? 'midday')) return;
+  const day = dayAt(place, slot, Object.values(room.tokens));
+  if (!day) return;
+  // (an undo from before would bring back people who have moved on, a second time)
+  game.clearUndo(room);
+  place.features = day.features;
+  place.indoors = day.indoors;
+  place.slot = slot;
+  game.touchPlace(room, place.id);
+}
+
 /** Day and night: shopkeepers go home (or to the inn) at night and come back in the morning. */
-export function dailyLife(room: StoredRoom) {
+export function dailyLife(game: Game, room: StoredRoom) {
+  routine(game, room);
   const place = room.places[room.placeId];
   const night = room.settings.time === 'night';
   const inn = place.entrances.find((e) => e.building === 'inn' && e.embedded);

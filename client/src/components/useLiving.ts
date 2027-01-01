@@ -1,13 +1,14 @@
 // The map hands the place over to be lived in (board/living/): with the art, unless this device
 // asked for a still map (its switch, or less motion) or can't keep up.
 
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import type { Place } from '../../../shared/places.ts';
 import { partOutline } from '../../../shared/shapes.ts';
 import { exploredIn } from '../../../shared/vision.ts';
 import type { LoadedArt } from '../art.ts';
 import type { MapEngine } from '../board/engine.ts';
 import { lightFor, type Hour } from '../board/light.ts';
+import { walksBetween, type Walk } from '../board/living/walks.ts';
 import type { Settings } from '../settings.ts';
 import type { useSight } from './FogLayer.tsx';
 
@@ -40,6 +41,12 @@ export function useLiving(o: {
   const { engine, settings, art, place, hour, openRoofs, weather, sight, explored, gone, all } = o;
   const lessMotion = useSyncExternalStore(onLessMotion, () => !!stillness?.matches);
   const [tooSlow, setTooSlow] = useState(false);
+  // (the map as it was last, to see who has moved on since: once for each new map)
+  const last = useRef<{ place: Place; walks: Walk[] } | null>(null);
+  if (place && last.current?.place !== place) {
+    const before = last.current?.place;
+    last.current = { place, walks: before && before.id === place.id ? walksBetween(before, place, new Set(gone.split(';'))) : [] };
+  }
   const living = settings.living === 'on' && !lessMotion && !tooSlow && !!art && Object.keys(art.tex).length > 0 && (place?.kind === 'village' || place?.kind === 'wild' || place?.kind === 'building');
   useEffect(() => {
     if (engine.current) engine.current.onQuit = () => setTooSlow(true);
@@ -61,6 +68,7 @@ export function useLiving(o: {
       sees: !sight || all ? null : (p, now) => (!now && !!known?.(p)) || sight.sight.sees(p),
       explored,
       gone,
+      walks: last.current?.walks ?? [],
       small: smallScreen,
       calm: settings.effects === 'calm',
     });

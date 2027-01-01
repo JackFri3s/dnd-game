@@ -8,7 +8,8 @@ import type { Point } from '../../../../shared/geometry.ts';
 import { pointInPoly } from '../../../../shared/shapes.ts';
 import { UNIT } from '../fx/table.ts';
 import { between, clamp, luck, mix, mixColour, type Stage } from '../fx/stage.ts';
-import type { Alive, Flame, Hen, Villager } from './ground.ts';
+import type { Alive, Cut, Flame, Hen, Villager } from './ground.ts';
+import type { Walk } from './walks.ts';
 import { picture } from './pictures.ts';
 
 /** Which way the wind blows (to the right and a little up, as the smoke always has). */
@@ -77,6 +78,8 @@ export class Life {
   hens: (Texture | null)[];
   cats: (Texture | null)[];
   folk: (Texture | null)[];
+  /** Villagers on their way (`since`: when they set off). */
+  walks: (Walk & { pic: Cut; tex: Texture; since?: number })[] = [];
 
   constructor(S: Stage, alive: Alive) {
     this.S = S;
@@ -96,7 +99,10 @@ export class Life {
     if (alive.drift) this.drift(alive.drift, n);
     if (!n.night) alive.hens.forEach((h, i) => inView(h, 3) && this.walker(h, this.hens[i], i, HEN, n));
     alive.cats.forEach((c, i) => inView(c, 3) && shows(c) && this.walker(c, this.cats[i], i + 500, CAT, n));
-    alive.folk.forEach((v, i) => inView(v, 2) && shows(v) && !n.gone.has(v.key) && this.villager(v, this.folk[i], i, n));
+    const coming = new Set<string>();
+    this.walks = this.walks.filter((w) => this.onTheWay(w, n));
+    for (const w of this.walks) if (w.key) coming.add(w.key);
+    alive.folk.forEach((v, i) => inView(v, 2) && shows(v) && !n.gone.has(v.key) && !coming.has(v.key) && this.villager(v, this.folk[i], i, n));
     alive.flames.forEach((f, i) => inView(f, 2) && shows(f) && n.sees(f) && this.flame(f, i, n));
     this.leavesFall(n, inView);
     for (const [i, c] of alive.chimneys.entries()) if (inView(c, 5) && n.sees(c)) this.smoke(c, i, c.busy, n);
@@ -337,6 +343,30 @@ export class Life {
         S.s('fx', 'soft', X + Math.cos(a) * far, Y + Math.sin(a) * far, { w: 4, a: 1 - struck, tint: 0xffd070, add: true });
       }
     }
+  }
+
+  /** Someone walking to where the day takes them: one picture, gliding with a bob. Whether they are still going. */
+  private onTheWay(w: Life['walks'][number], n: Now) {
+    const { S } = this;
+    const legs = w.path.slice(1).map((p, i) => Math.hypot(p.x - w.path[i].x, p.y - w.path[i].y));
+    const long = legs.reduce((a, b) => a + b, 0);
+    // (a stroll; a long way is hurried so nobody is gone for more than a quarter of a minute)
+    let far = (n.t - (w.since ??= n.t)) * Math.max(1.8, long / 14);
+    if (far >= long || (w.key && n.gone.has(w.key))) return false;
+    let i = 0;
+    while (far > legs[i]) far -= legs[i++];
+    const [a, b] = [w.path[i], w.path[i + 1]];
+    const k = far / (legs[i] || 1);
+    const [x, y] = [mix(a.x, b.x, k), mix(a.y, b.y, k)];
+    if (!n.sees({ x, y }, true)) return true;
+    const step = n.t * 9 + w.f.x;
+    const rot = Math.atan2(b.y - a.y, b.x - a.x) - Math.PI / 2 + 0.08 * Math.sin(step);
+    const wide = w.pic.w * UNIT;
+    S.s('shadow', 'soft', (x + 0.05 + n.shadow.dx * 0.3) * UNIT, (y + 0.08 + n.shadow.dy * 0.3) * UNIT, { w: wide * 0.9, a: 0.5, tint: 0x0c0e08 });
+    S.dim = n.light(x, y);
+    S.s('low', w.tex, x * UNIT, y * UNIT, { w: wide * (1 + 0.04 * Math.abs(Math.sin(step))), rot });
+    S.dim = 0xffffff;
+    return true;
   }
 
   /** The flames of a room: a hearth's and a forge's, or a candle's. */
