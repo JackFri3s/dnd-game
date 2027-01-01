@@ -18,7 +18,6 @@
   --font-head: 'IM Fell English', 'EB Garamond', Georgia, serif;
   --font-label: 'IM Fell English SC', 'IM Fell English', Georgia, serif;
   --font-ui: Inter, system-ui, -apple-system, sans-serif;
-  --font-display: var(--font-head);
   /* The only font sizes on the screens (the map draws its own, in map units). */
   --fs-xs: 12.5px;
   --fs-s: 14px;
@@ -51,7 +50,6 @@
   --line: rgb(84 52 22 / 0.22);
   --line-strong: rgb(84 52 22 / 0.5);
   --primary: #8a2617;
-  --on-primary: #fbecd2;
   --danger: #a1341f;
   --ok: #4f7a37;
   /* the map */
@@ -111,7 +109,6 @@
   --line: rgb(220 180 104 / 0.2);
   --line-strong: rgb(220 180 104 / 0.42);
   --primary: #b8432c;
-  --on-primary: #fbecd2;
   --danger: #e07a5f;
   --ok: #82ad62;
   --board-outside: #0f0a06;

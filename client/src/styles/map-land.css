@@ -107,7 +107,6 @@
 .place-cave .i-column, .place-dungeon .i-column { fill: #8b867c; stroke: #141210; }
 .place-cave .i-stairs, .place-dungeon .i-stairs { fill: #8a857b; stroke: #141210; }
 .place-cave .i-stairs-dark, .place-dungeon .i-stairs-dark { opacity: 0.35; }
-.place-cave .pl-room, .place-dungeon .pl-room { fill: #e8e2d0; }
 /* Wet and open ground under the ground. */
 .i-puddle-deep { fill: #16303c; fill-opacity: 0.88; stroke: #0b1a20; }
 .i-puddle-edge-deep { fill: none; stroke: #2c5566; stroke-opacity: 0.5; stroke-linejoin: round; }

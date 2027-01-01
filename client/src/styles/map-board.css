@@ -30,8 +30,6 @@
 /* Stays in view while the controls below scroll. */
 .area-label { fill: var(--spell); font-family: var(--font-ui); font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: var(--board); stroke-width: 0.06; pointer-events: none; }
 /* The squares a dragged token passes, and the squares of a spell area (its true shape faintly over them). */
-/* The 5 ft squares (coloured with the slips below). */
-.board-grid { pointer-events: none; }
 .map-board.aiming { cursor: crosshair; }
 .distance-text { fill: #fff; font-family: var(--font-ui); font-weight: 600; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
 .token.selected .token-ring { stroke: var(--path); stroke-width: 0.1; }
