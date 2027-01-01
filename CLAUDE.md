@@ -53,7 +53,7 @@ Once the plan is set, write the smallest change that does all of it:
 
 ## Testing: once, at the end of a feature
 - Build the whole feature first, writing its tests as you go. No typecheck, tests or measurements in between.
-- Then one run: `typecheck`, `lint:unused`, `test:unit`, the browser tests of what changed, and tap speed if the map or its state changed. CI runs the full suite (no browser tests when only Markdown changed).
+- Then one run: `typecheck`, `lint:unused`, `test:unit`, the browser tests of what changed, and tap speed if the map or its state changed. CI runs the full suite (no browser tests when only Markdown changed; on `main`, nothing again for a commit that already passed a full run on a branch).
 - Something failed: fix it and re-run only that.
 - Every push starts CI, so a push that only saves unfinished work has `[skip ci]` in its last commit message. The finished commit doesn't.
 
@@ -78,7 +78,7 @@ Once the plan is set, write the smallest change that does all of it:
 
 ## Commands
 - `npm run typecheck` · `npm run lint:unused` · `npm run test:unit` (one file: `node --experimental-strip-types --no-warnings --test FILE`)
-- Browser tests: `npm run build`, `npm run serve:test` (port 4173), `BASE=http://localhost:4173 node tests/e2e/run.mjs [filter]`. Also `WORKERS=2`, `SHARD=1/3`, `REPEAT=5`.
+- Browser tests: `npm run build`, `npm run serve:test` (port 4173), `BASE=http://localhost:4173 node tests/e2e/run.mjs [filter]`. Also `WORKERS=2`, `SHARD=1/5`, `REPEAT=5`.
   Sign-in tests need `.dev.vars` with `EMAIL_TEST_MODE=on` before the build. Slow local runs: move `.wrangler/state` away and restart.
 - Tap speed: with that server running, `node scripts/tap-speed.mjs --base http://localhost:4173 --place village|inn --budget`
 - After changing bindings in `wrangler.jsonc`: `npm run types`. Deploying: skill `deploy`. Map or screen art: skill `round-check`.
