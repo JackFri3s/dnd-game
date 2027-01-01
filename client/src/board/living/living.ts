@@ -121,6 +121,8 @@ export class Living {
   private smoke: Texture | null = null;
   private cuts: Texture[] = [];
   private gone = false;
+  private stirred = 1;
+  private held = 0;
   private cam = { x: 0, y: 0, scale: 40 };
   private mid = { x: 0, y: 0 };
   private size: { w: number; h: number };
@@ -186,6 +188,20 @@ export class Living {
   resize(w: number, h: number) {
     this.size = { w, h };
     this.wind?.size(w, h);
+  }
+
+  /**
+   * While an effect or a walk plays, trees and water are held still (every frame of it redraws the
+   * map, and still is far cheaper); after it they ease back in. Whether that changed the picture.
+   */
+  hold(acting: boolean, now: number): boolean {
+    // (a held-up frame moves it on only a little: nothing jumps)
+    const dt = Math.min(now - this.held, 50) / 1000;
+    this.held = now;
+    const k = acting ? Math.max(0, this.stirred - dt / 0.2) : Math.min(1, this.stirred + dt / 0.8);
+    if (k === this.stirred || !this.wind) return false;
+    this.wind.stir((this.stirred = k));
+    return !this.speed.plain;
   }
 
   /** Somebody taps: the answer goes first. */

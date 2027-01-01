@@ -32,6 +32,8 @@ uniform vec4 uView;
 uniform vec4 uBoard;
 uniform vec4 uWeather;
 uniform vec3 uGlint;
+// 1: trees and water move; 0: they are held still (an effect or a walk is on).
+uniform float uStir;
 
 const mat2 SKEW = mat2(0.447, 0.337, -0.337, 0.447);
 
@@ -39,6 +41,10 @@ float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
   return fract(p.x * p.y);
+}
+// The clouds' shadows going over, by day.
+float cloud(vec2 at, float t) {
+  return smoothstep(0.42, 0.72, texture(uNoise, at * 0.0075 - vec2(t * 0.0045, t * -0.0016)).g);
 }
 // Rings where drops fall: each cell of the ground gets one now and then, never at the same spot twice.
 float rings(vec2 at, float t, float wide) {
@@ -61,18 +67,24 @@ void main() {
   float rain = uWeather.y;
   vec4 part = texture(uParts, at / uBoard.xy);
   vec2 on = step(vec2(0.0), at) * step(at, uBoard.xy);
-  float leaves = part.r * on.x * on.y;
-  float water = part.g * on.x * on.y;
+  float leaves = part.r * on.x * on.y * uStir;
+  float water = part.g * on.x * on.y * uStir;
+  // Cloth (flags: ground.ts marks it).
+  float cloth = smoothstep(0.985, 1.0, part.b) * on.x * on.y * uStir;
+  // Where nothing moves and no rain has wet anything, it is the map under the clouds and no more.
+  if (leaves + water + cloth + uWeather.z == 0.0) {
+    vec4 still = texture(uMap, vAt / uSize);
+    colour = vec4(still.rgb * (1.0 - uWeather.w * cloud(at, t)), still.a);
+    return;
+  }
 
-  // Gusts cross the land; every crown answers them in its own time, and its leaves tremble.
+  // Gusts cross the land; every crown answers them in its own time.
   float gust = smoothstep(0.38, 0.68, texture(uNoise, at * vec2(0.011, 0.014) - vec2(t * 0.021, t * -0.008)).r);
   float own = texture(uNoise, at * 0.017 + 0.3).g * 25.0;
   float lean = 0.5 + 0.55 * gust * (1.0 + 0.5 * sin(t * 1.7 + own * 1.3)) + 0.3 * sin(t * 0.93 + own) + 0.13 * sin(t * 2.17 + own * 2.1);
-  vec2 shake = texture(uNoise, at * 0.31 + vec2(t * 0.071, -t * 0.053)).rg - 0.5;
-  vec2 off = leaves * wind * (vec2(0.95, -0.35) * lean * 0.075 + shake * (0.05 + 0.13 * gust));
+  vec2 off = leaves * wind * vec2(0.95, -0.35) * lean * 0.09;
 
-  // Cloth (flags, washing: ground.ts marks it): short waves run along it, downwind.
-  float cloth = smoothstep(0.985, 1.0, part.b) * on.x * on.y;
+  // Short waves run along cloth, downwind.
   off += cloth * wind * vec2(0.35, 0.94) * sin(dot(at, vec2(0.94, -0.35)) * 8.0 - t * 5.0) * (0.035 + 0.035 * gust);
 
   // The water: the bed seen through it wavers, ripples run down it.
@@ -95,12 +107,15 @@ void main() {
     }
     off += water * ((n.rg - 0.5) * 0.17 + way * (streak - 0.5) * 0.12);
   }
+  // (never read from past the screen's edge: that smears it)
+  vec2 edge = min(vAt, uSize - vAt) / (uBoard.z * 0.25);
+  off *= clamp(min(edge.x, edge.y), 0.0, 1.0);
   vec4 map = texture(uMap, (vAt - off * uBoard.z) / uSize);
   vec3 c = map.rgb;
 
-  // Leaves turn their pale side up, and the wind goes over the grass.
+  // Leaves turn their pale side up.
   float grass = smoothstep(0.0, 0.07, c.g - max(c.r * 0.94, c.b)) * (1.0 - water);
-  c *= 1.0 + leaves * wind * (shake.x * 0.5 + (gust - 0.4) * 0.12) + grass * (1.0 - leaves) * wind * (gust - 0.45) * 0.09;
+  c *= 1.0 + leaves * wind * (gust - 0.4) * 0.12;
 
   if (water > 0.01) {
     float crest = smoothstep(0.535, 0.66, streak);
@@ -113,9 +128,7 @@ void main() {
     c += uGlint * 0.13 * smoothstep(0.25, 0.5, edge) * smoothstep(0.85, 0.55, edge) * smoothstep(0.4, 0.65, n.b);
   }
 
-  // Clouds go over, by day.
-  float cloud = smoothstep(0.42, 0.72, texture(uNoise, at * 0.0075 - vec2(t * 0.0045, t * -0.0016)).g);
-  c *= 1.0 - uWeather.w * cloud;
+  c *= 1.0 - uWeather.w * cloud(at, t);
 
   // Rain: everything darker and fuller, wet stones and earth with a little sky in them, and the drops.
   float outside = 1.0 - texture(uInside, at / uBoard.xy).r;
@@ -203,6 +216,7 @@ export class Wind {
       uBoard: { value: this.u.board, type: 'vec4<f32>' },
       uWeather: { value: this.u.weather, type: 'vec4<f32>' },
       uGlint: { value: this.u.glint, type: 'vec3<f32>' },
+      uStir: { value: 1, type: 'f32' },
     });
     this.shader = Shader.from({
       gl: { vertex: VERTEX, fragment: FRAGMENT },
@@ -243,6 +257,12 @@ export class Wind {
     this.inside = new Texture({ source: new ImageSource({ resource: c, scaleMode: 'linear' }) });
     this.shader.resources.uInside = this.inside.source;
     last.destroy(true);
+  }
+
+  /** How much trees and water move (1: as ever; 0: held still). */
+  stir(k: number) {
+    this.air.uniforms.uStir = k;
+    this.air.update();
   }
 
   blow(a: Air) {
