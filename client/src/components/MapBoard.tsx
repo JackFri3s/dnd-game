@@ -1,6 +1,6 @@
 import { sameSide, spellsOn } from '../../../shared/spells.ts';
 import { mapText } from '../i18n.ts';
-import { mapSeen, useSight } from './FogLayer.tsx';
+import { useSight } from './FogLayer.tsx';
 import { WeatherLayer } from './WeatherLayer.tsx';
 import { type Stance, stances } from '../../../shared/stand.ts';
 import { wayTo } from '../../../shared/walk.ts';
@@ -14,9 +14,8 @@ import type { ReachSpec, Stroke } from '../board/reach.ts';
 import { elementOf } from '../board/elements.ts';
 import { tagSizes } from '../board/tags.ts';
 import { SvgWalker } from '../board/walk.ts';
-import { exploredPictures, paintFog, type FogColours, type FogPicture } from '../board/fog.ts';
-import { hourOf, gradeOf, lightFor } from '../board/light.ts';
-import { type Baked } from '../board/shadows.ts';
+import { type FogPicture } from '../board/fog.ts';
+import { hourOf } from '../board/light.ts';
 import { type Aiming, type Area, type Highlight, type RoomState, type Token } from '../../../shared/protocol.ts';
 import { coverBetween } from '../../../shared/cover.ts';
 import {
@@ -39,7 +38,7 @@ import { SIDE_ROTATION, facingSide } from '../seats.ts';
 import { formatDistance, useSettings } from '../settings.ts';
 import { DoorLayer, ENTRANCE_ICON, PlaceLayer, encounterLabelRows, shownDoors, type PlaceView } from './PlaceLayer.tsx';
 import { allWalls, doorLine, doorState, inBuilding, isHiddenDoor } from '../../../shared/places.ts';
-import { alwaysDark, sightBlockers } from '../../../shared/vision.ts';
+import { sightBlockers } from '../../../shared/vision.ts';
 import { TRAPS } from '../../../shared/traps.ts';
 import { containersOf } from '../../../shared/treasure.ts';
 import { downState } from '../down.ts';
@@ -48,11 +47,12 @@ import { isHurt, moveLeft } from './fight.ts';
 import { smallScreen, useLiving } from './useLiving.ts';
 import { ArtDefs, tokenSprite, tokenSquares } from './ArtSprites.tsx';
 import type { AreaPreview, Camera, Props } from './mapboard/types.ts';
+import { useMapPaint } from './mapboard/useMapPaint.ts';
 import { useMapEngine } from './mapboard/useMapEngine.ts';
 import { TableFrame, useTableFrame } from './mapboard/TableFrame.tsx';
 import { GroundMarks, TokenHits } from './mapboard/TokenHits.tsx';
 import { MapThings } from './mapboard/MapThings.tsx';
-import { U, box, clamp, dragText, shadowsOf, speechBubbles, useAfterFrame, useDrawn } from './mapboard/helpers.ts';
+import { U, box, clamp, dragText, speechBubbles, useAfterFrame, useDrawn } from './mapboard/helpers.ts';
 
 /** What goes out from a creature on every side reads as a round light (its corner squares stay in it). */
 const softCorners = (a: { shape: Area['shape'] }) => (a.shape === 'emanation' ? 1 : 0);
@@ -157,7 +157,6 @@ export function MapBoard({
   const engineRef = useRef<MapEngine | null>(null);
   const walker = useMemo(() => new SvgWalker(), []);
   const fogPicture = useRef<FogPicture | null>(null);
-  const fogDoors = useRef(state.doors);
   const { engineState, styleTick, size } = useMapEngine({ boxRef, hostRef, engineRef, walker, fogPicture, onEngine });
   // While panning or zooming, the camera lives here: the map is drawn from it each frame, and
   // the rest of the page hears of the new camera when the gesture ends.
@@ -619,109 +618,12 @@ export function MapBoard({
   const late = useAfterFrame(drawn);
   const gone = late.place === place ? late.gone : drawn.gone;
 
-  // ---- the shadows of the hour: one picture per map and time of day, in the tiles ----
+  // ---- shadows, tiles, fog and light ----
   const hour = hourOf(state.settings.time, state.settings.daylight);
   const living = useLiving({ engine: engineRef, ready: engineState, settings, art, place, hour, openRoofs, weather: state.settings.weather, sight, explored: seen.explored, all: fog === 'dm' });
-  const [sun, setSun] = useState<{ place: unknown; hour: ReturnType<typeof hourOf>; url: Baked | null } | null>(null);
-  useEffect(() => {
-    if (!place) return;
-    let stale = false;
-    void shadowsOf(place, hour, art).then((url) => !stale && setSun({ place, hour, url }));
-    return () => {
-      stale = true;
-    };
-  }, [place, hour.name, art]); // eslint-disable-line react-hooks/exhaustive-deps
-  // (the last hour's shadows stay until the new ones are made, so the tiles are painted once;
-  // the roofs' light changes with them)
-  const sunUrl = sun && sun.place === place ? sun.url : null;
-  const sunHour = sun && sun.place === place ? sun.hour : hour;
-
-  // ---- the map that never moves: read from its drawing, painted into tiles ----
   const gridOn = !!state.settings.grid || !!tool;
   const tex = !!art && Object.keys(art.tex).length > 0;
-  const lastScene = useRef('');
-  useLayoutEffect(() => {
-    const e = engineRef.current;
-    const svg = sourceRef.current;
-    if (!e || !svg) return;
-    // (lighter pictures in the place of too heavy ones: as another map, so the heavy ones are let go)
-    const sceneKey = `${place?.id ?? ''}:${place?.seed ?? ''}:${styleTick}:${art?.swaps ?? 0}`;
-    const another = sceneKey !== lastScene.current;
-    if (another) walker.anew();
-    const walked = walker.walk(svg);
-    // The hour's colour grade over the map's tiles (the art has the midday one already).
-    const grade = place ? gradeOf(place, sunHour) : null;
-    if (grade) walked.ops.push({ k: 'grade', w: Math.ceil(state.board.w), h: Math.ceil(state.board.h), ...grade });
-    if (gridOn) {
-      // The squares: faint lines over everything, hidden when zoomed far out (and on textured maps
-      // fainter the further out, as the art carries the picture).
-      const look = e.css.get('path.grid-line', tex);
-      const c = look.stroke ?? { color: 0x808080, alpha: 0.15 };
-      walked.ops.push({ k: 'grid', w: Math.floor(state.board.w), h: Math.floor(state.board.h), colour: `#${c.color.toString(16).padStart(6, '0')}`, alpha: c.alpha * look.opacity, px: e.resolution, minPx: 10 * e.resolution, fade: tex ? 0.35 : undefined });
-    }
-    e.tiles.setScene(walked, another);
-    lastScene.current = sceneKey;
-  }, [engineState, place, gone, state.board, state.doors, art, openRoofs, roofs, showLocks, gridOn, styleTick, sunUrl, hour.name, living]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ---- the fog of war: one picture, painted again when what is seen changes ----
-  // (of the creatures, the fog only cares where the party is and the lights carried: a monster
-  // walking in the dark doesn't paint it again)
-  const fogTokens = JSON.stringify(seen.tokens.filter((t) => t.kind === 'player' || t.light).map((t) => [t.kind === 'player', t.x, t.y, t.light ?? 0, t.up ?? 0]));
-  useLayoutEffect(() => {
-    const e = engineRef.current;
-    if (!e) return;
-    const place = seen.place;
-    // ("The whole map, but no creatures": no veil; the creatures nobody sees are left out)
-    if (!place || !fog || !sight || fogLook === 'open') {
-      fogPicture.current = null;
-      e.overlay.setFog(null);
-      e.request();
-      return;
-    }
-    // "The lay of the land": outdoors the unseen land stays readable; inside and underground the unknown is dark.
-    const land = place.kind !== 'building' && !alwaysDark(place);
-    const cls = `g.fog${fog === 'dm' ? '.fog-dm' : ''}${land ? '.fog-land' : ''}`;
-    const read = (c: string) => {
-      const l = e.css.get(`${cls}>rect.${c}`);
-      const f = l.fill ?? { color: 0, alpha: 0 };
-      return { css: `#${f.color.toString(16).padStart(6, '0')}`, alpha: f.alpha * l.opacity };
-    };
-    const u = read('fog-unexplored');
-    const r = read('fog-remembered');
-    const n = read('fog-night');
-    // (outdoors the night's blue comes with the light of the hour)
-    const colours: FogColours = { unexplored: u.css, unexploredAlpha: u.alpha, remembered: r.css, rememberedAlpha: r.alpha, night: n.css, nightAlpha: land ? 0 : n.alpha };
-    // (in tasks of their own, after the sight was worked out: none holds the screen up for long;
-    // after a door the door itself comes first, painted meanwhile by the tiles' worker)
-    const door = fogDoors.current !== seen.doors;
-    fogDoors.current = seen.doors;
-    let timer = setTimeout(() => {
-      const explored = exploredPictures(seen.explored, mapSeen(place), seen.doors);
-      timer = setTimeout(() => {
-        const pic = paintFog(fogPicture.current, seen, sight, explored, colours);
-        if (pic === fogPicture.current) return;
-        fogPicture.current = pic;
-        // (counted on the page, for checks that the fog isn't painted again for nothing)
-        if (boxRef.current) boxRef.current.dataset.fogPaints = String(Number(boxRef.current.dataset.fogPaints ?? 0) + 1);
-        e.overlay.setFog(pic);
-        e.request();
-      });
-    }, door ? 80 : 0);
-    return () => clearTimeout(timer);
-  }, [engineState, seen.place, fog, fogLook, sight, seen.explored, fogTokens, seen.doors, seen.settings.time, styleTick]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ---- the light of the hour: a tint over the map, glowing fires and windows ----
-  const carriedLights = JSON.stringify(state.tokens.filter((t) => t.light).map((t) => [t.x, t.y, t.light]));
-  useLayoutEffect(() => {
-    const e = engineRef.current;
-    if (!e) return;
-    const carried = JSON.parse(carriedLights) as [number, number, number][];
-    const spec = place ? lightFor(place, hourOf(state.settings.time, state.settings.daylight), carried.map(([x, y, light]) => ({ x, y, light })), openRoofs) : null;
-    e.overlay.setLight(spec);
-    // (the textured map's darkened screen edges, as on the approved test scene)
-    e.setVignette(tex ? (spec?.vignette ?? null) : null);
-    e.request();
-  }, [engineState, place, state.settings.time, state.settings.daylight, carriedLights, tex, openRoofs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { sunUrl, sunHour } = useMapPaint({ engineRef, engineState, sourceRef, boxRef, walker, fogPicture, state, seen, place, gone, hour, art, openRoofs, roofs, showLocks, gridOn, tex, styleTick, living, fog, fogLook, sight });
 
   // ---- what changes during play, for the PixiJS layers ----
   // (the tap area covers the way's picture: a cave's mouth, stairs, a trapdoor)
