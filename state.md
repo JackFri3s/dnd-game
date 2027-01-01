@@ -6,14 +6,12 @@ Keep this under 40 lines: replace, don't add. The to-do list holds what's next; 
 Merging a paused branch: fight helpers are now in `components/fight.ts`, wall drawing in `map/walls.ts`, power effects in `board/fx/powers.ts`.
 `Combat.tsx` is gone: `targeting.ts`, `TargetBar`, `RollResult`, `CombatBar`, `CombatPanel`, `TurnUse`, `MonsterAttacks`, `TokenStatus`, `InitiativeBar`,
 `MonsterPicker`, `monsters.ts` (all in `components/`).
-**Live too:** smoother animations (the living map draws 30 a second, phones too; a slowed device recovers; walks don't jump) and living world round 1: blowing snow and sand, cats, flags and washing, flames indoors (the living map runs in buildings, without `wind.ts`), villagers busy where they stand. Next: daily schedules, then errands (`village2/round2-findings.md` in project files).
-**Not live, waits for Noah:** calmer, lighter living map (`anim2`, branch `claude/project-thread-vuuz9p`, film `anim-look/before-after.mp4`): trees sway only in their own shape, washing lines still, trees and water held during effects and walks. After schedules: animals and fog mist (`anim3`).
+**Live too:** smoother animations (the living map draws 30 a second, phones too; a slowed device recovers; walks don't jump) and living world round 1: blowing snow and sand, cats, flags and washing, flames indoors (the living map runs in buildings, without `wind.ts`), villagers busy where they stand. Next: daily schedules (not live yet), then errands (`village2/round2-findings.md` in project files).
+**Live too:** the calmer, lighter living map (trees sway only in their own shape, washing lines still, trees and water held during effects and walks) and the new sound (the DM's sound page, quieter tavern in fights, weapon and spell sounds). Later: animals and fog mist (`anim3`).
+**Not live:** the villagers' day (`nighthome1`, `claude/project-thread-2656hg`). Noah (1 January): they walk over objects, are laggy and move too quickly.
 Live too: `MapBoard.tsx` split (it keeps the taps, pan and drag; `components/mapboard/` has the camera, highlights, overlay spec, painting, engine, hit layer parts, types)
 and styles split into `client/src/styles/` (one file per area, `styles.css` only imports them, order matters; the email branch's `.sign-in-code` line goes in `styles/outside.css`).
 The living village went live with a switch, "Living map" (`board/living/`, `components/useLiving.ts`). The rest of the living world is to-do `village2`.
-
-**Not live, waiting for Noah:** branch `claude/project-thread-paq7q1`: the DM's sound page (speaker button), quieter tavern in fights, 23 new recordings
-(already in `ctm-dnd`), weapon and spell sounds, slight random variation on short sounds.
 
 ## Paused work
 Stopped by the usage limit, **not reviewed**: read each diff before merging. The branches are not on GitHub. They are in the private bucket `ctm-dnd-source`,
