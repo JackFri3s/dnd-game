@@ -14,7 +14,7 @@ Live too: `MapBoard.tsx` split (it keeps the taps, pan and drag; `components/map
 and styles split into `client/src/styles/` (one file per area, `styles.css` only imports them, order matters; the email branch's `.sign-in-code` line goes in `styles/outside.css`).
 The living village went live with a switch, "Living map" (`board/living/`, `components/useLiving.ts`). The rest of the living world is to-do `village2`.
 
-**Built, not live:** the test table (`/test`, branch `claude/project-thread-izvd4g`): waits for Noah's yes. Notes: `docs/UI.md`; ideas left out: project files `devtools/findings.md`.
+**Live too:** the test table (`/test`, linked in Settings): play a whole game alone on one device. Notes: `docs/UI.md`; ideas left out: project files `devtools/findings.md`.
 
 ## Paused work
 Stopped by the usage limit, **not reviewed**: read each diff before merging. The branches are not on GitHub. They are in the private bucket `ctm-dnd-source`,
