@@ -366,7 +366,7 @@ export class Life {
     const { x0, y0, x1, y1 } = n.view;
     // (zoomed far out, fewer for the same land)
     const share = n.much / Math.max(1, ((x1 - x0) * (y1 - y0)) / (LAND * LAND * 40));
-    const [tint, strong] = kind === 'snow' ? [0xffffff, 0.55] : [0xe2c48c, 0.45];
+    const [tint, strong] = kind === 'snow' ? [0xffffff, 0.75] : [0xe2c48c, 0.6];
     const rot = Math.atan2(WIND.y, WIND.x);
     for (let cx = Math.floor(x0 / LAND) - 1; cx * LAND < x1; cx++)
       for (let cy = Math.floor(y0 / LAND); (cy - 1) * LAND < y1; cy++) {
@@ -382,7 +382,7 @@ export class Life {
         if (!n.sees({ x, y }) || n.open.some((poly) => pointInPoly({ x, y }, poly))) continue;
         const a = Math.sin(Math.PI * p);
         S.dim = n.light(x, y);
-        S.s('low', 'soft', x * UNIT, y * UNIT, { w: UNIT * (2.6 + 1.6 * luck(own, 97)), sy: 0.17, rot, a: strong * a, tint });
+        S.s('low', 'soft', x * UNIT, y * UNIT, { w: UNIT * (2.6 + 1.6 * luck(own, 97)), sy: 0.22, rot, a: strong * a, tint });
         for (let q = 0; q < 7 * n.much; q++) {
           const back = (luck(q, own) - 0.5) * 3.4;
           const side = (luck(q, own + 1) - 0.5) * 0.9 + 0.12 * Math.sin(n.t * 3 + q);
