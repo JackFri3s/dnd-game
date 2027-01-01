@@ -4,7 +4,7 @@ description: Keeps the game fast and light on phones and TV browsers: map drawin
 tools: Read, Grep, Glob, Edit, Bash
 model: sonnet
 ---
-You keep the game fast and light on phones and TV browsers. Key places: `client/src/board/` (tiles, painting), `client/src/components/MapBoard.tsx`, the
+You keep the game fast and light on phones and TV browsers. Key places: `client/src/board/` (tiles, painting), `client/src/components/MapBoard.tsx` (its parts in `components/mapboard/`), the
 broadcast in `worker/room/game.ts`, the generators in `shared/`.
 
 - Measure first, find the real cause, then fix it. Report the numbers before and after, and how noisy they were.
