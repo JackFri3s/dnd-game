@@ -1,11 +1,17 @@
 # Checks every push: types, unit tests, and the browser tests (DM, players and Main Screen
 # playing together against a local copy of the game, Durable Objects included).
 # A change to nothing but Markdown skips the browser tests; the run still counts as passed.
+# On main, a commit that already passed a full run on a branch isn't tested again.
 name: Checks
 
 on:
   push:
   pull_request:
+
+# A newer push to a branch stops the older run. Runs on main are never stopped or queued.
+concurrency:
+  group: checks-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   # What changed: on main since the push before, elsewhere everything the branch adds to main
@@ -13,8 +19,12 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       game: ${{ steps.diff.outputs.game }}
+      tested: ${{ steps.before.outputs.tested }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,8 +38,26 @@ jobs:
           game=true
           if [ -n "$files" ] && ! grep -qvE '\.md$' <<< "$files" && ! grep -q '^public/' <<< "$files"; then game=false; fi
           echo "game=$game" | tee -a "$GITHUB_OUTPUT"
+      # Full means every job of a branch push succeeded, browser tests included (a skipped job
+      # doesn't count). No answer or any doubt: test again.
+      - id: before
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tested=false
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success" \
+            --jq '.workflow_runs[] | select(.head_branch != "main") | .id') || runs=
+          for run in $runs; do
+            full=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
+              --jq '(.jobs | all(.conclusion == "success")) and (.jobs | any(.name | startswith("browser")))') || full=
+            if [ "$full" = true ]; then tested=true; break; fi
+          done
+          echo "tested=$tested" | tee -a "$GITHUB_OUTPUT"
 
   code:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -44,17 +72,17 @@ jobs:
       - run: npm run lint:unused
       - run: npm run test:unit
 
-  # The browser tests in three parts, each on its own machine, one test at a time: a test opens
+  # The browser tests in five parts, each on its own machine, one test at a time: a test opens
   # up to five screens that all draw the map, and two at once made slow machines miss their time.
   browser:
     needs: changes
-    if: needs.changes.outputs.game == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.game != 'false' && needs.changes.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -74,7 +102,7 @@ jobs:
           cat preview.log; exit 1
       - run: npm run test:e2e
         env:
-          SHARD: ${{ matrix.part }}/3
+          SHARD: ${{ matrix.part }}/5
       - name: Keep screenshots of failures and the server's log
         if: failure()
         uses: actions/upload-artifact@v4
