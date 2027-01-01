@@ -22,8 +22,9 @@ curl -s "https://api.github.com/repos/JackFri3s/dnd-game/actions/runs?head_sha=<
   | python3 -c "import sys,json; r=json.load(sys.stdin)['workflow_runs']; print([(x['name'],x['status'],x['conclusion']) for x in r])"
 ```
 - Wait with a background loop (no foreground `sleep`).
+- A newer push to a branch cancels the older run. On `main`, a commit that already passed a full run shows its jobs as skipped.
 - `conclusion` must be `success`. On `failure`, look at the failed job (`gh run view <id> --log-failed` or the
-  `test-output-1`, `-2` or `-3` artifact), fix it, and start again from step 1. Never deploy past a red run.
+  `test-output-1` to `-5` artifact), fix it, and start again from step 1. Never deploy past a red run.
 
 ## 4. Push to main
 ```bash

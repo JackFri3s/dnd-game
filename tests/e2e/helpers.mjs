@@ -242,8 +242,8 @@ export async function dragNear(page, who, anchor, dx, dy) {
 
 /** Whether a token is inside the visible part of a page. */
 export async function visible(page, name) {
-  if (!(await page.getByTestId(`token-${name}`).count())) return false;
-  const box = await page.getByTestId(`token-${name}`).boundingBox();
+  // (read in one go: a token can go between counting it and measuring it, and measuring would wait for it)
+  const box = await page.getByTestId(`token-${name}`).evaluateAll(([e]) => e?.getBoundingClientRect().toJSON());
   const vp = page.viewportSize();
   return !!box && box.x > 0 && box.y > 0 && box.x + box.width < vp.width && box.y + box.height < vp.height;
 }
