@@ -2,19 +2,28 @@
 // all three with the processor slowed 4x (a mid-range phone).
 //
 //   node scripts/tap-speed.mjs --base http://localhost:4199 [--place village|inn] [--json FILE] [--budget]
+//   node scripts/tap-speed.mjs --base http://localhost:4199 --compare http://localhost:4198 [--pairs N]
 //
 // For each kind of tap (selecting a character, a monster, an NPC or someone in the scenery,
 // moving a token, doors, chests, ways in) it gives:
 //   answer  ms from the tap until its answer shows on the device that tapped (a card, the token
 //           where it was dropped, the door opening on the Main Screen)
 //   frozen  the longest stretch each device was busy (no frames, no taps) in the 1.5 s after it
-// --budget fails (exit 1) when an answer never comes or takes over ANSWER ms, or a device
-// freezes for over FROZEN ms. --profile NAME saves CPU profiles of that tap.
+// --compare URL is the check: N runs of that build (main) and N of this one, taking turns, judged
+// on their medians (scripts/tap-judge.ts). What looks slower gets a second look before it fails (exit 1).
+// About 4 minutes a run. The medians of both are printed, so a slow creep over releases shows.
+// --budget fails (exit 1) when, in one run, an answer never comes or takes over ANSWER ms, or a
+// device freezes for over FROZEN ms: a single run swings too much to be the check.
+// --profile NAME saves CPU profiles of that tap.
 // Needs `npm run build` and a server running (with the packs' art in art-build/ the map has it, as
 // on the live site: the taps start once it is loaded and painted).
 import { chromium, devices } from 'playwright';
-import { writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { addMonster, centre, makePlace, openMore, startGame } from '../tests/e2e/helpers.mjs';
+import { medians, slower } from './tap-judge.ts';
 
 // The budget, for a phone 4x slower than this computer. (In a headless browser every frame that
 // draws the map costs about 50-150 ms by itself: graphics are done without a graphics card.)
@@ -30,6 +39,43 @@ const budget = args.includes('--budget');
 const profileName = opt('profile', null);
 // --only TEXT: just the taps with TEXT in their name (a quick look at one of them)
 const only = opt('only', '');
+
+const other = opt('compare', null);
+if (other) process.exit(compare(other, Number(opt('pairs', 5))));
+
+/** Runs this script against both builds, taking turns, and judges. The exit code. */
+function compare(main, pairs) {
+  const dir = mkdtempSync(join(tmpdir(), 'taps-'));
+  const all = { main: [], this: [] };
+  const look = (n) => {
+    const got = { main: [], this: [] };
+    for (let i = 0; i < n; i++)
+      for (const [which, url] of [['main', main], ['this', base]]) {
+        const file = join(dir, `${which}-${all[which].length}.json`);
+        const done = spawnSync(process.execPath, [import.meta.filename, '--base', url, '--place', where, '--json', file], { encoding: 'utf8' });
+        if (done.status !== 0) throw new Error(`a run against ${url} failed:\n${done.stdout}${done.stderr}`);
+        const run = JSON.parse(readFileSync(file, 'utf8'));
+        got[which].push(run);
+        all[which].push(run);
+        console.log(`run ${all[which].length} of ${which} done`);
+      }
+    return got;
+  };
+  const first = look(pairs);
+  let failed = slower(first.main, first.this);
+  if (failed.length) {
+    console.log(`looks slower: ${failed.join(', ')}. A second look, 3 more runs each.`);
+    const second = look(3);
+    const again = slower(second.main, second.this);
+    failed = failed.filter((k) => again.includes(k));
+  }
+  const [was, is] = [medians(all.main), medians(all.this)];
+  console.log(`\nmedians (ms)${' '.repeat(34)}main  this`);
+  for (const [key, ms] of was) console.log(`${key.padEnd(44)} ${String(Math.round(ms)).padStart(5)} ${String(Math.round(is.get(key) ?? NaN)).padStart(5)}`);
+  if (json) writeFileSync(json, JSON.stringify(all, null, 1));
+  console.log(failed.length ? `\nSLOWER than main: ${failed.join(', ')}` : '\nNot slower than main.');
+  return failed.length ? 1 : 0;
+}
 
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 /** Every page keeps its long tasks (the browser's own measure of "busy, can't answer"). */
@@ -76,14 +122,18 @@ const pages = { dm, phone: ana, main: table };
 for (const p of Object.values(pages)) {
   await p.getByTestId('art-credit').first().waitFor({ state: 'attached', timeout: 15000 }).catch(() => {});
 }
+/** Painted, and nothing being worked out any more, as the hour's shadows, for a few seconds. */
+const quiet = (p) => p.waitForFunction(() => document.querySelector('[data-painted="yes"]') && performance.now() - Math.max(0, ...window.__taps.long.map((l) => l.at + l.ms)) > 3000, null, { timeout: 60000, polling: 200 }).catch(() => {});
 for (const p of Object.values(pages)) {
-  // (painted, and nothing being worked out any more, as the hour's shadows, for a few seconds)
-  await p.waitForFunction(() => document.querySelector('[data-painted="yes"]') && performance.now() - Math.max(0, ...window.__taps.long.map((l) => l.at + l.ms)) > 3000, null, { timeout: 60000, polling: 200 }).catch(() => {});
+  await quiet(p);
   const cdp = await p.context().newCDPSession(p);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   p.cdp = cdp;
 }
 await dm.waitForTimeout(2000);
+// (from here on every device's longest freeze counts, whenever it comes)
+const began = {};
+for (const [k, p] of Object.entries(pages)) began[k] = await p.evaluate(() => performance.now());
 
 /** A finger on the screen: a tap, or a drag (touch events, as a phone sends them). */
 async function touch(p, from, to = null) {
@@ -132,6 +182,8 @@ const rows = [];
 async function measure(who, name, act, answers, { from = 'start' } = {}) {
   if (!name.includes(only)) return;
   const p = pages[who];
+  // (the fight has just begun: its camera and panels would be timed with the tap)
+  if (name.startsWith('fight:')) for (const q of Object.values(pages)) await quiet(q);
   await p.waitForTimeout(500);
   const starts = {};
   for (const [k, q] of Object.entries(pages)) starts[k] = await q.evaluate(() => performance.now());
@@ -274,7 +326,10 @@ if (await ana.getByTestId('end-turn').count()) {
   await measure('phone', 'fight: choose Shove', () => ana.getByTestId('action-shove').dispatchEvent('pointerdown').then(() => ana.getByTestId('action-shove').dispatchEvent('click')), [[ana, q('[data-testid="local-highlight"]')]]);
 }
 
-if (json) writeFileSync(json, JSON.stringify({ place: where, rows }, null, 1));
+const longest = {};
+for (const [k, p] of Object.entries(pages)) longest[k] = Math.round(await p.evaluate((s) => Math.max(0, ...window.__taps.long.filter((l) => l.at >= s).map((l) => l.ms)), began[k]));
+console.log(`longest freeze: ${Object.entries(longest).map(([k, ms]) => `${k} ${ms}`).join('  ')}`);
+if (json) writeFileSync(json, JSON.stringify({ place: where, rows, longest }, null, 1));
 if (t.errors.length) console.log('errors on a page:', t.errors.join(' | '));
 await browser.close();
 const over = rows.filter((r) => r.answer === null || r.answer > ANSWER || Math.max(r.frozen_dm, r.frozen_phone, r.frozen_main) > FROZEN);
