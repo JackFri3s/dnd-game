@@ -1,3 +1,4 @@
+import { NewPlayers } from '../components/NewPlayers.tsx';
 import type { Point } from '../../../shared/geometry.ts';
 import { useDmUnread } from '../components/Handouts.tsx';
 import { RestAsks } from '../components/Rest.tsx';
@@ -520,6 +521,7 @@ export function DmGame({ store, state, undo }: { store: GameStore; state: RoomSt
           </p>
         )}
         <RestAsks store={store} state={state} />
+        <NewPlayers store={store} state={state} />
         {!preview && <DarkHint store={store} state={state} />}
         {state.xpPending && !(panel === 'party' && partyTab === 'loot') && (
           <button

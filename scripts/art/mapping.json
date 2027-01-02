@@ -1383,10 +1383,9 @@
   },
   "furniture:mushrooms": {
    "files": [
-    "core:!Core_Settlements/Clutter/Food/Vegetables/Mushroom_Brown_A1_1x1.webp",
-    "core:!Core_Settlements/Clutter/Food/Vegetables/Mushroom_Brown_A2_1x1.webp",
-    "core:!Core_Settlements/Clutter/Food/Vegetables/Mushroom_White_A1_1x1.webp",
-    "core:!Core_Settlements/Clutter/Food/Vegetables/Mushroom_White_A2_1x1.webp"
+    "core:Underdark/!Wilderness/Flora/Mushrooms/Mushroom_Large_Brown_C6_1x1.webp",
+    "core:Underdark/!Wilderness/Flora/Mushrooms/Mushroom_Large_Brown_C8_1x1.webp",
+    "core:Underdark/!Wilderness/Flora/Mushrooms/Mushroom_Large_Brown2_B3_1x1.webp"
    ],
    "as": "object",
    "aspect": 1,

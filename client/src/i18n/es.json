@@ -2755,5 +2755,15 @@
 "Horse": "Caballo",
 "Effects": "Efectos",
 "Volume here": "Volumen aquí",
-"Shortened and made as loud as the rest.": "Acortados e igualados en volumen con el resto."
+"Shortened and made as loud as the rest.": "Acortados e igualados en volumen con el resto.",
+  "I'm new: I'll find my class in the game": "Soy nuevo: encontraré mi clase en el juego",
+  "{} is new.": "{} es nuevo.",
+  "{} is new to the game.": "{} es nuevo en el juego.",
+  "Start on the tutorial map": "Empezar en el mapa de tutorial",
+  "Making the village…": "Creando la aldea…",
+  "Learn here": "Aprender aquí",
+  "{} learned a class: {}.": "{} aprendió una clase: {}.",
+  "Not now.": "Ahora no.",
+  "You already have a class.": "Ya tienes una clase.",
+  "Walk up to the place that teaches it first.": "Acércate primero al lugar que la enseña."
 }

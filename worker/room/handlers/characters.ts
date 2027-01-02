@@ -1,3 +1,4 @@
+import { SCHOOL_CLASSES, schoolAt } from '../../../shared/schools.ts';
 import { turnTo } from '../turning.ts';
 import { playersSee } from '../players.ts';
 import srd from '../../../client/src/rules/srd-2024.json' with { type: 'json' };
@@ -380,6 +381,31 @@ export const charactersRequests = {
     if (problem) throw new GameError(problem);
     game.notifyRole(room, 'dm', `${me!.name} asks to play ${c.name}. If that's right, give it to them in the Characters list.`);
     return { claimed: false } satisfies Requests['character:claim']['result'];
+  },
+
+  'school:learn': async (ctx, msg) => {
+    const { game, room, me } = ctx;
+    requireRole(me, 'player');
+    if (room.phase !== 'playing' || room.combat) throw new GameError('Not now.');
+    const mine = Object.values(room.characters).find((c) => c.ownerId === me!.id);
+    // (a class is changed only by a newcomer, before their first fight)
+    if (!me!.isNew) throw new GameError('You already have a class.');
+    const token = Object.values(room.tokens).find((t) => t.ownerId === me!.id && t.kind === 'player' && !t.left);
+    const school = token && schoolAt(room.places[room.placeId], token);
+    const c = sanitizeCharacter(msg.character);
+    if (!school || !SCHOOL_CLASSES[school].includes(c.classIndex)) throw new GameError('Walk up to the place that teaches it first.');
+    // A fresh first-level character, whatever the screen sent.
+    Object.assign(c, { id: `c${crypto.randomUUID().slice(0, 8)}`, ownerId: me!.id, level: 1, xp: 0, updatedAt: Date.now() });
+    delete c.multiclass;
+    delete c.levelGranted;
+    if (mine) {
+      delete room.characters[mine.id];
+      delete token!.characterId;
+    }
+    room.characters[c.id] = c;
+    syncCharacterToken(room, c);
+    game.notifyRole(room, 'dm', `${me!.name} learned a class: ${c.name}.`);
+    return game.commit(room);
   },
 
   'character:retire': async (ctx, msg) => {

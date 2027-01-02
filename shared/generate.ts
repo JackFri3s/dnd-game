@@ -22,6 +22,7 @@ import { bridgeRiver } from './village/river.ts';
 import { laySquare } from './village/square.ts';
 import { BIG, builders, innScale } from './village/builders.ts';
 import { placeSchools } from './village/schools.ts';
+import { schoolSpots } from './schools.ts';
 import { linePlots } from './village/frontage.ts';
 import { fillStreets } from './village/streets.ts';
 import { dressSquare } from './village/market.ts';
@@ -60,6 +61,7 @@ function generateVillage(seed: number, ctx: PlaceContext, name?: string, town = 
   // (numbers to hundredths, angles to thousandths: the same map, a third smaller to send)
   place.features = place.features.map((x) => tidy(x));
   place.walls = place.walls.map((wl) => wl.map(r2));
+  if (!town && ctx.schools?.length) place.schools = schoolSpots(ctx.schools, place.features, place.entrances);
   return place;
 }
 

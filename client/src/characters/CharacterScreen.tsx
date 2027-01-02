@@ -25,15 +25,18 @@ export function CharacterScreen({
   character,
   editable,
   onClose,
+  learn,
 }: {
   store: GameStore;
   character: Character | null;
   editable: boolean;
   onClose: () => void;
+  /** Learning a class at a place: straight to a quick character of one of these. */
+  learn?: string[];
 }) {
   const game = useGame(store);
   const rules = useRules(game.state?.homebrew);
-  const [mode, setMode] = useState<Mode>(character ? 'sheet' : 'choose');
+  const [mode, setMode] = useState<Mode>(learn ? 'quick' : character ? 'sheet' : 'choose');
   const [lastRoll, setLastRoll] = useState<DiceRoll | null>(null);
   const [claimNote, setClaimNote] = useState<string | null>(null);
   // Back on a new phone: characters whose player isn't connected can be asked for.
@@ -180,7 +183,13 @@ export function CharacterScreen({
         ) : mode === 'levelup' && character ? (
           <LevelUp character={character} rules={rules} rollDice={(label, groups, modifier) => rollDice(label, groups, modifier)} onSave={saveAndShow} onCancel={() => setMode('sheet')} />
         ) : mode === 'quick' ? (
-          <QuickRoll rules={rules} rollDice={(label, groups) => rollDice(label, groups)} onSave={saveAndShow} onCancel={() => setMode('choose')} />
+          <QuickRoll
+            rules={rules}
+            rollDice={(label, groups) => rollDice(label, groups)}
+            classes={learn}
+            onSave={learn ? async (c) => (await store.request('school:learn', { character: c }), onClose()) : saveAndShow}
+            onCancel={learn ? onClose : () => setMode('choose')}
+          />
         ) : mode === 'builder' ? (
           <CharacterBuilder rules={rules} rollDice={(label, groups) => rollDice(label, groups)} onSave={saveAndShow} onCancel={() => (character ? setMode('sheet') : setMode('choose'))} />
         ) : mode === 'editor' ? (

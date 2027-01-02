@@ -801,7 +801,9 @@ function circleRoom(k: Kit) {
 function stage(k: Kit) {
   const at = k.place('stage', 4, 3, { corner: 1 }) ?? k.place('stage', 3, 2, { corner: 1 }) ?? k.place('stage', 2, 2, { corner: 1 });
   if (!at) return;
-  for (const [kind, w] of [['lute', 1], ['harp', 2], ['drum', 1]] as const) k.place(kind, w, 1, { near: mid(at), maxd: 4 });
+  // (the instruments stand on the stage itself, so there is always room for them)
+  for (const [kind, w, x, y] of [['harp', 2, 1, 0.5], ['lute', 1, 0.5, at.h - 0.5], ['drum', 1, at.w - 0.5, at.h - 0.5]] as const)
+    k.add({ t: 'furniture', kind, x: at.X + x, y: at.Y + y, w, h: 1, a: at.a });
 }
 
 /** The inn's back room: a table for cards behind a shut door, and what came in the back way. */

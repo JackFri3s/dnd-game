@@ -11,7 +11,7 @@ import type { Buff } from './effects.ts';
 import type { Woken } from './folk.ts';
 import type { Point } from './geometry.ts';
 import type { Homebrew, HomebrewClass, HomebrewItem, HomebrewSpecies, HomebrewSpell } from './homebrew.ts';
-import type { BuildingPart, DoorState, Entrance, Feature, Place, PlaceContext, StreamBit } from './places.ts';
+import type { BuildingPart, DoorState, Entrance, Feature, Place, PlaceContext, SchoolSpot, StreamBit } from './places.ts';
 import type { Area, Attempt, CampaignSettings, Combat, DiceRoll, Handout, Highlight, HouseRules, MasteryMark, Member, Message, PartyStash, PendingXp, Recap, RegionPlace, RegionShown, RestAsk, RollOutcome, RoomState, SoundSettings, Strike, TableSettings, TimedEffect, Token, TokenStats, TurnUse } from './protocol.ts';
 import type { Quest } from './quests.ts';
 import type { Character, CharacterChoices, CharacterItem } from './rules.ts';
@@ -51,7 +51,7 @@ export function strip<T>(value: T, rule: Rule): T {
   return out as T;
 }
 
-const member = rules<Member>()({ id: 'all', role: 'all', name: 'all', seat: 'all', autoSeat: 'all', color: 'all', connected: 'all', physicalDice: 'all', coDm: 'all' });
+const member = rules<Member>()({ id: 'all', role: 'all', name: 'all', seat: 'all', autoSeat: 'all', color: 'all', connected: 'all', physicalDice: 'all', coDm: 'all', isNew: 'all' });
 
 const tableSettings = rules<TableSettings>()({
   pxPerMm: 'all',
@@ -414,11 +414,14 @@ const entrance = rules<Entrance>()({ id: 'all', name: 'all', kind: 'all', buildi
 
 const placeContext = rules<PlaceContext>()({ description: 'all', mood: 'all', size: 'all', level: 'all', biome: 'all', underground: 'all', schools: 'all' });
 
+const schoolSpot = rules<SchoolSpot>()({ kind: 'all', poly: { x: 'all', y: 'all' } });
+
 const doorState = rules<DoorState>()({ open: 'all', locked: 'dm', broken: 'all', damage: 'dm', secret: 'dm', found: 'dm' });
 
 const trap = rules<Trap>()({ id: 'all', kind: 'all', x: 'all', y: 'all', r: 'all', found: 'all', disarmed: 'all', sprung: 'all' });
 
 export const place = rules<Place>()({
+  schools: schoolSpot,
   id: 'all',
   name: 'all',
   kind: 'all',

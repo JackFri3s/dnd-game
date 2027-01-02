@@ -48,6 +48,8 @@ export interface Member {
   physicalDice?: boolean;
   /** A second Dungeon Master, helping the first (joined with the campaign key). */
   coDm?: boolean;
+  /** A player who said they are new: no class needed to walk about, and it can still be changed until their first fight. */
+  isNew?: boolean;
 }
 
 export type Phase = 'lobby' | 'playing';
@@ -758,7 +760,7 @@ export interface RoomPeek {
 /** Requests a device can send over the WebSocket, and what each one answers. */
 export interface Requests {
   // A second DM joins as co-DM with the campaign's key (or when the campaign is already on their device).
-  join: { args: { role: 'player' | 'dm'; name: string; seat: SeatId | null; coDmKey?: string }; result: { member: Member } };
+  join: { args: { role: 'player' | 'dm'; name: string; seat: SeatId | null; coDmKey?: string; isNew?: boolean }; result: { member: Member } };
   rejoin: { args: Record<string, never>; result: { member: Member } };
   leave: { args: Record<string, never>; result: null };
   /** A player: a code that makes another device (the installed app, a new phone) theirs. Works once, for a few minutes. */
@@ -904,6 +906,8 @@ export interface Requests {
   'spell:summon': { args: { casterId: string; spell: string; slotLevel: number; monster: string; name: string; stats: TokenStats; speedFt: number; count: number; cast?: SpellCast }; result: null };
   'spell:revive': { args: { casterId: string; spell: string; targetId: string; slotLevel?: number; cast?: SpellCast }; result: { roll: DiceRoll | null } };
   /** A player gives up their character (dead, or retired): it stays in the game, without a player. */
+  // A newcomer standing at a place that teaches a class becomes that class.
+  'school:learn': { args: { character: Character }; result: null };
   'character:retire': { args: { characterId: string }; result: null };
   'item:use': { args: { tokenId: string; item: number; targetId?: string; resist?: string }; result: { roll: DiceRoll | null } };
   'combat:heal': { args: { healerId: string | null; targetId: string; label: string; dice: { count: number; sides: number }[]; bonus: number; cast?: SpellCast }; result: { roll: DiceRoll } };

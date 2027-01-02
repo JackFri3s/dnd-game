@@ -55,8 +55,11 @@ async function join(game: Game, room: StoredRoom, { memberId, deviceId, oldPage 
   const autoSeat = !req.seat && (existing ? !!existing.autoSeat || !existing.seat : true);
   const used = new Set(players.map((p) => p.color));
   const color = existing?.color ?? PLAYER_COLORS.find((c) => !used.has(c)) ?? PLAYER_COLORS[0];
-  const member: StoredMember = { id: memberId, role: 'player', name, seat, color, ...(autoSeat && seat ? { autoSeat: true } : {}) };
+  // New stays new (a phone that reconnects says nothing of it); someone with a character already isn't.
+  const isNew = existing?.isNew || (req.isNew === true && !Object.values(room.characters).some((c) => c.ownerId === memberId));
+  const member: StoredMember = { id: memberId, role: 'player', name, seat, color, ...(autoSeat && seat ? { autoSeat: true } : {}), ...(isNew ? { isNew: true } : {}) };
   room.members[memberId] = member;
+  if (isNew && !existing) game.notifyRole(room, 'dm', `${name} is new to the game.`);
   // Their character's token (if any) keeps the character's name; it comes back if it was parked.
   if (room.phase === 'playing') ensurePlayerToken(room, member);
   return member;

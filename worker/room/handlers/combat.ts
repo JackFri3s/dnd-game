@@ -13,7 +13,7 @@ import { roundPassesOutside } from '../time.ts';
 import { actTogether, addCondition, buffRoll, characterOf, checkBonus, exhaustionPenalty, coverOf, damage, endConcentration, hasCondition, heal, hpOf, isTurnOf, markUsed, monsterOf, marksAtTurnEnd, marksAtTurnStart, monsterXp, planUse, profOf, pushAway, releaseGrapple, rollInitiative, rollSave, saveMode, saveOf, sortOrder, stabilize, tidyTimed } from '../rules.ts';
 import { GameError, type Handlers, type StoredRoom } from '../types.ts';
 import { addLog } from '../world.ts';
-import { rollerOf } from '../tokens.ts';
+import { rollerOf, ensurePlayerToken } from '../tokens.ts';
 import { requireSeen } from './attacks.ts';
 import { d20Roll, randomInt } from '../dice.ts';
 import { type Ability, classLevels } from '../../../shared/rules.ts';
@@ -196,9 +196,14 @@ export const combatRequests = {
     const { game, room, me } = ctx;
     requireRole(me, 'dm');
     // Not a parked token (its player left the game).
-    const ids = (Array.isArray(msg.tokenIds) ? msg.tokenIds : []).filter((id) => room.tokens[id] && !room.tokens[id].left);
+    // (nor a newcomer still without a class: they are off the map until it is over)
+    const newcomer = (t: Token) => t.kind === 'player' && !t.characterId && !!room.members[t.ownerId ?? '']?.isNew;
+    const ids = (Array.isArray(msg.tokenIds) ? msg.tokenIds : []).filter((id) => room.tokens[id] && !room.tokens[id].left && !newcomer(room.tokens[id]));
     if (!ids.length) throw new GameError('Choose who is in the fight.');
     const surprised = (Array.isArray(msg.surprised) ? msg.surprised : []).filter((id) => ids.includes(id));
+    for (const t of Object.values(room.tokens)) if (newcomer(t)) delete room.tokens[t.id];
+    // From their first fight on, a newcomer's class is theirs.
+    for (const m of Object.values(room.members)) if (Object.values(room.characters).some((c) => c.ownerId === m.id)) delete m.isNew;
     // A fight ends any Short Rest under way: resting afterwards is a new rest.
     delete room.shortRest;
     // What's left of the last fight's ammunition is lost: from here on it's this fight's.
@@ -316,6 +321,8 @@ export const combatRequests = {
     if (total > 0) room.xpPending = { total: total + (room.xpPending?.total ?? 0), from: [...(room.xpPending?.from ?? []), ...beaten.map((b) => b.name)].slice(0, 60) };
     if (room.combat) addLog(room, beaten.length ? `A fight in ${room.places[room.placeId].name}: ${beaten.map((b) => b.name).join(', ')} beaten.` : `A fight in ${room.places[room.placeId].name}.`);
     room.combat = null;
+    // (newcomers come back)
+    for (const m of Object.values(room.members)) if (m.isNew) ensurePlayerToken(room, m);
     for (const t of Object.values(room.tokens)) {
       delete t.shielded;
       delete t.marks;

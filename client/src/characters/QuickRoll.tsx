@@ -11,13 +11,16 @@ export function QuickRoll({
   rollDice,
   onSave,
   onCancel,
+  classes,
 }: {
   rules: RulesData;
   rollDice: (label: string, groups: { count: number; sides: number; dropLowest?: number }[]) => Promise<DiceRoll>;
   onSave: (c: Character) => Promise<unknown>;
   onCancel: () => void;
+  /** Only these classes (a place that teaches them): one of them is always chosen. */
+  classes?: string[];
 }) {
-  const [choice, setChoice] = useState({ classIndex: '', speciesIndex: '', backgroundIndex: '', name: '' });
+  const [choice, setChoice] = useState({ classIndex: classes?.[0] ?? '', speciesIndex: '', backgroundIndex: '', name: '' });
   const [result, setResult] = useState<Character | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,11 +65,11 @@ export function QuickRoll({
     );
   }
 
-  const select = (label: string, key: 'classIndex' | 'speciesIndex' | 'backgroundIndex', options: { index: string; name: string }[]) => (
+  const select = (label: string, key: 'classIndex' | 'speciesIndex' | 'backgroundIndex', options: { index: string; name: string }[], only = false) => (
     <label>
       {label}
       <select value={choice[key]} onChange={(e) => setChoice({ ...choice, [key]: e.target.value })} aria-label={label}>
-        <option value="">Surprise me</option>
+        {!only && <option value="">Surprise me</option>}
         {options.map((o) => (
           <option key={o.index} value={o.index}>{o.name}</option>
         ))}
@@ -81,7 +84,7 @@ export function QuickRoll({
       </header>
       <h2>Roll me a character</h2>
       <p className="hint">Answer what you like, leave the rest to chance. The dice are rolled for everyone to see; you get a ready level-1 character to keep or roll again.</p>
-      {select('What class?', 'classIndex', rules.classes)}
+      {select('What class?', 'classIndex', classes ? rules.classes.filter((c) => classes.includes(c.index)) : rules.classes, !!classes)}
       {select('What species?', 'speciesIndex', rules.species)}
       {select('What background?', 'backgroundIndex', rules.backgrounds)}
       <label>

@@ -31,6 +31,7 @@ test('asked for, every village has a library, a yard and a range one can walk to
       assert.deepEqual([count('training dummy', 'training-yard'), count('rack', 'training-yard'), count('armor stand', 'training-yard'), count('archery target', 'archery-range'), count('quiver', 'archery-range'), count('hay', 'archery-range')], [3, 2, 2, 3, 3, 2], `${size} ${seed}`);
       const inn = features.find((f) => f.t === 'furniture' && f.kind === 'stage');
       assert.ok(inn, `${size} ${seed}: a stage at the inn`);
+      for (const kind of ['lute', 'harp', 'drum']) assert.ok(features.some((f) => f.t === 'furniture' && f.kind === kind), `${size} ${seed}: a ${kind} at the inn`);
       for (const kind of ['temple', 'inn'] as const) assert.ok(place.entrances.some((e) => e.building === kind), `${size} ${seed}: ${kind}`);
       assert.equal(count('mushrooms', 'grove'), 3, `${size} ${seed}: grove`);
       const spots: [string, { x: number; y: number }, number][] = [['library', door, 1.2], ['circle', circle, 2.2]];

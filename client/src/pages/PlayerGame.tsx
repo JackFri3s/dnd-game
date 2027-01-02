@@ -1,3 +1,4 @@
+import { SCHOOL_CLASSES, schoolAt } from '../../../shared/schools.ts';
 import { useArt } from '../art.ts';
 import { sameSide, spellsOn } from '../../../shared/spells.ts';
 import { toUnits } from '../../../shared/geometry.ts';
@@ -59,6 +60,8 @@ export function PlayerGame({
   // Your character's token (and any creatures you summoned, which you can switch to).
   const myTokens = state.tokens.filter((t) => t.ownerId === me.id);
   const myToken = myTokens.find((t) => myCharacter && t.characterId === myCharacter.id) ?? myTokens.find((t) => t.kind === 'player') ?? myTokens[0] ?? null;
+  // A newcomer standing where a class is taught may learn it (until their first fight).
+  const school = me.isNew && !state.combat && state.place && myToken ? schoolAt(state.place, myToken) : null;
   const [activeId, setActiveId] = useState<string | null>(null);
   const summon = activeId ? myTokens.find((t) => t.id === activeId && t.summon) ?? null : null;
   const [peekId, setPeekId] = useState<string | null>(null);
@@ -73,6 +76,7 @@ export function PlayerGame({
   // The actions card can be tucked away to see more of the map.
   const [tucked, setTucked] = useState(false);
   const [showCharacter, setShowCharacter] = useState(false);
+  const [learning, setLearning] = useState<string[] | null>(null);
   const [showShop, setShowShop] = useState(false);
   const [showBag, setShowBag] = useState(false);
   const [showQuests, setShowQuests] = useState(false);
@@ -640,6 +644,11 @@ export function PlayerGame({
           ) : (
             <>
             <WallWayBar store={store} state={state} token={myToken} />
+            {school && (
+              <button className="button primary block" onClick={() => setLearning(SCHOOL_CLASSES[school])} data-testid="learn-here">
+                Learn here
+              </button>
+            )}
             {!state.combat && <NearbyBar store={store} state={state} token={myToken} onShop={() => setShowShop(true)} onRoll={targeting.show} />}
             {picking ? (
               <FightSheet
@@ -698,6 +707,7 @@ export function PlayerGame({
           </div>
         </div>
       )}
+      {learning && <CharacterScreen store={store} character={null} editable learn={learning} onClose={() => setLearning(null)} />}
       {showCharacter && <CharacterScreen store={store} character={myCharacter} editable onClose={() => setShowCharacter(false)} />}
       {showShop && myToken && myCharacter && <ShopScreen store={store} state={state} token={myToken} character={myCharacter} rules={rules} onClose={() => setShowShop(false)} onRoll={targeting.show} />}
       {showBag && myCharacter && <BagScreen store={store} state={state} character={myCharacter} onClose={() => setShowBag(false)} />}

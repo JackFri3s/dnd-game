@@ -10,6 +10,7 @@ import { DiceAskDialog } from '../components/DiceAsk.tsx';
 import { useWakeLock } from '../wakeLock.ts';
 import { KeptOutList, RemoveButtons } from '../components/KeepOut.tsx';
 import { Icon } from '../components/Icon.tsx';
+import { NewPlayers } from '../components/NewPlayers.tsx';
 import { CarryOver, InstallInvite } from '../components/Install.tsx';
 import { UpdateCard } from '../components/UpdateCard.tsx';
 import { readKept } from '../kept.ts';
@@ -248,6 +249,7 @@ function JoinForm({
   const [code, setCode] = useState(linkCode ?? '');
   const [name, setName] = useState(() => read('dnd.name') ?? '');
   const [seat, setSeat] = useState<SeatId | null>(null);
+  const [isNew, setIsNew] = useState(false);
   const [preview, setPreview] = useState<RoomPeek | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -300,7 +302,7 @@ function JoinForm({
     setBusy(true);
     setError(null);
     try {
-      await store.join(code, { role, name, seat: role === 'player' ? seat : null, ...(askKey && coDmKey ? { coDmKey } : {}) });
+      await store.join(code, { role, name, seat: role === 'player' ? seat : null, ...(role === 'player' && isNew ? { isNew } : {}), ...(askKey && coDmKey ? { coDmKey } : {}) });
       write('dnd.name', name.trim());
       // This is the game now: a reload must not go back to an older one in the other role.
       saveSession(null, role === 'dm' ? 'player' : 'dm');
@@ -392,6 +394,13 @@ function JoinForm({
           <SeatPicker value={seat} taken={takenSeats} onChange={setSeat} />
           <p className="hint">{seat ? `Seat ${seatNumber(seat)}` : 'No seat chosen: the first free one will be used.'}</p>
         </fieldset>
+      )}
+
+      {role === 'player' && (
+        <label className="check">
+          <input type="checkbox" checked={isNew} onChange={(e) => setIsNew(e.target.checked)} data-testid="im-new" />
+          I'm new: I'll find my class in the game
+        </label>
       )}
 
       {role === 'player' && <CarryOver />}
@@ -616,6 +625,7 @@ function DmLobby({ store, state }: { store: GameStore; state: RoomState }) {
               </li>
             ))}
           </ul>
+          <NewPlayers store={store} state={state} />
           <KeptOutList store={store} state={state} run={run} />
           <p className="hint">Others can still join after the start: the code stays on the Main Screen.</p>
           <Suspense fallback={null}>

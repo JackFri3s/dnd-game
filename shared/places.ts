@@ -244,9 +244,16 @@ export interface PlaceContext {
 }
 
 export const SCHOOL_KINDS = ['library', 'training-yard', 'archery-range', 'grove', 'temple', 'inn'] as const;
+export interface SchoolSpot {
+  kind: SchoolKind;
+  poly: Point[];
+}
+
 export type SchoolKind = (typeof SCHOOL_KINDS)[number];
 
 export interface Place {
+  /** Where classes are learnt, if the village has such places (shared/schools.ts). */
+  schools?: SchoolSpot[];
   id: string;
   name: string;
   kind: PlaceKind;

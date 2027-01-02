@@ -173,8 +173,10 @@ export function addToken(
 export function ensurePlayerToken(room: StoredRoom, member: StoredMember) {
   const character = Object.values(room.characters).find((c) => c.ownerId === member.id);
   if (!character) {
-    // An empty token from an older version of the game goes.
-    for (const t of Object.values(room.tokens)) if (t.ownerId === member.id && t.kind === 'player' && !t.characterId) delete room.tokens[t.id];
+    const empty = Object.values(room.tokens).filter((t) => t.ownerId === member.id && t.kind === 'player' && !t.characterId);
+    // A newcomer walks about before they have a class (not in a fight); any other empty token goes.
+    if (!member.isNew || room.combat) for (const t of empty) delete room.tokens[t.id];
+    else if (!empty.length) addToken(room, { name: member.name, kind: 'player', color: member.color, ownerId: member.id, ...roomySpot(room, partyCentre(room) ?? room.view) });
     return;
   }
   const mine = tokenForCharacter(Object.values(room.tokens), character.id, member.id);
