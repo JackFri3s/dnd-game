@@ -38,6 +38,7 @@ const CONTAINERS: Record<string, string> = {
   sack: 'sack',
   desk: 'desk',
   shelf: 'shelves',
+  bookshelf: 'bookshelves',
   bones: 'pile of bones',
   rack: 'rack',
   workbench: 'workbench',
@@ -209,6 +210,7 @@ export function rollLoot(rng: Rng, kind: string, level: number): Loot {
       break;
     case 'desk':
     case 'shelf':
+    case 'bookshelf':
       if (rng.chance(0.5)) gold = coins(rng, tier, 'few');
       items.push(supply(rng, PAPERS));
       if (rng.chance(0.15)) items.push(magicItem(rng, tier));

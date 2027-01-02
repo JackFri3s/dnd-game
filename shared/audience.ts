@@ -412,7 +412,7 @@ const feature = rules<Feature>()({
 
 const entrance = rules<Entrance>()({ id: 'all', name: 'all', kind: 'all', building: 'all', x: 'all', y: 'all', targetId: 'all', hidden: 'all', embedded: 'all', bid: 'all' });
 
-const placeContext = rules<PlaceContext>()({ description: 'all', mood: 'all', size: 'all', level: 'all', biome: 'all', underground: 'all' });
+const placeContext = rules<PlaceContext>()({ description: 'all', mood: 'all', size: 'all', level: 'all', biome: 'all', underground: 'all', schools: 'all' });
 
 const doorState = rules<DoorState>()({ open: 'all', locked: 'dm', broken: 'all', damage: 'dm', secret: 'dm', found: 'dm' });
 

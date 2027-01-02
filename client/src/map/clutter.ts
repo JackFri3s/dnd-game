@@ -49,6 +49,12 @@ export const DRAWN_AS: Record<string, string> = {
   hoist: 'crate',
   font: 'urn',
   'spinning wheel': 'grindstone',
+  'training dummy': 'urn',
+  'archery target': 'barrel',
+  quiver: 'urn',
+  orb: 'urn',
+  'magic circle': 'circle',
+  bookshelf: 'shelf',
 };
 
 /** Without the art: heaps drawn as the things in them, one a square. */

@@ -3,7 +3,7 @@ import type { Requests, RoomState } from '../../../shared/protocol.ts';
 import type { Point } from '../../../shared/geometry.ts';
 import { doorStrength } from '../../../shared/checks.ts';
 import { TRAPS, TRAP_KINDS, type TrapKind } from '../../../shared/traps.ts';
-import { doorState, insideDoor, isTown, BUILDING_TYPES, MOODS, PLACE_KINDS, type BuildingType, type Entrance, type Npc, type Place, type PlaceContext, type PlaceKind, type PlaceSummary, type GenerateKind } from '../../../shared/places.ts';
+import { doorState, insideDoor, isTown, BUILDING_TYPES, MOODS, PLACE_KINDS, SCHOOL_KINDS, type BuildingType, type Entrance, type Npc, type Place, type PlaceContext, type PlaceKind, type PlaceSummary, type GenerateKind } from '../../../shared/places.ts';
 import { NPC_ROLES, generateFor, generatePlace, randomNpc } from '../../../shared/generate.ts';
 import { BIOMES, type Biome } from '../../../shared/biomes.ts';
 import { newSeed } from '../../../shared/random.ts';
@@ -617,12 +617,13 @@ function NewPlaceForm({ partyLevel, onPreview }: { partyLevel: number; onPreview
   const [level, setLevel] = useState(partyLevel);
   const [underground, setUnderground] = useState<UndergroundKind | undefined>(undefined);
   const [biome, setBiome] = useState<Biome>('woodland');
+  const [schools, setSchools] = useState(false);
   return (
     <form
       className="stack-sm"
       onSubmit={(e) => {
         e.preventDefault();
-        onPreview({ kind, building, name: name.trim() || undefined, seed: newSeed(), context: { description, mood, size, level, ...(kind !== 'building' && kind !== 'blank' ? { biome } : {}), ...(underground && (kind === 'cave' || kind === 'dungeon') ? { underground } : {}) } });
+        onPreview({ kind, building, name: name.trim() || undefined, seed: newSeed(), context: { description, mood, size, level, ...(kind !== 'building' && kind !== 'blank' ? { biome } : {}), ...(underground && (kind === 'cave' || kind === 'dungeon') ? { underground } : {}), ...(schools && kind === 'village' ? { schools: [...SCHOOL_KINDS] } : {}) } });
       }}
       data-testid="new-place-form"
     >
@@ -682,6 +683,12 @@ function NewPlaceForm({ partyLevel, onPreview }: { partyLevel: number; onPreview
           </button>
         ))}
       </div>
+      {kind === 'village' && (
+        <label className="check">
+          <input type="checkbox" checked={schools} onChange={(e) => setSchools(e.target.checked)} data-testid="place-schools" />
+          Add a library, a training yard and an archery range
+        </label>
+      )}
       <label className="inline-label">
         Party level (for monsters)
         <input type="number" min={1} max={20} value={level} onChange={(e) => setLevel(Math.max(1, Math.min(20, Number(e.target.value) || 1)))} style={{ width: 80 }} />

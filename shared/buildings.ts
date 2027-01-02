@@ -125,6 +125,7 @@ const ROOMS: Record<BuildingType, string[]> = {
   mill: ['mill floor', 'storeroom'],
   stable: ['stable', 'tack room'],
   tower: ['guard room'],
+  library: ['library', 'circle room'],
 };
 
 /** Extra rooms for wings, by kind of building. */
@@ -141,6 +142,7 @@ const WING_ROOMS: Record<BuildingType, string[]> = {
   mill: ['storeroom'],
   stable: ['stable', 'storeroom'],
   tower: ['storeroom'],
+  library: ['study'],
 };
 
 /** Rooms on the floor above. */
@@ -172,7 +174,7 @@ const UPPER_WING_ROOMS: Partial<Record<BuildingType, string[]>> = {
 function standingOf(type: BuildingType, W: number, D: number): 'rough' | 'plain' | 'fine' {
   const a = W * D;
   if (type === 'farm' || type === 'stable' || type === 'ruin' || type === 'mill') return 'rough';
-  if (type === 'hall' || type === 'keep' || type === 'temple') return 'fine';
+  if (type === 'hall' || type === 'keep' || type === 'temple' || type === 'library') return 'fine';
   if (type === 'inn') return a < 110 ? 'rough' : a >= 180 ? 'fine' : 'plain';
   return a < 45 ? 'rough' : a >= 90 ? 'fine' : 'plain';
 }
@@ -236,7 +238,7 @@ const MATERIAL: Record<string, FloorMaterial> = {
 };
 
 /** Rooms that get most of their part (the rest is split between the others). */
-const BIG_ROOMS = new Set(['common room', 'nave', 'great hall', 'shop floor', 'forge', 'mill floor', 'stable', 'main room']);
+const BIG_ROOMS = new Set(['common room', 'nave', 'great hall', 'shop floor', 'forge', 'mill floor', 'stable', 'main room', 'library']);
 
 /**
  * Which shape suits a kind of building (some variety, more for richer places). No courtyard U
@@ -265,6 +267,7 @@ export function pickShape(rng: Rng, type: BuildingType): Shape {
       return r < 0.6 ? 'L' : 'rect';
     case 'mill':
     case 'tower':
+    case 'library':
       return 'rect';
     default:
       return r < 0.3 ? 'rect' : r < 0.55 ? 'L' : r < 0.65 ? 'T' : r < 0.7 ? 'tower' : r < 0.85 ? 'bay' : 'round';

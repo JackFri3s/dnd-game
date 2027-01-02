@@ -42,6 +42,7 @@ export const BIG: Partial<Record<BuildingType, [number, number]>> = {
   mill: [7, 7],
   stable: [10, 7],
   tower: [5, 5],
+  library: [8, 11],
 };
 
 /**
@@ -155,7 +156,7 @@ export function builders(village: Squared) {
   const style = lookRng.pick(['thatch', 'tile', 'mixed'] as const);
   const lookOf = (type: BuildingType, o: { rich?: boolean; poor?: boolean; barn?: boolean }): RoofLook => {
     const r = lookRng;
-    if (type === 'temple') return 'slate';
+    if (type === 'temple' || type === 'library') return 'slate';
     if (type === 'hall' || type === 'keep') return r.chance(0.5) ? 'slate' : 'tile-red';
     if (o.barn || type === 'farm' || type === 'stable') return r.chance(0.6) ? 'thatch' : 'shingle';
     if (type === 'inn' || type === 'shop' || o.rich) return r.pick(style === 'thatch' ? ['tile-brown', 'shingle', 'slate'] : ['tile-red', 'tile-red', 'tile-brown', 'slate']);
@@ -174,7 +175,7 @@ export function builders(village: Squared) {
     // A quick check of the main part before working out the whole building.
     if (!fits([buildingFrame(cc, u, n, W, D).main], opts.snug ? 0.04 : 0.45)) return null;
     const ruined = type === 'ruin' || (f.ruined && rng.chance(0.2));
-    const label = type === 'keep' ? `${villageName} Keep` : type === 'inn' ? innName(rng) : type === 'temple' ? `${town ? 'Temple' : 'Shrine'} of ${rng.pick(['the Dawn', 'the Harvest', 'Saint ' + personName(rng).split(' ')[0], 'the Quiet Moon', 'the Old Oak'])}` : undefined;
+    const label = type === 'keep' ? `${villageName} Keep` : type === 'library' ? `${villageName} Library` : type === 'inn' ? innName(rng) : type === 'temple' ? `${town ? 'Temple' : 'Shrine'} of ${rng.pick(['the Dawn', 'the Harvest', 'Saint ' + personName(rng).split(' ')[0], 'the Quiet Moon', 'the Old Oak'])}` : undefined;
     const cellar = (type === 'inn' || type === 'hall' || type === 'temple' || type === 'ruin') && rng.chance(0.55);
     const upstairs = !ruined && !opts.barn && hasUpstairs(type, W, D);
     // (in a row of houses wings go out the back, never to the sides where the neighbours stand)
@@ -353,7 +354,7 @@ export function builders(village: Squared) {
         'smithy',
         ...(ctx.size !== 'small' && rng.chance(0.6) ? (['stable'] as const) : []),
       ];
-  return { build, cutsAcross, important, lots, roadBoxes, squareLoop, squareSpots, tryAt, ringDist, spotsFor, openGround, built, hedges, yardWarp, fits, gardenTrees, lookRng, keepDir, warp };
+  return { build, spots, cutsAcross, important, lots, roadBoxes, squareLoop, squareSpots, tryAt, ringDist, spotsFor, openGround, built, hedges, yardWarp, fits, gardenTrees, lookRng, keepDir, warp };
 }
 
 export type Builders = Squared & ReturnType<typeof builders>;

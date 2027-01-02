@@ -5,7 +5,7 @@ import { MAX_NPCS } from '../../shared/folk.ts';
 import type { Point } from '../../shared/geometry.ts';
 import { asSpellScroll } from '../../shared/magic.ts';
 import { DAMAGE_TYPES, type HomebrewKind, SCHOOLS, WEAPON_PROPERTIES } from '../../shared/homebrew.ts';
-import { BRIDGE_KINDS, BUILDING_TYPES, PATCH_KINDS, PUDDLE_KINDS, ROOF_LOOKS, FENCE_LOOKS, SQUARE_SHAPES, STREAM_BITS, STREAM_WHYS, TREE_KINDS, type Boards, type BridgeKind, type FenceLook, type StreamBit, type Npc, type PlaceContext, type RoofLook, type SquareShape, type TreeKind } from '../../shared/places.ts';
+import { BRIDGE_KINDS, BUILDING_TYPES, PATCH_KINDS, PUDDLE_KINDS, ROOF_LOOKS, SCHOOL_KINDS, FENCE_LOOKS, SQUARE_SHAPES, STREAM_BITS, STREAM_WHYS, TREE_KINDS, type Boards, type BridgeKind, type FenceLook, type StreamBit, type Npc, type PlaceContext, type RoofLook, type SquareShape, type TreeKind } from '../../shared/places.ts';
 import { type Character, MAX_NAME_LENGTH, type Playing, type SoundSettings, type SpellCast, type StoredPlace, type TokenStats } from '../../shared/protocol.ts';
 import { type Quest, type QuestStatus, STATUS_TEXT } from '../../shared/quests.ts';
 import { ABILITIES, type Ability, BACKGROUND_TOOL_CHOICE, type CharacterItem } from '../../shared/rules.ts';
@@ -413,6 +413,7 @@ export function sanitizeContext(raw: unknown): PlaceContext {
     level: Math.round(num(c.level ?? 1, 1, 20)),
     ...(BIOMES.some((b) => b.biome === c.biome) ? { biome: c.biome } : {}),
     ...(isUndergroundKind(c.underground) ? { underground: c.underground } : {}),
+    ...(Array.isArray(c.schools) && c.schools.length ? { schools: SCHOOL_KINDS.filter((k) => c.schools!.includes(k)) } : {}),
   };
 }
 

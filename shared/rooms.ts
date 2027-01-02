@@ -775,6 +775,28 @@ function study(k: Kit, room: string) {
   noBareWall(k, [['side table', 2, ON_TABLE.books], ['cupboard', 2, SET + 6], ['chest', 1], ['candle stand', 1], ['plant pot', 1]], 0.46);
 }
 
+/** A library of the arts: shelves all round, tomes open on the tables, an orb to study by. */
+function stacks(k: Kit) {
+  const { rng } = k;
+  k.seated('desk', 'chair', { v: rng.int(0, 2) });
+  for (let i = 0; i < Math.floor(k.area() / 7) && k.used() < 0.38; i++) k.place('bookshelf', 2, 1, { v: rng.int(0, 2), use: true, corner: 1 });
+  k.place('side table', 2, 1, { v: ON_TABLE.books, use: true, light: 1 });
+  k.place('orb', 1, 1, { use: true });
+  k.rugNear(middle(k), 3, 2, 3);
+  noBareWall(k, [['bookshelf', 2, 0], ['side table', 2, ON_TABLE.books], ['candle stand', 1], ['bookshelf', 2, 1], ['orb', 1], ['chest', 1]], 0.5);
+}
+
+/** The back room: a circle drawn on the floor, candles round it, tomes and orbs by the walls. */
+function circleRoom(k: Kit) {
+  const { r } = k;
+  const n = Math.max(2, Math.min(3, r.w - 2, r.h - 2));
+  const X = r.x + Math.floor((r.w - n) / 2);
+  const Y = r.y + Math.floor((r.h - n) / 2);
+  k.g.mark(X, Y, n, n, CLEAR);
+  k.add({ t: 'furniture', kind: 'magic circle', x: X + n / 2, y: Y + n / 2, w: n, h: n, a: 0 });
+  noBareWall(k, [['candle stand', 1], ['bookshelf', 2, 1], ['orb', 1], ['candle stand', 1], ['side table', 2, ON_TABLE.books], ['candle stand', 1], ['orb', 1]], 0.62);
+}
+
 /** The watch: a table for dice, weapons on the wall, a cot, a barrel of water. */
 function guardRoom(k: Kit) {
   const { rng } = k;
@@ -922,9 +944,12 @@ function fillRoom(k: Kit, g: Grid, room: string, o: { apse: boolean }) {
       return tackRoom(k);
     case 'mill floor':
       return millFloor(k);
+    case 'library':
+      return k.home.type === 'library' ? stacks(k) : study(k, room);
+    case 'circle room':
+      return circleRoom(k);
     case 'office':
     case 'study':
-    case 'library':
       return study(k, room);
     case 'vestry':
       return vestry(k);

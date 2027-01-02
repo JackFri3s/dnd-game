@@ -60,7 +60,7 @@ export interface Home {
 }
 
 /** Things that stand tall against a wall: no window behind them. */
-export const TALL = new Set(['shelf', 'cupboard', 'wine rack', 'rack', 'tool rack', 'stores', 'heap', 'oven', 'forge', 'hearth', 'bellows', 'wardrobe']);
+export const TALL = new Set(['shelf', 'bookshelf', 'cupboard', 'wine rack', 'rack', 'tool rack', 'stores', 'heap', 'oven', 'forge', 'hearth', 'bellows', 'wardrobe']);
 
 /** What `place` looks for in a spot against a wall. */
 export interface Want {

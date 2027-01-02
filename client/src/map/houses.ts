@@ -23,7 +23,7 @@ export interface HouseLook {
   smoke: boolean;
 }
 
-const STONE = new Set(['temple', 'keep', 'tower', 'hall']);
+const STONE = new Set(['temple', 'keep', 'tower', 'hall', 'library']);
 /** Buildings that have a hearth and so a chimney (older maps). */
 const HEARTH = new Set(['house', 'inn', 'shop', 'smithy', 'farm', 'hall', 'bakery', 'tavern']);
 

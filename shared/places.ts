@@ -12,7 +12,7 @@ import { dist, distToPolyline, pointInPoly } from './shapes.ts';
 
 /** 'wild': open land (a forest clearing, a road through the hills, a stretch of coast). */
 export type PlaceKind = 'blank' | 'village' | 'building' | 'cave' | 'dungeon' | 'wild';
-export type BuildingType = 'house' | 'inn' | 'smithy' | 'temple' | 'shop' | 'farm' | 'hall' | 'ruin' | 'keep' | 'mill' | 'stable' | 'tower';
+export type BuildingType = 'house' | 'inn' | 'smithy' | 'temple' | 'shop' | 'farm' | 'hall' | 'ruin' | 'keep' | 'mill' | 'stable' | 'tower' | 'library';
 /**
  * Wet or open ground: water and blood are only looks; mud, deep water, ice and sewage are
  * difficult terrain; a pit (sinkhole) or lava has low walls round it (they stop a step, not sight).
@@ -239,7 +239,12 @@ export interface PlaceContext {
   biome?: Biome;
   /** Caves and dungeons: what kind of place under the ground (missing: chosen from the seed). */
   underground?: UndergroundKind;
+  /** Villages: the places to learn a craft that were asked for (shared/village/schools.ts); missing or empty: none. */
+  schools?: SchoolKind[];
 }
+
+export const SCHOOL_KINDS = ['library', 'training-yard', 'archery-range'] as const;
+export type SchoolKind = (typeof SCHOOL_KINDS)[number];
 
 export interface Place {
   id: string;

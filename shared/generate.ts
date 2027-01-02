@@ -21,6 +21,7 @@ import { planWall } from './village/walls.ts';
 import { bridgeRiver } from './village/river.ts';
 import { laySquare } from './village/square.ts';
 import { BIG, builders, innScale } from './village/builders.ts';
+import { placeSchools } from './village/schools.ts';
 import { linePlots } from './village/frontage.ts';
 import { fillStreets } from './village/streets.ts';
 import { dressSquare } from './village/market.ts';
@@ -46,6 +47,7 @@ function generateVillage(seed: number, ctx: PlaceContext, name?: string, town = 
   const v2 = Object.assign(vw, bridgeRiver(vw));
   const v3 = Object.assign(v2, laySquare(v2));
   const v4 = Object.assign(v3, builders(v3));
+  if (!town && ctx.schools?.length) placeSchools(v4, ctx.schools);
   const v5 = Object.assign(v4, linePlots(v4));
   fillStreets(v5);
   const v6 = Object.assign(v5, dressSquare(v5));

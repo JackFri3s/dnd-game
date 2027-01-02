@@ -1291,6 +1291,68 @@
    "keep": 2,
    "turn": 1
   },
+  "furniture:training dummy": {
+   "files": [
+    "core:!Core_Settlements/Combat/Targets_and_Dummies/Training_Dummies/Martial_Arts_Training_Dummy_Wood_Dark_A1_1x1.webp",
+    "core:!Core_Settlements/Combat/Targets_and_Dummies/Training_Dummies/Martial_Arts_Training_Dummy_Wood_Dark_A2_1x1.webp",
+    "core:!Core_Settlements/Combat/Targets_and_Dummies/Training_Dummies/Martial_Arts_Training_Dummy_Wood_Light_A1_1x1.webp",
+    "core:!Core_Settlements/Combat/Targets_and_Dummies/Training_Dummies/Martial_Arts_Training_Dummy_Wood_Light_A2_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3
+  },
+    "furniture:archery target": {
+   "files": [
+    "core:!Core_Settlements/Combat/Targets_and_Dummies/Archery_Targets/Target_Stand_Wood_Dark_B2_1x1.webp",
+    "core:!Core_Settlements/Combat/Targets_and_Dummies/Archery_Targets/Target_Stand_Wood_Dark_B3_1x1.webp",
+    "core:!Core_Settlements/Combat/Targets_and_Dummies/Archery_Targets/Target_Stand_Wood_Light_B2_1x1.webp",
+    "core:!Core_Settlements/Combat/Targets_and_Dummies/Archery_Targets/Target_Stand_Wood_Light_B3_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3
+  },
+    "furniture:quiver": {
+   "files": [
+    "core:!Core_Settlements/Combat/Weapons/Bows/Arrow_Quiver_A_01_1x1.webp",
+    "core:!Core_Settlements/Combat/Weapons/Bows/Arrow_Quiver_A_02_1x1.webp",
+    "core:!Core_Settlements/Combat/Weapons/Bows/Arrow_Quiver_A_03_1x1.webp",
+    "core:!Core_Settlements/Combat/Weapons/Bows/Arrow_Quiver_A_04_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3
+  },
+    "furniture:orb": {
+   "files": [
+    "core:!Core_Settlements/Clutter/Magic_Items/Orbs/Orb_A_Blue_1x1.webp",
+    "core:!Core_Settlements/Clutter/Magic_Items/Orbs/Orb_A_Purple_1x1.webp",
+    "core:!Core_Settlements/Clutter/Magic_Items/Orbs/Orb_A_Green_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3
+  },
+  "furniture:bookshelf": {
+   "files": [
+    "core:!Core_Settlements/Furniture/Shelves/Bookshelves/Scrollshelves/Scroll_Shelf_Wood_Dark_Filled_A3_2x1.webp",
+    "core:!Core_Settlements/Furniture/Shelves/Bookshelves/Scrollshelves/Scroll_Shelf_Wood_Red_Filled_A3_2x1.webp",
+    "core:!Core_Settlements/Furniture/Shelves/Bookshelves/Bookshelf_Wood_Walnut_B_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 4,
+   "keep": 3
+  },
+    "furniture:magic circle": {
+   "files": [
+    "core:!Effects/Magic/Magic_Circles/MagicCircle_Arcane_Purple_B_2x2.webp",
+    "core:!Effects/Magic/Magic_Circles/MagicCircle_Arcane_Blue_B_2x2.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 2
+  },
   "furniture:altar": {
    "files": [
     "core:!Core_Settlements/Furniture/Altars/Altar_Stone_Earthy_A_2x1.webp",

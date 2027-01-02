@@ -24,7 +24,7 @@ export interface Gaps {
 const REACH = { inner: 0.1, wood: 0.15, frame: 0.17, stone: 0.2 };
 /** How far a window's frame does. */
 const FRAME = 0.21;
-const STONE = new Set(['temple', 'keep', 'tower', 'hall', 'smithy']);
+const STONE = new Set(['temple', 'keep', 'tower', 'hall', 'smithy', 'library']);
 /** Buildings that may have pale stone walls between timber posts, by how well off they are. */
 const MAY_BE_STONE = new Set(['house', 'shop']);
 
@@ -45,7 +45,7 @@ const LOOSE = new Set(['chair', 'stool', 'armchair', 'bench', 'pew', 'partition'
 /** Drawn where they are, walls or not: a bar runs into its wall. */
 const FREE = new Set(['partition', 'townsfolk', 'rubble', 'bones', 'bar']);
 /** Things with a back: flat against the wall there. */
-const FLUSH = new Set(['oven', 'stores', 'workbench', 'counter', 'cupboard', 'shelf', 'wine rack', 'rack', 'tool rack', 'firewood', 'desk', 'forge', 'bed', 'chest', 'altar', 'barrels', 'hearth', 'coal', 'side table', 'wardrobe', 'nightstand', 'washstand', 'loom', 'throne']);
+const FLUSH = new Set(['oven', 'stores', 'workbench', 'counter', 'cupboard', 'shelf', 'bookshelf', 'wine rack', 'rack', 'tool rack', 'firewood', 'desk', 'forge', 'bed', 'chest', 'altar', 'barrels', 'hearth', 'coal', 'side table', 'wardrobe', 'nightstand', 'washstand', 'loom', 'throne']);
 
 /** The gap between a wall (its dark edge is drawn 0.05 out) and what stands against it. */
 const AIR = 0.09;

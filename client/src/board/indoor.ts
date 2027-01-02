@@ -24,7 +24,7 @@ const FLAT = new Set(['rug', 'bedroll', 'planks', 'bones', 'coal']);
 /** How far the light of a flame shows on the floor by day. */
 const SHINES: Record<string, number> = { forge: 3.5, hearth: 2.9, oven: 2, altar: 1.8, 'candle stand': 1.7, lantern: 2 };
 /** Tall things throw a longer shadow. */
-const TALL = new Set(['shelf', 'cupboard', 'wine rack', 'keg', 'rack', 'tool rack', 'hearth', 'oven', 'forge', 'bar', 'stall', 'bed', 'heap', 'stores', 'barrels', 'crates', 'partition']);
+const TALL = new Set(['shelf', 'bookshelf', 'cupboard', 'wine rack', 'keg', 'rack', 'tool rack', 'hearth', 'oven', 'forge', 'bar', 'stall', 'bed', 'heap', 'stores', 'barrels', 'crates', 'partition']);
 
 const path = (c: Ctx, pts: Pt[]) => {
   c.moveTo(pts[0].x, pts[0].y);
