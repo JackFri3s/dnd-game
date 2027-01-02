@@ -1,6 +1,6 @@
 // Reactions with one kind of card: an Opportunity Attack (a player's and the DM's) and
 // Counterspell. The fight waits for the answer; the DM can go on with one tap.
-import { addMonster, centre, drag, dragNear, nextTurnUntil, quietFor, startGame, toTurnOf, until } from './helpers.mjs';
+import { addMonster, centre, drag, dragNear, nextTurnUntil, startGame, toTurnOf, until } from './helpers.mjs';
 
 export default async function (t) {
   const { table, dm, phones } = await startGame(t, {
@@ -20,13 +20,31 @@ export default async function (t) {
   await dm.getByTestId('start-combat').click();
   for (const p of phones) await p.getByTestId('roll-initiative').click();
   await dm.getByTestId('begin-combat').click();
-  // (the DM's map shows the whole fight now, closer than before)
+
+  // The DM's map glides to whose turn it is, and can start a moment after the panel says so: a spot
+  // read for a drag is good only once the view has stayed put.
+  const stillView = async () => {
+    let last;
+    let same = 0;
+    await until(async () => {
+      const now = await dm.locator('.map-board').getAttribute('data-camera');
+      same = now === last ? same + 1 : 0;
+      last = now;
+      return same >= 6;
+    }, "the DM's view should stay put", { every: 100, timeout: 30000 });
+  };
+  // How far below the other one stands, in squares (both read together: the view may move).
+  const below = async (low, high) => ((await centre(dm.getByTestId(`token-${low}`))).y - (await centre(dm.getByTestId(`token-${high}`))).y) / unit;
+
+  // (the DM's map shows the whole fight now, closer than before: a square measured on the way there is too small)
   await dm.getByTestId('show-fight').waitFor();
+  await stillView();
   unit = await square();
 
   const mageTurn = async () => {
     await dm.getByTestId('tab-combat').click();
     await nextTurnUntil(dm, async () => (await dm.getByTestId('fight-now').innerText()) === 'Mage', "it should be the mage's turn");
+    await stillView();
   };
   const mageMoves = async (dx, dy) => {
     const at = await centre(dm.getByTestId('token-Mage'));
@@ -56,12 +74,11 @@ export default async function (t) {
 
   // Ana walks away from the mage in turn: now the DM is asked. Said no: she simply goes.
   await toTurnOf(dm, ana);
-  // (the DM's view may glide to whose turn it is: read where they stand once it has)
-  await quietFor(dm, 1000);
+  await stillView();
   const a = await centre(dm.getByTestId('token-Ana'));
   const m = await centre(dm.getByTestId('token-Mage'));
   await drag(dm, a, { x: m.x, y: m.y - unit }, 6);
-  await until(async () => Math.abs((await centre(dm.getByTestId('token-Ana'))).y - (m.y - unit)) < unit * 0.8, 'Ana stands next to the mage');
+  await until(async () => Math.abs((await below('Mage', 'Ana')) - 1) < 0.8, 'Ana stands next to the mage');
   await dm.getByTestId('go-on').waitFor({ state: 'detached' });
   // (nobody stands exactly in the middle of a square: from where she is drawn)
   await drag(dm, await centre(dm.getByTestId('token-Ana')), { x: m.x, y: m.y - 4 * unit }, 6);
@@ -74,7 +91,7 @@ export default async function (t) {
   const a2 = await centre(dm.getByTestId('token-Ana'));
   const m2 = await centre(dm.getByTestId('token-Mage'));
   await drag(dm, m2, { x: a2.x, y: a2.y + unit }, 6);
-  await until(async () => Math.abs((await centre(dm.getByTestId('token-Mage'))).y - (a2.y + unit)) < unit * 0.8, 'the mage stands next to Ana');
+  await until(async () => Math.abs((await below('Mage', 'Ana')) - 1) < 0.8, 'the mage stands next to Ana');
   await drag(dm, await centre(dm.getByTestId('token-Mage')), { x: a2.x, y: a2.y + 4 * unit }, 6);
   await ana.getByTestId('react-ask').waitFor();
   await dm.getByTestId('go-on').click();

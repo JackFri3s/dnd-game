@@ -11,6 +11,7 @@ import { useSyncExternalStore } from 'react';
 import { ART_INDEX, ART_LEVELS, atlasAt, autoArtLevel, isArtLevel, isTvBrowser, lighterLevel, parseArtIndex, type ArtIndex, type ArtLevel } from '../../shared/art.ts';
 import { reportError } from './errors.ts';
 import { getSettings } from './settings.ts';
+import { read, write } from './storage.ts';
 
 export { spriteFor, thingBox } from './map/pictures.ts';
 
@@ -57,9 +58,9 @@ export function useArt(): LoadedArt | null {
 function localArt(): boolean {
   try {
     const p = new URLSearchParams(location.search).get('art');
-    if (p === 'local') localStorage.setItem('dnd.art', 'local');
-    if (p === 'off') localStorage.removeItem('dnd.art');
-    return localStorage.getItem('dnd.art') === 'local';
+    if (p === 'local') write('dnd.art', 'local');
+    if (p === 'off') write('dnd.art', null);
+    return read('dnd.art') === 'local';
   } catch {
     return false;
   }
@@ -89,20 +90,12 @@ const FITS = 'dnd.artFits';
 const TRYING = 'dnd.artTrying';
 
 function remembered(key: string): ArtLevel | null {
-  try {
-    const v = localStorage.getItem(key);
-    return isArtLevel(v) ? v : null;
-  } catch {
-    return null;
-  }
+  const v = read(key);
+  return isArtLevel(v) ? v : null;
 }
 function remember(key: string, level: ArtLevel | null) {
-  try {
-    if (level) localStorage.setItem(key, level);
-    else localStorage.removeItem(key);
-  } catch {
-    // (a private window: then it finds out again next time)
-  }
+  // (a private window keeps nothing: then it finds out again next time)
+  write(key, level);
 }
 
 /** Forgets what didn't fit: somebody chose the map's detail in Settings. */

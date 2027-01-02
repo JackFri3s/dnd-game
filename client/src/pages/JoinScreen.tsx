@@ -13,6 +13,7 @@ import { Icon } from '../components/Icon.tsx';
 import { CarryOver, InstallInvite } from '../components/Install.tsx';
 import { UpdateCard } from '../components/UpdateCard.tsx';
 import { readKept } from '../kept.ts';
+import { useTestSeat } from '../test-table/useTestSeat.ts';
 
 // The game screens and the bigger panels are downloaded when they are first needed, so the
 // join form opens quickly on a phone. The lobby fetches its game screen while people wait.
@@ -101,6 +102,7 @@ export function JoinScreen({ initialRole, start }: { initialRole: Role; start?: 
     if (back === 'settled' && last) stores[last.role].resume();
     // (only when the page opens)
   }, []);
+  useTestSeat(store, game, linkCode);
 
   /** Back to the game this device was in last time. */
   function goBack() {

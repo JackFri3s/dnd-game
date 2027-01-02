@@ -3,6 +3,8 @@
 // placeholders, labels and tooltips) as it appears on screen. Names, what people write, the
 // rules text from the free rules and the map itself are left as they are.
 
+import { read, write } from './storage.ts';
+
 export type Lang = 'en' | 'es';
 export const LANGS: { lang: Lang; label: string }[] = [
   { lang: 'en', label: 'English' },
@@ -12,22 +14,14 @@ export const LANGS: { lang: Lang; label: string }[] = [
 const KEY = 'dnd.lang';
 
 export function getLang(): Lang {
-  try {
-    const saved = localStorage.getItem(KEY);
-    if (saved === 'en' || saved === 'es') return saved;
-  } catch {
-    // no storage: fall back to the browser's language
-  }
+  const saved = read(KEY);
+  if (saved === 'en' || saved === 'es') return saved;
   return navigator.language?.toLowerCase().startsWith('es') ? 'es' : 'en';
 }
 
 /** Changes the language of this device (the page reloads in it; the game carries on). */
 export function setLang(lang: Lang) {
-  try {
-    localStorage.setItem(KEY, lang);
-  } catch {
-    // keeps working for this page only
-  }
+  write(KEY, lang);
   location.reload();
 }
 
