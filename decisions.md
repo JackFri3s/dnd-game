@@ -15,3 +15,4 @@ Choices that stay. Add at the end, never rewrite; a changed choice is a new line
 - **2027-01-01 · Living village.** What was built goes live (wind, water, smoke, lamps, animals, rain), with a "Living map" switch per device; a device that can't keep up stills itself. People with a purpose, indoor life, cat, snow and sand and flags come later.
 - **2027-01-01 · Living world, next rounds.** Villagers are busy where they stand; later they follow a daily schedule on the DM's time-of-day button, then run errands. The time of day does not change by itself.
 - **2027-01-01 · Sound.** A sound page of its own for the DM. Short sounds vary slightly in pitch, loudness and length, so none is exactly the same (Noah). New recordings: Noah listens first.
+- **2027-01-02 · Class buildings.** Places to learn a class are real buildings on a generated village, only where the DM switches them on (off by default), reusable later for upgrades. No menu of class options at the start (Noah).

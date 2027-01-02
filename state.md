@@ -1,4 +1,4 @@
-# State (1 January 2027)
+# State (2 January 2027)
 
 Keep this under 40 lines: replace, don't add. The to-do list holds what's next; this holds only what a fresh session must know to go on.
 
@@ -9,8 +9,9 @@ Merging a paused branch: fight helpers are now in `components/fight.ts`, wall dr
 **Live too:** smoother animations (the living map draws 30 a second, phones too; a slowed device recovers; walks don't jump) and living world round 1: blowing snow and sand, cats, flags and washing, flames indoors (the living map runs in buildings, without `wind.ts`), villagers busy where they stand. 
 **Live too:** the calmer, lighter living map (trees sway only in their own shape, washing lines still, trees and water held during effects and walks) and the new sound (the DM's sound page, quieter tavern in fights, weapon and spell sounds). Later: animals and fog mist (`anim3`).
 **Live too:** the villagers' day: they move by the time-of-day button (`shared/daily.ts`), indoors at night, round furniture, fences, wells and the party (`board/living/walks.ts`, routes worked out in `routeWorker.ts`). They set off once the map is painted, 60 frames a second while walking (30, else they fade across; `living.ts`), with a token's shadow (none baked). Smoothness not yet judged on a real device; Noah wants fixes after.
-**Built, not live (waits for Noah's yes):** villager errands. Each minute 1 or 2 walk to a well, stall or neighbour's door (18 squares at most), pause and come back. No server picking or saves: every screen works it out from map seed and minute (`shared/errands.ts`), on the server's clock (`RoomState.now`, `client/src/clock.ts`). None in a fight or on a slow screen; trees are not held for them. The DM can tap a walker: the token appears there.
-**Next:** the first adventure (`learn1`).
+**Live too:** villager errands. Each minute 1 or 2 walk to a well, stall or neighbour's door (18 squares at most), pause and come back. No server picking or saves: every screen works it out from map seed and minute (`shared/errands.ts`), on the server's clock (`RoomState.now`, `client/src/clock.ts`). None in a fight or on a slow screen; trees are not held for them. The DM can tap a walker: the token appears there.
+**Built, not live (Noah likes the look; going live waits for his yes):** class buildings (`learn1`), branch `claude/project-thread-ts1axt`: a switch on a new village adds a library, training yard and archery range (`shared/village/schools.ts`). Their new art is only mapped: going live needs `art:build` then `rooms.ts`, upload under new names and a new `ART_INDEX`.
+**Next:** "I'm new" and the tutorial map, once the coordinator has planned it.
 Live too: `MapBoard.tsx` split (it keeps the taps, pan and drag; `components/mapboard/` has the camera, highlights, overlay spec, painting, engine, hit layer parts, types)
 and styles split into `client/src/styles/` (one file per area, `styles.css` only imports them, order matters; the email branch's `.sign-in-code` line goes in `styles/outside.css`).
 The living village went live with a switch, "Living map" (`board/living/`, `components/useLiving.ts`). The rest of the living world is to-do `village2`.
