@@ -243,7 +243,7 @@ export interface PlaceContext {
   schools?: SchoolKind[];
 }
 
-export const SCHOOL_KINDS = ['library', 'training-yard', 'archery-range'] as const;
+export const SCHOOL_KINDS = ['library', 'training-yard', 'archery-range', 'grove', 'temple', 'inn'] as const;
 export type SchoolKind = (typeof SCHOOL_KINDS)[number];
 
 export interface Place {

@@ -13,7 +13,7 @@ test('without asking for them a village has no places to learn in', () => {
     const empty = generatePlace('village', seed, ctx('medium', { schools: [] }));
     assert.deepEqual(empty.features, plain.features);
     assert.ok(!plain.entrances.some((e) => e.building === 'library'));
-    assert.ok(!plain.features.some((f) => f.bid === 'training-yard' || f.bid === 'archery-range'));
+    assert.ok(!plain.features.some((f) => f.bid === 'training-yard' || f.bid === 'archery-range' || f.bid === 'grove' || (f.t === 'furniture' && f.kind === 'stage')));
   }
 });
 
@@ -29,6 +29,10 @@ test('asked for, every village has a library, a yard and a range one can walk to
       // (all of it still standing: a village takes away what is crowded)
       const count = (kind: string, bid: string) => features.filter((f) => f.t === 'furniture' && f.kind === kind && f.bid === bid).length;
       assert.deepEqual([count('training dummy', 'training-yard'), count('rack', 'training-yard'), count('armor stand', 'training-yard'), count('archery target', 'archery-range'), count('quiver', 'archery-range'), count('hay', 'archery-range')], [3, 2, 2, 3, 3, 2], `${size} ${seed}`);
+      const inn = features.find((f) => f.t === 'furniture' && f.kind === 'stage');
+      assert.ok(inn, `${size} ${seed}: a stage at the inn`);
+      for (const kind of ['temple', 'inn'] as const) assert.ok(place.entrances.some((e) => e.building === kind), `${size} ${seed}: ${kind}`);
+      assert.equal(count('mushrooms', 'grove'), 3, `${size} ${seed}: grove`);
       const spots: [string, { x: number; y: number }, number][] = [['library', door, 1.2], ['circle', circle, 2.2]];
       for (const bid of ['training-yard', 'archery-range']) {
         const fence = features.find((f): f is Extract<Feature, { t: 'fence' }> => f.t === 'fence' && f.bid === bid);

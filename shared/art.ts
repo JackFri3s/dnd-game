@@ -72,7 +72,7 @@ export const SIZE_SQUARES: Record<string, number> = { Tiny: 1, Small: 1, Medium:
  * The name of the art index this build of the game reads. A new art build that looks different
  * gets a new name, so screens still running the old game keep reading the old index and atlases.
  */
-export const ART_INDEX = 'index-22.json';
+export const ART_INDEX = 'index-23.json';
 
 export const ART_CREDIT = 'Map art and tokens from Forgotten Adventures, www.forgotten-adventures.net';
 
@@ -145,7 +145,7 @@ export const FURNITURE_KINDS = [
   // Saddles on their stands, armour on its stand, tall candles in a temple or a hall.
   'saddle stand', 'armor stand', 'candle stand',
   // Where people learn a craft (shared/village/schools.ts, the library's rooms).
-  'training dummy', 'archery target', 'quiver', 'orb', 'magic circle', 'bookshelf',
+  'training dummy', 'archery target', 'quiver', 'orb', 'magic circle', 'bookshelf', 'stage', 'lute', 'harp', 'drum', 'mushrooms', 'herbs',
   // A lantern on a crate, a mill's hoist over its trapdoor, a temple's font.
   'lantern', 'hoist', 'font',
   // Life: animals and townsfolk standing about (pictures only: they don't block anyone).

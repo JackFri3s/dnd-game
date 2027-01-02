@@ -55,6 +55,12 @@ export const DRAWN_AS: Record<string, string> = {
   orb: 'urn',
   'magic circle': 'circle',
   bookshelf: 'shelf',
+  stage: 'rug',
+  lute: 'urn',
+  harp: 'urn',
+  drum: 'barrel',
+  mushrooms: 'urn',
+  herbs: 'urn',
 };
 
 /** Without the art: heaps drawn as the things in them, one a square. */

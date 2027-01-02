@@ -797,6 +797,19 @@ function circleRoom(k: Kit) {
   noBareWall(k, [['candle stand', 1], ['bookshelf', 2, 1], ['orb', 1], ['candle stand', 1], ['side table', 2, ON_TABLE.books], ['candle stand', 1], ['orb', 1]], 0.62);
 }
 
+/** Where the players play: a platform against a wall, instruments beside it. */
+function stage(k: Kit) {
+  const at = k.place('stage', 4, 3, { corner: 1 }) ?? k.place('stage', 3, 2, { corner: 1 }) ?? k.place('stage', 2, 2, { corner: 1 });
+  if (!at) return;
+  for (const [kind, w] of [['lute', 1], ['harp', 2], ['drum', 1]] as const) k.place(kind, w, 1, { near: mid(at), maxd: 4 });
+}
+
+/** The inn's back room: a table for cards behind a shut door, and what came in the back way. */
+function backParlour(k: Kit) {
+  k.tableSet({ sizes: [[2, 2], [2, 1]], n: 4, seat: 'chair' });
+  noBareWall(k, [['chest', 1], ['candle stand', 1], ['keg', 1], ['crate', 1], ['chest', 1], ['barrel', 1]], 0.46);
+}
+
 /** The watch: a table for dice, weapons on the wall, a cot, a barrel of water. */
 function guardRoom(k: Kit) {
   const { rng } = k;
@@ -907,7 +920,10 @@ export function furnishRoom(k: Kit, g: Grid, room: string, o: { apse: boolean })
 function fillRoom(k: Kit, g: Grid, room: string, o: { apse: boolean }) {
   switch (room) {
     case 'common room':
+      if (k.home.school) stage(k);
       return commonRoom(k);
+    case 'back room':
+      return backParlour(k);
     case 'nave':
       pillars(k, g);
       return nave(k, o.apse);

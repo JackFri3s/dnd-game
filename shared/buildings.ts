@@ -80,6 +80,8 @@ export interface BuildingSpec {
   yard?: boolean;
   /** Make the floor above instead of the ground floor. */
   floor?: 'upper';
+  /** An inn where bards and rogues learn: a stage and a back room. */
+  school?: boolean;
 }
 
 /** Which buildings have a floor above (no randomness: decided by kind and size). */
@@ -278,7 +280,7 @@ export function pickShape(rng: Rng, type: BuildingType): Shape {
 function partsFor(rng: Rng, spec: BuildingSpec, W: number, D: number): LocalPart[] {
   const { type } = spec;
   const upper = spec.floor === 'upper';
-  const names = (upper && UPPER_ROOMS[type]) || ROOMS[type];
+  const names = (upper && UPPER_ROOMS[type]) || (spec.school && !upper ? ['common room', 'kitchen', 'back room', 'bedroom', 'storeroom'] : ROOMS[type]);
   const extra = [...((upper && UPPER_WING_ROOMS[type]) || WING_ROOMS[type])];
   const wingRooms = () => [extra.shift() ?? names[names.length - 1]];
   const main: LocalPart = { x: 0, y: 0, w: W, h: D, rooms: names };
@@ -935,6 +937,7 @@ export function makeBuilding(shared: Rng, spec: BuildingSpec): MadeBuilding {
     },
   };
   const home = homeOf(makeRng(hashKey(`${base}:home`)), spec.type, W * D, spec.wealth, rooms.map((r) => r.name));
+  if (spec.school) home.school = true;
   // (upstairs not the same rugs again)
   if (upper) home.rugs.reverse();
   const standing = spec.type === 'house' ? (['rough', 'plain', 'fine'] as const)[home.wealth] : standingOf(spec.type, W, D);

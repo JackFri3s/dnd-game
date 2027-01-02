@@ -57,6 +57,8 @@ export interface Home {
   rooms: string[];
   /** The rugs it has, the next to be laid first. */
   rugs: string[];
+  /** See BuildingSpec.school. */
+  school?: boolean;
 }
 
 /** Things that stand tall against a wall: no window behind them. */

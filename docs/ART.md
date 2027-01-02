@@ -428,6 +428,6 @@ Open the game with `?art=local` on each screen (remembered on that device; `?art
 
 A new build makes new atlas names (they are named by their content), so devices download only
 what changed. `scripts/art/rooms.ts` adds its sheet (and textures whose tone changed) behind an index that is
-there, without building the rest again. The index's name is `ART_INDEX` in `shared/art.ts` (`index-22.json` now): when a build
+there, without building the rest again. The index's name is `ART_INDEX` in `shared/art.ts` (`index-23.json` now): when a build
 looks different, give the index a new name, so screens still running the old game keep the old
 index and its atlases. Old atlases can be deleted only once no deployed game reads their index.

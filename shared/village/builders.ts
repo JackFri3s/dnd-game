@@ -182,7 +182,7 @@ export function builders(village: Squared) {
     const picked = pickShape(rng, type);
     const shape: Shape = opts.barn ? 'rect' : opts.tight && (type === 'house' || type === 'shop') && (picked === 'tower' || picked === 'round' || picked === 'bay') ? 'rect' : picked;
     const look = town ? null : lookOf(type, opts);
-    const made = makeBuilding(rng, { id: `b${village.count + 1}`, type, c: cc, u, n, W, D, shape, roof: town ? (opts.barn ? (rng.chance(0.5) ? 'thatch' : 'wood') : roofFor(type)) : ROOF_OF[look!], label, ruined, cellar, upstairs, seed: rng.int(1, 1e9), ...(opts.poor || opts.rich ? { wealth: opts.poor ? ('poor' as const) : ('rich' as const) } : {}) });
+    const made = makeBuilding(rng, { id: `b${village.count + 1}`, type, c: cc, u, n, W, D, shape, ...(type === 'inn' && !town && ctx.schools?.includes('inn') ? { school: true } : {}), roof: town ? (opts.barn ? (rng.chance(0.5) ? 'thatch' : 'wood') : roofFor(type)) : ROOF_OF[look!], label, ruined, cellar, upstairs, seed: rng.int(1, 1e9), ...(opts.poor || opts.rich ? { wealth: opts.poor ? ('poor' as const) : ('rich' as const) } : {}) });
     if (!fits(made.footprint, opts.snug ? 0.04 : 0.45)) return null;
     // (never in front of another building's door, and its own door never up against a wall)
     const dp = made.door.front;

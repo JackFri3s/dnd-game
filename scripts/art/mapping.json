@@ -1344,6 +1344,64 @@
    "aspect": 4,
    "keep": 3
   },
+  "furniture:stage": {
+   "files": [
+    "core:!Core_Settlements/Structures/Building/Wooden_Walkway_Tiles/Walkway_Wood_Dark_A_Platform_Small_B1_4x3.webp",
+    "core:!Core_Settlements/Structures/Building/Wooden_Walkway_Tiles/Walkway_Wood_Red_A_Platform_Small_B1_4x3.webp",
+    "core:!Core_Settlements/Structures/Building/Wooden_Walkway_Tiles/Walkway_Wood_Walnut_A_Platform_Small_B1_4x3.webp"
+   ],
+   "as": "object",
+   "aspect": 1.33,
+   "keep": 2
+  },
+  "furniture:lute": {
+   "files": [
+    "core:!Core_Settlements/Decor/Musical_Instruments/Strings/Lute_Wood_Light_Metal_Gray_A_1x1.webp",
+    "core:!Core_Settlements/Decor/Musical_Instruments/Strings/Lute_Wood_Red_Metal_Brass_A_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 2
+  },
+  "furniture:harp": {
+   "files": [
+    "core:!Core_Settlements/Decor/Musical_Instruments/Strings/Harp_Wood_Dark_A1_2x1.webp",
+    "core:!Core_Settlements/Decor/Musical_Instruments/Strings/Harp_Wood_Light_A1_2x1.webp"
+   ],
+   "as": "object",
+   "aspect": 2,
+   "keep": 2
+  },
+  "furniture:drum": {
+   "files": [
+    "core:!Core_Settlements/Decor/Musical_Instruments/Percussion/Drum_Bodhran_Wood_Dark_Metal_Gold_A1_1x1.webp",
+    "core:!Core_Settlements/Decor/Musical_Instruments/Percussion/Drum_Bodhran_Wood_Light_Metal_Gray_A1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 2
+  },
+  "furniture:mushrooms": {
+   "files": [
+    "core:!Core_Settlements/Clutter/Food/Vegetables/Mushroom_Brown_A1_1x1.webp",
+    "core:!Core_Settlements/Clutter/Food/Vegetables/Mushroom_Brown_A2_1x1.webp",
+    "core:!Core_Settlements/Clutter/Food/Vegetables/Mushroom_White_A1_1x1.webp",
+    "core:!Core_Settlements/Clutter/Food/Vegetables/Mushroom_White_A2_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3
+  },
+  "furniture:herbs": {
+   "files": [
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Herbs/Herb_Chamomile_Plant_A1_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Herbs/Herb_Lavender_Plant_A1_1x1.webp",
+    "core:!Core_Settlements/Workplace_Equipment/Farming/Herbs/Herb_Mint_Plant_A1_1x1.webp"
+   ],
+   "as": "object",
+   "aspect": 1,
+   "keep": 3
+  },
     "furniture:magic circle": {
    "files": [
     "core:!Effects/Magic/Magic_Circles/MagicCircle_Arcane_Purple_B_2x2.webp",

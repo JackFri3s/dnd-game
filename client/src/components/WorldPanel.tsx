@@ -686,7 +686,7 @@ function NewPlaceForm({ partyLevel, onPreview }: { partyLevel: number; onPreview
       {kind === 'village' && (
         <label className="check">
           <input type="checkbox" checked={schools} onChange={(e) => setSchools(e.target.checked)} data-testid="place-schools" />
-          Add a library, a training yard and an archery range
+          Add places to learn a class
         </label>
       )}
       <label className="inline-label">

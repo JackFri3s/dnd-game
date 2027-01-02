@@ -6,7 +6,7 @@ import type { Feature } from './places.ts';
 
 /** Furniture one stands or sits on, or steps over: it is in nobody's way. */
 export const UNDERFOOT = new Set([
-  'chair', 'stool', 'bench', 'armchair', 'pew', 'throne', 'bedroll', 'circle', 'magic circle', 'nest', 'grate', 'planks', 'cobweb', 'sconce', 'beam',
+  'chair', 'stool', 'bench', 'armchair', 'pew', 'throne', 'bedroll', 'circle', 'magic circle', 'stage', 'mushrooms', 'herbs', 'nest', 'grate', 'planks', 'cobweb', 'sconce', 'beam',
   'bones', 'skeleton', 'body', 'rubble', 'candles', 'clothes line', 'sign', 'hay', 'chicken', 'cat', 'dog', 'fungus', 'tools',
 ]);
 
